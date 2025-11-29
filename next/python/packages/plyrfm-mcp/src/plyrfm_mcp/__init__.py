@@ -1,7 +1,8 @@
-"""plyr.fm MCP server - expose plyr.fm functionality to LLM clients."""
+"""plyrfm-mcp - MCP server for plyr.fm."""
 
-from mcp_server.client import get_plyr_client
-from mcp_server.middleware import PlyrAuthMiddleware
-from mcp_server.server import mcp
+from plyrfm_mcp.client import get_plyr_client
+from plyrfm_mcp.filterable import filterable
+from plyrfm_mcp.middleware import PlyrAuthMiddleware
+from plyrfm_mcp.server import mcp
 
-__all__ = ["PlyrAuthMiddleware", "get_plyr_client", "mcp"]
+__all__ = ["PlyrAuthMiddleware", "filterable", "get_plyr_client", "mcp"]
