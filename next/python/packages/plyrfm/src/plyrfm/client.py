@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
+
+if TYPE_CHECKING:
+    from typing_extensions import Self
 
 from plyrfm._internal.config import Settings, get_settings
 from plyrfm._internal.types import (
@@ -33,7 +37,7 @@ from plyrfm._internal.types import (
 def _get_user_agent(client_name: str = "plyrfm") -> str:
     try:
         v = version(client_name)
-    except Exception:
+    except PackageNotFoundError:
         v = "unknown"
     return f"{client_name}/{v}"
 
@@ -259,7 +263,7 @@ class TracksNamespace(_SyncNamespace):
         if not title:
             try:
                 title = self.get(track_id).title
-            except Exception:
+            except (ValueError, httpx.HTTPError):
                 title = ""
 
         if (completed_track_id := upload_data.get("track_id")) and upload_data.get(
@@ -682,7 +686,7 @@ class AsyncTracksNamespace(_AsyncNamespace):
             msg = f"file not found: {file}"
             raise FileNotFoundError(msg)
 
-        with open(file, "rb") as f:
+        with open(file, "rb") as f:  # noqa: ASYNC230 - httpx streams the upload from this handle
             files = {"file": (file.name, f)}
             data: dict[str, str] = {"title": title}
             if album:
@@ -738,7 +742,7 @@ class AsyncTracksNamespace(_AsyncNamespace):
             msg = f"file not found: {file}"
             raise FileNotFoundError(msg)
 
-        with open(file, "rb") as f:
+        with open(file, "rb") as f:  # noqa: ASYNC230 - httpx streams the upload from this handle
             files = {"file": (file.name, f)}
             response = await self._api._client.put(
                 self._api._url(f"/tracks/{track_id}/audio"),
@@ -754,7 +758,7 @@ class AsyncTracksNamespace(_AsyncNamespace):
         if not title:
             try:
                 title = (await self.get(track_id)).title
-            except Exception:
+            except (ValueError, httpx.HTTPError):
                 title = ""
 
         if (completed_track_id := upload_data.get("track_id")) and upload_data.get(
@@ -814,7 +818,7 @@ class AsyncTracksNamespace(_AsyncNamespace):
             if not image_path.exists():
                 msg = f"image not found: {image_path}"
                 raise FileNotFoundError(msg)
-            with open(image_path, "rb") as f:
+            with open(image_path, "rb") as f:  # noqa: ASYNC230 - httpx streams the upload from this handle
                 files = {"image": (image_path.name, f)}
                 response = await self._api._client.patch(
                     self._api._url(f"/tracks/{track_id}"),
@@ -1107,7 +1111,7 @@ class PlyrClient(_BaseClient):
         self.artists = ArtistsNamespace(self)
         self.discover = DiscoverNamespace(self)
 
-    def __enter__(self) -> PlyrClient:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *args: object) -> None:
@@ -1158,7 +1162,7 @@ class AsyncPlyrClient(_BaseClient):
         self.artists = AsyncArtistsNamespace(self)
         self.discover = AsyncDiscoverNamespace(self)
 
-    async def __aenter__(self) -> AsyncPlyrClient:
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *args: object) -> None:
