@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, TypeAlias
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # ---------------------------------------------------------------------------
 # identifier types
@@ -161,7 +161,8 @@ class Track(BaseModel):
     atproto_uri: str | None = Field(default=None, alias="atproto_record_uri")
     atproto_cid: str | None = Field(default=None, alias="atproto_record_cid")
 
-    model_config = {"populate_by_name": True}
+    # dumps and MCP output keep the API's field names (r2_url, atproto_record_*)
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
 
 class UploadResult(BaseModel):
