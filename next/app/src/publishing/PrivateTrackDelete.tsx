@@ -3,14 +3,18 @@ import { View } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { getAuth, type Auth } from '../auth-state';
 import { Action, Copy, row } from '../controls';
+import { Trash } from '../icons';
+import { PlayerControl } from '../PlayerControl';
 import type { privatePds } from './private-pds';
 
-export function PrivateTrackDelete({ track, auth, deletion, deleted, open = false, cancel }: {
+export function PrivateTrackDelete({ track, auth, deletion, deleted, open = false, cancel, compact = false }: {
   track: Track; auth: Auth; deletion: ReturnType<typeof privatePds>['deletion']; deleted: () => void;
   /** start at the confirmation, for a sheet that was opened to delete */
   open?: boolean;
   /** where cancelling goes when the confirmation started open */
   cancel?: () => void;
+  /** an icon among the track page's other icon controls; the confirmation takes its own line below them */
+  compact?: boolean;
 }) {
   const [state, setState] = useState<'closed' | 'confirm' | 'unknown' | 'present'>(open ? 'confirm' : 'closed');
   const [busy, setBusy] = useState(false), [message, setMessage] = useState<string>();
@@ -29,10 +33,11 @@ export function PrivateTrackDelete({ track, auth, deletion, deleted, open = fals
       if (live.current && sameSession()) { setState('unknown'); setMessage(error instanceof Error ? error.message : 'could not confirm deletion. check again.'); }
     } finally { locked.current = false; if (live.current && sameSession()) setBusy(false); }
   }
+  if (state === 'closed' && compact) return <PlayerControl icon={Trash} label={`Delete ${track.metadata.title}`} destructive onPress={() => setState('confirm')} />;
   if (state === 'closed') return <View style={{ alignSelf: 'flex-start', gap: 6 }}>
     <Action label={`Delete ${track.metadata.title}`} destructive onPress={() => setState('confirm')} />
   </View>;
-  return <View style={{ gap: 10 }}>
+  return <View style={{ gap: 10, ...(compact && { flexBasis: '100%' }) }}>
     <Copy>delete “{track.metadata.title}”? this deletes the current version, including changes made elsewhere. it cannot be undone here.</Copy>
     {message && <Copy live>{message}</Copy>}
     <View style={row}>

@@ -95,7 +95,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
       utilities={waiting
         ? <InlineLink href={{ pathname: '/upload', params: { visibility: 'only-you' } }}>finish upload</InlineLink>
         : pending.error ? <Status error={pending.error} retry={pending.retry} />
-          : pending.data && <><EditTrackButton id={track.id} /><PrivateTrackDelete key={track.record.uri} track={track} auth={account} deletion={pds.deletion} deleted={() => {
+          : pending.data && <><EditTrackButton id={track.id} /><PrivateTrackDelete compact key={track.record.uri} track={track} auth={account} deletion={pds.deletion} deleted={() => {
             if (getAuth().rpc !== rpc) return;
             player.forgetPrivateTrack(track.record.uri);
             if (navigation.isFocused()) router.replace('/portal');

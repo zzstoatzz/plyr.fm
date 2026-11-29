@@ -51,6 +51,6 @@ const styles = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: 320 },
   tags: { alignSelf: 'stretch', marginVertical: -6 },
   stats: { minHeight: 22, alignItems: 'center', marginTop: -8 },
-  utilities: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28 },
+  utilities: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 28, rowGap: 12 },
   description: { alignSelf: 'stretch', marginTop: 8 }
 });
