@@ -157,7 +157,7 @@
 </section>
 
 <style>
-  .access { display: grid; gap: 0.25rem; scroll-margin-top: 1rem; }
+  .access { display: grid; gap: 0.25rem; scroll-margin-top: 1rem; container-type: inline-size; }
   h2 { font-size: var(--t-17-6); }
   .say { color: var(--muted); font-size: var(--t-14-4); line-height: 1.4; }
   .warning { padding: 0.7rem 0.85rem; border-radius: 0.8rem; border: 1.5px solid color-mix(in srgb, var(--accent) 50%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: var(--t-14); line-height: 1.4; }
@@ -218,7 +218,8 @@
   .head small { color: var(--faint); font-size: var(--t-12-8); }
   .art { width: 3rem; height: 3rem; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 0.45rem; background: var(--raised); color: var(--faint); }
   .art img { width: 100%; height: 100%; object-fit: cover; }
-  @media (max-width: 720px) {
+  /* the section sits in full pages and narrow panels alike, so it follows its own width */
+  @container (max-width: 44rem) {
     .layout { grid-template-columns: minmax(0, 1fr); }
     .choice { grid-template-columns: minmax(0, 1fr); }
     .tile { padding: 0.65rem 0.7rem; }

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { audienceOf, withAudience } from '../src/access/audience.ts';
 import { createTrackMoves, privateRecordFrom, rulesPlan, type MovePorts } from '../src/access/move.ts';
 import type { Policy, Rule } from '../src/access/policy.ts';
+import { choiceChanged, trackChoice } from '../src/access/track-choice.ts';
 
 const DID = 'did:plc:artist';
 const config = { NSID: { track: 'fm.plyr.track' }, AUDIO_SPACE_TYPE: 'fm.plyr.audio', SPACE_MANAGING_APP: 'did:web:plyr.fm#space', PRIVATE_SPACE_TYPE: 'fm.plyr.privateMedia' };
@@ -96,7 +97,30 @@ test('opening a supporters track to everyone clears its old ways in, so closing 
   await moves.move('r1', 'supporters', 'everyone');
   assert.equal('audioSpace' in state.public!, false);
   assert.deepEqual(state.public!.audioBlob, blob);
-  assert.deepEqual(state.policies, []);
+  assert.deepEqual(state.policies, [members]);
+});
+
+test('an only-you track that went public but kept its private copy finishes by removing the copy', async () => {
+  const { state, moves } = fakePds({ public: open, spaces: { [PRIVATE]: { r1: privateRecordFrom(open, 'fm.plyr.track') } } });
+  await moves.move('r1', 'only-you', 'everyone');
+  assert.equal(state.spaces.get(PRIVATE)!.records.size, 0);
+  assert.deepEqual(state.log, [`delete ${PRIVATE}`]);
+});
+
+test('a cover that couldn’t be copied keeps its link on the private copy', () => {
+  assert.equal(privateRecordFrom({ ...open, imageUrl: 'https://cdn/cover.jpg' }, 'fm.plyr.track').imageUrl, 'https://cdn/cover.jpg');
+  assert.equal('imageUrl' in privateRecordFrom({ ...open, imageUrl: 'https://cdn/cover.jpg', imageBlob: blob }, 'fm.plyr.track'), false);
+});
+
+test('saving a supporters track without touching its ways in needs no move, even when only album ways let people in', async () => {
+  const shared = `at://${DID}/space/fm.plyr.audio/album1`;
+  const track = { id: 't', artist: { did: DID }, record: { rkey: 'r1', uri: `at://${DID}/fm.plyr.track/r1` }, access: { visibility: 'public', space_uri: shared }, metrics: { like_count: 0 } } as never;
+  const titled = { ...policy({ kind: 'purchase', amount: 500, currency: 'USD' }, shared), title: 'album' };
+  const choice = await trackChoice(track, {}, 'fm.plyr.audio', async () => [titled]);
+  assert.equal(choice.shared, true);
+  assert.deepEqual(choice.others, [titled]);
+  assert.equal(choiceChanged(choice, choice.access), false);
+  assert.equal(choiceChanged(choice, withAudience(choice.access, 'everyone')), true);
 });
 
 test('a space shared with an album keeps its ways in when one track opens', async () => {

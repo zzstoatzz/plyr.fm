@@ -4,7 +4,7 @@ import type { DownloadPolicy } from '../pds.ts';
 import { accessFromRules, accessRules, downloadsFor, type AccessDraft, type UploadOptions } from '../publishing/upload-access.ts';
 import { trackAudience, type Audience } from './audience.ts';
 import { ownRules } from './move.ts';
-import { implicitRule, trackSpace, type Policy, type Rule } from './policy.ts';
+import { implicitRule, spaceParts, trackSpace, type Policy, type Rule } from './policy.ts';
 
 // what edit track shows for who can listen, read from the track as it is, and
 // what saving a different choice needs and does.
@@ -17,6 +17,8 @@ export interface TrackChoice {
   options: UploadOptions;
   /** ways in this section doesn't edit (set up for an album, or people picked by name), left as they are */
   others: Policy[];
+  /** the track's audio shares a space with other tracks, so its ways in are theirs too */
+  shared: boolean;
 }
 
 export async function trackChoice(track: Track, record: Record<string, unknown> | undefined, audioSpaceType: string, policies: (space: string) => Promise<Policy[]>): Promise<TrackChoice> {
@@ -24,14 +26,20 @@ export async function trackChoice(track: Track, record: Record<string, unknown> 
   const listed = record?.visibility !== 'unlisted';
   const downloads = DOWNLOADS.find(value => value === record?.downloadPolicy);
   const options: UploadOptions = { listed, ...(downloads ? { downloads } : {}) };
-  if (audience === 'everyone') return { audience, access: { closed: false, ways: [] }, options, others: [] };
-  if (audience === 'only-you') return { audience, access: { closed: true, ways: [] }, options: { listed: true }, others: [] };
+  if (audience === 'everyone') return { audience, access: { closed: false, ways: [] }, options, others: [], shared: false };
+  if (audience === 'only-you') return { audience, access: { closed: true, ways: [] }, options: { listed: true }, others: [], shared: false };
   const space = trackSpace(track, audioSpaceType);
   const found = space ? await policies(space) : [];
   const own = ownRules(found);
   const fallback = space && !found.length ? implicitRule(space) : undefined;
   const rules: Rule[] = own.length ? own.map(policy => policy.rule) : fallback ? [fallback] : [{ kind: 'supporter' }];
-  return { audience, access: accessFromRules(rules), options, others: found.filter(policy => !own.includes(policy)) };
+  return { audience, access: accessFromRules(rules), options, others: found.filter(policy => !own.includes(policy)), shared: !!space && spaceParts(space)?.skey !== track.record.rkey };
+}
+
+/** whether saving `access` changes who can listen, so a move (and its permissions) is needed */
+export function choiceChanged(choice: TrackChoice, access: AccessDraft): boolean {
+  const key = (draft: AccessDraft) => JSON.stringify({ closed: draft.closed, ways: [...draft.ways].map(way => JSON.stringify(way)).sort() });
+  return key(choice.access) !== key(access);
 }
 
 /** the rules a supporters & buyers choice writes; empty for the other two */

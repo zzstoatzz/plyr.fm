@@ -57,7 +57,9 @@ export function rulesPlan(policies: Policy[], rules: Rule[]): { add: Rule[]; rem
 export function privateRecordFrom(full: Value, trackNsid: string): Value {
   if (full.$type !== trackNsid || !object(full.audioBlob)) throw new Error('only tracks with audio on your PDS can be made private.');
   const record: Value = { ...full };
-  for (const key of ['audioUrl', 'audioSpace', 'supportGate', 'imageUrl', 'visibility', 'downloadPolicy']) delete record[key];
+  for (const key of ['audioUrl', 'audioSpace', 'supportGate', 'visibility', 'downloadPolicy']) delete record[key];
+  // a cover that couldn't be copied to the PDS keeps its public link rather than going missing
+  if (object(record.imageBlob)) delete record.imageUrl;
   return record;
 }
 
@@ -100,7 +102,7 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     await allow(ports.space('com.atproto.space.deleteRecord', undefined, { space: where.space, repo: did, collection: NSID.track, rkey: where.rkey }), 'RecordNotFound');
     // a space shared with an album keeps its ways in; the track's own space starts empty if it's closed again
     if (spaceParts(where.space)?.skey === rkey) {
-      for (const policy of (await ports.listPolicies(where.space)).filter(editable)) await ports.removePolicy(policy);
+      for (const policy of ownRules(await ports.listPolicies(where.space))) await ports.removePolicy(policy);
     }
   }
   async function setRules(space: string, rules: Rule[]) {
@@ -140,7 +142,10 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     if (from === 'only-you') {
       if (to === 'only-you') return;
       const value = { ...await readPrivate(rkey), ...fields };
-      if (to === 'everyone') {
+      // a move that wrote the public record but couldn't remove the private copy only finishes the removal
+      if (await ports.getPublic(rkey)) {
+        // nothing to write
+      } else if (to === 'everyone') {
         await ports.createPublic(rkey, value);
       } else {
         const target = spaceFor(did, rkey);
@@ -180,5 +185,5 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     if (closed) await dropSpaceCopy(closed, rkey);
   }
 
-  return { move, privateSpace };
+  return { move };
 }

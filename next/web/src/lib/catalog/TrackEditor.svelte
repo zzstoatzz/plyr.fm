@@ -20,7 +20,7 @@
   import EditorPanel from './EditorPanel.svelte';
   import AccessPicker from '$lib/publishing/AccessPicker.svelte';
   import { audienceOf } from '@plyr/next-core/access/audience';
-  import { choiceDownloads, choiceRules, moveBlocked, moveWarning, trackChoice, type TrackChoice } from '@plyr/next-core/access/track-choice';
+  import { choiceChanged, choiceDownloads, choiceRules, moveBlocked, moveWarning, trackChoice, type TrackChoice } from '@plyr/next-core/access/track-choice';
   import { accessProblem, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
   import { describePolicy } from '@plyr/next-core/access/policy';
   import { authConfig } from '$lib/auth-config';
@@ -161,11 +161,11 @@
         return;
       }
       const from = choice?.audience ?? 'everyone', to = audience;
-      const blocked = moveBlocked(account, from, to);
+      const moving = !!choice && choiceChanged(choice, access);
       checked = true;
-      const problem = blocked ?? (to === 'supporters' ? accessProblem(access) : undefined);
+      const problem = moving ? moveBlocked(account, from, to) ?? (to === 'supporters' ? accessProblem(access) : undefined) : undefined;
       if (problem) { failure = problem; return; }
-      const rules = to === 'supporters' ? await choiceRules(access) : [];
+      const rules = moving && to === 'supporters' ? await choiceRules(access) : [];
       const listed = to === 'only-you' ? undefined : options.listed;
       let status = await pds.editTrack(track.record.uri, {
         title, album, description, artwork, tags: tagsEdited ? tags.split('\n') : undefined,
@@ -173,7 +173,10 @@
         listed, downloads: to === 'only-you' ? undefined : choiceDownloads(access, options)
       }, revision);
       if (!current()) return;
-      if (to !== from || to === 'supporters') {
+      if (moving) {
+        // the details are saved now, so a failed move retries against the record as it is
+        revision = await pds.myTrack(track.record.uri);
+        if (!current()) return;
         await trackMoves(account).move(track.record.rkey, from, to, rules);
         if (!current()) return;
         status = (await api.awaitRecord(track.record.uri).catch(() => ({ status: 'pending' as const }))).status;
@@ -272,6 +275,7 @@
 
     {#if track}
       <AccessPicker bind:access bind:options artist={artistName(track)} title={title || track.metadata.title} {cover} disabled={busy || confirm} {checked} {plyrStorage} selling={false} {warning} locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
+      {#if choice?.shared && audience === 'supporters'}<p class="subtle note">this track shares its ways in with others it was closed with, so changing them changes those too.</p>{/if}
       {#if choice?.others.length}<p class="subtle note">also set up elsewhere, and left as it is: {choice.others.map(describePolicy).join(', ')}.</p>{/if}
     {/if}
 

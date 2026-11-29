@@ -24,7 +24,7 @@ import { usePreviewUri } from './preview-uri';
 import { pickArtwork } from './artwork';
 import { canReplaceTrackAudio, validateReplacementAudio, TrackWriteUnconfirmed } from '@plyr/next-core/publishing/track-audio';
 import { audienceOf } from '@plyr/next-core/access/audience';
-import { choiceDownloads, choiceRules, moveBlocked, moveWarning, trackChoice } from '@plyr/next-core/access/track-choice';
+import { choiceChanged, choiceDownloads, choiceRules, moveBlocked, moveWarning, trackChoice } from '@plyr/next-core/access/track-choice';
 import { describePolicy } from '@plyr/next-core/access/policy';
 import { accessProblem, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
 import { ownerTrackAddress } from '@plyr/next-core/track-access';
@@ -125,7 +125,10 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
   const [options, setOptions] = useState<UploadOptions>(choice.options);
   const [checked, setChecked] = useState(false);
   const audience = audienceOf(access);
-  const blocked = moveBlocked(auth, choice.audience, audience);
+  const moving = choiceChanged(choice, access);
+  const blocked = moving ? moveBlocked(auth, choice.audience, audience) : undefined;
+  // the details save before a move, so a move that fails retries against the record as it is now
+  const latestRevision = useRef(revision);
   // plyr.fm storage serves the file openly, so a track kept there can only be open
   const plyrStorage = typeof revision.value.audioUrl === 'string' && !revision.value.audioBlob && !revision.value.audioSpace;
   const warning = moveWarning(track, choice.audience, audience, choice.access.ways.some(way => way.kind === 'supporter' || way.kind === 'purchase'));
@@ -155,15 +158,17 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
       }
       const from = choice.audience, to = audience;
       setChecked(true);
-      const problem = moveBlocked(auth, from, to) ?? (to === 'supporters' ? accessProblem(access) : undefined);
+      const problem = moving ? moveBlocked(auth, from, to) ?? (to === 'supporters' ? accessProblem(access) : undefined) : undefined;
       if (problem) { locked.current = false; setError(problem); return; }
-      const rules = to === 'supporters' ? await choiceRules(access) : [];
+      const rules = moving && to === 'supporters' ? await choiceRules(access) : [];
       let status = await pds.editTrack(track.record.uri, {
         title, album, description, artwork, audio: audio ? { file: audio, duration } : undefined, tags: tagsEdited ? tags.split('\n') : undefined,
         listed: to === 'only-you' ? undefined : options.listed, downloads: to === 'only-you' ? undefined : choiceDownloads(access, options),
-      }, revision);
+      }, latestRevision.current);
       if (!current()) return;
-      if (to !== from || to === 'supporters') {
+      if (moving) {
+        latestRevision.current = await pds.myTrack(track.record.uri);
+        if (!current()) return;
         await trackMoves(auth).move(track.record.rkey, from, to, rules);
         if (!current()) return;
         status = (await api.awaitRecord(track.record.uri).catch(() => ({ status: 'pending' as const }))).status;
@@ -250,6 +255,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
         artist={track.metadata.artist_name || track.artist.profile.display_name || track.artist.profile.handle} title={title || track.metadata.title} artwork={artwork ?? null}
         disabled={busy || conflict} checked={checked} plyrStorage={plyrStorage} selling={false} warning={warning}
         locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
+      {choice.shared && audience === 'supporters' && <Copy>this track shares its ways in with others it was closed with, so changing them changes those too.</Copy>}
       {!!choice.others.length && <Copy>also set up elsewhere, and left as it is: {choice.others.map(describePolicy).join(', ')}.</Copy>}
       {blocked && <><FieldError>{blocked}</FieldError>
         <Action label="Sign in again" href={{ pathname: '/login', params: { return_to: `/edit-track/${encodeURIComponent(track.id)}` } }} /></>}
