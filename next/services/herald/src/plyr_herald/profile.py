@@ -9,7 +9,7 @@ import hashlib
 import io
 from typing import Any
 
-from atproto import models
+from atproto import exceptions, models
 from PIL import Image, ImageDraw
 
 from .bsky import Poster
@@ -146,6 +146,21 @@ def _blob_link(record: dict[str, Any], field: str) -> str | None:
     return ((record.get(field) or {}).get('ref') or {}).get('$link')
 
 
+def _pinned_text(client: Any, did: str, profile: dict[str, Any]) -> str | None:
+    """The text of the account's pinned post, if it pinned one of its own."""
+    uri = (profile.get('pinnedPost') or {}).get('uri') or ''
+    prefix = f'at://{did}/app.bsky.feed.post/'
+    if not uri.startswith(prefix):
+        return None
+    try:
+        value = client.com.atproto.repo.get_record(
+            models.ComAtprotoRepoGetRecord.Params(repo=did, collection='app.bsky.feed.post', rkey=uri[len(prefix) :])
+        ).value
+    except exceptions.BadRequestError:  # deleted: pin a fresh one
+        return None
+    return getattr(value, 'text', None) if not isinstance(value, dict) else value.get('text')
+
+
 def sync(client: Any, did: str, poster: Poster) -> list[str]:
     """Brings the account in line with this file; returns what changed."""
     changed: list[str] = []
@@ -157,7 +172,7 @@ def sync(client: Any, did: str, poster: Poster) -> list[str]:
         if _blob_link(profile, field) != blob_cid(picture):
             profile[field] = client.upload_blob(picture).blob.model_dump(by_alias=True)
             changed.append(field)
-    if not profile.get('pinnedPost'):
+    if _pinned_text(client, did, profile) != ''.join(segment.text for segment in PINNED):
         pinned = poster.post(PINNED)
         profile['pinnedPost'] = {'uri': pinned.uri, 'cid': pinned.cid}
         changed.append('pinned post')

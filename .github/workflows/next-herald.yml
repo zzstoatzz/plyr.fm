@@ -55,7 +55,8 @@ jobs:
     needs: test
     if: always() && github.ref == 'refs/heads/main' && (needs.test.result == 'success' || needs.test.result == 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # the deploy wait below allows up to 30 minutes
+    timeout-minutes: 40
     concurrency:
       group: next-herald-post
       cancel-in-progress: false

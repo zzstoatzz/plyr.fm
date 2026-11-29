@@ -18,7 +18,8 @@ import psycopg
 
 from . import card, decisions, digest, profile
 from .bsky import Bluesky, DryRun, Poster
-from .store import Store
+from .store import Ref, Store
+from .text import Segment
 
 MODERATION_DID = 'did:plc:xnk7t5cvnnvzkmbf7wpss527'
 USER_AGENT = 'plyr.fm-herald/0.1 (+https://plyr.fm)'
@@ -112,6 +113,7 @@ def publish_digest(
     hour: int,
     force: bool = False,
 ) -> bool:
+    finish_digest_threads(store, poster)
     local = now.astimezone(zone)
     day = local.date().isoformat()
     if not force and (local.hour < hour or store.digest_posted(day)):
@@ -123,15 +125,49 @@ def publish_digest(
     image = card.render(today.tracks, date_label, len(today.tracks), fetch_bytes) if today.tracks else None
     attached = (image, digest.alt_text(today, date_label), (card.WIDTH, card.HEIGHT)) if image else None
     root = poster.post(digest.root_text(today), image=attached)
+    thread = digest.replies(today)
+    # the root, what it lists and the thread it promises go in together, so a
+    # failed reply is posted by the next run rather than lost
     store.record_post('digest', day, root)
     store.mark_listed([item.uri for item in today.tracks + today.lists], day)
+    store.queue_replies(day, thread)
     store.commit()
-    parent = root
-    for reply in digest.replies(today):
-        parent = poster.post(reply, reply_to=parent)
-        store.record_post('digest_reply', day, parent)
-        store.commit()
+    _post_replies(store, poster, day, root, list(enumerate(thread)))
     return True
+
+
+def finish_digest_threads(store: Store, poster: Poster) -> None:
+    pending: dict[str, list[tuple[int, list[Segment]]]] = {}
+    for day, position, segments in store.unposted_replies():
+        pending.setdefault(day, []).append((position, segments))
+    for day, replies in pending.items():
+        parent = store.latest_post('digest_reply', day) or store.latest_post('digest', day)
+        if parent:
+            _post_replies(store, poster, day, parent, replies)
+
+
+def _post_replies(
+    store: Store, poster: Poster, day: str, parent: Ref, replies: list[tuple[int, list[Segment]]]
+) -> None:
+    for position, segments in replies:
+        parent = poster.post(segments, reply_to=parent)
+        store.record_post('digest_reply', day, parent)
+        store.reply_posted(day, position)
+        store.commit()
+
+
+class SignInWhenNeeded:
+    """Signs in on the first post, so a run with nothing to say makes no
+    session: the app password's account allows only so many sign-ins a day."""
+
+    def __init__(self, handle: str, password: str, did: str) -> None:
+        self.credentials = (handle, password, did)
+        self.account: Bluesky | None = None
+
+    def post(self, segments, reply_to=None, image=None) -> Ref:
+        if self.account is None:
+            self.account = Bluesky(*self.credentials)
+        return self.account.post(segments, reply_to=reply_to, image=image)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -159,7 +195,9 @@ def main(argv: list[str] | None = None) -> None:
         if args.dry_run:
             poster: Poster = DryRun()
         else:
-            poster = Bluesky(env('HERALD_HANDLE'), env('HERALD_APP_PASSWORD'), env('HERALD_DID', MODERATION_DID))
+            poster = SignInWhenNeeded(
+                env('HERALD_HANDLE'), env('HERALD_APP_PASSWORD'), env('HERALD_DID', MODERATION_DID)
+            )
         if args.job == 'decisions':
             count = publish_decisions(store, poster, site)
             print(f'posted {count} decision{"s" if count != 1 else ""}')

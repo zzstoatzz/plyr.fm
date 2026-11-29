@@ -35,3 +35,14 @@ CREATE TABLE IF NOT EXISTS plyr_moderation.herald_listed (
     day TEXT NOT NULL,
     listed_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
+
+-- a digest's thread, written down with its root so a run that fails partway
+-- through posts the rest next time instead of leaving a short thread
+CREATE TABLE IF NOT EXISTS plyr_moderation.herald_digest_replies (
+    day TEXT NOT NULL,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    -- [[text, link or null], ...]
+    segments JSONB NOT NULL,
+    posted_at TIMESTAMPTZ,
+    PRIMARY KEY (day, position)
+);

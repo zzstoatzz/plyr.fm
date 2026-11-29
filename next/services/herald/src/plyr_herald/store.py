@@ -3,8 +3,10 @@
 from dataclasses import dataclass
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from .decisions import ANNOUNCED, FOLLOW_UPS, Event
+from .text import Segment
 
 CURSOR = 'decisions'
 BATCH = 50
@@ -52,11 +54,24 @@ class Store:
 
     def events_after(self, event_id: int) -> list[Event]:
         rows = self.conn.execute(
-            'SELECT id, subject_uri, action, reason, label_value FROM plyr_moderation.events '
-            'WHERE id > %s AND action = ANY(%s) ORDER BY id LIMIT %s',
+            'SELECT e.id, e.subject_uri, e.action, e.reason, e.label_value, '
+            # the decision a clear withdraws: the subject's newest decision before it
+            '  (SELECT p.action FROM plyr_moderation.events p WHERE p.subject_uri = e.subject_uri AND p.id < e.id '
+            "   AND p.action IN ('override_allow', 'override_exclude', 'override_clear') ORDER BY p.id DESC LIMIT 1) "
+            'FROM plyr_moderation.events e WHERE e.id > %s AND e.action = ANY(%s) ORDER BY e.id LIMIT %s',
             (event_id, sorted(ANNOUNCED | FOLLOW_UPS), BATCH),
         ).fetchall()
-        return [Event(id=r[0], subject_uri=r[1], action=r[2], reason=r[3], label_value=r[4]) for r in rows]
+        return [
+            Event(
+                id=r[0],
+                subject_uri=r[1],
+                action=r[2],
+                reason=r[3],
+                label_value=r[4],
+                cleared=r[5] if r[2] == 'override_clear' and r[5] != 'override_clear' else None,
+            )
+            for r in rows
+        ]
 
     def newest_entry(self) -> int:
         row = self.conn.execute('SELECT coalesce(max(id), 0) FROM plyr_moderation.events').fetchone()
@@ -98,3 +113,25 @@ class Store:
 
     def digest_posted(self, day: str) -> bool:
         return self.latest_post('digest', day) is not None
+
+    def queue_replies(self, day: str, replies: list[list[Segment]]) -> None:
+        with self.conn.cursor() as cur:
+            cur.executemany(
+                'INSERT INTO plyr_moderation.herald_digest_replies (day, position, segments) VALUES (%s, %s, %s)',
+                [(day, i, Jsonb([[s.text, s.link] for s in reply])) for i, reply in enumerate(replies)],
+            )
+
+    def reply_posted(self, day: str, position: int) -> None:
+        self.conn.execute(
+            'UPDATE plyr_moderation.herald_digest_replies SET posted_at = clock_timestamp() '
+            'WHERE day = %s AND position = %s',
+            (day, position),
+        )
+
+    def unposted_replies(self) -> list[tuple[str, int, list[Segment]]]:
+        """Replies a failed run left behind, oldest digest first."""
+        rows = self.conn.execute(
+            'SELECT day, position, segments FROM plyr_moderation.herald_digest_replies '
+            'WHERE posted_at IS NULL ORDER BY day, position'
+        ).fetchall()
+        return [(day, position, [Segment(text, link) for text, link in segments]) for day, position, segments in rows]

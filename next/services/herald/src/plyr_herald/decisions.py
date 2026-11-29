@@ -60,6 +60,9 @@ class Event:
     action: str
     reason: str | None = None
     label_value: str | None = None
+    # for a clear: the decision it withdraws (override_allow/override_exclude),
+    # None when no decision was in effect
+    cleared: str | None = None
 
 
 @dataclass(frozen=True)
@@ -115,8 +118,21 @@ def _lines(event: Event, subject: Subject) -> tuple[str, str | None]:
         return f'withdrew the {value} label from this {noun}', _NEGATED.get(value or '')
     if event.action == 'override_exclude':
         return f'removed {_article(noun)} {noun} from discovery', _EXCLUDED.get(noun)
-    # allow / clear, only ever a reply under an earlier post
-    return f'brought this {noun} back', 'it shows in discovery again'
+    # allow / clear, only ever a reply under an earlier post. neither says the
+    # subject is "back": a label can still keep it out
+    if event.action == 'override_allow':
+        return f'cleared this {noun}', 'a copyright label no longer keeps it out of discovery and radio'
+    if event.cleared == 'override_exclude':
+        return (
+            f'withdrew the removal of this {noun}',
+            'it shows in feeds, search and radio again, unless a label keeps it out',
+        )
+    if event.cleared == 'override_allow':
+        return (
+            f'withdrew the clearance of this {noun}',
+            'a copyright label on it keeps it out of discovery and radio again',
+        )
+    return f'withdrew the earlier decision on this {noun}', None
 
 
 def _article(noun: str) -> str:

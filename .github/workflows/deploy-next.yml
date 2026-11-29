@@ -181,7 +181,7 @@ jobs:
           GRANT USAGE ON SCHEMA plyr_moderation, plyr_index TO :"role";
           GRANT SELECT ON plyr_moderation.events, plyr_index.list_records TO :"role";
           GRANT SELECT, INSERT, UPDATE ON plyr_moderation.herald_cursor, plyr_moderation.herald_posts,
-              plyr_moderation.herald_listed TO :"role";
+              plyr_moderation.herald_listed, plyr_moderation.herald_digest_replies TO :"role";
           GRANT USAGE ON SEQUENCE plyr_moderation.herald_posts_id_seq TO :"role";
           SQL
 

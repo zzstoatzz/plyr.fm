@@ -89,12 +89,15 @@ def test_history_of_a_subject_is_one_thread_and_flags_stay_private(store):
     log(store, 'label_applied', label_value='copyright-violation', reason='full commercial recording')
     log(store, 'label_negated', label_value='copyright-violation', reason='uploader holds the rights')
     log(store, 'override_allow')
+    log(store, 'override_clear')
     poster = FakePoster()
-    assert main.publish_decisions(store, poster, SITE) == 3
-    (first, none, _), (second, parent, _), (third, grandparent, _) = poster.posts
+    assert main.publish_decisions(store, poster, SITE) == 4
+    (first, none, _), (second, parent, _), (third, grandparent, _), (fourth, _, _) = poster.posts
     assert first.startswith('labeled a track: copyright-violation') and none is None
     assert second.startswith('withdrew the copyright-violation label') and parent.uri.endswith('/p1')
-    assert third.startswith('brought this track back') and grandparent.uri.endswith('/p2')
+    assert third.startswith('cleared this track') and grandparent.uri.endswith('/p2')
+    # a clear after an allow never claims the track is back
+    assert fourth.startswith('withdrew the clearance of this track')
     assert grandparent.root_uri.endswith('/p1')
     assert main.publish_decisions(store, poster, SITE) == 0
 
@@ -130,4 +133,20 @@ def test_digest_posts_once_a_day_after_the_hour_and_lists_a_track_once(store):
     # the next evening, the same tracks are not listed again, so there's no post
     next_day = datetime(2026, 11, 25, 0, 5, tzinfo=UTC)
     assert not main.publish_digest(store, poster, appview, SITE, next_day, CHICAGO, 18)
+    assert len(poster.posts) == 2
+
+
+def test_a_digest_reply_that_fails_is_posted_by_the_next_run(store):
+    tracks = [track('a', 'Round One', 'akai', created='2026-11-23T10:30:00Z')]
+    appview, poster = FakeAppview(tracks), FakePoster()
+    after = datetime(2026, 11, 24, 0, 5, tzinfo=UTC)
+    poster.fail_after = 1  # the root goes out, its reply does not
+    with pytest.raises(RuntimeError):
+        main.publish_digest(store, poster, appview, SITE, after, CHICAGO, 18)
+    poster.fail_after = None
+    later = datetime(2026, 11, 24, 0, 15, tzinfo=UTC)
+    assert not main.publish_digest(store, poster, appview, SITE, later, CHICAGO, 18)
+    _, (listing, parent, _) = poster.posts
+    assert 'Round One' in listing and parent.uri.endswith('/p1')
+    assert not main.publish_digest(store, poster, appview, SITE, later, CHICAGO, 18)
     assert len(poster.posts) == 2

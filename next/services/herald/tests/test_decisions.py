@@ -18,7 +18,18 @@ def test_suspicions_are_never_posted():
 def test_undoing_is_posted_only_under_an_earlier_post():
     for action in ('override_allow', 'override_clear'):
         assert post(Event(1, TRACK, action)) is None
-        assert plain(post(Event(1, TRACK, action), earlier=True).segments).startswith('brought this track back')
+        assert 'back' not in plain(post(Event(1, TRACK, action), earlier=True).segments).split('\n')[0]
+
+
+def test_a_clear_says_what_it_withdraws():
+    def headline(cleared):
+        return plain(post(Event(1, TRACK, 'override_clear', cleared=cleared), earlier=True).segments)
+
+    assert headline('override_exclude').startswith('withdrew the removal of this track\nwhat changes: it shows')
+    assert 'unless a label keeps it out' in headline('override_exclude')
+    assert headline('override_allow').startswith('withdrew the clearance of this track')
+    assert headline(None).startswith('withdrew the earlier decision on this track')
+    assert 'what changes' not in headline(None)
 
 
 def test_a_track_label_says_what_changes_and_links_the_track():
