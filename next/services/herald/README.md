@@ -1,13 +1,13 @@
 # herald (posts from @moderation.plyr.fm)
 
-The voice of plyr.fm's labeler account. Two jobs, run every 10 minutes from
-`.github/workflows/next-herald.yml`:
+Posts from plyr.fm's labeler account. It has two jobs, run every 10 minutes
+from `.github/workflows/next-herald.yml`:
 
 - **decisions**: every public moderation action in next's log
   (`plyr_moderation.events`) becomes a post within about ten minutes: labels,
   withdrawn labels and removals from discovery. Reports, scan flags and
-  "looked, it's fine" are never posted: actions, never suspicions (the rule
-  and the reasons are in `src/plyr_herald/decisions.py`). A later action on
+  reviews that ended with no action are never posted (the reasons are in
+  `src/plyr_herald/decisions.py`). A later action on
   the same track or account replies under the newest post about it, so each
   subject's history reads as one thread. No @-mentions, no link cards.
 - **digest**: once a day, on the first run after 6pm in Chicago, the day's new

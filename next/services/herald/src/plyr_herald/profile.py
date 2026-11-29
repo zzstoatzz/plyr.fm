@@ -17,16 +17,15 @@ from .text import MAX_CHARS, Segment, length
 
 DISPLAY_NAME = 'plyr.fm moderation'
 DESCRIPTION = (
-    "plyr.fm's labeler and public log. every action we take on a track or account is posted here, "
-    'and new uploads every evening.\n\nwhat labels do: docs.plyr.fm/moderation'
+    "plyr.fm's moderation account. we post here when we label a track or account, take a label off, "
+    'or keep a track off feeds. new uploads go up every evening.\n\ndocs.plyr.fm/moderation'
 )
 PINNED = (
-    Segment('how this account works:\n'),
-    Segment(
-        '· every label, withdrawal or removal plyr.fm makes is posted here within ~10 minutes, with what changes and why\n'
-    ),
-    Segment('· reports and automated flags stay private until a person decides\n'),
-    Segment('· new uploads go out at 6pm central, on days there are some\n'),
+    Segment('what gets posted here:\n'),
+    Segment('· labels we add or remove, and tracks we keep off feeds, with the reason\n'),
+    Segment('· later decisions on the same track, as replies\n'),
+    Segment("· the day's new uploads at 6pm central\n\n"),
+    Segment("reports and scan flags aren't posted.\n\n"),
     Segment('docs.plyr.fm/moderation', link='https://docs.plyr.fm/moderation'),
 )
 assert length(PINNED) <= MAX_CHARS
@@ -163,12 +162,20 @@ def sync(client: Any, did: str, poster: Poster) -> list[str]:
         if _blob_link(profile, field) != blob_cid(picture):
             profile[field] = client.upload_blob(picture).blob.model_dump(by_alias=True)
             changed.append(field)
+    replaced = None
     if _pinned_text(client, did, profile) != ''.join(segment.text for segment in PINNED):
+        replaced = (profile.get('pinnedPost') or {}).get('uri')
         pinned = poster.post(PINNED)
         profile['pinnedPost'] = {'uri': pinned.uri, 'cid': pinned.cid}
         changed.append('pinned post')
     if changed:
         _put(client, did, 'app.bsky.actor.profile', profile)
+    # the old pin is this file's earlier wording; drop it so the feed has one
+    own = f'at://{did}/app.bsky.feed.post/'
+    if replaced and replaced.startswith(own):
+        client.com.atproto.repo.delete_record(
+            models.ComAtprotoRepoDeleteRecord.Data(repo=did, collection='app.bsky.feed.post', rkey=replaced[len(own) :])
+        )
 
     service = _record(client, did, 'app.bsky.labeler.service')
     policies = _plain(service.get('policies') or {})

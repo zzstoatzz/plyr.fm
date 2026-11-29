@@ -225,7 +225,7 @@
 							</button>
 						{/each}
 					</div>
-					<label class="note"><span>note for the record (optional)</span>
+					<label class="note"><span>note (optional). posted publicly when you allow a track or keep it off feeds</span>
 						<textarea bind:value={note} rows="2" disabled={!!deciding} aria-invalid={noteLong}></textarea></label>
 					{#if noteLong}<p class="error" role="alert">that note is too long. shorten it a little.</p>{/if}
 					{#if decideError}<p class="error" role="alert">{decideError}</p>{/if}
