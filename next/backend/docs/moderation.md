@@ -75,6 +75,11 @@ cursor past it gets `FutureCursor` and the connection closes. Seqs start past
 100000 (migration 0067), above anything prod's labeler served, so a consumer
 returning with prod's cursor after the move gets every label next signs.
 
+At boot the api signs, as the current `LABELER_DID`, every label the policy
+tables hold that this DID has not (or has since withdrawn): so the moment
+`LABELER_DID` becomes moderation.plyr.fm, every active label is re-issued
+under it. Those carry no log entry, so the herald posts nothing about them.
+
 Until cutover the labeler signs as the service DID (`did:web:api.next.plyr.fm`),
 and `/.well-known/did.json` carries its `#atproto_label` key and an
 `#atproto_labeler` service whenever a key is set. A DID points at one labeler,

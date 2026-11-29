@@ -6,6 +6,7 @@
 const std = @import("std");
 const pg = @import("pg");
 const zat = @import("zat");
+const Labeler = @import("labeler.zig").Labeler;
 
 pub const Error = error{ Unavailable, OutOfMemory, Corrupt };
 
@@ -94,7 +95,8 @@ fn collect(allocator: std.mem.Allocator, result: *pg.Result) Error![]StoredLabel
     return found.toOwnedSlice(allocator) catch return error.OutOfMemory;
 }
 
-pub fn insert(conn: *pg.Conn, label: zat.Label, event_id: i64) Error!void {
+/// `event_id` is the log entry that decided the label; null for a re-issue.
+pub fn insert(conn: *pg.Conn, label: zat.Label, event_id: ?i64) Error!void {
     _ = conn.exec(insert_label, .{ label.src, label.uri, label.cid, label.val, label.neg, label.cts, label.exp, label.sig.?, event_id }) catch |err| {
         logQueryError(conn, err);
         return error.Unavailable;
@@ -103,6 +105,36 @@ pub fn insert(conn: *pg.Conn, label: zat.Label, event_id: i64) Error!void {
 
 /// What the label means for listeners, written where label_sync writes the
 /// same values from prod's labeler.
+/// Signs, as `labeler`, every label the policy tables hold whose newest label
+/// from that DID is missing or a negation. When the labeler's DID changes
+/// (moderation.plyr.fm taking over from did:web:api.next.plyr.fm), this
+/// carries every active label over to it, numbered after everything before.
+/// No log entry: nothing was decided, so nothing is announced. Idempotent.
+pub fn reissue(conn: *pg.Conn, allocator: std.mem.Allocator, labeler: *const Labeler, now_ms: i64) Error!usize {
+    var missing: std.ArrayList([2][]const u8) = .empty;
+    {
+        var result = conn.query(unlabeled_policies, .{ labeler.did, now_ms * 1000 }) catch |err| {
+            logQueryError(conn, err);
+            return error.Unavailable;
+        };
+        defer result.deinit();
+        while (result.next() catch return error.Unavailable) |row| {
+            missing.append(allocator, .{
+                try allocator.dupe(u8, row.get([]const u8, 0) catch return error.Corrupt),
+                try allocator.dupe(u8, row.get([]const u8, 1) catch return error.Corrupt),
+            }) catch return error.OutOfMemory;
+        }
+    }
+    for (missing.items) |pair| {
+        const label = labeler.sign(allocator, pair[0], pair[1], false, now_ms) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return error.Unavailable,
+        };
+        try insert(conn, label, null);
+    }
+    return missing.items.len;
+}
+
 pub fn project(conn: *pg.Conn, subject: []const u8, value: []const u8, active: bool, now_us: i64) Error!void {
     const account = std.mem.startsWith(u8, subject, "did:");
     const steps: []const []const u8 = if (account)
@@ -155,6 +187,24 @@ const labels_after =
     \\SELECT seq, src, uri, cid, val, neg, cts, exp, sig FROM plyr_moderation.labels
     \\WHERE src = $1 AND seq > $2
     \\ORDER BY seq LIMIT $3
+;
+
+const unlabeled_policies =
+    \\WITH active AS (
+    \\  SELECT p.record_uri AS uri, v.value AS val
+    \\  FROM plyr_index.track_policies p, jsonb_array_elements_text(p.operator_labels) v
+    \\  UNION
+    \\  SELECT a.owner_did, v.value
+    \\  FROM plyr_index.account_label_policies a, jsonb_array_elements_text(a.operator_labels) v
+    \\  WHERE a.expires_at_us IS NULL OR a.expires_at_us > $2
+    \\)
+    \\SELECT a.uri, a.val FROM active a
+    \\WHERE NOT coalesce((
+    \\  SELECT NOT l.neg FROM plyr_moderation.labels l
+    \\  WHERE l.src = $1 AND l.uri = a.uri AND l.val = a.val
+    \\  ORDER BY l.seq DESC LIMIT 1
+    \\), false)
+    \\ORDER BY a.uri, a.val
 ;
 
 const labels_head =
@@ -227,7 +277,6 @@ test "operator labels are signed, projected, negated and served in seq order" {
     _ = try pool.exec("INSERT INTO plyr_index.track_records VALUES ($1,'did:plc:artist','a cover',false),($2,'did:plc:artist','labeled',false)", .{ cover, labeled });
     _ = try pool.exec("INSERT INTO plyr_index.track_policies (record_uri, operator_labels, moderation_write_source, moderation_observed_at_us) VALUES ($1,'[\"copyright-violation\"]','labeler_sync',1)", .{labeled});
     var moderation: postgres_log.PostgresModerationLog = .{ .pool = pool, .track_collection = "fm.plyr.track" };
-    const Labeler = @import("labeler.zig").Labeler;
     var arena_state = std.heap.ArenaAllocator.init(allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -283,4 +332,20 @@ test "operator labels are signed, projected, negated and served in seq order" {
     try std.testing.expectEqual(@as(usize, 0), literal.len);
     const elsewhere = try moderation.queryLabels(arena, .{ .exact = &.{}, .prefixes = &.{"did:"}, .sources = &.{"did:plc:someone-else"}, .after_seq = 0, .limit = 50 });
     try std.testing.expectEqual(@as(usize, 0), elsewhere.len);
+
+    // a new labeler DID starts with every active label signed as it, numbered
+    // after the old ones, once; the stream reads them by src
+    const head_before = try moderation.labelHead("did:web:api.next.plyr.fm");
+    const successor = try Labeler.fromHex("did:plc:xnk7t5cvnnvzkmbf7wpss527", "4f3edf983ac636a65a842ce7c78d9aa706d3b113bce9c46f30d7d21715b23b1d");
+    moderation.labeler = &successor;
+    try std.testing.expectEqual(@as(usize, 2), try moderation.reissueLabels(arena, 6_000));
+    try std.testing.expectEqual(@as(usize, 0), try moderation.reissueLabels(arena, 7_000));
+    const carried = try moderation.labelsAfter(arena, successor.did, 0, 50);
+    try std.testing.expectEqual(@as(usize, 2), carried.len);
+    try std.testing.expect(carried[0].seq > head_before);
+    try std.testing.expectEqualStrings(labeled, carried[0].uri);
+    try std.testing.expectEqualStrings("copyright-violation", carried[0].val);
+    try std.testing.expectEqualStrings("sexual", carried[1].val);
+    try std.testing.expect(!carried[0].neg);
+    try std.testing.expectEqual(carried[1].seq, try moderation.labelHead(successor.did));
 }

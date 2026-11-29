@@ -221,6 +221,13 @@ pub fn main() !void {
             if (moderation_log) |*log| if (labeler) |value| {
                 label_hub = .{ .io = io, .allocator = allocator, .store = log, .src = value.did };
                 try label_hub.?.spawn();
+                // a new LABELER_DID starts with every active label signed as it
+                var arena_state = std.heap.ArenaAllocator.init(allocator);
+                defer arena_state.deinit();
+                const now_ms = std.Io.Timestamp.now(io, .real).toMilliseconds();
+                if (log.reissueLabels(arena_state.allocator(), now_ms)) |count| {
+                    if (count > 0) std.log.info("signed {d} active labels as {s}", .{ count, value.did });
+                } else |err| std.log.warn("label re-issue failed, retried next boot: {}", .{err});
             };
             try server.run(io, settings.port, .{
                 .max_connections = settings.max_connections,
