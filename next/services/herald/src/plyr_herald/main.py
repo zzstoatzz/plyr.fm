@@ -1,0 +1,177 @@
+"""`python -m plyr_herald decisions|digest [--dry-run]`.
+
+decisions: posts every publishable moderation log entry since the last run,
+stopping at the first post that fails so nothing is passed over.
+digest: once a day, after the local posting hour, posts the new uploads if
+there are any. Runs every few minutes are safe: a day's digest is posted once.
+"""
+
+import argparse
+import os
+import sys
+from datetime import UTC, datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import httpx
+import psycopg
+
+from . import card, decisions, digest, profile
+from .bsky import Bluesky, DryRun, Poster
+from .store import Store
+
+MODERATION_DID = 'did:plc:xnk7t5cvnnvzkmbf7wpss527'
+USER_AGENT = 'plyr.fm-herald/0.1 (+https://plyr.fm)'
+
+
+def env(name: str, default: str | None = None) -> str:
+    value = os.environ.get(name, default)
+    if value is None:
+        raise SystemExit(f'{name} is not set')
+    return value
+
+
+def publish_decisions(store: Store, poster: Poster, site: str) -> int:
+    posted = 0
+    position = store.cursor()
+    while True:
+        events = store.events_after(position)
+        if not events:
+            break
+        for event in events:
+            earlier = store.latest_post('decision', event.subject_uri)
+            kind = store.list_kind(event.subject_uri) if '/fm.plyr.list/' in event.subject_uri else None
+            post = decisions.render(event, decisions.subject_of(event, site, kind), earlier is not None)
+            if post:
+                ref = poster.post(post.segments, reply_to=earlier)
+                store.record_post('decision', event.subject_uri, ref, event_id=event.id)
+                posted += 1
+            store.advance(event.id)
+            store.commit()
+            position = event.id
+    return posted
+
+
+class Appview:
+    def __init__(self, base: str) -> None:
+        self.http = httpx.Client(base_url=base, headers={'user-agent': USER_AGENT}, timeout=20)
+
+    def get(self, method: str, **params: Any) -> dict[str, Any]:
+        response = self.http.get(f'/xrpc/fm.plyr.unspecced.{method}', params={k: v for k, v in params.items() if v})
+        response.raise_for_status()
+        return response.json()
+
+    def newest(self, method: str, since: datetime, pages: int = 10, **params: Any) -> list[dict[str, Any]]:
+        """Newest first, until an item is older than `since`."""
+        found: list[dict[str, Any]] = []
+        cursor = None
+        for _ in range(pages):
+            page = self.get(method, limit=50, cursor=cursor, **params)
+            items = page.get('data') or []
+            found += items
+            cursor = page.get('next_cursor')
+            oldest = (items[-1].get('metadata') or {}).get('created_at') if items else None
+            if not cursor or not oldest or digest._parse(oldest) < since:
+                break
+        return found
+
+
+def fetch_bytes(url: str) -> bytes | None:
+    try:
+        response = httpx.get(url, headers={'user-agent': USER_AGENT}, timeout=20, follow_redirects=True)
+        response.raise_for_status()
+        return response.content if len(response.content) < 25_000_000 else None
+    except httpx.HTTPError:
+        return None
+
+
+def build_digest(store: Store, appview: Appview, site: str, now: datetime, zone: ZoneInfo) -> digest.Digest:
+    since = now - digest.LOOKBACK
+    tracks = [t for t in appview.newest('listTracks', since) if digest.listable_track(t, since)]
+    artists = list(dict.fromkeys(t['artist']['did'] for t in tracks))
+    lists = [p for p in appview.newest('listPlaylists', since) if digest.listable_list(p, since)]
+    for did in artists:
+        lists += [
+            a for a in appview.newest('listAlbums', since, pages=1, artistDid=did) if digest.listable_list(a, since)
+        ]
+    already = store.listed([t['record']['uri'] for t in tracks] + [p['record']['uri'] for p in lists])
+    day = now.astimezone(zone).date().isoformat()
+    # oldest first, the order they were uploaded in
+    track_items = tuple(digest.track_item(t, site) for t in reversed(tracks) if t['record']['uri'] not in already)
+    list_items = tuple(digest.list_item(p, site) for p in reversed(lists) if p['record']['uri'] not in already)
+    return digest.Digest(day=day, tracks=track_items, lists=list_items)
+
+
+def publish_digest(
+    store: Store,
+    poster: Poster,
+    appview: Appview,
+    site: str,
+    now: datetime,
+    zone: ZoneInfo,
+    hour: int,
+    force: bool = False,
+) -> bool:
+    local = now.astimezone(zone)
+    day = local.date().isoformat()
+    if not force and (local.hour < hour or store.digest_posted(day)):
+        return False
+    today = build_digest(store, appview, site, now, zone)
+    if not today.tracks and not today.lists:
+        return False
+    date_label = f'{local:%a} · {local:%b} {local.day}'.lower()
+    image = card.render(today.tracks, date_label, len(today.tracks), fetch_bytes) if today.tracks else None
+    attached = (image, digest.alt_text(today, date_label), (card.WIDTH, card.HEIGHT)) if image else None
+    root = poster.post(digest.root_text(today), image=attached)
+    store.record_post('digest', day, root)
+    store.mark_listed([item.uri for item in today.tracks + today.lists], day)
+    store.commit()
+    parent = root
+    for reply in digest.replies(today):
+        parent = poster.post(reply, reply_to=parent)
+        store.record_post('digest_reply', day, parent)
+        store.commit()
+    return True
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog='plyr_herald')
+    parser.add_argument('job', choices=['decisions', 'digest', 'profile'])
+    parser.add_argument('--dry-run', action='store_true', help='print posts instead of posting; nothing is recorded')
+    parser.add_argument('--now', help='digest: pretend it is this ISO time (with --dry-run)')
+    args = parser.parse_args(argv)
+
+    site = env('HERALD_SITE_URL', 'https://next.plyr.fm').rstrip('/')
+    if args.job == 'profile':
+        if args.dry_run:
+            for name, picture in (('avatar.png', profile.avatar()), ('banner.png', profile.banner())):
+                with open(name, 'wb') as out:
+                    out.write(picture)
+            print(profile.DESCRIPTION, '', ''.join(s.text for s in profile.PINNED), sep='\n')
+            return
+        did = env('HERALD_DID', MODERATION_DID)
+        account = Bluesky(env('HERALD_HANDLE'), env('HERALD_APP_PASSWORD'), did)
+        changed = profile.sync(account.client, did, account)
+        print('changed: ' + ', '.join(changed) if changed else 'profile already up to date')
+        return
+    with psycopg.connect(env('DATABASE_URL')) as conn:
+        store = Store(conn, dry_run=args.dry_run)
+        if args.dry_run:
+            poster: Poster = DryRun()
+        else:
+            poster = Bluesky(env('HERALD_HANDLE'), env('HERALD_APP_PASSWORD'), env('HERALD_DID', MODERATION_DID))
+        if args.job == 'decisions':
+            count = publish_decisions(store, poster, site)
+            print(f'posted {count} decision{"s" if count != 1 else ""}')
+        else:
+            zone = ZoneInfo(env('HERALD_TIMEZONE', 'America/Chicago'))
+            now = datetime.fromisoformat(args.now) if args.now else datetime.now(UTC)
+            appview = Appview(env('HERALD_APPVIEW_URL', 'https://api.next.plyr.fm'))
+            done = publish_digest(
+                store, poster, appview, site, now, zone, int(env('HERALD_DIGEST_HOUR', '18')), force=args.dry_run
+            )
+            print('posted the digest' if done else 'no digest due')
+
+
+if __name__ == '__main__':
+    sys.exit(main())

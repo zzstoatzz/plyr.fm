@@ -1,0 +1,133 @@
+"""The jobs against Postgres, with a fake poster and appview. Needs TEST_DATABASE_URL."""
+
+import os
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import psycopg
+import pytest
+from test_digest import track
+
+from plyr_herald import main
+from plyr_herald.store import Ref, Store
+from plyr_herald.text import plain
+
+MIGRATION = Path(__file__).parents[3] / 'backend' / 'migrations' / '0066_add_herald_posts.sql'
+URL = os.environ.get('TEST_DATABASE_URL')
+pytestmark = pytest.mark.skipif(not URL, reason='TEST_DATABASE_URL not set')
+SITE = 'https://next.plyr.fm'
+TRACK = 'at://did:plc:ncwcsl2uejt5ci5qgn7spgis/fm.plyr.track/3n3d7a7walp22'
+CHICAGO = ZoneInfo('America/Chicago')
+
+# the slice of next's schema the herald reads; its own tables come from the real migration
+SCHEMA = """
+DROP SCHEMA IF EXISTS plyr_moderation CASCADE;
+DROP SCHEMA IF EXISTS plyr_index CASCADE;
+CREATE SCHEMA plyr_moderation;
+CREATE SCHEMA plyr_index;
+CREATE TABLE plyr_moderation.events (
+    id BIGSERIAL PRIMARY KEY, subject_uri TEXT NOT NULL, action TEXT NOT NULL, actor TEXT NOT NULL DEFAULT 'did:plc:op',
+    reason_type TEXT, reason TEXT, label_value TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE plyr_index.list_records (record_uri TEXT PRIMARY KEY, list_type TEXT);
+"""
+
+
+class FakePoster:
+    def __init__(self) -> None:
+        self.posts: list[tuple[str, Ref | None, bool]] = []
+        self.fail_after: int | None = None
+
+    def post(self, segments, reply_to=None, image=None) -> Ref:
+        if self.fail_after is not None and len(self.posts) >= self.fail_after:
+            raise RuntimeError('pds down')
+        n = len(self.posts) + 1
+        uri = f'at://did:plc:xnk7t5cvnnvzkmbf7wpss527/app.bsky.feed.post/p{n}'
+        self.posts.append((plain(segments), reply_to, image is not None))
+        return Ref(uri, f'c{n}', reply_to.root_uri if reply_to else uri, reply_to.root_cid if reply_to else f'c{n}')
+
+
+class FakeAppview:
+    def __init__(self, tracks: list[dict[str, Any]]) -> None:
+        self.tracks = tracks
+
+    def newest(self, method: str, since: datetime, pages: int = 10, **params: Any) -> list[dict[str, Any]]:
+        return self.tracks if method == 'listTracks' else []
+
+
+@pytest.fixture()
+def store():
+    with psycopg.connect(URL) as conn:
+        conn.execute(SCHEMA)
+        conn.execute(MIGRATION.read_text())
+        conn.commit()
+        yield Store(conn)
+
+
+def log(store: Store, action: str, subject: str = TRACK, **fields: Any) -> None:
+    store.conn.execute(
+        'INSERT INTO plyr_moderation.events (subject_uri, action, reason, label_value) VALUES (%s, %s, %s, %s)',
+        (subject, action, fields.get('reason'), fields.get('label_value')),
+    )
+    store.conn.commit()
+
+
+def test_first_run_starts_at_the_newest_entry(store):
+    log(store, 'label_applied', label_value='copyright-violation')
+    poster = FakePoster()
+    assert main.publish_decisions(store, poster, SITE) == 0
+    log(store, 'label_applied', label_value='sexual')
+    assert main.publish_decisions(store, poster, SITE) == 1
+
+
+def test_history_of_a_subject_is_one_thread_and_flags_stay_private(store):
+    main.publish_decisions(store, FakePoster(), SITE)
+    log(store, 'reported')
+    log(store, 'flagged_by_scan')
+    log(store, 'override_allow')  # nothing public about this track yet
+    log(store, 'label_applied', label_value='copyright-violation', reason='full commercial recording')
+    log(store, 'label_negated', label_value='copyright-violation', reason='uploader holds the rights')
+    log(store, 'override_allow')
+    poster = FakePoster()
+    assert main.publish_decisions(store, poster, SITE) == 3
+    (first, none, _), (second, parent, _), (third, grandparent, _) = poster.posts
+    assert first.startswith('labeled a track: copyright-violation') and none is None
+    assert second.startswith('withdrew the copyright-violation label') and parent.uri.endswith('/p1')
+    assert third.startswith('brought this track back') and grandparent.uri.endswith('/p2')
+    assert grandparent.root_uri.endswith('/p1')
+    assert main.publish_decisions(store, poster, SITE) == 0
+
+
+def test_a_failed_post_stops_the_run_and_is_retried(store):
+    main.publish_decisions(store, FakePoster(), SITE)
+    log(store, 'label_applied', label_value='sexual')
+    log(store, 'label_applied', subject='did:plc:ncwcsl2uejt5ci5qgn7spgis', label_value='ai')
+    poster = FakePoster()
+    poster.fail_after = 1
+    with pytest.raises(RuntimeError):
+        main.publish_decisions(store, poster, SITE)
+    poster.fail_after = None
+    assert main.publish_decisions(store, poster, SITE) == 1
+    assert [p[0].split('\n')[0] for p in poster.posts] == ['labeled a track: sexual', 'labeled an account: ai']
+
+
+def test_digest_posts_once_a_day_after_the_hour_and_lists_a_track_once(store):
+    tracks = [
+        track('b', 'track 1', 'a hangry mouse', created='2026-11-23T15:00:00Z'),
+        track('a', 'Round One', 'akai', created='2026-11-23T10:30:00Z'),
+    ]
+    appview, poster = FakeAppview(tracks), FakePoster()
+    before = datetime(2026, 11, 23, 23, 30, tzinfo=UTC)  # 5:30pm in chicago
+    assert not main.publish_digest(store, poster, appview, SITE, before, CHICAGO, 18)
+    after = datetime(2026, 11, 24, 0, 5, tzinfo=UTC)  # 6:05pm
+    assert main.publish_digest(store, poster, appview, SITE, after, CHICAGO, 18)
+    assert not main.publish_digest(store, poster, appview, SITE, after, CHICAGO, 18)
+    (root, _, picture), (listing, parent, _) = poster.posts
+    assert root == 'new on plyr.fm today: 2 tracks from akai and a hangry mouse' and picture
+    assert listing.index('Round One') < listing.index('track 1') and parent.uri.endswith('/p1')
+
+    # the next evening, the same tracks are not listed again, so there's no post
+    next_day = datetime(2026, 11, 25, 0, 5, tzinfo=UTC)
+    assert not main.publish_digest(store, poster, appview, SITE, next_day, CHICAGO, 18)
+    assert len(poster.posts) == 2
