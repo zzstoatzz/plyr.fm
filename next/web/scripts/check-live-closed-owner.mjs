@@ -66,26 +66,27 @@ try {
   if (await refused.count()) throw new Error(`the owner was refused: "${(await refused.first().innerText()).trim()}"`);
   await page.waitForFunction(() => window.__media.some(media => !media.paused && media.currentTime > 1), null, { timeout: 20_000 });
   await pause.click();
+  await mkdir('/tmp/plyr-live-playback', { recursive: true }).then(() => page.screenshot({ path: '/tmp/plyr-live-playback/closed-owner-private-page.png', fullPage: true })).catch(() => {});
 
-  // who can listen is changed from the track page's row, in edit track: out to everyone and back to only you
-  stage = 'making it public from the track page';
-  const audience = who => page.getByRole('link', { name: `who can listen: ${who}. change` });
-  await audience('only you').click();
+  // who can listen is changed in edit track, opened from the track page: out to everyone and back to only you
+  stage = 'making it public from edit track';
+  const edit = page.locator('main').getByRole('link', { name: 'edit track', exact: true });
+  await edit.click();
   await page.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^everyone/ }).check();
   await page.getByRole('button', { name: 'save', exact: true }).click();
   await page.waitForURL(/\/track\/trk_/, { timeout: 60_000 });
   publicNow = page.url().replace(/#.*$/, '');
-  await audience('everyone').waitFor({ timeout: 30_000 });
+  await page.getByRole('heading', { name: title, exact: true }).waitFor({ timeout: 30_000 });
+  await mkdir('/tmp/plyr-live-playback', { recursive: true }).then(() => page.screenshot({ path: '/tmp/plyr-live-playback/closed-owner-public-page.png', fullPage: true })).catch(() => {});
 
   stage = 'making it only you again';
-  await audience('everyone').click();
+  await edit.click();
   await page.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^only you/ }).check();
   await page.getByText('this takes it down from your public page', { exact: false }).waitFor();
   await page.getByRole('button', { name: 'save', exact: true }).click();
   await page.waitForURL(/\/track\/did%3A|\/track\/did:/, { timeout: 60_000 });
   publicNow = '';
   await page.getByRole('heading', { name: title, exact: true }).waitFor();
-  await audience('only you').waitFor({ timeout: 30_000 });
 
   stage = 'deleting the track';
   await page.getByRole('button', { name: 'delete track', exact: true }).click();

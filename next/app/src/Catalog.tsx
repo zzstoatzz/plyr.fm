@@ -1,6 +1,9 @@
 import { useAppearance } from './appearance';
 import { ListPlus, DotsThree as Ellipsis } from './icons';
-import { AudienceRow } from './access/AudienceRow';
+import { accessLabel } from '@plyr/next-core/access/label';
+import { isOpen } from '@plyr/next-core/access/policy';
+import { AUDIO_SPACE_TYPE } from './auth-config';
+import { EditTrackButton } from './EditTrackButton';
 import { collectionArtwork } from '@plyr/next-core/artwork';
 import { ownerTrackAddress } from '@plyr/next-core/track-access';
 import { useAuth } from './auth';
@@ -89,16 +92,16 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
       controls={<PlayerControl primary large glow={playing} icon={playing ? PauseIcon : PlayIcon} label={playing ? 'Pause' : 'Play'}
         busy={state === 'starting' || state === 'idle' && !collection.data && !collection.error} onPress={() => press(() => onPlay(track, queue))} />}
       stats={<Copy>only you</Copy>}
-      access={<AudienceRow track={track} />}
       utilities={waiting
         ? <InlineLink href={{ pathname: '/upload', params: { visibility: 'only-you' } }}>finish upload</InlineLink>
         : pending.error ? <Status error={pending.error} retry={pending.retry} />
-          : pending.data && <PrivateTrackDelete key={track.record.uri} track={track} auth={account} deletion={pds.deletion} deleted={() => {
+          : pending.data && <><EditTrackButton id={track.id} /><PrivateTrackDelete compact key={track.record.uri} track={track} auth={account} deletion={pds.deletion} deleted={() => {
             if (getAuth().rpc !== rpc) return;
             player.forgetPrivateTrack(track.record.uri);
             if (navigation.isFocused()) router.replace('/portal');
-          }} />} />;
+          }} /></>} />;
   }
+  const mine = account.did === track.artist.did;
   return <>
     <TrackPresentation track={track}
       controls={<>
@@ -110,14 +113,13 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
         <View style={{ flex: 1, alignItems: 'center' }}><PlayerControl icon={ListPlus} label="Add to queue" onPress={() => onEnqueue(track)} /></View>
       </>}
       stats={<TrackPlayCount track={track} />}
+      byline={mine && !isOpen(track) ? accessLabel(track, AUDIO_SPACE_TYPE) : undefined}
       utilities={<>
         <ShareLink compact path={`/track/${encodeURIComponent(track.id)}`} />
+        {mine && <EditTrackButton id={track.id} />}
         <PlayerControl icon={Ellipsis} label="More" onPress={() => setActionsOpen(true)} />
       </>}
-      access={<>
-        {account.did === track.artist.did && <AudienceRow track={track} />}
-        <TrackSelling track={track} viewer={account.did} />
-      </>}
+      access={<TrackSelling track={track} viewer={account.did} />}
       comments={<TrackComments track={track} />} />
     {actionsOpen && <TrackMenu track={track} close={() => setActionsOpen(false)} actions={trackActions?.(track)} />}
   </>;

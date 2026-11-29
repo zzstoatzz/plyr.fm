@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import Icon from '$lib/ui/Icon.svelte';
 	import { onMount } from 'svelte';
 	import type { Track } from '@plyr/next-core/api';
 	import { auth } from '$lib/auth';
@@ -8,7 +9,6 @@
 	import { privateMusic } from '$lib/private-library';
 	import Loading from '$lib/ui/Loading.svelte';
 	import TrackDetail from './TrackDetail.svelte';
-	import AudienceRow from '$lib/access/AudienceRow.svelte';
 
 	let { account, rkey }: { account: ReturnType<typeof auth.getAuth>; rkey: string } = $props();
 	const pds = $derived(privateMusic(account));
@@ -85,7 +85,7 @@
 	<TrackDetail track={item} {playTrack}>
 		{#snippet ownerActions()}
 			<div class="track-actions">
-				{#if !uploadPending}<AudienceRow track={item} />{/if}
+				{#if !uploadPending && !removal}<a class="text-button" href={resolve('/(app)/edit-track/[id]', { id: item.id })}><Icon name="edit" size={18} />edit track</a>{/if}
 				{#if uploadPending}
 					<a class="text-button" href={resolve('/upload?visibility=only-you')}>finish upload</a>
 				{:else if removal}

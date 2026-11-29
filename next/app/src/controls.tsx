@@ -41,9 +41,9 @@ export function Page({ title, children, scrollRef, scrollEnabled, onScroll, onCo
   </ScrollView>;
 }
 
-export function Copy({ children, live = false }: { children: ReactNode; live?: boolean }) {
+export function Copy({ children, live = false, center = false }: { children: ReactNode; live?: boolean; center?: boolean }) {
   const theme = useAppearance();
-  return <Text accessibilityLiveRegion={live ? 'polite' : undefined} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale }}>{children}</Text>;
+  return <Text accessibilityLiveRegion={live ? 'polite' : undefined} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textAlign: center ? 'center' : undefined }}>{children}</Text>;
 }
 
 /** Typing text never drops below 16px: iOS Safari zooms the page into any smaller field on focus. */
