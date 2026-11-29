@@ -69,6 +69,7 @@
 	{:else if !ready}
 		<div class="step">
 			<p>sign in as {LABELER.handle}. it asks for one permission: changing the account's identity.</p>
+			<p class="subtle">have its password ready before you tap this: Bluesky's sign-in page gives up after five minutes without a step. if it says the session expired, come back here and tap it again.</p>
 			<button class="hero-pill primary" type="button" disabled={busy} onclick={signIn}>{busy ? 'opening…' : `sign in as ${LABELER.handle}`}</button>
 		</div>
 	{:else if step === 'start'}

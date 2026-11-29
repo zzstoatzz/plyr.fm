@@ -241,11 +241,12 @@ export async function login(identifier: string, deviceOnly: boolean, intent?: st
 /** Signs in as `handle` asking only to change its identity, then comes back to `returnTo`; the session it leaves stays signed in. */
 export async function signInForIdentity(handle: string, returnTo: string) {
 	const previous = auth.getAuth().did;
-	if (previous) sessionStorage.setItem(addAccountKey, previous);
+	// a sign-in that doesn't finish comes back to `returnTo` on the account it left
+	if (previous) sessionStorage.setItem(grantUpgradeKey, JSON.stringify({ did: previous, returnTo }));
 	try {
 		await (await oauthClient()).signInRedirect(handle, { scope: `atproto ${IDENTITY_SCOPE}`, state: returnPath(returnTo), prompt: 'login' });
 	} catch (error) {
-		if (previous) sessionStorage.removeItem(addAccountKey);
+		if (previous) sessionStorage.removeItem(grantUpgradeKey);
 		throw error;
 	}
 }
