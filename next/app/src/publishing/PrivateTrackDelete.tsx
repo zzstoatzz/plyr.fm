@@ -37,10 +37,10 @@ export function PrivateTrackDelete({ track, auth, deletion, deleted, open = fals
   if (state === 'closed') return <View style={{ alignSelf: 'flex-start', gap: 6 }}>
     <Action label={`Delete ${track.metadata.title}`} destructive onPress={() => setState('confirm')} />
   </View>;
-  return <View style={{ gap: 10, ...(compact && { flexBasis: '100%' }) }}>
-    <Copy>delete “{track.metadata.title}”? this deletes the current version, including changes made elsewhere. it cannot be undone here.</Copy>
-    {message && <Copy live>{message}</Copy>}
-    <View style={row}>
+  return <View style={{ gap: 10, ...(compact && { flexBasis: '100%', alignItems: 'center' }) }}>
+    <Copy center={compact}>delete “{track.metadata.title}”? this deletes the current version, including changes made elsewhere. it cannot be undone here.</Copy>
+    {message && <Copy live center={compact}>{message}</Copy>}
+    <View style={[row, compact && { justifyContent: 'center' }]}>
       {!auth.privateDeleting ? <Action label="Sign in again to delete" href={{ pathname: '/login', params: { return_to: '/track/' + track.id } }} />
         : state === 'unknown' ? <Action label={busy ? 'Checking deletion…' : 'Check deletion'} disabled={busy} onPress={() => void run(false)} />
           : <Action label={busy ? 'Deleting…' : 'Delete current track'} primary destructive disabled={busy} onPress={() => void run(true)} />}
