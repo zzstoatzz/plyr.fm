@@ -66,6 +66,12 @@ jobs:
         with:
           version: 0.17.0
 
+      # a cache saved before trim-zig-cache forgot manifests can still answer
+      # "hit" for a binary it no longer holds
+      - name: forget stale project manifests in the restored zig cache
+        working-directory: .
+        run: next/backend/scripts/trim-zig-cache .zig-cache
+
       # every dependency is a tangled.org archive; keep the fetched packages
       # so a tangled outage cannot fail a build whose deps have not changed
       - uses: actions/cache@v4
@@ -155,16 +161,12 @@ jobs:
           uv run ruff check ../next/backend/scripts
           uv run pytest -q ../next/backend/scripts/test_bench_http.py ../next/backend/scripts/test_bench_api_parity.py ../next/backend/scripts/test_canary_placement.py ../next/backend/scripts/test_canary_reconcile.py ../next/backend/scripts/test_canary_report.py ../next/backend/scripts/test_canary_smoke.py
 
-      # the cache keeps compiled tools and dependencies; this build's own
-      # binaries never match the next change's source, and left in they fill
-      # the 2 GiB limit within a few runs, which clears the whole cache and
-      # costs the next run ~100s rebuilding the build runner and translate-c
+      # keep compiled tools and dependencies, drop our own binaries and the
+      # manifests that name them (see the script for why both)
       - name: drop this build's own binaries from the zig cache
         if: always()
         working-directory: .
-        run: |
-          find .zig-cache/o -mindepth 2 -maxdepth 2 -type f \( -name plyr-backend -o -name test -o -name fuzz -o -name 'bench-*' \) -printf '%h\0' | xargs -0r rm -rf
-          du -sh .zig-cache
+        run: next/backend/scripts/trim-zig-cache .zig-cache
 
   fuzz:
     name: zig property harnesses
@@ -198,6 +200,12 @@ jobs:
         with:
           version: 0.17.0
 
+      # a cache saved before trim-zig-cache forgot manifests can still answer
+      # "hit" for a binary it no longer holds
+      - name: forget stale project manifests in the restored zig cache
+        working-directory: .
+        run: next/backend/scripts/trim-zig-cache .zig-cache
+
       - name: install openssl headers
         # the runner image already ships libssl-dev; apt-get update alone took 6-42s
         run: dpkg -s libssl-dev > /dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y libssl-dev; }
@@ -217,16 +225,12 @@ jobs:
           scripts/fetch-interop-fixtures && scripts/fetch-deps
           scripts/campaign run properties --out /tmp/plyr-properties || { tail -n 40 /tmp/plyr-properties/*.stderr.log; exit 1; }
 
-      # the cache keeps compiled tools and dependencies; this build's own
-      # binaries never match the next change's source, and left in they fill
-      # the 2 GiB limit within a few runs, which clears the whole cache and
-      # costs the next run ~100s rebuilding the build runner and translate-c
+      # keep compiled tools and dependencies, drop our own binaries and the
+      # manifests that name them (see the script for why both)
       - name: drop this build's own binaries from the zig cache
         if: always()
         working-directory: .
-        run: |
-          find .zig-cache/o -mindepth 2 -maxdepth 2 -type f \( -name plyr-backend -o -name test -o -name fuzz -o -name 'bench-*' \) -printf '%h\0' | xargs -0r rm -rf
-          du -sh .zig-cache
+        run: next/backend/scripts/trim-zig-cache .zig-cache
 
   mutants:
     name: zig property harnesses catch every mutant
@@ -260,6 +264,12 @@ jobs:
         with:
           version: 0.17.0
 
+      # a cache saved before trim-zig-cache forgot manifests can still answer
+      # "hit" for a binary it no longer holds
+      - name: forget stale project manifests in the restored zig cache
+        working-directory: .
+        run: next/backend/scripts/trim-zig-cache .zig-cache
+
       - name: install openssl headers
         # the runner image already ships libssl-dev; apt-get update alone took 6-42s
         run: dpkg -s libssl-dev > /dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y libssl-dev; }
@@ -278,13 +288,9 @@ jobs:
           scripts/fetch-interop-fixtures && scripts/fetch-deps
           scripts/campaign calibrate calibration --out /tmp/plyr-calibration || { grep -h '"outcome"' /tmp/plyr-calibration/run.json | sort | uniq -c; exit 1; }
 
-      # the cache keeps compiled tools and dependencies; this build's own
-      # binaries never match the next change's source, and left in they fill
-      # the 2 GiB limit within a few runs, which clears the whole cache and
-      # costs the next run ~100s rebuilding the build runner and translate-c
+      # keep compiled tools and dependencies, drop our own binaries and the
+      # manifests that name them (see the script for why both)
       - name: drop this build's own binaries from the zig cache
         if: always()
         working-directory: .
-        run: |
-          find .zig-cache/o -mindepth 2 -maxdepth 2 -type f \( -name plyr-backend -o -name test -o -name fuzz -o -name 'bench-*' \) -printf '%h\0' | xargs -0r rm -rf
-          du -sh .zig-cache
+        run: next/backend/scripts/trim-zig-cache .zig-cache

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Drop this build's own binaries from the saved zig cache, and forget the
+# manifests that name them.
+#
+# The cache keeps compiled tools and dependencies; our own binaries never
+# match the next change's source, and left in they fill the 2 GiB limit
+# within a few runs, which clears the whole cache and costs the next run
+# ~100s rebuilding the build runner and translate-c.
+#
+# Deleting an output directory alone poisons the cache: the compile manifest
+# for an unchanged source still answers "hit" with a path that no longer
+# exists, and zig treats a missing input as an error, not a miss ("checking
+# cache failed: file_open FileNotFound"). That failed the nightly run three
+# nights in a row (2026-11-26..28), when nothing had changed since the last
+# push. So the manifests go with the binaries: every manifest that lists one
+# of our own sources (a path that starts at src/, as opposed to zig-pkg/<hash>/src/
+# or the std lib) or names a dropped output directory.
+#
+# usage: trim-zig-cache [cache-dir]   (default .zig-cache)
+set -euo pipefail
+
+cache="${1:-.zig-cache}"
+[ -d "$cache/o" ] || { echo "no zig cache at $cache"; exit 0; }
+
+dropped="$(mktemp)"
+trap 'rm -f "$dropped"' EXIT
+
+find "$cache/o" -mindepth 2 -maxdepth 2 -type f \
+    \( -name plyr-backend -o -name test -o -name fuzz -o -name 'bench-*' \) \
+    -printf '%h\n' | sort -u > "$dropped"
+xargs -r rm -rf < "$dropped"
+
+forgotten=0
+if [ -d "$cache/h" ]; then
+    # manifest paths are NUL-terminated after a binary digest, so a project
+    # source is "src/" not preceded by "/"
+    pattern='(?<!/)src/'
+    while read -r dir; do pattern="$pattern|${dir##*/}"; done < "$dropped"
+    while IFS= read -r -d '' manifest; do
+        rm -f "$manifest"
+        forgotten=$((forgotten + 1))
+    done < <(grep -rlaPZ -- "$pattern" "$cache/h" || true)
+fi
+
+echo "dropped $(wc -l < "$dropped") binaries, forgot $forgotten manifests"
+du -sh "$cache"
