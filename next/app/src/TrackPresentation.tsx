@@ -9,8 +9,9 @@ import type { Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
 import { Cover, artistName } from './CatalogPieces';
 
-export function TrackPresentation({ track, controls, stats, utilities, access, comments }: {
+export function TrackPresentation({ track, controls, stats, utilities, access, comments, byline }: {
   track: Track; controls: ReactNode; stats: ReactNode; utilities: ReactNode; access?: ReactNode; comments?: ReactNode;
+  /** a few words after the artist's name, like who can listen when it isn't everyone */ byline?: string;
 }) {
   const theme = useAppearance();
   const router = useRouter();
@@ -24,10 +25,13 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
       <Text accessibilityRole="header" aria-level={1} style={{ color: theme.text, fontFamily: theme.fontFamily,
         textAlign: 'center', fontWeight: '800', fontSize: (compact ? 28 : 32) * theme.scale,
         lineHeight: (compact ? 34 : 39) * theme.scale, letterSpacing: -0.5 }}>{track.metadata.title}</Text>
-      <Link href={{ pathname: '/u/[handle]', params: { handle: track.artist.profile.handle || track.artist.did } }}
-        style={{ minHeight: 44, maxWidth: '100%', textAlign: 'center', paddingVertical: 11, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale }}>
-        {artistName(track)}
-      </Link>
+      <View style={styles.byline}>
+        <Link href={{ pathname: '/u/[handle]', params: { handle: track.artist.profile.handle || track.artist.did } }}
+          style={{ minHeight: 44, maxWidth: '100%', textAlign: 'center', paddingVertical: 11, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale }}>
+          {artistName(track)}
+        </Link>
+        {byline && <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' }}>· {byline}</Text>}
+      </View>
       {track.metadata.album && <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' }}>{track.metadata.album}</Text>}
     </View>
     <View style={styles.controls}>{controls}</View>
@@ -43,6 +47,7 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
 const styles = StyleSheet.create({
   page: { width: '100%', maxWidth: 640, alignSelf: 'center', alignItems: 'center', paddingTop: 16, paddingBottom: 20, gap: 18 },
   identity: { width: '100%', alignItems: 'center', gap: 4 },
+  byline: { maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6 },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: 320 },
   tags: { alignSelf: 'stretch', marginVertical: -6 },
   stats: { minHeight: 22, alignItems: 'center', marginTop: -8 },
