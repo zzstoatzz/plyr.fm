@@ -160,31 +160,6 @@ pub const PostgresModerationLog = struct {
         return labels.query(self.pool, allocator, request);
     }
 
-    pub fn labelsAfter(self: *PostgresModerationLog, allocator: std.mem.Allocator, src: []const u8, after_seq: i64, limit: u16) Error![]StoredLabel {
-        return labels.after(self.pool, allocator, src, after_seq, limit);
-    }
-
-    /// Carries the policy tables' active labels over to the labeler's DID;
-    /// see postgres_labels.reissue.
-    pub fn reissueLabels(self: *PostgresModerationLog, allocator: std.mem.Allocator, now_ms: i64) Error!usize {
-        const labeler = self.labeler orelse return error.LabelerUnavailable;
-        const conn = self.pool.acquire() catch return error.Unavailable;
-        defer self.pool.release(conn);
-        try begin(conn);
-        var committed = false;
-        defer if (!committed) rollback(conn);
-        // every api machine runs this at boot; one does the work
-        try exec(conn, "SELECT pg_advisory_xact_lock(hashtext('moderation-label-reissue'))", .{});
-        const count = try labels.reissue(conn, allocator, labeler, now_ms);
-        try commit(conn);
-        committed = true;
-        return count;
-    }
-
-    pub fn labelHead(self: *PostgresModerationLog, src: []const u8) Error!i64 {
-        return labels.head(self.pool, src);
-    }
-
     pub fn history(self: *PostgresModerationLog, allocator: std.mem.Allocator, subject: []const u8) Error![]Recorded {
         const conn = self.pool.acquire() catch return error.Unavailable;
         defer self.pool.release(conn);

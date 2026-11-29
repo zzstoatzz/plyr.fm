@@ -110,7 +110,17 @@ pub fn insert(conn: *pg.Conn, label: zat.Label, event_id: ?i64) Error!void {
 /// (moderation.plyr.fm taking over from did:web:api.next.plyr.fm), this
 /// carries every active label over to it, numbered after everything before.
 /// No log entry: nothing was decided, so nothing is announced. Idempotent.
-pub fn reissue(conn: *pg.Conn, allocator: std.mem.Allocator, labeler: *const Labeler, now_ms: i64) Error!usize {
+pub fn reissue(pool: *pg.Pool, allocator: std.mem.Allocator, labeler: *const Labeler, now_ms: i64) Error!usize {
+    const conn = pool.acquire() catch return error.Unavailable;
+    defer pool.release(conn);
+    // the api's role defaults to read-only transactions
+    try run(conn, "BEGIN READ WRITE");
+    var committed = false;
+    defer if (!committed) {
+        _ = conn.exec("ROLLBACK", .{}) catch {};
+    };
+    // every api machine runs this at boot; one does the work
+    try run(conn, "SELECT pg_advisory_xact_lock(hashtext('moderation-label-reissue'))");
     var missing: std.ArrayList([2][]const u8) = .empty;
     {
         var result = conn.query(unlabeled_policies, .{ labeler.did, now_ms * 1000 }) catch |err| {
@@ -132,7 +142,16 @@ pub fn reissue(conn: *pg.Conn, allocator: std.mem.Allocator, labeler: *const Lab
         };
         try insert(conn, label, null);
     }
+    try run(conn, "COMMIT");
+    committed = true;
     return missing.items.len;
+}
+
+fn run(conn: *pg.Conn, sql: []const u8) Error!void {
+    _ = conn.exec(sql, .{}) catch |err| {
+        logQueryError(conn, err);
+        return error.Unavailable;
+    };
 }
 
 pub fn project(conn: *pg.Conn, subject: []const u8, value: []const u8, active: bool, now_us: i64) Error!void {
@@ -335,17 +354,16 @@ test "operator labels are signed, projected, negated and served in seq order" {
 
     // a new labeler DID starts with every active label signed as it, numbered
     // after the old ones, once; the stream reads them by src
-    const head_before = try moderation.labelHead("did:web:api.next.plyr.fm");
+    const head_before = try head(pool, "did:web:api.next.plyr.fm");
     const successor = try Labeler.fromHex("did:plc:xnk7t5cvnnvzkmbf7wpss527", "4f3edf983ac636a65a842ce7c78d9aa706d3b113bce9c46f30d7d21715b23b1d");
-    moderation.labeler = &successor;
-    try std.testing.expectEqual(@as(usize, 2), try moderation.reissueLabels(arena, 6_000));
-    try std.testing.expectEqual(@as(usize, 0), try moderation.reissueLabels(arena, 7_000));
-    const carried = try moderation.labelsAfter(arena, successor.did, 0, 50);
+    try std.testing.expectEqual(@as(usize, 2), try reissue(pool, arena, &successor, 6_000));
+    try std.testing.expectEqual(@as(usize, 0), try reissue(pool, arena, &successor, 7_000));
+    const carried = try after(pool, arena, successor.did, 0, 50);
     try std.testing.expectEqual(@as(usize, 2), carried.len);
     try std.testing.expect(carried[0].seq > head_before);
     try std.testing.expectEqualStrings(labeled, carried[0].uri);
     try std.testing.expectEqualStrings("copyright-violation", carried[0].val);
     try std.testing.expectEqualStrings("sexual", carried[1].val);
     try std.testing.expect(!carried[0].neg);
-    try std.testing.expectEqual(carried[1].seq, try moderation.labelHead(successor.did));
+    try std.testing.expectEqual(carried[1].seq, try head(pool, successor.did));
 }

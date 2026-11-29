@@ -89,8 +89,12 @@ fn method(m: httpz.Method) exchange.Method {
     };
 }
 
-pub fn run(io: Io, port: u16, limits: Limits, app: router.App, labels: ?*label_stream.Hub) !void {
-    var handler: Handler = .{ .app = app, .labels = labels };
+pub fn run(io: Io, port: u16, limits: Limits, app: router.App) !void {
+    // subscribeLabels, for whoever follows next's labeler
+    var label_hub: ?label_stream.Hub = null;
+    if (app.moderation_log) |log| if (log.labeler) |labeler|
+        try label_stream.start(&label_hub, io, std.heap.smp_allocator, log.pool, labeler);
+    var handler: Handler = .{ .app = app, .labels = if (label_hub) |*hub| hub else null };
     var server = try httpz.Server(*Handler).init(io, std.heap.smp_allocator, .{
         .address = .all(port),
         .workers = .{ .max_conn = limits.max_connections },
@@ -113,6 +117,10 @@ fn makeRequestId(io: Io, buffer: []u8) ![]const u8 {
     const timestamp = Io.Timestamp.now(io, .real).toMicroseconds();
     const sequence = request_sequence.fetchAdd(1, .monotonic);
     return std.fmt.bufPrint(buffer, "req_{x}_{x}", .{ timestamp, sequence });
+}
+
+test {
+    _ = label_stream;
 }
 
 test "every httpz method maps to an exchange method of the same name" {

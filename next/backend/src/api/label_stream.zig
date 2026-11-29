@@ -17,7 +17,9 @@ const httpz = @import("httpz");
 const websocket = httpz.websocket;
 const zat = @import("zat");
 const query = @import("../internal/http/query.zig");
-const PostgresModerationLog = @import("../internal/moderation/postgres_log.zig").PostgresModerationLog;
+const pg = @import("pg");
+const labels = @import("../internal/moderation/postgres_labels.zig");
+const Labeler = @import("../internal/moderation/labeler.zig").Labeler;
 
 const log = std.log.scoped(.label_stream);
 
@@ -31,7 +33,7 @@ const write_timeout_ms = 10_000;
 pub const Hub = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
-    store: *PostgresModerationLog,
+    pool: *pg.Pool,
     /// the labeler DID; only its labels are streamed
     src: []const u8,
     mutex: std.Io.Mutex = .init,
@@ -91,13 +93,13 @@ pub const Hub = struct {
             var arena_state = std.heap.ArenaAllocator.init(self.allocator);
             defer arena_state.deinit();
             const arena = arena_state.allocator();
-            const labels = try self.store.labelsAfter(arena, self.src, subscriber.cursor, page_limit);
-            for (labels) |label| {
+            const page = try labels.after(self.pool, arena, self.src, subscriber.cursor, page_limit);
+            for (page) |label| {
                 const frame = try encodeLabel(arena, label);
                 try subscriber.conn.writeBin(frame);
                 subscriber.cursor = label.seq;
             }
-            if (labels.len < page_limit) return;
+            if (page.len < page_limit) return;
         }
     }
 };
@@ -114,6 +116,20 @@ fn encodeLabel(allocator: std.mem.Allocator, label: anytype) ![]u8 {
         .sig = label.sig,
     }};
     return zat.labels.encodeFrame(allocator, .{ .labels = .{ .seq = label.seq, .labels = &one } });
+}
+
+/// Starts the stream for `labeler`, and first signs as it every active label
+/// it has not (a new LABELER_DID starts with all of them; see
+/// postgres_labels.reissue). `hub` must outlive the server.
+pub fn start(hub: *?Hub, io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, labeler: *const Labeler) !void {
+    var arena_state = std.heap.ArenaAllocator.init(allocator);
+    defer arena_state.deinit();
+    const now_ms = std.Io.Timestamp.now(io, .real).toMilliseconds();
+    if (labels.reissue(pool, arena_state.allocator(), labeler, now_ms)) |count| {
+        if (count > 0) log.info("signed {d} active labels as {s}", .{ count, labeler.did });
+    } else |err| log.warn("label re-issue failed, retried next boot: {}", .{err});
+    hub.* = .{ .io = io, .allocator = allocator, .pool = pool, .src = labeler.did };
+    try hub.*.?.spawn();
 }
 
 pub const Context = struct {
@@ -172,7 +188,7 @@ pub fn upgrade(hub: ?*Hub, req: *httpz.Request, res: *httpz.Response) !void {
     const stream_hub = hub orelse return refuse(res, 501, "MethodNotImplemented", "this server runs no labeler");
     const requested = parseCursor(req.arena, req.url.raw) catch
         return refuse(res, 400, "InvalidRequest", "cursor is a non-negative number");
-    const newest = stream_hub.store.labelHead(stream_hub.src) catch
+    const newest = labels.head(stream_hub.pool, stream_hub.src) catch
         return refuse(res, 503, "ServiceUnavailable", "labels are temporarily unavailable");
     const ctx: Context = .{
         .hub = stream_hub,
