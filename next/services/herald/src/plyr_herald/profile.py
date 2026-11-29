@@ -69,7 +69,6 @@ INK = (13, 17, 23)
 PALE = (217, 229, 255)
 RING = (79, 134, 255)
 TAG = (255, 191, 107)
-RULE = (31, 42, 61)
 
 
 def avatar() -> bytes:
@@ -93,16 +92,8 @@ def avatar() -> bytes:
 
 
 def banner() -> bytes:
-    width, height = 1500, 500
-    image = Image.new('RGB', (width, height), INK)
-    draw = ImageDraw.Draw(image)
-    for y in range(100, height, 100):
-        draw.line([(0, y), (width, y)], fill=RULE, width=3)
-    cx, cy = 1240, 250
-    for r, w in ((330, 20), (235, 8), (150, 8)):
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=RING, width=w)
-    draw.ellipse([cx - 58, cy - 58, cx + 58, cy + 58], fill=RING)
-    return _png(image)
+    """a plain banner in the avatar's background color"""
+    return _png(Image.new('RGB', (1500, 500), INK))
 
 
 def _png(image: Image.Image) -> bytes:
