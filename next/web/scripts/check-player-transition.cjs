@@ -42,7 +42,7 @@ async function transition(browser, origin, width, reducedMotion) {
         const box = art?.getBoundingClientRect();
         frames.push({
           path: location.pathname,
-          top: sheet?.getClientRects().length ? sheet.getBoundingClientRect().top : null,
+          top: sheet?.getClientRects().length ? sheet.closest('dialog').getBoundingClientRect().top : null,
           dock: dock?.getClientRects().length > 0,
           art: box?.width ? { x: box.x, y: box.y, width: box.width } : null,
           titleScale: title ? new DOMMatrix(getComputedStyle(title).transform).a : null
@@ -65,7 +65,7 @@ async function transition(browser, origin, width, reducedMotion) {
     assert.equal(await closeButton.evaluate(node => node.matches(':focus-visible')), false, 'opening does not highlight Close');
     await page.keyboard.press('Tab');
     assert.ok(await closeButton.evaluate(node => node.matches(':focus-visible')), 'keyboard navigation still highlights Close');
-    await page.waitForFunction(sheet => !sheet.style.transform, await panel.elementHandle());
+    await page.waitForFunction(sheet => !sheet.style.transform, await dialog.elementHandle());
     const opened = await page.evaluate(() => window.playerFrames.filter(frame => frame.top !== null));
     if (phone && reducedMotion === 'no-preference') {
       const tops = opened.map(frame => Math.round(frame.top));
@@ -120,7 +120,7 @@ async function transition(browser, origin, width, reducedMotion) {
       }
       assert.ok(sizes[0] > dockArt.width + 20 && sizes[0] < sizes[1] && sizes[1] < sizes[2], 'art grows as the sheet rises');
       await finger('touchEnd');
-      await page.waitForFunction(sheet => !sheet.style.transform, await panel.elementHandle());
+      await page.waitForFunction(sheet => !sheet.style.transform, await dialog.elementHandle());
       assert.ok((await dialog.getByTestId('now-playing-artwork').boundingBox()).width > sizes[2]);
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });
@@ -128,7 +128,7 @@ async function transition(browser, origin, width, reducedMotion) {
 
     await opener.click();
     await dialog.waitFor();
-    await page.waitForFunction(sheet => !sheet.style.transform, await panel.elementHandle());
+    await page.waitForFunction(sheet => !sheet.style.transform, await dialog.elementHandle());
     const destinations = [
       ['replyomatic', `/u/${tracks[0].artist.profile.handle}`],
       ['Open queue', '/queue']
@@ -142,7 +142,7 @@ async function transition(browser, origin, width, reducedMotion) {
       const source = new URL(page.url()).pathname;
       const link = dialog.getByRole('link', { name, exact: true });
       await link.scrollIntoViewIfNeeded();
-      const atRest = (await panel.boundingBox()).y;
+      const atRest = (await dialog.boundingBox()).y;
       await sampleFrames();
       await link.click();
       await page.waitForURL(origin + destination);
@@ -158,7 +158,7 @@ async function transition(browser, origin, width, reducedMotion) {
       if (destination !== destinations.at(-1)[1]) {
         await opener.click();
         await dialog.waitFor();
-        await page.waitForFunction(sheet => !sheet.style.transform, await panel.elementHandle());
+        await page.waitForFunction(sheet => !sheet.style.transform, await dialog.elementHandle());
       }
     }
     for (const path of [destinations[0][1], '/']) {

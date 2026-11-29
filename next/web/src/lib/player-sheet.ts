@@ -38,9 +38,8 @@ export function playerSheet(panel: HTMLElement, close: () => void, dockPull?: Do
 
 	function render(next: number) {
 		position = next;
-		panel.style.transform = next ? `translateY(${next}px)` : '';
-		// The sheet is see-through only while it is pulled away; at rest a bounce must not show the page under it.
-		dialog.toggleAttribute('data-pulled', next > 0);
+		// The whole sheet slides, scroll position and all, so a pull shows the page above it and never the sheet's own scrolled-off top.
+		dialog.style.transform = next ? `translateY(${next}px)` : '';
 		const progress = Math.min(1, next / Math.max(1, rest));
 		const phase = Math.max(0, (progress - 0.6) / 0.4);
 		const horizontal = phase * phase * (3 - 2 * phase);
@@ -91,10 +90,7 @@ export function playerSheet(panel: HTMLElement, close: () => void, dockPull?: Do
 		touch = undefined;
 		closing = true;
 		if (!phone.matches || reduced.matches || !ready) { close(); return; }
-		if (!position) {
-			measure();
-			rest += dialog.scrollTop;
-		}
+		if (!position) measure();
 		settle(rest, close);
 	}
 
@@ -149,10 +145,7 @@ export function playerSheet(panel: HTMLElement, close: () => void, dockPull?: Do
 		event.preventDefault();
 		const distance = dy - (touch.header ? 0 : touch.scroll);
 		if (!touch.header && touch.scroll > 0) dialog.scrollTop = Math.max(0, -distance);
-		if (!target && !position && distance > 0) {
-			measure();
-			if (touch.header) rest += dialog.scrollTop;
-		}
+		if (!target && !position && distance > 0) measure();
 		touch.speed = (y - touch.lastY) / Math.max(1, event.timeStamp - touch.time);
 		touch.time = event.timeStamp;
 		touch.lastY = y;

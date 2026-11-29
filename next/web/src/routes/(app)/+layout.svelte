@@ -377,6 +377,8 @@
 	dialog { width: min(36rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 1.2rem; padding: 0; }
 	dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 	dialog.now-sheet { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+	/* the sheet takes focus only so keys reach it; a ring would ride its top edge as it slides */
+	dialog.now-sheet:focus-visible { outline: none; }
 	@media (min-width: 721px) {
 		nav { height: calc(100dvh - var(--nav-dock, 0px)); min-height: 0; overflow-y: auto; padding: 0.875rem; }
 		.frame.hasPlayer { --nav-dock: var(--dock); }
@@ -447,7 +449,6 @@
 		nav .account .profile-avatar, nav .account .profile-avatar :global(svg) { width: 1.5rem; height: 1.5rem; }
 		dialog:not(.shortcuts) { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
 		dialog.now-sheet { overscroll-behavior: contain; }
-		dialog.now-sheet:global([data-pulled]) { background: transparent; }
 		.now-sheet::backdrop { background: rgb(0 0 0 / var(--player-backdrop, 0.18)); }
 	}
 </style>
