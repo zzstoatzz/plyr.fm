@@ -249,6 +249,13 @@ async function verify(browser, origin, width, scheme) {
       await dialog.waitFor({ state: 'hidden' });
       await open();
       assert.equal(await scrollTop(), 0, 'a sheet closed while scrolled reopens at the top');
+      // Safari can open or settle the sheet at a new scroll without a scroll event reaching it: the compact header follows the title anyway
+      await dialog.evaluate(node => { window.muteSheetScroll = event => event.stopImmediatePropagation(); node.addEventListener('scroll', window.muteSheetScroll, { capture: true }); });
+      await setScroll(600);
+      await condensed.waitFor();
+      await setScroll(0);
+      await condensed.waitFor({ state: 'hidden' });
+      await dialog.evaluate(node => node.removeEventListener('scroll', window.muteSheetScroll, { capture: true }));
     } else {
       const [art, controls] = await Promise.all([artwork.boundingBox(), slider.boundingBox()]);
       assert.ok(art.x + art.width < controls.x, 'desktop artwork and controls sit side by side');
