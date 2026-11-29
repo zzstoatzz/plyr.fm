@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { audienceOf, withAudience } from '../src/access/audience.ts';
 import { createTrackMoves, privateRecordFrom, rulesPlan, type MovePorts } from '../src/access/move.ts';
 import type { Policy, Rule } from '../src/access/policy.ts';
-import { choiceChanged, trackChoice } from '../src/access/track-choice.ts';
+import { choiceChanged, settleMove, trackChoice } from '../src/access/track-choice.ts';
 
 const DID = 'did:plc:artist';
 const config = { NSID: { track: 'fm.plyr.track' }, AUDIO_SPACE_TYPE: 'fm.plyr.audio', SPACE_MANAGING_APP: 'did:web:plyr.fm#space', PRIVATE_SPACE_TYPE: 'fm.plyr.privateMedia' };
@@ -26,8 +26,8 @@ function fakePds(initial: { public?: Record<string, unknown>; spaces?: Record<st
   const ports: MovePorts = {
     did: DID,
     async getPublic() { return state.public ? { cid: 'cid', value: state.public } : undefined; },
-    async createPublic(_rkey, record) { if (state.public) throw fail('RecordAlreadyExists'); state.public = record; state.log.push('createPublic'); },
-    async putPublic(_rkey, record) { state.public = record; state.log.push('putPublic'); },
+    async createPublic(_rkey, record) { if (state.public) throw fail('RecordAlreadyExists'); state.public = record; state.log.push('createPublic'); return 'cid-new'; },
+    async putPublic(_rkey, record) { state.public = record; state.log.push('putPublic'); return 'cid-new'; },
     async deletePublic() { state.public = undefined; state.log.push('deletePublic'); },
     async space(method, params, body) {
       const input = { ...params, ...(body as Record<string, unknown>) } as Record<string, any>;
@@ -85,7 +85,7 @@ test('an only-you track opened to supporters gets a public listing with no audio
 
 test('an only-you track made public keeps its key and leaves the private space', async () => {
   const { state, moves } = fakePds({ spaces: { [PRIVATE]: { r1: privateRecordFrom(open, 'fm.plyr.track') } } });
-  await moves.move('r1', 'only-you', 'everyone');
+  assert.equal(await moves.move('r1', 'only-you', 'everyone'), 'cid-new');
   assert.deepEqual(state.public!.audioBlob, blob);
   assert.equal(state.spaces.get(PRIVATE)!.records.size, 0);
 });
@@ -148,4 +148,12 @@ test('picking supporters & buyers starts with supporters, and only you drops the
   assert.deepEqual(start.ways, [{ kind: 'supporter' }]);
   assert.equal(audienceOf(withAudience(start, 'only-you')), 'only-you');
   assert.equal(audienceOf(withAudience(start, 'everyone')), 'everyone');
+});
+
+test('waiting for a moved track asks for its cid again while the catalog is catching up', async () => {
+  const asked: (string | undefined)[] = [];
+  const answers = ['pending', 'pending', 'indexed'] as const;
+  const status = await settleMove(async (_uri, cid) => { asked.push(cid); return { status: answers[asked.length - 1] }; }, 'at://x', 'cid-new');
+  assert.equal(status, 'indexed');
+  assert.deepEqual(asked, ['cid-new', 'cid-new', 'cid-new']);
 });

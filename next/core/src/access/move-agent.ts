@@ -15,6 +15,10 @@ export class MoveRequestError extends Error {
   constructor(code: string, message = 'could not change who can listen. try again.') { super(message); this.code = code; }
 }
 const object = (value: unknown): value is Value => !!value && typeof value === 'object' && !Array.isArray(value);
+function written(result: unknown): string {
+  if (!object(result) || typeof result.cid !== 'string') throw new Error('your PDS didn’t confirm the track. reload and try again.');
+  return result.cid;
+}
 
 export function agentTrackMoves(config: Config, agent: Agent, did: string, still: () => void = () => {}) {
   async function call(method: string, params?: Record<string, string>, body?: object | ArrayBuffer, contentType = 'application/json') {
@@ -40,8 +44,8 @@ export function agentTrackMoves(config: Config, agent: Agent, did: string, still
         return object(found) && typeof found.cid === 'string' && object(found.value) ? { cid: found.cid, value: found.value } : undefined;
       } catch (error) { if (error instanceof MoveRequestError && error.code === 'RecordNotFound') return undefined; throw error; }
     },
-    async createPublic(rkey, record) { await call('com.atproto.repo.createRecord', undefined, { repo: did, collection: track, rkey, record }); },
-    async putPublic(rkey, record, swap) { await call('com.atproto.repo.putRecord', undefined, { repo: did, collection: track, rkey, record, swapRecord: swap }); },
+    createPublic: async (rkey, record) => written(await call('com.atproto.repo.createRecord', undefined, { repo: did, collection: track, rkey, record })),
+    putPublic: async (rkey, record, swap) => written(await call('com.atproto.repo.putRecord', undefined, { repo: did, collection: track, rkey, record, swapRecord: swap })),
     async deletePublic(rkey, swap) { await call('com.atproto.repo.deleteRecord', undefined, { repo: did, collection: track, rkey, swapRecord: swap }); },
     space: (method, params, body) => call(method, params, body),
     async uploadBlob(bytes, mimeType) {

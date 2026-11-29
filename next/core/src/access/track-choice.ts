@@ -1,4 +1,4 @@
-import type { Track } from '../api.ts';
+import type { AwaitStatus, Track } from '../api.ts';
 import type { Auth } from '../auth-state.ts';
 import type { DownloadPolicy } from '../pds.ts';
 import { accessFromRules, accessRules, downloadsFor, type AccessDraft, type UploadOptions } from '../publishing/upload-access.ts';
@@ -40,6 +40,16 @@ export async function trackChoice(track: Track, record: Record<string, unknown> 
 export function choiceChanged(choice: TrackChoice, access: AccessDraft): boolean {
   const key = (draft: AccessDraft) => JSON.stringify({ closed: draft.closed, ways: [...draft.ways].map(way => JSON.stringify(way)).sort() });
   return key(choice.access) !== key(access);
+}
+
+/** waits for the catalog to show a moved track: the public record at `cid`, or with none (only you) its public listing gone.
+ *  a cid is needed because without one awaitRecord waits for the record to disappear */
+export async function settleMove(awaitRecord: (uri: string, cid?: string) => Promise<{ status: AwaitStatus }>, uri: string, cid: string | undefined, tries = 4): Promise<AwaitStatus> {
+  for (let attempt = 0; attempt < tries; attempt++) {
+    const { status } = await awaitRecord(uri, cid).catch(() => ({ status: 'pending' as const }));
+    if (status !== 'pending') return status;
+  }
+  return 'pending';
 }
 
 /** the rules a supporters & buyers choice writes; empty for the other two */
