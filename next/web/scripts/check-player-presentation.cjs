@@ -238,6 +238,17 @@ async function verify(browser, origin, width, scheme) {
       await continuity();
       await open();
       assert.equal(await scrollTop(), 0, 'reopening resets scroll');
+      // the scrubber's raised times stay under the compact header when the sheet scrolls past them
+      const time = dialog.getByText(/^−[0-9]+:[0-9]{2}$/);
+      await setScroll((await time.boundingBox()).y - 20);
+      const timeBox = await time.boundingBox();
+      assert.ok(timeBox.y > 10 && timeBox.y < 40, `the time sits under the header: ${JSON.stringify(timeBox)}`);
+      assert.ok(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-testid="now-playing-header"]'), [timeBox.x + timeBox.width / 2, timeBox.y + timeBox.height / 2]), 'the compact header covers the scrubber times');
+      // a sheet dismissed while scrolled reopens at its cover
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      await open();
+      assert.equal(await scrollTop(), 0, 'a sheet closed while scrolled reopens at the top');
     } else {
       const [art, controls] = await Promise.all([artwork.boundingBox(), slider.boundingBox()]);
       assert.ok(art.x + art.width < controls.x, 'desktop artwork and controls sit side by side');

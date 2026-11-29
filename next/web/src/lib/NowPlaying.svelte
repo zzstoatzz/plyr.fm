@@ -227,7 +227,7 @@
 
 <style>
 	.now { max-width: 33rem; margin: auto; padding: 0 1rem 2rem; background: var(--bg); }
-	header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; height: 3.5rem; color: var(--muted); font-size: var(--t-14); background: var(--bg); }
+	header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; height: 3.5rem; color: var(--muted); font-size: var(--t-14); background: var(--bg); }
 	.cover { position: relative; border-radius: 0.95rem; width: 100%; transform-origin: top left; }
 	.comment-toggle { display: inline-flex; gap: 0.3rem; width: auto; padding-inline: 0.5rem; font-size: var(--t-13-6); font-variant-numeric: tabular-nums; }
 	.comment-toggle[aria-pressed='true'] { color: var(--accent); }
