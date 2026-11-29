@@ -1,168 +1,142 @@
 ---
 title: "moderation"
-description: "what plyr.fm labels, what a label actually does, and how to appeal one"
+description: "the labels plyr.fm uses, what each one does, what we post about it, and how to disagree"
 ---
 
-plyr.fm publishes moderation decisions from
+plyr.fm's moderation decisions come from
 [@moderation.plyr.fm](https://bsky.app/profile/moderation.plyr.fm). This page
-explains what those decisions mean.
+covers the labels we use, what each one changes on plyr.fm, what we post when
+we make a decision, and what to do if you think we got one wrong.
 
-## labels are assertions, not deletions
+If you'd like to help review reports, see [helping moderate](/moderating).
 
-a label is a signed, public statement about a track or an account — anyone can read them
-through the AT Protocol
+## labels
+
+A label is a short tag, such as `copyright-violation`, that plyr.fm attaches
+to a track or an account and signs. Labels are public. Anyone can read them
+with the AT Protocol
 [`com.atproto.label.queryLabels`](https://docs.bsky.app/docs/api/com-atproto-label-query-labels)
-endpoint, and any client can subscribe to plyr.fm's labeler and decide for
-itself what to do with them.
+method or follow them live with `com.atproto.label.subscribeLabels`.
 
-what *we* do with a label on our own surfaces is a separate thing, and it is
-only binding on us. Another client reading the same label is free to render it
-differently.
+This page describes what plyr.fm does with each label. Other apps that read
+our labels can treat them however they like.
 
-## label kinds and who decides
+We use four labels.
 
-the difference is who gets to decide.
+### `sexual` and `porn`
 
-### adult audio — `sexual`, `porn`
+For adult audio. These are
+[standard AT Protocol values](https://github.com/bluesky-social/atproto/blob/main/packages/api/definitions/labels.json)
+that Bluesky and other apps already know.
 
-a rendering default that **you** control. These are
-[standard AT Protocol values](https://github.com/bluesky-social/atproto/blob/main/packages/api/definitions/labels.json),
-not plyr.fm inventions.
+- Hidden from the home feed, search and recommendations, unless you turn on
+  **sensitive audio** in settings.
+- Never played on radio, for anyone. Radio is one stream that everyone
+  hears together, so one person's setting can't decide it.
+- Still listed on the artist's page and in albums, playlists, likes and your
+  queue.
+- A link to the track always plays.
 
-- hidden from discovery, search, and recommendations unless you enable
-  **sensitive audio** in settings
-- shown in albums, playlists, likes, queues, and Subsonic browsing
-- never in shared radio, for anyone — radio is one synchronized stream, so no
-  single listener's preference can decide what everyone else hears
-- **still listed on the artist's own page**, and **a direct link plays for
-  anyone**
+See [sensitive content](/sensitive-content) for the settings.
 
-see [sensitive content](/sensitive-content) for the settings.
+### `copyright-violation`
 
-### copyright — `copyright-violation`
+For audio uploaded without the rights holder's permission. plyr.fm hosts the
+audio, so this one doesn't depend on anyone's settings.
 
-not a preference. plyr.fm stores and serves the audio, so acting on a credible
-copyright claim is our responsibility and no listener setting can waive it.
-
-- removed from discovery and radio for everyone
-- **a direct link still plays.** A fingerprint match is not a finding — covers,
-  remixes, and an artist's own catalogue all match — so being flagged does not
-  break the uploader's own link
-- removal from plyr.fm is a separate, deliberate decision made by a person
+- Hidden from the home feed, search, recommendations and radio for everyone.
+- Hidden from artist pages, albums, playlists and likes.
+- A link to the track still plays. Covers, remixes and an artist's own
+  catalogue often match a copyright scan, so we don't break the uploader's
+  link over a match.
+- Deleting a track from plyr.fm is a separate decision, made by a person.
 
 <span id="ai-generated-audio"></span>
 
-### ai-generated audio — `ai`, on an account
+### `ai`, on an account
 
-a label on the **account** rather than on one track. plyr.fm applies it when
-an account publishes AI-generated audio — an AI agent, for instance — without
-tagging its tracks `ai`. A person makes this call; nothing applies it
-automatically.
+For an account that publishes AI-generated audio without tagging its tracks
+`ai`, such as an AI agent. This label goes on the account. A person applies it;
+nothing applies it automatically.
 
-- the account's tracks are treated as if each were tagged `ai`: out of the
-  latest feed and for you unless you unhide `ai` in the hidden-tag filter on
-  the home feed, and on radio only
-  through the slop station
-- the artist page lists every track, says the account is labeled, and links
-  here
-- nothing is written to the account's records — the label lives on plyr.fm's
-  labeler, where anyone can read it
+- Every track from the account is treated as tagged `ai`. Those tracks are
+  left out of the latest feed and for you, unless you unhide `ai` in the
+  hidden-tag filter on the home feed. On radio they only play on the slop
+  station.
+- The artist page still lists every track, says the account is labeled, and
+  links here.
+- Nothing is written to the account's own records. The label is stored with
+  plyr.fm's labeler.
 
-if you publish AI-generated audio, tag it `ai` (see
-[uploading](/artists/#ai-generated-audio)) and no account label is needed.
+If you publish AI-generated audio, tag it `ai` (see
+[uploading](/artists/#ai-generated-audio)) and your account won't need a label.
 
-## where a label applies
+## where labels apply
 
-A label changes **where a track surfaces**, never whether you can reach
-something you went looking for. Two kinds of place:
+Labels mostly affect the places plyr.fm picks tracks for you: the home feed,
+search, recommendations and radio. Places you open yourself, like an artist's
+page, an album or a link someone sent you, mostly show what's there.
 
-- **surfaces we choose for you** — the home feed, search, recommendations,
-  radio. Labels filter here.
-- **places you navigated to** — an artist's page, an album, a playlist,
-  someone's likes, your queue, a track's own link. These show what is there.
-
-this mirrors how the AT Protocol models moderation, where the same post can be
-hidden in a feed but visible when you open it.
-
-### the full picture
-
-| where | adult (`sexual`, `porn`) | copyright |
+| where | `sexual`, `porn` | `copyright-violation` |
 |---|---|---|
-| home feed, search, for you | hidden unless you opt in | hidden |
-| radio | never, for anyone | never |
-| artist page | **shown** | hidden |
-| album, playlist | **shown** | hidden |
-| someone's likes | **shown** | hidden |
-| your queue | **shown** | hidden |
-| a track's own link, and playback | **plays** | **plays** |
-| your own uploads, in your portal | **shown** | **shown** |
-| Subsonic browsing | **shown** | hidden |
+| home feed, search, for you | hidden unless you turn it on | hidden |
+| radio | never | never |
+| artist page | shown | hidden |
+| album, playlist | shown | hidden |
+| someone's likes | shown | hidden |
+| your queue | shown | hidden |
+| a link to the track | plays | plays |
+| your own uploads | shown | shown |
+| Subsonic browsing | shown | hidden |
 | Subsonic shuffle | hidden | hidden |
 | listening rooms (jams) | hidden | hidden |
 
-radio and jams are shared, synchronized surfaces: one listener's preference
-cannot decide what everyone else hears, so adult audio stays out.
+You always see your own uploads, whatever labels they have.
 
-### two rules worth stating plainly
+## other decisions
 
-**you always see your own adult-labeled tracks.** On any surface, whatever your
-settings say. A label on your own upload never hides it from you — except in
-radio, which is shared, and except for copyright, which is not a preference.
+Besides labels, a moderator can make one of two decisions about a track:
 
-**a copyright label is not a preference.** No listener setting reveals a
-copyright-labeled track in discovery or collections. Creators can still see and
-manage their own uploads in the portal. Playback from a direct link still works: a fingerprint match is not
-a finding, and covers and remixes match.
+- **allow**: keep the track in feeds even though a copyright label or scan
+  match would hide it. This is the usual outcome for a cover or a licensed
+  remix. It doesn't change the adult-audio settings, which are yours.
+- **keep it off feeds**: take the track out of the home feed, search and
+  radio without a label. Its own page and link keep working.
 
-### operator overrides
+## what we post
 
-sometimes we review a label and decide the behavior should differ from the
-default:
+[@moderation.plyr.fm](https://bsky.app/profile/moderation.plyr.fm) posts each
+of these within about ten minutes:
 
-- **allow** — the label is right, and we are surfacing the track anyway. The
-  usual outcome for a cover or a licensed remix. It lifts copyright filtering;
-  it never overrides your adult-content preference, because what you are shown
-  is your call, not ours.
-- **exclude** — kept off shared surfaces with no label needed.
+- a label applied, with what it changes and why
+- a label removed
+- a track kept off feeds
 
-## what gets published, and what does not
+Later decisions about the same track or account are posted as replies to the
+first post, so its history reads as one thread.
 
-the moderation account posts **actions we took**, never suspicions we hold.
+We don't post reports, copyright scan matches, or reviews that ended with no
+action. A report or a scan match isn't a finding, and posting one would point
+at an uploader before anyone has checked. Posts never mention the uploader's
+handle or the person who reported them.
 
-published:
+The account also posts the day's new uploads at 6pm central time, on days
+when there are some.
 
-- a track removed
-- a track removed from discovery and radio
-- a label applied
-- a label withdrawn
+## if you think we got it wrong
 
-not published:
-
-- a track being flagged by our copyright scanner
-- a user report being filed
-- a review that concluded no action was needed
-
-the reason is the same in each case: announcing that something *might* be a
-problem, before anyone has decided whether it is, marks an uploader for
-something that may well turn out to be their own work. Posts never name the
-uploader and never mention a reporter.
-
-## if you think a decision is wrong
-
-use the report control on the track, or email
+Use the report button on the track, or email
 [help@plyr.fm](mailto:help@plyr.fm).
 
-decisions are reversible and reversal is recorded the same way the original
-decision was. Two things can happen when we are wrong, and they mean different
-things:
+Every decision can be undone, and undoing it is recorded and posted like the
+original. When we change our minds, one of two things happens:
 
-- **the label is withdrawn** — the assertion itself was mistaken
-- **the label stands and the track is surfaced anyway** — the match was real
-  but not a violation, which is the usual outcome for a cover or a remix
+- we remove the label, because it was wrong
+- we keep the label and allow the track anyway, because the match was real
+  but the track is fine to have up (often a cover or a remix)
 
-## federation
+## other apps and copies
 
-plyr.fm can remove a track from plyr.fm. It cannot remove it from other AT
-Protocol services that may have copies, and it does not delete anything from
-your own repository. Labels we publish travel to whoever subscribes to our
-labeler; what those services do with them is their decision, not ours.
+plyr.fm can only act on plyr.fm. It doesn't delete anything from your own
+account's data, and it can't remove copies held by other AT Protocol apps.
+Apps that follow our labels decide for themselves what to do with them.

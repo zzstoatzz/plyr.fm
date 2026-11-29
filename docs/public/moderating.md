@@ -1,0 +1,73 @@
+---
+title: "helping moderate"
+description: "how to get access to plyr.fm's report queue, and how to work through it"
+---
+
+plyr.fm's reports are reviewed by people. If you'd like to be one of them,
+this page covers how to get access and what to do once you have it. For what
+the labels and decisions mean, see [moderation](/moderation).
+
+## getting access
+
+1. Email [help@plyr.fm](mailto:help@plyr.fm) with the handle of the account
+   you'll sign in with and a line or two about why you'd like to help.
+2. Nate adds that account as a moderator and replies when it's done.
+
+Access is per account. If you sign in with a different account, you won't see
+the queue.
+
+## opening the queue
+
+1. Sign in at [next.plyr.fm](https://next.plyr.fm) with the account you sent.
+2. Go to [next.plyr.fm/moderation](https://next.plyr.fm/moderation).
+3. The first time, press **open the queue**. Your account's server asks you to
+   let plyr.fm read the queue and record decisions for you. Approve it and
+   you'll come back to the queue.
+
+## working through it
+
+The queue lists everything waiting for a person, oldest first. Each item shows
+why it's there: the reasons people gave when they reported it, or "flagged
+automatically" when a scan flagged it. If several people reported the same
+thing, the count is shown.
+
+Open an item to see:
+
+- a link to the track, album, playlist or profile
+- **what happened**: every report, flag and earlier decision, with dates and
+  any notes
+- whether it's currently allowed or kept off feeds
+
+Listen to the track or look at the profile before deciding.
+
+## deciding
+
+Pick one of these:
+
+- **nothing wrong**: closes the item and changes nothing. Nothing is posted.
+- **allow anyway**: keeps a track in feeds even when a copyright match would
+  hide it. Use it for covers, licensed remixes, or an artist's own work that
+  matched a scan.
+- **keep it off feeds**: takes the track out of the home feed, search and
+  radio. Its own page and link keep working.
+
+Allow and keep off feeds only apply to tracks, albums and playlists. For a
+comment or an account, the only choice in the queue is **nothing wrong**.
+
+You can add a short note with any decision. When you allow a track or keep it
+off feeds, the note is posted publicly by
+[@moderation.plyr.fm](https://bsky.app/profile/moderation.plyr.fm) as the
+reason, so write it for anyone to read and leave out personal details.
+
+A new report on something you closed puts it back in the queue.
+
+## labels
+
+Labels (`copyright-violation`, `sexual`, `porn`, and `ai` on an account) can't
+be applied from the queue yet. If you think something needs one, add a note
+saying so and email [help@plyr.fm](mailto:help@plyr.fm).
+
+## if you're unsure
+
+Leave the item open and ask. A wrong decision can be undone, but it's posted
+when it's made, so it's better to wait than to guess.

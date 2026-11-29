@@ -17,6 +17,7 @@ export default defineConfig({
         { slug: "artists" },
         { slug: "sensitive-content" },
         { slug: "moderation" },
+        { slug: "moderating" },
         {
           label: "developers",
           items: [
