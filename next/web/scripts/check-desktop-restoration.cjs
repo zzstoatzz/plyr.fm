@@ -61,7 +61,7 @@ async function verify(browser, origin, width, scheme) {
     await opener.click();
     const dialog = page.getByRole('dialog', { name: 'Now playing' });
     await dialog.waitFor();
-    await page.waitForFunction(() => !document.querySelector('[data-testid="now-playing-dismiss-region"]').style.transform);
+    await page.waitForFunction(() => !document.querySelector('dialog.now-sheet').style.transform);
     const bounds = await dialog.boundingBox();
     assert.deepEqual(bounds, { x: 0, y: 0, width, height }, 'Now Playing fills the viewport');
     const art = await page.getByTestId('now-playing-artwork').boundingBox();

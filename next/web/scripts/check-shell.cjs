@@ -106,7 +106,7 @@ async function screen(browser, phone, scheme) {
     await dock.getByRole('button', { name: 'Open now playing' }).click();
     const dialog = page.getByRole('dialog', { name: 'Now playing' });
     await dialog.getByRole('heading', { name: tracks[0].metadata.title }).waitFor();
-    await page.waitForFunction(node => getComputedStyle(node).transform === 'none', await dialog.getByTestId('now-playing-dismiss-region').elementHandle());
+    await page.waitForFunction(node => getComputedStyle(node).transform === 'none', await dialog.elementHandle());
     const cover = await dialog.getByTestId('now-playing-artwork').boundingBox();
     if (phone) assert.ok(cover.width >= width - 35, 'now playing cover fills the phone');
     await dialog.getByRole('button', { name: 'Share track' }).click();
@@ -116,17 +116,16 @@ async function screen(browser, phone, scheme) {
     if (phone) {
       const client = await context.newCDPSession(page);
       const touch = (type, y) => client.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 190, y }] });
-      const panel = dialog.locator('.now');
       await touch('touchStart', 120);
       await touch('touchMove', 146);
       await page.waitForTimeout(100);
       await touch('touchEnd');
       await dialog.waitFor();
-      await page.waitForFunction(node => getComputedStyle(node).transform === 'none', await panel.elementHandle());
+      await page.waitForFunction(node => getComputedStyle(node).transform === 'none', await dialog.elementHandle());
       await touch('touchStart', 120);
       await touch('touchMove', 162);
       await touch('touchMove', 297);
-      await page.waitForFunction(node => new DOMMatrix(getComputedStyle(node).transform).m42 > 100, await panel.elementHandle());
+      await page.waitForFunction(node => new DOMMatrix(getComputedStyle(node).transform).m42 > 100, await dialog.elementHandle());
       await touch('touchEnd');
       await dialog.waitFor({ state: 'hidden' });
       assert.ok(Number(await dock.getByRole('slider', { name: 'Playback position' }).inputValue()) >= 11);

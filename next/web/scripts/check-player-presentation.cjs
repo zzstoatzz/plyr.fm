@@ -96,7 +96,7 @@ async function verify(browser, origin, width, scheme) {
     const header = page.getByTestId('now-playing-header');
     const condensed = page.getByTestId('now-playing-condensed');
     const slider = dialog.getByRole('slider', { name: 'Playback position', exact: true });
-    const waitAtRest = () => page.waitForFunction(() => !document.querySelector('[data-testid="now-playing-dismiss-region"]')?.style.transform);
+    const waitAtRest = () => page.waitForFunction(() => !document.querySelector('dialog.now-sheet')?.style.transform);
     // The mouse leaves the dock after opening, so content scrolling under a parked pointer can't open a hover card.
     const open = async () => { await opener.click(); await page.mouse.move(1, 1); await dialog.waitFor(); await waitAtRest(); };
     const capture = name => page.screenshot({ path: path.join(output, `${width}-${scheme}-${name}.png`) });
@@ -106,7 +106,7 @@ async function verify(browser, origin, width, scheme) {
     });
     const setScroll = y => dialog.evaluate((node, scroll) => { node.scrollTop = scroll; }, y);
     const scrollTop = () => dialog.evaluate(node => node.scrollTop);
-    const offset = () => panel.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).m42);
+    const offset = () => dialog.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).m42);
     const present = async () => { await waitAtRest(); assert.ok(await dialog.isVisible()); };
     const continuity = async () => {
       const previous = await page.evaluate(() => window.playingAudio.currentTime);
@@ -128,7 +128,7 @@ async function verify(browser, origin, width, scheme) {
       if (scheme === 'light') assert.ok(Math.abs(centerOf(shareBox) - centerOf(playBox)) <= 1, `share sits under the play button: ${JSON.stringify({ shareBox, playBox })}`);
       assert.ok(below.y >= height - 1 && first.y + first.height >= height - 1, 'details start below the fold');
       assert.ok(bubble.y >= queueBox.y + queueBox.height && bubble.y + bubble.height <= height, `the more-below hint fits after the controls: ${JSON.stringify({ bubble, queueBox, height })}`);
-      // At rest the sheet itself is opaque, so Safari's bounce past either end shows the sheet, never the tab bar and dock under it.
+      // The sheet itself is opaque, so Safari's bounce past either end shows the sheet, never the tab bar and dock under it.
       const sheetAlpha = () => dialog.evaluate(node => {
         const probe = document.createElement('canvas').getContext('2d');
         probe.fillStyle = getComputedStyle(node).backgroundColor;
@@ -160,7 +160,7 @@ async function verify(browser, origin, width, scheme) {
       await touch('touchStart', [[x, y]]);
       await touch('touchMove', [[x, y + 150]]);
       await page.waitForFunction(() => document.querySelector('[data-testid="now-playing-dismiss-region"]').getBoundingClientRect().top > 100);
-      assert.equal(await sheetAlpha(), 0, 'a pulled sheet shows the page above it');
+      assert.ok((await dialog.boundingBox()).y > 100, 'a pulled sheet slides down whole and shows the page above it');
       await touch('touchStart', [[x, y + 150], [x + 30, y]]);
       await touch('touchEnd');
       await present();
@@ -168,7 +168,6 @@ async function verify(browser, origin, width, scheme) {
       await touch('touchMove', [[x, y + 150]]);
       await touch('touchCancel');
       await present();
-      assert.equal(await sheetAlpha(), 255, 'a sheet that settles back is opaque again');
       await touch('touchStart', [[x, y]]);
       await touch('touchMove', [[x, y + 150]]);
       await page.setViewportSize({ width, height: height + 30 });
@@ -188,6 +187,21 @@ async function verify(browser, origin, width, scheme) {
       await condensed.waitFor();
       assert.ok(await condensed.getByRole('button', { name: 'Pause', exact: true }).isVisible());
       await capture('scrolled');
+      // Pulling the header of a scrolled sheet slides the whole sheet down as it looks; the header stays on top of its content.
+      const scrolledHeader = await header.boundingBox();
+      const [hx, hy] = [scrolledHeader.x + scrolledHeader.width / 2, scrolledHeader.y + scrolledHeader.height / 2];
+      await touch('touchStart', [[hx, hy]]);
+      for (const distance of [20, 60, 120, 150]) await touch('touchMove', [[hx, hy + distance]]);
+      await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('dialog.now-sheet')).transform).m42 >= 140);
+      const [pulledSheet, pulledHeader] = await Promise.all([dialog.boundingBox(), header.boundingBox()]);
+      assert.ok(Math.abs(pulledHeader.y - pulledSheet.y) <= 1, `the header rides the top of the sliding sheet: ${JSON.stringify({ pulledSheet, pulledHeader })}`);
+      assert.equal(await scrollTop(), 600, 'a header pull keeps the sheet scrolled where it was');
+      await capture('scrolled-header-pull');
+      await touch('touchMove', [[hx, hy + 40]]);
+      await page.waitForTimeout(150);
+      await touch('touchEnd');
+      await present();
+      assert.equal(await scrollTop(), 600, 'a header pull that settles back leaves the scroll alone');
       const flick = async start => {
         await setScroll(start);
         await touch('touchStart', [[10, 260]]);
@@ -214,9 +228,9 @@ async function verify(browser, origin, width, scheme) {
       assert.equal(await offset(), 0, 'the sheet stays still before reaching the top');
       await touch('touchMove', [[body[0], body[1] + 150]]);
       await page.waitForFunction(() => {
-        const sheet = document.querySelector('[data-testid="now-playing-dismiss-region"]');
+        const sheet = document.querySelector('dialog.now-sheet');
         const offset = new DOMMatrix(getComputedStyle(sheet).transform).m42;
-        return sheet.closest('dialog').scrollTop === 0 && offset >= 30 && offset <= 50;
+        return sheet.scrollTop === 0 && offset >= 30 && offset <= 50;
       });
       await touch('touchMove', [[body[0], body[1] + 220]]);
       await touch('touchEnd');
