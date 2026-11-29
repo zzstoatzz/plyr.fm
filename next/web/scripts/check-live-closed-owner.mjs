@@ -20,7 +20,7 @@ audio.writeUInt16LE(16, 34); audio.write('data', 36); audio.writeUInt32LE(audio.
 const account = await browserAccount(handle, password, origin);
 const browser = await chromium.launch();
 const errors = [];
-let page, consented = false, uploaded = false, deleted = false, stage = 'signing in to the test account';
+let page, consented = false, uploaded = false, deleted = false, publicNow = '', stage = 'signing in to the test account';
 
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 850 }, hasTouch: true, serviceWorkers: 'block' });
@@ -67,12 +67,32 @@ try {
   await page.waitForFunction(() => window.__media.some(media => !media.paused && media.currentTime > 1), null, { timeout: 20_000 });
   await pause.click();
 
+  // who can listen is changed from the track page's row, in edit track: out to everyone and back to only you
+  stage = 'making it public from the track page';
+  const audience = who => page.getByRole('link', { name: `who can listen: ${who}. change` });
+  await audience('only you').click();
+  await page.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^everyone/ }).check();
+  await page.getByRole('button', { name: 'save', exact: true }).click();
+  await page.waitForURL(/\/track\/trk_/, { timeout: 60_000 });
+  publicNow = page.url().replace(/#.*$/, '');
+  await audience('everyone').waitFor({ timeout: 30_000 });
+
+  stage = 'making it only you again';
+  await audience('everyone').click();
+  await page.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^only you/ }).check();
+  await page.getByText('this takes it down from your public page', { exact: false }).waitFor();
+  await page.getByRole('button', { name: 'save', exact: true }).click();
+  await page.waitForURL(/\/track\/did%3A|\/track\/did:/, { timeout: 60_000 });
+  publicNow = '';
+  await page.getByRole('heading', { name: title, exact: true }).waitFor();
+  await audience('only you').waitFor({ timeout: 30_000 });
+
   stage = 'deleting the track';
   await page.getByRole('button', { name: 'delete track', exact: true }).click();
   await page.getByRole('button', { name: 'delete track', exact: true }).click();
   await page.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'detached' });
   deleted = true;
-  console.log(`the owner played their only-you track "${title}" on the first try`);
+  console.log(`the owner played their only-you track "${title}" on the first try, made it public and only-you again from edit track`);
 } catch (error) {
   const shown = await page?.locator('body').innerText().catch(() => '') ?? '';
   const media = await page?.evaluate(() => window.__media.map(m => `paused=${m.paused} t=${m.currentTime.toFixed(1)} rs=${m.readyState} err=${m.error?.code ?? '-'}`).join(', ')).catch(() => '?');
@@ -81,7 +101,12 @@ try {
 }
 finally {
   try {
-    if (uploaded && !deleted) {
+    if (uploaded && !deleted && publicNow) {
+      await page.goto(publicNow.replace('/track/', '/edit-track/'));
+      await page.getByRole('button', { name: 'delete', exact: true }).click();
+      await page.getByRole('button', { name: 'delete track', exact: true }).click();
+      await page.waitForURL('**/portal', { timeout: 30_000 });
+    } else if (uploaded && !deleted) {
       await page.goto(app + '/portal');
       const row = page.getByRole('list', { name: 'Your tracks' }).getByRole('listitem').filter({ hasText: title });
       await row.getByRole('link', { name: title }).click();
