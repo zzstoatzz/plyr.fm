@@ -1,0 +1,68 @@
+// Deletes every track the live checks uploaded as the dedicated test account, public or only you,
+// whatever state an earlier run left it in. CI runs it after the live checks on every deploy, even
+// when they fail, so a check that dies halfway never leaves its track behind. Only titles the live
+// checks write ("live … check <ISO time>") are touched; anything else on the account is left alone.
+import assert from 'node:assert/strict';
+
+const { ZAT_TEST_HANDLE: handle, ZAT_TEST_PASSWORD: password, ZAT_TEST_PDS: origin } = process.env;
+assert.ok(handle && password && origin, 'missing dedicated account credentials');
+const api = 'https://api.next.plyr.fm';
+const collection = 'fm.plyr.track';
+const privateSpace = did => `at:space/${did}/fm.plyr.privateMedia/self`;
+const testTitle = /^live [a-z ]+ check \d{4}-\d{2}-\d{2}T/;
+
+const request = (url, init) => fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(20_000) });
+const xrpc = method => new URL('/xrpc/' + method, origin);
+async function call(method, { params, body, token } = {}) {
+  const url = xrpc(method);
+  if (params) url.search = new URLSearchParams(params).toString();
+  const response = await request(url, body ? { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token } }
+    : { headers: token ? { authorization: 'Bearer ' + token } : {} });
+  const value = await response.json().catch(() => ({}));
+  return { ok: response.ok, value };
+}
+async function all(method, params, token) {
+  const records = [];
+  let cursor;
+  do {
+    const { ok, value } = await call(method, { params: { ...params, limit: '100', ...(cursor ? { cursor } : {}) }, token });
+    if (!ok) {
+      if (['SpaceNotFound', 'RepoNotFound'].includes(value.error)) return records;
+      throw new Error(`${method} failed: ${value.error ?? 'unavailable'}`);
+    }
+    records.push(...(value.records ?? []));
+    cursor = value.cursor;
+  } while (cursor);
+  return records;
+}
+
+const { ok, value: session } = await call('com.atproto.server.createSession', { body: { identifier: handle, password } });
+assert.ok(ok && session.did?.startsWith('did:plc:') && session.accessJwt, 'could not sign in to the test account');
+const token = session.accessJwt, did = session.did;
+const errors = [];
+let removed = 0;
+
+try {
+  for (const record of await all('com.atproto.repo.listRecords', { repo: did, collection }, token)) {
+    if (!testTitle.test(record.value?.title ?? '')) continue;
+    const rkey = record.uri.split('/').pop();
+    const result = await call('com.atproto.repo.deleteRecord', { body: { repo: did, collection, rkey, swapRecord: record.cid }, token });
+    if (!result.ok) { errors.push(new Error(`could not delete public "${record.value.title}": ${result.value.error}`)); continue; }
+    // the index drops it from the firehose; wait so a stale row never outlives the record
+    const gone = await request(`${api}/xrpc/fm.plyr.unspecced.awaitRecord?${new URLSearchParams({ uri: record.uri, timeoutMs: '15000' })}`).then(r => r.json()).catch(() => ({}));
+    if (!['deleted', 'absent'].includes(gone.status)) errors.push(new Error(`"${record.value.title}" is still indexed (${gone.status ?? 'no answer'})`));
+    removed++;
+    console.log(`deleted public "${record.value.title}"`);
+  }
+  for (const record of await all('com.atproto.space.listRecords', { space: privateSpace(did), repo: did, collection }, token)) {
+    if (!testTitle.test(record.value?.title ?? '')) continue;
+    const result = await call('com.atproto.space.deleteRecord', { body: { space: privateSpace(did), repo: did, collection, rkey: record.rkey }, token });
+    if (!result.ok) { errors.push(new Error(`could not delete only-you "${record.value.title}": ${result.value.error}`)); continue; }
+    removed++;
+    console.log(`deleted only-you "${record.value.title}"`);
+  }
+} finally {
+  await call('com.atproto.server.deleteSession', { body: {}, token: session.refreshJwt }).catch(() => {});
+}
+console.log(`removed ${removed} live test track${removed === 1 ? '' : 's'}`);
+if (errors.length) throw new AggregateError(errors, errors.map(error => error.message).join('; '));

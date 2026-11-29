@@ -16,6 +16,7 @@ on:
             verify-live-publish,
             verify-live-not-found,
             verify-live-playback,
+            sweep-live-test-tracks,
           ]
         default: preview
   pull_request:
@@ -294,7 +295,7 @@ jobs:
   # dispatched targets run alone; every deploy from main also runs the signed-out not-found check
   verify-live-browser:
     needs: deploy
-    if: always() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.deploy.result == 'success') || (github.event_name == 'workflow_dispatch' && (inputs.target == 'verify-live-upload-consent' || inputs.target == 'verify-live-jam' || inputs.target == 'verify-live-like' || inputs.target == 'verify-live-publish' || inputs.target == 'verify-live-not-found' || inputs.target == 'verify-live-playback')))
+    if: always() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.deploy.result == 'success') || (github.event_name == 'workflow_dispatch' && (inputs.target == 'verify-live-upload-consent' || inputs.target == 'verify-live-jam' || inputs.target == 'verify-live-like' || inputs.target == 'verify-live-publish' || inputs.target == 'verify-live-not-found' || inputs.target == 'verify-live-playback' || inputs.target == 'sweep-live-test-tracks')))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     concurrency: next-live-browser
@@ -373,6 +374,15 @@ jobs:
           ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
           ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
         run: node scripts/check-live-closed-owner.mjs
+      - name: delete every track the live checks uploaded
+        # runs after the checks whatever they did, so a check that dies halfway never leaves its track on the test account
+        if: "!cancelled()"
+        working-directory: next/web
+        env:
+          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
+          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
+          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+        run: node scripts/sweep-live-test-tracks.mjs
       - uses: actions/upload-artifact@v4
         if: always() && (github.event_name == 'push' || inputs.target == 'verify-live-playback')
         with:

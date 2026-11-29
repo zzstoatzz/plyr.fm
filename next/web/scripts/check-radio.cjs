@@ -133,6 +133,8 @@ async function stationFlow(browser, origin, width, scheme) {
     assert.equal(await now.getByRole('slider').count(), 0);
     assert.equal(await now.getByRole('button', { name: 'Next track' }).count(), 0);
     assert.ok(Number(await now.getByRole('progressbar', { name: 'Song progress' }).getAttribute('value')) >= 0.4);
+    // the media session follows the audio element's playing event, a tick after play() resolves
+    await page.waitForFunction(() => navigator.mediaSession.playbackState === 'playing', null, { timeout: 5_000 }).catch(() => {});
     assert.deepEqual(await page.evaluate(() => { const meta = navigator.mediaSession.metadata; return meta && [meta.title, meta.album, navigator.mediaSession.playbackState]; }),
       [airing.metadata.title, 'fresh radio', 'playing'], 'radio fills the lock screen like any track');
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-live.png`) });
@@ -216,6 +218,8 @@ async function broadcastFlow(browser, origin, width) {
     await now.getByText('live · firehose radio', { exact: true }).waitFor();
     assert.equal(await now.getByRole('link', { name: 'the atproto firehose, sonified' }).count(), 0, 'a broadcast has no artist page to link to');
     await page.waitForFunction(() => window.media.some(media => !media.paused && media.currentTime > 0.5), null, { timeout: 15_000 });
+    // the media session follows the audio element's playing event, a tick after play() resolves
+    await page.waitForFunction(() => navigator.mediaSession.playbackState === 'playing', null, { timeout: 5_000 }).catch(() => {});
     assert.deepEqual(await page.evaluate(() => { const meta = navigator.mediaSession.metadata; return meta && [meta.title, meta.artist, meta.album, meta.artwork.length, navigator.mediaSession.playbackState]; }),
       ['firehose', 'the atproto firehose, sonified', 'firehose radio', 1, 'playing'], 'the broadcast fills the lock screen');
     await page.screenshot({ path: path.join(output, `${width}-firehose-live.png`) });
