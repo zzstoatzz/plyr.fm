@@ -4,7 +4,7 @@
   import type { Track } from '@plyr/next-core/api';
   import { trackIdFromUri } from '@plyr/next-core/api';
   import { audienceOf } from '@plyr/next-core/access/audience';
-  import { choiceDownloads, choiceRules, moveBlocked } from '@plyr/next-core/access/track-choice';
+  import { choiceDownloads, choiceRules, moveBlocked, settleMove } from '@plyr/next-core/access/track-choice';
   import { accessProblem, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
   import { api } from '$lib/api';
   import { auth } from '$lib/auth';
@@ -52,11 +52,17 @@
     try {
       const rules = audience === 'supporters' ? await choiceRules(access) : [];
       const downloads = choiceDownloads(access, options);
-      await trackMoves(account).move(rkey, 'only-you', audience, rules, { ...(options.listed ? {} : { visibility: 'unlisted' }), ...(downloads ? { downloadPolicy: downloads } : {}) });
+      const cid = await trackMoves(account).move(rkey, 'only-you', audience, rules, { ...(options.listed ? {} : { visibility: 'unlisted' }), ...(downloads ? { downloadPolicy: downloads } : {}) });
       if (!current()) return;
       const uri = `at://${did}/${authConfig.NSID.track}/${rkey}`;
-      await api.awaitRecord(uri).catch(() => undefined);
+      const status = await settleMove(api.awaitRecord, uri, cid);
       if (!current()) return;
+      if (status !== 'indexed') {
+        // the track page would 404 until the catalog has it
+        toast.add('saved. it shows up on plyr.fm in a moment.', 'success');
+        await goto('/portal', { replaceState: true, invalidateAll: true });
+        return;
+      }
       toast.add(audience === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.', 'success');
       await goto(`/track/${encodeURIComponent(trackIdFromUri(uri))}`, { replaceState: true, invalidateAll: true });
     } catch (error) {

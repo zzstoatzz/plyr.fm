@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import { trackIdFromUri } from '@plyr/next-core/api';
 import { audienceOf } from '@plyr/next-core/access/audience';
-import { choiceDownloads, choiceRules, moveBlocked } from '@plyr/next-core/access/track-choice';
+import { choiceDownloads, choiceRules, moveBlocked, settleMove } from '@plyr/next-core/access/track-choice';
 import { accessProblem, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
 import { ownerTrackAddress } from '@plyr/next-core/track-access';
 import { trackArtwork } from '@plyr/next-core/artwork';
@@ -54,13 +54,19 @@ export function PrivateTrackForm({ id, auth, feedback }: { id: string; auth: Aut
     try {
       const rules = audience === 'supporters' ? await choiceRules(access) : [];
       const downloads = choiceDownloads(access, options);
-      await trackMoves(auth).move(rkey, 'only-you', audience, rules, { ...(options.listed ? {} : { visibility: 'unlisted' }), ...(downloads ? { downloadPolicy: downloads } : {}) });
+      const cid = await trackMoves(auth).move(rkey, 'only-you', audience, rules, { ...(options.listed ? {} : { visibility: 'unlisted' }), ...(downloads ? { downloadPolicy: downloads } : {}) });
       if (!current()) return;
       const uri = `at://${auth.did}/${NSID.track}/${rkey}`;
-      await api.awaitRecord(uri).catch(() => undefined);
+      const status = await settleMove(api.awaitRecord, uri, cid);
       if (!current()) return;
-      toast.success(audience === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.');
       feedback.busy(false);
+      if (status !== 'indexed') {
+        // the track page would say not found until the catalog has it
+        toast.success('saved. it shows up on plyr.fm in a moment.');
+        router.replace('/portal');
+        return;
+      }
+      toast.success(audience === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.');
       router.replace({ pathname: '/track/[id]', params: { id: trackIdFromUri(uri) } });
     } catch (failure) {
       if (current()) setError(failure instanceof Error ? failure.message : 'could not change who can listen. try again.');

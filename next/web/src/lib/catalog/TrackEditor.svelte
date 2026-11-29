@@ -20,7 +20,7 @@
   import EditorPanel from './EditorPanel.svelte';
   import AccessPicker from '$lib/publishing/AccessPicker.svelte';
   import { audienceOf } from '@plyr/next-core/access/audience';
-  import { choiceChanged, choiceDownloads, choiceRules, moveBlocked, moveWarning, trackChoice, type TrackChoice } from '@plyr/next-core/access/track-choice';
+  import { choiceChanged, choiceDownloads, choiceRules, moveBlocked, moveWarning, settleMove, trackChoice, type TrackChoice } from '@plyr/next-core/access/track-choice';
   import { accessProblem, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
   import { describePolicy } from '@plyr/next-core/access/policy';
   import { authConfig } from '$lib/auth-config';
@@ -177,9 +177,9 @@
         // the details are saved now, so a failed move retries against the record as it is
         revision = await pds.myTrack(track.record.uri);
         if (!current()) return;
-        await trackMoves(account).move(track.record.rkey, from, to, rules);
+        const cid = await trackMoves(account).move(track.record.rkey, from, to, rules);
         if (!current()) return;
-        status = (await api.awaitRecord(track.record.uri).catch(() => ({ status: 'pending' as const }))).status;
+        status = await settleMove(api.awaitRecord, track.record.uri, cid);
         if (!current()) return;
         toast.add(to === 'only-you' ? 'only you can see it now.' : to === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.', 'success');
       }

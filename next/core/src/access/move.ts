@@ -14,8 +14,9 @@ type Config = { NSID: { track: string }; AUDIO_SPACE_TYPE: string; SPACE_MANAGIN
 export interface MovePorts {
   did: string;
   getPublic(rkey: string): Promise<{ cid: string; value: Value } | undefined>;
-  createPublic(rkey: string, record: Value): Promise<void>;
-  putPublic(rkey: string, record: Value, swap: string): Promise<void>;
+  /** resolve to the written record's cid */
+  createPublic(rkey: string, record: Value): Promise<string>;
+  putPublic(rkey: string, record: Value, swap: string): Promise<string>;
   deletePublic(rkey: string, swap: string): Promise<void>;
   /** a space XRPC call; a failure carries the host's error name as `code` */
   space(method: string, params?: Record<string, string>, body?: object): Promise<unknown>;
@@ -136,46 +137,47 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     return found.value;
   }
 
-  /** move a track to `to`, with `rules` as its ways in when that's supporters & buyers; `fields` go on a public record made from a private one */
-  async function move(rkey: string, from: Audience, to: Audience, rules: Rule[] = [], fields: Value = {}): Promise<void> {
+  /** move a track to `to`, with `rules` as its ways in when that's supporters & buyers; `fields` go on a public record made from a private one.
+   *  resolves to the public record's cid, to wait for the catalog on; only you has none */
+  async function move(rkey: string, from: Audience, to: Audience, rules: Rule[] = [], fields: Value = {}): Promise<string | undefined> {
     if (to === 'supporters' && !rules.length) throw new Error('pick at least one way in.');
     if (from === 'only-you') {
       if (to === 'only-you') return;
       const value = { ...await readPrivate(rkey), ...fields };
       // a move that wrote the public record but couldn't remove the private copy only finishes the removal
-      if (await ports.getPublic(rkey)) {
+      let cid = (await ports.getPublic(rkey))?.cid;
+      if (cid) {
         // nothing to write
       } else if (to === 'everyone') {
-        await ports.createPublic(rkey, value);
+        cid = await ports.createPublic(rkey, value);
       } else {
         const target = spaceFor(did, rkey);
         await ensureManaged(target);
         const records = closedRecords(value, target, did, rkey);
         await putSpaceCopy(target, rkey, records.protected);
         await setRules(target, rules);
-        await ports.createPublic(rkey, records.public);
+        cid = await ports.createPublic(rkey, records.public);
       }
       await ports.space('com.atproto.space.deleteRecord', undefined, { space: privateSpace, repo: did, collection: NSID.track, rkey });
-      return;
+      return cid;
     }
 
     const current = await readPublic(rkey);
     const closed = closedIn(current.value);
     if (to === 'supporters') {
-      if (closed) { await setRules(closed.space, rules); return; }
+      if (closed) { await setRules(closed.space, rules); return current.cid; }
       const target = spaceFor(did, rkey);
       await ensureManaged(target);
       const records = closedRecords(current.value, target, did, rkey);
       await putSpaceCopy(target, rkey, records.protected);
       await setRules(target, rules);
-      await ports.putPublic(rkey, records.public, current.cid);
-      return;
+      return await ports.putPublic(rkey, records.public, current.cid);
     }
     if (to === 'everyone') {
-      if (!closed) return;
-      await ports.putPublic(rkey, reopenedRecord(current.value, await spaceCopy(closed)), current.cid);
+      if (!closed) return current.cid;
+      const cid = await ports.putPublic(rkey, reopenedRecord(current.value, await spaceCopy(closed)), current.cid);
       await dropSpaceCopy(closed, rkey);
-      return;
+      return cid;
     }
     const full = closed ? reopenedRecord(current.value, await spaceCopy(closed)) : current.value;
     const record = privateRecordFrom(await withOwnCover(full), NSID.track);
@@ -183,6 +185,7 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     await putSpaceCopy(privateSpace, rkey, record);
     await ports.deletePublic(rkey, current.cid);
     if (closed) await dropSpaceCopy(closed, rkey);
+    return undefined;
   }
 
   return { move };

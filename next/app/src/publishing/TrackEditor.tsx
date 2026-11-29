@@ -24,7 +24,7 @@ import { usePreviewUri } from './preview-uri';
 import { pickArtwork } from './artwork';
 import { canReplaceTrackAudio, validateReplacementAudio, TrackWriteUnconfirmed } from '@plyr/next-core/publishing/track-audio';
 import { audienceOf } from '@plyr/next-core/access/audience';
-import { choiceChanged, choiceDownloads, choiceRules, moveBlocked, moveWarning, trackChoice } from '@plyr/next-core/access/track-choice';
+import { choiceChanged, choiceDownloads, choiceRules, moveBlocked, moveWarning, settleMove, trackChoice } from '@plyr/next-core/access/track-choice';
 import { describePolicy } from '@plyr/next-core/access/policy';
 import { accessProblem, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
 import { ownerTrackAddress } from '@plyr/next-core/track-access';
@@ -169,9 +169,9 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
       if (moving) {
         latestRevision.current = await pds.myTrack(track.record.uri);
         if (!current()) return;
-        await trackMoves(auth).move(track.record.rkey, from, to, rules);
+        const cid = await trackMoves(auth).move(track.record.rkey, from, to, rules);
         if (!current()) return;
-        status = (await api.awaitRecord(track.record.uri).catch(() => ({ status: 'pending' as const }))).status;
+        status = await settleMove(api.awaitRecord, track.record.uri, cid);
         if (!current()) return;
         toast.success(to === 'only-you' ? 'only you can see it now.' : to === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.');
       }
