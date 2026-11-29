@@ -446,7 +446,8 @@
 		nav :is(a, button):focus-visible { outline-offset: -3px; }
 		nav .account .profile-avatar, nav .account .profile-avatar :global(svg) { width: 1.5rem; height: 1.5rem; }
 		dialog:not(.shortcuts) { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
-		dialog.now-sheet { background: transparent; overscroll-behavior: contain; }
+		dialog.now-sheet { overscroll-behavior: contain; }
+		dialog.now-sheet:global([data-pulled]) { background: transparent; }
 		.now-sheet::backdrop { background: rgb(0 0 0 / var(--player-backdrop, 0.18)); }
 	}
 </style>

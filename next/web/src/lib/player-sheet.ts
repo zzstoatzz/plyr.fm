@@ -39,6 +39,8 @@ export function playerSheet(panel: HTMLElement, close: () => void, dockPull?: Do
 	function render(next: number) {
 		position = next;
 		panel.style.transform = next ? `translateY(${next}px)` : '';
+		// The sheet is see-through only while it is pulled away; at rest a bounce must not show the page under it.
+		dialog.toggleAttribute('data-pulled', next > 0);
 		const progress = Math.min(1, next / Math.max(1, rest));
 		const phase = Math.max(0, (progress - 0.6) / 0.4);
 		const horizontal = phase * phase * (3 - 2 * phase);

@@ -128,6 +128,14 @@ async function verify(browser, origin, width, scheme) {
       if (scheme === 'light') assert.ok(Math.abs(centerOf(shareBox) - centerOf(playBox)) <= 1, `share sits under the play button: ${JSON.stringify({ shareBox, playBox })}`);
       assert.ok(below.y >= height - 1 && first.y + first.height >= height - 1, 'details start below the fold');
       assert.ok(bubble.y >= queueBox.y + queueBox.height && bubble.y + bubble.height <= height, `the more-below hint fits after the controls: ${JSON.stringify({ bubble, queueBox, height })}`);
+      // At rest the sheet itself is opaque, so Safari's bounce past either end shows the sheet, never the tab bar and dock under it.
+      const sheetAlpha = () => dialog.evaluate(node => {
+        const probe = document.createElement('canvas').getContext('2d');
+        probe.fillStyle = getComputedStyle(node).backgroundColor;
+        probe.fillRect(0, 0, 1, 1);
+        return probe.getImageData(0, 0, 1, 1).data[3];
+      });
+      assert.equal(await sheetAlpha(), 255, 'the sheet at rest is opaque');
       await hint.getByRole('button', { name: 'got it', exact: true }).click();
       await hint.waitFor({ state: 'detached' });
       assert.deepEqual(await artwork.boundingBox(), from, 'dismissing the hint does not move the cover');
@@ -152,6 +160,7 @@ async function verify(browser, origin, width, scheme) {
       await touch('touchStart', [[x, y]]);
       await touch('touchMove', [[x, y + 150]]);
       await page.waitForFunction(() => document.querySelector('[data-testid="now-playing-dismiss-region"]').getBoundingClientRect().top > 100);
+      assert.equal(await sheetAlpha(), 0, 'a pulled sheet shows the page above it');
       await touch('touchStart', [[x, y + 150], [x + 30, y]]);
       await touch('touchEnd');
       await present();
@@ -159,6 +168,7 @@ async function verify(browser, origin, width, scheme) {
       await touch('touchMove', [[x, y + 150]]);
       await touch('touchCancel');
       await present();
+      assert.equal(await sheetAlpha(), 255, 'a sheet that settles back is opaque again');
       await touch('touchStart', [[x, y]]);
       await touch('touchMove', [[x, y + 150]]);
       await page.setViewportSize({ width, height: height + 30 });
