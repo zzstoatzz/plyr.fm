@@ -7,7 +7,7 @@ import { Pressable, View, type ScrollViewInstance } from 'react-native';
 import { useAppearance } from '../appearance';
 import { Action, Copy, Field, Page } from '../controls';
 import { Text } from '../Text';
-import { Globe, Lock } from '../icons';
+import { Globe, Tag, UserCircle } from '../icons';
 import { pickMedia, retype } from '../media-picker';
 import type { MediaFile } from '../pds';
 import { readLocal, removeLocal, writeLocal } from '../storage';
@@ -316,7 +316,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
       <UploadBar summary={<Pressable accessibilityRole="button" accessibilityLabel={`who can listen: ${summary.label}${summary.detail ? `, ${summary.detail}` : ''}`} accessibilityHint="shows who can listen"
         onPress={() => scroll.current?.scrollTo({ y: Math.max(0, accessAt.current - 16), animated: true })}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, maxWidth: '55%', paddingHorizontal: 12, borderRadius: 22, backgroundColor: pressed ? theme.hover : theme.raised })}>
-        {access.closed ? <Lock size={16} color={theme.muted} /> : <Globe size={16} color={theme.muted} />}
+        {!access.closed ? <Globe size={16} color={theme.muted} /> : access.ways.length ? <Tag size={16} color={theme.muted} /> : <UserCircle size={16} color={theme.muted} />}
         <View style={{ flexShrink: 1 }}>
           <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: '700' }}>{summary.label}</Text>
           {!!summary.detail && <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale }}>{summary.detail}</Text>}

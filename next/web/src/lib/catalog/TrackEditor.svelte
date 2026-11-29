@@ -18,6 +18,14 @@
   import { clock, fileSize } from '$lib/media/format';
   import Icon from '$lib/ui/Icon.svelte';
   import EditorPanel from './EditorPanel.svelte';
+  import AccessPicker from '$lib/publishing/AccessPicker.svelte';
+  import { audienceOf } from '@plyr/next-core/access/audience';
+  import { choiceDownloads, choiceRules, moveBlocked, moveWarning, trackChoice, type TrackChoice } from '@plyr/next-core/access/track-choice';
+  import { accessProblem, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
+  import { describePolicy } from '@plyr/next-core/access/policy';
+  import { authConfig } from '$lib/auth-config';
+  import { artistName } from '$lib/tracks';
+  import { spacePolicies, trackMoves, trackPathAfter } from '$lib/access/track-choice';
 
   let { id, account, returnTo }: { id: string; returnTo?: string; account: ReturnType<typeof auth.getAuth> } = $props();
   const pds = untrack(() => createPds(account));
@@ -38,6 +46,14 @@
     if (url) return () => URL.revokeObjectURL(url);
   });
   let audio = $state<File>();
+  let choice = $state.raw<TrackChoice>();
+  let access = $state<AccessDraft>({ closed: false, ways: [] });
+  let options = $state<UploadOptions>({ listed: true });
+  let checked = $state(false);
+  const audience = $derived(audienceOf(access));
+  // plyr.fm storage serves the file openly, so a track kept there can only be open
+  const plyrStorage = $derived(!!revision && typeof revision.value.audioUrl === 'string' && !revision.value.audioBlob && !revision.value.audioSpace);
+  const warning = $derived(track && choice ? moveWarning(track, choice.audience, audience, choice.access.ways.some(way => way.kind === 'supporter' || way.kind === 'purchase')) : undefined);
   let audioInput = $state<HTMLInputElement>();
   let artworkInput = $state<HTMLInputElement>();
 
@@ -87,6 +103,13 @@
       description = text('description');
       tagsEdited = false;
       audio = artwork = undefined;
+      const found = await trackChoice(item, record.value, authConfig.AUDIO_SPACE_TYPE, spacePolicies(item.artist.did));
+      if (!current()) return;
+      choice = found;
+      access = found.access;
+      options = found.options;
+      checked = false;
+      if (location.hash === '#who-can-listen') void tick().then(() => document.getElementById('who-can-listen')?.scrollIntoView({ block: 'start' }));
       track = item;
       revision = record;
       conflict = confirm = false;
@@ -137,13 +160,29 @@
         await goto('/portal', { replaceState: true, invalidateAll: true });
         return;
       }
-      const status = await pds.editTrack(track.record.uri, {
+      const from = choice?.audience ?? 'everyone', to = audience;
+      const blocked = moveBlocked(account, from, to);
+      checked = true;
+      const problem = blocked ?? (to === 'supporters' ? accessProblem(access) : undefined);
+      if (problem) { failure = problem; return; }
+      const rules = to === 'supporters' ? await choiceRules(access) : [];
+      const listed = to === 'only-you' ? undefined : options.listed;
+      let status = await pds.editTrack(track.record.uri, {
         title, album, description, artwork, tags: tagsEdited ? tags.split('\n') : undefined,
-        audio: audio ? { file: audio, duration } : undefined
+        audio: audio ? { file: audio, duration } : undefined,
+        listed, downloads: to === 'only-you' ? undefined : choiceDownloads(access, options)
       }, revision);
       if (!current()) return;
+      if (to !== from || to === 'supporters') {
+        await trackMoves(account).move(track.record.rkey, from, to, rules);
+        if (!current()) return;
+        status = (await api.awaitRecord(track.record.uri).catch(() => ({ status: 'pending' as const }))).status;
+        if (!current()) return;
+        toast.add(to === 'only-you' ? 'only you can see it now.' : to === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.', 'success');
+      }
       saved = { status };
-      if (status === 'indexed' || status === 'deleted' || status === 'absent') await goto(trackPath, { replaceState: true, invalidateAll: true });
+      const next = trackPathAfter(account.did!, track.record.rkey, trackPath, to);
+      if (to === 'only-you' || status === 'indexed' || status === 'deleted' || status === 'absent') await goto(next, { replaceState: true, invalidateAll: true });
     } catch (error) {
       if (!current()) return;
       conflict = error instanceof TrackRevisionConflict || error instanceof TrackWriteUnconfirmed;
@@ -230,6 +269,11 @@
         {#if description.length > 4500}<p class="subtle count">{description.length} / 5000</p>{/if}
       </div>
     </div>
+
+    {#if track}
+      <AccessPicker bind:access bind:options artist={artistName(track)} title={title || track.metadata.title} {cover} disabled={busy || confirm} {checked} {plyrStorage} selling={false} {warning} locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
+      {#if choice?.others.length}<p class="subtle note">also set up elsewhere, and left as it is: {choice.others.map(describePolicy).join(', ')}.</p>{/if}
+    {/if}
 
     {#if failure && !conflict}<p role="alert" class="problem">{failure}</p>{/if}
     {#if confirm}

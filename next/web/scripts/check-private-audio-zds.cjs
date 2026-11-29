@@ -33,9 +33,9 @@ async function checkOwnerTrack(page, audio, previousSource, origin, appView, coo
   await editor.getByLabel('audio file', { exact: true }).setInputFiles({ name: 'fixture.wav', mimeType: 'audio/wav', buffer: shortAudio });
   await editor.getByRole('textbox', { name: 'title', exact: true }).fill(ownerTitle);
   await editor.getByRole('combobox', { name: 'tags', exact: true }).fill('field,ambient,');
-  // only you is closed with no ways in: one form, no separate private page
-  await editor.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio').nth(1).check();
-  await editor.getByText('no ways in means only you can play it', { exact: false }).waitFor();
+  // only you is one of who can listen's choices in the same form, no separate private page
+  await editor.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^only you/ }).check();
+  await editor.getByText('only you can see it or play it', { exact: false }).waitFor();
   assert.equal((await editor.locator('.tag-input .chip').allInnerTexts()).map(text => text.replace(/×$/, '').trim()).join('\n'), 'field\nambient');
   await page.getByRole('button', { name: 'upload', exact: true }).click();
   await page.waitForURL('**/portal');

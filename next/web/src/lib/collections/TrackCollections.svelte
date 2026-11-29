@@ -3,7 +3,6 @@
   import { resolve } from '$app/paths';
   import type { Track } from '@plyr/next-core/api';
   import { downloadAllowed } from '@plyr/next-core/downloads/model';
-  import { isPrivateTrack } from '@plyr/next-core/track-access';
   import { trackHref } from '$lib/tracks';
   import { auth } from '$lib/auth';
   import LikeButton from '$lib/listening/LikeButton.svelte';
@@ -11,6 +10,7 @@
   import TrackDownload from '$lib/downloads/TrackDownload.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import PlaylistSheet from './PlaylistSheet.svelte';
+  import AudienceRow from '$lib/access/AudienceRow.svelte';
 
   let { track, transport, compact = false }: { track: Track; transport: Snippet; compact?: boolean } = $props();
   let account = $state.raw(auth.getAuth());
@@ -41,8 +41,8 @@
       </button>
     {/if}
     {#if owner}<a class="chip" href={resolve('/(app)/edit-track/[id]', { id: track.id })}><Icon name="edit" size={18} />edit track</a>{/if}
-    {#if owner && !isPrivateTrack(track)}<a class="chip" href={`${trackHref(track)}/access`}><Icon name="lock" size={18} />who can listen</a>{/if}
   </div>
+  {#if owner}<div class="audience"><AudienceRow {track} /></div>{/if}
   {#if downloadable}<TrackDownload bind:this={downloader} bind:busy={downloading} {track} />{/if}
   {#if picking}<PlaylistSheet bind:this={picker} {track} onclose={() => { picking = false; }} />{/if}
 {/if}
@@ -50,6 +50,7 @@
 <style>
   .actions { display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; }
   .compact { justify-content: space-between; }
+  .audience { display: flex; justify-content: center; margin-top: 0.6rem; }
   .like { display: inline-flex; align-items: center; }
   /* the count sits beside the heart, never under its tile, so each pixel belongs to one control */
   .like :global(.likers) { min-height: 2.75rem; padding-inline: 0.25rem; font-size: var(--t-13-6); }

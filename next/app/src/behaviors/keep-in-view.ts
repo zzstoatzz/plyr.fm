@@ -4,6 +4,8 @@ import { Keyboard, type NativeScrollEvent, type NativeSyntheticEvent, type Scrol
 /** Scrolls a field back above the keyboard after it grows under it. */
 export type KeepInView = (field: Pick<HostInstance, 'measureInWindow'>) => void;
 export const KeepInViewContext = createContext<KeepInView | undefined>(undefined);
+/** Scrolls a form sheet so a section at `y` in its content starts at the top. */
+export const RevealContext = createContext<((y: number) => void) | undefined>(undefined);
 
 /** The scroll view keeps its own keyboard inset; this only follows a field that grows while someone types. */
 export function useKeepInView(gap = 16) {
@@ -18,5 +20,6 @@ export function useKeepInView(gap = 16) {
       if (over > 0) scroll.current?.scrollTo({ y: offset.current + over, animated: true });
     });
   }, [gap]);
-  return { scroll, onScroll, keep };
+  const reveal = useCallback((y: number) => scroll.current?.scrollTo({ y, animated: false }), []);
+  return { scroll, onScroll, keep, reveal };
 }

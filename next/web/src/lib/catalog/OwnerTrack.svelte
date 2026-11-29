@@ -8,6 +8,7 @@
 	import { privateMusic } from '$lib/private-library';
 	import Loading from '$lib/ui/Loading.svelte';
 	import TrackDetail from './TrackDetail.svelte';
+	import AudienceRow from '$lib/access/AudienceRow.svelte';
 
 	let { account, rkey }: { account: ReturnType<typeof auth.getAuth>; rkey: string } = $props();
 	const pds = $derived(privateMusic(account));
@@ -84,6 +85,7 @@
 	<TrackDetail track={item} {playTrack}>
 		{#snippet ownerActions()}
 			<div class="track-actions">
+				{#if !uploadPending}<AudienceRow track={item} />{/if}
 				{#if uploadPending}
 					<a class="text-button" href={resolve('/upload?visibility=only-you')}>finish upload</a>
 				{:else if removal}

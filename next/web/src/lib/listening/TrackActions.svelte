@@ -95,7 +95,7 @@
   {#if owner}
     <hr>
     <a class="text-button" href={resolve('/(app)/edit-track/[id]', { id: track.id })}><Icon name="edit" size={18} />edit track</a>
-    <a class="text-button" href={`${trackHref(track)}/access`}><Icon name="lock" size={18} />who can listen</a>
+    <a class="text-button" href={`/edit-track/${encodeURIComponent(track.id)}#who-can-listen`}><Icon name="globe" size={18} />who can listen</a>
   {/if}
   <hr>
   <a class="text-button" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}><Icon name="user" size={18} />go to artist</a>

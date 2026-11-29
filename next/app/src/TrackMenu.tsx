@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { PencilSimple as Pencil, ListPlus, Playlist as PlaylistIcon, SignIn as LogIn, ArrowLeft, Lock, SkipForward, UserCircle } from './icons';
+import { PencilSimple as Pencil, ListPlus, Playlist as PlaylistIcon, SignIn as LogIn, ArrowLeft, Globe, SkipForward, UserCircle } from './icons';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
@@ -35,8 +35,10 @@ export function TrackMenu({ track, close, actions, returnTo, anchor, lift }: { t
     if (Platform.OS === 'ios') setDestination(href);
     else { close(); router.push(href); }
   }
-  if (isPrivateTrack(track)) return <Sheet title="private track" close={close} anchor={anchor} lift={lift}>
+  const access: Href = { pathname: '/edit-track/[id]', params: { id: track.id, section: 'who-can-listen' } };
+  if (isPrivateTrack(track)) return <Sheet title="private track" close={close} visible={!destination} onDismiss={finishNavigation} anchor={anchor} lift={lift}>
     <ActionRow icon={ListPlus} label="add to private queue" onPress={() => { player.enqueue(track); close(); }} />
+    {did === track.artist.did && <ActionRow icon={Globe} label="who can listen" onPress={() => go(access)} />}
   </Sheet>;
   return <Sheet title={playlists && did ? 'add to playlist' : download ? 'download' : 'track options'} close={close} visible={!destination} onDismiss={finishNavigation} anchor={anchor} lift={lift}>
 
@@ -57,9 +59,9 @@ export function TrackMenu({ track, close, actions, returnTo, anchor, lift }: { t
         {did === track.artist.did && <ActionRow icon={Pencil} label="edit track"
           href={Platform.OS === 'ios' ? undefined : `/edit-track/${track.id}`}
           onPress={Platform.OS === 'ios' ? () => setDestination(`/edit-track/${track.id}`) : close} />}
-        {did === track.artist.did && <ActionRow icon={Lock} label="who can listen"
-          href={Platform.OS === 'ios' ? undefined : `/who-can-listen/${track.id}`}
-          onPress={Platform.OS === 'ios' ? () => setDestination(`/who-can-listen/${track.id}`) : close} />}
+        {did === track.artist.did && <ActionRow icon={Globe} label="who can listen"
+          href={Platform.OS === 'ios' ? undefined : access}
+          onPress={Platform.OS === 'ios' ? () => setDestination(access) : close} />}
         <ShareLink menu path={`/track/${encodeURIComponent(track.id)}`} />
         <ActionRow icon={UserCircle} label="go to artist" onPress={() => go({ pathname: '/u/[handle]', params: { handle: track.artist.profile.handle || track.artist.did } })} />
         {actions}
