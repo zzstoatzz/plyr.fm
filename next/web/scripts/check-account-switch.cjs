@@ -83,7 +83,17 @@ async function createAccount(name) {
       assert.doesNotMatch(await menu.innerText(), /did:plc:|signed out/, 'the menu names the account and lists no one as signed out');
       await page.keyboard.press('Escape');
     }
+    // signed in, the sign-in page moves on to where it was going
+    await page.goto(app + '/login?return_to=%2Fsettings');
+    await page.waitForURL(url => url.pathname === '/settings');
+    // switching accounts from the add-account page lands where it was going, not on a sign-in form
+    await page.goto(app + '/login?addAccount=1&return_to=%2Fsettings');
+    await page.locator('#account-handle').waitFor();
+    await you.click();
+    await menu.getByRole('button', { name: 'switch account' }).click();
+    await menu.getByRole('button', { name: new RegExp(first.handle.replace(/\./g, '\\.')) }).first().click();
+    await page.waitForURL(url => url.pathname === '/settings');
     assert.deepEqual(errors, []);
-    console.log('Two accounts signed in, four switches with a track playing and expired tokens, no sign-outs');
+    console.log('Two accounts signed in, four switches with a track playing and expired tokens, no sign-outs, never left on a sign-in form');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

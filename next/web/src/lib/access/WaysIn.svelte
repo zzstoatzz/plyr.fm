@@ -16,7 +16,9 @@
   let { track, offer, support, admitted = $bindable(false) }: { track: Track; offer?: Offer; support?: string; admitted?: boolean } = $props();
   const space = $derived(trackSpace(track, authConfig.AUDIO_SPACE_TYPE));
   let policies = $state.raw<Policy[]>();
-  const viewer = $derived(auth.getAuth().did ?? undefined);
+  // signing in, switching accounts or a session restoring after mount changes who's looking
+  let viewer = $state(auth.getAuth().did ?? undefined);
+  $effect(() => auth.subscribe(() => { viewer = auth.getAuth().did ?? undefined; }));
   $effect(() => {
     const current = space;
     if (!current) return;

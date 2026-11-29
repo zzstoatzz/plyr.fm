@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
@@ -12,7 +13,19 @@
 	let failure = $state('');
 	const intent = $derived(returnPath(page.url.searchParams.get('return_to')));
 
-	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
+	// a signed-in visitor has nothing to do here: on to where they were going. Adding an account
+	// stays until they sign in to another one or switch to one they already have.
+	const adding = page.url.searchParams.has('addAccount');
+	let arrivedAs: string | null | undefined;
+	function leaveIfSignedIn() {
+		if (!account.ready) return;
+		if (arrivedAs === undefined) arrivedAs = account.did;
+		if (account.did && (!adding || account.did !== arrivedAs)) void goto(intent ?? '/', { replaceState: true });
+	}
+	onMount(() => {
+		leaveIfSignedIn();
+		return auth.subscribe(() => { account = auth.getAuth(); leaveIfSignedIn(); });
+	});
 
 	async function submit(value: string, deviceOnly = page.url.searchParams.get('deviceOnly') === 'true') {
 		const identifier = value.trim().replace(/^at:\/\//, '').replace(/^@/, '');
