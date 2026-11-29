@@ -152,6 +152,8 @@
 			preloadNowPlaying();
 		} else if (player.nowPlaying && !dialog.open) {
 			dialog.showModal();
+			// Every open starts at the cover: Safari keeps a closed dialog's scroll, which would also cost the cover its flight home.
+			dialog.scrollTop = 0;
 			if (player.focusNowPlayingSheet) dialog.focus({ preventScroll: true });
 		}
 		else if (!player.nowPlaying && dialog.open) dialog.close();
