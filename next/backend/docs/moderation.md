@@ -78,6 +78,13 @@ DID, the service DID document leaves the key out.
 Not yet: `subscribeLabels`, and an `app.bsky.labeler.service` record that
 declares the values to outside apps.
 
+## public posts
+
+[next/services/herald](../../services/herald/README.md) posts every public
+action in the log (labels, withdrawn labels, removals from discovery) from
+@moderation.plyr.fm within about ten minutes, and once a day lists the new
+uploads. Reports and flags are never posted.
+
 ## rules
 
 automated flags come from [next/services/osprey](../../services/osprey/README.md):

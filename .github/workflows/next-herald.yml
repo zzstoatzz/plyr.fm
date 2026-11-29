@@ -1,0 +1,96 @@
+name: next herald
+
+# Posts from @moderation.plyr.fm (next/services/herald): every public moderation
+# action from next's log as it happens, and once a day, after 6pm in Chicago,
+# the new uploads, on days there are some. Its cursor and the posts it made live
+# in next's database. A push also brings the account's profile and label
+# wording in line with profile.py.
+
+on:
+  pull_request:
+    paths:
+      - "next/services/herald/**"
+      - "next/backend/migrations/0066_add_herald_posts.sql"
+      - ".github/workflows/next-herald.yml"
+  push:
+    branches: [main]
+    paths:
+      - "next/services/herald/**"
+      - "next/backend/migrations/0066_add_herald_posts.sql"
+      - ".github/workflows/next-herald.yml"
+  schedule:
+    - cron: "*/10 * * * *"
+
+permissions:
+  contents: read
+  # a push waits for that commit's next deploy (migration, grants) to land
+  actions: read
+
+jobs:
+  test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: herald_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: next/services/herald
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - run: uvx ruff check src tests && uvx ruff format --check src tests
+      - run: uv run --group dev pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/herald_test
+
+  post:
+    needs: test
+    if: always() && github.ref == 'refs/heads/main' && (needs.test.result == 'success' || needs.test.result == 'skipped')
+    runs-on: ubuntu-latest
+    # the deploy wait below allows up to 30 minutes
+    timeout-minutes: 40
+    concurrency:
+      group: next-herald-post
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: next/services/herald
+    env:
+      DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
+      # the app password of @moderation.plyr.fm; the herald refuses any other account
+      HERALD_HANDLE: ${{ secrets.NOTIFY_BOT_HANDLE }}
+      HERALD_APP_PASSWORD: ${{ secrets.NOTIFY_BOT_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - name: wait for this commit's next deploy
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 90); do
+            state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-next.yml/runs?head_sha=$GITHUB_SHA" \
+              --jq '.workflow_runs[0] | select(.) | .status + " " + (.conclusion // "")')"
+            case "$state" in
+              "completed success") exit 0 ;;
+              completed*) echo "next deploy for $GITHUB_SHA: $state"; exit 1 ;;
+              "") if [ "$i" -gt 6 ]; then echo "no next deploy for this commit"; exit 0; fi ;;
+            esac
+            sleep 20
+          done
+          echo "next deploy for $GITHUB_SHA didn't finish"; exit 1
+      - name: profile and label wording
+        if: github.event_name == 'push'
+        run: uv run python -m plyr_herald profile
+      - name: moderation actions
+        run: uv run python -m plyr_herald decisions
+      - name: the day's new uploads
+        run: uv run python -m plyr_herald digest

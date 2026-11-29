@@ -167,6 +167,24 @@ jobs:
               plyr_quota.record_outcome(TEXT, BOOLEAN), plyr_quota.window_end_us(TEXT) TO :"role";
           SQL
 
+      # The herald (next/services/herald, next-herald.yml) posts from
+      # @moderation.plyr.fm with the writer login: it reads the moderation log
+      # and keeps its cursor and the posts it made.
+      - name: grant herald state to the herald's role
+        env:
+          MIGRATOR_DATABASE_URL: ${{ secrets.ZIG_NEXT_MIGRATOR_DATABASE_URL }}
+          WRITER_DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
+        run: |
+          plain() { local url="${1/postgresql+psycopg:/postgresql:}"; url="${url/postgresql+psycopg2:/postgresql:}"; echo "${url/postgresql+asyncpg:/postgresql:}"; }
+          role="$(psql "$(plain "$WRITER_DATABASE_URL")" -X -q -At -v ON_ERROR_STOP=1 -c 'SELECT current_user')"
+          psql "$(plain "$MIGRATOR_DATABASE_URL")" -X -q -v ON_ERROR_STOP=1 -v role="$role" <<'SQL'
+          GRANT USAGE ON SCHEMA plyr_moderation, plyr_index TO :"role";
+          GRANT SELECT ON plyr_moderation.events, plyr_index.list_records TO :"role";
+          GRANT SELECT, INSERT, UPDATE ON plyr_moderation.herald_cursor, plyr_moderation.herald_posts,
+              plyr_moderation.herald_listed, plyr_moderation.herald_digest_replies TO :"role";
+          GRANT USAGE ON SEQUENCE plyr_moderation.herald_posts_id_seq TO :"role";
+          SQL
+
       # The atlas builder (next/scripts/build-atlas.py, next-build-atlas.yml)
       # runs with the writer login: it keeps the embeddings and the snapshot.
       - name: grant atlas state to the atlas builder's role
