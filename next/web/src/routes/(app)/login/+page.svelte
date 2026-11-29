@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
@@ -12,7 +13,30 @@
 	let failure = $state('');
 	const intent = $derived(returnPath(page.url.searchParams.get('return_to')));
 
-	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
+	const adding = $derived(page.url.searchParams.has('addAccount'));
+	// signed in already, this page is for signing in again (a permission this session doesn't have)
+	const again = $derived(!!account.did && !adding);
+
+	// who was signed in when the page settled; a different account after that (a switch, a restore
+	// that finished late, another tab) means there is nothing left to sign in for here
+	let arrivedAs: string | null | undefined;
+	function follow() {
+		if (!account.ready || busy) return;
+		if (arrivedAs === undefined) { arrivedAs = account.did; return; }
+		if (account.did && account.did !== arrivedAs) void goto(intent ?? '/', { replaceState: true });
+	}
+	onMount(() => {
+		follow();
+		return auth.subscribe(() => { account = auth.getAuth(); follow(); });
+	});
+
+	// signing in again is for the account already in use: start from its handle
+	let prefilled = false;
+	$effect(() => {
+		if (!again || prefilled || !account.handle) return;
+		prefilled = true;
+		if (!handle) handle = account.handle;
+	});
 
 	async function submit(value: string, deviceOnly = page.url.searchParams.get('deviceOnly') === 'true') {
 		const identifier = value.trim().replace(/^at:\/\//, '').replace(/^@/, '');
@@ -29,11 +53,12 @@
 </script>
 
 <svelte:window onpageshow={event => { if (event.persisted) busy = false; }} />
-<svelte:head><title>sign in · plyr.fm</title></svelte:head>
+<svelte:head><title>{adding ? 'add an account' : again ? 'sign in again' : 'sign in'} · plyr.fm</title></svelte:head>
 
 <section class="page-content login">
 	<form onsubmit={event => { event.preventDefault(); void submit(handle); }}>
-		<h1>sign in to plyr.fm</h1>
+		<h1>{adding ? 'add an account' : again ? 'sign in again' : 'sign in to plyr.fm'}</h1>
+		{#if again}<p class="subtle hint">you're signed in{account.handle ? ` as @${account.handle}` : ''}. signing in again updates what plyr.fm is allowed to do for you. <a href={intent ?? '/'}>go back</a></p>{/if}
 		<label for="account-handle">atmosphere account</label>
 		<AccountInput bind:value={handle} disabled={busy} select={value => { void submit(value); }} />
 		<p class="subtle hint">your handle from Bluesky, Blacksky, or another atmosphere app</p>

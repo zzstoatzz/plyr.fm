@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { applyLabelerChange, currentIdentity, LABELER, pointsAtNext, requestCode } from '@plyr/next-core/labeler-identity';
-	import { auth, canChangeIdentity, grantFailure, signInForIdentity } from '$lib/auth';
+	import { auth, canChangeIdentity, finishIdentityChange, grantFailure, signInForIdentity } from '$lib/auth';
 	import Loading from '$lib/ui/Loading.svelte';
 
 	let account = $state.raw(auth.getAuth());
@@ -14,6 +14,9 @@
 
 	const ready = $derived(account.did === LABELER.did && !!account.agent && canChangeIdentity());
 
+	// the change is made: the sign-in that made it has nothing left to do, so back to the account that started it
+	$effect(() => { if (done && account.did === LABELER.did) void finishIdentityChange(LABELER.did); });
+
 	onMount(() => {
 		const stop = auth.subscribe(() => { account = auth.getAuth(); });
 		void check();
@@ -22,7 +25,10 @@
 
 	async function check() {
 		readError = '';
-		try { done = pointsAtNext(await currentIdentity()); }
+		try {
+			const changed = pointsAtNext(await currentIdentity());
+			if (!done) done = changed;
+		}
 		catch (failure) { readError = failure instanceof Error ? failure.message : "couldn't read the account's identity."; }
 	}
 
@@ -47,7 +53,8 @@
 		if (!account.agent || !code.trim()) return;
 		busy = true;
 		error = '';
-		try { await applyLabelerChange(account.agent, code); await check(); }
+		// the directory accepted the change; reading it straight back can still show the old identity
+		try { await applyLabelerChange(account.agent, code); done = true; }
 		// the code stays in the field, so trying again keeps it
 		catch (failure) { error = failure instanceof Error ? failure.message : "that didn't go through. try again."; }
 		finally { busy = false; }
@@ -66,6 +73,7 @@
 		<Loading label="loading" />
 	{:else if done}
 		<p class="state">done. {LABELER.handle}'s labels come from next.plyr.fm now.</p>
+		{#if account.did === LABELER.did}<p class="subtle">you're still signed in as {LABELER.handle} on this tab. switch back from the account menu.</p>{/if}
 	{:else if !ready}
 		<div class="step">
 			<p>sign in as {LABELER.handle}. it asks for one permission: changing the account's identity.</p>
