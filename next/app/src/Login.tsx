@@ -26,6 +26,21 @@ export default function Login() {
   const [slow, setSlow] = useState(false);
   const pending = useRef(false);
   const identifier = handle.trim().replace(/^at:\/\//, '').replace(/^@/, '');
+  // signed in already, this screen is for signing in again (a permission this session doesn't have)
+  const again = !!auth.did;
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!again || prefilled.current || !auth.handle) return;
+    prefilled.current = true;
+    setHandle(current => current || auth.handle || '');
+  }, [again, auth.handle]);
+  // a different account after the screen settled (a restore that finished late) leaves nothing to sign in for
+  const arrivedAs = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!auth.ready || pending.current) return;
+    if (arrivedAs.current === undefined) { arrivedAs.current = auth.did; return; }
+    if (auth.did && auth.did !== arrivedAs.current) router.replace(intent ?? '/settings');
+  }, [auth.ready, auth.did, intent]);
 
   useEffect(() => {
     if (creating || busy || identifier.length < 2) return;
@@ -84,7 +99,8 @@ export default function Login() {
   }
 
   const host = creating ? provider.name : preview?.sign_in_host;
-  return <Page title={creating ? 'create account' : 'sign in to plyr.fm'}>
+  return <Page title={creating ? 'create account' : again ? 'sign in again' : 'sign in to plyr.fm'}>
+    {again && !creating && <Copy>you're signed in{auth.handle ? ` as @${auth.handle}` : ''}. signing in again updates what plyr.fm is allowed to do for you.</Copy>}
     <View style={row}>
       <Action label="sign in" selected={!creating} disabled={busy} onPress={() => { setCreating(false); setShowHelp(false); setError(undefined); }} />
       <Action label="create account" selected={creating} disabled={busy} onPress={() => { setCreating(true); setShowHelp(false); setError(undefined); }} />

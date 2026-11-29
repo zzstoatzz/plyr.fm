@@ -238,17 +238,37 @@ export async function login(identifier: string, deviceOnly: boolean, intent?: st
 	}
 }
 
+const identityReturnKey = 'plyr-next:identity-return';
+
 /** Signs in as `handle` asking only to change its identity, then comes back to `returnTo`; the session it leaves stays signed in. */
 export async function signInForIdentity(handle: string, returnTo: string) {
 	const previous = auth.getAuth().did;
 	// a sign-in that doesn't finish comes back to `returnTo` on the account it left
-	if (previous) sessionStorage.setItem(grantUpgradeKey, JSON.stringify({ did: previous, returnTo }));
+	if (previous) {
+		sessionStorage.setItem(grantUpgradeKey, JSON.stringify({ did: previous, returnTo }));
+		sessionStorage.setItem(identityReturnKey, previous);
+	}
 	try {
 		await (await oauthClient()).signInRedirect(handle, { scope: `atproto ${IDENTITY_SCOPE}`, state: returnPath(returnTo), prompt: 'login' });
 	} catch (error) {
-		if (previous) sessionStorage.removeItem(grantUpgradeKey);
+		if (previous) { sessionStorage.removeItem(grantUpgradeKey); sessionStorage.removeItem(identityReturnKey); }
 		throw error;
 	}
+}
+
+/**
+ * Once the identity change is made, the session that made it (identity permission only, nothing
+ * plyr.fm can use) is ended, and the tab goes back to the account that started it.
+ */
+export async function finishIdentityChange(did: Did) {
+	let previous: string | null = null;
+	try { previous = sessionStorage.getItem(identityReturnKey); } catch {}
+	if (auth.getAuth().did !== did || !previous || previous === did || !(await storedSessions()).has(previous)) return;
+	try { sessionStorage.removeItem(identityReturnKey); } catch {}
+	// a session that can do more than this (a full sign-in to that account) is theirs to keep
+	const identityOnly = grantedScope.split(' ').every(part => part === 'atproto' || part === IDENTITY_SCOPE);
+	try { await switchAccount(previous as Did); } catch { return; }
+	if (identityOnly) await forgetAccount(did);
 }
 
 export async function authorizeScrobbling() {
