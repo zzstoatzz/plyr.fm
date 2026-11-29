@@ -8,5 +8,5 @@ export function accessLabel(track: Track, audioSpaceType: string): string {
   if (isPrivateTrack(track) && !space) return 'only you';
   if (isOpen(track)) return track.access.visibility === 'unlisted' ? 'anyone with the link' : 'everyone';
   const rule = space ? implicitRule(space) : undefined;
-  return rule ? `open to ${describeRule(rule)}` : 'closed';
+  return rule ? `open to ${describeRule(rule)}` : 'supporters & buyers';
 }

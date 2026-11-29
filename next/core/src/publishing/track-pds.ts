@@ -3,6 +3,7 @@ import type { Did } from '../auth-state';
 import { trackIdFromUri, type AwaitStatus, type createApi } from '../api';
 import { isOpen } from '../access/policy';
 import type { MediaFile } from './private-music';
+import type { DownloadPolicy } from '../pds';
 import { normalizeTrackTags } from './track-tags';
 import { sameRecord } from './create-operation';
 import { sniffAudioLabel } from '../audio-format.ts';
@@ -20,6 +21,9 @@ export interface TrackEdits {
 	description: string;
 	/** a new cover (File), remove it (null), or keep it (undefined) */
 	artwork?: MediaFile | null;
+	/** in home, latest and top tracks; undefined leaves it as it is */
+	listed?: boolean;
+	downloads?: DownloadPolicy;
 }
 
 export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, settle, trackCollection, readPublicTrack }: {
@@ -57,6 +61,9 @@ export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, 
 			if (v) record[key] = v;
 			else delete record[key];
 		}
+		if (edits.listed === true) delete record.visibility;
+		else if (edits.listed === false) record.visibility = 'unlisted';
+		if (edits.downloads) record.downloadPolicy = edits.downloads;
 		if (edits.artwork === null) {
 			delete record.imageBlob;
 			delete record.imageUrl;

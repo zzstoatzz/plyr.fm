@@ -1,6 +1,6 @@
 import { useAppearance } from './appearance';
-import { ListPlus, Lock, DotsThree as Ellipsis } from './icons';
-import { Pill } from './HeroPieces';
+import { ListPlus, DotsThree as Ellipsis } from './icons';
+import { AudienceRow } from './access/AudienceRow';
 import { collectionArtwork } from '@plyr/next-core/artwork';
 import { ownerTrackAddress } from '@plyr/next-core/track-access';
 import { useAuth } from './auth';
@@ -61,14 +61,13 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
     return pds ? (await pds.track(rkey)) ?? null : null;
   }, [id, rkey, pds]);
   const result = useResource(load, 0, true);
-  // coming back from who can listen or edit track shows what changed
+  // coming back from edit track shows what changed
   const focus = useRef({ visited: false, retry: result.retry });
   focus.current.retry = result.retry;
   useFocusEffect(useCallback(() => {
     if (focus.current.visited) focus.current.retry();
     focus.current.visited = true;
   }, []));
-  const theme = useAppearance();
   const { state, pause: playing, press } = usePlayContext(tracksContext(result.data ? [result.data] : []));
   const loadPending = useCallback(async () => pds ? await pds.pending() : [], [pds]);
   const pending = useResource(loadPending);
@@ -90,6 +89,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
       controls={<PlayerControl primary large glow={playing} icon={playing ? PauseIcon : PlayIcon} label={playing ? 'Pause' : 'Play'}
         busy={state === 'starting' || state === 'idle' && !collection.data && !collection.error} onPress={() => press(() => onPlay(track, queue))} />}
       stats={<Copy>only you</Copy>}
+      access={<AudienceRow track={track} />}
       utilities={waiting
         ? <InlineLink href={{ pathname: '/upload', params: { visibility: 'only-you' } }}>finish upload</InlineLink>
         : pending.error ? <Status error={pending.error} retry={pending.retry} />
@@ -115,8 +115,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
         <PlayerControl icon={Ellipsis} label="More" onPress={() => setActionsOpen(true)} />
       </>}
       access={<>
-        {account.did === track.artist.did && <Pill icon={<Lock size={18 * theme.scale} color={theme.text} />} label="who can listen"
-          accessibilityLabel="Who can listen" role="link" onPress={() => router.push(`/who-can-listen/${track.id}`)} />}
+        {account.did === track.artist.did && <AudienceRow track={track} />}
         <TrackSelling track={track} viewer={account.did} />
       </>}
       comments={<TrackComments track={track} />} />

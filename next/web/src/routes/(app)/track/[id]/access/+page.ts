@@ -1,7 +1,5 @@
-import { api } from '$lib/api';
-import { loadOrError } from '$lib/load-error';
+import { redirect } from '@sveltejs/kit';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ params }) => ({
-	track: await loadOrError(() => api.track(params.id), "we couldn't find that track")
-});
+// who can listen moved into edit track
+export const load: PageLoad = ({ params }) => redirect(308, `/edit-track/${encodeURIComponent(params.id)}#who-can-listen`);

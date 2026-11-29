@@ -573,7 +573,7 @@
   {#if editing}
   <div class="bar">
       <button type="button" class="summary" aria-label="who can listen: {summary.label}{summary.detail ? `, ${summary.detail}` : ''}. change" onclick={() => document.getElementById('who-can-listen')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
-        <Icon name={access.closed ? 'lock' : 'globe'} size={17} /><b>{summary.label}</b>{#if summary.detail}<small>· {summary.detail}</small>{/if}<span class="caret"><Icon name="down" size={15} /></span>
+        <Icon name={!access.closed ? 'globe' : access.ways.length ? 'tag' : 'user'} size={17} /><b>{summary.label}</b>{#if summary.detail}<small>· {summary.detail}</small>{/if}<span class="caret"><Icon name="down" size={15} /></span>
       </button>
       <span class="hint rights">by uploading you confirm you have the rights to share this.</span>
     <button class="pill primary submit" type="submit" disabled={blocked}><Icon name="upload" size={18} />{submitting || privateBusy ? 'saving…' : 'upload'}</button>

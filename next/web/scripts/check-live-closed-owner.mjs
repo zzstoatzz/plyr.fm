@@ -48,8 +48,8 @@ try {
   const editor = page.locator('form:visible');
   await editor.getByLabel('audio file', { exact: true }).setInputFiles({ name: 'closed owner check.wav', mimeType: 'audio/wav', buffer: audio });
   await editor.getByRole('textbox', { name: 'title', exact: true }).fill(title);
-  await editor.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio').nth(1).check();
-  await editor.getByText('no ways in means only you can play it', { exact: false }).waitFor();
+  await editor.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^only you/ }).check();
+  await editor.getByText('only you can see it or play it', { exact: false }).waitFor();
   await page.getByRole('button', { name: 'upload', exact: true }).click();
   await page.waitForURL('**/portal', { timeout: 90_000 });
   uploaded = true;

@@ -2,10 +2,9 @@ import { formatPrice, parsePrice, priceText, type Rule } from '../access/policy.
 import { normalizeLink } from '../selling.ts';
 import type { BuyLink, DownloadPolicy } from '../pds.ts';
 
-// who can listen to a track being uploaded: open to everyone, or closed with
-// any number of ways in. closed with none is "only you", which stays in the
-// artist's private library; closed with some keeps the record public and the
-// audio in a space those ways open.
+// who can listen to a track: everyone (open), supporters & buyers (closed with
+// ways in: the record stays public and its audio sits in a space those ways
+// open), or only you (closed with none: the private library). see access/audience.ts.
 
 export const UPLOAD_CURRENCY = 'USD';
 export type WayDraft =
@@ -73,9 +72,9 @@ export function previewRules(access: AccessDraft, currency = UPLOAD_CURRENCY): {
   });
 }
 
-/** the floating bar's line: "open to everyone", "only you", "closed · supporters · $5 to buy" */
+/** the floating bar's line: "everyone", "only you", "supporters & buyers · supporters · $5 to buy" */
 export function accessSummary(access: AccessDraft, currency = UPLOAD_CURRENCY): { label: string; detail?: string } {
-  if (!access.closed) return { label: 'open to everyone' };
+  if (!access.closed) return { label: 'everyone' };
   if (!access.ways.length) return { label: 'only you' };
   const parts = access.ways.map(way => {
     if (way.kind === 'supporter') return 'supporters';
@@ -84,7 +83,7 @@ export function accessSummary(access: AccessDraft, currency = UPLOAD_CURRENCY): 
     const amount = parsePrice(way.price, currency);
     return amount ? `${formatPrice(amount, currency).replace(/[.,]00(?=\D*$)/, '')} to buy` : 'buyers';
   });
-  return { label: 'closed', detail: parts.join(' · ') };
+  return { label: 'supporters & buyers', detail: parts.join(' · ') };
 }
 
 /** a saved draft's access; one that can't be read comes back as only you, never open and never with a way the artist didn't pick */

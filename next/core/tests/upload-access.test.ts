@@ -19,7 +19,7 @@ test('open uploads write no rules; only you is closed with none', async () => {
   assert.deepEqual(await accessRules({ closed: false, ways: [{ kind: 'supporter' }] }, resolve), []);
   assert.equal(onlyYou({ closed: true, ways: [] }), true);
   assert.equal(onlyYou({ closed: true, ways: [{ kind: 'supporter' }] }), false);
-  assert.deepEqual(accessSummary({ closed: false, ways: [] }), { label: 'open to everyone' });
+  assert.deepEqual(accessSummary({ closed: false, ways: [] }), { label: 'everyone' });
   assert.deepEqual(accessSummary({ closed: true, ways: [] }), { label: 'only you' });
 });
 

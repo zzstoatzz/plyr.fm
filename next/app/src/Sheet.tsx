@@ -3,7 +3,7 @@ import { X } from './icons';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeepInViewContext, useKeepInView } from './behaviors/keep-in-view';
+import { KeepInViewContext, RevealContext, useKeepInView } from './behaviors/keep-in-view';
 import { useKeyboardInset } from './behaviors/use-keyboard-inset';
 import { useAppearance } from './appearance';
 import { Heading } from './CatalogPieces';
@@ -95,7 +95,7 @@ function SheetBody({ title, close, children, notice, anchor, lift, bar }: SheetP
       <ScrollView ref={keeper.scroll} {...edge.props} onScroll={event => { keeper.onScroll(event); edge.props.onScroll(event); }} style={form ? { flex: 1 } : undefined}
         keyboardShouldPersistTaps="handled" keyboardDismissMode={form ? 'interactive' : 'none'} automaticallyAdjustKeyboardInsets={form}
         contentContainerStyle={{ padding: 20, paddingTop: bar ? 16 : 4, paddingBottom: form ? 20 + insets.bottom : 20, gap: 12 }}>
-        <KeepInViewContext.Provider value={form ? keeper.keep : undefined}><ScrollEdgeProvider edge={edge.edge}>{children}</ScrollEdgeProvider></KeepInViewContext.Provider>
+        <KeepInViewContext.Provider value={form ? keeper.keep : undefined}><RevealContext.Provider value={form ? keeper.reveal : undefined}><ScrollEdgeProvider edge={edge.edge}>{children}</ScrollEdgeProvider></RevealContext.Provider></KeepInViewContext.Provider>
       </ScrollView>
     </View>
   </View>;
