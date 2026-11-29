@@ -1,7 +1,7 @@
 // Deletes every track the live checks uploaded as the dedicated test account, public or only you,
 // whatever state an earlier run left it in. CI runs it after the live checks on every deploy, even
 // when they fail, so a check that dies halfway never leaves its track behind. Only titles the live
-// checks write ("live … check <ISO time>") are touched; anything else on the account is left alone.
+// checks write ("live … check <ISO time>"), and old staging smoke fixtures, are touched; anything else on the account is left alone.
 import assert from 'node:assert/strict';
 
 const { ZAT_TEST_HANDLE: handle, ZAT_TEST_PASSWORD: password, ZAT_TEST_PDS: origin } = process.env;
@@ -10,6 +10,9 @@ const api = 'https://api.next.plyr.fm';
 const collection = 'fm.plyr.track';
 const privateSpace = did => `at:space/${did}/fm.plyr.privateMedia/self`;
 const testTitle = /^live [a-z ]+ check \d{4}-\d{2}-\d{2}T/;
+// fixtures earlier staging smoke runs left in the legacy staging collection, never cleaned up by those runs
+const stagingCollection = 'fm.plyr.stg.track';
+const stagingFixture = /^(publishing smoke \d+ |stg smoke )/;
 
 const request = (url, init) => fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(20_000) });
 const xrpc = method => new URL('/xrpc/' + method, origin);
@@ -53,6 +56,14 @@ try {
     if (!['deleted', 'absent'].includes(gone.status)) errors.push(new Error(`"${record.value.title}" is still indexed (${gone.status ?? 'no answer'})`));
     removed++;
     console.log(`deleted public "${record.value.title}"`);
+  }
+  for (const record of await all('com.atproto.repo.listRecords', { repo: did, collection: stagingCollection }, token)) {
+    if (!stagingFixture.test(record.value?.title ?? '')) continue;
+    const rkey = record.uri.split('/').pop();
+    const result = await call('com.atproto.repo.deleteRecord', { body: { repo: did, collection: stagingCollection, rkey, swapRecord: record.cid }, token });
+    if (!result.ok) { errors.push(new Error(`could not delete staging fixture "${record.value.title}": ${result.value.error}`)); continue; }
+    removed++;
+    console.log(`deleted staging fixture "${record.value.title}"`);
   }
   for (const record of await all('com.atproto.space.listRecords', { space: privateSpace(did), repo: did, collection }, token)) {
     if (!testTitle.test(record.value?.title ?? '')) continue;
