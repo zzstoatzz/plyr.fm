@@ -4,6 +4,7 @@ import { createAuthState, type Did } from '@plyr/next-core/auth-state';
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
 import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
+import { IDENTITY_SCOPE } from '@plyr/next-core/labeler-identity';
 import { setPrefs } from './prefs.svelte';
 import { returnPath } from '@plyr/next-core/return-path';
 import { authConfig } from './auth-config';
@@ -16,6 +17,7 @@ const tealUpgradeKey = 'plyr-next:teal-upgrade';
 let grantedScope = '';
 export function canScrobble() { return hasTealGrant(grantedScope); }
 export function canLogPlays() { return hasTealPlayGrant(grantedScope); }
+export function canChangeIdentity() { return grantedScope.split(' ').includes(IDENTITY_SCOPE); }
 export const auth = createAuthState(authConfig, handler => new Client({ handler }));
 
 const addAccountKey = 'plyr-next:add-account';
@@ -230,6 +232,18 @@ export async function login(identifier: string, deviceOnly: boolean, intent?: st
 	if (previous) sessionStorage.setItem(addAccountKey, previous);
 	try {
 		await (await oauthClient()).signInRedirect(identifier, { scope, state: returnPath(intent), ...(addAccount === true ? { prompt: 'login' as const } : {}) });
+	} catch (error) {
+		if (previous) sessionStorage.removeItem(addAccountKey);
+		throw error;
+	}
+}
+
+/** Signs in as `handle` asking only to change its identity, then comes back to `returnTo`; the session it leaves stays signed in. */
+export async function signInForIdentity(handle: string, returnTo: string) {
+	const previous = auth.getAuth().did;
+	if (previous) sessionStorage.setItem(addAccountKey, previous);
+	try {
+		await (await oauthClient()).signInRedirect(handle, { scope: `atproto ${IDENTITY_SCOPE}`, state: returnPath(returnTo), prompt: 'login' });
 	} catch (error) {
 		if (previous) sessionStorage.removeItem(addAccountKey);
 		throw error;

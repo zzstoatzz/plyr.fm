@@ -80,16 +80,18 @@ tables hold that this DID has not (or has since withdrawn): so the moment
 `LABELER_DID` becomes moderation.plyr.fm, every active label is re-issued
 under it. Those carry no log entry, so the herald posts nothing about them.
 
-Until cutover the labeler signs as the service DID (`did:web:api.next.plyr.fm`),
-and `/.well-known/did.json` carries its `#atproto_label` key and an
-`#atproto_labeler` service whenever a key is set. A DID points at one labeler,
-and `moderation.plyr.fm` still points at prod's, so taking over that identity
-is a cutover step: set `LABELER_DID` and `LABELER_SIGNING_KEY` to its values
-and repoint its DID document here. When `LABELER_DID` differs from the service
-DID, the service DID document leaves the key out.
+The labeler signs as `moderation.plyr.fm` (`LABELER_DID` in
+`fly.canary.toml`). Its PLC document carries next's `#atproto_label` key and
+points its `#atproto_labeler` service at `https://api.next.plyr.fm`, which is
+where Bluesky and other apps read its labels. Only the account can change that
+document: next.plyr.fm/moderation/labeler signs in as moderation.plyr.fm with
+the `identity:*` permission, has Bluesky email the account a code, and signs
+and submits the change with it, keeping the rest of the document as it is.
 
-Not yet: `subscribeLabels`, and an `app.bsky.labeler.service` record that
-declares the values to outside apps.
+With `LABELER_DID` unset the labeler signs as the service DID
+(`did:web:api.next.plyr.fm`), whose `/.well-known/did.json` then carries the
+key and an `#atproto_labeler` service. When `LABELER_DID` differs from the
+service DID, the service DID document leaves the key out.
 
 ## public posts
 
