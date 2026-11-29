@@ -81,13 +81,26 @@
 		const header = node.querySelector('[data-player-header]');
 		const details = node.querySelector('[data-testid="now-playing-details"]');
 		function scroll() {
-			if (!dialog?.open || !title || !header) return;
-			condensed = title.getBoundingClientRect().bottom <= header.getBoundingClientRect().bottom;
+			if (!dialog?.open) return;
 			if (!moreBelow.seen && details && details.getBoundingClientRect().top < dialog.getBoundingClientRect().bottom - 24) moreBelow.dismiss();
 		}
+		// The compact header follows where the title is, not scroll events: Safari can open or settle the sheet at a new scroll without one.
+		let titleShown: IntersectionObserver | undefined;
+		const watchTitle = () => {
+			titleShown?.disconnect();
+			if (!dialog || !title || !(header instanceof HTMLElement)) return;
+			titleShown = new IntersectionObserver(([entry]) => {
+				condensed = !entry.isIntersecting && !!entry.rootBounds && entry.boundingClientRect.top < entry.rootBounds.top;
+			}, { root: dialog, rootMargin: `-${header.offsetHeight}px 0px 0px 0px` });
+			titleShown.observe(title);
+		};
+		const headerSize = new ResizeObserver(watchTitle);
+		if (header) headerSize.observe(header);
 		dialog?.addEventListener('scroll', scroll, { passive: true });
 		scroll();
 		return () => {
+			headerSize.disconnect();
+			titleShown?.disconnect();
 			dialog?.removeEventListener('scroll', scroll);
 			controller?.destroy();
 			motion = undefined;
