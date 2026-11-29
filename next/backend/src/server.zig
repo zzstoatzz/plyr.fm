@@ -6,6 +6,7 @@ const httpz = @import("httpz");
 const router = @import("api/router.zig");
 const exchange = @import("api/exchange.zig");
 const telemetry = @import("internal/telemetry.zig");
+const label_stream = @import("api/label_stream.zig");
 
 const Io = std.Io;
 
@@ -27,12 +28,25 @@ var request_sequence = std.atomic.Value(u64).init(0);
 
 const Handler = struct {
     app: router.App,
+    labels: ?*label_stream.Hub,
+
+    /// the one websocket the API serves: subscribeLabels
+    pub const WebsocketHandler = label_stream.Subscriber;
 
     pub fn handle(self: *Handler, req: *httpz.Request, res: *httpz.Response) void {
         var request_id_buffer: [64]u8 = undefined;
         const request_id = makeRequestId(self.app.io, &request_id_buffer) catch "req_unavailable";
         const traced = telemetry.Request.begin(req.arena, @tagName(req.method), req.url.raw, request_id);
         defer traced.end(res.status);
+        if (req.method == .GET and std.mem.eql(u8, req.url.path, label_stream.path)) {
+            label_stream.upgrade(self.labels, req, res) catch |err| {
+                std.log.err("request {s} failed: {}", .{ request_id, err });
+                res.status = 500;
+                res.body = "";
+                res.keepalive = false;
+            };
+            return;
+        }
         serve(self.app, req, res, request_id) catch |err| {
             std.log.err("request {s} failed: {}", .{ request_id, err });
             res.status = 500;
@@ -75,8 +89,8 @@ fn method(m: httpz.Method) exchange.Method {
     };
 }
 
-pub fn run(io: Io, port: u16, limits: Limits, app: router.App) !void {
-    var handler: Handler = .{ .app = app };
+pub fn run(io: Io, port: u16, limits: Limits, app: router.App, labels: ?*label_stream.Hub) !void {
+    var handler: Handler = .{ .app = app, .labels = labels };
     var server = try httpz.Server(*Handler).init(io, std.heap.smp_allocator, .{
         .address = .all(port),
         .workers = .{ .max_conn = limits.max_connections },

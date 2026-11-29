@@ -31,6 +31,7 @@ const duration_probe = @import("internal/delivery/duration_probe.zig");
 const waveform_probe = @import("internal/delivery/waveform_probe.zig");
 const ingest_heartbeat = @import("internal/index/ingest_heartbeat.zig");
 const label_sync = @import("internal/moderation/label_sync.zig");
+const label_stream = @import("api/label_stream.zig");
 const moderation_api = @import("api/moderation.zig");
 const postgres_moderation = @import("internal/moderation/postgres_log.zig");
 const Labeler = @import("internal/moderation/labeler.zig").Labeler;
@@ -215,6 +216,12 @@ pub fn main() !void {
             });
         },
         .api => {
+            // subscribeLabels, for whoever follows next's labeler
+            var label_hub: ?label_stream.Hub = null;
+            if (moderation_log) |*log| if (labeler) |value| {
+                label_hub = .{ .io = io, .allocator = allocator, .store = log, .src = value.did };
+                try label_hub.?.spawn();
+            };
             try server.run(io, settings.port, .{
                 .max_connections = settings.max_connections,
                 .handler_threads = settings.handler_threads,
@@ -263,7 +270,7 @@ pub fn main() !void {
                 .moderation = moderation_service,
                 .moderation_log = if (moderation_log) |*value| value else null,
                 .space_restrictions = if (space_restrictions) |*value| value else null,
-            });
+            }, if (label_hub) |*hub| hub else null);
         },
         .space_consumer => {
             const store = if (postgres_store) |*value| value else return error.SpaceConsumerDatabaseRequired;
@@ -453,6 +460,7 @@ test {
     _ = @import("internal/delivery/waveform_probe.zig");
     _ = @import("api/waveforms.zig");
     _ = @import("internal/moderation/label_sync.zig");
+    _ = @import("api/label_stream.zig");
     _ = @import("internal/moderation/log.zig");
     _ = @import("internal/moderation/postgres_log.zig");
     _ = @import("internal/moderation/postgres_labels.zig");

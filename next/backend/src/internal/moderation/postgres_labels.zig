@@ -49,6 +49,34 @@ pub fn query(pool: *pg.Pool, allocator: std.mem.Allocator, request: LabelQuery) 
         return error.Unavailable;
     };
     defer result.deinit();
+    return collect(allocator, result);
+}
+
+/// `src`'s labels after `after_seq`, in seq order: what subscribeLabels sends.
+pub fn after(pool: *pg.Pool, allocator: std.mem.Allocator, src: []const u8, after_seq: i64, limit: u16) Error![]StoredLabel {
+    const conn = pool.acquire() catch return error.Unavailable;
+    defer pool.release(conn);
+    var result = conn.query(labels_after, .{ src, after_seq, @as(i64, limit) }) catch |err| {
+        logQueryError(conn, err);
+        return error.Unavailable;
+    };
+    defer result.deinit();
+    return collect(allocator, result);
+}
+
+/// The newest seq among `src`'s labels, 0 when it has none.
+pub fn head(pool: *pg.Pool, src: []const u8) Error!i64 {
+    const conn = pool.acquire() catch return error.Unavailable;
+    defer pool.release(conn);
+    var row = (conn.row(labels_head, .{src}) catch |err| {
+        logQueryError(conn, err);
+        return error.Unavailable;
+    }) orelse return 0;
+    defer row.deinit() catch {};
+    return row.get(i64, 0) catch return error.Corrupt;
+}
+
+fn collect(allocator: std.mem.Allocator, result: *pg.Result) Error![]StoredLabel {
     var found: std.ArrayList(StoredLabel) = .empty;
     while (result.next() catch return error.Unavailable) |row| {
         found.append(allocator, .{
@@ -121,6 +149,16 @@ const query_labels =
     \\  AND (uri = ANY($2::text[]) OR uri LIKE ANY($3::text[]))
     \\  AND (cardinality($4::text[]) = 0 OR src = ANY($4::text[]))
     \\ORDER BY seq LIMIT $5
+;
+
+const labels_after =
+    \\SELECT seq, src, uri, cid, val, neg, cts, exp, sig FROM plyr_moderation.labels
+    \\WHERE src = $1 AND seq > $2
+    \\ORDER BY seq LIMIT $3
+;
+
+const labels_head =
+    \\SELECT coalesce(max(seq), 0)::bigint FROM plyr_moderation.labels WHERE src = $1
 ;
 
 const add_track_label =
