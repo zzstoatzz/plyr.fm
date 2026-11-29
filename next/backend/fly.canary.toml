@@ -36,6 +36,9 @@ primary_region = "sjc"
   SPACE_TYPE_NSID = "fm.plyr.next.audio"
   # who may read the moderation queue and record decisions (comma-separated)
   MODERATION_OPERATOR_DIDS = "did:plc:xbtmt2zjwlrfegqvch7fboei"
+  # labels are signed as moderation.plyr.fm; its DID document points its label
+  # key and atproto_labeler service here (set from next.plyr.fm/moderation/labeler)
+  LABELER_DID = "did:plc:xnk7t5cvnnvzkmbf7wpss527"
   # the plyr.fm account reads plyr spaces through plyr's space-stream
   # (next/services/space-stream); its app password is SPACE_SYNC_APP_PASSWORD
   SPACE_SYNC_DID = "did:plc:vs3hnzq2daqbszxlysywzy54"

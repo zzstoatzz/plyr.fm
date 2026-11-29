@@ -1,12 +1,11 @@
 //! Next's labeler identity: the DID labels are signed as, its secp256k1
 //! `#atproto_label` key, and where `queryLabels` is served.
 //!
-//! Until cutover the labeler is `did:web:api.next.plyr.fm` itself: its DID
-//! document (served by the API) carries the label key and an
-//! `#atproto_labeler` service. A DID points at one labeler endpoint, and
-//! `moderation.plyr.fm`'s still points at prod's service, so taking over that
-//! identity is a cutover step: set LABELER_DID and LABELER_SIGNING_KEY to its
-//! values and point its DID document here.
+//! Unset, LABELER_DID is `did:web:api.next.plyr.fm` itself: its DID document
+//! (served by the API) carries the label key and an `#atproto_labeler`
+//! service. Deployed, it is `moderation.plyr.fm`, whose PLC document carries
+//! the key and points its labeler service here; the web page
+//! /moderation/labeler makes that change as the account.
 
 const std = @import("std");
 const zat = @import("zat");
