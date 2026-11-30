@@ -10,6 +10,9 @@ module.exports = async function sidebarCollapse(browser, origin) {
     const widths = () => page.evaluate(() => [document.querySelector('nav[aria-label="Main navigation"]').getBoundingClientRect().width, document.getElementById('main').getBoundingClientRect().width]);
     await page.goto(origin);
     await page.getByTestId('home-track-row').first().waitFor();
+    // a trackpad's rubber band past the page's end drags the sticky sidebar and rail with it; beside the sidebar the page stops instead
+    const overscroll = () => page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY);
+    assert.equal(await overscroll(), 'none', 'home stops at its ends instead of bouncing the sidebar and rail');
     const [open, mainOpen] = await widths();
     await page.keyboard.press('Control+b');
     await nav.getByRole('button', { name: 'Expand sidebar' }).waitFor();
@@ -33,6 +36,9 @@ module.exports = async function sidebarCollapse(browser, origin) {
     await page.waitForTimeout(400);
     assert.equal(Math.round((await widths())[0]), Math.round(open), 'the toggle opens it again');
     assert.equal(await page.evaluate(() => localStorage.getItem('plyr-next:nav')), null);
+    await nav.getByRole('link', { name: 'stats' }).click();
+    await page.waitForURL(/\/stats$/);
+    assert.equal(await overscroll(), 'none', 'every page beside the sidebar stops at its ends');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 };
