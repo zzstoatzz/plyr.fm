@@ -1,0 +1,267 @@
+//! bazaar (bazaar.whereditgo.diamonds) receipts.
+//!
+//! bazaar writes `diamonds.whereditgo.bazaar.purchase.receipt` records into the
+//! buyer's repo, signed by the storefront. A receipt counts when the storefront
+//! the artist named signed it, for the product the artist named, to the reader.
+//!
+//! The signature covers seven fields joined by ":" (purchasedAt, payment.ref,
+//! purchasedGood.uri, listing.cid, buyer DID, licenseGrant.cid, and a digest of
+//! grantedItems), as UTF-8, with ECDSA over SHA-256 and a base64url r||s
+//! signature. The digest is the base64url (unpadded) SHA-256 of one
+//! `uri|cid` line per granted item, joined by "\n". bazaar's runbook says
+//! ES256K and CIDs sorted; its live key is P-256 and its receipts hash items
+//! in uri order, so both curves are accepted and the digest is taken in the
+//! order the receipt lists them, then by uri. The fixture is a real receipt.
+//!
+//! Only signed fields decide. `pricePaid`, `payment.processor`, `merchantDid`
+//! and `listing.uri` are not signed and are ignored; a $0 gift is a receipt.
+//! Keys come from the storefront's DID document; a key marked `revoked`
+//! still vouches for receipts dated before its `revokedAt`.
+
+const std = @import("std");
+const zat = @import("zat");
+const policy = @import("policy.zig");
+const providers = @import("providers.zig");
+
+pub const id = "bazaar";
+pub const receipt_collection = "diamonds.whereditgo.bazaar.purchase.receipt";
+
+pub const verifier: providers.Verifier = .{ .id = id, .holds_fn = holds };
+
+fn holds(a: std.mem.Allocator, records: providers.Records, reader: []const u8, receipt: policy.Receipt) anyerror!bool {
+    var document: ?std.json.Value = null;
+    for (try records.list(a, reader, receipt_collection)) |item| {
+        const value = field(item, "value") orelse continue;
+        // unsigned, so only a filter: the storefront's own key decides below
+        if (!eql(string(value, "storefrontDid"), receipt.storefront)) continue;
+        if (!eql(string(field(value, "purchasedGood") orelse continue, "uri"), receipt.product)) continue;
+        if (document == null) document = (try records.document(a, receipt.storefront)) orelse return false;
+        if (try signed(a, document.?, receipt.storefront, value, reader)) return true;
+    }
+    return false;
+}
+
+/// Is `value` a receipt to `buyer` signed by a live key of `storefront`?
+pub fn signed(a: std.mem.Allocator, document: std.json.Value, storefront: []const u8, value: std.json.Value, buyer: []const u8) !bool {
+    if (!eql(string(document, "id"), storefront)) return false;
+    const purchased_at = string(value, "purchasedAt") orelse return false;
+    const signature_text = string(value, "storefrontSig") orelse return false;
+    var signature: [64]u8 = undefined;
+    const decoder = std.base64.url_safe_no_pad.Decoder;
+    if ((decoder.calcSizeForSlice(signature_text) catch return false) != signature.len) return false;
+    decoder.decode(&signature, signature_text) catch return false;
+
+    const items = (field(value, "grantedItems") orelse return false);
+    if (items != .array) return false;
+    const listed = (try itemsDigest(a, items.array.items, false)) orelse return false;
+    const by_uri = (try itemsDigest(a, items.array.items, true)) orelse return false;
+
+    const methods = field(document, "verificationMethod") orelse return false;
+    if (methods != .array) return false;
+    const kid = string(value, "kid");
+    for (methods.array.items) |method| {
+        const method_id = string(method, "id") orelse continue;
+        if (kid) |wanted| {
+            if (!(method_id.len == storefront.len + 1 + wanted.len and std.mem.startsWith(u8, method_id, storefront) and
+                method_id[storefront.len] == '#' and std.mem.endsWith(u8, method_id, wanted))) continue;
+        }
+        if (!eql(string(method, "controller"), storefront)) continue;
+        if (!vouchesAt(method, purchased_at)) continue;
+        const key = publicKey(a, string(method, "publicKeyMultibase") orelse continue) orelse continue;
+        for ([_][]const u8{ listed, by_uri }) |digest| {
+            const message = try payload(a, value, buyer, digest) orelse return false;
+            zat.jwt.verifyJose(key.algorithm, message, &signature, key.raw) catch continue;
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The seven signed fields, joined by ":".
+pub fn payload(a: std.mem.Allocator, value: std.json.Value, buyer: []const u8, digest: []const u8) !?[]const u8 {
+    const parts = [_][]const u8{
+        string(value, "purchasedAt") orelse return null,
+        string(field(value, "payment") orelse return null, "ref") orelse return null,
+        string(field(value, "purchasedGood") orelse return null, "uri") orelse return null,
+        string(field(value, "listing") orelse return null, "cid") orelse return null,
+        buyer,
+        string(field(value, "licenseGrant") orelse return null, "cid") orelse return null,
+        digest,
+    };
+    return try std.mem.join(a, ":", &parts);
+}
+
+/// base64url SHA-256 of one `uri|cid` line per item, in the listed order or by uri
+pub fn itemsDigest(a: std.mem.Allocator, items: []const std.json.Value, sort_by_uri: bool) !?[]const u8 {
+    const lines = try a.alloc([]const u8, items.len);
+    for (items, lines) |item, *line| {
+        line.* = try std.fmt.allocPrint(a, "{s}|{s}", .{ string(item, "uri") orelse return null, string(item, "cid") orelse return null });
+    }
+    if (sort_by_uri) std.mem.sort([]const u8, lines, {}, lessThan);
+    var hash: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(try std.mem.join(a, "\n", lines), &hash, .{});
+    const out = try a.alloc(u8, std.base64.url_safe_no_pad.Encoder.calcSize(hash.len));
+    return std.base64.url_safe_no_pad.Encoder.encode(out, &hash);
+}
+
+/// a key vouches for a receipt unless it was revoked at or before `purchased_at`
+fn vouchesAt(method: std.json.Value, purchased_at: []const u8) bool {
+    const revoked = field(method, "revoked") orelse return true;
+    if (revoked != .bool or !revoked.bool) return revoked == .bool;
+    const revoked_at = string(method, "revokedAt") orelse return false;
+    // both RFC 3339 UTC in the same shape, so they compare as text
+    if (revoked_at.len != purchased_at.len or revoked_at[revoked_at.len - 1] != 'Z' or purchased_at[purchased_at.len - 1] != 'Z') return false;
+    return std.mem.order(u8, purchased_at, revoked_at) == .lt;
+}
+
+const Key = struct { algorithm: zat.jwt.Algorithm, raw: []const u8 };
+
+fn publicKey(a: std.mem.Allocator, multibase: []const u8) ?Key {
+    const bytes = zat.multibase.decode(a, multibase) catch return null;
+    const key = zat.multicodec.parsePublicKey(bytes) catch return null;
+    return .{ .algorithm = switch (key.key_type) {
+        .p256 => .ES256,
+        .secp256k1 => .ES256K,
+    }, .raw = key.raw };
+}
+
+fn lessThan(_: void, left: []const u8, right: []const u8) bool {
+    return std.mem.order(u8, left, right) == .lt;
+}
+
+fn field(value: std.json.Value, key: []const u8) ?std.json.Value {
+    return if (value == .object) value.object.get(key) else null;
+}
+
+fn string(value: std.json.Value, key: []const u8) ?[]const u8 {
+    const entry = field(value, key) orelse return null;
+    return if (entry == .string) entry.string else null;
+}
+
+fn eql(text: ?[]const u8, expected: []const u8) bool {
+    return if (text) |t| std.mem.eql(u8, t, expected) else false;
+}
+
+// --- tests -----------------------------------------------------------------
+
+pub const fixture_json = @embedFile("fixtures/bazaar.json");
+
+const Fixture = struct {
+    buyer: []const u8,
+    document: std.json.Value,
+    receipt: std.json.Value,
+
+    fn load(a: std.mem.Allocator) !Fixture {
+        const root = try std.json.parseFromSliceLeaky(std.json.Value, a, fixture_json, .{});
+        return .{ .buyer = string(root, "buyer").?, .document = field(root, "document").?, .receipt = field(root, "receipt").? };
+    }
+};
+
+const shop = "did:web:bazaar.whereditgo.diamonds";
+const rx_tapes = "at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.product/3mvencome4c2d";
+
+test "a real bazaar receipt verifies, and only for its buyer" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const fixture = try Fixture.load(a);
+    const value = field(fixture.receipt, "value").?;
+    try std.testing.expect(try signed(a, fixture.document, shop, value, fixture.buyer));
+    try std.testing.expect(!try signed(a, fixture.document, shop, value, "did:plc:t44345nyd7jmxfs5hxs4doch"));
+    // another storefront's document, even one carrying the same key, isn't this one
+    try std.testing.expect(!try signed(a, fixture.document, "did:web:shop.example", value, fixture.buyer));
+}
+
+test "changing any signed field breaks a bazaar receipt; unsigned fields don't matter" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const fixture = try Fixture.load(a);
+    const original = field(fixture.receipt, "value").?;
+    const edits = [_]struct { path: []const []const u8, text: []const u8, still_signed: bool }{
+        .{ .path = &.{"purchasedAt"}, .text = "2026-11-25T23:22:14.508Z", .still_signed = false },
+        .{ .path = &.{ "payment", "ref" }, .text = "gift_other", .still_signed = false },
+        .{ .path = &.{ "purchasedGood", "uri" }, .text = "at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.product/3other", .still_signed = false },
+        .{ .path = &.{ "listing", "cid" }, .text = "bafyreih4j7bm4ulcwuo4rvticep2w6nhyivcoezsk4tgpqp7mtlivpdbpe", .still_signed = false },
+        .{ .path = &.{ "licenseGrant", "cid" }, .text = "bafyreih4j7bm4ulcwuo4rvticep2w6nhyivcoezsk4tgpqp7mtlivpdbpe", .still_signed = false },
+        .{ .path = &.{"storefrontSig"}, .text = "1WvQ3xj7FJK9eU4_mb7gdIPOj-aOKDLpI5FigCfNT2gnbt41OJthQtWK0ln_wRu8axWQMjX2sL_k_4dlv5rdWw", .still_signed = false },
+        .{ .path = &.{"kid"}, .text = "storefront-key-2025-01-01", .still_signed = false },
+        .{ .path = &.{ "payment", "processor" }, .text = "stripe", .still_signed = true },
+        .{ .path = &.{"merchantDid"}, .text = "did:plc:mallory", .still_signed = true },
+        .{ .path = &.{ "listing", "uri" }, .text = "at://did:plc:mallory/diamonds.whereditgo.bazaar.catalog.listing/3x", .still_signed = true },
+    };
+    for (edits) |edit| {
+        var value = try std.json.parseFromSliceLeaky(std.json.Value, a, try std.json.Stringify.valueAlloc(a, original, .{}), .{});
+        var target = &value.object;
+        for (edit.path[0 .. edit.path.len - 1]) |key| target = &target.getPtr(key).?.object;
+        try target.put(a, edit.path[edit.path.len - 1], .{ .string = edit.text });
+        std.testing.expectEqual(edit.still_signed, try signed(a, fixture.document, shop, value, fixture.buyer)) catch |err| {
+            std.debug.print("edit {s}\n", .{edit.path[edit.path.len - 1]});
+            return err;
+        };
+    }
+    // a dropped granted item changes the digest
+    const value = try std.json.parseFromSliceLeaky(std.json.Value, a, try std.json.Stringify.valueAlloc(a, original, .{}), .{});
+    _ = value.object.getPtr("grantedItems").?.array.pop();
+    try std.testing.expect(!try signed(a, fixture.document, shop, value, fixture.buyer));
+}
+
+test "a revoked storefront key vouches only for receipts dated before it was revoked" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const fixture = try Fixture.load(a);
+    const value = field(fixture.receipt, "value").?;
+    const method = &field(fixture.document, "verificationMethod").?.array.items[0].object;
+    try method.put(a, "revoked", .{ .bool = true });
+    try std.testing.expect(!try signed(a, fixture.document, shop, value, fixture.buyer));
+    try method.put(a, "revokedAt", .{ .string = "2026-11-26T23:22:14.508Z" });
+    try std.testing.expect(!try signed(a, fixture.document, shop, value, fixture.buyer));
+    try method.put(a, "revokedAt", .{ .string = "2026-11-27T00:00:00.000Z" });
+    try std.testing.expect(try signed(a, fixture.document, shop, value, fixture.buyer));
+    try method.put(a, "revokedAt", .{ .string = "2026-11-27" });
+    try std.testing.expect(!try signed(a, fixture.document, shop, value, fixture.buyer));
+}
+
+const FixtureRecords = struct {
+    fixture: Fixture,
+    lists: usize = 0,
+    documents: usize = 0,
+
+    fn port(self: *FixtureRecords) providers.Records {
+        return .{ .context = self, .list_fn = list, .get_fn = get, .document_fn = document };
+    }
+    fn list(context: *anyopaque, a: std.mem.Allocator, repo: []const u8, collection: []const u8) anyerror![]const std.json.Value {
+        const self: *FixtureRecords = @ptrCast(@alignCast(context));
+        self.lists += 1;
+        try std.testing.expectEqualStrings(receipt_collection, collection);
+        if (!std.mem.eql(u8, repo, self.fixture.buyer)) return &.{};
+        return a.dupe(std.json.Value, &.{self.fixture.receipt});
+    }
+    fn get(_: *anyopaque, _: std.mem.Allocator, _: []const u8) anyerror!?std.json.Value {
+        return error.Unexpected;
+    }
+    fn document(context: *anyopaque, _: std.mem.Allocator, did: []const u8) anyerror!?std.json.Value {
+        const self: *FixtureRecords = @ptrCast(@alignCast(context));
+        self.documents += 1;
+        return if (std.mem.eql(u8, did, shop)) self.fixture.document else null;
+    }
+};
+
+test "the bazaar verifier finds the buyer's receipt for the product the artist named" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var records: FixtureRecords = .{ .fixture = try Fixture.load(a) };
+    const named: policy.Receipt = .{ .provider = id, .storefront = shop, .product = rx_tapes };
+    try std.testing.expect(try verifier.holds_fn(a, records.port(), records.fixture.buyer, named));
+    try std.testing.expect(!try verifier.holds_fn(a, records.port(), "did:plc:stranger", named));
+    var other_product = named;
+    other_product.product = "at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.product/3other";
+    try std.testing.expect(!try verifier.holds_fn(a, records.port(), records.fixture.buyer, other_product));
+    var other_shop = named;
+    other_shop.storefront = "did:web:shop.example";
+    try std.testing.expect(!try verifier.holds_fn(a, records.port(), records.fixture.buyer, other_shop));
+    // the storefront's document is read only when a candidate receipt exists
+    try std.testing.expectEqual(@as(usize, 1), records.documents);
+}

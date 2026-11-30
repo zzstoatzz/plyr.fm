@@ -49,7 +49,7 @@ storefront may belong to someone else, such as a label's shop: naming it is
 the artist's consent.
 
 Each kind of store is one verifier in `src/internal/space/providers.zig`,
-written and reviewed here, and its id is the rule's `provider`. None ship yet.
+written and reviewed here, and its id is the rule's `provider`. bazaar (`bazaar.zig`) is the first.
 Two env vars gate them:
 
 - `RECEIPT_PROVIDERS`: comma-separated provider ids switched on.

@@ -1,0 +1,23 @@
+{
+  "comment": "A real bazaar gift receipt (darkhart, RX TAPES) and the storefront DID document that signed it, as published 2026-11-30.",
+  "buyer": "did:plc:xjcqgjmbdkeirpqpbyofc3fd",
+  "document": {
+    "@context": ["https://www.w3.org/ns/did/v1", "https://w3id.org/security/multikey/v1", "https://bazaar.whereditgo.diamonds/ns/v1"],
+    "id": "did:web:bazaar.whereditgo.diamonds",
+    "verificationMethod": [
+      {
+        "id": "did:web:bazaar.whereditgo.diamonds#storefront-key-2026-08-31",
+        "type": "Multikey",
+        "controller": "did:web:bazaar.whereditgo.diamonds",
+        "publicKeyMultibase": "zDnaexqVcfUB2KLhf1htc8KKKiYjZLtLdjXEevW8unvAVDvKp"
+      }
+    ],
+    "assertionMethod": ["did:web:bazaar.whereditgo.diamonds#storefront-key-2026-08-31"],
+    "keyHistory": []
+  },
+  "receipt": {
+    "uri": "at://did:plc:xjcqgjmbdkeirpqpbyofc3fd/diamonds.whereditgo.bazaar.purchase.receipt/3n3asvgjp7v2d",
+    "cid": "bafyreihq4wa26f3syflodccqawrpzzgzzgujaxkfsw2davbdv34lwoetie",
+    "value": {"kid":"storefront-key-2026-08-31","$type":"diamonds.whereditgo.bazaar.purchase.receipt","listing":{"cid":"bafyreifvscr65h25vm54xfkbtuiiciyelzizr4mvfj6lpg7id7brnz4bzq","uri":"at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.listing/3mvenn2vrmn2i"},"payment":{"ref":"gift_a7f49cc6-bff0-4b8f-9a51-c4b73a98a6f6","processor":"gift"},"pricePaid":{"amount":0,"currency":"USD"},"merchantDid":"did:plc:t44345nyd7jmxfs5hxs4doch","purchasedAt":"2026-11-26T23:22:14.508Z","grantedItems":[{"cid":"bafyreifkcz6kqnozs63awyyo2n5d3s75sfy6iqrfcaazpfz7nsz2vblxta","uri":"at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.item/3mvenecgfhw2n"},{"cid":"bafyreih4j7bm4ulcwuo4rvticep2w6nhyivcoezsk4tgpqp7mtlivpdbpe","uri":"at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.item/3mveneclmhk2a"},{"cid":"bafyreias7fqotbpijeumrjbfqky4mj7q2tqam3efi5its5ihkovj3pkoia","uri":"at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.item/3mvenecqttq22"},{"cid":"bafyreihjhhtrybarja5524qc5hqhabxqf6uqysaoqeoesvk7kuwahnivpa","uri":"at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.item/3mvenecw3ql2n"},{"cid":"bafyreignzi4p4mbek3hln5phsy62gjq4dut3youpwhidwwifidd6zp7wna","uri":"at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.item/3mvened3dqk2c"}],"licenseGrant":{"cid":"bafyreicblneglociunypvv5gz3s3qgnjgdhcxsm2phs5hjueyngcsm473a","uri":"at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.license.terms/3muq5k6w6ug2c"},"purchasedGood":{"cid":"bafyreifxaeolvt2eakkilo6z46fb6v6eidvezghycd2d5blb7viwydtkaa","uri":"at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.product/3mvencome4c2d"},"storefrontDid":"did:web:bazaar.whereditgo.diamonds","storefrontSig":"0WvQ3xj7FJK9eU4_mb7gdIPOj-aOKDLpI5FigCfNT2gnbt41OJthQtWK0ln_wRu8axWQMjX2sL_k_4dlv5rdWw"}
+  }
+}

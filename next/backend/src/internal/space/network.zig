@@ -1,7 +1,8 @@
 //! Network adapters for the access core: DID signing keys through Zat's
 //! resolver, a space authority's policy records from their PDS,
 //! broker-verified attested.network payments from the reader's PDS, and the
-//! public records storefront receipt verifiers read (providers.zig).
+//! public records and DID documents storefront receipt verifiers read
+//! (providers.zig).
 
 const std = @import("std");
 const zat = @import("zat");
@@ -102,7 +103,7 @@ pub const Network = struct {
 
     /// public records from any repo, for receipt verifiers
     pub fn records(self: *Network) providers.Records {
-        return .{ .context = self, .list_fn = listRecords, .get_fn = getRecord };
+        return .{ .context = self, .list_fn = listRecords, .get_fn = getRecord, .document_fn = getDocument };
     }
 
     pub fn policies(self: *Network) access.PolicySource {
@@ -205,6 +206,28 @@ pub const Network = struct {
         const body = (try self.getJson(allocator, pds, path)) orelse return null;
         const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
         if (parsed != .object or parsed.object.get("value") == null) return error.InvalidRecordResponse;
+        return parsed;
+    }
+
+    /// A DID document as published, unparsed, so a verifier sees fields such
+    /// as a storefront key's `revoked`. did:web from its did.json (host only,
+    /// no port or path), did:plc from the PLC directory.
+    fn getDocument(context: *anyopaque, allocator: std.mem.Allocator, did_text: []const u8) anyerror!?std.json.Value {
+        const self: *Network = @ptrCast(@alignCast(context));
+        if (zat.Did.parse(did_text) == null) return error.InvalidIdentity;
+        const web = "did:web:";
+        const plc = "did:plc:";
+        const body = if (std.mem.startsWith(u8, did_text, web)) blk: {
+            const host = did_text[web.len..];
+            if (host.len == 0 or std.mem.indexOfAny(u8, host, ":%/") != null) return error.InvalidIdentity;
+            const base = try std.fmt.allocPrint(allocator, "https://{s}", .{host});
+            break :blk try self.getJson(allocator, base, "/.well-known/did.json");
+        } else if (std.mem.startsWith(u8, did_text, plc))
+            try self.getJson(allocator, self.resolver.plc_url, try std.fmt.allocPrint(allocator, "/{s}", .{did_text}))
+        else
+            return error.InvalidIdentity;
+        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body orelse return null, .{});
+        if (parsed != .object) return error.InvalidDidDocument;
         return parsed;
     }
 
