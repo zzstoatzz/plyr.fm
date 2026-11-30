@@ -323,3 +323,7 @@ test "support sources default to atmosphere money" {
     try std.testing.expectError(error.InvalidSupportConfig, SupportSources.parse(a, "not-a-did"));
     try std.testing.expectError(error.InvalidSupportConfig, SupportSources.parse(a, ""));
 }
+
+test {
+    _ = providers;
+}

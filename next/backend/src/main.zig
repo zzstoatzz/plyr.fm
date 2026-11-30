@@ -371,7 +371,6 @@ test {
     _ = @import("internal/space/attested.zig");
     _ = @import("internal/space/access.zig");
     _ = @import("internal/space/policy.zig");
-    _ = @import("internal/space/providers.zig");
     _ = @import("internal/space/sync.zig");
     _ = @import("internal/space/postgres_sync_store.zig");
     _ = @import("internal/space/postgres_restrictions.zig");
