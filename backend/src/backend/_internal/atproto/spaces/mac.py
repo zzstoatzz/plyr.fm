@@ -17,6 +17,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.kdf.hkdf import HKDFExpand
 
+from backend._internal.atproto.spaces.uris import from_space_wire
+
 COMMIT_MAC_TYPE = "atproto-space-repo"
 CURRENT_COMMIT_MAC_TYPE = "atproto-space-commit"
 RECORD_MAC_TYPE = "atproto-space-record"
@@ -201,7 +203,9 @@ def verify_commit_mac(
         or commit["ver"] != COMMIT_VERSION
         or not isinstance(commit.get("rev"), str)
         or not commit["rev"]
-        or commit.get("space") != space
+        # hosts answer with the wire form (at:space/...); either names one space
+        or not isinstance(commit.get("space"), str)
+        or from_space_wire(commit["space"]) != from_space_wire(space)
         or commit.get("repo") != repo
     ):
         raise SpaceMacError("missing or unexpected space commit")

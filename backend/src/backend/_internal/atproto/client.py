@@ -21,6 +21,11 @@ from redis.exceptions import RedisError
 
 from backend._internal import Session as AuthSession
 from backend._internal import get_oauth_client, get_session, update_session_tokens
+from backend._internal.atproto.spaces.uris import (
+    from_space_wire_deep,
+    is_space_xrpc,
+    space_wire_args,
+)
 from backend._internal.auth import (
     delete_session,
     get_client_auth_method,
@@ -624,7 +629,35 @@ async def make_pds_request(
     raises:
         ValueError: if session is invalid
         Exception: if request fails after retry
+
+    space XRPCs send ``space`` in the PDS's wire form; answers come back stored.
     """
+    if is_space_xrpc(endpoint):
+        payload, params = space_wire_args(payload), space_wire_args(params)
+        result = await _pds_request(
+            auth_session,
+            method,
+            endpoint,
+            payload,
+            params,
+            success_codes,
+            parse_response,
+        )
+        return from_space_wire_deep(result)
+    return await _pds_request(
+        auth_session, method, endpoint, payload, params, success_codes, parse_response
+    )
+
+
+async def _pds_request(
+    auth_session: AuthSession,
+    method: str,
+    endpoint: str,
+    payload: dict[str, Any] | None,
+    params: dict[str, Any] | None,
+    success_codes: tuple[int, ...],
+    parse_response: bool,
+) -> dict[str, Any]:
     oauth_data = auth_session.oauth_session
     if not oauth_data or "access_token" not in oauth_data:
         raise ValueError(

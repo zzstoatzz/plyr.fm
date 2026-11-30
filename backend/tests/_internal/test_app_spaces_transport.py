@@ -15,6 +15,7 @@ from jose import jwt
 
 from backend._internal import Session
 from backend._internal.atproto.spaces import capability, client
+from backend._internal.atproto.spaces.uris import to_space_wire
 from backend._internal.auth import oauth
 from backend._internal.auth.space_scope import private_media_grant_present
 from backend.config import settings
@@ -102,7 +103,8 @@ async def test_app_credential_needs_no_listener_session_and_renews(
         renewed = await client.get_space_credential(None, space, force_refresh=True)
         assert renewed.key is not first.key
         assert len(requests) == 2
-        assert all(request["space"] == space for request in requests)
+        # credentials are asked for in the wire form zds 0.18.3+ takes
+        assert all(request["space"] == to_space_wire(space) for request in requests)
 
 
 async def test_app_only_reads_refuse_public_client_before_http(

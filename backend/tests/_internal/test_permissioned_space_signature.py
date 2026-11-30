@@ -80,7 +80,7 @@ async def test_credential_request_is_unsigned_and_binds_the_key(
     assert "signature" not in request.headers
     body = json.loads(request.content)
     assert body == {
-        "space": space,
+        "space": "at:space/did:plc:authority/fm.plyr.privateMedia/self",
         "credentialKey": space_client._did_key(credential.key),
         "delegationToken": "delegation-token",
     }

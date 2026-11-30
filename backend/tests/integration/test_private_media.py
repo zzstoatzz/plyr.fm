@@ -39,7 +39,10 @@ from backend._internal.atproto.spaces.mac import (
     verify_record_mac,
     verify_record_value,
 )
-from backend._internal.atproto.spaces.uris import parse_space_record_uri
+from backend._internal.atproto.spaces.uris import (
+    from_space_wire,
+    parse_space_record_uri,
+)
 from backend._internal.auth.app_password import create_app_password_session
 from backend.api.tracks import uploads
 from backend.config import settings
@@ -194,11 +197,11 @@ async def test_private_track_upload_playback_and_delete_live_zds(
             )
             signed_record.raise_for_status()
             proven = signed_record.json()
-            assert proven["uri"] == record_uri
+            assert from_space_wire(proven["uri"]) == record_uri
             verify_record_value(proven["value"], proven["cid"])
             verify_record_mac(
                 exchange,
-                uri=record_uri,
+                uri=proven["uri"],
                 cid=proven["cid"],
                 headers=signed_record.headers,
             )

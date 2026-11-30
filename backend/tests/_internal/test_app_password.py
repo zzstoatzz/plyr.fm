@@ -217,3 +217,34 @@ async def test_refresh_dead_token_raises_session_expired() -> None:
         pytest.raises(SessionExpiredError),
     ):
         await _refresh_app_password_session(_app_pw_session(), "access-1")
+
+
+async def test_space_xrpc_goes_out_in_wire_form_and_comes_back_stored() -> None:
+    """zds 0.18.3+ only takes at:space/...; plyr keeps storing at://.../space/..."""
+    stored = "at://did:plc:artist/space/fm.plyr.privateMedia/playback"
+    wire = "at:space/did:plc:artist/fm.plyr.privateMedia/playback"
+    factory, http = _fake_async_client(
+        [_response(200, {"uri": f"{wire}/did:plc:artist/fm.plyr.track/r1", "cid": "c"})]
+    )
+    with patch("backend._internal.atproto.client.httpx.AsyncClient", factory):
+        result = await make_pds_request(
+            _app_pw_session(),
+            "POST",
+            "com.atproto.space.createRecord",
+            payload={"space": stored, "repo": "did:plc:artist"},
+        )
+    assert http.request.await_args.kwargs["json"]["space"] == wire
+    assert result["uri"] == f"{stored}/did:plc:artist/fm.plyr.track/r1"
+
+
+async def test_non_space_xrpc_is_left_alone() -> None:
+    factory, http = _fake_async_client([_response(200, {"uri": "at:space/x/y/z"})])
+    with patch("backend._internal.atproto.client.httpx.AsyncClient", factory):
+        result = await make_pds_request(
+            _app_pw_session(),
+            "POST",
+            "com.atproto.repo.createRecord",
+            payload={"space": "at://did:plc:a/space/t/k"},
+        )
+    assert http.request.await_args.kwargs["json"]["space"] == "at://did:plc:a/space/t/k"
+    assert result == {"uri": "at:space/x/y/z"}
