@@ -101,12 +101,16 @@ jobs:
             echo "labeler signing key already set"
             exit 0
           fi
+          set -o pipefail
           key="$(openssl ecparam -name secp256k1 -genkey -noout | openssl ec -text -noout 2> /dev/null \
             | sed -n '/^priv:/,/^pub:/p' | sed '1d;$d' | tr -d ' :\n')"
           key="${key#00}"
+          echo "::add-mask::$key"
+          # a short read means openssl failed; padding it would save a weak key
+          (( ${#key} >= 60 && ${#key} <= 64 )) || { echo "openssl produced no usable key" >&2; exit 1; }
           key="$(printf '%064s' "$key" | tr ' ' 0)"
           echo "::add-mask::$key"
-          [[ "$key" =~ ^[0-9a-f]{64}$ ]] || { echo "generated key has the wrong shape" >&2; exit 1; }
+          [[ "$key" =~ ^[0-9a-f]{64}$ && ! "$key" =~ ^0+$ ]] || { echo "generated key has the wrong shape" >&2; exit 1; }
           printf 'LABELER_SIGNING_KEY=%s\n' "$key" | flyctl secrets import --stage --app "$FLY_APP" > /dev/null
           echo "labeler signing key created and staged"
 
@@ -123,12 +127,16 @@ jobs:
             echo "oauth client signing key already set"
             exit 0
           fi
+          set -o pipefail
           key="$(openssl ecparam -name prime256v1 -genkey -noout | openssl ec -text -noout 2> /dev/null \
             | sed -n '/^priv:/,/^pub:/p' | sed '1d;$d' | tr -d ' :\n')"
           key="${key#00}"
+          echo "::add-mask::$key"
+          # a short read means openssl failed; padding it would save a weak key
+          (( ${#key} >= 60 && ${#key} <= 64 )) || { echo "openssl produced no usable key" >&2; exit 1; }
           key="$(printf '%064s' "$key" | tr ' ' 0)"
           echo "::add-mask::$key"
-          [[ "$key" =~ ^[0-9a-f]{64}$ ]] || { echo "generated key has the wrong shape" >&2; exit 1; }
+          [[ "$key" =~ ^[0-9a-f]{64}$ && ! "$key" =~ ^0+$ ]] || { echo "generated key has the wrong shape" >&2; exit 1; }
           printf 'OAUTH_CLIENT_SIGNING_KEY=%s\n' "$key" | flyctl secrets import --stage --app "$FLY_APP" > /dev/null
           echo "oauth client signing key created and staged"
 

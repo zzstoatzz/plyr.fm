@@ -48,7 +48,9 @@ pub fn clientAssertion(
     }
     const response_cors = try response.captureCors(request, allocator, cors);
     const now = std.Io.Timestamp.now(io, .real).toSeconds();
-    if (!signer.rate.allow(signer.allocator, io, clientAddress(request), now)) {
+    var bucket_buffer: [32]u8 = undefined;
+    const bucket = client_signer.clientBucket(&bucket_buffer, clientAddress(request));
+    if (!signer.rate.allow(signer.allocator, io, bucket, now)) {
         try response.apiErrorWithHeaders(request, .rate_limited, request_id, response_cors, &.{
             .{ .name = "cache-control", .value = "no-store" },
             .{ .name = "retry-after", .value = "60" },
@@ -64,13 +66,29 @@ pub fn clientAssertion(
         try response.apiErrorWithHeaders(request, .invalid_request, request_id, response_cors, no_store);
         return;
     }
-    if (!signer.issuers.fresh(io, aud, now)) {
-        verifyIssuer(allocator, io, aud) catch |err| {
-            std.log.info("client assertion refused for {s}: {s}", .{ aud, @errorName(err) });
+    switch (signer.issuers.lookup(io, aud, now)) {
+        .verified => {},
+        .refused => {
             try response.apiErrorWithHeaders(request, .upstream_failure, request_id, response_cors, no_store);
             return;
-        };
-        signer.issuers.remember(signer.allocator, io, aud, now);
+        },
+        .unknown => {
+            if (!signer.beginVerification()) {
+                try response.apiErrorWithHeaders(request, .service_unavailable, request_id, response_cors, &.{
+                    .{ .name = "cache-control", .value = "no-store" },
+                    .{ .name = "retry-after", .value = "5" },
+                });
+                return;
+            }
+            defer signer.endVerification();
+            verifyIssuer(allocator, io, aud) catch |err| {
+                std.log.info("client assertion refused for {s}: {s}", .{ aud, @errorName(err) });
+                signer.issuers.remember(signer.allocator, io, aud, false, now);
+                try response.apiErrorWithHeaders(request, .upstream_failure, request_id, response_cors, no_store);
+                return;
+            };
+            signer.issuers.remember(signer.allocator, io, aud, true, now);
+        },
     }
 
     const assertion = try signer.sign(allocator, aud);
@@ -160,7 +178,7 @@ test "a verified issuer gets a no-store assertion until the address runs out of 
     defer signer.deinit();
     // stands in for a metadata fetch that already succeeded
     const now = std.Io.Timestamp.now(std.testing.io, .real).toSeconds();
-    signer.issuers.remember(signer.allocator, std.testing.io, "https://bsky.social", now);
+    signer.issuers.remember(signer.allocator, std.testing.io, "https://bsky.social", true, now);
 
     const ok = try post(arena, &signer, "https://next.plyr.fm", "203.0.113.9", "{\"aud\":\"https://bsky.social\"}");
     const answer = ok.response.?;
@@ -178,6 +196,21 @@ test "a verified issuer gets a no-store assertion until the address runs out of 
     }
     try std.testing.expectEqual(http.Status.too_many_requests, (try post(arena, &signer, "https://next.plyr.fm", "203.0.113.9", "{\"aud\":\"https://bsky.social\"}")).response.?.status);
     try std.testing.expectEqual(http.Status.ok, (try post(arena, &signer, "https://next.plyr.fm", "198.51.100.4", "{\"aud\":\"https://bsky.social\"}")).response.?.status);
+}
+
+test "an audience that failed verification is refused without a refetch, and a busy verifier sheds load" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var signer = try testSigner();
+    defer signer.deinit();
+    const now = std.Io.Timestamp.now(std.testing.io, .real).toSeconds();
+    signer.issuers.remember(signer.allocator, std.testing.io, "https://silent.example", false, now);
+    try std.testing.expectEqual(http.Status.bad_gateway, (try post(arena, &signer, "https://next.plyr.fm", "a", "{\"aud\":\"https://silent.example\"}")).response.?.status);
+
+    var held: u32 = 0;
+    while (held < client_signer.max_concurrent_verifications) : (held += 1) _ = signer.beginVerification();
+    try std.testing.expectEqual(http.Status.service_unavailable, (try post(arena, &signer, "https://next.plyr.fm", "a", "{\"aud\":\"https://unverified.example\"}")).response.?.status);
 }
 
 test "the jwks is the public half of the signing key" {
