@@ -38,6 +38,7 @@ from backend._internal.atproto.spaces.mac import (
 )
 from backend._internal.atproto.spaces.uris import (
     build_space_uri,
+    from_space_wire,
     parse_space_record_uri,
     parse_space_uri,
 )
@@ -309,14 +310,15 @@ async def resolve_protected_audio(record_uri: str, owner: str) -> tuple[dict, di
                 f"protected audio record unavailable: {response.status_code}"
             )
         body = response.json()
-        if body.get("uri") != record_uri:
+        if from_space_wire(body.get("uri") or "") != record_uri:
             raise SpaceAccessError("protected audio record URI mismatch")
         cid = body["cid"]
         try:
             verify_record_value(body["value"], cid)
+            # the host MACs the address in the form it answers with
             verify_record_mac(
                 exchange,
-                uri=record_uri,
+                uri=body["uri"],
                 cid=cid,
                 headers=response.headers,
             )

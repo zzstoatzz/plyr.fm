@@ -35,8 +35,11 @@ from backend._internal.atproto.spaces.mac import (
 )
 from backend._internal.atproto.spaces.uris import (
     build_space_uri,
+    from_space_wire_deep,
     parse_space_record_uri,
     parse_space_uri,
+    space_wire_args,
+    to_space_wire,
 )
 from backend._internal.auth.oauth import create_space_client_attestation
 from backend.config import settings
@@ -157,7 +160,9 @@ async def _space_token_request(
         **_space_signature_headers(token, key, audience=audience),
     }
     async with httpx.AsyncClient(timeout=30) as http:
-        return await http.request(method, url, headers=headers, params=params)
+        return await http.request(
+            method, url, headers=headers, params=space_wire_args(params)
+        )
 
 
 async def _request_space_credential(
@@ -167,6 +172,7 @@ async def _request_space_credential(
     url = f"{service_url}/xrpc/com.atproto.space.authorizeSpaceSync"
     if not is_safe_url(url):
         raise ValueError(f"unsafe service URL: {url}")
+    payload = space_wire_args(payload) or payload
     async with httpx.AsyncClient(timeout=30) as http:
         response = await http.post(url, json=payload)
         if not _xrpc_error_is(response, 404, "UnknownMethod"):
@@ -483,7 +489,7 @@ async def open_space_blob(
     url = f"{pds_url}/xrpc/com.atproto.space.getBlob"
     if not is_safe_url(url):
         raise ValueError(f"unsafe PDS URL: {url}")
-    params = {"space": space, "repo": repo, "cid": cid}
+    params = {"space": to_space_wire(space), "repo": repo, "cid": cid}
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(None)) as http:
         for attempt in range(2):
@@ -601,7 +607,7 @@ async def _credential_read(
                 )
             except SpaceMacError as exc:
                 raise SpaceAccessError(f"{endpoint}: {exc}") from exc
-        return body
+        return from_space_wire_deep(body)
     raise SpaceAccessError(f"{endpoint} rejected renewed credential")
 
 
