@@ -85,9 +85,13 @@ async def scenario(port: int, db: psycopg.Connection) -> None:
         first["src"] == LABELER and first["sig"] == b"\x07" * 64 and first["ver"] == 1
     ), first
 
-    # no cursor: only what comes next
+    # no cursor: every label from the start, then what comes next
     async with websockets.connect(base, open_timeout=5) as ws:
-        await asyncio.sleep(0.5)
+        replayed = [
+            libipld.decode_dag_cbor_multi(await asyncio.wait_for(ws.recv(), 10))[1]
+            for _ in bodies
+        ]
+        assert [b["seq"] for b in replayed] == [b["seq"] for b in bodies], replayed
         label(db, "at://did:plc:a/fm.plyr.dev.track/3", "sexual")
         header, body = libipld.decode_dag_cbor_multi(
             await asyncio.wait_for(ws.recv(), 10)

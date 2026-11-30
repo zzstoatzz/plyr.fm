@@ -20,6 +20,13 @@ on:
       - ".github/workflows/next-herald.yml"
   schedule:
     - cron: "*/10 * * * *"
+  # redeclare: takes the labeler declaration down for five minutes and puts it
+  # back, so appviews discover the labeler again from the identity as it is now
+  workflow_dispatch:
+    inputs:
+      redeclare:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -90,6 +97,9 @@ jobs:
       - name: profile and label wording
         if: github.event_name == 'push'
         run: uv run python -m plyr_herald profile
+      - name: redeclare the labeler
+        if: github.event_name == 'workflow_dispatch' && inputs.redeclare
+        run: uv run python -m plyr_herald redeclare
       - name: moderation actions
         run: uv run python -m plyr_herald decisions
       - name: the day's new uploads
