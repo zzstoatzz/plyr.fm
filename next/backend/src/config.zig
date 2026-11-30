@@ -1,5 +1,6 @@
 const std = @import("std");
 const ManagedSpace = @import("internal/space/managed_space.zig").Config;
+const ClientSigner = @import("internal/oauth/client_signer.zig").Config;
 const policyCollection = @import("internal/space/access.zig").policyCollection;
 const zat = @import("zat");
 
@@ -61,6 +62,9 @@ pub const Config = struct {
     /// plyr's managing-app identity for gated-audio spaces; null disables
     /// the did:web document and checkUserAccess.
     managed_space: ?ManagedSpace,
+    /// confidential web client authentication; null serves no jwks and
+    /// signs nothing, so the web app can only run as a public client.
+    oauth_signer: ?ClientSigner,
     /// where MODE=space_consumer reads plyr's space-stream, and the sync
     /// account it mints delegation tokens with
     space_consumer: ?SpaceConsumer,
@@ -180,6 +184,7 @@ pub const Config = struct {
                 .sync_reader = getenv("SPACE_SYNC_DID"),
             } else null,
             .space_consumer = space_consumer,
+            .oauth_signer = try oauthSigner(),
             .account_check_interval_us = try parseSecondsMicros(
                 getenv("ACCOUNT_CHECK_INTERVAL_SECONDS") orelse "21600",
             ),
@@ -198,6 +203,24 @@ pub const Config = struct {
         };
     }
 };
+
+/// OAUTH_CLIENT_SIGNING_KEY is a hex P-256 secret (32 bytes); its public half
+/// is served at /oauth/jwks.json. Rotating it ends every confidential session,
+/// since the AS binds each session to the key that started it.
+fn oauthSigner() !?ClientSigner {
+    const key = getenv("OAUTH_CLIENT_SIGNING_KEY") orelse return null;
+    const client_id = getenv("OAUTH_CONFIDENTIAL_CLIENT_ID") orelse
+        return error.OauthConfidentialClientIdRequired;
+    if (!std.mem.startsWith(u8, client_id, "https://")) return error.InvalidOauthConfidentialClientId;
+    const origin = getenv("OAUTH_SIGNER_ORIGIN") orelse return error.OauthSignerOriginRequired;
+    if (!std.mem.startsWith(u8, origin, "https://") or std.mem.endsWith(u8, origin, "/"))
+        return error.InvalidOauthSignerOrigin;
+    return .{
+        .client_id = client_id,
+        .origin = origin,
+        .keypair = try ClientSigner.parseSecretKey(key),
+    };
+}
 
 fn getenv(name: [*:0]const u8) ?[]const u8 {
     const value = std.c.getenv(name) orelse return null;

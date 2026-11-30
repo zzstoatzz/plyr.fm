@@ -2,6 +2,8 @@ const std = @import("std");
 const Exchange = @import("exchange.zig").Exchange;
 const response = @import("response.zig");
 const managed_space = @import("managed_space.zig");
+const oauth_client = @import("oauth_client.zig");
+const ClientSigner = @import("../internal/oauth/client_signer.zig").Signer;
 const notifications = @import("notifications.zig");
 const moderation = @import("moderation.zig");
 const PostgresRestrictions = @import("../internal/space/postgres_restrictions.zig").PostgresRestrictions;
@@ -72,6 +74,9 @@ pub const App = struct {
     space_restrictions: ?*PostgresRestrictions = null,
     radio: ?RadioService = null,
     waveform_store: ?@import("../internal/delivery/postgres_waveform_store.zig").PostgresWaveformStore = null,
+    /// Signs client assertions for the confidential web client; null keeps
+    /// the web app public-only.
+    oauth_signer: ?*ClientSigner = null,
 };
 
 pub fn handle(
@@ -107,6 +112,14 @@ pub fn handle(
             return;
         }
         try response.json(request, .ok, "{\"status\":\"ready\",\"index\":\"reachable\"}", request_id, app.cors);
+    } else if (mem.eql(u8, path, "/oauth/jwks.json")) {
+        const signer = app.oauth_signer orelse return response.apiError(request, .not_found, request_id, app.cors);
+        if (request.method != .GET) return response.apiError(request, .method_not_allowed, request_id, app.cors);
+        try oauth_client.jwks(request, signer, app.cors, request_id);
+    } else if (mem.eql(u8, path, "/oauth/client-assertion")) {
+        const signer = app.oauth_signer orelse return response.apiError(request, .not_found, request_id, app.cors);
+        if (request.method != .POST) return response.apiError(request, .method_not_allowed, request_id, app.cors);
+        try oauth_client.clientAssertion(request, allocator, app.io, signer, app.cors, request_id);
     } else if (mem.eql(u8, path, "/.well-known/did.json")) {
         const config = app.managed_space orelse {
             try response.apiError(request, .not_found, request_id, app.cors);

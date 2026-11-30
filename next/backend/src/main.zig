@@ -27,6 +27,7 @@ const stream_runner = @import("internal/ingest/stream_runner.zig");
 const catalog_reconcile_runner = @import("internal/ingest/catalog_reconcile_runner.zig");
 const account_reconciler = @import("internal/account/reconciler.zig");
 const blob_mirror = @import("internal/delivery/blob_mirror.zig");
+const client_signer = @import("internal/oauth/client_signer.zig");
 const duration_probe = @import("internal/delivery/duration_probe.zig");
 const waveform_probe = @import("internal/delivery/waveform_probe.zig");
 const ingest_heartbeat = @import("internal/index/ingest_heartbeat.zig");
@@ -215,6 +216,11 @@ pub fn main() !void {
             });
         },
         .api => {
+            var oauth_signer: ?client_signer.Signer = if (settings.oauth_signer) |signer_config|
+                try client_signer.Signer.init(allocator, io, signer_config)
+            else
+                null;
+            defer if (oauth_signer) |*signer| signer.deinit();
             try server.run(io, settings.port, .{
                 .max_connections = settings.max_connections,
                 .handler_threads = settings.handler_threads,
@@ -258,6 +264,7 @@ pub fn main() !void {
                 .comment_collection = settings.comment_collection,
                 .cors = .{ .allowed_origins = settings.cors_allowed_origins },
                 .managed_space = managed_space,
+                .oauth_signer = if (oauth_signer) |*signer| signer else null,
                 .notifications = notification_service,
                 .notification_store = notification_store,
                 .moderation = moderation_service,
@@ -352,6 +359,8 @@ test {
     _ = @import("api/router.zig");
     _ = @import("api/xrpc.zig");
     _ = @import("api/managed_space.zig");
+    _ = @import("api/oauth_client.zig");
+    _ = @import("internal/oauth/client_signer.zig");
     _ = @import("api/notifications.zig");
     _ = @import("api/catalog.zig");
     _ = @import("internal/application/list_track_suggestions.zig");

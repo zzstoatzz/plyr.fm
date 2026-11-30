@@ -110,6 +110,28 @@ jobs:
           printf 'LABELER_SIGNING_KEY=%s\n' "$key" | flyctl secrets import --stage --app "$FLY_APP" > /dev/null
           echo "labeler signing key created and staged"
 
+      # the confidential web client authenticates to authorization servers with
+      # a P-256 key (OAUTH_CLIENT_SIGNING_KEY, next/backend/src/internal/oauth/
+      # client_signer.zig). Same rule as the labeler key: made here once, kept
+      # only as a Fly secret, never replaced. Authorization servers bind each
+      # confidential session to it, so replacing it signs those sessions out.
+      - name: create the oauth client signing key if the app has none
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_ZIG_NEXT }}
+        run: |
+          if jq -e 'any(.[]; (.Name // .name) == "OAUTH_CLIENT_SIGNING_KEY")' "$RUNNER_TEMP/next-secrets.json" > /dev/null; then
+            echo "oauth client signing key already set"
+            exit 0
+          fi
+          key="$(openssl ecparam -name prime256v1 -genkey -noout | openssl ec -text -noout 2> /dev/null \
+            | sed -n '/^priv:/,/^pub:/p' | sed '1d;$d' | tr -d ' :\n')"
+          key="${key#00}"
+          key="$(printf '%064s' "$key" | tr ' ' 0)"
+          echo "::add-mask::$key"
+          [[ "$key" =~ ^[0-9a-f]{64}$ ]] || { echo "generated key has the wrong shape" >&2; exit 1; }
+          printf 'OAUTH_CLIENT_SIGNING_KEY=%s\n' "$key" | flyctl secrets import --stage --app "$FLY_APP" > /dev/null
+          echo "oauth client signing key created and staged"
+
       # scripts/migrate refuses any database without the 'plyr-zig-next'
       # marker, so a mis-set secret cannot reach staging or prod.
       - name: apply next/backend migrations to the next branch
