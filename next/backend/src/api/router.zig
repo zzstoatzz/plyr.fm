@@ -212,6 +212,10 @@ fn isPublicPath(track_collection: []const u8, path: []const u8) bool {
     return false;
 }
 
+test {
+    _ = oauth_client;
+}
+
 test "public reads preflight for any origin; credentialed paths do not" {
     const collection = "fm.plyr.track";
     try std.testing.expect(isPublicPath(collection, "/xrpc/fm.plyr.unspecced.search"));

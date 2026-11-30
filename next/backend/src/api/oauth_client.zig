@@ -137,6 +137,10 @@ fn verifyIssuer(allocator: std.mem.Allocator, io: std.Io, issuer: []const u8) !v
     metadata.deinit(allocator);
 }
 
+test {
+    _ = client_signer;
+}
+
 fn testSigner() !Signer {
     return Signer.init(std.testing.allocator, std.testing.io, .{
         .client_id = "https://next.plyr.fm/oauth-confidential-client-metadata.json",

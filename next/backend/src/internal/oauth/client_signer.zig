@@ -80,6 +80,16 @@ pub const Signer = struct {
         };
     }
 
+    /// The api's signer, when one is configured. It lives as long as the process.
+    pub fn create(allocator: std.mem.Allocator, io: std.Io, config: ?Config) !?*Signer {
+        const signer = try allocator.create(Signer);
+        signer.* = try init(allocator, io, config orelse {
+            allocator.destroy(signer);
+            return null;
+        });
+        return signer;
+    }
+
     pub fn deinit(self: *Signer) void {
         self.allocator.free(self.jwks);
         self.rate.deinit(self.allocator);
