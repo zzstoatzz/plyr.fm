@@ -82,6 +82,14 @@ pub const Request = struct {
         return .{ .span = span };
     }
 
+    /// Who a label consumer is (Bluesky's appview, an aggregator, a test): the
+    /// user agent and the address Fly saw, recorded only on label endpoints.
+    pub fn labelClient(self: *const Request, user_agent: ?[]const u8, address: ?[]const u8) void {
+        const span = self.span orelse return;
+        if (user_agent) |value| span.setAttribute("user_agent.original", value);
+        if (address) |value| span.setAttribute("client.address", value);
+    }
+
     pub fn failed(self: *const Request, err: anyerror) void {
         const span = self.span orelse return;
         span.setAttribute("error.type", @errorName(err));
