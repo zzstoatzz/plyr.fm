@@ -1,7 +1,7 @@
 # plyr's own zds PDS: pds.plyr.fm. plyr identities (plyr.fm, moderation.plyr.fm,
 # future *.plyr.fm accounts) live here, never on a personal PDS.
 # deploy from the repo root: fly deploy -c infrastructure/pds/fly.toml --ha=false --yes
-# secrets (fly secrets, never here): ZDS_ADMIN_TOKEN, ZDS_JWT_SECRET, ZDS_DPOP_SECRET, ZDS_PLC_ROTATION_KEY
+# secrets (fly secrets, never here): ZDS_ADMIN_TOKEN, ZDS_JWT_SECRET, ZDS_DPOP_SECRET, ZDS_PLC_ROTATION_KEY, AWS_*
 app = "zds-plyr-fm"
 primary_region = "ord"
 kill_timeout = 30
@@ -29,6 +29,13 @@ kill_timeout = 30
   ZDS_PERMISSIONED_DATA = "true"
   ZDS_LOG_LEVEL = "info"
   ZDS_WEB_SKIN = "garden"
+  # backups to R2 bucket plyr-pds: litestream for the database, a mirror for blobs.
+  # credentials are fly secrets: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3
+  ZDS_LITESTREAM_BUCKET = "plyr-pds"
+  ZDS_LITESTREAM_PATH = "pds.plyr.fm/db"
+  ZDS_BLOB_MIRROR_BUCKET = "plyr-pds"
+  ZDS_BLOB_MIRROR_PREFIX = "pds.plyr.fm/blobs/"
+  AWS_REGION = "auto"
 
 [[mounts]]
   source = "zds_data"
@@ -50,7 +57,7 @@ kill_timeout = 30
     path = "/xrpc/_health"
 
 [[vm]]
-  # zds idles at ~30 MB; ~$3.19/month with the 3 GB volume
-  memory = "256mb"
+  # zds ~30 MB + litestream ~50 MB idle; the blob mirror holds each blob in memory
+  memory = "512mb"
   cpu_kind = "shared"
   cpus = 1
