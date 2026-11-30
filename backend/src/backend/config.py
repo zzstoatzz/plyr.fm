@@ -243,8 +243,11 @@ class FrontendSettings(AppSettingsSection):
         if hostname in ("localhost", "127.0.0.1"):
             return r"^(http://localhost:\d+|null)$"
         else:
-            # production / staging: any HTTPS origin + localhost for dev
-            return r"^(https://.+|http://localhost:\d+|null)$"
+            # production / staging: any HTTPS origin + localhost for dev, except
+            # plyr's own PDS (pds.plyr.fm and handles under it). it is same-site
+            # with this API, so SameSite=Lax would send the session cookie from
+            # any page it serves; it never needs to call this API.
+            return r"^(?!https://([^/]+\.)?pds\.plyr\.fm$)(https://.+|http://localhost:\d+|null)$"
 
 
 def normalize_postgres_driver(url: str) -> str:
