@@ -138,6 +138,12 @@ test('changing ways in leaves people picked by name alone', () => {
   assert.deepEqual(plan.remove.map(item => item.rule.kind), ['supporter']);
 });
 
+test('changing ways in leaves a store sale alone', () => {
+  const sold = policy({ kind: 'receipt', provider: 'bazaar', storefront: 'did:web:bazaar.example', product: `at://${DID}/com.example.product/3rx` });
+  const plan = rulesPlan([policy({ kind: 'supporter' }), sold], [{ kind: 'signedIn' }]);
+  assert.deepEqual(plan.remove.map(item => item.rule.kind), ['supporter']);
+});
+
 test('a track with audio elsewhere can’t be made private', () => {
   assert.throws(() => privateRecordFrom({ $type: 'fm.plyr.track', audioUrl: 'https://x' }, 'fm.plyr.track'), /audio on your PDS/);
 });

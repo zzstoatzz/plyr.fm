@@ -4,7 +4,7 @@
 
   // the panel a listener without access sees: also the upload page's preview of it
   let { artist, ways, note, empty, signIn, preview = false }: { artist: string; ways: WayIn[]; note?: string; empty?: boolean; signIn?: string; preview?: boolean } = $props();
-  const icons: Record<string, IconName> = { buy: 'tag', support: 'heart', 'sign-in': 'user', members: 'users', supporter: 'heart', purchase: 'tag' };
+  const icons: Record<WayIn['kind'], IconName> = { buy: 'tag', support: 'heart', 'sign-in': 'user', members: 'users', supporter: 'heart', purchase: 'tag', receipt: 'tag' };
 </script>
 
 <section class="ways" class:preview aria-label={preview ? 'what a listener without access sees' : 'how to listen'}>

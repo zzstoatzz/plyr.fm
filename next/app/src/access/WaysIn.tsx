@@ -13,7 +13,7 @@ import { toast } from '../toast';
 import { useSpacePolicies } from './use-track-access';
 import { trackSpace } from './policy';
 
-const ICONS: Record<WayIn['kind'], Icon> = { buy: Tag, support: Heart, 'sign-in': SignIn, members: Users, supporter: Heart, purchase: Tag };
+const ICONS: Record<WayIn['kind'], Icon> = { buy: Tag, support: Heart, 'sign-in': SignIn, members: Users, supporter: Heart, purchase: Tag, receipt: Tag };
 
 /** how a gated track's listener gets in; `admitted` when its rules already let them listen */
 export function useWaysIn(track: Track, offer?: Offer, support?: string) {

@@ -40,7 +40,8 @@
               "#signedIn",
               "#members",
               "#supporter",
-              "#purchase"
+              "#purchase",
+              "#receipt"
             ],
             "description": "What a reader must satisfy. Readers apply only the rules they know; an unknown rule opens nothing."
           },
@@ -123,6 +124,32 @@
             "format": "did"
           },
           "description": "Brokers whose payment proofs count. Absent: the reading app's trusted brokers."
+        }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "description": "Anyone holding a receipt from the storefront the author names, for the product they name. The storefront writes receipts into the buyer's repo; the reading app checks them its own way for each provider it supports. A receipt from any other storefront opens nothing, however it is signed.",
+      "required": [
+        "provider",
+        "storefront",
+        "product"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Which kind of storefront issues the receipts, as a short lowercase id, e.g. 'bazaar'. Readers that don't support the provider open nothing."
+        },
+        "storefront": {
+          "type": "string",
+          "format": "did",
+          "description": "The storefront whose keys sign the receipts. It may belong to someone other than the author, e.g. a label's shop."
+        },
+        "product": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "What the storefront sells that opens these spaces, by at-uri."
         }
       }
     }
