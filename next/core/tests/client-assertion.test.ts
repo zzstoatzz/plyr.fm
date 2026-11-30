@@ -80,3 +80,13 @@ test('the confidential metadata is the public client plus private_key_jwt, nothi
 	const { client_id: _e, token_endpoint_auth_method: _f, ...publicRest } = publicMetadata;
 	assert.deepEqual(rest, publicRest);
 });
+
+test('a non-form Request with a body reaches fetch unread', async () => {
+	let received: Request | undefined;
+	const wrapped = assertingFetch('https://next.plyr.fm/oauth-confidential-client-metadata.json', async () => { throw new Error('signer must not be called'); },
+		(async (input: RequestInfo | URL) => { received = input as Request; return new Response('{}'); }) as typeof fetch);
+	const upload = new Request('https://pds.example/xrpc/com.atproto.repo.uploadBlob', { method: 'POST', headers: { 'content-type': 'audio/mpeg' }, body: 'bytes' });
+	await wrapped(upload);
+	assert.equal(received, upload);
+	assert.equal(await received!.text(), 'bytes');
+});

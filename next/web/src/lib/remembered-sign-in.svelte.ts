@@ -47,16 +47,31 @@ export function clientForSession(did: string | null | undefined): WebClient {
 	return did && sessionClients()[did] === 'confidential' ? 'confidential' : 'public';
 }
 
+/**
+ * if this write fails (storage full or blocked) a confidential session reads
+ * as public later; its first refresh is then refused and the account signs in
+ * again. Nothing leaks, so the failure stays quiet.
+ */
 export function recordSessionClient(did: string, kind: WebClient) {
 	const clients = sessionClients();
 	if (kind === 'confidential') clients[did] = kind; else delete clients[did];
 	write(sessionClientsKey, JSON.stringify(clients));
 }
 
-/** set before a redirect to the account host, read once when the callback comes back */
-export function markPendingClient(kind: WebClient) { write(pendingKey, kind); }
+/**
+ * set before a redirect to the account host, read once when the callback comes
+ * back. Per tab (sessionStorage), since a redirect returns to the tab that
+ * started it and two tabs may be signing in with different clients at once.
+ */
+export function markPendingClient(kind: WebClient) {
+	try { sessionStorage.setItem(pendingKey, kind); } catch {}
+}
 export function takePendingClient(): WebClient {
-	const kind = read(pendingKey) === 'confidential' ? 'confidential' : 'public';
-	write(pendingKey, null);
-	return kind;
+	try {
+		const kind = sessionStorage.getItem(pendingKey) === 'confidential' ? 'confidential' : 'public';
+		sessionStorage.removeItem(pendingKey);
+		return kind;
+	} catch {
+		return 'public';
+	}
 }

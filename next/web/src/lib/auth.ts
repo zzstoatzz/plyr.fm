@@ -172,9 +172,15 @@ function oauthClient(kind: WebClient) {
 	return client;
 }
 
-/** every new sign-in goes through here, so the callback knows which client to finish with */
-async function signInRedirect(input: string, options: Parameters<BrowserOAuthClient['signInRedirect']>[1]) {
-	const kind = preferredClient();
+/**
+ * every sign-in goes through here, so the callback knows which client to
+ * finish with. A grant upgrade for a signed-in account (`upgrading`) keeps the
+ * client its session already has: switching clients there would replace the
+ * stored session under every other open tab, whose next refresh would then
+ * send the new refresh token as the old client, fail, and delete it.
+ */
+async function signInRedirect(input: string, options: Parameters<BrowserOAuthClient['signInRedirect']>[1], upgrading?: Did) {
+	const kind = upgrading ? clientForSession(upgrading) : preferredClient();
 	markPendingClient(kind);
 	await (await oauthClient(kind)).signInRedirect(input, options);
 }
@@ -320,7 +326,7 @@ export async function authorizeScrobbling() {
 	sessionStorage.setItem(tealUpgradeKey, did);
 	try {
 		const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, TEAL_SCOPE_PARTS, did);
-		await signInRedirect(did, { scope, state: 'teal:' + did });
+		await signInRedirect(did, { scope, state: 'teal:' + did }, did);
 	} catch (error) {
 		sessionStorage.removeItem(tealUpgradeKey);
 		throw error;
@@ -347,7 +353,7 @@ export async function addGrants(parts: readonly string[], returnTo: string) {
 	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, parts, did);
 	try { sessionStorage.setItem(grantUpgradeKey, JSON.stringify({ did, returnTo })); } catch {}
 	try {
-		await signInRedirect(did, { scope, state: returnPath(returnTo) });
+		await signInRedirect(did, { scope, state: returnPath(returnTo) }, did);
 	} catch (error) {
 		try { sessionStorage.removeItem(grantUpgradeKey); } catch {}
 		throw error;

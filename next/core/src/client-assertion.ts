@@ -42,8 +42,13 @@ export function apiSigner(url: string, baseFetch: typeof fetch = fetch): Asserti
  */
 export function assertingFetch(clientId: string, sign: AssertionSigner, baseFetch: typeof fetch = fetch): typeof fetch {
 	return async (input, init) => {
+		// anything that isn't a form post goes out exactly as given; read the
+		// method and headers without building a Request, which would take the body
+		const source = input instanceof Request ? input : undefined;
+		const method = (init?.method ?? source?.method ?? 'GET').toUpperCase();
+		const type = new Headers(init?.headers ?? source?.headers).get('content-type');
+		if (method !== 'POST' || !type?.startsWith(FORM)) return baseFetch(input, init);
 		const request = new Request(input, init);
-		if (request.method !== 'POST' || !request.headers.get('content-type')?.startsWith(FORM)) return baseFetch(request);
 		const form = new URLSearchParams(await request.clone().text());
 		if (form.get('client_id') !== clientId || form.has('client_assertion')) return baseFetch(request);
 		const assertion = await sign(new URL(request.url).origin);

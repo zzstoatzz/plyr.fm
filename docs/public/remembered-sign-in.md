@@ -31,7 +31,7 @@ it signs one thing: a short-lived "this is plyr.fm" statement (a [`private_key_j
 - refreshing your session
 - signing out
 
-the statement names plyr.fm's client, names your PDS as the audience, and expires within two minutes. plyr.fm's public key is published at `https://api.next.plyr.fm/oauth/jwks.json` so your PDS can check the signature.
+the statement names plyr.fm's client, names your account's authorization server as the audience (often your PDS; for bluesky-hosted accounts it's bsky.social), and expires within two minutes. plyr.fm's public key is published at `https://api.next.plyr.fm/oauth/jwks.json` so your PDS can check the signature.
 
 ## what stays in your browser
 
@@ -39,11 +39,13 @@ the statement names plyr.fm's client, names your PDS as the audience, and expire
 - your access and refresh tokens.
 - every write to your account. plyr.fm's server doesn't proxy them.
 
-the signer never receives any of these. its only input is the address of your PDS's authorization server.
+the signer never receives any of these. what it does see, like any web server, is your IP address, along with which authorization server you're signing in to, each time you sign in or your session refreshes. plyr.fm doesn't store those, but if you run a single-person PDS, that pair is enough to tell it's you and when you're active.
+
+one more trade-off: with the setting on, refreshing your session depends on plyr.fm's server being up. if it's down, or rate-limits a busy shared network, refreshes fail until it's back, and you may have to sign in again. with the setting off, plyr.fm's server isn't involved at all.
 
 ## why the signer isn't a skeleton key
 
-the signer has no idea who you are, so it can't be a gate on its own: anyone who asks it the right way can get a "this is plyr.fm" statement. that's fine, because the statement by itself doesn't let anyone into your account:
+the signer has no sign-in of its own to check, so it can't be a gate on its own: anyone who asks it the right way can get a "this is plyr.fm" statement. that's fine, because the statement by itself doesn't let anyone into your account:
 
 - finishing a sign-in also takes an authorization code, and your PDS only sends codes to plyr.fm's own callback page
 - refreshing a session also takes your refresh token and the DPoP key bound to it, and both stay in your browser
