@@ -63,6 +63,9 @@ LABEL_DEFINITIONS = [
     },
 ]
 LABEL_VALUES = ['copyright-violation', 'sexual', 'porn', 'ai']
+# what the labels land on: accounts and plyr.fm tracks, never bluesky posts
+SUBJECT_TYPES = ['account', 'record']
+SUBJECT_COLLECTIONS = ['fm.plyr.track']
 
 INK = (13, 17, 23)
 PALE = (217, 229, 255)
@@ -179,8 +182,14 @@ def sync(client: Any, did: str, poster: Poster) -> list[str]:
 
     service = _record(client, did, 'app.bsky.labeler.service')
     policies = _plain(service.get('policies') or {})
-    if policies.get('labelValueDefinitions') != LABEL_DEFINITIONS or policies.get('labelValues') != LABEL_VALUES:
+    if (
+        policies.get('labelValueDefinitions') != LABEL_DEFINITIONS
+        or policies.get('labelValues') != LABEL_VALUES
+        or service.get('subjectTypes') != SUBJECT_TYPES
+        or service.get('subjectCollections') != SUBJECT_COLLECTIONS
+    ):
         service['policies'] = {'labelValues': LABEL_VALUES, 'labelValueDefinitions': LABEL_DEFINITIONS}
+        service['subjectTypes'], service['subjectCollections'] = SUBJECT_TYPES, SUBJECT_COLLECTIONS
         _put(client, did, 'app.bsky.labeler.service', service)
         changed.append('label wording')
     return changed
