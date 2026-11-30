@@ -28,7 +28,9 @@ kill_timeout = 30
   ZDS_INVITE_REQUIRED = "true"
   ZDS_PERMISSIONED_DATA = "true"
   ZDS_LOG_LEVEL = "info"
-  ZDS_WEB_SKIN = "garden"
+  # plyr's own skin, published from the plyr.fm account (source: ./skin).
+  # unpinned: sheets follow new publishes within ten minutes.
+  ZDS_WEB_SKIN = "at://did:plc:vs3hnzq2daqbszxlysywzy54/dev.zat.skin/plyr"
   # backups to R2 bucket plyr-pds: litestream for the database, a mirror for blobs.
   # credentials are fly secrets: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3
   ZDS_LITESTREAM_BUCKET = "plyr-pds"

@@ -1,0 +1,3 @@
+/* /signup: plain surfaces, plyr's accent on the one button. */
+.panel{background:var(--plyr-surface);border-color:var(--plyr-line)}
+.handle-suffix{background:var(--plyr-raised)}
