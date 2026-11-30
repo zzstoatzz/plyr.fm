@@ -50,7 +50,7 @@ primary_region = "sjc"
   # (next/services/space-stream); its app password is SPACE_SYNC_APP_PASSWORD
   SPACE_SYNC_DID = "did:plc:vs3hnzq2daqbszxlysywzy54"
   SPACE_SYNC_HANDLE = "plyr.fm"
-  SPACE_SYNC_PDS = "https://chalciporus.us-west.host.bsky.network"
+  SPACE_SYNC_PDS = "https://pds.plyr.fm"
   SPACE_STREAM_HOST = "plyr-space-stream.n8-3e9.workers.dev"
   # catalog bootstrap: every repo the relay has seen write fm.plyr.*
   CATALOG_DISCOVERY_RELAY = "https://relay1.us-east.bsky.network"
