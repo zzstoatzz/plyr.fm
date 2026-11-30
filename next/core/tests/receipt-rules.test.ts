@@ -10,12 +10,21 @@ const config = { audioSpaceType: 'fm.plyr.audio', policyCollection: 'fm.plyr.pol
 const SPACE = `at://${DID}/space/fm.plyr.audio/rx`;
 const sold: Rule = { kind: 'receipt', provider: 'bazaar', storefront: 'did:web:bazaar.example', product: 'at://did:plc:label/com.example.product/3rx' };
 
-const item = (rule: Record<string, unknown>) => ({ uri: `at://${DID}/fm.plyr.policy/3r`, cid: 'bafy', value: { $type: 'fm.plyr.policy', spaces: [SPACE], rule: { $type: 'fm.plyr.policy#receipt', ...rule }, createdAt: '2026-11-30T00:00:00Z' } });
+const item = (rule: Record<string, unknown>) => ({ uri: `at://${DID}/fm.plyr.policy/3r`, cid: 'bafy', value: { $type: 'fm.plyr.policy', spaces: [SPACE], rule: { $type: 'fm.plyr.unspecced.receipt', ...rule }, createdAt: '2026-11-30T00:00:00Z' } });
 
 test('a receipt rule reads back the way it was written', () => {
   const record = policyRecord('fm.plyr.policy', [SPACE], sold);
   const parsed = parsePolicy({ uri: `at://${DID}/fm.plyr.policy/3r`, cid: 'bafy', value: record }, DID, config);
   assert.deepEqual(parsed?.rule, sold);
+});
+
+test('a receipt rule is written as the experimental type, and only that type reads back', () => {
+  assert.equal((policyRecord('fm.plyr.policy', [SPACE], sold).rule as { $type: string }).$type, 'fm.plyr.unspecced.receipt');
+  const { kind: _kind, ...fields } = sold as Extract<Rule, { kind: 'receipt' }>;
+  for (const $type of ['fm.plyr.policy#receipt', 'fm.plyr.dev.unspecced.receipt']) {
+    const record = item(fields);
+    assert.equal(parsePolicy({ ...record, value: { ...record.value, rule: { ...fields, $type } } }, DID, config), undefined, $type);
+  }
 });
 
 test('a receipt rule missing a part, or naming something that is not a record, opens nothing', () => {

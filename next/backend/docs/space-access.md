@@ -24,7 +24,7 @@ single that shares a track with it. `subject` optionally names the
 | `members` | the listed DIDs (public list, max 512) |
 | `supporter` | anyone with a broker-verified `network.attested.payment` to the artist, any amount |
 | `purchase` | a verified payment to the artist at or above `amount` in `currency`, whose `entitlements` include this policy record's uri |
-| `receipt` | a receipt from the `storefront` the artist named, for the `product` they named, checked by the verifier for `provider` |
+| `receipt` (experimental) | a receipt from the `storefront` the artist named, for the `product` they named, checked by the verifier for `provider` |
 
 `supporter` and `purchase` take optional `brokers`; absent means the
 deployment's `SUPPORT_TRUSTED_BROKERS` (default: Atmosphere Money). payments are
@@ -32,6 +32,12 @@ read from the payer's repo and each broker proof is verified, so no single
 provider is wired in.
 
 ## storefront receipts
+
+The receipt rule is experimental, so it is not a def of the policy lexicon.
+Its `$type` is `{namespace}.unspecced.receipt` (`fm.plyr.unspecced.receipt`,
+schema in `lexicons/unspecced/receipt.json`), set as the policy's `rule`
+through the open union. It can change or go away without a compatibility
+promise; `{namespace}.policy#receipt` opens nothing.
 
 `receipt` is how an artist sells through an outside store and has buying there
 open the track here. plyr keeps holding the door: the audio stays in the

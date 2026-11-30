@@ -1,7 +1,7 @@
 //! Storefront receipt providers.
 //!
 //! An artist can open a space to anyone holding a receipt from an outside
-//! storefront (a `#receipt` policy). Each kind of storefront plyr accepts is
+//! storefront (a receipt policy, `{namespace}.unspecced.receipt`). Each kind of storefront plyr accepts is
 //! one `Verifier`, written and reviewed in this repo: that review is the
 //! vetting. A verifier is compiled in, switched on by `RECEIPT_PROVIDERS`,
 //! and while a provider is piloted only artists in `RECEIPT_ARTISTS` can use

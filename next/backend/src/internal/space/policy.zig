@@ -14,8 +14,9 @@
 //!   - `#supporter`: any broker-verified payment to the space authority.
 //!   - `#purchase`: a broker-verified payment to the authority whose
 //!     `entitlements` include this policy, at or above its price.
-//!   - `#receipt`: a receipt from the storefront the artist named, for the
-//!     product they named, checked by that provider's verifier.
+//!   - `{namespace}.unspecced.receipt` (experimental, its own type): a receipt
+//!     from the storefront the artist named, for the product they named,
+//!     checked by that provider's verifier.
 //!
 //! Payments are attested.network records in the reader's repo; the proofs are
 //! checked by the `Evidence` port, and so are storefront receipts (see
@@ -196,9 +197,14 @@ pub fn parse(a: std.mem.Allocator, item: std.json.Value, collection: []const u8,
     }
     const rule_value = value.object.get("rule") orelse return null;
     const rule_type = stringField(rule_value, "$type") orelse return null;
-    const hash = std.mem.indexOfScalar(u8, rule_type, '#') orelse return null;
-    if (!std.mem.eql(u8, rule_type[0..hash], collection)) return null;
-    const kind = rule_type[hash + 1 ..];
+    const kind = if (isReceiptType(rule_type, collection)) "receipt" else blk: {
+        const hash = std.mem.indexOfScalar(u8, rule_type, '#') orelse return null;
+        if (!std.mem.eql(u8, rule_type[0..hash], collection)) return null;
+        const local = rule_type[hash + 1 ..];
+        // receipts are only read from the experimental type, never `#receipt`
+        if (std.mem.eql(u8, local, "receipt")) return null;
+        break :blk local;
+    };
     const rule: Rule = if (std.mem.eql(u8, kind, "signedIn"))
         .signed_in
     else if (std.mem.eql(u8, kind, "members"))
@@ -225,6 +231,17 @@ pub fn parse(a: std.mem.Allocator, item: std.json.Value, collection: []const u8,
         break :blk .{ .receipt = .{ .provider = provider, .storefront = storefront, .product = product } };
     } else return null;
     return .{ .uri = uri, .spaces = spaces, .rule = rule };
+}
+
+/// The receipt rule is experimental, so it is its own type in the
+/// namespace's `unspecced` group (`fm.plyr.policy` -> `fm.plyr.unspecced.receipt`)
+/// rather than a def of the policy lexicon, free to change or go away.
+fn isReceiptType(rule_type: []const u8, collection: []const u8) bool {
+    const suffix = ".policy";
+    if (!std.mem.endsWith(u8, collection, suffix)) return false;
+    const namespace = collection[0 .. collection.len - suffix.len];
+    const rest = ".unspecced.receipt";
+    return rule_type.len == namespace.len + rest.len and std.mem.startsWith(u8, rule_type, namespace) and std.mem.endsWith(u8, rule_type, rest);
 }
 
 /// a provider id: lowercase letters, digits and dashes, as plyr names its verifiers
@@ -425,9 +442,14 @@ test "receipt rules parse strictly" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const head = "{\"uri\":\"at://did:plc:artist/fm.plyr.dev.policy/3r\",\"value\":{\"$type\":\"fm.plyr.dev.policy\",\"spaces\":[\"" ++ space_uri ++ "\"],\"rule\":{\"$type\":\"fm.plyr.dev.policy#receipt\",";
+    const head = "{\"uri\":\"at://did:plc:artist/fm.plyr.dev.policy/3r\",\"value\":{\"$type\":\"fm.plyr.dev.policy\",\"spaces\":[\"" ++ space_uri ++ "\"],\"rule\":{\"$type\":\"fm.plyr.dev.unspecced.receipt\",";
+    const body = "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}";
+    const policy_head = "{\"uri\":\"at://did:plc:artist/fm.plyr.dev.policy/3r\",\"value\":{\"$type\":\"fm.plyr.dev.policy\",\"spaces\":[\"" ++ space_uri ++ "\"],\"rule\":{\"$type\":";
     const cases = .{
-        .{ true, head ++ "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}" },
+        .{ true, head ++ body },
+        // only the experimental type counts: not a policy def, not another namespace's
+        .{ false, policy_head ++ "\"fm.plyr.dev.policy#receipt\"," ++ body },
+        .{ false, policy_head ++ "\"fm.plyr.unspecced.receipt\"," ++ body },
         // a storefront owned by someone else is the artist's call
         .{ true, head ++ "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:label/com.example.product/3rx\"}}}" },
         .{ false, head ++ "\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}" },
