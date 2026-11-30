@@ -24,11 +24,58 @@ single that shares a track with it. `subject` optionally names the
 | `members` | the listed DIDs (public list, max 512) |
 | `supporter` | anyone with a broker-verified `network.attested.payment` to the artist, any amount |
 | `purchase` | a verified payment to the artist at or above `amount` in `currency`, whose `entitlements` include this policy record's uri |
+| `receipt` (experimental) | a receipt from the `storefront` the artist named, for the `product` they named, checked by the verifier for `provider` |
 
 `supporter` and `purchase` take optional `brokers`; absent means the
 deployment's `SUPPORT_TRUSTED_BROKERS` (default: Atmosphere Money). payments are
 read from the payer's repo and each broker proof is verified, so no single
 provider is wired in.
+
+## storefront receipts
+
+The receipt rule is experimental, so it is not a def of the policy lexicon.
+Its `$type` is `{namespace}.unspecced.receipt` (`fm.plyr.unspecced.receipt`,
+schema in `lexicons/unspecced/receipt.json`), set as the policy's `rule`
+through the open union. It can change or go away without a compatibility
+promise; `{namespace}.policy#receipt` opens nothing.
+
+`receipt` is how an artist sells through an outside store and has buying there
+open the track here. plyr keeps holding the door: the audio stays in the
+artist's space, and the store only proves the purchase with a receipt in the
+buyer's repo. The artist's policy is the trust anchor. Anyone can run a
+storefront and sign receipts, so a receipt counts only when it comes from the
+storefront DID the artist's own policy names, for the product it names. That
+storefront may belong to someone else, such as a label's shop: naming it is
+the artist's consent.
+
+Each kind of store is one verifier in `src/internal/space/providers.zig`,
+written and reviewed here, and its id is the rule's `provider`. None ship yet.
+Two env vars gate them:
+
+- `RECEIPT_PROVIDERS`: comma-separated provider ids switched on.
+- `RECEIPT_ARTISTS`: comma-separated artist DIDs who may use receipt rules,
+  or `*` for everyone. Unset means nobody.
+
+A provider that is off, unknown, or not open to the artist accepts nothing.
+plyr honors what a provider's records say and does not make up for what they
+leave out: if a store has no way to void a refunded receipt, that receipt
+keeps access until the store adds one.
+
+To add a provider:
+
+1. Read its receipt format and list exactly which fields its signature
+   covers. Never read a price, merchant or status from an unsigned field.
+2. Write a `Verifier` that, given the reader's DID and the rule, finds a
+   receipt in the reader's repo (through `Records`) and checks it against the
+   rule's storefront and product. Cover it with fixtures from real records and
+   a fuzz target, like `attested.zig`.
+3. Add it to `providers.builtin`, add a matching `ReceiptProvider` (name and
+   checkout link) to `next/core/src/access/providers.ts`, and switch it on for
+   the pilot artists in `RECEIPT_PROVIDERS` / `RECEIPT_ARTISTS`.
+
+Atmosphere Money is not a receipt provider: it attests payments, which the
+`supporter` and `purchase` rules already read. A store that takes payments
+through it still issues its own receipts.
 
 ## decision order
 

@@ -1,4 +1,5 @@
 import { formatPrice, type Policy, type Rule } from './policy.ts';
+import { providerName, receiptProvider } from './providers.ts';
 import { offerLabel, storeName, type Offer } from '../selling.ts';
 
 // what a listener who can't open a closed track sees instead of an error:
@@ -6,7 +7,7 @@ import { offerLabel, storeName, type Offer } from '../selling.ts';
 
 export interface WayIn {
   key: string;
-  kind: 'buy' | 'support' | 'sign-in' | 'members' | 'supporter' | 'purchase';
+  kind: 'buy' | 'support' | 'sign-in' | 'members' | 'supporter' | 'purchase' | 'receipt';
   title: string;
   detail: string;
   /** an outside link (buy / support) */
@@ -46,6 +47,10 @@ export function waysIn({ artist, rules, offer, support, viewer }: WaysInInput): 
     else if (rule.kind === 'members') ways.push({ key, kind: 'members', title: title ?? `people ${artist} listed`, detail: `ask ${artist} to add you` });
     else if (rule.kind === 'supporter') ways.push({ key, kind: 'supporter', title: title ?? `supporters of ${artist}`, detail: 'any verified payment to them opens it' });
     else if (rule.kind === 'purchase') ways.push({ key, kind: 'purchase', title: title ?? 'buyers', detail: `a verified purchase of ${formatPrice(rule.amount, rule.currency)} or more opens it` });
+    else if (rule.kind === 'receipt') {
+      const url = receiptProvider(rule.provider)?.checkoutUrl(rule);
+      ways.push({ key, kind: 'receipt', title: title ?? `buy it on ${providerName(rule.provider)}`, detail: 'buying it there opens it here', ...(url ? { url, action: 'buy' } : {}) });
+    }
   });
   // a plain link is never verified, so buying there never opens the track here, whatever the rules say
   const note = offer?.provider === 'link' ? `buying ${offerLabel(offer)} gets you the files there. it doesn't unlock this track on plyr.fm.` : undefined;

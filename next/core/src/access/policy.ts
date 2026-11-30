@@ -1,4 +1,5 @@
 import type { Track } from '../api.ts';
+import { providerName } from './providers.ts';
 
 // mirrors next/backend/src/internal/space/policy.zig: strict parse, unknown
 // rules ignored, passing any one policy opens every space it names.
@@ -7,7 +8,9 @@ export type Rule =
   | { kind: 'signedIn' }
   | { kind: 'members'; members: string[] }
   | { kind: 'supporter'; brokers?: string[] }
-  | { kind: 'purchase'; amount: number; currency: string; brokers?: string[] };
+  | { kind: 'purchase'; amount: number; currency: string; brokers?: string[] }
+  /** a receipt from the storefront the artist named, for the product they named; see providers.ts */
+  | { kind: 'receipt'; provider: string; storefront: string; product: string };
 
 /** `spaces` are the spaces this policy opens; `subject` is the release or track it sells or grants, when named */
 export interface Policy { uri: string; cid: string; rkey: string; spaces: string[]; rule: Rule; title?: string; subject?: string }
@@ -15,6 +18,8 @@ export interface Policy { uri: string; cid: string; rkey: string; spaces: string
 const MAX_SPACES = 16;
 
 const DID = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
+const PROVIDER = /^[a-z0-9-]{1,64}$/;
+const RECORD_URI = /^at:\/\/did:[a-z]+:[a-zA-Z0-9._:%-]+\/[a-zA-Z0-9.-]+\/[a-zA-Z0-9._:~-]+$/;
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const dids = (value: unknown, min: number, max: number) => Array.isArray(value) && value.length >= min && value.length <= max
   && value.every(item => typeof item === 'string' && DID.test(item)) ? value as string[] : undefined;
@@ -41,9 +46,19 @@ export function implicitRule(space: string): Rule | undefined {
   return skey === 'supporters' ? { kind: 'supporter' } : skey === 'signed-in' ? { kind: 'signedIn' } : undefined;
 }
 
+/**
+ * a rule's `$type`. receipts are experimental, so they are their own type in the
+ * namespace's `unspecced` group (`fm.plyr.policy` -> `fm.plyr.unspecced.receipt`),
+ * free to change or go away, instead of a def of the policy lexicon.
+ */
+export function ruleType(policyCollection: string, kind: Rule['kind']): string {
+  return kind === 'receipt' ? `${policyCollection.replace(/\.policy$/, '')}.unspecced.receipt` : `${policyCollection}#${kind}`;
+}
+
 function rule(value: unknown, policyCollection: string): Rule | undefined {
   if (!object(value) || typeof value.$type !== 'string') return undefined;
-  const kind = value.$type.startsWith(`${policyCollection}#`) ? value.$type.slice(policyCollection.length + 1) : '';
+  const local = value.$type.startsWith(`${policyCollection}#`) ? value.$type.slice(policyCollection.length + 1) : '';
+  const kind = value.$type === ruleType(policyCollection, 'receipt') ? 'receipt' : local === 'receipt' ? '' : local;
   const brokers = value.brokers === undefined ? undefined : dids(value.brokers, 1, 16);
   if (value.brokers !== undefined && !brokers) return undefined;
   if (kind === 'signedIn') return { kind };
@@ -53,6 +68,11 @@ function rule(value: unknown, policyCollection: string): Rule | undefined {
     && typeof value.currency === 'string' && /^[A-Z]{3}$/.test(value.currency)) {
     return { kind, amount: value.amount as number, currency: value.currency, ...(brokers ? { brokers } : {}) };
   }
+  if (kind === 'receipt' && typeof value.provider === 'string' && PROVIDER.test(value.provider)
+    && typeof value.storefront === 'string' && DID.test(value.storefront)
+    && typeof value.product === 'string' && RECORD_URI.test(value.product)) {
+    return { kind, provider: value.provider, storefront: value.storefront, product: value.product };
+  }
   return undefined;
 }
 
@@ -60,7 +80,7 @@ function rule(value: unknown, policyCollection: string): Rule | undefined {
 export function readRule(value: unknown): Rule | undefined {
   if (!object(value) || typeof value.kind !== 'string') return undefined;
   const { kind, ...fields } = value;
-  return rule({ ...fields, $type: `rule#${kind}` }, 'rule');
+  return rule({ ...fields, $type: ruleType('rule.policy', kind as Rule['kind']) }, 'rule.policy');
 }
 
 /** whether two rules let in the same people, so a retried write can skip one that exists */
@@ -94,7 +114,7 @@ function spaceList(value: Record<string, unknown>): string[] | undefined {
 export function policyRecord(policyCollection: string, spaces: string[], value: Rule, title?: string, subject?: string) {
   const { kind, ...fields } = value;
   return {
-    $type: policyCollection, spaces, rule: { $type: `${policyCollection}#${kind}`, ...fields },
+    $type: policyCollection, spaces, rule: { $type: ruleType(policyCollection, kind), ...fields },
     ...(title?.trim() ? { title: title.trim() } : {}), ...(subject ? { subject } : {}), createdAt: new Date().toISOString(),
   };
 }
@@ -129,6 +149,7 @@ export function describeRule(value: Rule): string {
     case 'members': return value.members.length === 1 ? '1 listed person' : `${value.members.length} listed people`;
     case 'supporter': return 'supporters';
     case 'purchase': return `buy for ${formatPrice(value.amount, value.currency)}`;
+    case 'receipt': return `bought on ${providerName(value.provider)}`;
   }
 }
 

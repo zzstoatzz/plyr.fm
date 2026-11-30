@@ -14,9 +14,14 @@
 //!   - `#supporter`: any broker-verified payment to the space authority.
 //!   - `#purchase`: a broker-verified payment to the authority whose
 //!     `entitlements` include this policy, at or above its price.
+//!   - `{namespace}.unspecced.receipt` (experimental, its own type): a receipt
+//!     from the storefront the artist named, for the product they named,
+//!     checked by that provider's verifier.
 //!
 //! Payments are attested.network records in the reader's repo; the proofs are
-//! checked by the `Evidence` port. An unknown rule opens nothing.
+//! checked by the `Evidence` port, and so are storefront receipts (see
+//! providers.zig). An unknown rule, or a receipt from a provider plyr has no
+//! verifier for, opens nothing.
 
 const std = @import("std");
 const zat = @import("zat");
@@ -31,6 +36,7 @@ pub const Rule = union(enum) {
     members: []const []const u8,
     supporter: Brokers,
     purchase: Purchase,
+    receipt: Receipt,
 };
 
 /// Broker DIDs whose proofs count; null means the deployment's trusted set.
@@ -42,6 +48,20 @@ pub const Purchase = struct {
     currency: []const u8,
     brokers: Brokers = null,
 };
+
+/// A purchase made in an outside storefront. The artist names the storefront
+/// they trust and the product that opens the space: a validly signed receipt
+/// from any other storefront proves nothing.
+pub const Receipt = struct {
+    /// which verifier reads it, e.g. `bazaar`
+    provider: []const u8,
+    /// the storefront's DID, whose keys sign its receipts
+    storefront: []const u8,
+    /// at-uri of what the storefront sells that opens the space
+    product: []const u8,
+};
+
+pub const max_provider_len = 64;
 
 pub const Policy = struct {
     /// the policy record itself; a purchase's entitlement points here
@@ -59,14 +79,23 @@ pub const Payment = struct {
     entitlements: []const []const u8 = &.{},
 };
 
-/// Where verified payments come from. Called only when a payment rule is
-/// reached, once per distinct broker set.
+/// Where verified payments and receipts come from. `payments_fn` is called
+/// only when a payment rule is reached, once per distinct broker set;
+/// `receipts_fn` once per receipt rule reached. No `receipts_fn` means no
+/// storefront is trusted, so receipt rules open nothing.
 pub const Evidence = struct {
     context: *anyopaque,
     payments_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8, []const u8, Brokers) anyerror![]const Payment,
+    receipts_fn: ?*const fn (*anyopaque, std.mem.Allocator, []const u8, []const u8, Receipt) anyerror!bool = null,
 
     pub fn payments(self: Evidence, a: std.mem.Allocator, payer: []const u8, recipient: []const u8, brokers: Brokers) ![]const Payment {
         return self.payments_fn(self.context, a, payer, recipient, brokers);
+    }
+
+    /// does `reader` hold a receipt that `receipt` accepts, for a space owned by `authority`?
+    pub fn holds(self: Evidence, a: std.mem.Allocator, reader: []const u8, authority: []const u8, receipt: Receipt) !bool {
+        const check = self.receipts_fn orelse return false;
+        return check(self.context, a, reader, authority, receipt);
     }
 };
 
@@ -87,7 +116,7 @@ pub fn allows(a: std.mem.Allocator, policies: []const Policy, reader: []const u8
         .members => |members| for (members) |member| {
             if (std.mem.eql(u8, member, reader)) return true;
         },
-        .supporter, .purchase => {},
+        .supporter, .purchase, .receipt => {},
     };
     var failure: ?anyerror = null;
     var fetched: std.ArrayList(struct { brokers: Brokers, payments: []const Payment }) = .empty;
@@ -108,6 +137,18 @@ pub fn allows(a: std.mem.Allocator, policies: []const Policy, reader: []const u8
         };
         if (cached == null) try fetched.append(a, .{ .brokers = brokers, .payments = payments });
         if (satisfied(policy, payments)) return true;
+    }
+    for (policies) |policy| {
+        const receipt = switch (policy.rule) {
+            .receipt => |receipt| receipt,
+            else => continue,
+        };
+        const held = evidence.holds(a, reader, authority, receipt) catch |err| {
+            if (err == error.OutOfMemory or err == error.Canceled) return err;
+            failure = err;
+            continue;
+        };
+        if (held) return true;
     }
     if (failure) |err| return err;
     return false;
@@ -156,9 +197,14 @@ pub fn parse(a: std.mem.Allocator, item: std.json.Value, collection: []const u8,
     }
     const rule_value = value.object.get("rule") orelse return null;
     const rule_type = stringField(rule_value, "$type") orelse return null;
-    const hash = std.mem.indexOfScalar(u8, rule_type, '#') orelse return null;
-    if (!std.mem.eql(u8, rule_type[0..hash], collection)) return null;
-    const kind = rule_type[hash + 1 ..];
+    const kind = if (isReceiptType(rule_type, collection)) "receipt" else blk: {
+        const hash = std.mem.indexOfScalar(u8, rule_type, '#') orelse return null;
+        if (!std.mem.eql(u8, rule_type[0..hash], collection)) return null;
+        const local = rule_type[hash + 1 ..];
+        // receipts are only read from the experimental type, never `#receipt`
+        if (std.mem.eql(u8, local, "receipt")) return null;
+        break :blk local;
+    };
     const rule: Rule = if (std.mem.eql(u8, kind, "signedIn"))
         .signed_in
     else if (std.mem.eql(u8, kind, "members"))
@@ -174,8 +220,35 @@ pub fn parse(a: std.mem.Allocator, item: std.json.Value, collection: []const u8,
             .currency = currency,
             .brokers = try optionalDids(a, rule_value, "brokers") orelse return null,
         } };
+    } else if (std.mem.eql(u8, kind, "receipt")) blk: {
+        const provider = stringField(rule_value, "provider") orelse return null;
+        if (!validProvider(provider)) return null;
+        const storefront = stringField(rule_value, "storefront") orelse return null;
+        if (zat.Did.parse(storefront) == null) return null;
+        const product = stringField(rule_value, "product") orelse return null;
+        const product_at = zat.AtUri.parse(product) orelse return null;
+        if (product_at.collection() == null or product_at.rkey() == null) return null;
+        break :blk .{ .receipt = .{ .provider = provider, .storefront = storefront, .product = product } };
     } else return null;
     return .{ .uri = uri, .spaces = spaces, .rule = rule };
+}
+
+/// The receipt rule is experimental, so it is its own type in the
+/// namespace's `unspecced` group (`fm.plyr.policy` -> `fm.plyr.unspecced.receipt`)
+/// rather than a def of the policy lexicon, free to change or go away.
+fn isReceiptType(rule_type: []const u8, collection: []const u8) bool {
+    const suffix = ".policy";
+    if (!std.mem.endsWith(u8, collection, suffix)) return false;
+    const namespace = collection[0 .. collection.len - suffix.len];
+    const rest = ".unspecced.receipt";
+    return rule_type.len == namespace.len + rest.len and std.mem.startsWith(u8, rule_type, namespace) and std.mem.endsWith(u8, rule_type, rest);
+}
+
+/// a provider id: lowercase letters, digits and dashes, as plyr names its verifiers
+pub fn validProvider(text: []const u8) bool {
+    if (text.len == 0 or text.len > max_provider_len) return false;
+    for (text) |c| if (!(std.ascii.isLower(c) or std.ascii.isDigit(c) or c == '-')) return false;
+    return true;
 }
 
 /// `spaces` (1..max_spaces strings), else the single `space` older records
@@ -363,4 +436,34 @@ test "policy records parse strictly" {
     try std.testing.expect(opens(both, space_uri));
     try std.testing.expect(opens(both, "at://did:plc:artist/space/fm.plyr.dev.audio/3single"));
     try std.testing.expect(!opens(both, "at://did:plc:artist/space/fm.plyr.dev.audio/3other"));
+}
+
+test "receipt rules parse strictly" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const head = "{\"uri\":\"at://did:plc:artist/fm.plyr.dev.policy/3r\",\"value\":{\"$type\":\"fm.plyr.dev.policy\",\"spaces\":[\"" ++ space_uri ++ "\"],\"rule\":{\"$type\":\"fm.plyr.dev.unspecced.receipt\",";
+    const body = "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}";
+    const policy_head = "{\"uri\":\"at://did:plc:artist/fm.plyr.dev.policy/3r\",\"value\":{\"$type\":\"fm.plyr.dev.policy\",\"spaces\":[\"" ++ space_uri ++ "\"],\"rule\":{\"$type\":";
+    const cases = .{
+        .{ true, head ++ body },
+        // only the experimental type counts: not a policy def, not another namespace's
+        .{ false, policy_head ++ "\"fm.plyr.dev.policy#receipt\"," ++ body },
+        .{ false, policy_head ++ "\"fm.plyr.unspecced.receipt\"," ++ body },
+        // a storefront owned by someone else is the artist's call
+        .{ true, head ++ "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:label/com.example.product/3rx\"}}}" },
+        .{ false, head ++ "\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}" },
+        .{ false, head ++ "\"provider\":\"Bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}" },
+        .{ false, head ++ "\"provider\":\"bazaar\",\"storefront\":\"bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}" },
+        .{ false, head ++ "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"https://bazaar.example/rx\"}}}" },
+        .{ false, head ++ "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist\"}}}" },
+    };
+    inline for (cases) |case| {
+        const item = try std.json.parseFromSliceLeaky(std.json.Value, a, case[1], .{});
+        try std.testing.expectEqual(case[0], (try parse(a, item, "fm.plyr.dev.policy", "fm.plyr.dev.audio")) != null);
+    }
+    const item = try std.json.parseFromSliceLeaky(std.json.Value, a, cases[0][1], .{});
+    const parsed = (try parse(a, item, "fm.plyr.dev.policy", "fm.plyr.dev.audio")).?;
+    try std.testing.expectEqualStrings("bazaar", parsed.rule.receipt.provider);
+    try std.testing.expectEqualStrings("did:web:bazaar.example", parsed.rule.receipt.storefront);
 }

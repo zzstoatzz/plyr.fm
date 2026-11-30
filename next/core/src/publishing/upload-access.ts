@@ -110,7 +110,7 @@ export function accessFromRules(rules: readonly Rule[] | undefined, currency = U
   for (const rule of rules) {
     if (rule.kind === 'purchase') ways.push({ kind: 'purchase', price: rule.currency === currency ? priceText(rule.amount, currency) : '' });
     else if (rule.kind === 'members') ways.push({ kind: 'members', people: rule.members.join(' ') });
-    else ways.push({ kind: rule.kind });
+    else if (rule.kind !== 'receipt') ways.push({ kind: rule.kind });
   }
   return { closed: true, ways };
 }

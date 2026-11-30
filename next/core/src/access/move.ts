@@ -31,8 +31,9 @@ const object = (value: unknown): value is Value => !!value && typeof value === '
 const code = (error: unknown) => object(error) && typeof error.code === 'string' ? error.code : undefined;
 const PRIVATE_POLICY = { $type: 'com.atproto.memberspace.policy', publicRead: false, publicWrite: false, publishPolicy: false, publishMembers: false };
 
-/** a policy edit track owns: a plain rule for this one space, not titled, tied to a release or brokered */
+/** a policy edit track owns: a plain rule for this one space, not titled, tied to a release, brokered or sold through a store */
 export function editable(policy: Policy): boolean {
+  if (policy.rule.kind === 'receipt') return false;
   const brokers = policy.rule.kind === 'supporter' || policy.rule.kind === 'purchase' ? policy.rule.brokers : undefined;
   return policy.spaces.length === 1 && !policy.title && !policy.subject && !brokers;
 }

@@ -1,6 +1,7 @@
 //! Network adapters for the access core: DID signing keys through Zat's
-//! resolver, a space authority's policy records from their PDS, and
-//! broker-verified attested.network payments from the reader's PDS.
+//! resolver, a space authority's policy records from their PDS,
+//! broker-verified attested.network payments from the reader's PDS, and the
+//! public records storefront receipt verifiers read (providers.zig).
 
 const std = @import("std");
 const zat = @import("zat");
@@ -8,6 +9,7 @@ const managed_space = @import("managed_space.zig");
 const access = @import("access.zig");
 const policy = @import("policy.zig");
 const attested = @import("attested.zig");
+const providers = @import("providers.zig");
 const safe_endpoint = @import("../net/safe_endpoint.zig");
 const pinned_tls = @import("../net/pinned_tls.zig");
 
@@ -95,7 +97,12 @@ pub const Network = struct {
     }
 
     pub fn evidence(self: *Network) policy.Evidence {
-        return .{ .context = self, .payments_fn = loadPayments };
+        return .{ .context = self, .payments_fn = loadPayments, .receipts_fn = holdsReceipt };
+    }
+
+    /// public records from any repo, for receipt verifiers
+    pub fn records(self: *Network) providers.Records {
+        return .{ .context = self, .list_fn = listRecords, .get_fn = getRecord };
     }
 
     pub fn policies(self: *Network) access.PolicySource {
@@ -150,6 +157,55 @@ pub const Network = struct {
             if (page == max_pages and page_cursor != null) return error.SupporterCheckIncomplete;
         }
         return verified.toOwnedSlice(allocator);
+    }
+
+    /// A receipt from the storefront the artist named, checked by the
+    /// provider's verifier when `RECEIPT_PROVIDERS` and `RECEIPT_ARTISTS` let it.
+    fn holdsReceipt(context: *anyopaque, allocator: std.mem.Allocator, reader: []const u8, authority: []const u8, receipt: policy.Receipt) anyerror!bool {
+        const self: *Network = @ptrCast(@alignCast(context));
+        if (zat.Did.parse(reader) == null or zat.Did.parse(authority) == null) return error.InvalidIdentity;
+        const config = try providers.Config.fromEnv(allocator);
+        return providers.holds(allocator, &providers.builtin, config, self.records(), reader, authority, receipt);
+    }
+
+    fn listRecords(context: *anyopaque, allocator: std.mem.Allocator, repo: []const u8, collection: []const u8) anyerror![]const std.json.Value {
+        const self: *Network = @ptrCast(@alignCast(context));
+        if (zat.Did.parse(repo) == null) return error.InvalidIdentity;
+        if (zat.Nsid.parse(collection) == null) return error.InvalidCollection;
+        const pds = try self.pdsOf(allocator, repo);
+        var out: std.ArrayList(std.json.Value) = .empty;
+        var page_cursor: ?[]const u8 = null;
+        var page: usize = 0;
+        while (page < max_pages) : (page += 1) {
+            const path = if (page_cursor) |c|
+                try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100&cursor={f}", .{ repo, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
+            else
+                try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100", .{ repo, collection });
+            const body = (try self.getJson(allocator, pds, path)) orelse break;
+            const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
+            try validatePage(parsed);
+            try out.appendSlice(allocator, parsed.object.get("records").?.array.items);
+            page_cursor = attested.cursor(parsed) orelse break;
+        }
+        if (page == max_pages and page_cursor != null) return error.RecordListIncomplete;
+        return out.toOwnedSlice(allocator);
+    }
+
+    fn getRecord(context: *anyopaque, allocator: std.mem.Allocator, uri: []const u8) anyerror!?std.json.Value {
+        const self: *Network = @ptrCast(@alignCast(context));
+        const at = zat.AtUri.parse(uri) orelse return error.InvalidRecordUri;
+        const repo = at.authority();
+        if (zat.Did.parse(repo) == null) return error.InvalidIdentity;
+        const collection = at.collection() orelse return error.InvalidRecordUri;
+        if (zat.Nsid.parse(collection) == null) return error.InvalidRecordUri;
+        const rkey = at.rkey() orelse return error.InvalidRecordUri;
+        if (zat.Rkey.parse(rkey) == null) return error.InvalidRecordUri;
+        const pds = try self.pdsOf(allocator, repo);
+        const path = try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.getRecord?repo={s}&collection={s}&rkey={s}", .{ repo, collection, rkey });
+        const body = (try self.getJson(allocator, pds, path)) orelse return null;
+        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
+        if (parsed != .object or parsed.object.get("value") == null) return error.InvalidRecordResponse;
+        return parsed;
     }
 
     /// The policies `authority` publishes for spaces of `space_type`. A
@@ -266,4 +322,8 @@ test "support sources default to atmosphere money" {
 
     try std.testing.expectError(error.InvalidSupportConfig, SupportSources.parse(a, "not-a-did"));
     try std.testing.expectError(error.InvalidSupportConfig, SupportSources.parse(a, ""));
+}
+
+test {
+    _ = providers;
 }
