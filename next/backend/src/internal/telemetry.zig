@@ -74,6 +74,11 @@ pub const Request = struct {
             .@"url.path" = path,
         });
         if (request_id) |id| span.setAttribute("request_id", id);
+        // a label consumer's cursor says whether it is catching up or tailing; these queries
+        // carry only public cursors and patterns
+        if (std.mem.startsWith(u8, path, "/xrpc/com.atproto.label.")) {
+            if (std.mem.indexOfScalar(u8, target, '?')) |at| span.setAttribute("url.query", target[at + 1 ..]);
+        }
         return .{ .span = span };
     }
 
