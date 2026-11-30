@@ -8,6 +8,7 @@
 	import { player } from '$lib/player.svelte';
 	import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
 	import { AT_CLIENTS } from '@plyr/next-core/at-clients';
+	import { atClientIcon } from '$lib/at-client-icons';
 	import { accents, fonts, prefs, scales, setPrefs, themes } from '$lib/prefs.svelte';
 	import { comments } from '$lib/listening/comments';
 	import Icon from '$lib/ui/Icon.svelte';
@@ -152,7 +153,7 @@
 					{#each AT_CLIENTS as client (client.value)}
 						<label class="option">
 							<input type="radio" name="atproto-client" value={client.value} checked={prefs.atprotoClient === client.value} onchange={() => setPrefs({ atprotoClient: client.value })} />
-							<span class="app"><img src={client.iconUrl} alt="" width="18" height="18" loading="lazy" onerror={event => event.currentTarget.remove()} />{client.label}</span>
+							<span class="app"><img src={atClientIcon[client.value]} alt="" width="18" height="18" />{client.label}</span>
 						</label>
 					{/each}
 				</div>

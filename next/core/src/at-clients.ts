@@ -1,10 +1,10 @@
 /** apps that can open an atproto profile. mirrors the legacy app's list (frontend/src/lib/atclients.ts). */
 export const AT_CLIENTS = [
-	{ value: 'bsky', label: 'bluesky', iconUrl: 'https://web-cdn.bsky.app/static/apple-touch-icon.png', profile: 'https://bsky.app/profile/' },
-	{ value: 'blacksky', label: 'blacksky', iconUrl: 'https://blacksky.community/static/apple-touch-icon.png', profile: 'https://blacksky.community/profile/' },
-	{ value: 'witchsky', label: 'witchsky', iconUrl: 'https://witchsky.app/favicon.ico', profile: 'https://witchsky.app/profile/' },
-	{ value: 'reddwarf', label: 'red dwarf', iconUrl: 'https://reddwarf.app/redstar.png', profile: 'https://reddwarf.app/profile/' },
-	{ value: 'pdsls', label: 'pdsls', iconUrl: 'https://pdsls.dev/favicon.ico', profile: 'https://pdsls.dev/at/' }
+	{ value: 'bsky', label: 'bluesky', profile: 'https://bsky.app/profile/' },
+	{ value: 'blacksky', label: 'blacksky', profile: 'https://blacksky.community/profile/' },
+	{ value: 'witchsky', label: 'witchsky', profile: 'https://witchsky.app/profile/' },
+	{ value: 'reddwarf', label: 'red dwarf', profile: 'https://reddwarf.app/profile/' },
+	{ value: 'pdsls', label: 'pdsls', profile: 'https://pdsls.dev/at/' }
 ] as const;
 
 export type AtClient = typeof AT_CLIENTS[number];
