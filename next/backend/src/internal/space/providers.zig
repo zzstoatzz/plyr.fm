@@ -11,12 +11,14 @@
 const std = @import("std");
 const zat = @import("zat");
 const policy = @import("policy.zig");
+const bazaar = @import("bazaar.zig");
 
 /// What a verifier may read: public records, from whichever repo holds them.
 pub const Records = struct {
     context: *anyopaque,
     list_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8, []const u8) anyerror![]const std.json.Value,
     get_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8) anyerror!?std.json.Value,
+    document_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8) anyerror!?std.json.Value,
 
     /// every `{uri, cid, value}` in `repo`'s `collection`, within the read budget
     pub fn list(self: Records, a: std.mem.Allocator, repo: []const u8, collection: []const u8) ![]const std.json.Value {
@@ -27,6 +29,12 @@ pub const Records = struct {
     pub fn get(self: Records, a: std.mem.Allocator, uri: []const u8) !?std.json.Value {
         return self.get_fn(self.context, a, uri);
     }
+
+    /// a DID's document as its owner publishes it (did:web's did.json, PLC's
+    /// copy for did:plc), with fields atproto doesn't use, or null when none
+    pub fn document(self: Records, a: std.mem.Allocator, did: []const u8) !?std.json.Value {
+        return self.document_fn(self.context, a, did);
+    }
 };
 
 /// One provider's check: does `reader` hold a receipt from `receipt.storefront`
@@ -36,8 +44,8 @@ pub const Verifier = struct {
     holds_fn: *const fn (std.mem.Allocator, Records, []const u8, policy.Receipt) anyerror!bool,
 };
 
-/// The verifiers plyr ships. Empty until the first provider is reviewed.
-pub const builtin = [_]Verifier{};
+/// The verifiers plyr ships. Each still needs `RECEIPT_PROVIDERS` to run.
+pub const builtin = [_]Verifier{bazaar.verifier};
 
 pub const Artists = union(enum) {
     nobody,
@@ -123,7 +131,7 @@ fn getenv(name: [*:0]const u8) ?[]const u8 {
 
 const NoRecords = struct {
     fn port() Records {
-        return .{ .context = @ptrCast(@constCast(&{})), .list_fn = list, .get_fn = get };
+        return .{ .context = @ptrCast(@constCast(&{})), .list_fn = list, .get_fn = get, .document_fn = get };
     }
     fn list(_: *anyopaque, _: std.mem.Allocator, _: []const u8, _: []const u8) anyerror![]const std.json.Value {
         return &.{};
@@ -158,8 +166,14 @@ test "a receipt counts only for a provider that is on, for an artist it is open 
     try std.testing.expect(try holds(a, &test_verifiers, try Config.parse(a, "shop", "*"), records, "did:plc:buyer", "did:plc:other", shop_receipt));
 }
 
-test "plyr ships no receipt verifiers yet" {
-    try std.testing.expectEqual(@as(usize, 0), builtin.len);
+test "bazaar is the one receipt verifier plyr ships" {
+    try std.testing.expectEqual(@as(usize, 1), builtin.len);
+    try std.testing.expectEqualStrings("bazaar", builtin[0].id);
+    try std.testing.expect(policy.validProvider(builtin[0].id));
+}
+
+test {
+    _ = bazaar;
 }
 
 test "receipt config reads ids and dids and refuses anything else" {

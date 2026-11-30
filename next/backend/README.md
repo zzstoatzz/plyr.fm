@@ -144,6 +144,8 @@ Direct SQL is reserved for projection adapter tests and benchmark fixtures.
 | `SPACE_SERVICE_ID` | no | DID-doc service fragment, default `plyr_space` |
 | `SPACE_TYPE_NSID` | no | the space type plyr manages, default `fm.plyr.next.audio` |
 | `SUPPORT_TRUSTED_BROKERS` | no | comma-separated attested.network broker DIDs trusted when a policy names none, default broker.atmosphere.money |
+| `RECEIPT_PROVIDERS` | no | comma-separated storefront receipt providers switched on (`bazaar`); unset means none |
+| `RECEIPT_ARTISTS` | no | comma-separated artist DIDs who may use receipt rules, or `*`; unset means nobody |
 | `PLC_DIRECTORY_URL` | no | did:plc resolution for the managed-space checks, default `https://plc.directory`; point it at a local PLC stub for a local zds e2e |
 
 The ingester subscribes to jetstreams (`INGEST_STREAM_HOSTS`) filtered to the
