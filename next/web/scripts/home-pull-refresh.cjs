@@ -32,6 +32,7 @@ async function homePullRefresh(browser, origin, output) {
       await page.goto(origin);
       const rows = page.getByTestId('home-track-row');
       await rows.first().waitFor();
+      assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY), 'contain', "home turns off the phone browser's own pull-to-reload");
       const cdp = await context.newCDPSession(page);
       const content = page.getByTestId('pull-refresh').locator('> .content');
       const shift = () => content.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).m42);

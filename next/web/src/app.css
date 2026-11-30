@@ -86,6 +86,14 @@
 	html:has(#main) { scrollbar-width: none; }
 }
 
+/* The window scrolls the page, and beside it the sidebar, home's rail and the docked queue are sticky. A trackpad's
+   rubber band past either end of the page drags sticky boxes along with it (fixed ones like the player stay), so
+   every swipe past the end of home's loaded tracks bounced the side panels. Where the sidebar sits beside the page,
+   the page stops at its ends instead. Phones keep their bounce; home's pull to refresh sets its own below. */
+@media (min-width: 721px) {
+	html { overscroll-behavior-y: none; }
+}
+
 * { box-sizing: border-box; }
 /* the browser's own tap flash is a square blue-grey box on every control; controls draw their own pressed state below */
 body { margin: 0; -webkit-tap-highlight-color: transparent; }

@@ -159,10 +159,6 @@
 		reduced = motion.matches;
 		const changed = () => { reduced = motion.matches; };
 		motion.addEventListener('change', changed);
-		// The browser's own pull-to-reload would fight this one on the homepage only.
-		const root = document.documentElement;
-		const overscroll = root.style.overscrollBehaviorY;
-		root.style.overscrollBehaviorY = 'contain';
 		const options = { passive: false } as const;
 		window.addEventListener('touchstart', onStart, { passive: true });
 		window.addEventListener('touchmove', onMove, options);
@@ -171,7 +167,6 @@
 		return () => {
 			cancelAnimationFrame(frame);
 			motion.removeEventListener('change', changed);
-			root.style.overscrollBehaviorY = overscroll;
 			window.removeEventListener('touchstart', onStart);
 			window.removeEventListener('touchmove', onMove);
 			window.removeEventListener('touchend', onEnd);
@@ -190,6 +185,8 @@
 </div>
 
 <style>
+	/* the browser's own pull-to-reload would fight this one, on the homepage only; wider layouts already stop the page at its ends (app.css) */
+	@media (max-width: 720px) { :global(html:has([data-testid='pull-refresh'])) { overscroll-behavior-y: contain; } }
 	.pull { position: relative; }
 	.gap { position: absolute; top: 0; left: 0; right: 0; height: 0; overflow: hidden; display: grid; place-items: center; opacity: 0; pointer-events: none; }
 	.gap > * { grid-area: 1 / 1; }
