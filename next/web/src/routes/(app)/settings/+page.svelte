@@ -11,12 +11,17 @@
 	import { accents, fonts, prefs, scales, setPrefs, themes } from '$lib/prefs.svelte';
 	import { comments } from '$lib/listening/comments';
 	import Icon from '$lib/ui/Icon.svelte';
+	import { rememberedSignIn, rememberedSignInAvailable, setRememberedSignIn } from '$lib/remembered-sign-in.svelte';
 
 	let account = $state.raw(auth.getAuth());
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 	let authorizing = $state(false);
 	let scrobbleError = $state(false);
 	const granted = $derived(account.did && canScrobble());
+	// read once mounted: a loopback dev build can't use the confidential client
+	let rememberAvailable = $state(false);
+	onMount(() => { rememberAvailable = rememberedSignInAvailable(); });
+	let rememberChanged = $state(false);
 
 	async function toggleScrobbling(input: HTMLInputElement) {
 		if (!input.checked) { setPrefs({ tealScrobbling: false }); return; }
@@ -155,6 +160,21 @@
 		</div>
 	</section>
 
+	{#if rememberAvailable}
+		<section aria-labelledby="sign-in">
+			<h2 id="sign-in">sign-in</h2>
+			<div class="card">
+				<label class="toggle">
+					<span><strong>remember me for faster sign-ins</strong><small id="remember-detail">{rememberChanged && account.did
+						? 'takes effect the next time you sign in on this device.'
+						: 'lets your account host remember that you approved plyr.fm, so signing in again can skip the approval screen. your session stays in this browser either way.'}</small></span>
+					<input type="checkbox" role="switch" aria-label="remember me for faster sign-ins" aria-describedby="remember-detail" checked={rememberedSignIn.on} onchange={event => { setRememberedSignIn(event.currentTarget.checked); rememberChanged = true; }} />
+				</label>
+				<p class="remember-docs"><a href="https://docs.plyr.fm/remembered-sign-in/" target="_blank" rel="noopener">how remembered sign-in works</a></p>
+			</div>
+		</section>
+	{/if}
+
 	{#if account.did}
 		<section aria-labelledby="your-tracks">
 			<h2 id="your-tracks">your tracks</h2>
@@ -231,6 +251,7 @@
 	.toggle input::before { content: ''; display: block; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--muted); }
 	.toggle input:checked { background: var(--accent); border-color: var(--accent); }
 	.toggle input:checked::before { transform: translateX(0.9rem); background: var(--on-accent); }
-	.integration-status { padding-block-end: 0.8rem; color: var(--muted); }
+	.integration-status, .remember-docs { padding-block-end: 0.8rem; color: var(--muted); }
+	.remember-docs a { color: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
 	.account button { flex: none; }
 </style>

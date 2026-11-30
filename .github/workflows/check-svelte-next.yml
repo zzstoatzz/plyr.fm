@@ -281,7 +281,7 @@ jobs:
             sleep 5
           done
           cmp build/index.html "$RUNNER_TEMP/next-callback.html"
-          for client in oauth-client-metadata.json oauth-native-client-metadata.json; do
+          for client in oauth-client-metadata.json oauth-confidential-client-metadata.json oauth-native-client-metadata.json; do
             curl -fsS "$PUBLIC_SITE_URL/$client?commit=$GITHUB_SHA" |
               jq -S . > "$RUNNER_TEMP/$client"
             jq -S . "build/$client" | diff - "$RUNNER_TEMP/$client"

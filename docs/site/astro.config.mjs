@@ -14,6 +14,7 @@ export default defineConfig({
       plugins: [starlightClientMermaid()],
       sidebar: [
         { slug: "listeners" },
+        { slug: "remembered-sign-in" },
         { slug: "artists" },
         { slug: "sensitive-content" },
         { slug: "moderation" },

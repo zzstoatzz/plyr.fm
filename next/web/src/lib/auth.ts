@@ -2,7 +2,8 @@ import { Client } from '@atcute/client';
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
 import { createAuthState, type Did } from '@plyr/next-core/auth-state';
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
-import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
+import { CONFIDENTIAL_METADATA_FILE, oauthMetadata, registeredScopeParts } from '@plyr/next-core/oauth-metadata';
+import { apiSigner, assertingFetch } from '@plyr/next-core/client-assertion';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
 import { IDENTITY_SCOPE } from '@plyr/next-core/labeler-identity';
 import { setPrefs } from './prefs.svelte';
@@ -10,6 +11,8 @@ import { returnPath } from '@plyr/next-core/return-path';
 import { authConfig } from './auth-config';
 import { completeQueueLogin, prepareQueueLogin } from './storage/queue-login';
 import { forgetShelf, savedShelf } from './listening/saved-shelf';
+import { apiOrigin } from './api';
+import { clientForSession, markPendingClient, preferredClient, recordSessionClient, takePendingClient, type WebClient } from './remembered-sign-in.svelte';
 
 const { SITE_URL } = authConfig;
 const REGISTERED_SCOPE = registeredScopeParts(authConfig);
@@ -94,7 +97,7 @@ export function switchAccount(did: Did): Promise<void> {
 	if (switchingAccount) return switchingAccount;
 	const previous = auth.getAuth().rpc;
 	switchingAccount = (async () => {
-		const client = await oauthClient().catch(cause => { throw new SwitchError('unreachable', { cause }); });
+		const client = await oauthClient(clientForSession(did)).catch(cause => { throw new SwitchError('unreachable', { cause }); });
 		let session: OAuthSession;
 		try { session = await client.restore(did); }
 		catch (cause) {
@@ -119,27 +122,61 @@ export async function forgetAccount(did: Did) {
 	if (did === auth.getAuth().did) return;
 	const current = localStorage.getItem(currentSubKey);
 	// the SDK's revoke also forgets which account restores on reload; that is still the current one
-	await oauthClient().then(client => client.revoke(did)).catch(() => undefined);
+	await oauthClient(clientForSession(did)).then(client => client.revoke(did)).catch(() => undefined);
 	if (current) localStorage.setItem(currentSubKey, current);
 }
 const currentSubKey = '@@atproto/oauth-client-browser(sub)';
 
-let client: Promise<BrowserOAuthClient> | undefined;
-function oauthClient() {
-	if (client) return client;
+/**
+ * Two client ids share one SDK store: the public client (the default) and the
+ * opt-in confidential one (remembered-sign-in.svelte.ts). A session must be
+ * refreshed and revoked by the client that made it, so every call below picks
+ * the client by the session it acts on, and a new sign-in by the setting.
+ */
+const clients: Partial<Record<WebClient, Promise<BrowserOAuthClient>>> = {};
+function oauthClient(kind: WebClient) {
 	const loopback = location.hostname === '127.0.0.1';
-	const redirect = `${location.origin}/oauth/callback`;
-	const clientId = loopback
-		? `http://localhost?redirect_uri=${encodeURIComponent(redirect)}&scope=${encodeURIComponent(REGISTERED_SCOPE.join(' '))}`
-		: `${SITE_URL}/oauth-client-metadata.json`;
-	client = import('@atproto/oauth-client-browser').then(({ BrowserOAuthClient }) => BrowserOAuthClient.load({
-		clientId,
-		allowHttp: loopback,
+	if (loopback) kind = 'public';
+	const existing = clients[kind];
+	if (existing) return existing;
+	const options = {
 		handleResolver: 'https://public.api.bsky.app',
-		onSessionDeleted: did => { if (auth.getAuth().did === did) auth.clearAuth(); }
-	}));
-	void client.catch(() => { client = undefined; });
+		onSessionDeleted: (did: string) => { if (auth.getAuth().did === did) auth.clearAuth(); }
+	};
+	const client = import('@atproto/oauth-client-browser').then(({ BrowserOAuthClient }) => {
+		if (loopback) {
+			const redirect = `${location.origin}/oauth/callback`;
+			return BrowserOAuthClient.load({ ...options, allowHttp: true,
+				clientId: `http://localhost?redirect_uri=${encodeURIComponent(redirect)}&scope=${encodeURIComponent(REGISTERED_SCOPE.join(' '))}` });
+		}
+		if (kind === 'public') return BrowserOAuthClient.load({ ...options, clientId: `${SITE_URL}/oauth-client-metadata.json` });
+		// Authorization servers read the published metadata, which says private_key_jwt.
+		// The SDK can't hold that key, so it is told "none" with the confidential client id,
+		// and assertingFetch adds the assertion the api signs to every request it makes to them.
+		const clientId = `${SITE_URL}/${CONFIDENTIAL_METADATA_FILE}`;
+		return new BrowserOAuthClient({
+			...options,
+			clientMetadata: {
+				...oauthMetadata(authConfig, 'web'),
+				client_id: clientId,
+				redirect_uris: [`${SITE_URL}/oauth/callback`],
+				grant_types: ['authorization_code', 'refresh_token'],
+				response_types: ['code'],
+				token_endpoint_auth_method: 'none'
+			},
+			fetch: assertingFetch(clientId, apiSigner(`${apiOrigin}/oauth/client-assertion`))
+		});
+	});
+	clients[kind] = client;
+	void client.catch(() => { delete clients[kind]; });
 	return client;
+}
+
+/** every new sign-in goes through here, so the callback knows which client to finish with */
+async function signInRedirect(input: string, options: Parameters<BrowserOAuthClient['signInRedirect']>[1]) {
+	const kind = preferredClient();
+	markPendingClient(kind);
+	await (await oauthClient(kind)).signInRedirect(input, options);
 }
 
 async function activate(session: OAuthSession, current = () => true) {
@@ -184,8 +221,10 @@ async function initialize() {
 			sessionStorage.removeItem(addAccountKey);
 			sessionStorage.removeItem(grantUpgradeKey);
 		} catch {}
+		const pendingClient = takePendingClient();
 		try {
-			const { session, state } = await (await oauthClient()).initCallback(params);
+			const { session, state } = await (await oauthClient(pendingClient)).initCallback(params);
+			recordSessionClient(session.did, pendingClient);
 			callbackIntent = returnPath(state);
 			const approvingTeal = tealUpgrade && state === 'teal:' + tealUpgrade;
 			if (approvingTeal && session.did !== tealUpgrade) throw new Error('Teal permission belongs to another account');
@@ -202,7 +241,7 @@ async function initialize() {
 			const restoreDid = tealUpgrade ?? grantUpgrade?.did ?? previousAccount;
 			if (restoreDid) {
 				try {
-					await activate(await (await oauthClient()).restore(restoreDid));
+					await activate(await (await oauthClient(clientForSession(restoreDid))).restore(restoreDid));
 					callbackIntent = tealUpgrade ? '/settings?teal=permission' : grantUpgrade ? returnPath(grantUpgrade.returnTo) ?? '/' : '/settings';
 					return;
 				} catch {}
@@ -216,7 +255,7 @@ async function initialize() {
 	}
 	if (!await mayHaveSession()) { auth.clearAuth(); return; }
 	try {
-		const restored = await (await oauthClient()).initRestore();
+		const restored = await (await oauthClient(clientForSession(localStorage.getItem(currentSubKey)))).initRestore();
 		if (restored) {
 			await activate(restored.session);
 			return;
@@ -231,7 +270,7 @@ export async function login(identifier: string, deviceOnly: boolean, intent?: st
 	const previous = addAccount ? auth.getAuth().did : null;
 	if (previous) sessionStorage.setItem(addAccountKey, previous);
 	try {
-		await (await oauthClient()).signInRedirect(identifier, { scope, state: returnPath(intent), ...(addAccount === true ? { prompt: 'login' as const } : {}) });
+		await signInRedirect(identifier, { scope, state: returnPath(intent), ...(addAccount === true ? { prompt: 'login' as const } : {}) });
 	} catch (error) {
 		if (previous) sessionStorage.removeItem(addAccountKey);
 		throw error;
@@ -249,7 +288,7 @@ export async function signInForIdentity(handle: string, returnTo: string) {
 		sessionStorage.setItem(identityReturnKey, previous);
 	}
 	try {
-		await (await oauthClient()).signInRedirect(handle, { scope: `atproto ${IDENTITY_SCOPE}`, state: returnPath(returnTo), prompt: 'login' });
+		await signInRedirect(handle, { scope: `atproto ${IDENTITY_SCOPE}`, state: returnPath(returnTo), prompt: 'login' });
 	} catch (error) {
 		if (previous) { sessionStorage.removeItem(grantUpgradeKey); sessionStorage.removeItem(identityReturnKey); }
 		throw error;
@@ -281,7 +320,7 @@ export async function authorizeScrobbling() {
 	sessionStorage.setItem(tealUpgradeKey, did);
 	try {
 		const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, TEAL_SCOPE_PARTS, did);
-		await (await oauthClient()).signInRedirect(did, { scope, state: 'teal:' + did });
+		await signInRedirect(did, { scope, state: 'teal:' + did });
 	} catch (error) {
 		sessionStorage.removeItem(tealUpgradeKey);
 		throw error;
@@ -308,7 +347,7 @@ export async function addGrants(parts: readonly string[], returnTo: string) {
 	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, parts, did);
 	try { sessionStorage.setItem(grantUpgradeKey, JSON.stringify({ did, returnTo })); } catch {}
 	try {
-		await (await oauthClient()).signInRedirect(did, { scope, state: returnPath(returnTo) });
+		await signInRedirect(did, { scope, state: returnPath(returnTo) });
 	} catch (error) {
 		try { sessionStorage.removeItem(grantUpgradeKey); } catch {}
 		throw error;
@@ -321,5 +360,5 @@ export async function logout() {
 	auth.clearAuth();
 	if (did) saveKnownAccounts(knownAccounts().filter(item => item.did !== did));
 	await switchingAccount?.catch(() => undefined);
-	if (did) await oauthClient().then(client => client.revoke(did)).catch(() => undefined);
+	if (did) await oauthClient(clientForSession(did)).then(client => client.revoke(did)).catch(() => undefined);
 }

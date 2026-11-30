@@ -26,3 +26,21 @@ export function oauthMetadata(config: AuthConfig, applicationType: 'web' | 'nati
 		dpop_bound_access_tokens: true
 	};
 }
+
+/**
+ * The opt-in confidential web client ("remember me for faster sign-ins"). Same
+ * app, same scopes and redirect; it authenticates to authorization servers with
+ * a private_key_jwt the api signs (client-assertion.ts). The browser still holds
+ * the DPoP key and tokens and writes to the PDS itself.
+ */
+export const CONFIDENTIAL_METADATA_FILE = 'oauth-confidential-client-metadata.json';
+
+export function confidentialOAuthMetadata(config: AuthConfig, apiOrigin: string) {
+	return {
+		...oauthMetadata(config, 'web'),
+		client_id: `${config.SITE_URL}/${CONFIDENTIAL_METADATA_FILE}`,
+		token_endpoint_auth_method: 'private_key_jwt',
+		token_endpoint_auth_signing_alg: 'ES256',
+		jwks_uri: `${apiOrigin}/oauth/jwks.json`
+	};
+}
