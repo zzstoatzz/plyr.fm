@@ -172,12 +172,18 @@ class SignInWhenNeeded:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog='plyr_herald')
-    parser.add_argument('job', choices=['decisions', 'digest', 'profile'])
+    parser.add_argument('job', choices=['decisions', 'digest', 'profile', 'redeclare'])
     parser.add_argument('--dry-run', action='store_true', help='print posts instead of posting; nothing is recorded')
     parser.add_argument('--now', help='digest: pretend it is this ISO time (with --dry-run)')
     args = parser.parse_args(argv)
 
     site = env('HERALD_SITE_URL', 'https://next.plyr.fm').rstrip('/')
+    if args.job == 'redeclare':
+        did = env('HERALD_DID', MODERATION_DID)
+        account = Bluesky(env('HERALD_HANDLE'), env('HERALD_APP_PASSWORD'), did)
+        profile.redeclare(account.client, did, pause=float(env('HERALD_REDECLARE_PAUSE', '300')))
+        print('labeler declaration taken down and put back')
+        return
     if args.job == 'profile':
         if args.dry_run:
             for name, picture in (('avatar.png', profile.avatar()), ('banner.png', profile.banner())):

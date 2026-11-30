@@ -7,6 +7,8 @@ nothing that already does, so it is safe to run on every change.
 import base64
 import hashlib
 import io
+import time
+from datetime import UTC, datetime
 from typing import Any
 
 from atproto import exceptions, models
@@ -193,3 +195,16 @@ def sync(client: Any, did: str, poster: Poster) -> list[str]:
         _put(client, did, 'app.bsky.labeler.service', service)
         changed.append('label wording')
     return changed
+
+
+def redeclare(client: Any, did: str, pause: float, sleep: Any = time.sleep) -> None:
+    """Takes the labeler declaration down and puts it back, so appviews forget the
+    labeler and discover it again: its endpoint and key as the identity names them
+    now, its stream from the start."""
+    service = _record(client, did, 'app.bsky.labeler.service')
+    client.com.atproto.repo.delete_record(
+        models.ComAtprotoRepoDeleteRecord.Data(repo=did, collection='app.bsky.labeler.service', rkey='self')
+    )
+    sleep(pause)
+    service['createdAt'] = datetime.now(UTC).isoformat().replace('+00:00', 'Z')
+    _put(client, did, 'app.bsky.labeler.service', service)

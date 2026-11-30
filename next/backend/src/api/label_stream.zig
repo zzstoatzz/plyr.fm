@@ -8,9 +8,11 @@
 //! did:web:api.next.plyr.fm), the old ones are under another src and a key
 //! that DID no longer publishes.
 //!
-//! No cursor starts at the newest label. A cursor replays everything after
-//! it; one past the newest label gets `FutureCursor` and the connection
-//! closes, as the spec asks.
+//! No cursor replays every label from the start: Bluesky's appview has
+//! connected without one after an outage or a move and would otherwise never
+//! see the labels already issued (atproto discussion #3915), and the whole
+//! stream is small. A cursor replays everything after it; one past the newest
+//! label gets `FutureCursor` and the connection closes, as the spec asks.
 
 const std = @import("std");
 const httpz = @import("httpz");
@@ -192,7 +194,7 @@ pub fn upgrade(hub: ?*Hub, req: *httpz.Request, res: *httpz.Response) !void {
         return refuse(res, 503, "ServiceUnavailable", "labels are temporarily unavailable");
     const ctx: Context = .{
         .hub = stream_hub,
-        .cursor = requested orelse newest,
+        .cursor = requested orelse 0,
         .future = if (requested) |cursor| cursor > newest else false,
     };
     if (!try httpz.upgradeWebsocket(Subscriber, req, res, ctx))

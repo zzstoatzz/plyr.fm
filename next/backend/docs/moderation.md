@@ -70,8 +70,9 @@ label with `neg: true`; earlier labels are never rewritten.
 They also stream at `com.atproto.label.subscribeLabels` (src/api/label_stream.zig),
 which is how Bluesky's appview follows a labeler: one `#labels` frame per
 label, in seq order, polled from the table every ~2s. Only labels signed as
-the current `LABELER_DID` go out. No cursor starts at the newest label; a
-cursor past it gets `FutureCursor` and the connection closes. Seqs start past
+the current `LABELER_DID` go out. No cursor replays every label from the
+start (Bluesky's appview has reconnected without one and skipped labels); a
+cursor past the newest gets `FutureCursor` and the connection closes. Seqs start past
 100000 (migration 0067), above anything prod's labeler served, so a consumer
 returning with prod's cursor after the move gets every label next signs.
 
