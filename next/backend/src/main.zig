@@ -258,6 +258,7 @@ pub fn main() !void {
                 .comment_collection = settings.comment_collection,
                 .cors = .{ .allowed_origins = settings.cors_allowed_origins },
                 .managed_space = managed_space,
+                .oauth_signer = try @import("internal/oauth/client_signer.zig").Signer.create(allocator, io, settings.oauth_signer),
                 .notifications = notification_service,
                 .notification_store = notification_store,
                 .moderation = moderation_service,
