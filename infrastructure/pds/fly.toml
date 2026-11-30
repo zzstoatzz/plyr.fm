@@ -1,0 +1,56 @@
+# plyr's own zds PDS: pds.plyr.fm. plyr identities (plyr.fm, moderation.plyr.fm,
+# future *.plyr.fm accounts) live here, never on a personal PDS.
+# deploy from the repo root: fly deploy -c infrastructure/pds/fly.toml --ha=false --yes
+# secrets (fly secrets, never here): ZDS_ADMIN_TOKEN, ZDS_JWT_SECRET, ZDS_DPOP_SECRET, ZDS_PLC_ROTATION_KEY
+app = "zds-plyr-fm"
+primary_region = "ord"
+kill_timeout = 30
+
+[build]
+  # zds v0.22.0 (c5636ca), the CI image zds.zzstoatzz.io is pinned to
+  image = "registry.fly.io/zds-pds@sha256:960156f3b806bd37d16d020b2b7a364937d834c01731fd698447d2454f8fbd24"
+
+[env]
+  ZDS_HOST = "0.0.0.0"
+  ZDS_PORT = "2583"
+  ZDS_DB = "/data/zds.sqlite3"
+  ZDS_BLOBSTORE_PATH = "/data/blobs"
+  ZDS_PUBLIC_URL = "https://pds.plyr.fm"
+  ZDS_SERVER_DID = "did:web:pds.plyr.fm"
+  # .pds.plyr.fm, not .plyr.fm: names like moderation are reserved under a
+  # hosted suffix; plyr.fm and moderation.plyr.fm verify by their own DNS TXT
+  ZDS_HANDLE_DOMAINS = ".pds.plyr.fm"
+  ZDS_CRAWLERS = "https://bsky.network,https://vsky.network"
+  ZDS_OPERATOR_HANDLE = "zzstoatzz.io"
+  ZDS_RECOVERY_DID_KEY = "did:key:zQ3shw6tafBsRuJudaZ7a1sk3uCCMse5BXXZWPf74oz2ELmSW"
+  ZDS_BLOB_UPLOAD_LIMIT = "100000000"
+  ZDS_MAIL_PROVIDER = "comail"
+  ZDS_INVITE_REQUIRED = "true"
+  ZDS_PERMISSIONED_DATA = "true"
+  ZDS_LOG_LEVEL = "info"
+  ZDS_WEB_SKIN = "garden"
+
+[[mounts]]
+  source = "zds_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 2583
+  force_https = true
+  # always on: relays hold firehose sockets open and queued spaces notifications wait while stopped
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/xrpc/_health"
+
+[[vm]]
+  # zds idles at ~30 MB; ~$3.19/month with the 3 GB volume
+  memory = "256mb"
+  cpu_kind = "shared"
+  cpus = 1
