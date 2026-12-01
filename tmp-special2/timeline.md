@@ -18,7 +18,16 @@ Every line below comes from git history or a release, with its source. Nothing e
 - 2026-11-30: Bluesky merges spaces into the reference PDS's main branch ("Atproto spaces", #6031, 209184efa) and releases @atproto/pds 0.6.0 and @atproto/space 0.1.0. The 0.6.0 changelog: "Add support for permissioned spaces." Policies: personal space (only the authority), member space (a member list), managed space (an app decides each request through checkAccess).
 - 2026-12-01: zds moves from the November 12 alpha to the reference PDS's first stable release, 0.6.0 (zds d7b8f80). Today is the public beta of permissioned spaces (nate's framing for this episode).
 
-## plyr.fm
+## next.plyr.fm (the rebuilt plyr.fm)
+
+- 2026-11-02: next starts (#2280): a new backend and web app where your own app (browser or phone) writes your tracks straight into your account, and plyr.fm only reads them back. Uploads go to your account and play from there (#2284, Nov 3).
+- 2026-11-03: from its second day, next puts closed audio in spaces, with plyr.fm as the app that decides who gets in (#2293, #2294). Spaces were built in from the start, not bolted on.
+- 2026-11-13: next's iPhone app is built into plyr.fm's existing App Store slot (#2564); you can share a recording from Voice Memos straight into upload (#2599).
+- 2026-11-25: plyr.fm announced next.plyr.fm publicly: "faster, cheaper backend more aligned w atproto ethos, more performant UI and native app clients, fun discovery mechanisms like next.plyr.fm/atlas" (STATUS.md). Anyone can try it now.
+- next is not yet the live plyr.fm: plyr.fm and api.plyr.fm still serve the old site until the switch, when everyone signs in once more (STATUS.md, as of Nov 30).
+- running cost: a fraction of the old site's (STATUS.md, COSTS.md checkpoint Nov 4).
+
+## plyr.fm (the old site, and before next)
 
 - 2026-06-08: plyr.fm PRs #1552 and #1557 build a probe: private audio written into a space on the artist's own account host, against zds's experimental draft. It was verified only on staging (#1568, "staging-only"). The June 10 production release carried the code, but no production account host had the surface, so no listener or artist could use it: at that release 0 of 908 tracks were private (#1575).
 - 2026-07-20: #1685 aligns plyr.fm with Proposal 0016.
