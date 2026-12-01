@@ -11,10 +11,11 @@ access. everything else a thread can run.
 - [x] osprey on AuDD directly (#2984), next no longer pulls prod's labels (#2987). next calls nothing on prod at runtime
 - [x] D2: gated legacy tracks stay unplayable on next (no next → prod bucket access)
 - [x] labeler: `moderation.plyr.fm`'s PLC doc names next's key and `api.next.plyr.fm` (#3040, 11-29); bluesky reads it (#3049/#3050)
-- [ ] F1 flip PR (draft until the day): `SITE_URL` in core, `PUBLIC_SITE_URL` + pages guard + prod smoke in `check-svelte-next.yml`, `OAUTH_CONFIDENTIAL_CLIENT_ID` / `OAUTH_SIGNER_ORIGIN` in `fly.canary.toml`, `EXPO_PUBLIC_SITE_URL`, native redirect from `SITE_URL`
-- [ ] F2 status podcast uploads to `pds.plyr.fm` directly, not via `api.plyr.fm` dev tokens
-- [ ] H1 moderators get pinged on new reports and scan flags; H2 comments and accounts can be reported
-- [ ] **nate:** read the AI policy terms PR (P1)
+- [x] client code follows `SITE_URL` (#3083); next.plyr.fm keeps the old native client and 301s once plyr.fm is the site (#3085, dormant until then)
+- [x] H1 moderators get a DM for each new report or scan flag (#3082); F2 status podcast publishes straight to pds.plyr.fm (#3084)
+- [ ] F1 flip PR **#3087** (draft until the day): `SITE_URL` in core, `PUBLIC_SITE_URL` + pages guard + prod smoke in `check-svelte-next.yml`, `OAUTH_CONFIDENTIAL_CLIENT_ID` / `OAUTH_SIGNER_ORIGIN` in `fly.canary.toml`, `EXPO_PUBLIC_SITE_URL`, native redirect from `SITE_URL`
+- [ ] H2 comments and artists can be reported (mockup in /mnt/project-files/report-anything/, waiting on nate)
+- [ ] **nate:** read the AI policy terms PR (P1, draft #3086)
 - iOS public release is its own track now (plan.md section 0): TestFlight builds keep working through the flip, and a dual-scheme native build lets the flip reach phones as an OTA
 - [ ] **nate:** lower TTLs on `plyr.fm`, `www.plyr.fm` and `api.plyr.fm`
 - [ ] **nate:** `fly certs add api.plyr.fm -a plyr-api-zig-canary`, so the cert is ready before DNS moves
@@ -29,7 +30,7 @@ access. everything else a thread can run.
    - `next catalog diff`, to confirm nothing new went missing
    - re-snapshot `legacy_track_links`, unlisted tracks and legacy playlists
    - labels and takedowns from prod's labeler
-3. **web on plyr.fm.** one PR, merged on the day:
+3. **web on plyr.fm.** one PR, #3087, merged on the day (attach the domains first, then merge):
    - `check-svelte-next.yml` deploy: `PUBLIC_SITE_URL` becomes `https://plyr.fm`, and the "select Next Pages deployment" guard currently refuses a project whose domains include `plyr.fm`. flip it to require them.
    - `next/core/src/auth-config.ts` default `SITE_URL` becomes `https://plyr.fm`.
    - `next/backend/fly.canary.toml`: `OAUTH_CONFIDENTIAL_CLIENT_ID` → `https://plyr.fm/oauth-confidential-client-metadata.json`, `OAUTH_SIGNER_ORIGIN` → `https://plyr.fm`. remembered sign-ins from next.plyr.fm end; that's the accepted one-time re-sign-in.
