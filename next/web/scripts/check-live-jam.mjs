@@ -112,11 +112,13 @@ try {
   const hostPage = hostClient.page, guestPage = guestClient.page;
   const step = label => { stage = label; };
 
-  step('opening host settings');
-  await hostPage.goto(app + '/settings');
+  // signed-out settings has no sign-in link in main; upload does, and returns to itself
+  step('opening host upload');
+  await hostPage.goto(app + '/upload');
   await host.signIn(hostPage, label => step('host ' + label));
   hostConsented = true;
-  await hostPage.waitForURL(app + '/settings');
+  await hostPage.waitForURL(app + '/upload');
+  await hostPage.goto(app + '/settings');
   await hostPage.getByRole('button', { name: 'sign out', exact: true }).waitFor();
 
   step('opening an existing public recording in the artist catalog');
