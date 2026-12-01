@@ -1,6 +1,7 @@
 //! Freshness of the index for /v1/health/ingest: how far the stream runner
 //! trails the network, when the catalog was last reconciled, where label
-//! sync stands, and how much audio the mirror still has to copy.
+//! sync stands, how much audio the mirror still has to copy, and when the
+//! space consumer last read a plyr space.
 
 const std = @import("std");
 const zat = @import("zat");
@@ -16,6 +17,7 @@ pub const View = struct {
     reconcile: Checkpoint,
     labels: struct { seq: ?i64, synced: Checkpoint },
     mirror: struct { pending: u64, retrying: u64, capped: bool },
+    spaces: struct { synced: u64, latest: Checkpoint },
 };
 
 pub const Result = union(enum) {
@@ -53,6 +55,10 @@ pub fn view(allocator: std.mem.Allocator, status: store_module.Status, now_us: i
             .retrying = status.mirror_retrying,
             .capped = status.mirror_pending >= store_module.backlog_cap,
         },
+        .spaces = .{
+            .synced = status.spaces_synced,
+            .latest = try checkpoint(allocator, status.space_synced_at_us, now_us),
+        },
     };
 }
 
@@ -82,6 +88,8 @@ test "ingest status reports ages from checkpoints and never a negative lag" {
         .label_synced_at_us = 1_786_000_010_000_000,
         .mirror_pending = store_module.backlog_cap,
         .mirror_retrying = 3,
+        .spaces_synced = 0,
+        .space_synced_at_us = null,
     };
     const got = try view(arena.allocator(), status, 1_786_000_005_500_000);
     try std.testing.expectEqual(@as(?f64, 5.5), got.stream.cursor.age_seconds);
@@ -90,4 +98,5 @@ test "ingest status reports ages from checkpoints and never a negative lag" {
     try std.testing.expect(got.reconcile.at == null and got.reconcile.age_seconds == null);
     try std.testing.expectEqual(@as(?f64, 0), got.labels.synced.age_seconds);
     try std.testing.expect(got.mirror.capped);
+    try std.testing.expect(got.spaces.synced == 0 and got.spaces.latest.at == null);
 }

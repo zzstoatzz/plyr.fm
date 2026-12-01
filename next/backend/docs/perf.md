@@ -54,7 +54,8 @@ Every change returned identical rows or bodies. Notes:
   locks that block reads, and those run at deploy.
 - **`/v1/health/ingest`** reports the stream cursor and its age (ingest lag),
   when the catalog was last reconciled, the label sync sequence and age, and
-  the mirror backlog (pending and retrying, capped at 10,000), in one query of
+  the mirror backlog (pending and retrying, capped at 10,000), and how many
+  plyr spaces the space consumer holds and when it last read one, in one query of
   about 20 ms at 20k tracks. The reconciler records its completion in
   `relay_cursors` (`catalog_reconcile`). There is no metrics exporter in the
   backend, so these are not also emitted as metrics.

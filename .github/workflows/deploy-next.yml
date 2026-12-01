@@ -459,3 +459,52 @@ jobs:
         run: next/backend/scripts/canary_reconcile --cleanup-only
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_ZIG_NEXT }}
+
+  verify-space-sync:
+    # plyr's space syncer must read a plyr space as plyr itself (client attestation, checkAccess)
+    # after every api deploy; the test track it uploads is swept whatever happens
+    needs: deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: next-live-browser
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: next
+      - id: playwright
+        working-directory: next/web
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: bun run playwright install --with-deps --only-shell chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        working-directory: next/web
+      - name: verify plyr's space syncer reads a new space as plyr itself
+        working-directory: next/web
+        env:
+          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
+          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
+          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+        run: node scripts/check-live-space-sync.mjs
+      - name: delete every track the live checks uploaded
+        if: "!cancelled()"
+        working-directory: next/web
+        env:
+          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
+          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
+          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+        run: node scripts/sweep-live-test-tracks.mjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: live-space-sync
+          path: /tmp/plyr-live-playback
+          if-no-files-found: ignore
