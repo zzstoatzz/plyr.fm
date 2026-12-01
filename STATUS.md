@@ -162,12 +162,15 @@ account) is told their hosting provider doesn't support private tracks yet
 (#3024). Timed comments are invited only when the artist opts in (#2761, #2762).
 A takedown closes the gated space and artists can remove a reader (#2817).
 
-plyr now runs its own zds PDS at **pds.plyr.fm** (zds v0.22.0, spaces on,
+plyr now runs its own zds PDS at **pds.plyr.fm** (zds v0.25.0, spaces on,
 invite-only, hosted handles under `.pds.plyr.fm`, about $3.19/month; #3055,
-litestream and blob backups to R2 #3056). The plyr.fm account moved there on
+litestream and blob backups to R2 #3056). Its pages wear plyr's own skin, a
+`dev.zat.skin` record published from the plyr.fm account ([source](infrastructure/pds/skin/README.md),
+#3063). The plyr.fm account moved there on
 November 30 06:55Z (its DID document names pds.plyr.fm; #3061), which unblocks
 the space consumer, whose delegation requests the Bluesky host answered with
-501; it still needs an app password minted on the new host.
+501. It now reads spaces as plyr itself, by client attestation (#3071), with a
+live check after deploys (#3072).
 #3053 adds the core for a voice note: one `fm.plyr.track` in a plyr-managed
 space with one `members` policy naming the recipient; nothing calls it yet.
 
@@ -356,7 +359,6 @@ announced open items.
 
 - **plyr.fm has not flipped**: as of November 30 plyr.fm and api.plyr.fm serve legacy prod; next.plyr.fm is the client people can try and it has no users of its own yet. Everyone signs in once more at the flip (accepted).
 - **Bluesky-hosted accounts cannot play private tracks** (#3024): their host answers `getDelegationToken` with 501, and the player now says so instead of blaming the account. Only hosts with permissioned spaces can: zds, and the reference PDS since 0.6.0 (released November 30).
-- **the space consumer cannot read spaces yet** (#3061, #3068): it was built to read through a user credential, but zds refuses app passwords on every space method (zds `ae856bb`, November 29) and the 0.6.0 contract has the space host check the app itself (client attestation against plyr's published JWKS). A new app password would not fix it.
 - **remember me helps only where the host remembers approvals** (#3059): the reference PDS and zds's remembered-grants branch do; sessions are pinned to the signing key, which the deploy creates once and must never replace.
 - **supporter-gated legacy tracks are unplayable on next for everyone** (D2): next never reads prod's private bucket, so artists re-upload or re-close them with next's policies; what to tell those artists is open.
 - **next indexes 1368 of prod's 1389 tracks**: the remainder is explained in plan.md section 0 (M6). Decoder changes need a `projection_version` bump or unchanged repos are never re-parsed (#2972).
