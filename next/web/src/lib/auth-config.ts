@@ -1,6 +1,6 @@
 import { createAuthConfig } from '@plyr/next-core/auth-config';
 
-export const authConfig = createAuthConfig({
+export const authOptions = {
   siteUrl: import.meta.env.PUBLIC_SITE_URL,
   nsidPrefix: import.meta.env.PUBLIC_NSID_PREFIX,
   audioSpaceType: import.meta.env.PUBLIC_AUDIO_SPACE_TYPE,
@@ -13,4 +13,9 @@ export const authConfig = createAuthConfig({
   uploadAuthorizeMethod: import.meta.env.PUBLIC_UPLOAD_AUTHORIZE_METHOD,
   uploadServiceAudience: import.meta.env.PUBLIC_UPLOAD_SERVICE_AUDIENCE,
   uploadCoordinatorUrl: import.meta.env.PUBLIC_UPLOAD_COORDINATOR_URL,
-});
+};
+
+export const authConfig = createAuthConfig(authOptions);
+
+/** next.plyr.fm, which installed iOS builds signed in through before plyr.fm took over */
+export const OLD_SITE_URL = 'https://next.plyr.fm';

@@ -10,9 +10,13 @@ access. everything else a thread can run.
 - [x] OTA from CI (#2978, EXPO_TOKEN set; first CI OTA b660394a)
 - [x] osprey on AuDD directly (#2984), next no longer pulls prod's labels (#2987). next calls nothing on prod at runtime
 - [x] D2: gated legacy tracks stay unplayable on next (no next → prod bucket access)
-- [ ] **nate:** N1, move next's neon branch out of the `plyr-stg` project. connection strings change together: fly secrets on `plyr-api-zig-canary` / `plyr-next-processing` / `plyr-jams-next`, and the GitHub secrets `ZIG_NEXT_WRITER_DATABASE_URL` and friends used by osprey, atlas, catalog diff and import-plays
-- [ ] **nate:** N2, iOS release build with `EXPO_PUBLIC_SITE_URL=https://plyr.fm` (`next/app/eas.json` `base.env`) and scheme `fm.plyr`, submitted to review before the web flip
-- [ ] **nate:** N4, prepare the PLC op that puts next's label key and endpoint on `moderation.plyr.fm`'s DID
+- [x] labeler: `moderation.plyr.fm`'s PLC doc names next's key and `api.next.plyr.fm` (#3040, 11-29); bluesky reads it (#3049/#3050)
+- [x] client code follows `SITE_URL` (#3083); next.plyr.fm keeps the old native client and 301s once plyr.fm is the site (#3085, dormant until then)
+- [x] H1 moderators get a DM for each new report or scan flag (#3082); F2 status podcast publishes straight to pds.plyr.fm (#3084)
+- [ ] F1 flip PR **#3087** (draft until the day): `SITE_URL` in core, `PUBLIC_SITE_URL` + pages guard + prod smoke in `check-svelte-next.yml`, `OAUTH_CONFIDENTIAL_CLIENT_ID` / `OAUTH_SIGNER_ORIGIN` in `fly.canary.toml`, `EXPO_PUBLIC_SITE_URL`, native redirect from `SITE_URL`
+- [ ] H2 comments and artists can be reported (mockup in /mnt/project-files/report-anything/, waiting on nate)
+- [ ] **nate:** read the AI policy terms PR (P1, draft #3086)
+- iOS public release is its own track now (plan.md section 0): TestFlight builds keep working through the flip, and a dual-scheme native build lets the flip reach phones as an OTA
 - [ ] **nate:** lower TTLs on `plyr.fm`, `www.plyr.fm` and `api.plyr.fm`
 - [ ] **nate:** `fly certs add api.plyr.fm -a plyr-api-zig-canary`, so the cert is ready before DNS moves
 - [ ] dress rehearsal on next.plyr.fm: `next catalog diff` clean (today: 1368/1389, remainder explained), plus the route × phone/desktop × light/dark × signed in/out matrix, an upload, a jam, radio, a third-party embed, `/track/1667` and a gated legacy track
@@ -26,16 +30,19 @@ access. everything else a thread can run.
    - `next catalog diff`, to confirm nothing new went missing
    - re-snapshot `legacy_track_links`, unlisted tracks and legacy playlists
    - labels and takedowns from prod's labeler
-3. **web on plyr.fm.** one PR, merged on the day:
+3. **web on plyr.fm.** one PR, #3087, merged on the day (attach the domains first, then merge):
    - `check-svelte-next.yml` deploy: `PUBLIC_SITE_URL` becomes `https://plyr.fm`, and the "select Next Pages deployment" guard currently refuses a project whose domains include `plyr.fm`. flip it to require them.
    - `next/core/src/auth-config.ts` default `SITE_URL` becomes `https://plyr.fm`.
+   - `next/backend/fly.canary.toml`: `OAUTH_CONFIDENTIAL_CLIENT_ID` → `https://plyr.fm/oauth-confidential-client-metadata.json`, `OAUTH_SIGNER_ORIGIN` → `https://plyr.fm`. remembered sign-ins from next.plyr.fm end; that's the accepted one-time re-sign-in.
+   - OTA with `EXPO_PUBLIC_SITE_URL=https://plyr.fm` for phones on the dual-scheme build.
    - keep next.plyr.fm serving `oauth-native-client-metadata.json`, so installed TestFlight builds keep signing in until they update, and redirect its pages to plyr.fm.
    - **nate:** attach `plyr.fm` and `www.plyr.fm` to the `plyr-fm-next` pages project. keep prod's pages project intact for rollback.
 4. **api on api.plyr.fm.** **nate:** point DNS at `plyr-api-zig-canary`. it already answers `/audio/{id}`, `/tracks/{id}`, `/oembed` and `/radio/*`. keep `api.next.plyr.fm` as an alias. `SPACE_SERVICE_DID` stays `did:web:api.next.plyr.fm`, because space uris are baked into records.
 5. **radio.** **nate:** deploy `plyr-radio` at the #2848 pin with `PLYR_PRESENCE=off`.
-6. **labeler.** **nate:** apply the PLC op so `moderation.plyr.fm` names next's labeler (next already stopped reading prod's, #2987).
+6. **labeler.** nothing to do (done 11-29). prod's `transparency.py` stops posting as `moderation.plyr.fm` when prod stops; the herald keeps posting.
 7. **smoke**, in a real browser and on the phone: sign in on web, playback, radio, an embed, `plyr.fm/track/1667`, a bluesky link card, an upload. the first sign-ins are the canary for PDSes caching the old oauth metadata.
 8. **announce.**
+9. re-run `upload-audio.yml` path once against next (F2) so the next Monday episode isn't the first try.
 
 ## rollback window
 
@@ -46,4 +53,4 @@ access. everything else a thread can run.
 
 ## teardown (after the window)
 
-destroy `relay-api`, `relay-api-staging`, `plyr-transcoder`(+staging), `plyr-redis`, `plyr-redis-stg` and `plyr-moderation`. delete the staging/dev neon projects and the `audio-private-staging` / `audio-staging` buckets. freeze `plyr-prd` as an archive. cancel the turbopuffer, modal and replicate keys. keep `audio-prod` and `images-prod` forever, and keep `audio-private-prod` until D2 is settled.
+rename the `plyr-stg` neon project, make `next-zig` its default branch and suspend staging's `main` (no connection strings change). destroy `relay-api`, `relay-api-staging`, `plyr-transcoder`(+staging), `plyr-redis`, `plyr-redis-stg` and `plyr-moderation`. delete the staging/dev neon projects and the `audio-private-staging` / `audio-staging` buckets. freeze `plyr-prd` as an archive. cancel the turbopuffer, modal and replicate keys. keep `audio-prod` and `images-prod` forever, and keep `audio-private-prod` until D2 is settled.

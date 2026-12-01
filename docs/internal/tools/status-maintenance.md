@@ -106,7 +106,7 @@ needed" can still be read: `gh run download <run id> --name status-run-outputs-<
 ## models
 
 the writing model is set once, as the workflow-level `STATUS_MODEL` env
-(`claude-fable-5-1` since September 5, 2026; `claude-opus-5` before), resolved with the optional `model` dispatch input
+(`claude-fable-5-2` since December 1, 2026; `claude-fable-5-1` from September 5, 2026; `claude-opus-5` before), resolved with the optional `model` dispatch input
 into `MODEL`, passed to `--model` for both Claude steps, and printed into the
 PR body ("written by …") so every maintenance PR says which model wrote it.
 

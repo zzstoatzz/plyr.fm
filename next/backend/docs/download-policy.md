@@ -53,7 +53,7 @@ or close real-account OAuth consent acceptance.
 
 ## supporter sources
 
-Supporter downloads ask the same access core as `checkUserAccess`
+Supporter downloads ask the same access core as `checkAccess`
 ([space access](space-access.md)). Audio in a space downloads for whoever the
 artist's policies let read that space. Audio outside a space downloads for
 any reader holding a broker-verified attested.network payment to the artist.

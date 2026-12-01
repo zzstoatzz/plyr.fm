@@ -1,6 +1,6 @@
 # herald (posts from @moderation.plyr.fm)
 
-Posts from plyr.fm's labeler account. It has two jobs, run every 10 minutes
+Posts from plyr.fm's labeler account. It has three jobs, run every 10 minutes
 from `.github/workflows/next-herald.yml`:
 
 - **decisions**: every public moderation action in next's log
@@ -16,6 +16,12 @@ from `.github/workflows/next-herald.yml`:
   listed when next's latest feed shows it and anyone can play it (no closed or
   supporter-only tracks, nothing from an account labeled ai). Each track is
   listed once.
+- **queue**: reports and scan or rule flags that came in since the last run go
+  to each moderator (`HERALD_MODERATOR_DIDS`, default nate; keep it in step
+  with `MODERATION_OPERATOR_DIDS` in `next/backend/fly.canary.toml`) as one
+  bluesky direct message, with what came in and a link to the queue. These
+  are never posted in public. The app password needs direct-message access,
+  as prod's notification bot (same account) already has.
 
 A push to main also runs **profile**, which brings the account's name, bio,
 avatar, banner, pinned post and label wording in line with

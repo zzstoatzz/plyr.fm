@@ -1,6 +1,8 @@
 //! MODE=space_consumer: keeps plyr's copy of every plyr space current from
-//! plyr's space-stream. One socket per space, opened with a delegation token
-//! the sync account (SPACE_SYNC_DID) mints on its own PDS and resumed from
+//! plyr's space-stream. One socket per space, opened with a client
+//! attestation plyr's syncer signs as itself (sync_client.zig): no account
+//! and no delegation, since plyr manages these spaces and its own
+//! checkAccess admits its syncer. Resumed from
 //! the space's stored cursor. Admission lasts one space credential (ten
 //! minutes); the stream then closes with 4401 and the follower reconnects
 //! with a fresh token, which also makes the stream pull the space.
@@ -8,13 +10,12 @@
 const std = @import("std");
 const pg = @import("pg");
 const websocket = @import("websocket");
-const zat = @import("zat");
 const sync = @import("sync.zig");
 const SpaceUri = @import("../atproto/space_uri.zig").SpaceUri;
 const postgres_sync_store = @import("postgres_sync_store.zig");
+const sync_client = @import("sync_client.zig");
 
 const log = std.log.scoped(.space_consumer);
-const user_agent = "plyr.fm-zig-space-consumer/0.1 (+https://plyr.fm)";
 
 /// close codes from space-stream's feed.ts
 const close_deleted = 4404;
@@ -22,18 +23,13 @@ const close_deleted = 4404;
 pub const Settings = struct {
     /// e.g. `plyr-space-stream.example.workers.dev`
     stream_host: []const u8,
-    /// the sync account's PDS, e.g. `https://bsky.social`
-    sync_pds: []const u8,
-    sync_identifier: []const u8,
-    sync_password: []const u8,
     space_type: []const u8,
     relist_ms: i64 = 60 * std.time.ms_per_s,
     max_backoff_ms: i64 = 10 * std.time.ms_per_min,
 };
 
-pub fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: Settings) !void {
-    var account: Account = .{ .io = io, .allocator = allocator, .settings = settings };
-    try account.login();
+pub fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: Settings, client: sync_client.Config) !void {
+    var account: Account = .{ .client = client, .settings = settings };
     var following: std.StringHashMapUnmanaged(void) = .empty;
     defer following.deinit(allocator);
     log.info("following plyr spaces on {s}", .{settings.stream_host});
@@ -103,13 +99,14 @@ fn followOnce(io: std.Io, allocator: std.mem.Allocator, account: *Account, proje
     defer arena.deinit();
     const a = arena.allocator();
     // plyr stores `at://…/space/…`; the PDS and the stream take only `at:space/…`
-    const wire = try (SpaceUri.parse(space) orelse return error.InvalidSpace).wire(a);
-    const token = try account.delegation(a, wire);
+    const uri = SpaceUri.parse(space) orelse return error.InvalidSpace;
+    const wire = try uri.wire(a);
+    const token = try sync_client.attestation(a, io, account.client, uri.authority);
     const held = try projector.store.cursor(space);
     var path: std.Io.Writer.Allocating = .init(a);
     try path.writer.writeAll("/subscribe?space=");
     try percentEncode(&path.writer, wire);
-    try path.writer.writeAll("&delegation=");
+    try path.writer.writeAll("&attestation=");
     try percentEncode(&path.writer, token);
     if (held) |cursor| try path.writer.print("&cursor={d}", .{cursor});
 
@@ -159,77 +156,11 @@ const Handler = struct {
     }
 };
 
-/// The sync account's session, shared by every follower.
+/// what every follower reads as: plyr's syncer client
 const Account = struct {
-    io: std.Io,
-    allocator: std.mem.Allocator,
+    client: sync_client.Config,
     settings: Settings,
-    mutex: std.Io.Mutex = .init,
-    access_jwt: ?[]const u8 = null,
-
-    fn login(self: *Account) !void {
-        var transport = zat.HttpTransport.initWithUserAgent(self.io, self.allocator, user_agent);
-        defer transport.deinit();
-        const url = try std.fmt.allocPrint(self.allocator, "{s}/xrpc/com.atproto.server.createSession", .{self.settings.sync_pds});
-        defer self.allocator.free(url);
-        const body = try std.json.Stringify.valueAlloc(self.allocator, .{ .identifier = self.settings.sync_identifier, .password = self.settings.sync_password }, .{});
-        defer self.allocator.free(body);
-        var result = try transport.fetch(.{ .url = url, .method = .POST, .payload = body, .content_type = "application/json", .accept = "application/json", .on_redirect = .refuse });
-        defer result.deinit(transport.allocator);
-        if (result.status != .ok) {
-            log.err("sync account login failed: {d}", .{@backingInt(result.status)});
-            return error.SyncLoginFailed;
-        }
-        const Session = struct { accessJwt: []const u8 };
-        const parsed = try std.json.parseFromSlice(Session, self.allocator, result.body, .{ .ignore_unknown_fields = true });
-        defer parsed.deinit();
-        const jwt = try self.allocator.dupe(u8, parsed.value.accessJwt);
-        try self.mutex.lock(self.io);
-        defer self.mutex.unlock(self.io);
-        if (self.access_jwt) |old| self.allocator.free(old);
-        self.access_jwt = jwt;
-    }
-
-    /// a single-use delegation token for `space`, logging in again once if the session lapsed
-    fn delegation(self: *Account, a: std.mem.Allocator, space: []const u8) ![]const u8 {
-        return self.mintDelegation(a, space) catch |err| switch (err) {
-            error.SessionExpired => {
-                try self.login();
-                return self.mintDelegation(a, space);
-            },
-            else => err,
-        };
-    }
-
-    fn mintDelegation(self: *Account, a: std.mem.Allocator, space: []const u8) ![]const u8 {
-        const authorization = blk: {
-            try self.mutex.lock(self.io);
-            defer self.mutex.unlock(self.io);
-            break :blk try std.fmt.allocPrint(a, "Bearer {s}", .{self.access_jwt orelse return error.SessionExpired});
-        };
-        var url: std.Io.Writer.Allocating = .init(a);
-        try url.writer.print("{s}/xrpc/com.atproto.space.getDelegationToken?space=", .{self.settings.sync_pds});
-        try percentEncode(&url.writer, space);
-        var transport = zat.HttpTransport.initWithUserAgent(self.io, self.allocator, user_agent);
-        defer transport.deinit();
-        var result = try transport.fetch(.{ .url = url.written(), .authorization = authorization, .accept = "application/json", .on_redirect = .refuse });
-        defer result.deinit(transport.allocator);
-        switch (result.status) {
-            .ok => {},
-            .unauthorized, .bad_request => if (std.mem.indexOf(u8, result.body, "ExpiredToken") != null or result.status == .unauthorized) return error.SessionExpired else return refused(result.status, result.body),
-            else => return refused(result.status, result.body),
-        }
-        const Token = struct { token: []const u8 };
-        const parsed = try std.json.parseFromSliceLeaky(Token, a, result.body, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
-        return parsed.token;
-    }
 };
-
-/// says what the sync account's PDS answered, so a refusal names its cause
-fn refused(status: std.http.Status, body: []const u8) error{DelegationRefused} {
-    log.warn("getDelegationToken answered {d}: {s}", .{ @backingInt(status), body[0..@min(body.len, 300)] });
-    return error.DelegationRefused;
-}
 
 fn percentEncode(writer: *std.Io.Writer, raw: []const u8) !void {
     for (raw) |byte| switch (byte) {

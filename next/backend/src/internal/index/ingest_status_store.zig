@@ -18,6 +18,10 @@ pub const Status = struct {
     mirror_pending: u64,
     /// of those, the ones that failed at least once
     mirror_retrying: u64,
+    /// plyr spaces the space consumer holds a copy of
+    spaces_synced: u64,
+    /// when the space consumer last applied a space event
+    space_synced_at_us: ?i64,
 };
 
 pub const backlog_cap: u64 = 10_000;

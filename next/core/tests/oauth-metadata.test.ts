@@ -10,12 +10,17 @@ test('both OAuth documents publish the same scope universe supplied to the clien
 		const metadata = oauthMetadata(config, kind);
 		assert.equal(metadata.client_uri, 'https://preview.example');
 		assert.equal(metadata.client_id, 'https://preview.example/oauth-' + (kind === 'native' ? 'native-' : '') + 'client-metadata.json');
-		assert.deepEqual(metadata.redirect_uris, kind === 'native' ? ['fm.plyr.next:/oauth/callback'] : ['https://preview.example/oauth/callback']);
+		assert.deepEqual(metadata.redirect_uris, kind === 'native' ? ['example.preview:/oauth/callback'] : ['https://preview.example/oauth/callback']);
 		const grants = new Set(metadata.scope.split(' '));
 		assert.ok(config.BASE_SCOPE_PARTS.every(scope => grants.has(scope)));
 		assert.ok(config.SYNC_SCOPE_PARTS.every(scope => grants.has(scope)));
 		assert.equal(config.hasSyncGrant(metadata.scope), true);
 	}
+});
+
+test('the native redirect scheme is the site host reversed, so the flip to plyr.fm moves it too', () => {
+	assert.equal(createAuthConfig().NATIVE_REDIRECT_URI, 'fm.plyr.next:/oauth/callback');
+	assert.equal(createAuthConfig({ siteUrl: 'https://plyr.fm/' }).NATIVE_REDIRECT_URI, 'fm.plyr:/oauth/callback');
 });
 
 test('sign-in return paths stay on this site and avoid auth loops', () => {

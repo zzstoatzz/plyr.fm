@@ -1,7 +1,7 @@
 # space access
 
 who may read a gated space is answered in one place, `src/internal/space/access.zig`.
-`checkUserAccess` and supporter downloads both go through its `Decider`; neither
+`checkAccess` and supporter downloads both go through its `Decider`; neither
 knows how the answer is reached.
 
 ## the model
@@ -93,7 +93,7 @@ through it still issues its own receipts.
    reads as `signedIn`, `supporters` as `supporter`. anything else stays closed.
 
 step 5 is plyr's moderation (`postgres_restrictions.zig`), asked by both
-`checkUserAccess` and download authorize. nothing else private to plyr decides
+`checkAccess` and download authorize. nothing else private to plyr decides
 access: who may read follows from the artist's public policies and the
 attested payments both sides hold, so a purchase stays good unless the payment
 itself is refunded or revoked. to drop someone from listed access, the artist
@@ -114,17 +114,22 @@ worker that does the host work (`authorizeSpaceSync`, `listWriters`,
   moves the space's cursor, so a replay from the stored cursor rebuilds the
   copy. `writer` removed drops that repo, `space_deleted` drops the space.
   a write the stream sent without its record only advances the cursor.
-- the stream reads as plyr's sync account. `SPACE_SYNC_DID` names it, and the
-  access core admits it to read (never write) every plyr space.
+- the stream reads as plyr itself, never as a user. plyr manages these
+  spaces, so its syncer calls `authorizeSpaceSync` with no delegation token,
+  only a client attestation (`src/internal/space/sync_client.zig`) signed
+  with `OAUTH_CLIENT_SIGNING_KEY` for the client whose metadata the api
+  serves at `SPACE_SYNC_CLIENT_ORIGIN/oauth/space-sync/client-metadata.json`.
+  the space's PDS verifies it and asks `checkAccess` with no `repo` and that
+  `clientId`; plyr answers read (never write) for its own syncer and no for
+  any other anonymous reader.
 
 - `MODE=space_consumer` (`src/internal/space/consumer.zig`) holds one socket
-  per plyr space a public track points into, re-listed every minute. it logs
-  the sync account in once (`SPACE_SYNC_HANDLE`, `SPACE_SYNC_APP_PASSWORD` on
-  `SPACE_SYNC_PDS`), mints a delegation token per connection, and subscribes
-  to `SPACE_STREAM_HOST` from the space's stored cursor. it never renews:
-  when admission runs out the stream closes with 4401 and the consumer
-  reconnects with a fresh token, which also makes the stream pull. a 4404
-  close drops the space and stops following it.
+  per plyr space a public track points into, re-listed every minute. it signs
+  a fresh attestation per connection, addressed to the space authority's
+  PDS, and subscribes to `SPACE_STREAM_HOST` from the space's stored cursor.
+  it never renews: when admission runs out the stream closes with 4401 and
+  the consumer reconnects with a fresh attestation, which also makes the
+  stream pull. a 4404 close drops the space and stops following it.
 - the copy is `plyr_index.space_records` with `plyr_index.space_cursors`
   (`postgres_sync_store.zig`), both rebuildable by replaying from cursor 0.
 

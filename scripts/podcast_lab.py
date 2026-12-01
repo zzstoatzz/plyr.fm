@@ -2,7 +2,7 @@
 """Render status-podcast candidates from a spec, for side-by-side listening."""
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["google-genai"]
+# dependencies = ["google-genai==3.6.1"]
 # ///
 
 import argparse
@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from generate_tts import DIRECTION, SPEAKERS, render
+from generate_tts import DIRECTION, SPEAKERS, make_client, render
 from google import genai
 
 
@@ -81,7 +81,7 @@ def main() -> None:
 
     spec = json.loads(args.spec.read_text())
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    client = genai.Client(api_key=api_key)
+    client = make_client(api_key)
 
     failures: list[str] = []
     if spec.get("list_voices"):

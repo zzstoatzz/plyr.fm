@@ -1,0 +1,79 @@
+Host: Welcome to the player FM update. player FM is a place to put your audio and listen to other people's. It's December first, and this is a special episode, because today is the public beta of something called permissioned spaces.
+
+Cohost: Which I've never heard of. Why should I care?
+
+Host: Start with how most streaming platforms work. You upload a track, and it goes into their database. Your listeners reach you through them. If you leave, you start over.
+
+Cohost: So I'm renting.
+
+Host: Right. player FM is built the other way. Your tracks are stored in your own account, on a server you choose, or one you run yourself. player FM reads them from there. Other apps can read them too.
+
+Cohost: Okay. What was the catch?
+
+Host: Everything stored that way was public. All of it, to everyone.
+
+Cohost: So a demo I'm not ready to share...
+
+Host: Or a track for supporters, or something you sell, or a voice memo for one person. None of that could sit in your account. It had to go back into player FM's own storage, which is the exact setup player FM exists to avoid.
+
+Cohost [dry]: A little awkward.
+
+Host: It was. Spaces fix it. A space is a part of your account where you decide who can read what, and your server checks. So closed audio can finally sit with the rest of your work, in your account. Yesterday Bluesky released spaces in the reference account server software for the AT Protocol, the network player FM is built on.
+
+Cohost: And where do I see that?
+
+Host: next dot player FM. That's the rebuilt player FM, announced November twenty-fifth. Your browser or your phone writes your tracks straight into your account, and player FM only reads them back.
+
+Cohost: And the closed ones?
+
+Host: In spaces since next's second day. There's a real iPhone app too, and you can send a voice memo straight into upload. And it costs a fraction of what the old site costs to run.
+
+Cohost: So what does a space look like when I'm using it?
+
+Host: When you edit a track on next, there's one choice, called who can listen. Everyone, supporters and buyers, or only you.
+
+Cohost: And if I change my mind?
+
+Host: Switch it. The track keeps its links and its likes.
+
+Cohost: Who keeps the list of who's allowed?
+
+Host: Not player FM. The rules live in the artist's own account, and player FM reads them every time someone presses play on a closed track. It keeps no list of its own.
+
+Cohost: So the artist sets it, not the app.
+
+Host: Yes. Two more things are just starting. One is a pilot with bazaar, a storefront. A receipt from bazaar lets you play a track. For now that's only for one person's accounts, Alex's, and there's no buy button yet.
+
+Cohost: And the other?
+
+Host: Voice notes. One voice note, sent into its own space. The core is written, and nothing uses it yet.
+
+Cohost: Did anything go wrong on the way?
+
+Host [laughing]: In late November, the way a space's address is written changed. After that, artists couldn't play their own closed tracks on next.
+
+Cohost [laughing]: So you set a track to only you, and the app says, not you either.
+
+Host: Pretty much. That was fixed on November twenty-fifth.
+
+Cohost: How long did all this take?
+
+Host: Bluesky started the draft in April. nate, who builds player FM, also writes his own account server software, and it took on each draft as it arrived. So player FM has been building against those drafts since June, long before anyone could use them.
+
+Cohost: And today?
+
+Host: Until now, next's design depended on that one experimental server. Now the protocol it was built for is out. And as of yesterday, player FM's own account sits on a server player FM runs.
+
+Cohost: What's not there yet?
+
+Host [slower]: Three things. next isn't the live player FM yet. The main address still serves the old site, and when the switch happens, everyone signs in once more.
+
+Cohost: Second?
+
+Host: Each hosting provider decides when to switch spaces on. If yours can't play closed tracks yet, next tells you that's why, instead of showing a generic error. And third, voice notes and the bazaar pilot are only a start.
+
+Cohost: So what should I do today?
+
+Host: Try next dot player FM. Anyone can. Upload something, pick who can listen, and see how it feels.
+
+Cohost: That's the update. Thanks for listening.

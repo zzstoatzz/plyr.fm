@@ -55,20 +55,19 @@ this folder is meant to be enough on its own. a session with only this repo and
 
 ## left for flip day
 
-full list with order and owners in [flip-day.md](flip-day.md). the big ones:
+plan.md section 0 (readiness pass, 2026-12-01) is the live list; [flip-day.md](flip-day.md)
+has order and owners. in short:
 
-- **db move (N1):** next's neon db is a branch of the `plyr-stg` project.
-  promote it to its own project before staging is deleted; every connection
-  string (fly secrets, `ZIG_NEXT_*_DATABASE_URL` GitHub secrets) changes at once.
-- **iOS release build (N2):** native build with `EXPO_PUBLIC_SITE_URL=https://plyr.fm`
-  and scheme `fm.plyr`, submitted to App Store review before the web flip.
-  `next/app` takes over the `fm.plyr` App Store slot (never publicly released).
-- **labeler (N4):** a PLC op putting next's label key + endpoint on
-  `moderation.plyr.fm`'s DID.
-- **DNS + domains:** `plyr.fm` / `www.plyr.fm` to the `plyr-fm-next` pages
-  project, `api.plyr.fm` to `plyr-api-zig-canary` (cert first), lower TTLs ahead.
-- **prod freeze + final imports**, `plyr-radio` deploy, smoke, announcement
-  (everyone signs in once more; that's accepted).
+- **next-only, before the flip:** one flip PR for every `next.plyr.fm` pin (F1),
+  the status podcast uploading without prod's api (F2), moderators pinged on
+  reports and scan flags (H1), reporting comments and accounts (H2), the dress
+  rehearsal (R1).
+- **nate:** read the AI policy terms PR (P1); the flip itself (TTLs, `api.plyr.fm`
+  cert, pages domains, DNS, prod freeze, `plyr-radio`).
+- **done:** labeler on `moderation.plyr.fm` points at next (11-29).
+- **no longer blocking:** the neon move needs no connection-string change and
+  happens at teardown; the public iOS release is its own track (TestFlight
+  builds keep working through the flip).
 
 ## open decisions
 

@@ -43,6 +43,9 @@ pub const PostgresIngestStatusStore = struct {
                 return error.CorruptProjection,
             .mirror_retrying = std.math.cast(u64, row.get(i64, 6) catch return error.CorruptProjection) orelse
                 return error.CorruptProjection,
+            .spaces_synced = std.math.cast(u64, row.get(i64, 7) catch return error.CorruptProjection) orelse
+                return error.CorruptProjection,
+            .space_synced_at_us = row.get(?i64, 8) catch return error.CorruptProjection,
         };
     }
 };
@@ -63,7 +66,9 @@ const status_query =
     \\  (SELECT seq FROM reconcile), (SELECT seq FROM labels), (SELECT updated_at_us FROM labels),
     \\  (SELECT count(*) FROM pending)::bigint,
     \\  (SELECT count(*) FROM pending JOIN plyr_index.track_mirror_attempts AS m
-    \\    ON m.record_uri = pending.record_uri AND m.record_cid = pending.record_cid)::bigint
+    \\    ON m.record_uri = pending.record_uri AND m.record_cid = pending.record_cid)::bigint,
+    \\  (SELECT count(*) FROM plyr_index.space_cursors)::bigint,
+    \\  (SELECT (extract(epoch FROM max(updated_at)) * 1000000)::bigint FROM plyr_index.space_cursors)
 ;
 
 test "PostgreSQL ingest status reads every checkpoint and the mirror queue" {
@@ -106,11 +111,17 @@ test "PostgreSQL ingest status reads every checkpoint and the mirror queue" {
         \\  next_attempt_us bigint NOT NULL, last_error text NOT NULL
         \\)
     , .{});
+    _ = try pool.exec(
+        \\CREATE TABLE plyr_index.space_cursors (
+        \\  space text PRIMARY KEY, time_us bigint NOT NULL, updated_at timestamptz NOT NULL
+        \\)
+    , .{});
     var implementation: PostgresIngestStatusStore = .{ .pool = pool };
 
     const empty = try implementation.store().get();
     try std.testing.expect(empty.stream_cursor_us == null and empty.reconciled_at_us == null and empty.label_seq == null);
     try std.testing.expectEqual(@as(u64, 0), empty.mirror_pending);
+    try std.testing.expect(empty.spaces_synced == 0 and empty.space_synced_at_us == null);
 
     _ = try pool.exec(
         \\INSERT INTO plyr_index.relay_cursors (source, seq, updated_at_us) VALUES
@@ -137,6 +148,12 @@ test "PostgreSQL ingest status reads every checkpoint and the mirror queue" {
         \\  ('at://did:plc:a/fm.plyr.dev.track/1', 'bafytrack1', 2, 0, 'timeout')
     , .{});
 
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.space_cursors VALUES
+        \\  ('at://did:plc:a/space/fm.plyr.dev.audio/x', 5, '2026-01-01T00:00:01Z'),
+        \\  ('at://did:plc:a/space/fm.plyr.dev.audio/y', 7, '2026-01-01T00:00:02Z')
+    , .{});
+
     const status = try implementation.store().get();
     try std.testing.expectEqual(@as(?i64, 1000), status.stream_cursor_us);
     try std.testing.expectEqual(@as(?i64, 1100), status.stream_checkpointed_at_us);
@@ -147,4 +164,6 @@ test "PostgreSQL ingest status reads every checkpoint and the mirror queue" {
     // audioUrl is somewhere else, so its blob is still copied
     try std.testing.expectEqual(@as(u64, 3), status.mirror_pending);
     try std.testing.expectEqual(@as(u64, 1), status.mirror_retrying);
+    try std.testing.expectEqual(@as(u64, 2), status.spaces_synced);
+    try std.testing.expectEqual(@as(?i64, 1_767_225_602_000_000), status.space_synced_at_us);
 }

@@ -47,7 +47,7 @@ the caller presents a service JWT its own PDS signed
 
 The issuer DID is the recipient. The signature is checked against its current
 `#atproto` key, through the same verifier the managed-space
-`checkUserAccess` uses (`src/internal/atproto/service_auth.zig`). OAuth
+`checkAccess` uses (`src/internal/atproto/service_auth.zig`). OAuth
 clients request `rpc:fm.plyr.notification.listNotifications?aud=*` (and the
 same for the other two).
 

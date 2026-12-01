@@ -3,6 +3,9 @@ const Exchange = @import("exchange.zig").Exchange;
 const response = @import("response.zig");
 const managed_space = @import("managed_space.zig");
 const oauth_client = @import("oauth_client.zig");
+const space_sync = @import("space_sync.zig");
+const sync_client = @import("../internal/space/sync_client.zig");
+const managed_space_core = @import("../internal/space/managed_space.zig");
 const ClientSigner = @import("../internal/oauth/client_signer.zig").Signer;
 const notifications = @import("notifications.zig");
 const moderation = @import("moderation.zig");
@@ -70,13 +73,15 @@ pub const App = struct {
     /// null when no service DID is configured, like notifications
     moderation: ?moderation.Config = null,
     moderation_log: ?*PostgresModerationLog = null,
-    /// takedowns, asked by checkUserAccess
+    /// takedowns, asked by checkAccess
     space_restrictions: ?*PostgresRestrictions = null,
     radio: ?RadioService = null,
     waveform_store: ?@import("../internal/delivery/postgres_waveform_store.zig").PostgresWaveformStore = null,
     /// Signs client assertions for the confidential web client; null keeps
     /// the web app public-only.
     oauth_signer: ?*ClientSigner = null,
+    /// plyr's space syncer client; null serves no client metadata for it
+    space_sync: ?sync_client.Config = null,
 };
 
 pub fn handle(
@@ -120,6 +125,10 @@ pub fn handle(
         const signer = app.oauth_signer orelse return response.apiError(request, .not_found, request_id, app.cors);
         if (request.method != .POST) return response.apiError(request, .method_not_allowed, request_id, app.cors);
         try oauth_client.clientAssertion(request, allocator, app.io, signer, app.cors, request_id);
+    } else if (mem.eql(u8, path, sync_client.metadata_path)) {
+        const config = app.space_sync orelse return response.apiError(request, .not_found, request_id, app.cors);
+        if (request.method != .GET) return response.apiError(request, .method_not_allowed, request_id, app.cors);
+        try space_sync.metadata(request, allocator, config, app.cors, request_id);
     } else if (mem.eql(u8, path, "/.well-known/did.json")) {
         const config = app.managed_space orelse {
             try response.apiError(request, .not_found, request_id, app.cors);
@@ -130,7 +139,7 @@ pub fn handle(
             return;
         }
         try managed_space.didDocument(request, allocator, config, app.cors, request_id);
-    } else if (mem.eql(u8, path, "/xrpc/com.atproto.managedspace.checkUserAccess")) {
+    } else if (mem.eql(u8, path, "/xrpc/" ++ managed_space_core.check_access_nsid)) {
         const config = app.managed_space orelse {
             try response.apiError(request, .not_found, request_id, app.cors);
             return;
@@ -139,7 +148,7 @@ pub fn handle(
             try response.apiError(request, .method_not_allowed, request_id, app.cors);
             return;
         }
-        try managed_space.checkUserAccess(request, allocator, app.io, config, if (app.space_restrictions) |store| store.restrictions() else null, app.cors, request_id);
+        try managed_space.checkAccess(request, allocator, app.io, config, if (app.space_restrictions) |store| store.restrictions() else null, app.cors, request_id);
     } else if (catalog.match(app.track_collection, path)) |method| {
         try catalog.handle(request, allocator, app.io, method, .{
             .chart = app.track_chart_store,
@@ -202,7 +211,7 @@ pub fn handle(
 
 /// Paths any website may read from the browser (no credentials), so a
 /// preflight answers them with `*`. Everything credentialed or service-authed
-/// (recordPlay's cookie, notifications, moderation, checkUserAccess) keeps the
+/// (recordPlay's cookie, notifications, moderation, checkAccess) keeps the
 /// exact `CORS_ALLOWED_ORIGINS` list.
 fn isPublicPath(track_collection: []const u8, path: []const u8) bool {
     if (catalog.match(track_collection, path) != null) return true;
@@ -214,6 +223,8 @@ fn isPublicPath(track_collection: []const u8, path: []const u8) bool {
 
 test {
     _ = oauth_client;
+    _ = space_sync;
+    _ = sync_client;
 }
 
 test "public reads preflight for any origin; credentialed paths do not" {
@@ -223,7 +234,7 @@ test "public reads preflight for any origin; credentialed paths do not" {
     try std.testing.expect(isPublicPath(collection, "/xrpc/fm.plyr.unspecced.resolveTracks"));
     try std.testing.expect(isPublicPath(collection, "/xrpc/fm.plyr.unspecced.getTopTracks"));
     try std.testing.expect(!isPublicPath(collection, "/xrpc/fm.plyr.unspecced.recordPlay"));
-    try std.testing.expect(!isPublicPath(collection, "/xrpc/com.atproto.managedspace.checkUserAccess"));
+    try std.testing.expect(!isPublicPath(collection, "/xrpc/com.atproto.managedspace.checkAccess"));
     try std.testing.expect(!isPublicPath(collection, "/xrpc/fm.plyr.notification.listNotifications"));
 }
 

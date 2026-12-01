@@ -1,11 +1,10 @@
 //! The one access question plyr answers for a gated space: may this account
-//! read (or write) it? `checkUserAccess` and supporter downloads both ask it
+//! read (or write) it? `checkAccess` and supporter downloads both ask it
 //! through `Decider`, so neither knows how the answer is reached.
 //!
 //! `Core` answers from the space authority's policy records (see policy.zig)
-//! and attested payment evidence. The authority always passes; plyr's own
-//! sync account may read, so it can keep a copy; nobody else writes; a space
-//! of another type, or one with no policy, stays closed. Before any policy,
+//! and attested payment evidence. The authority always passes; nobody else
+//! writes; a space of another type, or one with no policy, stays closed. Before any policy,
 //! `Restrictions` can close a space whose audio moderation took down.
 //! Nothing else private to plyr decides access: the rest follows from the
 //! authority's public policies and attested payments.
@@ -65,8 +64,6 @@ pub const Core = struct {
     policy_collection: []const u8,
     policies: PolicySource,
     evidence: policy.Evidence,
-    /// the account plyr's space-stream reads with (SPACE_SYNC_DID)
-    sync_reader: ?[]const u8 = null,
     /// takedowns; null only where plyr has no database
     restrictions: ?Restrictions = null,
 
@@ -84,7 +81,6 @@ pub const Core = struct {
         if (!std.mem.eql(u8, space.space_type, self.space_type)) return false;
         if (std.mem.eql(u8, request.user, space.authority)) return true;
         if (request.access == .write) return false;
-        if (self.sync_reader) |reader| if (std.mem.eql(u8, request.user, reader)) return true;
         const space_uri = try std.fmt.allocPrint(a, "at://{s}/space/{s}/{s}", .{ space.authority, space.space_type, space.skey });
         if (self.restrictions) |restrictions| {
             if (try restrictions.closed(a, space.authority, space_uri)) return false;
@@ -169,20 +165,6 @@ test "the authority always passes, writers never do, foreign types stay closed" 
     try std.testing.expectEqual(@as(usize, 1), fixture.listed);
 }
 
-test "plyr's sync account reads every plyr space but writes none" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var fixture: Fixture = .{};
-    var core = fixture.core();
-    core.sync_reader = "did:plc:plyrsync";
-    try std.testing.expect(try ask(&core, a, "at://did:plc:artist/space/fm.plyr.dev.audio/3album", "did:plc:plyrsync", .read));
-    try std.testing.expect(!try ask(&core, a, "at://did:plc:artist/space/fm.plyr.dev.audio/3album", "did:plc:plyrsync", .write));
-    try std.testing.expect(!try ask(&core, a, "at://did:plc:artist/space/com.example.space/3album", "did:plc:plyrsync", .read));
-    try std.testing.expect(!try ask(&core, a, "at://did:plc:artist/space/fm.plyr.dev.audio/3album", "did:plc:fan", .read));
-    try std.testing.expectEqual(@as(usize, 1), fixture.listed);
-}
-
 test "policies open only the space they name; an unnamed space stays closed" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -231,11 +213,8 @@ test "a taken-down space opens only to its authority" {
     };
     var core = fixture.core();
     core.restrictions = fixture.restrictions();
-    core.sync_reader = "did:plc:plyrsync";
     try std.testing.expect(!try ask(&core, a, album, "did:plc:fan", .read));
     try std.testing.expect(try ask(&core, a, album, "did:plc:artist", .read));
-    // the copy plyr keeps is still read through this same check
-    try std.testing.expect(try ask(&core, a, album, "did:plc:plyrsync", .read));
     // the policy's other space is untouched
     try std.testing.expect(try ask(&core, a, "at://did:plc:artist/space/fm.plyr.dev.audio/3single", "did:plc:fan", .read));
     // and a lookup that fails is an error, which every caller reads as no

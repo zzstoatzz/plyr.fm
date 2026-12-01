@@ -2,7 +2,7 @@ import { SELF, env, evictDurableObject, runDurableObjectAlarm, runInDurableObjec
 import { expect, it } from "vitest";
 import { z } from "zod";
 import type { SpaceUri } from "../src/wire";
-import { AUTHORITY, type Control, MEMBER, STRANGER, WRITER } from "./host";
+import { AUTHORITY, type Control, MEMBER, OTHER_APP, STRANGER, SYNCER, WRITER } from "./host";
 
 const ORIGIN = "https://space-stream.test";
 const COLLECTION = "tech.waow.ops.finding";
@@ -129,6 +129,37 @@ it("refuses to open a stream for tokens the authority rejects", async () => {
   const forged = await subscribe(uri, "not-a-delegation");
   expect([forged.status, await forged.json()]).toEqual([403, { error: "InvalidDelegationToken" }]);
   expect((await SELF.fetch(`${ORIGIN}/subscribe?space=${encodeURIComponent(uri)}`, { headers: { upgrade: "websocket" } })).status).toBe(400);
+});
+
+it("admits an app that lends only its attestation, and renews its sockets by the app", async () => {
+  const uri = space("app");
+  await write(uri, "3aaaaaaaaaa22", "first");
+  const attest = async (clientId: typeof SYNCER | typeof OTHER_APP) => {
+    const { token } = await control({ action: "attestation", space: uri, clientId });
+    if (!token) throw new Error("no attestation");
+    return token;
+  };
+  const response = await SELF.fetch(`${ORIGIN}/subscribe?space=${encodeURIComponent(uri)}&attestation=${encodeURIComponent(await attest(SYNCER))}`, { headers: { upgrade: "websocket" } });
+  const ws = response.webSocket;
+  if (!ws) throw new Error(`no socket: ${response.status}`);
+  ws.accept();
+  const seen: Message[] = [];
+  ws.addEventListener("message", (event) => seen.push(message.parse(JSON.parse(String(event.data)))));
+  const deadline = Date.now() + 5000;
+  while (seen.length < 2 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(seen[0]?.kind).toBe("authorized");
+  expect(seen[1]).toMatchObject({ kind: "commit", space: uri, commit: { rkey: "first" } });
+
+  const renewal = await SELF.fetch(`${ORIGIN}/renew`, { method: "POST", body: JSON.stringify({ space: uri, clientAttestation: await attest(SYNCER) }) });
+  expect(renewal.status).toBe(200);
+  const [seat] = await runInDurableObject(stub(uri), (_, state) => state.getWebSockets().map((socket) => z.object({ lender: z.string(), until: z.number() }).parse(socket.deserializeAttachment())));
+  expect(seat?.lender).toBe(SYNCER);
+
+  const other = await SELF.fetch(`${ORIGIN}/subscribe?space=${encodeURIComponent(uri)}&attestation=${encodeURIComponent(await attest(OTHER_APP))}`, { headers: { upgrade: "websocket" } });
+  expect([other.status, await other.json()]).toEqual([403, { error: "SpaceNotFound" }]);
+  const forged = await SELF.fetch(`${ORIGIN}/subscribe?space=${encodeURIComponent(uri)}&attestation=not-an-attestation`, { headers: { upgrade: "websocket" } });
+  expect([forged.status, await forged.json()]).toEqual([403, { error: "InvalidClientAttestation" }]);
+  ws.close();
 });
 
 it("serves only the space types it is deployed for", async () => {
