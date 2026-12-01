@@ -1,0 +1,25 @@
+name: tmp spaces sources dump
+on:
+  push:
+    branches: [tmp-spaces-sources]
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -x
+          git clone -q https://tangled.org/zat.dev/zds zds
+          git clone -q https://tangled.org/zzstoatzz.io/space-stream space-stream
+          for r in zds space-stream; do
+            echo "=====REPO $r"
+            cd $r
+            echo "=====FIRST+LAST"; git log --reverse --format='%h %ad %s' --date=short | head -5; git log -1 --format='%h %ad %s' --date=short
+            echo "=====TAGS"; git for-each-ref --sort=creatordate --format='%(refname:short) %(creatordate:short)' refs/tags
+            echo "=====LS"; git ls-files | grep -v '^vendor/' | head -300
+            echo "=====SPACE COMMITS"; git log --reverse --format='%h %ad %s' --date=short -i --grep='space\|permission\|member\|delegat\|credential\|attest\|checkAccess\|simplespace' | head -400
+            echo "=====ALL COMMITS"; git log --reverse --format='%h %ad %s' --date=short | head -1500
+            cd ..
+          done
+          echo "=====DOCS"
+          cd zds; for f in $(git ls-files | grep -i -E '(^|/)(docs?/|README|CHANGELOG|SPACES|space)' | grep -i -E '\.md$' | head -40); do echo "=====FILE zds/$f"; cat "$f"; done; cd ..
+          cd space-stream; for f in $(git ls-files | grep -E '\.md$' | head -20); do echo "=====FILE space-stream/$f"; cat "$f"; done
