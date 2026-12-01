@@ -128,7 +128,8 @@ try {
   await playing(hostPage);
   step('reading the host queue and artist continuation');
   const hostQueue = await openQueue(hostPage);
-  const queuedTracks = hostQueue.getByRole('link');
+  // the now-playing hero also links its artist; only track links are queue entries
+  const queuedTracks = hostQueue.locator('a[href^="/track/"]');
   await queuedTracks.nth(1).waitFor();
   const [current, ...titles] = await queuedTracks.allTextContents();
   assert.equal(current, track);
@@ -190,7 +191,9 @@ try {
     }))).catch(() => []);
     console.error('host media state', JSON.stringify(media));
   }
-  errors.push(new Error(`live Jam failed at ${stage} (${error.name})`));
+  // assertions here compare public track titles; other errors can carry account details
+  const detail = error.name === 'AssertionError' ? `: ${error.message}` : '';
+  errors.push(new Error(`live Jam failed at ${stage} (${error.name})${detail}`));
 } finally {
   for (const [client, account, consented, role] of [[guestClient, guest, guestConsented, 'guest'], [hostClient, host, hostConsented, 'host']]) {
     try {
