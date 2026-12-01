@@ -28,26 +28,32 @@ export function typeOf(space: SpaceUri): string {
 }
 
 // What a consumer lends: single-use bearer tokens addressed to the space authority. Whoever holds
-// them can redeem them, which is what lets a syncer with no user sessions act for a consumer.
-export const lent = z.object({ delegationToken: token, clientAttestation: token.optional() });
+// them can redeem them, which is what lets a syncer with no user sessions act for a consumer. A
+// delegation reads as one of the consumer's users; an attestation alone reads as the consumer's
+// app, which a managed space admits when its managing app says that app may read.
+const tokens = { delegationToken: token.optional(), clientAttestation: token.optional() };
+const lendsOne = (value: { delegationToken?: string; clientAttestation?: string }) => value.delegationToken !== undefined || value.clientAttestation !== undefined;
+
+export const lent = z.object(tokens).refine(lendsOne);
 export type Lent = z.infer<typeof lent>;
 
-export const renewal = lent.extend({ space: spaceUri });
+export const renewal = z.object({ ...tokens, space: spaceUri }).refine(lendsOne);
 
-export const subscription = z.object({
-  space: spaceUri,
-  delegationToken: token,
-  clientAttestation: token.optional(),
-  cursor: z.coerce.number().int().nonnegative().default(0),
-  collections: z.array(z.string().min(1)),
-});
+export const subscription = z
+  .object({
+    ...tokens,
+    space: spaceUri,
+    cursor: z.coerce.number().int().nonnegative().default(0),
+    collections: z.array(z.string().min(1)),
+  })
+  .refine(lendsOne);
 
 // A subscription is Jetstream's query (`cursor`, repeated `wantedCollections`) plus the space and
 // the lent tokens.
 export function readSubscription(url: URL) {
   return subscription.safeParse({
     space: url.searchParams.get("space"),
-    delegationToken: url.searchParams.get("delegation"),
+    delegationToken: url.searchParams.get("delegation") ?? undefined,
     clientAttestation: url.searchParams.get("attestation") ?? undefined,
     cursor: url.searchParams.get("cursor") ?? undefined,
     collections: url.searchParams.getAll("wantedCollections"),

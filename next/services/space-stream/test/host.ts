@@ -1,6 +1,7 @@
 import { P256Keypair, Secp256k1Keypair } from "@atproto/crypto";
 import {
   COMMIT_MAC_PROFILE,
+  createClientAttestation,
   createCommitMacHeaders,
   createDelegationToken,
   createSpaceCredential,
@@ -18,6 +19,9 @@ export const AUTHORITY = "did:plc:authority000000000000000";
 export const WRITER = "did:plc:writer00000000000000000";
 export const MEMBER = "did:plc:member00000000000000000";
 export const STRANGER = "did:plc:stranger0000000000000000";
+// apps, by client_id: the space's managing app lets its own syncer read with no account
+export const SYNCER = "https://app.test/oauth/space-sync/client-metadata.json";
+export const OTHER_APP = "https://other.test/client-metadata.json";
 
 const did = z.templateLiteral(["did:", z.string(), ":", z.string()]);
 const op = z.object({ repo: did, rev: z.string(), collection: z.string(), rkey: z.string(), cid: z.string().nullable(), prev: z.string().nullable(), value: z.json().optional() });
@@ -26,6 +30,7 @@ const control = z.discriminatedUnion("action", [
   z.object({ action: z.literal("remove"), space: spaceUri, repo: did, spaceRev: z.string() }),
   z.object({ action: z.literal("expel"), space: spaceUri, did }),
   z.object({ action: z.literal("delegation"), space: spaceUri, did }),
+  z.object({ action: z.literal("attestation"), space: spaceUri, clientId: z.enum([SYNCER, OTHER_APP]) }),
   z.object({ action: z.literal("delete"), space: spaceUri }),
   z.object({ action: z.literal("registration"), space: spaceUri }),
 ]);
@@ -35,6 +40,7 @@ const authorizeBody = z.object({
   space: wireSpace,
   credentialKey: did,
   delegationToken: z.string().optional(),
+  clientAttestation: z.string().optional(),
   notify: z.object({ endpoint: z.string(), token: z.string() }).optional(),
 });
 
@@ -43,6 +49,7 @@ type Space = { ops: z.infer<typeof op>[]; removed: { repo: string; spaceRev: str
 
 const authorityKey = await Secp256k1Keypair.create();
 const accountKey = await Secp256k1Keypair.create();
+const appKey = await P256Keypair.create();
 // every account's #atproto_kem key, which repo responses are MACed against.
 const kemKey = await P256Keypair.create({ exportable: true });
 const spaces = new Map<string, Space>();
@@ -64,6 +71,9 @@ async function drive(request: Request): Promise<Response> {
   if (command.action === "remove") state.removed.push({ repo: command.repo, spaceRev: command.spaceRev });
   if (command.action === "expel") state.expelled.add(command.did);
   if (command.action === "delete") state.deleted = true;
+  if (command.action === "attestation") {
+    return Response.json({ token: await createClientAttestation({ clientId: command.clientId, aud: `${AUTHORITY}#atproto_pds`, keypair: appKey }) });
+  }
   if (command.action === "delegation") {
     return Response.json({ token: await createDelegationToken({ iss: command.did, sub: forSdk(command.space), aud: AUTHORITY, keypair: accountKey }) });
   }
@@ -75,9 +85,27 @@ async function authorizeSpaceSync(request: Request): Promise<Response> {
   const state = stateOf(body.space);
   // Answered before the caller's tokens are looked at, so a syncer with none can ask.
   if (state.deleted) return refuse("SpaceDeleted", 400);
+  // No delegation: a managed space asks its app about an anonymous reader, and this app admits
+  // only its own syncer. The app's no reaches the caller as SpaceNotFound.
+  if (body.delegationToken === undefined) {
+    let app: string;
+    try {
+      const { payload } = parseSpaceToken("clientAttestation", body.clientAttestation ?? "");
+      if (payload.aud !== `${AUTHORITY}#atproto_pds`) throw new Error("addressed elsewhere");
+      app = payload.iss;
+    } catch {
+      return refuse("InvalidClientAttestation", 400);
+    }
+    if (app !== SYNCER) {
+      if (body.notify?.token === state.registration?.token) state.registration = undefined;
+      return refuse("SpaceNotFound", 400);
+    }
+    state.registration = body.notify;
+    return Response.json({ credential: await createSpaceCredential({ iss: AUTHORITY, sub: forSdk(body.space), keyId: body.credentialKey, keypair: authorityKey }) });
+  }
   let member: string;
   try {
-    member = parseSpaceToken("delegation", body.delegationToken ?? "").payload.iss;
+    member = parseSpaceToken("delegation", body.delegationToken).payload.iss;
   } catch {
     return refuse("InvalidDelegationToken", 400);
   }

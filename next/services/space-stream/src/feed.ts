@@ -1,13 +1,13 @@
 import { COMMIT_MAC_PROFILE, encapsulate, formatMacRequest, verifyCommitMac } from "@atproto/space";
 import { DurableObject } from "cloudflare:workers";
-import { AuthorizeError, SpaceCredential, authorize, delegator, deleted, resolveIdentity } from "./credential";
+import { AuthorizeError, SpaceCredential, authorize, deleted, lender, resolveIdentity } from "./credential";
 import { type Did, type Lent, REPO_WRITE, SPACE_DELETED, type SpaceUri, type StreamEvent, type Update, authorityOf, forSdk, readSubscription, repoOps, spaceUri, writers } from "./wire";
 
 export type Env = { FEED: DurableObjectNamespace<SpaceFeed>; SPACE_TYPES?: string };
 
 // What the feed remembers about a consumer's socket: who admitted it, what it wants, and when
 // that admission runs out.
-type Seat = { did: string; collections: string[]; until: number };
+type Seat = { lender: string; collections: string[]; until: number };
 
 const EXPIRED = 4401;
 const DELETED = 4404;
@@ -16,7 +16,7 @@ const refuse = (error: AuthorizeError) => Response.json({ error: error.code }, {
 
 // One feed per space: the update registration, the sync checkpoint, the event log and the
 // consumers' sockets. It holds no user session. It can read the space only while some consumer
-// has lent it a delegation the authority accepted, and it serves only consumers who did.
+// has lent it tokens the authority accepted, and it serves only consumers who did.
 export class SpaceFeed extends DurableObject<Env> {
   private held: SpaceCredential | null = null;
   private pulling: Promise<void> | null = null;
@@ -126,7 +126,7 @@ export class SpaceFeed extends DurableObject<Env> {
       (error: Error) => error.message,
     );
     const pair = new WebSocketPair();
-    const seat: Seat = { did: delegator(lent.delegationToken), collections, until: credential.expiresAt };
+    const seat: Seat = { lender: lender(lent), collections, until: credential.expiresAt };
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment(seat);
     pair[1].send(JSON.stringify({ kind: "authorized", expires_at: new Date(seat.until).toISOString() }));
@@ -137,7 +137,7 @@ export class SpaceFeed extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
-  // A renewal extends only the sockets admitted for the same account.
+  // A renewal extends only the sockets admitted for the same lender.
   async renew(space: SpaceUri, endpoint: string, lent: Lent): Promise<Response> {
     let credential: SpaceCredential;
     try {
@@ -150,10 +150,10 @@ export class SpaceFeed extends DurableObject<Env> {
     // withdrawn by another caller's refused token. A pull on every renewal bounds what an open
     // stream can miss to one renewal interval.
     await this.pull().catch((error: Error) => console.warn("sync failed", error.message));
-    const did = delegator(lent.delegationToken);
+    const from = lender(lent);
     for (const ws of this.ctx.getWebSockets()) {
       const seat = seatOf(ws);
-      if (seat.did === did) ws.serializeAttachment({ ...seat, until: credential.expiresAt } satisfies Seat);
+      if (seat.lender === from) ws.serializeAttachment({ ...seat, until: credential.expiresAt } satisfies Seat);
     }
     await this.scheduleExpiry();
     return Response.json({ expires_at: new Date(credential.expiresAt).toISOString() });

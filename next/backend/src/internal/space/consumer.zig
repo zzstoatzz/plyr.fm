@@ -1,7 +1,8 @@
 //! MODE=space_consumer: keeps plyr's copy of every plyr space current from
-//! plyr's space-stream. One socket per space, opened with a delegation token
-//! the sync account (SPACE_SYNC_DID) mints on its own PDS through the OAuth
-//! session it granted plyr (sync_oauth.zig), and resumed from
+//! plyr's space-stream. One socket per space, opened with a client
+//! attestation plyr's syncer signs as itself (sync_client.zig): no account
+//! and no delegation, since plyr manages these spaces and its own
+//! checkAccess admits its syncer. Resumed from
 //! the space's stored cursor. Admission lasts one space credential (ten
 //! minutes); the stream then closes with 4401 and the follower reconnects
 //! with a fresh token, which also makes the stream pull the space.
@@ -12,7 +13,7 @@ const websocket = @import("websocket");
 const sync = @import("sync.zig");
 const SpaceUri = @import("../atproto/space_uri.zig").SpaceUri;
 const postgres_sync_store = @import("postgres_sync_store.zig");
-const sync_oauth = @import("sync_oauth.zig");
+const sync_client = @import("sync_client.zig");
 
 const log = std.log.scoped(.space_consumer);
 
@@ -27,9 +28,8 @@ pub const Settings = struct {
     max_backoff_ms: i64 = 10 * std.time.ms_per_min,
 };
 
-pub fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: Settings, sync_account: sync_oauth.Config) !void {
-    var session: sync_oauth.Session = .{ .io = io, .allocator = allocator, .pool = pool, .config = sync_account };
-    var account: Account = .{ .session = &session, .settings = settings };
+pub fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: Settings, client: sync_client.Config) !void {
+    var account: Account = .{ .client = client, .settings = settings };
     var following: std.StringHashMapUnmanaged(void) = .empty;
     defer following.deinit(allocator);
     log.info("following plyr spaces on {s}", .{settings.stream_host});
@@ -99,13 +99,14 @@ fn followOnce(io: std.Io, allocator: std.mem.Allocator, account: *Account, proje
     defer arena.deinit();
     const a = arena.allocator();
     // plyr stores `at://…/space/…`; the PDS and the stream take only `at:space/…`
-    const wire = try (SpaceUri.parse(space) orelse return error.InvalidSpace).wire(a);
-    const token = try account.delegation(a, wire);
+    const uri = SpaceUri.parse(space) orelse return error.InvalidSpace;
+    const wire = try uri.wire(a);
+    const token = try sync_client.attestation(a, io, account.client, uri.authority);
     const held = try projector.store.cursor(space);
     var path: std.Io.Writer.Allocating = .init(a);
     try path.writer.writeAll("/subscribe?space=");
     try percentEncode(&path.writer, wire);
-    try path.writer.writeAll("&delegation=");
+    try path.writer.writeAll("&attestation=");
     try percentEncode(&path.writer, token);
     if (held) |cursor| try path.writer.print("&cursor={d}", .{cursor});
 
@@ -155,30 +156,11 @@ const Handler = struct {
     }
 };
 
-/// Mints delegation tokens on the sync account's PDS with the OAuth session
-/// it granted plyr (see sync_oauth.zig), shared by every follower.
+/// what every follower reads as: plyr's syncer client
 const Account = struct {
-    session: *sync_oauth.Session,
+    client: sync_client.Config,
     settings: Settings,
-
-    /// a single-use delegation token for `space`
-    fn delegation(self: *Account, a: std.mem.Allocator, space: []const u8) ![]const u8 {
-        var url: std.Io.Writer.Allocating = .init(a);
-        try url.writer.print("{s}/xrpc/com.atproto.space.getDelegationToken?space=", .{self.session.config.pds});
-        try percentEncode(&url.writer, space);
-        const result = try self.session.get(a, url.written());
-        if (result.status != .ok) return refused(result.status, result.body);
-        const Token = struct { token: []const u8 };
-        const parsed = try std.json.parseFromSliceLeaky(Token, a, result.body, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
-        return parsed.token;
-    }
 };
-
-/// says what the sync account's PDS answered, so a refusal names its cause
-fn refused(status: std.http.Status, body: []const u8) error{DelegationRefused} {
-    log.warn("getDelegationToken answered {d}: {s}", .{ @backingInt(status), body[0..@min(body.len, 300)] });
-    return error.DelegationRefused;
-}
 
 fn percentEncode(writer: *std.Io.Writer, raw: []const u8) !void {
     for (raw) |byte| switch (byte) {

@@ -21,36 +21,38 @@ pub fn didDocument(
     try response.json(request, .ok, try config.didDocument(allocator), request_id, cors);
 }
 
+/// `com.atproto.managedspace.checkAccess` query: `repo` is absent for a
+/// read with no delegation token (an app syncing as itself), `clientId` is
+/// absent for writes and whenever no attestation was presented.
 const Params = struct {
     space: managed_space.SpaceUri,
-    user: []const u8,
-    access: managed_space.Access,
+    repo: ?[]const u8,
+    client_id: ?[]const u8,
 };
 
 fn parseParams(allocator: std.mem.Allocator, target: []const u8) !Params {
     var space: ?[]const u8 = null;
-    var user: ?[]const u8 = null;
-    var access: ?[]const u8 = null;
+    var repo: ?[]const u8 = null;
+    var client_id: ?[]const u8 = null;
     var pairs = query.Iterator.init(allocator, target);
     while (try pairs.next()) |pair| {
         const slot = if (std.mem.eql(u8, pair.name, "space"))
             &space
-        else if (std.mem.eql(u8, pair.name, "user"))
-            &user
-        else if (std.mem.eql(u8, pair.name, "access"))
-            &access
+        else if (std.mem.eql(u8, pair.name, "repo"))
+            &repo
+        else if (std.mem.eql(u8, pair.name, "clientId"))
+            &client_id
         else
-            continue; // e.g. clientId: no gate here depends on the client
+            continue;
         if (slot.* != null) return error.InvalidQuery;
         slot.* = pair.value;
     }
-    const user_did = user orelse return error.InvalidQuery;
-    if (@import("zat").Did.parse(user_did) == null) return error.InvalidQuery;
+    if (repo) |did| if (@import("zat").Did.parse(did) == null) return error.InvalidQuery;
     return .{
         .space = managed_space.SpaceUri.parse(space orelse return error.InvalidQuery) orelse
             return error.InvalidQuery,
-        .user = user_did,
-        .access = managed_space.Access.parse(access orelse "read") orelse return error.InvalidQuery,
+        .repo = repo,
+        .client_id = client_id,
     };
 }
 
@@ -65,7 +67,7 @@ fn xrpcError(
     try response.json(request, status, "{\"error\":\"" ++ name ++ "\",\"message\":\"" ++ message ++ "\"}", request_id, cors);
 }
 
-pub fn checkUserAccess(
+pub fn checkAccess(
     request: *Exchange,
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -76,7 +78,7 @@ pub fn checkUserAccess(
     request_id: []const u8,
 ) !void {
     const params = parseParams(allocator, request.target) catch {
-        try xrpcError(request, .bad_request, "InvalidRequest", "space, user and access are required", request_id, cors);
+        try xrpcError(request, .bad_request, "InvalidRequest", "a valid space is required", request_id, cors);
         return;
     };
     const token = bearer.fromRequest(request) orelse {
@@ -112,10 +114,19 @@ pub fn checkUserAccess(
             return;
         },
         else => {
-            std.log.info("checkUserAccess auth rejected: {s}", .{@errorName(err)});
+            std.log.info("checkAccess auth rejected: {s}", .{@errorName(err)});
             try xrpcError(request, .unauthorized, "AuthenticationRequired", "invalid service auth", request_id, cors);
             return;
         },
+    };
+
+    // An app syncing as itself: plyr's own syncer may read every plyr space,
+    // and nothing else reads without an account.
+    const repo = params.repo orelse {
+        const ours = if (config.sync_client_id) |id| if (params.client_id) |asked| std.mem.eql(u8, id, asked) else false else false;
+        if (!ours) std.log.info("checkAccess: refused an anonymous read for client {s}", .{params.client_id orelse "(none)"});
+        try response.json(request, .ok, if (ours) "{\"read\":true,\"write\":false}" else "{\"read\":false,\"write\":false}", request_id, cors);
+        return;
     };
 
     var core: space_access.Core = .{
@@ -123,38 +134,35 @@ pub fn checkUserAccess(
         .policy_collection = config.policy_collection,
         .policies = network.policies(),
         .evidence = network.evidence(),
-        .sync_reader = config.sync_reader,
         .restrictions = restrictions,
     };
     // anything short of a definite yes is no: the PDS treats it the same
-    const authorized = core.decider().decide(allocator, .{
-        .space = params.space,
-        .user = params.user,
-        .access = params.access,
-    }) catch |err| blk: {
-        if (err == error.OutOfMemory) return err;
-        std.log.warn("access check failed: {s}", .{@errorName(err)});
-        break :blk false;
-    };
-    try response.json(
-        request,
-        .ok,
-        if (authorized) "{\"authorized\":true}" else "{\"authorized\":false}",
-        request_id,
-        cors,
-    );
+    const read = try decide(allocator, &core, params.space, repo, .read);
+    const write = try decide(allocator, &core, params.space, repo, .write);
+    const body = try std.fmt.allocPrint(allocator, "{{\"read\":{},\"write\":{}}}", .{ read, write });
+    try response.json(request, .ok, body, request_id, cors);
 }
 
-test "checkUserAccess params" {
+fn decide(allocator: std.mem.Allocator, core: *space_access.Core, space: managed_space.SpaceUri, repo: []const u8, access: managed_space.Access) !bool {
+    return core.decider().decide(allocator, .{ .space = space, .user = repo, .access = access }) catch |err| {
+        if (err == error.OutOfMemory) return err;
+        std.log.warn("access check failed: {s}", .{@errorName(err)});
+        return false;
+    };
+}
+
+test "checkAccess params" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const params = try parseParams(arena, "/xrpc/x?space=at%3A%2F%2Fdid%3Aplc%3Aartist%2Fspace%2Ffm.plyr.next.audio%2Fsupporters&user=did:plc:fan&access=read&clientId=https%3A%2F%2Fnext.plyr.fm");
+    const params = try parseParams(arena, "/xrpc/x?space=at%3Aspace%2Fdid%3Aplc%3Aartist%2Ffm.plyr.next.audio%2Fsupporters&repo=did:plc:fan&clientId=https%3A%2F%2Fnext.plyr.fm");
     try std.testing.expectEqualStrings("did:plc:artist", params.space.authority);
-    try std.testing.expectEqualStrings("did:plc:fan", params.user);
-    try std.testing.expectEqual(managed_space.Access.read, params.access);
-    try std.testing.expectError(error.InvalidQuery, parseParams(arena, "/xrpc/x?user=did:plc:fan&access=read"));
-    try std.testing.expectError(error.InvalidQuery, parseParams(arena, "/xrpc/x?space=at://did:plc:a/space/fm.plyr.next.audio/s&user=nope"));
-    try std.testing.expectError(error.InvalidQuery, parseParams(arena, "/xrpc/x?space=at://did:plc:a/space/fm.plyr.next.audio/s&user=did:plc:b&access=admin"));
-    try std.testing.expectError(error.InvalidQuery, parseParams(arena, "/xrpc/x?space=at://did:plc:a/space/fm.plyr.next.audio/s&user=did:plc:b&user=did:plc:c"));
+    try std.testing.expectEqualStrings("did:plc:fan", params.repo.?);
+    try std.testing.expectEqualStrings("https://next.plyr.fm", params.client_id.?);
+    const anonymous = try parseParams(arena, "/xrpc/x?space=at:space/did:plc:a/fm.plyr.next.audio/s&clientId=https%3A%2F%2Fapi.next.plyr.fm%2Foauth%2Fspace-sync%2Fclient-metadata.json");
+    try std.testing.expect(anonymous.repo == null);
+    try std.testing.expectEqualStrings("https://api.next.plyr.fm/oauth/space-sync/client-metadata.json", anonymous.client_id.?);
+    try std.testing.expectError(error.InvalidQuery, parseParams(arena, "/xrpc/x?repo=did:plc:fan"));
+    try std.testing.expectError(error.InvalidQuery, parseParams(arena, "/xrpc/x?space=at:space/did:plc:a/fm.plyr.next.audio/s&repo=nope"));
+    try std.testing.expectError(error.InvalidQuery, parseParams(arena, "/xrpc/x?space=at:space/did:plc:a/fm.plyr.next.audio/s&repo=did:plc:b&repo=did:plc:c"));
 }
