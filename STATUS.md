@@ -162,12 +162,16 @@ account) is told their hosting provider doesn't support private tracks yet
 (#3024). Timed comments are invited only when the artist opts in (#2761, #2762).
 A takedown closes the gated space and artists can remove a reader (#2817).
 
-plyr now runs its own zds PDS at **pds.plyr.fm** (zds v0.22.0, spaces on,
+plyr now runs its own zds PDS at **pds.plyr.fm** (zds v0.25.0, spaces on,
 invite-only, hosted handles under `.pds.plyr.fm`, about $3.19/month; #3055,
 litestream and blob backups to R2 #3056). The plyr.fm account moved there on
 November 30 06:55Z (its DID document names pds.plyr.fm; #3061), which unblocks
 the space consumer, whose delegation requests the Bluesky host answered with
 501; it still needs an app password minted on the new host.
+pds.plyr.fm wears plyr.fm's own look: a skin published over atproto as a
+`dev.zat.skin` record in the plyr.fm account, which the server reads by
+`at://` uri (#3063, source in `infrastructure/pds/skin`). A CSS change goes
+live within ten minutes of republishing the record, with no deploy.
 #3053 adds the core for a voice note: one `fm.plyr.track` in a plyr-managed
 space with one `members` policy naming the recipient; nothing calls it yet.
 
