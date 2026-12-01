@@ -2,12 +2,11 @@ import { chromium } from 'playwright';
 import http from 'node:http';
 import fs from 'node:fs';
 const tracks = fs.readFileSync('/tmp/tracks.jsonl', 'utf8').trim().split('\n').map(l => JSON.parse(l));
-const id = tracks[0].id;
-const pages = {
-  '/legacy-noallow': `<iframe src="https://plyr.fm/embed/track/${id}?autoplay=1" width=600 height=200></iframe>`,
-  '/legacy-allow': `<iframe src="https://plyr.fm/embed/track/${id}?autoplay=1" allow="autoplay; encrypted-media" width=600 height=200></iframe>`,
-  '/next-noallow': `<iframe src="https://next.plyr.fm/embed/track/${id}?autoplay=1" width=600 height=200></iframe>`,
-};
+const pages = {};
+for (const t of tracks) {
+  pages[`/legacy-${t.id}`] = `<iframe src="https://plyr.fm/embed/track/${t.id}?autoplay=1" width=600 height=200></iframe>`;
+}
+pages['/legacy-allow-1750'] = `<iframe src="https://plyr.fm/embed/track/1750?autoplay=1" allow="autoplay" width=600 height=200></iframe>`;
 const server = http.createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(`<!doctype html><body>${pages[req.url] ?? ''}</body>`); }).listen(8123);
 const browser = await chromium.launch();
 for (const path of Object.keys(pages)) {
@@ -15,7 +14,7 @@ for (const path of Object.keys(pages)) {
   const page = await ctx.newPage();
   const log = [];
   page.on('requestfailed', r => log.push(`FAILED ${r.resourceType()} ${r.url()} ${r.failure()?.errorText}`));
-  page.on('response', async r => { const t = r.request().resourceType(); if (t === 'media' || /audio|\.mp3|\.m4a|\.flac|\.opus|getBlob/.test(r.url())) { const h = r.headers(); log.push(`RESP ${r.status()} ${t} ${r.url()} acao=${h['access-control-allow-origin']} ct=${h['content-type']} mode=${r.request().headers()['sec-fetch-mode']}`); } });
+  page.on('response', async r => { if (r.status() >= 400) log.push(`HTTP ${r.status()} ${r.url()}`); const t = r.request().resourceType(); if (t === 'media' || /audio|\.mp3|\.m4a|\.flac|\.opus|getBlob/.test(r.url())) { const h = r.headers(); log.push(`RESP ${r.status()} ${t} ${r.url()} acao=${h['access-control-allow-origin']} ct=${h['content-type']} mode=${r.request().headers()['sec-fetch-mode']}`); } });
   page.on('console', m => log.push(`CONSOLE ${m.type()} ${m.text()}`));
   await page.goto(`http://localhost:8123${path}`);
   await page.waitForTimeout(8000);
