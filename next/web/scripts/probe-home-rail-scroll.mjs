@@ -15,7 +15,7 @@ const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-home-rail-scroll';
 const pages = Number(process.env.RAIL_PAGES || 4);
 await mkdir(output, { recursive: true });
 
-let origin = 'https://next.plyr.fm';
+let origin = 'https://plyr.fm';
 let close = () => {};
 if (!live) {
   const fixture = require('./fixture-catalog.cjs');

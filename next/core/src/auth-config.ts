@@ -15,7 +15,7 @@ interface Options {
 }
 
 export function createAuthConfig(options: Options = {}) {
-  const SITE_URL = (options.siteUrl || 'https://next.plyr.fm').replace(/\/$/, '');
+  const SITE_URL = (options.siteUrl || 'https://plyr.fm').replace(/\/$/, '');
   // atproto native clients redirect to the client_id host reversed:
   // next.plyr.fm → fm.plyr.next, plyr.fm → fm.plyr
   const NATIVE_REDIRECT_URI = `${new URL(SITE_URL).hostname.split('.').reverse().join('.')}:/oauth/callback`;

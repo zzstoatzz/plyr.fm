@@ -22,7 +22,7 @@ async function fixtureAccounts(names) {
  return accounts;
 }
 async function fixturePage(browser,accounts,options={}) {
-  const origin=options.origin||'https://next.plyr.fm';
+  const origin=options.origin||'https://plyr.fm';
   const context=await browser.newContext(options.context);
   const dist = process.env.NEXT_WEB_FIXTURE_HOSTED === '1' ? undefined : options.dist;
   if(dist) await context.route(origin+'/**',async route=>{
@@ -67,13 +67,13 @@ async function fixturePage(browser,accounts,options={}) {
    await route.fulfill({status:response.status,body:Buffer.from(await response.arrayBuffer()),headers:out});
   });
   if(options.preferences) await context.addInitScript(({prefs,once})=>{if(!once||!localStorage.getItem('plyr-next:prefs'))localStorage.setItem('plyr-next:prefs',JSON.stringify(prefs));},{prefs:options.preferences,once:options.seedPreferencesOnce});
-  if(options.blockMetricWrites !== false || origin !== 'https://next.plyr.fm') await context.route('https://api.next.plyr.fm/**', async route => {
+  if(options.blockMetricWrites !== false || origin !== 'https://plyr.fm') await context.route('https://api.next.plyr.fm/**', async route => {
    const request=route.request();
    if(options.blockMetricWrites !== false && request.method()==='POST') return route.abort();
-   if(origin==='https://next.plyr.fm') return route.fallback();
+   if(origin==='https://plyr.fm') return route.fallback();
    if(request.method()==='OPTIONS') return route.fulfill({status:204,headers:{'access-control-allow-origin':origin,'access-control-allow-methods':'GET, HEAD, OPTIONS'}});
    if(!['GET','HEAD'].includes(request.method())) return route.fallback();
-   const response=await fetch(request.url(),{method:request.method(),headers:{origin:'https://next.plyr.fm'}});
+   const response=await fetch(request.url(),{method:request.method(),headers:{origin:'https://plyr.fm'}});
    const headers=Object.fromEntries(response.headers);
    delete headers['content-encoding'];delete headers['content-length'];
    headers['access-control-allow-origin']=origin;
