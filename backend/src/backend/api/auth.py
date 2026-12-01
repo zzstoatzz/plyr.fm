@@ -1,7 +1,6 @@
 """authentication api endpoints."""
 
 import logging
-import secrets as secrets_lib
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
@@ -51,6 +50,8 @@ from backend._internal.atproto.spaces.capability import (
 from backend._internal.auth import get_refresh_token_lifetime_days
 from backend._internal.auth.app_password import (
     AppPasswordAuthError,
+    MintRefusedError,
+    authorize_mint,
     create_app_password_session,
     resolve_pds,
 )
@@ -663,22 +664,16 @@ async def mint_app_password_dev_token(
 ) -> AppPasswordTokenResponse:
     """mint a short-lived developer token from an atproto app-password.
 
-    browserless just-in-time provisioning for CI test accounts: the caller
-    presents an app-password (the account authorization) and gets back a token
-    it uses for one job, then throws away. requires BOTH
-    ``AUTH_ALLOW_APP_PASSWORD_DEV_TOKENS=true`` and a matching
-    ``AUTH_APP_PASSWORD_MINT_SECRET`` — dev/staging only, never production. the
-    admin secret keeps the endpoint from being a public credential oracle.
+    browserless just-in-time provisioning: the caller presents an app-password
+    and gets back a token for one job. who may mint: ``authorize_mint``.
     """
-    secret = settings.auth.app_password_mint_secret
-    if not settings.auth.allow_app_password_dev_tokens or not secret:
-        # feature off — do not reveal the endpoint exists
-        raise HTTPException(status_code=404, detail="not found")
-    if not x_admin_token or not secrets_lib.compare_digest(x_admin_token, secret):
-        raise HTTPException(status_code=403, detail="forbidden")
+    try:
+        pds = await authorize_mint(body.identifier, body.pds_url, x_admin_token)
+    except MintRefusedError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from None
 
     try:
-        pds = body.pds_url or await resolve_pds(body.identifier)
+        pds = pds or await resolve_pds(body.identifier)
         result = await create_app_password_session(
             identifier=body.identifier,
             app_password=body.app_password,

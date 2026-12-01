@@ -95,3 +95,74 @@ async def test_bad_app_password_returns_400(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert status == 400
     assert "createSession failed" in body["detail"]
+
+
+PLYR = "did:plc:plyrfm"
+
+
+async def test_allowlisted_account_mints_without_a_secret_at_its_own_pds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """plyr's own accounts mint in any environment; the login goes to the PDS
+    the DID document names, not one the caller picks."""
+    monkeypatch.setattr(settings.auth, "allow_app_password_dev_tokens", False)
+    monkeypatch.setattr(settings.auth, "app_password_mint_secret", "")
+    monkeypatch.setattr(settings.auth, "app_password_dev_token_dids", f" {PLYR} ,")
+    mint = AsyncMock(return_value={"token": "tok-2", "did": PLYR, "handle": "plyr.fm"})
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        with (
+            patch(
+                "backend._internal.auth.app_password.resolve_account",
+                AsyncMock(return_value=(PLYR, "https://pds.plyr.example")),
+            ),
+            patch("backend.api.auth.create_app_password_session", mint),
+        ):
+            r = await client.post(
+                URL,
+                json={
+                    "identifier": "plyr.fm",
+                    "app_password": "pw",
+                    "pds_url": "https://evil.example",
+                },
+            )
+    assert r.status_code == 200
+    assert r.json()["did"] == PLYR
+    assert mint.await_args is not None
+    assert mint.await_args.kwargs["pds_url"] == "https://pds.plyr.example"
+    assert mint.await_args.kwargs["expires_in_days"] == 1
+
+
+async def test_other_accounts_are_not_found_before_any_login(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings.auth, "allow_app_password_dev_tokens", False)
+    monkeypatch.setattr(settings.auth, "app_password_mint_secret", "")
+    monkeypatch.setattr(settings.auth, "app_password_dev_token_dids", PLYR)
+    mint = AsyncMock()
+    with (
+        patch(
+            "backend._internal.auth.app_password.resolve_account",
+            AsyncMock(return_value=("did:plc:someone", "https://pds.example")),
+        ),
+        patch("backend.api.auth.create_app_password_session", mint),
+    ):
+        status, _ = await _post()
+    assert status == 404
+    mint.assert_not_awaited()
+
+
+async def test_unresolvable_identifier_is_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend._internal.auth.app_password import AppPasswordAuthError
+
+    monkeypatch.setattr(settings.auth, "allow_app_password_dev_tokens", False)
+    monkeypatch.setattr(settings.auth, "app_password_dev_token_dids", PLYR)
+    with patch(
+        "backend._internal.auth.app_password.resolve_account",
+        AsyncMock(side_effect=AppPasswordAuthError("no PDS")),
+    ):
+        status, _ = await _post()
+    assert status == 404

@@ -4,7 +4,7 @@
 # via the plyrfm CLI. uses the plyr.fm bot account.
 #
 # required secrets:
-#   PLYR_BOT_TOKEN - plyr.fm developer token
+#   PLYR_FM_APP_PASSWORD - plyr.fm app password; each run mints a 1-day token
 
 name: upload audio
 
@@ -38,13 +38,27 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
 
+      - name: Mint plyr.fm upload token
+        run: |
+          # plyr.fm mints a fresh 1-day upload token from its app password each
+          # run (prod allows this for the plyr.fm account only)
+          PLYR_TOKEN=$(curl -fsS -X POST https://api.plyr.fm/auth/dev-token/app-password \
+            -H 'content-type: application/json' \
+            -d "$(jq -n --arg pw "$PLYR_FM_APP_PASSWORD" '{identifier: "plyr.fm", app_password: $pw, name: "upload-audio"}')" \
+            | jq -r .token)
+          if [ -z "$PLYR_TOKEN" ] || [ "$PLYR_TOKEN" = null ]; then
+            echo "::error::plyr.fm refused to mint an upload token"; exit 1
+          fi
+          echo "::add-mask::$PLYR_TOKEN"
+          echo "PLYR_TOKEN=$PLYR_TOKEN" >> "$GITHUB_ENV"
+        env:
+          PLYR_FM_APP_PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
+
       - name: Delete old track (if requested)
         if: inputs.delete_track_id != ''
         run: |
           echo "Deleting track ${{ inputs.delete_track_id }}..."
           uv run --with plyrfm -- plyrfm tracks delete "${{ inputs.delete_track_id }}" --yes
-        env:
-          PLYR_TOKEN: ${{ secrets.PLYR_BOT_TOKEN }}
 
       - name: Upload audio to plyr.fm
         run: |
@@ -70,5 +84,3 @@ jobs:
           echo "Tags: $TAGS"
 
           eval uv run --with plyrfm -- plyrfm tracks upload update.wav '"${{ inputs.title }}"' --album '"$ALBUM"' $TAG_ARGS
-        env:
-          PLYR_TOKEN: ${{ secrets.PLYR_BOT_TOKEN }}
