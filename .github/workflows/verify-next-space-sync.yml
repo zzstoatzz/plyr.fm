@@ -8,6 +8,12 @@ on:
     workflows: ["deploy next (zig)"]
     types: [completed]
     branches: [main]
+  # a change to the check proves itself
+  push:
+    branches: [main]
+    paths:
+      - next/web/scripts/check-live-space-sync.mjs
+      - .github/workflows/verify-next-space-sync.yml
   workflow_dispatch:
 
 permissions:
@@ -17,7 +23,7 @@ jobs:
   verify-space-sync:
     # plyr's space syncer must read a plyr space as plyr itself (client attestation, checkAccess)
     # after every api deploy; the test track it uploads is swept whatever happens
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: next-live-browser
