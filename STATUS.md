@@ -338,7 +338,8 @@ next protocol move. The space consumer cannot read with an app password: zds
 refuses app passwords on every space method (zds `ae856bb`, November 29), and
 0.6.0 lets a space host require a client attestation verified against the
 OAuth client's published JWKS, so plyr reads as itself, not through a user's
-sign-in (#3061, #3068 still use user credentials). "People you pick" per track needs a per-track memberspace and a new
+sign-in (#3071, replacing
+the user credentials in #3061 and #3068). "People you pick" per track needs a per-track memberspace and a new
 scope (deferred in #3026). Legacy's member-private and playback Spaces stay as
 documented in [private media](docs/internal/architecture/permissioned-private-media.md)
 and [protected public audio](docs/internal/architecture/protected-pds-audio.md)
