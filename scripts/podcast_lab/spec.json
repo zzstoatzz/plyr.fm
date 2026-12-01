@@ -1,17 +1,6 @@
 {
-  "model": "gemini-3.8-flash-tts",
-  "publish": {
-    "variant": "year-one-people",
-    "title": "plyr.fm update - year one"
-  },
-  "variants": [
-    {
-      "name": "year-one-people",
-      "script": "year-one.txt",
-      "voices": {
-        "Host": "en-us-podcaster-2",
-        "Cohost": "en-us-brio"
-      }
-    }
-  ]
+  "rerender": {
+    "run_id": "46436630464",
+    "episode_branch": "status-maintenance-20261130-143210"
+  }
 }
