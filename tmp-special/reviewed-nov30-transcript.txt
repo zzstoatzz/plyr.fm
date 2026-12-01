@@ -1,0 +1,50 @@
+Host: Welcome to the player FM update. Player FM is a place to put your audio and listen to other people's. Upload a track, share it, build playlists, put on the radio, listen together with friends. And because your account lives on the open AT Protocol, what you publish comes with you.
+
+Cohost: This one covers the whole of November, the first through the thirtieth. Not a quiet month, from what I've seen.
+
+Host: The biggest the project has had. Nate, who builds player FM, spent it building a second player FM. New backend, new web app, and a real iPhone app. It's at next dot player FM, and he announced it on November twenty fifth. Anyone can poke around.
+
+Cohost: Why, though? The old one works.
+
+Host: The old one costs a lot to run, and the new one should cost less than half as much. It also leans harder into the network idea. When you upload, your phone or browser writes the track straight into your own account, and player FM just reads it back. It never holds the pen.
+
+Cohost [laughing]: I heard the web app got written three times.
+
+Host: It did. It started as a web app, then Nate swapped it for one app that would be the website and the phone app at once. By mid-month that meant building everything twice anyway, so the website went back to its own code and the phone app stayed native. They share one core underneath.
+
+Cohost: So should I switch today?
+
+Host: Try it, but player dot FM itself hasn't flipped yet. The old site still runs, and when the switch happens everyone signs in once more. One piece did move for real: the moderation account that labels tracks now speaks from the new system, so Bluesky reads its labels from there as of November thirtieth.
+
+Cohost: Second story. I heard Nate got locked out of his own song.
+
+Host: He did. Private tracks live in what the network calls a space, basically a locked room inside your own account that only invited people can open. On November twenty fourth, zds, the account host Nate also writes, changed how a room's address is written. Player FM was still using the old address, so when Nate pressed play on his own locked track, his own account host turned the request away, and the player told him his account couldn't access the track. The bug was in the player, not his account.
+
+Cohost: Why change how rooms are addressed now?
+
+Host: Spaces open as a public beta on December first. Poe's atmosphere dispatch on the sixteenth laid out that date, so hosts are settling on the final shape now. Player FM's fix translates the address at the door. It landed on next on the twenty fifth and on the old site on the thirtieth.
+
+Cohost: And if my account is hosted on Bluesky?
+
+Host: Then you can't play private tracks yet, and the player now says that plainly instead of telling you to try again. Player FM hit the same wall itself: the account it uses to find private tracks lived on Bluesky's host, which doesn't support spaces yet. So on the thirtieth player FM moved its own account to a server of its own, at p d s dot player FM.
+
+Cohost: Third story. Selling tracks.
+
+Host: Alex puts out tracks on player FM as where'd it go diamonds and as darkhart, and also runs bazaar, a storefront on the network. On November twenty sixth bazaar wrote up how any app can check a purchase. When you buy something there, a signed receipt lands in your own account.
+
+Cohost: So player FM can just read my receipt?
+
+Host: Read it, check the store's signature, and if it holds up, the locked track opens. On next, that's switched on for Alex's two accounts only, and there's no buy button for listeners yet. But it's the first way into a paid track that player FM can actually verify.
+
+Cohost: A couple of smaller things?
+
+Host: Jonesy uploaded a track called Merch Shop that was a WAV file wearing an m4a name. Chrome shrugged and played it, Safari refused, so now audio is served as whatever its bytes actually are. Caleb noticed the old site had no icon when you add it to your iPhone home screen, so it got one on the twenty fourth. And artist of the week on next now skips anyone with AI tagged tracks.
+
+Cohost: What's next?
+
+Host: The flip. Moving the database, getting the iPhone app through App Store review, pointing the domains at the new system. And December first, when the spaces beta opens for real.
+
+Cohost: Go try next dot player FM and tell Nate what breaks.
+
+Host: That's the update. Thanks for listening.
+

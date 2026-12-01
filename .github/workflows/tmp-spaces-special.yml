@@ -1,0 +1,15 @@
+# throwaway: write the dec 1 spaces special with claude-fable-5-2 (do not merge)
+name: tmp spaces special
+on:
+  push:
+    branches: [tmp-spaces-special]
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python3 -I tmp-special/gen.py tmp-special
