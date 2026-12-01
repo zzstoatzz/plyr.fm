@@ -35,13 +35,22 @@ async def resolve_pds(handle: str) -> str:
     resolved endpoint is is_safe_url-checked before use so a hostile handle
     cannot point the login at a private address.
     """
+    _, pds = await resolve_account(handle)
+    return pds
+
+
+async def resolve_account(identifier: str) -> tuple[str, str]:
+    """resolve a handle or DID to `(did, pds endpoint)` via its DID document."""
     async with httpx.AsyncClient(timeout=15) as http:
-        r = await http.get(
-            "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle",
-            params={"handle": handle},
-        )
-        r.raise_for_status()
-        did = r.json()["did"]
+        if identifier.startswith("did:"):
+            did = identifier
+        else:
+            r = await http.get(
+                "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle",
+                params={"handle": identifier},
+            )
+            r.raise_for_status()
+            did = r.json()["did"]
         if did.startswith("did:web:"):
             domain = did.removeprefix("did:web:").replace(":", "/")
             doc = (await http.get(f"https://{domain}/.well-known/did.json")).json()
@@ -51,9 +60,11 @@ async def resolve_pds(handle: str) -> str:
         if svc.get("id", "").endswith("atproto_pds"):
             endpoint = svc["serviceEndpoint"]
             if not is_safe_url(endpoint):
-                raise AppPasswordAuthError(f"unsafe PDS endpoint for {handle}")
-            return endpoint
-    raise AppPasswordAuthError(f"no PDS service endpoint in DID document for {handle}")
+                raise AppPasswordAuthError(f"unsafe PDS endpoint for {identifier}")
+            return did, endpoint
+    raise AppPasswordAuthError(
+        f"no PDS service endpoint in DID document for {identifier}"
+    )
 
 
 async def create_app_password_session(
@@ -74,7 +85,8 @@ async def create_app_password_session(
 
     raises AppPasswordAuthError when disabled by config or the PDS rejects login.
     """
-    if not settings.auth.allow_app_password_dev_tokens:
+    allowlisted = settings.auth.app_password_dev_token_did_set
+    if not settings.auth.allow_app_password_dev_tokens and not allowlisted:
         raise AppPasswordAuthError(
             "app-password developer tokens are disabled "
             "(set AUTH_ALLOW_APP_PASSWORD_DEV_TOKENS=true in dev/staging only)"
@@ -96,6 +108,9 @@ async def create_app_password_session(
 
     body = resp.json()
     did = body["did"]
+    # with open minting off, only an allowlisted account may become a token
+    if not settings.auth.allow_app_password_dev_tokens and did not in allowlisted:
+        raise AppPasswordAuthError(f"{did} may not mint app-password tokens")
     handle = body.get("handle", identifier)
     now = datetime.now(UTC)
 

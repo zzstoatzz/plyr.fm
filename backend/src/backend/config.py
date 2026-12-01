@@ -1139,6 +1139,24 @@ class AuthSettings(AppSettingsSection):
             "allow_app_password_dev_tokens is on — both must be set for JIT minting."
         ),
     )
+    app_password_dev_token_dids: str = Field(
+        default="",
+        description=(
+            "Comma-separated DIDs that may always mint a 1-day developer token "
+            "from their own app-password, in any environment, with no admin "
+            "secret: plyr's own accounts (e.g. plyr.fm for the status podcast). "
+            "The DID is resolved from the identifier before any login, and the "
+            "login goes to the PDS its DID document names."
+        ),
+    )
+
+    @property
+    def app_password_dev_token_did_set(self) -> frozenset[str]:
+        return frozenset(
+            did.strip()
+            for did in self.app_password_dev_token_dids.split(",")
+            if did.strip()
+        )
 
 
 class AccountCreationSettings(AppSettingsSection):
