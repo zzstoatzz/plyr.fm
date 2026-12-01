@@ -76,7 +76,7 @@ try {
   stage = 'deleting the track';
   await page.goto(app + '/portal');
   const row = page.getByRole('list', { name: 'Your tracks' }).getByRole('listitem').filter({ hasText: title });
-  await row.getByRole('link', { name: title }).click();
+  await row.getByRole('link', { name: title }).first().click();
   await page.getByRole('button', { name: 'delete track', exact: true }).click();
   await page.getByRole('button', { name: 'delete track', exact: true }).click();
   await page.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'detached' });
@@ -92,7 +92,7 @@ finally {
     if (uploaded && !deleted) {
       await page.goto(app + '/portal');
       const row = page.getByRole('list', { name: 'Your tracks' }).getByRole('listitem').filter({ hasText: title });
-      await row.getByRole('link', { name: title }).click();
+      await row.getByRole('link', { name: title }).first().click();
       await page.getByRole('button', { name: 'delete track', exact: true }).click();
       await page.getByRole('button', { name: 'delete track', exact: true }).click();
       await page.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'detached' });
