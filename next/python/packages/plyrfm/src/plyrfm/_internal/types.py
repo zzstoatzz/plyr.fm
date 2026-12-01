@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal, TypeAlias
+from typing import Annotated, Any, Literal, TypeAlias, TypeGuard
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,7 +28,7 @@ ArtistHandle: TypeAlias = Annotated[str, Field(description="ATProto handle")]
 ArtistRef: TypeAlias = ArtistDid | ArtistHandle
 
 
-def is_at_uri(ref: int | str) -> bool:
+def is_at_uri(ref: int | str) -> TypeGuard[str]:
     """check if a reference is an AT-URI."""
     return isinstance(ref, str) and ref.startswith("at://")
 

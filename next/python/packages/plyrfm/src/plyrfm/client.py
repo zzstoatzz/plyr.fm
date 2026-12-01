@@ -110,7 +110,7 @@ class TracksNamespace(_SyncNamespace):
     def get(self, track: TrackRef) -> Track:
         """get a track by ID or AT-URI."""
         if is_at_uri(track):
-            return self.get_by_uri(track)  # type: ignore[arg-type]
+            return self.get_by_uri(track)
         response = self._api._client.get(self._api._url(f"/tracks/{track}"))
         response.raise_for_status()
         return Track.model_validate(response.json())
@@ -132,7 +132,7 @@ class TracksNamespace(_SyncNamespace):
         """resolve a TrackRef to an integer ID."""
         if is_at_uri(track):
             return self._resolve(track).id
-        return track  # type: ignore[return-value]
+        return int(track)
 
     def my(self, *, limit: int = 50) -> builtins.list[Track]:
         """list your tracks. requires auth."""
@@ -614,7 +614,7 @@ class AsyncTracksNamespace(_AsyncNamespace):
 
     async def get(self, track: TrackRef) -> Track:
         if is_at_uri(track):
-            return await self.get_by_uri(track)  # type: ignore[arg-type]
+            return await self.get_by_uri(track)
         response = await self._api._client.get(self._api._url(f"/tracks/{track}"))
         response.raise_for_status()
         return Track.model_validate(response.json())
@@ -633,7 +633,7 @@ class AsyncTracksNamespace(_AsyncNamespace):
     async def _resolve_id(self, track: TrackRef) -> int:
         if is_at_uri(track):
             return (await self._resolve(track)).id
-        return track  # type: ignore[return-value]
+        return int(track)
 
     async def my(self, *, limit: int = 50) -> builtins.list[Track]:
         response = await self._api._client.get(
