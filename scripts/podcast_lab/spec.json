@@ -2,7 +2,7 @@
   "model": "gemini-3.8-flash-tts",
   "publish": {
     "variant": "spaces-special",
-    "title": "plyr.fm special - spaces day, December 1, 2026"
+    "title": "plyr.fm special - permissioned spaces day, December 1, 2026"
   },
   "variants": [
     {

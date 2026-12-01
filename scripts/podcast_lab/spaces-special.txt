@@ -1,101 +1,79 @@
-Host: Welcome to the player FM update. This one is a special episode. It's December first, twenty twenty-six, the day private spaces open as a public beta across the AT Protocol.
+Host: Welcome to the player FM update. player FM is a place to put your audio and listen to other people's. It's December first, and this is a special episode, because today is the public beta of something called permissioned spaces.
 
-Cohost: Quick version for anyone new. Player FM is a place to put your audio and listen to other people's. Upload a track, build a playlist, put on the radio, listen along with friends. And what you publish lives in your own account on an open network, so it comes with you.
+Cohost: Which I've never heard of. Why should I care?
 
-Host: That last part is why today matters. Until now, everything on that network was public. If it lived in your account, anyone could read it.
+Host: Start with how most streaming platforms work. You upload a track, and it goes into their database. Your listeners reach you through them. If you leave, you start over.
 
-Cohost: Fine for a single. Less fine for a demo you're not sure about.
+Cohost: So I'm renting.
 
-Host: Right. A space is basically a private room inside your own account that only the people you let in can open. It's the first way to have audio only some people can hear that still lives in the artist's own account.
+Host: Right. player FM is built the other way. Your tracks are stored in your own account, on a server you choose, or one you run yourself. player FM reads them from there. Other apps can read them too.
 
-Cohost: And player FM has been building on spaces for a while.
+Cohost: Okay. What was the catch?
 
-Host: Since spring. Back in May, player FM had no private playlists, and the first attempt copied the draft design for spaces piece by piece. That version got thrown out.
+Host: Everything stored that way was public. All of it, to everyone.
 
-Cohost: Why throw it out?
+Cohost: So a demo I'm not ready to share...
 
-Host: The draft was still being revised, and guessing its final shape wrong would cost more than waiting. So May got the simplest private playlist that worked, plus a note: private things want to become shared with a few people, and that's exactly what a space is for.
+Host: Or a track for supporters, or something you sell, or a voice memo for one person. None of that could sit in your account. It had to go back into player FM's own storage, which is the exact setup player FM exists to avoid.
 
-Cohost: When did actual audio go into a space?
+Cohost [dry]: A little awkward.
 
-Host: June. Pick private on upload, and the file went straight into a space in your own account, never into player FM's storage. That was on the live site by mid June.
+Host: It was. Spaces fix it. A space is a part of your account where you decide who can read what, and your server checks. So closed audio can finally sit with the rest of your work, in your account. Yesterday Bluesky released spaces in the reference account server software for the AT Protocol, the network player FM is built on.
 
-Cohost: So people were using it in June?
+Cohost: And where do I see that?
 
-Host [laughing]: Almost nobody could. Exactly one experimental account host understood spaces, and Nate, who builds player FM, writes that one too. For everyone else it sat there doing nothing, on purpose.
+Host: next dot player FM. That's the rebuilt player FM, announced November twenty-fifth. Your browser or your phone writes your tracks straight into your account, and player FM only reads them back.
 
-Cohost: You shipped a feature that did nothing.
+Cohost: And the closed ones?
 
-Host: To find the problems early. And that same week, the draft changed how its guest list worked. Player FM had never leaned on the old way, so nothing broke.
+Host: In spaces since next's second day. There's a real iPhone app too, and you can send a voice memo straight into upload. And it costs a fraction of what the old site costs to run.
 
-Cohost: When did private stop meaning only me?
+Cohost: So what does a space look like when I'm using it?
 
-Host: August. Artists got a list in their portal. Search a handle, add a person, and that person can hear your private tracks. For one day, player FM kept its own copy of that list.
+Host: When you edit a track on next, there's one choice, called who can listen. Everyone, supporters and buyers, or only you.
 
-Cohost: One day?
+Cohost: And if I change my mind?
 
-Host: A copy can go stale, so it was deleted. Now player FM asks the artist's own account host every time: can this listener come in? The host hands back a pass, or it doesn't. Player FM never stores who's on the list.
+Host: Switch it. The track keeps its links and its likes.
 
-Cohost: What stops me forwarding my pass to a friend?
+Cohost: Who keeps the list of who's allowed?
 
-Host: The pass is tied to the app that asked for it, so there's no secret link to leak. The honest edge is that removing someone isn't instant. A pass already handed out stays good until it runs out.
+Host: Not player FM. The rules live in the artist's own account, and player FM reads them every time someone presses play on a closed track. It keeps no list of its own.
 
-Cohost: And then it all just worked until today?
+Cohost: So the artist sets it, not the app.
 
-Host [laughing]: No. The draft kept moving, and each move broke private uploads or playback until player FM caught up. Around the start of October it changed twice in a few days. And in September, the automatic check for private tracks failed ten times in a row before anyone looked.
+Host: Yes. Two more things are just starting. One is a pilot with bazaar, a storefront. A receipt from bazaar lets you play a track. For now that's only for one person's accounts, Alex's, and there's no buy button yet.
 
-Cohost: Ten.
+Cohost: And the other?
 
-Host: Ten. September also taught a quieter lesson. Plays of ordinary public tracks were stopping to ask about spaces that didn't exist, which slowed them down. Now player FM only asks when a track is actually set for space members.
+Host: Voice notes. One voice note, sent into its own space. The core is written, and nothing uses it yet.
 
-Cohost: And October?
+Cohost: Did anything go wrong on the way?
 
-Host: The approval screen got consistent wording. And player FM stopped treating an account as ready when it had only approved part of what a space needs.
+Host [laughing]: In late November, the way a space's address is written changed. After that, artists couldn't play their own closed tracks on next.
 
-Cohost: Which brings us to November.
+Cohost [laughing]: So you set a track to only you, and the app says, not you either.
 
-Host: The last preparation. Late in the month, the way a space's address is written changed. Nate signed in, pressed play on his own closed track, and the player told him his account couldn't access it.
+Host: Pretty much. That was fixed on November twenty-fifth.
 
-Cohost: His own song.
+Cohost: How long did all this take?
 
-Host: His own song. The fix translates the address at the door, and it reached the live site on November thirtieth. The same day, player FM moved its own account onto an account host it runs itself, one that has spaces. Its old host, Bluesky's, kept answering "not supported."
+Host: Bluesky started the draft in April. nate, who builds player FM, also writes his own account server software, and it took on each draft as it arrived. So player FM has been building against those drafts since June, long before anyone could use them.
 
-Cohost: What about the parts a person would see?
+Cohost: And today?
 
-Host: Those are on next dot player FM, the rebuilt player FM Nate announced on November twenty-fifth. Editing a track there has one choice for who can listen: everyone, supporters and buyers, or only you. Switch it and the track moves, and its links and likes survive. Listening together runs on spaces there too.
+Host: Until now, next's design depended on that one experimental server. Now the protocol it was built for is out. And as of yesterday, player FM's own account sits on a server player FM runs.
 
-Cohost: How does a buyer get in?
+Cohost: What's not there yet?
 
-Host: With a receipt. Alex puts out tracks as darkhart and also runs bazaar, a storefront on the network. Buy something there and a signed receipt lands in your own account. Next can check the store's signature and open the track. It's a pilot for Alex's two accounts, and there's no buy button yet.
+Host [slower]: Three things. next isn't the live player FM yet. The main address still serves the old site, and when the switch happens, everyone signs in once more.
 
-Cohost: And if my account's host can't do spaces?
+Cohost: Second?
 
-Host: Next says so plainly: your hosting provider doesn't support private tracks yet. That's the message today should start to retire.
+Host: Each hosting provider decides when to switch spaces on. If yours can't play closed tracks yet, next tells you that's why, instead of showing a generic error. And third, voice notes and the bazaar pilot are only a start.
 
-Cohost: So what actually changes today?
+Cohost: So what should I do today?
 
-Host [slower, careful]: Here's what's been announced. Poe, who writes a dispatch about the atmosphere, reported that the protocol team dated the public beta for today. The reference account host software gets spaces built in, and Bluesky's host, Blacksky, Eurosky and a couple of others are due to switch it on.
+Host: Try next dot player FM. Anyone can. Upload something, pick who can listen, and see how it feels.
 
-Cohost: Due to.
-
-Host: We can't confirm from here that any given host has done it. As they do, a listener who's been let into a closed track should be able to open it from the account they already have. And an artist's only-you track should be able to live in their own account without a special host.
-
-Cohost: What's still not there?
-
-Host: Next isn't the live player FM yet. That switch hasn't happened. Picking specific people for one specific track isn't built on next. And it's a beta. Daniel Holmgren, whose design diaries spaces grew out of, has said the address format might still change.
-
-Cohost [laughing]: So Nate could get locked out of his song again.
-
-Host: He's had practice.
-
-Cohost: Anything else from November, quickly?
-
-Host: Three things. Moderation dot player FM now runs its own labeler, the service that puts labels on tracks and accounts, and it posts the actions it takes. Jonesy's track Merch Shop turned out to be a WAV file with the wrong name, which Safari refused to play, so next serves audio as what its bytes say it is. And Caleb asked for a home screen icon, so the live site finally has one.
-
-Cohost: And what does today open up?
-
-Host: Spaces for one track and the few people you pick. A voice note, one recording in a space for one person. The core of that is written and nothing uses it yet. More ways to buy your way into a track. And the switch that makes next the real player FM.
-
-Cohost: If you put your work out on the network, today's a good day to ask your host about spaces.
-
-Host: That's the special. Thanks for listening.
+Cohost: That's the update. Thanks for listening.
