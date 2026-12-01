@@ -1,0 +1,52 @@
+name: next live rehearsal
+
+# Until the cutover: every live check that otherwise runs only when someone
+# dispatches it (sign-in + upload admission, jam, like, publish), one after
+# another, against next.plyr.fm. Keeps the dress rehearsal (R1 in
+# docs/research/2026-11-24-next-cutover/plan.md) current without a person.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/next-live-rehearsal.yml
+  schedule:
+    - cron: "41 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency: next-live-rehearsal
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: run each dispatched live check in turn
+        run: |
+          failed=()
+          for target in verify-live-upload-consent verify-live-jam verify-live-like verify-live-publish; do
+            since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            gh workflow run check-svelte-next.yml --ref main -f target="$target"
+            run=
+            for _ in {1..30}; do
+              run=$(gh run list --workflow check-svelte-next.yml --event workflow_dispatch \
+                --created ">=$since" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+              [[ -n $run ]] && break
+              sleep 5
+            done
+            [[ -n $run ]] || { echo "::error::$target never started"; failed+=("$target"); continue; }
+            if gh run watch "$run" --exit-status --interval 20 > /dev/null; then
+              echo "$target passed: https://github.com/$GH_REPO/actions/runs/$run"
+            else
+              echo "::error::$target failed: https://github.com/$GH_REPO/actions/runs/$run"
+              failed+=("$target")
+            fi
+          done
+          [[ ${#failed[@]} == 0 ]] || { echo "failed: ${failed[*]}"; exit 1; }
