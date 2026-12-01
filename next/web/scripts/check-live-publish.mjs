@@ -58,7 +58,7 @@ try {
   await page.waitForURL(app + '/upload');
 
   stage = 'publishing the track';
-  await page.locator('input[type=file][accept^="audio"]').setInputFiles({ name: 'voice memo.m4a', mimeType: 'audio/x-m4a', buffer: audio });
+  await page.getByLabel('audio file', { exact: true }).setInputFiles({ name: 'voice memo.m4a', mimeType: 'audio/x-m4a', buffer: audio });
   await page.getByRole('textbox', { name: 'title', exact: true }).fill(title);
   await page.getByRole('button', { name: 'upload', exact: true }).click();
   await page.getByText(`"${title}" uploaded`).waitFor({ timeout: 90_000 });
