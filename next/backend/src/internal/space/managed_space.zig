@@ -1,9 +1,9 @@
 //! plyr as the managing app of gated managedspaces: identity, addressing and
-//! the service JWT the space's PDS sends with `checkUserAccess`.
+//! the service JWT the space's PDS sends with `checkAccess`.
 //!
 //! An artist's PDS owns the space (`at://{artist}/space/{type}/{skey}`) and
 //! names plyr as its managing app. When a reader asks that PDS for a space
-//! credential, the PDS asks plyr `checkUserAccess` with a service JWT the
+//! credential, the PDS asks plyr `checkAccess` with a service JWT the
 //! artist's repo key signed. plyr answers one bit; it never holds or relays
 //! the bytes. Who passes is decided in access.zig from the artist's policies;
 //! the skey is only a name.
@@ -13,7 +13,7 @@ const zat = @import("zat");
 const service_auth = @import("../atproto/service_auth.zig");
 const space_uri = @import("../atproto/space_uri.zig");
 
-pub const check_user_access_nsid = "com.atproto.managedspace.checkUserAccess";
+pub const check_access_nsid = "com.atproto.managedspace.checkAccess";
 /// DID-doc service id of plyr's XRPC appview, next to the managed-space one.
 pub const appview_service_id = "plyr_appview";
 
@@ -28,8 +28,9 @@ pub const Config = struct {
     space_type: []const u8,
     /// where artists publish space policies, e.g. `fm.plyr.policy`
     policy_collection: []const u8 = "fm.plyr.policy",
-    /// the account plyr's space-stream reads spaces with; always admitted to read
-    sync_reader: ?[]const u8 = null,
+    /// plyr's space syncer's client_id; an anonymous read attested as this
+    /// client may read every plyr space (see sync_client.zig)
+    sync_client_id: ?[]const u8 = null,
     /// where did:plc documents resolve (a local stub in dev/e2e)
     plc_url: []const u8 = "https://plc.directory",
     /// the labeler's `#atproto_label` key (`z…` multibase), when labels are
@@ -37,7 +38,7 @@ pub const Config = struct {
     label_key: ?[]const u8 = null,
 
     /// The managingApp value artists put in their space policy, and the aud
-    /// every checkUserAccess JWT must carry (fragment included).
+    /// every checkAccess JWT must carry (fragment included).
     pub fn managingApp(self: Config, allocator: std.mem.Allocator) ![]const u8 {
         return std.fmt.allocPrint(allocator, "{s}#{s}", .{ self.service_did, self.service_id });
     }
@@ -105,7 +106,7 @@ pub const AuthError = service_auth.Error;
 pub const KeyLookup = service_auth.KeyLookup;
 
 /// Verify the PDS's service JWT: aud is the managingApp (fragment included),
-/// lxm is checkUserAccess, iss is the space authority, signed by its key.
+/// lxm is checkAccess, iss is the space authority, signed by its key.
 pub fn verifyServiceAuth(
     allocator: std.mem.Allocator,
     now_seconds: i64,
@@ -116,7 +117,7 @@ pub fn verifyServiceAuth(
 ) AuthError!void {
     const issuer = try service_auth.verify(allocator, now_seconds, token, .{
         .audiences = &.{managing_app},
-        .method = check_user_access_nsid,
+        .method = check_access_nsid,
     }, keys);
     defer allocator.free(issuer);
     if (!std.mem.eql(u8, issuer, authority)) return error.BadIssuer;
@@ -220,12 +221,12 @@ test "service JWTs are bound to the managing app, method, authority and key" {
         .iss = "did:plc:artist",
         .aud = app,
         .exp = now + 60,
-        .lxm = check_user_access_nsid,
+        .lxm = check_access_nsid,
     });
     try verifyServiceAuth(arena, now, good, app, "did:plc:artist", lookup);
 
     // the bare DID is not the audience: the fragment is part of it
-    const bare = try signToken(arena, keypair, .{ .iss = "did:plc:artist", .aud = "did:web:api.next.plyr.fm", .exp = now + 60, .lxm = check_user_access_nsid });
+    const bare = try signToken(arena, keypair, .{ .iss = "did:plc:artist", .aud = "did:web:api.next.plyr.fm", .exp = now + 60, .lxm = check_access_nsid });
     try std.testing.expectError(error.BadAudience, verifyServiceAuth(arena, now, bare, app, "did:plc:artist", lookup));
 
     const wrong_method = try signToken(arena, keypair, .{ .iss = "did:plc:artist", .aud = app, .exp = now + 60, .lxm = "com.atproto.repo.getRecord" });
@@ -234,12 +235,12 @@ test "service JWTs are bound to the managing app, method, authority and key" {
     try std.testing.expectError(error.BadIssuer, verifyServiceAuth(arena, now, good, app, "did:plc:someone", lookup));
     try std.testing.expectError(error.Expired, verifyServiceAuth(arena, now + 600, good, app, "did:plc:artist", lookup));
 
-    const long_lived = try signToken(arena, keypair, .{ .iss = "did:plc:artist", .aud = app, .exp = now + 86_400, .lxm = check_user_access_nsid });
+    const long_lived = try signToken(arena, keypair, .{ .iss = "did:plc:artist", .aud = app, .exp = now + 86_400, .lxm = check_access_nsid });
     try std.testing.expectError(error.Expired, verifyServiceAuth(arena, now, long_lived, app, "did:plc:artist", lookup));
 
-    const forged = try signToken(arena, other, .{ .iss = "did:plc:artist", .aud = app, .exp = now + 60, .lxm = check_user_access_nsid });
+    const forged = try signToken(arena, other, .{ .iss = "did:plc:artist", .aud = app, .exp = now + 60, .lxm = check_access_nsid });
     try std.testing.expectError(error.BadSignature, verifyServiceAuth(arena, now, forged, app, "did:plc:artist", lookup));
 
-    const fragment_issuer = try signToken(arena, keypair, .{ .iss = "did:plc:artist#atproto_pds", .aud = app, .exp = now + 60, .lxm = check_user_access_nsid });
+    const fragment_issuer = try signToken(arena, keypair, .{ .iss = "did:plc:artist#atproto_pds", .aud = app, .exp = now + 60, .lxm = check_access_nsid });
     try verifyServiceAuth(arena, now, fragment_issuer, app, "did:plc:artist", lookup);
 }

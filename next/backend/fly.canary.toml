@@ -46,12 +46,10 @@ primary_region = "sjc"
   # labels are signed as moderation.plyr.fm; its DID document points its label
   # key and atproto_labeler service here (set from next.plyr.fm/moderation/labeler)
   LABELER_DID = "did:plc:xnk7t5cvnnvzkmbf7wpss527"
-  # the plyr.fm account reads plyr spaces through plyr's space-stream
-  # (next/services/space-stream), minting delegations with the OAuth session it
-  # grants at https://api.next.plyr.fm/oauth/space-sync/start (sync_oauth.zig)
-  SPACE_SYNC_DID = "did:plc:vs3hnzq2daqbszxlysywzy54"
-  SPACE_SYNC_HANDLE = "plyr.fm"
-  SPACE_SYNC_PDS = "https://pds.plyr.fm"
+  # plyr's syncer reads plyr spaces as itself through plyr's space-stream
+  # (next/services/space-stream), with client attestations signed by
+  # OAUTH_CLIENT_SIGNING_KEY; its client metadata is served from this origin
+  # (sync_client.zig). no account, no sign-in.
   SPACE_SYNC_CLIENT_ORIGIN = "https://api.next.plyr.fm"
   SPACE_STREAM_HOST = "plyr-space-stream.n8-3e9.workers.dev"
   # catalog bootstrap: every repo the relay has seen write fm.plyr.*

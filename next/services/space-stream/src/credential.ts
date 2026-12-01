@@ -55,10 +55,12 @@ export class SpaceCredential {
   }
 }
 
-// The account whose PDS minted a delegation. The authority verifies the token; this only reads
-// who it claims to be from, to tie a consumer's sockets to the renewals that keep them open.
-export function delegator(delegationToken: string): string {
-  return parseSpaceToken("delegation", delegationToken).payload.iss;
+// Who lent the tokens: the account whose PDS minted the delegation, or with none, the app the
+// attestation names. The authority verifies the tokens; this only reads who they claim to be
+// from, to tie a consumer's sockets to the renewals that keep them open.
+export function lender(lent: Lent): string {
+  if (lent.delegationToken) return parseSpaceToken("delegation", lent.delegationToken).payload.iss;
+  return parseSpaceToken("clientAttestation", lent.clientAttestation ?? "").payload.iss;
 }
 
 // The authority decides. A credential coming back proves that whoever lent the tokens may read

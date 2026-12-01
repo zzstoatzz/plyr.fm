@@ -7,7 +7,7 @@ forked from [zzstoatzz.io/space-stream](https://tangled.org/zzstoatzz.io/space-s
 - oxlint runs without the vendored anti-slop plugin, which did not come across with the fork.
 
 
-a sync service for atproto [permissioned spaces](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data). it follows a space through the space host's update webhooks and serves its records as a websocket of [Jetstream](https://github.com/bluesky-social/jetstream)-shaped events, the arrangement Bluesky describes in [a Jetstream for spaces](https://atproto.com/blog/space-sync). it holds no user sessions: a consumer lends it a delegation token, and the space's authority decides whether that consumer may read.
+a sync service for atproto [permissioned spaces](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data). it follows a space through the space host's update webhooks and serves its records as a websocket of [Jetstream](https://github.com/bluesky-social/jetstream)-shaped events, the arrangement Bluesky describes in [a Jetstream for spaces](https://atproto.com/blog/space-sync). it holds no user sessions: a consumer lends it a delegation token or a client attestation, and the space's authority decides whether that consumer may read.
 
 young, and built on an alpha protocol. a deployment at `space-stream.n8-3e9.workers.dev` exists for trials only.
 
@@ -22,7 +22,7 @@ cd space-stream && bun install
 
 ## use
 
-a consumer gets a delegation token for the space from its user's PDS (`com.atproto.space.getDelegationToken`) and connects with it:
+a consumer gets a delegation token for the space from its user's PDS (`com.atproto.space.getDelegationToken`) and connects with it. the app that manages a space can instead lend only a client attestation it signs itself (`attestation=`), reading as the app with no account:
 
 ```
 wss://<host>/subscribe?space=<space uri>&delegation=<token>&cursor=<time_us>&wantedCollections=<nsid>

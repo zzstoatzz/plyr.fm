@@ -260,7 +260,6 @@ pub fn main() !void {
                 .managed_space = managed_space,
                 .oauth_signer = try @import("internal/oauth/client_signer.zig").Signer.create(allocator, io, settings.oauth_signer),
                 .space_sync = settings.space_sync,
-                .space_sync_pool = if (postgres_store) |*store| store.pool else null,
                 .notifications = notification_service,
                 .notification_store = notification_store,
                 .moderation = moderation_service,

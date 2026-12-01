@@ -10,15 +10,18 @@ and the `com.atproto.space.*` lexicons on the `permissioned-data` branch of
 ### subscribe
 
 ```
-GET /subscribe?space=<uri>&delegation=<token>[&attestation=<token>][&cursor=<time_us>][&wantedCollections=<nsid>]…
+GET /subscribe?space=<uri>[&delegation=<token>][&attestation=<token>][&cursor=<time_us>][&wantedCollections=<nsid>]…
 Upgrade: websocket
 ```
 
 - `space`: `at://<authority did>/space/<space type nsid>/<key>`.
 - `delegation`: a delegation token for that space, from `com.atproto.space.getDelegationToken`
   on the consumer's user's PDS. It is single use and lives about 60 seconds.
-- `attestation`: a client attestation, for spaces that restrict which apps may read. Passed
-  through to the authority; untested.
+- `attestation`: a client attestation (`createClientAttestation` from `@atproto/space`,
+  addressed to `<authority did>#atproto_pds`), single use. With a delegation, it is for spaces
+  that restrict which apps may read. Alone, it asks as the app itself, with no account: a
+  managed space then asks its managing app whether that app may read, which is how a space's
+  own app syncs it. At least one of `delegation` and `attestation` is required.
 - `cursor`: replay events with a larger `time_us`, then go live. Omitted or `0` replays the whole
   log.
 - `wantedCollections`: repeatable. Exact NSIDs, or a prefix ending `.*`. None means everything.
@@ -28,7 +31,7 @@ The feed redeems the tokens with the space authority (`authorizeSpaceSync`) befo
 | answer | meaning |
 | --- | --- |
 | `101` | admitted; the first message is `{"kind":"authorized","expires_at":"…"}` |
-| `400 InvalidRequest` | a malformed space, or no delegation |
+| `400 InvalidRequest` | a malformed space, or neither a delegation nor an attestation |
 | `403 <error>` | the authority refused; `<error>` is its own code. zds answers `SpaceNotFound` for an account it will not admit, `InvalidDelegationToken` for a bad token, and `SpaceDeleted` for a deleted space |
 | `502 <error>` | the authority failed to answer |
 
@@ -62,12 +65,12 @@ A websocket client sees a refusal only as a failed upgrade.
 
 ```
 POST /renew
-{"space":"<uri>","delegationToken":"<token>","clientAttestation":"<token>"}
+{"space":"<uri>","delegationToken":"<token>","clientAttestation":"<token>"}   (either or both)
 ```
 
 Answers `{"expires_at":"…"}`, or `403`/`502` as for subscribe. A renewal extends every open
-socket that was admitted by a delegation from the same account (the token's `iss`), and no
-others. A socket whose admission runs out is closed with code `4401`.
+socket that was admitted by tokens from the same lender, and no others: the delegation's
+account, or with no delegation, the attestation's app (each token's `iss`). A socket whose admission runs out is closed with code `4401`.
 
 Admission lasts as long as the space credential the authority issued, ten minutes on current
 hosts. Renew before `expires_at`.

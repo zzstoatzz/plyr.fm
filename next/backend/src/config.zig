@@ -1,7 +1,7 @@
 const std = @import("std");
 const ManagedSpace = @import("internal/space/managed_space.zig").Config;
 const ClientSigner = @import("internal/oauth/client_signer.zig").Config;
-const SpaceSync = @import("internal/space/sync_oauth.zig").Config;
+const SpaceSync = @import("internal/space/sync_client.zig").Config;
 const policyCollection = @import("internal/space/access.zig").policyCollection;
 const zat = @import("zat");
 
@@ -58,15 +58,15 @@ pub const Config = struct {
     /// reconciles only DIDs the projection already knows
     discovery_relay: ?[]const u8,
     /// plyr's managing-app identity for gated-audio spaces; null disables
-    /// the did:web document and checkUserAccess.
+    /// the did:web document and checkAccess.
     managed_space: ?ManagedSpace,
     /// confidential web client authentication; null serves no jwks and
     /// signs nothing, so the web app can only run as a public client.
     oauth_signer: ?ClientSigner,
     /// where MODE=space_consumer reads plyr's space-stream
     space_consumer: ?SpaceConsumer,
-    /// the sync account's OAuth client: the api runs its sign-in, the
-    /// consumer mints delegation tokens with the session it leaves
+    /// plyr's space syncer client: the api serves its metadata and admits it
+    /// in checkAccess; the consumer reads spaces with its attestations
     space_sync: ?SpaceSync,
     account_check_interval_us: i64,
     account_check_retry_us: i64,
@@ -181,7 +181,8 @@ pub const Config = struct {
                 // lives as long as the process
                 .policy_collection = try policyCollection(std.heap.page_allocator, track_collection),
                 .plc_url = getenv("PLC_DIRECTORY_URL") orelse "https://plc.directory",
-                .sync_reader = getenv("SPACE_SYNC_DID"),
+                // lives as long as the process
+                .sync_client_id = if (space_sync) |sync| try sync.clientId(std.heap.page_allocator) else null,
             } else null,
             .space_consumer = space_consumer,
             .space_sync = space_sync,
@@ -223,21 +224,14 @@ fn oauthSigner() !?ClientSigner {
     };
 }
 
-/// SPACE_SYNC_DID turns on the sync account's OAuth client. It authenticates
-/// with the confidential client's key and serves its metadata from
-/// SPACE_SYNC_CLIENT_ORIGIN (the api's public origin).
+/// SPACE_SYNC_CLIENT_ORIGIN (the api's public origin) turns on plyr's space
+/// syncer client. It signs attestations with the confidential client's key.
 fn spaceSync(signer: ?ClientSigner) !?SpaceSync {
-    const did = getenv("SPACE_SYNC_DID") orelse return null;
-    if (zat.Did.parse(did) == null) return error.InvalidSpaceSyncDid;
-    const origin = getenv("SPACE_SYNC_CLIENT_ORIGIN") orelse return error.SpaceSyncClientOriginRequired;
+    const origin = getenv("SPACE_SYNC_CLIENT_ORIGIN") orelse return null;
     if (!std.mem.startsWith(u8, origin, "https://") or std.mem.endsWith(u8, origin, "/"))
         return error.InvalidSpaceSyncClientOrigin;
     return .{
         .origin = origin,
-        .did = did,
-        .handle = getenv("SPACE_SYNC_HANDLE") orelse return error.SpaceSyncHandleRequired,
-        .pds = getenv("SPACE_SYNC_PDS") orelse return error.SpaceSyncPdsRequired,
-        .space_type = getenv("SPACE_TYPE_NSID") orelse "fm.plyr.next.audio",
         .keypair = (signer orelse return error.SpaceSyncNeedsClientSigningKey).keypair,
     };
 }
