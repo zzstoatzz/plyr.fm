@@ -37,6 +37,8 @@ fn ingestView(_: void, case: *hegel.TestCase) !void {
         .label_synced_at_us = try micros(case),
         .mirror_pending = try case.int(u64, 0, store_module.backlog_cap),
         .mirror_retrying = try case.int(u64, 0, 100),
+        .spaces_synced = try case.int(u64, 0, 100),
+        .space_synced_at_us = try micros(case),
     };
     case.note("now {d}, cursor {?d}", .{ now, status.stream_cursor_us });
     const view = try get_ingest_status.view(arena.allocator(), status, now);
@@ -45,6 +47,7 @@ fn ingestView(_: void, case: *hegel.TestCase) !void {
         .{ status.stream_checkpointed_at_us, view.stream.checkpointed },
         .{ status.reconciled_at_us, view.reconcile },
         .{ status.label_synced_at_us, view.labels.synced },
+        .{ status.space_synced_at_us, view.spaces.latest },
     };
     for (pairs) |pair| {
         const then = pair[0] orelse {
