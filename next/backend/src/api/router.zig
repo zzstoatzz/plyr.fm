@@ -3,6 +3,9 @@ const Exchange = @import("exchange.zig").Exchange;
 const response = @import("response.zig");
 const managed_space = @import("managed_space.zig");
 const oauth_client = @import("oauth_client.zig");
+const space_sync = @import("space_sync.zig");
+const sync_oauth = @import("../internal/space/sync_oauth.zig");
+const pg = @import("pg");
 const ClientSigner = @import("../internal/oauth/client_signer.zig").Signer;
 const notifications = @import("notifications.zig");
 const moderation = @import("moderation.zig");
@@ -77,6 +80,9 @@ pub const App = struct {
     /// Signs client assertions for the confidential web client; null keeps
     /// the web app public-only.
     oauth_signer: ?*ClientSigner = null,
+    /// the sync account's OAuth client; null serves none of its routes
+    space_sync: ?sync_oauth.Config = null,
+    space_sync_pool: ?*pg.Pool = null,
 };
 
 pub fn handle(
@@ -120,6 +126,17 @@ pub fn handle(
         const signer = app.oauth_signer orelse return response.apiError(request, .not_found, request_id, app.cors);
         if (request.method != .POST) return response.apiError(request, .method_not_allowed, request_id, app.cors);
         try oauth_client.clientAssertion(request, allocator, app.io, signer, app.cors, request_id);
+    } else if (mem.eql(u8, path, sync_oauth.metadata_path) or mem.eql(u8, path, sync_oauth.start_path) or mem.eql(u8, path, sync_oauth.callback_path)) {
+        const config = app.space_sync orelse return response.apiError(request, .not_found, request_id, app.cors);
+        const pool = app.space_sync_pool orelse return response.apiError(request, .service_unavailable, request_id, app.cors);
+        if (request.method != .GET) return response.apiError(request, .method_not_allowed, request_id, app.cors);
+        if (mem.eql(u8, path, sync_oauth.metadata_path)) {
+            try space_sync.metadata(request, allocator, config, app.cors, request_id);
+        } else if (mem.eql(u8, path, sync_oauth.start_path)) {
+            try space_sync.start(request, allocator, app.io, pool, config, request_id);
+        } else {
+            try space_sync.callback(request, allocator, app.io, pool, config, request_id);
+        }
     } else if (mem.eql(u8, path, "/.well-known/did.json")) {
         const config = app.managed_space orelse {
             try response.apiError(request, .not_found, request_id, app.cors);
@@ -214,6 +231,8 @@ fn isPublicPath(track_collection: []const u8, path: []const u8) bool {
 
 test {
     _ = oauth_client;
+    _ = space_sync;
+    _ = sync_oauth;
 }
 
 test "public reads preflight for any origin; credentialed paths do not" {

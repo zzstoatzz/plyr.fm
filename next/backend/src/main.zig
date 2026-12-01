@@ -259,6 +259,8 @@ pub fn main() !void {
                 .cors = .{ .allowed_origins = settings.cors_allowed_origins },
                 .managed_space = managed_space,
                 .oauth_signer = try @import("internal/oauth/client_signer.zig").Signer.create(allocator, io, settings.oauth_signer),
+                .space_sync = settings.space_sync,
+                .space_sync_pool = if (postgres_store) |*store| store.pool else null,
                 .notifications = notification_service,
                 .notification_store = notification_store,
                 .moderation = moderation_service,
@@ -271,11 +273,8 @@ pub fn main() !void {
             const consumer = settings.space_consumer.?;
             try space_consumer.run(io, allocator, store.pool, .{
                 .stream_host = consumer.stream_host,
-                .sync_pds = consumer.sync_pds,
-                .sync_identifier = consumer.sync_identifier,
-                .sync_password = consumer.sync_password,
                 .space_type = settings.managed_space.?.space_type,
-            });
+            }, settings.space_sync.?);
         },
         .mirror => {
             const store = if (postgres_store) |*value| value else return error.MirrorDatabaseRequired;

@@ -118,13 +118,22 @@ worker that does the host work (`authorizeSpaceSync`, `listWriters`,
   access core admits it to read (never write) every plyr space.
 
 - `MODE=space_consumer` (`src/internal/space/consumer.zig`) holds one socket
-  per plyr space a public track points into, re-listed every minute. it logs
-  the sync account in once (`SPACE_SYNC_HANDLE`, `SPACE_SYNC_APP_PASSWORD` on
-  `SPACE_SYNC_PDS`), mints a delegation token per connection, and subscribes
+  per plyr space a public track points into, re-listed every minute. it mints
+  a delegation token per connection on `SPACE_SYNC_PDS` with the OAuth
+  session the sync account granted plyr, and subscribes
   to `SPACE_STREAM_HOST` from the space's stored cursor. it never renews:
   when admission runs out the stream closes with 4401 and the consumer
   reconnects with a fresh token, which also makes the stream pull. a 4404
   close drops the space and stops following it.
+- a delegation is minted only for an OAuth session holding a covering
+  `space:` read scope; app passwords carry no scopes and are refused. the
+  sync account signs in once at `/oauth/space-sync/start` on the api
+  (`src/internal/space/sync_oauth.zig`, client metadata served by the api at
+  `SPACE_SYNC_CLIENT_ORIGIN`), granting
+  `space:<SPACE_TYPE_NSID>?authority=*&action=read`. the backend holds the
+  DPoP key and refresh token, sealed in `plyr_space.sync_session` under a key
+  derived from `OAUTH_CLIENT_SIGNING_KEY`, and the consumer refreshes it. when
+  the session is missing or dead the consumer logs the sign-in link.
 - the copy is `plyr_index.space_records` with `plyr_index.space_cursors`
   (`postgres_sync_store.zig`), both rebuildable by replaying from cursor 0.
 
