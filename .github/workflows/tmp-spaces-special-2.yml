@@ -1,0 +1,12 @@
+name: tmp spaces special 2
+on:
+  push:
+    branches: [tmp-spaces-special-2]
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tmp-special2/gen.py
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
