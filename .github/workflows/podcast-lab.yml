@@ -44,7 +44,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
 
       # a re-voice comes from the dispatch inputs, or from a spec's "rerender"
-      # block ({"run_id" or "script", "episode_branch", "model"?}) on a pushed
+      # block ({"run_id" or "script", "episode_branch", "model"?, "title"?}) on a pushed
       # branch. "script" (relative to the spec) voices an edited transcript.
       - name: Resolve a re-voice
         id: rerender
@@ -54,19 +54,21 @@ jobs:
           IN_BRANCH: ${{ inputs.episode_branch }}
           IN_MODEL: ${{ inputs.tts_model }}
         run: |
-          RUN_ID="$IN_RUN"; BRANCH="$IN_BRANCH"; MODEL="$IN_MODEL"; SCRIPT=""
+          RUN_ID="$IN_RUN"; BRANCH="$IN_BRANCH"; MODEL="$IN_MODEL"; SCRIPT=""; TITLE=""
           if [ -z "$RUN_ID" ] && [ -f "$SPEC" ]; then
             RUN_ID=$(jq -r '.rerender.run_id // empty' "$SPEC")
             SCRIPT=$(jq -r '.rerender.script // empty' "$SPEC")
             [ -n "$SCRIPT" ] && SCRIPT="$(dirname "$SPEC")/$SCRIPT"
             BRANCH=$(jq -r '.rerender.episode_branch // empty' "$SPEC")
             MODEL=$(jq -r '.rerender.model // empty' "$SPEC")
+            TITLE=$(jq -r '.rerender.title // empty' "$SPEC")
           fi
           {
             echo "run_id=$RUN_ID"
             echo "script=$SCRIPT"
             if [ -n "$RUN_ID$SCRIPT" ]; then echo "active=true"; fi
             echo "branch=$BRANCH"
+            echo "title=$TITLE"
             echo "model=${MODEL:-gemini-3.8-flash-tts}"
           } >> "$GITHUB_OUTPUT"
 
@@ -86,6 +88,7 @@ jobs:
           RERENDER: ${{ steps.rerender.outputs.active }}
           SCRIPT: ${{ steps.rerender.outputs.script }}
           TTS_MODEL: ${{ steps.rerender.outputs.model }}
+          TITLE: ${{ steps.rerender.outputs.title }}
         run: |
           if [ -n "$RERENDER" ]; then
             if [ -n "$SCRIPT" ]; then mkdir -p rerender && cp "$SCRIPT" rerender/podcast_script.txt; fi
@@ -94,6 +97,7 @@ jobs:
             cp rerender/podcast_script.txt lab-out/episode.txt
             uv run scripts/generate_tts.py --model "$TTS_MODEL" rerender/podcast_script.txt lab-out/episode.wav
             cp lab-out/episode.wav lab-out/episode/update.wav
+            if [ -n "$TITLE" ]; then printf '%s' "$TITLE" > lab-out/episode/title.txt; fi
           else
             uv run scripts/podcast_lab.py "$SPEC" lab-out
           fi
