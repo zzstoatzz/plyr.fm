@@ -19,22 +19,77 @@ on:
         description: "path to the lab spec JSON on the dispatched ref"
         type: string
         default: "scripts/podcast_lab/spec.json"
+      rerender_run_id:
+        description: "re-voice a status-maintenance run whose audio failed: its run id (the transcript comes from that run's outputs artifact; the spec is ignored)"
+        type: string
+        default: ""
+      episode_branch:
+        description: "with rerender_run_id: the status PR branch to stage the episode for, so merging that PR uploads it"
+        type: string
+        default: ""
+      tts_model:
+        description: "with rerender_run_id: the TTS model (default gemini-3.8-flash-tts)"
+        type: string
+        default: ""
 
 jobs:
   render:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read # download a status-maintenance run's transcript to re-voice
     steps:
       - uses: actions/checkout@v4
 
       - uses: astral-sh/setup-uv@v7
 
+      # a re-voice comes from the dispatch inputs, or from a spec's "rerender"
+      # block ({"run_id", "episode_branch", "model"?}) on a pushed branch
+      - name: Resolve a re-voice
+        id: rerender
+        env:
+          SPEC: ${{ inputs.spec || 'scripts/podcast_lab/spec.json' }}
+          IN_RUN: ${{ inputs.rerender_run_id }}
+          IN_BRANCH: ${{ inputs.episode_branch }}
+          IN_MODEL: ${{ inputs.tts_model }}
+        run: |
+          RUN_ID="$IN_RUN"; BRANCH="$IN_BRANCH"; MODEL="$IN_MODEL"
+          if [ -z "$RUN_ID" ] && [ -f "$SPEC" ]; then
+            RUN_ID=$(jq -r '.rerender.run_id // empty' "$SPEC")
+            BRANCH=$(jq -r '.rerender.episode_branch // empty' "$SPEC")
+            MODEL=$(jq -r '.rerender.model // empty' "$SPEC")
+          fi
+          {
+            echo "run_id=$RUN_ID"
+            echo "branch=$BRANCH"
+            echo "model=${MODEL:-gemini-3.8-flash-tts}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the transcript to re-voice
+        if: steps.rerender.outputs.run_id
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ steps.rerender.outputs.run_id }}
+        run: |
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" --name "status-run-outputs-$RUN_ID" --dir rerender
+          test -s rerender/podcast_script.txt
+
       - name: Render candidates
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           SPEC: ${{ inputs.spec || 'scripts/podcast_lab/spec.json' }}
-        run: uv run scripts/podcast_lab.py "$SPEC" lab-out
+          RERENDER: ${{ steps.rerender.outputs.run_id }}
+          TTS_MODEL: ${{ steps.rerender.outputs.model }}
+        run: |
+          if [ -n "$RERENDER" ]; then
+            mkdir -p lab-out/episode
+            cp rerender/podcast_script.txt lab-out/episode/podcast_script.txt
+            cp rerender/podcast_script.txt lab-out/episode.txt
+            uv run scripts/generate_tts.py --model "$TTS_MODEL" rerender/podcast_script.txt lab-out/episode.wav
+            cp lab-out/episode.wav lab-out/episode/update.wav
+          else
+            uv run scripts/podcast_lab.py "$SPEC" lab-out
+          fi
 
       - name: Encode mp3s
         run: |
@@ -57,7 +112,9 @@ jobs:
       - name: Name the episode artifact
         id: episode
         if: hashFiles('lab-out/episode/update.wav') != ''
-        run: echo "name=status-audio-${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
+        env:
+          BRANCH: ${{ steps.rerender.outputs.branch || github.ref_name }}
+        run: echo "name=status-audio-${BRANCH//\//-}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         if: steps.episode.outputs.name
