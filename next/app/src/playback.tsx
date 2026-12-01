@@ -7,6 +7,7 @@ import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-au
 import type { Track } from '@plyr/next-core/api';
 import { useAuth } from './auth';
 import { getAuth } from './auth-state';
+import { SITE_URL } from './config';
 import { useAppPreferences } from './preference-context';
 import { scrobble, showNowPlaying } from './teal';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
@@ -198,7 +199,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       }
       const previousSource = objectUrl.current;
       try {
-        player.replace(availability === 'gated' ? url : { uri: url, headers: { Referer: 'https://next.plyr.fm/' } });
+        player.replace(availability === 'gated' ? url : { uri: url, headers: { Referer: `${SITE_URL}/` } });
         player.loop = !jam.active() && settings.current.repeat === 'one';
         player.volume = settings.current.volume;
       } catch (cause) {

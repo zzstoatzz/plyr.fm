@@ -7,6 +7,7 @@ import { getAuth, type Did } from '../../../../src/auth-state';
 import { Action, Copy, Field, Page } from '../../../../src/controls';
 import { jamSpace, joinJam, type InitialJam } from '../../../../src/jam-space';
 import { coordinatorHeaders } from '../../../../src/coordinator-origin';
+import { SITE_URL } from '../../../../src/config';
 import { usePlayback } from '../../../../src/playback';
 import { initialJam, jamTrack } from '@plyr/next-core/jam-playback';
 import { JamNotStarted, parseJamTrackSnapshot } from '@plyr/next-core/jam-space';
@@ -113,7 +114,7 @@ export default function JamRoom() {
       {isHost && <>
         <Field label="Guest DID" value={guest} onChangeText={setGuest} autoCapitalize="none" />
         <Action label="Invite guest" disabled={busy || !/^did:(plc|web):[^/?#]+$/.test(guest)} onPress={() => void run(async () => {
-          await client().invite(guest as Did); setNotice(`share HTTPS://next.plyr.fm${link}`);
+          await client().invite(guest as Did); setNotice(`share ${SITE_URL}${link}`);
         })} />
       </>}
       <Action label="Leave Jam" onPress={player.leaveJam} />
