@@ -57,7 +57,8 @@ try {
   await editor.getByRole('button', { name: 'anyone signed in', exact: true }).click();
   await editor.getByRole('button', { name: 'remove your supporters', exact: true }).click();
   await page.getByRole('button', { name: 'upload', exact: true }).click();
-  await page.waitForURL('**/portal', { timeout: 90_000 });
+  // a track others can play stays on the upload page and says it is up (only-you ones go to /portal)
+  await page.getByText(`${title} is up`, { exact: false }).waitFor({ timeout: 90_000 });
   uploaded = true;
 
   stage = 'waiting for the space syncer to read the space';
