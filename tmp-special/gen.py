@@ -1,6 +1,6 @@
 import json, os, pathlib, sys, urllib.request
 ctx = pathlib.Path(sys.argv[1])
-order = ["brief.md", "status-podcast.md", "spaces-history.md", "2026-11.md", "STATUS.md", "window_report.md", "ecosystem_context.md", "reviewed-nov30-transcript.txt"]
+order = ["brief.md", "status-podcast.md", "spaces-history.md", "2026-11.md", "STATUS.md", "window-report.md", "ecosystem-context.md", "reviewed-nov30-transcript.txt"]
 parts = []
 for name in order:
     parts.append(f"<file name=\"{name}\">\n{(ctx / name).read_text()}\n</file>")
