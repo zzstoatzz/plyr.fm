@@ -70,10 +70,18 @@ def main() -> int:
     parser.add_argument("audio", type=Path)
     parser.add_argument("--title")
     parser.add_argument("--album", default=None, help="default: the current year")
-    parser.add_argument("--tag", action="append", dest="tags", help="repeatable; default: ai")
+    parser.add_argument(
+        "--tag", action="append", dest="tags", help="repeatable; default: ai"
+    )
     parser.add_argument("--description-file", type=Path)
-    parser.add_argument("--delete-rkey", help="delete this earlier episode record first")
-    parser.add_argument("--dry-run", action="store_true", help="sign in and print the record, write nothing")
+    parser.add_argument(
+        "--delete-rkey", help="delete this earlier episode record first"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="sign in and print the record, write nothing",
+    )
     args = parser.parse_args()
 
     password = os.environ.get("PLYR_FM_APP_PASSWORD")
@@ -88,9 +96,12 @@ def main() -> int:
     if len(audio) > BLOB_MAX_BYTES:
         sys.exit(f"{args.audio} is {len(audio)} bytes, over next's 100 MiB audio limit")
 
-    http = httpx.Client(base_url=pds, timeout=120, headers={"user-agent": "plyr.fm-status-podcast/1.0"})
+    http = httpx.Client(
+        base_url=pds, timeout=120, headers={"user-agent": "plyr.fm-status-podcast/1.0"}
+    )
     session = http.post(
-        "/xrpc/com.atproto.server.createSession", json={"identifier": handle, "password": password}
+        "/xrpc/com.atproto.server.createSession",
+        json={"identifier": handle, "password": password},
     )
     session.raise_for_status()
     did, token = session.json()["did"], session.json()["accessJwt"]
@@ -100,10 +111,13 @@ def main() -> int:
     title = args.title
     if not title:
         page = http.get(
-            "/xrpc/com.atproto.repo.listRecords", params={"repo": did, "collection": COLLECTION, "limit": 100}
+            "/xrpc/com.atproto.repo.listRecords",
+            params={"repo": did, "collection": COLLECTION, "limit": 100},
         )
         page.raise_for_status()
-        title = title_for([r["value"].get("title", "") for r in page.json().get("records", [])], now)
+        title = title_for(
+            [r["value"].get("title", "") for r in page.json().get("records", [])], now
+        )
 
     record = {
         "$type": COLLECTION,
@@ -133,7 +147,9 @@ def main() -> int:
         print(f"deleted {COLLECTION}/{args.delete_rkey}")
 
     blob = http.post(
-        "/xrpc/com.atproto.repo.uploadBlob", content=audio, headers={**auth, "content-type": "audio/wav"}
+        "/xrpc/com.atproto.repo.uploadBlob",
+        content=audio,
+        headers={**auth, "content-type": "audio/wav"},
     )
     blob.raise_for_status()
     record["audioBlob"] = blob.json()["blob"]
