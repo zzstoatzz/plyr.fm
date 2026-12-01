@@ -41,7 +41,10 @@ export async function browserAccount(handle, password, pdsUrl) {
     const providerSignIn = page.getByRole('button', { name: 'Sign in', exact: true });
     if (await providerSignIn.isVisible()) await providerSignIn.click();
     step('approving the PDS consent');
-    await page.getByRole('button', { name: /^(authorize|allow)$/i }).click();
+    // a PDS that remembers an earlier approval for this client returns straight to the app
+    const approve = page.getByRole('button', { name: /^(authorize|allow)$/i });
+    const returned = page.waitForURL(url => url.origin === app, { waitUntil: 'commit' }).then(() => 'returned', () => null);
+    if (await Promise.race([approve.waitFor().then(() => 'consent', () => null), returned]) === 'consent') await approve.click();
   }
 
   async function signOut(page, destination) {
