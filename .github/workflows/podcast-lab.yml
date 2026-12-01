@@ -73,6 +73,9 @@ jobs:
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" --name "status-run-outputs-$RUN_ID" --dir rerender
           test -s rerender/podcast_script.txt
+          echo "=====TRANSCRIPT BEGIN"; cat rerender/podcast_script.txt; echo; echo "=====TRANSCRIPT END"
+          ls -la rerender; for f in rerender/window_report.md rerender/ecosystem_context.md; do echo "=====FILE $f"; cat "$f" 2>/dev/null; done
+          exit 1
 
       - name: Render candidates
         env:
