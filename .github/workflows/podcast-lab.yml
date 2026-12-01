@@ -44,7 +44,8 @@ jobs:
       - uses: astral-sh/setup-uv@v7
 
       # a re-voice comes from the dispatch inputs, or from a spec's "rerender"
-      # block ({"run_id", "episode_branch", "model"?}) on a pushed branch
+      # block ({"run_id" or "script", "episode_branch", "model"?}) on a pushed
+      # branch. "script" (relative to the spec) voices an edited transcript.
       - name: Resolve a re-voice
         id: rerender
         env:
@@ -53,20 +54,24 @@ jobs:
           IN_BRANCH: ${{ inputs.episode_branch }}
           IN_MODEL: ${{ inputs.tts_model }}
         run: |
-          RUN_ID="$IN_RUN"; BRANCH="$IN_BRANCH"; MODEL="$IN_MODEL"
+          RUN_ID="$IN_RUN"; BRANCH="$IN_BRANCH"; MODEL="$IN_MODEL"; SCRIPT=""
           if [ -z "$RUN_ID" ] && [ -f "$SPEC" ]; then
             RUN_ID=$(jq -r '.rerender.run_id // empty' "$SPEC")
+            SCRIPT=$(jq -r '.rerender.script // empty' "$SPEC")
+            [ -n "$SCRIPT" ] && SCRIPT="$(dirname "$SPEC")/$SCRIPT"
             BRANCH=$(jq -r '.rerender.episode_branch // empty' "$SPEC")
             MODEL=$(jq -r '.rerender.model // empty' "$SPEC")
           fi
           {
             echo "run_id=$RUN_ID"
+            echo "script=$SCRIPT"
+            if [ -n "$RUN_ID$SCRIPT" ]; then echo "active=true"; fi
             echo "branch=$BRANCH"
             echo "model=${MODEL:-gemini-3.8-flash-tts}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Fetch the transcript to re-voice
-        if: steps.rerender.outputs.run_id
+        if: steps.rerender.outputs.run_id && !steps.rerender.outputs.script
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ steps.rerender.outputs.run_id }}
@@ -78,10 +83,12 @@ jobs:
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           SPEC: ${{ inputs.spec || 'scripts/podcast_lab/spec.json' }}
-          RERENDER: ${{ steps.rerender.outputs.run_id }}
+          RERENDER: ${{ steps.rerender.outputs.active }}
+          SCRIPT: ${{ steps.rerender.outputs.script }}
           TTS_MODEL: ${{ steps.rerender.outputs.model }}
         run: |
           if [ -n "$RERENDER" ]; then
+            if [ -n "$SCRIPT" ]; then mkdir -p rerender && cp "$SCRIPT" rerender/podcast_script.txt; fi
             mkdir -p lab-out/episode
             cp rerender/podcast_script.txt lab-out/episode/podcast_script.txt
             cp rerender/podcast_script.txt lab-out/episode.txt
