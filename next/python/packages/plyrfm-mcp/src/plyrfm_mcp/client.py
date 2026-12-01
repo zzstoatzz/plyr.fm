@@ -1,6 +1,6 @@
 """Create a client with credentials belonging only to the current caller."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 
@@ -10,7 +10,9 @@ from plyrfm._internal.config import get_settings
 
 
 @asynccontextmanager
-async def get_plyr_client(require_auth: bool = False) -> AsyncIterator[AsyncPlyrClient]:
+async def get_plyr_client(
+    require_auth: bool = False,
+) -> AsyncGenerator[AsyncPlyrClient]:
     """HTTP uses request headers; stdio uses the local environment."""
     settings = get_settings()
     try:
