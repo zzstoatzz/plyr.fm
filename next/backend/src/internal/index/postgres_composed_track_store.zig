@@ -817,6 +817,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try scan_holds.createTestTable(pool);
     try projected_tracks.createTestTable(pool);
     _ = try pool.exec(@embedFile("migration_0044_legacy_track_links"), .{});
+    _ = try pool.exec(@embedFile("migration_0071_legacy_audio_copies"), .{});
     try projected_profiles.createTestTable(pool);
     try projected_availability.createTestTable(pool);
     try projected_lists.createTestTables(pool);
