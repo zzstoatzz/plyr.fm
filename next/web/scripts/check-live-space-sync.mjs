@@ -29,6 +29,18 @@ async function spaceSync() {
   return spaces;
 }
 
+// delete lives in edit track: open the track from the portal, then its edit page
+async function deleteTrack() {
+  await page.goto(app + '/portal');
+  const row = page.getByRole('list', { name: 'Your tracks' }).getByRole('listitem').filter({ hasText: title });
+  await row.getByRole('link', { name: title }).first().click();
+  await page.waitForURL(/\/track\//);
+  await page.goto(page.url().replace('/track/', '/edit-track/'));
+  await page.getByRole('button', { name: 'delete', exact: true }).click();
+  await page.getByRole('button', { name: 'delete track', exact: true }).click();
+  await page.waitForURL('**/portal', { timeout: 30_000 });
+}
+
 const account = await browserAccount(handle, password, origin);
 const browser = await chromium.launch();
 const errors = [];
@@ -74,12 +86,7 @@ try {
   }
 
   stage = 'deleting the track';
-  await page.goto(app + '/portal');
-  const row = page.getByRole('list', { name: 'Your tracks' }).getByRole('listitem').filter({ hasText: title });
-  await row.getByRole('link', { name: title }).first().click();
-  await page.getByRole('button', { name: 'delete track', exact: true }).click();
-  await page.getByRole('button', { name: 'delete track', exact: true }).click();
-  await page.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'detached' });
+  await deleteTrack();
   deleted = true;
   console.log(`plyr's space syncer read the space of "${title}" as itself (spaces held ${now.synced}, last read ${now.latest.at})`);
 } catch (error) {
@@ -90,12 +97,7 @@ try {
 finally {
   try {
     if (uploaded && !deleted) {
-      await page.goto(app + '/portal');
-      const row = page.getByRole('list', { name: 'Your tracks' }).getByRole('listitem').filter({ hasText: title });
-      await row.getByRole('link', { name: title }).first().click();
-      await page.getByRole('button', { name: 'delete track', exact: true }).click();
-      await page.getByRole('button', { name: 'delete track', exact: true }).click();
-      await page.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'detached' });
+      await deleteTrack();
     }
   } catch (error) { errors.push(new Error(`deleting the test track failed (${error.message.split('\n')[0]})`)); }
   try { if (consented) { await page.setViewportSize({ width: 1280, height: 900 }); await account.signOut(page, '/settings'); } }
