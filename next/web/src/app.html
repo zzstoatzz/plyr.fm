@@ -23,6 +23,12 @@
 		<meta name="twitter:image" content="%sveltekit.env.PUBLIC_SITE_URL%/icons/icon-512.png" />
 		<!-- /link-preview -->
 		<script>
+			// next.plyr.fm after plyr.fm took over: the same page on plyr.fm (the edge worker
+			// does this for the pages it serves; this covers the rest). nothing while next.plyr.fm is the site
+			(function (site) {
+				if (location.hostname === 'next.plyr.fm' && /^https:\/\/(?!next\.plyr\.fm)/.test(site))
+					location.replace(site + location.pathname + location.search + location.hash);
+			})('%sveltekit.env.PUBLIC_SITE_URL%');
 			// apply stored prefs before first paint (see lib/prefs.svelte.ts)
 			try {
 				var p = JSON.parse(localStorage.getItem('plyr-next:prefs:active') || localStorage.getItem('plyr-next:prefs') || '{}');

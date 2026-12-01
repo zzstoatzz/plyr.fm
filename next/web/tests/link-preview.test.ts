@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as edge from '../edge/link-preview.js';
 
 // the worker is plain JS for Cloudflare; its inferred types are too narrow to assert against
-const { default: worker, cardImage, headTags, injectCard, oembed, ogImage, preview, route, slugify, wantsPreview } = edge as any;
+const { default: worker, oldHost, cardImage, headTags, injectCard, oembed, ogImage, preview, route, slugify, wantsPreview } = edge as any;
 
 const uri = 'at://did:plc:artist/fm.plyr.track/3abc';
 const trackId = 'trk_' + btoa(uri).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -334,4 +334,17 @@ test('an older long track, album or playlist link moves to its short id for ever
     assert.equal(moved.headers.get('location'), 'https://plyr.fm' + to);
   }
   assert.equal(edge.uriFromId('trk_a3vq3hjlkz2nbf67bpv5z6qs.3n2zqt7q3v522'), track);
+});
+
+test('next.plyr.fm keeps its native client document and moves every page once plyr.fm is the site', () => {
+  const at = (path: string) => new URL('https://next.plyr.fm' + path);
+  // before the flip: nothing changes
+  assert.equal(oldHost(at('/track/x'), 'https://next.plyr.fm'), null);
+  // an unbuilt worker (placeholder origin) never redirects
+  assert.equal(oldHost(at('/track/x'), '__PLYR_SITE_ORIGIN__'), null);
+  // other hosts are left alone
+  assert.equal(oldHost(new URL('https://plyr.fm/track/x'), 'https://plyr.fm'), null);
+  assert.deepEqual(oldHost(at('/oauth-native-client-metadata.json'), 'https://plyr.fm'), { asset: '/next-native-client-metadata.json' });
+  assert.deepEqual(oldHost(at('/track/trk_a.b?t=3'), 'https://plyr.fm'), { redirect: 'https://plyr.fm/track/trk_a.b?t=3' });
+  assert.deepEqual(oldHost(at('/'), 'https://plyr.fm'), { redirect: 'https://plyr.fm/' });
 });
