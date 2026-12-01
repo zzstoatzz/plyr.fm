@@ -191,6 +191,13 @@ try {
     }))).catch(() => []);
     console.error('host media state', JSON.stringify(media));
   }
+  if (/PDS/.test(stage)) {
+    // where sign-in stopped: the PDS page's path and what it says (GitHub masks the account secrets)
+    const page = stage.startsWith('guest') ? guestClient?.page : hostClient?.page;
+    const at = page ? new URL(page.url()) : null;
+    const said = await page?.locator('body').innerText().catch(() => '') ?? '';
+    console.error('stopped at', at ? at.origin + at.pathname : '?', '::', said.replace(/\s+/g, ' ').slice(0, 300));
+  }
   // assertions here compare public track titles; other errors can carry account details
   const detail = error.name === 'AssertionError' ? `: ${error.message}` : '';
   errors.push(new Error(`live Jam failed at ${stage} (${error.name})${detail}`));
