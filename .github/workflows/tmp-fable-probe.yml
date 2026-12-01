@@ -8,16 +8,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: anthropics/claude-code-action@v1
-        id: claude
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          claude_args: |
-            --model claude-fable-5-2
-            --allowedTools "Read,Write"
-          prompt: |
-            read STATUS.md's first 20 lines and write one sentence summarizing it to probe.txt. then stop.
-      - run: cat probe.txt; jq -r '.[] | select(.type=="system" and .subtype=="init") | .model' "${{ steps.claude.outputs.execution_file }}" 2>/dev/null || true; jq -r '.[] | select(.type=="assistant") | .message.model' "${{ steps.claude.outputs.execution_file }}" 2>/dev/null | sort -u
+      - env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          curl -sS https://api.anthropic.com/v1/messages \
+            -H "x-api-key: $ANTHROPIC_API_KEY" -H "anthropic-version: 2023-06-01" -H "content-type: application/json" \
+            -d '{"model":"claude-fable-5-2","max_tokens":2000,"output_config":{"effort":"low"},"messages":[{"role":"user","content":"Reply with the single word: ok"}]}' \
+            | jq '{model, stop_reason, text: ([.content[]? | select(.type=="text") | .text] | join("")), usage, error}'
