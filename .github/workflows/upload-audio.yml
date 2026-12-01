@@ -1,10 +1,10 @@
 # manual audio upload to plyr.fm
 #
-# uploads the most recent update.wav from the repo root to plyr.fm
-# via the plyrfm CLI. uses the plyr.fm bot account.
+# publishes update.wav from the repo root as a plyr.fm track, straight to
+# plyr.fm's PDS (scripts/upload_status_episode.py). next indexes it.
 #
 # required secrets:
-#   PLYR_FM_APP_PASSWORD - plyr.fm app password; each run mints a 1-day token
+#   PLYR_FM_APP_PASSWORD - app password for plyr.fm on pds.plyr.fm
 
 name: upload audio
 
@@ -25,7 +25,7 @@ on:
         type: string
         default: "ai"
       delete_track_id:
-        description: "track ID to delete before uploading (optional)"
+        description: "rkey of an earlier plyr.fm track record to delete first (optional)"
         required: false
         type: string
 
@@ -38,49 +38,25 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
 
-      - name: Mint plyr.fm upload token
-        run: |
-          # plyr.fm mints a fresh 1-day upload token from its app password each
-          # run (prod allows this for the plyr.fm account only)
-          PLYR_TOKEN=$(curl -fsS -X POST https://api.plyr.fm/auth/dev-token/app-password \
-            -H 'content-type: application/json' \
-            -d "$(jq -n --arg pw "$PLYR_FM_APP_PASSWORD" '{identifier: "plyr.fm", app_password: $pw, name: "upload-audio"}')" \
-            | jq -r .token)
-          if [ -z "$PLYR_TOKEN" ] || [ "$PLYR_TOKEN" = null ]; then
-            echo "::error::plyr.fm refused to mint an upload token"; exit 1
-          fi
-          echo "::add-mask::$PLYR_TOKEN"
-          echo "PLYR_TOKEN=$PLYR_TOKEN" >> "$GITHUB_ENV"
-        env:
-          PLYR_FM_APP_PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
-
-      - name: Delete old track (if requested)
-        if: inputs.delete_track_id != ''
-        run: |
-          echo "Deleting track ${{ inputs.delete_track_id }}..."
-          uv run --with plyrfm -- plyrfm tracks delete "${{ inputs.delete_track_id }}" --yes
-
-      - name: Upload audio to plyr.fm
+      - name: Publish update.wav as plyr.fm
         run: |
           if [ ! -f update.wav ]; then
             echo "::error::No update.wav found at repo root"
             exit 1
           fi
-
-          ALBUM="${{ inputs.album }}"
-          ALBUM=${ALBUM:-$(date +%Y)}
-
-          TAGS="${{ inputs.tags }}"
-          TAG_ARGS=""
-          if [ -n "$TAGS" ]; then
-            IFS=',' read -ra TAG_ARRAY <<< "$TAGS"
-            for tag in "${TAG_ARRAY[@]}"; do
-              TAG_ARGS="$TAG_ARGS -t $(echo "$tag" | xargs)"
-            done
-          fi
-
-          echo "Uploading: ${{ inputs.title }}"
-          echo "Album: $ALBUM"
-          echo "Tags: $TAGS"
-
-          eval uv run --with plyrfm -- plyrfm tracks upload update.wav '"${{ inputs.title }}"' --album '"$ALBUM"' $TAG_ARGS
+          TAG_ARGS=()
+          IFS=',' read -ra TAG_ARRAY <<< "$TAGS"
+          for tag in "${TAG_ARRAY[@]}"; do
+            tag="$(echo "$tag" | xargs)"
+            [ -n "$tag" ] && TAG_ARGS+=(--tag "$tag")
+          done
+          DELETE_ARGS=()
+          [ -n "$DELETE_RKEY" ] && DELETE_ARGS=(--delete-rkey "$DELETE_RKEY")
+          uv run scripts/upload_status_episode.py update.wav --title "$TITLE" \
+            --album "${ALBUM:-$(date +%Y)}" "${TAG_ARGS[@]}" "${DELETE_ARGS[@]}"
+        env:
+          PLYR_FM_APP_PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
+          TITLE: ${{ inputs.title }}
+          ALBUM: ${{ inputs.album }}
+          TAGS: ${{ inputs.tags }}
+          DELETE_RKEY: ${{ inputs.delete_track_id }}

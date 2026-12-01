@@ -2,12 +2,12 @@
 #
 # two-phase workflow:
 # 1. workflow_dispatch: archives old STATUS.md sections, generates audio, opens PR
-# 2. on PR merge: uploads audio to plyr.fm
+# 2. on PR merge: publishes the audio as a plyr.fm track (scripts/upload_status_episode.py)
 #
 # required secrets:
 #   ANTHROPIC_API_KEY - claude code
 #   GOOGLE_API_KEY - gemini TTS (for audio generation)
-#   PLYR_FM_APP_PASSWORD - plyr.fm app password; each upload mints a 1-day token
+#   PLYR_FM_APP_PASSWORD - app password for plyr.fm on pds.plyr.fm; uploads write to its repo directly
 
 name: status maintenance
 
@@ -422,46 +422,15 @@ jobs:
             exit 0
           fi
 
-          # plyr.fm mints a fresh 1-day upload token from its app password each
-          # run (prod allows this for the plyr.fm account only)
-          PLYR_TOKEN=$(curl -fsS -X POST https://api.plyr.fm/auth/dev-token/app-password \
-            -H 'content-type: application/json' \
-            -d "$(jq -n --arg pw "$PLYR_FM_APP_PASSWORD" '{identifier: "plyr.fm", app_password: $pw, name: "status-podcast"}')" \
-            | jq -r .token)
-          if [ -z "$PLYR_TOKEN" ] || [ "$PLYR_TOKEN" = null ]; then
-            echo "::error::plyr.fm refused to mint an upload token"; exit 1
-          fi
-          echo "::add-mask::$PLYR_TOKEN"
-          export PLYR_TOKEN
-
-          # check existing tracks to determine episode number
-          EXISTING=$(uv run --with "plyrfm>=0.0.1a21" -- plyrfm tracks my --limit 50 2>/dev/null || echo "")
-          TODAY=$(date +'%B %d, %Y')
-          YEAR=$(date +%Y)
-
-          # count how many "plyr.fm update - {date}" tracks exist for today
-          # grep -c returns exit code 1 on no match, so default to 0
-          TODAY_COUNT=$(echo "$EXISTING" | grep -c "plyr.fm update - $TODAY" || true)
-          TODAY_COUNT=${TODAY_COUNT:-0}
-
+          # publishes as plyr.fm straight to its PDS (pds.plyr.fm); next indexes
+          # it from there. no legacy api involved, so this survives the cutover.
+          # the title is title.txt when the run wrote one, else today's date,
+          # numbered when today already has an episode
+          TITLE_ARGS=()
           if [ -s title.txt ]; then
-            TITLE=$(cat title.txt)
-          elif [ "$TODAY_COUNT" -gt 0 ]; then
-            # already have one today, add episode number
-            EPISODE=$((TODAY_COUNT + 1))
-            TITLE="plyr.fm update - $TODAY (#$EPISODE)"
-          else
-            TITLE="plyr.fm update - $TODAY"
+            TITLE_ARGS=(--title "$(cat title.txt)")
           fi
-
-          # attach the podcast transcript as the track description, if present
-          DESCRIPTION_ARGS=()
-          if [ -f podcast_script.txt ]; then
-            DESCRIPTION_ARGS=(--description "$(cat podcast_script.txt)")
-          fi
-
-          echo "Uploading as: $TITLE"
-          uv run --with "plyrfm>=0.0.1a21" -- plyrfm tracks upload \
-            update.wav "$TITLE" --album "$YEAR" -t "ai" "${DESCRIPTION_ARGS[@]}"
+          uv run scripts/upload_status_episode.py update.wav "${TITLE_ARGS[@]}" \
+            --album "$(date +%Y)" --tag ai --description-file podcast_script.txt
         env:
           PLYR_FM_APP_PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
