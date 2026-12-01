@@ -1,13 +1,13 @@
 {
   "model": "gemini-3.8-flash-tts",
   "publish": {
-    "variant": "year-one-people",
-    "title": "plyr.fm update - year one"
+    "variant": "spaces-special",
+    "title": "plyr.fm special - spaces day, December 1, 2026"
   },
   "variants": [
     {
-      "name": "year-one-people",
-      "script": "year-one.txt",
+      "name": "spaces-special",
+      "script": "spaces-special.txt",
       "voices": {
         "Host": "en-us-podcaster-2",
         "Cohost": "en-us-brio"
