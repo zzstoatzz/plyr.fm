@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 import json
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -96,7 +97,7 @@ class _SyncNamespace:
 class TracksNamespace(_SyncNamespace):
     """track operations."""
 
-    def list(self, *, limit: int = 50) -> list[Track]:
+    def list(self, *, limit: int = 50) -> builtins.list[Track]:
         """list public tracks."""
         response = self._api._client.get(
             self._api._url("/tracks/"),
@@ -133,7 +134,7 @@ class TracksNamespace(_SyncNamespace):
             return self._resolve(track).id
         return track  # type: ignore[return-value]
 
-    def my(self, *, limit: int = 50) -> list[Track]:
+    def my(self, *, limit: int = 50) -> builtins.list[Track]:
         """list your tracks. requires auth."""
         response = self._api._client.get(
             self._api._url("/tracks/me"),
@@ -144,7 +145,7 @@ class TracksNamespace(_SyncNamespace):
         data = response.json()
         return [Track.model_validate(t) for t in data.get("tracks", [])[:limit]]
 
-    def liked(self, *, limit: int = 50) -> list[Track]:
+    def liked(self, *, limit: int = 50) -> builtins.list[Track]:
         """list tracks you've liked. requires auth."""
         response = self._api._client.get(
             self._api._url("/tracks/liked"),
@@ -278,7 +279,7 @@ class TracksNamespace(_SyncNamespace):
 
         return self._poll_upload(upload_id, title, timeout=timeout)
 
-    def revisions(self, track: TrackRef) -> list[AudioRevision]:
+    def revisions(self, track: TrackRef) -> builtins.list[AudioRevision]:
         """list previous audio versions of a track, newest first. requires auth + ownership."""
         track_id = self._resolve_id(track)
         response = self._api._client.get(
@@ -403,7 +404,7 @@ class TracksNamespace(_SyncNamespace):
 class PlaylistsNamespace(_SyncNamespace):
     """playlist operations."""
 
-    def list(self) -> list[Playlist]:
+    def list(self) -> builtins.list[Playlist]:
         """list your playlists. requires auth."""
         response = self._api._client.get(
             self._api._url("/lists/playlists"),
@@ -420,7 +421,7 @@ class PlaylistsNamespace(_SyncNamespace):
         response.raise_for_status()
         return PlaylistWithTracks.model_validate(response.json())
 
-    def by_artist(self, artist: ArtistDid) -> list[Playlist]:
+    def by_artist(self, artist: ArtistDid) -> builtins.list[Playlist]:
         """list public playlists by an artist."""
         response = self._api._client.get(
             self._api._url(f"/lists/playlists/by-artist/{artist}"),
@@ -515,7 +516,7 @@ class PlaylistsNamespace(_SyncNamespace):
 class TagsNamespace(_SyncNamespace):
     """tag operations."""
 
-    def list(self, *, q: str | None = None, limit: int = 20) -> list[Tag]:
+    def list(self, *, q: str | None = None, limit: int = 20) -> builtins.list[Tag]:
         """list tags with track counts."""
         params: dict[str, str | int] = {"limit": limit}
         if q:
@@ -524,7 +525,7 @@ class TagsNamespace(_SyncNamespace):
         response.raise_for_status()
         return [Tag.model_validate(t) for t in response.json()]
 
-    def tracks(self, tag: str, *, limit: int = 50) -> list[Track]:
+    def tracks(self, tag: str, *, limit: int = 50) -> builtins.list[Track]:
         """get tracks with a specific tag."""
         response = self._api._client.get(self._api._url(f"/tracks/tags/{tag}"))
         response.raise_for_status()
@@ -579,7 +580,7 @@ class DiscoverNamespace(_SyncNamespace):
         response.raise_for_status()
         return SearchResponse.model_validate(response.json())
 
-    def top_tracks(self, *, limit: int = 10) -> list[Track]:
+    def top_tracks(self, *, limit: int = 10) -> builtins.list[Track]:
         """get top tracks by like count."""
         response = self._api._client.get(
             self._api._url("/tracks/top"),
@@ -602,7 +603,7 @@ class _AsyncNamespace:
 class AsyncTracksNamespace(_AsyncNamespace):
     """track operations (async)."""
 
-    async def list(self, *, limit: int = 50) -> list[Track]:
+    async def list(self, *, limit: int = 50) -> builtins.list[Track]:
         response = await self._api._client.get(
             self._api._url("/tracks/"),
             params={"limit": limit},
@@ -634,7 +635,7 @@ class AsyncTracksNamespace(_AsyncNamespace):
             return (await self._resolve(track)).id
         return track  # type: ignore[return-value]
 
-    async def my(self, *, limit: int = 50) -> list[Track]:
+    async def my(self, *, limit: int = 50) -> builtins.list[Track]:
         response = await self._api._client.get(
             self._api._url("/tracks/me"),
             headers=self._api._auth_headers,
@@ -644,7 +645,7 @@ class AsyncTracksNamespace(_AsyncNamespace):
         data = response.json()
         return [Track.model_validate(t) for t in data.get("tracks", [])[:limit]]
 
-    async def liked(self, *, limit: int = 50) -> list[Track]:
+    async def liked(self, *, limit: int = 50) -> builtins.list[Track]:
         response = await self._api._client.get(
             self._api._url("/tracks/liked"),
             headers=self._api._auth_headers,
@@ -773,7 +774,7 @@ class AsyncTracksNamespace(_AsyncNamespace):
 
         return await self._poll_upload(upload_id, title, timeout=timeout)
 
-    async def revisions(self, track: TrackRef) -> list[AudioRevision]:
+    async def revisions(self, track: TrackRef) -> builtins.list[AudioRevision]:
         """list previous audio versions of a track, newest first. requires auth + ownership."""
         track_id = await self._resolve_id(track)
         response = await self._api._client.get(
@@ -897,7 +898,7 @@ class AsyncTracksNamespace(_AsyncNamespace):
 class AsyncPlaylistsNamespace(_AsyncNamespace):
     """playlist operations (async)."""
 
-    async def list(self) -> list[Playlist]:
+    async def list(self) -> builtins.list[Playlist]:
         response = await self._api._client.get(
             self._api._url("/lists/playlists"),
             headers=self._api._auth_headers,
@@ -912,7 +913,7 @@ class AsyncPlaylistsNamespace(_AsyncNamespace):
         response.raise_for_status()
         return PlaylistWithTracks.model_validate(response.json())
 
-    async def by_artist(self, artist: ArtistDid) -> list[Playlist]:
+    async def by_artist(self, artist: ArtistDid) -> builtins.list[Playlist]:
         response = await self._api._client.get(
             self._api._url(f"/lists/playlists/by-artist/{artist}"),
         )
@@ -1000,7 +1001,9 @@ class AsyncPlaylistsNamespace(_AsyncNamespace):
 class AsyncTagsNamespace(_AsyncNamespace):
     """tag operations (async)."""
 
-    async def list(self, *, q: str | None = None, limit: int = 20) -> list[Tag]:
+    async def list(
+        self, *, q: str | None = None, limit: int = 20
+    ) -> builtins.list[Tag]:
         params: dict[str, str | int] = {"limit": limit}
         if q:
             params["q"] = q
@@ -1010,7 +1013,7 @@ class AsyncTagsNamespace(_AsyncNamespace):
         response.raise_for_status()
         return [Tag.model_validate(t) for t in response.json()]
 
-    async def tracks(self, tag: str, *, limit: int = 50) -> list[Track]:
+    async def tracks(self, tag: str, *, limit: int = 50) -> builtins.list[Track]:
         response = await self._api._client.get(self._api._url(f"/tracks/tags/{tag}"))
         response.raise_for_status()
         data = response.json()
@@ -1063,7 +1066,7 @@ class AsyncDiscoverNamespace(_AsyncNamespace):
         response.raise_for_status()
         return SearchResponse.model_validate(response.json())
 
-    async def top_tracks(self, *, limit: int = 10) -> list[Track]:
+    async def top_tracks(self, *, limit: int = 10) -> builtins.list[Track]:
         response = await self._api._client.get(
             self._api._url("/tracks/top"),
             params={"limit": limit},
