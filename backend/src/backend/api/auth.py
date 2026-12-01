@@ -1,10 +1,8 @@
 """authentication api endpoints."""
 
 import logging
-import secrets as secrets_lib
 from typing import Annotated
 
-import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, field_validator
@@ -52,8 +50,9 @@ from backend._internal.atproto.spaces.capability import (
 from backend._internal.auth import get_refresh_token_lifetime_days
 from backend._internal.auth.app_password import (
     AppPasswordAuthError,
+    MintRefusedError,
+    authorize_mint,
     create_app_password_session,
-    resolve_account,
     resolve_pds,
 )
 from backend._internal.auth.sign_in_preview import (
@@ -666,37 +665,12 @@ async def mint_app_password_dev_token(
     """mint a short-lived developer token from an atproto app-password.
 
     browserless just-in-time provisioning: the caller presents an app-password
-    (the account authorization) and gets back a token it uses for one job, then
-    throws away. two ways in:
-
-    - any account, with BOTH ``AUTH_ALLOW_APP_PASSWORD_DEV_TOKENS=true`` and a
-      matching ``AUTH_APP_PASSWORD_MINT_SECRET`` — dev/staging test accounts.
-      the admin secret keeps the endpoint from being a public credential oracle.
-    - an account in ``AUTH_APP_PASSWORD_DEV_TOKEN_DIDS`` (plyr's own accounts,
-      e.g. plyr.fm for the status podcast), in any environment, with no secret.
-      the identifier is resolved to its DID before any login and anything else
-      is refused as not found, so it is no oracle; the login goes to the PDS
-      the DID document names, never a caller-supplied one.
+    and gets back a token for one job. who may mint: ``authorize_mint``.
     """
-    secret = settings.auth.app_password_mint_secret
-    allowlisted = settings.auth.app_password_dev_token_did_set
-    open_minting = settings.auth.allow_app_password_dev_tokens and bool(secret)
-    if open_minting and x_admin_token:
-        if not secrets_lib.compare_digest(x_admin_token, secret):
-            raise HTTPException(status_code=403, detail="forbidden")
-        pds = body.pds_url
-    elif allowlisted:
-        try:
-            did, pds = await resolve_account(body.identifier)
-        except (AppPasswordAuthError, httpx.HTTPError, KeyError, ValueError):
-            raise HTTPException(status_code=404, detail="not found") from None
-        if did not in allowlisted:
-            raise HTTPException(status_code=404, detail="not found")
-    elif open_minting:
-        raise HTTPException(status_code=403, detail="forbidden")
-    else:
-        # feature off — do not reveal the endpoint exists
-        raise HTTPException(status_code=404, detail="not found")
+    try:
+        pds = await authorize_mint(body.identifier, body.pds_url, x_admin_token)
+    except MintRefusedError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from None
 
     try:
         pds = pds or await resolve_pds(body.identifier)

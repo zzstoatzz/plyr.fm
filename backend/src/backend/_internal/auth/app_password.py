@@ -8,6 +8,7 @@ the PDS write path can use. Gated OFF by default; enable only in dev/staging.
 """
 
 import logging
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -65,6 +66,19 @@ async def resolve_account(identifier: str) -> tuple[str, str]:
     raise AppPasswordAuthError(
         f"no PDS service endpoint in DID document for {identifier}"
     )
+
+
+async def resolve_allowlisted_pds(identifier: str) -> str | None:
+    """the PDS of an account in ``AUTH_APP_PASSWORD_DEV_TOKEN_DIDS``, else None.
+
+    resolves before any login, so an unknown or other account looks the same
+    as an unresolvable one (no credential oracle).
+    """
+    try:
+        did, pds = await resolve_account(identifier)
+    except (AppPasswordAuthError, httpx.HTTPError, KeyError, ValueError):
+        return None
+    return pds if did in settings.auth.app_password_dev_token_did_set else None
 
 
 async def create_app_password_session(
@@ -137,3 +151,35 @@ async def create_app_password_session(
     )
     logger.info("minted app-password developer token for %s (%s)", handle, did)
     return {"token": session_id, "did": did, "handle": handle}
+
+
+class MintRefusedError(Exception):
+    """the caller may not mint here; ``status_code`` is what the endpoint says."""
+
+    def __init__(self, status_code: int) -> None:
+        self.status_code = status_code
+        super().__init__("forbidden" if status_code == 403 else "not found")
+
+
+async def authorize_mint(
+    identifier: str, pds_url: str | None, admin_token: str | None
+) -> str | None:
+    """the PDS an app-password mint may log in at (None = resolve it), or refuse.
+
+    any account with BOTH ``AUTH_ALLOW_APP_PASSWORD_DEV_TOKENS`` and a matching
+    ``AUTH_APP_PASSWORD_MINT_SECRET`` (dev/staging test accounts; the secret
+    keeps it from being a public credential oracle), or plyr's own accounts in
+    ``AUTH_APP_PASSWORD_DEV_TOKEN_DIDS`` in any environment, at their own PDS.
+    with the feature off the endpoint answers not found.
+    """
+    secret = settings.auth.app_password_mint_secret
+    open_minting = settings.auth.allow_app_password_dev_tokens and bool(secret)
+    if open_minting and admin_token:
+        if not secrets.compare_digest(admin_token, secret):
+            raise MintRefusedError(403)
+        return pds_url
+    if settings.auth.app_password_dev_token_did_set:
+        if pds := await resolve_allowlisted_pds(identifier):
+            return pds
+        raise MintRefusedError(404)
+    raise MintRefusedError(403 if open_minting else 404)

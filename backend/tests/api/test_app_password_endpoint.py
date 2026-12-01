@@ -114,7 +114,7 @@ async def test_allowlisted_account_mints_without_a_secret_at_its_own_pds(
     ) as client:
         with (
             patch(
-                "backend.api.auth.resolve_account",
+                "backend._internal.auth.app_password.resolve_account",
                 AsyncMock(return_value=(PLYR, "https://pds.plyr.example")),
             ),
             patch("backend.api.auth.create_app_password_session", mint),
@@ -143,7 +143,7 @@ async def test_other_accounts_are_not_found_before_any_login(
     mint = AsyncMock()
     with (
         patch(
-            "backend.api.auth.resolve_account",
+            "backend._internal.auth.app_password.resolve_account",
             AsyncMock(return_value=("did:plc:someone", "https://pds.example")),
         ),
         patch("backend.api.auth.create_app_password_session", mint),
@@ -161,7 +161,7 @@ async def test_unresolvable_identifier_is_not_found(
     monkeypatch.setattr(settings.auth, "allow_app_password_dev_tokens", False)
     monkeypatch.setattr(settings.auth, "app_password_dev_token_dids", PLYR)
     with patch(
-        "backend.api.auth.resolve_account",
+        "backend._internal.auth.app_password.resolve_account",
         AsyncMock(side_effect=AppPasswordAuthError("no PDS")),
     ):
         status, _ = await _post()
