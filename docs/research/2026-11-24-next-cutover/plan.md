@@ -1,6 +1,65 @@
 # cutting plyr.fm over to next
 
-## 0. gap audit, 2026-11-23 (read this first)
+## 0. readiness pass, 2026-12-01 (read this first)
+
+rechecked against main at `1fa6ac1` and logfire. the 11-23 audit below is all
+closed except what this section lists. the step list is [flip-day.md](flip-day.md).
+
+**what changed since 11-23**
+- labeler moved: `moderation.plyr.fm`'s PLC doc names next's label key and
+  `https://api.next.plyr.fm` (#3040, PLC op done 11-29). bluesky reads labels from
+  next (#3049/#3050). no flip-day labeler step is left; `api.next.plyr.fm` stays up.
+- plyr.fm moved to its own PDS, `pds.plyr.fm` (zds on fly, 11-30). the space syncer
+  reads as plyr itself by client attestation (#3071), checked live after every
+  deploy (#3072).
+- next has a confidential web client ("remember me", #3058/#3059). its client id
+  and signer origin are pinned to next.plyr.fm in `next/backend/fly.canary.toml`
+  and must flip with `SITE_URL`.
+- AI upload scan budgets are live (#3000).
+
+### must land before the web flip
+
+next-only, threads ship these under standing approval:
+
+| # | gap | evidence | work |
+|---|---|---|---|
+| F1 | **the flip is many hand edits** | `next.plyr.fm` is the default or pinned in `core/src/auth-config.ts` (SITE_URL and the native redirect `fm.plyr.next:`), `check-svelte-next.yml` (`PUBLIC_SITE_URL`, a guard that refuses a pages project holding `plyr.fm`, a smoke step that curls prod), `backend/fly.canary.toml` (`OAUTH_CONFIDENTIAL_CLIENT_ID`, `OAUTH_SIGNER_ORIGIN`), `app/eas.json` | one draft PR that flips all of it, tested on a preview deploy, merged on the day. the native redirect derives from `SITE_URL` (reversed host) instead of a constant |
+| F2 | **status podcast uploads through prod's REST api** | `upload-audio.yml` mints a legacy dev token at `api.plyr.fm/auth/dev-token/app-password` and uploads with the plyrfm CLI. after the flip `api.plyr.fm` is zig and the next Monday episode fails | upload as plyr.fm straight to `pds.plyr.fm` (blob + `fm.plyr.track` record; app passwords are fine for repo writes) and let next index it |
+| H1 | **nobody is told about reports or scan flags** | no logfire alert or notifier covers `createReport` or osprey flags (osprey runs in GH Actions with no telemetry). prod DMs nate; next only fills a queue someone has to open | notify the moderators on each new queue item (same discord + phi channels as the other alerts), from a cron that reads `plyr_moderation` |
+| H2 | **only tracks can be reported** | `ReportSheet` is used by track detail and track actions only. comments and accounts have no report path | report sheet on comments and artist pages; queue already takes any subject uri |
+| R1 | **dress rehearsal** | not run yet | `next catalog diff` clean or explained, the route × phone/desktop × light/dark × signed-in/out matrix, upload, jam, radio, a third-party embed, `/track/1667`, a gated legacy track, sign-in with "remember me" on and off |
+
+needs nate:
+
+| # | item | recommendation |
+|---|---|---|
+| P1 | AI policy (#3009) is still a draft and the terms say nothing about AI | a PR puts the draft's four tiers into `docs/legal/terms.md` and docs.plyr.fm, open questions left out; nate reads before it merges. not a one-way door |
+| F | the flip itself: TTLs, `api.plyr.fm` cert on `plyr-api-zig-canary`, attach `plyr.fm` to `plyr-fm-next`, DNS, prod freeze, `plyr-radio` deploy | as in flip-day.md |
+
+### not blocking the web flip any more
+
+- **iOS App Store release (was N2).** installed TestFlight builds keep working after
+  the flip because next.plyr.fm keeps serving the native client metadata. so the
+  public iOS launch is its own track: ship one native build that registers both
+  `fm.plyr.next` and `fm.plyr` url schemes, then the flip reaches phones as an OTA
+  that changes `EXPO_PUBLIC_SITE_URL`. App Store review needs, on iOS: report on
+  tracks/comments/accounts and a way to block abusive accounts (guideline 1.2,
+  user content), and in-app account deletion or "remove my plyr data" because the
+  app offers "create account" (5.1.1(v)). none of these exist in `next/app` today.
+- **neon (was N1).** no connection string has to change. neon endpoints are named
+  by endpoint id, not project, so: rename the `plyr-stg` project, make the
+  `next-zig` branch its default, suspend staging's `main` compute. staging's
+  `main` stays as the parent branch (tiny storage). do it at teardown.
+- **labeler (was N4):** done, see above.
+
+### after the flip
+artist analytics (slim), remove-my-data + account deletion (before the App Store
+submission, see above), moderation.plyr.fm moving to pds.plyr.fm, plyrfm SDK/MCP
+on XRPC, docs copy, llms.txt, for-you, subsonic, activity feed.
+
+---
+
+## 0b. gap audit, 2026-11-23
 
 > copied into the repo 2026-11-24 as part of the handoff; see [README.md](README.md)
 > for what changed since. where this file and the sections below disagree,
