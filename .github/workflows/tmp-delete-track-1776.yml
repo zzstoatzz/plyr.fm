@@ -1,0 +1,21 @@
+name: tmp delete track 1776
+on:
+  push:
+    branches: [tmp-delete-track-1776]
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    steps:
+      - name: delete the spaces special (track 1776)
+        env:
+          PLYR_FM_APP_PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -fsS -X POST https://api.plyr.fm/auth/dev-token/app-password \
+            -H 'content-type: application/json' \
+            -d "$(jq -n --arg pw "$PLYR_FM_APP_PASSWORD" '{identifier: "plyr.fm", app_password: $pw, name: "delete-1776"}')" | jq -r .token)
+          echo "::add-mask::$TOKEN"
+          echo "before:"; curl -sS https://api.plyr.fm/tracks/1776 | jq '{id, title, artist_handle, atproto_record_uri}' || true
+          curl -sS -w '\nstatus %{http_code}\n' -X DELETE https://api.plyr.fm/tracks/1776 -H "Authorization: Bearer $TOKEN"
+          echo "after:"; curl -sS -w '\nstatus %{http_code}\n' https://api.plyr.fm/tracks/1776
+          echo "pds record:"; curl -sS -w '\nstatus %{http_code}\n' "https://pds.plyr.fm/xrpc/com.atproto.repo.getRecord?repo=did:plc:vs3hnzq2daqbszxlysywzy54&collection=fm.plyr.track&rkey=3n3lubllzgx22" | head -c 300
