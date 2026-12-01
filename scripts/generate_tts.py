@@ -2,7 +2,7 @@
 """Generate podcast audio from a labeled script using Gemini TTS."""
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["google-genai"]
+# dependencies = ["google-genai==3.6.1"]
 # ///
 
 import argparse
@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from google import genai
+from google.genai import types
 
 SPEAKERS = {
     "Host": {
@@ -34,6 +35,15 @@ DIRECTION = (
 )
 SPEAKER_LINE = re.compile(r"^(Host|Cohost)(?:\s*\[([^\]]+)\])?:\s*(.*)$")
 MAX_CHUNK_WORDS = 700
+# the TTS models are served on v1beta only. google-genai 3.0 moved
+# interactions to v1 by default, which 404s every TTS model.
+API_VERSION = "v1beta"
+
+
+def make_client(api_key: str) -> genai.Client:
+    return genai.Client(
+        api_key=api_key, http_options=types.HttpOptions(api_version=API_VERSION)
+    )
 
 
 def parse_script(
@@ -171,7 +181,7 @@ def main() -> None:
 
     script = args.script_file.read_text()
     print(f"generating audio from {args.script_file} (model {args.model})")
-    wav_data = render(genai.Client(api_key=api_key), args.model, script)
+    wav_data = render(make_client(api_key), args.model, script)
     args.output_file.write_bytes(wav_data)
     print(f"saved audio to {args.output_file} ({len(wav_data)} bytes)")
 

@@ -96,5 +96,12 @@ class JoinWavsTests(unittest.TestCase):
             )
 
 
+class MakeClientTests(unittest.TestCase):
+    def test_client_targets_v1beta_where_the_tts_models_live(self) -> None:
+        client = generate_tts.make_client("test-key")
+
+        self.assertEqual(client._api_client._http_options.api_version, "v1beta")
+
+
 if __name__ == "__main__":
     unittest.main()
