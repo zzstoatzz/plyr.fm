@@ -817,6 +817,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try scan_holds.createTestTable(pool);
     try projected_tracks.createTestTable(pool);
     _ = try pool.exec(@embedFile("migration_0044_legacy_track_links"), .{});
+    _ = try pool.exec(@embedFile("migration_0071_legacy_audio_copies"), .{});
     try projected_profiles.createTestTable(pool);
     try projected_availability.createTestTable(pool);
     try projected_lists.createTestTables(pool);
@@ -1307,6 +1308,28 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try std.testing.expectEqual(track.Source.derived, pds_only_value.sources.operator_labels);
     try std.testing.expectEqual(@as(usize, 0), pds_only_value.moderation.operator_labels.len);
     try std.testing.expectEqual(@as(i64, 0), pds_only_value.metrics.play_count);
+
+    // a downloads-off prod track names prod's api; playback prefers next's copy
+    const legacy_private_uri = "at://did:plc:artist/fm.plyr.dev.track/legacy-private";
+    var legacy_private = change;
+    legacy_private.upsert.record_uri = legacy_private_uri;
+    legacy_private.upsert.rkey = "legacy-private";
+    legacy_private.upsert.audio_url = "https://api.plyr.fm/audio/973b3dcfdfb9ad0b";
+    try std.testing.expectEqual(
+        @import("../projection/track_store.zig").ApplyResult.applied,
+        try track_writer.store().apply(a, legacy_private),
+    );
+    _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = NULL, audio_blob_cid = NULL, audio_blob_media_type = NULL, audio_blob_size = NULL WHERE record_uri = $1", .{legacy_private_uri});
+    const uncopied = (try playback_implementation.store().getByUri(a, legacy_private_uri)).?;
+    try std.testing.expectEqualStrings("https://api.plyr.fm/audio/973b3dcfdfb9ad0b", uncopied.authored_delivery.?.url);
+    const copy_cid = "bafkreicmum6pkctfphrcb7vupm5oxpprg7xl2x7zzmhi2zhz6a2tdviipu";
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.legacy_audio_copies VALUES
+        \\  ('https://api.plyr.fm/audio/973b3dcfdfb9ad0b', 'https://audio.example/audio/' || $1, $1, 0)
+    , .{copy_cid});
+    const copied = (try playback_implementation.store().getByUri(a, legacy_private_uri)).?;
+    try std.testing.expectEqualStrings("https://audio.example/audio/" ++ copy_cid, copied.authored_delivery.?.url);
+    _ = try pool.exec("DELETE FROM plyr_index.track_records WHERE record_uri = $1", .{legacy_private_uri});
 
     _ = try pool.exec(
         "UPDATE plyr_index.track_policies SET visibility = 'unlisted' WHERE record_uri = $1",

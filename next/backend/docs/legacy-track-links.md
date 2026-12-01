@@ -53,3 +53,16 @@ by the difference, so plays next counted itself are kept and a second run adds
 only what legacy counted since. Both apps count the same way: one play after
 30 seconds or half the track, at most once per listener per track-length
 window (30 s to 1 h). Run it once more after legacy stops taking plays.
+
+## downloads-off audio
+
+Prod kept the audio of public tracks with downloads off (or for supporters)
+in its private bucket, so their records name `https://api.plyr.fm/audio/{file_id}`
+and carry no blob. `scripts/copy_legacy_private_audio` (the
+`next copy legacy private audio` workflow) copies each one's playback file into
+next's audio origin under its CID and records it in
+`plyr_index.legacy_audio_copies`. Playback and the api.plyr.fm `/audio/` route
+prefer that copy. Supporter-gated tracks are not copied. A replay does not
+rebuild this table: keep it with the database backup. The objects themselves
+are content-addressed, so a lost table can be rebuilt only while prod still
+serves the audio.

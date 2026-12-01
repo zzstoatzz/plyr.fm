@@ -29,6 +29,7 @@ access. everything else a thread can run.
    - `next import legacy plays` (idempotent; only adds new legacy plays)
    - `next catalog diff`, to confirm nothing new went missing
    - re-snapshot `legacy_track_links`, unlisted tracks and legacy playlists
+   - `next copy legacy private audio` (idempotent; copies new downloads-off tracks into next's audio origin). it reads audio through api.plyr.fm, so run it while that host still serves prod
    - labels and takedowns from prod's labeler
 3. **web on plyr.fm.** one PR, #3087, merged on the day (attach the domains first, then merge):
    - `check-svelte-next.yml` deploy: `PUBLIC_SITE_URL` becomes `https://plyr.fm`, and the "select Next Pages deployment" guard currently refuses a project whose domains include `plyr.fm`. flip it to require them.

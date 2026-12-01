@@ -1,0 +1,197 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["psycopg[binary]>=3.2", "boto3>=1.35"]
+# ///
+"""Copy prod's downloads-off audio into next's audio origin.
+
+Production kept the audio of public tracks with downloads off (or for
+supporters) in its private bucket. Their records name
+`https://api.plyr.fm/audio/{file_id}` and carry no blob, so next has nothing of
+its own to play, and once api.plyr.fm points at next they would go silent.
+
+For each live, ungated next record naming such a url, and confirmed on legacy
+as public listening (no support gate), this fetches the playback file through
+prod's api (the same anonymous read any listener makes), stores it in next's
+audio bucket under its CID, checks next's audio origin serves it back, and
+records the copy in plyr_index.legacy_audio_copies. Only the playback file is
+copied; a lossless original stays private.
+
+Safe to re-run: copies already recorded are skipped. Run it once more right
+before the flip, while api.plyr.fm still serves prod.
+
+  LEGACY_DATABASE_URL     legacy production database (read only)
+  DATABASE_URL            next database; must carry the 'plyr-zig-next' or
+                          'plyr-zig-test' marker comment, like scripts/migrate
+  AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / R2_ENDPOINT_URL
+                          R2 credentials that can write next's audio bucket
+  DRY_RUN=1               report what would be copied, write nothing
+
+Prints counts only, so its output is safe in public CI logs.
+"""
+
+import base64
+import hashlib
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+import boto3
+import psycopg
+
+BUCKET = "plyr-next-audio"
+# next's audio worker (next/services/audio): serves `audio/{cid}` publicly
+AUDIO_ORIGIN = "https://plyr-next-audio.n8-3e9.workers.dev"
+LEGACY_PREFIX = "https://api.plyr.fm/audio/"
+MAX_BYTES = 104_857_600  # the worker's limit, the track lexicon's audioBlob.maxSize
+USER_AGENT = "plyr.fm-next-legacy-audio-copy/0.1 (+https://plyr.fm)"
+
+
+def plain(url: str) -> str:
+    return re.sub(r"^postgresql\+\w+:", "postgresql:", url)
+
+
+def raw_cid(data: bytes) -> str:
+    """CIDv1, raw codec, sha2-256, base32: the key the audio worker expects."""
+    digest = hashlib.sha256(data).digest()
+    encoded = base64.b32encode(bytes([0x01, 0x55, 0x12, 0x20]) + digest)
+    return "b" + encoded.decode().lower().rstrip("=")
+
+
+def fetch(url: str, headers: dict[str, str] | None = None) -> tuple[int, dict[str, str], bytes]:
+    request = urllib.request.Request(url, headers={"user-agent": USER_AGENT, **(headers or {})})
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            body = response.read(MAX_BYTES + 1)
+            headers = {k.lower(): v for k, v in response.headers.items()}
+            # a dropped connection returns a short body without raising
+            if "content-length" in headers and int(headers["content-length"]) != len(body):
+                return 0, headers, b""
+            return response.status, headers, body
+    except urllib.error.HTTPError as error:
+        return error.code, {}, b""
+    except (urllib.error.URLError, OSError):
+        return 0, {}, b""
+
+
+def main() -> int:
+    legacy_url = plain(os.environ["LEGACY_DATABASE_URL"])
+    next_url = plain(os.environ["DATABASE_URL"])
+    dry_run = bool(os.environ.get("DRY_RUN"))
+
+    with psycopg.connect(next_url, autocommit=True) as next_db:
+        marker = next_db.execute(
+            "SELECT coalesce(shobj_description(oid, 'pg_database'), '') FROM pg_database WHERE datname = current_database()"
+        ).fetchone()[0]
+        if marker not in ("plyr-zig-next", "plyr-zig-test"):
+            print("refusing: next database has no plyr-zig marker comment", file=sys.stderr)
+            return 1
+        # on main this runs beside the deploy that adds the table
+        for _ in range(40):
+            if next_db.execute("SELECT to_regclass('plyr_index.legacy_audio_copies') IS NOT NULL").fetchone()[0]:
+                break
+            print("waiting for the migration that adds plyr_index.legacy_audio_copies")
+            time.sleep(15)
+        else:
+            print("plyr_index.legacy_audio_copies never appeared", file=sys.stderr)
+            return 1
+        rows = next_db.execute(
+            r"""
+            SELECT DISTINCT v.audio_url
+            FROM plyr_index.track_records AS v
+            WHERE NOT v.deleted
+              AND v.audio_space IS NULL
+              AND v.support_gate_type IS NULL
+              AND v.audio_url ~ '^https://api[.]plyr[.]fm/audio/[A-Za-z0-9]{1,64}$'
+              AND NOT EXISTS (SELECT 1 FROM plyr_index.legacy_audio_copies AS c WHERE c.legacy_url = v.audio_url)
+            """
+        ).fetchall()
+        already = next_db.execute("SELECT count(*) FROM plyr_index.legacy_audio_copies").fetchone()[0]
+    wanted = {url[len(LEGACY_PREFIX):]: url for (url,) in rows}
+
+    with psycopg.connect(legacy_url) as legacy_db:
+        legacy_db.read_only = True
+        public = {
+            file_id
+            for (file_id,) in legacy_db.execute(
+                "SELECT file_id FROM public.tracks WHERE file_id = ANY(%s) AND support_gate IS NULL",
+                (list(wanted),),
+            ).fetchall()
+        }
+
+    print(f"already copied: {already}")
+    print(f"next records naming prod's api audio, not copied yet: {len(wanted)}")
+    print(f"of those, public listening on legacy: {len(public)}")
+
+    s3 = boto3.client(
+        "s3",
+        endpoint_url=os.environ["R2_ENDPOINT_URL"],
+        aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+        aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+        region_name="auto",
+    )
+    s3.head_bucket(Bucket=BUCKET)
+    print(f"bucket {BUCKET}: reachable")
+    if dry_run:
+        print("dry run: nothing copied")
+        return 0
+
+    copied = failed = 0
+    with psycopg.connect(next_url, autocommit=True) as next_db:
+        for file_id in sorted(public):
+            try:
+                if copy_one(s3, next_db, file_id, wanted[file_id]):
+                    copied += 1
+                else:
+                    failed += 1
+            except Exception as error:  # one bad file mustn't block the rest
+                failed += 1
+                print(f"copy failed: {type(error).__name__}")
+    print(f"copied: {copied}, failed: {failed}")
+    return 1 if failed else 0
+
+
+def copy_one(s3, next_db, file_id: str, legacy_url: str) -> bool:
+    status, headers, body = fetch(LEGACY_PREFIX + file_id)
+    if status != 200 or not body or len(body) > MAX_BYTES:
+        print(f"fetch failed ({status}, {len(body)} bytes)")
+        return False
+    cid = raw_cid(body)
+    key = f"audio/{cid}"
+    content_type = headers.get("content-type", "").split(";")[0].strip()
+    if not content_type.startswith("audio/"):
+        content_type = "audio/mpeg"  # prod's playback renditions are mp3
+    try:
+        s3.head_object(Bucket=BUCKET, Key=key)
+    except s3.exceptions.ClientError:
+        s3.put_object(
+            Bucket=BUCKET,
+            Key=key,
+            Body=body,
+            ContentType=content_type,
+            CacheControl="public, max-age=31536000, immutable",
+            ChecksumSHA256=base64.b64encode(hashlib.sha256(body).digest()).decode(),
+        )
+    origin_url = f"{AUDIO_ORIGIN}/{key}"
+    check_status, check_headers, check_body = fetch(origin_url, {"range": "bytes=0-1"})
+    if check_status != 206 or check_headers.get("content-range") != f"bytes 0-1/{len(body)}" or check_body != body[:2]:
+        print(f"origin check failed ({check_status})")
+        return False
+    next_db.execute(
+        """
+        INSERT INTO plyr_index.legacy_audio_copies (legacy_url, origin_url, artifact_cid, copied_at_us)
+        VALUES (%s, %s, %s, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint)
+        ON CONFLICT (legacy_url) DO UPDATE
+            SET origin_url = EXCLUDED.origin_url, artifact_cid = EXCLUDED.artifact_cid,
+                copied_at_us = EXCLUDED.copied_at_us
+        """,
+        (legacy_url, origin_url, cid),
+    )
+    return True
+
+
+if __name__ == "__main__":
+    sys.exit(main())
