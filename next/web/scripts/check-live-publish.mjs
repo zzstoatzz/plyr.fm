@@ -61,7 +61,10 @@ try {
   await page.getByLabel('audio file', { exact: true }).setInputFiles({ name: 'voice memo.m4a', mimeType: 'audio/x-m4a', buffer: audio });
   await page.getByRole('textbox', { name: 'title', exact: true }).fill(title);
   await page.getByRole('button', { name: 'upload', exact: true }).click();
-  await page.getByText(`"${title}" uploaded`).waitFor({ timeout: 90_000 });
+  const done = page.getByRole('heading', { name: `${title} is up`, exact: true });
+  const failed = page.getByRole('heading', { name: `${title} didn't upload`, exact: true });
+  await done.or(failed).waitFor({ timeout: 90_000 });
+  assert.ok(await done.isVisible(), 'the upload page says the track did not upload');
   assert.ok(created?.uri?.startsWith(`at://${session.did}/${collection}/`) && created.cid, 'the record was not created');
 
   stage = 'checking the audio reached the streaming origin first';
