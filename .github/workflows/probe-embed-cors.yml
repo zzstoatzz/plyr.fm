@@ -1,0 +1,23 @@
+name: probe embed cors
+on:
+  push:
+    branches: [probe/embed-cors]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: headers
+        run: |
+          set -x
+          curl -s 'https://api.plyr.fm/tracks/?limit=5' | jq -c '.tracks[] | {id, title, r2_url, audio_url, file_type, image_url}' | tee /tmp/tracks.jsonl
+          for u in $(jq -r '.r2_url // empty' /tmp/tracks.jsonl); do
+            echo "== $u"; curl -s -D - -o /dev/null -H 'Origin: https://mu.social' -H 'Range: bytes=0-1' "$u"
+            echo "== redirect-follow"; curl -sL -D - -o /dev/null -H 'Origin: https://mu.social' -H 'Range: bytes=0-1' "$u" | grep -iE '^(HTTP|location|access-control|cf-cache|content-type|server)'
+          done
+          echo "== mu.social"; curl -sL https://mu.social | head -c 3000
+      - name: browser
+        run: |
+          mkdir /tmp/p && cd /tmp/p && npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          cp $GITHUB_WORKSPACE/scripts/probe-embed-cors.mjs . && node probe-embed-cors.mjs
