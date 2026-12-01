@@ -8,6 +8,10 @@ from .store import Ref
 from .text import Segment
 
 
+class Messenger(Protocol):
+    def message(self, recipient_did: str, text: str) -> None: ...
+
+
 class Poster(Protocol):
     def post(
         self,
@@ -62,6 +66,17 @@ class Bluesky:
         root_cid = reply_to.root_cid if reply_to else sent.cid
         return Ref(uri=sent.uri, cid=sent.cid, root_uri=root, root_cid=root_cid)
 
+    def message(self, recipient_did: str, text: str) -> None:
+        """A direct message, through bluesky's chat service. The app password
+        needs direct-message access, as prod's notification bot had."""
+        chat = self.client.with_bsky_chat_proxy().chat.bsky.convo
+        convo = chat.get_convo_for_members(models.ChatBskyConvoGetConvoForMembers.Params(members=[recipient_did])).convo
+        chat.send_message(
+            models.ChatBskyConvoSendMessage.Data(
+                convo_id=convo.id, message=models.ChatBskyConvoDefs.MessageInput(text=text)
+            )
+        )
+
 
 class DryRun:
     """Prints what would be posted; for a look at the output without posting."""
@@ -86,3 +101,6 @@ class DryRun:
             root_uri=reply_to.root_uri if reply_to else uri,
             root_cid=reply_to.root_cid if reply_to else 'dry',
         )
+
+    def message(self, recipient_did: str, text: str) -> None:
+        print(f'→ {recipient_did}\n    ' + text.replace('\n', '\n    '))

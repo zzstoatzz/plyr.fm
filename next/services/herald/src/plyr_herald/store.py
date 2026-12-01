@@ -6,6 +6,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from .decisions import ANNOUNCED, FOLLOW_UPS, Event
+from .queue import QUEUED
 from .text import Segment
 
 CURSOR = 'decisions'
@@ -32,25 +33,35 @@ class Store:
         else:
             self.conn.commit()
 
-    def cursor(self) -> int:
-        """Where decision posts have got to. A first run starts at the newest
-        entry: earlier decisions were prod's to announce, or nobody's."""
+    def cursor(self, name: str = CURSOR) -> int:
+        """Where a job has got to in the log. A first run starts at the newest
+        entry: earlier decisions were prod's to announce, or nobody's, and
+        earlier queue entries were already in the queue."""
         row = self.conn.execute(
-            'SELECT event_id FROM plyr_moderation.herald_cursor WHERE name = %s', (CURSOR,)
+            'SELECT event_id FROM plyr_moderation.herald_cursor WHERE name = %s', (name,)
         ).fetchone()
         if row:
             return int(row[0])
         head = self.conn.execute('SELECT coalesce(max(id), 0) FROM plyr_moderation.events').fetchone()
-        self.advance(int(head[0]))
+        self.advance(int(head[0]), name)
         self.commit()
         return int(head[0])
 
-    def advance(self, event_id: int) -> None:
+    def advance(self, event_id: int, name: str = CURSOR) -> None:
         self.conn.execute(
             'INSERT INTO plyr_moderation.herald_cursor (name, event_id) VALUES (%s, %s) '
             'ON CONFLICT (name) DO UPDATE SET event_id = excluded.event_id, updated_at = clock_timestamp()',
-            (CURSOR, event_id),
+            (name, event_id),
         )
+
+    def queue_entries_after(self, event_id: int) -> list[Event]:
+        """New reports and flags, the entries that put a subject in the queue."""
+        rows = self.conn.execute(
+            'SELECT id, subject_uri, action, reason, label_value FROM plyr_moderation.events '
+            'WHERE id > %s AND action = ANY(%s) ORDER BY id LIMIT %s',
+            (event_id, sorted(QUEUED), BATCH),
+        ).fetchall()
+        return [Event(id=r[0], subject_uri=r[1], action=r[2], reason=r[3], label_value=r[4]) for r in rows]
 
     def events_after(self, event_id: int) -> list[Event]:
         rows = self.conn.execute(
