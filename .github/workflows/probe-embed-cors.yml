@@ -10,18 +10,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: headers
         run: |
-          set -x
-          curl -s 'https://api.plyr.fm/tracks/?limit=5' | jq -c '.tracks[] | {id, title, r2_url, audio_url, file_type, image_url}' | tee /tmp/tracks.jsonl
-          for u in $(jq -r '.r2_url // empty' /tmp/tracks.jsonl); do
-            echo "== $u"; curl -s -D - -o /dev/null -H 'Origin: https://mu.social' -H 'Range: bytes=0-1' "$u"
-            echo "== redirect-follow"; curl -sL -D - -o /dev/null -H 'Origin: https://mu.social' -H 'Range: bytes=0-1' "$u" | grep -iE '^(HTTP|location|access-control|cf-cache|content-type|server)'
-          done
-          for id in $(jq -r .id /tmp/tracks.jsonl); do
-            echo "== track $id"; curl -s https://api.plyr.fm/tracks/$id | jq -c '{id,file_id,r2_url,gated,audio_storage,pds_url,audio_url,publishing,labels,original_file_type,playable_file_type}' 
-            fid=$(curl -s https://api.plyr.fm/tracks/$id | jq -r .file_id)
-            echo "-- GET /audio/$fid (no creds, Origin mu.social)"; curl -s -D - -o /dev/null -H 'Origin: https://mu.social' -H 'Range: bytes=0-1' https://api.plyr.fm/audio/$fid | grep -iE '^(HTTP|location|access-control|content-type)'
-            echo "-- follow"; curl -sL -D - -o /dev/null -H 'Origin: https://mu.social' -H 'Range: bytes=0-1' https://api.plyr.fm/audio/$fid | grep -iE '^(HTTP|location|access-control|content-type)'
-          done
+          curl -s 'https://api.plyr.fm/tracks/?limit=5' | jq -c '.tracks[] | {id, title, r2_url}' | tee /tmp/tracks.jsonl
+          for id in 1790 1787 1750 1749; do echo "== next track $id"; curl -s -w ' %{http_code}\n' https://api.next.plyr.fm/tracks/$id | head -c 1500; echo; done
       - name: browser
         run: |
           mkdir /tmp/p && cd /tmp/p && npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null

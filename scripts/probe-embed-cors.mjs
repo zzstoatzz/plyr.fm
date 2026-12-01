@@ -3,10 +3,9 @@ import http from 'node:http';
 import fs from 'node:fs';
 const tracks = fs.readFileSync('/tmp/tracks.jsonl', 'utf8').trim().split('\n').map(l => JSON.parse(l));
 const pages = {};
-for (const t of tracks) {
-  pages[`/legacy-${t.id}`] = `<iframe src="https://plyr.fm/embed/track/${t.id}?autoplay=1" width=600 height=200></iframe>`;
+for (const id of [1790, 1787, 1750, 1749]) {
+  pages[`/next-${id}`] = `<iframe src="https://next.plyr.fm/embed/track/${id}?autoplay=1" width=600 height=200></iframe>`;
 }
-pages['/legacy-allow-1750'] = `<iframe src="https://plyr.fm/embed/track/1750?autoplay=1" allow="autoplay" width=600 height=200></iframe>`;
 const server = http.createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(`<!doctype html><body>${pages[req.url] ?? ''}</body>`); }).listen(8123);
 const browser = await chromium.launch();
 for (const path of Object.keys(pages)) {
@@ -17,7 +16,7 @@ for (const path of Object.keys(pages)) {
   page.on('response', async r => { if (r.status() >= 400) log.push(`HTTP ${r.status()} ${r.url()}`); const t = r.request().resourceType(); if (t === 'media' || /audio|\.mp3|\.m4a|\.flac|\.opus|getBlob/.test(r.url())) { const h = r.headers(); log.push(`RESP ${r.status()} ${t} ${r.url()} acao=${h['access-control-allow-origin']} ct=${h['content-type']} mode=${r.request().headers()['sec-fetch-mode']}`); } });
   page.on('console', m => log.push(`CONSOLE ${m.type()} ${m.text()}`));
   await page.goto(`http://localhost:8123${path}`);
-  await page.waitForTimeout(8000);
+  await page.waitForTimeout(10000);
   const frame = page.frames().find(f => f !== page.mainFrame());
   const state = frame ? await frame.evaluate(() => { const a = document.querySelector('audio'); return a && { src: a.currentSrc, crossOrigin: a.crossOrigin, paused: a.paused, t: a.currentTime, rs: a.readyState, err: a.error?.code, err2: a.error?.message }; }).catch(e => String(e)) : 'no frame';
   // then click play
