@@ -2,8 +2,9 @@
 -- supporters) in its private bucket, so their records name
 -- `https://api.plyr.fm/audio/{file_id}` and carry no blob. Next must not read
 -- prod, so scripts/copy_legacy_private_audio copies each one's playback file
--- into next's audio origin (content-addressed) and records it here. Playback,
--- track origins and the api.plyr.fm `/audio/` route prefer this copy.
+-- into next's audio origin (content-addressed) and records it here. Playback
+-- and the api.plyr.fm `/audio/` route prefer this copy for ungated records.
+-- Durations and waveforms are not read from it.
 --
 -- Not derived from records: a replay doesn't rebuild it. Keep it with the
 -- database backup, like legacy_track_links (docs/legacy-track-links.md).

@@ -66,9 +66,15 @@ def fetch(url: str, headers: dict[str, str] | None = None) -> tuple[int, dict[st
     try:
         with urllib.request.urlopen(request, timeout=120) as response:
             body = response.read(MAX_BYTES + 1)
-            return response.status, {k.lower(): v for k, v in response.headers.items()}, body
+            headers = {k.lower(): v for k, v in response.headers.items()}
+            # a dropped connection returns a short body without raising
+            if "content-length" in headers and int(headers["content-length"]) != len(body):
+                return 0, headers, b""
+            return response.status, headers, body
     except urllib.error.HTTPError as error:
         return error.code, {}, b""
+    except (urllib.error.URLError, OSError):
+        return 0, {}, b""
 
 
 def main() -> int:
@@ -136,44 +142,55 @@ def main() -> int:
     copied = failed = 0
     with psycopg.connect(next_url, autocommit=True) as next_db:
         for file_id in sorted(public):
-            status, headers, body = fetch(LEGACY_PREFIX + file_id)
-            if status != 200 or not body or len(body) > MAX_BYTES:
-                failed += 1
-                print(f"fetch failed ({status}, {len(body)} bytes)")
-                continue
-            cid = raw_cid(body)
-            key = f"audio/{cid}"
-            content_type = headers.get("content-type", "audio/mpeg").split(";")[0]
             try:
-                s3.head_object(Bucket=BUCKET, Key=key)
-            except s3.exceptions.ClientError:
-                s3.put_object(
-                    Bucket=BUCKET,
-                    Key=key,
-                    Body=body,
-                    ContentType=content_type,
-                    CacheControl="public, max-age=31536000, immutable",
-                    ChecksumSHA256=base64.b64encode(hashlib.sha256(body).digest()).decode(),
-                )
-            origin_url = f"{AUDIO_ORIGIN}/{key}"
-            check_status, check_headers, check_body = fetch(origin_url, {"range": "bytes=0-1"})
-            if check_status != 206 or check_headers.get("content-range") != f"bytes 0-1/{len(body)}" or check_body != body[:2]:
+                if copy_one(s3, next_db, file_id, wanted[file_id]):
+                    copied += 1
+                else:
+                    failed += 1
+            except Exception as error:  # one bad file mustn't block the rest
                 failed += 1
-                print(f"origin check failed ({check_status})")
-                continue
-            next_db.execute(
-                """
-                INSERT INTO plyr_index.legacy_audio_copies (legacy_url, origin_url, artifact_cid, copied_at_us)
-                VALUES (%s, %s, %s, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint)
-                ON CONFLICT (legacy_url) DO UPDATE
-                    SET origin_url = EXCLUDED.origin_url, artifact_cid = EXCLUDED.artifact_cid,
-                        copied_at_us = EXCLUDED.copied_at_us
-                """,
-                (wanted[file_id], origin_url, cid),
-            )
-            copied += 1
+                print(f"copy failed: {type(error).__name__}")
     print(f"copied: {copied}, failed: {failed}")
     return 1 if failed else 0
+
+
+def copy_one(s3, next_db, file_id: str, legacy_url: str) -> bool:
+    status, headers, body = fetch(LEGACY_PREFIX + file_id)
+    if status != 200 or not body or len(body) > MAX_BYTES:
+        print(f"fetch failed ({status}, {len(body)} bytes)")
+        return False
+    cid = raw_cid(body)
+    key = f"audio/{cid}"
+    content_type = headers.get("content-type", "").split(";")[0].strip()
+    if not content_type.startswith("audio/"):
+        content_type = "audio/mpeg"  # prod's playback renditions are mp3
+    try:
+        s3.head_object(Bucket=BUCKET, Key=key)
+    except s3.exceptions.ClientError:
+        s3.put_object(
+            Bucket=BUCKET,
+            Key=key,
+            Body=body,
+            ContentType=content_type,
+            CacheControl="public, max-age=31536000, immutable",
+            ChecksumSHA256=base64.b64encode(hashlib.sha256(body).digest()).decode(),
+        )
+    origin_url = f"{AUDIO_ORIGIN}/{key}"
+    check_status, check_headers, check_body = fetch(origin_url, {"range": "bytes=0-1"})
+    if check_status != 206 or check_headers.get("content-range") != f"bytes 0-1/{len(body)}" or check_body != body[:2]:
+        print(f"origin check failed ({check_status})")
+        return False
+    next_db.execute(
+        """
+        INSERT INTO plyr_index.legacy_audio_copies (legacy_url, origin_url, artifact_cid, copied_at_us)
+        VALUES (%s, %s, %s, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint)
+        ON CONFLICT (legacy_url) DO UPDATE
+            SET origin_url = EXCLUDED.origin_url, artifact_cid = EXCLUDED.artifact_cid,
+                copied_at_us = EXCLUDED.copied_at_us
+        """,
+        (legacy_url, origin_url, cid),
+    )
+    return True
 
 
 if __name__ == "__main__":
