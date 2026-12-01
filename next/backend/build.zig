@@ -98,6 +98,9 @@ pub fn build(b: *std.Build) void {
     root_module.addAnonymousImport("migration_0044_legacy_track_links", .{
         .root_source_file = b.path("migrations/0044_add_legacy_track_links.sql"),
     });
+    root_module.addAnonymousImport("migration_0071_legacy_audio_copies", .{
+        .root_source_file = b.path("migrations/0071_add_legacy_audio_copies.sql"),
+    });
     const zat_module = b.dependency("zat", .{
         .target = target,
         .optimize = optimize,

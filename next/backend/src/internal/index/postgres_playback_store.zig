@@ -195,7 +195,7 @@ const query =
     \\  v.audio_blob_cid,
     \\  v.audio_blob_media_type,
     \\  v.audio_blob_size,
-    \\  v.audio_url,
+    \\  COALESCE((SELECT c.origin_url FROM plyr_index.legacy_audio_copies AS c WHERE c.legacy_url = v.audio_url), v.audio_url),
     \\  v.file_type,
     \\  d.origin_url,
     \\  d.media_type,
