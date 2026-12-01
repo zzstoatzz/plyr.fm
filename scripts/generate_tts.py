@@ -36,7 +36,8 @@ DIRECTION = (
 SPEAKER_LINE = re.compile(r"^(Host|Cohost)(?:\s*\[([^\]]+)\])?:\s*(.*)$")
 MAX_CHUNK_WORDS = 700
 # the TTS models are served on v1beta only. google-genai 3.0 moved
-# interactions to v1 by default, which 404s every TTS model.
+# interactions to v1 by default, which 404s every TTS model. v1beta has also
+# since dropped speech_config.mode: two named speakers make it a dialogue.
 API_VERSION = "v1beta"
 
 
@@ -147,7 +148,6 @@ def render(
             "response_format": {"type": "audio"},
             "generation_config": {
                 "speech_config": {
-                    "mode": "conversational",
                     "speakers": [
                         {"speaker": speaker, "voice": config["voice"]}
                         for speaker, config in speakers.items()
