@@ -123,6 +123,28 @@ async def test_mint_builds_app_password_session(
     assert "refresh_token_expires_at" in session
 
 
+async def test_mint_with_open_minting_off_takes_only_allowlisted_accounts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings.auth, "allow_app_password_dev_tokens", False)
+    monkeypatch.setattr(settings.auth, "app_password_dev_token_dids", "did:plc:plyr")
+    login = {"handle": "x", "accessJwt": "acc", "refreshJwt": "ref"}
+    for did, allowed in (("did:plc:plyr", True), ("did:plc:test", False)):
+        factory, _ = _fake_async_client([_response(200, {"did": did, **login})])
+        create_mock = AsyncMock(return_value="sess")
+        with (
+            patch("backend._internal.auth.app_password.httpx.AsyncClient", factory),
+            patch("backend._internal.auth.app_password.create_session", create_mock),
+        ):
+            if allowed:
+                await create_app_password_session("x", "pw", "https://pds.example")
+                create_mock.assert_awaited_once()
+            else:
+                with pytest.raises(AppPasswordAuthError, match="may not mint"):
+                    await create_app_password_session("x", "pw", "https://pds.example")
+                create_mock.assert_not_awaited()
+
+
 async def test_mint_bad_credentials_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings.auth, "allow_app_password_dev_tokens", True)
     factory, _ = _fake_async_client([_response(401, {})])

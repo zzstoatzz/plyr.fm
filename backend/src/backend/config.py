@@ -1139,6 +1139,17 @@ class AuthSettings(AppSettingsSection):
             "allow_app_password_dev_tokens is on — both must be set for JIT minting."
         ),
     )
+    app_password_dev_token_dids: str = Field(
+        default="",
+        description="DIDs (comma-separated) that may always mint from their own "
+        "app-password, at their own PDS, with no admin secret (e.g. plyr.fm).",
+    )
+
+    @property
+    def app_password_dev_token_did_set(self) -> frozenset[str]:
+        return frozenset(
+            d.strip() for d in self.app_password_dev_token_dids.split(",")
+        ) - {""}
 
 
 class AccountCreationSettings(AppSettingsSection):

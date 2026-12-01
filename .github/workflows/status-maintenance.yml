@@ -7,7 +7,7 @@
 # required secrets:
 #   ANTHROPIC_API_KEY - claude code
 #   GOOGLE_API_KEY - gemini TTS (for audio generation)
-#   PLYR_BOT_TOKEN - plyr.fm developer token (for audio upload)
+#   PLYR_FM_APP_PASSWORD - plyr.fm app password; each upload mints a 1-day token
 
 name: status maintenance
 
@@ -422,6 +422,18 @@ jobs:
             exit 0
           fi
 
+          # plyr.fm mints a fresh 1-day upload token from its app password each
+          # run (prod allows this for the plyr.fm account only)
+          PLYR_TOKEN=$(curl -fsS -X POST https://api.plyr.fm/auth/dev-token/app-password \
+            -H 'content-type: application/json' \
+            -d "$(jq -n --arg pw "$PLYR_FM_APP_PASSWORD" '{identifier: "plyr.fm", app_password: $pw, name: "status-podcast"}')" \
+            | jq -r .token)
+          if [ -z "$PLYR_TOKEN" ] || [ "$PLYR_TOKEN" = null ]; then
+            echo "::error::plyr.fm refused to mint an upload token"; exit 1
+          fi
+          echo "::add-mask::$PLYR_TOKEN"
+          export PLYR_TOKEN
+
           # check existing tracks to determine episode number
           EXISTING=$(uv run --with "plyrfm>=0.0.1a21" -- plyrfm tracks my --limit 50 2>/dev/null || echo "")
           TODAY=$(date +'%B %d, %Y')
@@ -452,4 +464,4 @@ jobs:
           uv run --with "plyrfm>=0.0.1a21" -- plyrfm tracks upload \
             update.wav "$TITLE" --album "$YEAR" -t "ai" "${DESCRIPTION_ARGS[@]}"
         env:
-          PLYR_TOKEN: ${{ secrets.PLYR_BOT_TOKEN }}
+          PLYR_FM_APP_PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
