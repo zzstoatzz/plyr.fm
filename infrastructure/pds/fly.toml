@@ -7,8 +7,8 @@ primary_region = "ord"
 kill_timeout = 30
 
 [build]
-  # zds v0.22.0 (c5636ca), the CI image zds.zzstoatzz.io is pinned to
-  image = "registry.fly.io/zds-pds@sha256:960156f3b806bd37d16d020b2b7a364937d834c01731fd698447d2454f8fbd24"
+  # zds v0.25.0 (b5a217f), the CI image pds.zat.dev ran
+  image = "registry.fly.io/zds-pds@sha256:eb633b4fe5467ba619d55b325769d3f9eb7be58bae5565f8fb6917cc6d1446b0"
 
 [env]
   ZDS_HOST = "0.0.0.0"
