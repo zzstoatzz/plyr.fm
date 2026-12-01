@@ -2,7 +2,8 @@ name: next herald
 
 # Posts from @moderation.plyr.fm (next/services/herald): every public moderation
 # action from next's log as it happens, and once a day, after 6pm in Chicago,
-# the new uploads, on days there are some. Its cursor and the posts it made live
+# the new uploads, on days there are some. New reports and scan flags go to the
+# moderators as direct messages. Its cursor and the posts it made live
 # in next's database. A push also brings the account's profile and label
 # wording in line with profile.py.
 
@@ -105,3 +106,7 @@ jobs:
         run: uv run python -m plyr_herald decisions
       - name: the day's new uploads
         run: uv run python -m plyr_herald digest
+      # reports and scan flags are never posted; the moderators get a direct
+      # message instead. last, so a chat outage never holds up the posts
+      - name: tell the moderators about new queue entries
+        run: uv run python -m plyr_herald queue

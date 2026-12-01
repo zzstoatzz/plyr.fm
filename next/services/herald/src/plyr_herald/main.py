@@ -1,9 +1,10 @@
-"""`python -m plyr_herald decisions|digest [--dry-run]`.
+"""`python -m plyr_herald decisions|digest|queue [--dry-run]`.
 
 decisions: posts every publishable moderation log entry since the last run,
 stopping at the first post that fails so nothing is passed over.
 digest: once a day, after the local posting hour, posts the new uploads if
 there are any. Runs every few minutes are safe: a day's digest is posted once.
+queue: messages the moderators about reports and flags since the last run.
 """
 
 import argparse
@@ -16,12 +17,16 @@ from zoneinfo import ZoneInfo
 import httpx
 import psycopg
 
-from . import card, decisions, digest, profile
-from .bsky import Bluesky, DryRun, Poster
+from . import card, decisions, digest, profile, queue
+from .bsky import Bluesky, DryRun, Messenger, Poster
 from .store import Ref, Store
 from .text import Segment
 
 MODERATION_DID = 'did:plc:xnk7t5cvnnvzkmbf7wpss527'
+# who hears about new queue entries; keep in step with MODERATION_OPERATOR_DIDS
+# in next/backend/fly.canary.toml
+MODERATOR_DIDS = 'did:plc:xbtmt2zjwlrfegqvch7fboei'
+QUEUE_CURSOR = 'queue'
 USER_AGENT = 'plyr.fm-herald/0.1 (+https://plyr.fm)'
 
 
@@ -51,6 +56,25 @@ def publish_decisions(store: Store, poster: Poster, site: str) -> int:
             store.commit()
             position = event.id
     return posted
+
+
+def notify_queue(store: Store, messenger: Messenger, site: str, moderators: list[str]) -> int:
+    """Messages each moderator about reports and flags since the last run. The
+    cursor moves only after every moderator got the message, so a failed send
+    is retried next run (a moderator may then hear about it twice)."""
+    position = store.cursor(QUEUE_CURSOR)
+    total = 0
+    while True:
+        events = store.queue_entries_after(position)
+        text = queue.render(events, site)
+        if text is None:
+            return total
+        for did in moderators:
+            messenger.message(did, text)
+        position = events[-1].id
+        store.advance(position, QUEUE_CURSOR)
+        store.commit()
+        total += len(events)
 
 
 class Appview:
@@ -169,10 +193,15 @@ class SignInWhenNeeded:
             self.account = Bluesky(*self.credentials)
         return self.account.post(segments, reply_to=reply_to, image=image)
 
+    def message(self, recipient_did: str, text: str) -> None:
+        if self.account is None:
+            self.account = Bluesky(*self.credentials)
+        self.account.message(recipient_did, text)
+
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog='plyr_herald')
-    parser.add_argument('job', choices=['decisions', 'digest', 'profile', 'redeclare'])
+    parser.add_argument('job', choices=['decisions', 'digest', 'queue', 'profile', 'redeclare'])
     parser.add_argument('--dry-run', action='store_true', help='print posts instead of posting; nothing is recorded')
     parser.add_argument('--now', help='digest: pretend it is this ISO time (with --dry-run)')
     args = parser.parse_args(argv)
@@ -207,6 +236,10 @@ def main(argv: list[str] | None = None) -> None:
         if args.job == 'decisions':
             count = publish_decisions(store, poster, site)
             print(f'posted {count} decision{"s" if count != 1 else ""}')
+        elif args.job == 'queue':
+            moderators = [d for d in env('HERALD_MODERATOR_DIDS', MODERATOR_DIDS).split(',') if d.strip()]
+            count = notify_queue(store, poster, site, [d.strip() for d in moderators])
+            print(f'told the moderators about {count} new queue entr{"ies" if count != 1 else "y"}')
         else:
             zone = ZoneInfo(env('HERALD_TIMEZONE', 'America/Chicago'))
             now = datetime.fromisoformat(args.now) if args.now else datetime.now(UTC)

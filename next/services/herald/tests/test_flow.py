@@ -150,3 +150,42 @@ def test_a_digest_reply_that_fails_is_posted_by_the_next_run(store):
     assert 'Round One' in listing and parent.uri.endswith('/p1')
     assert not main.publish_digest(store, poster, appview, SITE, later, CHICAGO, 18)
     assert len(poster.posts) == 2
+
+
+class FakeMessenger:
+    def __init__(self, fail: bool = False) -> None:
+        self.sent: list[tuple[str, str]] = []
+        self.fail = fail
+
+    def message(self, recipient_did: str, text: str) -> None:
+        if self.fail:
+            raise RuntimeError('chat down')
+        self.sent.append((recipient_did, text))
+
+
+def test_queue_tells_each_moderator_once_per_run(store):
+    log(store, 'reported')
+    messenger = FakeMessenger()
+    # the first run starts at the newest entry, like the decisions cursor
+    assert main.notify_queue(store, messenger, SITE, ['did:plc:a', 'did:plc:b']) == 0
+    log(store, 'reported', reason='not their song')
+    log(store, 'flagged_by_scan')
+    log(store, 'label_applied', label_value='sexual')
+    log(store, 'acknowledged')
+    assert main.notify_queue(store, messenger, SITE, ['did:plc:a', 'did:plc:b']) == 2
+    assert [did for did, _ in messenger.sent] == ['did:plc:a', 'did:plc:b']
+    text = messenger.sent[0][1]
+    assert text.startswith('new in the moderation queue: 1 report, 1 scan flag')
+    assert f'{SITE}/moderation' in text
+    assert main.notify_queue(store, messenger, SITE, ['did:plc:a']) == 0
+    assert len(messenger.sent) == 2
+
+
+def test_queue_keeps_its_place_when_a_message_fails(store):
+    main.notify_queue(store, FakeMessenger(), SITE, ['did:plc:a'])
+    log(store, 'flagged_by_rule')
+    with pytest.raises(RuntimeError):
+        main.notify_queue(store, FakeMessenger(fail=True), SITE, ['did:plc:a'])
+    retry = FakeMessenger()
+    assert main.notify_queue(store, retry, SITE, ['did:plc:a']) == 1
+    assert '1 rule flag' in retry.sent[0][1]
