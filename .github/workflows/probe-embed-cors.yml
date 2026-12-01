@@ -10,8 +10,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: headers
         run: |
-          curl -s 'https://api.plyr.fm/tracks/?limit=5' | jq -c '.tracks[] | {id, title, r2_url}' | tee /tmp/tracks.jsonl
-          for id in 1790 1787 1750 1749; do echo "== next track $id"; curl -s -w ' %{http_code}\n' https://api.next.plyr.fm/tracks/$id | head -c 1500; echo; done
+          curl -s 'https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.listTracks?limit=100' > /tmp/page.json
+          jq -c '.data[] | {id, title: .metadata.title, dl: .access.download_policy, vis: .access.visibility, gate: .access.gate, space: .access.space_uri, playback: .playback}' /tmp/page.json | head -5
+          jq -r '.data | group_by(.access.download_policy)[] | "\(.[0].access.download_policy) \(length)"' /tmp/page.json
+          jq -c '[.data[] | select(.access.visibility=="public" and .access.gate==null and .access.space_uri==null)] | group_by(.access.download_policy) | map(.[0:2][] | {id, dl: .access.download_policy})' /tmp/page.json > /tmp/picks.json
+          cat /tmp/picks.json
+          for u in $(jq -r '.data[] | select(.access.visibility=="public") | .playback.delivery.url // empty' /tmp/page.json | head -3); do echo "== $u"; curl -s -D - -o /dev/null -H 'Origin: https://mu.social' -H 'Range: bytes=0-1' "$u" | grep -iE '^(HTTP|location|access-control|content-type)'; done
       - name: browser
         run: |
           mkdir /tmp/p && cd /tmp/p && npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
