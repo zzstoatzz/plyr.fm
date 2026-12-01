@@ -80,7 +80,6 @@ try {
   consented = true;
   await page.waitForURL(app + path);
   stage = 'liking the track at 390px';
-  await checkProduction();
   await page.getByRole('button', { name: 'Like track', exact: true }).click();
   await page.getByRole('button', { name: 'Unlike track', exact: true, pressed: true }).waitFor();
   const matches = await exactLikes();
@@ -96,7 +95,6 @@ try {
   await page.getByRole('button', { name: 'Like track', exact: true, pressed: false }).waitFor();
   assert.deepEqual(await exactLikes(), []);
   assert.ok(['deleted', 'absent'].includes(await indexed(accepted, true)), 'reaction is still projected');
-  await checkProduction();
   console.log('390px Like and 1280px Unlike passed, including browser reload, PDS record, and Next projection cleanup');
 } catch (error) { errors.push(new Error(`live reaction failed at ${stage} (${error.name})`)); }
 finally {

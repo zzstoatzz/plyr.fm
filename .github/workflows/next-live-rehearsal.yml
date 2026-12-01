@@ -10,6 +10,11 @@ on:
     branches: [main]
     paths:
       - .github/workflows/next-live-rehearsal.yml
+      - next/web/scripts/live-browser-account.mjs
+      - next/web/scripts/check-live-upload-consent.mjs
+      - next/web/scripts/check-live-jam.mjs
+      - next/web/scripts/check-live-like.mjs
+      - next/web/scripts/check-live-publish.mjs
   schedule:
     - cron: "41 7 * * *"
   workflow_dispatch:

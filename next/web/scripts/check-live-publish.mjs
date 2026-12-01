@@ -53,7 +53,6 @@ try {
   });
 
   await page.goto(app + '/upload');
-  await page.locator('main').getByRole('link', { name: 'sign in', exact: true }).click();
   await account.signIn(page, label => { stage = label; });
   consented = true;
   await page.waitForURL(app + '/upload');
