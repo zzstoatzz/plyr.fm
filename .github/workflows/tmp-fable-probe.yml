@@ -1,0 +1,23 @@
+# throwaway: proves the status-maintenance key can run claude-fable-5-2 (do not merge)
+name: tmp fable 5.2 probe
+on:
+  push:
+    branches: [tmp-fable-5-2-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: anthropics/claude-code-action@v1
+        id: claude
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_args: |
+            --model claude-fable-5-2
+            --allowedTools "Read,Write"
+          prompt: |
+            read STATUS.md's first 20 lines and write one sentence summarizing it to probe.txt. then stop.
+      - run: cat probe.txt; jq -r '.[] | select(.type=="system" and .subtype=="init") | .model' "${{ steps.claude.outputs.execution_file }}" 2>/dev/null || true; jq -r '.[] | select(.type=="assistant") | .message.model' "${{ steps.claude.outputs.execution_file }}" 2>/dev/null | sort -u
