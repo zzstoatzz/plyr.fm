@@ -142,8 +142,11 @@ they were published with, since lexicon changes wait for cutover), the space
 consumer and space-stream speak it too (#3018, #3019), and the legacy backend
 got the same port (#3057, prod `2026.1130.052948`), after its live zds upload
 test had been blocking every legacy PR (#3054). poe's atmosphere dispatch of
-November 16 dated the spaces public beta for December 1 and relayed Daniel
-Holmgren's caveat that the URI might still change; Tom Scanlan's write-up of
+November 16 dated the permissioned spaces public beta for December 1; the
+primary source is Bluesky's reference PDS, which merged spaces into main and
+released them in `@atproto/pds` 0.6.0 and `@atproto/space` 0.1.0 on November 30
+(bluesky-social/atproto #6031, `209184efa`), and zds follows that release since
+December 1 (zds `d7b8f80`); Tom Scanlan's write-up of
 the November 12 alpha describes the same break other apps absorbed.
 
 Who can listen now lives in edit track on web and iOS as one section where each
@@ -322,12 +325,17 @@ records yet; `fm.plyr.next.*` survives because space URIs are baked into
 records); next has no users, so next-only deploys, OTAs and TestFlight builds
 ship without a hold, and lexicon changes need nate's review.
 
-**private media on permissioned spaces, tracking the December 1 beta**: next
+**private media on permissioned spaces, tracking the December 1 public beta**:
+the contract is the reference PDS's 0.6.0 release (November 30, bluesky-social/atproto
+#6031) and Proposal 0016; zds follows it since December 1 (zds `d7b8f80`). next
 and legacy both speak `at:space/` at the PDS edge (#3012, #3057) while stored
-records keep the old form; #2574 (the November 12 alpha: `authorizeSpaceSync`,
-`atproto-space-commit`, typed `listWriters`) is the next protocol move. The
-space consumer now points at pds.plyr.fm and needs an app password minted there
-(#3061). "People you pick" per track needs a per-track memberspace and a new
+records keep the old form; #2574 (the November 12 alpha's names, which 0.6.0
+kept: `authorizeSpaceSync`, `atproto-space-commit`, typed `listWriters`) is the
+next protocol move. The space consumer cannot read with an app password: zds
+refuses app passwords on every space method (zds `ae856bb`, November 29), and
+0.6.0 lets a space host require a client attestation verified against the
+OAuth client's published JWKS, so plyr reads as itself, not through a user's
+sign-in (#3061, #3068 still use user credentials). "People you pick" per track needs a per-track memberspace and a new
 scope (deferred in #3026). Legacy's member-private and playback Spaces stay as
 documented in [private media](docs/internal/architecture/permissioned-private-media.md)
 and [protected public audio](docs/internal/architecture/protected-pds-audio.md)
@@ -347,8 +355,8 @@ announced open items.
 ### known issues
 
 - **plyr.fm has not flipped**: as of November 30 plyr.fm and api.plyr.fm serve legacy prod; next.plyr.fm is the client people can try and it has no users of its own yet. Everyone signs in once more at the flip (accepted).
-- **Bluesky-hosted accounts cannot play private tracks** (#3024): their host answers `getDelegationToken` with 501, and the player now says so instead of blaming the account. Only Spaces-capable hosts (zds, the reference PDS from the December 1 beta) can.
-- **the space consumer cannot sign in yet** (#3061): the plyr.fm account moved to pds.plyr.fm on November 30 but app passwords did not carry over; `SPACE_SYNC_APP_PASSWORD` needs a new one. It fails the same way it did on the Bluesky host (501), so nothing got worse.
+- **Bluesky-hosted accounts cannot play private tracks** (#3024): their host answers `getDelegationToken` with 501, and the player now says so instead of blaming the account. Only hosts with permissioned spaces can: zds, and the reference PDS since 0.6.0 (released November 30).
+- **the space consumer cannot read spaces yet** (#3061, #3068): it was built to read through a user credential, but zds refuses app passwords on every space method (zds `ae856bb`, November 29) and the 0.6.0 contract has the space host check the app itself (client attestation against plyr's published JWKS). A new app password would not fix it.
 - **remember me helps only where the host remembers approvals** (#3059): the reference PDS and zds's remembered-grants branch do; sessions are pinned to the signing key, which the deploy creates once and must never replace.
 - **supporter-gated legacy tracks are unplayable on next for everyone** (D2): next never reads prod's private bucket, so artists re-upload or re-close them with next's policies; what to tell those artists is open.
 - **next indexes 1368 of prod's 1389 tracks**: the remainder is explained in plan.md section 0 (M6). Decoder changes need a `projection_version` bump or unchanged repos are never re-parsed (#2972).
