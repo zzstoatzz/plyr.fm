@@ -15,7 +15,7 @@
 # required secrets:
 #   NEON_DATABASE_URL_PRD - legacy production database
 #   ZIG_NEXT_MIGRATOR_DATABASE_URL - next database
-#   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / R2_ENDPOINT_URL - R2 write to plyr-next-audio
+#   CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN - the account and token that deploy next's audio worker
 
 name: next copy legacy private audio
 
@@ -44,8 +44,7 @@ jobs:
         env:
           LEGACY_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL_PRD }}
           DATABASE_URL: ${{ secrets.ZIG_NEXT_MIGRATOR_DATABASE_URL }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
         run: scripts/copy_legacy_private_audio
