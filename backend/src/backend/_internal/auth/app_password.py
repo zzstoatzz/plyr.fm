@@ -40,18 +40,22 @@ async def resolve_pds(handle: str) -> str:
     return pds
 
 
-async def resolve_account(identifier: str) -> tuple[str, str]:
-    """resolve a handle or DID to `(did, pds endpoint)` via its DID document."""
+async def resolve_did(identifier: str) -> str:
+    """a DID as given, or a handle resolved through the bsky AppView."""
+    if identifier.startswith("did:"):
+        return identifier
     async with httpx.AsyncClient(timeout=15) as http:
-        if identifier.startswith("did:"):
-            did = identifier
-        else:
-            r = await http.get(
-                "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle",
-                params={"handle": identifier},
-            )
-            r.raise_for_status()
-            did = r.json()["did"]
+        r = await http.get(
+            "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle",
+            params={"handle": identifier},
+        )
+        r.raise_for_status()
+        return r.json()["did"]
+
+
+async def resolve_did_pds(did: str) -> str:
+    """the PDS endpoint in a DID's document, is_safe_url-checked."""
+    async with httpx.AsyncClient(timeout=15) as http:
         if did.startswith("did:web:"):
             domain = did.removeprefix("did:web:").replace(":", "/")
             doc = (await http.get(f"https://{domain}/.well-known/did.json")).json()
@@ -61,11 +65,15 @@ async def resolve_account(identifier: str) -> tuple[str, str]:
         if svc.get("id", "").endswith("atproto_pds"):
             endpoint = svc["serviceEndpoint"]
             if not is_safe_url(endpoint):
-                raise AppPasswordAuthError(f"unsafe PDS endpoint for {identifier}")
-            return did, endpoint
-    raise AppPasswordAuthError(
-        f"no PDS service endpoint in DID document for {identifier}"
-    )
+                raise AppPasswordAuthError(f"unsafe PDS endpoint for {did}")
+            return endpoint
+    raise AppPasswordAuthError(f"no PDS service endpoint in DID document for {did}")
+
+
+async def resolve_account(identifier: str) -> tuple[str, str]:
+    """resolve a handle or DID to `(did, pds endpoint)` via its DID document."""
+    did = await resolve_did(identifier)
+    return did, await resolve_did_pds(did)
 
 
 async def resolve_allowlisted_pds(identifier: str) -> str | None:
@@ -75,10 +83,14 @@ async def resolve_allowlisted_pds(identifier: str) -> str | None:
     as an unresolvable one (no credential oracle).
     """
     try:
-        did, pds = await resolve_account(identifier)
+        did = await resolve_did(identifier)
+        # check the allowlist before fetching any DID document, so a caller
+        # can't make the server fetch a did:web URL of its choosing
+        if did not in settings.auth.app_password_dev_token_did_set:
+            return None
+        return await resolve_did_pds(did)
     except (AppPasswordAuthError, httpx.HTTPError, KeyError, ValueError):
         return None
-    return pds if did in settings.auth.app_password_dev_token_did_set else None
 
 
 async def create_app_password_session(
