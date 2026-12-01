@@ -281,6 +281,17 @@ jobs:
             sleep 5
           done
           cmp build/index.html "$RUNNER_TEMP/next-callback.html"
+          # the new page can reach an edge before its chunks do; the live checks start right after this
+          for attempt in {1..12}; do
+            missing=0
+            for chunk in build/_app/immutable/entry/*.js build/_app/immutable/nodes/*.js; do
+              type=$(curl -fsS -o /dev/null -w '%{content_type}' "$PUBLIC_SITE_URL/${chunk#build/}") || type=
+              [[ $type == *javascript* ]] || { missing=1; break; }
+            done
+            [[ $missing == 0 ]] && break
+            sleep 5
+          done
+          [[ $missing == 0 ]] || { echo "chunks of this build are not served yet"; exit 1; }
           for client in oauth-client-metadata.json oauth-confidential-client-metadata.json oauth-native-client-metadata.json; do
             curl -fsS "$PUBLIC_SITE_URL/$client?commit=$GITHUB_SHA" |
               jq -S . > "$RUNNER_TEMP/$client"
