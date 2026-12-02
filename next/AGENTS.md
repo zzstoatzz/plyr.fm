@@ -22,7 +22,8 @@ any new feature keeps its data.
   writing a one-off migration. Do not add derived state that a replay cannot
   rebuild.
 - State that is not a record stays with the service that owns it and out of
-  the PDS: sessions, the queue and its position, settings, metrics, moderation.
+  the PDS: sessions, the queue and its position, settings (hidden tags are the
+  one exception, see contributing/decisions.md), metrics, moderation.
   The protocol is for identity, authorization and the user's public records,
   not for our operational state. Each such store needs a named owner and a
   recovery rule, since replay will not bring it back.

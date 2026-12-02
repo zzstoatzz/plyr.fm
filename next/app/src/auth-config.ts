@@ -10,6 +10,7 @@ export const {
   hasCloseGrant,
   hasPolicyGrant,
   hasCommentGrant,
+  hasPreferencesGrant,
   PRIVATE_SPACE_TYPE,
   PRIVATE_DELETE_SCOPE,
   hasPrivateDeleteGrant,

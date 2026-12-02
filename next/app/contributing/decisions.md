@@ -21,7 +21,12 @@ nate first. Add an entry when a PR settles something.
   scroll behind the same bar. OAuth completion is outside the tab stacks.
 - **Now Playing uses a native Modal.** It stays above the route stack and handles hardware Back.
 - **Queue and settings live with the coordinator** behind one service-auth
-  permission, not in a Space.
+  permission, not in a Space. The exception is hidden tags (the "show AI-made
+  tracks" switch): they are the listener's own choice about what any app shows
+  them, so they live in an `fm.plyr.preferences` record at key `self` in the
+  listener's account (nate, 2026-12-02). No record means the defaults; an
+  account without one is given the device's value on its first sync.
+  `core/src/feed-preferences.ts` is the only place that splits the two.
 - **Shared controls first.** `Action`, `Field`, `Page`, `Copy` in
   `controls.tsx`, `Text`, `ActionRow`, `Sheet` and `useAppearance` before a
   new styled element.

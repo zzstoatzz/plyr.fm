@@ -7,7 +7,7 @@ const never = () => false;
 const config = {
   BASE_SCOPE_PARTS: [], SCOPE_PARTS: [], SYNC_SCOPE_PARTS: [],
   hasJamGrant: never, hasSyncGrant: never, hasPrivatePublishGrant: never, hasPrivateDeleteGrant: never, hasUploadGrant: never,
-  hasDownloadGrant: never, hasPolicyGrant: never, hasCommentGrant: never, hasCloseGrant: never, hasReportGrant: never, hasModeratorGrant: never
+  hasDownloadGrant: never, hasPolicyGrant: never, hasCommentGrant: never, hasPreferencesGrant: never, hasCloseGrant: never, hasReportGrant: never, hasModeratorGrant: never
 } as unknown as AuthConfig;
 const agent = () => ({ handle: async () => new Response('{}') });
 

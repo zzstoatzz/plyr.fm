@@ -115,13 +115,13 @@
 		if (/Mac|iPhone|iPad/.test(navigator.platform)) { searchKey = '⌘K'; sidebarKey = '⌘B'; }
 		// until auth settles, keep the prefs app.html painted with: applying the signed-out
 		// ones while the session restores flashed a signed-in dark theme to light on reload
-		if (account.ready) restorePrefs(account.did, account.agent, account.accountSync);
+		if (account.ready) restorePrefs(account);
 		const stopPrefs = mountPrefs();
 		let resumed = account.rpc;
 		const unsubscribe = auth.subscribe(() => {
 			const next = auth.getAuth();
-			if (next.ready && (!account.ready || account.did !== next.did || account.agent !== next.agent || account.accountSync !== next.accountSync)) {
-				restorePrefs(next.did, next.agent, next.accountSync);
+			if (next.ready && (!account.ready || account.did !== next.did || account.agent !== next.agent || account.accountSync !== next.accountSync || account.feedPreferences !== next.feedPreferences)) {
+				restorePrefs(next);
 			}
 			account = next;
 			if (resumed === account.rpc) return;

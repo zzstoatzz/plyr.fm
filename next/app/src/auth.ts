@@ -1,7 +1,7 @@
 import { ExpoOAuthClient, TokenInvalidError, TokenRefreshError, TokenRevokedError, type OAuthSession } from '@atproto/oauth-client-expo';
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
-import { NATIVE_REDIRECT_URI, BASE_SCOPE_PARTS, MODERATOR_SCOPE_PARTS, SCOPE_PARTS, SITE_URL } from './auth-config';
+import { NATIVE_REDIRECT_URI, BASE_SCOPE_PARTS, MODERATOR_SCOPE_PARTS, NSID, SCOPE_PARTS, SITE_URL } from './auth-config';
 import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { restoreWithin, type RestoreOutcome } from './auth-restore';
 import { clearAuth, getAuth, scopeFor, setAuth } from './auth-state';
@@ -119,6 +119,22 @@ export async function authorizeScrobbling() {
 	if (session.did !== did || getAuth().agent !== agent) throw new Error('account changed');
 	activate(session, token.scope);
 	if (!hasTealGrant(token.scope)) throw new Error('teal.fm permission was not granted');
+}
+
+/** asks the account host to let plyr.fm save hidden tags to the account's own preferences record */
+export async function authorizeFeedPreferences() {
+	const { did, agent } = getAuth();
+	if (!did) throw new Error('sign in to save hidden tags');
+	const part = `repo:${NSID.preferences}`;
+	if (grantedScope.split(' ').includes(part)) return;
+	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, [part], did);
+	await prepareQueueLogin();
+	if (getAuth().agent !== agent) throw new Error('account changed');
+	const session = await oauthClient().signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });
+	const token = await session.getTokenInfo();
+	if (session.did !== did || getAuth().agent !== agent) throw new Error('account changed');
+	activate(session, token.scope);
+	if (!token.scope.split(' ').includes(part)) throw new Error('permission was not granted');
 }
 
 export async function logout() {

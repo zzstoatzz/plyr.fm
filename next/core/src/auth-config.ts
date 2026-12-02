@@ -28,7 +28,8 @@ export function createAuthConfig(options: Options = {}) {
     comment: `${prefix}.comment`,
     profile: `${prefix}.actor.profile`,
     policy: `${prefix}.policy`,
-    release: `${prefix}.release`
+    release: `${prefix}.release`,
+    preferences: `${prefix}.preferences`
   } as const;
 
   const AUDIO_SPACE_TYPE = options.audioSpaceType || 'fm.plyr.next.audio';
@@ -44,6 +45,9 @@ export function createAuthConfig(options: Options = {}) {
   }
   function hasPolicyGrant(scope: string): boolean {
     return scope.split(' ').includes(`repo:${NSID.policy}`);
+  }
+  function hasPreferencesGrant(scope: string): boolean {
+    return scope.split(' ').includes(`repo:${NSID.preferences}`);
   }
   function hasCommentGrant(scope: string): boolean {
     return scope.split(' ').includes(`repo:${NSID.comment}`);
@@ -159,6 +163,7 @@ export function createAuthConfig(options: Options = {}) {
     hasCloseGrant,
     hasPolicyGrant,
     hasCommentGrant,
+    hasPreferencesGrant,
     PRIVATE_SPACE_TYPE,
     PRIVATE_DELETE_SCOPE,
     hasPrivateDeleteGrant,
