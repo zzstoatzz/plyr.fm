@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { subscribeCatalogChanges } from '@plyr/next-core/catalog/changes';
 	import { tabForKey } from '@plyr/next-core/catalog/tabs';
 	import type { Artist, ArtistMetrics, ListSummary } from '@plyr/next-core/api';
@@ -20,6 +20,7 @@
 	import ImmersiveWash from '$lib/ui/ImmersiveWash.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import LoadMore from '$lib/ui/LoadMore.svelte';
+	import ReportSheet from '$lib/moderation/ReportSheet.svelte';
 	import { artistCatalogFor } from './artist-catalog';
 	import ListeningNow from './ListeningNow.svelte';
 	import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
@@ -47,6 +48,10 @@
 	let retriedMetrics = $state.raw<Promise<Metrics>>();
 	const name = $derived(artist.display_name?.trim() || artist.handle || artist.did);
 	const owner = $derived(account.did === artist.did);
+	const reportable = $derived(!!account.agent && !owner);
+	let reporting = $state(false);
+	let reporter = $state<ReportSheet>();
+	let reportButton = $state<HTMLButtonElement>();
 	const tab = $derived(tabs.find(item => item === page.url.searchParams.get('tab')) ?? 'tracks');
 	const visibleMetrics = $derived(retriedMetrics ?? metrics);
 	const supportLabel = (url: string) => url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
@@ -170,7 +175,9 @@
 				{/if}
 				{#if owner}<a class="hero-round" href={resolve('/(app)/edit-profile')} aria-label="edit profile"><Icon name="edit" /></a>{/if}
 				<button class="hero-round" type="button" aria-label="Share artist" onclick={share}><Icon name="share" /></button>
+				{#if reportable}<button bind:this={reportButton} class="hero-round" type="button" aria-label={`Report ${name}`} aria-haspopup="dialog" onclick={async () => { reporting = true; await tick(); reporter?.show(); }}><Icon name="ph_flag" /></button>{/if}
 			</div>
+			{#if reporting}<ReportSheet bind:this={reporter} subject={artist.did} kind="artist" {name} owner={name} returnTo={profilePath} onclose={() => { reporting = false; reportButton?.focus(); }} />{/if}
 			{#if copied}<p role="status" class="subtle">link copied</p>{/if}
 		</div>
 	</header>
