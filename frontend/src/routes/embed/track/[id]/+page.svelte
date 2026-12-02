@@ -10,6 +10,7 @@
 		setMediaSessionPositionState
 	} from '$lib/media-session';
 	import { trackCoverCandidates } from '$lib/track-cover';
+	import { embedAudioSrc } from '$lib/components/embed/embed-audio';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -21,6 +22,7 @@
 		track.labels?.some((label) => label === 'sexual' || label === 'porn') ?? false
 	);
 
+	let audioSrc = $derived(embedAudioSrc(track));
 	let audio = $state<HTMLAudioElement>();
 	let paused = $state(true);
 	let currentTime = $state(0);
@@ -223,10 +225,10 @@
 		</div>
 	</div>
 
-	{#if !isAdultLabeled}
+	{#if audioSrc}
 		<audio
 			bind:this={audio}
-			src={track.r2_url}
+			src={audioSrc}
 			bind:paused
 			bind:currentTime
 			bind:duration
