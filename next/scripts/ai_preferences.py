@@ -14,6 +14,7 @@ override naming plyr.fm, then one for `fm.plyr.track`, then the default.
 from collections.abc import Iterable
 
 import httpx
+import psycopg
 
 COLLECTION = "community.lexicon.preference.ai"
 
@@ -73,11 +74,15 @@ def load_records(client: httpx.Client, did: str) -> list[dict]:
         params = {"repo": did, "collection": COLLECTION, "limit": 100}
         if cursor:
             params["cursor"] = cursor
-        resp = client.get(f"{endpoint}/xrpc/com.atproto.repo.listRecords", params=params)
+        resp = client.get(
+            f"{endpoint}/xrpc/com.atproto.repo.listRecords", params=params
+        )
         resp.raise_for_status()
         page = resp.json()
         records.extend(
-            item["value"] for item in page.get("records") or [] if isinstance(item.get("value"), dict)
+            item["value"]
+            for item in page.get("records") or []
+            if isinstance(item.get("value"), dict)
         )
         cursor = page.get("cursor")
         if not cursor or not page.get("records"):
@@ -99,3 +104,44 @@ def embedding_denied(
         if resolve(records, "embedding", entities, collection) is False:
             denied.add(did)
     return denied, unread
+
+
+def drop_denied(
+    client: httpx.Client,
+    conn: psycopg.Connection,
+    corpus: dict[str, dict],
+    settings,
+    dry_run: bool,
+) -> dict[str, dict]:
+    """the corpus without artists who said no to embedding; their stored vectors go too."""
+    print("reading artists' AI preferences...", flush=True)
+    host = httpx.URL(settings.api_origin).host
+    denied, unread = embedding_denied(
+        client,
+        (t["artist_did"] for t in corpus.values()),
+        {"plyr.fm", host, f"did:web:{host}"},
+        f"{settings.track_namespace}.track",
+    )
+    if unread:
+        print(
+            f"  {len(unread)} artists' accounts couldn't be read; keeping their tracks",
+            flush=True,
+        )
+    if not denied:
+        return corpus
+    kept = {k: t for k, t in corpus.items() if t["artist_did"] not in denied}
+    print(
+        f"  {len(denied)} artists said no to embedding: {len(corpus) - len(kept)} tracks left off",
+        flush=True,
+    )
+    if not dry_run:
+        with conn.cursor() as cur:
+            # a record uri is at://<did>/<collection>/<rkey>
+            cur.execute(
+                "DELETE FROM plyr_index.track_embeddings WHERE split_part(record_uri, '/', 3) = ANY(%s)",
+                (sorted(denied),),
+            )
+            if cur.rowcount:
+                print(f"  forgot {cur.rowcount} stored vectors", flush=True)
+        conn.commit()
+    return kept

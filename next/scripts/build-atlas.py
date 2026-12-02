@@ -254,19 +254,6 @@ def store_vector(
     conn.commit()
 
 
-def forget_vectors(conn: psycopg.Connection, artists: set[str]) -> None:
-    """drop stored vectors for artists who said no, by the did in each record uri."""
-    with conn.cursor() as cur:
-        cur.execute(
-            "DELETE FROM plyr_index.track_embeddings"
-            " WHERE split_part(record_uri, '/', 3) = ANY(%s)",
-            (sorted(artists),),
-        )
-        if cur.rowcount:
-            log(f"  forgot {cur.rowcount} stored vectors")
-    conn.commit()
-
-
 def seed_from_turbopuffer(
     client: httpx.Client,
     conn: psycopg.Connection,
@@ -383,23 +370,7 @@ def main() -> None:
     log("loading next's public catalog...")
     corpus = load_corpus(client, settings)
     log(f"  {len(corpus)} atlas-eligible tracks")
-
-    log("reading artists' AI preferences...")
-    host = httpx.URL(settings.api_origin).host
-    denied, unread = ai_preferences.embedding_denied(
-        client,
-        (t["artist_did"] for t in corpus.values()),
-        {"plyr.fm", host, f"did:web:{host}"},
-        f"{settings.track_namespace}.track",
-    )
-    if unread:
-        log(f"  {len(unread)} artists' accounts couldn't be read; keeping their tracks")
-    if denied:
-        dropped = [t["uri"] for t in corpus.values() if t["artist_did"] in denied]
-        corpus = {k: t for k, t in corpus.items() if t["artist_did"] not in denied}
-        log(f"  {len(denied)} artists said no to embedding: {len(dropped)} tracks left off")
-        if not args.dry_run:
-            forget_vectors(conn, denied)
+    corpus = ai_preferences.drop_denied(client, conn, corpus, settings, args.dry_run)
 
     if args.seed_turbopuffer and not args.dry_run:
         log("copying legacy vectors from turbopuffer...")
