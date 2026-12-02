@@ -65,8 +65,11 @@ class Bucket:
         if content_type:
             headers["content-type"] = content_type
         request = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
-        with urllib.request.urlopen(request, timeout=300) as response:
-            body = json.loads(response.read() or b"{}")
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                body = json.loads(response.read() or b"{}")
+        except urllib.error.HTTPError as error:
+            raise RuntimeError(f"r2 api {method} answered {error.code} for {len(data or b'')} bytes") from None
         if not body.get("success", True):
             raise RuntimeError(f"r2 api {method} failed")
         return body
@@ -97,11 +100,14 @@ def fetch(url: str, headers: dict[str, str] | None = None) -> tuple[int, dict[st
             headers = {k.lower(): v for k, v in response.headers.items()}
             # a dropped connection returns a short body without raising
             if "content-length" in headers and int(headers["content-length"]) != len(body):
+                print(f"short read: {len(body)} of {headers['content-length']} bytes")
                 return 0, headers, b""
             return response.status, headers, body
     except urllib.error.HTTPError as error:
         return error.code, {}, b""
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError) as error:
+        reason = getattr(error, "reason", error)
+        print(f"request failed: {type(error).__name__} ({type(reason).__name__})")
         return 0, {}, b""
 
 
@@ -171,7 +177,7 @@ def main() -> int:
                     failed += 1
             except Exception as error:  # one bad file mustn't block the rest
                 failed += 1
-                print(f"copy failed: {type(error).__name__}")
+                print(f"copy failed: {type(error).__name__}: {error}" if isinstance(error, RuntimeError) else f"copy failed: {type(error).__name__}")
     print(f"copied: {copied}, failed: {failed}")
     return 1 if failed else 0
 
