@@ -262,6 +262,9 @@ own labeler + osprey, iOS app.
 | indiemusi cross-posting | rare | drop |
 | bot DMs about new uploads (`moderation.plyr.fm` bot) | low | drop |
 | auto genre tags (replicate), CLAP into turbopuffer (modal) | 38 / 39 runs | drop; next's CLAP cron into pgvector replaces it |
+| piper polling `/now-playing/by-handle` | 1.5k polls, one account (`interleave.love`), 1 hit with a track | drop; next scrobbles to teal from the client |
+| leaflet mention search (`did:web:api.plyr.fm`, `parts.page.mention.search`) | 5 doc fetches, 0 searches | drop; delete the `parts.page.mention.service` record on flip day |
+| `/openapi.json`, `/docs`, `/health/freshness` | 36 / 14 / 1.4k (fly-internal monitor) | drop with prod |
 | account deletion / data export | not measured | next has none. data lives in users' PDSes, but plyr-held audio in R2 doesn't. port a "remove my plyr data" action soon after cutover (doesn't need to block) |
 
 ### moderation, specifically
