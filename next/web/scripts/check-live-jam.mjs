@@ -191,8 +191,8 @@ try {
     }))).catch(() => []);
     console.error('host media state', JSON.stringify(media));
   }
-  if (/PDS/.test(stage)) {
-    // where sign-in stopped: the PDS page's path and what it says (GitHub masks the account secrets)
+  {
+    // where it stopped: the page's path and what it says (GitHub masks the account secrets)
     const page = stage.startsWith('guest') ? guestClient?.page : hostClient?.page;
     const at = page ? new URL(page.url()) : null;
     const said = await page?.locator('body').innerText().catch(() => '') ?? '';
