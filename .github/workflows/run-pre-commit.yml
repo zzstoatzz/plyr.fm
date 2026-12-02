@@ -115,8 +115,10 @@ jobs:
             ${{ runner.os }}-prek-0.6.0-
 
       - name: run pre-commit
-        run: uvx prek@0.6.0 run --show-diff-on-failure --color=always ${{ steps.changed.outputs.args || '--all-files' }}
+        # ARGS is a list of paths, split into words on purpose
+        run: uvx prek@0.6.0 run --show-diff-on-failure --color=always $ARGS
         env:
+          ARGS: ${{ steps.changed.outputs.args || '--all-files' }}
           SKIP: ${{ steps.skip.outputs.list }}
 
       - name: prune uv cache
