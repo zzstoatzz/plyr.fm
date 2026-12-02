@@ -96,6 +96,19 @@ try {
   assert.deepEqual(await exactLikes(), []);
   assert.ok(['deleted', 'absent'].includes(await indexed(accepted, true)), 'reaction is still projected');
   console.log('390px Like and 1280px Unlike passed, including browser reload, PDS record, and Next projection cleanup');
+
+  // reporting: the flag opens the sheet on someone else's artist page and
+  // comments. the xrpc route above aborts any report POST, so nothing is sent.
+  stage = 'opening the report sheet on the artist page';
+  const artistName = track.artist.display_name?.trim() || track.artist.handle || track.artist.did;
+  await page.goto(app + '/u/' + track.artist.did);
+  await page.getByRole('button', { name: 'Report ' + artistName, exact: true }).click();
+  const artistSheet = page.getByRole('dialog', { name: 'report ' + artistName, exact: true });
+  await artistSheet.waitFor();
+  assert.equal(await artistSheet.getByText("sexual content that isn't marked").count(), 0, 'the sensitive-audio reason is track-only');
+  await artistSheet.getByRole('button', { name: 'Close report ' + artistName, exact: true }).click();
+  await artistSheet.waitFor({ state: 'hidden' });
+  console.log('artist report sheet opened and closed');
 } catch (error) { errors.push(new Error(`live reaction failed at ${stage} (${error.name})`)); }
 finally {
   try { if (consented) await account.signOut(page, '/settings'); }
