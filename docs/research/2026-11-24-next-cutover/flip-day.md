@@ -19,7 +19,7 @@ access. everything else a thread can run.
 - iOS public release is its own track now (plan.md section 0): TestFlight builds keep working through the flip, and a dual-scheme native build lets the flip reach phones as an OTA
 - [ ] **nate:** lower TTLs on `plyr.fm`, `www.plyr.fm` and `api.plyr.fm`
 - [ ] **nate:** `fly certs add api.plyr.fm -a plyr-api-zig-canary`, so the cert is ready before DNS moves
-- [ ] dress rehearsal on next.plyr.fm: `next catalog diff` clean (today: 1368/1389, remainder explained), plus the route × phone/desktop × light/dark × signed in/out matrix, an upload, a jam, radio, a third-party embed, `/track/1667` and a gated legacy track
+- [x] dress rehearsal on next.plyr.fm (done 12-02, details in plan.md R1; sign-in/upload/jam/like/publish keep running nightly as `next live rehearsal`): `next catalog diff` clean (today: 1368/1389, remainder explained), plus the route × phone/desktop × light/dark × signed in/out matrix, an upload, a jam, radio, a third-party embed, `/track/1667` and a gated legacy track
 - [ ] announcement drafted ("sign in once more"; the consent screen lists next's scopes)
 
 ## the flip (nate, in order)
@@ -41,7 +41,7 @@ access. everything else a thread can run.
 4. **api on api.plyr.fm.** **nate:** point DNS at `plyr-api-zig-canary`. it already answers `/audio/{id}`, `/tracks/{id}`, `/oembed` and `/radio/*`. keep `api.next.plyr.fm` as an alias. `SPACE_SERVICE_DID` stays `did:web:api.next.plyr.fm`, because space uris are baked into records.
 5. **radio.** **nate:** deploy `plyr-radio` at the #2848 pin with `PLYR_PRESENCE=off`.
 6. **labeler.** nothing to do (done 11-29). prod's `transparency.py` stops posting as `moderation.plyr.fm` when prod stops; the herald keeps posting.
-7. **smoke**, in a real browser and on the phone: sign in on web, playback, radio, an embed, `plyr.fm/track/1667`, a bluesky link card, an upload. the first sign-ins are the canary for PDSes caching the old oauth metadata.
+7. **smoke**, in a real browser and on the phone: sign in on web with "remember me" on and once with it off, playback, radio, an embed, `plyr.fm/track/1667`, a bluesky link card, an upload. the first sign-ins are the canary for PDSes caching the old oauth metadata.
 8. **announce.**
 9. re-run `upload-audio.yml` path once against next (F2) so the next Monday episode isn't the first try.
 
