@@ -15,7 +15,7 @@ test('resume binds both existing fixture identifiers and requires full-size mode
 });
 
 for (const state of ['complete', 'transferring']) test(`resume refuses ${state === 'complete' ? 'completed bytes' : 'an existing record'} before mutations`, async t => {
-  const env = { ZAT_TEST_PDS: 'https://fixture.invalid', ZAT_TEST_HANDLE: 'fixture.invalid', ZAT_TEST_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_ACTIONS: 'true', RUNNER_OS: 'Linux', VERIFY_UPLOAD_FULLSIZE: 'true', RESUME_UPLOAD_ID: 'de9b411a-4b7d-4cbd-90e8-e985445ebd54', RESUME_RECORD_RKEY: '3n24pxgwdfk2w' };
+  const env = { LIVE_CHECK_PDS: 'https://fixture.invalid', LIVE_CHECK_HANDLE: 'fixture.invalid', LIVE_CHECK_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_ACTIONS: 'true', RUNNER_OS: 'Linux', VERIFY_UPLOAD_FULLSIZE: 'true', RESUME_UPLOAD_ID: 'de9b411a-4b7d-4cbd-90e8-e985445ebd54', RESUME_RECORD_RKEY: '3n24pxgwdfk2w' };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   const cwd = process.cwd(), directory = await mkdtemp(join(tmpdir(), 'upload-resume-'));
   Object.assign(process.env, env); process.chdir(directory);
@@ -35,7 +35,7 @@ for (const state of ['complete', 'transferring']) test(`resume refuses ${state =
 });
 
 for (const failure of [undefined, 'start-invalid', 'start-lost', 'part', 'status', 'create', 'activate', 'cleanup']) test(`deployed fixture exact cleanup: ${failure ?? 'success'}`, async t => {
-  const env = { ZAT_TEST_PDS: 'https://fixture.invalid', ZAT_TEST_HANDLE: 'fixture.invalid', ZAT_TEST_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch' };
+  const env = { LIVE_CHECK_PDS: 'https://fixture.invalid', LIVE_CHECK_HANDLE: 'fixture.invalid', LIVE_CHECK_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch' };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
   t.after(() => { for (const [key, value] of Object.entries(previous)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
@@ -97,7 +97,7 @@ for (const failure of [undefined, 'start-invalid', 'start-lost', 'part', 'status
 });
 
 test('diagnostics retain a bounded public proof without record or upload writes', async t => {
-  const env = { ZAT_TEST_PDS: 'https://fixture.invalid', ZAT_TEST_HANDLE: 'fixture.invalid', ZAT_TEST_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch', DIAGNOSE_UPLOAD: 'true' };
+  const env = { LIVE_CHECK_PDS: 'https://fixture.invalid', LIVE_CHECK_HANDLE: 'fixture.invalid', LIVE_CHECK_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch', DIAGNOSE_UPLOAD: 'true' };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
   const cwd = process.cwd(), directory = await mkdtemp(join(tmpdir(), 'upload-proof-'));
@@ -121,7 +121,7 @@ test('diagnostics retain a bounded public proof without record or upload writes'
 });
 
 test('fixture refuses nonmanual or nonmain use before network mutations', async t => {
-  const env = { ZAT_TEST_PDS: 'https://fixture.invalid', ZAT_TEST_HANDLE: 'fixture.invalid', ZAT_TEST_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/not-main', GITHUB_EVENT_NAME: 'workflow_dispatch' };
+  const env = { LIVE_CHECK_PDS: 'https://fixture.invalid', LIVE_CHECK_HANDLE: 'fixture.invalid', LIVE_CHECK_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/not-main', GITHUB_EVENT_NAME: 'workflow_dispatch' };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
   t.after(() => { for (const [key, value] of Object.entries(previous)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
@@ -132,7 +132,7 @@ test('fixture refuses nonmanual or nonmain use before network mutations', async 
 });
 
 test('only an executor deploy push may run the fixture outside a manual dispatch', async t => {
-  const base = { ZAT_TEST_PDS: 'https://fixture.invalid', ZAT_TEST_HANDLE: 'fixture.invalid', ZAT_TEST_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'push', GITHUB_ACTIONS: 'true', RUNNER_OS: 'Linux' };
+  const base = { LIVE_CHECK_PDS: 'https://fixture.invalid', LIVE_CHECK_HANDLE: 'fixture.invalid', LIVE_CHECK_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'push', GITHUB_ACTIONS: 'true', RUNNER_OS: 'Linux' };
   const keys = [...Object.keys(base), 'GITHUB_WORKFLOW', 'VERIFY_UPLOAD_PROCESSING', 'VERIFY_UPLOAD_FULLSIZE'];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   t.after(() => { for (const [key, value] of Object.entries(previous)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
@@ -155,7 +155,7 @@ test('only an executor deploy push may run the fixture outside a manual dispatch
 });
 
 test('full-size fixture refuses local execution before network or allocation', async t => {
-  const env = { ZAT_TEST_PDS: 'https://fixture.invalid', ZAT_TEST_HANDLE: 'fixture.invalid', ZAT_TEST_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch', VERIFY_UPLOAD_FULLSIZE: 'true', GITHUB_ACTIONS: 'false', RUNNER_OS: 'Linux' };
+  const env = { LIVE_CHECK_PDS: 'https://fixture.invalid', LIVE_CHECK_HANDLE: 'fixture.invalid', LIVE_CHECK_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch', VERIFY_UPLOAD_FULLSIZE: 'true', GITHUB_ACTIONS: 'false', RUNNER_OS: 'Linux' };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
   t.after(() => { for (const [key, value] of Object.entries(previous)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
@@ -166,7 +166,7 @@ test('full-size fixture refuses local execution before network or allocation', a
 });
 
 for (const lostReceipt of [false, true]) test(`prepublication cancels the transfer with ${lostReceipt ? 'a lost' : 'an acknowledged'} part receipt`, async t => {
-  const env = { ZAT_TEST_PDS: 'https://fixture.invalid', ZAT_TEST_HANDLE: 'fixture.invalid', ZAT_TEST_PASSWORD: 'secret',
+  const env = { LIVE_CHECK_PDS: 'https://fixture.invalid', LIVE_CHECK_HANDLE: 'fixture.invalid', LIVE_CHECK_PASSWORD: 'secret',
     GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch', VERIFY_UPLOAD_PREPUBLICATION: 'true' };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);

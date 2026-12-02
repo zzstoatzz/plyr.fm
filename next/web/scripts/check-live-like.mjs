@@ -8,7 +8,7 @@ const uri = 'at://did:plc:siv7zbedip4vcet4v67piibr/fm.plyr.track/3mrttu6zg4k22';
 const id = idFromUri('trk_', uri);
 const path = '/track/' + id;
 const collection = 'fm.plyr.like';
-const { ZAT_TEST_HANDLE: handle, ZAT_TEST_PASSWORD: password, ZAT_TEST_PDS: origin } = process.env;
+const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 
 const request = (url, init) => fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(15_000) });
 async function json(url, init) {

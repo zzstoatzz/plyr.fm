@@ -149,8 +149,8 @@ jobs:
           exit 1
       - name: write, wait, scan, check
         env:
-          TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
+          TEST_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          TEST_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
           DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
           AUDD_API_TOKEN: ${{ secrets.AUDD_API_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

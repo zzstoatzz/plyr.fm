@@ -148,7 +148,7 @@ async function verifyPrepublication(makeTransport, source, audioUrl, recordUrl) 
 
 export async function main({ deleteObject = deleteFixtureObject, verifyProcessing = verifyProcessedMedia } = {}) {
   const prepublication = process.env.VERIFY_UPLOAD_PREPUBLICATION === 'true';
-  const required = ['ZAT_TEST_PDS', 'ZAT_TEST_HANDLE', 'ZAT_TEST_PASSWORD'];
+  const required = ['LIVE_CHECK_PDS', 'LIVE_CHECK_HANDLE', 'LIVE_CHECK_PASSWORD'];
   if (!prepublication) required.push('CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID');
   for (const name of required) assert.ok(process.env[name], `missing ${name}`);
   const fullSize = process.env.VERIFY_UPLOAD_FULLSIZE === 'true';
@@ -162,10 +162,10 @@ export async function main({ deleteObject = deleteFixtureObject, verifyProcessin
   if (processing) assert.ok(process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_OS === 'Linux', 'processing fixture is cloud-only');
   const identity = fixtureIdentity();
   assert.ok(!processing || !identity.resume, 'processing recovery needs its own diagnosed reservation');
-  const pds = new URL(process.env.ZAT_TEST_PDS);
+  const pds = new URL(process.env.LIVE_CHECK_PDS);
   assert.ok(pds.protocol === 'https:' && !pds.username && !pds.password, 'invalid fixture PDS');
   const xrpc = method => new URL(`/xrpc/${method}`, pds).href;
-  const session = await json(xrpc('com.atproto.server.createSession'), post({ identifier: process.env.ZAT_TEST_HANDLE, password: process.env.ZAT_TEST_PASSWORD }));
+  const session = await json(xrpc('com.atproto.server.createSession'), post({ identifier: process.env.LIVE_CHECK_HANDLE, password: process.env.LIVE_CHECK_PASSWORD }));
   assert.ok(typeof session.did === 'string' && session.did.startsWith('did:'), 'invalid fixture DID');
   assert.ok(typeof session.accessJwt === 'string', 'missing fixture session');
   if (process.env.DIAGNOSE_UPLOAD === 'true') return diagnose(session.did, xrpc);

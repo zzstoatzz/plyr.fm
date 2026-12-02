@@ -9,7 +9,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 
-const { ZAT_TEST_HANDLE: handle, ZAT_TEST_PASSWORD: password, ZAT_TEST_PDS: origin } = process.env;
+const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 const api = 'https://api.next.plyr.fm';
 const title = `live space sync check ${new Date().toISOString()}`;
 // the consumer re-lists spaces every minute, then the stream replays the space from the start

@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 const coordinator = 'https://jams.next.plyr.fm';
 const authorizer = coordinator + '/v1/uploads/authorize';
-const { ZAT_TEST_HANDLE: handle, ZAT_TEST_PASSWORD: password, ZAT_TEST_PDS: pdsUrl } = process.env;
+const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: pdsUrl } = process.env;
 const { pds, signIn, signOut } = await browserAccount(handle, password, pdsUrl);
 
 function wave(name) {
