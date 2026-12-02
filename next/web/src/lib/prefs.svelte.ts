@@ -1,5 +1,7 @@
-import type { Agent } from '@plyr/next-core/auth-state';
+import type { Auth } from '@plyr/next-core/auth-state';
+import type { RepoRpc } from '@plyr/next-core/publishing/repo-rpc';
 import { preferenceTransport } from '@plyr/next-core/preference-transport';
+import { withHiddenTagsRecord } from '@plyr/next-core/feed-preferences';
 import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
 import { DEFAULT_AT_CLIENT, isAtClient, type AtClientName } from '@plyr/next-core/at-clients';
 import { invalidate } from '$app/navigation';
@@ -144,7 +146,9 @@ async function sync() {
 	}
 }
 
-export function restorePrefs(did: string | null, agent: Agent | null, accountSync: boolean) {
+type Signed = Pick<Auth<RepoRpc>, 'did' | 'agent' | 'rpc' | 'accountSync' | 'feedPreferences'>;
+
+export function restorePrefs({ did, agent, rpc, accountSync, feedPreferences }: Signed) {
 	account?.controller.abort();
 	account = undefined;
 	tealVerified = false;
@@ -158,7 +162,7 @@ export function restorePrefs(did: string | null, agent: Agent | null, accountSyn
 	const controller = new AbortController();
 	account = {
 		key: cacheKey, controller, pending: decode(cached.pending), busy: false,
-		request: agent && accountSync ? preferenceTransport(agent, authConfig, controller.signal) : undefined
+		request: agent && accountSync ? withHiddenTagsRecord(preferenceTransport(agent, authConfig, controller.signal), rpc && feedPreferences ? { rpc, did, collection: authConfig.NSID.preferences } : null) : undefined
 	};
 	apply({ ...local, ...decode(cached.prefs), ...account.pending });
 	void sync();

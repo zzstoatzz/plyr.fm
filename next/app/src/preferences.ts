@@ -5,6 +5,7 @@ import { accountPreferences, type PersonalPreferences } from './preference-sync'
 import { readLocal, writeLocal } from './storage';
 import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
 import { DEFAULT_AT_CLIENT } from '@plyr/next-core/at-clients';
+import { NSID } from './auth-config';
 
 export type Preferences = PersonalPreferences & { volume: number };
 export type PreferenceStatus = 'local' | 'syncing' | 'synced' | 'error';
@@ -36,7 +37,7 @@ export function usePreferences(auth: Auth) {
 	const [status, setStatus] = useState<PreferenceStatus>('local');
 	const current = useRef(preferences);
 	const active = useRef<Account | null>(null);
-	const { did, agent, accountSync } = auth;
+	const { did, agent, rpc, accountSync, feedPreferences } = auth;
 
 	const apply = useCallback((value: Preferences) => {
 		current.current = value;
@@ -88,7 +89,8 @@ export function usePreferences(auth: Auth) {
 			return;
 		}
 		const controller = new AbortController();
-		const remote = agent && accountSync ? accountPreferences(agent, controller.signal) : null;
+		const record = rpc && feedPreferences ? { rpc, did, collection: NSID.preferences } : null;
+		const remote = agent && accountSync ? accountPreferences(agent, controller.signal, record) : null;
 		const account: Account = { did, controller, remote, pending: {}, busy: false };
 		let value = local;
 		try {
@@ -112,7 +114,7 @@ export function usePreferences(auth: Auth) {
 			if (active.current === account) active.current = null;
 			subscription.remove();
 		};
-	}, [agent, apply, did, accountSync, sync]);
+	}, [agent, apply, did, rpc, accountSync, feedPreferences, sync]);
 
 	function setPreferences(patch: Partial<Preferences>) {
 		apply({ ...current.current, ...patch });

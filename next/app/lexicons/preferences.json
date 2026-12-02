@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "fm.plyr.preferences",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "literal:self",
+      "description": "A listener's own choices about what plyr.fm shows them, kept in their account so any app can honor them. When the record is missing, apps use their own defaults.",
+      "record": {
+        "type": "object",
+        "required": ["updatedAt"],
+        "properties": {
+          "hiddenTags": {
+            "type": "array",
+            "maxLength": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Tracks carrying any of these tags stay out of feeds and radio. They still show on the artist's page and at their own link. Lowercase. An empty list hides nothing. 'ai' also covers accounts plyr.fm has labeled for AI-generated audio."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When the listener last changed this record."
+          }
+        }
+      }
+    }
+  }
+}

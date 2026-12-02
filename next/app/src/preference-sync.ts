@@ -1,4 +1,5 @@
 import { preferenceTransport } from '@plyr/next-core/preference-transport';
+import { withHiddenTagsRecord, type PreferenceRecord } from '@plyr/next-core/feed-preferences';
 import type { Agent } from './auth-state';
 import { JAM_COORDINATOR_URL, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE } from './auth-config';
 import { hiddenTags } from '@plyr/next-core/hidden-tags';
@@ -37,8 +38,8 @@ export function decodePreferences(value: unknown): Partial<PersonalPreferences> 
 	return prefs;
 }
 
-export function accountPreferences(agent: Agent, signal: AbortSignal) {
-	const call = preferenceTransport(agent, { JAM_COORDINATOR_URL, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE }, signal);
+export function accountPreferences(agent: Agent, signal: AbortSignal, record: PreferenceRecord | null) {
+	const call = withHiddenTagsRecord(preferenceTransport(agent, { JAM_COORDINATOR_URL, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE }, signal), record);
 
 	return {
 		read: async () => decodePreferences(await call()),

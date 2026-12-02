@@ -4,9 +4,11 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { auth, authorizeScrobbling, canScrobble, logout } from '$lib/auth';
+	import { addGrants, auth, authorizeScrobbling, canScrobble, grantFailure, logout } from '$lib/auth';
+	import { authConfig } from '$lib/auth-config';
 	import { player } from '$lib/player.svelte';
 	import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
+	import { showsAi, withAi } from '@plyr/next-core/feed-preferences';
 	import { AT_CLIENTS } from '@plyr/next-core/at-clients';
 	import { atClientIcon } from '$lib/at-client-icons';
 	import { accents, fonts, prefs, scales, setPrefs, themes } from '$lib/prefs.svelte';
@@ -46,6 +48,11 @@
 		setPrefs({ hiddenTags: tags });
 		tagDraft = undefined;
 		tagError = '';
+		// hidden tags are saved to your own account: ask for that once, then the change saves on the way back
+		if (account.did && account.accountSync && !account.feedPreferences) {
+			void addGrants([`repo:${authConfig.NSID.preferences}`], '/settings')
+				.catch(failure => { tagError = grantFailure(failure) ?? ''; });
+		}
 	}
 
 	async function signOut() {
@@ -129,16 +136,22 @@
 
 	<section aria-labelledby="discovery">
 		<h2 id="discovery">discovery</h2>
-		<div class="card tags">
-			<label for="hidden-tags"><strong>hidden tags</strong><small id="hidden-detail">keep these tags out of latest tracks. artist pages and search still show them. hiding ai also hides accounts labeled for AI-generated audio.</small></label>
-			<input id="hidden-tags" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="none" aria-describedby="hidden-detail{tagError ? ' hidden-error' : ''}" aria-invalid={!!tagError}
-				value={tagValue} oninput={event => { tagDraft = event.currentTarget.value; tagError = ''; }}
-				onkeydown={event => { if (event.key === 'Enter') saveTags(hiddenTags(tagValue.split(',').filter(tag => tag.trim()))); }} />
-			{#if tagError}<p id="hidden-error" class="tag-error" role="alert">{tagError}</p>{/if}
-			<div class="tag-actions">
-				<button class="text-button save" type="button" disabled={tagDraft === undefined} onclick={() => saveTags(hiddenTags(tagValue.split(',').filter(tag => tag.trim())))}>save</button>
-				<button class="text-button" type="button" onclick={() => saveTags([])}>show all tags</button>
-				<button class="text-button" type="button" onclick={() => saveTags([...DEFAULT_HIDDEN_TAGS])}>restore defaults</button>
+		<div class="card">
+			<label class="toggle">
+				<span><strong>show AI-made tracks</strong><small id="ai-detail">tracks tagged ai stay out of latest until you turn this on. artist pages and search still show them.</small></span>
+				<input type="checkbox" role="switch" aria-label="show AI-made tracks" aria-describedby="ai-detail" checked={showsAi(prefs.hiddenTags)} onchange={event => saveTags(withAi(prefs.hiddenTags, event.currentTarget.checked))} />
+			</label>
+			<div class="tags">
+				<label for="hidden-tags"><strong>hidden tags</strong><small id="hidden-detail">keep these tags out of latest tracks. artist pages and search still show them. hiding ai also hides accounts labeled for AI-generated audio.</small></label>
+				<input id="hidden-tags" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="none" aria-describedby="hidden-detail{tagError ? ' hidden-error' : ''}" aria-invalid={!!tagError}
+					value={tagValue} oninput={event => { tagDraft = event.currentTarget.value; tagError = ''; }}
+					onkeydown={event => { if (event.key === 'Enter') saveTags(hiddenTags(tagValue.split(',').filter(tag => tag.trim()))); }} />
+				{#if tagError}<p id="hidden-error" class="tag-error" role="alert">{tagError}</p>{/if}
+				<div class="tag-actions">
+					<button class="text-button save" type="button" disabled={tagDraft === undefined} onclick={() => saveTags(hiddenTags(tagValue.split(',').filter(tag => tag.trim())))}>save</button>
+					<button class="text-button" type="button" onclick={() => saveTags([])}>show all tags</button>
+					<button class="text-button" type="button" onclick={() => saveTags([...DEFAULT_HIDDEN_TAGS])}>restore defaults</button>
+				</div>
 			</div>
 		</div>
 	</section>
@@ -234,7 +247,7 @@
 	[data-font='system'] { font-family: system-ui, -apple-system, sans-serif; }
 	[data-font='mono'] { font-family: ui-monospace, Menlo, Consolas, monospace; }
 	[data-font='serif'] { font-family: Georgia, 'Times New Roman', serif; }
-	.tags { display: grid; gap: 0.6rem; padding-block: 0.85rem; }
+	.tags { display: grid; gap: 0.6rem; padding-block: 0.85rem; border-top: 1px solid var(--line); }
 	.tags label { display: grid; gap: 0.15rem; }
 	.tags small { color: var(--muted); }
 	.tags input[type='text'] { min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--line); border-radius: 0.55rem; background: var(--raised); }
