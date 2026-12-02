@@ -25,6 +25,7 @@ export async function browserAccount(handle, password, pdsUrl) {
     }, issuer);
     step('opening sign-in');
     await page.locator('main').getByRole('link', { name: link, exact: true }).click();
+    step('typing the handle on the sign-in page');
     await page.getByLabel('atmosphere account').fill(handle);
     await page.locator('main form button[type=submit]').click();
     step('redirecting to the dedicated PDS');
