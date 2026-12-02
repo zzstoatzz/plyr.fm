@@ -100,7 +100,7 @@ try {
   // reporting: the flag opens the sheet on someone else's artist page and
   // comments. the xrpc route above aborts any report POST, so nothing is sent.
   stage = 'opening the report sheet on the artist page';
-  const artistName = track.artist.display_name?.trim() || track.artist.handle || track.artist.did;
+  const artistName = track.artist.profile?.display_name?.trim() || track.artist.profile?.handle || track.artist.did;
   await page.goto(app + '/u/' + track.artist.did);
   await page.getByRole('button', { name: 'Report ' + artistName, exact: true }).click();
   const artistSheet = page.getByRole('dialog', { name: 'report ' + artistName, exact: true });
