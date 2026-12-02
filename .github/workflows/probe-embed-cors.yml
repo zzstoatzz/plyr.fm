@@ -10,16 +10,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: headers
         run: |
-          curl -s 'https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getTrack?uri=at://did:plc:kr5az4i372zxvoy6xc7kflvq/fm.plyr.track/3n3mb5tq6x222' | jq -c . | head -c 4000; echo
-          cur=""; : > /tmp/all.jsonl
-          for i in $(seq 1 40); do
-            r=$(curl -s "https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.listTracks?limit=100${cur:+&cursor=$cur}")
-            echo "$r" | jq -c '.data[] | {id, dl: .access.download_policy, vis: .access.visibility, gate: (.access.gate != null), space: (.access.space_uri != null)}' >> /tmp/all.jsonl
-            cur=$(echo "$r" | jq -r '.cursor // empty'); [ -z "$cur" ] && break
-          done
-          wc -l /tmp/all.jsonl
-          jq -s -c 'group_by([.vis,.dl,.gate,.space]) | map({k: .[0] | [.vis,.dl,.gate,.space], n: length})' /tmp/all.jsonl
-          echo '[]' > /tmp/picks.json
+          curl -s 'https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.listTracks?limit=100' > /tmp/page.json
+          jq -c '[.data[] | select(.access.visibility=="public" and .access.gate==null and .access.space_uri==null and (.access.download_policy=="off" or .access.download_policy=="supporters"))] | map({id, uri: .record.uri, dl: .access.download_policy})' /tmp/page.json > /tmp/picks.json
+          for u in $(jq -r '.[].uri' /tmp/picks.json); do curl -s "https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getPlayback?uri=$u" | jq -c '{status: .availability.status, url: .availability.delivery.url}'; done
+          for f in 973b3dcfdfb9ad0b 71f4a918a83ca334 ff6b35139e0bfe76; do echo "== /audio/$f"; curl -s -o /dev/null -D - "https://api.next.plyr.fm/audio/$f" | grep -iE '^(HTTP|location)'; done
       - name: browser
         run: |
           mkdir /tmp/p && cd /tmp/p && npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
