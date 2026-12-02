@@ -11,7 +11,7 @@ import { idFromUri } from '../edge/link-preview.js';
 const api = 'https://api.next.plyr.fm';
 const audioOrigin = 'https://plyr-next-audio.n8-3e9.workers.dev';
 const collection = 'fm.plyr.track';
-const { ZAT_TEST_HANDLE: handle, ZAT_TEST_PASSWORD: password, ZAT_TEST_PDS: origin } = process.env;
+const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 // AAC with its moov after mdat, the shape of an iPhone voice memo
 const audio = readFileSync(new URL('./fixtures/voice-memo-shape.m4a', import.meta.url));
 const title = `live publish check ${new Date().toISOString()}`;

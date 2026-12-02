@@ -12,10 +12,10 @@ export async function browserAccount(handle, password, pdsUrl) {
   assert.ok(issuer === pds.origin && new URL(authorize).origin === issuer && new URL(revoke).origin === issuer, 'unexpected authorization server metadata');
 
   async function signIn(page, step, link = 'sign in') {
-    // pds.zat.dev paints its sign-in page with a WebGL scene (zds's garden skin,
-    // 2026-11-24). Headless CI renders it in software, which at desktop widths
-    // starves the page until clicks time out. Without a WebGL context the PDS
-    // serves its plain paper page; this applies to the PDS origin only.
+    // a zds sign-in page can paint a WebGL scene (its skins do). Headless CI
+    // renders it in software, which at desktop widths starves the page until
+    // clicks time out. Without a WebGL context the PDS serves its plain paper
+    // page; this applies to the PDS origin only.
     await page.addInitScript((origin) => {
       if (location.origin !== origin) return;
       const getContext = HTMLCanvasElement.prototype.getContext;

@@ -120,7 +120,7 @@ fixture with teardown; no production account writes are part of this slice.
 
 After both exact deployment versions are verified, dispatch the existing
 `next audio service` workflow on main with `verify_upload=true`. The fixture
-uses the existing `ZAT_TEST_*` account secrets and Cloudflare credentials. It
+uses the existing `LIVE_CHECK_*` account secrets and Cloudflare credentials. It
 requires R2 object-delete permission and preflights that permission against its
 fresh generated key before staging bytes or creating a record. It
 creates one fresh integration-test record, stages 4044 bytes, verifies signed

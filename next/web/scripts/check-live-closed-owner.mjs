@@ -8,7 +8,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 
-const { ZAT_TEST_HANDLE: handle, ZAT_TEST_PASSWORD: password, ZAT_TEST_PDS: origin } = process.env;
+const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 const title = `live closed owner check ${new Date().toISOString()}`;
 // eight seconds of quiet 8 kHz mono WAV, which every Chromium build decodes
 const audio = Buffer.alloc(44 + 8000 * 2 * 8);

@@ -7,8 +7,8 @@ const api = 'https://api.next.plyr.fm';
 const jamType = 'fm.plyr.next.jam';
 const track = 'Sounds of the Drone Mix';
 const artistPath = '/u/did:plc:cqqtuv75m7e5s4uj6nw4czyu';
-const { ZAT_TEST_HANDLE: hostHandle, ZAT_TEST_PASSWORD: hostPassword, ZAT_TEST_PDS: hostOrigin,
-  ALPHA_TEST_HANDLE: guestHandle, ALPHA_TEST_PASSWORD: guestPassword } = process.env;
+const { LIVE_CHECK_HANDLE: hostHandle, LIVE_CHECK_PASSWORD: hostPassword, LIVE_CHECK_PDS: hostOrigin,
+  LIVE_CHECK_GUEST_HANDLE: guestHandle, LIVE_CHECK_GUEST_PASSWORD: guestPassword } = process.env;
 assert.ok(hostHandle && guestHandle && hostHandle !== guestHandle && guestPassword, 'two dedicated accounts are required');
 
 async function fetchJson(url, label) {
