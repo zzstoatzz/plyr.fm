@@ -49,7 +49,9 @@ BUCKET = "plyr-next-audio"
 # next's audio worker (next/services/audio): serves `audio/{cid}` publicly
 AUDIO_ORIGIN = "https://plyr-next-audio.n8-3e9.workers.dev"
 LEGACY_PREFIX = "https://api.plyr.fm/audio/"
-MAX_BYTES = 104_857_600  # the worker's limit, the track lexicon's audioBlob.maxSize
+# the R2 api's single-request upload limit (wrangler's too); the worker serves
+# any size back. long mixes run past the 100 MB a blob or worker PUT allows.
+MAX_BYTES = 300 * 1024 * 1024
 USER_AGENT = "plyr.fm-next-legacy-audio-copy/0.1 (+https://plyr.fm)"
 
 
