@@ -38,8 +38,8 @@ export function decodePreferences(value: unknown): Partial<PersonalPreferences> 
 	return prefs;
 }
 
-export function accountPreferences(agent: Agent, signal: AbortSignal, record: PreferenceRecord | null) {
-	const call = withHiddenTagsRecord(preferenceTransport(agent, { JAM_COORDINATOR_URL, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE }, signal), record);
+export function accountPreferences(agent: Agent, signal: AbortSignal, record: PreferenceRecord | null, onDevice: () => string[]) {
+	const call = withHiddenTagsRecord(preferenceTransport(agent, { JAM_COORDINATOR_URL, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE }, signal), record, onDevice);
 
 	return {
 		read: async () => decodePreferences(await call()),

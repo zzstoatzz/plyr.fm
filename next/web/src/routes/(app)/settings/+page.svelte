@@ -139,7 +139,7 @@
 		<div class="card">
 			<label class="toggle">
 				<span><strong>show AI-made tracks</strong><small id="ai-detail">tracks tagged ai stay out of latest until you turn this on. artist pages and search still show them.</small></span>
-				<input type="checkbox" role="switch" aria-label="show AI-made tracks" aria-describedby="ai-detail" checked={showsAi(prefs.hiddenTags)} onchange={event => saveTags(withAi(prefs.hiddenTags, event.currentTarget.checked))} />
+				<input type="checkbox" role="switch" aria-label="show AI-made tracks" aria-describedby="ai-detail" checked={showsAi(prefs.hiddenTags)} onchange={event => { const input = event.currentTarget; const tags = withAi(prefs.hiddenTags, input.checked); if (!tags) input.checked = !input.checked; saveTags(tags); }} />
 			</label>
 			<div class="tags">
 				<label for="hidden-tags"><strong>hidden tags</strong><small id="hidden-detail">keep these tags out of latest tracks. artist pages and search still show them. hiding ai also hides accounts labeled for AI-generated audio.</small></label>

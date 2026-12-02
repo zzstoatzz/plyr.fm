@@ -58,10 +58,10 @@ test('the AI switch adds and removes only the AI tags', () => {
 	assert.equal(withAi(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], false), undefined, 'past the limit is refused, not truncated');
 });
 
-test('no record yet reads as the defaults, and settings never carry hidden tags', async () => {
+test('no record yet is given the defaults, and settings never carry hidden tags', async () => {
 	const seen: (Record<string, unknown> | undefined)[] = [];
 	const account = pds();
-	const result = await withHiddenTagsRecord(settings(seen), account.record())();
+	const result = await withHiddenTagsRecord(settings(seen), account.record(), () => [...DEFAULT_HIDDEN_TAGS])();
 	assert.deepEqual(result, { theme: 'dark', hiddenTags: DEFAULT_HIDDEN_TAGS });
 	assert.deepEqual(seen, [undefined]);
 });
@@ -69,7 +69,7 @@ test('no record yet reads as the defaults, and settings never carry hidden tags'
 test('hidden tags are written to the account, other settings to the settings service', async () => {
 	const seen: (Record<string, unknown> | undefined)[] = [];
 	const account = pds({ $type: collection, hiddenTags: ['ai'], somethingNewer: 1, updatedAt: '2026-01-01T00:00:00Z' });
-	const result = await withHiddenTagsRecord(settings(seen), account.record())({ theme: 'light', hiddenTags: ['noise'] });
+	const result = await withHiddenTagsRecord(settings(seen), account.record(), () => ['ai'])({ theme: 'light', hiddenTags: ['noise'] });
 	assert.deepEqual(seen, [{ theme: 'light' }]);
 	assert.deepEqual(result, { theme: 'dark', hiddenTags: ['noise'] });
 	const saved = account.stored()!;
@@ -81,21 +81,42 @@ test('hidden tags are written to the account, other settings to the settings ser
 
 test('a save that lost a race reads the other write and saves over it', async () => {
 	const account = pds({ $type: collection, hiddenTags: ['ai'] }, { raceOnce: true });
-	await withHiddenTagsRecord(settings([]), account.record())({ hiddenTags: [] });
+	await withHiddenTagsRecord(settings([]), account.record(), () => ['ai'])({ hiddenTags: [] });
 	assert.deepEqual(account.stored()!.hiddenTags, []);
 	assert.equal(account.stored()!.fromElsewhere, true);
 });
 
 test('an unreachable account keeps what the device has; a failed save throws so it is retried', async () => {
 	const offline = pds(undefined, { failReads: true });
-	const read = await withHiddenTagsRecord(settings([]), offline.record())();
+	const read = await withHiddenTagsRecord(settings([]), offline.record(), () => ['ai'])();
 	assert.equal('hiddenTags' in (read as object), false);
-	await assert.rejects(withHiddenTagsRecord(settings([]), offline.record())({ hiddenTags: ['noise'] }));
+	await assert.rejects(withHiddenTagsRecord(settings([]), offline.record(), () => ['ai'])({ hiddenTags: ['noise'] }));
 });
 
 test('without a grant, hidden tags stay on the device', async () => {
 	const seen: (Record<string, unknown> | undefined)[] = [];
-	const result = await withHiddenTagsRecord(settings(seen), null)({ hiddenTags: ['noise'] });
+	const result = await withHiddenTagsRecord(settings(seen), null, () => ['noise'])({ hiddenTags: ['noise'] });
 	assert.deepEqual(seen, [undefined]);
 	assert.equal('hiddenTags' in (result as object), false);
+});
+
+test('a choice made before the grant is what the account starts with', async () => {
+	let device = [...DEFAULT_HIDDEN_TAGS];
+	const seen: (Record<string, unknown> | undefined)[] = [];
+	// no grant: the switch turns on, the change stays on this device
+	device = [];
+	const before = await withHiddenTagsRecord(settings(seen), null, () => device)({ hiddenTags: device });
+	assert.equal('hiddenTags' in (before as object), false);
+	// granted: the first read finds no record and saves this device's choice
+	const account = pds();
+	const after = await withHiddenTagsRecord(settings(seen), account.record(), () => device)();
+	assert.deepEqual((after as { hiddenTags: string[] }).hiddenTags, []);
+	assert.deepEqual(account.stored()!.hiddenTags, []);
+});
+
+test('an existing record wins over this device on read', async () => {
+	const account = pds({ $type: collection, hiddenTags: ['noise'] });
+	const result = await withHiddenTagsRecord(settings([]), account.record(), () => [])();
+	assert.deepEqual((result as { hiddenTags: string[] }).hiddenTags, ['noise']);
+	assert.equal(account.writes.length, 0);
 });

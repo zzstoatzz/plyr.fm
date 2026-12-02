@@ -17,11 +17,13 @@ export function DiscoverySettings() {
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
   const [grantError, setGrantError] = useState(false);
+  const [limitError, setLimitError] = useState(false);
   function save(tags: string[]) {
     setPreferences({ hiddenTags: tags });
     setDraft(undefined);
     setError(undefined);
     setGrantError(false);
+    setLimitError(false);
     // hidden tags are saved to your own account: ask for that once, and the change saves once it's allowed
     if (did && accountSync && !feedPreferences) void authorizeFeedPreferences().catch(() => setGrantError(true));
   }
@@ -30,12 +32,13 @@ export function DiscoverySettings() {
       <SettingsRow label="show AI-made tracks" detail="tracks tagged ai stay out of latest until you turn this on. artist pages and search still show them.">
         <Switch accessibilityLabel="show AI-made tracks" value={showsAi(preferences.hiddenTags)}
           thumbColor={theme.background} trackColor={{ false: theme.border, true: theme.accent }}
-          ios_backgroundColor={theme.border} onValueChange={value => { const tags = withAi(preferences.hiddenTags, value); if (tags) save(tags); }} />
+          ios_backgroundColor={theme.border} onValueChange={value => { const tags = withAi(preferences.hiddenTags, value); if (tags) save(tags); else setLimitError(true); }} />
       </SettingsRow>
       <SettingsRow label="hidden tags" value={preferences.hiddenTags.join(', ') || 'none'}
         detail="keep these tags out of latest tracks. artist pages and search still show them."
         onPress={() => { setDraft(preferences.hiddenTags.join(', ')); setError(undefined); }} />
     </SettingsSection>
+    {limitError && <Copy live>too many hidden tags to add the AI ones. remove a few, then try again.</Copy>}
     {grantError && <Copy live>couldn’t save this to your account. it’s kept on this device; try again.</Copy>}
     {draft !== undefined && <Sheet title="hidden tags" close={() => setDraft(undefined)}>
       <Copy>hide tracks with these tags from latest tracks. hiding ai also includes accounts labeled for AI-generated audio by plyr.fm.</Copy>

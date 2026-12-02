@@ -162,7 +162,7 @@ export function restorePrefs({ did, agent, rpc, accountSync, feedPreferences }: 
 	const controller = new AbortController();
 	account = {
 		key: cacheKey, controller, pending: decode(cached.pending), busy: false,
-		request: agent && accountSync ? withHiddenTagsRecord(preferenceTransport(agent, authConfig, controller.signal), rpc && feedPreferences ? { rpc, did, collection: authConfig.NSID.preferences } : null) : undefined
+		request: agent && accountSync ? withHiddenTagsRecord(preferenceTransport(agent, authConfig, controller.signal), rpc && feedPreferences ? { rpc, did, collection: authConfig.NSID.preferences } : null, () => prefs.hiddenTags) : undefined
 	};
 	apply({ ...local, ...decode(cached.prefs), ...account.pending });
 	void sync();

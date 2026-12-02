@@ -54,9 +54,11 @@ type Transport = (patch?: Record<string, unknown>) => Promise<unknown>;
 /**
  * Settings go to plyr.fm's settings service, except hidden tags, which live in the listener's
  * own account so any app can honor them. Without a record to use (no grant yet), hidden tags
- * stay on this device. A failed save throws, so the caller keeps the change and tries again.
+ * stay on this device. An account that has never saved them is given this device's, so a choice
+ * made before the grant, or before this record existed, is what the account starts with.
+ * A failed save throws, so the caller keeps the change and tries again.
  */
-export function withHiddenTagsRecord(call: Transport, record: PreferenceRecord | null): Transport {
+export function withHiddenTagsRecord(call: Transport, record: PreferenceRecord | null, onDevice: () => string[]): Transport {
 	return async patch => {
 		const { hiddenTags: requested, ...fields } = patch ?? {};
 		const response = await call(Object.keys(fields).length ? fields : undefined);
@@ -70,7 +72,12 @@ export function withHiddenTagsRecord(call: Transport, record: PreferenceRecord |
 			return { ...settings, hiddenTags: tags };
 		}
 		try {
-			settings.hiddenTags = (await readHiddenTags(record)) ?? [...DEFAULT_HIDDEN_TAGS];
+			let saved = await readHiddenTags(record);
+			if (!saved) {
+				saved = hiddenTags(onDevice()) ?? [...DEFAULT_HIDDEN_TAGS];
+				await writeHiddenTags(record, saved);
+			}
+			settings.hiddenTags = saved;
 		} catch {
 			// can't reach the account right now: keep what this device has
 		}

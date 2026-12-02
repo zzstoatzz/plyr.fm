@@ -90,7 +90,7 @@ export function usePreferences(auth: Auth) {
 		}
 		const controller = new AbortController();
 		const record = rpc && feedPreferences ? { rpc, did, collection: NSID.preferences } : null;
-		const remote = agent && accountSync ? accountPreferences(agent, controller.signal, record) : null;
+		const remote = agent && accountSync ? accountPreferences(agent, controller.signal, record, () => current.current.hiddenTags) : null;
 		const account: Account = { did, controller, remote, pending: {}, busy: false };
 		let value = local;
 		try {
