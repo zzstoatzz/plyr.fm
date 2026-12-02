@@ -19,12 +19,14 @@ on:
     paths:
       - "next/scripts/build-atlas.py"
       - "next/scripts/atlas_labels.py"
+      - "next/scripts/ai_preferences.py"
       - "next/backend/migrations/0061_add_atlas.sql"
       - ".github/workflows/next-build-atlas.yml"
   pull_request:
     paths:
       - "next/scripts/build-atlas.py"
       - "next/scripts/atlas_labels.py"
+      - "next/scripts/ai_preferences.py"
       - ".github/workflows/next-build-atlas.yml"
   schedule:
     - cron: "37 9 * * *" # daily
