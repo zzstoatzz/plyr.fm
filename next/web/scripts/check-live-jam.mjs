@@ -53,6 +53,20 @@ async function openClient(browser, width, permitSpaceWrite) {
       console.log(`browser ${width}px ${url.pathname}: HTTP ${response.status()}`);
     }
   });
+  // what a stall looks like from the page: uncaught errors and failed calls (paths only, no queries)
+  page.on('pageerror', error => console.error(`browser ${width}px page error: ${error.message.slice(0, 200)}`));
+  page.on('requestfailed', request => {
+    const url = new URL(request.url()), reason = request.failure()?.errorText ?? '';
+    // net::ERR_FAILED is this check's own route.abort()
+    if (reason === 'net::ERR_FAILED' || !(request.isNavigationRequest() || url.origin === api || url.origin === coordinator || url.pathname.startsWith('/xrpc/'))) return;
+    console.error(`browser ${width}px request failed: ${url.origin}${url.pathname} ${reason}`);
+  });
+  page.on('response', response => {
+    if (response.status() < 400) return;
+    const url = new URL(response.url());
+    if (url.origin === app || url.origin === api || url.origin === coordinator || url.pathname.startsWith('/oauth/') || url.pathname.startsWith('/xrpc/'))
+      console.error(`browser ${width}px HTTP ${response.status()}: ${url.origin}${url.pathname}`);
+  });
   page.setDefaultTimeout(20_000);
   await context.route('**/xrpc/**', route => {
     const request = route.request(), url = new URL(request.url());
