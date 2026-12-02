@@ -3,8 +3,13 @@ import http from 'node:http';
 import fs from 'node:fs';
 const tracks = JSON.parse(fs.readFileSync('/tmp/picks.json', 'utf8'));
 const pages = {};
+<<<<<<< ours
 for (const t of tracks) {
   pages[`/next-${t.dl}-${encodeURIComponent(t.id)}`] = `<iframe src="https://next.plyr.fm/embed/track/${t.id}?autoplay=1" allow="autoplay" width=600 height=200></iframe>`;
+=======
+for (const id of [1790, 1787]) {
+  pages[`/prod-${id}`] = `<iframe src="https://plyr.fm/embed/track/${id}?autoplay=1" allow="autoplay" width=600 height=200></iframe>`;
+>>>>>>> theirs
 }
 const server = http.createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(`<!doctype html><body>${pages[req.url] ?? ''}</body>`); }).listen(8123);
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
