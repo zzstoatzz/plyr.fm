@@ -14,7 +14,7 @@ access. everything else a thread can run.
 - [x] client code follows `SITE_URL` (#3083); next.plyr.fm keeps the old native client and 301s once plyr.fm is the site (#3085, dormant until then)
 - [x] H1 moderators get a DM for each new report or scan flag (#3082); F2 status podcast publishes straight to pds.plyr.fm (#3084)
 - [ ] F1 flip PR **#3087** (draft until the day): `SITE_URL` in core, `PUBLIC_SITE_URL` + pages guard + prod smoke in `check-svelte-next.yml`, `OAUTH_CONFIDENTIAL_CLIENT_ID` / `OAUTH_SIGNER_ORIGIN` in `fly.canary.toml`, `EXPO_PUBLIC_SITE_URL`, native redirect from `SITE_URL`
-- [ ] H2 comments and artists can be reported (mockup in /mnt/project-files/report-anything/, waiting on nate)
+- [x] H2 comments and artists can be reported (#3106, 12-02; the nightly rehearsal opens the artist sheet signed in)
 - [ ] **nate:** read the AI policy terms PR (P1, draft #3086)
 - iOS public release is its own track now (plan.md section 0): TestFlight builds keep working through the flip, and a dual-scheme native build lets the flip reach phones as an OTA
 - [ ] **nate:** lower TTLs on `plyr.fm`, `www.plyr.fm` and `api.plyr.fm`
