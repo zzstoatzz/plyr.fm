@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
-const site = 'https://next.plyr.fm';
+const site = 'https://plyr.fm';
 const encode = kind => kind + '_' + Buffer.from('at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/fm.plyr.list/3zzzzzzzzzzzz').toString('base64url');
 const pages = [['/u/plyr-missing-artist.invalid', 'artist'], ['/album/' + encode('alb'), 'album'], ['/playlist/' + encode('pls'), 'playlist'], ['/track/missing-track', 'track']];
 

@@ -65,14 +65,14 @@
 
 <div class="page-content">
 	<h1>moderation labels</h1>
-	<p class="subtle">points {LABELER.handle} at next.plyr.fm, so Bluesky and other apps read its labels from here.</p>
+	<p class="subtle">points {LABELER.handle} at plyr.fm, so Bluesky and other apps read its labels from here.</p>
 
 	{#if readError}
 		<p class="error" role="alert">{readError} <button class="text-button" type="button" onclick={check}>try again</button></p>
 	{:else if done === null || !account.ready}
 		<Loading label="loading" />
 	{:else if done}
-		<p class="state">done. {LABELER.handle}'s labels come from next.plyr.fm now.</p>
+		<p class="state">done. {LABELER.handle}'s labels come from plyr.fm now.</p>
 		{#if account.did === LABELER.did}<p class="subtle">you're still signed in as {LABELER.handle} on this tab. switch back from the account menu.</p>{/if}
 	{:else if !ready}
 		<div class="step">

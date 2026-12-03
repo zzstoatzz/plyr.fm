@@ -7,7 +7,7 @@ const { authorizeFixture, fixtureAccounts, fixturePage } = require('./pds-browse
 const { tracks, serveAudio } = require('./fixture-catalog.cjs');
 const { method, names, trackIdFromUri } = require('./xrpc-fixture.cjs');
 
-const site = 'https://next.plyr.fm';
+const site = 'https://plyr.fm';
 const coordinator = 'https://jams.next.plyr.fm';
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-svelte-jams';
 const catalog = tracks.slice(0, 3).map(track => ({

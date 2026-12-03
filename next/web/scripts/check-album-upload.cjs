@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const { fixtureAccounts, fixturePage, authorizeFixture } = require('./pds-browser-fixture.cjs');
 const { method } = require('./xrpc-fixture.cjs');
 
-const origin = process.env.NEXT_WEB_URL || 'https://next.plyr.fm';
+const origin = process.env.NEXT_WEB_URL || 'https://plyr.fm';
 const upload = origin + '/upload?mode=album';
 const appView = 'https://api.next.plyr.fm';
 const pds = 'http://127.0.0.1:5197/xrpc/';

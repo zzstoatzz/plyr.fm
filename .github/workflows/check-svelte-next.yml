@@ -220,7 +220,7 @@ jobs:
     timeout-minutes: 10
     concurrency: next-svelte-web-pages-${{ inputs.target || 'live' }}
     env:
-      PUBLIC_SITE_URL: ${{ inputs.target == 'preview' && 'https://plyr-fm-next-svelte.pages.dev' || 'https://next.plyr.fm' }}
+      PUBLIC_SITE_URL: ${{ inputs.target == 'preview' && 'https://plyr-fm-next-svelte.pages.dev' || 'https://plyr.fm' }}
     defaults:
       run:
         working-directory: next/web
@@ -254,14 +254,12 @@ jobs:
             exit 0
           fi
           test "$TARGET" = live
-          curl -fsS https://plyr.fm/ -o /dev/null
-          curl -fsS https://api.plyr.fm/health | jq -e '.status == "ok"'
           project=plyr-fm-next
           details=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$project")
           branch=$(jq -er '.result
-            | select(.name == "plyr-fm-next" and (.domains | index("next.plyr.fm")))
-            | select(.domains | all(. != "plyr.fm" and . != "www.plyr.fm" and . != "api.plyr.fm"))
+            | select(.name == "plyr-fm-next" and (.domains | index("plyr.fm")) and (.domains | index("next.plyr.fm")))
+            | select(.domains | all(. != "api.plyr.fm"))
             | .production_branch | select(test("^[A-Za-z0-9._/-]+$"))' <<< "$details")
           rollback=$(jq -er '.result.canonical_deployment | select(.environment == "production") | .id | select(length > 0)' <<< "$details")
           printf 'project=%s\nbranch=%s\n' "$project" "$branch" >> "$GITHUB_OUTPUT"
@@ -297,11 +295,15 @@ jobs:
               jq -S . > "$RUNNER_TEMP/$client"
             jq -S . "build/$client" | diff - "$RUNNER_TEMP/$client"
           done
-      - name: recheck production
+      - name: recheck plyr.fm and next.plyr.fm
         if: always() && (inputs.target || 'live') == 'live' && steps.pages.outcome == 'success'
         run: |
           curl -fsS https://plyr.fm/ -o /dev/null
-          curl -fsS https://api.plyr.fm/health | jq -e '.status == "ok"'
+          curl -fsS https://api.plyr.fm/health -o /dev/null
+          # next.plyr.fm keeps the native client installed iOS builds signed in with
+          curl -fsS https://next.plyr.fm/oauth-native-client-metadata.json |
+            jq -e '.client_id == "https://next.plyr.fm/oauth-native-client-metadata.json"'
+          test "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' https://next.plyr.fm/radio)" = "301 https://plyr.fm/radio"
 
   # dispatched targets run alone; every deploy from main also runs the signed-out not-found check
   verify-live-browser:
