@@ -39,6 +39,8 @@ class TestProductionCorsOrigins:
             "https://zzstoatzz.io",
             "https://montoulieu.dev",
             "https://example.com",
+            "https://pds.example.com",
+            "https://notpds.plyr.fm",
             "http://localhost:5173",
             "http://localhost:3000",
             "null",  # sandboxed iframes (embeds) send the literal Origin: null
@@ -52,6 +54,8 @@ class TestProductionCorsOrigins:
         [
             "http://plyr.fm",  # non-HTTPS remote
             "http://example.com",  # non-HTTPS remote
+            "https://pds.plyr.fm",  # plyr's PDS is same-site; it must not get credentialed CORS
+            "https://moderation.pds.plyr.fm",
         ],
     )
     def test_rejected(self, regex: str, origin: str) -> None:
