@@ -57,8 +57,8 @@ pub fn handle(
             } orelse return response.apiError(request, .not_found, request_id, cors);
             switch (found) {
                 .public => |url| try response.redirectWithHeaders(request, url, request_id, public_headers),
-                // gated tracks play only for their artist on next, inside plyr.fm
-                .gated => try response.apiError(request, .authentication_required, request_id, cors),
+                // a legacy gate is owner-only on next and its audio never left legacy: hidden, like the track itself
+                .gated => try response.apiError(request, .not_found, request_id, cors),
             }
         },
     }

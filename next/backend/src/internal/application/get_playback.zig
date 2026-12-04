@@ -7,7 +7,6 @@ const managed_space = @import("../space/managed_space.zig");
 
 pub const Result = union(enum) {
     found: playback.Playback,
-    authentication_required,
     invalid_id,
     not_found,
     internal_error,
@@ -57,8 +56,9 @@ pub fn execute(
         } };
     }
 
+    // a legacy gate is owner-only on next: its audio stayed with legacy, so the track is hidden like getTrack hides it
     if (candidate.visibility == .supporters or candidate.gate_type != null)
-        return .authentication_required;
+        return .not_found;
 
     const selected = candidate.verified_delivery orelse candidate.authored_delivery;
     const copying = selected == null and candidate.artifact != null and candidate.copy_attempts < max_copy_attempts;
@@ -148,7 +148,7 @@ test "playback IDs are canonical and delivery preference is explicit" {
     try std.testing.expectEqual(Result.invalid_id, execute(arena.allocator(), fake.store(), "fm.plyr.dev.track", "42"));
 }
 
-test "anonymous playback denies gates and represents missing delivery" {
+test "legacy gates hide playback and missing delivery is represented" {
     const uri = "at://did:plc:artist/fm.plyr.dev.track/track";
     var id_buffer: [256]u8 = undefined;
     const id = try track_id.encode(&id_buffer, uri);
@@ -157,10 +157,7 @@ test "anonymous playback denies gates and represents missing delivery" {
     var fake: FakeStore = .{ .expected_uri = uri, .candidate = value };
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    try std.testing.expectEqual(
-        Result.authentication_required,
-        execute(arena.allocator(), fake.store(), "fm.plyr.dev.track", id),
-    );
+    try std.testing.expectEqual(Result.not_found, execute(arena.allocator(), fake.store(), "fm.plyr.dev.track", id));
 
     value.gate_type = null;
     value.authored_delivery = null;
