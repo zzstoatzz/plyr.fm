@@ -320,6 +320,7 @@ fn decodeLookup(allocator: std.mem.Allocator, row: *pg.Row, include_tags: bool) 
     var value = try decodeRow(allocator, row);
     if (include_tags) {
         value.metadata.tags = try parseLabels(allocator, try row.get([]const u8, projected_column_count));
+        value.metadata.features = try parseFeatures(allocator, try row.get([]const u8, projected_column_count + 1));
     }
     return value;
 }
@@ -646,7 +647,7 @@ const lookup_policy =
 ;
 const lookup_where = "WHERE v.record_uri = $1\n" ++ lookup_policy;
 const lookup_query = joined_projection ++ "\n" ++ lookup_where;
-const detail_projection = "SELECT\n" ++ projected_columns ++ ",\n" ++ track_tag_sql.detail_tags ++ "\n" ++ projected_from;
+const detail_projection = "SELECT\n" ++ projected_columns ++ ",\n" ++ track_tag_sql.detail_tags ++ ",\n" ++ detail_features ++ "\n" ++ projected_from;
 const detail_query = detail_projection ++ "\n" ++ lookup_where;
 const legacy_detail_query = detail_projection ++
     "\nWHERE v.record_uri = (SELECT links.record_uri FROM plyr_index.legacy_track_links AS links WHERE links.legacy_id = $1)" ++
@@ -779,6 +780,18 @@ fn parseLabels(allocator: std.mem.Allocator, raw: []const u8) ![]const []const u
     return parsed.value;
 }
 
+fn parseFeatures(allocator: std.mem.Allocator, raw: []const u8) ![]const track.Featured {
+    const parsed = try std.json.parseFromSlice([]const track.Featured, allocator, raw, .{ .allocate = .alloc_always });
+    return parsed.value;
+}
+
+// featured artists with a known identity, in the record's order; unknown DIDs are left out
+const detail_features =
+    \\  COALESCE((SELECT json_agg(json_build_object('did', f.did, 'handle', fa.handle, 'display_name', fa.display_name) ORDER BY f.ord)
+    \\    FROM unnest(v.featured_dids) WITH ORDINALITY AS f(did, ord)
+    \\    JOIN plyr_index.actor_identities AS fa ON fa.did = f.did), '[]')::text
+;
+
 fn parseEnum(comptime T: type, value: []const u8) !T {
     return std.meta.stringToEnum(T, value) orelse error.CorruptProjectionEnum;
 }
@@ -849,6 +862,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
         "Legacy Name",
         "https://legacy.example/avatar.jpg",
     );
+    try @import("../identity/postgres_actor_identity_store.zig").insertTestIdentity(pool, "did:plc:guest", "guest.example", "Guest", null);
     _ = try pool.exec(
         "INSERT INTO plyr_index.track_policies VALUES ($1, 'public', NULL, 'legacy_import', 1000, '[\"copyright-violation\"]', 'allow', 'legacy_import', 1000)",
         .{record_uri},
@@ -884,7 +898,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
         },
         .album = "Verified Album",
         .duration_seconds = 180,
-        .featured_dids = &.{},
+        .featured_dids = &.{ "did:plc:unknown-guest", "did:plc:guest" },
         .image_url = "https://images.example/cover.jpg",
         .support_gate_type = "future-gate",
         .download_policy = "ask",
@@ -934,6 +948,9 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     const alias = get_track.execute(a, implementation.store(), "fm.plyr.dev.track", "1667").found;
     const original = get_track.execute(a, implementation.store(), "fm.plyr.dev.track", alias.id).found;
     try std.testing.expectEqualStrings(original.record.uri, alias.record.uri);
+    try std.testing.expectEqual(@as(usize, 1), original.metadata.features.?.len);
+    try std.testing.expectEqualStrings("guest.example", original.metadata.features.?[0].handle);
+    try std.testing.expectEqualStrings("Guest", original.metadata.features.?[0].display_name);
     try std.testing.expectEqual(@as(?i32, 1667), original.legacy_id);
     try std.testing.expectEqual(@as(?i32, 1667), alias.legacy_id);
     try std.testing.expectEqual(get_track.Result.not_found, get_track.execute(a, implementation.store(), "fm.plyr.track", "1667"));

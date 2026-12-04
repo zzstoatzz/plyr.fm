@@ -155,6 +155,7 @@
 			<h1>{track.metadata.title}</h1>
 			<div class="credits">
 				<a class="artist" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>{artistName(track)}</a>
+				{#if track.metadata.features?.length}<span>feat. {#each track.metadata.features as guest, index (guest.did)}{index ? ', ' : ''}<a href={resolve('/(app)/u/[actor]', { actor: guest.handle || guest.did })}>{guest.display_name || guest.handle}</a>{/each}</span>{/if}
 				{#if account.did === track.artist.did && canDiscuss && !isOpen(track)}<span aria-hidden="true">·</span><span>{accessLabel(track, authConfig.AUDIO_SPACE_TYPE)}</span>{/if}
 				{#if track.metadata.album}
 					<span aria-hidden="true">·</span>
