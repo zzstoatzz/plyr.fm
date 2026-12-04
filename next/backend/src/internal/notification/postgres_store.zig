@@ -224,7 +224,7 @@ const events =
     \\  WHERE tracks.featured_dids @> ARRAY[$1::text] AND NOT tracks.deleted
     \\    AND tracks.collection = $2 AND tracks.owner_did <> $1
     \\    AND tracks.record_created_at_us IS NOT NULL
-    \\    AND tracks.audio_space IS NULL
+    \\    AND tracks.audio_space IS NULL AND tracks.support_gate_type IS NULL
     \\    AND NOT 
 ++ mirror_store.awaitingCopy("tracks") ++ "\n" ++
     \\)
