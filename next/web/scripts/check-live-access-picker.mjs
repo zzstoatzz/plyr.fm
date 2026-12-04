@@ -1,13 +1,20 @@
 // Signs in to live Next as the dedicated test account and walks who can listen on /upload:
 // "people you choose" shows its four ticks, "people who bought it" opens "bought where?" with
 // plyr.fm checkout, and get paid hides the stores card from an artist no store counts for.
-// Nothing is uploaded, so nothing needs deleting.
+// A file is picked to open the form but never uploaded, so nothing needs deleting.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
+// a second of quiet WAV: picking a file opens the track form; nothing is uploaded
+const audio = Buffer.alloc(44 + 8000 * 2);
+audio.write('RIFF', 0); audio.writeUInt32LE(audio.length - 8, 4); audio.write('WAVEfmt ', 8);
+audio.writeUInt32LE(16, 16); audio.writeUInt16LE(1, 20); audio.writeUInt16LE(1, 22);
+audio.writeUInt32LE(8000, 24); audio.writeUInt32LE(16000, 28); audio.writeUInt16LE(2, 32);
+audio.writeUInt16LE(16, 34); audio.write('data', 36); audio.writeUInt32LE(audio.length - 44, 40);
+
 const account = await browserAccount(handle, password, origin);
 const browser = await chromium.launch();
 const errors = [];
@@ -25,8 +32,11 @@ try {
   consented = true;
   await page.waitForURL(app + '/upload');
 
-  stage = 'picking people you choose';
+  stage = 'choosing an audio file';
   const editor = page.locator('form:visible');
+  await editor.getByLabel('audio file', { exact: true }).setInputFiles({ name: 'access picker check.wav', mimeType: 'audio/wav', buffer: audio });
+
+  stage = 'picking people you choose';
   await editor.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^people you choose/ }).check();
   const ticks = editor.getByRole('list', { name: 'who can play it' });
   for (const name of ['people who bought it', 'people who support you', 'anyone signed in', 'people you name'])
