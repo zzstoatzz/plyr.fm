@@ -1403,7 +1403,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try std.testing.expectEqual(track.Visibility.public, (try implementation.store().getByUri(a, pds_only_uri)).?.access.visibility);
     _ = try pool.exec("UPDATE plyr_index.track_records SET record_json = NULL WHERE record_uri = $1", .{pds_only_uri});
 
-    _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = 'signed_in' WHERE record_uri = $1", .{record_uri});
+    _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = 'signed_in', audio_space = NULL WHERE record_uri = $1", .{record_uri});
     try std.testing.expectEqual(get_track.Result.not_found, get_track.execute(a, implementation.store(), "fm.plyr.dev.track", "1667"));
     try std.testing.expect((try implementation.store().getByUri(a, record_uri)) == null);
     try std.testing.expectEqual(@as(usize, 0), (try implementation.store().resolve(a, &.{record_uri})).len);
@@ -1424,7 +1424,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try std.testing.expectEqual(@as(usize, 0), owner_album.metrics.available_count);
     try std.testing.expect(owner_album.members[0].track == null);
     try std.testing.expect((try playback_implementation.store().getByUri(a, record_uri)) != null);
-    _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = NULL WHERE record_uri = $1", .{record_uri});
+    _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = NULL, audio_space = 'at://did:plc:artist/space/fm.plyr.dev.audio/track/did:plc:artist/fm.plyr.dev.track/track' WHERE record_uri = $1", .{record_uri});
 
     _ = try pool.exec(
         "UPDATE plyr_index.track_policies SET operator_labels = '[\"sexual\"]', moderation_decision = NULL WHERE record_uri = $1",
