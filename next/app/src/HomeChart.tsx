@@ -51,7 +51,7 @@ export function HomeChart({ onPlay, refreshKey = 0 }: { onPlay: Play; refreshKey
 function ChartTrack({ track, onPlay, card, lines }: { track: Track; onPlay: Play; card: StyleProp<ViewStyle>; lines: number[] }) {
   const { count: likes } = useTrackLike(track);
   const colors = useAppearance();
-  const { playing, toggle } = useTrackPlayback(track);
+  const { playing, toggle, problem } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track);
   return <GestureDetector gesture={hold}><View ref={row} testID="home-chart-track" style={card}>
     <Pressable testID="track-play-control" accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${track.metadata.title}`} onPress={() => toggle(() => onPlay(track))}
@@ -67,7 +67,7 @@ function ChartTrack({ track, onPlay, card, lines }: { track: Track; onPlay: Play
       <Link href={`/u/${encodeURIComponent(track.artist.profile.handle || track.artist.did)}`} asChild><Pressable accessibilityRole="link" hitSlop={{ top: 2, bottom: 6, right: 8 }} style={styles.link}>
         <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12 * colors.scale, lineHeight: lines[1] }}>{artistName(track)}</Text>
       </Pressable></Link>
-      <View pointerEvents="none"><Text numberOfLines={1} style={{ color: colors.faint, fontSize: 11 * colors.scale, lineHeight: lines[2] }}>{likes} {likes === 1 ? 'like' : 'likes'}</Text></View>
+      <View pointerEvents="none"><Text numberOfLines={1} style={{ color: problem ? colors.muted : colors.faint, fontSize: 11 * colors.scale, lineHeight: lines[2] }}>{problem ?? `${likes} ${likes === 1 ? 'like' : 'likes'}`}</Text></View>
     </View>
     {menu}
   </View></GestureDetector>;

@@ -104,7 +104,7 @@ export function Search({ onPlay }: { onPlay: Play }) {
             <Cover uri={hit.image_url} size={48} round={hit.type === 'artist'} />
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <Text numberOfLines={1} style={{ color: current ? theme.accent : theme.text, fontSize: 15 * theme.scale, fontWeight: '600' }}>{hit.title}</Text>
-              <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13 * theme.scale }}>{hit.type} · {hit.type === 'artist' ? hit.owner.handle : hit.owner.display_name || hit.owner.handle}</Text>
+              <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13 * theme.scale }}>{current && player.problem ? player.problem : `${hit.type} · ${hit.type === 'artist' ? hit.owner.handle : hit.owner.display_name || hit.owner.handle}`}</Text>
             </View>
             {loadingTrack === hit.id ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 * theme.scale }}>loading…</Text> :
               <View pointerEvents="none" style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: hit.type === 'track' ? theme.surface : 'transparent' }}>

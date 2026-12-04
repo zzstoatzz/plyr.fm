@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import type { Track } from '@plyr/next-core/api';
-import { useAuth } from './auth';
+import { restoreAuth, useAuth } from './auth';
 import { getAuth } from './auth-state';
 import { SITE_URL } from './config';
 import { useAppPreferences } from './preference-context';
@@ -184,7 +184,10 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       recordPlayback("availability", { request, availability, host: urlHost(delivery?.url), media: delivery?.media_type ?? artifact?.media_type, elapsedMs: Date.now() - startedAt });
       let url: string;
       if (availability === 'gated' && space) {
-        url = await gatedAudioUrl(space.record, auth);
+        // a play pressed while the saved sign-in is still coming back waits for it, instead of failing as signed out
+        if (!getAuth().ready) await restoreAuth();
+        if (request !== sequence.current) return false;
+        url = await gatedAudioUrl(space.record, getAuth());
       } else if (availability === 'available' && delivery?.url) {
         url = delivery.url;
       } else if (availability === 'available' && artifact?.cid && Platform.OS !== 'ios') {
