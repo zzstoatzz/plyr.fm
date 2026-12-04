@@ -174,9 +174,16 @@ def _verify_real_product_reads(base_url: str) -> dict[str, Any]:
     assert isinstance(tags, list) and all(
         isinstance(tag, str) and tag for tag in tags
     ), detail.body
+    # features are only on a single track's read, like tags
+    features = detail.body["metadata"]["features"]
+    assert listed_metadata.get("features") is None, listed_metadata
+    assert isinstance(features, list) and all(
+        isinstance(guest, dict) and set(guest) == {"did", "handle", "display_name"}
+        for guest in features
+    ), detail.body
     expected_detail = {
         **listed_track,
-        "metadata": {**listed_metadata, "tags": tags},
+        "metadata": {**listed_metadata, "tags": tags, "features": features},
     }
     assert detail.body == expected_detail, (detail.body, expected_detail)
 
