@@ -49,10 +49,13 @@ export function waysIn({ artist, rules, offer, support, viewer }: WaysInInput): 
     else if (rule.kind === 'purchase') ways.push({ key, kind: 'purchase', title: title ?? 'buyers', detail: `a verified purchase of ${formatPrice(rule.amount, rule.currency)} or more opens it` });
     else if (rule.kind === 'receipt') {
       const url = receiptProvider(rule.provider)?.checkoutUrl(rule);
-      ways.push({ key, kind: 'receipt', title: title ?? `buy it on ${providerName(rule.provider)}`, detail: 'buying it there opens it here', ...(url ? { url, action: 'buy' } : {}) });
+      ways.push({ key, kind: 'receipt', title: title ?? `buy it on ${providerName(rule.provider)}`, detail: 'then it plays here', ...(url ? { url, action: 'buy' } : {}) });
     }
   });
   // a plain link is never verified, so buying there never opens the track here, whatever the rules say
-  const note = offer?.provider === 'link' ? `buying ${offerLabel(offer)} gets you the files there. it doesn't unlock this track on plyr.fm.` : undefined;
+  const linkNote = offer?.provider === 'link' ? `buying ${offerLabel(offer)} gets you the files there. it doesn't unlock this track on plyr.fm.` : undefined;
+  // nothing to wait for: the purchase is checked again on every play
+  const bought = rules.some(({ rule }) => rule.kind === 'receipt' || rule.kind === 'purchase');
+  const note = linkNote ?? (bought && viewer ? 'already bought it? press play.' : bought ? 'already bought it? sign in with the account you bought it on.' : undefined);
   return { ways, ...(note ? { note } : {}), admitted: false };
 }

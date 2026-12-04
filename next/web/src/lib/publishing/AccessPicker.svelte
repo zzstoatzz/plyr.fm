@@ -1,11 +1,17 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { waysIn } from '@plyr/next-core/access/ways-in';
-  import { AUDIENCES, OFFERED_WAYS, audienceOf, withAudience, type Audience } from '@plyr/next-core/access/audience';
-  import { addWay, buyLinkFor, downloadChoices, downloadsFor, onlyYou, previewRules, sellProblem, wayProblem, type AccessDraft, type UploadOptions, type WayDraft, type WayKind } from '@plyr/next-core/publishing/upload-access';
+  import { AUDIENCES, CHOICES, audienceOf, chosen, lastChoice, withAudience, type Audience, type Choice } from '@plyr/next-core/access/audience';
+  import { formatPrice } from '@plyr/next-core/access/policy';
+  import { providerName, type StoreProduct } from '@plyr/next-core/access/providers';
+  import { productLine } from '@plyr/next-core/access/stores';
+  import { accessProblem, buyLinkFor, downloadChoices, downloadsFor, onlyYou, previewRules, sameProduct, sellProblem, setBuying, setReceipt, setWay, wayProblem, type AccessDraft, type UploadOptions, type WayDraft } from '@plyr/next-core/publishing/upload-access';
   import WaysInList from '$lib/access/WaysInList.svelte';
-  import Icon, { type IconName } from '$lib/ui/Icon.svelte';
+  import { myStores, NO_STORES } from '$lib/access/stores';
+  import Icon from '$lib/ui/Icon.svelte';
+  import { resolve } from '$app/paths';
 
-  // who can listen: everyone, supporters & buyers (a public listing with ways in), or only you.
+  // who can listen: everyone, people you choose (a public listing with ways in), or only you.
   // the same section in upload and edit track. the preview is the panel listeners get.
   let { access = $bindable(), options = $bindable(), artist, title, cover, disabled = false, checked = false, needsSignIn, plyrStorage = false, needsSettings, selling = true, warning, locked }: {
     access: AccessDraft; options: UploadOptions; artist: string; title: string; cover?: string; disabled?: boolean;
@@ -26,25 +32,43 @@
   } = $props();
 
   const id = $props.id();
-  const WAYS: Record<WayKind, { icon: IconName; title: string; detail: string; add: string }> = {
-    supporter: { icon: 'heart', title: 'your supporters', detail: 'anyone with a verified payment to you, any amount', add: 'your supporters' },
-    purchase: { icon: 'tag', title: 'buy it for', detail: 'a one-time purchase, kept on the buyer’s account', add: 'a price to buy it' },
-    signedIn: { icon: 'user', title: 'anyone signed in', detail: 'any account, on plyr.fm or another app', add: 'anyone signed in' },
-    members: { icon: 'users', title: 'people you pick', detail: 'they sign in to listen. the list is public.', add: 'people you pick' },
-  };
+  let stores = $state.raw(NO_STORES);
+  onMount(() => {
+    const controller = new AbortController();
+    myStores(controller.signal).then(found => { stores = found; }, () => {});
+    return () => controller.abort();
+  });
   const audience = $derived(audienceOf(access));
-  const missing = $derived(OFFERED_WAYS.filter(kind => !access.ways.some(way => way.kind === kind)));
+  const purchase = $derived(access.ways.find((way): way is Extract<WayDraft, { kind: 'purchase' }> => way.kind === 'purchase'));
+  const members = $derived(access.ways.find((way): way is Extract<WayDraft, { kind: 'members' }> => way.kind === 'members'));
+  // a ticked product the shop no longer lists still shows, so it can be unticked
+  const products = $derived.by(() => {
+    const listed = stores.products;
+    const missing = access.ways.flatMap((way): StoreProduct[] => way.kind === 'receipt' && !listed.some(item => sameProduct(way, item))
+      ? [{ provider: way.provider, storefront: way.storefront, product: way.product, title: 'a product no longer in your store', files: 0, forSale: false }] : []);
+    return [...listed, ...missing];
+  });
+  const priceProblem = $derived(checked && purchase ? wayProblem(purchase) : undefined);
+  const boughtProblem = $derived(checked && access.bought && !access.ways.some(way => way.kind === 'purchase' || way.kind === 'receipt') ? accessProblem(access) : undefined);
+  const boughtWhere = $derived(access.ways.flatMap(way => {
+    if (way.kind === 'purchase') return ['on plyr.fm'];
+    const item = way.kind === 'receipt' ? products.find(found => sameProduct(way, found)) : undefined;
+    return item ? [`on ${providerName(item.provider)} · ${productLine(item, formatPrice)}`] : [];
+  }));
   const buy = $derived(buyLinkFor(options.sell));
   const preview = $derived(waysIn({ artist, rules: previewRules(access), offer: buy && { provider: 'link', subject: '', ...buy } }));
   const downloads = $derived(downloadsFor(access, options.downloads, plyrStorage));
   const sellIssue = $derived(checked ? sellProblem(options.sell) : undefined);
 
   function pick(value: Audience) { access = withAudience(access, value); }
-  function update(index: number, way: WayDraft) { access = { ...access, ways: access.ways.map((item, at) => at === index ? way : item) }; }
-  function remove(index: number) { access = { ...access, ways: access.ways.filter((_, at) => at !== index) }; }
-  function add(kind: WayKind) {
-    access = { ...access, ways: addWay(access.ways, kind) };
-    if (kind === 'purchase' || kind === 'members') queueMicrotask(() => document.getElementById(`${id}-${kind}`)?.focus());
+  function update(way: WayDraft) { access = { ...access, ways: access.ways.map(item => item.kind === way.kind ? way : item) }; }
+  function choose(choice: Choice, on: boolean) {
+    access = choice === 'bought' ? setBuying(access, on) : setWay(access, choice, on);
+    if (on && choice === 'members') queueMicrotask(() => document.getElementById(`${id}-members`)?.focus());
+  }
+  function checkout(on: boolean) {
+    access = setWay(access, 'purchase', on);
+    if (on) queueMicrotask(() => document.getElementById(`${id}-purchase`)?.focus());
   }
 </script>
 
@@ -64,40 +88,57 @@
       <p class="say">{locked ?? AUDIENCES.find(item => item.value === audience)?.say}</p>
 
       {#if audience === 'supporters'}
-        {#each access.ways as way, index (way.kind)}
-          {@const info = WAYS[way.kind]}
-          {@const problem = checked ? wayProblem(way) : undefined}
-          <div class="way">
-            <span class="icon on"><Icon name={info.icon} size={18} /></span>
-            <div class="copy">
-              {#if way.kind === 'purchase'}
-                <label class="price-row" for="{id}-purchase"><b>{info.title}</b>
-                  <span class="money" class:bad={!!problem}><span aria-hidden="true">$</span><input id="{id}-purchase" inputmode="decimal" autocomplete="off" placeholder="5" value={way.price} {disabled}
-                    aria-invalid={!!problem} aria-describedby={problem ? `${id}-purchase-problem` : undefined}
-                    oninput={event => update(index, { kind: 'purchase', price: event.currentTarget.value })} /><small>USD</small></span>
-                </label>
-                <small>{info.detail} <span class="soon">checkout coming soon</span></small>
-              {:else if way.kind === 'members'}
-                <label for="{id}-members"><b>{info.title}</b></label>
-                <input class="people" id="{id}-members" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="handles, like name.bsky.social" value={way.people} {disabled}
-                  aria-invalid={!!problem} aria-describedby={problem ? `${id}-members-problem` : undefined}
-                  oninput={event => update(index, { kind: 'members', people: event.currentTarget.value })} />
-                <small>{info.detail}</small>
-              {:else}
-                <b>{info.title}</b><small>{info.detail}</small>
+        <ul class="choices" aria-label="who can play it">
+          {#each CHOICES as item (item.value)}
+            {@const on = chosen(access, item.value)}
+            <li>
+              <label class="check" class:on>
+                <input type="checkbox" checked={on} disabled={disabled || lastChoice(access, item.value)} onchange={event => choose(item.value, event.currentTarget.checked)} />
+                <span class="copy"><b>{item.title}</b><small>{item.value === 'bought' && boughtWhere.length ? boughtWhere.join(', ') : item.detail}</small></span>
+              </label>
+              {#if on && item.value === 'bought'}
+                <div class="nested" role="group" aria-label="bought where?">
+                  <p class="where"><b>bought where?</b> people who buy it in any of these can play it here.</p>
+                  {#each products as product (product.provider + product.product)}
+                    <label class="check row" class:on={access.ways.some(way => sameProduct(way, product))}>
+                      <input type="checkbox" checked={access.ways.some(way => sameProduct(way, product))} {disabled} onchange={event => { access = setReceipt(access, product, event.currentTarget.checked); }} />
+                      <span class="copy"><b>{providerName(product.provider)} · {product.title}</b><small>{product.forSale ? 'for sale' : 'not for sale'}{product.files ? ` · ${product.files} ${product.files === 1 ? 'file' : 'files'}` : ''}</small></span>
+                      {#if product.forSale && product.price}<span class="price">{productLine(product, formatPrice)}</span>{/if}
+                    </label>
+                  {/each}
+                  <div class="check row" class:on={!!purchase}>
+                    <input type="checkbox" id="{id}-checkout" checked={!!purchase} {disabled} onchange={event => checkout(event.currentTarget.checked)} />
+                    <span class="copy">
+                      <label for="{id}-checkout"><b>plyr.fm checkout</b></label>
+                      {#if purchase}
+                        <span class="money" class:bad={!!priceProblem}><span aria-hidden="true">$</span><input id="{id}-purchase" inputmode="decimal" autocomplete="off" placeholder="5" value={purchase.price} {disabled}
+                          aria-label="price, in US dollars" aria-invalid={!!priceProblem} aria-describedby={priceProblem ? `${id}-purchase-problem` : undefined}
+                          oninput={event => update({ kind: 'purchase', price: event.currentTarget.value })} /><small>USD</small></span>
+                      {:else}<small>you set the price</small>{/if}
+                      {#if priceProblem}<span class="problem" id="{id}-purchase-problem" role="alert">{priceProblem}</span>{/if}
+                    </span>
+                    <span class="soon">coming soon</span>
+                  </div>
+                  {#if stores.open.length && !stores.stores.length}
+                    <p class="note">sell on {stores.open.map(store => providerName(store.id)).join(' or ')}? <a href={resolve('/(app)/get-paid')}>connect your store</a> to pick what you sell there.</p>
+                  {:else if products.length}
+                    <p class="note">prices and for-sale come from each store. change them there.</p>
+                  {/if}
+                  {#if boughtProblem}<p class="problem" role="alert">{boughtProblem}</p>{/if}
+                </div>
               {/if}
-              {#if problem}<p class="problem" id="{id}-{way.kind}-problem" role="alert">{problem}</p>{/if}
-            </div>
-            {#if access.ways.length > 1}<button type="button" class="remove" aria-label="remove {info.add}" {disabled} onclick={() => remove(index)}><Icon name="x" size={18} /></button>{/if}
-          </div>
-        {/each}
-        {#if missing.length}
-          <div class="adds">
-            {#each missing as kind (kind)}
-              <button type="button" class="add" {disabled} onclick={() => add(kind)}><Icon name="plus" size={15} />{WAYS[kind].add}</button>
-            {/each}
-          </div>
-        {/if}
+              {#if on && item.value === 'members' && members}
+                {@const problem = checked ? wayProblem(members) : undefined}
+                <div class="nested">
+                  <input class="people" id="{id}-members" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="handles, like name.bsky.social" value={members.people} {disabled}
+                    aria-label="people you name" aria-invalid={!!problem} aria-describedby={problem ? `${id}-members-problem` : undefined}
+                    oninput={event => update({ kind: 'members', people: event.currentTarget.value })} />
+                  {#if problem}<p class="problem" id="{id}-members-problem" role="alert">{problem}</p>{/if}
+                </div>
+              {/if}
+            </li>
+          {/each}
+        </ul>
         <p class="note">people who can listen can still record what they hear.</p>
       {/if}
       {#if warning}<p class="warning" role="status">{warning}</p>{/if}
@@ -177,7 +218,6 @@
   .way > .icon { background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .remove { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; flex: none; margin-top: -0.15rem; border: 0; border-radius: 50%; background: none; color: var(--faint); }
   .remove:hover { background: var(--hover); color: var(--text); }
-  .price-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   .money { display: inline-flex; align-items: center; gap: 0.15rem; height: 2.5rem; padding: 0 0.7rem; border: 1.5px solid var(--line); border-radius: 0.6rem; background: var(--bg); font-weight: 800; }
   .money:focus-within { border-color: var(--accent); }
   .money.bad { border-color: light-dark(#a3271f, #ff8f87); }
@@ -186,6 +226,18 @@
   .people { width: 100%; min-width: 0; margin: 0.3rem 0 0.15rem; padding: 0.55rem 0.75rem; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--bg); color: inherit; font-size: max(16px, 1rem); }
   .people:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   .soon { display: inline-flex; align-items: center; height: 1.25rem; padding: 0 0.45rem; margin-left: 0.2rem; border-radius: 999px; background: var(--hover); color: var(--faint); font-size: var(--t-11-2); font-weight: 800; white-space: nowrap; }
+  .choices { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+  .check { display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; padding: 0.6rem 0.8rem; border: 1.5px solid var(--line); border-radius: 0.8rem; cursor: pointer; }
+  .check.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  .check:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .check input[type='checkbox'] { width: 1.2rem; height: 1.2rem; margin: 0; flex: none; accent-color: var(--accent); }
+  .check.row { background: var(--bg); }
+  .check.row.on { background: color-mix(in srgb, var(--accent) 6%, var(--bg)); }
+  .nested { display: grid; gap: 0.45rem; margin: 0.45rem 0 0.2rem 1.6rem; }
+  .where { color: var(--muted); font-size: var(--t-13-6); line-height: 1.4; }
+  .where b { color: var(--text); }
+  .price { font-weight: 800; white-space: nowrap; }
+  .note a { color: var(--accent); text-decoration: underline; }
   .adds { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   .add { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.75rem; padding: 0 0.9rem; border-radius: 999px; border: 1.5px dashed var(--line); background: none; color: var(--muted); font-size: var(--t-14); font-weight: 700; }
   .add:hover { border-color: var(--accent); color: var(--text); }

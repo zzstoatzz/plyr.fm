@@ -8,6 +8,7 @@
   import { toast } from '$lib/toast.svelte';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Sheet from '$lib/ui/Sheet.svelte';
+  import StoresCard from './StoresCard.svelte';
   import { resolve } from '$app/paths';
 
   let { did }: { did: string } = $props();
@@ -163,6 +164,7 @@
       {#if !releases.length}<p class="hint">upload something first, then add where it's sold.</p>
       {:else if unlinked}<button type="button" class="pill add" onclick={pick}>+ add a buy link</button>{/if}
     </div>
+    <StoresCard {did} handle={account.handle ?? undefined} {settings} {busy} {save} />
   {/if}
 </section>
 

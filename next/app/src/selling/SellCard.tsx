@@ -13,6 +13,7 @@ import { CaretDown, CaretUp } from '../icons';
 import { accountSettings } from '../preference-sync';
 import { Text } from '../Text';
 import { toast } from '../toast';
+import { StoresCard } from './StoresCard';
 
 const SHOWN = 50;
 const GROUPS = [{ label: 'all', value: undefined }, { label: 'albums', value: 'album' }, { label: 'tracks', value: 'track' }] as const;
@@ -125,6 +126,7 @@ export function SellCard({ did, alwaysOpen = false }: { did: string; alwaysOpen?
               </Pressable>
             </View>}
         </View>
+        <StoresCard did={did} handle={auth.handle ?? undefined} settings={settings} busy={busy} save={save} />
       </>}
     </View>}
     {sheet && settings && releases && <BuySheet releases={releases} links={settings.buyLinks} picking={sheet.picking} release={sheet.release} busy={busy}

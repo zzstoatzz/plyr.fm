@@ -64,6 +64,8 @@ export interface Artist {
 	links?: { url: string; label?: string | null }[];
 	/** what sits behind the artist's page; null or missing is their photo, blurred */
 	backdrop?: { kind: string; color?: string | null; image?: string | null } | null;
+	/** stores whose receipts would open this artist's tracks (see access/providers.ts) */
+	store_providers?: string[];
 }
 
 export interface NetworkArtist { did: string; handle: string; display_name: string; avatar_url: string | null; track_count: number }

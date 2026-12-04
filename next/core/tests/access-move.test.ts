@@ -138,17 +138,21 @@ test('changing ways in leaves people picked by name alone', () => {
   assert.deepEqual(plan.remove.map(item => item.rule.kind), ['supporter']);
 });
 
-test('changing ways in leaves a store sale alone', () => {
-  const sold = policy({ kind: 'receipt', provider: 'bazaar', storefront: 'did:web:bazaar.example', product: `at://${DID}/com.example.product/3rx` });
-  const plan = rulesPlan([policy({ kind: 'supporter' }), sold], [{ kind: 'signedIn' }]);
-  assert.deepEqual(plan.remove.map(item => item.rule.kind), ['supporter']);
+test('a store sale is a way in like the others: kept while it is picked, removed once it is not', () => {
+  const rule = { kind: 'receipt' as const, provider: 'bazaar', storefront: 'did:web:bazaar.example', product: `at://${DID}/com.example.product/3rx` };
+  const sold = policy(rule);
+  const kept = rulesPlan([policy({ kind: 'supporter' }), sold], [{ kind: 'signedIn' }, rule]);
+  assert.deepEqual(kept.remove.map(item => item.rule.kind), ['supporter']);
+  assert.deepEqual(kept.add.map(item => item.kind), ['signedIn']);
+  const dropped = rulesPlan([policy({ kind: 'supporter' }), sold], [{ kind: 'supporter' }]);
+  assert.deepEqual(dropped.remove.map(item => item.rule.kind), ['receipt']);
 });
 
 test('a track with audio elsewhere can’t be made private', () => {
   assert.throws(() => privateRecordFrom({ $type: 'fm.plyr.track', audioUrl: 'https://x' }, 'fm.plyr.track'), /audio on your PDS/);
 });
 
-test('picking supporters & buyers starts with supporters, and only you drops the ways in', () => {
+test('picking people you choose starts with supporters, and only you drops the ways in', () => {
   const start = withAudience({ closed: false, ways: [] }, 'supporters');
   assert.equal(audienceOf(start), 'supporters');
   assert.deepEqual(start.ways, [{ kind: 'supporter' }]);
