@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CHOICES, audienceOf, chosen, lastChoice, withAudience } from '../src/access/audience.ts';
 import { formatPrice } from '../src/access/policy.ts';
-import { BAZAAR_STOREFRONT, bazaarProducts, openProviders, receiptProvider } from '../src/access/providers.ts';
+import { BAZAAR_STOREFRONT, bazaarItemUrl, bazaarProducts, openProviders, receiptProvider } from '../src/access/providers.ts';
 import { productLine, readStores, storeProducts, withStore, withoutStore } from '../src/access/stores.ts';
 import { accessFromRules, accessProblem, accessRules, accessSummary, onlyYou, readAccessDraft, setBuying, setReceipt, setWay, type AccessDraft } from '../src/publishing/upload-access.ts';
 
@@ -92,4 +92,13 @@ test('switching to people you choose keeps what was ticked; switching away and b
   assert.equal(withAudience(access, 'supporters'), access);
   assert.deepEqual(withAudience(withAudience(access, 'only-you'), 'supporters').ways, [{ kind: 'supporter' }]);
   assert.deepEqual(CHOICES.map(choice => choice.title), ['people who bought it', 'people who support you', 'anyone signed in', 'people you name']);
+});
+
+test('a bazaar product opens on its storefront item page; anything else has no buy page', () => {
+  assert.equal(bazaarItemUrl(BAZAAR_STOREFRONT, product('3mvencome4c2d')), 'https://bazaar.whereditgo.diamonds/item/3mvencome4c2d');
+  assert.equal(receiptProvider('bazaar')?.checkoutUrl({ kind: 'receipt', ...rx }), 'https://bazaar.whereditgo.diamonds/item/3mvencome4c2d');
+  assert.equal(bazaarItemUrl('did:plc:abc', product('3x')), undefined);
+  assert.equal(bazaarItemUrl('did:web:evil.example/x', product('3x')), undefined);
+  assert.equal(bazaarItemUrl(BAZAAR_STOREFRONT, item('3x')), undefined);
+  assert.equal(bazaarItemUrl(BAZAAR_STOREFRONT, `${product('3x')}?go=1`), undefined);
 });
