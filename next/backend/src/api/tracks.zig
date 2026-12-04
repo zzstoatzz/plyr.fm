@@ -142,7 +142,6 @@ pub fn playback(
             const body = try std.json.Stringify.valueAlloc(allocator, value, .{});
             try response.json(request, .ok, body, request_id, cors);
         },
-        .authentication_required => try response.apiError(request, .authentication_required, request_id, cors),
         .invalid_id => try response.apiError(request, .invalid_request, request_id, cors),
         .not_found => try response.apiError(request, .not_found, request_id, cors),
         .internal_error => try response.apiError(request, .internal_error, request_id, cors),

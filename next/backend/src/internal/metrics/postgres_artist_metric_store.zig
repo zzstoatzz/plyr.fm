@@ -132,7 +132,7 @@ const metrics_query =
     \\  WHERE v.owner_did = $1
     \\    AND v.collection = $2
     \\    AND NOT v.deleted
-    \\    AND v.support_gate_type IS DISTINCT FROM 'owner'
+    \\    AND v.support_gate_type IS NULL
     \\    AND COALESCE(pol.visibility, 'public') <> 'private'
     \\    AND pol.moderation_decision IS DISTINCT FROM 'exclude'
     \\    AND (

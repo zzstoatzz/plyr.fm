@@ -628,7 +628,7 @@ pub const joined_projection = "SELECT\n" ++ projected_columns ++ "\n" ++ project
 
 pub const common_policy =
     \\  AND NOT v.deleted
-    \\  AND v.support_gate_type IS DISTINCT FROM 'owner'
+    \\  AND (v.support_gate_type IS NULL OR v.audio_space IS NOT NULL)
     \\  AND pol.moderation_decision IS DISTINCT FROM 'exclude'
     \\  AND (
     \\    pol.moderation_decision IS NOT DISTINCT FROM 'allow'
@@ -1403,6 +1403,12 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try std.testing.expectEqual(track.Visibility.public, (try implementation.store().getByUri(a, pds_only_uri)).?.access.visibility);
     _ = try pool.exec("UPDATE plyr_index.track_records SET record_json = NULL WHERE record_uri = $1", .{pds_only_uri});
 
+    // every legacy gate is owner-only on next: its audio never left legacy, and nothing here can check the gate
+    for ([_][]const u8{ "signed_in", "any" }) |legacy_gate| {
+        _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = $2 WHERE record_uri = $1", .{ record_uri, legacy_gate });
+        try std.testing.expect((try implementation.store().getByUri(a, record_uri)) == null);
+        try std.testing.expectEqual(@as(usize, 0), (try search_store.search(a, private_query)).len);
+    }
     _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = 'owner' WHERE record_uri = $1", .{record_uri});
     try std.testing.expectEqual(get_track.Result.not_found, get_track.execute(a, implementation.store(), "fm.plyr.dev.track", "1667"));
     try std.testing.expect((try implementation.store().getByUri(a, record_uri)) == null);
