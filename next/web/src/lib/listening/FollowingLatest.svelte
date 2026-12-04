@@ -8,6 +8,7 @@
   import { auth } from '$lib/auth';
   import { player } from '$lib/player.svelte';
   import { contextState, pressContext } from '$lib/play-control.svelte';
+  import RowPlaybackProblem from './RowPlaybackProblem.svelte';
   import { artistName, clock, trackHref } from '$lib/tracks';
   import Icon from '$lib/ui/Icon.svelte';
   import Artwork from '$lib/ui/Artwork.svelte';
@@ -103,6 +104,7 @@
             <div class="copy">
               <a class="title truncate" href={trackHref(track)}>{track.metadata.title}</a>
               <span class="meta truncate"><a class="who" href={artist}>{artistName(track)}</a> · <time datetime={track.metadata.created_at}>{postedAt(track.metadata.created_at)}</time></span>
+              <RowPlaybackProblem {track} held={current(track)} />
             </div>
             <span class="duration">{clock(track.metadata.duration_seconds)}</span>
           </article>

@@ -10,12 +10,14 @@
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import PlayingWave from '$lib/ui/PlayingWave.svelte';
+	import RowPlaybackProblem from '$lib/listening/RowPlaybackProblem.svelte';
 
 	let { track, rank, plays, max, collection, sound, showArtist = true }: {
 		track: Track; rank: number; plays: number; max: number; collection: Track[]; sound?: string; showArtist?: boolean;
 	} = $props();
 	const context = $derived(tracksContext([track]));
-	const playing = $derived(showsPause(contextState(context)));
+	const playState = $derived(contextState(context));
+	const playing = $derived(showsPause(playState));
 	const title = $derived(track.metadata.title || 'untitled');
 </script>
 
@@ -29,6 +31,7 @@
 		<a class="truncate title" href={trackHref(track)}>{title}</a>
 		{#if showArtist}<a class="truncate sub" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>{artistName(track)}</a>{/if}
 		{#if sound}<span class="truncate sub">{sound}</span>{/if}
+		<RowPlaybackProblem {track} held={playState !== 'idle'} />
 		<span class="bar" aria-hidden="true"><i style:width="{max ? (100 * plays) / max : 0}%"></i></span>
 	</div>
 	<span class="count"><b>{plays.toLocaleString()}</b><small>{plays === 1 ? 'play' : 'plays'}</small></span>

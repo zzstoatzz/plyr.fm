@@ -18,6 +18,7 @@
   import Loading from '$lib/ui/Loading.svelte';
   import DeleteTrackSheet from './DeleteTrackSheet.svelte';
   import PdsAudioCard from '$lib/account/PdsAudioCard.svelte';
+  import LegacyGatedCard from '$lib/account/LegacyGatedCard.svelte';
   import { loadAlbums, loadPrivateTracks, loadProfile, loadTracks, portalFor } from './portal';
   import { tracksContext } from '@plyr/next-core/play-context';
   import PlayButton from '$lib/ui/PlayButton.svelte';
@@ -200,6 +201,7 @@
     <a class="action settings" href="/settings" aria-label="settings"><Icon name="settings" size={20} /></a>
   </nav>
   <PdsAudioCard />
+  <LegacyGatedCard />
   {#if profileError}
     <p class="state" role="alert">couldn’t load your profile. <button class="text-button" type="button" onclick={load} disabled={loading}>retry</button></p>
   {/if}

@@ -14,6 +14,7 @@
 	import Likers from './listening/Likers.svelte';
 	import TrackActions from './listening/TrackActions.svelte';
 	import { pressMenu } from './listening/press-menu';
+	import RowPlaybackProblem from './listening/RowPlaybackProblem.svelte';
 	import { compactCount, postedAt } from './listening/format';
 
 	let { track, collection, label, testid, number }: {
@@ -43,6 +44,7 @@
 		<a class="truncate title" href={trackHref(track)}>{title}</a>
 		<a class="truncate artist" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>{artistName(track)}</a>
 		<div class="metrics"><span aria-label={`${track.metrics.play_count} ${track.metrics.play_count === 1 ? 'play' : 'plays'}`}><Icon name="play" size={10} />{compactCount(track.metrics.play_count)}</span><Likers {track} /><time datetime={track.metadata.created_at}>{postedAt(track.metadata.created_at)}</time></div>
+		<RowPlaybackProblem {track} held={currentTrack} />
 	</div>
 	<div class="row-actions">
 	<button class="icon-button add" type="button" aria-label={`Add ${title} to queue`} disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="queue" size={20} /></button>
