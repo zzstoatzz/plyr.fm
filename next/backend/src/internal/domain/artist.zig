@@ -24,6 +24,9 @@ pub const Artist = struct {
     links: []const ProfileLink = &.{},
     /// what sits behind the artist's page; null is the default, their photo blurred
     backdrop: ?Backdrop = null,
+    /// stores whose receipts can open this artist's tracks (space/providers.zig).
+    /// set by the api from the server's config, not stored.
+    store_providers: []const []const u8 = &.{},
     created_at: []const u8,
     updated_at: []const u8,
     record: Record,
