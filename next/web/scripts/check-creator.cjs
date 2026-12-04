@@ -168,7 +168,7 @@ async function run(browser, accounts, width, theme, mp3) {
     await main.getByRole('button', { name: 'retry', exact: true }).click();
     await main.getByRole('link', { name: 'edit late recording' }).waitFor();
     assert.equal(await main.getByRole('link', { name: 'edit recording 24' }).count(), 1);
-    const gatedCard = main.getByRole('region', { name: 'tracks only you can see' });
+    const gatedCard = main.getByRole('region', { name: 'tracks that didn’t come over' });
     await gatedCard.getByText('old gated take').first().waitFor();
     assert.match(await gatedCard.innerText(), /upload the file again to choose who can listen/);
     await capture('portal');

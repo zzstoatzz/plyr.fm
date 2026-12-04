@@ -6,9 +6,11 @@
   import { authConfig } from '$lib/auth-config';
   import Icon from '$lib/ui/Icon.svelte';
 
-  // On the you page: tracks gated on the old plyr.fm, which nobody else can see here and nobody can play.
+  // On the you page: tracks gated on the old plyr.fm, which nobody can see or play here. If the read fails, the card stays away.
   let tracks = $state.raw<LegacyGated[]>([]);
   const copy = $derived(legacyGatedCopy(tracks.length));
+  // a long old catalog shouldn't push the rest of the page off a phone
+  const shown = $derived(tracks.slice(0, 5));
 
   onMount(() => {
     const account = auth.getAuth();
@@ -22,7 +24,7 @@
 </script>
 
 {#if tracks.length}
-  <section class="gated-card" aria-label="tracks only you can see">
+  <section class="gated-card" aria-label="tracks that didn’t come over">
     <div class="top">
       <span class="ico" aria-hidden="true"><Icon name="lock" size={21} /></span>
       <div class="words">
@@ -31,7 +33,7 @@
       </div>
       <a class="go" href={resolve('/(app)/upload')}><Icon name="upload" size={17} /><span>upload</span></a>
     </div>
-    <ul>{#each tracks as track (track.uri)}<li class="truncate">{track.title}</li>{/each}</ul>
+    <ul>{#each shown as track (track.uri)}<li class="truncate">{track.title}</li>{/each}{#if tracks.length > shown.length}<li>and {tracks.length - shown.length} more</li>{/if}</ul>
   </section>
 {/if}
 

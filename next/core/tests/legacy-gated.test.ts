@@ -29,6 +29,6 @@ test('finds every legacy-gated track across pages, titled', async () => {
 });
 
 test('copy counts its tracks', () => {
-  assert.equal(legacyGatedCopy(1).title, 'only you can see 1 track');
-  assert.match(legacyGatedCopy(3).detail, /^these 3 tracks had a gate/);
+  assert.equal(legacyGatedCopy(1).title, '1 track didn’t come over');
+  assert.match(legacyGatedCopy(3).detail, /^they were for supporters/);
 });

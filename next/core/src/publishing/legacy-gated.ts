@@ -1,7 +1,7 @@
 import type { Did } from '../auth-state.ts';
 import { listRecords, repoOk, type RepoRpc } from './repo-rpc.ts';
 
-/** A track gated on the old plyr.fm: its audio stayed there, so plyr.fm shows it to no one but its artist. */
+/** A track gated on the old plyr.fm: its audio stayed there, so plyr.fm shows it to no one; only its artist's you page lists it. */
 export interface LegacyGated {
   uri: string;
   title: string;
@@ -27,9 +27,9 @@ export async function findLegacyGated(rpc: RepoRpc, did: Did, collection: `${str
 }
 
 export function legacyGatedCopy(count: number) {
-  const these = count === 1 ? 'this track' : `these ${count} tracks`;
+  const one = count === 1;
   return {
-    title: count === 1 ? 'only you can see 1 track' : `only you can see ${count} tracks`,
-    detail: `${these} had a gate on the old plyr.fm, and ${count === 1 ? 'its' : 'their'} audio didn’t come with ${count === 1 ? 'it' : 'them'}. upload the file again to choose who can listen.`
+    title: one ? '1 track didn’t come over' : `${count} tracks didn’t come over`,
+    detail: `${one ? 'it was' : 'they were'} for supporters or signed-in listeners on the old plyr.fm, and ${one ? 'its' : 'their'} audio stayed there, so nobody can see or play ${one ? 'it' : 'them'} here, you included. upload the file again to choose who can listen.`
   };
 }
