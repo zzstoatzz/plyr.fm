@@ -40,18 +40,24 @@ test('a receipt rule missing a part, or naming something that is not a record, o
 });
 
 test('an unsupported store reads as another store, with nothing to press', () => {
-  assert.equal(describeRule(sold), 'bought on another store');
-  const { ways, admitted } = waysIn({ artist: 'darkhart', rules: [{ rule: sold }], viewer: 'did:plc:fan' });
+  const elsewhere: Rule = { ...sold as Extract<Rule, { kind: 'receipt' }>, provider: 'elsewhere' };
+  assert.equal(describeRule(elsewhere), 'bought on another store');
+  const { ways, admitted } = waysIn({ artist: 'darkhart', rules: [{ rule: elsewhere }], viewer: 'did:plc:fan' });
   assert.equal(admitted, false);
-  assert.deepEqual(ways, [{ key: 'receipt-0', kind: 'receipt', title: 'buy it on another store', detail: 'buying it there opens it here' }]);
+  assert.deepEqual(ways, [{ key: 'receipt-0', kind: 'receipt', title: 'buy it on another store', detail: 'then it plays here' }]);
 });
 
 test('a supported store is named and links to its checkout', () => {
-  const shop: ReceiptProvider = { id: 'bazaar', name: 'bazaar', checkoutUrl: rule => `https://bazaar.example/buy?product=${encodeURIComponent(rule.product)}` };
+  const shop: ReceiptProvider = { id: 'bazaar', name: 'bazaar', products: async () => [], checkoutUrl: rule => `https://bazaar.example/buy?product=${encodeURIComponent(rule.product)}` };
   assert.equal(providerName('bazaar', [shop]), 'bazaar');
   assert.equal(receiptProvider('bazaar', [shop])?.checkoutUrl(sold as Extract<Rule, { kind: 'receipt' }>), 'https://bazaar.example/buy?product=at%3A%2F%2Fdid%3Aplc%3Alabel%2Fcom.example.product%2F3rx');
 });
 
-test('reopening a queued upload never turns a store sale into a way the form offers', () => {
-  assert.deepEqual(accessFromRules([sold, { kind: 'supporter' }]).ways, [{ kind: 'supporter' }]);
+test('bazaar is named, so a bazaar rule reads as bought on bazaar', () => {
+  assert.equal(describeRule(sold), 'bought on bazaar');
+});
+
+test('reopening a queued upload keeps its store sale as a ticked product', () => {
+  const { kind: _kind, ...fields } = sold as Extract<Rule, { kind: 'receipt' }>;
+  assert.deepEqual(accessFromRules([{ kind: 'supporter' }, sold]).ways, [{ kind: 'receipt', ...fields }, { kind: 'supporter' }]);
 });
