@@ -85,11 +85,17 @@ export function bazaarProducts(shop: string, products: { uri: string; value: unk
   }).sort((a, b) => Number(b.forSale) - Number(a.forSale) || a.title.localeCompare(b.title));
 }
 
+/** the storefront's own page for a product, where a buyer buys it: https://{storefront host}/item/{product rkey} */
+export function bazaarItemUrl(storefront: string, product: string): string | undefined {
+  const host = /^did:web:([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(storefront)?.[1];
+  const rkey = new RegExp(`^at://[^/]+/${BAZAAR.replaceAll('.', '\\.')}\\.catalog\\.product/([A-Za-z0-9._~:-]{1,512})$`).exec(product)?.[1];
+  return host && rkey ? `https://${host.toLowerCase()}/item/${rkey}` : undefined;
+}
+
 const bazaar: ReceiptProvider = {
   id: 'bazaar',
   name: 'bazaar',
-  // bazaar hasn't published a buyer-facing page for a product yet
-  checkoutUrl: () => undefined,
+  checkoutUrl: rule => bazaarItemUrl(rule.storefront, rule.product),
   async products(shop, list) {
     const [products, listings] = await Promise.all([every(list, shop, `${BAZAAR}.catalog.product`), every(list, shop, `${BAZAAR}.catalog.listing`)]);
     return bazaarProducts(shop, products, listings);
