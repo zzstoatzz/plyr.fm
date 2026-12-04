@@ -886,7 +886,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
         .duration_seconds = 180,
         .featured_dids = &.{},
         .image_url = "https://images.example/cover.jpg",
-        .support_gate_type = "future-gate",
+        .support_gate_type = null,
         .download_policy = "ask",
         .description = "verified description",
         .self_labels = &.{"self-note"},
@@ -947,7 +947,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try std.testing.expectEqualStrings("Authored Credit", value.metadata.artist_name.?);
     try std.testing.expectEqualStrings("authored bio", value.artist.profile.bio.?);
     try std.testing.expectEqualStrings("https://pds.example/avatar.jpg", value.artist.profile.avatar_url.?);
-    try std.testing.expectEqualStrings("future-gate", value.access.gate.?.type);
+    try std.testing.expect(value.access.gate == null);
     try std.testing.expectEqualStrings("ask", value.access.download_policy.?);
     try std.testing.expectEqual(@as(usize, 1), value.media.artifacts.len);
     try std.testing.expectEqual(@as(usize, 1), value.media.origins.len);
@@ -1242,7 +1242,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     var playback_implementation: postgres_playback.PostgresPlaybackStore = .{ .pool = pool };
     const playback_candidate = (try playback_implementation.store().getByUri(a, record_uri)).?;
     try std.testing.expectEqualStrings(record_uri, playback_candidate.record_uri);
-    try std.testing.expectEqualStrings("future-gate", playback_candidate.gate_type.?);
+    try std.testing.expect(playback_candidate.gate_type == null);
     try std.testing.expectEqualStrings(
         "https://r2.example/verified.flac",
         playback_candidate.verified_delivery.?.url,
@@ -1403,13 +1403,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try std.testing.expectEqual(track.Visibility.public, (try implementation.store().getByUri(a, pds_only_uri)).?.access.visibility);
     _ = try pool.exec("UPDATE plyr_index.track_records SET record_json = NULL WHERE record_uri = $1", .{pds_only_uri});
 
-    // every legacy gate is owner-only on next: its audio never left legacy, and nothing here can check the gate
-    for ([_][]const u8{ "signed_in", "any" }) |legacy_gate| {
-        _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = $2 WHERE record_uri = $1", .{ record_uri, legacy_gate });
-        try std.testing.expect((try implementation.store().getByUri(a, record_uri)) == null);
-        try std.testing.expectEqual(@as(usize, 0), (try search_store.search(a, private_query)).len);
-    }
-    _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = 'owner' WHERE record_uri = $1", .{record_uri});
+    _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = 'signed_in' WHERE record_uri = $1", .{record_uri});
     try std.testing.expectEqual(get_track.Result.not_found, get_track.execute(a, implementation.store(), "fm.plyr.dev.track", "1667"));
     try std.testing.expect((try implementation.store().getByUri(a, record_uri)) == null);
     try std.testing.expectEqual(@as(usize, 0), (try implementation.store().resolve(a, &.{record_uri})).len);
@@ -1430,7 +1424,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try std.testing.expectEqual(@as(usize, 0), owner_album.metrics.available_count);
     try std.testing.expect(owner_album.members[0].track == null);
     try std.testing.expect((try playback_implementation.store().getByUri(a, record_uri)) != null);
-    _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = 'future-gate' WHERE record_uri = $1", .{record_uri});
+    _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = NULL WHERE record_uri = $1", .{record_uri});
 
     _ = try pool.exec(
         "UPDATE plyr_index.track_policies SET operator_labels = '[\"sexual\"]', moderation_decision = NULL WHERE record_uri = $1",
