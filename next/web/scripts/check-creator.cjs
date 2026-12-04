@@ -114,6 +114,7 @@ async function run(browser, accounts, width, theme, mp3) {
         await waitForProjection;
         projectedLike = true;
       }
+      if (address?.endsWith('-gated')) return route.fulfill({ json: { status: 'deleted' } });
       if (address === uri) {
         const record = await pdsRecord(collection, rkey);
         if (record.error === 'RecordNotFound') { trackMissing = true; return route.fulfill({ json: { status: 'deleted' } }); }
@@ -172,6 +173,16 @@ async function run(browser, accounts, width, theme, mp3) {
     await gatedCard.getByText('old gated take').first().waitFor();
     assert.match(await gatedCard.innerText(), /upload the file again to choose who can listen/);
     await capture('portal');
+    // once it's uploaded again, deleting the old record clears it from the card
+    const gatedOnPds = async () => (await call('com.atproto.repo.listRecords', accessJwt, { repo: did, collection, limit: '100' })).records.filter(record => record.value.supportGate).length;
+    const pdsBefore = await gatedOnPds();
+    await gatedCard.getByRole('button', { name: 'delete old gated take' }).first().click();
+    await gatedCard.getByText('for good?').waitFor();
+    await capture('portal-gated-confirm');
+    await gatedCard.getByRole('button', { name: 'delete', exact: true }).click();
+    await gatedCard.getByText('for good?').waitFor({ state: 'detached' });
+    assert.equal(await gatedCard.getByRole('alert').count(), 0, 'the delete went through');
+    assert.equal(await gatedOnPds(), pdsBefore - 1, 'the old record is deleted from the PDS');
 
     const search = main.getByRole('searchbox', { name: 'search your tracks and albums' });
     await search.fill('LATE');
