@@ -72,7 +72,7 @@ export function PlayOneFromEach({ tracks, onPlay, compact }: { tracks: Track[]; 
 /** One person's newest track, drawn like a top tracks card: the whole card plays, the title and name link. */
 export function FollowingTrack({ track, tracks, onPlay, now, width }: { track: Track; tracks: Track[]; onPlay: Play; now: number; width: number }) {
   const theme = useAppearance();
-  const { current, playing, toggle } = useTrackPlayback(track);
+  const { current, playing, toggle, problem } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track);
   const who = name(track);
   const lines = [14, 12, 11].map(size => Math.ceil(size * theme.scale * 1.3));
@@ -91,8 +91,8 @@ export function FollowingTrack({ track, tracks, onPlay, now, width }: { track: T
       <Link href={{ pathname: '/u/[handle]', params: { handle: track.artist.profile.handle || track.artist.did } }} asChild><Pressable accessibilityRole="link" accessibilityLabel={who} hitSlop={{ top: 2, bottom: 6, right: 8 }} style={styles.link}>
         <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 12 * theme.scale, lineHeight: lines[1] }}>{who}</Text>
       </Pressable></Link>
-      <View pointerEvents="none"><Text numberOfLines={1} style={{ color: theme.faint, fontSize: 11 * theme.scale, lineHeight: lines[2], fontVariant: ['tabular-nums'] }}>
-        {[timeAgo(track.metadata.created_at, now), formatDuration(track.metadata.duration_seconds)].filter(Boolean).join(' · ')}
+      <View pointerEvents="none"><Text numberOfLines={1} style={{ color: problem ? theme.muted : theme.faint, fontSize: 11 * theme.scale, lineHeight: lines[2], fontVariant: ['tabular-nums'] }}>
+        {problem ?? [timeAgo(track.metadata.created_at, now), formatDuration(track.metadata.duration_seconds)].filter(Boolean).join(' · ')}
       </Text></View>
     </View>
     {menu}
