@@ -24,6 +24,8 @@ export interface Track {
 		duration_seconds: number | null;
 		created_at: string;
 		tags?: string[] | null;
+		/** artists the track features, in order; only on a single track's read */
+		features?: { did: string; handle: string; display_name: string }[] | null;
 	};
 	artist: {
 		did: string;

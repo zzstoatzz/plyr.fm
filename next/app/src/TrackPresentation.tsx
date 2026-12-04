@@ -30,6 +30,11 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
           style={{ minHeight: 44, maxWidth: '100%', textAlign: 'center', paddingVertical: 11, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale }}>
           {artistName(track)}
         </Link>
+        {!!track.metadata.features?.length && <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, lineHeight: 22 * theme.scale }}>feat.</Text>}
+        {track.metadata.features?.map((guest, index, all) => <Link key={guest.did} href={{ pathname: '/u/[handle]', params: { handle: guest.handle || guest.did } }}
+          style={{ minHeight: 44, paddingVertical: 11, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale }}>
+          {(guest.display_name || guest.handle) + (index < all.length - 1 ? ',' : '')}
+        </Link>)}
         {byline && <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' }}>· {byline}</Text>}
       </View>
       {track.metadata.album && <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' }}>{track.metadata.album}</Text>}
