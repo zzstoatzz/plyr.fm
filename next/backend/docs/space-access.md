@@ -57,6 +57,10 @@ Two env vars gate them:
   or `*` for everyone. Unset means nobody.
 
 A provider that is off, unknown, or not open to the artist accepts nothing.
+The artist read (`getArtist`) lists the providers open to that
+artist as `store_providers`, so the app offers only stores that would count.
+The shops an artist sells through are their `stores` setting
+(`{ provider, shop }`, where `shop` is the account holding the catalog).
 plyr honors what a provider's records say and does not make up for what they
 leave out: if a store has no way to void a refunded receipt, that receipt
 keeps access until the store adds one.

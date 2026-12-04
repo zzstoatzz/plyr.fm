@@ -4,6 +4,8 @@ const std = @import("std");
 const pg = @import("pg");
 const tag_filter = @import("../domain/tag_filter.zig");
 const artist = @import("../domain/artist.zig");
+const zat = @import("zat");
+const space_policy = @import("../space/policy.zig");
 const postgres_test_lock = @import("../testing/postgres_lock.zig");
 
 pub const Patch = struct {
@@ -27,6 +29,9 @@ pub const Patch = struct {
     profileLinks: ?[]const artist.ProfileLink = null,
     /// artist setting: what sits behind your page. kind "photo" is the default.
     backdrop: ?artist.Backdrop = null,
+    /// artist setting: stores they sell through, so their products can be
+    /// picked under who can listen. replaces the whole list.
+    stores: ?[]const Store = null,
 
     pub fn valid(self: Patch) bool {
         if (self.theme) |value| if (!oneOf(value, &.{ "system", "light", "dark" })) return false;
@@ -50,13 +55,29 @@ pub const Patch = struct {
             for (links) |link| if (!artist.validProfileLink(link)) return false;
         }
         if (self.backdrop) |backdrop| if (!artist.validBackdrop(backdrop)) return false;
+        if (self.stores) |stores| {
+            if (stores.len > max_stores) return false;
+            for (stores, 0..) |store, index| {
+                if (!space_policy.validProvider(store.provider) or zat.Did.parse(store.shop) == null) return false;
+                for (stores[0..index]) |earlier| if (std.mem.eql(u8, earlier.provider, store.provider) and std.mem.eql(u8, earlier.shop, store.shop)) return false;
+            }
+        }
         return true;
     }
 
     pub fn empty(self: Patch) bool {
-        return self.theme == null and self.accent == null and self.font == null and self.keepPlaying == null and self.playThrough == null and self.tealScrobbling == null and self.scale == null and self.hiddenTags == null and self.atprotoClient == null and self.allowComments == null and self.supportUrl == null and self.buyLinks == null and self.profileLinks == null and self.backdrop == null;
+        return self.theme == null and self.accent == null and self.font == null and self.keepPlaying == null and self.playThrough == null and self.tealScrobbling == null and self.scale == null and self.hiddenTags == null and self.atprotoClient == null and self.allowComments == null and self.supportUrl == null and self.buyLinks == null and self.profileLinks == null and self.backdrop == null and self.stores == null;
     }
 };
+
+/// A store an artist sells through: the provider and the account whose repo
+/// holds the shop's catalog (often the artist, sometimes a label's shop).
+pub const Store = struct {
+    provider: []const u8,
+    shop: []const u8,
+};
+
+pub const max_stores = 8;
 
 fn oneOf(value: []const u8, allowed: []const []const u8) bool {
     for (allowed) |candidate| if (std.mem.eql(u8, value, candidate)) return true;
@@ -136,6 +157,12 @@ test "a settings patch accepts only known values" {
     try std.testing.expect((Patch{ .backdrop = .{ .kind = "color", .color = "#1f7a55" } }).valid());
     try std.testing.expect(!(Patch{ .backdrop = .{ .kind = "image", .image = "https://elsewhere.example/a.png" } }).valid());
     try std.testing.expect(!(Patch{ .backdrop = .{ .kind = "photo" } }).empty());
+    const shop: Store = .{ .provider = "bazaar", .shop = "did:plc:t44345nyd7jmxfs5hxs4doch" };
+    try std.testing.expect((Patch{ .stores = &.{shop} }).valid());
+    try std.testing.expect(!(Patch{ .stores = &.{ shop, shop } }).valid());
+    try std.testing.expect(!(Patch{ .stores = &.{.{ .provider = "Bazaar", .shop = shop.shop }} }).valid());
+    try std.testing.expect(!(Patch{ .stores = &.{.{ .provider = "bazaar", .shop = "whereditgo.diamonds" }} }).valid());
+    try std.testing.expect(!(Patch{ .stores = &.{} }).empty());
 }
 
 test "account settings merge per owner" {
