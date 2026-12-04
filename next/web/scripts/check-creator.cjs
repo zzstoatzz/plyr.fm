@@ -38,6 +38,9 @@ async function run(browser, accounts, width, theme, mp3) {
   const seed = { $type: collection, title: 'late recording', artist: author, fileType: 'mp3', audioUrl: 'https://fixture.invalid/audio.mp3', createdAt: fixtureTime, tags: ['ambient'], unseen: { preserved: true },
     ...(visibility === 'unlisted' && width === 390 ? { visibility } : {}) };
   const { uri } = await pdsWrite(collection, rkey, seed);
+  // gated on the old plyr.fm with its audio left there: the catalog hides it, so only the you page shows it, to you
+  await pdsWrite(collection, `${rkey}-gated`, { $type: collection, title: 'old gated take', artist: author, fileType: 'mp3',
+    audioUrl: 'https://api.plyr.fm/audio/fixturegated', createdAt: fixtureTime, supportGate: { type: 'signed_in' } });
   const id = 'trk_' + Buffer.from(uri).toString('base64url');
   const seededProfile = await pdsWrite(profileCollection, 'self', {
     $type: profileCollection, bio: 'fixture profile bio', avatar: 'https://fixture.invalid/old.png', createdAt: fixtureTime, favoriteTrack: uri
@@ -165,6 +168,9 @@ async function run(browser, accounts, width, theme, mp3) {
     await main.getByRole('button', { name: 'retry', exact: true }).click();
     await main.getByRole('link', { name: 'edit late recording' }).waitFor();
     assert.equal(await main.getByRole('link', { name: 'edit recording 24' }).count(), 1);
+    const gatedCard = main.getByRole('region', { name: 'tracks that didn’t come over' });
+    await gatedCard.getByText('old gated take').first().waitFor();
+    assert.match(await gatedCard.innerText(), /upload the file again to choose who can listen/);
     await capture('portal');
 
     const search = main.getByRole('searchbox', { name: 'search your tracks and albums' });

@@ -21,8 +21,27 @@ export interface AudioSource {
 	release?(): void;
 }
 
+/** The account once its session has been restored, so a signed-in listener is never told to sign in while it loads. */
+function restoredAccount(signal: AbortSignal): Promise<ReturnType<typeof auth.getAuth>> {
+	const now = auth.getAuth();
+	if (now.ready) return Promise.resolve(now);
+	if (signal.aborted) return Promise.reject(signal.reason);
+	return new Promise((resolve, reject) => {
+		const stop = auth.subscribe(() => {
+			const next = auth.getAuth();
+			if (!next.ready) return;
+			finish();
+			resolve(next);
+		});
+		const abort = () => { finish(); reject(signal.reason); };
+		const finish = () => { stop(); signal.removeEventListener('abort', abort); };
+		signal.addEventListener('abort', abort, { once: true });
+	});
+}
+
 export async function protectedAudio(uri: string, signal: AbortSignal): Promise<AudioSource> {
-	const account = auth.getAuth();
+	const account = await restoredAccount(signal);
+	signal.throwIfAborted();
 	const guard = () => {
 		signal.throwIfAborted();
 		if (auth.getAuth().agent !== account.agent) throw new Error('account changed. try again.');
