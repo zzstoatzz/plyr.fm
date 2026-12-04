@@ -22,6 +22,7 @@ const track_id = @import("../identity/track_id.zig");
 const liked_track_store = @import("liked_track_store.zig");
 const store_module = @import("track_store.zig");
 const resolve_tracks = @import("../application/resolve_tracks.zig");
+const track_feature_sql = @import("track_feature_sql.zig");
 const track_tag_sql = @import("track_tag_sql.zig");
 const ranked_sql = @import("ranked_track_sql.zig");
 const mirror_store = @import("../delivery/postgres_mirror_store.zig");
@@ -320,7 +321,7 @@ fn decodeLookup(allocator: std.mem.Allocator, row: *pg.Row, include_tags: bool) 
     var value = try decodeRow(allocator, row);
     if (include_tags) {
         value.metadata.tags = try parseLabels(allocator, try row.get([]const u8, projected_column_count));
-        value.metadata.features = try parseFeatures(allocator, try row.get([]const u8, projected_column_count + 1));
+        value.metadata.features = try track_feature_sql.parse(allocator, try row.get([]const u8, projected_column_count + 1));
     }
     return value;
 }
@@ -647,7 +648,7 @@ const lookup_policy =
 ;
 const lookup_where = "WHERE v.record_uri = $1\n" ++ lookup_policy;
 const lookup_query = joined_projection ++ "\n" ++ lookup_where;
-const detail_projection = "SELECT\n" ++ projected_columns ++ ",\n" ++ track_tag_sql.detail_tags ++ ",\n" ++ detail_features ++ "\n" ++ projected_from;
+const detail_projection = "SELECT\n" ++ projected_columns ++ ",\n" ++ track_tag_sql.detail_tags ++ ",\n" ++ track_feature_sql.detail_features ++ "\n" ++ projected_from;
 const detail_query = detail_projection ++ "\n" ++ lookup_where;
 const legacy_detail_query = detail_projection ++
     "\nWHERE v.record_uri = (SELECT links.record_uri FROM plyr_index.legacy_track_links AS links WHERE links.legacy_id = $1)" ++
@@ -779,18 +780,6 @@ fn parseLabels(allocator: std.mem.Allocator, raw: []const u8) ![]const []const u
     const parsed = try std.json.parseFromSlice([]const []const u8, allocator, raw, .{ .allocate = .alloc_always });
     return parsed.value;
 }
-
-fn parseFeatures(allocator: std.mem.Allocator, raw: []const u8) ![]const track.Featured {
-    const parsed = try std.json.parseFromSlice([]const track.Featured, allocator, raw, .{ .allocate = .alloc_always });
-    return parsed.value;
-}
-
-// featured artists with a known identity, in the record's order; unknown DIDs are left out
-const detail_features =
-    \\  COALESCE((SELECT json_agg(json_build_object('did', f.did, 'handle', fa.handle, 'display_name', fa.display_name) ORDER BY f.ord)
-    \\    FROM unnest(v.featured_dids) WITH ORDINALITY AS f(did, ord)
-    \\    JOIN plyr_index.actor_identities AS fa ON fa.did = f.did), '[]')::text
-;
 
 fn parseEnum(comptime T: type, value: []const u8) !T {
     return std.meta.stringToEnum(T, value) orelse error.CorruptProjectionEnum;
