@@ -20,9 +20,9 @@
         "encoding": "application/json",
         "schema": {
           "type": "object",
-          "required": ["error"],
+          "required": ["stage", "error"],
           "properties": {
-            "stage": { "type": "string", "maxLength": 240, "description": "Where the play stopped, e.g. load or player." },
+            "stage": { "type": "string", "knownValues": ["load", "player"], "description": "Where the play stopped." },
             "error": { "type": "string", "maxLength": 240, "description": "The player's or app's error message." },
             "host": { "type": "string", "maxLength": 240, "description": "Host of the audio URL, never the full URL." },
             "media": { "type": "string", "maxLength": 240 },

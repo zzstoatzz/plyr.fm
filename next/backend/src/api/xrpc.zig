@@ -167,7 +167,7 @@ pub fn handle(
         },
         .getPlayback => try tracks.playback(request, allocator, app.playback_store, app.track_collection, app.cors, id, request_id),
         .recordPlay => try tracks.recordPlay(request, allocator, app.play_metric_store, app.track_collection, app.cors, app.io, id, request_id),
-        .reportPlaybackProblem => try playback_problems.report(request, allocator, app.cors, id, request_id),
+        .reportPlaybackProblem => try playback_problems.report(request, allocator, app.playback_store, app.track_collection, app.cors, app.io, id, request_id),
         .getTrackLikes => try tracks.likes(request, allocator, app.track_store, app.like_store, app.track_collection, app.like_collection, app.profile_collection, app.cors, id, request_id),
         .getTrackComments => try tracks.comments(request, allocator, app.track_store, app.comment_store, app.track_collection, app.comment_collection, app.profile_collection, app.cors, id, request_id),
         .getTags => try tracks.tags(request, allocator, app.track_store, app.track_collection, app.cors, request_id),
