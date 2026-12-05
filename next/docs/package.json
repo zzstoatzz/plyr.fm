@@ -1,0 +1,17 @@
+{
+  "name": "plyr-next-docs",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.2",
+    "astro": "7.4.14",
+    "astro-mermaid": "2.2.1",
+    "mermaid": "11.12.2",
+    "sharp": "0.34.5"
+  }
+}
