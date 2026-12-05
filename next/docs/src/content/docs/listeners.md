@@ -16,13 +16,13 @@ and keep your queue on every device.
 press play on anything. an album or playlist lines up the rest of itself
 behind it.
 
-<video src="/media/play.mp4" autoplay muted loop playsinline aria-label="playing a track on a phone"></video>
+<video class="phone" src="/media/play.mp4" autoplay muted loop playsinline aria-label="playing a track on a phone"></video>
 
 ## find something
 
 search finds tracks, artists, albums, playlists and tags.
 
-<img class="phone" src="/media/search-phone.jpg" alt="search on a phone" width="300" />
+<img class="phone" src="/media/search-phone.jpg" alt="search on a phone" />
 
 ## signing in
 

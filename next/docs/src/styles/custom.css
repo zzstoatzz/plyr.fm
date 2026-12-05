@@ -59,3 +59,5 @@ pre.mermaid { background: transparent !important; border: 0 !important; }
 .mermaid .arrowheadPath, .mermaid marker path { fill: var(--sl-color-gray-3) !important; stroke: var(--sl-color-gray-3) !important; }
 .mermaid .sequenceNumber { fill: var(--sl-color-black) !important; }
 .mermaid circle[class*="sequenceNumber"], .mermaid #sequencenumber { fill: var(--sl-color-accent) !important; }
+/* phone-sized media stays phone-sized */
+.sl-markdown-content .phone { width: min(18rem, 100%); }

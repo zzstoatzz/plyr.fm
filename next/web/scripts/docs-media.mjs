@@ -160,29 +160,21 @@ if (handle && password && pds) {
       const who = form.getByRole('radiogroup', { name: 'who can listen' });
       await who.scrollIntoViewIfNeeded();
       await settle(page);
-      // the card at its tallest (people you choose lists its ticks), plus a margin
       const target = page.locator('#who-can-listen');
-      // keep the page still while the card grows and shrinks
       await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' });
       await who.getByRole('radio', { name: /^people you choose/ }).click();
       await target.evaluate(element => element.scrollIntoView({ block: 'center' }));
       await page.waitForTimeout(600);
       const tall = await target.boundingBox();
-      await who.getByRole('radio', { name: /^everyone/ }).click();
-      await page.waitForTimeout(600);
-      await mark();
-      await page.waitForTimeout(800);
-      // only you reshapes the form above and scrolls the page, so the clip stays between these two
-      await who.getByRole('radio', { name: /^people you choose/ }).click();
-      await page.waitForTimeout(1300);
+      // switching between everyone and people you choose scrolls the page, so the clip stays
+      // inside people you choose and ticks who can play it
       const ticks = form.getByRole('list', { name: 'who can play it' });
-      await ticks.getByRole('checkbox', { name: /^anyone signed in/ }).check();
-      await page.waitForTimeout(1300);
-      await ticks.getByRole('checkbox', { name: /^anyone signed in/ }).uncheck();
-      await page.waitForTimeout(900);
-      await who.getByRole('radio', { name: /^everyone/ }).click();
-      await page.waitForTimeout(1300);
-      await who.getByRole('radio', { name: /^people you choose/ }).click();
+      await mark();
+      await page.waitForTimeout(1000);
+      for (const [name, on] of [[/^anyone signed in/, true], [/^people who support you/, false], [/^people who support you/, true], [/^anyone signed in/, false]]) {
+        await ticks.getByRole('checkbox', { name })[on ? 'check' : 'uncheck']();
+        await page.waitForTimeout(1300);
+      }
       await page.waitForTimeout(1200);
       const pad = 16, vp = page.viewportSize();
       const x = Math.max(0, tall.x - pad), y = Math.max(0, tall.y - pad);
