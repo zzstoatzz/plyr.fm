@@ -200,8 +200,9 @@ if (handle && password && pds) {
           const form = await pick(page);
           await form.getByLabel('title').fill('my new track');
           await settle(page);
-          // the heading, the cover and the file beside the title, down to the preview of the audio
-          await shoot(page, device, file('upload', device, theme), { parts: ['.top h1', 'form .sheet .side', 'form .sheet .copy'], tall: 2.1, css: 'form .sheet .main > :not(.copy) { display: none !important; }' });
+          // the heading, the cover and the file beside the title, down to the preview of the audio;
+          // without the line naming the check account
+          await shoot(page, device, file('upload', device, theme), { parts: ['.top h1', 'form .sheet .side', 'form .sheet .copy'], tall: 2.1, css: 'form .sheet .main > :not(.copy), form .copy .owner { display: none !important; }' });
         });
         await attempt(file('who-can-listen', device, theme), async () => {
           const form = await pick(page);
