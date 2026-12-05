@@ -4,7 +4,7 @@
 // Clips are recorded as webm and cut to mp4 with ffmpeg so Safari plays them.
 // usage: node scripts/docs-media.mjs [output dir, default ../docs/public/media]
 import { execFileSync } from 'node:child_process';
-import { mkdir, rm, rename } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
@@ -20,11 +20,10 @@ const browser = await chromium.launch();
 const made = [];
 const failed = [];
 
-async function context(viewport, video) {
+async function context(viewport) {
   const ctx = await browser.newContext({
     viewport, deviceScaleFactor: 2, colorScheme: 'dark', serviceWorkers: 'block',
-    hasTouch: viewport === phone, isMobile: viewport === phone,
-    ...(video ? { recordVideo: { dir: raw, size: { width: viewport.width * 2, height: viewport.height * 2 } } } : {})
+    hasTouch: viewport === phone, isMobile: viewport === phone
   });
   ctx.setDefaultTimeout(30_000);
   // one-time hints would sit in every shot
@@ -60,27 +59,49 @@ async function shot(name, viewport, route, prepare) {
   } finally { await ctx.close(); }
 }
 
-// records `act` on its own page; the mp4 starts when `act` calls mark() and ends when it returns.
-// `act` may return a box (css pixels) to crop the clip to.
+// films `act` from when it awaits mark() until it returns, by taking 2x screenshots back to back
+// (playwright's recorder and CDP capture both film at 1x in headless). `act` may return a box in css
+// pixels to crop to.
 async function clip(name, viewport, act, ctx) {
   const own = !ctx;
-  ctx ??= await context(viewport, true);
+  ctx ??= await context(viewport);
   const page = await ctx.newPage();
-  const opened = Date.now();
-  let from = 0;
+  const frames = [];
+  const dir = path.join(raw, name);
   try {
-    const box = await act(page, () => { from = (Date.now() - opened) / 1000; });
-    const to = (Date.now() - opened) / 1000;
-    const crop = box ? `crop=${Math.round(box.width)}:${Math.round(box.height)}:${Math.round(box.x)}:${Math.round(box.y)},` : '';
-    await page.close();
-    const webm = await page.video().path();
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', from.toFixed(2), '-to', to.toFixed(2), '-i', webm,
-      '-vf', `${crop}fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '28', '-an', '-movflags', '+faststart',
+    await mkdir(dir, { recursive: true });
+    const size = page.viewportSize();
+    let filming = true, loop;
+    const film = async () => {
+      while (filming) {
+        const at = Date.now() / 1000;
+        const data = await page.screenshot({ type: 'jpeg', quality: 90, animations: 'allow', caret: 'initial', scale: 'device' }).catch(() => null);
+        if (data) frames.push({ data, at });
+      }
+    };
+    const box = await act(page, async () => { loop = film(); });
+    const end = Date.now() / 1000;
+    filming = false;
+    await loop;
+    if (frames.length < 2) throw new Error('the screencast caught no frames');
+    // each frame shows until the next one; the last until act returned
+    const list = [];
+    for (const [index, frame] of frames.entries()) {
+      const file = path.join(dir, `${String(index).padStart(5, '0')}.jpg`);
+      await writeFile(file, frame.data);
+      const until = frames[index + 1]?.at ?? end;
+      list.push(`file '${file}'`, `duration ${Math.max(0.001, until - frame.at).toFixed(3)}`);
+    }
+    list.push(`file '${path.join(dir, `${String(frames.length - 1).padStart(5, '0')}.jpg`)}'`);
+    await writeFile(path.join(dir, 'list.txt'), list.join('\n'));
+    const crop = box ? `crop=iw*${box.width / size.width}:ih*${box.height / size.height}:iw*${box.x / size.width}:ih*${box.y / size.height},` : '';
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'list.txt'),
+      '-vf', `${crop}fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '26', '-an', '-movflags', '+faststart',
       path.join(output, name + '.mp4')]);
     made.push(name + '.mp4');
   } catch (error) {
     failed.push(`${name}: ${error.message.split('\n')[0]}`);
-  } finally { if (own) await ctx.close(); }
+  } finally { await page.close().catch(() => {}); if (own) await ctx.close(); }
 }
 
 const firstPlay = page => page.locator('main').getByRole('button', { name: /^Play / }).first();
@@ -94,7 +115,7 @@ await clip('play', phone, async (page, mark) => {
   await page.goto(app + '/');
   await firstPlay(page).waitFor();
   await settle(page);
-  mark();
+  await mark();
   await page.waitForTimeout(700);
   await firstPlay(page).tap();
   await page.waitForTimeout(2200);
@@ -119,7 +140,7 @@ if (handle && password && pds) {
   };
 
   // one signed-in session, recorded; screenshots come from the same pages
-  const ctx = await context(tallDesktop, true);
+  const ctx = await context(tallDesktop);
   let signedIn = false;
   try {
     const page = await ctx.newPage();
@@ -147,18 +168,16 @@ if (handle && password && pds) {
       const tall = await target.boundingBox();
       await who.getByRole('radio', { name: /^everyone/ }).click();
       await page.waitForTimeout(600);
-      mark();
+      await mark();
       await page.waitForTimeout(800);
       for (const name of [/^people you choose/, /^only you/, /^everyone/, /^people you choose/]) {
         await who.getByRole('radio', { name }).click();
         await page.waitForTimeout(1300);
       }
       await page.waitForTimeout(1200);
-      // video pixels are twice css pixels
       const pad = 16, vp = page.viewportSize();
       const x = Math.max(0, tall.x - pad), y = Math.max(0, tall.y - pad);
-      const width = Math.min(vp.width - x, tall.width + 2 * pad), height = Math.min(vp.height - y, tall.height + 2 * pad);
-      return { x: x * 2, y: y * 2, width: width * 2, height: height * 2 };
+      return { x, y, width: Math.min(vp.width - x, tall.width + 2 * pad), height: Math.min(vp.height - y, tall.height + 2 * pad) };
     }, ctx);
     await page.close();
   } catch (error) {
