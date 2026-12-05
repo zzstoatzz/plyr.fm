@@ -19,8 +19,8 @@ This folder has its own `bun.lock` and is not part of the `next/` workspace.
 [`web/scripts/docs-media.mjs`](../web/scripts/docs-media.mjs) takes every
 image and clip in `public/media` from live next.plyr.fm (dark, 2x). The
 signed-in ones use the dedicated live-check account and never upload anything.
-Label a PR `docs-media` (or run the **next docs** workflow by hand on a branch) to
-commit fresh media to it;
+Put `[docs-media]` in a commit message on a PR (or run the **next docs**
+workflow by hand on a branch) to commit fresh media to that branch;
 on a PR the workflow attaches the media and the built site as artifacts.
 
 To add one, add a `shot(...)` or `clip(...)` call to the script, then refer to

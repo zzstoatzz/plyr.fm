@@ -1,12 +1,11 @@
 name: next docs
 
 # builds the docs site, and takes its screenshots and clips from live next.plyr.fm.
-# a PR gets both as artifacts. labelling a PR "docs-media" (or running this by hand on a
-# branch) commits fresh media to that branch and takes the label off again.
+# a PR gets both as artifacts. a push whose commit message has [docs-media] (or a manual run
+# on a branch) commits fresh media to that branch.
 on:
   workflow_dispatch:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
     paths:
       - "next/docs/**"
       - "next/web/scripts/docs-media.mjs"
@@ -18,7 +17,6 @@ permissions:
 
 jobs:
   build:
-    if: github.event.action != 'labeled'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -35,20 +33,22 @@ jobs:
           retention-days: 7
 
   media:
-    if: github.event.action != 'labeled' || github.event.label.name == 'docs-media'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # shares the dedicated account with the post-deploy browser checks
     concurrency: next-live-browser
     permissions:
       contents: write
-      pull-requests: write
-    env:
-      COMMIT_MEDIA: ${{ github.event_name == 'workflow_dispatch' || github.event.label.name == 'docs-media' }}
     steps:
+      # the branch itself, so fresh media can be committed onto it
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.label.name == 'docs-media' && github.head_ref || '' }}
+          ref: ${{ github.head_ref || github.ref }}
+      - name: decide whether to commit media
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || git log -1 --format=%B | grep -qF '[docs-media]'; then
+            echo COMMIT_MEDIA=true >> "$GITHUB_ENV"
+          fi
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - uses: actions/setup-node@v4
         with:
@@ -87,8 +87,3 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add next/docs/public/media
           git diff --cached --quiet || { git commit -m "next docs: refresh screenshots and clips"; git push; }
-      - name: take the label off
-        if: always() && github.event.label.name == 'docs-media'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X DELETE "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels/docs-media" || true
