@@ -69,7 +69,13 @@ async function detail(page, device, locators, pad = 24) {
 async function pointers(scene, device, box, targets) {
   const points = [];
   for (const [locator, at] of targets) {
-    const b = await locator.boundingBox();
+    // a label's own box can span its row, so measure the words themselves
+    const b = at === 'edge' ? await locator.boundingBox() : await locator.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const { x, y, width, height } = range.getBoundingClientRect();
+      return { x, y, width, height };
+    });
     const px = at === 'edge' ? b.x + b.width : b.x + b.width + 14;
     points.push([+(100 * (px - box.x) / box.width).toFixed(1), +(100 * (b.y + b.height / 2 - box.y) / box.height).toFixed(1)]);
   }
