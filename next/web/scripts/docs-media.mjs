@@ -126,7 +126,11 @@ for (const device of Object.keys(devices)) {
       await settle(page);
       await shoot(page, device, file('home', device, theme), device === 'phone'
         // on a phone the page is one column: the name, artist of the week, then the latest
-        ? { parts: ['.home .mobile-brand', '.home .featured', '.home .latest'], trim: ['.home .latest > *'], tall: 1.8 }
+        ? {
+          parts: ['.home .mobile-brand', '.home .featured', '.home .latest'], trim: ['.home .latest > *'], tall: 1.8,
+          // the sideways rows (top tracks, tags) would end cut at the screen's edge
+          css: '.home .chart, .home .tag-shelf, .home .rail > * { display: none !important; }'
+        }
         // artist of the week and the latest beside the rail's atlas and top tracks
         : { parts: ['.home .main', '.home .rail'], trim: ['.home .rail .chart li', '.home .latest > *', '.home .main > *', '.home .rail > *'], tall: 0.56 });
     });
@@ -207,7 +211,7 @@ if (handle && password && pds) {
           const ticks = form.getByRole('list', { name: 'who can play it' });
           for (const choice of [/^people who support you/, /^anyone signed in/]) await ticks.getByRole('checkbox', { name: choice }).check();
           await page.waitForTimeout(600);
-          await shoot(page, device, file('who-can-listen', device, theme), { parts: ['#who-can-listen > h2', '#who-can-listen .card'], tall: 2.1, css: '#who-can-listen .more, #who-can-listen .warning { display: none !important; }' });
+          await shoot(page, device, file('who-can-listen', device, theme), { parts: ['#who-can-listen > h2', '#who-can-listen .card'], tall: 2.1, pad: 16, css: '#who-can-listen .more, #who-can-listen .warning { display: none !important; }' });
         });
         await attempt(file('get-paid', device, theme), async () => {
           await page.goto(app + '/get-paid');
