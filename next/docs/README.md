@@ -32,9 +32,13 @@ Say less. If something isn't live for everyone, leave it out or say it's
 limited. Never describe payments as more than they are: plyr.fm takes no
 payments and handles no refunds.
 
-## hosting (not set up yet)
+## hosting
 
-The plan is [wisp.place](https://wisp.place): `dist/` is uploaded as blobs to
-plyr.fm's own account on pds.plyr.fm with a `place.wisp.fs` record, and
-docs.plyr.fm points at it. Its CLI deploys from CI with an app password. Limits:
-2,000 files, 100 MB a file.
+[`deploy-next-docs.yml`](../../.github/workflows/deploy-next-docs.yml) builds
+the site and deploys it with [wisp.place](https://wisp.place) as plyr.fm's own
+account: `dist/` goes to pds.plyr.fm as blobs under a `place.wisp.fs` record
+(site `docs`). It runs on every merge to main that touches this folder, and a
+PR deploys `docs-preview` instead. It also keeps `docs.next.plyr.fm` and
+`docs.plyr.fm` claimed and mapped to the site; each needs a TXT
+`_wisp.<domain>` = plyr.fm's DID and a CNAME to its `dns.wisp.place` target
+(the job summary lists them). Limits: 2,000 files, 100 MB a file.
