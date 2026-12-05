@@ -7,8 +7,10 @@ import { chromium } from 'playwright';
 const site = 'https://next.plyr.fm';
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-live-images';
 await mkdir(output, { recursive: true });
-// a drawn image may be up to one size step (96, 320, 640, 1280) above its box; bluesky avatar thumbnails are 128
-const allowed = drawn => Math.max(128, drawn * 2.1);
+// an image may come in the next of the shared widths (core/artwork.ts) above its box; 192 is the smallest
+// for covers with no stored thumbnail, and every thumbnail (96, bluesky's 128) is below it
+const steps = [192, 320, 640, 1280];
+const allowed = drawn => steps.find(width => width >= drawn) ?? 1280;
 
 async function settle(page) {
   await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
