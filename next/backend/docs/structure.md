@@ -1,5 +1,42 @@
 # backend structure
 
+One binary, several roles. Arrows are data flow; each box writes only its own
+tables (listed below).
+
+```mermaid
+flowchart LR
+  net{{jetstream}} --> ingester
+  hosts{{space hosts}} --> stream[space-stream worker] --> space_consumer
+  subgraph pg["Postgres"]
+    index[plyr_index]
+    playback[plyr_playback]
+    account[plyr_account]
+    moderation[plyr_moderation]
+    quota[plyr_quota]
+  end
+  ingester --> index
+  space_consumer --> index
+  account_reconciler --> index
+  api --> account
+  api --> index
+  api --> quota
+  api --> playback
+  jams --> playback
+  jams --> account
+  redis[(Redis)] <--> jams
+  osprey[osprey worker] --> moderation
+  osprey --> quota
+  herald[herald] -. reads .-> moderation
+  clients([web + app]) --> api & jams
+  clients --> audio[audio worker + R2]
+  audio --> processing[processing]
+```
+
+Inside a role, modules stack one way: `api/` → `application/` → `index/`
+(read stores) for reads; `ingest/` → `projection/` for writes; `coordinator/`
+→ `jams/` for the queue. `atproto/`, `net/`, `domain/` and `identity/` are
+shared by everyone.
+
 ## who writes what
 
 One binary runs every role (`MODE` or the Fly process group picks it). Each
