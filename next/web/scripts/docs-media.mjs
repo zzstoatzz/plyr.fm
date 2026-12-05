@@ -115,8 +115,11 @@ async function clip(page, file, act) {
   made.push(file);
 }
 
+// live pages are sometimes slow to load; each picture gets a second try
 async function attempt(label, work) {
-  try { await work(); } catch (error) { failed.push(`${label}: ${error.message.split('\n')[0]}`); }
+  try { await work(); } catch {
+    try { await work(); } catch (error) { failed.push(`${label}: ${error.message.split('\n')[0]}`); }
+  }
 }
 
 const firstPlay = page => page.locator('main').getByRole('button', { name: /^Play / }).first();
