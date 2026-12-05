@@ -1,0 +1,50 @@
+---
+title: "sharing your audio"
+description: "upload, choose who can listen, and get paid"
+---
+import { Steps } from '@astrojs/starlight/components';
+import Frame from '../../components/Frame.astro';
+
+whatever you upload is saved to your own account, and stays yours.
+
+## upload a track
+
+<Steps>
+
+1. go to **upload** and pick an audio file. the track form opens.
+
+   <Frame name="upload" phone alt="the upload form with a new track picked" />
+
+2. give it a title. a cover, tags and a description are optional.
+
+3. choose [who can listen](#who-can-listen), then press **upload**.
+
+</Steps>
+
+## who can listen
+
+- **everyone**: anyone with the link can play it.
+- **people you choose**: everyone can see it, only they can play it.
+- **only you**: hidden from everyone else.
+
+with people you choose, tick who can play it: anyone signed in, people who
+support you, people you name, or people who bought it.
+
+<Frame name="who-can-listen" phone alt="who can listen, set to people you choose" caption="people you choose, with supporters and anyone signed in ticked" />
+
+closed tracks live in a [permissioned space](/glossary/#permissioned-space)
+on your PDS.
+
+## get paid
+
+add a support link (like ko-fi) and buy links for your releases. they show on
+your profile and on what you've released.
+
+<Frame name="get-paid" narrow phone alt="get paid settings: a support link and buy links" />
+
+:::note
+plyr.fm doesn't take payments, and doesn't handle refunds. if you sell through
+a store, the sale and any refund happen there. a few stores can also tell
+plyr.fm that someone bought a track, so it plays for them here; that's being
+tried with a small number of artists for now.
+:::

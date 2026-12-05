@@ -1,6 +1,6 @@
 name: next docs
 
-# builds the docs site, and takes its screenshots and clips from live next.plyr.fm.
+# builds the docs site, and takes its screenshots from live next.plyr.fm.
 # a PR gets both as artifacts. a push whose commit message has [docs-media] (or a manual run
 # on a branch) commits fresh media to that branch.
 on:
@@ -49,7 +49,6 @@ jobs:
           if [ "${{ github.event_name }}" = workflow_dispatch ] || git log -1 --format=%B | grep -qF '[docs-media]'; then
             echo COMMIT_MEDIA=true >> "$GITHUB_ENV"
           fi
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -67,7 +66,7 @@ jobs:
       - run: bun run playwright install --with-deps --only-shell chromium
         if: steps.browsers.outputs.cache-hit != 'true'
         working-directory: next/web
-      - name: take screenshots and clips
+      - name: take screenshots
         working-directory: next/web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
@@ -78,12 +77,12 @@ jobs:
         if: always()
         with:
           name: docs-media
-          path: next/docs/public/media
+          path: next/docs/public/shots
           retention-days: 7
       - name: commit fresh media
-        if: env.COMMIT_MEDIA == 'true'
+        if: always() && env.COMMIT_MEDIA == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add next/docs/public/media
-          git diff --cached --quiet || { git commit -m "next docs: refresh screenshots and clips"; git push; }
+          git add next/docs/public/shots
+          git diff --cached --quiet || { git commit -m "next docs: refresh screenshots"; git push; }

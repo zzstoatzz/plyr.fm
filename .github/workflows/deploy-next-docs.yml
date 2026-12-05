@@ -22,7 +22,8 @@ concurrency:
   group: deploy-next-docs-${{ github.event_name == 'pull_request' && 'preview' || 'live' }}
 
 env:
-  HANDLE: plyr.fm
+  # plyr.fm's DID, so a deploy never waits on resolving the handle
+  HANDLE: did:plc:vs3hnzq2daqbszxlysywzy54
   # docs.plyr.fm is claimed now and goes live when its DNS moves at cutover
   DOMAINS: docs.next.plyr.fm docs.plyr.fm
   # wisp's statically linked linux build; bump both lines together
