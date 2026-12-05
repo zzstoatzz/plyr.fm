@@ -1,31 +1,30 @@
-// Takes the docs' screenshots (jpg) and clips (mp4) from live next.plyr.fm at 2x, in dark and light.
-// Every picture is shot at the proportion of the slot it fills in the docs, so nothing is shrunk
-// into a corner or letterboxed:
-//   wide   a whole screen. computer: 1440x900 (16:10). phone: the top 4:5 of a 390x844 screen.
-//   detail one part of a page, widened around it to 4:3 on a computer and 4:5 on a phone.
-// Files are named {scene}-{computer|phone}-{dark|light}.{jpg|mp4}.
+// Takes the docs' pictures from live next.plyr.fm at 2x, in dark and light, and where each picture's
+// numbered pointers go. Every picture is cut to the slot it fills in the docs:
+//   wide   a whole screen. computer: 1440x900. phone: the top 4:5 of a 390x844 screen.
+//   detail one part of a page with a margin around it; on a phone, the full screen width.
+// Files are named {scene}-{computer|phone}-{dark|light}.jpg. pins.json holds, per scene and device,
+// each pointer's place as a percentage of the picture.
 // Signed-out scenes always run; the signed-in ones (upload, who can listen, get paid) run when the
 // dedicated live-check account is in the environment. Nothing is uploaded or written to the account.
 // usage: node scripts/docs-media.mjs [output dir, default ../docs/public/media]
-import { execFileSync } from 'node:child_process';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 
 const output = path.resolve(process.argv[2] || new URL('../../docs/public/media', import.meta.url).pathname);
-const raw = path.join(output, '.raw');
-for (const file of await readdir(output).catch(() => [])) if (/\.(jpg|mp4)$/.test(file)) await rm(path.join(output, file));
-await mkdir(raw, { recursive: true });
+await mkdir(output, { recursive: true });
+for (const file of await readdir(output)) if (/\.(jpg|mp4)$/.test(file)) await rm(path.join(output, file));
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: pds } = process.env;
 const devices = {
-  computer: { viewport: { width: 1440, height: 900 }, detail: 4 / 3 },
-  phone: { viewport: { width: 390, height: 844 }, detail: 4 / 5, touch: true }
+  computer: { viewport: { width: 1440, height: 900 } },
+  phone: { viewport: { width: 390, height: 844 }, touch: true }
 };
 const themes = ['dark', 'light'];
 const browser = await chromium.launch();
 const made = [];
 const failed = [];
+const pins = {};
 
 async function context(device) {
   const { viewport, touch } = devices[device];
@@ -46,72 +45,41 @@ async function settle(page) {
   await page.waitForTimeout(800);
 }
 
-// the box a wide scene shows: the whole computer screen, or the top 4:5 of the phone
 function wide(page, device) {
   const { width, height } = page.viewportSize();
   return device === 'phone' ? { x: 0, y: 0, width, height: Math.round(width * 5 / 4) } : { x: 0, y: 0, width, height };
 }
 
-// the box a detail scene shows: the element, centred, padded out to the device's detail proportion
+// the element(s) with a margin; on a phone the box spans the screen so the picture fills the column
 async function detail(page, device, locators, pad = 24) {
   locators = [locators].flat();
   await locators[0].evaluate(element => element.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(400);
   const boxes = await Promise.all(locators.map(locator => locator.boundingBox()));
-  const left = Math.min(...boxes.map(b => b.x)), top = Math.min(...boxes.map(b => b.y));
-  const box = { x: left, y: top, width: Math.max(...boxes.map(b => b.x + b.width)) - left, height: Math.max(...boxes.map(b => b.y + b.height)) - top };
   const vp = page.viewportSize();
-  const ratio = devices[device].detail;
-  let width = Math.max(box.width + 2 * pad, (box.height + 2 * pad) * ratio);
-  let height = width / ratio;
-  if (width > vp.width) { width = vp.width; height = width / ratio; }
-  if (height > vp.height) { height = vp.height; width = height * ratio; }
-  const x = Math.min(Math.max(0, box.x + box.width / 2 - width / 2), vp.width - width);
-  const y = Math.min(Math.max(0, box.y + box.height / 2 - height / 2), vp.height - height);
-  return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
+  const left = Math.min(...boxes.map(b => b.x)), top = Math.min(...boxes.map(b => b.y));
+  const right = Math.max(...boxes.map(b => b.x + b.width)), bottom = Math.max(...boxes.map(b => b.y + b.height));
+  const x = device === 'phone' ? 0 : Math.max(0, left - pad);
+  const y = Math.max(0, top - pad);
+  const width = device === 'phone' ? vp.width : Math.min(vp.width - x, right - left + 2 * pad);
+  return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(Math.min(vp.height - y, bottom - top + 2 * pad)) };
 }
 
-const name = (scene, device, theme, ext) => `${scene}-${device}-${theme}.${ext}`;
+// where a pointer goes: just past the end of a label, or on the right edge of a row
+async function pointers(scene, device, box, targets) {
+  const points = [];
+  for (const [locator, at] of targets) {
+    const b = await locator.boundingBox();
+    const px = at === 'edge' ? b.x + b.width : b.x + b.width + 14;
+    points.push([+(100 * (px - box.x) / box.width).toFixed(1), +(100 * (b.y + b.height / 2 - box.y) / box.height).toFixed(1)]);
+  }
+  (pins[scene] ??= {})[device] = points;
+}
+
+const name = (scene, device, theme) => `${scene}-${device}-${theme}.jpg`;
 
 async function still(page, file, clip) {
   await page.screenshot({ path: path.join(output, file), type: 'jpeg', quality: 85, clip });
-  made.push(file);
-}
-
-// films `act` from when it awaits mark() until it returns, by taking 2x screenshots back to back
-// (playwright's recorder and CDP capture both film at 1x in headless). `act` returns the box to keep.
-async function clip(page, file, act) {
-  const frames = [];
-  const dir = path.join(raw, file);
-  await mkdir(dir, { recursive: true });
-  const size = page.viewportSize();
-  let filming = true, loop;
-  const film = async () => {
-    while (filming) {
-      const at = Date.now() / 1000;
-      const data = await page.screenshot({ type: 'jpeg', quality: 90, animations: 'allow', caret: 'initial', scale: 'device' }).catch(() => null);
-      if (data) frames.push({ data, at });
-    }
-  };
-  const box = await act(async () => { loop = film(); });
-  const end = Date.now() / 1000;
-  filming = false;
-  await loop;
-  if (frames.length < 2) throw new Error('the screencast caught no frames');
-  // each frame shows until the next one; the last until act returned
-  const list = [];
-  for (const [index, frame] of frames.entries()) {
-    const frameFile = path.join(dir, `${String(index).padStart(5, '0')}.jpg`);
-    await writeFile(frameFile, frame.data);
-    const until = frames[index + 1]?.at ?? end;
-    list.push(`file '${frameFile}'`, `duration ${Math.max(0.001, until - frame.at).toFixed(3)}`);
-  }
-  list.push(`file '${path.join(dir, `${String(frames.length - 1).padStart(5, '0')}.jpg`)}'`);
-  await writeFile(path.join(dir, 'list.txt'), list.join('\n'));
-  const crop = `crop=iw*${box.width / size.width}:ih*${box.height / size.height}:iw*${box.x / size.width}:ih*${box.y / size.height},`;
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'list.txt'),
-    '-vf', `${crop}fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '26', '-an', '-movflags', '+faststart',
-    path.join(output, file)]);
   made.push(file);
 }
 
@@ -123,44 +91,46 @@ async function attempt(label, work) {
 }
 
 const firstPlay = page => page.locator('main').getByRole('button', { name: /^Play / }).first();
-const press = (device, locator) => device === 'phone' ? locator.tap() : locator.click();
+const label = (page, text) => page.locator('main').getByText(text, { exact: true }).first();
 
-// signed out: home, search, radio, and a clip of pressing play
-const screens = [
-  ['home', '/', page => firstPlay(page).waitFor()],
-  ['search', '/search', page => page.locator('main').getByRole('link').nth(3).waitFor()],
-  ['radio', '/radio', null]
-];
 for (const device of Object.keys(devices)) {
   const ctx = await context(device);
   const page = await ctx.newPage();
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme });
-    for (const [scene, route, ready] of screens) {
-      await attempt(name(scene, device, theme, 'jpg'), async () => {
-        await page.goto(app + route);
-        await settle(page);
-        if (ready) { await ready(page); await settle(page); }
-        await still(page, name(scene, device, theme, 'jpg'), wide(page, device));
-      });
-    }
-    await attempt(name('play', device, theme, 'mp4'), async () => {
+    await attempt(name('home', device, theme), async () => {
       await page.goto(app + '/');
       await firstPlay(page).waitFor();
       await settle(page);
-      await clip(page, name('play', device, theme, 'mp4'), async mark => {
-        await mark();
-        await page.waitForTimeout(700);
-        await press(device, firstPlay(page));
-        await page.waitForTimeout(2200);
-        // on a computer the track title and artist link sit over the dock's open button
-        const open = page.getByRole('button', { name: 'Open now playing' }).first();
-        await (device === 'phone' ? open.tap() : open.evaluate(button => button.click()));
-        await page.waitForTimeout(3500);
-        return wide(page, device);
-      });
-      await page.evaluate(() => document.querySelector('audio')?.pause());
+      const box = wide(page, device);
+      await pointers('home', device, box, [[firstPlay(page), 'after'], [label(page, 'top tracks'), 'after'], [label(page, 'latest'), 'after']]);
+      await still(page, name('home', device, theme), box);
     });
+    await attempt(name('now-playing', device, theme), async () => {
+      await page.goto(app + '/');
+      await firstPlay(page).waitFor();
+      await settle(page);
+      await (device === 'phone' ? firstPlay(page).tap() : firstPlay(page).click());
+      // on a computer the track title and artist link sit over the dock's open button
+      const open = page.getByRole('button', { name: 'Open now playing' }).first();
+      await open.waitFor();
+      await page.waitForTimeout(1500);
+      await (device === 'phone' ? open.tap() : open.evaluate(button => button.click()));
+      await page.waitForTimeout(2000);
+      await page.evaluate(() => document.querySelectorAll('audio').forEach(audio => audio.pause()));
+      await still(page, name('now-playing', device, theme), wide(page, device));
+    });
+    for (const [scene, route, ready] of [
+      ['search', '/search', () => page.locator('main').getByRole('link').nth(3).waitFor()],
+      ['radio', '/radio', null]
+    ]) {
+      await attempt(name(scene, device, theme), async () => {
+        await page.goto(app + route);
+        await settle(page);
+        if (ready) { await ready(); await settle(page); }
+        await still(page, name(scene, device, theme), wide(page, device));
+      });
+    }
   }
   await ctx.close();
 }
@@ -192,40 +162,34 @@ if (handle && password && pds) {
       signedIn = true;
       for (const theme of themes) {
         await page.emulateMedia({ colorScheme: theme });
-        await attempt(name('upload', device, theme, 'jpg'), async () => {
+        await attempt(name('upload', device, theme), async () => {
           await pick(page);
           await settle(page);
           await page.evaluate(() => window.scrollTo(0, 0));
-          await still(page, name('upload', device, theme, 'jpg'), wide(page, device));
+          await still(page, name('upload', device, theme), wide(page, device));
         });
-        await attempt(name('get-paid', device, theme, 'jpg'), async () => {
-          await page.goto(app + '/get-paid');
-          await page.getByText('support link', { exact: false }).first().waitFor();
-          await settle(page);
-          await still(page, name('get-paid', device, theme, 'jpg'), await detail(page, device, page.locator('section.get-paid')));
-        });
-        await attempt(name('who-can-listen', device, theme, 'mp4'), async () => {
+        await attempt(name('who-can-listen', device, theme), async () => {
           const form = await pick(page);
           await settle(page);
-          // the floating upload bar would sit across the middle of a close-up
-          await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; } form .bar { visibility: hidden !important; }' });
+          // the floating upload bar, and the tab bar on a phone, would sit across a close-up
+          await page.addStyleTag({ content: 'form .bar { visibility: hidden !important; } @media (max-width: 760px) { nav[aria-label="Main navigation"] { visibility: hidden !important; } }' });
           const who = form.getByRole('radiogroup', { name: 'who can listen' });
           await who.getByRole('radio', { name: /^people you choose/ }).click();
-          await page.waitForTimeout(600);
-          // switching between everyone and people you choose scrolls the page, so the clip stays
-          // inside people you choose and ticks who can play it
           const ticks = form.getByRole('list', { name: 'who can play it' });
+          for (const choice of [/^people who support you/, /^anyone signed in/]) await ticks.getByRole('checkbox', { name: choice }).check();
+          await page.waitForTimeout(600);
           const box = await detail(page, device, [who, ticks]);
-          await clip(page, name('who-can-listen', device, theme, 'mp4'), async mark => {
-            await mark();
-            await page.waitForTimeout(1000);
-            for (const [label, on] of [[/^anyone signed in/, true], [/^people who support you/, false], [/^people who support you/, true], [/^anyone signed in/, false]]) {
-              await ticks.getByRole('checkbox', { name: label })[on ? 'check' : 'uncheck']();
-              await page.waitForTimeout(1300);
-            }
-            await page.waitForTimeout(1200);
-            return box;
-          });
+          const row = choice => ticks.locator('li').filter({ has: page.getByRole('checkbox', { name: choice }) }).first();
+          await pointers('who-can-listen', device, box, [[row(/^anyone signed in/), 'edge'], [row(/^people who bought it/), 'edge']]);
+          await still(page, name('who-can-listen', device, theme), box);
+        });
+        await attempt(name('get-paid', device, theme), async () => {
+          await page.goto(app + '/get-paid');
+          await label(page, 'support link').waitFor();
+          await settle(page);
+          const box = await detail(page, device, page.locator('section.get-paid'));
+          await pointers('get-paid', device, box, [[label(page, 'support link'), 'after'], [label(page, 'buy links'), 'after']]);
+          await still(page, name('get-paid', device, theme), box);
         });
       }
     } catch (error) {
@@ -240,6 +204,6 @@ if (handle && password && pds) {
 }
 
 await browser.close();
-await rm(raw, { recursive: true, force: true });
+await writeFile(path.join(output, 'pins.json'), JSON.stringify(pins, null, 2) + '\n');
 console.log(`made ${made.length}: ${made.join(', ')}`);
 if (failed.length) { console.error(`failed ${failed.length}:\n${failed.join('\n')}`); process.exit(1); }
