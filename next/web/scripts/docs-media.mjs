@@ -55,8 +55,9 @@ const floating = '.dock, form .bar, .toasts { visibility: hidden !important; } @
 // The picture around whole parts of the page. `parts` are CSS selectors whose union is the picture.
 // `trim` are selectors of rows to drop, innermost first, once they would end past the picture's height:
 // at most `tall` x the picture's width (phone: the screen's width; computer: the parts' width).
-async function shoot(page, device, file, { parts, trim = [], tall = 1.3, pad = device === 'phone' ? 16 : 28 }) {
-  await page.addStyleTag({ content: floating });
+// `css` hides what follows the parts inside them, so a picture ends on its last part.
+async function shoot(page, device, file, { parts, trim = [], tall = 1.3, css = '', pad = device === 'phone' ? 16 : 28 }) {
+  await page.addStyleTag({ content: floating + css });
   const phone = device === 'phone';
   const box = await page.evaluate(({ parts, trim, tall, pad, phone }) => {
     const found = parts.map(selector => {
@@ -80,9 +81,11 @@ async function shoot(page, device, file, { parts, trim = [], tall = 1.3, pad = d
       }
     }
     const { left, top, right, bottom } = union();
+    // a little less room below, where the next part of the page starts
+    const below = Math.min(pad, 16);
     return phone
-      ? { x: 0, top: top - pad, width: innerWidth, height: bottom - top + 2 * pad }
-      : { x: Math.max(0, left - pad), top: top - pad, width: right - left + 2 * pad, height: bottom - top + 2 * pad };
+      ? { x: 0, top: top - pad, width: innerWidth, height: bottom - top + pad + below }
+      : { x: Math.max(0, left - pad), top: top - pad, width: right - left + 2 * pad, height: bottom - top + pad + below };
   }, { parts, trim, tall, pad, phone });
   // bring the picture on screen, then cut it from the screen
   const scroll = await page.evaluate(top => { scrollTo(0, Math.max(0, top)); return scrollY; }, box.top);
@@ -93,6 +96,12 @@ async function shoot(page, device, file, { parts, trim = [], tall = 1.3, pad = d
   if (clip.height < box.height - 1) throw new Error(`${file} is taller than the screen (${Math.round(box.height)}px)`);
   await page.screenshot({ path: path.join(output, file), type: 'jpeg', quality: 88, clip });
   made.push(`${file} ${clip.width}x${clip.height}`);
+}
+
+// a whole screen, for the one view that fills it
+async function screen(page, file) {
+  await page.screenshot({ path: path.join(output, file), type: 'jpeg', quality: 88 });
+  made.push(`${file} screen`);
 }
 
 const file = (scene, device, theme) => `${scene}${device === 'phone' ? '-phone' : ''}-${theme}.jpg`;
@@ -116,7 +125,8 @@ for (const device of Object.keys(devices)) {
       await page.locator('[data-testid="home-track-row"]').first().waitFor();
       await settle(page);
       await shoot(page, device, file('home', device, theme), device === 'phone'
-        ? { parts: ['.home .mobile-brand', '.home .main'], trim: ['.home .latest > *', '.home .main > :not(.featured)'], tall: 1.9 }
+        // on a phone the page is one column: the name, artist of the week, then the latest
+        ? { parts: ['.home .mobile-brand', '.home .featured', '.home .latest'], trim: ['.home .latest > *'], tall: 1.8 }
         // artist of the week and the latest beside the rail's atlas and top tracks
         : { parts: ['.home .main', '.home .rail'], trim: ['.home .rail .chart li', '.home .latest > *', '.home .main > *', '.home .rail > *'], tall: 0.56 });
     });
@@ -133,14 +143,17 @@ for (const device of Object.keys(devices)) {
       await page.locator('[data-testid="now-playing-hero"] .utilities').waitFor();
       await page.waitForTimeout(2000);
       await page.evaluate(() => document.querySelectorAll('audio').forEach(audio => audio.pause()));
-      // the cover through the play controls
-      await shoot(page, device, file('now-playing', device, theme), { parts: ['[data-testid="now-playing-artwork"]', '[data-testid="now-playing-hero"] .utilities'], tall: 2 });
+      await screen(page, file('now-playing', device, theme));
     });
     await attempt(file('search', device, theme), async () => {
       await page.goto(app + '/search');
       await page.locator('section[aria-labelledby="popular-tracks"] li').first().waitFor();
       await settle(page);
-      await shoot(page, device, file('search', device, theme), { parts: ['.search-page h1', 'section[aria-labelledby="popular-tracks"]'], tall: 1.4 });
+      await shoot(page, device, file('search', device, theme), {
+        parts: ['.search-page h1', 'section[aria-labelledby="popular-tracks"]'], tall: 1.4,
+        // on a phone the row scrolls sideways; show two whole covers rather than a third cut at the edge
+        css: '@media (max-width: 720px) { section[aria-labelledby="popular-tracks"] .covers { grid-auto-columns: calc(50% - 0.43rem); overflow: hidden; } section[aria-labelledby="popular-tracks"] .covers li:nth-child(n+3) { display: none; } }'
+      });
     });
     await attempt(file('radio', device, theme), async () => {
       await page.goto(app + '/radio');
@@ -183,8 +196,8 @@ if (handle && password && pds) {
           const form = await pick(page);
           await form.getByLabel('title').fill('my new track');
           await settle(page);
-          // the cover, the file and the title, down to the preview of the audio
-          await shoot(page, device, file('upload', device, theme), { parts: ['form .sheet .side', 'form .sheet .copy'], tall: 2 });
+          // the heading, the cover and the file beside the title, down to the preview of the audio
+          await shoot(page, device, file('upload', device, theme), { parts: ['.top h1', 'form .sheet .side', 'form .sheet .copy'], tall: 2.1, css: 'form .sheet .main > :not(.copy) { display: none !important; }' });
         });
         await attempt(file('who-can-listen', device, theme), async () => {
           const form = await pick(page);
@@ -194,7 +207,7 @@ if (handle && password && pds) {
           const ticks = form.getByRole('list', { name: 'who can play it' });
           for (const choice of [/^people who support you/, /^anyone signed in/]) await ticks.getByRole('checkbox', { name: choice }).check();
           await page.waitForTimeout(600);
-          await shoot(page, device, file('who-can-listen', device, theme), { parts: ['[role="radiogroup"][aria-label="who can listen"]', '[aria-label="who can play it"]'], tall: 2 });
+          await shoot(page, device, file('who-can-listen', device, theme), { parts: ['#who-can-listen > h2', '#who-can-listen .card'], tall: 2.1, css: '#who-can-listen .more, #who-can-listen .warning { display: none !important; }' });
         });
         await attempt(file('get-paid', device, theme), async () => {
           await page.goto(app + '/get-paid');

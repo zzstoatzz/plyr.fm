@@ -1,6 +1,7 @@
 /* screenshots sit in a frame, as in mintlify's <Frame>: a sunken panel, a thin edge, an optional caption */
 .sl-markdown-content .frame { margin: 1.75rem 0; padding: 4px; border-radius: 14px; background: var(--sl-color-gray-6); border: 1px solid var(--sl-color-hairline); }
 .sl-markdown-content .frame picture { display: block; }
+@media (max-width: 50rem) { .sl-markdown-content .frame.screen picture { max-width: 16rem; margin: .75rem auto; } }
 .sl-markdown-content .frame img { display: block; width: 100%; height: auto; border-radius: 10px; margin: 0; }
 .sl-markdown-content .frame figcaption { padding: .55rem .6rem .35rem; font-size: .875rem; line-height: 1.4; color: var(--sl-color-gray-3); }
 .sl-markdown-content .frame.narrow { padding: 1.25rem 1.25rem .75rem; }
