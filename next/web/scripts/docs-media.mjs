@@ -116,7 +116,7 @@ for (const device of Object.keys(devices)) {
       await page.locator('[data-testid="home-track-row"]').first().waitFor();
       await settle(page);
       await shoot(page, device, file('home', device, theme), device === 'phone'
-        ? { parts: ['.home .mobile-brand', '.home .main'], trim: ['.home .latest > *', '.home .main > *'], tall: 1.45 }
+        ? { parts: ['.home .mobile-brand', '.home .main'], trim: ['.home .latest > *', '.home .main > :not(.featured)'], tall: 1.9 }
         // artist of the week and the latest beside the rail's atlas and top tracks
         : { parts: ['.home .main', '.home .rail'], trim: ['.home .rail .chart li', '.home .latest > *', '.home .main > *', '.home .rail > *'], tall: 0.56 });
     });
@@ -201,7 +201,7 @@ if (handle && password && pds) {
           await page.locator('.sell .card').nth(1).waitFor();
           await settle(page);
           // the heading through the support link and buy links cards
-          await shoot(page, device, file('get-paid', device, theme), { parts: ['.get-paid > header', '.sell > .card:nth-of-type(2)', '.sell > form.card'], tall: 2 });
+          await shoot(page, device, file('get-paid', device, theme), { parts: ['.get-paid > header', '.sell > div.card', '.sell > form.card'], tall: 2 });
         });
       }
     } catch (error) {
