@@ -162,6 +162,8 @@ if (handle && password && pds) {
       await settle(page);
       // the card at its tallest (people you choose lists its ticks), plus a margin
       const target = page.locator('#who-can-listen');
+      // keep the page still while the card grows and shrinks
+      await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' });
       await who.getByRole('radio', { name: /^people you choose/ }).click();
       await target.evaluate(element => element.scrollIntoView({ block: 'center' }));
       await page.waitForTimeout(600);
@@ -184,7 +186,8 @@ if (handle && password && pds) {
       await page.waitForTimeout(1200);
       const pad = 16, vp = page.viewportSize();
       const x = Math.max(0, tall.x - pad), y = Math.max(0, tall.y - pad);
-      return { x, y, width: Math.min(vp.width - x, tall.width + 2 * pad), height: Math.min(vp.height - y, tall.height + 2 * pad) };
+      // the upload bar floats over the bottom of the page
+      return { x, y, width: Math.min(vp.width - x, tall.width + 2 * pad), height: Math.min(vp.height - 90 - y, tall.height + 2 * pad) };
     }, ctx);
     await page.close();
   } catch (error) {
