@@ -34,7 +34,7 @@ jobs:
 
   media:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     # shares the dedicated account with the post-deploy browser checks
     concurrency: next-live-browser
     permissions:
