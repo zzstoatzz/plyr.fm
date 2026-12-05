@@ -1,0 +1,77 @@
+name: deploy next docs
+
+# builds next/docs and publishes it with wisp.place as plyr.fm's own account: the files go to
+# pds.plyr.fm as blobs under a place.wisp.fs record. main deploys the "docs" site and keeps its
+# domains claimed; a PR deploys "docs-preview" to prove the deploy still works.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "next/docs/**"
+      - ".github/workflows/deploy-next-docs.yml"
+  pull_request:
+    paths:
+      - "next/docs/**"
+      - ".github/workflows/deploy-next-docs.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-next-docs-${{ github.event_name == 'pull_request' && 'preview' || 'live' }}
+
+env:
+  HANDLE: plyr.fm
+  # docs.plyr.fm is claimed now and goes live when its DNS moves at cutover
+  DOMAINS: docs.next.plyr.fm docs.plyr.fm
+  # wisp's statically linked linux build; bump both lines together
+  WISPCTL_URL: https://sites.wisp.place/nekomimi.pet/wisp-cli-binaries/wisp-cli-x86_64-linux
+  WISPCTL_SHA256: ""
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: next/docs
+      - run: bun run build
+        working-directory: next/docs
+      - name: fetch wispctl
+        run: |
+          curl -fsSL "$WISPCTL_URL" -o wispctl
+          got=$(sha256sum wispctl | cut -d' ' -f1)
+          echo "wispctl sha256 $got"
+          if [ -n "$WISPCTL_SHA256" ] && [ "$got" != "$WISPCTL_SHA256" ]; then
+            echo "::error::wispctl changed upstream ($got); check the release and update WISPCTL_SHA256"; exit 1
+          fi
+          chmod +x wispctl
+          ./wispctl --version
+      - name: deploy
+        env:
+          PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
+          SITE: ${{ github.event_name == 'pull_request' && 'docs-preview' || 'docs' }}
+        run: ./wispctl deploy "$HANDLE" --path next/docs/dist --site "$SITE" --password "$PASSWORD" --yes --quiet
+      # claiming is idempotent; only main maps the domains onto the docs site
+      - name: claim and map domains
+        env:
+          PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
+          MAP: ${{ github.event_name != 'pull_request' }}
+        run: |
+          {
+            echo "## docs domains"
+            echo
+            echo "each domain needs: TXT \`_wisp.<domain>\` = plyr.fm's DID, and CNAME \`<domain>\` → \`<challengeId>.dns.wisp.place\`"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          for domain in $DOMAINS; do
+            ./wispctl domain claim "$HANDLE" --domain "$domain" --password "$PASSWORD" --json > claim.json || true
+            cat claim.json
+            if [ "$MAP" = true ]; then ./wispctl domain add-site "$HANDLE" --domain "$domain" --site docs --password "$PASSWORD" --json; fi
+            ./wispctl domain verify "$HANDLE" --domain "$domain" --password "$PASSWORD" --json || true
+            ./wispctl domain status "$HANDLE" --domain "$domain" --password "$PASSWORD" --json | tee status.json
+            { echo "### $domain"; echo '```json'; cat claim.json status.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
