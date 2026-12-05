@@ -278,11 +278,11 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
         artist={artist} file={file} reattach={reattach} onAudio={() => void chooseAudio()}>
         {problems.audio && <FieldError>{problems.audio}</FieldError>}
         {problems.artwork && <FieldError>{problems.artwork}</FieldError>}
-        {service && <View style={{ alignSelf: 'stretch', gap: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.hairline, backgroundColor: theme.surface }}>
-          {soleCopy ? <>
+        {service && (soleCopy || !auth.uploadStorage) && <View style={{ alignSelf: 'stretch', gap: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.hairline, backgroundColor: theme.surface }}>
+          {soleCopy && <>
             <CheckRow label="use plyr.fm storage" checked={serviceConsent} onChange={consent} />
             <Copy>this file is over 100 MB, more than a track can keep on your PDS, so plyr.fm keeps it and serves it so it plays everywhere. playback and downloads are public.</Copy>
-          </> : <Copy><Text style={{ color: theme.text, fontWeight: '600' }}>your PDS keeps the original.</Text> plyr.fm adds an mp3 copy so it plays everywhere. playback and downloads are public.</Copy>}
+          </>}
           {!auth.uploadStorage && <><Copy>sign in again to allow plyr.fm storage. what you typed stays here; you will choose the file again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/upload' } }} /></>}
         </View>}
       </TrackHero> : <ChooseTrack onPress={() => void chooseAudio()} artist={artist}>

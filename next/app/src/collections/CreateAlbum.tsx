@@ -185,11 +185,11 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
       <SwitchRow label="show in feeds" detail="off keeps the tracks out of latest and top. they stay on your profile and in search." value={inFeeds} onChange={setInFeeds} disabled={saving} />
       <Copy>albums are open to everyone, and anyone can download the tracks.</Copy>
     </FormCard>
-    {service && <FormCard>
-      {soleCopy ? <>
+    {service && (soleCopy || !auth.uploadStorage) && <FormCard>
+      {soleCopy && <>
         <CheckRow label="use plyr.fm storage" checked={consent} onChange={setConsent} />
         <Copy>files over 100 MB are more than a track can keep on your PDS, so plyr.fm keeps those. playback and downloads are public.</Copy>
-      </> : <Copy>your PDS keeps the originals. plyr.fm adds an mp3 copy where needed so they play everywhere.</Copy>}
+      </>}
       {!auth.uploadStorage && <><Copy>sign in again to allow plyr.fm storage. you will choose the files again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/create-album' } }} /></>}
     </FormCard>}
     {error && <FieldError>{error}</FieldError>}
