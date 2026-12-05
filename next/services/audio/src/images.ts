@@ -23,7 +23,8 @@ export const WIDTHS = [96, 320, 640, 1280] as const;
 const PATH = /^\/images\/(b[a-z2-7]{58})$/;
 const DID = /^did:(?:plc:[a-z2-7]{24}|web:[a-zA-Z0-9.-]+)$/;
 const IMMUTABLE = "public, max-age=31536000, immutable";
-const CORS = { "access-control-allow-origin": "*" };
+// timing-allow-origin: pages can read image sizes and timings from resource timing
+const CORS = { "access-control-allow-origin": "*", "timing-allow-origin": "*" };
 
 export async function routeImages(request: Request, env: ImageEnv, get: Fetch = fetch): Promise<Response | null> {
   const url = new URL(request.url);
@@ -38,17 +39,24 @@ export async function routeImages(request: Request, env: ImageEnv, get: Fetch = 
   const did = url.searchParams.get("did");
   if (did !== null && !DID.test(did)) return text(400, "did is not a plc or web DID");
 
+  // a stored variant answers without touching the original, which can be megabytes
+  if (width !== null) {
+    const variant = await env.IMAGES.get(`images/${cid}/w${width}`);
+    if (variant) return respond(request, variant.body, variant.size, variant.httpMetadata?.contentType ?? "image/webp");
+  }
+  if (width === null) {
+    const object = await env.IMAGES.get(`images/${cid}`);
+    if (object?.httpMetadata?.contentType) return respond(request, object.body, object.size, object.httpMetadata.contentType);
+  }
+
   const original = await stored(env, cid, did, get);
   if (!original) return text(404, "not found");
-  if (width === null) return respond(request, original.bytes, original.contentType);
+  if (width === null) return respond(request, original.bytes, original.bytes.byteLength, original.contentType);
 
-  const key = `images/${cid}/w${width}`;
-  const variant = await env.IMAGES.get(key);
-  if (variant) return respond(request, await variant.arrayBuffer(), variant.httpMetadata?.contentType ?? "image/webp");
   const made = await resize(env, original.bytes, width);
-  if (!made) return respond(request, original.bytes, original.contentType);
-  await env.IMAGES.put(key, made, { httpMetadata: { contentType: "image/webp", cacheControl: IMMUTABLE } });
-  return respond(request, made, "image/webp");
+  if (!made) return respond(request, original.bytes, original.bytes.byteLength, original.contentType);
+  await env.IMAGES.put(`images/${cid}/w${width}`, made, { httpMetadata: { contentType: "image/webp", cacheControl: IMMUTABLE } });
+  return respond(request, made, made.byteLength, "image/webp");
 }
 
 type Original = { bytes: ArrayBuffer; contentType: string };
@@ -138,11 +146,13 @@ function hex(value: ArrayBuffer | Uint8Array): string {
   return [...new Uint8Array(value)].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function respond(request: Request, body: ArrayBuffer, contentType: string): Response {
-  const headers = { ...CORS, "content-type": contentType, "content-length": String(body.byteLength), "cache-control": IMMUTABLE };
+function respond(request: Request, body: ArrayBuffer | ReadableStream, size: number, contentType: string): Response {
+  const headers = { ...CORS, "content-type": contentType, "content-length": String(size), "cache-control": IMMUTABLE };
+  if (request.method === "HEAD" && body instanceof ReadableStream) void body.cancel();
   return new Response(request.method === "HEAD" ? null : body, { headers });
 }
 
+/** Errors are never cached: a cover missing now can be copied on the next try. */
 function text(status: number, body: string, extra: Record<string, string> = {}): Response {
-  return new Response(body, { status, headers: { ...CORS, ...extra } });
+  return new Response(body, { status, headers: { ...CORS, "cache-control": "no-store", ...extra } });
 }

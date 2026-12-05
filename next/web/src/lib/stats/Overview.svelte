@@ -151,7 +151,7 @@
 					{#each artists as entry, index (entry.artist.did)}
 						<li><a class="artist" href={resolve(`/stats?${new URLSearchParams({ artist: entry.artist.handle })}`)}>
 							<span class="rank" aria-hidden="true">{index + 1}</span>
-							<span class="avatar"><Artwork src={entry.artist.avatar_url ?? undefined} size={40} fallbackIcon="user" /></span>
+							<span class="avatar"><Artwork src={entry.artist.avatar_url ?? undefined} fallbackIcon="user" /></span>
 							<span class="name">
 								<b class="truncate">{entry.artist.display_name || entry.artist.handle}</b>
 								<span class="meta truncate">{entry.tracks.toLocaleString()} {entry.tracks === 1 ? 'track' : 'tracks'}{#if homes.get(entry.artist.handle)}{` · mostly ${homes.get(entry.artist.handle)}`}{/if}</span>
@@ -182,7 +182,7 @@
 			<div class="section-head"><h2 id="latest-title">just arrived</h2><a href={resolve('/')}>latest</a></div>
 			<ul class="latest">
 				{#each latest as track (track.id)}
-					<li><a href={trackHref(track)}><Artwork src={trackArtwork(track)} size={160} /><b class="truncate">{track.metadata.title}</b><span class="truncate">{artistName(track)}</span></a></li>
+					<li><a href={trackHref(track)}><Artwork src={trackArtwork(track)} /><b class="truncate">{track.metadata.title}</b><span class="truncate">{artistName(track)}</span></a></li>
 				{/each}
 			</ul>
 		</section>

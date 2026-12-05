@@ -68,7 +68,7 @@
 				<button class="time" type="button" disabled={!playFrom} aria-label={'Play from ' + stamp} onclick={() => playFrom?.(comment.timestamp_ms / 1000)}>{stamp}</button>
 				<div class="body">
 					<div class="row-head">
-						<span class="face"><Artwork src={comment.author.avatar_url ?? undefined} size={22} fallbackIcon="user" /></span>
+						<span class="face"><Artwork src={comment.author.avatar_url ?? undefined} fallbackIcon="user" /></span>
 						<a class="truncate" href={resolve('/(app)/u/[actor]', { actor: comment.author.did })}>{commentAuthor(comment)}</a>
 						<span class="ago">{postedAt(comment.created_at)}</span>
 					</div>

@@ -15,6 +15,7 @@ on:
             verify-live-like,
             verify-live-publish,
             verify-live-not-found,
+            verify-live-images,
             verify-live-playback,
             verify-live-access-picker,
             sweep-live-test-tracks,
@@ -307,7 +308,7 @@ jobs:
   # dispatched targets run alone; every deploy from main also runs the signed-out not-found check
   verify-live-browser:
     needs: deploy
-    if: always() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.deploy.result == 'success') || (github.event_name == 'workflow_dispatch' && (inputs.target == 'verify-live-upload-consent' || inputs.target == 'verify-live-jam' || inputs.target == 'verify-live-like' || inputs.target == 'verify-live-publish' || inputs.target == 'verify-live-not-found' || inputs.target == 'verify-live-playback' || inputs.target == 'verify-live-access-picker' || inputs.target == 'sweep-live-test-tracks')))
+    if: always() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.deploy.result == 'success') || (github.event_name == 'workflow_dispatch' && (inputs.target == 'verify-live-upload-consent' || inputs.target == 'verify-live-jam' || inputs.target == 'verify-live-like' || inputs.target == 'verify-live-publish' || inputs.target == 'verify-live-not-found' || inputs.target == 'verify-live-images' || inputs.target == 'verify-live-playback' || inputs.target == 'verify-live-access-picker' || inputs.target == 'sweep-live-test-tracks')))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     concurrency: next-live-browser
@@ -426,6 +427,10 @@ jobs:
         if: "!cancelled() && github.event_name == 'push'"
         working-directory: next/web
         run: node scripts/check-live-artist-page.mjs
+      - name: verify covers and avatars load at their drawn size from the edge cache
+        if: "!cancelled() && (github.event_name == 'push' || inputs.target == 'verify-live-images')"
+        working-directory: next/web
+        run: node scripts/check-live-images.mjs
       - name: verify the upload page opens its track and album forms signed in
         if: "!cancelled() && github.event_name == 'push'"
         working-directory: next/web

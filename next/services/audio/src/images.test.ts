@@ -25,7 +25,7 @@ function bucket() {
     objects,
     async get(key: string) {
       const object = objects.get(key);
-      return object ? { arrayBuffer: async () => object.bytes, httpMetadata: { contentType: object.contentType } } : null;
+      return object ? { body: new Response(object.bytes).body, size: object.bytes.byteLength, arrayBuffer: async () => object.bytes, httpMetadata: { contentType: object.contentType } } : null;
     },
     async put(key: string, value: ArrayBuffer, options: { httpMetadata?: { contentType?: string } }) {
       objects.set(key, { bytes: value, contentType: options.httpMetadata?.contentType });
@@ -106,4 +106,28 @@ test("sniffs the accepted cover types and decodes raw CIDs", async () => {
   const cid = await cidFor(png);
   expect(cidDigestHex(cid)?.length).toBe(64);
   expect(cidDigestHex("bafyreibad")).toBe(null);
+});
+
+test("a stored variant is served without reading the original", async () => {
+  const cid = await cidFor(png);
+  const env = { IMAGES: bucket() };
+  env.IMAGES.objects.set(`images/${cid}`, { bytes: png.buffer, contentType: "image/png" });
+  env.IMAGES.objects.set(`images/${cid}/w96`, { bytes: new TextEncoder().encode("small").buffer as ArrayBuffer, contentType: "image/webp" });
+  const read: string[] = [];
+  const get = env.IMAGES.get.bind(env.IMAGES);
+  env.IMAGES.get = async (key: string) => { read.push(key); return get(key); };
+  const response = await routeImages(new Request(`https://w.example/images/${cid}?did=${did}&w=96`), env as never);
+  expect(await response!.text()).toBe("small");
+  expect(response!.headers.get("content-length")).toBe("5");
+  expect(read).toEqual([`images/${cid}/w96`]);
+});
+
+test("errors are never cached, covers are immutable", async () => {
+  const cid = await cidFor(png);
+  const env = { IMAGES: bucket() };
+  expect((await routeImages(new Request(`https://w.example/images/${cid}`), env as never))!.headers.get("cache-control")).toBe("no-store");
+  env.IMAGES.objects.set(`images/${cid}`, { bytes: png.buffer, contentType: "image/png" });
+  const head = await routeImages(new Request(`https://w.example/images/${cid}`, { method: "HEAD" }), env as never);
+  expect(head!.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+  expect(head!.headers.get("content-length")).toBe(String(png.byteLength));
 });

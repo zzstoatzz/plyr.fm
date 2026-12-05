@@ -151,7 +151,7 @@
 {#key track.id}
 	<article class="page-content detail">
 		<section class="stage">
-			<div class="cover"><Artwork src={trackArtwork(track)} size={392} eager /></div>
+			<div class="cover"><Artwork src={trackArtwork(track)} eager /></div>
 			<h1>{track.metadata.title}</h1>
 			<div class="credits">
 				<a class="artist" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>{artistName(track)}</a>
@@ -197,7 +197,7 @@
 					{@const first = likedBy.people[0]}
 					{@const rest = Math.max(likeCount, likedBy.people.length) - 1}
 					<p class="liked">
-						<span class="faces" aria-hidden="true">{#each likedBy.people.slice(0, 5) as liker (liker.did)}<Artwork src={liker.profile?.avatar_url ?? undefined} size={28} />{/each}</span>
+						<span class="faces" aria-hidden="true">{#each likedBy.people.slice(0, 5) as liker (liker.did)}<Artwork src={liker.profile?.avatar_url ?? undefined} />{/each}</span>
 						<span>liked by <b>{first.profile?.display_name || first.profile?.handle || 'someone'}</b>{#if rest > 0}{` and ${rest} ${rest === 1 ? 'other' : 'others'}`}{/if}</span>
 					</p>
 				{/if}

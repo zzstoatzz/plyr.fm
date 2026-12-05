@@ -99,7 +99,7 @@
           {@const artist = resolve('/(app)/u/[actor]', { actor: track.artist.profile.handle || track.artist.did })}
           <article class:current={current(track)} data-track-id={track.id}>
             <button class="playback" type="button" aria-label={`${playing(track) ? 'Pause' : 'Play'} ${track.metadata.title} by ${artistName(track)}`} onclick={() => play(track)}>
-              <span class="cover"><Artwork src={trackArtwork(track)} size={40} /><span class="play" class:on={playing(track)}>{#if playing(track)}<PlayingWave />{:else}<Icon name="play" size={18} />{/if}</span></span>
+              <span class="cover"><Artwork src={trackArtwork(track)} /><span class="play" class:on={playing(track)}>{#if playing(track)}<PlayingWave />{:else}<Icon name="play" size={18} />{/if}</span></span>
             </button>
             <div class="copy">
               <a class="title truncate" href={trackHref(track)}>{track.metadata.title}</a>

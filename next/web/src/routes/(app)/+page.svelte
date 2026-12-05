@@ -253,7 +253,7 @@
 			<section class="featured" data-testid="home-featured" aria-label="artist of the week">
 				<div class="wall" class:single={artwork.length === 1} class:pair={artwork.length === 2} aria-hidden="true">
 					{#each artwork as src (src)}
-						<Artwork {src} size={artwork.length === 1 ? 640 : 220} />
+						<Artwork {src} />
 					{/each}
 				</div>
 				<div class="feature-content">

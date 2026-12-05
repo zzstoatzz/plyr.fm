@@ -3,7 +3,7 @@ import { toast } from '../toast';
 import { deletedScreens } from './deleted-screens';
 import { confirmTrackDelete } from './confirm-delete';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Image, Pressable, View } from 'react-native';
+import { Alert, Image, PixelRatio, Pressable, View } from 'react-native';
 import { api } from '../api-client';
 import { useAuth } from '../auth';
 import { getAuth, type Auth } from '../auth-state';
@@ -16,7 +16,7 @@ import { isOpen } from '@plyr/next-core/access/policy';
 import { recordTags } from '@plyr/next-core/publishing/track-tags';
 import { TagsField } from './TagsField';
 import { Chip, clock, FieldError } from './UploadPieces';
-import { trackArtwork } from '@plyr/next-core/artwork';
+import { displayUrl, trackArtwork } from '@plyr/next-core/artwork';
 import { ImageSquare, PencilSimple, Waveform } from '../icons';
 import { useAppearance } from '../appearance';
 import { Text } from '../Text';
@@ -230,7 +230,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
       <Pressable accessibilityRole="button" accessibilityLabel={cover ? 'Change cover' : 'Add a cover'} disabled={busy} onPress={changeCover}
         style={({ pressed }) => ({ width: 84, height: 84, borderRadius: 12, overflow: 'hidden', opacity: pressed ? 0.8 : 1,
           backgroundColor: theme.surface, borderWidth: cover ? 0 : 1, borderStyle: 'dashed', borderColor: theme.line, alignItems: 'center', justifyContent: 'center' })}>
-        {cover ? <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} /> : <ImageSquare size={28} color={theme.faint} />}
+        {cover ? <Image source={{ uri: displayUrl(cover, 240, PixelRatio.get()) }} style={{ width: '100%', height: '100%' }} /> : <ImageSquare size={28} color={theme.faint} />}
         <View style={{ position: 'absolute', right: 6, bottom: 6, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0000008c' }}>
           <PencilSimple size={14} color="#ffffff" />
         </View>

@@ -498,7 +498,7 @@
                 ondragover={event => { if (event.dataTransfer?.types.includes('Files')) { event.preventDefault(); event.stopPropagation(); dragging = false; dropTarget = pick.uri; } }}
                 ondragleave={() => { if (dropTarget === pick.uri) dropTarget = undefined; }}
                 ondrop={event => { event.stopPropagation(); drop(event, pick); }}>
-                <span class="art"><Artwork src={pick.cover} size={176} fallbackIcon="disc" />{#if dropTarget === pick.uri}<span class="into">add to {pick.name}</span>{/if}</span>
+                <span class="art"><Artwork src={pick.cover} fallbackIcon="disc" />{#if dropTarget === pick.uri}<span class="into">add to {pick.name}</span>{/if}</span>
                 <b>{pick.name}</b>
                 <small>{pick.count} {pick.count === 1 ? 'track' : 'tracks'}</small>
               </button>
@@ -555,7 +555,7 @@
             <Icon name="edit" size={18} />
           </label>
           {#if artist}
-            <p class="owner"><span class="avatar"><Artwork src={profileAvatar} size={24} fallbackIcon="user" /></span>posts to your profile as {artist}</p>
+            <p class="owner"><span class="avatar"><Artwork src={profileAvatar} fallbackIcon="user" /></span>posts to your profile as {artist}</p>
           {/if}
           {#if audioProblem}<p class="problem" role="alert">{audioProblem}</p>{/if}
           {#if audio}<AudioPreview file={audio} bind:duration />{/if}

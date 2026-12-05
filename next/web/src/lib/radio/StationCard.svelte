@@ -25,7 +25,7 @@
     const keyboard = event.detail === 0;
     tuneRadio(station, () => player.openNowPlaying(keyboard));
   }}>
-  <span class="cover"><Artwork src={song?.artwork ?? undefined} size={225} eager /></span>
+  <span class="cover"><Artwork src={song?.artwork ?? undefined} eager /></span>
   <span class="info">
     <strong><span class="dot" class:on={active && player.liveListening}></span>{station.label}</strong>
     {#if 'about' in station}<span class="subtle about">{station.about}</span>{/if}

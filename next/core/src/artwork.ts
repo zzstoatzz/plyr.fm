@@ -1,4 +1,5 @@
 import type { ListSummary, Track } from './api.ts';
+import { audioOrigin } from './downloads/manifest.ts';
 
 export function trackArtwork(track: Track): string | undefined {
   return track.media.artwork?.url || track.artist.profile.avatar_url || undefined;
@@ -6,6 +7,11 @@ export function trackArtwork(track: Track): string | undefined {
 
 export function collectionArtwork(list: ListSummary): string | undefined {
   return list.media?.artwork?.url || list.owner.profile?.avatar_url || undefined;
+}
+
+/** A cover blob through next's copy (services/audio images.ts): sized, cached, and no PDS lookup first. */
+export function coverUrl(did: string, cid: string): string {
+  return `${audioOrigin}/images/${cid}?did=${did}`;
 }
 
 // Largest displayed edge, in points, still served from a list thumbnail.

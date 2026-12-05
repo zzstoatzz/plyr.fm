@@ -32,7 +32,7 @@
 </script>
 
 <div class="track-embed" data-testid="track-embed">
-  <div class="picture"><Artwork src={embedArtwork(track)} size={320} eager /></div>
+  <div class="picture"><Artwork src={embedArtwork(track)} eager /></div>
   <div class="body">
     <button type="button" class="primary-button play" aria-label={!allowed ? 'Playback unavailable' : problem ? 'Retry playback' : playing ? 'Pause' : 'Play'}
       disabled={!allowed || (active && player.loading)} onclick={toggle}>

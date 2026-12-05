@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { displayUrl, thumbnailUrl } from '../src/artwork.ts';
+import { coverUrl, displayUrl, thumbnailUrl } from '../src/artwork.ts';
 
 test('plyr artwork uses the stored 96px thumbnail', () => {
   assert.equal(thumbnailUrl('https://images.plyr.fm/images/46848fb2bcc66ae1.jpeg'), 'https://images.plyr.fm/images/46848fb2bcc66ae1_thumb.webp');
@@ -46,4 +46,10 @@ test('covers copied to next\'s image worker load in its fixed sizes', () => {
   assert.equal(displayUrl(mirrored, 160, 2), `${mirrored}&w=320`);
   assert.equal(displayUrl(mirrored, 372, 3), `${mirrored}&w=1280`);
   assert.equal(displayUrl(`${mirrored}&w=320`, 372, 3), `${mirrored}&w=320`);
+});
+
+test('a cover blob loads through the sized copy, never straight off the PDS', () => {
+  const cover = coverUrl('did:plc:aaaaaaaaaaaaaaaaaaaaaaaa', 'bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq');
+  assert.equal(cover, 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa');
+  assert.equal(displayUrl(cover, 44, 2), `${cover}&w=96`);
 });

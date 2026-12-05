@@ -36,9 +36,9 @@
   <a class="open" {href} aria-label={`open ${title}`}></a>
   <span class="cover" class:liked class:mosaic={covers.length === 4}>
     {#if covers.length === 4}
-      {#each covers as cover (cover)}<Artwork src={cover} size={56} />{/each}
+      {#each covers as cover (cover)}<Artwork src={cover} />{/each}
     {:else if covers[0]}
-      <Artwork src={covers[0]} size={112} />
+      <Artwork src={covers[0]} />
     {/if}
     {#if liked}<span class="glyph"><Icon name="heart_f" size={28} /></span>{:else if !covers.length}<span class="glyph"><Icon name="upload" size={26} /></span>{/if}
   </span>

@@ -106,25 +106,25 @@
 				<button type="button" class="accounts-toggle" aria-expanded={expanded} aria-controls="account-switcher" onclick={() => { expanded = !expanded; }}>
 					<Icon name="users" size={22} />
 					<span class="row-label">switch account</span>
-					<span class="stack" aria-hidden="true">{#each others.slice(0, 3) as account (account.did)}<span class="face" class:dim={!account.signedIn}><Artwork src={faces[account.did]?.avatar} size={20} fallbackIcon="user" eager /></span>{/each}</span>
+					<span class="stack" aria-hidden="true">{#each others.slice(0, 3) as account (account.did)}<span class="face" class:dim={!account.signedIn}><Artwork src={faces[account.did]?.avatar} fallbackIcon="user" eager /></span>{/each}</span>
 					<span class="turn" class:open={expanded}><Icon name="chevron" size={17} /></span>
 				</button>
 				{#if expanded}
 					<div id="account-switcher" class="switcher" role="group" aria-label="Your accounts">
 						<div class="account current">
-							<span class="avatar"><Artwork src={avatar} size={30} fallbackIcon="user" eager /></span>
+							<span class="avatar"><Artwork src={avatar} fallbackIcon="user" eager /></span>
 							<span class="who"><strong>{you}</strong>{#if handle && name}<small>@{handle}</small>{/if}</span>
 							<span class="check" role="img" aria-label="current account"><Icon name="check" size={17} /></span>
 						</div>
 						{#each others as account (account.did)}
 							{#if account.signedIn}
 								<button type="button" class="account" disabled={switching} onclick={() => selectAccount(account)}>
-									<span class="avatar"><Artwork src={faces[account.did]?.avatar} size={30} fallbackIcon="user" eager /></span>
+									<span class="avatar"><Artwork src={faces[account.did]?.avatar} fallbackIcon="user" eager /></span>
 									<span class="who"><strong>{named(account)}</strong>{#if account.handle && faces[account.did]?.name}<small>@{account.handle}</small>{/if}</span>
 								</button>
 							{:else}
 								<div class="account signed-out">
-									<span class="avatar"><Artwork src={faces[account.did]?.avatar} size={30} fallbackIcon="user" eager /></span>
+									<span class="avatar"><Artwork src={faces[account.did]?.avatar} fallbackIcon="user" eager /></span>
 									<span class="who"><strong>{named(account)}</strong><small>signed out · <button type="button" class="sign-in" disabled={switching} onclick={() => signIn(account)}>sign in</button></small></span>
 									<button type="button" class="remove" disabled={switching} aria-label="Remove {named(account)} from this list" onclick={() => remove(account)}><Icon name="x" size={16} /></button>
 								</div>

@@ -31,7 +31,7 @@
       {#if loose}<button type="button" class="chip" aria-pressed="true">{loose}</button>{/if}
       {#each shown as pick (pick.uri)}
         <button type="button" class="chip" aria-pressed={target?.uri === pick.uri} onclick={() => choose(pick)}>
-          <span class="art"><Artwork src={pick.cover} size={22} fallbackIcon="disc" /></span>{pick.name}
+          <span class="art"><Artwork src={pick.cover} fallbackIcon="disc" /></span>{pick.name}
         </button>
       {/each}
       {#if albums.length > SHOWN}

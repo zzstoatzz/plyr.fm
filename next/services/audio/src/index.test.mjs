@@ -158,3 +158,12 @@ test("audio stored before sniffing is served as what it is and rewritten once", 
   assert.deepEqual(writes[0].options.customMetadata, { sniffed: "audio/wav" });
   assert.deepEqual(writes[0].options.onlyIf, { etagMatches: "fixture" });
 });
+
+test("cover art is routed through the cached Images entrypoint", async () => {
+  const { exports } = await import("cloudflare:workers");
+  const cid = `b${"a".repeat(58)}`;
+  const missing = await exports.default.fetch(`https://audio.example/images/${cid}`);
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get("cache-control"), "no-store");
+  assert.equal((await exports.default.fetch(`https://audio.example/images/${cid}?w=7`)).status, 400);
+});

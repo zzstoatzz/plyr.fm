@@ -312,7 +312,7 @@
 		<div class="nav-spacer" aria-hidden="true"></div>
 		{#if account.did}
 			<button type="button" class="account" aria-haspopup="dialog" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined} onclick={event => accountMenu?.open(event.currentTarget)}>
-				<span class="profile-avatar"><Artwork src={identity?.did === did ? identity?.avatar : undefined} size={24} fallbackIcon="user" eager /></span>
+				<span class="profile-avatar"><Artwork src={identity?.did === did ? identity?.avatar : undefined} fallbackIcon="user" eager /></span>
 				<span class="tab-label label">you</span>
 				<span class="who"><strong>{(identity?.did === did && identity?.name) || (account.handle ? '@' + account.handle : 'your account')}</strong>{#if account.handle && identity?.did === did && identity?.name}<small>@{account.handle}</small>{/if}</span>
 				<span class="who-chevron" aria-hidden="true"><Icon name="ph_updown" size={16} /></span>
