@@ -10,7 +10,7 @@ whatever you upload is saved to your own account, and stays yours.
 pick a file, give it a title and a cover, and publish. lossless files also get
 an MP3 copy for streaming. you can put tracks together into an album.
 
-![the upload page](/media/upload-desktop.png)
+![the upload page](/media/upload-desktop.jpg)
 
 ## who can listen
 
@@ -29,7 +29,7 @@ support you, or people who bought it. closed tracks live in a
 add a support link (like atprotofans or ko-fi) and buy links for your
 releases. they show on your profile and on what you've released.
 
-![get paid](/media/get-paid-desktop.png)
+![get paid](/media/get-paid-desktop.jpg)
 
 plyr.fm doesn't take payments, and doesn't handle refunds. if you sell through
 a store, the sale and any refund happen there. a few stores can also tell

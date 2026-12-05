@@ -8,7 +8,7 @@ description: "an audio app where you host your own data"
 plyr.fm is an audio app. what you upload, like and make stays in your own
 account, and plyr.fm plays it.
 
-![plyr.fm home](/media/home-desktop.png)
+![plyr.fm home](/media/home-desktop.jpg)
 
 - [listening](/listeners/)
 - [sharing your audio](/artists/)

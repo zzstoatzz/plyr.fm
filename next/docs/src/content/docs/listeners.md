@@ -7,8 +7,8 @@ anyone can listen without an account. sign in to like, comment, make playlists
 and keep your queue on every device.
 
 <div class="shots">
-  <img class="desktop" src="/media/home-desktop.png" alt="plyr.fm home on a computer" />
-  <img class="phone" src="/media/home-phone.png" alt="plyr.fm home on a phone" />
+  <img class="desktop" src="/media/home-desktop.jpg" alt="plyr.fm home on a computer" />
+  <img class="phone" src="/media/home-phone.jpg" alt="plyr.fm home on a phone" />
 </div>
 
 ## play something
@@ -22,7 +22,7 @@ behind it.
 
 search finds tracks, artists, albums, playlists and tags.
 
-<img class="phone" src="/media/search-phone.png" alt="search on a phone" width="300" />
+<img class="phone" src="/media/search-phone.jpg" alt="search on a phone" width="300" />
 
 ## signing in
 
@@ -39,4 +39,4 @@ start one from the queue and send the link.
 radio plays stations around the clock. tune in and everyone hears the same
 track.
 
-![radio](/media/radio-desktop.png)
+![radio](/media/radio-desktop.jpg)
