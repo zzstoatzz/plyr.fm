@@ -24,6 +24,7 @@ const search_api = @import("search.zig");
 const stats = @import("stats.zig");
 const tracks = @import("tracks.zig");
 const waveforms = @import("waveforms.zig");
+const playback_problems = @import("playback_problems.zig");
 const query = @import("../internal/http/query.zig");
 const track_id = @import("../internal/identity/track_id.zig");
 const album_id = @import("../internal/identity/album_id.zig");
@@ -36,6 +37,7 @@ pub const Method = enum {
     resolveTracks,
     getPlayback,
     recordPlay,
+    reportPlaybackProblem,
     getTrackLikes,
     getTrackComments,
     getTags,
@@ -60,7 +62,7 @@ pub const Method = enum {
 
     fn isProcedure(self: Method) bool {
         return switch (self) {
-            .resolveTracks, .recordPlay, .resolveArtists, .resolveLatestTracks => true,
+            .resolveTracks, .recordPlay, .reportPlaybackProblem, .resolveArtists, .resolveLatestTracks => true,
             else => false,
         };
     }
@@ -107,7 +109,7 @@ const Spec = struct {
 fn spec(method: Method) Spec {
     return switch (method) {
         .listTracks => .{ .renames = &.{ .{ .xrpc = "artistDid", .v1 = "artist_did" }, .{ .xrpc = "hiddenTag", .v1 = "hidden_tag" } } },
-        .getTrack, .getPlayback, .recordPlay, .getTrackLikes, .getTrackComments => .{ .subject = .track },
+        .getTrack, .getPlayback, .recordPlay, .reportPlaybackProblem, .getTrackLikes, .getTrackComments => .{ .subject = .track },
         .getAlbum => .{ .subject = .album },
         .getPlaylist => .{ .subject = .playlist },
         .getArtist, .getArtistMetrics, .getActorLikes => .{ .subject = .actor },
@@ -165,6 +167,7 @@ pub fn handle(
         },
         .getPlayback => try tracks.playback(request, allocator, app.playback_store, app.track_collection, app.cors, id, request_id),
         .recordPlay => try tracks.recordPlay(request, allocator, app.play_metric_store, app.track_collection, app.cors, app.io, id, request_id),
+        .reportPlaybackProblem => try playback_problems.report(request, allocator, app.playback_store, app.track_collection, app.cors, app.io, id, request_id),
         .getTrackLikes => try tracks.likes(request, allocator, app.track_store, app.like_store, app.track_collection, app.like_collection, app.profile_collection, app.cors, id, request_id),
         .getTrackComments => try tracks.comments(request, allocator, app.track_store, app.comment_store, app.track_collection, app.comment_collection, app.profile_collection, app.cors, id, request_id),
         .getTags => try tracks.tags(request, allocator, app.track_store, app.track_collection, app.cors, request_id),
@@ -296,6 +299,10 @@ test "an id in the uri parameter stands for its record" {
     try std.testing.expectEqualStrings(short, try encodeId(arena, .track, short));
     try std.testing.expectEqualStrings(short, try encodeId(arena, .track, "trk_YXQ6Ly9kaWQ6cGxjOmEzdnEzaGpsa3oybmJmNjdicHY1ejZxcy9mbS5wbHlyLnRyYWNrLzNuMnpxdDdxM3Y1MjI"));
     try std.testing.expectError(error.InvalidRecordId, encodeId(arena, .album, "alb_nonsense!"));
+}
+
+test {
+    _ = playback_problems;
 }
 
 test "methods follow the track collection's namespace" {

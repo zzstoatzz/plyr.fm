@@ -21,8 +21,11 @@ import { usePlayerAccounting } from './use-player-accounting';
 import { useRemoteTrackControls } from './use-remote-track-controls';
 import { toast } from './toast';
 import { playbackFor, warm } from './playback-lookup';
+import { reportPlaybackProblem } from './playback-problem-report';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
 import { PlaybackScope, type Playback } from './playback-context';
+
+const STILL_PREPARING = 'this track is still being prepared. try again in a moment.';
 
 const viewQueue = { label: 'view queue', href: '/queue' } as const;
 
@@ -173,6 +176,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
     setStarting(null);
     setError(null);
     setPreparing(false);
+    let audio: { url?: string; media?: string } = {};
     try {
       // a track published moments ago may still be copying to the streaming origin
       const lookup = () => { if (request !== sequence.current) throw new Error('superseded'); return playbackFor(track.id); };
@@ -182,6 +186,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       const { status: availability, space, delivery, artifact } = playback.availability;
       if (!privateTrack) console.info("[playback] availability", { request, track: track.id, availability, delivery: !!delivery, artifact: !!artifact, elapsedMs: Date.now() - startedAt });
       recordPlayback("availability", { request, availability, host: urlHost(delivery?.url), media: delivery?.media_type ?? artifact?.media_type, elapsedMs: Date.now() - startedAt });
+      audio = { url: delivery?.url, media: delivery?.media_type ?? artifact?.media_type };
       let url: string;
       if (availability === 'gated' && space) {
         // a play pressed while the saved sign-in is still coming back waits for it, instead of failing as signed out
@@ -194,7 +199,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
         // AVPlayer refuses a PDS getBlob that ignores Range, so iOS plays only delivery URLs
         url = await blobUrl(track.artist.did, artifact.cid);
       } else {
-        throw new Error(availability === 'preparing' ? 'this track is still being prepared. try again in a moment.' : 'audio unavailable');
+        throw new Error(availability === 'preparing' ? STILL_PREPARING : 'audio unavailable');
       }
       if (request !== sequence.current || privateTrack && (getAuth().rpc !== auth.rpc || getAuth().did !== auth.did)) {
         if (availability === 'gated') releaseGatedAudioUrl(url);
@@ -213,12 +218,13 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       if (previousSource) releaseGatedAudioUrl(previousSource);
       const scrobbles = availability === 'available';
       if (!privateTrack) accounting.begin(track.id, track.metadata.duration_seconds, play => { if (scrobbles) void scrobble(track, play, auth.did, confirmScrobblingConsent); });
-      let settled = false, rolling = false;
+      let settled = false, rolling = false, reported = false;
       sourceEvents.current = player.addListener('playbackStatusUpdate', (event) => {
         if (request !== sequence.current) return;
         showNowPlaying(scrobbles ? track : null, event.playing, player.currentTime, auth.did, confirmScrobblingConsent);
         if (event.error) {
           recordPlayback("player error", { request, error: String(event.error), elapsedMs: Date.now() - startedAt });
+          if (!privateTrack && !reported) { reported = true; reportPlaybackProblem(track, 'player', String(event.error), audio); }
           startupOver.current = request;
           setStarting((pending) => pending === request ? null : pending);
           setReady(false);
@@ -262,6 +268,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       if (!privateTrack) console.warn("[playback] load failed", { request, track: track.id, error: cause instanceof Error ? cause.name : "unknown", elapsedMs: Date.now() - startedAt });
       recordPlayback("load failed", { request, error: cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), elapsedMs: Date.now() - startedAt });
       if (request === sequence.current) {
+        // a player error was already reported from the status listener; a track still copying is not a fault
+        if (!privateTrack && !(cause instanceof Error && (cause.message === 'audio changed while loading' || cause.message === STILL_PREPARING))) reportPlaybackProblem(track, 'load', cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), audio);
         setStarting(null);
         setError(cause instanceof Error ? cause.message : 'could not play audio');
       }
