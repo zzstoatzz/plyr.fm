@@ -46,7 +46,7 @@
 
 <svelte:head><title>{station.label} radio · plyr.fm</title></svelte:head>
 <div class="radio-card" data-testid="radio-embed">
-  <span class="cover"><Artwork src={song?.artwork ?? undefined} size={48} eager /></span>
+  <span class="cover"><Artwork src={song?.artwork ?? undefined} eager /></span>
   <div class="meta">
     <strong class="truncate">{song?.title || `${station.label} radio`}</strong>
     <span class="subtle truncate">{player.error || (song ? `${song.artist} · ${station.label} radio` : feedState?.error || 'tuning in…')}</span>

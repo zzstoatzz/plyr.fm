@@ -136,7 +136,7 @@
 			{#if close}<button class="icon-button dismiss" type="button" aria-label="Close" onclick={dismiss}><span class="phone-close"><Icon name="down" /></span><span class="desktop-close"><Icon name="x" /></span></button>{/if}
 			{#if close && condensed}
 				<div class="condensed" data-testid="now-playing-condensed">
-					<div class="mini"><Artwork src={trackArtwork(player.current)} size={52} /></div>
+					<div class="mini"><Artwork src={trackArtwork(player.current)} /></div>
 					<div class="mini-copy"><strong class="truncate">{player.current.metadata.title}</strong><span class="truncate">{artistName(player.current)}</span></div>
 					<button type="button" class="icon-button" aria-label={playing ? 'Pause' : player.liveStation ? 'Listen live' : 'Play'} onclick={() => player.toggle()}><Icon name={playing ? 'pause' : 'play'} size={18} /></button>
 				</div>
@@ -145,7 +145,7 @@
 		</header>
 		<div class="hero" data-testid="now-playing-hero">
 			<div class="artwork-frame">
-				<div class="cover" data-testid="now-playing-artwork"><Artwork src={trackArtwork(player.current)} size={460} eager />
+				<div class="cover" data-testid="now-playing-artwork"><Artwork src={trackArtwork(player.current)} eager />
 					{#if showComments && commentsOpen}
 						<CommentsView items={commentState.comments} cover={trackArtwork(player.current)} position={player.position} seek={player.canSeek ? seconds => player.seek(seconds) : undefined}
 							close={() => { commentsOpen = false; }} compose={{ label: account.commenting ? `say something at ${clock(player.position)}` : `${account.did ? 'reconnect' : 'sign in'} to leave a comment`, run: compose }} />
@@ -208,7 +208,7 @@
 			{#if player.privateMode}<a class="track-link" href={trackHref(player.current)}>about this track <span aria-hidden="true">→</span></a>
 			{:else if !player.liveStation || player.current.id.startsWith('trk_')}
 				{#if !player.liveStation}<a class="artist-card" data-testid="now-playing-artist" href={resolve('/(app)/u/[actor]', { actor: player.current.artist.profile.handle || player.current.artist.did })}>
-					<div class="avatar"><Artwork src={player.current.artist.profile.avatar_url ?? undefined} size={56} /></div>
+					<div class="avatar"><Artwork src={player.current.artist.profile.avatar_url ?? undefined} /></div>
 					<span><strong>{player.current.artist.profile.display_name || artistName(player.current)}</strong><small>@{player.current.artist.profile.handle}</small></span><Icon name="chevron" size={19} />
 				</a>{/if}
 				{#if !player.liveStation}

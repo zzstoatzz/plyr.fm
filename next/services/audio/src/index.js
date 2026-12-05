@@ -1,5 +1,6 @@
 import { routeUpload } from "./upload-worker.ts";
 import { routeGenres } from "./genres.ts";
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { routeImages, cidDigestHex } from "./images.ts";
 import { verifyCapability } from "./upload-capability.ts";
 import { SNIFF_BYTES, sniffAudioType } from "./audio-sniff.ts";
@@ -29,9 +30,18 @@ const CORS = {
     "accept-ranges, content-length, content-range, etag",
 };
 
+// Cover art goes through this entrypoint so Workers caching (wrangler.toml) answers
+// repeat requests at the edge without running the worker or reading R2.
+export class Images extends WorkerEntrypoint {
+  async fetch(request) {
+    return await routeImages(request, this.env) ?? text(404, "not found");
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
-    const upload = await routeUpload(request, env) ?? await routeGenres(request, env) ?? await routeImages(request, env);
+    if (new URL(request.url).pathname.startsWith("/images/")) return ctx.exports.Images.fetch(request);
+    const upload = await routeUpload(request, env) ?? await routeGenres(request, env);
     if (upload) return upload;
     const key = new URL(request.url).pathname.slice(1);
     const match = KEY.exec(key);

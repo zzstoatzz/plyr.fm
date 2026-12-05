@@ -1,7 +1,7 @@
 /**
  * Cover art for next.plyr.fm, copied off the artist's PDS on first request.
  *
- *   GET/HEAD /images/{cid}?did={owner}[&w=96|320|640|1280]
+ *   GET/HEAD /images/{cid}?did={owner}[&w=96|192|320|640|1280]
  *
  * A PDS serves the full-size original (often a 12-megapixel phone photo) and can drop a blob nothing references any
  * more, so the API points covers here instead. On a miss the worker fetches the blob from the owner's PDS, keeps it
@@ -19,11 +19,12 @@ type Fetch = typeof fetch;
 
 /** track lexicon `imageBlob.maxSize` */
 const MAX_BYTES = 10_000_000;
-export const WIDTHS = [96, 320, 640, 1280] as const;
+export const WIDTHS = [96, 192, 320, 640, 1280] as const;
 const PATH = /^\/images\/(b[a-z2-7]{58})$/;
 const DID = /^did:(?:plc:[a-z2-7]{24}|web:[a-zA-Z0-9.-]+)$/;
 const IMMUTABLE = "public, max-age=31536000, immutable";
-const CORS = { "access-control-allow-origin": "*" };
+// timing-allow-origin: pages can read image sizes and timings from resource timing
+const CORS = { "access-control-allow-origin": "*", "timing-allow-origin": "*" };
 
 export async function routeImages(request: Request, env: ImageEnv, get: Fetch = fetch): Promise<Response | null> {
   const url = new URL(request.url);
@@ -38,17 +39,25 @@ export async function routeImages(request: Request, env: ImageEnv, get: Fetch = 
   const did = url.searchParams.get("did");
   if (did !== null && !DID.test(did)) return text(400, "did is not a plc or web DID");
 
+  // a stored variant answers without touching the original, which can be megabytes
+  if (width !== null) {
+    const variant = await env.IMAGES.get(`images/${cid}/w${width}`);
+    if (variant) return respond(request, cid, variant.body, variant.size, variant.httpMetadata?.contentType ?? "image/webp");
+  }
+  if (width === null) {
+    const object = await env.IMAGES.get(`images/${cid}`);
+    if (object?.httpMetadata?.contentType) return respond(request, cid, object.body, object.size, object.httpMetadata.contentType);
+  }
+
   const original = await stored(env, cid, did, get);
   if (!original) return text(404, "not found");
-  if (width === null) return respond(request, original.bytes, original.contentType);
+  if (width === null) return respond(request, cid, original.bytes, original.bytes.byteLength, original.contentType);
 
-  const key = `images/${cid}/w${width}`;
-  const variant = await env.IMAGES.get(key);
-  if (variant) return respond(request, await variant.arrayBuffer(), variant.httpMetadata?.contentType ?? "image/webp");
   const made = await resize(env, original.bytes, width);
-  if (!made) return respond(request, original.bytes, original.contentType);
-  await env.IMAGES.put(key, made, { httpMetadata: { contentType: "image/webp", cacheControl: IMMUTABLE } });
-  return respond(request, made, "image/webp");
+  // the original stands in for a variant Cloudflare Images couldn't make this time: not for keeps
+  if (!made) return respond(request, cid, original.bytes, original.bytes.byteLength, original.contentType, "no-store");
+  await env.IMAGES.put(`images/${cid}/w${width}`, made, { httpMetadata: { contentType: "image/webp", cacheControl: IMMUTABLE } });
+  return respond(request, cid, made, made.byteLength, "image/webp");
 }
 
 type Original = { bytes: ArrayBuffer; contentType: string };
@@ -138,11 +147,14 @@ function hex(value: ArrayBuffer | Uint8Array): string {
   return [...new Uint8Array(value)].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function respond(request: Request, body: ArrayBuffer, contentType: string): Response {
-  const headers = { ...CORS, "content-type": contentType, "content-length": String(body.byteLength), "cache-control": IMMUTABLE };
+/** Tagged with the CID so a removed cover can be purged from the edge cache (`ctx.cache.purge`). */
+function respond(request: Request, cid: string, body: ArrayBuffer | ReadableStream, size: number, contentType: string, cacheControl = IMMUTABLE): Response {
+  const headers = { ...CORS, "content-type": contentType, "content-length": String(size), "cache-control": cacheControl, "cache-tag": cid };
+  if (request.method === "HEAD" && body instanceof ReadableStream) void body.cancel();
   return new Response(request.method === "HEAD" ? null : body, { headers });
 }
 
+/** Errors are never cached: a cover missing now can be copied on the next try. */
 function text(status: number, body: string, extra: Record<string, string> = {}): Response {
-  return new Response(body, { status, headers: { ...CORS, ...extra } });
+  return new Response(body, { status, headers: { ...CORS, "cache-control": "no-store", ...extra } });
 }

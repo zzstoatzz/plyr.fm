@@ -117,7 +117,7 @@
         {#each lists.data as list (list.id)}
           <li>
             <button type="button" class="row" disabled={busy} aria-busy={adding === list.id} aria-label={`${playlistName(list)}, ${playlistTrackCount(list)}`} onclick={() => add(list)}>
-              <span class="thumb"><Artwork src={list.media?.artwork?.url} fallbackIcon="music" size={88} /></span>
+              <span class="thumb"><Artwork src={list.media?.artwork?.url} fallbackIcon="music" /></span>
               <span class="name"><span class="truncate">{playlistName(list)}</span><small>{playlistTrackCount(list)}</small></span>
               {#if adding === list.id}<span class="spin" aria-hidden="true"></span>{:else}<Icon name="plus" size={18} />{/if}
             </button>

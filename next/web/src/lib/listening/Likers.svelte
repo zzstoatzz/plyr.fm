@@ -72,7 +72,7 @@
 <div bind:this={panel} {id} popover="auto" data-player-no-pull role="group" aria-label="People who liked this track" class="people" ontoggle={(event: ToggleEvent) => { open = event.newState === 'open'; if (!open) pinned = pointing = false; }} onpointerenter={() => clearTimeout(timer)} onpointerleave={leave} onfocusout={leave}>
   <header><strong>liked by</strong><button class="icon-button" type="button" aria-label="Close likes" onclick={() => panel.hidePopover()}><Icon name="x" size={16} /></button></header>
   {#each list.people as person (person.did)}
-    <a href={resolve('/(app)/u/[actor]', { actor: person.profile?.handle || person.did })}><span class="avatar"><Artwork src={person.profile?.avatar_url ?? undefined} size={32} fallbackIcon="user" /></span><span>{person.profile?.display_name || person.profile?.handle || 'listener'}</span></a>
+    <a href={resolve('/(app)/u/[actor]', { actor: person.profile?.handle || person.did })}><span class="avatar"><Artwork src={person.profile?.avatar_url ?? undefined} fallbackIcon="user" /></span><span>{person.profile?.display_name || person.profile?.handle || 'listener'}</span></a>
   {/each}
   {#if !list.people.length}
     {#if list.error}<p>could not load likes. <button class="text-button" type="button" onclick={() => likes.loadLikers(track)}>try again</button></p>{:else if list.loaded}<p>no likes yet.</p>{:else}<p role="status">loading likes…</p>{/if}

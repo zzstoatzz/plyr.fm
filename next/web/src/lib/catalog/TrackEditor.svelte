@@ -17,6 +17,7 @@
   import Loading from '$lib/ui/Loading.svelte';
   import { clock, fileSize } from '$lib/media/format';
   import Icon from '$lib/ui/Icon.svelte';
+  import { displayUrl } from '@plyr/next-core/artwork';
   import EditorPanel from './EditorPanel.svelte';
   import AccessPicker from '$lib/publishing/AccessPicker.svelte';
   import { audienceOf } from '@plyr/next-core/access/audience';
@@ -72,6 +73,7 @@
   const trackPath = $derived(`/track/${encodeURIComponent(id)}`);
   const close = $derived(returnTo ?? trackPath);
   const cover = $derived(artwork === null ? undefined : artworkPreview ?? track?.media.artwork?.url ?? undefined);
+  const coverShown = $derived(cover ? displayUrl(cover, 240, window.devicePixelRatio) : undefined);
   const locked = $derived(busy || imageBusy || confirm);
   const canReplace = $derived(!!track && isOpen(track) && !!revision && canReplaceTrackAudio(revision.value));
 
@@ -221,11 +223,11 @@
       </div>
     {/if}
     <header class="hero">
-      <div class="backdrop" aria-hidden="true">{#if cover}<img src={cover} alt="" />{/if}</div>
+      <div class="backdrop" aria-hidden="true">{#if coverShown}<img src={coverShown} alt="" />{/if}</div>
       <div class="cover-slot">
         <button type="button" class="cover" class:empty={!cover} disabled={locked} onclick={() => artworkInput?.click()} aria-label={cover ? 'change cover' : 'add a cover'}>
           {#if cover}
-            <img src={cover} alt="" width="240" height="240" />
+            <img src={coverShown} alt="" width="240" height="240" />
             <span class="cover-chip"><Icon name="image" size={15} />{imageBusy ? 'preparing…' : 'change cover'}</span>
           {:else}
             <span class="cover-empty">

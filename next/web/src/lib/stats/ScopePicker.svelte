@@ -58,7 +58,7 @@
 		{#if artist && !editing}
 			<span class="current">
 				<button type="button" class="who" aria-label={`stats for ${artist.display_name || artist.handle}, change artist`} onclick={edit}>
-					<span class="avatar"><Artwork src={artist.avatar_url ?? undefined} size={40} fallbackIcon="user" /></span>
+					<span class="avatar"><Artwork src={artist.avatar_url ?? undefined} fallbackIcon="user" /></span>
 					<span class="word truncate">{artist.display_name || artist.handle}</span>
 				</button>
 				<a class="back" href={resolve('/stats')}>back to everyone</a>
@@ -82,7 +82,7 @@
 						{#each matches as match, index (match.id)}
 							<li id="stat-artist-{index}" role="option" aria-selected={index === active}>
 								<button type="button" tabindex="-1" class:active={index === active} onpointerdown={event => event.preventDefault()} onclick={() => pick(match)}>
-									<span class="avatar"><Artwork src={match.image_url ?? undefined} size={40} fallbackIcon="user" /></span>
+									<span class="avatar"><Artwork src={match.image_url ?? undefined} fallbackIcon="user" /></span>
 									<span class="match"><b class="truncate">{match.title}</b><span class="truncate">@{match.owner.handle}</span></span>
 								</button>
 							</li>

@@ -510,7 +510,7 @@
             <input bind:value={name} aria-label="album name" required maxlength="64" placeholder="name this album" />
             <Icon name="edit" size={18} />
           </label>
-          <p class="owner"><span class="avatar"><Artwork src={avatar} size={24} fallbackIcon="user" /></span>posts to your profile as {artist}</p>
+          <p class="owner"><span class="avatar"><Artwork src={avatar} fallbackIcon="user" /></span>posts to your profile as {artist}</p>
           {#if name.trim() && albums.some(existing => existing.toLowerCase() === name.trim().toLowerCase())}
             <p class="subtle small">you already have an album with this name.</p>
           {/if}

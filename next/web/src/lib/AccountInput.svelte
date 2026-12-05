@@ -65,7 +65,7 @@
 		{#each actors as actor, index (actor.did)}
 			<button role="option" type="button" tabindex="-1" id={'account-match-' + index} aria-selected={active === index}
 				onpointerdown={event => event.preventDefault()} onclick={() => choose(actor.handle)}>
-				<span class="avatar"><Artwork src={actor.avatar} size={32} eager /></span>
+				<span class="avatar"><Artwork src={actor.avatar} eager /></span>
 				<span class="result"><strong class="truncate">@{actor.handle}</strong>
 					{#if actor.displayName}<span class="subtle truncate">{actor.displayName}</span>{/if}
 				</span>

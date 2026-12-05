@@ -17,7 +17,7 @@
     <button type="button" class="chip" class:earlier={index < reached.length - 1} data-testid="cover-comment"
       aria-label={`${commentAuthor(item)} at ${clock(item.timestamp_ms / 1000)}: ${item.text}. Show all comments`}
       onclick={open} animate:flip={{ duration: still ? 0 : 220 }} in:fly={{ y: 10, duration: still ? 0 : 240 }} out:fade={{ duration: still ? 0 : 320 }}>
-      <span class="face"><Artwork src={item.author.avatar_url ?? undefined} size={32} fallbackIcon="user" /></span>
+      <span class="face"><Artwork src={item.author.avatar_url ?? undefined} fallbackIcon="user" /></span>
       <span class="body">
         <span class="who"><strong>{commentAuthor(item)}</strong><span>{clock(item.timestamp_ms / 1000)}</span></span>
         <span class="say" class:emoji={emojiOnly(item.text)}>{item.text}</span>

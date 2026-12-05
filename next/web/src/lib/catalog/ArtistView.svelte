@@ -131,7 +131,7 @@
 {#snippet lists(entries: ListSummary[])}
 	{#each entries as entry (entry.id)}
 		<a class="collection" href={entry.object === 'album' ? resolve('/(app)/album/[id]', { id: entry.id }) : resolve('/(app)/playlist/[id]', { id: entry.id })}>
-			<div class="art"><CollectionArtwork list={entry} size={60} /></div>
+			<div class="art"><CollectionArtwork list={entry} /></div>
 			<span><strong>{entry.metadata.name || ('untitled ' + entry.object)}</strong><small>{entry.metrics.member_count} {entry.metrics.member_count === 1 ? 'track' : 'tracks'}</small></span>
 			<Icon name="chevron" size={18} />
 		</a>
@@ -144,7 +144,7 @@
 	{:else if backdrop.kind === 'photo' && artist.avatar_url}<ImmersiveWash src={artist.avatar_url} />{/if}
 	<div class="profile">
 	<header>
-		<div class="avatar"><Artwork src={artist.avatar_url ?? undefined} size={176} eager /></div>
+		<div class="avatar"><Artwork src={artist.avatar_url ?? undefined} eager /></div>
 		<div class="identity">
 			<h1>{name}</h1>
 			{#if artist.handle}<a class="handle" href={profileLink(artist.handle)} target="_blank" rel="noopener noreferrer" aria-label={`@${artist.handle} on ${profileApp()}`}>@{artist.handle}</a>{/if}
@@ -195,7 +195,7 @@
 					{@const top = result.top_track}
 					{@const art = views.tracks.data.find(track => track.id === top.id)}
 					<a class="card" href={trackHref({ id: top.id })} aria-label={`Most played: ${top.title}`}>
-						<span class="lead"><Artwork src={art ? trackArtwork(art) : undefined} size={40} /></span>
+						<span class="lead"><Artwork src={art ? trackArtwork(art) : undefined} /></span>
 						<span class="card-copy"><small>most played</small><strong class="truncate">{top.title}</strong></span>
 						<span class="meta">{compactCount(top.play_count)} {top.play_count === 1 ? 'play' : 'plays'}</span>
 						<Icon name="chevron" size={16} />

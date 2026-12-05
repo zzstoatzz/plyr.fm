@@ -20,7 +20,7 @@
 		{#if !player.liveStation}<MiniScrub />{/if}
 		<div class="song">
 			<button type="button" class="open" aria-label="Open now playing" {@attach pull.attach} onclick={event => player.openNowPlaying(event.detail === 0)}></button>
-			<span class="cover"><Artwork src={trackArtwork(player.current)} size={48} /></span>
+			<span class="cover"><Artwork src={trackArtwork(player.current)} /></span>
 			<span class="description">
 				<strong class="truncate">{player.current.metadata.title}</strong>
 				<span class="subtitle">

@@ -2,6 +2,7 @@
   import type { TrackComment } from '@plyr/next-core/api';
   import { commentAuthor, commentTimeline, emojiOnly } from '@plyr/next-core/timed-comments';
   import { clock } from '$lib/tracks';
+  import { displayUrl } from '@plyr/next-core/artwork';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon from '$lib/ui/Icon.svelte';
 
@@ -23,7 +24,7 @@
 </script>
 
 <section class="comments-view" data-testid="comments-view" data-player-no-pull aria-label="Comments">
-  {#if cover}<img class="wash" src={cover} alt="" aria-hidden="true" />{/if}
+  {#if cover}<img class="wash" src={displayUrl(cover, 320, 1)} alt="" aria-hidden="true" />{/if}
   <header>
     <strong>comments{#if items.length}<span class="count">{items.length}</span>{/if}</strong>
     <button type="button" class="icon-button" aria-label="Show the cover" onclick={close}><Icon name="x" size={18} /></button>
@@ -33,7 +34,7 @@
       <li class={moment}>
         <button type="button" disabled={!seek} aria-label={`Play from ${clock(item.timestamp_ms / 1000)}, comment by ${commentAuthor(item)}: ${item.text}`}
           aria-current={moment === 'now' ? 'true' : undefined} onclick={() => seek?.(item.timestamp_ms / 1000)}>
-          <span class="face"><Artwork src={item.author.avatar_url ?? undefined} size={40} fallbackIcon="user" /></span>
+          <span class="face"><Artwork src={item.author.avatar_url ?? undefined} fallbackIcon="user" /></span>
           <span class="body">
             <span class="meta"><strong>{commentAuthor(item)}</strong><span class="time">{clock(item.timestamp_ms / 1000)}</span>{#if moment === 'ahead'}<span class="soon">in {clock((item.timestamp_ms / 1000) - position)}</span>{/if}</span>
             <span class="say" class:emoji={emojiOnly(item.text)}>{item.text}</span>

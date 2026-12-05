@@ -98,7 +98,7 @@
         {#each options as hit, at (hit.owner.did)}
           <li id="{id}-option-{at}" role="option" aria-selected={at === active}>
             <button type="button" tabindex="-1" class:active={at === active} onmousedown={event => event.preventDefault()} onclick={() => add({ did: hit.owner.did, handle: hit.owner.handle, displayName: hit.owner.display_name })}>
-              <Artwork src={hit.image_url ?? undefined} size={28} fallbackIcon="user" />
+              <Artwork src={hit.image_url ?? undefined} fallbackIcon="user" />
               <span>{hit.owner.display_name || hit.owner.handle}</span><small>@{hit.owner.handle}</small>
             </button>
           </li>

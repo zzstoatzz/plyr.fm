@@ -3,10 +3,14 @@
 	 *  The parent is the page's article: `position: relative; isolation: isolate`, so the wash fills its padding box
 	 *  on phones; on desktop it is fixed behind everything right of the sidebar and stays as the page scrolls. */
 	/** photo: the artist's avatar, heavily blurred (the default); image: a cover the artist picked, softly blurred; color: a plain tint */
+	import { displayUrl } from '@plyr/next-core/artwork';
+
 	let { src, mode = 'photo', color }: { src?: string; mode?: 'photo' | 'image' | 'color'; color?: string } = $props();
+	// blurred to a wash, so a small copy looks the same as the original
+	const image = $derived(src ? displayUrl(src, mode === 'image' ? 640 : 320, 1) : undefined);
 </script>
 
-<div class="wash {mode}" aria-hidden="true" style:--wash-color={color}>{#if mode !== 'color' && src}<img {src} alt="" />{/if}</div>
+<div class="wash {mode}" aria-hidden="true" style:--wash-color={color}>{#if mode !== 'color' && image}<img src={image} alt="" />{/if}</div>
 
 <style>
 	.wash { position: absolute; z-index: -1; top: 0; inset-inline: 0; height: min(46rem, 100dvh); overflow: hidden; pointer-events: none;

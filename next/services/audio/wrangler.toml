@@ -7,6 +7,21 @@ main = "src/index.js"
 compatibility_date = "2026-10-01"
 workers_dev = true
 
+# Workers caching, for cover art only: the Images entrypoint's responses are
+# content-addressed and immutable, so they stay cached across deploys. Audio
+# (the default entrypoint) is ranged and can exceed the cache's object limit.
+[cache]
+enabled = true
+cross_version_cache = true
+
+[exports.default]
+type = "worker"
+cache = { enabled = false }
+
+[exports.Images]
+type = "worker"
+cache = { enabled = true }
+
 [[r2_buckets]]
 binding = "AUDIO"
 bucket_name = "plyr-next-audio"

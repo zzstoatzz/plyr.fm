@@ -9,7 +9,7 @@
   {#each lists as list (list.record.uri)}
     <li>
       <a href={`/${list.object}/${list.id}`}>
-        <span class="art"><CollectionArtwork {list} size={168} /></span>
+        <span class="art"><CollectionArtwork {list} /></span>
         <span class="text">
           <strong class="truncate">{list.metadata.name || `untitled ${list.object}`}</strong>
           <span class="subtle">{list.metrics.member_count} {list.metrics.member_count === 1 ? 'track' : 'tracks'}</span>

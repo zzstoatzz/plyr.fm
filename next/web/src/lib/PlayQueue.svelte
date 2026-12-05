@@ -310,7 +310,7 @@
 		{@const nowPlaying = player.playing && !player.outputElsewhere}
 		<section class="hero" aria-labelledby="queue-current">
 			<button class="hero-cover" class:playing={nowPlaying} type="button" aria-label={`${nowPlaying ? 'Pause' : 'Play'} ${now.metadata.title}`} onclick={() => player.toggle()}>
-				<Artwork src={trackArtwork(now)} size={160} eager />
+				<Artwork src={trackArtwork(now)} eager />
 				<span class="play hero-play"><Icon name={nowPlaying ? 'pause' : 'play'} size={26} /></span>
 			</button>
 			<div class="hero-meta">
@@ -381,7 +381,7 @@
 {#snippet row(track: NonNullable<typeof player.current>, index: number)}
 		{@const promote = promotes(index)}
 		<button class="cover" type="button" aria-label={`Play ${track.metadata.title}`} onclick={() => player.jump(index, true)}>
-			<Artwork src={trackArtwork(track)} size={44} eager={index - player.index < 8} />
+			<Artwork src={trackArtwork(track)} eager={index - player.index < 8} />
 			<span class="play"><Icon name="play" size={18} /></span>
 		</button>
 		<div class="labels">

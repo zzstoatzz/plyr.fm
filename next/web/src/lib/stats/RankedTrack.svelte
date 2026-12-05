@@ -24,7 +24,7 @@
 <li class="ranked">
 	<span class="rank" aria-hidden="true">{rank}</span>
 	<button class="cover" type="button" aria-label={`${playing ? 'Pause' : 'Play'} ${title}`} onclick={() => pressContext(context, () => player.play(track, collection, 'stats'))}>
-		<Artwork src={trackArtwork(track)} size={44} />
+		<Artwork src={trackArtwork(track)} />
 		<span class="play" class:playing>{#if playing}<PlayingWave />{:else}<Icon name="play" size={18} />{/if}</span>
 	</button>
 	<div class="name">
