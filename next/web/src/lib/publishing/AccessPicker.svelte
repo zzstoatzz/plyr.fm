@@ -198,14 +198,16 @@
 </section>
 
 <style>
-  .access { display: grid; gap: 0.25rem; scroll-margin-top: 1rem; container-type: inline-size; }
+  .access { display: grid; gap: 0.25rem; scroll-margin-top: 1rem; container: access / inline-size; }
   h2 { font-size: var(--t-17-6); }
   .say { color: var(--muted); font-size: var(--t-14-4); line-height: 1.4; }
   .warning { padding: 0.7rem 0.85rem; border-radius: 0.8rem; border: 1.5px solid color-mix(in srgb, var(--accent) 50%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: var(--t-14); line-height: 1.4; }
   .layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 1rem; align-items: start; }
   .layout.solo { grid-template-columns: minmax(0, 1fr); }
-  .card { display: grid; gap: 0.9rem; min-width: 0; padding: 1.1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.9rem; }
-  .choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+  .card { display: grid; gap: 0.9rem; min-width: 0; padding: 1.1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.9rem; container-type: inline-size; }
+  /* the three choices sit side by side only when each has room for its words */
+  .choice { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+  @container (min-width: 40rem) { .choice { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .tile { display: flex; align-items: center; gap: 0.7rem; min-height: 3.5rem; padding: 0.7rem 0.85rem; border: 1.5px solid var(--line); border-radius: 0.8rem; cursor: pointer; }
   .tile.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
   .tile:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -271,9 +273,8 @@
   .art { width: 3rem; height: 3rem; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 0.45rem; background: var(--raised); color: var(--faint); }
   .art img { width: 100%; height: 100%; object-fit: cover; }
   /* the section sits in full pages and narrow panels alike, so it follows its own width */
-  @container (max-width: 44rem) {
+  @container access (max-width: 44rem) {
     .layout { grid-template-columns: minmax(0, 1fr); }
-    .choice { grid-template-columns: minmax(0, 1fr); }
     .tile { padding: 0.65rem 0.7rem; }
   }
 </style>
