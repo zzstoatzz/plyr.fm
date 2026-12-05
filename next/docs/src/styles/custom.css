@@ -28,3 +28,7 @@ pre.mermaid { background: transparent !important; border: 0 !important; }
 /* on a phone, wide diagrams scroll sideways instead of shrinking past reading */
 pre.mermaid { overflow-x: auto; }
 @media (max-width: 600px) { pre.mermaid svg { min-width: 34rem; } }
+
+/* the top bar and the phone's "on this page" bar are solid, so the page never shows through them */
+:root, :root[data-theme='light'], :root[data-theme='dark'] { --sl-color-bg-nav: var(--sl-color-bg) !important; }
+header.header, mobile-starlight-toc nav { backdrop-filter: none !important; }
