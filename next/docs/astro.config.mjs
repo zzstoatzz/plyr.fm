@@ -1,13 +1,15 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import mermaid from 'astro-mermaid';
+import starlightThemeNova from 'starlight-theme-nova';
 
 export default defineConfig({
   site: 'https://docs.plyr.fm',
   integrations: [
-    mermaid({ autoTheme: true, mermaidConfig: { fontFamily: "'Plyr Comic', system-ui, sans-serif", flowchart: { curve: 'basis' } } }),
+    mermaid({ autoTheme: true, mermaidConfig: { flowchart: { curve: 'basis' } } }),
     starlight({
       title: 'plyr.fm',
+      plugins: [starlightThemeNova()],
       favicon: '/favicon.ico',
       customCss: ['./src/styles/custom.css'],
       social: [{ icon: 'github', label: 'source', href: 'https://github.com/zzstoatzz/plyr.fm' }],

@@ -1,0 +1,17 @@
+---
+// a screenshot in a frame, with its light and dark captures; the page shows the one for its theme.
+// `narrow` is for a close-up of one control: it sits at about its real size in a padded panel.
+// `phone` adds phone captures ({name}-phone-{theme}.jpg) that narrow screens get instead.
+interface Props { name: string; alt: string; caption?: string; phone?: boolean; narrow?: boolean }
+const { name, alt, caption, phone, narrow } = Astro.props;
+const themes = ['light', 'dark'] as const;
+---
+<figure class:list={['frame', { narrow }]}>
+  {themes.map(theme => (
+    <picture class={`for-${theme}`}>
+      {phone && <source media="(max-width: 50rem)" srcset={`/shots/${name}-phone-${theme}.jpg`} />}
+      <img src={`/shots/${name}-${theme}.jpg`} alt={alt} loading="lazy" decoding="async" />
+    </picture>
+  ))}
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
