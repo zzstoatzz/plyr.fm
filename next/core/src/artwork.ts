@@ -40,24 +40,30 @@ export function thumbnailUrl(uri: string): string {
 
 const legacyBucket = /^https:\/\/pub-7ea7ea9a6f224f4f8c0321a2bb008c5a\.r2\.dev\/images\//;
 const resizable = /^(https:\/\/images(?:-stg)?\.plyr\.fm)(\/(?!cdn-cgi\/)[^?#]+)$/;
-const widths = [320, 640, 1280];
+// Bluesky serves an avatar as a ~128px thumbnail or the ~1000px original, nothing between
+const bskyAvatarBlob = /^https:\/\/cdn\.bsky\.app\/img\/avatar\/plain\/(did:[A-Za-z0-9:.-]+)\/(b[a-z2-7]{58})(?:@jpeg)?$/;
+const widths = [192, 320, 640, 1280];
 
 /**
  * The URL to load for artwork drawn `size` points wide at `density` pixels per
- * point. Small covers use the stored thumbnail; larger plyr images are resized
- * at the CDN edge (as production's `resizedImageUrl`), in a few fixed widths so
- * the dock, the morph and now playing share cache entries. Legacy `r2.dev`
- * links are rate limited by Cloudflare, so they load from the same bucket
- * through `images.plyr.fm`.
+ * point. Covers that fit in the stored thumbnail use it; larger plyr images are
+ * resized at the CDN edge (as production's `resizedImageUrl`), next's copies
+ * and Bluesky avatars load as one of next's sized copies, all in a few fixed
+ * widths so the dock, the morph and now playing share cache entries. Legacy
+ * `r2.dev` links are rate limited by Cloudflare, so they load from the same
+ * bucket through `images.plyr.fm`.
  */
 export function displayUrl(uri: string, size: number, density: number): string {
   const canonical = uri.replace(legacyBucket, 'https://images.plyr.fm/images/');
-  if (size <= THUMBNAIL_MAX_SIZE) {
+  const pixels = size * density;
+  if (pixels <= THUMBNAIL_MAX_SIZE) {
     const thumbnail = thumbnailUrl(canonical);
     if (thumbnail !== canonical) return thumbnail;
   }
-  const width = widths.find(candidate => candidate >= size * density) ?? widths[widths.length - 1];
+  const width = widths.find(candidate => candidate >= pixels) ?? widths[widths.length - 1];
   if (mirrored.test(canonical)) return `${canonical}&w=${width}`;
+  const avatar = bskyAvatarBlob.exec(canonical);
+  if (avatar) return `${coverUrl(avatar[1], avatar[2])}&w=${width}`;
   const image = resizable.exec(canonical);
   if (!image) return canonical;
   return `${image[1]}/cdn-cgi/image/width=${width},quality=82,format=auto${image[2]}`;

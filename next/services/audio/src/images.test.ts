@@ -88,6 +88,8 @@ test("stores each sized variant once and falls back to the original without the 
   const plain = { IMAGES: env.IMAGES };
   const fallback = await routeImages(new Request(`https://w.example/images/${cid}?w=640`), plain as never, pdsServing(png));
   expect(fallback!.headers.get("content-type")).toBe("image/png");
+  expect(fallback!.headers.get("cache-control")).toBe("no-store");
+  expect(fallback!.headers.get("cache-tag")).toBe(cid);
 });
 
 test("rejects odd widths and DIDs, and ignores other paths", async () => {

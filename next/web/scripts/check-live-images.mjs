@@ -12,17 +12,22 @@ const allowed = drawn => Math.max(128, drawn * 2.1);
 
 async function settle(page) {
   await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
-  // lazy images below the fold load as they scroll in: walk the page so every one is asked for
+  // lazy images below the fold load as they scroll in: walk the page so they're asked for, then come back up
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   for (let y = 0; y < Math.min(height, 6000); y += 700) {
     await page.evaluate(top => window.scrollTo(0, top), y);
     await page.waitForTimeout(150);
   }
-  await page.waitForFunction(() => [...document.images].every(image => image.complete), undefined, { timeout: 20_000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  // every image in view has finished, loaded or failed; lazy ones that never came near the screen are left out of the audit
+  await page.waitForFunction(() => [...document.images].every(image => {
+    const box = image.getBoundingClientRect();
+    return image.complete || box.bottom < 0 || box.top > innerHeight || box.width === 0;
+  }), undefined, { timeout: 20_000 });
 }
 
 async function audit(page, label) {
-  const images = await page.evaluate(() => [...document.images].map(image => {
+  const images = await page.evaluate(() => [...document.images].filter(image => image.complete).map(image => {
     const box = image.getBoundingClientRect();
     return { src: image.currentSrc || image.src, natural: image.naturalWidth, drawn: Math.max(box.width, box.height) * devicePixelRatio, wash: !!image.closest('.wash') || image.classList.contains('wash') };
   }));
@@ -63,7 +68,9 @@ const copies = [...seen].filter(src => src.includes('.workers.dev/images/')).sli
 assert.ok(copies.length, 'the pages drew at least one of next\'s cover copies');
 for (const src of copies) {
   let status = '';
-  for (let attempt = 0; attempt < 3 && status !== 'HIT'; attempt++) {
+  for (let attempt = 0; attempt < 4 && status !== 'HIT'; attempt++) {
+    // the edge stores a response after serving it, so give each miss a moment to land
+    if (attempt) await new Promise(done => setTimeout(done, 1000));
     const response = await fetch(src);
     await response.arrayBuffer();
     assert.equal(response.status, 200, `${src} answers`);
