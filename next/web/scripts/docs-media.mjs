@@ -147,7 +147,9 @@ for (const device of Object.keys(devices)) {
         await page.waitForTimeout(700);
         await press(device, firstPlay(page));
         await page.waitForTimeout(2200);
-        await press(device, page.getByRole('button', { name: 'Open now playing' }).first());
+        // on a computer the track title and artist link sit over the dock's open button
+        const open = page.getByRole('button', { name: 'Open now playing' }).first();
+        await (device === 'phone' ? open.tap() : open.evaluate(button => button.click()));
         await page.waitForTimeout(3500);
         return wide(page, device);
       });
