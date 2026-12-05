@@ -53,10 +53,13 @@ function wide(page, device) {
 }
 
 // the box a detail scene shows: the element, centred, padded out to the device's detail proportion
-async function detail(page, device, locator, pad = 24) {
-  await locator.evaluate(element => element.scrollIntoView({ block: 'center' }));
+async function detail(page, device, locators, pad = 24) {
+  locators = [locators].flat();
+  await locators[0].evaluate(element => element.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(400);
-  const box = await locator.boundingBox();
+  const boxes = await Promise.all(locators.map(locator => locator.boundingBox()));
+  const left = Math.min(...boxes.map(b => b.x)), top = Math.min(...boxes.map(b => b.y));
+  const box = { x: left, y: top, width: Math.max(...boxes.map(b => b.x + b.width)) - left, height: Math.max(...boxes.map(b => b.y + b.height)) - top };
   const vp = page.viewportSize();
   const ratio = devices[device].detail;
   let width = Math.max(box.width + 2 * pad, (box.height + 2 * pad) * ratio);
@@ -201,14 +204,15 @@ if (handle && password && pds) {
         await attempt(name('who-can-listen', device, theme, 'mp4'), async () => {
           const form = await pick(page);
           await settle(page);
-          await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' });
+          // the floating upload bar would sit across the middle of a close-up
+          await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; } form .bar { visibility: hidden !important; }' });
           const who = form.getByRole('radiogroup', { name: 'who can listen' });
           await who.getByRole('radio', { name: /^people you choose/ }).click();
           await page.waitForTimeout(600);
-          const box = await detail(page, device, page.locator('#who-can-listen'));
           // switching between everyone and people you choose scrolls the page, so the clip stays
           // inside people you choose and ticks who can play it
           const ticks = form.getByRole('list', { name: 'who can play it' });
+          const box = await detail(page, device, [who, ticks]);
           await clip(page, name('who-can-listen', device, theme, 'mp4'), async mark => {
             await mark();
             await page.waitForTimeout(1000);
