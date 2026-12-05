@@ -21,11 +21,18 @@ async function settle(page) {
     await page.waitForTimeout(150);
   }
   await page.evaluate(() => window.scrollTo(0, 0));
-  // every image in view has finished, loaded or failed; lazy ones that never came near the screen are left out of the audit
-  await page.waitForFunction(() => [...document.images].every(image => {
+  // every image on screen has finished, loaded or failed; lazy ones that never came near it (further down, or
+  // along a sideways shelf) are left out of the audit
+  const pending = () => [...document.images].filter(image => {
     const box = image.getBoundingClientRect();
-    return image.complete || box.bottom < 0 || box.top > innerHeight || box.width === 0;
-  }), undefined, { timeout: 20_000 });
+    const away = box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth || box.width === 0;
+    return !image.complete && !away;
+  }).map(image => image.currentSrc || image.src);
+  try {
+    await page.waitForFunction(`(${pending})().length === 0`, undefined, { timeout: 20_000 });
+  } catch (error) {
+    throw new Error(`images on screen still loading after 20s: ${(await page.evaluate(pending)).join(', ')}`, { cause: error });
+  }
 }
 
 async function audit(page, label) {
