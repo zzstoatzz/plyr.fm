@@ -27,7 +27,7 @@ env:
   DOMAINS: docs.next.plyr.fm docs.plyr.fm
   # wisp's statically linked linux build; bump both lines together
   WISPCTL_URL: https://sites.wisp.place/nekomimi.pet/wisp-cli-binaries/wisp-cli-x86_64-linux
-  WISPCTL_SHA256: ""
+  WISPCTL_SHA256: 79a6250c5bcc0d2cf6b93a7a7550255bba78351af73566aca908f07a5def8fbc # 2.1.2
 
 jobs:
   deploy:
