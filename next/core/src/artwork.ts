@@ -68,3 +68,14 @@ export function displayUrl(uri: string, size: number, density: number): string {
   if (!image) return canonical;
   return `${image[1]}/cdn-cgi/image/width=${width},quality=82,format=auto${image[2]}`;
 }
+
+/**
+ * What to try, in order, for artwork drawn `size` points wide: the sized URL, then the
+ * original. A Bluesky avatar whose blob its PDS no longer serves can't be copied, but
+ * Bluesky's CDN may still have it, so a small one falls back to Bluesky's thumbnail
+ * rather than its ~1000px original.
+ */
+export function artworkSources(uri: string, size: number, density: number): string[] {
+  const avatar = bskyAvatarBlob.test(uri) && size * density <= 256 ? [thumbnailUrl(uri)] : [];
+  return [...new Set([displayUrl(uri, size, density), ...avatar, uri])];
+}

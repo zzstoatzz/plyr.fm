@@ -1,4 +1,4 @@
-import { collectionArtwork, displayUrl } from '@plyr/next-core/artwork';
+import { artworkSources, collectionArtwork } from '@plyr/next-core/artwork';
 import { MusicNote as Music2, UserCircle as UserRound } from './icons';
 import { Text } from './Text';
 import { Link, type Href } from 'expo-router';
@@ -174,7 +174,7 @@ export function Cover({ uri, size = 48, round = false, radius = 8, instant = fal
   onSettle?: () => void;
 }) {
   const colors = useAppearance();
-  const sources = uri && /^https?:\/\//i.test(uri) ? [...new Set([displayUrl(uri, size, PixelRatio.get()), uri])] : [];
+  const sources = uri && /^https?:\/\//i.test(uri) ? artworkSources(uri, size, PixelRatio.get()) : [];
   // A resized or thumbnail rendition that fails falls back to the original, and the first rendition
   // is asked for once more past any cached failure, before the placeholder.
   const [failed, setFailed] = useState<{ uri?: string | null; count: number }>({ count: 0 });

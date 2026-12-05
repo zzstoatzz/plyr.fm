@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coverUrl, displayUrl, thumbnailUrl } from '../src/artwork.ts';
+import { artworkSources, coverUrl, displayUrl, thumbnailUrl } from '../src/artwork.ts';
 
 test('plyr artwork uses the stored 96px thumbnail', () => {
   assert.equal(thumbnailUrl('https://images.plyr.fm/images/46848fb2bcc66ae1.jpeg'), 'https://images.plyr.fm/images/46848fb2bcc66ae1_thumb.webp');
@@ -60,4 +60,15 @@ test('bluesky avatars drawn larger than their thumbnail load as one of next\'s s
   const avatar = 'https://cdn.bsky.app/img/avatar/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq@jpeg';
   assert.equal(displayUrl(avatar, 40, 2), 'https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq@jpeg');
   assert.equal(displayUrl(avatar, 200, 2), 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&w=640');
+});
+
+test('a small bluesky avatar falls back to bluesky\'s thumbnail before its original', () => {
+  const avatar = 'https://cdn.bsky.app/img/avatar/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq';
+  assert.deepEqual(artworkSources(avatar, 52, 2), [
+    'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&w=192',
+    'https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq',
+    avatar,
+  ]);
+  assert.deepEqual(artworkSources(avatar, 300, 2).length, 2);
+  assert.deepEqual(artworkSources('https://example.com/a.jpg', 52, 2), ['https://example.com/a.jpg']);
 });

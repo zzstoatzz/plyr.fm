@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { displayUrl } from '@plyr/next-core/artwork';
+	import { artworkSources } from '@plyr/next-core/artwork';
 	import Icon, { type IconName } from './Icon.svelte';
 
 	let { src, fallback, eager = false, fallbackIcon = 'music' }: { src?: string; fallback?: string; eager?: boolean; fallbackIcon?: IconName } = $props();
@@ -11,10 +11,9 @@
 	let drawn = $state(0);
 	$effect(() => { if (measured > drawn) drawn = measured; });
 	const density = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
-	const optimized = $derived(src && drawn ? displayUrl(src, drawn, density) : undefined);
-	const candidates = $derived(drawn ? [...new Set([optimized, src,
-    fallback ? displayUrl(fallback, drawn, density) : undefined,
-    fallback].filter(Boolean))] : []);
+	const candidates = $derived(drawn ? [...new Set([
+    ...(src ? artworkSources(src, drawn, density) : []),
+    ...(fallback ? artworkSources(fallback, drawn, density) : [])])] : []);
   const image = $derived(candidates[failed]);
   $effect(() => { if (candidates.length) failed = 0; });
 </script>
