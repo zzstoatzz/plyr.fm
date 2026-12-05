@@ -31,3 +31,10 @@ To add one, add a `shot(...)` or `clip(...)` call to the script, then refer to
 Say less. If something isn't live for everyone, leave it out or say it's
 limited. Never describe payments as more than they are: plyr.fm takes no
 payments and handles no refunds.
+
+## hosting (not set up yet)
+
+The plan is [wisp.place](https://wisp.place): `dist/` is uploaded as blobs to
+plyr.fm's own account on pds.plyr.fm with a `place.wisp.fs` record, and
+docs.plyr.fm points at it. Its CLI deploys from CI with an app password. Limits:
+2,000 files, 100 MB a file.

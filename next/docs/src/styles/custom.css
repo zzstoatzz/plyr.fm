@@ -61,3 +61,6 @@ pre.mermaid { background: transparent !important; border: 0 !important; }
 .mermaid circle[class*="sequenceNumber"], .mermaid #sequencenumber { fill: var(--sl-color-accent) !important; }
 /* phone-sized media stays phone-sized */
 .sl-markdown-content .phone { width: min(18rem, 100%); }
+/* on a phone, wide diagrams scroll sideways instead of shrinking past reading */
+pre.mermaid { overflow-x: auto; }
+@media (max-width: 600px) { pre.mermaid svg { min-width: 34rem; } }

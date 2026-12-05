@@ -44,7 +44,7 @@ track lives in a [permissioned space](/glossary/#permissioned-space) on your
 PDS, and your PDS asks plyr.fm who may read it.
 
 ```mermaid
-flowchart LR
+flowchart TD
   ask["someone presses play"] --> q1["open to everyone?"]
   q1 -- no --> q2["is it the artist?"]
   q2 -- no --> q3["does one of the artist's rules match?"]
