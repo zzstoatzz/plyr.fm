@@ -41,8 +41,8 @@ async function settle(page) {
   await page.waitForTimeout(800);
 }
 
-async function still(page, name) {
-  await page.screenshot({ path: path.join(output, name + '.jpg'), type: 'jpeg', quality: 85 });
+async function still(page, name, element) {
+  await (element ?? page).screenshot({ path: path.join(output, name + '.jpg'), type: 'jpeg', quality: 85 });
   made.push(name + '.jpg');
 }
 
@@ -109,7 +109,7 @@ const firstPlay = page => page.locator('main').getByRole('button', { name: /^Pla
 await shot('home-desktop', desktop, '/', page => firstPlay(page).waitFor());
 await shot('home-phone', phone, '/', page => firstPlay(page).waitFor());
 await shot('radio-desktop', desktop, '/radio');
-await shot('search-phone', phone, '/search?q=a', page => page.locator('main').getByRole('link').nth(3).waitFor());
+await shot('search-phone', phone, '/search', page => page.locator('main').getByRole('link').nth(3).waitFor());
 
 await clip('play', phone, async (page, mark) => {
   await page.goto(app + '/');
@@ -154,7 +154,7 @@ if (handle && password && pds) {
     await page.goto(app + '/get-paid');
     await page.getByText('support link', { exact: false }).first().waitFor();
     await settle(page);
-    await still(page, 'get-paid-desktop');
+    await still(page, 'get-paid-desktop', page.locator('section.get-paid'));
     await clip('who-can-listen', desktop, async (page, mark) => {
       const form = await pick(page);
       const who = form.getByRole('radiogroup', { name: 'who can listen' });
@@ -170,10 +170,17 @@ if (handle && password && pds) {
       await page.waitForTimeout(600);
       await mark();
       await page.waitForTimeout(800);
-      for (const name of [/^people you choose/, /^only you/, /^everyone/, /^people you choose/]) {
-        await who.getByRole('radio', { name }).click();
-        await page.waitForTimeout(1300);
-      }
+      // only you reshapes the form above and scrolls the page, so the clip stays between these two
+      await who.getByRole('radio', { name: /^people you choose/ }).click();
+      await page.waitForTimeout(1300);
+      const ticks = form.getByRole('list', { name: 'who can play it' });
+      await ticks.getByRole('checkbox', { name: /^anyone signed in/ }).check();
+      await page.waitForTimeout(1300);
+      await ticks.getByRole('checkbox', { name: /^anyone signed in/ }).uncheck();
+      await page.waitForTimeout(900);
+      await who.getByRole('radio', { name: /^everyone/ }).click();
+      await page.waitForTimeout(1300);
+      await who.getByRole('radio', { name: /^people you choose/ }).click();
       await page.waitForTimeout(1200);
       const pad = 16, vp = page.viewportSize();
       const x = Math.max(0, tall.x - pad), y = Math.max(0, tall.y - pad);
