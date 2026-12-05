@@ -70,7 +70,14 @@ jobs:
           for domain in $DOMAINS; do
             ./wispctl domain claim "$HANDLE" --domain "$domain" --password "$PASSWORD" --json > claim.json || true
             cat claim.json
-            if [ "$MAP" = true ]; then ./wispctl domain add-site "$HANDLE" --domain "$domain" --site docs --password "$PASSWORD" --json; fi
+            # wisp learns of a new site from the firehose, so mapping waits until it has
+            if [ "$MAP" = true ]; then
+              for try in 1 2 3 4 5 6 7 8 9 10 11 12; do
+                ./wispctl domain add-site "$HANDLE" --domain "$domain" --site docs --password "$PASSWORD" --json && break
+                [ "$try" = 12 ] && exit 1
+                sleep 15
+              done
+            fi
             ./wispctl domain verify "$HANDLE" --domain "$domain" --password "$PASSWORD" --json || true
             ./wispctl domain status "$HANDLE" --domain "$domain" --password "$PASSWORD" --json | tee status.json
             { echo "### $domain"; echo '```json'; cat claim.json status.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
