@@ -1,4 +1,4 @@
-import { ClipOp, createPicture, matchFont, PaintStyle, Skia, StrokeJoin, TileMode, type SkCanvas, type SkFont, type SkImage, type SkPaint, type SkPicture } from '@shopify/react-native-skia';
+import { ClipOp, createPicture, FilterMode, matchFont, MipmapMode, PaintStyle, Skia, StrokeJoin, TileMode, useFonts, type SkCanvas, type SkFont, type SkFontMgr, type SkImage, type SkPaint, type SkPicture } from '@shopify/react-native-skia';
 import { faceTint, hueColors, inkOf, lighten, rgba, type HueColors } from '@plyr/next-core/atlas/palette';
 import type { Glow, PreparedAtlas, Scene } from './scene';
 
@@ -18,8 +18,8 @@ function glowStops(c: HueColors) {
 const smallAvatar = (url: string) => url.replace('/img/avatar/plain/', '/img/avatar_thumbnail/plain/');
 
 /**
- * Faces and covers, decoded once and kept for the life of the screen. A few load at a time, biggest
- * first as the scene asks for them; `onLoad` fires when a batch lands so the map can be recorded again.
+ * Faces and covers, decoded once and kept for the life of the screen. A few load at a time, in the
+ * order the latest recording asked for them; `onLoad` fires as they land so the map is recorded again.
  */
 export class AtlasImages {
   private images = new Map<string, SkImage | 'loading' | 'failed'>();
@@ -39,7 +39,11 @@ export class AtlasImages {
     return typeof got === 'object' ? got : undefined;
   }
 
-  failed(url: string) { return this.images.get(url) === 'failed'; }
+  /** a new recording starts: what earlier ones asked for and is still waiting can wait behind it */
+  begin() {
+    for (const url of this.queue) this.images.delete(url);
+    this.queue = [];
+  }
 
   dispose() {
     this.alive = false;
@@ -66,21 +70,29 @@ export class AtlasImages {
   }
 }
 
-export interface Look { dark: boolean; background: string; accent: string; fontFamily?: string }
+/** the app's own font for Skia, which can't see what expo-font registered; null until it loads */
+export function useAtlasFonts(): SkFontMgr | null {
+  return useFonts({ PlyrComic: [require('../../assets/fonts/ComicNeue-Regular.ttf'), require('../../assets/fonts/ComicNeue-Bold.ttf')] });
+}
 
-const fonts = new Map<string, SkFont>();
-function fontFor(family: string | undefined, size: number, weight: '500' | '600' | '700'): SkFont {
-  const key = `${family}|${size}|${weight}`;
-  let font = fonts.get(key);
-  if (!font) fonts.set(key, (font = matchFont({ ...(family ? { fontFamily: family } : {}), fontSize: size, fontWeight: weight })));
+export interface Look { dark: boolean; background: string; accent: string; fontFamily?: string; fonts: SkFontMgr | null }
+
+const fontCache = new Map<string, SkFont>();
+function fontFor(look: Look, size: number, weight: '500' | '600' | '700'): SkFont {
+  const family = look.fontFamily;
+  const own = family === 'PlyrComic' && look.fonts ? look.fonts : undefined;
+  const key = `${family}|${!!own}|${size}|${weight}`;
+  let font = fontCache.get(key);
+  if (!font) fontCache.set(key, (font = matchFont({ ...(family ? { fontFamily: family } : {}), fontSize: size, fontWeight: weight }, own)));
   return font;
 }
 
 function paint(color: string, opacity = 1, style = PaintStyle.Fill, width = 0): SkPaint {
   const p = Skia.Paint();
+  const c = Skia.Color(color);
   p.setAntiAlias(true);
-  p.setColor(Skia.Color(color));
-  p.setAlphaf(opacity);
+  p.setColor(c);
+  p.setAlphaf(c[3] * opacity);
   p.setStyle(style);
   if (style === PaintStyle.Stroke) p.setStrokeWidth(width);
   return p;
@@ -117,6 +129,9 @@ export function recordScene(atlas: PreparedAtlas, scene: Scene, look: Look, imag
     canvas.restore();
   };
 
+  images.begin();
+  const drawImage = (canvas: SkCanvas, image: SkImage, rect: ReturnType<typeof Skia.XYWHRect>, p: SkPaint) =>
+    canvas.drawImageRectOptions(image, Skia.XYWHRect(0, 0, image.width(), image.height()), rect, FilterMode.Linear, MipmapMode.Linear, p);
   return createPicture(canvas => {
     glowLayer(canvas, scene.regionGlows, scene.regionAlpha);
     glowLayer(canvas, scene.clusterGlows, scene.clusterAlpha);
@@ -140,7 +155,7 @@ export function recordScene(atlas: PreparedAtlas, scene: Scene, look: Look, imag
       const rect = Skia.XYWHRect(c.x - c.size / 2, c.y - c.size / 2, c.size, c.size);
       canvas.save();
       canvas.clipRRect(Skia.RRectXY(rect, Math.max(2, c.size * 0.08), Math.max(2, c.size * 0.08)), ClipOp.Intersect, true);
-      canvas.drawImageRect(image, Skia.XYWHRect(0, 0, image.width(), image.height()), rect, coverPaint);
+      drawImage(canvas, image, rect, coverPaint);
       canvas.restore();
     }
 
@@ -153,7 +168,7 @@ export function recordScene(atlas: PreparedAtlas, scene: Scene, look: Look, imag
         const rect = Skia.XYWHRect(f.x - f.r, f.y - f.r, 2 * f.r, 2 * f.r);
         canvas.save();
         canvas.clipRRect(Skia.RRectXY(rect, f.r, f.r), ClipOp.Intersect, true);
-        canvas.drawImageRect(image, Skia.XYWHRect(0, 0, image.width(), image.height()), rect, imagePaint);
+        drawImage(canvas, image, rect, imagePaint);
         canvas.restore();
         continue;
       }
@@ -162,7 +177,7 @@ export function recordScene(atlas: PreparedAtlas, scene: Scene, look: Look, imag
       canvas.drawCircle(f.x, f.y, f.r, paint(`rgb(${red},${green},${blue})`));
       if (f.r >= 8) {
         const letter = (artist.name || artist.handle || '?').charAt(0).toLowerCase();
-        const font = fontFor(look.fontFamily, Math.round(f.r * 0.9), '600');
+        const font = fontFor(look, Math.round(f.r * 0.9), '600');
         const w = font.getTextWidth(letter);
         canvas.drawText(letter, f.x - w / 2, f.y + font.getSize() * 0.35, paint(dark ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.7)'), font);
       }
@@ -174,7 +189,7 @@ export function recordScene(atlas: PreparedAtlas, scene: Scene, look: Look, imag
     halo.setStrokeJoin(StrokeJoin.Round);
     const ink = paint(dark ? '#f2f2f2' : '#171717');
     for (const l of scene.labels) {
-      const font = fontFor(look.fontFamily, l.size, l.weight);
+      const font = fontFor(look, l.size, l.weight);
       const x = l.x - font.getTextWidth(l.text) / 2;
       const y = l.y + l.size * 0.35;
       halo.setAlphaf(0.85 * l.alpha);

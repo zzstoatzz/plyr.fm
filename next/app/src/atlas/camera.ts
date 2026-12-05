@@ -76,8 +76,3 @@ export function zoomBetween(from: AtlasView, to: AtlasView, t: number, fx: numbe
   const zoom = from.zoom * (to.zoom / from.zoom) ** e;
   return zoomAbout(from, zoom / from.zoom, fx, fy, width, height);
 }
-
-export const sameView = (a: AtlasView, b: AtlasView) => {
-  'worklet';
-  return a.zoom === b.zoom && a.panX === b.panX && a.panY === b.panY;
-};

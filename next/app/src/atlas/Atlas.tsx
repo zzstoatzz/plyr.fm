@@ -18,7 +18,7 @@ import { Text } from '../Text';
 import { AtlasSelection } from './AtlasSelection';
 import { useAtlasBench } from './bench';
 import { keepOnMap, panView, shiftBetween, strayed, zoomAbout, zoomBetween } from './camera';
-import { AtlasImages, recordScene } from './picture';
+import { AtlasImages, recordScene, useAtlasFonts } from './picture';
 import { buildScene, hitTest, prepareAtlas, type PreparedAtlas, type Rect } from './scene';
 
 const OVERSCAN = 0.3;
@@ -65,14 +65,18 @@ export default function Atlas() {
 function AtlasMap({ atlas, width, height, clear, bench }: { atlas: PreparedAtlas; width: number; height: number; clear: { top: number; bottom: number; header: Rect }; bench: boolean }) {
   const theme = useAppearance();
   const opening = () => fitView(atlas.xs, atlas.ys, width, height, clear.top, clear.bottom + 64);
+  const [first] = useState(opening);
+  const { bounds } = atlas;
   // the camera lives on the UI thread: gestures and glides move it there and the drawn picture follows, with no React render per frame
-  const zoom = useSharedValue(0);
-  const panX = useSharedValue(0);
-  const panY = useSharedValue(0);
-  const drawn = useSharedValue<{ picture: SkPicture; view: AtlasView }>({ picture: EMPTY, view: { zoom: 1, panX: 0, panY: 0 } });
+  const zoom = useSharedValue(first.zoom);
+  const panX = useSharedValue(first.panX);
+  const panY = useSharedValue(first.panY);
+  const drawn = useSharedValue<{ picture: SkPicture; view: AtlasView } | null>(null);
   const pending = useSharedValue(false);
   const gliding = useSharedValue(false);
   const caught = useSharedValue(false);
+  const glideLeft = useSharedValue(0);
+  const lastPan = useSharedValue(0);
   const zoomAnim = useSharedValue<{ from: AtlasView; to: AtlasView; fx: number; fy: number } | null>(null);
   const progress = useSharedValue(0);
   const reduceMotion = theme.reduceMotion;
@@ -82,19 +86,23 @@ function AtlasMap({ atlas, width, height, clear, bench }: { atlas: PreparedAtlas
   // labels keep out from under the title chip and the zoom pill
   const keepOut = useMemo(() => [clear.header, { x: width - 12 - pill.w, y: height - clear.bottom - 12 - pill.h, w: pill.w, h: pill.h }], [clear, width, height, pill]);
 
-  const look = useRef({ atlas, width, height, selected, keepOut, theme });
-  look.current = { atlas, width, height, selected, keepOut, theme };
+  const fonts = useAtlasFonts();
+  const look = useRef({ atlas, width, height, selected, keepOut, theme, fonts });
+  look.current = { atlas, width, height, selected, keepOut, theme, fonts };
   const frame = useRef(0);
   /** record the map for wherever the camera is now; the UI thread keeps moving the old picture until this one lands */
   const redraw = useCallback(() => {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = 0;
-      const { atlas, width, height, selected, keepOut, theme } = look.current;
+      const { atlas, width, height, selected, keepOut, theme, fonts } = look.current;
       const view = { zoom: zoom.value, panX: panX.value, panY: panY.value };
-      const scene = buildScene(atlas, { width, height, view, dark: theme.dark, overscan: OVERSCAN, selected, keepOut });
-      drawn.value = { picture: recordScene(atlas, scene, theme, images.current!), view };
-      pending.value = false;
+      try {
+        const scene = buildScene(atlas, { width, height, view, dark: theme.dark, overscan: OVERSCAN, selected, keepOut });
+        drawn.value = { picture: recordScene(atlas, scene, { ...theme, fonts }, images.current!), view };
+      } finally {
+        pending.value = false;
+      }
     });
   }, [zoom, panX, panY, drawn, pending]);
   const images = useRef<AtlasImages>(undefined);
@@ -110,11 +118,11 @@ function AtlasMap({ atlas, width, height, clear, bench }: { atlas: PreparedAtlas
     panY.value = view.panY;
     redraw();
   }, [atlas, width, height, clear.top, clear.bottom]);
-  useEffect(() => { redraw(); }, [selected, keepOut, theme.dark, theme.background, theme.accent, theme.fontFamily, redraw]);
+  useEffect(() => { redraw(); }, [selected, keepOut, theme.dark, theme.background, theme.accent, theme.fontFamily, fonts, redraw]);
 
   // a redraw as soon as the moved picture would show an edge or the wrong level of detail
   useAnimatedReaction(
-    () => drawn.value.picture !== EMPTY && strayed(shiftBetween(drawn.value.view, { zoom: zoom.value, panX: panX.value, panY: panY.value }, width, height), width, height, OVERSCAN),
+    () => drawn.value !== null && strayed(shiftBetween(drawn.value.view, { zoom: zoom.value, panX: panX.value, panY: panY.value }, width, height), width, height, OVERSCAN),
     stray => {
       if (stray && !pending.value) {
         pending.value = true;
@@ -122,16 +130,17 @@ function AtlasMap({ atlas, width, height, clear, bench }: { atlas: PreparedAtlas
       }
     }, [width, height, redraw]);
   const transform = useDerivedValue(() => {
+    if (!drawn.value) return [{ scale: 1 }];
     const s = shiftBetween(drawn.value.view, { zoom: zoom.value, panX: panX.value, panY: panY.value }, width, height);
     return [{ translateX: s.tx }, { translateY: s.ty }, { scale: s.k }];
   }, [width, height]);
-  const picture = useDerivedValue(() => drawn.value.picture);
+  const picture = useDerivedValue(() => drawn.value?.picture ?? EMPTY);
 
   /** the gesture is over: ease back over the catalog if it drifted off, then draw crisp */
   const rest = (duration = 220) => {
     'worklet';
     const at = { zoom: zoom.value, panX: panX.value, panY: panY.value };
-    const kept = keepOnMap(at, atlas.bounds);
+    const kept = keepOnMap(at, bounds);
     if (kept !== at) {
       panX.value = withTiming(kept.panX, { duration });
       panY.value = withTiming(kept.panY, { duration }, done => { if (done) scheduleOnRN(redraw); });
@@ -144,6 +153,7 @@ function AtlasMap({ atlas, width, height, clear, bench }: { atlas: PreparedAtlas
     cancelAnimation(progress);
     zoomAnim.value = null;
     gliding.value = false;
+    glideLeft.value = 0;
   };
   useAnimatedReaction(() => progress.value, t => {
     const a = zoomAnim.value;
@@ -154,9 +164,11 @@ function AtlasMap({ atlas, width, height, clear, bench }: { atlas: PreparedAtlas
     panY.value = v.panY;
   }, [width, height]);
 
+  const markMoved = useCallback(() => { moved.current = true; }, []);
   /** zoom by `factor` about (x, y); a press while one is easing builds on where that one was heading */
   const zoomAt = (factor: number, x = width / 2, y = height / 2) => {
     'worklet';
+    scheduleOnRN(markMoved);
     const now = { zoom: zoom.value, panX: panX.value, panY: panY.value };
     const from = zoomAnim.value ? zoomAnim.value.to : now;
     const to = zoomAbout(from, factor, x, y, width, height);
@@ -179,6 +191,8 @@ function AtlasMap({ atlas, width, height, clear, bench }: { atlas: PreparedAtlas
   };
 
   const tapAt = useCallback((x: number, y: number) => {
+    // the touch stopped any glide or eased zoom where it was: draw the map there
+    redraw();
     // a touch that stopped a glide only stops it, like a scroll view
     if (caught.value) { caught.value = false; return; }
     const view = { zoom: zoom.value, panX: panX.value, panY: panY.value };
@@ -187,15 +201,14 @@ function AtlasMap({ atlas, width, height, clear, bench }: { atlas: PreparedAtlas
       const artist = atlas.data.artists[hit.artist];
       router.push({ pathname: '/u/[handle]', params: { handle: artist.handle || artist.did } });
     } else setSelected(hit ? hit.point : -1);
-  }, [atlas, width, height]);
+  }, [atlas, width, height, redraw]);
 
   const pinching = useSharedValue(false);
-  const markMoved = useCallback(() => { moved.current = true; }, []);
   const panGesture = usePanGesture({
     maxPointers: 2,
     onBegin: () => {
       'worklet';
-      caught.value = gliding.value;
+      caught.value = gliding.value || zoomAnim.value !== null;
       stopAll();
     },
     onActivate: () => {
@@ -207,23 +220,29 @@ function AtlasMap({ atlas, width, height, clear, bench }: { atlas: PreparedAtlas
       const v = panView({ zoom: zoom.value, panX: panX.value, panY: panY.value }, event.changeX, event.changeY, width, height);
       panX.value = v.panX;
       panY.value = v.panY;
+      lastPan.value = Date.now();
     },
     onDeactivate: event => {
       'worklet';
       if (pinching.value) return;
       const scale = Math.min(width, height) * 0.42 * zoom.value;
-      if (reduceMotion || Math.hypot(event.velocityX, event.velocityY) < 120) return rest();
+      // a finger held still before lifting reports a stale velocity; it shouldn't fling
+      const fresh = Date.now() - lastPan.value < 80;
+      const [vx, vy] = fresh ? [event.velocityX, event.velocityY] : [0, 0];
+      const off = keepOnMap({ zoom: zoom.value, panX: panX.value, panY: panY.value }, bounds);
+      if (reduceMotion || Math.hypot(vx, vy) < 120 || off.panX !== panX.value || off.panY !== panY.value) return rest();
       // a flung pan keeps going and slows like a native scroll view, and stops at the catalog's edge
       gliding.value = true;
-      const b = atlas.bounds;
+      glideLeft.value = 2;
       const finish = (done?: boolean) => {
         'worklet';
-        if (!done) return;
+        if (!done || --glideLeft.value > 0) return;
         gliding.value = false;
         rest();
       };
-      panX.value = withDecay({ velocity: event.velocityX / scale, deceleration: 0.997, clamp: [-b.x1, -b.x0] });
-      panY.value = withDecay({ velocity: event.velocityY / scale, deceleration: 0.997, clamp: [-b.y1, -b.y0] }, finish);
+      // velocities stay in pixels, so the glide stops at the same on-screen speed at any zoom
+      panX.value = withDecay({ velocity: vx, velocityFactor: 1 / scale, deceleration: 0.997, clamp: [-bounds.x1, -bounds.x0] }, finish);
+      panY.value = withDecay({ velocity: vy, velocityFactor: 1 / scale, deceleration: 0.997, clamp: [-bounds.y1, -bounds.y0] }, finish);
     }
   });
   const pinchGesture = usePinchGesture({
@@ -260,7 +279,7 @@ function AtlasMap({ atlas, width, height, clear, bench }: { atlas: PreparedAtlas
 
   return <>
     <GestureDetector gesture={gestures}>
-      <View collapsable={false} style={styles.fill} accessible accessibilityLabel="Catalog atlas"
+      <View collapsable={false} style={styles.fill} accessible accessibilityIgnoresInvertColors accessibilityLabel="Catalog atlas"
         accessibilityHint="pinch to zoom, drag to move around, and tap a track to select it">
         <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
           <Group transform={transform}>

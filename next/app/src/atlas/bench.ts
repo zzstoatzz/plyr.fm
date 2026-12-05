@@ -32,8 +32,10 @@ export function useAtlasBench(on: boolean, cam: { zoom: SharedValue<number>; pan
   const { zoom, panX, panY, width, height, done } = cam;
   const start = useSharedValue<{ view: AtlasView; t0: number } | null>(null);
   const deltas = useSharedValue<number[]>([]);
+  const finished = useSharedValue(false);
   const frame = useFrameCallback(info => {
     'worklet';
+    if (finished.value) return;
     if (!start.value) start.value = { view: { zoom: zoom.value, panX: panX.value, panY: panY.value }, t0: info.timestamp };
     const t = (info.timestamp - start.value.t0) / 1000;
     if (info.timeSincePreviousFrame !== null && t > 0) deltas.value.push(info.timeSincePreviousFrame);
@@ -42,18 +44,16 @@ export function useAtlasBench(on: boolean, cam: { zoom: SharedValue<number>; pan
     zoom.value = v.zoom;
     panX.value = v.panX;
     panY.value = v.panY;
-    if (t >= SECONDS) {
+    if (t >= SECONDS && !finished.value) {
+      finished.value = true;
       scheduleOnRN(report, deltas.value);
       scheduleOnRN(done);
-      start.value = null;
-      deltas.value = [];
     }
   }, false);
   useEffect(() => {
     if (!on) return;
     // let the opening view draw and the faces start loading first
     const id = setTimeout(() => frame.setActive(true), 2500);
-    const stop = setTimeout(() => frame.setActive(false), 2500 + SECONDS * 1000 + 200);
-    return () => { clearTimeout(id); clearTimeout(stop); frame.setActive(false); };
+    return () => { clearTimeout(id); frame.setActive(false); };
   }, [on, frame]);
 }
