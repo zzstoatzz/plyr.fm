@@ -68,7 +68,7 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
         accessibilityLabel={`Shuffle ${name}`} onPress={() => { const order = shuffled(tracks); onPlay(order[0], order); }} /> : null}
       {owner ? <Round label="Edit profile" href="/edit-profile"><PencilSimple size={icon(20)} color={theme.text} /></Round> : null}
       <Round label="Share" onPress={onShare}><ShareNetwork size={icon(20)} color={theme.text} /></Round>
-      {onMore ? <Round label={`More for ${name}`} onPress={onMore}><DotsThree size={icon(20)} color={theme.text} /></Round> : null}
+      {onMore ? <Round label={`Options for ${name}`} onPress={onMore}><DotsThree size={icon(20)} color={theme.text} /></Round> : null}
     </View>
 
     {support || top ? <View style={styles.cards}>

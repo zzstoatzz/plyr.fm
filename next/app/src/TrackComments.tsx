@@ -96,7 +96,7 @@ function CommentRow({ track, comment, passing, seek }: { track: Track; comment: 
     {mine && !confirming && <Pressable accessibilityRole="button" accessibilityLabel={`Delete your comment at ${stamp}`} onPress={() => setConfirming(true)} style={styles.trash}>
       {({ hovered }: { pressed: boolean; hovered?: boolean }) => <Trash size={16} color={hovered ? theme.danger : theme.faint} />}
     </Pressable>}
-    {auth.did && auth.did !== comment.author.did && <Pressable accessibilityRole="button" accessibilityLabel={`More for ${name}'s comment at ${stamp}`} onPress={() => setMenu('options')} style={styles.trash}>
+    {auth.did && auth.did !== comment.author.did && <Pressable accessibilityRole="button" accessibilityLabel={`Options for ${name}'s comment at ${stamp}`} onPress={() => setMenu('options')} style={styles.trash}>
       <DotsThree size={16} color={theme.faint} />
     </Pressable>}
     {menu === 'options' && <Sheet title={`${name}'s comment`} close={() => setMenu(undefined)}>
