@@ -10,6 +10,7 @@ import { compactCount } from './home-state';
 import { ArrowSquareOut, ListPlus, ShareNetwork, Shuffle } from './icons';
 import { tracksContext } from '@plyr/next-core/play-context';
 import { offerLabel, type Offer } from '@plyr/next-core/selling';
+import { useBuyLinks } from './selling/storefront';
 import { toast } from './toast';
 import { Text } from './Text';
 
@@ -26,6 +27,7 @@ export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, 
   list: ListDetail; tracks: Track[]; title: string; offer?: Offer;
   onPlay: (track: Track, queue: Track[]) => void; onEnqueue: () => void; onShare: () => void;
 }) {
+  const buyLinks = useBuyLinks();
   const theme = useAppearance();
   const { width, fontScale } = useWindowDimensions();
   const icon = (size: number) => Math.round(size * Math.min(fontScale * theme.scale, 1.6));
@@ -74,7 +76,7 @@ export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, 
       </Round> : null}
       <Round label={`Share ${title}`} onPress={onShare}><ShareNetwork size={icon(20)} color={theme.text} /></Round>
     </View> : null}
-    {offer ? <View style={styles.buy}>
+    {offer && buyLinks ? <View style={styles.buy}>
       <Pill outline role="link" icon={<ArrowSquareOut size={icon(18)} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}
         accessibilityLabel={`Buy ${title}, ${offerLabel(offer)}, opens your browser`}
         onPress={() => void Linking.openURL(offer.url).catch(() => toast.error('couldn’t open that link'))} />

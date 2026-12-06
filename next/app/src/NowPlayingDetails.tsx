@@ -8,6 +8,7 @@ import { tagColors } from '@plyr/next-core/tag-colors';
 import { Pill } from './HeroPieces';
 import { toast } from './toast';
 import { useTrackSelling } from './selling/use-selling';
+import { useBuyLinks } from './selling/storefront';
 import type { Track } from '@plyr/next-core/api';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { useAppearance } from './appearance';
@@ -98,7 +99,8 @@ export function Tags({ track, navigate, centered, testID = 'now-playing-tags' }:
 
 function Buy({ track }: { track: Track }) {
   const theme = useAppearance();
-  const { offer } = useTrackSelling(track);
+  const { offer: listed } = useTrackSelling(track);
+  const offer = useBuyLinks() ? listed : undefined;
   if (!offer) return null;
   return <View style={styles.buy}>
     <Pill outline role="link" icon={<ArrowSquareOut size={18 * theme.scale} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}

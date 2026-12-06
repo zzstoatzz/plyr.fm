@@ -1,7 +1,7 @@
 import { ExpoOAuthClient, TokenInvalidError, TokenRefreshError, TokenRevokedError, type OAuthSession } from '@atproto/oauth-client-expo';
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
-import { NATIVE_REDIRECT_URI, BASE_SCOPE_PARTS, MODERATOR_SCOPE_PARTS, NSID, SCOPE_PARTS, SITE_URL } from './auth-config';
+import { NATIVE_REDIRECT_URI, BASE_SCOPE_PARTS, MODERATOR_SCOPE_PARTS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
 import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { restoreWithin, type RestoreOutcome } from './auth-restore';
 import { clearAuth, getAuth, scopeFor, setAuth } from './auth-state';
@@ -121,12 +121,21 @@ export async function authorizeScrobbling() {
 	if (!hasTealGrant(token.scope)) throw new Error('teal.fm permission was not granted');
 }
 
-/** asks the account host to let plyr.fm save hidden tags to the account's own preferences record */
-export async function authorizeFeedPreferences() {
-	const { did, agent } = getAuth();
-	if (!did) throw new Error('sign in to save hidden tags');
+/** asks the account host to let plyr.fm save hidden tags and blocks to the account's own preferences record */
+export function authorizeFeedPreferences() {
 	const part = `repo:${NSID.preferences}`;
-	if (grantedScope.split(' ').includes(part)) return;
+	return authorizeGrant(part, scope => scope.split(' ').includes(part), 'sign in to save hidden tags');
+}
+
+/** asks the account host to let plyr.fm send reports for this account */
+export function authorizeReports() {
+	return authorizeGrant(REPORT_SCOPE, hasReportGrant, 'sign in to send reports');
+}
+
+async function authorizeGrant(part: string, granted: (scope: string) => boolean, signedOut: string) {
+	const { did, agent } = getAuth();
+	if (!did) throw new Error(signedOut);
+	if (granted(grantedScope)) return;
 	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, [part], did);
 	await prepareQueueLogin();
 	if (getAuth().agent !== agent) throw new Error('account changed');
@@ -134,7 +143,7 @@ export async function authorizeFeedPreferences() {
 	const token = await session.getTokenInfo();
 	if (session.did !== did || getAuth().agent !== agent) throw new Error('account changed');
 	activate(session, token.scope);
-	if (!token.scope.split(' ').includes(part)) throw new Error('permission was not granted');
+	if (!granted(token.scope)) throw new Error('permission was not granted');
 }
 
 export async function logout() {

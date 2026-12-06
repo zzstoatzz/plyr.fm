@@ -9,6 +9,7 @@ import { artistName, Cover, trackMeta, type Play } from './CatalogPieces';
 import { cardSurface } from './materials';
 import { Text } from './Text';
 import { TrackMenu } from './TrackMenu';
+import { useBlocked } from './moderation/blocking';
 import type { Anchor } from './Sheet';
 import { PlayerControl } from './PlayerControl';
 import { PlayingArtworkOverlay } from './PlayingWave';
@@ -22,6 +23,8 @@ export function HomeTrackRow({ track, tracks, onPlay, returnTo = '/', height }: 
   const { playing, toggle, problem } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track, returnTo);
   const { count } = useTrackLike(track);
+  const blocked = useBlocked();
+  if (blocked.has(track.artist.did)) return null;
   return <View testID="home-track-row" style={{ height, paddingBottom: 8 }}><GestureDetector gesture={hold}><View ref={row} style={[styles.row, cardSurface(theme)]}>
     <Pressable testID="track-play-control" accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${track.metadata.title}`} onPress={() => toggle(() => onPlay(track, tracks))}
       style={({ pressed }) => [StyleSheet.absoluteFill, { borderRadius: 8, backgroundColor: pressed ? theme.hover : 'transparent' }]} />

@@ -9,15 +9,17 @@ import { ArrowSquareOut } from '../icons';
 import { toast } from '../toast';
 import { WaysIn, useWaysIn } from '../access/WaysIn';
 import { useTrackSelling } from './use-selling';
+import { useBuyLinks } from './storefront';
 
 /** a track page's way to buy it, or, when it's closed to this listener, every way in */
 export function TrackSelling({ track, viewer }: { track: Track; viewer?: string | null }) {
   const theme = useAppearance();
   const { offer, support } = useTrackSelling(track);
   const ways = useWaysIn(track, offer, support);
+  const buyLinks = useBuyLinks();
   const closed = !isPrivateTrack(track) && !isOpen(track) && !!track.access.space_uri && viewer !== track.artist.did;
   if (closed && !ways.admitted) return <WaysIn track={track} view={ways} />;
-  if (!offer) return null;
+  if (!offer || !buyLinks) return null;
   return <View style={styles.buy}>
     <Pill outline role="link" icon={<ArrowSquareOut size={18 * theme.scale} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}
       accessibilityLabel={`Buy ${track.metadata.title}, ${offerLabel(offer)}, opens your browser`}
