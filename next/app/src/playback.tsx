@@ -21,12 +21,9 @@ import { usePlayerAccounting } from './use-player-accounting';
 import { useRemoteTrackControls } from './use-remote-track-controls';
 import { toast } from './toast';
 import { playbackFor, warm } from './playback-lookup';
-import { reportPlaybackProblem } from './playback-problem-report';
+import { FailureReports, reportPlaybackProblem, STILL_PREPARING } from './playback-problem-report';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
 import { PlaybackScope, type Playback } from './playback-context';
-import { listenBlock } from '@plyr/next-core/listen-blocked';
-
-const STILL_PREPARING = 'this track is still being prepared. try again in a moment.';
 
 const viewQueue = { label: 'view queue', href: '/queue' } as const;
 
@@ -65,21 +62,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
   const [pendingSeek, setPendingSeek] = useState<{ source: number; seconds: number; local: boolean; landed?: number } | null>(null);
   const objectUrl = useRef<string | null>(null);
   const current = queue[index];
-  // Every failure the listener sees is reported once, whichever path gave up: a load or player error, audio that
-  // never started, a seek, or the account queue. Access refusals and private tracks stay on the device.
-  const reportedFailures = useRef(new Set<string>());
-  const lastAudio = useRef<{ track?: Track; url?: string; media?: string }>({});
-  function fail(stage: 'startup' | 'seek' | 'queue', message: string) {
-    setError(message);
-    const { queue: tracks, index: at } = privateQueue.current;
-    const track = tracks[at];
-    if (!track || privateMode.current || isPrivateTrack(track) || listenBlock(message) || message === STILL_PREPARING) return;
-    const key = `${sequence.current}/${track.id}/${stage}/${message}`;
-    if (reportedFailures.current.has(key)) return;
-    reportedFailures.current.add(key);
-    recordPlayback('failure shown', { stage, error: message });
-    reportPlaybackProblem(track, stage, message, lastAudio.current.track?.id === track.id ? lastAudio.current : {});
-  }
+  // a failure the listener sees is reported once, whichever path gave up (load and player errors report in `load`)
+  const failures = useRef(new FailureReports()).current, fail = (stage: 'startup' | 'seek' | 'queue', message: string) => { setError(message); if (!privateMode.current) failures.report(privateQueue.current.queue[privateQueue.current.index], stage, message, sequence.current); };
   const status = ready ? emittedStatus : { ...emittedStatus, playing: false, isLoaded: false, didJustFinish: false,
     currentTime: 0, duration: current?.metadata.duration_seconds ?? 0, isBuffering: resolving, error: null };
   useEffect(() => {
@@ -202,8 +186,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       const { status: availability, space, delivery, artifact } = playback.availability;
       if (!privateTrack) console.info("[playback] availability", { request, track: track.id, availability, delivery: !!delivery, artifact: !!artifact, elapsedMs: Date.now() - startedAt });
       recordPlayback("availability", { request, availability, host: urlHost(delivery?.url), media: delivery?.media_type ?? artifact?.media_type, elapsedMs: Date.now() - startedAt });
-      audio = { url: delivery?.url, media: delivery?.media_type ?? artifact?.media_type };
-      if (!privateTrack) lastAudio.current = { track, ...audio };
+      audio = { url: delivery?.url, media: delivery?.media_type ?? artifact?.media_type }; if (!privateTrack) failures.audio(track, audio);
       let url: string;
       if (availability === 'gated' && space) {
         // a play pressed while the saved sign-in is still coming back waits for it, instead of failing as signed out
