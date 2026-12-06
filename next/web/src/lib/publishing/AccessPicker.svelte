@@ -139,7 +139,6 @@
             </li>
           {/each}
         </ul>
-        <p class="note">people who can listen can still record what they hear.</p>
       {/if}
       {#if warning}<p class="warning" role="status">{warning}</p>{/if}
       {#if !onlyYou(access)}

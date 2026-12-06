@@ -76,7 +76,7 @@ export function Chip({ label, strong, icon: Glyph, onPress }: { label: string; s
 }
 
 /** Before a file is picked, the page is one invitation to choose a track. */
-export function ChooseTrack({ onPress, artist, children }: { onPress: () => void; artist?: string; children?: ReactNode }) {
+export function ChooseTrack({ onPress, children }: { onPress: () => void; children?: ReactNode }) {
   const theme = useAppearance();
   const type = (size: number, weight: '400' | '700' = '400', color = theme.muted) => ({ color, fontFamily: theme.fontFamily, fontSize: size * theme.scale, fontWeight: weight, textAlign: 'center' } as const);
   return <View style={{ alignItems: 'center', gap: 12, paddingVertical: 36, paddingHorizontal: 20, borderRadius: 20, borderWidth: 2, borderStyle: 'dashed', borderColor: theme.accent + '73', backgroundColor: theme.surface }}>
@@ -92,7 +92,6 @@ export function ChooseTrack({ onPress, artist, children }: { onPress: () => void
     </Pressable>
     <Text style={type(13, '400', theme.faint)}>mp3, wav, flac, aiff, ogg, opus, m4a or aac · up to 1.5 GB</Text>
     {children}
-    {!!artist && <Text style={type(13, '400', theme.faint)}>posts to your profile as {artist}</Text>}
   </View>;
 }
 
@@ -145,7 +144,7 @@ export function TrackHero({ artwork, onArtwork, onRemoveArtwork, title, setTitle
         style={{ minWidth: 0, color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale) * 1.75, fontWeight: '700', textAlign: 'center', paddingVertical: 4 }} />
       <PencilSimple size={18} color={theme.faint} style={{ position: 'absolute', right: 4, top: '50%', marginTop: -11 }} />
     </View>
-    {!!artist && <Text style={{ alignSelf: 'stretch', textAlign: 'center', color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale }}>posts to your profile as {artist}</Text>}
+    {!!artist && <Text style={{ alignSelf: 'stretch', textAlign: 'center', color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale }}>{artist}</Text>}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, alignSelf: 'stretch' }}>
       {file ? <>
         {!!duration && <Chip strong label={clock(duration)} />}

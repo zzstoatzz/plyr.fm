@@ -126,7 +126,6 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
             </View>;
           })}
         </View>
-        <Text style={type(13, theme.muted)}>people who can listen can still record what they hear.</Text>
       </>}
       {warning && <View accessibilityRole="alert" style={[styles.warning, { borderColor: theme.danger + '55', backgroundColor: theme.danger + '14' }]}><Text style={type(14, theme.text)}>{warning}</Text></View>}
       {!onlyYou(access) && <View style={[styles.more, { borderTopColor: theme.line }]}>

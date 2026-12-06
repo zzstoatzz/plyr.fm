@@ -18,7 +18,7 @@
     {#if tagProblem}<p class="problem" role="alert">{tagProblem}</p>{/if}
     {#if onlyYou}<p class="subtle note">featuring, auto-tag and explicit apply once someone else can listen.</p>{:else}
     <label class="switch">
-      <span><b>auto-tag with recommended genres</b><small>we listen once it's up and add a few genre tags. you can remove them later.</small></span>
+      <span><b>auto-tag genres</b><small>adds a few genre tags after upload.</small></span>
       <input type="checkbox" role="switch" bind:checked={autoTag} />
     </label>
     {/if}
@@ -27,7 +27,7 @@
     <label class="field"><span>description</span><textarea bind:value={description} maxlength="5000" rows="5" placeholder="liner notes, credits, lyrics…"></textarea></label>
     {#if description.length > 4500}<p class="subtle count">{description.length} / 5000</p>{/if}
     {#if !onlyYou}<label class="switch">
-      <span><b>explicit lyrics or sounds</b><small>listeners who hide explicit audio won’t hear it until they choose to. the label travels with the track.</small></span>
+      <span><b>explicit</b><small>people who hide explicit audio won’t hear it unless they choose to.</small></span>
       <input type="checkbox" role="switch" bind:checked={explicit} />
     </label>{/if}
   </div>
