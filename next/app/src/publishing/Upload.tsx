@@ -281,11 +281,11 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
         {service && (soleCopy || !auth.uploadStorage) && <View style={{ alignSelf: 'stretch', gap: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.hairline, backgroundColor: theme.surface }}>
           {soleCopy && <>
             <CheckRow label="use plyr.fm storage" checked={serviceConsent} onChange={consent} />
-            <Copy>this file is over 100 MB, more than a track can keep on your PDS, so plyr.fm keeps it and serves it so it plays everywhere. playback and downloads are public.</Copy>
+            <Copy>this file is too big for your account, so plyr.fm holds it.</Copy>
           </>}
           {!auth.uploadStorage && <><Copy>sign in again to allow plyr.fm storage. what you typed stays here; you will choose the file again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/upload' } }} /></>}
         </View>}
-      </TrackHero> : <ChooseTrack onPress={() => void chooseAudio()} artist={artist}>
+      </TrackHero> : <ChooseTrack onPress={() => void chooseAudio()}>
         {problems.audio && <FieldError>{problems.audio}</FieldError>}
       </ChooseTrack>}
       {editing && <FormCard>
@@ -298,11 +298,11 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
           {tagError && <FieldError>{tagError}</FieldError>}
         </View>
         {privateTrack ? <Copy>album, featuring, auto-tag and explicit apply once someone else can listen.</Copy>
-          : <SwitchRow label="auto-tag with recommended genres" detail="we listen once it's up and add a few genre tags. you can remove them later." value={autoTag}
+          : <SwitchRow label="auto-tag genres" detail="adds a few genre tags after upload." value={autoTag}
             onChange={value => { setAutoTag(value); if (value) writeLocal(autoTagKey, 'yes'); else removeLocal(autoTagKey); }} />}
         <Field label="Description" value={description} onChangeText={setDescription} maxLength={5000} multiline placeholder="liner notes, credits, lyrics…" style={{ minHeight: 110 }} />
         {description.length > 4500 && <Copy>{description.length} / 5000</Copy>}
-        {!privateTrack && <SwitchRow label="explicit lyrics or sounds" detail="listeners who hide explicit audio won’t hear it until they choose to. the label travels with the track." value={explicit} onChange={setExplicit} />}
+        {!privateTrack && <SwitchRow label="explicit" detail="people who hide explicit audio won’t hear it unless they choose to." value={explicit} onChange={setExplicit} />}
       </FormCard>}
       {editing && <View onLayout={event => { accessAt.current = event.nativeEvent.layout.y; }}>
         <AccessSection access={access} onChange={next => { setAccess(next); setProblems(previous => ({ ...previous, form: undefined })); }} artist={artist ?? ''} title={title} artwork={artwork}

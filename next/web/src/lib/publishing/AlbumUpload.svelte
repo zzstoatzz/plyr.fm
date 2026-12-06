@@ -497,7 +497,7 @@
         </div>
         {#if usesStorage}
           {#if soleCopies}
-            <label class="consent"><input type="checkbox" bind:checked={consent} /><span><b>use plyr.fm storage</b> files over 100 MB are more than a track can keep on your PDS, so plyr.fm keeps those. playback and downloads are public.</span></label>
+            <label class="consent"><input type="checkbox" bind:checked={consent} /><span><b>use plyr.fm storage</b> files over 100 MB are too big for your account, so plyr.fm holds those.</span></label>
           {/if}
         {/if}
       </aside>
@@ -508,7 +508,7 @@
             <input bind:value={name} aria-label="album name" required maxlength="64" placeholder="name this album" />
             <Icon name="edit" size={18} />
           </label>
-          <p class="owner"><span class="avatar"><Artwork src={avatar} fallbackIcon="user" /></span>posts to your profile as {artist}</p>
+          <p class="owner"><span class="avatar"><Artwork src={avatar} fallbackIcon="user" /></span>{artist}</p>
           {#if name.trim() && albums.some(existing => existing.toLowerCase() === name.trim().toLowerCase())}
             <p class="subtle small">you already have an album with this name.</p>
           {/if}
@@ -550,7 +550,7 @@
           <TagInput bind:value={tags} />
           {#if tagProblem}<p class="problem" role="alert">{tagProblem}</p>{/if}
           <label class="switch">
-            <span><b>auto-tag with recommended genres</b><small>we listen once each track is up and add a few genre tags. you can remove them later.</small></span>
+            <span><b>auto-tag genres</b><small>adds a few genre tags to each track after upload.</small></span>
             <input type="checkbox" role="switch" bind:checked={autoTag} />
           </label>
           <label class="switch">
