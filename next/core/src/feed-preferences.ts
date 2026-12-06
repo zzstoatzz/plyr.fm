@@ -34,13 +34,29 @@ export async function readHiddenTags({ rpc, did, collection: name }: PreferenceR
 }
 
 /** saves the hidden tags, keeping any fields another app or a newer build put on the record */
-export async function writeHiddenTags({ rpc, did, collection: name }: PreferenceRecord, tags: string[]): Promise<void> {
+export function writeHiddenTags(record: PreferenceRecord, tags: string[]): Promise<void> {
+	return updatePreferenceRecord(record, { hiddenTags: tags });
+}
+
+/** reads the record, if any */
+export async function readPreferenceRecord({ rpc, did, collection: name }: PreferenceRecord): Promise<Record<string, unknown> | null> {
+	const collection = name as Nsid;
+	const result = await getRecord(rpc, { params: { repo: did, collection, rkey: RKEY } });
+	if (!result.ok) {
+		if (result.status === 400 && result.data.error === 'RecordNotFound') return null;
+		throw new RepoResponseError(result);
+	}
+	return result.data.value as Record<string, unknown>;
+}
+
+/** sets some fields on the record, keeping the rest, and saves over a concurrent write once or twice */
+export async function updatePreferenceRecord({ rpc, did, collection: name }: PreferenceRecord, fields: Record<string, unknown>): Promise<void> {
 	const collection = name as Nsid;
 	for (let attempt = 0; ; attempt++) {
 		const current = await getRecord(rpc, { params: { repo: did, collection, rkey: RKEY } });
 		if (!current.ok && !(current.status === 400 && current.data.error === 'RecordNotFound')) throw new RepoResponseError(current);
 		const existing = current.ok ? current.data : undefined;
-		const record = { ...existing?.value, $type: collection, hiddenTags: tags, updatedAt: new Date().toISOString() };
+		const record = { ...existing?.value, ...fields, $type: collection, updatedAt: new Date().toISOString() };
 		const result = await putRecord(rpc, { input: { repo: did, collection, rkey: RKEY, record, ...(existing?.cid ? { swapRecord: existing.cid } : {}) } });
 		// someone else saved in between: read theirs and save over it once more
 		if (!result.ok && result.data.error === 'InvalidSwap' && attempt < 2) continue;

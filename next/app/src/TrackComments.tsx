@@ -8,17 +8,23 @@ import { Cover } from './CatalogPieces';
 import { clock } from '@plyr/next-core/chapters';
 import { CommentComposer } from './CommentComposer';
 import { timeAgo } from './home-state';
-import { Trash } from './icons';
+import { DotsThree, Trash } from './icons';
 import { usePlayback } from './playback';
 import { commentAuthor, reachedComments } from '@plyr/next-core/timed-comments';
 import { Text } from './Text';
 import { toast } from './toast';
 import { removeComment, useTrackComments } from './track-comments';
+import { useBlocked } from './moderation/blocking';
+import { ReportForm, reportTitle } from './moderation/ReportForm';
+import { BlockRow, ReportRow } from './moderation/SafetyRows';
+import { Sheet } from './Sheet';
 
 export function TrackComments({ track, heading = true }: { track: Track; heading?: boolean }) {
   const theme = useAppearance();
   const player = usePlayback();
-  const comments = useTrackComments(track.id);
+  const all = useTrackComments(track.id);
+  const blocked = useBlocked();
+  const comments = blocked.size ? { ...all, comments: all.comments.filter(comment => !blocked.has(comment.author.did)) } : all;
   const current = player.current?.id === track.id;
   const positionMs = current ? (player.seekPreview ?? player.status.currentTime) * 1000 : 0;
   const seek = current && player.status.isLoaded && player.canSeek ? player.seek : undefined;
@@ -48,6 +54,7 @@ function CommentRow({ track, comment, passing, seek }: { track: Track; comment: 
   const auth = useAuth();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [menu, setMenu] = useState<'options' | 'report'>();
   const mine = auth.did === comment.author.did && auth.commenting;
   const stamp = clock(comment.timestamp_ms / 1000);
   const name = commentAuthor(comment);
@@ -89,6 +96,16 @@ function CommentRow({ track, comment, passing, seek }: { track: Track; comment: 
     {mine && !confirming && <Pressable accessibilityRole="button" accessibilityLabel={`Delete your comment at ${stamp}`} onPress={() => setConfirming(true)} style={styles.trash}>
       {({ hovered }: { pressed: boolean; hovered?: boolean }) => <Trash size={16} color={hovered ? theme.danger : theme.faint} />}
     </Pressable>}
+    {auth.did && auth.did !== comment.author.did && <Pressable accessibilityRole="button" accessibilityLabel={`More for ${name}'s comment at ${stamp}`} onPress={() => setMenu('options')} style={styles.trash}>
+      <DotsThree size={16} color={theme.faint} />
+    </Pressable>}
+    {menu === 'options' && <Sheet title={`${name}'s comment`} close={() => setMenu(undefined)}>
+      <ReportRow label="report this comment" onPress={() => setMenu('report')} />
+      <BlockRow did={comment.author.did} name={name} done={() => setMenu(undefined)} />
+    </Sheet>}
+    {menu === 'report' && <Sheet title={reportTitle('comment', name)} close={() => setMenu(undefined)}>
+      <ReportForm subject={comment.record.uri} kind="comment" name={name} owner={name} done={() => setMenu(undefined)} />
+    </Sheet>}
   </View>;
 }
 

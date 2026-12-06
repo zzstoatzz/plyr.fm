@@ -10,11 +10,12 @@ import { Cover } from './CatalogPieces';
 import { ListeningNowStatus } from './ListeningNow';
 import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 import { compactCount } from './home-state';
-import { CaretRight, Heart, PencilSimple, ShareNetwork, Shuffle } from './icons';
+import { CaretRight, DotsThree, Heart, PencilSimple, ShareNetwork, Shuffle } from './icons';
 import { Text } from './Text';
 import { toast } from './toast';
 import { useAppPreferences } from './preference-context';
 import { atClient, profileUrl } from '@plyr/next-core/at-clients';
+import { useBuyLinks } from './selling/storefront';
 
 const AVATAR = 116;
 
@@ -23,16 +24,17 @@ export function supportLabel(url: string): string {
   return url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
 }
 
-export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, footer }: {
+export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, onMore, footer }: {
   artist: Artist; tracks: Track[]; metrics: ArtistMetrics | null; owner: boolean;
-  onPlay: (track: Track, queue: Track[]) => void; onShare: () => void; footer?: ReactNode;
+  onPlay: (track: Track, queue: Track[]) => void; onShare: () => void; onMore?: () => void; footer?: ReactNode;
 }) {
   const theme = useAppearance();
   const { preferences } = useAppPreferences();
   const { fontScale } = useWindowDimensions();
   const icon = (size: number) => Math.round(size * Math.min(fontScale * theme.scale, 1.6));
   const name = artist.display_name || artist.handle;
-  const support = /^https?:\/\//i.test(artist.support_url ?? '') ? artist.support_url! : null;
+  const buyLinks = useBuyLinks();
+  const support = buyLinks && /^https?:\/\//i.test(artist.support_url ?? '') ? artist.support_url! : null;
   const top = metrics?.top_track ?? null;
   const topArt = top ? tracks.find(track => track.id === top.id) : undefined;
   const totals = metrics?.totals;
@@ -66,6 +68,7 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, fo
         accessibilityLabel={`Shuffle ${name}`} onPress={() => { const order = shuffled(tracks); onPlay(order[0], order); }} /> : null}
       {owner ? <Round label="Edit profile" href="/edit-profile"><PencilSimple size={icon(20)} color={theme.text} /></Round> : null}
       <Round label="Share" onPress={onShare}><ShareNetwork size={icon(20)} color={theme.text} /></Round>
+      {onMore ? <Round label={`More for ${name}`} onPress={onMore}><DotsThree size={icon(20)} color={theme.text} /></Round> : null}
     </View>
 
     {support || top ? <View style={styles.cards}>

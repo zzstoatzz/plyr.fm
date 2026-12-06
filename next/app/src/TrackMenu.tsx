@@ -13,6 +13,9 @@ import { TrackLikes } from './TrackLikes';
 import { usePlayback } from './playback';
 import { Sheet, type Anchor, type Lift } from './Sheet';
 import { DownloadAction } from './downloads/DownloadAction';
+import { artistName } from './CatalogPieces';
+import { ReportForm, reportTitle } from './moderation/ReportForm';
+import { BlockRow, ReportRow } from './moderation/SafetyRows';
 
 export function TrackMenu({ track, close, actions, returnTo, anchor, lift }: { track: Track; close: () => void; actions?: ReactNode; returnTo?: string; anchor?: Anchor; lift?: Lift }) {
   const { did } = useAuth();
@@ -20,6 +23,7 @@ export function TrackMenu({ track, close, actions, returnTo, anchor, lift }: { t
   const router = useRouter();
   const [playlists, setPlaylists] = useState(false);
   const [download, setDownload] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [destination, setDestination] = useState<Href>();
   function finishNavigation() {
     if (!destination) return;
@@ -39,6 +43,10 @@ export function TrackMenu({ track, close, actions, returnTo, anchor, lift }: { t
   if (isPrivateTrack(track)) return <Sheet title="private track" close={close} visible={!destination} onDismiss={finishNavigation} anchor={anchor} lift={lift}>
     <ActionRow icon={ListPlus} label="add to private queue" onPress={() => { player.enqueue(track); close(); }} />
     {did === track.artist.did && <ActionRow icon={Pencil} label="edit track" onPress={() => go(edit)} />}
+  </Sheet>;
+  const artist = artistName(track);
+  if (reporting) return <Sheet title={reportTitle('track', track.metadata.title)} close={close} visible={!destination} onDismiss={finishNavigation}>
+    <ReportForm subject={track.record.uri} kind="track" name={track.metadata.title} owner={artist} done={close} />
   </Sheet>;
   return <Sheet title={playlists && did ? 'add to playlist' : download ? 'download' : 'track options'} close={close} visible={!destination} onDismiss={finishNavigation} anchor={anchor} lift={lift}>
 
@@ -62,6 +70,8 @@ export function TrackMenu({ track, close, actions, returnTo, anchor, lift }: { t
         <ShareLink menu path={`/track/${encodeURIComponent(track.id)}`} />
         <ActionRow icon={UserCircle} label="go to artist" onPress={() => go({ pathname: '/u/[handle]', params: { handle: track.artist.profile.handle || track.artist.did } })} />
         {actions}
+        {did !== track.artist.did && <ReportRow label="report this track" onPress={() => setReporting(true)} />}
+        <BlockRow did={track.artist.did} name={artist} done={close} />
         </>}
       </>}
     </View>

@@ -8,7 +8,9 @@
       "description": "A listener's own choices about what plyr.fm shows them, kept in their account so any app can honor them. When the record is missing, apps use their own defaults.",
       "record": {
         "type": "object",
-        "required": ["updatedAt"],
+        "required": [
+          "updatedAt"
+        ],
         "properties": {
           "hiddenTags": {
             "type": "array",
@@ -18,6 +20,15 @@
               "maxLength": 200
             },
             "description": "Tracks carrying any of these tags stay out of feeds. They still show on the artist's page and at their own link. Lowercase. An empty list hides nothing. 'ai' also covers accounts plyr.fm has labeled for AI-generated audio."
+          },
+          "blockedAccounts": {
+            "type": "array",
+            "maxLength": 1000,
+            "items": {
+              "type": "string",
+              "format": "did"
+            },
+            "description": "Accounts this listener blocked. Apps leave out their tracks, comments, albums and playlists for this listener. The blocked account isn't told."
           },
           "updatedAt": {
             "type": "string",
