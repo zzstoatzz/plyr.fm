@@ -3,32 +3,10 @@ on:
   push:
     branches: [probe/breathe-1]
 jobs:
-  avplayer:
-    runs-on: macos-15
+  report:
+    runs-on: ubuntu-latest
     steps:
       - run: |
-          cat > p.swift <<'SW'
-          import AVFoundation
-          let u = URL(string: CommandLine.arguments[1])!
-          let seekFirst = CommandLine.arguments.count > 2
-          let asset = AVURLAsset(url: u, options: ["AVURLAssetHTTPHeaderFieldsKey": ["Referer": "https://next.plyr.fm/"]])
-          let item = AVPlayerItem(asset: asset)
-          let p = AVPlayer(playerItem: item)
-          p.volume = 0
-          let t0 = Date()
-          var started = false
-          Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
-            let e = item.error.map { "\($0)" } ?? "-"
-            print(String(format: "%.1fs", Date().timeIntervalSince(t0)), "status", item.status.rawValue, "time", CMTimeGetSeconds(p.currentTime()), "rate", p.rate, "dur", CMTimeGetSeconds(item.duration), "err", e)
-            if item.status == .readyToPlay && !started {
-              started = true
-              if seekFirst { p.seek(to: CMTime(seconds: 95, preferredTimescale: 600)) { ok in print("seek", ok); p.play() } } else { p.play() }
-            }
-            if let log = item.errorLog() { for ev in log.events { print("errlog", ev.errorStatusCode, ev.errorDomain, ev.errorComment ?? "") } }
-            if Date().timeIntervalSince(t0) > 15 { exit(item.status == .failed ? 1 : 0) }
-          }
-          RunLoop.main.run()
-          SW
-          U=https://plyr-next-audio.n8-3e9.workers.dev/audio/bafkreibiqcofqrwfomq5b4vrvkul2cd6j7qhtc2ogexhji2cg6bprdviey
-          echo "== play"; swift p.swift $U || true
-          echo "== seek then play"; swift p.swift $U seek || true
+          U='https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.reportPlaybackProblem?uri=at://did:plc:gfrmhdmjvxn2sjedzboeudef/fm.plyr.track/3n3penheadk2i'
+          curl -sS -w ' %{http_code}\n' -X POST -H 'content-type: application/json' "$U" \
+            -d '{"stage":"startup","error":"live check: startup report reaches logfire","platform":"live-check","version":"-","build":"-","trail":"-2.0s load request=1 | -1.0s source attached host=plyr-next-audio.n8-3e9.workers.dev | -0.1s failure shown stage=startup"}'
