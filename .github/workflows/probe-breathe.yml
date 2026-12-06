@@ -3,31 +3,32 @@ on:
   push:
     branches: [probe/breathe-1]
 jobs:
-  probe:
-    runs-on: ubuntu-latest
+  avplayer:
+    runs-on: macos-15
     steps:
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg mediainfo >/dev/null
       - run: |
+          cat > p.swift <<'SW'
+          import AVFoundation
+          let u = URL(string: CommandLine.arguments[1])!
+          let seekFirst = CommandLine.arguments.count > 2
+          let asset = AVURLAsset(url: u, options: ["AVURLAssetHTTPHeaderFieldsKey": ["Referer": "https://next.plyr.fm/"]])
+          let item = AVPlayerItem(asset: asset)
+          let p = AVPlayer(playerItem: item)
+          p.volume = 0
+          let t0 = Date()
+          var started = false
+          Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
+            let e = item.error.map { "\($0)" } ?? "-"
+            print(String(format: "%.1fs", Date().timeIntervalSince(t0)), "status", item.status.rawValue, "time", CMTimeGetSeconds(p.currentTime()), "rate", p.rate, "dur", CMTimeGetSeconds(item.duration), "err", e)
+            if item.status == .readyToPlay && !started {
+              started = true
+              if seekFirst { p.seek(to: CMTime(seconds: 95, preferredTimescale: 600)) { ok in print("seek", ok); p.play() } } else { p.play() }
+            }
+            if let log = item.errorLog() { for ev in log.events { print("errlog", ev.errorStatusCode, ev.errorDomain, ev.errorComment ?? "") } }
+            if Date().timeIntervalSince(t0) > 15 { exit(item.status == .failed ? 1 : 0) }
+          }
+          RunLoop.main.run()
+          SW
           U=https://plyr-next-audio.n8-3e9.workers.dev/audio/bafkreibiqcofqrwfomq5b4vrvkul2cd6j7qhtc2ogexhji2cg6bprdviey
-          echo "== HEAD"; curl -sSI "$U"
-          echo "== range 0-1 with app referer"; curl -sS -D - -o /dev/null -H 'Range: bytes=0-1' -H 'Referer: https://next.plyr.fm/' -A 'AppleCoreMedia/1.0.0.22A3354 (iPhone; U; CPU OS 18_0 like Mac OS X; en_us)' "$U"
-          echo "== tail range"; curl -sS -D - -o /dev/null -H 'Range: bytes=7693000-' "$U"
-          curl -sS -o a.m4a "$U"; ls -l a.m4a; sha256sum a.m4a
-          xxd a.m4a | head -8
-          python3 - <<'PY'
-          import struct
-          d=open('a.m4a','rb').read()
-          def walk(o,e,depth):
-              while o+8<=e:
-                  sz,t=struct.unpack('>I4s',d[o:o+8]); h=8
-                  if sz==1: sz=struct.unpack('>Q',d[o+8:o+16])[0]; h=16
-                  if sz==0: sz=e-o
-                  print('  '*depth+t.decode('latin1'),o,sz)
-                  if t in (b'moov',b'trak',b'mdia',b'minf',b'stbl',b'udta',b'edts'): walk(o+h,o+sz,depth+1)
-                  if t==b'stsd': walk(o+h+8,o+sz,depth+1)
-                  if sz<8: break
-                  o+=sz
-          walk(0,len(d),0)
-          PY
-          ffprobe -hide_banner -show_format -show_streams a.m4a 2>&1 | grep -v '^\[\|DISPOSITION' | head -80
-          mediainfo a.m4a | head -60
+          echo "== play"; swift p.swift $U || true
+          echo "== seek then play"; swift p.swift $U seek || true
