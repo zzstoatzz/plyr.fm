@@ -2,10 +2,10 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import type { PlaybackProblemReport, Track } from '@plyr/next-core/api';
-import { urlHost } from '@plyr/next-core/playback-diagnostics';
+import { playbackEvents, playbackTrail, urlHost } from '@plyr/next-core/playback-diagnostics';
 import { api } from './api-client';
 
-/** Sends a failed play of a public track to the appview's logs; private tracks stay on the device. */
+/** Sends a failed play of a public track, with the device's recent playback events, to the appview's logs; private tracks stay on the device. */
 export function reportPlaybackProblem(track: Track, stage: PlaybackProblemReport['stage'], error: string, audio: { url?: string | null; media?: string | null } = {}) {
   void api.reportPlaybackProblem(track.record.uri, {
     stage,
@@ -15,5 +15,6 @@ export function reportPlaybackProblem(track: Track, stage: PlaybackProblemReport
     platform: `${Platform.OS} ${Platform.Version}`,
     version: Constants.expoConfig?.version ?? 'unknown',
     build: Updates.updateId ?? 'embedded',
+    trail: playbackTrail(playbackEvents()),
   });
 }
