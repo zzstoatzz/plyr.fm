@@ -1,4 +1,4 @@
-//! Read port for a viewer's current, exact-subject liked tracks.
+//! Read port for the tracks a viewer currently likes, matched by track uri.
 
 const std = @import("std");
 const track = @import("../domain/track.zig");

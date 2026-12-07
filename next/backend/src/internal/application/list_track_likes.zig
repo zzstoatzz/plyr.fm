@@ -52,10 +52,7 @@ pub fn execute(
         return classifyTrackError(err);
     const current = subject orelse return .not_found;
     if (current.projection.verification != .verified_repo) return .not_found;
-    const subject_cid = current.record.cid orelse return .internal_error;
-
-    const scope = std.fmt.allocPrint(allocator, "{s}\n{s}", .{ uri, subject_cid }) catch
-        return .unavailable;
+    const scope = uri;
     const after: ?scoped_cursor.Cursor = if (options.cursor) |token| blk: {
         const storage = allocator.alloc(u8, token.len) catch return .unavailable;
         break :blk scoped_cursor.decode(storage, cursor_prefix, scope, token) catch
@@ -66,7 +63,6 @@ pub fn execute(
     const requested = options.limit + 1;
     const items = likes.listBySubject(allocator, .{
         .subject_uri = uri,
-        .subject_cid = subject_cid,
         .like_collection = like_collection,
         .profile_collection = profile_collection,
         .limit = requested,
@@ -162,7 +158,7 @@ const FakeTracks = struct {
 
 const FakeLikes = struct {
     items: []like_store_module.Item,
-    expected_cid: []const u8,
+    expected_uri: []const u8,
 
     fn store(self: *FakeLikes) LikeQueryStore {
         return .{
@@ -178,7 +174,7 @@ const FakeLikes = struct {
         request: like_store_module.SubjectRequest,
     ) LikeQueryStore.Error![]like_store_module.Item {
         const self: *FakeLikes = @ptrCast(@alignCast(context));
-        if (!std.mem.eql(u8, request.subject_cid, self.expected_cid))
+        if (!std.mem.eql(u8, request.subject_uri, self.expected_uri))
             return error.CorruptProjection;
         return self.items[0..@min(self.items.len, request.limit)];
     }
@@ -247,7 +243,7 @@ fn exampleLike(uri: []const u8) like.Like {
     };
 }
 
-test "track likes require a verified current subject and paginate exact-CID records" {
+test "track likes require a verified current subject and page every like of its uri" {
     const a = std.testing.allocator;
     const subject_cid = "bafyreihdcss27ihlhmjofustbdvksrwyxnjj3hhk7azqs2626paka66c2a";
     const uri_a = "at://did:plc:listener/fm.plyr.dev.like/a";
@@ -257,7 +253,7 @@ test "track likes require a verified current subject and paginate exact-CID reco
         .{ .value = exampleLike(uri_b), .created_at_us = 100 },
     };
     var tracks = FakeTracks{ .value = exampleTrack(subject_cid, .verified_repo) };
-    var likes = FakeLikes{ .items = &items, .expected_cid = subject_cid };
+    var likes = FakeLikes{ .items = &items, .expected_uri = tracks.value.?.record.uri };
     var id_buffer: [256]u8 = undefined;
     const id = try track_id.encode(&id_buffer, tracks.value.?.record.uri);
 
@@ -284,7 +280,7 @@ test "track likes reject legacy subjects and strict query violations" {
     defer arena.deinit();
     const allocator = arena.allocator();
     var tracks = FakeTracks{ .value = exampleTrack(null, .legacy_unverified) };
-    var likes = FakeLikes{ .items = &.{}, .expected_cid = "unused" };
+    var likes = FakeLikes{ .items = &.{}, .expected_uri = "unused" };
     var id_buffer: [256]u8 = undefined;
     const id = try track_id.encode(&id_buffer, tracks.value.?.record.uri);
     try std.testing.expectEqual(

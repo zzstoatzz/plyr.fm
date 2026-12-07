@@ -240,7 +240,7 @@ const corpus_query =
 ++ "\n" ++ composed.page_from ++ "\n" ++
     \\LEFT JOIN plyr_index.track_metrics AS metrics ON metrics.record_uri = v.record_uri
     \\LEFT JOIN plyr_index.track_like_counts AS likes
-    \\  ON likes.collection = $2 AND likes.subject_uri = v.record_uri AND likes.subject_cid = v.record_cid
+    \\  ON likes.collection = $2 AND likes.subject_uri = v.record_uri
     \\WHERE TRUE
 ++ "\n" ++ radio_policy ++ "\n" ++
     \\ORDER BY v.record_created_at_us DESC, v.record_uri DESC

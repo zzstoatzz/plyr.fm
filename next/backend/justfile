@@ -143,7 +143,7 @@ bench-track-chart:
     DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project ../../backend python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/charts/tracks?period=all_time&limit=10'
     DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project ../../backend python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/charts/tracks?period=all_time&limit=10'
 
-# Exact-CID like reads against the same disposable strong-reference fixture.
+# Like reads against the same disposable fixture.
 bench-track-likes:
     docker compose -f compose.yaml --profile bench up -d bench-db
     @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
