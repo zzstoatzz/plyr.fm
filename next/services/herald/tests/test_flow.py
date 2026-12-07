@@ -30,7 +30,10 @@ CREATE SCHEMA plyr_index;
 CREATE TABLE plyr_moderation.events (
     id BIGSERIAL PRIMARY KEY, subject_uri TEXT NOT NULL, action TEXT NOT NULL, actor TEXT NOT NULL DEFAULT 'did:plc:op',
     reason_type TEXT, reason TEXT, label_value TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-CREATE TABLE plyr_index.list_records (record_uri TEXT PRIMARY KEY, list_type TEXT);
+CREATE TABLE plyr_index.list_records (record_uri TEXT PRIMARY KEY, list_type TEXT, name TEXT, owner_did TEXT,
+    deleted BOOLEAN NOT NULL DEFAULT false);
+CREATE TABLE plyr_index.track_records (record_uri TEXT PRIMARY KEY, title TEXT, owner_did TEXT, deleted BOOLEAN NOT NULL DEFAULT false);
+CREATE TABLE plyr_index.actor_identities (did TEXT PRIMARY KEY, display_name TEXT NOT NULL);
 """
 
 
@@ -157,10 +160,10 @@ class FakeMessenger:
         self.sent: list[tuple[str, str]] = []
         self.fail = fail
 
-    def message(self, recipient_did: str, text: str) -> None:
+    def message(self, recipient_did: str, segments: list) -> None:
         if self.fail:
             raise RuntimeError('chat down')
-        self.sent.append((recipient_did, text))
+        self.sent.append((recipient_did, plain(segments)))
 
 
 def test_queue_tells_each_moderator_once_per_run(store):
@@ -168,6 +171,10 @@ def test_queue_tells_each_moderator_once_per_run(store):
     messenger = FakeMessenger()
     # the first run starts at the newest entry, like the decisions cursor
     assert main.notify_queue(store, messenger, SITE, ['did:plc:a', 'did:plc:b']) == 0
+    store.conn.execute("INSERT INTO plyr_index.track_records VALUES (%s, 'Snow Globe', 'did:plc:artist')", (TRACK,))
+    store.conn.execute(
+        "INSERT INTO plyr_index.actor_identities VALUES ('did:plc:artist', 'Euro City'), ('did:plc:op', 'nate')"
+    )
     log(store, 'reported', reason='not their song')
     log(store, 'flagged_by_scan')
     log(store, 'label_applied', label_value='sexual')
@@ -175,8 +182,9 @@ def test_queue_tells_each_moderator_once_per_run(store):
     assert main.notify_queue(store, messenger, SITE, ['did:plc:a', 'did:plc:b']) == 2
     assert [did for did, _ in messenger.sent] == ['did:plc:a', 'did:plc:b']
     text = messenger.sent[0][1]
-    assert text.startswith('new in the moderation queue: 1 report, 1 scan flag')
-    assert f'{SITE}/moderation' in text
+    # one track, named by the report over the scan flag
+    assert text.startswith('nate reported a track: Snow Globe by Euro City')
+    assert '"not their song"' in text
     assert main.notify_queue(store, messenger, SITE, ['did:plc:a']) == 0
     assert len(messenger.sent) == 2
 
@@ -188,4 +196,4 @@ def test_queue_keeps_its_place_when_a_message_fails(store):
         main.notify_queue(store, FakeMessenger(fail=True), SITE, ['did:plc:a'])
     retry = FakeMessenger()
     assert main.notify_queue(store, retry, SITE, ['did:plc:a']) == 1
-    assert '1 rule flag' in retry.sent[0][1]
+    assert retry.sent[0][1].startswith('a rule flagged a track')
