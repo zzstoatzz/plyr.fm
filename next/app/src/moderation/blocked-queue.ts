@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import type { Track } from '@plyr/next-core/api';
 import { blockedInQueue } from '@plyr/next-core/blocked-accounts';
 import type { Playback } from '../playback-context';
 import { useBlocked } from './blocking';
@@ -11,12 +10,14 @@ import { useBlocked } from './blocking';
  */
 export function useBlockedQueue(player: Playback, applies: boolean) {
   const blocked = useBlocked();
-  const screened = useRef<{ queue: Track[]; index: number; blocked: ReadonlySet<string> } | null>(null);
+  const screened = useRef<{ tracks: string; blocked: ReadonlySet<string> } | null>(null);
   useEffect(() => {
     if (!applies) return;
+    // a queue rebuilt with the same tracks is the same queue: act once per change, not once per render
+    const tracks = player.index + '|' + player.queue.map(track => track.id).join(',');
     const last = screened.current;
-    if (last && last.queue === player.queue && last.index === player.index && last.blocked === blocked) return;
-    screened.current = { queue: player.queue, index: player.index, blocked };
+    if (last && last.tracks === tracks && last.blocked === blocked) return;
+    screened.current = { tracks, blocked };
     const { remove, current } = blockedInQueue(player.queue, player.index, blocked);
     for (const at of remove) player.remove(at);
     if (!current) return;

@@ -376,3 +376,46 @@ test('a suspended device-only queue restores its own position and ignores the ot
   await tick();
   assert.deepEqual(saved, [9, 9]);
 });
+
+test('a skip while the account queue reconnects plays here and the queue hears it once back', async () => {
+  const socket = new Socket();
+  const otherUri = track.record.uri + '-other';
+  const other = { ...track, id: trackIdFromUri(otherUri), record: { ...track.record, uri: otherUri } };
+  const two: JamState = { ...base, playing: true, updatedAtMs: Date.now(), queue: [ref, { ...ref, id: other.id, uri: otherUri, key: 'second' }],
+    personal: { ...base.personal!, explicitEnd: 2, output: { clientId: 'client', connectionId: 'socket' } } };
+  let active = false;
+  const loads: number[] = [];
+  const target: PersonalPlaybackTarget = {
+    ready: true, suspended: false, repeat: 'off', keepPlaying: false, position: () => 5, duration: () => 60,
+    playing: () => active, load: async (_, index) => { loads.push(index); return true; }, loaded: async () => {}, seek: async () => {},
+    play: () => { active = true; }, pause: () => { active = false; }, setQueue: () => {}, setRepeat: () => {}, error: () => {},
+  };
+  const model = createPersonalPlayback({
+    target: () => target,
+    account: () => ({ did: track.artist.did, ready: true, accountSync: true, join: async () => ({ ticket: 'test', websocketUrl: 'wss://test' }) }),
+    id: () => 'client',
+    storage: { load: async () => null, loadMutations: async () => [], saveMutations: async (_, entries) => entries, save: async () => {}, progress: async () => {} },
+    consumeLogin: () => false, socket: () => socket,
+    resolve: async ids => ({ data: [track, other].filter(item => ids.includes(item.id)), missing: [] }),
+    recent: async () => ({ object: 'list', data: [], has_more: false }),
+  });
+  const stop = model.start();
+  try {
+    await tick();
+    socket.receive({ type: 'state', state: two });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    socket.onclose?.call(socket as unknown as WebSocket, { code: 1006, reason: '' } as CloseEvent);
+    socket.sent = [];
+    loads.length = 0;
+    await model.next();
+    assert.deepEqual(loads, [1]);
+    assert.equal(model.getSnapshot().state.index, 1);
+    assert.ok(!socket.sent.some(frame => frame.action === 'advance' || frame.action === 'selectTrack'));
+    await new Promise(resolve => setTimeout(resolve, 300));
+    socket.receive({ type: 'state', state: { ...two, revision: 2 } });
+    await tick();
+    assert.equal(model.getSnapshot().state.index, 1);
+    const select = socket.sent.find(frame => frame.action === 'selectTrack');
+    assert.equal(select?.entryKey, 'second');
+  } finally { stop?.(); }
+});
