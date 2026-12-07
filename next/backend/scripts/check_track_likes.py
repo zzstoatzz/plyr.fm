@@ -54,7 +54,9 @@ def main() -> None:
             "did:plc:liker1": {"uri": track_one_uri, "cid": TRACK_CID},
             "did:plc:liker2": {"uri": track_one_uri, "cid": EARLIER_TRACK_CID},
         }
-        assert all(item["sources"]["record"] == "verified_repo" for item in body["data"])
+        assert all(
+            item["sources"]["record"] == "verified_repo" for item in body["data"]
+        )
         status, _, track_one = _request(
             base_url, f"/xrpc/fm.plyr.dev.unspecced.getTrack?uri={_q(track_one_uri)}"
         )
