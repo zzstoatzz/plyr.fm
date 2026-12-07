@@ -172,7 +172,10 @@ def test_queue_tells_each_moderator_once_per_run(store):
     messenger = FakeMessenger()
     # the first run starts at the newest entry, like the decisions cursor
     assert main.notify_queue(store, messenger, SITE, ['did:plc:a', 'did:plc:b']) == 0
-    store.conn.execute("INSERT INTO plyr_index.track_records VALUES (%s, 'Snow Globe', 'did:plc:artist', false, 'Euro City (Band)')", (TRACK,))
+    store.conn.execute(
+        "INSERT INTO plyr_index.track_records VALUES (%s, 'Snow Globe', 'did:plc:artist', false, 'Euro City (Band)')",
+        (TRACK,),
+    )
     store.conn.execute(
         "INSERT INTO plyr_index.actor_identities VALUES ('did:plc:artist', 'Euro City'), ('did:plc:op', 'nate')"
     )
