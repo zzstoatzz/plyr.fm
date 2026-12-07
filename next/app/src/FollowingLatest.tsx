@@ -1,6 +1,6 @@
-import { useUnblocked } from './moderation/blocking';
+import { useUnblocked, useUnblocks } from './moderation/blocking';
 import { Link } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { api } from './api-client';
 import { type Track } from '@plyr/next-core/api';
@@ -44,12 +44,15 @@ const NONE: Track[] = [];
 export function useFollowingLatest(artists: NetworkArtist[]) {
   const [tracks, setTracks] = useState<{ key: string; data: Track[] }>({ key: '', data: [] });
   const key = artists.map(artist => artist.did).join(',');
+  const unblocks = useUnblocks();
+  const seenUnblocks = useRef(unblocks);
   useEffect(() => {
     if (!key) return;
+    if (seenUnblocks.current !== unblocks) { seenUnblocks.current = unblocks; newest.clear(); }
     let live = true;
     void latestFrom(key).then(data => { if (live) setTracks({ key, data }); }, () => { if (live) setTracks({ key, data: [] }); });
     return () => { live = false; };
-  }, [key]);
+  }, [key, unblocks]);
   const shown = useUnblocked(tracks.key === key ? tracks.data : NONE);
   return { tracks: shown, loading: !!key && tracks.key !== key };
 }

@@ -1,4 +1,4 @@
-import { useUnblocked } from './moderation/blocking';
+import { useUnblocked, useUnblocks } from './moderation/blocking';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api-client';
 import { type Track } from '@plyr/next-core/api';
@@ -30,5 +30,8 @@ export function useTopTracks(initial: ChartPeriod = 'month', limit = 10) {
     }
   }, [limit]);
   useEffect(() => { void load(initial); return () => { generation.current++; pending.current = false; }; }, [load, initial]);
+  const unblocks = useUnblocks();
+  const seenUnblocks = useRef(unblocks);
+  useEffect(() => { if (seenUnblocks.current !== unblocks) { seenUnblocks.current = unblocks; void load(period); } }, [unblocks, load, period]);
   return { period, tracks: useUnblocked(tracks), loading, error, retry: () => void load(period), refresh: () => load(period), cycle: () => void load(period, true) };
 }
