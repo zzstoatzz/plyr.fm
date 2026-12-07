@@ -1,0 +1,42 @@
+name: next ios testflight
+
+# Runs next/app/scripts/testflight.mjs from GitHub, so outside-tester steps
+# don't wait on nate's mac. `external` puts a build in every external group
+# (Friends, Public), fills the beta review details, submits it for beta review
+# and turns on the Public group's link once Apple allows it (run it again after
+# the build passes). The ASC key comes from EAS through EXPO_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "status | external"
+        required: true
+        default: external
+        type: choice
+        options: [external, status]
+      build:
+        description: "build number (empty = newest valid)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: next-ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: testflight ${{ inputs.command }}
+        working-directory: next/app
+        run: node scripts/testflight.mjs "${{ inputs.command }}" ${{ inputs.build }}
