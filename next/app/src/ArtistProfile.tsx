@@ -16,8 +16,8 @@ import { LoadMore } from './LoadMore';
 import { Sheet } from './Sheet';
 import { ReportForm, reportTitle } from './moderation/ReportForm';
 import { BlockRow, ReportRow } from './moderation/SafetyRows';
-import { setBlocked, useBlocked } from './moderation/blocking';
-import { toast } from './toast';
+import { useBlocked } from './moderation/blocking';
+import { BlockedNotice } from './moderation/BlockedNotice';
 
 const sections = ['tracks', 'albums', 'playlists', 'likes'] as const;
 type Section = typeof sections[number];
@@ -70,10 +70,7 @@ function ArtistCatalog({ artist, onPlay }: { artist: Artist; onPlay: Play }) {
     {menu === 'report' && <Sheet title={reportTitle('artist', name)} close={() => setMenu(undefined)}>
       <ReportForm subject={artist.did} kind="artist" name={name} owner={name} done={() => setMenu(undefined)} />
     </Sheet>}
-    {blocked && <View style={[styles.actions, { marginTop: 12 }]}>
-      <Copy>you blocked {name}. their tracks and comments stay hidden for you.</Copy>
-      <Action label="unblock" onPress={() => void setBlocked(artist.did, false).catch(() => toast.error(`couldn’t unblock ${name}. try again.`))} />
-    </View>}
+    {blocked && <BlockedNotice did={artist.did} name={name} inline />}
     <View style={[styles.tabsRule, { borderColor: theme.hairline }]}><ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}>
       <View {...catalogTabs.list} style={styles.tabs}>
         {sections.map(value => <Choice key={value} {...catalogTabs.tab(value)} />)}
