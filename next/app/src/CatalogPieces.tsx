@@ -1,3 +1,4 @@
+import { useUnblocked, useWithoutBlocked } from './moderation/blocking';
 import { artworkSources, collectionArtwork } from '@plyr/next-core/artwork';
 import { MusicNote as Music2, UserCircle as UserRound } from './icons';
 import { Text } from './Text';
@@ -40,7 +41,8 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
       clearTimeout(timer);
     };
   }, [load, delay, attempt, keepDataOnRetry]);
-  return { ...result, retry: () => setAttempt((value) => value + 1) };
+  const data = useWithoutBlocked(result.data);
+  return { ...result, data, retry: () => setAttempt((value) => value + 1) };
 }
 
 export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
@@ -153,7 +155,7 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
     }
   }, [load]);
   const more = useCallback(() => { if (!done.current) void fetchPage(continuation.current); }, [fetchPage]);
-  return { data, cursor, error, loading, reload, revalidate, refresh, more };
+  return { data: useUnblocked(data), cursor, error, loading, reload, revalidate, refresh, more };
 }
 
 export function Heading({ children, main = false, center = false }: { children: ReactNode; main?: boolean; center?: boolean }) {
