@@ -1,4 +1,4 @@
-// Uploads a "supporters & buyers" track (anyone signed in) to live Next as the dedicated test
+// Uploads a "people you choose" track (anyone signed in) to live Next as the dedicated test
 // account and proves plyr's space syncer reads the space it lives in, as plyr itself: the api's
 // ingest status must show the space consumer applying a space event after the upload. That only
 // happens when the space's PDS verified the syncer's client attestation and plyr's checkAccess
@@ -65,9 +65,11 @@ try {
   const editor = page.locator('form:visible');
   await editor.getByLabel('audio file', { exact: true }).setInputFiles({ name: 'space sync check.wav', mimeType: 'audio/wav', buffer: audio });
   await editor.getByRole('textbox', { name: 'title', exact: true }).fill(title);
-  await editor.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^supporters/ }).check();
-  await editor.getByRole('button', { name: 'anyone signed in', exact: true }).click();
-  await editor.getByRole('button', { name: 'remove your supporters', exact: true }).click();
+  await editor.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^people you choose/ }).check();
+  // people you choose starts with supporters ticked, and the last tick can't be taken off
+  const ticks = editor.getByRole('list', { name: 'who can play it' });
+  await ticks.getByRole('checkbox', { name: /^anyone signed in/ }).check();
+  await ticks.getByRole('checkbox', { name: /^people who support you/ }).uncheck();
   await page.getByRole('button', { name: 'upload', exact: true }).click();
   // a track others can play stays on the upload page and says it is up (only-you ones go to /portal)
   await page.getByText(`${title} is up`, { exact: false }).waitFor({ timeout: 90_000 });
