@@ -9,6 +9,7 @@ from test_http import _q, _request, _unused_port, _wait_until_ready
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRACK_CID = "bafyreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
+EARLIER_TRACK_CID = "bafyreic3c7wk5dvep4f6q7bceo7xix4nzf34z2akxro3kjm5xckd7xxf2m"
 
 
 def main() -> None:
@@ -39,8 +40,8 @@ def main() -> None:
     try:
         _wait_until_ready(base_url, process)
 
-        # track-1 has one current-CID like and 100 deliberately seeded stale-CID
-        # likes. Only the strong reference to the current record is visible.
+        # track-1 has one like of its current version (liker1) and one of an
+        # earlier version (liker2); both name the track, so both count.
         track_one_uri = "at://did:plc:bench/fm.plyr.dev.track/track-1"
         status, _, body = _request(
             base_url,
@@ -48,20 +49,19 @@ def main() -> None:
         )
         assert status == 200
         assert body["object"] == "list"
-        assert len(body["data"]) == 1
         assert body["has_more"] is False and body["next_cursor"] is None
-        assert body["data"][0]["subject"] == {
-            "uri": track_one_uri,
-            "cid": TRACK_CID,
+        assert {item["actor"]["did"]: item["subject"] for item in body["data"]} == {
+            "did:plc:liker1": {"uri": track_one_uri, "cid": TRACK_CID},
+            "did:plc:liker2": {"uri": track_one_uri, "cid": EARLIER_TRACK_CID},
         }
-        assert body["data"][0]["sources"]["record"] == "verified_repo"
+        assert all(item["sources"]["record"] == "verified_repo" for item in body["data"])
         status, _, track_one = _request(
             base_url, f"/xrpc/fm.plyr.dev.unspecced.getTrack?uri={_q(track_one_uri)}"
         )
-        assert status == 200 and track_one["metrics"]["like_count"] == 1
+        assert status == 200 and track_one["metrics"]["like_count"] == 2
 
         # A busy subject paginates with an opaque cursor scoped to this exact
-        # URI + CID. Adjacent pages cannot repeat a record.
+        # URI. Adjacent pages cannot repeat a record.
         track_hundred_uri = "at://did:plc:bench/fm.plyr.dev.track/track-100"
         path = f"/xrpc/fm.plyr.dev.unspecced.getTrackLikes?uri={_q(track_hundred_uri)}&limit=2"
         status, _, first = _request(base_url, path)
