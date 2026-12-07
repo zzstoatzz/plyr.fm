@@ -58,7 +58,7 @@ function ArtistCatalog({ artist, onPlay }: { artist: Artist; onPlay: Play }) {
   const blocked = useBlocked().has(artist.did);
   const signedInOther = !!auth.did && auth.did !== artist.did;
   return <>
-    <ArtistHero artist={artist} tracks={tracks.data} metrics={metrics.data ?? null} owner={auth.did === artist.did}
+    <ArtistHero artist={artist} tracks={tracks.data} metrics={blocked ? null : metrics.data ?? null} owner={auth.did === artist.did}
       onPlay={(track, queue) => onPlay(track, queue, name)}
       onShare={() => void shareLink(`/u/${encodeURIComponent(artist.handle || artist.did)}`)}
       onMore={signedInOther ? () => setMenu('options') : undefined}
@@ -70,7 +70,7 @@ function ArtistCatalog({ artist, onPlay }: { artist: Artist; onPlay: Play }) {
     {menu === 'report' && <Sheet title={reportTitle('artist', name)} close={() => setMenu(undefined)}>
       <ReportForm subject={artist.did} kind="artist" name={name} owner={name} done={() => setMenu(undefined)} />
     </Sheet>}
-    {blocked && <BlockedNotice did={artist.did} name={name} inline />}
+    {blocked ? <BlockedNotice did={artist.did} name={name} inline /> : <>
     <View style={[styles.tabsRule, { borderColor: theme.hairline }]}><ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}>
       <View {...catalogTabs.list} style={styles.tabs}>
         {sections.map(value => <Choice key={value} {...catalogTabs.tab(value)} />)}
@@ -88,6 +88,7 @@ function ArtistCatalog({ artist, onPlay }: { artist: Artist; onPlay: Play }) {
         <PageStatus page={likes} label="likes" />
       </>}
     </View>
+    </>}
   </>;
 }
 

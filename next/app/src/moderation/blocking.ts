@@ -15,11 +15,14 @@ const EMPTY: ReadonlySet<string> = new Set();
 let owner: string | null = null;
 let readFor: string | null = null;
 let blocked = EMPTY;
+let unblocks = 0;
 const listeners = new Set<() => void>();
 
 function publish(did: string, dids: string[]) {
   if (owner !== did) return;
-  blocked = new Set(dids);
+  const next = new Set(dids);
+  if ([...blocked].some(item => !next.has(item))) unblocks++;
+  blocked = next;
   writeLocal(`${KEY}:${did}`, JSON.stringify(dids));
   for (const listener of listeners) listener();
 }
@@ -58,6 +61,14 @@ export function subscribeBlocked(listener: () => void) {
 
 export function useBlocked(): ReadonlySet<string> {
   return useSyncExternalStore(subscribeBlocked, blockedSet, blockedSet);
+}
+
+/**
+ * Counts unblocks. Lists are loaded without blocked accounts, so a list loaded during a block lacks
+ * what an unblock brings back: the shared loaders fetch again when this changes.
+ */
+export function useUnblocks(): number {
+  return useSyncExternalStore(subscribeBlocked, () => unblocks, () => unblocks);
 }
 
 /**
