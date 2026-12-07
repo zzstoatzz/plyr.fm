@@ -36,7 +36,7 @@ export function CommentComposer({ track, positionMs, returnTo }: { track: Track;
     return <Link href={{ pathname: '/login', params: { return_to: returnTo } }} asChild>
       <Pressable accessibilityRole="link" accessibilityLabel={auth.did ? 'Reconnect to comment' : 'Sign in to comment'} style={StyleSheet.flatten([styles.frame, frame])}>
         {({ hovered }: { pressed: boolean; hovered?: boolean }) => <Text style={{ color: hovered ? theme.text : theme.muted, fontSize: 14 * theme.scale, paddingHorizontal: 10 }}>
-          {auth.did ? 'reconnect to comment on this track' : 'sign in to comment on this track'}
+          {auth.did ? 'reconnect to comment' : 'sign in to comment'}
         </Text>}
       </Pressable>
     </Link>;

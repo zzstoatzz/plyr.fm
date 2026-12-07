@@ -44,11 +44,12 @@
 	let reporter = $state<ReportSheet>();
 	let reportButton = $state<HTMLButtonElement>();
 	let commentsEnabled = $state(false);
+	let commentCount = $state(0);
 	// Only artists who turned comments on get a comments button. A failed read keeps it, so the panel can retry.
 	$effect(() => {
 		if (!canDiscuss) return;
 		const id = track.id;
-		const update = () => { const { enabled, error } = trackComments.snapshot(id); commentsEnabled = enabled || error; };
+		const update = () => { const { enabled, error, comments } = trackComments.snapshot(id); commentsEnabled = enabled || error; commentCount = comments.length; };
 		const unsubscribe = trackComments.subscribe(id, update);
 		update();
 		if (!trackComments.hasLoaded(id)) trackComments.loadComments(id);
@@ -219,11 +220,11 @@
 				{/if}
 				{#if canDiscuss && commentsEnabled}
 					<section class="block comments" aria-labelledby="track-comments">
-						<h2 id="track-comments">comments</h2>
+						<h2 id="track-comments">comments{#if commentCount}<span class="count" aria-hidden="true">{commentCount}</span>{/if}</h2>
 						{#await import('$lib/catalog/TrackComments.svelte')}
 							<Loading label="loading comments" />
 						{:then component}
-							<component.default {track} playFrom={player.canPlayFrom(track) ? playFrom : undefined} />
+							{#key track.id}<component.default {track} playFrom={player.canPlayFrom(track) ? playFrom : undefined} />{/key}
 						{:catch}
 							<p role="alert" class="state">could not open comments.</p>
 						{/await}
@@ -278,6 +279,7 @@
 	.block header { display: flex; justify-content: space-between; align-items: baseline; gap: 0.65rem; }
 	.block header a { color: var(--muted); font-size: var(--t-12-8); }
 	h2 { font-size: var(--t-16-8); }
+	h2 .count { margin-left: 0.35rem; color: var(--faint); font-weight: 400; }
 	.liked { display: flex; align-items: center; justify-content: center; gap: 0.6rem; margin: 0; color: var(--muted); font-size: var(--t-14); }
 	.liked b { color: var(--text); font-weight: 650; }
 	.faces { display: flex; }

@@ -1,15 +1,16 @@
 <script lang="ts">
-  import type { TrackComment } from '@plyr/next-core/api';
+  import type { Track, TrackComment } from '@plyr/next-core/api';
   import { commentAuthor, commentTimeline, emojiOnly } from '@plyr/next-core/timed-comments';
   import { clock } from '$lib/tracks';
   import { displayUrl } from '@plyr/next-core/artwork';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon from '$lib/ui/Icon.svelte';
+  import CommentComposer from './CommentComposer.svelte';
 
   /** The cover turned into the track's comments, kept in step with playback the way synced lyrics are. */
-  let { items, cover, position, seek, close, compose }: {
-    items: TrackComment[]; cover?: string; position: number;
-    seek?: (seconds: number) => void; close: () => void; compose?: { label: string; run: () => void };
+  let { track, items, cover, position, seek, close }: {
+    track: Track; items: TrackComment[]; cover?: string; position: number;
+    seek?: (seconds: number) => void; close: () => void;
   } = $props();
   const timeline = $derived(commentTimeline(items, item => item.timestamp_ms, position * 1000));
   let list: HTMLOListElement;
@@ -44,17 +45,17 @@
     {:else}
       <li class="empty">no comments yet.</li>
     {/each}
-    {#if compose}<li class="yours"><button type="button" onclick={compose.run}>{compose.label}</button></li>{/if}
   </ol>
+  <div class="composer"><CommentComposer {track} /></div>
 </section>
 
 <style>
-  .comments-view { position: absolute; inset: 0; z-index: 1; display: grid; grid-template-rows: auto minmax(0, 1fr); border-radius: inherit; overflow: hidden; background: var(--surface); isolation: isolate; }
+  .comments-view { position: absolute; inset: 0; z-index: 1; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; border-radius: inherit; overflow: hidden; background: var(--surface); isolation: isolate; }
   .wash { position: absolute; inset: -25%; width: 150%; height: 150%; object-fit: cover; filter: blur(46px) saturate(1.3); z-index: -2; }
   .comments-view::before { content: ''; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--bg) 62%, transparent); }
   header { display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.5rem 0 1.1rem; font-size: var(--t-15); }
   .count { margin-left: 0.35rem; color: var(--muted); font-weight: 400; }
-  ol { list-style: none; margin: 0; padding: 35% 1.1rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 3rem), transparent); }
+  ol { list-style: none; margin: 0; padding: 35% 1.1rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 1.75rem), transparent); }
   ol::-webkit-scrollbar { display: none; }
   li { padding-block: 0.55rem; transition: opacity 0.3s; }
   li.heard { opacity: 0.5; }
@@ -74,6 +75,7 @@
   .say.emoji { font-size: 2.2rem; line-height: 1.05; font-weight: 400; }
   .now .say.emoji { font-size: 2.75rem; }
   .empty { color: var(--muted); font-size: var(--t-16-8); padding-top: 1.5rem; }
-  .yours button { min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--accent); font-size: var(--t-16-8); font-weight: 700; cursor: pointer; }
+  .composer { padding: 0 0.625rem 0.625rem; }
+  .composer:not(:has(*)) { display: none; }
   @media (prefers-reduced-motion: reduce) { li, .face, .say { transition: none; } }
 </style>
