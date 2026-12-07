@@ -150,6 +150,40 @@ jobs:
           command -v psql > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
           scripts/migrate
 
+      # Every writer-login worker (Jam coordinator, Osprey, herald, atlas builder, catalog diff)
+      # reads and writes rows in next's schemas and nothing more: no DDL, no other schemas,
+      # never the branch owner. Tables a later migration adds come with the same rights.
+      - name: keep the writer login a plain row writer
+        env:
+          MIGRATOR_DATABASE_URL: ${{ secrets.ZIG_NEXT_MIGRATOR_DATABASE_URL }}
+          WRITER_DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
+        run: |
+          plain() { local url="${1/postgresql+psycopg:/postgresql:}"; url="${url/postgresql+psycopg2:/postgresql:}"; echo "${url/postgresql+asyncpg:/postgresql:}"; }
+          role="$(psql "$(plain "$WRITER_DATABASE_URL")" -X -q -At -v ON_ERROR_STOP=1 -c 'SELECT current_user')"
+          owner="$(psql "$(plain "$MIGRATOR_DATABASE_URL")" -X -q -At -v ON_ERROR_STOP=1 -c 'SELECT current_user')"
+          if [ "$role" = "$owner" ]; then
+            echo "::error::ZIG_NEXT_WRITER_DATABASE_URL logs in as the branch owner ($owner); it must be its own login"
+            exit 1
+          fi
+          psql "$(plain "$MIGRATOR_DATABASE_URL")" -X -q -v ON_ERROR_STOP=1 -v role="$role" <<'SQL'
+          SELECT set_config('plyr.writer', :'role', false);
+          DO $$
+          DECLARE
+            writer TEXT := current_setting('plyr.writer');
+            schema_name TEXT;
+          BEGIN
+            FOR schema_name IN SELECT nspname FROM pg_namespace WHERE nspname LIKE 'plyr\_%' LOOP
+              EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I', schema_name, writer);
+              EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO %I', schema_name, writer);
+              EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', schema_name, writer);
+              EXECUTE format('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA %I TO %I', schema_name, writer);
+              EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', schema_name, writer);
+              EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO %I', schema_name, writer);
+              EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT EXECUTE ON FUNCTIONS TO %I', schema_name, writer);
+            END LOOP;
+          END $$;
+          SQL
+
       # The Jam coordinator keeps personal queues, Jam rooms and settings with the writer login.
       # Its role name is read from the credential, so no name is assumed here.
       - name: grant account state to the coordinator's role
@@ -319,10 +353,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: superfly/flyctl-actions/setup-flyctl@master
+      # the coordinator isn't the api role, so it reads WORKER_DATABASE_URL before DATABASE_URL
+      # (next/backend/src/config.zig): stage the writer login under both, so no older secret
+      # on the app can shadow it
       - name: stage the queue record credential
         env:
           QUEUE_DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
-        run: flyctl secrets set --stage --app plyr-jams-next DATABASE_URL="$QUEUE_DATABASE_URL" > /dev/null
+        run: >-
+          flyctl secrets set --stage --app plyr-jams-next
+          DATABASE_URL="$QUEUE_DATABASE_URL" WORKER_DATABASE_URL="$QUEUE_DATABASE_URL" > /dev/null
       - name: deploy the shared immutable backend image
         working-directory: next/backend
         env:
