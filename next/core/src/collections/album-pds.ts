@@ -46,7 +46,7 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
       publicTrackReference(track);
       if (track.artist.did !== did) throw new Error('choose one of your published tracks.');
       const result = await readTrack(track.record.uri);
-      if (!result || result.cid !== track.record.cid) throw new Error('a selected track changed. remove it, reload your tracks, and add it again.');
+      if (!result) throw new Error('a selected track is gone. remove it and try again.');
       items.set(track, { subject: { uri: result.uri, cid: result.cid } });
     }
     return items;
@@ -78,7 +78,7 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
     const items: CollectionItem[] = [];
     for (const track of tracks) {
       const subject = await readUpload(track.uri);
-      if (!subject || subject.cid !== track.cid) throw new Error('a song changed. refresh the album before trying again.');
+      if (!subject) throw new Error('a song is gone. refresh the album before trying again.');
       items.push({ subject });
     }
     assertSession();

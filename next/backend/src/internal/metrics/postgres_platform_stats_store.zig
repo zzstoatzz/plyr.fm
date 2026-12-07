@@ -101,7 +101,7 @@ test "platform stats exclude unavailable and non-discoverable records and cache 
     _ = try pool.exec("DROP SCHEMA IF EXISTS plyr_index CASCADE", .{});
     _ = try pool.exec("CREATE SCHEMA plyr_index", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.account_availability (repo_did text PRIMARY KEY, available boolean)", .{});
-    _ = try pool.exec("CREATE TABLE plyr_index.track_records (record_uri text PRIMARY KEY, record_cid text, owner_did text, collection text, duration_seconds bigint, support_gate_type text, deleted boolean DEFAULT false, self_labels text[] DEFAULT '{}')", .{});
+    _ = try pool.exec("CREATE TABLE plyr_index.track_records (record_uri text PRIMARY KEY, record_cid text, owner_did text, collection text, duration_seconds bigint, support_gate_type text, deleted boolean DEFAULT false, self_labels text[] DEFAULT '{}', audio_blob_cid text, audio_url text)", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.track_policies (record_uri text PRIMARY KEY, visibility text, moderation_decision text, operator_labels jsonb DEFAULT '[]')", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.track_metrics (record_uri text PRIMARY KEY, play_count bigint)", .{});
     try duration_store.createTestTable(pool);

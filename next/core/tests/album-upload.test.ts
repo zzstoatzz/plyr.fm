@@ -56,15 +56,21 @@ test('a bulk album publishes current PDS references in the selected order', asyn
   assert.equal(f.handoffs(), 1);
 });
 
-test('an album draft distinguishes a missing upload and rejects foreign, protected and changed tracks', async () => {
+test('an album draft distinguishes a missing upload and rejects foreign and protected tracks', async () => {
   const f = fixture();
   assert.equal(await f.albums.readUpload(prefix + missing), null);
   await assert.rejects(f.albums.readUpload(`at://did:plc:another/${trackCollection}/3222222222222`), /your published tracks/);
   await assert.rejects(f.albums.readUpload(`at://${did}/space/private/${trackCollection}/3222222222222`), /your published tracks/);
   await assert.rejects(f.albums.readUpload(prefix + 'private'), /your published tracks/);
-  await assert.rejects(f.albums.createFromUploads('recordings', [{ uri: prefix + '3222222222222', cid: 'old' }], undefined, f.draft), /a song changed/);
+  await assert.rejects(f.albums.createFromUploads('recordings', [{ uri: prefix + missing, cid: 'old' }], undefined, f.draft), /a song is gone/);
   assert.deepEqual(f.published, []);
   assert.equal(f.handoffs(), 0);
+});
+
+test('an album takes a track the artist edited since it was picked, at its current version', async () => {
+  const f = fixture();
+  await f.albums.createFromUploads('recordings', [{ uri: prefix + '3222222222222', cid: 'old' }], undefined, f.draft);
+  assert.deepEqual(f.published[0].items, [{ subject: { uri: prefix + '3222222222222', cid: 'current-3222222222222' } }]);
 });
 
 test('an album plan preserves the selected order and stays with its original account', () => {

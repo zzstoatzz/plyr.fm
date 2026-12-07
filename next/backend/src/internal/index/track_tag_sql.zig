@@ -6,9 +6,8 @@ pub const filter =
     \\  ) OR EXISTS (
     \\    SELECT 1 FROM plyr_index.legacy_track_tags AS annotation
     \\    JOIN plyr_index.track_tag_records AS observed
-    \\      ON observed.record_uri = annotation.record_uri
-    \\      AND observed.record_cid = annotation.observed_record_cid AND NOT observed.tags_present
-    \\    WHERE annotation.record_uri = v.record_uri AND annotation.observed_record_cid = v.record_cid
+    \\      ON observed.record_uri = annotation.record_uri AND NOT observed.tags_present
+    \\    WHERE annotation.record_uri = v.record_uri
     \\      AND annotation.tag = ANY(plyr_index.normalize_track_tags($4::text[]))
     \\  ))
 ;
@@ -17,9 +16,8 @@ const effective_values =
     \\ CROSS JOIN LATERAL (
     \\   SELECT name, 'verified_repo'::text AS source FROM unnest(tags.tags) name WHERE tags.tags_present
     \\   UNION ALL
-    \\   SELECT annotation.tag, 'legacy_plyr'::text FROM plyr_index.legacy_track_tags annotation
+    \\   SELECT DISTINCT annotation.tag, 'legacy_plyr'::text FROM plyr_index.legacy_track_tags annotation
     \\   WHERE NOT tags.tags_present AND annotation.record_uri=v.record_uri
-    \\     AND annotation.observed_record_cid=v.record_cid
     \\ ) AS tag(name,source)
 ;
 
@@ -43,11 +41,11 @@ pub const hidden_filter =
     \\      SELECT record_uri, record_cid FROM plyr_index.track_tag_records
     \\      WHERE tags_present AND tags && plyr_index.normalize_track_tags($5::text[])
     \\    )
-    \\    AND (v.record_uri, v.record_cid) NOT IN (
-    \\      SELECT annotation.record_uri, annotation.observed_record_cid
+    \\    AND v.record_uri NOT IN (
+    \\      SELECT annotation.record_uri
     \\      FROM plyr_index.legacy_track_tags annotation
     \\      JOIN plyr_index.track_tag_records observed ON observed.record_uri = annotation.record_uri
-    \\        AND observed.record_cid = annotation.observed_record_cid AND NOT observed.tags_present
+    \\        AND NOT observed.tags_present
     \\      WHERE annotation.tag = ANY(plyr_index.normalize_track_tags($5::text[]))
     \\    )
     \\    AND v.owner_did NOT IN (
@@ -66,7 +64,7 @@ pub fn hits(comptime uri: []const u8, comptime cid: []const u8) []const u8 {
         " WHERE tags.record_uri = " ++ uri ++ " AND tags.record_cid = " ++ cid ++ " AND tags.tags_present" ++
         " UNION ALL SELECT annotation.tag FROM plyr_index.legacy_track_tags AS annotation" ++
         " JOIN plyr_index.track_tag_records AS observed ON observed.record_uri = annotation.record_uri" ++
-        " AND observed.record_cid = annotation.observed_record_cid AND NOT observed.tags_present" ++
-        " WHERE annotation.record_uri = " ++ uri ++ " AND annotation.observed_record_cid = " ++ cid ++
+        " AND NOT observed.tags_present" ++
+        " WHERE annotation.record_uri = " ++ uri ++
         ") AS hit WHERE hit.tag = ANY(plyr_index.normalize_track_tags($4::text[])))";
 }

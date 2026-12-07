@@ -1,9 +1,10 @@
 //! Work queue and results for the duration prober, straight off the projection.
 //!
-//! A candidate is a live, public track version whose record names no duration
-//! and that has no measurement for its current CID, unless an earlier attempt
-//! is still backing off. A measurement only lands while that version is still
-//! current, so a record edited mid-probe is simply picked up again.
+//! A candidate is a live, public track whose record names no duration and
+//! that has no measurement of its current audio, unless an earlier attempt is
+//! still backing off. A measurement belongs to the audio, not the record
+//! version: an edit that keeps the audio keeps it, and one that swaps the
+//! audio mid-probe drops it.
 
 const std = @import("std");
 const pg = @import("pg");
@@ -13,16 +14,24 @@ pub const Candidate = struct {
     record_cid: []const u8,
     /// the mirrored copy when there is one, else the record's https audioUrl
     audio_url: []const u8,
+    /// which audio this is: see `audioKey`
+    audio_key: []const u8,
 };
+
+/// The audio a track version plays, for track alias `t`: its blob, else its
+/// audioUrl. Measurements of the audio are kept against this.
+pub fn audioKey(comptime t: []const u8) []const u8 {
+    return "COALESCE(" ++ t ++ ".audio_blob_cid, " ++ t ++ ".audio_url)";
+}
 
 pub const Error = error{ StoreUnavailable, CorruptProjection, OutOfMemory };
 
 /// The running time reads use for track alias `t`: the record's own, else the
-/// prober's measurement of that same record version.
+/// prober's measurement of the same audio.
 pub fn effectiveDuration(comptime t: []const u8) []const u8 {
     return "COALESCE(" ++ t ++ ".duration_seconds, (SELECT measured.duration_seconds" ++
         " FROM plyr_index.track_measured_durations AS measured" ++
-        " WHERE measured.record_uri = " ++ t ++ ".record_uri AND measured.record_cid = " ++ t ++ ".record_cid))";
+        " WHERE measured.record_uri = " ++ t ++ ".record_uri AND measured.audio_key = " ++ audioKey(t) ++ "))";
 }
 
 pub const PostgresDurationStore = struct {
@@ -43,12 +52,13 @@ pub const PostgresDurationStore = struct {
                 .record_uri = try dupe(allocator, row.get([]const u8, 0)),
                 .record_cid = try dupe(allocator, row.get([]const u8, 1)),
                 .audio_url = try dupe(allocator, row.get([]const u8, 2)),
+                .audio_key = try dupe(allocator, row.get([]const u8, 3)),
             }) catch return error.OutOfMemory;
         }
         return items.toOwnedSlice(allocator) catch error.OutOfMemory;
     }
 
-    /// Returns false when the record moved on (edited/deleted) during the probe.
+    /// Returns false when the track's audio changed or it was deleted during the probe.
     pub fn recordMeasured(self: PostgresDurationStore, candidate: Candidate, seconds: u64, now_us: i64) Error!bool {
         const conn = self.pool.acquire() catch return error.StoreUnavailable;
         defer self.pool.release(conn);
@@ -57,6 +67,7 @@ pub const PostgresDurationStore = struct {
             candidate.record_cid,
             std.math.cast(i64, seconds) orelse return error.CorruptProjection,
             now_us,
+            candidate.audio_key,
         }) catch |err| {
             logError(conn, "duration write failed", err);
             return error.StoreUnavailable;
@@ -72,6 +83,7 @@ pub const PostgresDurationStore = struct {
             candidate.record_cid,
             reason[0..@min(reason.len, 255)],
             now_us,
+            candidate.audio_key,
         }) catch |err| {
             logError(conn, "duration failure write failed", err);
             return error.StoreUnavailable;
@@ -94,7 +106,8 @@ fn logError(conn: *pg.Conn, message: []const u8, err: anyerror) void {
 // Private (space) audio is never fetched: only versions that play from a
 // public URL, the mirrored copy first.
 const candidate_query =
-    \\SELECT v.record_uri, v.record_cid, COALESCE(d.origin_url, v.audio_url)
+    \\SELECT v.record_uri, v.record_cid, COALESCE(d.origin_url, v.audio_url),
+++ " " ++ audioKey("v") ++ "\n" ++
     \\FROM plyr_index.track_records AS v
     \\JOIN plyr_index.account_availability AS aa
     \\  ON aa.repo_did = v.owner_did AND aa.available
@@ -110,22 +123,25 @@ const candidate_query =
     \\  AND COALESCE(d.origin_url, v.audio_url) LIKE 'https://%'
     \\  -- production's gated audio answers only its signed-in supporters
     \\  AND COALESCE(d.origin_url, v.audio_url) NOT LIKE 'https://api.plyr.fm/%'
-    \\  AND (m.record_uri IS NULL OR m.record_cid <> v.record_cid
+    \\  AND (m.record_uri IS NULL OR m.audio_key IS DISTINCT FROM
+++ " " ++ audioKey("v") ++ "\n" ++
     \\    OR (m.duration_seconds IS NULL AND m.next_attempt_us <= $1))
     \\ORDER BY m.attempts NULLS FIRST, v.record_uri
     \\LIMIT $2
 ;
 
-// Writes only while the measured record version is still the current one.
+// Writes only while the measured audio is still the track's audio.
 const measured_query =
     \\INSERT INTO plyr_index.track_measured_durations (
-    \\  record_uri, record_cid, duration_seconds, attempts, next_attempt_us, last_error, observed_at_us
+    \\  record_uri, record_cid, audio_key, duration_seconds, attempts, next_attempt_us, last_error, observed_at_us
     \\)
-    \\SELECT $1, $2, $3, 0, 0, NULL, $4
+    \\SELECT $1, $2, $5, $3, 0, 0, NULL, $4
     \\FROM plyr_index.track_records AS v
-    \\WHERE v.record_uri = $1 AND v.record_cid = $2 AND NOT v.deleted
+    \\WHERE v.record_uri = $1 AND NOT v.deleted AND
+++ " " ++ audioKey("v") ++ " = $5\n" ++
     \\ON CONFLICT (record_uri) DO UPDATE SET
     \\  record_cid = EXCLUDED.record_cid,
+    \\  audio_key = EXCLUDED.audio_key,
     \\  duration_seconds = EXCLUDED.duration_seconds,
     \\  attempts = 0,
     \\  next_attempt_us = 0,
@@ -133,20 +149,20 @@ const measured_query =
     \\  observed_at_us = EXCLUDED.observed_at_us
 ;
 
-// Exponential backoff from ten minutes, capped at a week; a new record
-// version starts over.
+// Exponential backoff from ten minutes, capped at a week; new audio starts over.
 const failure_query =
     \\INSERT INTO plyr_index.track_measured_durations (
-    \\  record_uri, record_cid, duration_seconds, attempts, next_attempt_us, last_error, observed_at_us
-    \\) VALUES ($1, $2, NULL, 1, $4::bigint + 600000000, $3, $4)
+    \\  record_uri, record_cid, audio_key, duration_seconds, attempts, next_attempt_us, last_error, observed_at_us
+    \\) VALUES ($1, $2, $5, NULL, 1, $4::bigint + 600000000, $3, $4)
     \\ON CONFLICT (record_uri) DO UPDATE SET
     \\  record_cid = EXCLUDED.record_cid,
+    \\  audio_key = EXCLUDED.audio_key,
     \\  duration_seconds = NULL,
-    \\  attempts = CASE WHEN track_measured_durations.record_cid = EXCLUDED.record_cid
+    \\  attempts = CASE WHEN track_measured_durations.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key
     \\    THEN track_measured_durations.attempts + 1 ELSE 1 END,
     \\  next_attempt_us = $4::bigint + LEAST(
     \\    604800000000,
-    \\    600000000 * power(2, LEAST(16, CASE WHEN track_measured_durations.record_cid = EXCLUDED.record_cid
+    \\    600000000 * power(2, LEAST(16, CASE WHEN track_measured_durations.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key
     \\      THEN track_measured_durations.attempts ELSE 0 END))::bigint
     \\  ),
     \\  last_error = EXCLUDED.last_error,
@@ -156,9 +172,10 @@ const failure_query =
 /// The measured-duration table, for tests whose queries read a track's running time.
 pub fn createTestTable(pool: *pg.Pool) !void {
     _ = try pool.exec(@embedFile("migration_0055_measured_durations"), .{});
+    _ = try pool.exec("ALTER TABLE plyr_index.track_measured_durations ADD COLUMN audio_key TEXT", .{});
 }
 
-test "the prober measures, backs off, and starts over for a new version" {
+test "the prober measures, backs off, and starts over for new audio" {
     const postgres_test_lock = @import("../testing/postgres_lock.zig");
     const mirror_store = @import("postgres_mirror_store.zig");
     const url_z = std.c.getenv("PLYR_ZIG_TEST_DATABASE_URL") orelse return error.SkipZigTest;
@@ -221,15 +238,21 @@ test "the prober measures, backs off, and starts over for a new version" {
     try std.testing.expectEqual(@as(?i64, 3766), try read.get(?i64, 0));
     try read.deinit();
 
-    // an edit makes the measurement stale: reads drop it and the prober measures again
+    // an edit that keeps the audio keeps the measurement
     _ = try pool.exec("UPDATE plyr_index.track_records SET record_cid = 'cid1b' WHERE record_uri = 'at://a/1'", .{});
+    var kept = (try pool.row("SELECT " ++ comptime effectiveDuration("v") ++ " FROM plyr_index.track_records AS v WHERE v.record_uri = 'at://a/1'", .{})).?;
+    try std.testing.expectEqual(@as(?i64, 3766), try kept.get(?i64, 0));
+    try kept.deinit();
+    try std.testing.expectEqual(@as(usize, 0), (try store.candidates(arena.allocator(), 3_000, 10)).len);
+    // new audio makes it stale: reads drop it and the prober measures again
+    _ = try pool.exec("UPDATE plyr_index.track_records SET record_cid = 'cid1c', audio_url = 'https://audio.example/1b.mp3' WHERE record_uri = 'at://a/1'", .{});
     var stale = (try pool.row("SELECT " ++ comptime effectiveDuration("v") ++ " FROM plyr_index.track_records AS v WHERE v.record_uri = 'at://a/1'", .{})).?;
     try std.testing.expectEqual(@as(?i64, null), try stale.get(?i64, 0));
     try stale.deinit();
     const again = try store.candidates(arena.allocator(), 3_000, 10);
     try std.testing.expectEqual(@as(usize, 1), again.len);
-    try std.testing.expectEqualStrings("cid1b", again[0].record_cid);
-    // a measurement for a version that has since moved on is dropped
+    try std.testing.expectEqualStrings("https://audio.example/1b.mp3", again[0].audio_key);
+    // a measurement of audio the track no longer plays is dropped
     try std.testing.expect(!try store.recordMeasured(first[0], 1, 4_000));
     // a real clock reads in the quadrillions of microseconds, past int4
     try store.recordFailure(again[0], "Unsupported", 1_795_000_000_000_000);

@@ -12,8 +12,8 @@ test('a context holds the player when the current track belongs to it', () => {
   assert.equal(holdsCurrent(artistContext('did:plc:b'), now()), false);
 });
 
-test('a newer revision of the same track is a different track, except in a jam', () => {
-  assert.equal(holdsCurrent(tracksContext([ref('one', 'c2')]), now()), false);
+test('an edited track (new cid, same uri) is still the track that is playing', () => {
+  assert.equal(holdsCurrent(tracksContext([ref('one', 'c2')]), now()), true);
   assert.equal(holdsCurrent(tracksContext([ref('one', 'c2')]), now({ inJam: true })), true);
 });
 

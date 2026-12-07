@@ -82,6 +82,7 @@ CREATE TABLE plyr_index.track_delivery_origins (
 CREATE TABLE plyr_index.track_measured_durations (
     record_uri text PRIMARY KEY,
     record_cid text NOT NULL,
+    audio_key text,
     duration_seconds bigint,
     attempts integer NOT NULL DEFAULT 0,
     next_attempt_us bigint NOT NULL DEFAULT 0,

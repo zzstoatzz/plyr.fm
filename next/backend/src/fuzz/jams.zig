@@ -110,7 +110,7 @@ fn currentTrack(state: model.State) ?model.Track {
 
 fn sameTrack(a: ?model.Track, b: ?model.Track) bool {
     if (a == null or b == null) return a == null and b == null;
-    return std.mem.eql(u8, a.?.uri, b.?.uri) and std.mem.eql(u8, a.?.cid, b.?.cid);
+    return std.mem.eql(u8, a.?.uri, b.?.uri);
 }
 
 fn transition(_: void, case: *hegel.TestCase) !void {

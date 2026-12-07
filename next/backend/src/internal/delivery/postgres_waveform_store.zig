@@ -1,19 +1,22 @@
 //! Work queue and results for the waveform prober, straight off the projection.
 //!
-//! A candidate is a live, public track version with no levels for its current
-//! CID, unless an earlier attempt is still backing off. New tracks go first,
-//! so an upload gets its levels before the backfill reaches older ones. Levels
-//! only land while that version is still current, so a record edited
-//! mid-probe is simply picked up again.
+//! A candidate is a live, public track with no levels for its current audio,
+//! unless an earlier attempt is still backing off. New tracks go first, so an
+//! upload gets its levels before the backfill reaches older ones. Levels
+//! belong to the audio, not the record version: an edit that keeps the audio
+//! keeps them, and one that swaps the audio mid-probe drops them.
 
 const std = @import("std");
 const pg = @import("pg");
+const audioKey = @import("postgres_duration_store.zig").audioKey;
 
 pub const Candidate = struct {
     record_uri: []const u8,
     record_cid: []const u8,
     /// the mirrored copy when there is one, else the record's https audioUrl
     audio_url: []const u8,
+    /// which audio this is: see `audioKey`
+    audio_key: []const u8,
 };
 
 pub const Waveform = struct {
@@ -42,12 +45,13 @@ pub const PostgresWaveformStore = struct {
                 .record_uri = try dupe(allocator, row.get([]const u8, 0)),
                 .record_cid = try dupe(allocator, row.get([]const u8, 1)),
                 .audio_url = try dupe(allocator, row.get([]const u8, 2)),
+                .audio_key = try dupe(allocator, row.get([]const u8, 3)),
             }) catch return error.OutOfMemory;
         }
         return items.toOwnedSlice(allocator) catch error.OutOfMemory;
     }
 
-    /// Returns false when the record moved on (edited/deleted) during the probe.
+    /// Returns false when the track's audio changed or it was deleted during the probe.
     pub fn recordMeasured(self: PostgresWaveformStore, candidate: Candidate, waveform: Waveform, now_us: i64) Error!bool {
         const conn = self.pool.acquire() catch return error.StoreUnavailable;
         defer self.pool.release(conn);
@@ -58,6 +62,7 @@ pub const PostgresWaveformStore = struct {
             @as(i16, waveform.bands),
             waveform.levels,
             now_us,
+            candidate.audio_key,
         }) catch |err| {
             logError(conn, "waveform write failed", err);
             return error.StoreUnavailable;
@@ -73,14 +78,15 @@ pub const PostgresWaveformStore = struct {
             candidate.record_cid,
             reason[0..@min(reason.len, 255)],
             now_us,
+            candidate.audio_key,
         }) catch |err| {
             logError(conn, "waveform failure write failed", err);
             return error.StoreUnavailable;
         };
     }
 
-    /// The levels measured for the track's current version, if any. The
-    /// result and its CID belong to `allocator`.
+    /// The levels measured for the track's current audio, if any, with the
+    /// track's current CID. The result belongs to `allocator`.
     pub fn get(self: PostgresWaveformStore, allocator: std.mem.Allocator, record_uri: []const u8) Error!?struct { cid: []const u8, waveform: Waveform } {
         const conn = self.pool.acquire() catch return error.StoreUnavailable;
         defer self.pool.release(conn);
@@ -117,7 +123,8 @@ fn logError(conn: *pg.Conn, message: []const u8, err: anyerror) void {
 // Private (space) audio is never fetched: only versions that play from a
 // public URL, the mirrored copy first.
 const candidate_query =
-    \\SELECT v.record_uri, v.record_cid, COALESCE(d.origin_url, v.audio_url)
+    \\SELECT v.record_uri, v.record_cid, COALESCE(d.origin_url, v.audio_url),
+++ " " ++ audioKey("v") ++ "\n" ++
     \\FROM plyr_index.track_records AS v
     \\JOIN plyr_index.account_availability AS aa
     \\  ON aa.repo_did = v.owner_did AND aa.available
@@ -132,22 +139,26 @@ const candidate_query =
     \\  AND COALESCE(d.origin_url, v.audio_url) LIKE 'https://%'
     \\  -- production's gated audio answers only its signed-in supporters
     \\  AND COALESCE(d.origin_url, v.audio_url) NOT LIKE 'https://api.plyr.fm/%'
-    \\  AND (w.record_uri IS NULL OR w.record_cid <> v.record_cid
+    \\  AND (w.record_uri IS NULL OR w.audio_key IS DISTINCT FROM
+++ " " ++ audioKey("v") ++ "\n" ++
     \\    OR (w.levels IS NULL AND w.next_attempt_us <= $1))
-    \\ORDER BY (w.record_uri IS NOT NULL AND w.record_cid = v.record_cid), v.indexed_at_us DESC, v.record_uri
+    \\ORDER BY (w.record_uri IS NOT NULL AND w.audio_key IS NOT DISTINCT FROM
+++ " " ++ audioKey("v") ++ "), v.indexed_at_us DESC, v.record_uri\n" ++
     \\LIMIT $2
 ;
 
-// Writes only while the measured record version is still the current one.
+// Writes only while the measured audio is still the track's audio.
 const measured_query =
     \\INSERT INTO plyr_index.track_waveforms (
-    \\  record_uri, record_cid, fps, bands, levels, attempts, next_attempt_us, last_error, observed_at_us
+    \\  record_uri, record_cid, audio_key, fps, bands, levels, attempts, next_attempt_us, last_error, observed_at_us
     \\)
-    \\SELECT $1, $2, $3, $4, $5, 0, 0, NULL, $6
+    \\SELECT $1, $2, $7, $3, $4, $5, 0, 0, NULL, $6
     \\FROM plyr_index.track_records AS v
-    \\WHERE v.record_uri = $1 AND v.record_cid = $2 AND NOT v.deleted
+    \\WHERE v.record_uri = $1 AND NOT v.deleted AND
+++ " " ++ audioKey("v") ++ " = $7\n" ++
     \\ON CONFLICT (record_uri) DO UPDATE SET
     \\  record_cid = EXCLUDED.record_cid,
+    \\  audio_key = EXCLUDED.audio_key,
     \\  fps = EXCLUDED.fps,
     \\  bands = EXCLUDED.bands,
     \\  levels = EXCLUDED.levels,
@@ -157,38 +168,39 @@ const measured_query =
     \\  observed_at_us = EXCLUDED.observed_at_us
 ;
 
-// Exponential backoff from ten minutes, capped at a week; a new record
-// version starts over.
+// Exponential backoff from ten minutes, capped at a week; new audio starts over.
 const failure_query =
     \\INSERT INTO plyr_index.track_waveforms (
-    \\  record_uri, record_cid, fps, bands, levels, attempts, next_attempt_us, last_error, observed_at_us
-    \\) VALUES ($1, $2, NULL, NULL, NULL, 1, $4::bigint + 600000000, $3, $4)
+    \\  record_uri, record_cid, audio_key, fps, bands, levels, attempts, next_attempt_us, last_error, observed_at_us
+    \\) VALUES ($1, $2, $5, NULL, NULL, NULL, 1, $4::bigint + 600000000, $3, $4)
     \\ON CONFLICT (record_uri) DO UPDATE SET
     \\  record_cid = EXCLUDED.record_cid,
+    \\  audio_key = EXCLUDED.audio_key,
     \\  fps = NULL,
     \\  bands = NULL,
     \\  levels = NULL,
-    \\  attempts = CASE WHEN track_waveforms.record_cid = EXCLUDED.record_cid
+    \\  attempts = CASE WHEN track_waveforms.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key
     \\    THEN track_waveforms.attempts + 1 ELSE 1 END,
     \\  next_attempt_us = $4::bigint + LEAST(
     \\    604800000000,
-    \\    600000000 * power(2, LEAST(16, CASE WHEN track_waveforms.record_cid = EXCLUDED.record_cid
+    \\    600000000 * power(2, LEAST(16, CASE WHEN track_waveforms.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key
     \\      THEN track_waveforms.attempts ELSE 0 END))::bigint
     \\  ),
     \\  last_error = EXCLUDED.last_error,
     \\  observed_at_us = EXCLUDED.observed_at_us
 ;
 
-// Only levels measured for the version the projection holds now.
+// Only levels measured from the audio the track plays now.
 const get_query =
-    \\SELECT w.record_cid, w.fps, w.bands, w.levels
+    \\SELECT v.record_cid, w.fps, w.bands, w.levels
     \\FROM plyr_index.track_waveforms AS w
     \\JOIN plyr_index.track_records AS v
-    \\  ON v.record_uri = w.record_uri AND v.record_cid = w.record_cid AND NOT v.deleted
+    \\  ON v.record_uri = w.record_uri AND NOT v.deleted AND w.audio_key =
+++ " " ++ audioKey("v") ++ "\n" ++
     \\WHERE w.record_uri = $1 AND w.levels IS NOT NULL
 ;
 
-test "the prober measures new tracks first, backs off, and starts over for a new version" {
+test "the prober measures new tracks first, backs off, and starts over for new audio" {
     const postgres_test_lock = @import("../testing/postgres_lock.zig");
     const mirror_store = @import("postgres_mirror_store.zig");
     const url_z = std.c.getenv("PLYR_ZIG_TEST_DATABASE_URL") orelse return error.SkipZigTest;
@@ -217,6 +229,7 @@ test "the prober measures new tracks first, backs off, and starts over for a new
     , .{});
     try mirror_store.createTestTables(pool);
     _ = try pool.exec(@embedFile("migration_0062_track_waveforms"), .{});
+    _ = try pool.exec(@embedFile("migration_0073_waveform_audio_key"), .{});
     _ = try pool.exec("INSERT INTO plyr_index.account_availability VALUES ('did:plc:a', true), ('did:plc:gone', false)", .{});
     _ = try pool.exec(
         \\INSERT INTO plyr_index.track_records (record_uri, record_cid, owner_did, audio_url, audio_blob_cid, audio_space, indexed_at_us) VALUES
@@ -256,8 +269,11 @@ test "the prober measures new tracks first, backs off, and starts over for a new
     const later = try store.candidates(arena, 1000 + 600000000, 10);
     try std.testing.expectEqual(@as(usize, 2), later.len);
 
-    // an edit makes the old levels stale: not served, measured again
+    // an edit that keeps the audio keeps the levels
     _ = try pool.exec("UPDATE plyr_index.track_records SET record_cid = 'cidn2' WHERE record_uri = 'at://a/new'", .{});
+    try std.testing.expectEqualStrings("cidn2", (try store.get(arena, "at://a/new")).?.cid);
+    // new audio makes them stale: not served, measured again
+    _ = try pool.exec("UPDATE plyr_index.track_records SET record_cid = 'cidn3', audio_url = 'https://audio.example/n2.mp3' WHERE record_uri = 'at://a/new'", .{});
     try std.testing.expect((try store.get(arena, "at://a/new")) == null);
     try std.testing.expect(!(try store.recordMeasured(first[0], .{ .fps = 20, .bands = 4, .levels = &.{ 1, 2, 3, 4 } }, 3000)));
     const edited = try store.candidates(arena, 3000, 10);
