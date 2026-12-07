@@ -24,10 +24,6 @@ CREATE TABLE plyr_index.track_like_counts (
     CONSTRAINT ck_track_like_counts_nonnegative CHECK (like_count >= 0)
 );
 
-CREATE INDEX ix_like_records_collection_subject_live
-    ON plyr_index.like_records (collection, subject_uri)
-    WHERE NOT deleted;
-
 CREATE FUNCTION plyr_index.refresh_like_counts(
     collections TEXT[], uris TEXT[]
 ) RETURNS void

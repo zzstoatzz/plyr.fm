@@ -86,5 +86,5 @@ test "the per-track count migration splits into whole statements" {
         }
     }
     try std.testing.expectEqual(@as(usize, 4), functions);
-    try std.testing.expectEqual(@as(usize, 24), count);
+    try std.testing.expectEqual(@as(usize, 23), count);
 }
