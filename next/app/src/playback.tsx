@@ -1,5 +1,4 @@
-import { blockedInQueue } from '@plyr/next-core/blocked-accounts';
-import { useBlocked } from './moderation/blocking';
+import { useBlockedQueue } from './moderation/blocked-queue';
 import { recordPlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
 import { LoadingWatchdog } from './loading-watchdog';
 import { trackArtwork } from '@plyr/next-core/artwork';
@@ -501,22 +500,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       personal.shuffle();
     }
   };
-  // One gate for everything that fills the queue (shuffle, starters, keep playing, radio, another device):
-  // upcoming tracks by blocked accounts leave it as they arrive, and one of theirs playing now is skipped.
-  const blocked = useBlocked();
-  const screened = useRef<{ queue: Track[]; index: number; blocked: ReadonlySet<string> } | null>(null);
-  useEffect(() => {
-    if (privateMode.current || value.jam) return;
-    const last = screened.current;
-    if (last && last.queue === value.queue && last.index === value.index && last.blocked === blocked) return;
-    screened.current = { queue: value.queue, index: value.index, blocked };
-    const { remove, current } = blockedInQueue(value.queue, value.index, blocked);
-    for (const at of remove) value.remove(at);
-    if (current) {
-      if (value.index + 1 < value.queue.length - remove.length) void value.next();
-      else value.setPlaying(false);
-    }
-  });
+  useBlockedQueue(value, !privateMode.current && !value.jam);
   const shown = value.current;
   useRemoteTrackControls(player, lockScreenSuspended ? 'yielded' : shown && ready && !remoteOutput ? {
     metadata: { title: shown.metadata.title, artist: shown.metadata.artist_name || shown.artist.profile.display_name || shown.artist.profile.handle, artworkUrl: trackArtwork(shown) },
