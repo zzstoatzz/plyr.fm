@@ -66,11 +66,11 @@ def notify_queue(store: Store, messenger: Messenger, site: str, moderators: list
     total = 0
     while True:
         events = store.queue_entries_after(position)
-        text = queue.render(events, site)
-        if text is None:
+        message = queue.render(events, site)
+        if message is None:
             return total
         for did in moderators:
-            messenger.message(did, text)
+            messenger.message(did, message)
         position = events[-1].id
         store.advance(position, QUEUE_CURSOR)
         store.commit()
@@ -193,10 +193,10 @@ class SignInWhenNeeded:
             self.account = Bluesky(*self.credentials)
         return self.account.post(segments, reply_to=reply_to, image=image)
 
-    def message(self, recipient_did: str, text: str) -> None:
+    def message(self, recipient_did: str, segments: list[Segment]) -> None:
         if self.account is None:
             self.account = Bluesky(*self.credentials)
-        self.account.message(recipient_did, text)
+        self.account.message(recipient_did, segments)
 
 
 def main(argv: list[str] | None = None) -> None:

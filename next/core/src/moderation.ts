@@ -21,18 +21,70 @@ export const ACCOUNT_LABELS = ['ai'] as const;
 
 export type Decision = 'acknowledged' | 'override_allow' | 'override_exclude' | 'override_clear' | 'label_applied' | 'label_negated';
 
+export type QueuePerson = { did: string; handle: string | null; displayName: string | null };
+
+/** The entry that says why a subject is in the queue: its newest report, else its newest flag. */
+export type QueueWhy = {
+	action: 'reported' | 'flagged_by_scan' | 'flagged_by_rule' | string;
+	/** a reporter's DID, or `scan:audd`, `scan:cover`, `rule:volume`... */
+	actor: string;
+	reasonType: string | null;
+	/** a reporter's note, or what a scan or rule found, one finding a line */
+	reason: string | null;
+	reporter: QueuePerson | null;
+	createdAt: number;
+};
+
 export type QueueItem = {
 	cursor: number;
 	subject: string;
 	openedAt: number;
 	openCount: number;
 	reasonTypes: string[];
+	/** a track's title, an album or playlist's name, an account's display name */
 	trackTitle: string | null;
 	trackOwner: string | null;
 	decision: string | null;
 	/** set when the subject is an album or playlist */
 	listType?: 'album' | 'playlist' | null;
+	owner?: QueuePerson | null;
+	/** a track's cover, an account's avatar */
+	imageUrl?: string | null;
+	why?: QueueWhy | null;
+	/** someone reported it, as opposed to only a scan or rule */
+	reported?: boolean;
+	/** set on done items: what closed it and when */
+	closedAction?: string | null;
+	closedAt?: number | null;
 };
+
+export type QueueState = 'waiting' | 'done';
+export type QueueSource = 'all' | 'reports' | 'automatic';
+export type QueueOrder = 'oldest' | 'newest';
+export type QueueQuery = { cursor?: string; state?: QueueState; source?: QueueSource; order?: QueueOrder; subject?: string };
+export type QueueCounts = { waiting: number; reports: number; automatic: number };
+
+const reasonLabel = (value: string | null | undefined) => REPORT_REASONS.find(option => option.value === value)?.label ?? 'something else';
+
+/** One line on why an item is in the queue, as the list shows it. */
+export function queueWhy(why: QueueWhy | null | undefined): string {
+	if (!why) return 'flagged automatically';
+	const first = why.reason?.trim().split('\n')[0]?.trim() ?? '';
+	if (why.action === 'reported') return first ? `${reasonLabel(why.reasonType)} · "${first}"` : reasonLabel(why.reasonType);
+	if (why.actor === 'scan:cover') return first ? `cover: ${first}` : 'the cover check flagged it';
+	if (why.action === 'flagged_by_scan') return first ? `sounds like ${first.replace(' - ', ' – ')}` : 'matched a recording';
+	return first || 'flagged automatically';
+}
+
+/** Who or what put it here, for the review's "why it's here" box. */
+export function queueWhySource(why: QueueWhy | null | undefined): string {
+	if (!why) return 'flagged automatically';
+	if (why.action === 'reported') return `reported by ${why.reporter?.displayName ?? why.reporter?.handle ?? 'someone'}`;
+	if (why.actor === 'scan:cover') return 'the cover check';
+	if (why.action === 'flagged_by_scan') return 'the recording check';
+	if (why.actor === 'rule:volume') return 'lots of uploads at once';
+	return 'flagged automatically';
+}
 
 export type SubjectEvent = {
 	id: number;
@@ -96,9 +148,11 @@ export function createModerationClient(agent: Agent, config: ModerationConfig) {
 			const trimmed = detail.trim();
 			await call(config.methods.createReport, { method: 'POST', body: JSON.stringify({ subject, reasonType: reason, ...(trimmed ? { reason: trimmed } : {}) }) }, signal);
 		},
-		async queue(cursor?: string, signal?: AbortSignal): Promise<{ items: QueueItem[]; cursor?: string }> {
-			const body = await call(config.methods.getQueue, { query: cursor ? { cursor } : {} }, signal) as { items?: QueueItem[]; cursor?: string };
-			return { items: body.items ?? [], cursor: body.cursor };
+		/** The first page of a list also carries `counts` for the filters. */
+		async queue(options: QueueQuery = {}, signal?: AbortSignal): Promise<{ items: QueueItem[]; cursor?: string; counts?: QueueCounts }> {
+			const query = Object.fromEntries(Object.entries(options).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''));
+			const body = await call(config.methods.getQueue, { query }, signal) as { items?: QueueItem[]; cursor?: string; counts?: QueueCounts };
+			return { items: body.items ?? [], cursor: body.cursor, counts: body.counts };
 		},
 		async subject(subject: string, signal?: AbortSignal): Promise<SubjectEvent[]> {
 			const body = await call(config.methods.getSubject, { query: { subject } }, signal) as { events?: SubjectEvent[] };

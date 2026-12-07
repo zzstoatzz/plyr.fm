@@ -3,41 +3,156 @@
 Reports and scan flags are never posted in public (see decisions.py), so
 without this they only sit in the queue until someone opens it. Each run
 sends every moderator one direct message covering what came in since the last
-run. The message names the queue, not the uploader: it's for the people who
-decide, and it says what came in, not what to think of it.
+run. It names each item the way the queue does (title, who made it, why it's
+there) and links each one straight to its review, so the message alone says
+whether it needs looking at now.
 """
 
-from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass
+from urllib.parse import quote
 
-from .decisions import Event, subject_of
+from .text import Segment
 
 # the entries that put a subject in the queue; 'acknowledged' takes one out
 QUEUED = frozenset({'reported', 'flagged_by_scan', 'flagged_by_rule'})
-
-_KIND = {
-    'reported': ('report', 'reports'),
-    'flagged_by_scan': ('scan flag', 'scan flags'),
-    'flagged_by_rule': ('rule flag', 'rule flags'),
-}
 LISTED = 5
+NOTE_CHARS = 140
+
+# next/core/src/moderation.ts REPORT_REASONS
+REASONS = {
+    'copyright': "someone else's music",
+    'sexual': "sexual content that isn't marked",
+    'spam': 'spam',
+    'harassment': 'harassment or hate',
+    'impersonation': 'pretending to be someone',
+    'other': 'something else',
+}
 
 
-def render(events: Sequence[Event], site: str) -> str | None:
+@dataclass(frozen=True)
+class Entry:
+    """A queue entry with what the message names it by, read beside it."""
+
+    id: int
+    subject_uri: str
+    action: str
+    actor: str = ''
+    reason_type: str | None = None
+    reason: str | None = None
+    # a track's title, an album or playlist's name, an account's display name
+    title: str | None = None
+    # display name of whoever made it
+    owner: str | None = None
+    # display name of the reporter
+    reporter: str | None = None
+    list_type: str | None = None
+
+
+def review_url(site: str, uri: str) -> str:
+    return f'{site}/moderation?item={quote(uri, safe="")}'
+
+
+def noun(entry: Entry) -> str:
+    uri = entry.subject_uri
+    if uri.startswith('did:'):
+        return 'account'
+    if entry.list_type in ('album', 'playlist'):
+        return entry.list_type
+    collection = uri.removeprefix('at://').split('/')[1] if uri.count('/') >= 4 else ''
+    if collection.endswith('.track'):
+        return 'track'
+    if collection.endswith('.comment'):
+        return 'comment'
+    return 'post'
+
+
+def _clip(text: str, limit: int) -> str:
+    text = ' '.join(text.split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + '…'
+
+
+def why(entry: Entry) -> str:
+    """One line on why it's in the queue: the reason given, or what a check found."""
+    first = (entry.reason or '').strip().splitlines()[0] if (entry.reason or '').strip() else ''
+    if entry.action == 'reported':
+        label = REASONS.get(entry.reason_type or '', 'something else')
+        return (
+            f'{label} · "{_clip(entry.reason, NOTE_CHARS)}"'
+            if entry.reason and entry.reason.strip()
+            else f'{label} · no note'
+        )
+    if entry.actor == 'scan:cover':
+        return f'cover: {first}' if first else 'the cover check flagged it'
+    if entry.action == 'flagged_by_scan':
+        return f'sounds like {first.replace(" - ", " – ", 1)}' if first else 'matched a recording'
+    return first or 'flagged automatically'
+
+
+def _name(entry: Entry, site: str) -> list[Segment]:
+    title = entry.title or ('an account' if entry.subject_uri.startswith('did:') else 'something that was deleted')
+    parts = [Segment(title, review_url(site, entry.subject_uri))]
+    if entry.owner and not entry.subject_uri.startswith('did:'):
+        parts.append(Segment(f' by {entry.owner}'))
+    return parts
+
+
+def _opening(entry: Entry, reports: int) -> str:
+    if entry.action == 'reported':
+        who = entry.reporter or 'someone'
+        if reports > 1:
+            return f'{reports} people reported {_article(noun(entry))} {noun(entry)}: '
+        return f'{who} reported {_article(noun(entry))} {noun(entry)}: '
+    if entry.actor == 'scan:cover':
+        return f'the cover check flagged {_article(noun(entry))} {noun(entry)}: '
+    if entry.action == 'flagged_by_scan':
+        return f'the recording check flagged {_article(noun(entry))} {noun(entry)}: '
+    return f'a rule flagged {_article(noun(entry))} {noun(entry)}: '
+
+
+def _kind(entry: Entry) -> str:
+    if entry.action == 'reported':
+        return 'reported'
+    if entry.actor == 'scan:cover':
+        return 'cover check'
+    if entry.action == 'flagged_by_scan':
+        return 'recording match'
+    return 'flagged'
+
+
+def _article(word: str) -> str:
+    return 'an' if word[:1] in 'aeiou' else 'a'
+
+
+def render(entries: Sequence[Entry], site: str) -> list[Segment] | None:
     """One message for a run's new entries, None when there are none."""
-    if not events:
+    if not entries:
         return None
-    counts = Counter(e.action for e in events)
-    parts = [f'{n} {_KIND[action][0 if n == 1 else 1]}' for action, n in sorted(counts.items(), key=lambda kv: -kv[1])]
-    lines = [f'new in the moderation queue: {", ".join(parts)}']
-    seen: list[str] = []
-    for event in events:
-        if event.subject_uri not in seen:
-            seen.append(event.subject_uri)
-    for uri in seen[:LISTED]:
-        subject = subject_of(Event(id=0, subject_uri=uri, action='reported'), site)
-        lines.append(f'· {subject.noun}: {subject.url or uri}')
-    if len(seen) > LISTED:
-        lines.append(f'· and {len(seen) - LISTED} more')
-    lines.append(f'{site}/moderation')
-    return '\n'.join(lines)
+    # each subject once, named by its newest report (a person asked), else
+    # its newest flag; reports are counted
+    latest: dict[str, Entry] = {}
+    reports: dict[str, int] = {}
+    for entry in entries:
+        if entry.action == 'reported':
+            reports[entry.subject_uri] = reports.get(entry.subject_uri, 0) + 1
+            latest[entry.subject_uri] = entry
+        elif reports.get(entry.subject_uri, 0) == 0:
+            latest[entry.subject_uri] = entry
+    subjects = list(latest.values())
+    if len(subjects) == 1:
+        entry = subjects[0]
+        return [
+            Segment(_opening(entry, reports.get(entry.subject_uri, 0))),
+            *_name(entry, site),
+            Segment(f'\n{why(entry)}\n'),
+            Segment('review it', review_url(site, entry.subject_uri)),
+        ]
+    segments = [Segment(f'{len(subjects)} new to look at')]
+    for entry in subjects[:LISTED]:
+        count = reports.get(entry.subject_uri, 0)
+        kind = f'{count} reports' if count > 1 else _kind(entry)
+        segments += [Segment(f'\n· {kind}: '), *_name(entry, site), Segment(f' ({why(entry)})')]
+    if len(subjects) > LISTED:
+        segments.append(Segment(f'\n· and {len(subjects) - LISTED} more'))
+    segments += [Segment('\n'), Segment('open the queue', f'{site}/moderation')]
+    return segments

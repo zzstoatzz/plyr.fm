@@ -26,19 +26,32 @@ the queue.
 
 ## working through it
 
-The queue lists everything waiting for a person, oldest first. Each item shows
-why it's there: the reasons people gave when they reported it, or "flagged
-automatically" when a scan flagged it. If several people reported the same
-thing, the count is shown.
+The queue lists everything waiting for a person. Show only **reports** (someone
+reported it) or only **automatic** flags (a scan or rule found something), and
+sort oldest or newest first; the order is remembered. **done** lists what has
+been decided, newest first, so a mistake is easy to find and undo.
+
+Each item names who made it and says in one line why it's there: the reason
+and note a reporter gave, the recording a scan heard, what the cover check
+saw, or the rule that fired.
 
 Open an item to see:
 
-- a link to the track, album, playlist or profile
+- **why it's here**: who reported it or which check flagged it, with the full
+  note or findings
+- a play button and a link to the track, album, playlist or profile
 - **what happened**: every report, flag and earlier decision, with dates and
   any notes
 - whether it's currently allowed or kept off feeds
 
-Listen to the track or look at the profile before deciding.
+Each item has its own address, so a link opens straight onto its review.
+
+## alerts
+
+When something new comes in, moderation.plyr.fm sends each moderator a direct
+message within about ten minutes. It names each item by title and who made it,
+says who reported it and why (or what a check found), and links straight to
+its review.
 
 ## deciding
 
