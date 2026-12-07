@@ -224,7 +224,7 @@
 						{#await import('$lib/catalog/TrackComments.svelte')}
 							<Loading label="loading comments" />
 						{:then component}
-							<component.default {track} playFrom={player.canPlayFrom(track) ? playFrom : undefined} />
+							{#key track.id}<component.default {track} playFrom={player.canPlayFrom(track) ? playFrom : undefined} />{/key}
 						{:catch}
 							<p role="alert" class="state">could not open comments.</p>
 						{/await}

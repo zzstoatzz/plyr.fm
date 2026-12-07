@@ -53,3 +53,9 @@ test('words never fold, even when they repeat', () => {
   const items = [1_000, 1_100, 1_200].map(ms => ({ ms, text: 'yes' }));
   assert.deepEqual(commentRows(items, item => item.ms, item => item.text, item => String(item.ms)).map(row => row.kind), ['one', 'one', 'one']);
 });
+
+test('a pile holds across other comments in the same second and the emoji-style marker', () => {
+  const items = [{ id: 'a', ms: 39_100, text: '❤️' }, { id: 'w', ms: 39_300, text: 'wow' }, { id: 'b', ms: 39_500, text: '❤' }, { id: 'c', ms: 39_900, text: '❤️' }, { id: 'd', ms: 40_000, text: '❤️' }];
+  const rows = commentRows(items, item => item.ms, item => item.text, item => item.id);
+  assert.deepEqual(rows.map(row => row.kind === 'pile' ? `pile${row.items.length}` : row.item.id), ['pile3', 'w', 'd']);
+});

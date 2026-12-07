@@ -40,18 +40,21 @@ export const PILE_MIN = 3;
 
 export type CommentRow<T> = { kind: 'one'; key: string; item: T } | { kind: 'pile'; key: string; items: T[]; text: string; at: number };
 
-/** Every comment in time order, with a run of the same emoji left at the same second folded into one row. */
+/** Every comment in time order, with 3+ of the same emoji left in the same second folded into one row where the first of them sits. */
 export function commentRows<T>(items: readonly T[], at: (item: T) => number, text: (item: T) => string, key: (item: T) => string): CommentRow<T>[] {
-  const rows: CommentRow<T>[] = [];
+  const same = (item: T) => emojiOnly(text(item)) ? `${Math.floor(at(item) / 1000)}:${text(item).replace(/\uFE0F|\s/g, '')}` : undefined;
+  const groups = new Map<string, T[]>();
   const sorted = byTime(items, at);
-  for (let start = 0; start < sorted.length;) {
-    const first = sorted[start];
-    const same = emojiOnly(text(first)) ? text(first).trim() : undefined;
-    let end = start + 1;
-    while (same && end < sorted.length && text(sorted[end]).trim() === same && Math.floor(at(sorted[end]) / 1000) === Math.floor(at(first) / 1000)) end++;
-    if (same && end - start >= PILE_MIN) rows.push({ kind: 'pile', key: `pile:${key(first)}`, items: sorted.slice(start, end), text: same, at: at(first) });
-    else for (const item of sorted.slice(start, end)) rows.push({ kind: 'one', key: key(item), item });
-    start = end;
+  for (const item of sorted) {
+    const group = same(item);
+    if (group) groups.set(group, [...groups.get(group) ?? [], item]);
+  }
+  const rows: CommentRow<T>[] = [];
+  for (const item of sorted) {
+    const group = same(item);
+    const pile = group ? groups.get(group)! : [];
+    if (pile.length < PILE_MIN) rows.push({ kind: 'one', key: key(item), item });
+    else if (pile[0] === item) rows.push({ kind: 'pile', key: `pile:${key(item)}`, items: pile, text: text(item).trim(), at: at(item) });
   }
   return rows;
 }

@@ -10,7 +10,7 @@
 	import { comments } from '$lib/listening/comments';
 	import CommentComposer from '$lib/listening/CommentComposer.svelte';
 	import { auth } from '$lib/auth';
-		import Loading from '$lib/ui/Loading.svelte';
+	import Loading from '$lib/ui/Loading.svelte';
 	import ReportSheet from '$lib/moderation/ReportSheet.svelte';
 	import CommentMenu from '$lib/listening/CommentMenu.svelte';
 	import { trackHref } from '$lib/tracks';
