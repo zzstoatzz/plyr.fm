@@ -77,10 +77,9 @@ const ai_artist_filter =
     \\    AND v.owner_did NOT IN (
     \\      SELECT own.owner_did FROM plyr_index.track_records AS own
     \\      JOIN plyr_index.legacy_track_tags AS annotation
-    \\        ON annotation.record_uri = own.record_uri AND annotation.observed_record_cid = own.record_cid
+    \\        ON annotation.record_uri = own.record_uri
     \\      JOIN plyr_index.track_tag_records AS observed
-    \\        ON observed.record_uri = annotation.record_uri
-    \\        AND observed.record_cid = annotation.observed_record_cid AND NOT observed.tags_present
+    \\        ON observed.record_uri = annotation.record_uri AND NOT observed.tags_present
     \\      WHERE NOT own.deleted AND own.collection = $1
     \\        AND annotation.tag = ANY(plyr_index.normalize_track_tags($6::text[]))
     \\    )

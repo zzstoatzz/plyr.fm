@@ -71,6 +71,9 @@ pub fn build(b: *std.Build) void {
     root_module.addAnonymousImport("migration_0062_track_waveforms", .{
         .root_source_file = b.path("migrations/0062_add_track_waveforms.sql"),
     });
+    root_module.addAnonymousImport("migration_0073_waveform_audio_key", .{
+        .root_source_file = b.path("migrations/0073_key_waveforms_on_audio.sql"),
+    });
     root_module.addAnonymousImport("migration_0049", .{
         .root_source_file = b.path("migrations/0049_add_moderation_labels.sql"),
     });
