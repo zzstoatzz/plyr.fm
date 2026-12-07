@@ -240,9 +240,9 @@ const waiting_query =
     \\  GROUP BY e.subject_uri
     \\)
 ++ describe ++
-    \\  AND CASE WHEN $4 THEN ($2 = 0 OR s.cursor < $2) ELSE s.cursor > $2 END
+    \\  AND CASE WHEN $4 THEN ($2::bigint = 0 OR s.cursor < $2::bigint) ELSE s.cursor > $2::bigint END
     \\ORDER BY CASE WHEN $4 THEN -s.cursor ELSE s.cursor END
-    \\LIMIT $1
+    \\LIMIT $1::bigint
 ;
 
 // closed by its newest closing entry and not reopened since; the why is what
@@ -262,8 +262,13 @@ const done_query =
     \\         max(o.id) AS last_open_id,
     \\         c.action AS closed_action, (extract(epoch FROM c.created_at) * 1000)::bigint AS closed_at_ms
     \\  FROM closes c
-    \\  JOIN plyr_moderation.events o ON o.subject_uri = c.subject_uri AND o.action IN
+    \\  JOIN plyr_moderation.events o ON o.subject_uri = c.subject_uri AND o.id < c.id AND o.action IN
 ++ log.SQL_OPENING ++
+    \\  -- only what opened this review, not reviews closed before it
+    \\   AND o.id > coalesce((SELECT max(p.id) FROM plyr_moderation.events p
+    \\     WHERE p.subject_uri = c.subject_uri AND p.id < c.id AND p.action IN
+++ log.SQL_CLOSING ++
+    \\   ), 0)
     \\  WHERE NOT EXISTS (
     \\    SELECT 1 FROM plyr_moderation.events r
     \\    WHERE r.subject_uri = c.subject_uri AND r.id > c.id AND r.action IN
@@ -272,9 +277,9 @@ const done_query =
     \\  GROUP BY c.subject_uri, c.id, c.action, c.created_at
     \\)
 ++ describe ++
-    \\  AND ($2 = 0 OR s.cursor < $2) AND ($4 OR true)
+    \\  AND ($2::bigint = 0 OR s.cursor < $2::bigint) AND ($4 OR true)
     \\ORDER BY s.cursor DESC
-    \\LIMIT $1
+    \\LIMIT $1::bigint
 ;
 
 const counts_query =

@@ -85,3 +85,13 @@ def test_long_runs_are_cut():
     assert '· and 3 more' in text
     assert text.count('· flagged:') == 5
     assert 'something that was deleted' in text
+
+
+def test_a_long_run_fits_one_chat_message():
+    entries = [
+        Entry(i, f'{TRACK}{i}', 'flagged_by_rule', 'rule:volume', reason='x' * 2000, title='t' * 640, owner='o' * 640)
+        for i in range(8)
+    ]
+    segments = queue.render(entries, SITE)
+    assert len(plain(segments)) <= queue.MAX_CHARS
+    assert 'more' in plain(segments)

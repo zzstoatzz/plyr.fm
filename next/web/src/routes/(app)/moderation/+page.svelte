@@ -67,7 +67,7 @@
 	}
 	const day = (ms: number) => shortDate(ms);
 	const isAccount = (item: QueueItem) => item.subject.startsWith('did:');
-	const isTrack = (item: QueueItem) => item.subject.includes('.track/') && !item.listType;
+	const isTrack = (item: QueueItem) => item.trackTitle !== null && item.subject.includes('.track/') && !item.listType;
 	const isList = (item: QueueItem) => !!item.listType;
 	const takesDecisions = (item: QueueItem) => isTrack(item) || isList(item);
 	function title(item: QueueItem): string {
@@ -116,6 +116,8 @@
 				if (found) { if (state === 'done') { tab = 'done'; await load(); } return open(found, false); }
 			} catch { return; }
 		}
+		toast.add("that item isn't in the queue anymore", 'info');
+		select(null);
 	}
 
 	async function load(more = false) {

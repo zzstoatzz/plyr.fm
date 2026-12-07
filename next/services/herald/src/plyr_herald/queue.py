@@ -12,12 +12,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from urllib.parse import quote
 
-from .text import Segment
+from .text import Segment, length
 
 # the entries that put a subject in the queue; 'acknowledged' takes one out
 QUEUED = frozenset({'reported', 'flagged_by_scan', 'flagged_by_rule'})
 LISTED = 5
 NOTE_CHARS = 140
+NAME_CHARS = 80
+# bluesky chat takes 1000 graphemes; a message over it fails every run
+MAX_CHARS = 950
 
 # next/core/src/moderation.ts REPORT_REASONS
 REASONS = {
@@ -82,6 +85,7 @@ def why(entry: Entry) -> str:
             if entry.reason and entry.reason.strip()
             else f'{label} · no note'
         )
+    first = _clip(first, NOTE_CHARS)
     if entry.actor == 'scan:cover':
         return f'cover: {first}' if first else 'the cover check flagged it'
     if entry.action == 'flagged_by_scan':
@@ -91,9 +95,9 @@ def why(entry: Entry) -> str:
 
 def _name(entry: Entry, site: str) -> list[Segment]:
     title = entry.title or ('an account' if entry.subject_uri.startswith('did:') else 'something that was deleted')
-    parts = [Segment(title, review_url(site, entry.subject_uri))]
+    parts = [Segment(_clip(title, NAME_CHARS), review_url(site, entry.subject_uri))]
     if entry.owner and not entry.subject_uri.startswith('did:'):
-        parts.append(Segment(f' by {entry.owner}'))
+        parts.append(Segment(f' by {_clip(entry.owner, NAME_CHARS)}'))
     return parts
 
 
@@ -147,12 +151,18 @@ def render(entries: Sequence[Entry], site: str) -> list[Segment] | None:
             Segment(f'\n{why(entry)}\n'),
             Segment('review it', review_url(site, entry.subject_uri)),
         ]
-    segments = [Segment(f'{len(subjects)} new to look at')]
+    lines: list[list[Segment]] = []
     for entry in subjects[:LISTED]:
         count = reports.get(entry.subject_uri, 0)
         kind = f'{count} reports' if count > 1 else _kind(entry)
-        segments += [Segment(f'\n· {kind}: '), *_name(entry, site), Segment(f' ({why(entry)})')]
-    if len(subjects) > LISTED:
-        segments.append(Segment(f'\n· and {len(subjects) - LISTED} more'))
-    segments += [Segment('\n'), Segment('open the queue', f'{site}/moderation')]
-    return segments
+        lines.append([Segment(f'\n· {kind}: '), *_name(entry, site), Segment(f' ({why(entry)})')])
+    while True:
+        segments = [Segment(f'{len(subjects)} new to look at')]
+        for line in lines:
+            segments += line
+        if len(subjects) > len(lines):
+            segments.append(Segment(f'\n· and {len(subjects) - len(lines)} more'))
+        segments += [Segment('\n'), Segment('open the queue', f'{site}/moderation')]
+        if length(segments) <= MAX_CHARS or len(lines) == 1:
+            return segments
+        lines.pop()
