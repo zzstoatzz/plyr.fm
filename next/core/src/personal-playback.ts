@@ -227,6 +227,8 @@ export function createPersonalPlayback(options: Options) {
           if (current.wire) void apply(current.wire, true);
           return;
         }
+        const chosen = current.takeChoice();
+        if (chosen && wire.queue[wire.index]?.key !== chosen && wire.queue.some(ref => ref.key === chosen)) { adoptAudio = true; await current.dispatch({ action: 'selectTrack', entryKey: chosen, playing: playback().playing() }); }
         if (wire.revision === 0 && wire.queue.length === 0 && wire.personal?.keepPlaying !== playback().keepPlaying) void current.edit({ action: 'setContinuation', keepPlaying: playback().keepPlaying });
         if (resuming) {
           resuming = false;
@@ -399,7 +401,7 @@ export function createPersonalPlayback(options: Options) {
     if (current.wire && !owned) return;
     if (current.state.index + 1 >= current.state.entries.length && playback().repeat !== 'all') await ensureContinuation(explicit);
     if (current !== session || (playback().suspended || held)) return;
-    if (current.wire) { await current.dispatch({ action: 'advance' }); return; }
+    if (current.wire && current.online) { await current.dispatch({ action: 'advance' }); return; }
     if (current.state.index + 1 < current.state.entries.length) select(current.state.index + 1);
     else if (playback().repeat === 'all' && current.state.entries.length) select(0);
     else playback().pause();
@@ -515,10 +517,11 @@ export function createPersonalPlayback(options: Options) {
     const current = session;
     const entry = current?.state.entries[at];
     if (!entry || !current) return;
-    if (!command({ action: 'selectTrack', entryKey: entry.key, playing: true })) {
-      local({ ...current.state, index: at });
-      void playback().load(current.state.entries.map(entry => entry.track), at).then(ready => { if (ready) playback().play(); });
-    }
+    // a skip never waits on the account queue: while it reconnects the track plays here and the queue hears it once back
+    if (current.synchronized && !current.online) current.choose(entry.key);
+    else if (command({ action: 'selectTrack', entryKey: entry.key, playing: true })) return;
+    else local({ ...current.state, index: at });
+    void playback().load(current.state.entries.map(entry => entry.track), at).then(ready => { if (ready) playback().play(); });
   }
   function checkpoint(position?: number) {
     const current = session;
