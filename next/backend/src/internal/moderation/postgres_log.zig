@@ -376,6 +376,9 @@ test "the log derives the queue and projects decisions onto track policies" {
     try std.testing.expectEqualStrings("spam", open[0].why.?.reasonType.?);
     try std.testing.expectEqualStrings("Two", open[0].why.?.reporter.?.displayName.?);
     try std.testing.expectEqualStrings("The Artist", open[0].owner.?.displayName.?);
+    // a track names its own artist, which wins over the account's name
+    _ = try pool.exec("UPDATE plyr_index.track_records SET artist_name = 'The Band' WHERE record_uri = $1", .{cover});
+    try std.testing.expectEqualStrings("The Band", (try moderation.queue(arena, .{ .limit = 1 }))[0].owner.?.displayName.?);
     try std.testing.expect(open[0].reported);
     try std.testing.expectEqualStrings("scan:audd", open[1].why.?.actor);
     try std.testing.expect(open[1].why.?.reporter == null);
@@ -477,7 +480,7 @@ pub fn resetTestSchema(pool: *pg.Pool) !void {
     _ = try pool.exec("DROP SCHEMA IF EXISTS plyr_moderation CASCADE", .{});
     _ = try pool.exec("DROP SCHEMA IF EXISTS plyr_index CASCADE", .{});
     _ = try pool.exec("CREATE SCHEMA plyr_index", .{});
-    _ = try pool.exec("CREATE TABLE plyr_index.track_records (record_uri text PRIMARY KEY, owner_did text, title text, deleted boolean NOT NULL DEFAULT false, image_url text)", .{});
+    _ = try pool.exec("CREATE TABLE plyr_index.track_records (record_uri text PRIMARY KEY, owner_did text, title text, deleted boolean NOT NULL DEFAULT false, image_url text, artist_name text)", .{});
     _ = try pool.exec(
         \\CREATE TABLE plyr_index.track_policies (
         \\  record_uri text PRIMARY KEY, visibility text,
