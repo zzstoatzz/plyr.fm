@@ -58,7 +58,7 @@ function ArtistCatalog({ artist, onPlay }: { artist: Artist; onPlay: Play }) {
   const blocked = useBlocked().has(artist.did);
   const signedInOther = !!auth.did && auth.did !== artist.did;
   return <>
-    <ArtistHero artist={artist} tracks={tracks.data} metrics={metrics.data ?? null} owner={auth.did === artist.did}
+    <ArtistHero artist={artist} tracks={tracks.data} metrics={blocked ? null : metrics.data ?? null} owner={auth.did === artist.did}
       onPlay={(track, queue) => onPlay(track, queue, name)}
       onShare={() => void shareLink(`/u/${encodeURIComponent(artist.handle || artist.did)}`)}
       onMore={signedInOther ? () => setMenu('options') : undefined}
