@@ -67,7 +67,7 @@ pub fn execute(
         const cid = zat.Cid.fromString(allocator, input.record_cid) catch return .invalid_request;
         defer allocator.free(cid.raw);
         if (cid.codec() != zat.cbor.Codec.dag_cbor) return .invalid_request;
-        subject.* = .{ .uri = uri, .cid = input.record_cid };
+        subject.* = .{ .uri = uri };
     }
 
     const configured = store orelse return .unavailable;

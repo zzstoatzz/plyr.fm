@@ -536,7 +536,6 @@ const detail_query = "SELECT\n" ++ header_columns ++ "\n" ++
     \\  ON metrics.record_uri = v.record_uri
     \\LEFT JOIN plyr_index.track_like_counts AS like_metrics
     \\  ON like_metrics.collection = $6 AND like_metrics.subject_uri = v.record_uri
-    \\  AND like_metrics.subject_cid = v.record_cid
     \\LEFT JOIN plyr_index.actor_identities AS a ON a.did = v.owner_did
     \\LEFT JOIN plyr_index.profile_records AS p
     \\  ON p.owner_did = v.owner_did AND p.collection = $4
