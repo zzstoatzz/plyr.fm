@@ -1,3 +1,4 @@
+import { useBlocked } from './moderation/blocking';
 import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, PixelRatio, Pressable, StyleSheet, View } from 'react-native';
@@ -49,7 +50,8 @@ export function useFeaturedArtist(): Featured {
       () => { if (daily?.load === load) daily = undefined; if (live) setState({ status: 'empty' }); });
     return () => { live = false; };
   }, []);
-  return state;
+  const blocked = useBlocked();
+  return state.status === 'ready' && blocked.has(state.tracks[0].artist.did) ? { status: 'empty' } : state;
 }
 
 function shuffled<T>(items: T[]): T[] {

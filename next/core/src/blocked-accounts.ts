@@ -55,3 +55,15 @@ export function withoutBlocked<T>(value: T, blocked: ReadonlySet<string>): T {
 	}
 	return (changed ?? value) as T;
 }
+
+/**
+ * What a queue has to lose once accounts are blocked: the positions of upcoming tracks
+ * they made (highest first, so removing them one by one keeps the rest in place), and
+ * whether the track playing now is theirs.
+ */
+export function blockedInQueue(queue: readonly { artist: { did: string } }[], index: number, blocked: ReadonlySet<string>): { remove: number[]; current: boolean } {
+	if (!blocked.size) return { remove: [], current: false };
+	const remove: number[] = [];
+	for (let at = queue.length - 1; at > index; at--) if (blocked.has(queue[at].artist.did)) remove.push(at);
+	return { remove, current: index >= 0 && index < queue.length && blocked.has(queue[index].artist.did) };
+}

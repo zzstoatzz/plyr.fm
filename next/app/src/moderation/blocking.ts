@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
-import { blockedAccounts, readBlocked, writeBlocked, BLOCK_LIMIT } from '@plyr/next-core/blocked-accounts';
+import { useMemo, useSyncExternalStore } from 'react';
+import { blockedAccounts, madeByBlocked, readBlocked, writeBlocked, withoutBlocked, BLOCK_LIMIT } from '@plyr/next-core/blocked-accounts';
 import { authorizeFeedPreferences } from '../auth';
 import { NSID } from '../auth-config';
 import { getAuth, subscribeAuth } from '../auth-state';
@@ -58,6 +58,21 @@ export function subscribeBlocked(listener: () => void) {
 
 export function useBlocked(): ReadonlySet<string> {
   return useSyncExternalStore(subscribeBlocked, blockedSet, blockedSet);
+}
+
+/**
+ * Loaded data seen through the block list: what a block made on this screen takes away at once.
+ * Fresh loads already come without blocked accounts (api-client); this covers what was loaded before.
+ */
+export function useUnblocked<T>(items: T[]): T[] {
+  const blocked = useBlocked();
+  return useMemo(() => blocked.size ? items.filter(item => !madeByBlocked(item, blocked)) : items, [items, blocked]);
+}
+
+/** the same for a whole answer: a page, an album's members; a single record stays as it is */
+export function useWithoutBlocked<T>(value: T): T {
+  const blocked = useBlocked();
+  return useMemo(() => Array.isArray(value) || value && typeof value === 'object' && Array.isArray((value as { data?: unknown }).data) ? withoutBlocked(value, blocked) : value, [value, blocked]);
 }
 
 /** blocks or unblocks an account; the list on this device changes first, and goes back if saving fails */

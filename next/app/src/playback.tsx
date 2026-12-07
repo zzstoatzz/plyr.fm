@@ -1,3 +1,4 @@
+import { useBlockedQueue } from './moderation/blocked-queue';
 import { recordPlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
 import { LoadingWatchdog } from './loading-watchdog';
 import { trackArtwork } from '@plyr/next-core/artwork';
@@ -499,6 +500,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       personal.shuffle();
     }
   };
+  useBlockedQueue(value, !privateMode.current && !value.jam);
   const shown = value.current;
   useRemoteTrackControls(player, lockScreenSuspended ? 'yielded' : shown && ready && !remoteOutput ? {
     metadata: { title: shown.metadata.title, artist: shown.metadata.artist_name || shown.artist.profile.display_name || shown.artist.profile.handle, artworkUrl: trackArtwork(shown) },

@@ -1,3 +1,4 @@
+import { useUnblocked } from './moderation/blocking';
 import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -38,6 +39,8 @@ function latestFrom(key: string) {
 }
 
 /** The newest track from each artist you follow, newest first. */
+const NONE: Track[] = [];
+
 export function useFollowingLatest(artists: NetworkArtist[]) {
   const [tracks, setTracks] = useState<{ key: string; data: Track[] }>({ key: '', data: [] });
   const key = artists.map(artist => artist.did).join(',');
@@ -47,7 +50,8 @@ export function useFollowingLatest(artists: NetworkArtist[]) {
     void latestFrom(key).then(data => { if (live) setTracks({ key, data }); }, () => { if (live) setTracks({ key, data: [] }); });
     return () => { live = false; };
   }, [key]);
-  return { tracks: tracks.key === key ? tracks.data : [], loading: !!key && tracks.key !== key };
+  const shown = useUnblocked(tracks.key === key ? tracks.data : NONE);
+  return { tracks: shown, loading: !!key && tracks.key !== key };
 }
 
 const name = (track: Track) => track.artist.profile.display_name || track.artist.profile.handle;
