@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commentTimeline, emojiOnly, reachedComments } from '../src/timed-comments.ts';
+import { commentRows, commentTimeline, emojiOnly, reachedComments } from '../src/timed-comments.ts';
 
 const at = (ms: number) => ms;
 
@@ -38,4 +38,18 @@ test('the timeline marks each comment and keeps the right one in sight', () => {
 test('emoji-only comments are told apart from words', () => {
   for (const text of ['🫣', '😰', ' 🔥 ', '💃🏽', '👍🏻👍🏻', '❤️', '👨‍👩‍👧', '🇺🇸']) assert.equal(emojiOnly(text), true, text);
   for (const text of ['lmao', 'so crazy 🔥', '', '123', '#1', '🔥'.repeat(13)]) assert.equal(emojiOnly(text), false, text);
+});
+
+test('the same emoji at the same second folds into one row, in time order', () => {
+  type C = { id: string; ms: number; text: string };
+  const c = (id: string, ms: number, text: string): C => ({ id, ms, text });
+  const items = [c('d', 39_900, '🔥'), c('a', 2_000, 'here we go'), c('b', 39_100, '🔥'), c('c', 39_500, ' 🔥 '), c('e', 41_000, '🔥'), c('f', 50_000, '😭'), c('g', 50_200, '😭')];
+  const rows = commentRows(items, item => item.ms, item => item.text, item => item.id);
+  assert.deepEqual(rows.map(row => row.kind === 'pile' ? `${row.text}x${row.items.length}@${row.at}` : row.item.id), ['a', '🔥x3@39100', 'e', 'f', 'g']);
+  assert.equal(rows[1].key, 'pile:b');
+});
+
+test('words never fold, even when they repeat', () => {
+  const items = [1_000, 1_100, 1_200].map(ms => ({ ms, text: 'yes' }));
+  assert.deepEqual(commentRows(items, item => item.ms, item => item.text, item => String(item.ms)).map(row => row.kind), ['one', 'one', 'one']);
 });
