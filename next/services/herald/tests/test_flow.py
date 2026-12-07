@@ -32,7 +32,8 @@ CREATE TABLE plyr_moderation.events (
     reason_type TEXT, reason TEXT, label_value TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE plyr_index.list_records (record_uri TEXT PRIMARY KEY, list_type TEXT, name TEXT, owner_did TEXT,
     deleted BOOLEAN NOT NULL DEFAULT false);
-CREATE TABLE plyr_index.track_records (record_uri TEXT PRIMARY KEY, title TEXT, owner_did TEXT, deleted BOOLEAN NOT NULL DEFAULT false);
+CREATE TABLE plyr_index.track_records (record_uri TEXT PRIMARY KEY, title TEXT, owner_did TEXT, deleted BOOLEAN NOT NULL DEFAULT false,
+    artist_name TEXT);
 CREATE TABLE plyr_index.actor_identities (did TEXT PRIMARY KEY, display_name TEXT NOT NULL);
 """
 
@@ -171,7 +172,7 @@ def test_queue_tells_each_moderator_once_per_run(store):
     messenger = FakeMessenger()
     # the first run starts at the newest entry, like the decisions cursor
     assert main.notify_queue(store, messenger, SITE, ['did:plc:a', 'did:plc:b']) == 0
-    store.conn.execute("INSERT INTO plyr_index.track_records VALUES (%s, 'Snow Globe', 'did:plc:artist')", (TRACK,))
+    store.conn.execute("INSERT INTO plyr_index.track_records VALUES (%s, 'Snow Globe', 'did:plc:artist', false, 'Euro City (Band)')", (TRACK,))
     store.conn.execute(
         "INSERT INTO plyr_index.actor_identities VALUES ('did:plc:artist', 'Euro City'), ('did:plc:op', 'nate')"
     )
@@ -183,7 +184,7 @@ def test_queue_tells_each_moderator_once_per_run(store):
     assert [did for did, _ in messenger.sent] == ['did:plc:a', 'did:plc:b']
     text = messenger.sent[0][1]
     # one track, named by the report over the scan flag
-    assert text.startswith('nate reported a track: Snow Globe by Euro City')
+    assert text.startswith('nate reported a track: Snow Globe by Euro City (Band)')
     assert '"not their song"' in text
     assert main.notify_queue(store, messenger, SITE, ['did:plc:a']) == 0
     assert len(messenger.sent) == 2

@@ -52,6 +52,7 @@ pub const Options = struct {
 pub const Person = struct {
     did: []const u8,
     handle: ?[]const u8,
+    /// for a track's maker, the artist name the track itself gives
     displayName: ?[]const u8,
 };
 
@@ -200,7 +201,7 @@ const describe =
     \\SELECT s.subject_uri, s.opened_at_ms, s.open_count, s.reasons,
     \\       coalesce(t.title, l.name, si.display_name), coalesce(t.owner_did, l.owner_did),
     \\       coalesce(p.moderation_decision, lp.moderation_decision), s.cursor, l.list_type,
-    \\       coalesce(t.image_url, si.avatar_url), oi.handle, oi.display_name,
+    \\       coalesce(t.image_url, si.avatar_url), oi.handle, coalesce(t.artist_name, oi.display_name),
     \\       w.action, w.actor, w.reason_type, w.reason, ri.handle, ri.display_name,
     \\       (extract(epoch FROM w.created_at) * 1000)::bigint, s.report_id IS NOT NULL,
     \\       s.closed_action, s.closed_at_ms
