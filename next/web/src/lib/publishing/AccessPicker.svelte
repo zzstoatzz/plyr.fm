@@ -201,7 +201,7 @@
   .seg label { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.5rem; padding: 0 0.6rem; border-radius: 999px; color: var(--muted); font-weight: 700; font-size: var(--t-14-4); white-space: nowrap; cursor: pointer; }
   .seg label.on { background: var(--text); color: var(--bg); }
   .seg label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
   .dl { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .dl span { display: grid; gap: 0.15rem; min-width: 0; }
   .dl small { color: var(--faint); font-size: var(--t-13-6); line-height: 1.35; }
