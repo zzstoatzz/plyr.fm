@@ -63,7 +63,6 @@ export default function Settings() {
     <SettingsSection title="account" icon={UserRound}>
       {auth.did ? <>
         <SettingsRow label={auth.handle ? `@${auth.handle}` : auth.did} detail={status === 'synced' ? 'your settings are saved with your account.' : status === 'syncing' ? 'saving your settings…' : status === 'error' ? 'couldn’t save settings with your account. your changes are kept on this device.' : 'your settings are saved on this device.'} />
-        <SettingsRow label="creator portal" href="/portal" />
         {status === 'error' && <SettingsRow label="try saving again" disclosure={false} onPress={() => void sync()} />}
         {!auth.accountSync && <SettingsRow label="save preferences across devices" onPress={() => setSavingHelp(true)} />}
         <SettingsRow label="sign out" destructive onPress={() => void logout().catch(() => setError('could not revoke this session.'))} />

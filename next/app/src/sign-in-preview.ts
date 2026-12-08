@@ -6,12 +6,6 @@
  */
 export interface SignInPreview { handle: string; display_name?: string; avatar_url?: string; sign_in_host?: string }
 
-/** where new accounts can be made; prod's `account_creation.recommended_pds` */
-export const ACCOUNT_PROVIDERS = [
-  { name: 'selfhosted.social', url: 'https://selfhosted.social', recommended: true,
-    description: 'free, community-run PDS', info_url: 'https://selfhosted.social/info' },
-];
-
 async function json(url: string, signal: AbortSignal): Promise<Record<string, unknown> | undefined> {
   const response = await fetch(url, { signal, headers: { accept: 'application/json' } });
   return response.ok ? await response.json() : undefined;

@@ -5,7 +5,7 @@
 	import Loading from '$lib/ui/Loading.svelte';
 
 	onMount(() => {
-		void restoreAuth().then(() => goto(auth.getAuth().did ? takeLoginIntent() ?? '/settings' : '/login', { replaceState: true }));
+		void restoreAuth().then(() => goto(auth.getAuth().did ? takeLoginIntent() ?? '/portal' : '/login', { replaceState: true }));
 	});
 </script>
 

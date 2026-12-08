@@ -1,11 +1,12 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Image, View } from 'react-native';
 import { createAccount, login, useAuth } from './auth';
 import { Action, Copy, InlineLink, Page, row } from './controls';
 import { returnPath } from './return-path';
 import { AccountPicker, type AccountSuggestion } from './AccountPicker';
-import { ACCOUNT_PROVIDERS, signInPreview, type SignInPreview } from './sign-in-preview';
+import { signInPreview, type SignInPreview } from './sign-in-preview';
+import { ACCOUNT_HOSTS, createAccountCopy } from '@plyr/next-core/account-hosts';
 
 const typeahead = 'https://typeahead.waow.tech/xrpc/app.bsky.actor.searchActorsTypeahead';
 
@@ -14,13 +15,16 @@ export default function Login() {
   const auth = useAuth();
   const { deviceOnly, return_to } = useLocalSearchParams<{ deviceOnly?: string; return_to?: string }>();
   const intent = returnPath(return_to);
+  // on the you tab this screen is the tab itself: signing in turns it into the you page where it stands
+  const onYouTab = usePathname() === '/portal';
+  const finish = () => { if (!onYouTab) router.replace(intent ?? '/portal'); };
   const [showHelp, setShowHelp] = useState(false);
   const [creating, setCreating] = useState(false);
   const [handle, setHandle] = useState('');
   const [actors, setActors] = useState<AccountSuggestion[]>([]);
   const [chosen, setChosen] = useState<AccountSuggestion>();
   const [preview, setPreview] = useState<SignInPreview>();
-  const [provider, setProvider] = useState(ACCOUNT_PROVIDERS[0]);
+  const [provider, setProvider] = useState<(typeof ACCOUNT_HOSTS)[number]>(ACCOUNT_HOSTS[0]);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -39,8 +43,8 @@ export default function Login() {
   useEffect(() => {
     if (!auth.ready || pending.current) return;
     if (arrivedAs.current === undefined) { arrivedAs.current = auth.did; return; }
-    if (auth.did && auth.did !== arrivedAs.current) router.replace(intent ?? '/settings');
-  }, [auth.ready, auth.did, intent]);
+    if (auth.did && auth.did !== arrivedAs.current) finish();
+  }, [auth.ready, auth.did, intent, onYouTab]);
 
   useEffect(() => {
     if (creating || busy || identifier.length < 2) return;
@@ -89,7 +93,7 @@ export default function Login() {
       const destination = typeof intent === 'string' ? intent : undefined;
       if (creating) await createAccount(provider.url, destination);
       else await login(identifier, localOnly, destination);
-      router.replace(intent ?? '/settings');
+      finish();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'could not continue. please try again.');
     } finally {
@@ -106,13 +110,13 @@ export default function Login() {
       <Action label="create account" selected={creating} disabled={busy} onPress={() => { setCreating(true); setShowHelp(false); setError(undefined); }} />
     </View>
     {creating ? <>
-      <Copy>choose a <InlineLink href="https://at-me.zzstoatzz.io/view/?handle=zzstoatzz.io">home</InlineLink> for your data</Copy>
-      {ACCOUNT_PROVIDERS.map(item => <View key={item.url} style={{ gap: 6 }}>
-        <Action label={item.name + (item.recommended ? ' · recommended' : '')} selected={item.url === provider.url}
+      <Copy>{createAccountCopy.label}</Copy>
+      {ACCOUNT_HOSTS.map(item => <View key={item.url} style={{ gap: 6 }}>
+        <Action label={item.name} selected={item.url === provider.url}
           disabled={busy} onPress={() => setProvider(item)} />
         {item.description && <Copy>{item.info_url ? <InlineLink href={item.info_url}>{item.description}</InlineLink> : item.description}</Copy>}
       </View>)}
-      <Copy><InlineLink href="https://bsky.app">Bluesky</InlineLink> and <InlineLink href="https://blackskyweb.xyz">Blacksky</InlineLink> also host accounts.</Copy>
+      <Copy>{createAccountCopy.hint}</Copy>
     </> : <>
       <AccountPicker value={handle} actors={preview ? [] : actors} disabled={busy} change={updateHandle}
         choose={actor => { updateHandle(actor.handle); setChosen(actor); }} submit={() => void submit()} />
@@ -128,16 +132,12 @@ export default function Login() {
       onPress={() => void submit()} disabled={busy || (!creating && !identifier)} />
     <Copy>{busy && slow ? 'still connecting. some servers take a few seconds.' : 'you’ll come straight back here after. plyr.fm never sees your password.'}</Copy>
     <Copy>by continuing you agree to the <InlineLink href="https://plyr.fm/terms">terms</InlineLink> and <InlineLink href="https://plyr.fm/privacy">privacy policy</InlineLink>.</Copy>
-    <Action label={creating ? 'what is a PDS?' : 'new to the atmosphere?'}
-      selected={showHelp} onPress={() => setShowHelp(!showHelp)} />
-    {showHelp && (creating ? <>
-      <Copy>a Personal Data Server (PDS) is where your data lives on the <InlineLink href="https://atproto.com">AT Protocol</InlineLink> network. think of it as choosing a home for your account — you can always move later.</Copy>
-      <Copy>learn more at <InlineLink href="https://atproto.com/guides/self-hosting">atproto.com</InlineLink>.</Copy>
-    </> : <>
+    {!creating && <Action label="new to the atmosphere?" selected={showHelp} onPress={() => setShowHelp(!showHelp)} />}
+    {showHelp && !creating && <>
       <Copy>hey, welcome in! you'll need an account.</Copy>
       <Action label="create one here" disabled={busy} onPress={() => { setCreating(true); setShowHelp(false); }} />
       <Copy>or sign up with <InlineLink href="https://bsky.app">Bluesky</InlineLink> or <InlineLink href="https://blackskyweb.xyz">Blacksky</InlineLink> and come back.</Copy>
-    </>)}
+    </>}
     {(error || (!creating && auth.error)) && <Copy>{error || auth.error}</Copy>}
     {!creating && (error || auth.scopeRejected) && <Action label="keep settings on this device" onPress={() => void submit(true)}
       disabled={busy || !identifier} />}

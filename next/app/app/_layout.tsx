@@ -112,7 +112,7 @@ function Shell() {
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
             <ChartBar size={21} color={theme.muted} />
           </Pressable></Link>}
-          {path !== '/settings' && <Link href="/settings" asChild><Pressable accessibilityRole="link" accessibilityLabel="Settings"
+          {path === '/portal' && <Link href="/settings" asChild><Pressable accessibilityRole="link" accessibilityLabel="Settings"
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
             <Settings size={20} color={theme.muted} />
           </Pressable></Link>}

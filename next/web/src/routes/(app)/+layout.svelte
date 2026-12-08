@@ -11,7 +11,6 @@
 	import { accountIdentity } from '$lib/api';
 	import { mountPrefs, restorePrefs } from '$lib/prefs.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
-	import AccountMenu from '$lib/account/AccountMenu.svelte';
 	import PdsAudioSheet from '$lib/account/PdsAudioSheet.svelte';
 	import { pdsAudio } from '$lib/account/pds-audio.svelte';
 	import { activeUploadCount } from '$lib/upload-activity.svelte';
@@ -23,7 +22,6 @@
 	let dialog: HTMLDialogElement;
 	let keyboardProxy: HTMLInputElement;
 	let shortcutsDialog: HTMLDialogElement;
-	let accountMenu = $state<{ open: (trigger: HTMLButtonElement) => void }>();
 	let searchReturn: { url: URL; restoreFocus: () => void } | undefined;
 	let cancelFocusRestore: (() => void) | undefined;
 	const queuePage = $derived(page.url.pathname === resolve('/queue'));
@@ -311,12 +309,11 @@
 		{/each}
 		<div class="nav-spacer" aria-hidden="true"></div>
 		{#if account.did}
-			<button type="button" class="account" aria-haspopup="dialog" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined} onclick={event => accountMenu?.open(event.currentTarget)}>
+			<a href={resolve('/(app)/portal')} class="account" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>
 				<span class="profile-avatar"><Artwork src={identity?.did === did ? identity?.avatar : undefined} fallbackIcon="user" eager /></span>
 				<span class="tab-label label">you</span>
 				<span class="who"><strong>{(identity?.did === did && identity?.name) || (account.handle ? '@' + account.handle : 'your account')}</strong>{#if account.handle && identity?.did === did && identity?.name}<small>@{account.handle}</small>{/if}</span>
-				<span class="who-chevron" aria-hidden="true"><Icon name="ph_updown" size={16} /></span>
-			</button>
+			</a>
 		{:else}
 			<a class="sign-in" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: page.url.pathname + page.url.search })} class:active={page.url.pathname === '/login'}><Icon name="ph_user" size={22} /><span class="label">sign in</span></a>
 		{/if}
@@ -332,7 +329,6 @@
 </div>
 
 {#if account.did}
-	<AccountMenu bind:this={accountMenu} handle={account.handle} name={identity?.did === did ? identity?.name : undefined} avatar={identity?.did === did ? identity?.avatar : undefined} uploads={uploading} onShortcuts={openShortcuts} />
 	<PdsAudioSheet />
 {/if}
 
@@ -373,7 +369,7 @@
 	.profile-avatar { width: 1.375rem; flex: none; border-radius: 50%; overflow: hidden; }
 	.profile-avatar :global(svg) { width: 1.375rem; height: 1.375rem; }
 	.group-label { padding: 1.1rem 0.75rem 0.35rem; color: var(--faint); font: 600 var(--t-12-8)/1 system-ui, sans-serif; }
-	.who, .who-chevron { display: none; }
+	.who { display: none; }
 	main { min-width: 0; }
 	aside { position: sticky; top: 0; align-self: start; min-width: 0; height: calc(100dvh - var(--dock)); overflow-y: auto; border-left: 1px solid var(--line); background: var(--surface); }
 	dialog { width: min(36rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 1.2rem; padding: 0; }
@@ -398,7 +394,6 @@
 		.who { display: grid; min-width: 0; flex: 1; line-height: 1.2; }
 		.who strong { color: var(--text); font-size: var(--t-14); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 		.who small { color: var(--faint); font: var(--t-12) system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-		.who-chevron { display: flex; color: var(--faint); }
 		nav :is(a, button) { white-space: nowrap; }
 		.sidebar-toggle { margin-left: auto; width: 2.25rem; justify-content: center; padding: 0; color: var(--faint); }
 		.sidebar-toggle .label, .collapsed nav .label { position: absolute; left: calc(100% + 0.5rem); top: 50%; z-index: 1; padding: 0.3rem 0.55rem; border: 1px solid var(--line); border-radius: 0.5rem;
@@ -409,14 +404,14 @@
 		nav :is(a, button):is(:hover, :focus-visible) > .label { opacity: 1; transition-delay: 0.35s; }
 		nav .sidebar-toggle { position: relative; }
 		/* sliding: words fade while the rail's width animates; the rail clips whatever is still wider than it */
-		nav :is(.brand, .search-field > .label, .search-field kbd, a > .label, .account .who, .who-chevron, .group-label, .brand-row :global(.trigger)) { transition: opacity 0.14s ease-out; }
+		nav :is(.brand, .search-field > .label, .search-field kbd, a > .label, .account .who, .group-label, .brand-row :global(.trigger)) { transition: opacity 0.14s ease-out; }
 		.sliding nav { overflow: hidden; }
-		.sliding nav :is(.brand, .search-field > .label, .search-field kbd, a > .label, .account .who, .who-chevron, .group-label, .brand-row :global(.trigger)) { opacity: 0; transition-duration: 0.1s; }
+		.sliding nav :is(.brand, .search-field > .label, .search-field kbd, a > .label, .account .who, .group-label, .brand-row :global(.trigger)) { opacity: 0; transition-duration: 0.1s; }
 		.sliding nav .sidebar-toggle .label { display: none; }
 		/* the open sidebar names its toggle only on hover; collapsed, every item does */
 		.collapsed nav { overflow: visible; z-index: 7; }
 		.collapsed nav :is(a, button) { position: relative; }
-		.collapsed .brand-row :global(.trigger), .collapsed nav .brand, .collapsed nav .search-field kbd, .collapsed .who, .collapsed .who-chevron { display: none; }
+		.collapsed .brand-row :global(.trigger), .collapsed nav .brand, .collapsed nav .search-field kbd, .collapsed .who { display: none; }
 		.collapsed .sidebar-toggle { margin-left: 0; width: 100%; height: 2.5rem; }
 		.collapsed nav .search-field { justify-content: center; padding: 0; background: none; border-color: transparent; }
 		.collapsed nav .search-field:hover { background: var(--raised); }

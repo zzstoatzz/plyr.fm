@@ -179,6 +179,7 @@
       <h1>{name}</h1>
       <p class="subtle">{#if account.handle}<span>@{account.handle}</span>{' '}<span aria-hidden="true">·</span>{' '}{/if}<a href={publicPath}>view your page</a></p>
     </div>
+    <a class="head-settings" href="/settings" aria-label="settings"><Icon name="settings" size={21} /></a>
     {#if totals && everything}
       <dl class="numbers">
         <div><dt>plays</dt><dd>{totals.plays.toLocaleString()}</dd></div>
@@ -372,6 +373,7 @@
   h1 { font-size: clamp(1.5rem, 4vw, 2.1rem); line-height: 1.15; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .who p { margin-top: 0.2rem; }
   .who a { color: var(--accent); }
+  .head-settings { display: none; }
   .numbers { display: flex; margin: 0; border: 1px solid var(--line); border-radius: 0.9rem; background: var(--surface); overflow: hidden; }
   .numbers div { display: flex; flex-direction: column-reverse; padding: 0.55rem 1.1rem; min-width: 5.75rem; border-inline-end: 1px solid var(--line); }
   .numbers div:last-child { border-inline-end: 0; }
@@ -473,6 +475,7 @@
     .action .long { display: none; }
     .status { position: absolute; top: 0.45rem; right: 0.5rem; }
     .action.settings { display: none; }
+    .head-settings { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); }
     .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -1rem; padding-inline: 1rem; }
     .filters > * { flex: none; }
     .chip.sort { margin-inline-start: 0; }
