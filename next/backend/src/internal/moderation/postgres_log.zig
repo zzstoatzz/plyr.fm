@@ -9,6 +9,7 @@ const log = @import("log.zig");
 const Labeler = @import("labeler.zig").Labeler;
 const labels = @import("postgres_labels.zig");
 const quota = @import("../quota/postgres_quota.zig");
+const queue_store = @import("postgres_queue.zig");
 
 pub const StoredLabel = labels.StoredLabel;
 pub const LabelQuery = labels.LabelQuery;
@@ -38,21 +39,9 @@ pub const Recorded = struct {
     createdAt: i64,
 };
 
-pub const QueueItem = struct {
-    /// pass back as `after` for the next page
-    cursor: i64,
-    subject: []const u8,
-    /// the first opening entry since the subject was last closed
-    openedAt: i64,
-    /// opening entries since then (reports and flags)
-    openCount: i64,
-    reasonTypes: []const []const u8,
-    trackTitle: ?[]const u8,
-    trackOwner: ?[]const u8,
-    decision: ?[]const u8,
-    /// `album` or `playlist` when the subject is a list
-    listType: ?[]const u8 = null,
-};
+pub const QueueItem = queue_store.QueueItem;
+pub const QueueOptions = queue_store.Options;
+pub const QueueCounts = queue_store.Counts;
 
 /// `unknown`: the subject is not a track, comment or account plyr has seen.
 /// `limited`: the reporter is out of their `reports` quota for the hour.
@@ -130,30 +119,12 @@ pub const PostgresModerationLog = struct {
         return id;
     }
 
-    pub fn queue(self: *PostgresModerationLog, allocator: std.mem.Allocator, limit: u16, after: i64) Error![]QueueItem {
-        const conn = self.pool.acquire() catch return error.Unavailable;
-        defer self.pool.release(conn);
-        var result = conn.query(queue_query, .{ @as(i64, limit), after }) catch |err| {
-            logQueryError(conn, err);
-            return error.Unavailable;
-        };
-        defer result.deinit();
-        var items: std.ArrayList(QueueItem) = .empty;
-        while (result.next() catch return error.Unavailable) |row| {
-            const reasons = row.get([]const u8, 3) catch return error.Corrupt;
-            items.append(allocator, .{
-                .cursor = row.get(i64, 7) catch return error.Corrupt,
-                .subject = try allocator.dupe(u8, row.get([]const u8, 0) catch return error.Corrupt),
-                .openedAt = row.get(i64, 1) catch return error.Corrupt,
-                .openCount = row.get(i64, 2) catch return error.Corrupt,
-                .reasonTypes = try splitReasons(allocator, reasons),
-                .trackTitle = try dupeOptional(allocator, row.get(?[]const u8, 4) catch return error.Corrupt),
-                .trackOwner = try dupeOptional(allocator, row.get(?[]const u8, 5) catch return error.Corrupt),
-                .decision = try dupeOptional(allocator, row.get(?[]const u8, 6) catch return error.Corrupt),
-                .listType = try dupeOptional(allocator, row.get(?[]const u8, 8) catch return error.Corrupt),
-            }) catch return error.OutOfMemory;
-        }
-        return items.toOwnedSlice(allocator) catch return error.OutOfMemory;
+    pub fn queue(self: *PostgresModerationLog, allocator: std.mem.Allocator, options: QueueOptions) Error![]QueueItem {
+        return queue_store.list(self.pool, allocator, options);
+    }
+
+    pub fn queueCounts(self: *PostgresModerationLog) Error!QueueCounts {
+        return queue_store.counts(self.pool);
     }
 
     pub fn queryLabels(self: *PostgresModerationLog, allocator: std.mem.Allocator, request: LabelQuery) Error![]StoredLabel {
@@ -262,13 +233,6 @@ fn dupeOptional(allocator: std.mem.Allocator, value: ?[]const u8) Error!?[]const
     return if (value) |text| allocator.dupe(u8, text) catch return error.OutOfMemory else null;
 }
 
-fn splitReasons(allocator: std.mem.Allocator, joined: []const u8) Error![]const []const u8 {
-    var out: std.ArrayList([]const u8) = .empty;
-    var it = std.mem.tokenizeScalar(u8, joined, ',');
-    while (it.next()) |part| out.append(allocator, allocator.dupe(u8, part) catch return error.OutOfMemory) catch return error.OutOfMemory;
-    return out.toOwnedSlice(allocator) catch return error.OutOfMemory;
-}
-
 fn logQueryError(conn: *pg.Conn, err: anyerror) void {
     if (conn.err) |pg_err|
         std.log.err("moderation query failed: {}: {s}", .{ err, pg_err.message })
@@ -342,39 +306,6 @@ const drop_empty_policy =
     \\WHERE record_uri = $1 AND visibility IS NULL AND jsonb_array_length(operator_labels) = 0
 ;
 
-const queue_query =
-    \\WITH closed AS (
-    \\  SELECT subject_uri, max(id) AS id FROM plyr_moderation.events
-    \\  WHERE action IN
-++ log.SQL_CLOSING ++
-    \\ GROUP BY subject_uri
-    \\), open AS (
-    \\  SELECT e.subject_uri,
-    \\         min(e.id) AS first_id,
-    \\         (extract(epoch FROM min(e.created_at)) * 1000)::bigint AS opened_at_ms,
-    \\         count(*) AS open_count,
-    \\         coalesce(string_agg(DISTINCT e.reason_type, ','), '') AS reasons
-    \\  FROM plyr_moderation.events e
-    \\  LEFT JOIN closed c ON c.subject_uri = e.subject_uri
-    \\  WHERE e.action IN
-++ log.SQL_OPENING ++
-    \\ AND e.id > coalesce(c.id, 0)
-    \\  GROUP BY e.subject_uri
-    \\)
-    \\SELECT o.subject_uri, o.opened_at_ms, o.open_count, o.reasons,
-    \\       coalesce(t.title, l.name), coalesce(t.owner_did, l.owner_did),
-    \\       coalesce(p.moderation_decision, lp.moderation_decision), o.first_id, l.list_type
-    \\FROM open o
-    \\LEFT JOIN plyr_index.track_records t ON t.record_uri = o.subject_uri AND NOT t.deleted
-    \\-- an album or playlist can be flagged too (its cover), so it gets a title
-    \\LEFT JOIN plyr_index.list_records l ON l.record_uri = o.subject_uri AND NOT l.deleted
-    \\LEFT JOIN plyr_index.track_policies p ON p.record_uri = o.subject_uri
-    \\LEFT JOIN plyr_index.list_policies lp ON lp.record_uri = o.subject_uri
-    \\WHERE o.first_id > $2
-    \\ORDER BY o.first_id
-    \\LIMIT $1
-;
-
 const history_query =
     \\SELECT id, subject_uri, action, actor, reason_type, reason, label_value,
     \\       (extract(epoch FROM created_at) * 1000)::bigint
@@ -427,20 +358,62 @@ test "the log derives the queue and projects decisions onto track policies" {
 
     _ = try moderation.record(.{ .subject = labeled, .action = .flagged_by_scan, .actor = "scan:audd" }, 0);
 
-    var open = try moderation.queue(arena, 50, 0);
+    var open = try moderation.queue(arena, .{ .limit = 50 });
     try std.testing.expectEqual(@as(usize, 2), open.len);
     try std.testing.expectEqualStrings(cover, open[0].subject);
     try std.testing.expectEqual(@as(i64, 2), open[0].openCount);
     try std.testing.expectEqual(@as(usize, 2), open[0].reasonTypes.len);
     try std.testing.expectEqualStrings("a cover", open[0].trackTitle.?);
     try std.testing.expectEqual(@as(?[]const u8, null), open[0].decision);
-    const rest = try moderation.queue(arena, 50, open[0].cursor);
+    const rest = try moderation.queue(arena, .{ .limit = 50, .after = open[0].cursor });
     try std.testing.expectEqual(@as(usize, 1), rest.len);
     try std.testing.expectEqualStrings(labeled, rest[0].subject);
 
+    // each item says why it's here: the newest report, with its reporter named
+    _ = try pool.exec("INSERT INTO plyr_index.actor_identities VALUES ('did:plc:two','two.test','Two'),('did:plc:artist','artist.test','The Artist')", .{});
+    open = try moderation.queue(arena, .{ .limit = 50 });
+    try std.testing.expectEqualStrings("reported", open[0].why.?.action);
+    try std.testing.expectEqualStrings("spam", open[0].why.?.reasonType.?);
+    try std.testing.expectEqualStrings("Two", open[0].why.?.reporter.?.displayName.?);
+    try std.testing.expectEqualStrings("The Artist", open[0].owner.?.displayName.?);
+    // a track names its own artist, which wins over the account's name
+    _ = try pool.exec("UPDATE plyr_index.track_records SET artist_name = 'The Band' WHERE record_uri = $1", .{cover});
+    try std.testing.expectEqualStrings("The Band", (try moderation.queue(arena, .{ .limit = 1 }))[0].owner.?.displayName.?);
+    try std.testing.expect(open[0].reported);
+    try std.testing.expectEqualStrings("scan:audd", open[1].why.?.actor);
+    try std.testing.expect(open[1].why.?.reporter == null);
+    try std.testing.expect(!open[1].reported);
+    // filters, order and one subject
+    const reports = try moderation.queue(arena, .{ .limit = 50, .source = .reports });
+    try std.testing.expectEqual(@as(usize, 1), reports.len);
+    try std.testing.expectEqualStrings(cover, reports[0].subject);
+    const automatic = try moderation.queue(arena, .{ .limit = 50, .source = .automatic });
+    try std.testing.expectEqual(@as(usize, 1), automatic.len);
+    try std.testing.expectEqualStrings(labeled, automatic[0].subject);
+    const newest = try moderation.queue(arena, .{ .limit = 1, .order = .newest });
+    try std.testing.expectEqualStrings(labeled, newest[0].subject);
+    const older = try moderation.queue(arena, .{ .limit = 1, .order = .newest, .after = newest[0].cursor });
+    try std.testing.expectEqualStrings(cover, older[0].subject);
+    const one = try moderation.queue(arena, .{ .limit = 50, .subject = labeled });
+    try std.testing.expectEqual(@as(usize, 1), one.len);
+    const counts = try moderation.queueCounts();
+    try std.testing.expectEqual(@as(i64, 2), counts.waiting);
+    try std.testing.expectEqual(@as(i64, 1), counts.reports);
+    try std.testing.expectEqual(@as(i64, 1), counts.automatic);
+    // done: the two accounts acknowledged earlier, newest close first
+    const done = try moderation.queue(arena, .{ .limit = 50, .state = .done });
+    try std.testing.expectEqual(@as(usize, 2), done.len);
+    try std.testing.expectEqualStrings("did:plc:listener", done[0].subject);
+    try std.testing.expectEqualStrings("acknowledged", done[0].closedAction.?);
+    try std.testing.expectEqualStrings("harassment", done[0].why.?.reasonType.?);
+
     // allowing a cover closes it and projects onto a track with no policy row
     _ = try moderation.record(.{ .subject = cover, .action = .override_allow, .actor = "did:plc:operator", .reason = "licensed cover" }, 0);
-    open = try moderation.queue(arena, 50, 0);
+    const decided = try moderation.queue(arena, .{ .limit = 50, .state = .done });
+    try std.testing.expectEqualStrings(cover, decided[0].subject);
+    try std.testing.expectEqualStrings("override_allow", decided[0].closedAction.?);
+    try std.testing.expectEqualStrings("allow", decided[0].decision.?);
+    open = try moderation.queue(arena, .{ .limit = 50 });
     try std.testing.expectEqual(@as(usize, 1), open.len);
     try std.testing.expectEqualStrings(labeled, open[0].subject);
     var policy = (try pool.row("SELECT moderation_decision, moderation_write_source FROM plyr_index.track_policies WHERE record_uri=$1", .{cover})).?;
@@ -450,7 +423,7 @@ test "the log derives the queue and projects decisions onto track policies" {
 
     // a fresh report reopens it; the decision stays until someone changes it
     try std.testing.expectEqual(ReportOutcome.recorded, try moderation.report(.{ .subject = cover, .action = .reported, .actor = "did:plc:three", .reason_type = .other }));
-    open = try moderation.queue(arena, 50, 0);
+    open = try moderation.queue(arena, .{ .limit = 50 });
     try std.testing.expectEqual(@as(usize, 2), open.len);
     try std.testing.expectEqual(@as(i64, 1), open[1].openCount);
     try std.testing.expectEqualStrings("allow", open[1].decision.?);
@@ -479,7 +452,7 @@ test "the log derives the queue and projects decisions onto track policies" {
     const album = "at://did:plc:artist/fm.plyr.list/album";
     _ = try pool.exec("INSERT INTO plyr_index.list_records VALUES ($1,'did:plc:artist','an album',false,'album')", .{album});
     _ = try moderation.record(.{ .subject = album, .action = .flagged_by_scan, .actor = "scan:cover", .reason = "high: sexual: nudity" }, 0);
-    open = try moderation.queue(arena, 50, 0);
+    open = try moderation.queue(arena, .{ .limit = 50 });
     try std.testing.expectEqualStrings(album, open[open.len - 1].subject);
     try std.testing.expectEqualStrings("an album", open[open.len - 1].trackTitle.?);
     try std.testing.expectEqualStrings("album", open[open.len - 1].listType.?);
@@ -507,7 +480,7 @@ pub fn resetTestSchema(pool: *pg.Pool) !void {
     _ = try pool.exec("DROP SCHEMA IF EXISTS plyr_moderation CASCADE", .{});
     _ = try pool.exec("DROP SCHEMA IF EXISTS plyr_index CASCADE", .{});
     _ = try pool.exec("CREATE SCHEMA plyr_index", .{});
-    _ = try pool.exec("CREATE TABLE plyr_index.track_records (record_uri text PRIMARY KEY, owner_did text, title text, deleted boolean NOT NULL DEFAULT false)", .{});
+    _ = try pool.exec("CREATE TABLE plyr_index.track_records (record_uri text PRIMARY KEY, owner_did text, title text, deleted boolean NOT NULL DEFAULT false, image_url text, artist_name text)", .{});
     _ = try pool.exec(
         \\CREATE TABLE plyr_index.track_policies (
         \\  record_uri text PRIMARY KEY, visibility text,
@@ -518,7 +491,7 @@ pub fn resetTestSchema(pool: *pg.Pool) !void {
     _ = try pool.exec("CREATE TABLE plyr_index.list_records (record_uri text PRIMARY KEY, owner_did text, name text, deleted boolean NOT NULL DEFAULT false, list_type text)", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.list_policies (record_uri text PRIMARY KEY, moderation_decision text NOT NULL, moderation_write_source text NOT NULL, moderation_observed_at_us bigint NOT NULL)", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.comment_records (record_uri text PRIMARY KEY, deleted boolean NOT NULL DEFAULT false)", .{});
-    _ = try pool.exec("CREATE TABLE plyr_index.actor_identities (did text PRIMARY KEY)", .{});
+    _ = try pool.exec("CREATE TABLE plyr_index.actor_identities (did text PRIMARY KEY, handle text, display_name text, avatar_url text)", .{});
     _ = try pool.exec("INSERT INTO plyr_index.actor_identities VALUES ('did:plc:listener')", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.account_label_policies (owner_did text PRIMARY KEY, operator_labels jsonb NOT NULL CHECK (operator_labels = '[\"ai\"]'::jsonb), observed_at_us bigint NOT NULL, expires_at_us bigint)", .{});
     _ = try pool.exec(@embedFile("migration_0048"), .{});

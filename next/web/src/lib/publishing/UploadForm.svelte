@@ -485,7 +485,6 @@
       <button type="button" class="pill primary" onclick={() => openPicker()}><Icon name="plus" size={18} />choose audio</button>
       <p class="formats">{PUBLIC_AUDIO_FORMATS.toLowerCase()} · up to 1.5 GB each</p>
       {#if audioProblem}<p class="problem" role="alert">{audioProblem}</p>{/if}
-      {#if artist}<p class="formats">posts to your profile as {artist}</p>{/if}
     </div>
     {#if albums.length && !privateTrack}
       <section class="shelf" aria-labelledby="add-to-album">
@@ -542,7 +541,7 @@
           {/if}
         </div>
         {#if service}
-          {#if soleCopy}<label class="consent"><input type="checkbox" bind:checked={consent} /><span><b>use plyr.fm storage</b> this file is over 100 MB, more than a track can keep on your PDS, so plyr.fm keeps it and serves it so it plays everywhere. playback and downloads are public.</span></label>{/if}
+          {#if soleCopy}<label class="consent"><input type="checkbox" bind:checked={consent} /><span><b>use plyr.fm storage</b> this file is too big for your account, so plyr.fm holds it.</span></label>{/if}
           {#if !account.uploadStorage}<p class="problem">sign in again to allow plyr.fm storage. what you typed stays here. <a href="/login?return_to=%2Fupload">sign in again</a></p>{/if}
         {/if}
       </aside>
@@ -554,7 +553,7 @@
             <Icon name="edit" size={18} />
           </label>
           {#if artist}
-            <p class="owner"><span class="avatar"><Artwork src={profileAvatar} fallbackIcon="user" /></span>posts to your profile as {artist}</p>
+            <p class="owner"><span class="avatar"><Artwork src={profileAvatar} fallbackIcon="user" /></span>{artist}</p>
           {/if}
           {#if audioProblem}<p class="problem" role="alert">{audioProblem}</p>{/if}
           {#if audio}<AudioPreview file={audio} bind:duration />{/if}

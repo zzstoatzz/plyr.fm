@@ -1,3 +1,4 @@
+import { useBlockedQueue } from './moderation/blocked-queue';
 import { recordPlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
 import { LoadingWatchdog } from './loading-watchdog';
 import { trackArtwork } from '@plyr/next-core/artwork';
@@ -21,11 +22,9 @@ import { usePlayerAccounting } from './use-player-accounting';
 import { useRemoteTrackControls } from './use-remote-track-controls';
 import { toast } from './toast';
 import { playbackFor, warm } from './playback-lookup';
-import { reportPlaybackProblem } from './playback-problem-report';
+import { FailureReports, reportPlaybackProblem, STILL_PREPARING } from './playback-problem-report';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
 import { PlaybackScope, type Playback } from './playback-context';
-
-const STILL_PREPARING = 'this track is still being prepared. try again in a moment.';
 
 const viewQueue = { label: 'view queue', href: '/queue' } as const;
 
@@ -64,6 +63,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
   const [pendingSeek, setPendingSeek] = useState<{ source: number; seconds: number; local: boolean; landed?: number } | null>(null);
   const objectUrl = useRef<string | null>(null);
   const current = queue[index];
+  // a failure the listener sees is reported once, whichever path gave up (load and player errors report in `load`)
+  const failures = useRef(new FailureReports()).current, fail = (stage: 'startup' | 'seek' | 'queue', message: string) => { setError(message); if (!privateMode.current) failures.report(privateQueue.current.queue[privateQueue.current.index], stage, message, sequence.current); };
   const status = ready ? emittedStatus : { ...emittedStatus, playing: false, isLoaded: false, didJustFinish: false,
     currentTime: 0, duration: current?.metadata.duration_seconds ?? 0, isBuffering: resolving, error: null };
   useEffect(() => {
@@ -98,7 +99,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
     load: (tracks, at) => privateMode.current ? Promise.resolve(false) : load(tracks, at, false), loaded: waitForMedia,
     seek: seconds => privateMode.current ? Promise.resolve() : accounting.seekTo(seconds), play: () => { if (!privateMode.current) startAudio(); }, pause: () => { if (!privateMode.current) stopAudio(); },
     setQueue: (tracks, at) => { if (privateMode.current) return; setQueue(previous => previous.length === tracks.length && previous.every((track, index) => track === tracks[index]) ? previous : tracks); setIndex(at); },
-    suspended: !!jam.jam || privatePlayback, repeat, keepPlaying, setRepeat, error: setError,
+    suspended: !!jam.jam || privatePlayback, repeat, keepPlaying, setRepeat, error: message => fail('queue', message),
   });
 
   useEffect(() => {
@@ -186,7 +187,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       const { status: availability, space, delivery, artifact } = playback.availability;
       if (!privateTrack) console.info("[playback] availability", { request, track: track.id, availability, delivery: !!delivery, artifact: !!artifact, elapsedMs: Date.now() - startedAt });
       recordPlayback("availability", { request, availability, host: urlHost(delivery?.url), media: delivery?.media_type ?? artifact?.media_type, elapsedMs: Date.now() - startedAt });
-      audio = { url: delivery?.url, media: delivery?.media_type ?? artifact?.media_type };
+      audio = { url: delivery?.url, media: delivery?.media_type ?? artifact?.media_type }; if (!privateTrack) failures.audio(track, audio);
       let url: string;
       if (availability === 'gated' && space) {
         // a play pressed while the saved sign-in is still coming back waits for it, instead of failing as signed out
@@ -291,7 +292,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
     setResolving(false);
     setStarting(null);
     setReady(false);
-    setError('playback got stuck. tap play to try again.');
+    fail('startup', 'playback got stuck. tap play to try again.');
   }));
   useEffect(() => { watchdog.update(shownLoading); return () => watchdog.dispose(); }, [watchdog, shownLoading]);
   useEffect(() => { recordPlayback(personal.waiting ? 'waiting on queue' : 'queue wait over'); }, [personal.waiting]);
@@ -304,7 +305,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       setStarting(null);
       if (!privateMode.current) console.warn('[playback] startup timeout', { request: starting, track: current?.id, loaded: player.isLoaded, position: player.currentTime });
       setReady(false);
-      setError('playback took too long to start');
+      fail('startup', 'playback took too long to start');
     }, 15_000);
     return () => clearTimeout(timeout);
   }, [current?.id, player, starting]);
@@ -383,7 +384,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       setPendingSeek({ source, seconds: target, local: true });
       void accounting.seekTo(target).then(() => { if (source === sequence.current && request === seekRequest.current) landSeek(source, target); }).catch(() => {
         if (request === seekRequest.current) setPendingSeek(null);
-        setError('could not seek audio');
+        fail('seek', 'could not seek audio');
       });
       return;
     }
@@ -400,7 +401,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
           if (request === seekRequest.current) landSeek(source, target);
         }).catch(() => {
           if (request === seekRequest.current) setPendingSeek(null);
-          setError('could not seek audio');
+          fail('seek', 'could not seek audio');
         });
       }
       personal.command({ action: 'seek', positionMs: Math.round(target * 1000) });
@@ -417,7 +418,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
     }).catch(cause => {
       if (request !== seekRequest.current || source !== sequence.current) return;
       setPendingSeek(null);
-      setError(cause instanceof Error ? cause.message : 'could not seek audio');
+      fail('seek', cause instanceof Error ? cause.message : 'could not seek audio');
     });
   }
 
@@ -499,6 +500,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       personal.shuffle();
     }
   };
+  useBlockedQueue(value, !privateMode.current && !value.jam);
   const shown = value.current;
   useRemoteTrackControls(player, lockScreenSuspended ? 'yielded' : shown && ready && !remoteOutput ? {
     metadata: { title: shown.metadata.title, artist: shown.metadata.artist_name || shown.artist.profile.display_name || shown.artist.profile.handle, artworkUrl: trackArtwork(shown) },

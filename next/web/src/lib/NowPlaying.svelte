@@ -1,9 +1,7 @@
 <script lang="ts">
 	import { isBroadcast, radioStationPath } from '@plyr/next-core/radio';
-	import { onMount } from 'svelte';
 	import { player } from './player.svelte';
 	import { api } from './api';
-	import { auth } from './auth';
 	import { artistName, clock, trackHref } from './tracks';
 	import { trackArtwork } from '@plyr/next-core/artwork';
 	import { shortDate } from '@plyr/next-core/dates';
@@ -47,9 +45,6 @@
 	const commentable = $derived(!!player.current && !player.privateMode && !player.liveStation);
 	let commentState = $state.raw(comments.snapshot());
 	let commentsOpen = $state(false);
-	let composerBox = $state<HTMLElement>();
-	let account = $state.raw(auth.getAuth());
-	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 	$effect(() => {
 		const id = commentable ? player.current?.id : undefined;
 		commentsOpen = false;
@@ -61,11 +56,6 @@
 		return stop;
 	});
 	const showComments = $derived(commentable && commentState.enabled);
-	function compose() {
-		const field = composerBox?.querySelector<HTMLElement>('textarea, a');
-		field?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-		field?.focus({ preventScroll: true });
-	}
 
 	export function dismiss() {
 		if (motion) motion.dismiss();
@@ -147,8 +137,8 @@
 			<div class="artwork-frame">
 				<div class="cover" data-testid="now-playing-artwork"><Artwork src={trackArtwork(player.current)} eager />
 					{#if showComments && commentsOpen}
-						<CommentsView items={commentState.comments} cover={trackArtwork(player.current)} position={player.position} seek={player.canSeek ? seconds => player.seek(seconds) : undefined}
-							close={() => { commentsOpen = false; }} compose={{ label: account.commenting ? `say something at ${clock(player.position)}` : `${account.did ? 'reconnect' : 'sign in'} to leave a comment`, run: compose }} />
+						<CommentsView track={player.current} items={commentState.comments} cover={trackArtwork(player.current)} position={player.position} seek={player.canSeek ? seconds => player.seek(seconds) : undefined}
+							close={() => { commentsOpen = false; }} />
 					{:else if showComments && playing}
 						<CoverComments items={commentState.comments} position={player.position} open={() => { commentsOpen = true; }} />
 					{/if}
@@ -192,8 +182,8 @@
 			{/if}
 		</div>
 		<div class="details" data-testid="now-playing-details">
-				{#if !player.liveStation && !player.privateMode}
-					{#key player.current.id}<div class="composer" bind:this={composerBox}><CommentComposer track={player.current} compact /></div>{/key}
+				{#if !player.liveStation && !player.privateMode && !commentsOpen}
+					{#key player.current.id}<div class="composer"><CommentComposer track={player.current} /></div>{/key}
 				{/if}
 
 			{#if !player.privateMode && !player.liveStation}

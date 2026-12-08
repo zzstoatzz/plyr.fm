@@ -12,7 +12,9 @@ import { Text } from '../Text';
 import { toast } from '../toast';
 import { useSpacePolicies } from './use-track-access';
 import { trackSpace } from './policy';
+import { useBuyLinks } from '../selling/storefront';
 
+const PAID = new Set<WayIn['kind']>(['buy', 'support', 'supporter', 'purchase', 'receipt']);
 const ICONS: Record<WayIn['kind'], Icon> = { buy: Tag, support: Heart, 'sign-in': SignIn, members: Users, supporter: Heart, purchase: Tag, receipt: Tag };
 
 /** how a gated track's listener gets in; `admitted` when its rules already let them listen */
@@ -21,7 +23,10 @@ export function useWaysIn(track: Track, offer?: Offer, support?: string) {
   const space = trackSpace(track);
   const read = useSpacePolicies(track.artist.did, space);
   const rules = read.policies?.length ? read.policies : read.fallback ? [{ rule: read.fallback }] : [];
-  return { space, policies: read.policies, ...waysIn({ artist: artistName(track), rules, offer, support, viewer: auth.did ?? undefined }) };
+  const view = waysIn({ artist: artistName(track), rules, offer, support, viewer: auth.did ?? undefined });
+  // outside the US App Store, ways in that mean paying somewhere else aren't shown at all
+  const buyLinks = useBuyLinks();
+  return { space, policies: read.policies, ...view, ways: buyLinks ? view.ways : view.ways.filter(way => !PAID.has(way.kind)) };
 }
 
 /** a closed track, seen by someone the rules don't let in: who can listen and how to get in */

@@ -503,7 +503,7 @@ max_lines = 668
 
 [[rules]]
 path = "next/backend/src/internal/index/postgres_composed_track_store.zig"
-max_lines = 1870
+max_lines = 1875
 
 [[rules]]
 path = "next/backend/src/internal/ingest/projector.zig"
@@ -557,7 +557,7 @@ max_lines = 501
 
 [[rules]]
 path = "next/core/src/personal-playback.ts"
-max_lines = 571
+max_lines = 574
 
 [[rules]]
 path = "next/web/src/lib/player.svelte.ts"
@@ -585,7 +585,7 @@ max_lines = 515
 
 [[rules]]
 path = "next/app/src/playback.tsx"
-max_lines = 511
+max_lines = 513
 
 [[rules]]
 path = "next/backend/src/main.zig"
@@ -606,3 +606,7 @@ max_lines = 633
 [[rules]]
 path = "next/web/src/lib/publishing/AlbumUpload.svelte"
 max_lines = 683
+
+[[rules]]
+path = "next/backend/src/internal/jams/personal.zig"
+max_lines = 501

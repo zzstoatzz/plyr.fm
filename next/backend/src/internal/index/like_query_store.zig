@@ -6,7 +6,6 @@ const scoped_record_cursor = @import("../identity/scoped_record_cursor.zig");
 
 pub const SubjectRequest = struct {
     subject_uri: []const u8,
-    subject_cid: []const u8,
     like_collection: []const u8,
     profile_collection: []const u8,
     limit: usize,
@@ -16,7 +15,6 @@ pub const SubjectRequest = struct {
 pub const ActorSubjectRequest = struct {
     actor_did: []const u8,
     subject_uri: []const u8,
-    subject_cid: []const u8,
     like_collection: []const u8,
 };
 

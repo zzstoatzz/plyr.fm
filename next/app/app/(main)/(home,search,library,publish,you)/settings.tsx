@@ -67,6 +67,7 @@ export default function Settings() {
         {status === 'error' && <SettingsRow label="try saving again" disclosure={false} onPress={() => void sync()} />}
         {!auth.accountSync && <SettingsRow label="save preferences across devices" onPress={() => setSavingHelp(true)} />}
         <SettingsRow label="sign out" destructive onPress={() => void logout().catch(() => setError('could not revoke this session.'))} />
+        <SettingsRow label="delete account" detail="remove everything you’ve made on plyr.fm" destructive href="/delete-account" />
       </> : <SettingsRow label="sign in" detail="settings are saved on this device. sign in to save them with your account." href={login} />}
     </SettingsSection>
     {error && <Copy live>{error}</Copy>}

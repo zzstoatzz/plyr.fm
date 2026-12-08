@@ -164,7 +164,7 @@ export const DOWNLOAD_CHOICES: readonly { value: DownloadPolicy; title: string; 
   { value: 'open', title: 'free download', detail: 'anyone who can listen can download the original.' },
   { value: 'ask', title: 'free, but ask for support first', detail: 'the download shows your support and buy links before it starts.' },
   { value: 'supporters', title: 'supporters only', detail: 'people with a verified payment to you can download it.' },
-  { value: 'off', title: 'no downloads', detail: 'only you can download it. people can still record what they hear.' },
+  { value: 'off', title: 'no downloads', detail: 'only you can download it.' },
 ];
 
 /** the download choices a track can have: a closed track's file stays in its space, where only supporter downloads reach it */

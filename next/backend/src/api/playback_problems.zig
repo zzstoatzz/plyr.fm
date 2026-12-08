@@ -2,8 +2,9 @@
 //! failure (the audio comes from a media origin, the error from the phone's
 //! player), so the app reports it here and it ships to Logfire as a warning.
 //! Only what explains the failure is kept: the track, where the app stopped,
-//! the player's message, the audio host and the app build. No account, no
-//! full URL (signed URLs carry secrets), no listener ID.
+//! the player's message, the audio host, the app build and the device's
+//! recent playback events (hosts only, private tracks unnamed). No account,
+//! no full URL (signed URLs carry secrets), no listener ID.
 
 const std = @import("std");
 const Exchange = @import("exchange.zig").Exchange;
@@ -11,8 +12,9 @@ const response = @import("response.zig");
 const get_playback = @import("../internal/application/get_playback.zig");
 const PlaybackStore = @import("../internal/index/playback_store.zig").PlaybackStore;
 
-const body_limit = 4 * 1024;
+const body_limit = 6 * 1024;
 const field_limit = 240;
+const trail_limit = 1600;
 
 /// Reports per minute this process ships; past it they are dropped, so a
 /// loop against the endpoint cannot flood Logfire.
@@ -20,7 +22,9 @@ const per_minute = 120;
 var window_minute = std.atomic.Value(i64).init(0);
 var window_count = std.atomic.Value(u32).init(0);
 
-const Stage = enum { load, player };
+/// Where the app gave up: looking up or attaching audio, the player's own
+/// error, audio that never started, a seek, or the account queue.
+const Stage = enum { load, player, startup, seek, queue };
 
 const Report = struct {
     stage: Stage,
@@ -30,6 +34,7 @@ const Report = struct {
     platform: ?[]const u8 = null,
     version: ?[]const u8 = null,
     build: ?[]const u8 = null,
+    trail: ?[]const u8 = null,
 };
 
 pub fn report(
@@ -55,7 +60,7 @@ pub fn report(
         else => return response.apiError(request, .service_unavailable, request_id, cors),
     }
     if (!admit(std.Io.Timestamp.now(io, .real).toMilliseconds())) return response.apiError(request, .rate_limited, request_id, cors);
-    std.log.warn("playback problem track={s} stage={s} error=\"{s}\" host=\"{s}\" media=\"{s}\" platform=\"{s}\" version=\"{s}\" build=\"{s}\" request={s}", .{
+    std.log.warn("playback problem track={s} stage={s} error=\"{s}\" host=\"{s}\" media=\"{s}\" platform=\"{s}\" version=\"{s}\" build=\"{s}\" request={s} trail=\"{s}\"", .{
         id,
         @tagName(parsed.stage),
         try clean(allocator, message),
@@ -65,6 +70,7 @@ pub fn report(
         try clean(allocator, parsed.version),
         try clean(allocator, parsed.build),
         request_id,
+        try cleanTo(allocator, parsed.trail, trail_limit),
     });
     try response.json(request, .ok, "{}", request_id, cors);
 }
@@ -79,8 +85,12 @@ fn admit(now_ms: i64) bool {
 /// exporter's protobuf refuses broken text), so a report cannot forge log
 /// lines or flood a record.
 fn clean(allocator: std.mem.Allocator, value: ?[]const u8) ![]const u8 {
+    return cleanTo(allocator, value, field_limit);
+}
+
+fn cleanTo(allocator: std.mem.Allocator, value: ?[]const u8, limit: usize) ![]const u8 {
     const text = value orelse return "-";
-    var end = @min(text.len, field_limit);
+    var end = @min(text.len, limit);
     if (end < text.len) {
         while (end > 0 and text[end] & 0xC0 == 0x80) end -= 1;
     }
@@ -106,6 +116,8 @@ test "a report keeps one bounded printable line per field" {
     const cut = try clean(arena, &accented);
     try std.testing.expectEqual(@as(usize, field_limit - 1), cut.len);
     try std.testing.expect(std.unicode.utf8ValidateSlice(cut));
+    const trail: [2000]u8 = @splat('t');
+    try std.testing.expectEqual(@as(usize, trail_limit), (try cleanTo(arena, &trail, trail_limit)).len);
 }
 
 test "reports past the per-minute budget are dropped" {
@@ -138,6 +150,8 @@ test "a report needs a known stage, an error and a known track" {
         .{ .body = "{\"stage\":\"load\"}", .status = 400 },
         .{ .body = "{\"stage\":\"load track=x\",\"error\":\"boom\"}", .status = 400 },
         .{ .body = "{\"stage\":\"player\",\"error\":\"boom\",\"extra\":1}", .status = 404 },
+        .{ .body = "{\"stage\":\"startup\",\"error\":\"slow\",\"trail\":\"-1.0s load\"}", .status = 404 },
+        .{ .body = "{\"stage\":\"queue\",\"error\":\"gone\"}", .status = 404 },
     };
     for (cases) |case| {
         var exchange = Exchange.initTest(arena, .POST, "/xrpc/x", &.{}, case.body);

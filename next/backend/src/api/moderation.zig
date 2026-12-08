@@ -13,6 +13,11 @@ const service_auth = @import("../internal/atproto/service_auth.zig");
 const Network = @import("../internal/space/network.zig").Network;
 const log = @import("../internal/moderation/log.zig");
 const PostgresModerationLog = @import("../internal/moderation/postgres_log.zig").PostgresModerationLog;
+const queue_store = @import("../internal/moderation/postgres_queue.zig");
+const QueueOptions = queue_store.Options;
+const QueueState = queue_store.State;
+const QueueSource = queue_store.Source;
+const QueueOrder = queue_store.Order;
 
 const maximum_body_bytes = 8 * 1024;
 const default_queue_limit = 50;
@@ -185,12 +190,17 @@ pub fn handle(
         },
         .get_queue => {
             const page = queuePage(allocator, request.target) orelse {
-                try xrpcError(request, .bad_request, "InvalidRequest", "invalid limit or cursor", request_id, response_cors);
+                try xrpcError(request, .bad_request, "InvalidRequest", "invalid limit, cursor, state, source, order or subject", request_id, response_cors);
                 return;
             };
-            const items = moderation.queue(allocator, page.limit, page.after) catch |err| return unavailable(request, err, request_id, response_cors);
+            const items = moderation.queue(allocator, page) catch |err| return unavailable(request, err, request_id, response_cors);
             const cursor: ?[]const u8 = if (items.len == page.limit) try std.fmt.allocPrint(allocator, "{d}", .{items[items.len - 1].cursor}) else null;
-            const out = try std.json.Stringify.valueAlloc(allocator, .{ .items = items, .cursor = cursor }, .{ .emit_null_optional_fields = false });
+            // the first page carries the filter counts
+            const counts = if (page.after == 0 and page.subject == null)
+                moderation.queueCounts() catch |err| return unavailable(request, err, request_id, response_cors)
+            else
+                null;
+            const out = try std.json.Stringify.valueAlloc(allocator, .{ .items = items, .cursor = cursor, .counts = counts }, .{ .emit_null_optional_fields = false });
             try response.json(request, .ok, out, request_id, response_cors);
         },
         .get_subject => {
@@ -236,11 +246,9 @@ fn optionalReason(reason: ?[]const u8) ??[]const u8 {
     return trimmed;
 }
 
-const QueuePage = struct { limit: u16, after: i64 };
-
-fn queuePage(allocator: std.mem.Allocator, target: []const u8) ?QueuePage {
+fn queuePage(allocator: std.mem.Allocator, target: []const u8) ?QueueOptions {
     var it = query.Iterator.init(allocator, target);
-    var page: QueuePage = .{ .limit = default_queue_limit, .after = 0 };
+    var page: QueueOptions = .{ .limit = default_queue_limit };
     while (it.next() catch return null) |pair| {
         if (std.mem.eql(u8, pair.name, "limit")) {
             page.limit = query.parseDecimal(u16, pair.value) catch return null;
@@ -248,6 +256,15 @@ fn queuePage(allocator: std.mem.Allocator, target: []const u8) ?QueuePage {
         } else if (std.mem.eql(u8, pair.name, "cursor")) {
             page.after = query.parseDecimal(i64, pair.value) catch return null;
             if (page.after < 0) return null;
+        } else if (std.mem.eql(u8, pair.name, "state")) {
+            page.state = QueueState.parse(pair.value) orelse return null;
+        } else if (std.mem.eql(u8, pair.name, "source")) {
+            page.source = QueueSource.parse(pair.value) orelse return null;
+        } else if (std.mem.eql(u8, pair.name, "order")) {
+            page.order = QueueOrder.parse(pair.value) orelse return null;
+        } else if (std.mem.eql(u8, pair.name, "subject")) {
+            if (!log.validSubject(pair.value)) return null;
+            page.subject = pair.value;
         } else return null;
     }
     return page;
@@ -366,10 +383,17 @@ test "queue and subject parameters are strict" {
     try std.testing.expectEqual(@as(u16, 50), queuePage(arena, "/xrpc/x").?.limit);
     try std.testing.expectEqual(@as(u16, 10), queuePage(arena, "/xrpc/x?limit=10").?.limit);
     try std.testing.expectEqual(@as(i64, 42), queuePage(arena, "/xrpc/x?limit=10&cursor=42").?.after);
-    try std.testing.expectEqual(@as(?QueuePage, null), queuePage(arena, "/xrpc/x?limit=0"));
-    try std.testing.expectEqual(@as(?QueuePage, null), queuePage(arena, "/xrpc/x?limit=999"));
-    try std.testing.expectEqual(@as(?QueuePage, null), queuePage(arena, "/xrpc/x?cursor=-1"));
-    try std.testing.expectEqual(@as(?QueuePage, null), queuePage(arena, "/xrpc/x?page=2"));
+    try std.testing.expectEqual(@as(?QueueOptions, null), queuePage(arena, "/xrpc/x?limit=0"));
+    try std.testing.expectEqual(@as(?QueueOptions, null), queuePage(arena, "/xrpc/x?limit=999"));
+    try std.testing.expectEqual(@as(?QueueOptions, null), queuePage(arena, "/xrpc/x?cursor=-1"));
+    try std.testing.expectEqual(@as(?QueueOptions, null), queuePage(arena, "/xrpc/x?page=2"));
+    const filtered = queuePage(arena, "/xrpc/x?state=done&source=reports&order=newest").?;
+    try std.testing.expectEqual(QueueState.done, filtered.state);
+    try std.testing.expectEqual(QueueSource.reports, filtered.source);
+    try std.testing.expectEqual(QueueOrder.newest, filtered.order);
+    try std.testing.expectEqual(@as(?QueueOptions, null), queuePage(arena, "/xrpc/x?source=mine"));
+    try std.testing.expectEqualStrings("did:plc:abc", queuePage(arena, "/xrpc/x?subject=did%3Aplc%3Aabc").?.subject.?);
+    try std.testing.expectEqual(@as(?QueueOptions, null), queuePage(arena, "/xrpc/x?subject=nope"));
     try std.testing.expectEqualStrings("at://did:plc:a/fm.plyr.track/3k1", subjectParam(arena, "/xrpc/x?subject=at%3A%2F%2Fdid%3Aplc%3Aa%2Ffm.plyr.track%2F3k1").?);
     try std.testing.expectEqual(@as(?[]const u8, null), subjectParam(arena, "/xrpc/x?subject=did:plc:a&subject=did:plc:b"));
     try std.testing.expectEqual(@as(?[]const u8, null), subjectParam(arena, "/xrpc/x"));

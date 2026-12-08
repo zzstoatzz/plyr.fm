@@ -5,11 +5,11 @@ from typing import Protocol
 from atproto import Client, client_utils, models
 
 from .store import Ref
-from .text import Segment
+from .text import Segment, plain
 
 
 class Messenger(Protocol):
-    def message(self, recipient_did: str, text: str) -> None: ...
+    def message(self, recipient_did: str, segments: list[Segment]) -> None: ...
 
 
 class Poster(Protocol):
@@ -66,14 +66,22 @@ class Bluesky:
         root_cid = reply_to.root_cid if reply_to else sent.cid
         return Ref(uri=sent.uri, cid=sent.cid, root_uri=root, root_cid=root_cid)
 
-    def message(self, recipient_did: str, text: str) -> None:
-        """A direct message, through bluesky's chat service. The app password
-        needs direct-message access, as prod's notification bot had."""
+    def message(self, recipient_did: str, segments: list[Segment]) -> None:
+        """A direct message, through bluesky's chat service, its links as
+        facets the way posts carry them. The app password needs
+        direct-message access, as prod's notification bot had."""
+        builder = client_utils.TextBuilder()
+        for segment in segments:
+            if segment.link:
+                builder.link(segment.text, segment.link)
+            else:
+                builder.text(segment.text)
         chat = self.client.with_bsky_chat_proxy().chat.bsky.convo
         convo = chat.get_convo_for_members(models.ChatBskyConvoGetConvoForMembers.Params(members=[recipient_did])).convo
         chat.send_message(
             models.ChatBskyConvoSendMessage.Data(
-                convo_id=convo.id, message=models.ChatBskyConvoDefs.MessageInput(text=text)
+                convo_id=convo.id,
+                message=models.ChatBskyConvoDefs.MessageInput(text=builder.build_text(), facets=builder.build_facets()),
             )
         )
 
@@ -102,5 +110,5 @@ class DryRun:
             root_cid=reply_to.root_cid if reply_to else 'dry',
         )
 
-    def message(self, recipient_did: str, text: str) -> None:
-        print(f'→ {recipient_did}\n    ' + text.replace('\n', '\n    '))
+    def message(self, recipient_did: str, segments: list[Segment]) -> None:
+        print(f'→ {recipient_did}\n    ' + plain(segments).replace('\n', '\n    '))

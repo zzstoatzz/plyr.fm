@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearPlaybackEvents, formatPlaybackEvents, playbackEvents, recordPlayback, urlHost } from '../src/playback-diagnostics.ts';
+import { clearPlaybackEvents, formatPlaybackEvents, playbackEvents, playbackTrail, recordPlayback, urlHost } from '../src/playback-diagnostics.ts';
 
 test('keeps only the most recent playback events', () => {
   clearPlaybackEvents();
@@ -26,4 +26,15 @@ test('formats a header line and one line per event, leaving out unset fields', (
     '2026-11-13T04:00:00.000Z load request=1 signedIn=true',
     '2026-11-13T04:00:06.000Z early play expired',
   ].join('\n'));
+});
+
+test('a trail is the newest events on one line, timed back from now, cut from the oldest end', () => {
+  const events = [
+    { at: 1_000, event: 'load', fields: { request: 1, media: undefined } },
+    { at: 2_500, event: 'source attached', fields: { host: 'audio.example' } },
+    { at: 17_500, event: 'startup stalled', fields: { playing: false } },
+  ];
+  assert.equal(playbackTrail(events, 18_000), '-17.0s load request=1 | -15.5s source attached host=audio.example | -0.5s startup stalled playing=false');
+  assert.equal(playbackTrail(events, 18_000, 60), '-0.5s startup stalled playing=false');
+  assert.equal(playbackTrail([], 18_000), '');
 });

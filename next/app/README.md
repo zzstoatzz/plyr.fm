@@ -178,7 +178,7 @@ service-auth permission and a storage consent asked once per account on each
 device. On iOS the parts go through a background `URLSession`, and the audio
 service finishes a transfer whose parts all arrived without waiting for the app.
 
-"auto-tag with recommended genres" (remembered per account on each device)
+"auto-tag genres" (remembered per account on each device)
 asks the audio service's `POST /v1/genres` for production's effnet-discogs
 suggestions once the track is up. The service reads the record to find its audio
 and classifies each source once; the client adds genres within half the top

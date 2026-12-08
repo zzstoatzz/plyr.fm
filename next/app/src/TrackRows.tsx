@@ -12,8 +12,12 @@ import { useTrackPlayback } from './playback-context';
 import { Text } from './Text';
 import { useTrackPress } from './TrackPress';
 import { useTrackLike } from './likes';
+import { useBlocked } from './moderation/blocking';
 
-export function TrackRows({ tracks, onPlay }: { tracks: Track[]; onPlay: Play }) {
+export function TrackRows({ tracks: all, onPlay }: { tracks: Track[]; onPlay: Play }) {
+  // a block made on this screen hides rows already loaded; later loads leave them out at the source
+  const blocked = useBlocked();
+  const tracks = blocked.size ? all.filter(track => !blocked.has(track.artist.did)) : all;
   return <View style={styles.rows}>{tracks.map((track, index) => <TrackRow key={`${track.id}:${index}`} track={track} onPlay={() => onPlay(track, tracks)} />)}</View>;
 }
 

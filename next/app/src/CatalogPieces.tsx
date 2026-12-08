@@ -1,3 +1,4 @@
+import { useUnblocked, useUnblocks, useWithoutBlocked } from './moderation/blocking';
 import { artworkSources, collectionArtwork } from '@plyr/next-core/artwork';
 import { MusicNote as Music2, UserCircle as UserRound } from './icons';
 import { Text } from './Text';
@@ -25,10 +26,14 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
   const [result, setResult] = useState<Result<T>>({});
   const [attempt, setAttempt] = useState(0);
   const previousLoad = useRef(load);
+  const unblocks = useUnblocks();
+  const previousUnblocks = useRef(unblocks);
   useEffect(() => {
     let current = true;
-    if (!keepDataOnRetry || previousLoad.current !== load) setResult({});
+    // after an unblock, what is shown stays up while the fuller answer loads
+    if (previousLoad.current !== load || (!keepDataOnRetry && previousUnblocks.current === unblocks)) setResult({});
     previousLoad.current = load;
+    previousUnblocks.current = unblocks;
     const timer = setTimeout(() => {
       void load().then(
         (data) => { if (current) setResult({ data }); },
@@ -39,8 +44,9 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
       current = false;
       clearTimeout(timer);
     };
-  }, [load, delay, attempt, keepDataOnRetry]);
-  return { ...result, retry: () => setAttempt((value) => value + 1) };
+  }, [load, delay, attempt, keepDataOnRetry, unblocks]);
+  const data = useWithoutBlocked(result.data);
+  return { ...result, data, retry: () => setAttempt((value) => value + 1) };
 }
 
 export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
@@ -128,6 +134,13 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
       }
     }
   }, [load]);
+  const unblocks = useUnblocks();
+  const seenUnblocks = useRef(unblocks);
+  useEffect(() => {
+    if (seenUnblocks.current === unblocks) return;
+    seenUnblocks.current = unblocks;
+    void revalidate();
+  }, [unblocks, revalidate]);
   // Swap in a fresh first page without clearing what's shown; resolves to that page, or undefined if it failed.
   const refresh = useCallback(async (): Promise<T[] | undefined> => {
     const request = ++generation.current;
@@ -153,7 +166,7 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
     }
   }, [load]);
   const more = useCallback(() => { if (!done.current) void fetchPage(continuation.current); }, [fetchPage]);
-  return { data, cursor, error, loading, reload, revalidate, refresh, more };
+  return { data: useUnblocked(data), cursor, error, loading, reload, revalidate, refresh, more };
 }
 
 export function Heading({ children, main = false, center = false }: { children: ReactNode; main?: boolean; center?: boolean }) {

@@ -31,6 +31,7 @@
     "check:type-scale": "node scripts/check-type-scale.mjs",
     "check:play-controls": "node scripts/check-play-controls.mjs",
     "check:like-state": "node scripts/check-like-state.mjs",
+    "check:track-identity": "node scripts/check-track-identity.mjs",
     "check:pagination": "node scripts/check-pagination.mjs"
   }
 }

@@ -619,7 +619,6 @@ pub const projected_joins =
     \\  ON metrics.record_uri = v.record_uri
     \\LEFT JOIN plyr_index.track_like_counts AS like_metrics
     \\  ON like_metrics.collection = $3 AND like_metrics.subject_uri = v.record_uri
-    \\  AND like_metrics.subject_cid = v.record_cid
     \\JOIN plyr_index.actor_identities AS a ON a.did = v.owner_did
     \\LEFT JOIN plyr_index.profile_records AS p
     \\  ON p.owner_did = v.owner_did AND p.collection = $2
@@ -704,16 +703,16 @@ const liked_joined_projection = "SELECT\n" ++ projected_columns ++
     \\, viewer_like.liked_at_us, viewer_like.like_uri
 ++ "\n" ++ projected_from ++ "\n" ++
     \\JOIN (
-    \\  SELECT DISTINCT ON (likes.subject_uri, likes.subject_cid)
-    \\    likes.subject_uri, likes.subject_cid, likes.record_uri AS like_uri,
+    \\  SELECT DISTINCT ON (likes.subject_uri)
+    \\    likes.subject_uri, likes.record_uri AS like_uri,
     \\    likes.record_created_at_us AS liked_at_us
     \\  FROM plyr_index.like_records AS likes
     \\  WHERE likes.owner_did = $4 AND likes.collection = $3 AND NOT likes.deleted
     \\    AND likes.record_created_at_us IS NOT NULL
-    \\  ORDER BY likes.subject_uri, likes.subject_cid,
+    \\  ORDER BY likes.subject_uri,
     \\    likes.record_created_at_us DESC, likes.record_uri DESC
     \\) AS viewer_like
-    \\  ON viewer_like.subject_uri = v.record_uri AND viewer_like.subject_cid = v.record_cid
+    \\  ON viewer_like.subject_uri = v.record_uri
 ;
 
 const liked_policy = common_policy ++
@@ -1040,8 +1039,9 @@ test "composed PostgreSQL reads use verified records and authoritative account s
             try like_writer.store().apply(a, like_change),
         );
     }
+    // a like of an earlier version of the track still counts
     const counted = (try implementation.store().getByUri(a, record_uri)).?;
-    try std.testing.expectEqual(@as(i64, 1), counted.metrics.like_count);
+    try std.testing.expectEqual(@as(i64, 2), counted.metrics.like_count);
     const liked = try implementation.likedStore().list(a, .{
         .actor_did = "did:plc:listenerone",
         .track_collection = "fm.plyr.dev.track",
@@ -1054,12 +1054,14 @@ test "composed PostgreSQL reads use verified records and authoritative account s
         "at://did:plc:listenerone/fm.plyr.dev.like/duplicate",
         liked[0].like_uri,
     );
-    try std.testing.expectEqual(@as(usize, 0), (try implementation.likedStore().list(a, .{
+    const liked_before_edit = try implementation.likedStore().list(a, .{
         .actor_did = "did:plc:listenertwo",
         .track_collection = "fm.plyr.dev.track",
         .limit = 2,
         .after = null,
-    })).len);
+    });
+    try std.testing.expectEqual(@as(usize, 1), liked_before_edit.len);
+    try std.testing.expectEqualStrings(record_uri, liked_before_edit[0].value.record.uri);
 
     const list_uri = "at://did:plc:artist/fm.plyr.dev.list/road-mix";
     const album_list_uri = "at://did:plc:artist/fm.plyr.dev.list/album";
@@ -1176,8 +1178,8 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     });
     try std.testing.expectEqual(@as(usize, 1), playlist_page.len);
     try std.testing.expectEqual(@as(usize, 2), playlist_page[0].value.metrics.member_count);
-    try std.testing.expectEqual(@as(usize, 1), playlist_page[0].value.metrics.available_count);
-    try std.testing.expectEqual(@as(i64, 7), playlist_page[0].value.metrics.total_plays);
+    try std.testing.expectEqual(@as(usize, 2), playlist_page[0].value.metrics.available_count);
+    try std.testing.expectEqual(@as(i64, 14), playlist_page[0].value.metrics.total_plays);
     try std.testing.expectEqualStrings("artist.example", playlist_page[0].value.owner.profile.?.handle);
     const album_page = try list_store.listByOwner(a, .{
         .collection = "fm.plyr.dev.list",
@@ -1207,9 +1209,11 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     })).?;
     try std.testing.expectEqual(@as(usize, 2), playlist_detail.members.len);
     try std.testing.expectEqual(@import("../domain/verified_list.zig").Availability.available, playlist_detail.members[0].availability);
-    try std.testing.expectEqual(@import("../domain/verified_list.zig").Availability.unavailable, playlist_detail.members[1].availability);
+    // added before the artist edited the track: the entry names an older cid
+    try std.testing.expectEqual(@import("../domain/verified_list.zig").Availability.available, playlist_detail.members[1].availability);
+    try std.testing.expectEqualStrings(stale_member_cid, playlist_detail.members[1].subject.cid);
     try std.testing.expectEqualStrings("Verified Title", playlist_detail.members[0].track.?.metadata.title);
-    try std.testing.expectEqual(@as(i64, 7), playlist_detail.metrics.total_plays);
+    try std.testing.expectEqual(@as(i64, 14), playlist_detail.metrics.total_plays);
     const album_detail = (try list_store.getByUri(a, .{
         .uri = album_list_uri,
         .list_collection = "fm.plyr.dev.list",
@@ -1596,9 +1600,10 @@ test "composed PostgreSQL reads use verified records and authoritative account s
         .tags = &.{"legacy-only"},
     })).len);
     _ = try pool.exec("UPDATE plyr_index.track_tag_records SET tags_present=false WHERE record_uri=$1", .{pds_only_uri});
+    // imported for an earlier version: an edit that still names no tags keeps them
     _ = try pool.exec("UPDATE plyr_index.legacy_track_tags SET observed_record_cid=$2 WHERE record_uri=$1", .{ pds_only_uri, stale_subject_cid });
-    try std.testing.expectEqual(@as(usize, 0), (try implementation.store().getDetail(a, pds_only_uri)).?.metadata.tags.?.len);
-    try std.testing.expectEqual(@as(usize, 0), (try implementation.store().listPublic(a, .{
+    try std.testing.expectEqual(@as(usize, 2), (try implementation.store().getDetail(a, pds_only_uri)).?.metadata.tags.?.len);
+    try std.testing.expectEqual(@as(usize, 1), (try implementation.store().listPublic(a, .{
         .collection = "fm.plyr.dev.track",
         .scope = .discovery,
         .limit = 10,

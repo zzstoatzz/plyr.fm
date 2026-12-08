@@ -1,9 +1,9 @@
-//! `track_like_counts` (migrations/0029, 0030) is kept by triggers. Random
+//! `track_like_counts` (migrations/0029, 0030, 0072) is kept by triggers. Random
 //! histories of the writes every writer makes (like upserts, retargets and
 //! tombstones from the projector, owner purges from the snapshot reconciler,
 //! availability changes from the account reconciler, truncation) must leave
-//! it equal, after every step, to counting distinct available likers from
-//! scratch. Needs the disposable `zig_test` database in
+//! it equal, after every step, to counting distinct available likers of each
+//! track uri from scratch, whichever version of the track each like names. Needs the disposable `zig_test` database in
 //! `PLYR_ZIG_TEST_DATABASE_URL`; without it the group reports a skip.
 
 const std = @import("std");
@@ -67,7 +67,9 @@ fn triggers(pool: *pg.Pool, case: *hegel.TestCase) !void {
             .like => {
                 const rkey = rkeys[try case.index(rkeys.len)];
                 const subject = try case.index(subjects.len);
-                case.note("{s} likes {s} as {s}", .{ owner, subjects[subject], rkey });
+                const version = try case.index(cids.len);
+                case.note("{s} likes {s}@{s} as {s}", .{ owner, subjects[subject], cids[version], rkey });
+                if (version != subject) case.event("a like names an earlier version of the track");
                 _ = try pool.exec(
                     \\INSERT INTO plyr_index.like_records (record_uri, record_cid, owner_did, collection, rkey,
                     \\  subject_uri, subject_cid, record_created_at, deleted, commit_rev, indexed_at_us)
@@ -76,7 +78,7 @@ fn triggers(pool: *pg.Pool, case: *hegel.TestCase) !void {
                     \\ON CONFLICT (record_uri) DO UPDATE SET record_cid = EXCLUDED.record_cid,
                     \\  subject_uri = EXCLUDED.subject_uri, subject_cid = EXCLUDED.subject_cid,
                     \\  record_created_at = EXCLUDED.record_created_at, deleted = false
-                , .{ owner, rkey, subjects[subject], cids[subject] });
+                , .{ owner, rkey, subjects[subject], cids[version] });
             },
             .bulk_like => {
                 // one statement, every owner, liking or retargeting one rkey
@@ -142,15 +144,15 @@ fn triggers(pool: *pg.Pool, case: *hegel.TestCase) !void {
 fn divergence(pool: *pg.Pool) !bool {
     var row = (try pool.row(
         \\WITH recount AS (
-        \\  SELECT likes.collection, likes.subject_uri, likes.subject_cid,
+        \\  SELECT likes.collection, likes.subject_uri,
         \\    count(DISTINCT likes.owner_did)::bigint AS like_count
         \\  FROM plyr_index.like_records AS likes
         \\  JOIN plyr_index.account_availability AS liker
         \\    ON liker.repo_did = likes.owner_did AND liker.available
         \\  WHERE NOT likes.deleted
-        \\  GROUP BY 1, 2, 3
+        \\  GROUP BY 1, 2
         \\), kept AS (
-        \\  SELECT collection, subject_uri, subject_cid, like_count FROM plyr_index.track_like_counts
+        \\  SELECT collection, subject_uri, like_count FROM plyr_index.track_like_counts
         \\  WHERE like_count > 0
         \\)
         \\SELECT (SELECT count(*) FROM (SELECT * FROM recount EXCEPT SELECT * FROM kept) AS missing)

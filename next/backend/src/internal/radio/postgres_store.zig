@@ -226,9 +226,8 @@ const corpus_query =
     \\    ) OR EXISTS (
     \\      SELECT 1 FROM plyr_index.legacy_track_tags AS annotation
     \\      JOIN plyr_index.track_tag_records AS observed
-    \\        ON observed.record_uri = annotation.record_uri
-    \\        AND observed.record_cid = annotation.observed_record_cid AND NOT observed.tags_present
-    \\      WHERE annotation.record_uri = v.record_uri AND annotation.observed_record_cid = v.record_cid
+    \\        ON observed.record_uri = annotation.record_uri AND NOT observed.tags_present
+    \\      WHERE annotation.record_uri = v.record_uri
     \\        AND annotation.tag = ANY(plyr_index.normalize_track_tags($3::text[]))
     \\    ) OR EXISTS (
     \\      SELECT 1 FROM plyr_index.account_label_policies AS labels
@@ -240,7 +239,7 @@ const corpus_query =
 ++ "\n" ++ composed.page_from ++ "\n" ++
     \\LEFT JOIN plyr_index.track_metrics AS metrics ON metrics.record_uri = v.record_uri
     \\LEFT JOIN plyr_index.track_like_counts AS likes
-    \\  ON likes.collection = $2 AND likes.subject_uri = v.record_uri AND likes.subject_cid = v.record_cid
+    \\  ON likes.collection = $2 AND likes.subject_uri = v.record_uri
     \\WHERE TRUE
 ++ "\n" ++ radio_policy ++ "\n" ++
     \\ORDER BY v.record_created_at_us DESC, v.record_uri DESC

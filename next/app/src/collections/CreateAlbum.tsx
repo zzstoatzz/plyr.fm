@@ -180,7 +180,7 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
         <TagsField value={tags} onChange={setTags} disabled={saving} />
         {tagError && <FieldError>{tagError}</FieldError>}
       </View>
-      <SwitchRow label="auto-tag with recommended genres" detail="we listen once each track is up and add a few genre tags. you can remove them later." value={autoTag} disabled={saving}
+      <SwitchRow label="auto-tag genres" detail="adds a few genre tags to each track after upload." value={autoTag} disabled={saving}
         onChange={value => { setAutoTag(value); if (value) writeLocal(autoTagKey, 'yes'); else removeLocal(autoTagKey); }} />
       <SwitchRow label="show in feeds" detail="off keeps the tracks out of latest and top. they stay on your profile and in search." value={inFeeds} onChange={setInFeeds} disabled={saving} />
       <Copy>albums are open to everyone, and anyone can download the tracks.</Copy>
@@ -188,7 +188,7 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
     {service && (soleCopy || !auth.uploadStorage) && <FormCard>
       {soleCopy && <>
         <CheckRow label="use plyr.fm storage" checked={consent} onChange={setConsent} />
-        <Copy>files over 100 MB are more than a track can keep on your PDS, so plyr.fm keeps those. playback and downloads are public.</Copy>
+        <Copy>files over 100 MB are too big for your account, so plyr.fm holds those.</Copy>
       </>}
       {!auth.uploadStorage && <><Copy>sign in again to allow plyr.fm storage. you will choose the files again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/create-album' } }} /></>}
     </FormCard>}

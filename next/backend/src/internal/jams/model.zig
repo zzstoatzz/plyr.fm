@@ -88,9 +88,9 @@ pub fn transitionAsClient(allocator: std.mem.Allocator, state: State, command: C
             if (!try validateQueue(allocator, queue, collection) or
                 (queue.len == 0 and command.index.? != 0) or
                 (queue.len != 0 and command.index.? >= queue.len)) return .{ .outcome = .invalid, .state = state };
+            // the same track by uri: an artist's edit doesn't restart it
             const same = state.queue.len > 0 and queue.len > 0 and
-                std.mem.eql(u8, state.queue[state.index].uri, queue[command.index.?].uri) and
-                std.mem.eql(u8, state.queue[state.index].cid, queue[command.index.?].cid);
+                std.mem.eql(u8, state.queue[state.index].uri, queue[command.index.?].uri);
             next.queue = queue;
             next.playing = command.playing orelse state.playing;
             next.index = command.index.?;

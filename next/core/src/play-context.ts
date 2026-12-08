@@ -28,7 +28,7 @@ export function holdsCurrent(context: PlayContext, now: PlayerNow): boolean {
   const current = now.current;
   if (!current || now.station) return false;
   if (context.kind === 'artist') return current.artist?.did === context.did;
-  return context.tracks.some(track => canToggleTrack(current, track, !!now.inJam));
+  return context.tracks.some(track => canToggleTrack(current, track));
 }
 
 export function playState(context: PlayContext, now: PlayerNow): PlayState {

@@ -6,7 +6,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from .decisions import ANNOUNCED, FOLLOW_UPS, Event
-from .queue import QUEUED
+from .queue import QUEUED, Entry
 from .text import Segment
 
 CURSOR = 'decisions'
@@ -54,14 +54,22 @@ class Store:
             (name, event_id),
         )
 
-    def queue_entries_after(self, event_id: int) -> list[Event]:
-        """New reports and flags, the entries that put a subject in the queue."""
+    def queue_entries_after(self, event_id: int) -> list[Entry]:
+        """New reports and flags, the entries that put a subject in the queue,
+        with the names the message gives them."""
         rows = self.conn.execute(
-            'SELECT id, subject_uri, action, reason, label_value FROM plyr_moderation.events '
-            'WHERE id > %s AND action = ANY(%s) ORDER BY id LIMIT %s',
+            'SELECT e.id, e.subject_uri, e.action, e.actor, e.reason_type, e.reason, '
+            '  coalesce(t.title, l.name, si.display_name), coalesce(t.artist_name, oi.display_name), ri.display_name, l.list_type '
+            'FROM plyr_moderation.events e '
+            'LEFT JOIN plyr_index.track_records t ON t.record_uri = e.subject_uri AND NOT t.deleted '
+            'LEFT JOIN plyr_index.list_records l ON l.record_uri = e.subject_uri AND NOT l.deleted '
+            'LEFT JOIN plyr_index.actor_identities si ON si.did = e.subject_uri '
+            'LEFT JOIN plyr_index.actor_identities oi ON oi.did = coalesce(t.owner_did, l.owner_did) '
+            'LEFT JOIN plyr_index.actor_identities ri ON ri.did = e.actor '
+            'WHERE e.id > %s AND e.action = ANY(%s) ORDER BY e.id LIMIT %s',
             (event_id, sorted(QUEUED), BATCH),
         ).fetchall()
-        return [Event(id=r[0], subject_uri=r[1], action=r[2], reason=r[3], label_value=r[4]) for r in rows]
+        return [Entry(*row) for row in rows]
 
     def events_after(self, event_id: int) -> list[Event]:
         rows = self.conn.execute(

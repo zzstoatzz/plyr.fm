@@ -117,12 +117,12 @@
 				const snapshot = parseJamTrackSnapshot(value ?? await client.space.read());
 				const track = await api.track(snapshot.trackId);
 				let ref = jamTrack(track, capture && current?.id === track.id ? capture.duration : undefined);
-				if (!ref && track.record.cid === snapshot.cid && !track.access.space_uri && !track.access.gate && track.access.visibility !== 'private') {
+				if (!ref && !track.access.space_uri && !track.access.gate && track.access.visibility !== 'private') {
 					const source = await playbackSource(track, AbortSignal.timeout(8000));
 					try { ref = jamTrack(track, await audioDuration(source.url)); }
 					finally { source.release?.(); }
 				}
-				if (!ref || ref.cid !== snapshot.cid) throw new Error('couldn’t restore the jam’s track.');
+				if (!ref) throw new Error('couldn’t restore the jam’s track.');
 				return { queue: [ref], index: 0, playing: snapshot.playing, positionMs: Math.min(ref.durationMs, snapshot.positionMs) };
 			}
 			if (create) {

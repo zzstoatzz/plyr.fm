@@ -186,8 +186,7 @@ pub const PostgresVerifiedListStore = struct {
             else
                 null;
             if (resolved) |track| {
-                if (!std.mem.eql(u8, track.record.uri, subject_uri) or
-                    track.record.cid == null or !std.mem.eql(u8, track.record.cid.?, subject_cid))
+                if (!std.mem.eql(u8, track.record.uri, subject_uri))
                     return error.CorruptProjection;
                 available_count += 1;
                 total_plays = std.math.add(i64, total_plays, track.metrics.play_count) catch
@@ -437,7 +436,7 @@ const collection_joins =
     \\LEFT JOIN plyr_index.track_policies AS pol
     \\  ON pol.record_uri = members.track_uri
     \\LEFT JOIN plyr_index.track_records AS v
-    \\  ON v.record_uri = members.track_uri AND v.record_cid = members.track_cid
+    \\  ON v.record_uri = members.track_uri
     \\  AND NOT v.deleted AND COALESCE(pol.visibility, 'public') <> 'private'
     \\  AND (v.support_gate_type IS NULL OR v.audio_space IS NOT NULL)
     \\  AND pol.moderation_decision IS DISTINCT FROM 'exclude'
@@ -515,7 +514,7 @@ const detail_query = "SELECT\n" ++ header_columns ++ "\n" ++
     \\LEFT JOIN plyr_index.track_policies AS pol
     \\  ON pol.record_uri = members.track_uri
     \\LEFT JOIN plyr_index.track_records AS v
-    \\  ON v.record_uri = members.track_uri AND v.record_cid = members.track_cid
+    \\  ON v.record_uri = members.track_uri
     \\  AND v.collection = $3 AND NOT v.deleted
     \\  AND COALESCE(pol.visibility, 'public') <> 'private'
     \\  AND (v.support_gate_type IS NULL OR v.audio_space IS NOT NULL)
@@ -536,7 +535,6 @@ const detail_query = "SELECT\n" ++ header_columns ++ "\n" ++
     \\  ON metrics.record_uri = v.record_uri
     \\LEFT JOIN plyr_index.track_like_counts AS like_metrics
     \\  ON like_metrics.collection = $6 AND like_metrics.subject_uri = v.record_uri
-    \\  AND like_metrics.subject_cid = v.record_cid
     \\LEFT JOIN plyr_index.actor_identities AS a ON a.did = v.owner_did
     \\LEFT JOIN plyr_index.profile_records AS p
     \\  ON p.owner_did = v.owner_did AND p.collection = $4
