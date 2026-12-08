@@ -283,6 +283,20 @@ export async function login(identifier: string, deviceOnly: boolean, intent?: st
 	}
 }
 
+/** Makes a new account at `host` and signs in as it; an account already signed in here stays in the switcher. */
+export async function createAccount(host: string, intent?: string) {
+	await prepareQueueLogin();
+	const scope = await auth.scopeFor(host, false);
+	const previous = auth.getAuth().did;
+	if (previous) sessionStorage.setItem(addAccountKey, previous);
+	try {
+		await signInRedirect(host, { scope, state: returnPath(intent), prompt: 'create' });
+	} catch (error) {
+		if (previous) sessionStorage.removeItem(addAccountKey);
+		throw error;
+	}
+}
+
 const identityReturnKey = 'plyr-next:identity-return';
 
 /** Signs in as `handle` asking only to change its identity, then comes back to `returnTo`; the session it leaves stays signed in. */

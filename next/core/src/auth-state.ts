@@ -70,6 +70,8 @@ export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agen
 	async function scopeFor(identifier: string, deviceOnly: boolean): Promise<string> {
 		if (deviceOnly) return BASE_SCOPE_PARTS.join(' ');
 		try {
+			// a new account starts at its host, before it has a handle
+			if (identifier.startsWith('https://')) return (await pdsSupportsSpaces(identifier) ? SCOPE_PARTS : SYNC_SCOPE_PARTS).join(' ');
 			const did = identifier.startsWith('did:') ? identifier : await resolveHandle(identifier);
 			if (typeof did === 'string' && await pdsSupportsSpaces(await pdsEndpoint(did))) return SCOPE_PARTS.join(' ');
 		} catch {

@@ -188,5 +188,30 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     return undefined;
   }
 
-  return { move };
+  /** a track gated on the old plyr.fm, with its audio fetched from plyr.fm: put that audio on the artist's PDS and the track
+   *  where its old gate said, at the same address. resolves to the public record's cid; only you has none */
+  async function bringOver(rkey: string, audio: { bytes: ArrayBuffer; type: string; fileType: string }, to: Audience, rules: Rule[] = []): Promise<string | undefined> {
+    const current = await readPublic(rkey);
+    if (!Object.hasOwn(current.value, 'supportGate') || Object.hasOwn(current.value, 'audioSpace')) return current.cid;
+    if (to === 'supporters' && !rules.length) throw new Error('pick at least one way in.');
+    const open: Value = { ...current.value };
+    for (const key of ['supportGate', 'audioUrl', 'audioFileId', 'originalAudioBlob', 'originalFileId', 'originalFileType']) delete open[key];
+    open.audioBlob = await ports.uploadBlob(audio.bytes, audio.type);
+    open.fileType = audio.fileType;
+    if (to === 'everyone') return await ports.putPublic(rkey, open, current.cid);
+    if (to === 'supporters') {
+      const target = spaceFor(did, rkey);
+      await ensureManaged(target);
+      const records = closedRecords(open, target, did, rkey);
+      await putSpaceCopy(target, rkey, records.protected);
+      await setRules(target, rules);
+      return await ports.putPublic(rkey, records.public, current.cid);
+    }
+    await ensurePrivate();
+    await putSpaceCopy(privateSpace, rkey, privateRecordFrom(await withOwnCover(open), NSID.track));
+    await ports.deletePublic(rkey, current.cid);
+    return undefined;
+  }
+
+  return { move, bringOver };
 }

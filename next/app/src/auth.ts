@@ -1,7 +1,7 @@
 import { ExpoOAuthClient, TokenInvalidError, TokenRefreshError, TokenRevokedError, type OAuthSession } from '@atproto/oauth-client-expo';
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
-import { NATIVE_REDIRECT_URI, BASE_SCOPE_PARTS, MODERATOR_SCOPE_PARTS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
+import { NATIVE_REDIRECT_URI, MODERATOR_SCOPE_PARTS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
 import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { restoreWithin, type RestoreOutcome } from './auth-restore';
 import { clearAuth, getAuth, scopeFor, setAuth } from './auth-state';
@@ -93,7 +93,7 @@ export async function login(identifier: string, deviceOnly = false, intent?: str
 export async function createAccount(provider: string, _intent?: string) {
 	await prepareQueueLogin();
 	const session = await oauthClient().signIn(provider, {
-		scope: BASE_SCOPE_PARTS.join(' '), prompt: 'create', redirect_uri: NATIVE_REDIRECT_URI
+		scope: await scopeFor(provider, false), prompt: 'create', redirect_uri: NATIVE_REDIRECT_URI
 	});
 	activate(session, (await session.getTokenInfo()).scope);
 	writeLocal(ACTIVE_KEY, session.did);

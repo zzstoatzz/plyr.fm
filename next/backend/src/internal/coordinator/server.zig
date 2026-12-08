@@ -416,9 +416,9 @@ const Handler = struct {
             };
             return http(conn, a, 200, response, origin);
         }
-        const upload_authorize = std.mem.eql(u8, url, "/v1/uploads/authorize");
         const upload_inspect = std.mem.eql(u8, url, "/internal/uploads/inspect");
-        if (upload_authorize or upload_inspect) {
+        const legacy_gated = std.mem.eql(u8, url, "/v1/legacy-gated/authorize");
+        if (upload_inspect or legacy_gated or std.mem.eql(u8, url, "/v1/uploads/authorize")) {
             if (!std.mem.eql(u8, method, "POST") or body.len > 8192) return http(conn, a, 400, "{}", origin);
             const upload_settings = context.upload_settings orelse return http(conn, a, 503, "{}", origin);
             if (upload_inspect and !upload_admission.authorizedInternal(headers.get("authorization") orelse "", upload_settings.secret)) return http(conn, a, 403, "{}", origin);
@@ -427,7 +427,7 @@ const Handler = struct {
                 return http(conn, a, 503, "{}", origin);
             }
             defer _ = context.upload_admissions.fetchSub(1, .acq_rel);
-            return upload(conn, a, body, origin, context, upload_settings, upload_inspect) catch |err| {
+            return upload(conn, a, body, origin, context, upload_settings, if (upload_inspect) .inspect else if (legacy_gated) .legacy_gated else .authorize) catch |err| {
                 traced.failed(err);
                 http(conn, a, switch (err) {
                     error.InvalidUpload => 400,
@@ -580,12 +580,12 @@ fn env(key: [:0]const u8) ?[]const u8 {
     return std.mem.span(value);
 }
 
-fn upload(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context, settings: upload_admission.Settings, inspect: bool) !void {
-    const value = if (inspect)
-        try std.json.Stringify.valueAlloc(a, .{ .state = @tagName(try upload_inspection.inspect(a, context.io, settings, body)) }, .{})
-    else
-        try upload_admission.authorize(a, context.io, settings, body);
-    http(conn, a, 200, value, origin);
+fn upload(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context, settings: upload_admission.Settings, kind: enum { authorize, inspect, legacy_gated }) !void {
+    http(conn, a, 200, switch (kind) {
+        .inspect => try std.json.Stringify.valueAlloc(a, .{ .state = @tagName(try upload_inspection.inspect(a, context.io, settings, body)) }, .{}),
+        .authorize => try upload_admission.authorize(a, context.io, settings, body),
+        .legacy_gated => try upload_admission.authorizeLegacy(a, context.io, settings, body),
+    }, origin);
 }
 
 fn idle(now: i64, last_message_ms: i64) bool {

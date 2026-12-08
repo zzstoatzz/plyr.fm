@@ -1,10 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { addGrants, auth, authorizeScrobbling, canScrobble, grantFailure, logout } from '$lib/auth';
+	import { addGrants, auth, authorizeScrobbling, canScrobble, grantFailure } from '$lib/auth';
 	import { authConfig } from '$lib/auth-config';
 	import { player } from '$lib/player.svelte';
 	import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
@@ -13,7 +11,7 @@
 	import { atClientIcon } from '$lib/at-client-icons';
 	import { accents, fonts, prefs, scales, setPrefs, themes } from '$lib/prefs.svelte';
 	import { comments } from '$lib/listening/comments';
-	import Icon from '$lib/ui/Icon.svelte';
+	import AccountSettings from '$lib/account/AccountSettings.svelte';
 	import { rememberedSignIn, rememberedSignInAvailable, setRememberedSignIn } from '$lib/remembered-sign-in.svelte';
 
 	let account = $state.raw(auth.getAuth());
@@ -55,10 +53,6 @@
 		}
 	}
 
-	async function signOut() {
-		void logout();
-		await goto(resolve('/'));
-	}
 </script>
 
 <svelte:head><title>settings · plyr.fm</title></svelte:head>
@@ -213,10 +207,7 @@
 		</section>
 		<section aria-labelledby="account">
 			<h2 id="account">account</h2>
-			<div class="card account">
-				<span class="truncate">{account.handle ? '@' + account.handle : account.did}</span>
-				<button class="text-button" type="button" onclick={signOut}><Icon name="logout" size={19} />sign out</button>
-			</div>
+			{#key account.did}<AccountSettings did={account.did} handle={account.handle} />{/key}
 		</section>
 	{/if}
 </div>
@@ -257,15 +248,14 @@
 	.tag-actions .save { color: var(--accent); font-weight: 620; }
 	.tag-actions { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
 	.swatch i { width: 1.1rem; height: 1.1rem; background: var(--palette-accent); border-radius: 50%; }
-	.toggle, .account { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; min-height: 3.5rem; padding-block: 0.65rem; }
+	.toggle { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; min-height: 3.5rem; padding-block: 0.65rem; }
 	.toggle { cursor: pointer; }
 	.toggle strong { display: block; font-weight: 600; }
-	.toggle small, .account > span { color: var(--muted); }
+	.toggle small { color: var(--muted); }
 	.toggle input { appearance: none; box-sizing: content-box; flex: none; width: 2.1rem; height: 1.2rem; border: 1px solid var(--faint); border-radius: 2rem; margin: 0; padding: 0.15rem; background: var(--raised); cursor: pointer; }
 	.toggle input::before { content: ''; display: block; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--muted); }
 	.toggle input:checked { background: var(--accent); border-color: var(--accent); }
 	.toggle input:checked::before { transform: translateX(0.9rem); background: var(--on-accent); }
 	.integration-status, .remember-docs { padding-block-end: 0.8rem; color: var(--muted); }
 	.remember-docs a { color: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
-	.account button { flex: none; }
 </style>

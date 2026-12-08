@@ -50,7 +50,7 @@ export function agentTrackMoves(config: Config, agent: Agent, did: string, still
     space: (method, params, body) => call(method, params, body),
     async uploadBlob(bytes, mimeType) {
       const result = await call('com.atproto.repo.uploadBlob', undefined, bytes, mimeType);
-      if (!object(result) || !object(result.blob)) throw new Error('could not upload the cover.');
+      if (!object(result) || !object(result.blob)) throw new Error('your PDS didn’t take the file. try again.');
       return result.blob;
     },
     async fetchBytes(url) {

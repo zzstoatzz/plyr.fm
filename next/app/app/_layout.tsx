@@ -22,6 +22,7 @@ import { usePreferences } from '../src/preferences';
 import { usesLiquidTabs } from '../src/tab-platform';
 import { UploadQueueHost } from '../src/publishing/UploadQueue';
 import { PdsAudioHost } from '../src/PdsAudio';
+import { LegacyGatedHost } from '../src/LegacyGated';
 import { UploadIslandHost, useIslandHidesStatusBar } from '../src/publishing/UploadIsland';
 
 export default function RootLayout() {
@@ -41,6 +42,7 @@ export default function RootLayout() {
           <Shell />
           <UploadIslandHost />
           <PdsAudioHost />
+          <LegacyGatedHost />
         </RadioProvider>
       </PlaybackProvider>
     </AppearanceProvider>
@@ -112,7 +114,7 @@ function Shell() {
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
             <ChartBar size={21} color={theme.muted} />
           </Pressable></Link>}
-          {path !== '/settings' && <Link href="/settings" asChild><Pressable accessibilityRole="link" accessibilityLabel="Settings"
+          {path === '/portal' && <Link href="/settings" asChild><Pressable accessibilityRole="link" accessibilityLabel="Settings"
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
             <Settings size={20} color={theme.muted} />
           </Pressable></Link>}
