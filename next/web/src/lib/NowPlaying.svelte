@@ -26,6 +26,7 @@
 	import { trackTags } from './track-extras';
 	import { compactCount } from './listening/format';
 	import PlaybackProblem from './listening/PlaybackProblem.svelte';
+	import { likes } from './listening/likes';
 
 	let { close, pull }: { close?: () => void; pull?: DockPull } = $props();
 	let motion: ReturnType<typeof playerSheet>;
@@ -56,6 +57,8 @@
 		return stop;
 	});
 	const showComments = $derived(commentable && commentState.enabled);
+	// the queue holds the track as it was when queued, so read who liked it and the count now
+	$effect(() => { if (commentable && player.current) void likes.loadLikers(player.current); });
 
 	export function dismiss() {
 		if (motion) motion.dismiss();
