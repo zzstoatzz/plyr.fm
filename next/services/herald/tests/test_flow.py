@@ -71,8 +71,8 @@ def store():
 
 def log(store: Store, action: str, subject: str = TRACK, **fields: Any) -> None:
     store.conn.execute(
-        'INSERT INTO plyr_moderation.events (subject_uri, action, reason, label_value) VALUES (%s, %s, %s, %s)',
-        (subject, action, fields.get('reason'), fields.get('label_value')),
+        'INSERT INTO plyr_moderation.events (subject_uri, action, reason, label_value, actor) VALUES (%s, %s, %s, %s, %s)',
+        (subject, action, fields.get('reason'), fields.get('label_value'), fields.get('actor', 'did:plc:op')),
     )
     store.conn.commit()
 
@@ -213,3 +213,34 @@ def test_queue_says_nothing_about_what_the_rules_already_closed(store):
     # its place moved on, so a later entry is told on its own
     log(store, 'reported', subject='did:plc:someone')
     assert main.notify_queue(store, messenger, SITE, ['did:plc:a']) == 1
+
+
+def test_once_a_day_the_moderators_hear_what_the_rules_closed(store):
+    morning = datetime(2026, 12, 8, 15, 30, tzinfo=UTC)  # 9:30 in chicago
+    early = datetime(2026, 12, 8, 13, 0, tzinfo=UTC)
+    messenger = FakeMessenger()
+    # the first run starts at the newest entry
+    assert not main.tell_rules_daily(store, messenger, SITE, ['did:plc:a'], early, CHICAGO, 9)
+    for n in range(3):
+        log(store, 'flagged_by_scan', subject=f'at://did:plc:x/fm.plyr.track/m{n}')
+        log(store, 'acknowledged', subject=f'at://did:plc:x/fm.plyr.track/m{n}', actor='rule:mix')
+    log(store, 'flagged_by_scan', subject='at://did:plc:x/fm.plyr.track/own')
+    log(store, 'acknowledged', subject='at://did:plc:x/fm.plyr.track/own', actor='rule:own_work')
+    log(store, 'reported')
+    # not before the hour
+    assert not main.tell_rules_daily(store, messenger, SITE, ['did:plc:a'], early, CHICAGO, 9)
+    assert main.tell_rules_daily(store, messenger, SITE, ['did:plc:a'], morning, CHICAGO, 9)
+    assert messenger.sent == [
+        (
+            'did:plc:a',
+            (
+                "since yesterday the written rules closed 4: 3 mixes, 1 the uploader's own work. "
+                '1 still waits for you.\ncheck or undo them'
+            ),
+        )
+    ]
+    # once a day, and each closing told once
+    assert not main.tell_rules_daily(store, messenger, SITE, ['did:plc:a'], morning, CHICAGO, 9)
+    tomorrow = datetime(2026, 12, 9, 15, 30, tzinfo=UTC)
+    assert not main.tell_rules_daily(store, messenger, SITE, ['did:plc:a'], tomorrow, CHICAGO, 9)
+    assert len(messenger.sent) == 1

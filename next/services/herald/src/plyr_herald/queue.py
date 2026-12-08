@@ -130,6 +130,29 @@ def _article(word: str) -> str:
     return 'an' if word[:1] in 'aeiou' else 'a'
 
 
+# next/services/moderation/src/plyr_moderation/rules.toml, by what they closed
+RULE_WORDS = {
+    'gone': 'deleted',
+    'own_work': "the uploader's own work",
+    'already_decided': 'already decided',
+    'full_copy': 'copies kept off feeds',
+    'mix': 'mixes',
+}
+
+
+def rules_line(closed: Sequence[tuple[str, int]], waiting: int, site: str) -> list[Segment] | None:
+    """The day's one line on what the written rules closed, None when they closed nothing."""
+    total = sum(count for _, count in closed)
+    if not total:
+        return None
+    parts = ', '.join(f'{count} {RULE_WORDS.get(rule, rule.replace("_", " "))}' for rule, count in closed)
+    left = f' {waiting} still wait{"s" if waiting == 1 else ""} for you.' if waiting else ' nothing else is waiting.'
+    return [
+        Segment(f'since yesterday the written rules closed {total}: {parts}.{left}\n'),
+        Segment('check or undo them', f'{site}/moderation'),
+    ]
+
+
 def render(entries: Sequence[Entry], site: str) -> list[Segment] | None:
     """One message for a run's new entries, None when there are none."""
     if not entries:
