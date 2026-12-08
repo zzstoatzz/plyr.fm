@@ -111,7 +111,10 @@ export function createAuthConfig(options: Options = {}) {
     createReport: `${prefix}.moderation.createReport`,
     getQueue: `${prefix}.moderation.getQueue`,
     getSubject: `${prefix}.moderation.getSubject`,
-    emitEvent: `${prefix}.moderation.emitEvent`
+    emitEvent: `${prefix}.moderation.emitEvent`,
+    createAgentKey: `${prefix}.moderation.createAgentKey`,
+    listAgentKeys: `${prefix}.moderation.listAgentKeys`,
+    revokeAgentKey: `${prefix}.moderation.revokeAgentKey`
   } as const;
   const moderationGrant = (method: string) => `rpc:${method}?aud=${MODERATION_AUDIENCE}`;
   const hasRpcGrant = (scope: string, method: string) => scope.split(' ').some(value => {
@@ -121,7 +124,11 @@ export function createAuthConfig(options: Options = {}) {
   // every listener can report; the queue's grants are asked for only by
   // moderators, from the queue page, so a listener's consent screen stays short
   const REPORT_SCOPE = moderationGrant(MODERATION_METHODS.createReport);
-  const MODERATOR_SCOPE_PARTS = [MODERATION_METHODS.getQueue, MODERATION_METHODS.getSubject, MODERATION_METHODS.emitEvent].map(moderationGrant);
+  // agent keys ride along with the queue's grants; the queue itself needs only the first three
+  const MODERATOR_SCOPE_PARTS = [
+    MODERATION_METHODS.getQueue, MODERATION_METHODS.getSubject, MODERATION_METHODS.emitEvent,
+    MODERATION_METHODS.createAgentKey, MODERATION_METHODS.listAgentKeys, MODERATION_METHODS.revokeAgentKey
+  ].map(moderationGrant);
   function hasReportGrant(scope: string): boolean { return hasRpcGrant(scope, MODERATION_METHODS.createReport); }
   function hasModeratorGrant(scope: string): boolean {
     return [MODERATION_METHODS.getQueue, MODERATION_METHODS.getSubject, MODERATION_METHODS.emitEvent].every(method => hasRpcGrant(scope, method));
