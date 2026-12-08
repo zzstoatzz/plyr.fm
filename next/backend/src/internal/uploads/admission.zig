@@ -83,7 +83,7 @@ pub fn ownerHash(owner: []const u8) [64]u8 {
     return std.fmt.bytesToHex(digest, .lower);
 }
 
-pub fn sign(a: std.mem.Allocator, claim: Claim, secret: []const u8) ![]const u8 {
+pub fn sign(a: std.mem.Allocator, claim: anytype, secret: []const u8) ![]const u8 {
     if (secret.len < 32) return error.UploadUnavailable;
     const body = try std.json.Stringify.valueAlloc(a, claim, .{});
     const encoder = std.base64.url_safe_no_pad.Encoder;
@@ -138,6 +138,47 @@ fn authorizeTraced(span: logfire.Span, a: std.mem.Allocator, io: std.Io, setting
         .capability = try sign(a, claim, settings.secret),
         .expiresAt = expiry,
     }, .{});
+}
+
+/// A track gated on the old plyr.fm keeps its audio in plyr.fm's storage until
+/// its artist's own session moves it into a space. Only that artist may read it.
+pub const LegacyRequest = struct { serviceToken: []const u8, recordUri: []const u8 };
+pub const LegacyClaim = struct {
+    version: u8 = 2,
+    purpose: []const u8 = "legacy-gated",
+    owner: []const u8,
+    recordUri: []const u8,
+    expiresAt: i64,
+};
+
+pub fn authorizeLegacy(a: std.mem.Allocator, io: std.Io, settings: Settings, body: []const u8) ![]const u8 {
+    const span = logfire.span("upload.legacy_gated.authorize", .{});
+    defer span.end();
+    return authorizeLegacyTraced(span, a, io, settings, body) catch |err| {
+        span.recordError(err);
+        return err;
+    };
+}
+
+fn authorizeLegacyTraced(span: logfire.Span, a: std.mem.Allocator, io: std.Io, settings: Settings, body: []const u8) ![]const u8 {
+    const request = std.json.parseFromSliceLeaky(LegacyRequest, a, body, .{}) catch return error.InvalidUpload;
+    span.setAttribute("upload.record_uri", request.recordUri);
+    const owner = (try service_auth.verifyResolved(a, io, request.serviceToken, settings.identity)).issuer;
+    span.setAttribute("upload.owner_did", owner);
+    const key = try recordKey(request.recordUri, owner, settings.track_collection);
+    const expiry = (std.Io.Timestamp.now(io, .real).toSeconds() + 300) * 1000;
+    const hash = ownerHash(owner);
+    return std.json.Stringify.valueAlloc(a, .{
+        .url = try std.fmt.allocPrint(a, "{s}/v1/legacy-gated/{s}/{s}", .{ settings.base_url, hash, key }),
+        .capability = try sign(a, LegacyClaim{ .owner = owner, .recordUri = request.recordUri, .expiresAt = expiry }, settings.secret),
+        .expiresAt = expiry,
+    }, .{});
+}
+
+test "a legacy-gated read is only for the record's own artist" {
+    const owner = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+    try std.testing.expectEqualStrings("3mtest", try recordKey("at://" ++ owner ++ "/fm.plyr.track/3mtest", owner, "fm.plyr.track"));
+    try std.testing.expectError(error.InvalidUpload, recordKey("at://" ++ owner ++ "/fm.plyr.track/3mtest", "did:plc:other", "fm.plyr.track"));
 }
 
 test "upload reservation binds owner collection size and public open policy" {

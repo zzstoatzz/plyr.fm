@@ -55,18 +55,23 @@ function decode(value: string) {
   return Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), char => char.charCodeAt(0));
 }
 
-export async function verifyCapability(token: string | null, secret: string | undefined, now = Date.now()) {
+/** the JSON a coordinator-signed capability carries, or null when the signature doesn't hold */
+export async function signedClaim(token: string | null, secret: string | undefined): Promise<unknown> {
   if (typeof token !== "string" || token.length > 4096 || typeof secret !== "string" || secret.length < 32) return null;
   try {
     const [payload, signature, extra] = token.split(".");
     if (!payload || !signature || extra !== undefined) return null;
     const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
     if (!await crypto.subtle.verify("HMAC", key, decode(signature), encoder.encode(payload))) return null;
-    const claim = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(decode(payload)));
-    return validClaim(claim, now) ? claim : null;
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(decode(payload)));
   } catch {
     return null;
   }
+}
+
+export async function verifyCapability(token: string | null, secret: string | undefined, now = Date.now()) {
+  const claim = await signedClaim(token, secret);
+  return validClaim(claim, now) ? claim : null;
 }
 
 export function sameUpload(left: Omit<UploadClaim, "expiresAt">, right: Omit<UploadClaim, "expiresAt">) {

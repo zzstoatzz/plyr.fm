@@ -22,6 +22,7 @@ import { usePreferences } from '../src/preferences';
 import { usesLiquidTabs } from '../src/tab-platform';
 import { UploadQueueHost } from '../src/publishing/UploadQueue';
 import { PdsAudioHost } from '../src/PdsAudio';
+import { LegacyGatedHost } from '../src/LegacyGated';
 import { UploadIslandHost, useIslandHidesStatusBar } from '../src/publishing/UploadIsland';
 
 export default function RootLayout() {
@@ -41,6 +42,7 @@ export default function RootLayout() {
           <Shell />
           <UploadIslandHost />
           <PdsAudioHost />
+          <LegacyGatedHost />
         </RadioProvider>
       </PlaybackProvider>
     </AppearanceProvider>

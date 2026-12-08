@@ -416,6 +416,24 @@ const Handler = struct {
             };
             return http(conn, a, 200, response, origin);
         }
+        if (std.mem.eql(u8, url, "/v1/legacy-gated/authorize")) {
+            if (!std.mem.eql(u8, method, "POST") or body.len > 8192) return http(conn, a, 400, "{}", origin);
+            const upload_settings = context.upload_settings orelse return http(conn, a, 503, "{}", origin);
+            if (context.upload_admissions.fetchAdd(1, .acq_rel) >= 2) {
+                _ = context.upload_admissions.fetchSub(1, .acq_rel);
+                return http(conn, a, 503, "{}", origin);
+            }
+            defer _ = context.upload_admissions.fetchSub(1, .acq_rel);
+            const value = upload_admission.authorizeLegacy(a, context.io, upload_settings, body) catch |err| {
+                traced.failed(err);
+                return http(conn, a, switch (err) {
+                    error.InvalidUpload => 400,
+                    error.InvalidIdentity => 403,
+                    else => 503,
+                }, "{}", origin);
+            };
+            return http(conn, a, 200, value, origin);
+        }
         const upload_authorize = std.mem.eql(u8, url, "/v1/uploads/authorize");
         const upload_inspect = std.mem.eql(u8, url, "/internal/uploads/inspect");
         if (upload_authorize or upload_inspect) {

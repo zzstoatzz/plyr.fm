@@ -128,6 +128,8 @@
 			const rpc = account.rpc;
 			// is everything of yours on your PDS? asked once per sign-in, off the critical path
 			if (owner) void pdsAudio.check();
+			// tracks gated on the old plyr.fm come over through this session, quietly
+			if (owner) { const signedIn = account; void import('$lib/account/legacy-gated').then(({ bringOverLegacy }) => bringOverLegacy(signedIn)).catch(() => {}); }
 			if (owner && account.uploadStorage) {
 				void import('$lib/upload').then(({ uploadQueue }) => {
 					if (auth.getAuth().rpc === rpc) return uploadQueue.resume(owner);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findLegacyGated, isLegacyGated, legacyGatedCopy } from '../src/publishing/legacy-gated.ts';
+import { bringOverLegacyGated, findLegacyGated, isLegacyGated, legacyAudience } from '../src/publishing/legacy-gated.ts';
 import type { RepoRpc } from '../src/publishing/repo-rpc.ts';
 
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -22,13 +22,26 @@ test('finds every legacy-gated track across pages, titled', async () => {
   const cursors: (string | undefined)[] = [];
   const rpc = { async get(_: string, { params }: { params: { cursor?: string } }) { cursors.push(params.cursor); return { ok: true, data: pages[cursors.length - 1] }; } } as unknown as RepoRpc;
   assert.deepEqual(await findLegacyGated(rpc, did, 'fm.plyr.track'), [
-    { uri: `at://${did}/fm.plyr.track/a`, title: 'part 1' },
-    { uri: `at://${did}/fm.plyr.track/c`, title: 'untitled' }
+    { uri: `at://${did}/fm.plyr.track/a`, rkey: 'a', title: 'part 1', audience: 'supporters', rules: [{ kind: 'signedIn' }] },
+    { uri: `at://${did}/fm.plyr.track/c`, rkey: 'c', title: 'untitled', audience: 'only-you', rules: [] }
   ]);
   assert.deepEqual(cursors, [undefined, 'b']);
 });
 
-test('copy counts its tracks', () => {
-  assert.equal(legacyGatedCopy(1).title, '1 track didn’t come over');
-  assert.match(legacyGatedCopy(3).detail, /^they were for supporters/);
+test('old gates map onto who can listen now', async () => {
+  assert.deepEqual(await legacyAudience({ type: 'signed_in' }), { audience: 'supporters', rules: [{ kind: 'signedIn' }] });
+  assert.deepEqual(await legacyAudience({ type: 'any' }), { audience: 'supporters', rules: [{ kind: 'supporter' }] });
+  assert.deepEqual(await legacyAudience({ type: 'owner' }), { audience: 'only-you', rules: [] });
+});
+
+test('one track that fails or has no old audio doesn’t stop the rest', async () => {
+  const tracks = ['a', 'b', 'c'].map(rkey => ({ uri: `at://${did}/fm.plyr.track/${rkey}`, rkey, title: rkey, audience: 'only-you' as const, rules: [] }));
+  const moved: string[] = [], failed: string[] = [];
+  const count = await bringOverLegacyGated(tracks,
+    async track => track.rkey === 'b' ? undefined : { bytes: new ArrayBuffer(1), type: 'audio/mpeg', fileType: 'mp3' },
+    { async bringOver(rkey) { if (rkey === 'a') throw new Error('pds down'); moved.push(rkey); return undefined; } },
+    track => failed.push(track.rkey));
+  assert.equal(count, 1);
+  assert.deepEqual(moved, ['c']);
+  assert.deepEqual(failed, ['a']);
 });

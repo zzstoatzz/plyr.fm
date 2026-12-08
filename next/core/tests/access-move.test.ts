@@ -167,3 +167,34 @@ test('waiting for a moved track asks for its cid again while the catalog is catc
   assert.equal(status, 'indexed');
   assert.deepEqual(asked, ['cid-new', 'cid-new', 'cid-new']);
 });
+
+const legacy = { $type: 'fm.plyr.track', title: 'part 1', artist: 'me', createdAt: '2025-11-20T00:00:00Z', audioUrl: 'https://api.plyr.fm/audio/abc', fileType: 'mp3', supportGate: { type: 'signed_in' }, likes: 'kept' };
+const oldAudio = { bytes: new ArrayBuffer(4), type: 'audio/mpeg', fileType: 'mp3' };
+
+test('an old signed-in gate comes over to anyone signed in, with its audio only in the space', async () => {
+  const { state, moves } = fakePds({ public: legacy });
+  await moves.bringOver('r1', oldAudio, 'supporters', [{ kind: 'signedIn' } as Rule]);
+  const listing = state.public!;
+  assert.equal(listing.audioSpace, `${MANAGED}/${DID}/fm.plyr.track/r1`);
+  for (const key of ['supportGate', 'audioUrl', 'audioBlob']) assert.equal(key in listing, false, key);
+  assert.equal(listing.likes, 'kept');
+  assert.ok(state.spaces.get(MANAGED)!.records.get('r1')!.audioBlob);
+  assert.deepEqual(state.policies.map(item => item.rule.kind), ['signedIn']);
+  assert.deepEqual(state.log, [`create ${MANAGED}`, 'putPublic']);
+});
+
+test('an old owner gate comes over to only you and leaves the public repo', async () => {
+  const { state, moves } = fakePds({ public: { ...legacy, supportGate: { type: 'owner' } } });
+  await moves.bringOver('r1', oldAudio, 'only-you');
+  assert.equal(state.public, undefined);
+  const copy = state.spaces.get(PRIVATE)!.records.get('r1')!;
+  assert.ok(copy.audioBlob);
+  assert.equal('supportGate' in copy || 'audioUrl' in copy, false);
+});
+
+test('a track already brought over is left alone', async () => {
+  const done = { ...legacy, audioSpace: `${MANAGED}/${DID}/fm.plyr.track/r1` };
+  const { state, moves } = fakePds({ public: done });
+  await moves.bringOver('r1', oldAudio, 'supporters', [{ kind: 'signedIn' } as Rule]);
+  assert.deepEqual(state.log, []);
+});

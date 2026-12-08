@@ -1,4 +1,5 @@
 import { routeUpload } from "./upload-worker.ts";
+import { routeLegacyGated } from "./legacy-gated.ts";
 import { routeGenres } from "./genres.ts";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { routeImages, cidDigestHex } from "./images.ts";
@@ -41,7 +42,7 @@ export class Images extends WorkerEntrypoint {
 export default {
   async fetch(request, env, ctx) {
     if (new URL(request.url).pathname.startsWith("/images/")) return ctx.exports.Images.fetch(request);
-    const upload = await routeUpload(request, env) ?? await routeGenres(request, env);
+    const upload = await routeUpload(request, env) ?? await routeLegacyGated(request, env) ?? await routeGenres(request, env);
     if (upload) return upload;
     const key = new URL(request.url).pathname.slice(1);
     const match = KEY.exec(key);
