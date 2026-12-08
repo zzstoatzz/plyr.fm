@@ -83,7 +83,7 @@ export async function login(identifier: string, deviceOnly = false, intent?: str
 	const handle = identifier.trim().replace(/^@/, '');
 	await prepareQueueLogin();
 	const session = await oauthClient().signIn(handle, {
-		scope: await scopeFor(handle, deviceOnly),
+		scope: scopeFor(deviceOnly),
 		redirect_uri: NATIVE_REDIRECT_URI
 	});
 	activate(session, (await session.getTokenInfo()).scope);
@@ -93,7 +93,7 @@ export async function login(identifier: string, deviceOnly = false, intent?: str
 export async function createAccount(provider: string, _intent?: string) {
 	await prepareQueueLogin();
 	const session = await oauthClient().signIn(provider, {
-		scope: await scopeFor(provider, false), prompt: 'create', redirect_uri: NATIVE_REDIRECT_URI
+		scope: scopeFor(false), prompt: 'create', redirect_uri: NATIVE_REDIRECT_URI
 	});
 	activate(session, (await session.getTokenInfo()).scope);
 	writeLocal(ACTIVE_KEY, session.did);

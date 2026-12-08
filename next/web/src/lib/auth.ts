@@ -272,7 +272,7 @@ async function initialize() {
 
 export async function login(identifier: string, deviceOnly: boolean, intent?: string, addAccount: boolean | 'reconnect' = false) {
 	await prepareQueueLogin();
-	const scope = await auth.scopeFor(identifier, deviceOnly);
+	const scope = auth.scopeFor(deviceOnly);
 	const previous = addAccount ? auth.getAuth().did : null;
 	if (previous) sessionStorage.setItem(addAccountKey, previous);
 	try {
@@ -286,7 +286,7 @@ export async function login(identifier: string, deviceOnly: boolean, intent?: st
 /** Makes a new account at `host` and signs in as it; an account already signed in here stays in the switcher. */
 export async function createAccount(host: string, intent?: string) {
 	await prepareQueueLogin();
-	const scope = await auth.scopeFor(host, false);
+	const scope = auth.scopeFor(false);
 	const previous = auth.getAuth().did;
 	if (previous) sessionStorage.setItem(addAccountKey, previous);
 	try {
