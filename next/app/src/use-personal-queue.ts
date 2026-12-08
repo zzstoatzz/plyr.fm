@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { createPersonalPlayback, type PersonalPlaybackTarget } from '@plyr/next-core/personal-playback';
 import { keepPlayingSource } from '@plyr/next-core/keep-playing';
+import { blockedSet } from './moderation/blocking';
 import { api } from './api-client';
 import { useAuth } from './auth';
 import { openCoordinatorSocket } from './coordinator-origin';
@@ -32,7 +33,7 @@ export function usePersonalQueue(target: PersonalPlaybackTarget, hiddenTags: rea
     storage: queueStorage,
     id: randomUUID,
     resolve: api.resolveTracks,
-    recent: keepPlayingSource(api, { did: () => account.current.did ?? undefined, hiddenTags: () => hidden.current }),
+    recent: keepPlayingSource(api, { did: () => account.current.did ?? undefined, hiddenTags: () => hidden.current, blocked: blockedSet }),
     consumeLogin: () => false,
     socket: openCoordinatorSocket,
   }));

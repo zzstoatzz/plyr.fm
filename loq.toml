@@ -561,7 +561,7 @@ max_lines = 580
 
 [[rules]]
 path = "next/web/src/lib/player.svelte.ts"
-max_lines = 865
+max_lines = 866
 
 [[rules]]
 path = "next/web/src/lib/atlas/renderer.ts"
