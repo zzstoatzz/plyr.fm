@@ -4,6 +4,7 @@ import type { Auth, Did } from './auth-state';
 import { accountPreferences, type PersonalPreferences } from './preference-sync';
 import { readLocal, writeLocal } from './storage';
 import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
+import { KEEP_PLAYING_CHOSEN, savedKeepPlaying } from '@plyr/next-core/keep-playing';
 import { DEFAULT_AT_CLIENT } from '@plyr/next-core/at-clients';
 import { NSID } from './auth-config';
 
@@ -23,10 +24,14 @@ type Account = {
 	timer?: ReturnType<typeof setTimeout>;
 };
 
+function keepPlayingChosen() {
+	return readLocal(KEEP_PLAYING_CHOSEN) === 'true';
+}
+
 function loadLocal(): Preferences {
 	try {
 		const local = JSON.parse(readLocal(KEY) ?? '{}');
-		return { ...DEFAULTS, ...local, tealScrobbling: false, allowComments: false, hiddenTags: hiddenTags(local?.hiddenTags) ?? DEFAULT_HIDDEN_TAGS };
+		return { ...DEFAULTS, ...local, tealScrobbling: false, allowComments: false, hiddenTags: hiddenTags(local?.hiddenTags) ?? DEFAULT_HIDDEN_TAGS, keepPlaying: savedKeepPlaying(local?.keepPlaying, keepPlayingChosen()) ?? DEFAULTS.keepPlaying };
 	} catch {
 		return DEFAULTS;
 	}
@@ -96,7 +101,7 @@ export function usePreferences(auth: Auth) {
 		try {
 			const cached = JSON.parse(readLocal(`${KEY}:${did}`) ?? 'null');
 			if (cached) {
-				value = { ...local, ...cached.preferences, volume: local.volume, hiddenTags: hiddenTags(cached.preferences?.hiddenTags) ?? DEFAULT_HIDDEN_TAGS };
+				value = { ...local, ...cached.preferences, volume: local.volume, hiddenTags: hiddenTags(cached.preferences?.hiddenTags) ?? DEFAULT_HIDDEN_TAGS, keepPlaying: savedKeepPlaying(cached.preferences?.keepPlaying, keepPlayingChosen()) ?? local.keepPlaying };
 				account.pending = cached.pending ?? {};
 			}
 		} catch {
@@ -117,6 +122,7 @@ export function usePreferences(auth: Auth) {
 	}, [agent, apply, did, rpc, accountSync, feedPreferences, sync]);
 
 	function setPreferences(patch: Partial<Preferences>) {
+		if (patch.keepPlaying !== undefined) writeLocal(KEEP_PLAYING_CHOSEN, 'true');
 		apply({ ...current.current, ...patch });
 		const { volume, ...fields } = patch;
 		const account = active.current;

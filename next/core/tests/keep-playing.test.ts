@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keepPlayingSource } from '../src/keep-playing.ts';
+import { keepPlayingSource, savedKeepPlaying } from '../src/keep-playing.ts';
 import { QueueContinuation } from '../src/queue-continuation.ts';
 import type { Track } from '../src/api.ts';
 
@@ -58,4 +58,31 @@ test('the continuation fills a queue tail from the top tracks for a signed-out l
   const reader = new QueueContinuation(keepPlayingSource(fakeApi([]), { did: () => undefined, hiddenTags: () => undefined }));
   await reader.prefetch(new Set(['top-week']));
   assert.deepEqual(reader.peek(new Set(['top-week'])).map(item => item.id), ['top-all_time', 'new-0']);
+});
+
+test('a stage that fails hands over to the next one', async () => {
+  const calls: string[] = [];
+  const api = { ...fakeApi(calls), chart: async () => { throw new Error('down'); } };
+  const source = keepPlayingSource(api, { did: () => undefined, hiddenTags: () => undefined });
+  const week = await source(undefined);
+  assert.deepEqual(week.data, []);
+  assert.equal(week.next_cursor, 'top:all');
+  const reader = new QueueContinuation(source);
+  await reader.prefetch(new Set());
+  assert.deepEqual(reader.peek(new Set()).map(item => item.id), ['new-0']);
+});
+
+test('hidden tags match however the track spells them, and ai hides ai artists on the charts', async () => {
+  let asked: unknown;
+  const api = { ...fakeApi([]), chart: async (period: string, _limit?: number, _signal?: AbortSignal, options?: unknown) => { asked = options; return { period, data: [{ rank: 1, period_like_count: 0, all_time_like_count: 0, track: track('spaced', [' AI ']) }] }; } };
+  const source = keepPlayingSource(api, { did: () => undefined, hiddenTags: () => undefined });
+  assert.deepEqual((await source('top:week')).data, []);
+  assert.deepEqual(asked, { excludeAiArtists: true });
+});
+
+test('a saved off only counts once the listener chose it', () => {
+  assert.equal(savedKeepPlaying(false, false), undefined);
+  assert.equal(savedKeepPlaying(false, true), false);
+  assert.equal(savedKeepPlaying(true, false), true);
+  assert.equal(savedKeepPlaying(undefined, true), undefined);
 });
