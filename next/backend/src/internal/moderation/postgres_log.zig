@@ -26,6 +26,8 @@ pub const Entry = struct {
     reason: ?[]const u8 = null,
     /// the label value, for label_applied / label_negated
     label_value: ?[]const u8 = null,
+    /// the agent key an operator acted through, by its name
+    via: ?[]const u8 = null,
 };
 
 pub const Recorded = struct {
@@ -36,6 +38,7 @@ pub const Recorded = struct {
     reasonType: ?[]const u8,
     reason: ?[]const u8,
     labelValue: ?[]const u8,
+    via: ?[]const u8 = null,
     createdAt: i64,
 };
 
@@ -100,16 +103,9 @@ pub const PostgresModerationLog = struct {
         try begin(conn);
         var committed = false;
         defer if (!committed) rollback(conn);
-        // decisions on one subject apply in log order, so the newest entry
-        // is always what listeners see
-        try exec(conn, "SELECT pg_advisory_xact_lock(hashtext('moderation-subject:' || $1))", .{entry.subject});
-        const id = try insert(conn, entry);
-        if (entry.action.decision()) |decision| {
-            if (log.isTrack(entry.subject, self.track_collection))
-                try project(conn, entry.subject, decision)
-            else if (log.isList(entry.subject, self.track_collection))
-                try projectList(conn, entry.subject, decision);
-        }
+        // the entry and its projection, in log order per subject; the rules
+        // runner records through the same function (migration 0075)
+        const id = try recordEntry(conn, entry);
         if (signed) |label| {
             try labels.insert(conn, label, id);
             try labels.project(conn, entry.subject, label.val, !label.neg, now_ms * 1000);
@@ -150,6 +146,7 @@ pub const PostgresModerationLog = struct {
                 .reason = try dupeOptional(allocator, row.get(?[]const u8, 5) catch return error.Corrupt),
                 .labelValue = try dupeOptional(allocator, row.get(?[]const u8, 6) catch return error.Corrupt),
                 .createdAt = row.get(i64, 7) catch return error.Corrupt,
+                .via = try dupeOptional(allocator, row.get(?[]const u8, 8) catch return error.Corrupt),
             }) catch return error.OutOfMemory;
         }
         return entries.toOwnedSlice(allocator) catch return error.OutOfMemory;
@@ -166,29 +163,13 @@ fn insert(conn: *pg.Conn, entry: Entry) Error!i64 {
     return row.get(i64, 0) catch return error.Corrupt;
 }
 
-/// `decision` null clears: the row goes when nothing else is on it (the
-/// table refuses an empty policy), otherwise only the decision does.
-fn project(conn: *pg.Conn, record_uri: []const u8, decision: ?[]const u8) Error!void {
-    if (decision == null) _ = conn.exec(drop_empty_policy, .{record_uri}) catch |err| {
+fn recordEntry(conn: *pg.Conn, entry: Entry) Error!i64 {
+    var row = (conn.row(record_entry_query, .{ entry.subject, @tagName(entry.action), entry.actor, entry.reason, entry.label_value, entry.via }) catch |err| {
         logQueryError(conn, err);
         return error.Unavailable;
-    };
-    const result = if (decision) |value|
-        conn.exec(set_decision, .{ record_uri, value })
-    else
-        conn.exec(clear_decision, .{record_uri});
-    _ = result catch |err| {
-        logQueryError(conn, err);
-        return error.Unavailable;
-    };
-}
-
-/// An album or playlist carries only a decision, so clearing drops its row.
-fn projectList(conn: *pg.Conn, record_uri: []const u8, decision: ?[]const u8) Error!void {
-    if (decision) |value|
-        try exec(conn, set_list_decision, .{ record_uri, value })
-    else
-        try exec(conn, "DELETE FROM plyr_index.list_policies WHERE record_uri = $1", .{record_uri});
+    }) orelse return error.Corrupt;
+    defer row.deinit() catch {};
+    return row.get(i64, 0) catch return error.Corrupt;
 }
 
 fn exec(conn: *pg.Conn, sql: []const u8, args: anytype) Error!void {
@@ -271,44 +252,11 @@ const recent_report_query =
     \\LIMIT 1
 ;
 
-const set_decision =
-    \\INSERT INTO plyr_index.track_policies
-    \\  (record_uri, moderation_decision, moderation_write_source, moderation_observed_at_us)
-    \\VALUES ($1, $2, 'moderation_log', (extract(epoch FROM clock_timestamp()) * 1000000)::bigint)
-    \\ON CONFLICT (record_uri) DO UPDATE SET
-    \\  moderation_decision = EXCLUDED.moderation_decision,
-    \\  moderation_write_source = 'moderation_log',
-    \\  moderation_observed_at_us = EXCLUDED.moderation_observed_at_us
-;
-
-const set_list_decision =
-    \\INSERT INTO plyr_index.list_policies
-    \\  (record_uri, moderation_decision, moderation_write_source, moderation_observed_at_us)
-    \\VALUES ($1, $2, 'moderation_log', (extract(epoch FROM clock_timestamp()) * 1000000)::bigint)
-    \\ON CONFLICT (record_uri) DO UPDATE SET
-    \\  moderation_decision = EXCLUDED.moderation_decision,
-    \\  moderation_write_source = 'moderation_log',
-    \\  moderation_observed_at_us = EXCLUDED.moderation_observed_at_us
-;
-
-const clear_decision =
-    \\UPDATE plyr_index.track_policies SET
-    \\  moderation_decision = NULL,
-    \\  moderation_write_source = CASE WHEN jsonb_array_length(operator_labels) = 0 THEN NULL
-    \\    ELSE moderation_write_source END,
-    \\  moderation_observed_at_us = CASE WHEN jsonb_array_length(operator_labels) = 0 THEN NULL
-    \\    ELSE moderation_observed_at_us END
-    \\WHERE record_uri = $1
-;
-
-const drop_empty_policy =
-    \\DELETE FROM plyr_index.track_policies
-    \\WHERE record_uri = $1 AND visibility IS NULL AND jsonb_array_length(operator_labels) = 0
-;
+const record_entry_query = "SELECT plyr_moderation.record_entry($1, $2, $3, $4, $5, $6)";
 
 const history_query =
     \\SELECT id, subject_uri, action, actor, reason_type, reason, label_value,
-    \\       (extract(epoch FROM created_at) * 1000)::bigint
+    \\       (extract(epoch FROM created_at) * 1000)::bigint, via
     \\FROM plyr_moderation.events WHERE subject_uri = $1 ORDER BY id
 ;
 
@@ -496,5 +444,59 @@ pub fn resetTestSchema(pool: *pg.Pool) !void {
     _ = try pool.exec("CREATE TABLE plyr_index.account_label_policies (owner_did text PRIMARY KEY, operator_labels jsonb NOT NULL CHECK (operator_labels = '[\"ai\"]'::jsonb), observed_at_us bigint NOT NULL, expires_at_us bigint)", .{});
     _ = try pool.exec(@embedFile("migration_0048"), .{});
     _ = try pool.exec(@embedFile("migration_0049"), .{});
+    _ = try pool.exec(@embedFile("migration_0075_moderation_agents"), .{});
     try quota.resetTestSchema(pool);
+}
+
+test "a rule's close can be reopened by a person, keeping what opened it" {
+    const url = std.c.getenv("PLYR_ZIG_TEST_DATABASE_URL") orelse return error.SkipZigTest;
+    const allocator = std.testing.allocator;
+    var threaded = std.Io.Threaded.init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    const lock = @import("../testing/postgres_lock.zig");
+    lock.lock(io);
+    defer lock.unlock(io);
+    var database = try @import("../index/postgres_track_store.zig").PostgresTrackStore.init(allocator, io, std.mem.span(url), 2);
+    defer database.deinit();
+    const pool = database.pool;
+    try resetTestSchema(pool);
+    var arena_state = std.heap.ArenaAllocator.init(allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var moderation: PostgresModerationLog = .{ .pool = pool, .track_collection = "fm.plyr.track" };
+
+    const song = "at://did:plc:artist/fm.plyr.track/song";
+    const other = "at://did:plc:other/fm.plyr.track/x";
+    _ = try pool.exec("INSERT INTO plyr_index.track_records VALUES ($1,'did:plc:artist','a song',false),($2,'did:plc:other','x',false)", .{ song, other });
+    const flag = try moderation.record(.{ .subject = song, .action = .flagged_by_scan, .actor = "scan:audd", .reason = "The Artist - A Song (0:00-3:00)" }, 0);
+    _ = try moderation.record(.{ .subject = other, .action = .flagged_by_scan, .actor = "scan:audd" }, 0);
+
+    // the rules runner leaves a verdict and closes it as itself
+    const closed = try moderation.record(.{ .subject = song, .action = .acknowledged, .actor = "rule:own_work", .reason = "the matched recording is the uploader's own" }, 0);
+    _ = try pool.exec("INSERT INTO plyr_moderation.rule_verdicts (subject_uri, opening_id, rule, verdict, mode, note, event_id) VALUES ($1,$2,'own_work','acknowledged','on','the matched recording is the uploader''s own',$3)", .{ song, flag, closed });
+    var done = try moderation.queue(arena, .{ .limit = 50, .state = .done });
+    try std.testing.expectEqualStrings("rule:own_work", done[0].closedBy.?);
+    try std.testing.expectEqualStrings("own_work", done[0].rule.?.rule);
+
+    // a person reopens it through their agent: it waits again with its original why
+    _ = try moderation.record(.{ .subject = song, .action = .reopened, .actor = "did:plc:nate", .via = "claude" }, 0);
+    var open = try moderation.queue(arena, .{ .limit = 50 });
+    try std.testing.expectEqual(@as(usize, 2), open.len);
+    try std.testing.expectEqualStrings(song, open[1].subject);
+    try std.testing.expectEqualStrings("flagged_by_scan", open[1].why.?.action);
+    try std.testing.expect(!open[1].reported);
+    // the old verdict judged the review before; this one has none yet
+    try std.testing.expect(open[1].rule == null);
+    const history = try moderation.history(arena, song);
+    try std.testing.expectEqualStrings("claude", history[history.len - 1].via.?);
+
+    // one account's items
+    const mine = try moderation.queue(arena, .{ .limit = 50, .owner = "did:plc:artist" });
+    try std.testing.expectEqual(@as(usize, 1), mine.len);
+    try std.testing.expectEqualStrings(song, mine[0].subject);
+    done = try moderation.queue(arena, .{ .limit = 50, .state = .done });
+    try std.testing.expectEqual(@as(usize, 0), done.len);
+    open = try moderation.queue(arena, .{ .limit = 50, .source = .automatic });
+    try std.testing.expectEqual(@as(usize, 2), open.len);
 }

@@ -454,6 +454,7 @@ test {
     _ = @import("internal/moderation/label_sync.zig");
     _ = @import("internal/moderation/log.zig");
     _ = @import("internal/moderation/postgres_log.zig");
+    _ = @import("internal/moderation/postgres_agent_keys.zig");
     _ = @import("internal/moderation/postgres_labels.zig");
     _ = @import("internal/quota/postgres_quota.zig");
     _ = @import("api/moderation.zig");

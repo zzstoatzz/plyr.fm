@@ -14,6 +14,8 @@ pub const Action = enum {
     reported,
     flagged_by_scan,
     flagged_by_rule,
+    /// a person asked to look again at something already closed
+    reopened,
     acknowledged,
     override_allow,
     override_exclude,
@@ -29,7 +31,7 @@ pub const Action = enum {
 
     pub fn opensReview(self: Action) bool {
         return switch (self) {
-            .reported, .flagged_by_scan, .flagged_by_rule => true,
+            .reported, .flagged_by_scan, .flagged_by_rule, .reopened => true,
             else => false,
         };
     }
@@ -47,7 +49,7 @@ pub const Action = enum {
     /// their own method, flags from the rules engine.
     pub fn operatorMay(self: Action) bool {
         return switch (self) {
-            .acknowledged, .override_allow, .override_exclude, .override_clear, .label_applied, .label_negated => true,
+            .reopened, .acknowledged, .override_allow, .override_exclude, .override_clear, .label_applied, .label_negated => true,
             else => false,
         };
     }
@@ -68,7 +70,9 @@ pub const Action = enum {
     }
 };
 
-pub const SQL_OPENING = "('reported','flagged_by_scan','flagged_by_rule')";
+pub const SQL_OPENING = "('reported','flagged_by_scan','flagged_by_rule','reopened')";
+/// What put a subject in review in the first place; `reopened` only sends it back.
+pub const SQL_ORIGIN = "('reported','flagged_by_scan','flagged_by_rule')";
 pub const SQL_CLOSING = "('acknowledged','override_allow','override_exclude')";
 
 pub const ReasonType = enum {

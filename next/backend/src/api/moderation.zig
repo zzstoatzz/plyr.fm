@@ -18,12 +18,30 @@ const QueueOptions = queue_store.Options;
 const QueueState = queue_store.State;
 const QueueSource = queue_store.Source;
 const QueueOrder = queue_store.Order;
+const agent_keys = @import("../internal/moderation/postgres_agent_keys.zig");
 
 const maximum_body_bytes = 8 * 1024;
 const default_queue_limit = 50;
 const maximum_queue_limit = 200;
 
-pub const Method = enum { create_report, get_queue, get_subject, emit_event };
+pub const Method = enum {
+    create_report,
+    get_queue,
+    get_subject,
+    emit_event,
+    create_agent_key,
+    list_agent_keys,
+    revoke_agent_key,
+
+    /// What an agent key may do: read the queue and record decisions as its
+    /// operator. Keys are made and revoked only by the operator, signed in.
+    fn agentMay(self: Method) bool {
+        return switch (self) {
+            .get_queue, .get_subject, .emit_event => true,
+            else => false,
+        };
+    }
+};
 
 pub const Config = struct {
     audiences: []const []const u8,
@@ -34,6 +52,9 @@ pub const Config = struct {
     get_queue: []const u8,
     get_subject: []const u8,
     emit_event: []const u8,
+    create_agent_key: []const u8,
+    list_agent_keys: []const u8,
+    revoke_agent_key: []const u8,
 
     /// Method names follow the record namespace, like notifications:
     /// `fm.plyr.track` gives `fm.plyr.moderation.createReport`.
@@ -57,6 +78,9 @@ pub const Config = struct {
             .get_queue = try std.fmt.allocPrint(allocator, "{s}.moderation.getQueue", .{prefix}),
             .get_subject = try std.fmt.allocPrint(allocator, "{s}.moderation.getSubject", .{prefix}),
             .emit_event = try std.fmt.allocPrint(allocator, "{s}.moderation.emitEvent", .{prefix}),
+            .create_agent_key = try std.fmt.allocPrint(allocator, "{s}.moderation.createAgentKey", .{prefix}),
+            .list_agent_keys = try std.fmt.allocPrint(allocator, "{s}.moderation.listAgentKeys", .{prefix}),
+            .revoke_agent_key = try std.fmt.allocPrint(allocator, "{s}.moderation.revokeAgentKey", .{prefix}),
         };
     }
 
@@ -66,6 +90,9 @@ pub const Config = struct {
             .get_queue => self.get_queue,
             .get_subject => self.get_subject,
             .emit_event => self.emit_event,
+            .create_agent_key => self.create_agent_key,
+            .list_agent_keys => self.list_agent_keys,
+            .revoke_agent_key => self.revoke_agent_key,
         };
     }
 
@@ -107,8 +134,8 @@ pub fn handle(
     request_id: []const u8,
 ) !void {
     const expected: @import("exchange.zig").Method = switch (method) {
-        .create_report, .emit_event => .POST,
-        .get_queue, .get_subject => .GET,
+        .create_report, .emit_event, .create_agent_key, .revoke_agent_key => .POST,
+        .get_queue, .get_subject, .list_agent_keys => .GET,
     };
     if (request.method != expected) {
         try xrpcError(request, .method_not_allowed, "InvalidRequest", "method not allowed", request_id, cors);
@@ -119,7 +146,24 @@ pub fn handle(
         try xrpcError(request, .unauthorized, "AuthenticationRequired", "service auth required", request_id, response_cors);
         return;
     });
-    const caller = (try authenticate(request, allocator, io, config, config.nsid(method), token, request_id, response_cors)) orelse return;
+    // an agent key stands for the operator who made it; anything else is a service JWT
+    var via: ?[]const u8 = null;
+    const caller = if (agent_keys.looksLikeKey(token)) agent: {
+        if (!method.agentMay()) {
+            try xrpcError(request, .forbidden, "Forbidden", "an agent key can't do this", request_id, response_cors);
+            return;
+        }
+        const keys = store orelse {
+            try xrpcError(request, .service_unavailable, "ServiceUnavailable", "moderation is temporarily unavailable", request_id, response_cors);
+            return;
+        };
+        const holder = (agent_keys.authenticate(keys.pool, allocator, token) catch |err| return unavailable(request, err, request_id, response_cors)) orelse {
+            try xrpcError(request, .unauthorized, "AuthenticationRequired", "that agent key was revoked or never existed", request_id, response_cors);
+            return;
+        };
+        via = holder.name;
+        break :agent holder.operator;
+    } else (try authenticate(request, allocator, io, config, config.nsid(method), token, request_id, response_cors)) orelse return;
     if (method != .create_report and !config.isOperator(caller)) {
         try xrpcError(request, .forbidden, "Forbidden", "only moderators can do this", request_id, response_cors);
         return;
@@ -174,6 +218,7 @@ pub fn handle(
                 .actor = caller,
                 .reason = input.reason,
                 .label_value = input.value,
+                .via = via,
             }, std.Io.Timestamp.now(io, .real).toMilliseconds()) catch |err| switch (err) {
                 error.LabelNotAllowed => {
                     try xrpcError(request, .bad_request, "InvalidLabel", "that label does not apply to this subject", request_id, response_cors);
@@ -203,6 +248,46 @@ pub fn handle(
             const out = try std.json.Stringify.valueAlloc(allocator, .{ .items = items, .cursor = cursor, .counts = counts }, .{ .emit_null_optional_fields = false });
             try response.json(request, .ok, out, request_id, response_cors);
         },
+        .create_agent_key => {
+            const body = request.readBody(maximum_body_bytes) catch {
+                try xrpcError(request, .bad_request, "InvalidRequest", "unreadable body", request_id, response_cors);
+                return;
+            };
+            const name = parseKeyName(allocator, body) orelse {
+                try xrpcError(request, .bad_request, "InvalidRequest", "a key needs a name of up to 64 characters", request_id, response_cors);
+                return;
+            };
+            const made = agent_keys.create(moderation.pool, allocator, io, caller, name) catch |err| switch (err) {
+                error.TooManyKeys => {
+                    try xrpcError(request, .bad_request, "TooManyKeys", "revoke a key before making another", request_id, response_cors);
+                    return;
+                },
+                else => return unavailable(request, err, request_id, response_cors),
+            };
+            const out = try std.json.Stringify.valueAlloc(allocator, made, .{});
+            try response.json(request, .ok, out, request_id, response_cors);
+        },
+        .list_agent_keys => {
+            const keys = agent_keys.list(moderation.pool, allocator, caller) catch |err| return unavailable(request, err, request_id, response_cors);
+            const out = try std.json.Stringify.valueAlloc(allocator, .{ .keys = keys }, .{});
+            try response.json(request, .ok, out, request_id, response_cors);
+        },
+        .revoke_agent_key => {
+            const body = request.readBody(maximum_body_bytes) catch {
+                try xrpcError(request, .bad_request, "InvalidRequest", "unreadable body", request_id, response_cors);
+                return;
+            };
+            const raw = std.json.parseFromSliceLeaky(struct { id: i64 }, allocator, body, .{}) catch {
+                try xrpcError(request, .bad_request, "InvalidRequest", "name the key by its id", request_id, response_cors);
+                return;
+            };
+            const revoked = agent_keys.revoke(moderation.pool, caller, raw.id) catch |err| return unavailable(request, err, request_id, response_cors);
+            if (!revoked) {
+                try xrpcError(request, .bad_request, "UnknownKey", "that key is already gone", request_id, response_cors);
+                return;
+            }
+            try response.json(request, .ok, "{}", request_id, response_cors);
+        },
         .get_subject => {
             const subject = subjectParam(allocator, request.target) orelse {
                 try xrpcError(request, .bad_request, "InvalidRequest", "subject must be an AT URI or DID", request_id, response_cors);
@@ -213,6 +298,11 @@ pub fn handle(
             try response.json(request, .ok, out, request_id, response_cors);
         },
     }
+}
+
+fn parseKeyName(allocator: std.mem.Allocator, body: []const u8) ?[]const u8 {
+    const raw = std.json.parseFromSliceLeaky(struct { name: []const u8 }, allocator, body, .{}) catch return null;
+    return if (agent_keys.validName(raw.name)) raw.name else null;
 }
 
 const ReportInput = struct { subject: []const u8, reason_type: log.ReasonType, reason: ?[]const u8 };
@@ -265,6 +355,9 @@ fn queuePage(allocator: std.mem.Allocator, target: []const u8) ?QueueOptions {
         } else if (std.mem.eql(u8, pair.name, "subject")) {
             if (!log.validSubject(pair.value)) return null;
             page.subject = pair.value;
+        } else if (std.mem.eql(u8, pair.name, "owner")) {
+            if (!std.mem.startsWith(u8, pair.value, "did:") or !log.validSubject(pair.value)) return null;
+            page.owner = pair.value;
         } else return null;
     }
     return page;
@@ -344,6 +437,11 @@ test "moderation methods follow the record namespace" {
     try std.testing.expectEqual(Method.create_report, match(config, "/xrpc/fm.plyr.moderation.createReport").?);
     try std.testing.expectEqual(Method.emit_event, match(config, "/xrpc/fm.plyr.moderation.emitEvent").?);
     try std.testing.expectEqual(@as(?Method, null), match(config, "/xrpc/fm.plyr.moderation.takedown"));
+    try std.testing.expectEqual(Method.create_agent_key, match(config, "/xrpc/fm.plyr.moderation.createAgentKey").?);
+    try std.testing.expect(Method.emit_event.agentMay());
+    try std.testing.expect(!Method.create_agent_key.agentMay());
+    try std.testing.expect(!Method.revoke_agent_key.agentMay());
+    try std.testing.expect(!Method.create_report.agentMay());
     try std.testing.expect(config.isOperator("did:web:mod.example"));
     try std.testing.expect(!config.isOperator("did:plc:someone"));
     try std.testing.expectError(error.InvalidOperatorDid, parseOperators(arena, "nate"));
@@ -394,6 +492,8 @@ test "queue and subject parameters are strict" {
     try std.testing.expectEqual(@as(?QueueOptions, null), queuePage(arena, "/xrpc/x?source=mine"));
     try std.testing.expectEqualStrings("did:plc:abc", queuePage(arena, "/xrpc/x?subject=did%3Aplc%3Aabc").?.subject.?);
     try std.testing.expectEqual(@as(?QueueOptions, null), queuePage(arena, "/xrpc/x?subject=nope"));
+    try std.testing.expectEqualStrings("did:plc:abc", queuePage(arena, "/xrpc/x?owner=did%3Aplc%3Aabc").?.owner.?);
+    try std.testing.expectEqual(@as(?QueueOptions, null), queuePage(arena, "/xrpc/x?owner=at%3A%2F%2Fdid%3Aplc%3Aa%2Fx%2Fy"));
     try std.testing.expectEqualStrings("at://did:plc:a/fm.plyr.track/3k1", subjectParam(arena, "/xrpc/x?subject=at%3A%2F%2Fdid%3Aplc%3Aa%2Ffm.plyr.track%2F3k1").?);
     try std.testing.expectEqual(@as(?[]const u8, null), subjectParam(arena, "/xrpc/x?subject=did:plc:a&subject=did:plc:b"));
     try std.testing.expectEqual(@as(?[]const u8, null), subjectParam(arena, "/xrpc/x"));

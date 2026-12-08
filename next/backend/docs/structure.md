@@ -58,6 +58,9 @@ table has one writing module; everything else reads.
 | jams (coordinator) | `internal/coordinator` | `plyr_account.preferences` |
 | api, Osprey worker | `internal/quota` (migration 0064's functions) | `plyr_quota.usage`, `standing` |
 | Osprey worker (`next/services/osprey`) | its store | `plyr_moderation.rule_cursors`, `scans`, `image_scans`, `scan_holds`, flag rows in `events` |
+| api, rules runner (`next/services/moderation`) | `plyr_moderation.record_entry()` (migration 0075) | decision rows in `events`, and their projection on `track_policies` / `list_policies` |
+| api | `internal/moderation` (`postgres_agent_keys`) | `plyr_moderation.agent_keys` |
+| rules runner (`next/services/moderation`) | its store | `plyr_moderation.rule_verdicts` |
 
 `catalog_reconciler` and `repair` write through `internal/projection` like the
 ingester. A new writer for an existing table belongs in that table's module.
