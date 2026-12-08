@@ -50,7 +50,7 @@ VALUES (%s, %s, '') ON CONFLICT (name) DO NOTHING
 # how many of the uploader's tracks were indexed in the day up to this one
 READY_TRACKS = """
 WITH ready AS (
-    SELECT t.record_uri, t.record_cid, t.owner_did, t.title,
+    SELECT t.record_uri, t.record_cid, t.owner_did, t.title, t.artist_name,
            coalesce(d.origin_url, t.audio_url) AS audio_url,
            greatest(t.indexed_at_us, coalesce(d.observed_at_us, 0)) AS ready_at_us,
            t.indexed_at_us,
@@ -69,7 +69,8 @@ SELECT r.record_uri, r.record_cid, r.owner_did, r.title, r.audio_url, r.ready_at
        least(greatest(coalesce(r.duration, 0), 0), 86400)::int,
        (SELECT count(*) FROM plyr_index.track_records o
         WHERE o.owner_did = r.owner_did AND o.collection = %(collection)s AND NOT o.deleted
-          AND o.indexed_at_us > r.indexed_at_us - 86400000000 AND o.indexed_at_us <= r.indexed_at_us)::int
+          AND o.indexed_at_us > r.indexed_at_us - 86400000000 AND o.indexed_at_us <= r.indexed_at_us)::int,
+       coalesce(r.artist_name, '')
 FROM ready r
 LEFT JOIN plyr_index.actor_identities a ON a.did = r.owner_did
 """
@@ -188,6 +189,8 @@ class IndexedTrack:
     # 0 when next doesn't know it yet
     duration_seconds: int = 0
     recent_uploads: int = 1
+    # the artist the track credits, which can differ from the account's name
+    artist_name: str = ''
 
     cursor = 'tracks'
     action_name = 'track'
@@ -205,6 +208,7 @@ class IndexedTrack:
             'scanned_before': self.scanned_before,
             'duration_seconds': self.duration_seconds,
             'recent_uploads': self.recent_uploads,
+            'artist_name': self.artist_name,
             'held': self.held,
         }
 
