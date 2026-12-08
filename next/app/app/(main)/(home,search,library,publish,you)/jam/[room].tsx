@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { P256Keypair } from '@atproto/crypto';
 import { api } from '../../../../src/api-client';
@@ -11,8 +11,6 @@ import { SITE_URL } from '../../../../src/config';
 import { usePlayback } from '../../../../src/playback';
 import { initialJam, jamTrack } from '@plyr/next-core/jam-playback';
 import { JamNotStarted, parseJamTrackSnapshot } from '@plyr/next-core/jam-space';
-import { useResource } from '../../../../src/CatalogPieces';
-import { pdsEndpoint, pdsSupportsSpaces } from '@plyr/next-core/identity';
 
 export default function JamRoom() {
   const { room, track: trackId } = useLocalSearchParams<{ room: string; track?: string }>();
@@ -25,9 +23,6 @@ export default function JamRoom() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const checkSupport = useCallback(async () => auth.did && !auth.jamSpace
-    ? pdsSupportsSpaces(await pdsEndpoint(auth.did)) : true, [auth.did, auth.jamSpace]);
-  const support = useResource(checkSupport);
 
   function client() {
     if (!auth.agent || !auth.did) throw new Error('sign in to join this jam');
@@ -91,15 +86,10 @@ export default function JamRoom() {
     {!auth.ready ? <Copy>checking sign-in…</Copy> : !auth.did ?
       <Action label="Sign in to join" href={`/login?return_to=${encodeURIComponent(link)}`} /> :
       !auth.jamSpace ? <>
-        {support.data === undefined && !support.error && <Copy>checking jam support…</Copy>}
-        {support.data === false && <Copy>your account’s server doesn’t support jams yet.</Copy>}
-        {support.error && <><Copy>couldn’t check jam support.</Copy><Action label="try again" onPress={support.retry} /></>}
-        {support.data === true && <>
-          <Copy>you’re signed in. allow plyr.fm to create and join jam rooms with this account.</Copy>
-          <Action label="Enable Jams" disabled={busy} onPress={() => void run(async () => {
-            if (auth.did) await login(auth.did, false, link);
-          })} />
-        </>}
+        <Copy>you’re signed in. allow plyr.fm to create and join jam rooms with this account.</Copy>
+        <Action label="Enable Jams" disabled={busy} onPress={() => void run(async () => {
+          if (auth.did) await login(auth.did, false, link);
+        })} />
       </> : !joined && <Action label="Join Jam" disabled={busy} onPress={() => enter()} />}
     {isHost && auth.jamSpace && !joined && <Action label="start jam" disabled={busy || !player.current?.record.cid && !trackId}
       onPress={() => void run(start)} />}

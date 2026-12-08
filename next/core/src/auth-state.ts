@@ -1,6 +1,6 @@
 import type { AuthConfig } from './auth-config.ts';
 import { reportError as report } from './report-error.ts';
-import { didDocument, pdsEndpoint, pdsSupportsSpaces } from './identity.ts';
+import { didDocument } from './identity.ts';
 
 export type Did = `did:${string}:${string}`;
 export type Agent = { handle(path: string, init?: RequestInit): Promise<Response> };
@@ -28,7 +28,7 @@ export type Auth<Rpc> = {
 };
 
 export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agent) => Rpc) {
-	const { BASE_SCOPE_PARTS, SCOPE_PARTS, SYNC_SCOPE_PARTS, hasJamGrant, hasSyncGrant, hasPrivatePublishGrant, hasPrivateDeleteGrant, hasUploadGrant, hasDownloadGrant, hasPolicyGrant, hasCommentGrant, hasPreferencesGrant, hasCloseGrant, hasReportGrant, hasModeratorGrant } = config;
+	const { BASE_SCOPE_PARTS, SCOPE_PARTS, hasJamGrant, hasSyncGrant, hasPrivatePublishGrant, hasPrivateDeleteGrant, hasUploadGrant, hasDownloadGrant, hasPolicyGrant, hasCommentGrant, hasPreferencesGrant, hasCloseGrant, hasReportGrant, hasModeratorGrant } = config;
 	const initial: Auth<Rpc> = {
 		did: null, ready: false, handle: null, agent: null, rpc: null,
 		jamSpace: false, accountSync: false, privatePublishing: false, privateDeleting: false, uploadStorage: false, supporterDownloads: false, policyEditing: false, commenting: false, feedPreferences: false, closing: false, reporting: false, moderating: false, error: null, scopeRejected: false
@@ -67,17 +67,9 @@ export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agen
 		}
 	}
 
-	async function scopeFor(identifier: string, deviceOnly: boolean): Promise<string> {
-		if (deviceOnly) return BASE_SCOPE_PARTS.join(' ');
-		try {
-			// a new account starts at its host, before it has a handle
-			if (identifier.startsWith('https://')) return (await pdsSupportsSpaces(identifier) ? SCOPE_PARTS : SYNC_SCOPE_PARTS).join(' ');
-			const did = identifier.startsWith('did:') ? identifier : await resolveHandle(identifier);
-			if (typeof did === 'string' && await pdsSupportsSpaces(await pdsEndpoint(did))) return SCOPE_PARTS.join(' ');
-		} catch {
-			/* Space scopes are optional when capability discovery fails. */
-		}
-		return SYNC_SCOPE_PARTS.join(' ');
+	// every host has spaces, so sign-in always asks for them
+	function scopeFor(deviceOnly: boolean): string {
+		return (deviceOnly ? BASE_SCOPE_PARTS : SCOPE_PARTS).join(' ');
 	}
 	return { subscribe, initial, clearAuth, getAuth, setAuth, scopeFor };
 }

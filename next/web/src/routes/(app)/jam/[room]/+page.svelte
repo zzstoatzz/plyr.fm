@@ -3,7 +3,6 @@
 	import { goto } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
 	import { resolveHandle } from '@plyr/next-core/auth-state';
-	import { pdsEndpoint, pdsSupportsSpaces } from '@plyr/next-core/identity';
 	import { JamAccessDenied, JamNotStarted, parseJamTrackSnapshot, type InitialJam } from '@plyr/next-core/jam-space';
 	import { api } from '$lib/api';
 	import { auth, login } from '$lib/auth';
@@ -18,7 +17,6 @@
 	let busy = $state(false);
 	let failure = $state('');
 	let notice = $state('');
-	let supportAttempt = $state(0);
 	const room = $derived(parseJamRoom(page.params.room ?? ''));
 	const trackId = $derived(page.url.searchParams.get('track') ?? undefined);
 	const link = $derived(room ? jamRoomPath(room.host, room.key, trackId) : '/');
@@ -26,10 +24,6 @@
 	const loginReturn = $derived(link + (trackId ? '&' : '?') + 'join=1');
 	const host = $derived(!!room && room.host === account.did);
 	const currentJam = $derived(player.jam && player.jam.host === room?.host && player.jam.key === room.key ? player.jam : undefined);
-	const support = $derived.by(() => {
-		supportAttempt;
-		return room && account.did && !account.jamSpace ? pdsEndpoint(account.did).then(pdsSupportsSpaces) : undefined;
-	});
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 	$effect(() => {
 		if (!room || !trackId || !host || !account.jamSpace || !takeJamStart(room)) return;
@@ -184,19 +178,10 @@
 	{:else if !account.did}
 		<a class="text-button" href={'/login?return_to=' + encodeURIComponent(loginReturn)}>sign in to join</a>
 	{:else if !account.jamSpace}
-		{#await support}
-			<Loading label="checking jam support" inline />
-		{:then supported}
-			{#if supported}
-				<p>allow plyr.fm to create and join jams with this account.</p>
-				<button class="text-button" type="button" disabled={busy} onclick={() => run(async () => {
-					if (account.did) await login(account.did, false, joinAfterLogin ? loginReturn : link);
-				}, 'couldn’t open sign-in. try again.')}>enable jams</button>
-			{:else}<p>your account’s server doesn’t support jams yet.</p>{/if}
-		{:catch}
-			<p role="alert">could not check jam support.</p>
-			<button class="text-button" type="button" onclick={() => supportAttempt++}>try again</button>
-		{/await}
+		<p>allow plyr.fm to create and join jams with this account.</p>
+		<button class="text-button" type="button" disabled={busy} onclick={() => run(async () => {
+			if (account.did) await login(account.did, false, joinAfterLogin ? loginReturn : link);
+		}, 'couldn’t open sign-in. try again.')}>enable jams</button>
 	{:else if !currentJam}
 		<div class="actions">
 			{#if host && trackId}
