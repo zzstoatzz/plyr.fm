@@ -62,7 +62,11 @@ const atlas = {
 async function setup(browser, width, height = 900, options = {}) {
   const scheme = options.scheme || 'dark';
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, isMobile: !!options.phone, hasTouch: !!options.phone, deviceScaleFactor: Number(process.env.FIXTURE_SCALE || 1) });
-  await context.addInitScript(({ theme, scale }) => localStorage.setItem('plyr-next:prefs', JSON.stringify({ theme, scale, playThrough: true })), { theme: scheme, scale: options.scale || 1 });
+  // keep playing is pinned off unless a check is about it, so a queue holds only what the check put there
+  await context.addInitScript(({ theme, scale, keepPlaying }) => {
+    localStorage.setItem('plyr-next:prefs', JSON.stringify({ theme, scale, playThrough: true, ...(keepPlaying === undefined ? {} : { keepPlaying }) }));
+    if (keepPlaying !== undefined) localStorage.setItem('plyr-next:keep-playing-chosen', JSON.stringify({ chosen: true }));
+  }, { theme: scheme, scale: options.scale || 1, keepPlaying: 'keepPlaying' in options ? options.keepPlaying : false });
   await context.route('**/*', route => ['GET', 'HEAD', 'OPTIONS'].includes(route.request().method()) ? route.continue() : route.abort());
   await context.route('https://panel-fixture.invalid/**', async route => {
     const url = new URL(route.request().url()).pathname;
