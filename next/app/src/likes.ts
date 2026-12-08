@@ -4,11 +4,12 @@ import { createTrackLikes } from '@plyr/next-core/track-likes';
 import { api } from './api-client';
 import { getAuth, subscribeAuth } from './auth-state';
 import { createPds } from './pds';
+import { freshTracks } from './fresh-tracks';
 
 /** The one like state on iOS, shared with web through core: every heart, count and likers list reads it, and a like writes it. */
 export const likes = createTrackLikes({ getAuth, createPds,
   fetchLikers: (track, cursor) => api.trackLikes(track.id, cursor),
-  fetchCount: async track => (await api.track(track.id, { fresh: true })).metrics.like_count,
+  fetchCount: async track => (await freshTracks.load(track)).metrics.like_count,
   fetchViewer: async did => { const artist = await api.artist(did); return { handle: artist.handle, display_name: artist.display_name, avatar_url: artist.avatar_url }; } });
 
 let version = 0;
