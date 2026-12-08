@@ -1,0 +1,35 @@
+[project]
+name = "plyr-moderation"
+version = "0.1.0"
+description = "next.plyr.fm moderation: the written rules that close the obvious cases, and the MCP server moderators' agents use"
+requires-python = ">=3.12"
+dependencies = ["psycopg[binary]>=3.2", "httpx>=0.27", "fastmcp>=4.2"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "uvicorn>=0.56.0",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+plyr_moderation = ["rules.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.format]
+quote-style = "single"

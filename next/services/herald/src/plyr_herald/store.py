@@ -59,7 +59,10 @@ class Store:
         with the names the message gives them."""
         rows = self.conn.execute(
             'SELECT e.id, e.subject_uri, e.action, e.actor, e.reason_type, e.reason, '
-            '  coalesce(t.title, l.name, si.display_name), coalesce(t.artist_name, oi.display_name), ri.display_name, l.list_type '
+            '  coalesce(t.title, l.name, si.display_name), coalesce(t.artist_name, oi.display_name), ri.display_name, l.list_type, '
+            # closed since (the rules runner closes the obvious cases first): nobody needs to hear about it
+            '  NOT EXISTS (SELECT 1 FROM plyr_moderation.events c WHERE c.subject_uri = e.subject_uri AND c.id > e.id '
+            "    AND c.action IN ('acknowledged', 'override_allow', 'override_exclude')) "
             'FROM plyr_moderation.events e '
             'LEFT JOIN plyr_index.track_records t ON t.record_uri = e.subject_uri AND NOT t.deleted '
             'LEFT JOIN plyr_index.list_records l ON l.record_uri = e.subject_uri AND NOT l.deleted '

@@ -179,10 +179,10 @@ def test_queue_tells_each_moderator_once_per_run(store):
     store.conn.execute(
         "INSERT INTO plyr_index.actor_identities VALUES ('did:plc:artist', 'Euro City'), ('did:plc:op', 'nate')"
     )
+    log(store, 'acknowledged')
     log(store, 'reported', reason='not their song')
     log(store, 'flagged_by_scan')
     log(store, 'label_applied', label_value='sexual')
-    log(store, 'acknowledged')
     assert main.notify_queue(store, messenger, SITE, ['did:plc:a', 'did:plc:b']) == 2
     assert [did for did, _ in messenger.sent] == ['did:plc:a', 'did:plc:b']
     text = messenger.sent[0][1]
@@ -201,3 +201,15 @@ def test_queue_keeps_its_place_when_a_message_fails(store):
     retry = FakeMessenger()
     assert main.notify_queue(store, retry, SITE, ['did:plc:a']) == 1
     assert retry.sent[0][1].startswith('a rule flagged a track')
+
+
+def test_queue_says_nothing_about_what_the_rules_already_closed(store):
+    main.notify_queue(store, FakeMessenger(), SITE, ['did:plc:a'])
+    log(store, 'flagged_by_scan')
+    log(store, 'acknowledged')
+    messenger = FakeMessenger()
+    assert main.notify_queue(store, messenger, SITE, ['did:plc:a']) == 0
+    assert messenger.sent == []
+    # its place moved on, so a later entry is told on its own
+    log(store, 'reported', subject='did:plc:someone')
+    assert main.notify_queue(store, messenger, SITE, ['did:plc:a']) == 1

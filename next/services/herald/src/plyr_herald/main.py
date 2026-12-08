@@ -66,15 +66,17 @@ def notify_queue(store: Store, messenger: Messenger, site: str, moderators: list
     total = 0
     while True:
         events = store.queue_entries_after(position)
-        message = queue.render(events, site)
-        if message is None:
+        if not events:
             return total
-        for did in moderators:
-            messenger.message(did, message)
+        waiting = [entry for entry in events if entry.waiting]
+        message = queue.render(waiting, site)
+        if message is not None:
+            for did in moderators:
+                messenger.message(did, message)
         position = events[-1].id
         store.advance(position, QUEUE_CURSOR)
         store.commit()
-        total += len(events)
+        total += len(waiting)
 
 
 class Appview:
