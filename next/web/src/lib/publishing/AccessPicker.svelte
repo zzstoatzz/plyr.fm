@@ -205,7 +205,7 @@
   .dl { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .dl span { display: grid; gap: 0.15rem; min-width: 0; }
   .dl small { color: var(--faint); font-size: var(--t-13-6); line-height: 1.35; }
-  .dl select { flex: none; max-width: 55%; min-height: 2.5rem; padding: 0 0.8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--text); font: inherit; font-size: max(16px, var(--t-14-4)); font-weight: 700; }
+  .dl select { flex: none; max-width: 55%; min-height: 2.5rem; padding: 0 0.8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--text); font: inherit; font-size: var(--t-16); font-weight: 700; }
   .say { color: var(--muted); font-size: var(--t-14-4); line-height: 1.4; }
   .warning { padding: 0.7rem 0.85rem; border-radius: 0.8rem; border: 1.5px solid color-mix(in srgb, var(--accent) 50%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: var(--t-14); line-height: 1.4; }
   .layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 1rem; align-items: start; }
