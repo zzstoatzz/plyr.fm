@@ -59,7 +59,8 @@ class AgentKeyVerifier(TokenVerifier):
         if not looks_like_key(token):
             return None
         now = time.monotonic()
-        if now - self.checked.get(token, 0) > KEY_CHECK_SECONDS:
+        checked = self.checked.get(token)
+        if checked is None or now - checked > KEY_CHECK_SECONDS:
             try:
                 await self.api.queue(token, limit=1)
             except ApiError:

@@ -165,3 +165,16 @@ async def test_decide_and_undo_go_through_the_api_as_the_key_holder(server):
         assert detail['why_in_full'] == 'liana flores - rises the moon (0:00-2:48)'
         rules = (await c.call_tool('rules', {})).structured_content['result']
         assert [r['name'] for r in rules][:2] == ['gone', 'own_work']
+
+
+async def test_a_key_is_checked_the_first_time_even_right_after_boot(monkeypatch):
+    from plyr_moderation import server as module
+
+    monkeypatch.setattr(module.time, 'monotonic', lambda: 5.0)
+
+    class Refuses:
+        async def queue(self, *_args, **_kwargs):
+            raise module.ApiError(401, 'Unauthorized', 'no')
+
+    verifier = module.AgentKeyVerifier(Refuses())  # type: ignore[arg-type]
+    assert await verifier.verify_token('plyrmod_' + 'cd' * 32) is None
