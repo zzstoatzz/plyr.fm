@@ -30,6 +30,7 @@ import { CommentsView, CoverComments } from './TimedComments';
 import { CommentComposer } from './CommentComposer';
 import { listenBlock, signInLabel } from '@plyr/next-core/listen-blocked';
 import { useTrackComments } from './track-comments';
+import { useFreshTrack } from './fresh-tracks';
 
 const AnimatedSafeAreaView = Animated.createAnimatedComponent(SafeAreaView);
 const titleOriginFade = [0.05, 0.25] as const;
@@ -40,11 +41,13 @@ function time(value: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export function NowPlaying({ track, close: leave, navigate: go }: {
+export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   track: Track; close: () => void; navigate: (target: Href) => void;
 }) {
   const player = usePlayback();
   const returnTo = usePathname();
+  // the queue holds the track as it was when queued; now playing shows it as the appview has it now
+  const track = useFreshTrack(queued, !player.privatePlayback && !isBroadcast(queued));
   const theme = useAppearance();
   const { width, height } = useWindowDimensions();
   const [scrub, setScrub] = useState<{ id: string; seconds: number } | null>(null);
