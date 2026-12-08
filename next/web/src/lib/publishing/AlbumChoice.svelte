@@ -45,8 +45,8 @@
 </fieldset>
 
 <style>
-  .albums { margin: 0; min-width: 0; display: grid; gap: 0.75rem; padding: 1.1rem; border: 1px solid var(--line); border-radius: 0.9rem; background: var(--surface); }
-  legend { float: left; width: 100%; padding: 0; font-weight: 700; }
+  .albums { margin: 0; min-width: 0; display: grid; gap: 0.6rem; padding: 1rem 1.1rem; border: 0; background: none; }
+  legend { float: left; width: 100%; padding: 0; font-size: var(--t-12-8); font-weight: 700; color: var(--faint); letter-spacing: 0.04em; }
   .chips { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   .chip { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.25rem; max-width: 100%; padding: 0 0.85rem; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--muted); font-weight: 700; font-size: var(--t-14-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chip:hover:not(:disabled) { color: var(--text); background: var(--hover); }

@@ -20,7 +20,7 @@ import { UploadSignIn } from './UploadSignIn';
 import { TagsField } from './TagsField';
 import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
 import { CreateRecovery, EarlierCreates, useCreateRecovery } from './CreateRecovery';
-import { CheckRow, ChooseTrack, FieldError, FormCard, SwitchRow, TrackHero, UploadBar } from './UploadPieces';
+import { ChooseTrack, FieldError, FormCard, SwitchRow, TrackHero, UploadBar } from './UploadPieces';
 import { AccessSection } from './AccessSection';
 import { FeatureField } from './FeatureField';
 import { accessFromRules, accessProblem, accessRules, accessSummary, DEFAULT_OPTIONS, onlyYou, optionsFromInput, optionsInput, readAccessDraft, readUploadOptions, sellProblem, OPEN, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
@@ -94,8 +94,6 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
   // The title the last audio file gave, so a later pick may replace it; a typed title is never replaced.
   const autoTitle = useRef<string | undefined>(restored?.named ? restored.title : undefined);
   const [album, setAlbum] = useState(restored?.album ?? '');
-  const consentKey = `plyr-storage-consent:${auth.did}`;
-  const [serviceConsent, setServiceConsent] = useState(() => readLocal(consentKey) === 'yes');
   const autoTagKey = `plyr-auto-tag:${auth.did}`;
   const [autoTag, setAutoTag] = useState(() => restored?.autoTag ?? readLocal(autoTagKey) === 'yes');
   const [problems, setProblems] = useState<Problems>({});
@@ -184,12 +182,6 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
     try { takeAudio(item); } catch (failure) { setProblems(previous => ({ ...previous, audio: failure instanceof Error ? failure.message : 'could not open the shared file.' })); }
   }, message => { if (current()) setProblems(previous => ({ ...previous, audio: message })); });
 
-  function consent() {
-    const next = !serviceConsent;
-    setServiceConsent(next);
-    if (next) writeLocal(consentKey, 'yes'); else removeLocal(consentKey);
-  }
-
   async function editAgain(id: string) {
     const input = await uploadQueue.takeBack(id, input => {
       if (!current()) throw new Error('reopen the upload page to edit this draft.');
@@ -219,7 +211,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
   }
 
   const blocked = saving || needsSettings || privateUploads.busy || !file || !title.trim() || !artist || !!tagError || tooLargeClosed || accessSignIn
-    || (privateTrack ? privateUploads.blocked : service && ((soleCopy && !serviceConsent) || !auth.uploadStorage));
+    || (privateTrack ? privateUploads.blocked : service && !auth.uploadStorage);
 
   async function upload() {
     const problem = accessProblem(access) ?? (privateTrack ? undefined : sellProblem(options.sell));
@@ -278,12 +270,9 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
         artist={artist} file={file} reattach={reattach} onAudio={() => void chooseAudio()}>
         {problems.audio && <FieldError>{problems.audio}</FieldError>}
         {problems.artwork && <FieldError>{problems.artwork}</FieldError>}
-        {service && (soleCopy || !auth.uploadStorage) && <View style={{ alignSelf: 'stretch', gap: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.hairline, backgroundColor: theme.surface }}>
-          {soleCopy && <>
-            <CheckRow label="use plyr.fm storage" checked={serviceConsent} onChange={consent} />
-            <Copy>this file is too big for your account, so plyr.fm holds it.</Copy>
-          </>}
-          {!auth.uploadStorage && <><Copy>sign in again to allow plyr.fm storage. what you typed stays here; you will choose the file again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/upload' } }} /></>}
+        {soleCopy && <Copy>too big for your account, so plyr.fm will hold this one for you.</Copy>}
+        {service && !auth.uploadStorage && <View style={{ alignSelf: 'stretch', gap: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.hairline, backgroundColor: theme.surface }}>
+          <Copy>sign in again to finish this upload. what you typed stays here; you will choose the file again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/upload' } }} />
         </View>}
       </TrackHero> : <ChooseTrack onPress={() => void chooseAudio()}>
         {problems.audio && <FieldError>{problems.audio}</FieldError>}

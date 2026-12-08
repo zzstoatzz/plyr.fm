@@ -73,15 +73,15 @@
 </script>
 
 <section class="access" aria-labelledby="{id}-heading" id="who-can-listen">
-  <h2 id="{id}-heading">who can listen</h2>
   <div class="layout" class:solo={audience !== 'supporters'}>
     <div class="card">
-      <div class="choice" role="radiogroup" aria-label="who can listen">
+      <div class="top">
+      <h2 id="{id}-heading">who can listen</h2>
+      <div class="seg" role="radiogroup" aria-label="who can listen">
         {#each AUDIENCES as item (item.value)}
-          <label class="tile" class:on={audience === item.value}>
-            <span class="icon"><Icon name={item.value === 'everyone' ? 'globe' : item.value === 'supporters' ? 'tag' : 'user'} size={18} /></span>
-            <span class="copy"><b>{item.title}</b><small>{item.detail}</small></span>
+          <label class:on={audience === item.value}>
             <input type="radio" name="{id}-audience" checked={audience === item.value} disabled={disabled || !!locked} onchange={() => pick(item.value)} />
+            <Icon name={item.value === 'everyone' ? 'globe' : item.value === 'supporters' ? 'tag' : 'user'} size={16} />{item.title}
           </label>
         {/each}
       </div>
@@ -141,6 +141,7 @@
         </ul>
       {/if}
       {#if warning}<p class="warning" role="status">{warning}</p>{/if}
+      </div>
       {#if !onlyYou(access)}
         <div class="more">
           {#if selling && options.sell}
@@ -163,19 +164,15 @@
             <div class="adds"><button type="button" class="add" {disabled} onclick={() => { options = { ...options, sell: { url: '' } }; queueMicrotask(() => document.getElementById(`${id}-sell`)?.focus()); }}><Icon name="plus" size={15} />where else you sell it</button></div>
           {/if}
           <label class="switch">
-            <span><b>show in feeds</b><small>{options.listed ? 'in home, latest and top tracks.' : 'off: still on your profile and in search.'}</small></span>
+            <span><b>show in feeds</b><small>{options.listed ? 'home, latest and top tracks.' : 'still on your profile and in search.'}</small></span>
             <input type="checkbox" role="switch" checked={options.listed} {disabled} onchange={event => { options = { ...options, listed: event.currentTarget.checked }; }} />
           </label>
-          <fieldset class="downloads" disabled={disabled || plyrStorage}>
-            <legend>downloads</legend>
-            {#each downloadChoices(access) as choice (choice.value)}
-              <label class="pick" class:on={downloads === choice.value}>
-                <input type="radio" name="{id}-downloads" checked={downloads === choice.value} onchange={() => { options = { ...options, downloads: choice.value }; }} />
-                <span class="copy"><b>{choice.title}</b><small>{choice.detail}</small></span>
-              </label>
-            {/each}
-            {#if plyrStorage}<p class="note">plyr.fm storage serves the file openly, so downloads stay on.</p>{:else if access.closed}<p class="note">a closed track’s file stays in its space, so only supporters can download it, or no one.</p>{/if}
-          </fieldset>
+          <label class="dl">
+            <span><b>downloads</b><small>{downloadChoices(access).find(choice => choice.value === downloads)?.detail}</small></span>
+            <select value={downloads} disabled={disabled || plyrStorage} onchange={event => { options = { ...options, downloads: event.currentTarget.value as typeof downloads }; }}>
+              {#each downloadChoices(access) as choice (choice.value)}<option value={choice.value}>{choice.title}</option>{/each}
+            </select>
+          </label>
         </div>
       {/if}
       {#if needsSignIn}<p class="problem">sign in again to allow this. what you typed stays here. <a href={needsSignIn}>sign in again</a></p>{/if}
@@ -197,24 +194,28 @@
 </section>
 
 <style>
-  .access { display: grid; gap: 0.25rem; scroll-margin-top: 1rem; container: access / inline-size; }
-  h2 { font-size: var(--t-17-6); }
+  .access { display: grid; gap: 0; scroll-margin-top: 1rem; container: access / inline-size; }
+  h2 { font-size: var(--t-12-8); font-weight: 700; color: var(--faint); letter-spacing: 0.04em; }
+  .top { display: grid; gap: 0.7rem; padding: 1rem 1.1rem; }
+  .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.25rem; padding: 0.25rem; border-radius: 999px; background: color-mix(in srgb, var(--raised) 85%, transparent); }
+  .seg label { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.5rem; padding: 0 0.6rem; border-radius: 999px; color: var(--muted); font-weight: 700; font-size: var(--t-14-4); white-space: nowrap; cursor: pointer; }
+  .seg label.on { background: var(--text); color: var(--bg); }
+  .seg label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .dl { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .dl span { display: grid; gap: 0.15rem; min-width: 0; }
+  .dl small { color: var(--faint); font-size: var(--t-13-6); line-height: 1.35; }
+  .dl select { flex: none; max-width: 55%; min-height: 2.5rem; padding: 0 0.8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--text); font: inherit; font-size: max(16px, var(--t-14-4)); font-weight: 700; }
   .say { color: var(--muted); font-size: var(--t-14-4); line-height: 1.4; }
   .warning { padding: 0.7rem 0.85rem; border-radius: 0.8rem; border: 1.5px solid color-mix(in srgb, var(--accent) 50%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: var(--t-14); line-height: 1.4; }
   .layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 1rem; align-items: start; }
   .layout.solo { grid-template-columns: minmax(0, 1fr); }
-  .card { display: grid; gap: 0.9rem; min-width: 0; padding: 1.1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.9rem; container-type: inline-size; }
+  .card { display: grid; min-width: 0; border-radius: 1rem; background: var(--glass, var(--surface)); border: 1px solid var(--line); backdrop-filter: blur(18px); container-type: inline-size; }
   /* the three choices sit side by side only when each has room for its words */
-  .choice { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
-  @container (min-width: 40rem) { .choice { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  .tile { display: flex; align-items: center; gap: 0.7rem; min-height: 3.5rem; padding: 0.7rem 0.85rem; border: 1.5px solid var(--line); border-radius: 0.8rem; cursor: pointer; }
-  .tile.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
-  .tile:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .tile input { margin-left: auto; width: 1.2rem; height: 1.2rem; accent-color: var(--accent); flex: none; }
   .copy { display: grid; gap: 0.1rem; min-width: 0; flex: 1; }
   .copy small { color: var(--faint); font-size: var(--t-13-6); line-height: 1.35; }
   .icon { width: 2.4rem; height: 2.4rem; display: grid; place-items: center; border-radius: 0.7rem; background: var(--raised); color: var(--muted); flex: none; }
-  .tile.on .icon, .icon.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+  .icon.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
   .way { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.7rem 0.5rem 0.7rem 0.8rem; border-radius: 0.8rem; background: var(--raised); }
   .way > .icon { background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .remove { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; flex: none; margin-top: -0.15rem; border: 0; border-radius: 50%; background: none; color: var(--faint); }
@@ -240,12 +241,14 @@
   .price { font-weight: 800; white-space: nowrap; }
   .note a { color: var(--accent); text-decoration: underline; }
   .adds { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-  .add { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.75rem; padding: 0 0.9rem; border-radius: 999px; border: 1.5px dashed var(--line); background: none; color: var(--muted); font-size: var(--t-14); font-weight: 700; }
+  .add { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.75rem; padding: 0 0.9rem; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--muted); font-size: var(--t-14); font-weight: 700; }
   .add:hover { border-color: var(--accent); color: var(--text); }
   .note { color: var(--faint); font-size: var(--t-13-6); line-height: 1.4; }
   .problem { color: light-dark(#a3271f, #ff8f87); font-size: var(--t-13-6); margin-top: 0.2rem; }
   .problem a { color: inherit; text-decoration: underline; }
-  .more { display: grid; gap: 0.9rem; min-width: 0; padding-top: 0.9rem; border-top: 1px solid var(--line); }
+  .more { display: grid; min-width: 0; }
+  .more > * { padding: 1rem 1.1rem; border-top: 1px solid var(--line); }
+  .more > .way { margin: 0.6rem; padding: 0.7rem 0.5rem 0.7rem 0.8rem; border-top: 0; }
   .sell-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; margin: 0.3rem 0 0.15rem; }
   .sell-row .people { flex: 1 1 10rem; width: auto; min-width: 0; margin: 0; }
   .switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; cursor: pointer; }
@@ -256,13 +259,6 @@
   .switch input:checked { background: var(--accent); }
   .switch input:checked::after { transform: translateX(1.1rem); background: var(--on-accent); }
   .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .downloads { display: grid; gap: 0.4rem; margin: 0; padding: 0; border: 0; min-width: 0; }
-  .downloads legend { padding: 0; margin-bottom: 0.4rem; font-size: var(--t-12-8); font-weight: 700; color: var(--faint); letter-spacing: 0.04em; }
-  .downloads:disabled .pick { opacity: 0.6; cursor: default; }
-  .pick { display: flex; align-items: center; gap: 0.7rem; min-height: 2.75rem; padding: 0.55rem 0.75rem; border: 1.5px solid var(--line); border-radius: 0.7rem; cursor: pointer; }
-  .pick.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
-  .pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .pick input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); flex: none; }
   .preview { display: grid; gap: 0.55rem; }
   .cap { display: flex; align-items: center; gap: 0.4rem; font-size: var(--t-12); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
   .locked { display: grid; gap: 0.6rem; padding: 1rem; border-radius: 0.9rem; background: var(--surface); border: 1px solid var(--line); }
@@ -272,8 +268,14 @@
   .art { width: 3rem; height: 3rem; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 0.45rem; background: var(--raised); color: var(--faint); }
   .art img { width: 100%; height: 100%; object-fit: cover; }
   /* the section sits in full pages and narrow panels alike, so it follows its own width */
+  .seg label { min-width: 0; }
+  @container (max-width: 26rem) {
+    .seg { border-radius: 1rem; }
+    .seg label { flex-direction: column; gap: 0.15rem; min-height: 3.4rem; padding: 0.3rem; border-radius: 0.8rem; font-size: var(--t-12-8); white-space: normal; text-align: center; line-height: 1.15; }
+    .dl { flex-direction: column; align-items: stretch; gap: 0.6rem; }
+    .dl select { max-width: none; width: 100%; }
+  }
   @container access (max-width: 44rem) {
     .layout { grid-template-columns: minmax(0, 1fr); }
-    .tile { padding: 0.65rem 0.7rem; }
   }
 </style>
