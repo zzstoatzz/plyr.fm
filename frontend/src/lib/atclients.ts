@@ -29,7 +29,7 @@ export const AT_CLIENTS: AtClient[] = [
 	{
 		value: 'witchsky',
 		label: 'witchsky',
-		iconUrl: 'https://witchsky.app/favicon.ico',
+		iconUrl: 'https://witchsky.app/static/favicon.ico',
 		profileUrl: (h) => `https://witchsky.app/profile/${h}`
 	},
 	{
