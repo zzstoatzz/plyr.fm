@@ -10,35 +10,37 @@
 </script>
 
 <div class="details">
-  <div class="card">
-    {#if !onlyYou}
-      <FeatureInput bind:value={features} {owner} />
-    {/if}
+  {#if !onlyYou}<div class="row"><FeatureInput bind:value={features} {owner} /></div>{/if}
+  <div class="row">
     <TagInput bind:value={tags} />
     {#if tagProblem}<p class="problem" role="alert">{tagProblem}</p>{/if}
-    {#if onlyYou}<p class="subtle note">featuring, auto-tag and explicit apply once someone else can listen.</p>{:else}
-    <label class="switch">
-      <span><b>auto-tag genres</b><small>adds a few genre tags after upload.</small></span>
-      <input type="checkbox" role="switch" bind:checked={autoTag} />
-    </label>
+    {#if !onlyYou}
+      <label class="switch">
+        <span><b>auto-tag genres</b><small>adds a few genre tags after upload.</small></span>
+        <input type="checkbox" role="switch" bind:checked={autoTag} />
+      </label>
     {/if}
   </div>
-  <div class="card">
-    <label class="field"><span>description</span><textarea bind:value={description} maxlength="5000" rows="5" placeholder="liner notes, credits, lyrics…"></textarea></label>
+  <div class="row">
+    <label class="field"><span>description</span><textarea bind:value={description} maxlength="5000" rows="3" placeholder="liner notes, credits, lyrics…"></textarea></label>
     {#if description.length > 4500}<p class="subtle count">{description.length} / 5000</p>{/if}
-    {#if !onlyYou}<label class="switch">
+  </div>
+  {#if onlyYou}<p class="row subtle note">featuring, auto-tag and explicit apply once someone else can listen.</p>{:else}
+  <div class="row">
+    <label class="switch">
       <span><b>explicit</b><small>people who hide explicit audio won’t hear it unless they choose to.</small></span>
       <input type="checkbox" role="switch" bind:checked={explicit} />
-    </label>{/if}
+    </label>
   </div>
+  {/if}
 </div>
 
 <style>
   .problem { color: light-dark(#a3271f, #ff8f87); font-size: var(--t-14-4); }
   .subtle { color: var(--muted); }
   .note { margin: 0; font-size: var(--t-13-6); line-height: 1.4; }
-  .details { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-  .card { display: grid; gap: 1rem; align-content: start; padding: 1.1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.9rem; }
+  .details { display: grid; }
+  .row { display: grid; gap: 0.85rem; padding: 1rem 1.1rem; border-top: 1px solid var(--line); }
   .field { display: grid; gap: 0.4rem; }
   .field > span { font-size: var(--t-12-8); font-weight: 700; color: var(--faint); letter-spacing: 0.04em; }
   .field :is(input, textarea) { width: 100%; min-width: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--line); border-radius: 0.65rem; background: var(--bg); color: inherit; line-height: 1.4; }
@@ -52,5 +54,4 @@
   .switch input::after { content: ''; position: absolute; left: 0.2rem; top: 0.2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--faint); transition: transform 0.15s; }
   .switch input:checked { background: var(--accent); }
   .switch input:checked::after { transform: translateX(1.1rem); background: var(--on-accent); }
-  @media (max-width: 720px) { .details { grid-template-columns: 1fr; } }
 </style>
