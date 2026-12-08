@@ -8,6 +8,7 @@ import { createPds } from './pds';
 /** The one like state on iOS, shared with web through core: every heart, count and likers list reads it, and a like writes it. */
 export const likes = createTrackLikes({ getAuth, createPds,
   fetchLikers: (track, cursor) => api.trackLikes(track.id, cursor),
+  fetchCount: async track => (await api.track(track.id, { fresh: true })).metrics.like_count,
   fetchViewer: async did => { const artist = await api.artist(did); return { handle: artist.handle, display_name: artist.display_name, avatar_url: artist.avatar_url }; } });
 
 let version = 0;

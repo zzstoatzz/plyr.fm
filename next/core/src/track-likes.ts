@@ -19,10 +19,12 @@ const SETTLE_FOR = 15_000;
  * The one like state for a track: whether you like it, its count and who liked it. Every heart, count and
  * likers list reads it, and a like writes it, so no surface can show the like while another still shows the old answer.
  */
-export function createTrackLikes<Session extends Account>({ getAuth, createPds, fetchLikers, fetchViewer, now = Date.now }: {
+export function createTrackLikes<Session extends Account>({ getAuth, createPds, fetchLikers, fetchCount, fetchViewer, now = Date.now }: {
   getAuth(): Session;
   createPds(account: NoInfer<Session>): Writer;
   fetchLikers?(track: Track, cursor?: string): Promise<Page<TrackLike>>;
+  /** The appview's count now, read alongside who liked it, for surfaces holding a copy of the track from earlier (the queue). */
+  fetchCount?(track: Track): Promise<number>;
   /** Your own profile, to show in the likers list before the appview lists your like. */
   fetchViewer?(did: string): Promise<LikeActor['profile']>;
   now?(): number;
@@ -43,8 +45,8 @@ export function createTrackLikes<Session extends Account>({ getAuth, createPds, 
   function sync() { if (session !== getAuth().rpc) reset(); }
   // The unclamped count, so taking back a change the appview never counted can't drift.
   const raw = new WeakMap<LikeSnapshot, number>();
-  // the appview count each entry was built from, and when you last changed it here
-  const bases = new WeakMap<LikeSnapshot, { count: number; changed: number }>();
+  // the appview count each entry was built from, when you last changed it here, and whether it came from a read of the count itself
+  const bases = new WeakMap<LikeSnapshot, { count: number; changed: number; read: boolean }>();
   function show(state: LikeSnapshot, liked: boolean) {
     if (state.liked === liked) return;
     const count = (raw.get(state) ?? state.count) + (liked ? 1 : -1);
@@ -61,16 +63,29 @@ export function createTrackLikes<Session extends Account>({ getAuth, createPds, 
     if (!found) {
       found = { liked: false, count: fresh, loading: false, busy: false, known: false, error: '' };
       entries.set(track.record.uri, found);
-      bases.set(found, { count: fresh, changed: -Infinity });
+      bases.set(found, { count: fresh, changed: -Infinity, read: false });
     }
-    const base = bases.get(found)!;
-    // a newer read of the track (someone else liked it, a refresh) moves the count, once your own change has had time to be counted in it
-    if (fresh !== base.count && !found.busy && now() - base.changed > SETTLE_FOR) {
-      base.count = fresh;
-      found.count = Math.max(0, fresh);
-      raw.delete(found);
-    }
+    // a newer read of the track (someone else liked it, a refresh) moves the count; once the count itself was read, an older copy of the track can't move it back
+    if (!bases.get(found)!.read) rebase(found, fresh);
     return found;
+  }
+  /** Takes the appview's count, once your own change has had time to be counted in it. */
+  function rebase(state: LikeSnapshot, count: number) {
+    const base = bases.get(state)!;
+    if (count === base.count || state.busy || now() - base.changed <= SETTLE_FOR) return false;
+    base.count = count;
+    state.count = Math.max(0, count);
+    raw.delete(state);
+    return true;
+  }
+  async function readCount(track: Track) {
+    if (!fetchCount) return;
+    const uri = track.record.uri;
+    const state = entry(track);
+    const count = await fetchCount(track).catch(() => undefined);
+    if (count === undefined || entries.get(uri) !== state) return;
+    bases.get(state)!.read = true;
+    if (rebase(state, count)) emit();
   }
   async function load(track: Track) {
     const account = getAuth();
@@ -153,6 +168,7 @@ export function createTrackLikes<Session extends Account>({ getAuth, createPds, 
     const ask = ++list.generation;
     const cursor = more ? list.cursor : undefined;
     const target = list;
+    if (!more) void readCount(track);
     list.loading = true;
     list.error = false;
     emit();

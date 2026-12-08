@@ -151,7 +151,7 @@ function Likers({ track, count, style }: { track: Track; count: number; style: o
   const [open, setOpen] = useState<Anchor>();
   const cell = useRef<ViewInstance>(null);
   const faces = useLikers(track).people.slice(0, 3);
-  useEffect(() => { if (count) void likeState.loadLikers(track); }, [track, count]);
+  useEffect(() => { void likeState.loadLikers(track); }, [track]);
   if (!count) return <Text style={style}>0</Text>;
   return <View ref={cell} >
     <Pressable accessibilityRole="button" accessibilityLabel={`See who liked ${track.metadata.title}, ${count} ${count === 1 ? 'like' : 'likes'}`}

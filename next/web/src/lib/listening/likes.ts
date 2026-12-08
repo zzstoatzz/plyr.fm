@@ -8,6 +8,7 @@ export const likes = createTrackLikes({ getAuth: auth.getAuth, createPds: accoun
   unlike: async (track, options) => (await import('$lib/pds')).createPds(account).unlike(track, options)
 }),
   fetchLikers: (track, cursor) => api.trackLikes(track.id, cursor),
+  fetchCount: async track => (await api.track(track.id, { fresh: true })).metrics.like_count,
   fetchViewer: async did => { const artist = await api.artist(did); return { handle: artist.handle, display_name: artist.display_name, avatar_url: artist.avatar_url }; } });
 let session = auth.getAuth().rpc;
 auth.subscribe(() => {

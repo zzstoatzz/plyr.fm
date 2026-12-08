@@ -184,3 +184,18 @@ test('a likers read during render never fetches your profile', async () => {
   assert.equal(model.likers(track).people[0]?.profile?.handle, 'me.test');
   assert.equal(asked, 0);
 });
+
+test('a queued copy of the track shows the count read with who liked it, and can not move it back', async () => {
+  const queued = { ...track, metrics: { ...track.metrics, like_count: 0 } };
+  let clock = 100_000;
+  const model = createTrackLikes({ getAuth: () => ({ did: null, rpc: null }), now: () => clock,
+    createPds: () => ({ myLikes: async () => new Map<string, LikeRef>(), like: async () => 'pending' as const, unlike: async () => 'absent' as const }),
+    fetchLikers: async () => ({ object: 'list', data: [], has_more: false }),
+    fetchCount: async () => 2 });
+  assert.equal(model.snapshot(queued).count, 0);
+  await model.loadLikers(queued);
+  await new Promise(done => setTimeout(done, 0));
+  assert.equal(model.snapshot(queued).count, 2);
+  clock += 60_000;
+  assert.equal(model.snapshot(queued).count, 2);
+});
