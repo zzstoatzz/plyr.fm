@@ -5,7 +5,7 @@
 	import { replaceState } from '$app/navigation';
 	import { albumIdFromUri, playlistIdFromUri, trackIdFromUri, type Track } from '@plyr/next-core/api';
 	import { shortDate } from '@plyr/next-core/dates';
-	import { noteTooLong, queueWhy, queueWhySource, REPORT_REASONS, type Decision, type QueueCounts, type QueueItem, type QueueOrder, type QueueSource, type QueueState, type SubjectEvent } from '@plyr/next-core/moderation';
+	import { noteTooLong, queueWhy, queueWhySource, REPORT_REASONS, ruleName, ruleSays, type AgentKey, type Decision, type QueueCounts, type QueueItem, type QueueOrder, type QueueSource, type QueueState, type SubjectEvent } from '@plyr/next-core/moderation';
 	import { api } from '$lib/api';
 	import { addGrants, auth, grantFailure } from '$lib/auth';
 	import { authConfig } from '$lib/auth-config';
@@ -16,6 +16,7 @@
 	import Loading from '$lib/ui/Loading.svelte';
 	import LoadMore from '$lib/ui/LoadMore.svelte';
 	import PlayButton from '$lib/ui/PlayButton.svelte';
+	import AgentKeys from '$lib/moderation/AgentKeys.svelte';
 
 	const ORDER_KEY = 'plyr-next:moderation-order';
 	const savedOrder = (): QueueOrder => { try { return localStorage.getItem(ORDER_KEY) === 'newest' ? 'newest' : 'oldest'; } catch { return 'oldest'; } };
@@ -27,6 +28,7 @@
 	let loading = $state(false);
 	let error = $state('');
 	let tab = $state<QueueState>('waiting');
+	let agents = $state(false);
 	let source = $state<QueueSource>('all');
 	let order = $state<QueueOrder>(savedOrder());
 	let selected = $state<QueueItem | null>(null);
@@ -81,12 +83,20 @@
 		return item.owner?.displayName ?? item.owner?.handle ?? '';
 	}
 	function closed(item: QueueItem): string {
-		switch (item.closedAction) {
-			case 'acknowledged': return 'looked at: nothing wrong';
-			case 'override_allow': return item.decision === 'allow' ? 'allowed' : 'allowed, since undone';
-			case 'override_exclude': return item.decision === 'exclude' ? 'kept off feeds' : 'kept off feeds, since undone';
-			default: return 'done';
-		}
+		const what = (() => {
+			switch (item.closedAction) {
+				case 'acknowledged': return 'looked at: nothing wrong';
+				case 'override_allow': return item.decision === 'allow' ? 'allowed' : 'allowed, since undone';
+				case 'override_exclude': return item.decision === 'exclude' ? 'kept off feeds' : 'kept off feeds, since undone';
+				default: return 'done';
+			}
+		})();
+		return `${what}${who(item.closedBy, item.closedVia)}`;
+	}
+	/** `· by the own work rule` for a rule, `· via claude` for an agent key */
+	function who(actor: string | null | undefined, via: string | null | undefined): string {
+		if (actor?.startsWith('rule:')) return ` · by the ${ruleName(actor.slice(5))} rule`;
+		return via ? ` · via ${via}` : '';
 	}
 	function happened(event: SubjectEvent): string {
 		switch (event.action) {
@@ -97,6 +107,7 @@
 			case 'override_allow': return 'allowed';
 			case 'override_exclude': return 'kept off feeds';
 			case 'override_clear': return 'decision undone';
+			case 'reopened': return 'put back in the queue';
 			case 'label_applied': return `labeled ${event.labelValue}`;
 			case 'label_negated': return `label removed: ${event.labelValue}`;
 			default: return event.action;
@@ -138,7 +149,7 @@
 		}
 	}
 
-	function setTab(next: QueueState) { if (tab === next) return; tab = next; select(null); void load(); }
+	function setTab(next: QueueState) { agents = false; if (tab === next) return; tab = next; select(null); void load(); }
 	function setSource(next: QueueSource) { if (source === next) return; source = next; void load(); }
 	function flipOrder() {
 		order = order === 'oldest' ? 'newest' : 'oldest';
@@ -180,6 +191,12 @@
 				items = items.map(entry => entry.subject === item.subject ? { ...entry, decision: null } : entry);
 				toast.add(`"${title(item)}" undone`, 'success');
 				if (selected?.subject === item.subject) selected = { ...item, decision: null };
+				return;
+			}
+			if (action === 'reopened') {
+				items = items.filter(entry => entry.subject !== item.subject);
+				toast.add(`"${title(item)}" is back in the queue`, 'success');
+				if (selected?.subject === item.subject) { select(null); await focusItem(items[Math.min(at, items.length - 1)]?.subject); }
 				return;
 			}
 			items = items.filter(entry => entry.subject !== item.subject);
@@ -240,10 +257,11 @@
 	{:else}
 		<div class="bar" class:hidden-narrow={selected}>
 			<div class="seg" role="group" aria-label="show">
-				<button type="button" aria-pressed={tab === 'waiting'} onclick={() => setTab('waiting')}>waiting{#if counts}<span class="n">{counts.waiting}</span>{/if}</button>
-				<button type="button" aria-pressed={tab === 'done'} onclick={() => setTab('done')}>done</button>
+				<button type="button" aria-pressed={!agents && tab === 'waiting'} onclick={() => setTab('waiting')}>waiting{#if counts}<span class="n">{counts.waiting}</span>{/if}</button>
+				<button type="button" aria-pressed={!agents && tab === 'done'} onclick={() => setTab('done')}>done</button>
+				<button type="button" aria-pressed={agents} onclick={() => { agents = true; select(null); }}>agents</button>
 			</div>
-			{#if tab === 'waiting'}
+			{#if !agents && tab === 'waiting'}
 				<div class="seg" role="group" aria-label="from">
 					<button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>all</button>
 					<button type="button" aria-pressed={source === 'reports'} onclick={() => setSource('reports')}>reports{#if counts}<span class="n">{counts.reports}</span>{/if}</button>
@@ -253,6 +271,9 @@
 			{/if}
 		</div>
 
+		{#if agents && account.agent}
+			<AgentKeys agent={account.agent} />
+		{:else}
 		<div class="layout" class:open={selected}>
 			<section class="queue" aria-label={tab}>
 				{#if error}<p class="state" role="alert">{error} <button class="text-button" type="button" onclick={() => load()}>try again</button></p>{/if}
@@ -312,27 +333,45 @@
 						{/if}
 					</div>
 
+					{#if selected.rule && tab === 'waiting'}
+						{@const rule = selected.rule}
+						<h3>the rules</h3>
+						<div class="box">
+							{#if rule.verdict === 'hand_off'}
+								<span class="k">no rule fits, so it's yours</span>
+								<strong>{rule.note}</strong>
+							{:else}
+								<span class="k">{ruleName(rule.rule)} rule{rule.mode === 'dry_run' ? ' · trying it out, so it waits for you' : ''}</span>
+								<strong>{ruleSays(rule)}</strong>
+								<span>{rule.note}</span>
+							{/if}
+						</div>
+					{/if}
+
 					<h3>what happened</h3>
 					{#if historyError}<p class="state" role="alert">{historyError}</p>
 					{:else if !history}<Loading label="loading what happened" inline />
 					{:else}
 						<ol class="history">
 							{#each history as event (event.id)}
-								<li><span>{happened(event)}</span><small>{day(event.createdAt)}</small>
+								<li><span>{happened(event)}{who(event.actor, event.via)}</span><small>{day(event.createdAt)}</small>
 									{#if event.reason}<q>{event.reason}</q>{/if}</li>
 							{/each}
 						</ol>
 					{/if}
 
 					{#if tab === 'done'}
-						{#if selected.decision}
-							<h3>change it</h3>
-							<div class="choices">
+						<h3>change it</h3>
+						<div class="choices">
+							{#if selected.decision}
 								<button type="button" class="choice" disabled={!!deciding} onclick={() => decide('override_clear')}>
 									<strong>{deciding === 'override_clear' ? 'saving…' : 'undo the decision'}</strong><small>puts it back the way it was</small>
 								</button>
-							</div>
-						{/if}
+							{/if}
+							<button type="button" class="choice" disabled={!!deciding} onclick={() => decide('reopened')}>
+								<strong>{deciding === 'reopened' ? 'saving…' : 'look at it again'}</strong><small>back in the queue; no rule decides it again</small>
+							</button>
+						</div>
 					{:else}
 						<h3>decide</h3>
 						<div class="choices">
@@ -350,6 +389,7 @@
 				</section>
 			{/if}
 		</div>
+		{/if}
 	{/if}
 </div>
 

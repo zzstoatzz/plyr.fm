@@ -46,12 +46,37 @@ Open an item to see:
 
 Each item has its own address, so a link opens straight onto its review.
 
+## written rules
+
+Some cases come up again and again and always end the same way: a scan
+matched the uploader's own recording, or the thing reported was deleted. These
+are written down as short rules in
+[rules.toml](https://github.com/zzstoatzz/plyr.fm/blob/main/next/services/moderation/src/plyr_moderation/rules.toml),
+and every ten minutes the rules close the items they fit, before anyone is
+alerted. A rule's decision shows in **done** as "by the own work rule", and
+can be undone like any other.
+
+A rule can also be on trial. Then the item still waits for you, and its
+review says what the rule would have done. When a trial rule keeps getting it
+right, it gets switched on.
+
+When no rule fits, the review says so, and the item is yours. Rules never
+apply labels, and never touch an item someone put back in the queue.
+
+## agents
+
+Under **agents** on the moderation page you can make a key for an agent, such
+as Claude Code, so it can read the queue and decide for you. The key is shown
+once; copy it and the command to connect Claude Code right away. Anything an
+agent decides is recorded as yours, says which key made it, and can be undone.
+Remove a key and it stops working at once.
+
 ## alerts
 
 When something new comes in, moderation.plyr.fm sends each moderator a direct
 message within about ten minutes. It names each item by title and who made it,
 says who reported it and why (or what a check found), and links straight to
-its review.
+its review. Items a written rule already closed aren't mentioned.
 
 ## deciding
 
@@ -72,7 +97,9 @@ off feeds, the note is posted publicly by
 [@moderation.plyr.fm](https://bsky.app/profile/moderation.plyr.fm) as the
 reason, so write it for anyone to read and leave out personal details.
 
-A new report on something you closed puts it back in the queue.
+A new report on something you closed puts it back in the queue. In **done**,
+**change it** lets you undo a decision, or **look at it again** to put the
+item back in the queue yourself.
 
 ## labels
 

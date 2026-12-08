@@ -17,5 +17,9 @@ public moderation decisions are posted from that account.
 
 ## automatic checks
 
-some checks run on new uploads and flag things for review. they only flag; a
-person decides.
+some checks run on new uploads and flag things for review. a few cases that
+always end the same way, like a scan matching the uploader's own recording,
+are closed by short
+[written rules](https://github.com/zzstoatzz/plyr.fm/blob/main/next/services/moderation/src/plyr_moderation/rules.toml).
+everything else waits for a person. rules never apply labels, and any decision
+can be undone.

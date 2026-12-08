@@ -19,7 +19,7 @@ export const noteTooLong = (text: string) => new TextEncoder().encode(text.trim(
 export const TRACK_LABELS = ['copyright-violation', 'sexual', 'porn'] as const;
 export const ACCOUNT_LABELS = ['ai'] as const;
 
-export type Decision = 'acknowledged' | 'override_allow' | 'override_exclude' | 'override_clear' | 'label_applied' | 'label_negated';
+export type Decision = 'acknowledged' | 'override_allow' | 'override_exclude' | 'override_clear' | 'reopened' | 'label_applied' | 'label_negated';
 
 export type QueuePerson = { did: string; handle: string | null; displayName: string | null };
 
@@ -32,6 +32,18 @@ export type QueueWhy = {
 	/** a reporter's note, or what a scan or rule found, one finding a line */
 	reason: string | null;
 	reporter: QueuePerson | null;
+	createdAt: number;
+};
+
+/** What the written rules made of an item's newest review (next/services/moderation). */
+export type RuleVerdict = {
+	/** a rule's name, or `none` when no rule fit and a person has to decide */
+	rule: string;
+	/** the decision the rule made or would make, or `hand_off` */
+	verdict: 'acknowledged' | 'override_allow' | 'override_exclude' | 'hand_off' | string;
+	mode: 'dry_run' | 'on' | string;
+	/** the rule's reason, or what a person has to decide */
+	note: string;
 	createdAt: number;
 };
 
@@ -56,12 +68,28 @@ export type QueueItem = {
 	/** set on done items: what closed it and when */
 	closedAction?: string | null;
 	closedAt?: number | null;
+	/** who closed it: a moderator's DID or `rule:<name>`; `closedVia` names the agent key */
+	closedBy?: string | null;
+	closedVia?: string | null;
+	rule?: RuleVerdict | null;
 };
+
+/** A rule's name as people read it: `own_work` → `own work`. */
+export const ruleName = (name: string) => name.replace(/_/g, ' ');
+
+const verdictLabel: Record<string, string> = { acknowledged: 'nothing wrong', override_allow: 'allow', override_exclude: 'keep it off feeds' };
+/** What a rule did or would do, in a few words. */
+export function ruleSays(rule: RuleVerdict | null | undefined): string | null {
+	if (!rule || rule.verdict === 'hand_off') return null;
+	return `${rule.mode === 'dry_run' ? 'rule would say' : 'rule said'}: ${verdictLabel[rule.verdict] ?? rule.verdict}`;
+}
+
+export type AgentKey = { id: number; name: string; createdAt: number; lastUsedAt: number | null };
 
 export type QueueState = 'waiting' | 'done';
 export type QueueSource = 'all' | 'reports' | 'automatic';
 export type QueueOrder = 'oldest' | 'newest';
-export type QueueQuery = { cursor?: string; state?: QueueState; source?: QueueSource; order?: QueueOrder; subject?: string };
+export type QueueQuery = { cursor?: string; state?: QueueState; source?: QueueSource; order?: QueueOrder; subject?: string; owner?: string };
 export type QueueCounts = { waiting: number; reports: number; automatic: number };
 
 const reasonLabel = (value: string | null | undefined) => REPORT_REASONS.find(option => option.value === value)?.label ?? 'something else';
@@ -94,10 +122,16 @@ export type SubjectEvent = {
 	reasonType: string | null;
 	reason: string | null;
 	labelValue: string | null;
+	/** the agent key a moderator acted through */
+	via?: string | null;
 	createdAt: number;
 };
 
-export type ModerationConfig = { apiOrigin: string; audience: string; methods: { createReport: string; getQueue: string; getSubject: string; emitEvent: string } };
+export type ModerationConfig = {
+	apiOrigin: string;
+	audience: string;
+	methods: { createReport: string; getQueue: string; getSubject: string; emitEvent: string; createAgentKey: string; listAgentKeys: string; revokeAgentKey: string };
+};
 
 /** The server answered, but not with what was asked for; `code` is its error name. */
 export class ModerationError extends Error {
@@ -117,6 +151,8 @@ const messages: Record<string, string> = {
 	InvalidLabel: "that label doesn't fit here.",
 	LabelerUnavailable: "labels aren't switched on yet.",
 	UnsupportedSubject: 'allow and hide only work on tracks for now.',
+	TooManyKeys: 'remove a key before making another.',
+	UnknownKey: 'that key is already gone.',
 	InvalidRequest: "that didn't go through. shorten the note and try again.",
 	ServiceUnavailable: "moderation isn't reachable right now. try again in a minute."
 };
@@ -161,6 +197,17 @@ export function createModerationClient(agent: Agent, config: ModerationConfig) {
 		async decide(subject: string, action: Decision, options: { reason?: string; value?: string } = {}, signal?: AbortSignal): Promise<void> {
 			const reason = options.reason?.trim();
 			await call(config.methods.emitEvent, { method: 'POST', body: JSON.stringify({ subject, action, ...(reason ? { reason } : {}), ...(options.value ? { value: options.value } : {}) }) }, signal);
+		},
+		async agentKeys(signal?: AbortSignal): Promise<AgentKey[]> {
+			const body = await call(config.methods.listAgentKeys, {}, signal) as { keys?: AgentKey[] };
+			return body.keys ?? [];
+		},
+		/** The key is in the answer this once; the server keeps only its hash. */
+		async makeAgentKey(name: string, signal?: AbortSignal): Promise<{ id: number; name: string; key: string }> {
+			return await call(config.methods.createAgentKey, { method: 'POST', body: JSON.stringify({ name: name.trim() }) }, signal) as { id: number; name: string; key: string };
+		},
+		async revokeAgentKey(id: number, signal?: AbortSignal): Promise<void> {
+			await call(config.methods.revokeAgentKey, { method: 'POST', body: JSON.stringify({ id }) }, signal);
 		}
 	};
 }
