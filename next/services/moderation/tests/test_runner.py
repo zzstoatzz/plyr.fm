@@ -99,14 +99,14 @@ def seed(conn):
 def test_each_review_gets_one_verdict_and_only_rules_that_are_on_decide(conn):
     seed(conn)
     tally = run(Store(conn), rules.load())
-    assert tally == {'own_work:on': 1, 'gone:on': 1, 'full_copy:dry_run': 1, 'mix:dry_run': 1, 'handed_off': 1}
+    assert tally == {'own_work:on': 1, 'gone:on': 1, 'full_copy:dry_run': 1, 'mix:on': 1, 'handed_off': 1}
     assert events(conn, OWN)[-1] == ('acknowledged', 'rule:own_work', "the recording it matched is the uploader's own")
     assert verdict(conn, OWN) == ('own_work', 'acknowledged', 'on', True)
     assert events(conn, GONE)[-1][1] == 'rule:gone'
     # dry runs and hand-offs leave the item waiting
     assert [e[0] for e in events(conn, COPY)] == ['flagged_by_scan']
     assert verdict(conn, COPY) == ('full_copy', 'override_exclude', 'dry_run', False)
-    assert verdict(conn, MIX) == ('mix', 'acknowledged', 'dry_run', False)
+    assert verdict(conn, MIX) == ('mix', 'acknowledged', 'on', True)
     assert verdict(conn, PART)[:2] == ('none', 'hand_off')
     # a second pass has nothing left to judge
     assert run(Store(conn), rules.load()) == {}
@@ -127,7 +127,7 @@ def test_a_rule_that_is_on_keeps_a_copy_off_feeds_through_the_apis_write_path(co
 def test_a_review_that_moved_on_is_left_alone(conn):
     flag(conn, OWN, 'Mouton Rayé - Ihr Hirten, erwacht ! (0:00-1:48)')
     store = Store(conn)
-    pending = store.unjudged()[0]
+    pending = store.waiting()[0]
     item = store.item(pending)
     # a person decides between the read and the write
     conn.execute(
@@ -159,7 +159,21 @@ def test_a_dry_run_writes_nothing(conn):
     assert tally['own_work:on'] == 1
     assert conn.execute('SELECT count(*) FROM plyr_moderation.rule_verdicts').fetchone()[0] == 0
     assert conn.execute("SELECT count(*) FROM plyr_moderation.events WHERE actor LIKE 'rule:%'").fetchone()[0] == 0
-    assert Store(conn).unjudged() == [
+    assert Store(conn).waiting() == [
         Pending(s, i, i)
         for s, i in conn.execute('SELECT subject_uri, id FROM plyr_moderation.events ORDER BY id').fetchall()
     ]
+
+
+def test_a_rule_switched_on_reaches_what_is_already_waiting(conn):
+    seed(conn)
+    run(Store(conn), rules.load())
+    text = rules.resources.files('plyr_moderation').joinpath('rules.toml').read_text()
+    at = text.index('name = "full_copy"')
+    on = text[:at] + text[at:].replace('"dry_run"', '"on"', 1)
+    assert run(Store(conn), rules.load(on)) == {'full_copy:on': 1}
+    assert events(conn, COPY)[-1][:2] == ('override_exclude', 'rule:full_copy')
+    assert verdict(conn, COPY) == ('full_copy', 'override_exclude', 'on', True)
+    # the hand-off is still with a person
+    assert verdict(conn, PART)[:2] == ('none', 'hand_off')
+    assert run(Store(conn), rules.load(on)) == {}

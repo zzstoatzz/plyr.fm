@@ -68,7 +68,7 @@ def test_a_long_set_of_short_stretches_is_a_mix():
         'Boogie Belgique - Blueberry Hill (5:36-7:48)'
     )
     verdict = judge(track(reason, artist_name='AddLine', duration=3600), SHIPPED)
-    assert (verdict.rule, verdict.action, verdict.mode) == ('mix', 'acknowledged', 'dry_run')
+    assert (verdict.rule, verdict.action, verdict.mode) == ('mix', 'acknowledged', 'on')
     # the same matches in a short upload aren't a mix
     assert judge(track(reason, artist_name='AddLine', duration=900), SHIPPED).action == 'hand_off'
 

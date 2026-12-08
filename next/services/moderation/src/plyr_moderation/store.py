@@ -17,7 +17,8 @@ OPENING = ('reported', 'flagged_by_scan', 'flagged_by_rule', 'reopened')
 CLOSING = ('acknowledged', 'override_allow', 'override_exclude')
 
 # subjects waiting for review whose newest review has no verdict yet
-_UNJUDGED = """
+# every review still waiting, with what the rules last said about it (if anything)
+_WAITING = """
 WITH closed AS (
   SELECT subject_uri, max(id) AS id FROM plyr_moderation.events
   WHERE action = ANY(%(closing)s) GROUP BY subject_uri
@@ -27,10 +28,8 @@ WITH closed AS (
   WHERE e.action = ANY(%(opening)s) AND e.id > coalesce(c.id, 0)
   GROUP BY e.subject_uri
 )
-SELECT w.subject_uri, w.first, w.newest FROM waiting w
-WHERE NOT EXISTS (
-  SELECT 1 FROM plyr_moderation.rule_verdicts v WHERE v.subject_uri = w.subject_uri AND v.opening_id = w.newest
-)
+SELECT w.subject_uri, w.first, w.newest, v.rule, v.verdict, v.mode, v.note FROM waiting w
+LEFT JOIN plyr_moderation.rule_verdicts v ON v.subject_uri = w.subject_uri AND v.opening_id = w.newest
 ORDER BY w.newest LIMIT %(limit)s
 """
 
@@ -90,6 +89,8 @@ class Pending:
     subject: str
     first: int
     newest: int
+    # what the rules said last time, while the item is still waiting
+    said: Verdict | None = None
 
 
 class Store:
@@ -97,12 +98,15 @@ class Store:
         self.conn = conn
         self.dry_run = dry_run
 
-    def unjudged(self, limit: int = 200) -> list[Pending]:
+    def waiting(self, limit: int = 1000) -> list[Pending]:
         rows = self.conn.execute(
-            _UNJUDGED, {'opening': list(OPENING), 'closing': list(CLOSING), 'limit': limit}
+            _WAITING, {'opening': list(OPENING), 'closing': list(CLOSING), 'limit': limit}
         ).fetchall()
         self.conn.rollback()
-        return [Pending(*row) for row in rows]
+        return [
+            Pending(subject, first, newest, Verdict(rule, action, mode, note) if rule else None)
+            for subject, first, newest, rule, action, mode, note in rows
+        ]
 
     def item(self, pending: Pending) -> Item:
         subject = pending.subject
@@ -155,7 +159,9 @@ class Store:
                 ).fetchone()[0]
             self.conn.execute(
                 'INSERT INTO plyr_moderation.rule_verdicts (subject_uri, opening_id, rule, verdict, mode, note, event_id) '
-                'VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING',
+                'VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (subject_uri, opening_id) DO UPDATE SET '
+                'rule = EXCLUDED.rule, verdict = EXCLUDED.verdict, mode = EXCLUDED.mode, note = EXCLUDED.note, '
+                'event_id = EXCLUDED.event_id, created_at = now() WHERE rule_verdicts.event_id IS NULL',
                 (subject, pending.newest, verdict.rule, verdict.action, verdict.mode, verdict.note, event_id),
             )
             if self.dry_run:
