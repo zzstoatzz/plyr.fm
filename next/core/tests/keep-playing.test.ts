@@ -86,3 +86,13 @@ test('a saved off only counts once the listener chose it', () => {
   assert.equal(savedKeepPlaying(true, false), true);
   assert.equal(savedKeepPlaying(undefined, true), undefined);
 });
+
+test('nothing by a blocked account is queued, at any stage', async () => {
+  const by = (id: string, did: string) => ({ ...track(id), artist: { did } }) as unknown as Track;
+  const api = { ...fakeApi([]),
+    chart: async (period: string) => ({ period, data: [{ rank: 1, period_like_count: 0, all_time_like_count: 0, track: by('kept', 'did:plc:ok') }, { rank: 2, period_like_count: 0, all_time_like_count: 0, track: by('gone', 'did:plc:blocked') }] }),
+    tracks: async () => ({ object: 'list' as const, data: [by('newer', 'did:plc:blocked')], has_more: false }) };
+  const source = keepPlayingSource(api, { did: () => undefined, hiddenTags: () => undefined, blocked: () => new Set(['did:plc:blocked']) });
+  assert.deepEqual((await source('top:week')).data.map(item => item.id), ['kept']);
+  assert.deepEqual((await source('latest:')).data, []);
+});

@@ -1,4 +1,5 @@
 import type { createApi, Page, Track } from './api.ts';
+import { madeByBlocked } from './blocked-accounts.ts';
 import { DEFAULT_HIDDEN_TAGS, discoveryFilter, hiddenTags } from './hidden-tags.ts';
 import { shuffled } from './queue-state.ts';
 import { maxExclude, maxSeeds } from './queue-suggestions.ts';
@@ -10,6 +11,8 @@ export interface KeepPlayingOptions {
   did(): string | undefined;
   /** the listener's hidden tags as saved; anything unreadable means the defaults (ai hidden) */
   hiddenTags(): unknown;
+  /** accounts the listener blocked: nothing of theirs is queued */
+  blocked?(): ReadonlySet<string>;
   random?: () => number;
 }
 
@@ -23,13 +26,14 @@ function normalized(tag: string) {
  * Where keep playing finds tracks once the queue runs out, one stage per page:
  * tracks close to your likes when signed in, then this week's top tracks, the all-time
  * top tracks, then everything newest first. Signed out starts at the top tracks, so
- * nothing about it depends on who is listening. Hidden tags hold at every stage.
+ * nothing about it depends on who is listening. Hidden tags and blocks hold at every stage.
  */
 export function keepPlayingSource(api: Api, options: KeepPlayingOptions) {
   const random = options.random ?? Math.random;
   return async (cursor: string | undefined, signal?: AbortSignal): Promise<Page<Track>> => {
     const hidden = hiddenTags(options.hiddenTags()) ?? DEFAULT_HIDDEN_TAGS;
-    const shown = (tracks: Track[]) => tracks.filter(track => !track.metadata.tags?.some(tag => hidden.includes(normalized(tag))));
+    const blocked = options.blocked?.() ?? new Set<string>();
+    const shown = (tracks: Track[]) => tracks.filter(track => !madeByBlocked(track, blocked) && !track.metadata.tags?.some(tag => hidden.includes(normalized(tag))));
     // a stage that fails hands over to the next one rather than holding keep playing at it
     const page = async (load: () => Promise<Track[]>, next: string): Promise<Page<Track>> => {
       let data: Track[] = [];
