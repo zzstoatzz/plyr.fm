@@ -28,8 +28,8 @@ import { PlaybackScope, type Playback } from './playback-context';
 
 const viewQueue = { label: 'view queue', href: '/queue' } as const;
 
-export function PlaybackProvider({ children, playThrough, keepPlaying, volume }: {
-  children: ReactNode; playThrough: boolean; keepPlaying: boolean; volume: number;
+export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTags, volume }: {
+  children: ReactNode; playThrough: boolean; keepPlaying: boolean; hiddenTags: readonly string[]; volume: number;
 }) {
   const auth = useAuth();
   const { confirmScrobblingConsent } = useAppPreferences();
@@ -100,7 +100,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
     seek: seconds => privateMode.current ? Promise.resolve() : accounting.seekTo(seconds), play: () => { if (!privateMode.current) startAudio(); }, pause: () => { if (!privateMode.current) stopAudio(); },
     setQueue: (tracks, at) => { if (privateMode.current) return; setQueue(previous => previous.length === tracks.length && previous.every((track, index) => track === tracks[index]) ? previous : tracks); setIndex(at); },
     suspended: !!jam.jam || privatePlayback, repeat, keepPlaying, setRepeat, error: message => fail('queue', message),
-  });
+  }, hiddenTags);
 
   useEffect(() => {
     if (pendingSeek && !pendingSeek.local && personal.remote && Math.abs(personal.remote.positionMs / 1000 - pendingSeek.seconds) < 0.5) setPendingSeek(null);

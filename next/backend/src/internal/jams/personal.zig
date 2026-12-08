@@ -228,7 +228,7 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
             next.queue = try entries.toOwnedSlice(a);
             personal.explicitEnd = @intCast(explicitEnd(state));
             personal.tailKind = .generated;
-            personal.label = "latest tracks";
+            personal.label = "keep playing";
             personal.cursor = command.cursor;
         },
         .shufflePicks => {

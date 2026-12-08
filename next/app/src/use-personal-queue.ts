@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { createPersonalPlayback, type PersonalPlaybackTarget } from '@plyr/next-core/personal-playback';
+import { keepPlayingSource } from '@plyr/next-core/keep-playing';
 import { api } from './api-client';
 import { useAuth } from './auth';
 import { openCoordinatorSocket } from './coordinator-origin';
@@ -9,12 +10,14 @@ import { joinPersonalQueue } from './personal-queue-join';
 import { registerQueueLogin } from './queue-login';
 import { queueStorage } from './queue-storage';
 
-export function usePersonalQueue(target: PersonalPlaybackTarget) {
+export function usePersonalQueue(target: PersonalPlaybackTarget, hiddenTags: readonly string[]) {
   const auth = useAuth();
   const runtime = useRef(target);
   runtime.current = target;
   const account = useRef(auth);
   account.current = auth;
+  const hidden = useRef(hiddenTags);
+  hidden.current = hiddenTags;
   const [model] = useState(() => createPersonalPlayback({
     target: () => runtime.current,
     account: () => {
@@ -29,7 +32,7 @@ export function usePersonalQueue(target: PersonalPlaybackTarget) {
     storage: queueStorage,
     id: randomUUID,
     resolve: api.resolveTracks,
-    recent: (cursor, signal) => api.tracks({ limit: 10, cursor }, signal),
+    recent: keepPlayingSource(api, { did: () => account.current.did ?? undefined, hiddenTags: () => hidden.current }),
     consumeLogin: () => false,
     socket: openCoordinatorSocket,
   }));

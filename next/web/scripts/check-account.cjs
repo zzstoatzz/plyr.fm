@@ -216,17 +216,20 @@ const coordinator = 'https://jams.next.plyr.fm';
     const playThrough = page.getByRole('switch', { name: 'play through collections' });
     await playThrough.uncheck();
     const keepPlaying = page.getByRole('switch', { name: 'keep playing' });
+    // a queue saved while keep playing was off by default comes on with the new default
+    await page.locator('input[aria-label="keep playing"]:checked').waitFor();
+    assert.equal(continuation, true, 'the saved queue follows the default');
     const updated = once(coordinatorEvents, 'continuation', { signal: AbortSignal.timeout(10_000) });
     const synced = page.waitForResponse(response => response.url() === coordinator + '/v1/preferences'
-      && response.request().postDataJSON().patch?.keepPlaying === true && response.ok());
-    await keepPlaying.check();
+      && response.request().postDataJSON().patch?.keepPlaying === false && response.ok());
+    await keepPlaying.uncheck();
     await updated;
-    assert.equal(continuation, true, 'continuation updates the personal playback service');
+    assert.equal(continuation, false, 'continuation updates the personal playback service');
     await synced;
-    assert.deepEqual(preferences, { theme: 'dark', accent: '#c2a2ff', scale: 115, playThrough: false, keepPlaying: true });
+    assert.deepEqual(preferences, { theme: 'dark', accent: '#c2a2ff', scale: 115, playThrough: false, keepPlaying: false });
     await page.evaluate(did => localStorage.removeItem('plyr-next:prefs:' + did), accounts[handle].did);
     await page.reload();
-    await page.locator('input[aria-label="keep playing"]:checked').waitFor();
+    await page.locator('input[aria-label="keep playing"]:not(:checked)').waitFor();
     await playThrough.waitFor();
     assert.equal(await playThrough.isChecked(), false);
     assert.equal(await page.getByRole('radio', { name: 'dark', exact: true }).isChecked(), true);
