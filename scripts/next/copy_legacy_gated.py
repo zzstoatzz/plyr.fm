@@ -80,7 +80,10 @@ def source(s3, row) -> tuple[str, str, str, int] | None:
 
 
 async def main(dry_run: bool) -> int:
-    db = await asyncpg.connect(os.environ["NEON_DATABASE_URL_PRD"])
+    dsn = os.environ["NEON_DATABASE_URL_PRD"].replace(
+        "postgresql+asyncpg://", "postgresql://", 1
+    )
+    db = await asyncpg.connect(dsn)
     rows = await db.fetch(
         """select id, atproto_record_uri, file_id, file_type, original_file_id, original_file_type
            from tracks where support_gate is not null and atproto_record_uri like 'at://%'"""
