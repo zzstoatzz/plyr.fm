@@ -33,9 +33,17 @@ DEST = "plyr-next-audio"
 # what a track can keep on a PDS; a bigger original falls back to the smaller copy
 PDS_LIMIT = 104_857_600
 TYPES = {
-    "mp3": "audio/mpeg", "m4a": "audio/mp4", "mp4": "audio/mp4", "aac": "audio/aac",
-    "wav": "audio/wav", "flac": "audio/flac", "ogg": "audio/ogg", "opus": "audio/opus",
-    "aiff": "audio/aiff", "aif": "audio/aiff", "webm": "audio/webm",
+    "mp3": "audio/mpeg",
+    "m4a": "audio/mp4",
+    "mp4": "audio/mp4",
+    "aac": "audio/aac",
+    "wav": "audio/wav",
+    "flac": "audio/flac",
+    "ogg": "audio/ogg",
+    "opus": "audio/opus",
+    "aiff": "audio/aiff",
+    "aif": "audio/aiff",
+    "webm": "audio/webm",
 }
 
 
@@ -43,7 +51,11 @@ def head(s3, bucket: str, key: str) -> int | None:
     try:
         return s3.head_object(Bucket=bucket, Key=key)["ContentLength"]
     except ClientError as error:
-        if error.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+        if error.response.get("Error", {}).get("Code") in (
+            "404",
+            "NoSuchKey",
+            "NotFound",
+        ):
             return None
         raise
 
@@ -51,7 +63,10 @@ def head(s3, bucket: str, key: str) -> int | None:
 def source(s3, row) -> tuple[str, str, str, int] | None:
     """(bucket, key, extension, size) of the best copy: the original when it fits on a PDS, else the served file"""
     found = []
-    for file_id, ext in ((row["original_file_id"], row["original_file_type"]), (row["file_id"], row["file_type"])):
+    for file_id, ext in (
+        (row["original_file_id"], row["original_file_type"]),
+        (row["file_id"], row["file_type"]),
+    ):
         if not file_id or not ext:
             continue
         ext = ext.lower().lstrip(".")
@@ -71,7 +86,9 @@ async def main(dry_run: bool) -> int:
            from tracks where support_gate is not null and atproto_record_uri like 'at://%'"""
     )
     await db.close()
-    s3 = boto3.client("s3", endpoint_url=os.environ["R2_ENDPOINT_URL"], region_name="auto")
+    s3 = boto3.client(
+        "s3", endpoint_url=os.environ["R2_ENDPOINT_URL"], region_name="auto"
+    )
     copied = present = missing = big = 0
     total = 0
     for row in rows:
@@ -88,15 +105,22 @@ async def main(dry_run: bool) -> int:
         bucket, key, ext, size = found
         big += size > PDS_LIMIT
         total += size
-        print(f"{'would copy' if dry_run else 'copy'} {bucket}/{key} -> {dest} ({size} bytes)")
+        print(
+            f"{'would copy' if dry_run else 'copy'} {bucket}/{key} -> {dest} ({size} bytes)"
+        )
         if not dry_run:
             s3.copy_object(
-                Bucket=DEST, Key=dest, CopySource={"Bucket": bucket, "Key": key},
-                MetadataDirective="REPLACE", ContentType=TYPES.get(ext, "application/octet-stream"),
+                Bucket=DEST,
+                Key=dest,
+                CopySource={"Bucket": bucket, "Key": key},
+                MetadataDirective="REPLACE",
+                ContentType=TYPES.get(ext, "application/octet-stream"),
                 Metadata={"file-type": ext, "legacy-track-id": str(row["id"])},
             )
         copied += 1
-    print(f"gated tracks {len(rows)}: copied {copied} ({total} bytes), already there {present}, no audio {missing}, over the PDS limit {big}")
+    print(
+        f"gated tracks {len(rows)}: copied {copied} ({total} bytes), already there {present}, no audio {missing}, over the PDS limit {big}"
+    )
     return 1 if missing and not copied and not present else 0
 
 
