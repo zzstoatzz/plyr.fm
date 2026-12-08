@@ -47,6 +47,8 @@ pub const Options = struct {
     order: Order = .oldest,
     /// just this subject, for a link straight to one review
     subject: ?[]const u8 = null,
+    /// everything about one account: its own subject and what it made
+    owner: ?[]const u8 = null,
 };
 
 pub const Person = struct {
@@ -65,6 +67,16 @@ pub const Why = struct {
     reason: ?[]const u8,
     /// the reporter, when `action` is `reported`
     reporter: ?Person,
+    createdAt: i64,
+};
+
+/// What the rules runner made of the item's newest review: what a rule did,
+/// would do in a dry run, or why it was handed to a person.
+pub const Verdict = struct {
+    rule: []const u8,
+    verdict: []const u8,
+    mode: []const u8,
+    note: []const u8,
     createdAt: i64,
 };
 
@@ -92,6 +104,10 @@ pub const QueueItem = struct {
     /// done only: the entry that closed it
     closedAction: ?[]const u8 = null,
     closedAt: ?i64 = null,
+    /// who closed it: an operator's DID or `rule:<name>`, and the agent key's name
+    closedBy: ?[]const u8 = null,
+    closedVia: ?[]const u8 = null,
+    rule: ?Verdict = null,
 };
 
 pub const Counts = struct { waiting: i64, reports: i64, automatic: i64 };
@@ -106,6 +122,7 @@ pub fn list(pool: *pg.Pool, allocator: std.mem.Allocator, options: Options) Erro
         @tagName(options.source),
         options.order == .newest,
         options.subject orelse "",
+        options.owner orelse "",
     }) catch |err| {
         logQueryError(conn, err);
         return error.Unavailable;
@@ -170,6 +187,15 @@ fn readItem(allocator: std.mem.Allocator, row: anytype) Error!QueueItem {
         .reported = row.get(bool, 19) catch return error.Corrupt,
         .closedAction = try dupe(allocator, row.get(?[]const u8, 20) catch return error.Corrupt),
         .closedAt = row.get(?i64, 21) catch return error.Corrupt,
+        .closedBy = try dupe(allocator, row.get(?[]const u8, 22) catch return error.Corrupt),
+        .closedVia = try dupe(allocator, row.get(?[]const u8, 23) catch return error.Corrupt),
+        .rule = if (row.get(?[]const u8, 24) catch return error.Corrupt) |rule| .{
+            .rule = (try dupe(allocator, rule)).?,
+            .verdict = (try dupe(allocator, row.get([]const u8, 25) catch return error.Corrupt)).?,
+            .mode = (try dupe(allocator, row.get([]const u8, 26) catch return error.Corrupt)).?,
+            .note = (try dupe(allocator, row.get([]const u8, 27) catch return error.Corrupt)).?,
+            .createdAt = row.get(i64, 28) catch return error.Corrupt,
+        } else null,
     };
 }
 
@@ -195,18 +221,30 @@ fn logQueryError(conn: *pg.Conn, err: anyerror) void {
 // reasons, title, owner_did, decision, cursor, list_type, image_url,
 // owner_handle, owner_name, why_action, why_actor, why_reason_type,
 // why_reason, reporter_handle, reporter_name, why_at_ms, reported,
-// closed_action, closed_at_ms. $1 limit, $2 cursor, $3 source,
-// $4 newest first, $5 one subject ('' for all).
+// closed_action, closed_at_ms, closed_by, closed_via, then the newest
+// review's rule verdict (rule, verdict, mode, note, at_ms). $1 limit,
+// $2 cursor, $3 source, $4 newest first, $5 one subject ('' for all),
+// $6 one owner ('' for all). The why is the review's newest report, else its
+// newest flag; a review a person reopened keeps what opened it before.
 const describe =
     \\SELECT s.subject_uri, s.opened_at_ms, s.open_count, s.reasons,
     \\       coalesce(t.title, l.name, si.display_name), coalesce(t.owner_did, l.owner_did),
     \\       coalesce(p.moderation_decision, lp.moderation_decision), s.cursor, l.list_type,
     \\       coalesce(t.image_url, si.avatar_url), oi.handle, coalesce(t.artist_name, oi.display_name),
     \\       w.action, w.actor, w.reason_type, w.reason, ri.handle, ri.display_name,
-    \\       (extract(epoch FROM w.created_at) * 1000)::bigint, s.report_id IS NOT NULL,
-    \\       s.closed_action, s.closed_at_ms
+    \\       (extract(epoch FROM w.created_at) * 1000)::bigint, w.action = 'reported',
+    \\       s.closed_action, s.closed_at_ms, s.closed_by, s.closed_via,
+    \\       v.rule, v.verdict, v.mode, v.note, (extract(epoch FROM v.created_at) * 1000)::bigint
     \\FROM subjects s
-    \\JOIN plyr_moderation.events w ON w.id = coalesce(s.report_id, s.last_open_id)
+    \\JOIN plyr_moderation.events w ON w.id = coalesce(s.report_id, s.last_open_id,
+    \\  (SELECT max(o.id) FROM plyr_moderation.events o WHERE o.subject_uri = s.subject_uri AND o.action IN
+++ log.SQL_ORIGIN ++
+    \\  ), s.first_open_id)
+    \\LEFT JOIN LATERAL (
+    \\  SELECT rule, verdict, mode, note, created_at FROM plyr_moderation.rule_verdicts r
+    \\  WHERE r.subject_uri = s.subject_uri AND r.opening_id >= s.first_open_id
+    \\  ORDER BY r.opening_id DESC LIMIT 1
+    \\) v ON true
     \\LEFT JOIN plyr_index.track_records t ON t.record_uri = s.subject_uri AND NOT t.deleted
     \\LEFT JOIN plyr_index.list_records l ON l.record_uri = s.subject_uri AND NOT l.deleted
     \\LEFT JOIN plyr_index.actor_identities si ON si.did = s.subject_uri
@@ -214,8 +252,9 @@ const describe =
     \\LEFT JOIN plyr_index.actor_identities ri ON ri.did = w.actor AND w.action = 'reported'
     \\LEFT JOIN plyr_index.track_policies p ON p.record_uri = s.subject_uri
     \\LEFT JOIN plyr_index.list_policies lp ON lp.record_uri = s.subject_uri
-    \\WHERE ($3 = 'all' OR ($3 = 'reports') = (s.report_id IS NOT NULL))
+    \\WHERE ($3 = 'all' OR ($3 = 'reports') = (w.action = 'reported'))
     \\  AND ($5 = '' OR s.subject_uri = $5)
+    \\  AND ($6 = '' OR $6 = CASE WHEN s.subject_uri LIKE 'did:%' THEN s.subject_uri ELSE split_part(s.subject_uri, '/', 3) END)
 ;
 
 const waiting_query =
@@ -231,8 +270,10 @@ const waiting_query =
     \\         count(*) AS open_count,
     \\         coalesce(string_agg(DISTINCT e.reason_type, ','), '') AS reasons,
     \\         max(e.id) FILTER (WHERE e.action = 'reported') AS report_id,
-    \\         max(e.id) AS last_open_id,
-    \\         NULL::text AS closed_action, NULL::bigint AS closed_at_ms
+    \\         max(e.id) FILTER (WHERE e.action <> 'reopened') AS last_open_id,
+    \\         min(e.id) AS first_open_id,
+    \\         NULL::text AS closed_action, NULL::bigint AS closed_at_ms,
+    \\         NULL::text AS closed_by, NULL::text AS closed_via
     \\  FROM plyr_moderation.events e
     \\  LEFT JOIN closed c ON c.subject_uri = e.subject_uri
     \\  WHERE e.action IN
@@ -250,7 +291,7 @@ const waiting_query =
 // opened it before that close
 const done_query =
     \\WITH closes AS (
-    \\  SELECT DISTINCT ON (subject_uri) subject_uri, id, action, created_at
+    \\  SELECT DISTINCT ON (subject_uri) subject_uri, id, action, actor, via, created_at
     \\  FROM plyr_moderation.events WHERE action IN
 ++ log.SQL_CLOSING ++
     \\  ORDER BY subject_uri, id DESC
@@ -260,8 +301,10 @@ const done_query =
     \\         count(o.id) AS open_count,
     \\         coalesce(string_agg(DISTINCT o.reason_type, ','), '') AS reasons,
     \\         max(o.id) FILTER (WHERE o.action = 'reported') AS report_id,
-    \\         max(o.id) AS last_open_id,
-    \\         c.action AS closed_action, (extract(epoch FROM c.created_at) * 1000)::bigint AS closed_at_ms
+    \\         max(o.id) FILTER (WHERE o.action <> 'reopened') AS last_open_id,
+    \\         min(o.id) AS first_open_id,
+    \\         c.action AS closed_action, (extract(epoch FROM c.created_at) * 1000)::bigint AS closed_at_ms,
+    \\         c.actor AS closed_by, c.via AS closed_via
     \\  FROM closes c
     \\  JOIN plyr_moderation.events o ON o.subject_uri = c.subject_uri AND o.id < c.id AND o.action IN
 ++ log.SQL_OPENING ++
@@ -275,7 +318,7 @@ const done_query =
     \\    WHERE r.subject_uri = c.subject_uri AND r.id > c.id AND r.action IN
 ++ log.SQL_OPENING ++
     \\  )
-    \\  GROUP BY c.subject_uri, c.id, c.action, c.created_at
+    \\  GROUP BY c.subject_uri, c.id, c.action, c.actor, c.via, c.created_at
     \\)
 ++ describe ++
     \\  AND ($2::bigint = 0 OR s.cursor < $2::bigint) AND ($4 OR true)

@@ -77,6 +77,9 @@ pub fn build(b: *std.Build) void {
     root_module.addAnonymousImport("migration_0049", .{
         .root_source_file = b.path("migrations/0049_add_moderation_labels.sql"),
     });
+    root_module.addAnonymousImport("migration_0075_moderation_agents", .{
+        .root_source_file = b.path("migrations/0075_add_moderation_agents_and_rules.sql"),
+    });
     root_module.addAnonymousImport("migration_0064_quota", .{
         .root_source_file = b.path("migrations/0064_add_quota.sql"),
     });
