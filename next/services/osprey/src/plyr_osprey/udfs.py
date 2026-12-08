@@ -80,6 +80,7 @@ class RecordingsArguments(ArgumentsBase):
     owner_did: str
     owner_handle: str
     owner_name: str
+    artist_name: str
     duration_seconds: int
 
 
@@ -102,7 +103,9 @@ class RecordingsPlayingThrough(UDFBase[RecordingsArguments, Lines]):
         except Exception:
             budget.release(arguments.owner_did, plan.charge_seconds)
             raise
-        found = evidence.others_playing_through(matches, arguments.owner_handle, arguments.owner_name, plan.stride)
+        found = evidence.others_playing_through(
+            matches, arguments.owner_handle, arguments.owner_name, plan.stride, arguments.artist_name
+        )
         return [e.describe() for e in found[:3]]
 
 
