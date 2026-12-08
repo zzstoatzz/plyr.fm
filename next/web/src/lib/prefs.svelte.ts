@@ -47,7 +47,7 @@ type Preferences = {
 };
 
 const defaults: Preferences = {
-	theme: 'system', accent: accents[0].color, font: undefined, scale: 1, hiddenTags: DEFAULT_HIDDEN_TAGS, playThrough: true, keepPlaying: false, tealScrobbling: false, allowComments: false, atprotoClient: DEFAULT_AT_CLIENT
+	theme: 'system', accent: accents[0].color, font: undefined, scale: 1, hiddenTags: DEFAULT_HIDDEN_TAGS, playThrough: true, keepPlaying: true, tealScrobbling: false, allowComments: false, atprotoClient: DEFAULT_AT_CLIENT
 };
 type Account = {
 	key: string;

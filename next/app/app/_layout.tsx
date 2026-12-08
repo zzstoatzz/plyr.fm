@@ -36,7 +36,7 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError) return null;
   return <GestureHandlerRootView style={{ flex: 1 }}><PreferencesProvider value={prefs}>
     <AppearanceProvider preferences={prefs.preferences}>
-      <PlaybackProvider playThrough={prefs.preferences.playThrough} keepPlaying={prefs.preferences.keepPlaying} volume={prefs.preferences.volume}>
+      <PlaybackProvider playThrough={prefs.preferences.playThrough} keepPlaying={prefs.preferences.keepPlaying} hiddenTags={prefs.preferences.hiddenTags} volume={prefs.preferences.volume}>
         <RadioProvider>
           <UploadQueueHost />
           <Shell />

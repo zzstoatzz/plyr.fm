@@ -5,6 +5,7 @@ import type { Track } from '@plyr/next-core/api';
 import { ListeningSession } from '@plyr/next-core/listening-session';
 import { createPersonalPlayback, type PersonalPlaybackTarget } from '@plyr/next-core/personal-playback';
 import { createQueueAdmission } from '@plyr/next-core/personal-queue-join';
+import { keepPlayingSource } from '@plyr/next-core/keep-playing';
 import type { createJamPlayback, ActiveJam } from '@plyr/next-core/jam-playback';
 import type { JamIntent } from '@plyr/next-core/jam-connection';
 import { PlayOutbox } from '@plyr/next-core/play-outbox';
@@ -141,7 +142,7 @@ class Player {
 		storage: queueStorage,
 		id: () => crypto.randomUUID(),
 		resolve: api.resolveTracks,
-		recent: (cursor, signal) => api.tracks({ limit: 10, cursor }, signal),
+		recent: keepPlayingSource(api, { did: () => auth.getAuth().did ?? undefined, hiddenTags: () => prefs.hiddenTags }),
 		consumeLogin: consumeQueueLogin,
 		socket: url => new WebSocket(url)
 	});

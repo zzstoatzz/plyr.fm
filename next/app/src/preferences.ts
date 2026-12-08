@@ -12,7 +12,7 @@ export type PreferenceStatus = 'local' | 'syncing' | 'synced' | 'error';
 
 const KEY = 'plyr-next:prefs';
 const DEFAULTS: Preferences = {
-	theme: 'system', accent: '#6a9fff', font: 'comic-sans', keepPlaying: false, playThrough: true, tealScrobbling: false, allowComments: false, volume: 1, scale: 1, hiddenTags: DEFAULT_HIDDEN_TAGS, atprotoClient: DEFAULT_AT_CLIENT
+	theme: 'system', accent: '#6a9fff', font: 'comic-sans', keepPlaying: true, playThrough: true, tealScrobbling: false, allowComments: false, volume: 1, scale: 1, hiddenTags: DEFAULT_HIDDEN_TAGS, atprotoClient: DEFAULT_AT_CLIENT
 };
 type Account = {
 	did: string;

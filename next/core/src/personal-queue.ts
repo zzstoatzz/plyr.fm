@@ -135,7 +135,7 @@ export class PersonalQueue {
     return { queue: state.entries.map(entry => queueReference(entry.track, entry.key)), index: Math.max(0, state.index),
       playing: false, positionMs: Math.round((this.checkpoint?.position ?? 0) * 1000),
       personal: { explicitEnd: queue.explicitEnd(state), tailKind: state.tail?.kind ?? null, label: state.tail?.label ?? null,
-        repeat: this.checkpoint?.repeat ?? 'off', keepPlaying: this.checkpoint?.keepPlaying ?? false, cursor: null } };
+        repeat: this.checkpoint?.repeat ?? 'off', keepPlaying: this.checkpoint?.keepPlaying ?? true, cursor: null } };
   }
 
   choose(key: string) {
@@ -326,7 +326,7 @@ export class PersonalQueue {
       if (track && track.metadata.duration_seconds === null && ref.durationMs > 0) this.cache.set(ref.id, { ...track, metadata: { ...track.metadata, duration_seconds: ref.durationMs / 1000 } });
     }
     let state: queue.QueueState<Track> = { entries: wire.queue.map(ref => ({ key: ref.key!, track: this.cache.get(ref.id) ?? unavailable(ref) })),
-      index: wire.queue.length ? wire.index : -1, ...(personal.tailKind ? { tail: { from: personal.explicitEnd, kind: personal.tailKind, label: personal.label ?? 'latest tracks' } } : {}) };
+      index: wire.queue.length ? wire.index : -1, ...(personal.tailKind ? { tail: { from: personal.explicitEnd, kind: personal.tailKind, label: personal.label ?? 'keep playing' } } : {}) };
     for (const mutation of this.mutations) state = this.reduce(state, mutation.intent);
     const chosen = this.chosen ? state.entries.findIndex(entry => entry.key === this.chosen) : -1;
     if (chosen >= 0) state = { ...state, index: chosen };
