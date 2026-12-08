@@ -5,6 +5,8 @@ stopping at the first post that fails so nothing is passed over.
 digest: once a day, after the local posting hour, posts the new uploads if
 there are any. Runs every few minutes are safe: a day's digest is posted once.
 queue: messages the moderators about reports and flags since the last run.
+rules-daily: once a day, after the local hour, one line on what the written
+rules closed since the last one, if they closed anything.
 """
 
 import argparse
@@ -27,6 +29,9 @@ MODERATION_DID = 'did:plc:xnk7t5cvnnvzkmbf7wpss527'
 # in next/backend/fly.canary.toml
 MODERATOR_DIDS = 'did:plc:xbtmt2zjwlrfegqvch7fboei'
 QUEUE_CURSOR = 'queue'
+RULES_CURSOR = 'rules_told'
+# the local day (yyyymmdd) the rules line last went out
+RULES_DAY = 'rules_told_day'
 USER_AGENT = 'plyr.fm-herald/0.1 (+https://plyr.fm)'
 
 
@@ -77,6 +82,26 @@ def notify_queue(store: Store, messenger: Messenger, site: str, moderators: list
         store.advance(position, QUEUE_CURSOR)
         store.commit()
         total += len(waiting)
+
+
+def tell_rules_daily(
+    store: Store, messenger: Messenger, site: str, moderators: list[str], now: datetime, zone: ZoneInfo, hour: int
+) -> bool:
+    # read first, so the first run marks where the count starts even before the hour
+    told = store.cursor(RULES_CURSOR)
+    local = now.astimezone(zone)
+    today = int(local.strftime('%Y%m%d'))
+    if local.hour < hour or store.cursor(RULES_DAY) >= today:
+        return False
+    closed, newest = store.rule_closings_after(told)
+    message = queue.rules_line(closed, store.waiting_count(), site)
+    if message is not None:
+        for did in moderators:
+            messenger.message(did, message)
+    store.advance(newest, RULES_CURSOR)
+    store.advance(today, RULES_DAY)
+    store.commit()
+    return message is not None
 
 
 class Appview:
@@ -203,7 +228,7 @@ class SignInWhenNeeded:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog='plyr_herald')
-    parser.add_argument('job', choices=['decisions', 'digest', 'queue', 'profile', 'redeclare'])
+    parser.add_argument('job', choices=['decisions', 'digest', 'queue', 'rules-daily', 'profile', 'redeclare'])
     parser.add_argument('--dry-run', action='store_true', help='print posts instead of posting; nothing is recorded')
     parser.add_argument('--now', help='digest: pretend it is this ISO time (with --dry-run)')
     args = parser.parse_args(argv)
@@ -238,10 +263,16 @@ def main(argv: list[str] | None = None) -> None:
         if args.job == 'decisions':
             count = publish_decisions(store, poster, site)
             print(f'posted {count} decision{"s" if count != 1 else ""}')
-        elif args.job == 'queue':
-            moderators = [d for d in env('HERALD_MODERATOR_DIDS', MODERATOR_DIDS).split(',') if d.strip()]
-            count = notify_queue(store, poster, site, [d.strip() for d in moderators])
-            print(f'told the moderators about {count} new queue entr{"ies" if count != 1 else "y"}')
+        elif args.job in ('queue', 'rules-daily'):
+            moderators = [d.strip() for d in env('HERALD_MODERATOR_DIDS', MODERATOR_DIDS).split(',') if d.strip()]
+            if args.job == 'queue':
+                count = notify_queue(store, poster, site, moderators)
+                print(f'told the moderators about {count} new queue entr{"ies" if count != 1 else "y"}')
+            else:
+                zone = ZoneInfo(env('HERALD_TIMEZONE', 'America/Chicago'))
+                hour = int(env('HERALD_RULES_HOUR', '9'))
+                sent = tell_rules_daily(store, poster, site, moderators, datetime.now(UTC), zone, hour)
+                print('told the moderators what the rules closed' if sent else 'no rules line due')
         else:
             zone = ZoneInfo(env('HERALD_TIMEZONE', 'America/Chicago'))
             now = datetime.fromisoformat(args.now) if args.now else datetime.now(UTC)

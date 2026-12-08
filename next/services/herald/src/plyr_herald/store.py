@@ -74,6 +74,28 @@ class Store:
         ).fetchall()
         return [Entry(*row) for row in rows]
 
+    def rule_closings_after(self, event_id: int) -> tuple[list[tuple[str, int]], int]:
+        """What the written rules closed since the entry, most first, and the newest entry counted."""
+        rows = self.conn.execute(
+            'SELECT substr(actor, 6), count(*), max(id) FROM plyr_moderation.events '
+            "WHERE id > %s AND actor LIKE 'rule:%%' "
+            "AND action IN ('acknowledged', 'override_allow', 'override_exclude') "
+            'GROUP BY 1 ORDER BY 2 DESC, 1',
+            (event_id,),
+        ).fetchall()
+        return [(rule, int(count)) for rule, count, _ in rows], max((int(r[2]) for r in rows), default=event_id)
+
+    def waiting_count(self) -> int:
+        row = self.conn.execute(
+            'WITH closed AS (SELECT subject_uri, max(id) AS id FROM plyr_moderation.events '
+            "  WHERE action IN ('acknowledged', 'override_allow', 'override_exclude') GROUP BY subject_uri) "
+            'SELECT count(DISTINCT e.subject_uri) FROM plyr_moderation.events e '
+            'LEFT JOIN closed c ON c.subject_uri = e.subject_uri '
+            'WHERE e.action = ANY(%s) AND e.id > coalesce(c.id, 0)',
+            (sorted(QUEUED | {'reopened'}),),
+        ).fetchone()
+        return int(row[0])
+
     def events_after(self, event_id: int) -> list[Event]:
         rows = self.conn.execute(
             'SELECT e.id, e.subject_uri, e.action, e.reason, e.label_value, '

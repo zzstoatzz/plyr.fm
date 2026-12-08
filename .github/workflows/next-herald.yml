@@ -117,3 +117,5 @@ jobs:
         run: uv run python -m plyr_moderation rules
       - name: tell the moderators about new queue entries
         run: uv run python -m plyr_herald queue
+      - name: once a day, what the written rules closed
+        run: uv run python -m plyr_herald rules-daily
