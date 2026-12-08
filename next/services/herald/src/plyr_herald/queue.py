@@ -50,6 +50,8 @@ class Entry:
     # display name of the reporter
     reporter: str | None = None
     list_type: str | None = None
+    # nothing has closed it since; the rules runner may have
+    waiting: bool = True
 
 
 def review_url(site: str, uri: str) -> str:

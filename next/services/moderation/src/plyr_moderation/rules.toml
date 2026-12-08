@@ -1,0 +1,51 @@
+# plyr.fm's moderation rules: the obvious cases, written down once so a person
+# only sees what needs judgment. The rules runner reads this file every run.
+#
+# Each rule has:
+#   when  what has to be true, in one line
+#   do    what happens: "nothing wrong" closes the item and changes nothing,
+#         "keep off feeds" takes a track out of home, search and radio (its
+#         page and link keep working), "allow" keeps it in feeds
+#   mode  off (ignored), dry_run (the item waits for a person and shows what
+#         the rule would do) or on (the rule decides; the decision shows in
+#         done as this rule's, and anyone can undo it)
+#
+# Rules never apply labels and never touch an item a person reopened.
+# Rules are checked in this order; the first that fits decides.
+# A rule that keeps something off feeds is posted publicly by
+# @moderation.plyr.fm like any other decision, with `do` as the reason.
+
+[[rule]]
+name = "gone"
+when = "the track, album, playlist or comment was deleted"
+do = "nothing wrong"
+note = "it was deleted, so there's nothing left to review"
+mode = "on"
+
+[[rule]]
+name = "own_work"
+when = "every recording the check heard is credited to the uploader (their artist name, display name or handle)"
+do = "nothing wrong"
+note = "the recording it matched is the uploader's own"
+mode = "on"
+
+[[rule]]
+name = "already_decided"
+when = "a new report gives the same reason as an earlier report a person already decided, and adds no note"
+do = "nothing wrong"
+note = "a person already decided this report's reason"
+mode = "on"
+
+[[rule]]
+name = "full_copy"
+when = "one recording that isn't the uploader's plays through at least 90% of the upload, and no track of theirs was ever allowed"
+do = "keep off feeds"
+note = "it's a copy of someone else's recording"
+mode = "dry_run"
+
+[[rule]]
+name = "mix"
+when = "the upload is at least 20 minutes long and the check heard two or more recordings, each for less than a quarter of it"
+do = "nothing wrong"
+note = "it's a mix: other recordings play for short stretches"
+mode = "dry_run"

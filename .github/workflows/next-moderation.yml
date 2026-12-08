@@ -1,0 +1,79 @@
+name: next moderation
+
+# next/services/moderation: the written rules (run from next-herald.yml, just
+# before the moderators are messaged) and the MCP server moderators connect
+# their agents to, deployed to Fly as plyr-next-moderation-mcp. The server
+# holds no credential; each request carries the caller's agent key.
+
+on:
+  pull_request:
+    paths:
+      - "next/services/moderation/**"
+      - "next/backend/migrations/0048_add_moderation_log.sql"
+      - "next/backend/migrations/0049_add_moderation_labels.sql"
+      - "next/backend/migrations/0075_add_moderation_agents_and_rules.sql"
+      - ".github/workflows/next-moderation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "next/services/moderation/**"
+      - ".github/workflows/next-moderation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: moderation_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: next/services/moderation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - run: uvx ruff check src tests && uvx ruff format --check src tests
+      - run: uv run --group dev pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/moderation_test
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: next-moderation-mcp-deploy
+      cancel-in-progress: false
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_MODERATION_MCP }}
+    defaults:
+      run:
+        working-directory: next/services/moderation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: deploy the MCP server
+        run: |
+          test -n "$FLY_API_TOKEN" || { echo "::error::FLY_API_TOKEN_MODERATION_MCP is not set"; exit 1; }
+          flyctl deploy --remote-only --ha=false --app plyr-next-moderation-mcp .
+      - name: check it answers, and refuses a call without a key
+        run: |
+          for i in $(seq 1 20); do
+            curl -fsS https://plyr-next-moderation-mcp.fly.dev/health && break
+            sleep 3
+          done
+          status="$(curl -s -o /dev/null -w '%{http_code}' -X POST https://plyr-next-moderation-mcp.fly.dev/mcp \
+            -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')"
+          test "$status" = 401 || { echo "::error::expected 401 without a key, got $status"; exit 1; }
