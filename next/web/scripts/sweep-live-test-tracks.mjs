@@ -46,6 +46,19 @@ async function all(method, params, token) {
   return records;
 }
 
+// the api waits at most 10s per call, so ask again until the index has dropped it or a minute is up
+async function awaitRemoval(uri) {
+  let status = 'no answer';
+  for (const deadline = Date.now() + 60_000; Date.now() < deadline;) {
+    const response = await request(`${api}/xrpc/fm.plyr.unspecced.awaitRecord?${new URLSearchParams({ uri, timeoutMs: '10000' })}`).catch(error => error);
+    const value = response instanceof Response ? await response.json().catch(() => ({})) : {};
+    status = value.status ?? value.error ?? (response instanceof Response ? `http ${response.status}` : response.name);
+    if (status !== 'pending' && response instanceof Response && response.ok) return status;
+    if (response instanceof Response && response.status < 500 && !response.ok) return status;
+  }
+  return status;
+}
+
 const { ok, value: session } = await call('com.atproto.server.createSession', { body: { identifier: handle, password } });
 assert.ok(ok && session.did?.startsWith('did:plc:') && session.accessJwt, 'could not sign in to the test account');
 const token = session.accessJwt, did = session.did;
@@ -60,8 +73,8 @@ try {
     const result = await call('com.atproto.repo.deleteRecord', { body: { repo: did, collection, rkey, swapRecord: record.cid }, token });
     if (!result.ok) { errors.push(new Error(`could not delete public "${record.value.title}": ${result.value.error}`)); continue; }
     // the index drops it from the firehose; wait so a stale row never outlives the record
-    const gone = await request(`${api}/xrpc/fm.plyr.unspecced.awaitRecord?${new URLSearchParams({ uri: record.uri, timeoutMs: '15000' })}`).then(r => r.json()).catch(() => ({}));
-    if (!['deleted', 'absent'].includes(gone.status)) errors.push(new Error(`"${record.value.title}" is still indexed (${gone.status ?? 'no answer'})`));
+    const status = await awaitRemoval(record.uri);
+    if (!['deleted', 'absent'].includes(status)) errors.push(new Error(`"${record.value.title}" is still indexed (${status})`));
     removed++;
     console.log(`deleted public "${record.value.title}"`);
   }
