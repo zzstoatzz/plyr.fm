@@ -15,7 +15,7 @@ import { Play as PlayIcon, Shuffle } from './icons';
 import { usePlayContext } from './playback-context';
 import { PauseGlyph } from './PlayerGlyph';
 import { cardSurface } from './materials';
-import { Text } from './Text';
+import { Prose, Text } from './Text';
 import { useWidth } from './use-width';
 
 type Featured = { status: 'loading' } | { status: 'empty' } | { status: 'ready'; tracks: Track[] };
@@ -120,7 +120,7 @@ export function HomeFeatured({ featured, onPlay }: { featured: Featured; onPlay:
         {({ hovered }: { pressed: boolean; hovered?: boolean }) => <Text accessibilityRole="header" aria-level={2} numberOfLines={2}
           style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: (stacked ? 34 : 44) * theme.scale, lineHeight: (stacked ? 38 : 48) * theme.scale, fontWeight: '800', letterSpacing: -1.2, textDecorationLine: hovered ? 'underline' : 'none' }}>{name}</Text>}
       </Pressable></Link>
-      {artist.profile.bio ? <Text numberOfLines={2} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14.5 * theme.scale, lineHeight: 21 * theme.scale }}>{artist.profile.bio}</Text> : null}
+      {artist.profile.bio ? <Prose numberOfLines={2} style={{ fontSize: 14.5 * theme.scale, lineHeight: 21 * theme.scale }}>{artist.profile.bio}</Prose> : null}
       <View style={styles.play}>
         <Pressable accessibilityRole="button" accessibilityLabel={playing ? `Pause ${name}` : `Play ${tracks.length === 1 ? '' : 'all '}${tracks.length} by ${name}`}
           testID="hero-play" onPress={() => press(() => onPlay(tracks[0], tracks, name))} style={[styles.bigPlay, { backgroundColor: theme.accent }]}>

@@ -1,6 +1,5 @@
-import { Copy } from './controls';
 import { trackArtwork } from '@plyr/next-core/artwork';
-import { Text } from './Text';
+import { Prose, Text } from './Text';
 import { Link, useRouter } from 'expo-router';
 import { Tags } from './NowPlayingDetails';
 import { type ReactNode, useState } from 'react';
@@ -44,7 +43,7 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
     {access}
     <View style={styles.stats}>{stats}</View>
     <View style={styles.utilities}>{utilities}</View>
-    {track.metadata.description && <View style={styles.description}><Copy>{track.metadata.description}</Copy></View>}
+    {track.metadata.description && <View style={styles.description}><Prose>{track.metadata.description}</Prose></View>}
     {comments}
   </View>;
 }

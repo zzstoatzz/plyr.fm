@@ -12,3 +12,9 @@ export function Text({ style, ...props }: TextProps) {
     comic && { fontFamily: bold ? 'PlyrComicBold' : 'PlyrComic', fontWeight: '400' }
   ]} />;
 }
+
+/** Words someone wrote (descriptions, bios, comments). Long-press selects them so people can copy. */
+export function Prose({ style, ...props }: TextProps) {
+  const theme = useAppearance();
+  return <Text selectable {...props} style={[{ color: theme.muted, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale }, style]} />;
+}
