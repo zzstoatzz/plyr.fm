@@ -1379,31 +1379,16 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     _ = try pool.exec("DELETE FROM plyr_moderation.scan_holds", .{});
     // a live-check account's track plays from its link and page but never reaches discovery
     const check_did = "did:plc:mztj7zist7lpmn535vyd535u";
-    const check_uri = "at://" ++ check_did ++ "/fm.plyr.dev.track/" ++ "3checktrack";
-    inline for (.{ .{ "account_availability", "repo_did" }, .{ "actor_identities", "did" } }) |table| {
-        _ = try pool.exec("CREATE TEMP TABLE check_copy AS SELECT * FROM plyr_index." ++ table[0] ++ " WHERE " ++ table[1] ++ " = $1", .{did});
-        _ = try pool.exec("UPDATE check_copy SET " ++ table[1] ++ " = $1", .{check_did});
-        _ = try pool.exec("INSERT INTO plyr_index." ++ table[0] ++ " SELECT * FROM check_copy", .{});
-        _ = try pool.exec("DROP TABLE check_copy", .{});
+    const check_uri = "at://" ++ check_did ++ "/fm.plyr.dev.track/check";
+    inline for (.{ .{ "account_availability", "repo_did = '" ++ did, "repo_did = $1 WHERE $2::text IS NOT NULL" }, .{ "actor_identities", "did = '" ++ did, "did = $1 WHERE $2::text IS NOT NULL" }, .{ "track_records", "record_uri = '" ++ pds_only_uri, "owner_did = $1, rkey = 'check', record_uri = $2" } }) |copy| {
+        _ = try pool.exec("CREATE TEMP TABLE check_copy AS SELECT * FROM plyr_index." ++ copy[0] ++ " WHERE " ++ copy[1] ++ "'", .{});
+        _ = try pool.exec("UPDATE check_copy SET " ++ copy[2], .{ check_did, check_uri });
+        _ = try pool.exec("INSERT INTO plyr_index." ++ copy[0] ++ " SELECT * FROM check_copy; DROP TABLE check_copy", .{});
     }
-    _ = try pool.exec("CREATE TEMP TABLE check_copy AS SELECT * FROM plyr_index.track_records WHERE record_uri = $1", .{pds_only_uri});
-    _ = try pool.exec("UPDATE check_copy SET owner_did = $1, rkey = '3checktrack', record_uri = $2", .{ check_did, check_uri });
-    _ = try pool.exec("INSERT INTO plyr_index.track_records SELECT * FROM check_copy", .{});
-    _ = try pool.exec("DROP TABLE check_copy", .{});
-    const discovered = try implementation.store().listPublic(a, .{
-        .collection = "fm.plyr.dev.track",
-        .scope = .discovery,
-        .limit = 3,
-        .after = null,
-    });
+    const discovered = try implementation.store().listPublic(a, .{ .collection = "fm.plyr.dev.track", .scope = .discovery, .limit = 3, .after = null });
     try std.testing.expectEqual(@as(usize, 1), discovered.len);
     try std.testing.expectEqualStrings(pds_only_uri, discovered[0].value.record.uri);
-    try std.testing.expectEqual(@as(usize, 1), (try implementation.store().listPublic(a, .{
-        .collection = "fm.plyr.dev.track",
-        .scope = .{ .artist = check_did },
-        .limit = 2,
-        .after = null,
-    })).len);
+    try std.testing.expectEqual(@as(usize, 1), (try implementation.store().listPublic(a, .{ .collection = "fm.plyr.dev.track", .scope = .{ .artist = check_did }, .limit = 2, .after = null })).len);
     try std.testing.expect((try implementation.store().getByUri(a, check_uri)) != null);
     _ = try pool.exec("DELETE FROM plyr_index.track_records WHERE record_uri = $1", .{check_uri});
     // the newest track per artist is the first row of that artist's own listing
