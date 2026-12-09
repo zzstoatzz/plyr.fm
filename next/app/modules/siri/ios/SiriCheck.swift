@@ -20,9 +20,6 @@ public class SiriCheckSubscriber: ExpoAppDelegateSubscriber {
       let intent = INPlayMediaIntent(mediaItems: [item], mediaContainer: nil, playShuffled: nil, playbackRepeatMode: .unknown, resumePlayback: nil, playbackQueueLocation: .unknown, playbackSpeed: nil, mediaSearch: search)
       let response = await handler.handle(intent: intent)
       NSLog("[siri-check] handle answered %ld", response.code.rawValue)
-      guard response.code == .handleInApp else { return }
-      let failure = await SiriRequests.shared.play(item)
-      NSLog("[siri-check] played: %@", failure ?? "ok")
     }
     return true
     #else
