@@ -4,7 +4,7 @@ import { LoadingWatchdog } from './loading-watchdog';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
-import { setAudioModeAsync, useAudioPlayerStatus } from 'expo-audio';
+import { useAudioPlayerStatus } from 'expo-audio';
 import { useOutputPlayer } from './audio-output';
 import type { Track } from '@plyr/next-core/api';
 import { restoreAuth, useAuth } from './auth';
@@ -22,7 +22,7 @@ import { usePersonalQueue } from './use-personal-queue';
 import { usePlayerAccounting } from './use-player-accounting';
 import { useRemoteTrackControls } from './use-remote-track-controls';
 import { toast } from './toast';
-import { playbackFor, warm } from './playback-lookup';
+import { playbackFor, useWarmUpcoming } from './playback-lookup';
 import { FailureReports, reportPlaybackProblem, STILL_PREPARING } from './playback-problem-report';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
 import { PlaybackScope, type Playback } from './playback-context';
@@ -122,7 +122,6 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   }
 
   useEffect(() => {
-    void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => {});
     return () => {
       sequence.current++;
       sourceEvents.current?.remove();
@@ -250,7 +249,6 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       }
       if (!privateTrack) console.info("[playback] source attached", { request, track: track.id, elapsedMs: Date.now() - startedAt });
       recordPlayback("source attached", { request, host: urlHost(url), elapsedMs: Date.now() - startedAt });
-      warm(tracks[at + 1]);
       await waitForMedia();
       if (request !== sequence.current) return false;
       setReady(true);
@@ -502,6 +500,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     }
   };
   useBlockedQueue(value, !privateMode.current && !value.jam);
+  useWarmUpcoming(value.queue[value.index + 1], status.duration - status.currentTime);
   const shown = value.current;
   useRemoteTrackControls(player, lockScreenSuspended ? 'yielded' : shown && ready && !remoteOutput ? {
     metadata: { title: shown.metadata.title, artist: shown.metadata.artist_name || shown.artist.profile.display_name || shown.artist.profile.handle, artworkUrl: trackArtwork(shown) },

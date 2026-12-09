@@ -39,7 +39,8 @@ instead. Add one when something bites.
 - **expo-audio releases the iOS audio session when a track ends.** On a locked
   phone the queue then never starts the next track (#3182). Create players with
   `useOutputPlayer()`, which keeps the session; the `audio-session` lint rule
-  enforces it.
+  enforces it. The expo-audio patch also holds a background task between tracks,
+  and the next track's lookup is warmed again as the current one ends.
 
 ## web layers and space
 
