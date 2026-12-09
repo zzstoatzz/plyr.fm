@@ -1,0 +1,17 @@
+{
+  "name": "plyr-artist-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/cli.ts --target=node --format=esm --minify --outfile=dist/plyr-artist.mjs",
+    "check": "tsc -p tsconfig.json",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@atproto/oauth-client-node": "0.5.25"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "~6.0.3"
+  }
+}

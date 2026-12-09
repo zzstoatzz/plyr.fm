@@ -1,0 +1,322 @@
+import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { NodeOAuthClient, buildAtprotoLoopbackClientMetadata, type NodeSavedSession, type NodeSavedState, type OAuthSession } from '@atproto/oauth-client-node';
+import { createAuthConfig } from '../../core/src/auth-config.ts';
+import { createApi, type Track } from '../../core/src/api.ts';
+import { resolveHandle } from '../../core/src/auth-state.ts';
+import { preferenceTransport } from '../../core/src/preference-transport.ts';
+import { readSelling, normalizeLink, storeName, withBuyLink } from '../../core/src/selling.ts';
+import { openProviders, receiptProvider, type StoreProduct } from '../../core/src/access/providers.ts';
+import { publicRecords, storeProducts, withStore, withoutStore, productLine } from '../../core/src/access/stores.ts';
+import { listPolicies, memberDid } from '../../core/src/access/policy-read.ts';
+import { trackSpace, formatPrice, type Policy } from '../../core/src/access/policy.ts';
+import { trackAudience } from '../../core/src/access/audience.ts';
+import { agentTrackMoves } from '../../core/src/access/move-agent.ts';
+import { UsageError, describeChange, findTrack, parseArgs, readTarget, ruleLine } from './plan.ts';
+
+// plyr-artist: an artist's own agent sets up their plyr.fm account with this,
+// signed in as the artist through their PDS with only the permissions below.
+// every change to who can listen is a dry run until --confirm.
+
+const VERSION = '0.1.0';
+const config = createAuthConfig({});
+const { NSID, AUDIO_SPACE_TYPE, CLOSE_SCOPE, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE } = config;
+const SCOPE = ['atproto', `repo:${NSID.track}`, `repo:${NSID.policy}`, CLOSE_SCOPE, `rpc:${JAM_JOIN_METHOD}?aud=${JAM_SERVICE_AUDIENCE}`].join(' ');
+const API = (process.env.PLYR_API || 'https://api.next.plyr.fm').replace(/\/$/, '');
+const HOME = process.env.PLYR_ARTIST_HOME || join(homedir(), '.config', 'plyr-artist');
+const DEFAULT_PORT = 53682;
+const api = createApi(API, () => 'plyr-artist');
+
+const HELP = `plyr-artist ${VERSION}: set up your plyr.fm artist account from your own agent.
+
+  login <handle>             sign in through your PDS (prints a link to open, then waits)
+  whoami                     who is signed in, and what this helper may do
+  status                     your support link, stores, and every track with who can listen
+  products [--store bazaar --shop <handle>]
+                             what your connected stores sell, or what a shop sells before you connect it
+  connect-store <store> <shop handle>
+  disconnect-store <store>
+  support-link <url | --remove>
+  buy-link <track> <url | --remove>
+  who-can-listen <track> everyone
+  who-can-listen <track> people [--bought <product>]... [--supporters] [--signed-in] [--people <handle,handle>]
+                             prints what would change. add --confirm to do it.
+  logout
+
+<track> is a track's id or its exact title (see \`status\`). <product> is a product's exact title or address (see \`products\`).`;
+
+// ---------- session ----------
+
+type Saved = { port: number; clientId: string };
+
+function file(name: string) { return join(HOME, name); }
+function readJson<T>(name: string, fallback: T): T {
+  try { return JSON.parse(readFileSync(file(name), 'utf8')) as T; } catch { return fallback; }
+}
+function writeJson(name: string, value: unknown) {
+  mkdirSync(HOME, { recursive: true, mode: 0o700 });
+  writeFileSync(file(name), JSON.stringify(value, null, 2), { mode: 0o600 });
+}
+
+function store<T>(name: string) {
+  return {
+    async get(key: string): Promise<T | undefined> { return readJson<Record<string, T>>(name, {})[key]; },
+    async set(key: string, value: T) { writeJson(name, { ...readJson<Record<string, T>>(name, {}), [key]: value }); },
+    async del(key: string) { const all = readJson<Record<string, T>>(name, {}); delete all[key]; writeJson(name, all); },
+  };
+}
+
+function client(port: number) {
+  const clientMetadata = buildAtprotoLoopbackClientMetadata({ scope: SCOPE as never, redirect_uris: [`http://127.0.0.1:${port}/callback`] });
+  let chain = Promise.resolve();
+  return new NodeOAuthClient({
+    clientMetadata,
+    stateStore: store<NodeSavedState>('states.json'),
+    sessionStore: store<NodeSavedSession>('sessions.json'),
+    // one process at a time; a simple in-process queue is enough
+    requestLock: async (_name, fn) => { const run = chain.then(fn); chain = run.then(() => {}, () => {}); return run; },
+  });
+}
+
+async function login(handle: string | undefined) {
+  if (!handle) throw new UsageError('say which account: `login <handle>`.');
+  const port = Number(parseArgs(process.argv.slice(3)).flags.port?.[0] ?? DEFAULT_PORT);
+  const oauth = client(port);
+  const url = await oauth.authorize(handle.replace(/^@/, ''), { scope: SCOPE });
+  const done = new Promise<OAuthSession>((resolve, reject) => {
+    const server = createServer(async (request, response) => {
+      const params = new URL(request.url ?? '/', `http://127.0.0.1:${port}`).searchParams;
+      if (!params.has('code') && !params.has('error')) { response.writeHead(404).end(); return; }
+      try {
+        const { session } = await oauth.callback(params);
+        response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end('signed in. you can close this tab and go back to your agent.');
+        resolve(session);
+      } catch (error) {
+        response.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('sign-in didn’t finish. go back to your agent and try again.');
+        reject(error);
+      } finally { server.close(); }
+    });
+    server.on('error', reject);
+    server.listen(port, '127.0.0.1');
+    setTimeout(() => { server.close(); reject(new Error('nobody approved the sign-in within 10 minutes. run login again.')); }, 600_000).unref();
+  });
+  console.log('open this link in a browser and approve it (it shows exactly what this helper may do):\n');
+  console.log(url.toString());
+  console.log('\nwaiting for approval…');
+  const session = await done;
+  writeJson('account.json', { did: session.did, port } satisfies { did: string; port: number });
+  const info = await session.getTokenInfo();
+  console.log(`\nsigned in as ${handle.replace(/^@/, '')} (${session.did}).`);
+  printGrants(info.scope);
+}
+
+function printGrants(scope: string) {
+  const granted = new Set(scope.split(' '));
+  const missing = SCOPE.split(' ').filter(part => !granted.has(part) && !(part.startsWith('space:') && config.hasCloseGrant(scope)));
+  console.log('this helper may: change your tracks and who can listen to them, and your plyr.fm selling settings. nothing else.');
+  if (missing.length) console.log(`your PDS left out: ${missing.join(', ')}. some commands will fail; run login again and approve everything.`);
+}
+
+async function signedIn(): Promise<{ did: string; session: OAuthSession }> {
+  const account = readJson<{ did?: string; port?: number }>('account.json', {});
+  if (!account.did) throw new UsageError('not signed in. run `login <handle>` first.');
+  const session = await client(account.port ?? DEFAULT_PORT).restore(account.did).catch(() => {
+    throw new UsageError('your sign-in ran out or was revoked. run `login <handle>` again.');
+  });
+  return { did: account.did, session };
+}
+
+const agentFor = (session: OAuthSession) => ({ handle: (path: string, init?: RequestInit) => session.fetchHandler(path, init) });
+
+function settings(session: OAuthSession) {
+  const transport = preferenceTransport(agentFor(session), config, AbortSignal.timeout(30_000));
+  return {
+    read: () => transport(),
+    save: (patch: Record<string, unknown>) => transport(patch),
+  };
+}
+
+// ---------- reads ----------
+
+async function allTracks(did: string): Promise<Track[]> {
+  const tracks: Track[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 20; page++) {
+    const next = await api.tracks({ artist_did: did, limit: 100, cursor });
+    tracks.push(...next.data);
+    if (!next.has_more || !next.next_cursor) break;
+    cursor = next.next_cursor;
+  }
+  return tracks;
+}
+
+async function policiesFor(track: Track): Promise<Policy[]> {
+  const space = trackSpace(track, AUDIO_SPACE_TYPE);
+  return space ? listPolicies({ policyCollection: NSID.policy, audioSpaceType: AUDIO_SPACE_TYPE }, track.artist.did, space) : [];
+}
+
+async function myProducts(did: string, session: OAuthSession): Promise<{ products: StoreProduct[]; open: string[]; stores: { provider: string; shop: string }[] }> {
+  const artist = await api.artist(did);
+  const open = openProviders(artist.store_providers).map(provider => provider.id);
+  const { stores } = readSelling(await settings(session).read());
+  return { products: open.length ? await storeProducts(stores, artist.store_providers, publicRecords()) : [], open, stores };
+}
+
+const price = (amount: number, currency: string) => formatPrice(amount, currency);
+
+async function shopDid(text: string): Promise<string> {
+  const value = text.trim().replace(/^@/, '');
+  if (/^did:[a-z]+:[a-zA-Z0-9._:%-]+$/.test(value)) return value;
+  const did = await resolveHandle(value).catch(() => null);
+  if (typeof did !== 'string') throw new UsageError(`could not find the shop "${value}".`);
+  return did;
+}
+
+// ---------- commands ----------
+
+async function whoami() {
+  const { did, session } = await signedIn();
+  const info = await session.getTokenInfo();
+  const artist = await api.artist(did).catch(() => undefined);
+  console.log(`signed in as ${artist?.handle ?? did} (${did}).`);
+  printGrants(info.scope);
+}
+
+async function status() {
+  const { did, session } = await signedIn();
+  const [artist, prefs, tracks] = await Promise.all([api.artist(did), settings(session).read(), allTracks(did)]);
+  const selling = readSelling(prefs);
+  const open = openProviders(artist.store_providers);
+  const products = open.length ? await storeProducts(selling.stores, artist.store_providers, publicRecords()) : [];
+  console.log(`${artist.display_name || artist.handle} (@${artist.handle})`);
+  console.log(`support link: ${selling.supportUrl ? `${selling.supportUrl} (shows as "support on ${storeName(selling.supportUrl)}")` : 'none'}`);
+  if (!open.length) console.log('stores: plyr.fm doesn’t count store purchases for your account yet, so `connect-store` won’t work. everything else does.');
+  else console.log(`stores: ${selling.stores.length ? selling.stores.map(item => `${item.provider} (shop ${item.shop})`).join(', ') : 'none connected'}. stores plyr.fm can check for you: ${open.map(item => item.id).join(', ')}.`);
+  console.log(`\n${tracks.length} tracks:`);
+  for (const track of tracks) {
+    const audience = trackAudience(track);
+    const rules = audience === 'supporters' ? (await policiesFor(track)).map(policy => ruleLine(policy.rule, products, price)) : [];
+    const link = selling.buyLinks.find(item => item.subject === track.record.uri);
+    const who = audience === 'everyone' ? 'everyone' : audience === 'only-you' ? 'only you' : `people you choose: ${rules.join('; ') || 'nobody yet'}`;
+    console.log(`- "${track.metadata.title}" id ${track.record.rkey}: ${who}${link ? ` · buy link ${link.url}` : ''}`);
+  }
+}
+
+async function products(flags: Record<string, string[]>) {
+  const { did, session } = await signedIn();
+  if (flags.shop) {
+    const provider = receiptProvider(flags.store?.[0] ?? '');
+    if (!provider) throw new UsageError('say which store with --store (plyr.fm knows: bazaar).');
+    const list = await provider.products(await shopDid(flags.shop[0]), publicRecords());
+    printProducts(list);
+    return;
+  }
+  const mine = await myProducts(did, session);
+  if (!mine.open.length) throw new UsageError('plyr.fm doesn’t count store purchases for your account yet.');
+  if (!mine.stores.length) throw new UsageError('no store connected. connect one with `connect-store <store> <shop handle>`.');
+  printProducts(mine.products);
+}
+
+function printProducts(list: StoreProduct[]) {
+  if (!list.length) { console.log('this shop has no products.'); return; }
+  for (const item of list) console.log(`- "${item.title}" · ${productLine(item, price)} · ${item.files} file${item.files === 1 ? '' : 's'} · ${item.product}`);
+}
+
+async function connectStore(providerId: string | undefined, shopText: string | undefined) {
+  if (!providerId || !shopText) throw new UsageError('`connect-store <store> <shop handle>`, e.g. `connect-store bazaar yourshop.example`.');
+  const { did, session } = await signedIn();
+  const artist = await api.artist(did);
+  const provider = openProviders(artist.store_providers).find(item => item.id === providerId);
+  if (!provider) throw new UsageError(receiptProvider(providerId) ? 'plyr.fm doesn’t count purchases from that store for your account yet.' : `plyr.fm doesn’t know a store called "${providerId}".`);
+  const shop = await shopDid(shopText);
+  const list = await provider.products(shop, publicRecords());
+  if (!list.length) throw new UsageError(`${shopText} has nothing for sale on ${provider.name}. check the shop handle.`);
+  const store = settings(session);
+  const { stores } = readSelling(await store.read());
+  await store.save({ stores: withStore(stores, { provider: provider.id, shop }) });
+  console.log(`connected ${provider.name} (${shopText}). it sells ${list.length} product${list.length === 1 ? '' : 's'}:`);
+  printProducts(list);
+}
+
+async function disconnectStore(providerId: string | undefined) {
+  if (!providerId) throw new UsageError('`disconnect-store <store>`.');
+  const { session } = await signedIn();
+  const store = settings(session);
+  const { stores } = readSelling(await store.read());
+  await store.save({ stores: withoutStore(stores, providerId) });
+  console.log(`disconnected ${providerId}. tracks that let in people who bought there keep that rule; change them with who-can-listen.`);
+}
+
+async function supportLink(text: string | undefined, remove: boolean) {
+  const { session } = await signedIn();
+  const url = remove ? '' : normalizeLink(text ?? '');
+  if (!remove && !url) throw new UsageError('give an https link, or --remove.');
+  await settings(session).save({ supportUrl: url });
+  console.log(url ? `support link saved. listeners see "support on ${storeName(url)}".` : 'support link removed.');
+}
+
+async function buyLink(trackText: string | undefined, text: string | undefined, remove: boolean) {
+  if (!trackText) throw new UsageError('`buy-link <track> <url>` or `buy-link <track> --remove`.');
+  const { did, session } = await signedIn();
+  const track = findTrack(await allTracks(did), trackText);
+  const url = remove ? undefined : normalizeLink(text ?? '');
+  if (!remove && !url) throw new UsageError('give an https link, or --remove.');
+  const store = settings(session);
+  const { buyLinks } = readSelling(await store.read());
+  await store.save({ buyLinks: withBuyLink(buyLinks, url ? { subject: track.record.uri, url } : { subject: track.record.uri }) });
+  console.log(url ? `"${track.metadata.title}": listeners see "buy on ${storeName(url)}". a plain link doesn’t unlock the track here; use who-can-listen --bought for that.` : `removed the buy link for "${track.metadata.title}".`);
+}
+
+async function whoCanListen(positional: string[], flags: Record<string, string[]>) {
+  const [trackText, ...rest] = positional;
+  if (!trackText) throw new UsageError('`who-can-listen <track> everyone` or `who-can-listen <track> people --bought <product>`.');
+  const { did, session } = await signedIn();
+  const track = findTrack(await allTracks(did), trackText);
+  const needsProducts = !!flags.bought;
+  const mine = needsProducts ? await myProducts(did, session) : { products: [] as StoreProduct[], open: [], stores: [] };
+  if (needsProducts && !mine.open.length) throw new UsageError('plyr.fm doesn’t count store purchases for your account yet, so --bought can’t be used.');
+  const members = flags.people ? await Promise.all(flags.people.flatMap(value => value.split(',')).filter(Boolean).map(memberDid)) : [];
+  const target = readTarget(rest, flags, mine.products, members);
+  const policies = await policiesFor(track);
+  const change = describeChange(track, policies, target, mine.products);
+  console.log(change.lines.join('\n'));
+  if (!change.changes) return;
+  if (!flags.confirm) { console.log('\ndry run: nothing changed. show this to the artist; if they agree, run the same command with --confirm.'); return; }
+  const moves = agentTrackMoves(config, agentFor(session), did);
+  const cid = await moves.move(track.record.rkey, trackAudience(track), target.audience, target.rules);
+  if (cid) await api.awaitRecord(track.record.uri, cid, 15_000).catch(() => undefined);
+  console.log(`\ndone. "${track.metadata.title}" is now ${target.audience === 'everyone' ? 'open to everyone' : 'for the people above'}. it can take a minute to show on plyr.fm.`);
+}
+
+async function logout() {
+  const account = readJson<{ did?: string; port?: number }>('account.json', {});
+  if (account.did) await client(account.port ?? DEFAULT_PORT).revoke(account.did).catch(() => {});
+  for (const name of ['account.json', 'sessions.json', 'states.json']) if (existsSync(file(name))) rmSync(file(name));
+  console.log('signed out, and the sign-in is revoked on your PDS.');
+}
+
+async function main() {
+  const [command, ...args] = process.argv.slice(2);
+  const { positional, flags } = parseArgs(args);
+  switch (command) {
+    case 'login': return login(positional[0]);
+    case 'whoami': return whoami();
+    case 'status': return status();
+    case 'products': return products(flags);
+    case 'connect-store': return connectStore(positional[0], positional[1]);
+    case 'disconnect-store': return disconnectStore(positional[0]);
+    case 'support-link': return supportLink(positional[0], !!flags.remove);
+    case 'buy-link': return buyLink(positional[0], positional[1], !!flags.remove);
+    case 'who-can-listen': return whoCanListen(positional, flags);
+    case 'logout': return logout();
+    case 'version': case '--version': console.log(VERSION); return;
+    default: console.log(HELP);
+  }
+}
+
+main().catch(error => {
+  console.error(error instanceof UsageError ? error.message : `failed: ${error instanceof Error ? error.message : String(error)}`);
+  process.exit(1);
+});

@@ -9,10 +9,14 @@ on:
     branches: [main]
     paths:
       - "next/docs/**"
+      - "next/artist-agent/**"
+      - "next/core/src/**"
       - ".github/workflows/deploy-next-docs.yml"
   pull_request:
     paths:
       - "next/docs/**"
+      - "next/artist-agent/**"
+      - "next/core/src/**"
       - ".github/workflows/deploy-next-docs.yml"
 
 permissions:
@@ -36,6 +40,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+      # the artist setup helper ships beside its skill at /agents/plyr-artist/
+      - name: build artist helper
+        working-directory: next/artist-agent
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+          bun run test
+          bun run build
+          mkdir -p ../docs/public/agents/plyr-artist
+          cp dist/plyr-artist.mjs skill/SKILL.md ../docs/public/agents/plyr-artist/
       - run: bun install --frozen-lockfile
         working-directory: next/docs
       - run: bun run build
