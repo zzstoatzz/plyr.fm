@@ -15,6 +15,7 @@ const track_id = @import("../identity/track_id.zig");
 const album_id = @import("../identity/album_id.zig");
 const playlist_id = @import("../identity/playlist_id.zig");
 const store_module = @import("search_store.zig");
+const check_accounts = @import("check_accounts.zig");
 const SearchStore = store_module.SearchStore;
 
 pub const PostgresSearchStore = struct {
@@ -248,6 +249,7 @@ const search_query =
     \\  JOIN plyr_index.actor_identities AS a ON a.did = v.owner_did
     \\  LEFT JOIN plyr_index.track_policies AS pol ON pol.record_uri = v.record_uri
     \\  WHERE $5::boolean AND v.collection = $2 AND NOT v.deleted
+++ "  " ++ check_accounts.excluded("v.owner_did") ++ "\n" ++
     \\    AND (v.support_gate_type IS NULL OR v.audio_space IS NOT NULL)
     \\    AND COALESCE(pol.visibility, 'public') IN ('public', 'supporters')
     \\    AND pol.moderation_decision IS DISTINCT FROM 'exclude'
@@ -292,6 +294,7 @@ const search_query =
     \\    ON aa.repo_did = p.owner_did AND aa.available
     \\  JOIN plyr_index.actor_identities AS a ON a.did = p.owner_did
     \\  WHERE $6::boolean AND p.collection = $4 AND p.rkey = 'self' AND NOT p.deleted
+++ "  " ++ check_accounts.excluded("p.owner_did") ++ "\n" ++
     \\    AND (
     \\      a.handle ILIKE '%' || replace(replace(replace($1, E'\\', E'\\\\'), '%', E'\\%'), '_', E'\\_') || '%' ESCAPE E'\\'
     \\      OR a.display_name ILIKE '%' || replace(replace(replace($1, E'\\', E'\\\\'), '%', E'\\%'), '_', E'\\_') || '%' ESCAPE E'\\'
@@ -325,6 +328,7 @@ const search_query =
     \\      WHERE list_pol.record_uri = records.record_uri AND list_pol.moderation_decision = 'exclude')
     \\  JOIN plyr_index.actor_identities AS a ON a.did = records.owner_did
     \\  WHERE records.collection = $3 AND NOT records.deleted AND records.name IS NOT NULL
+++ "  " ++ check_accounts.excluded("records.owner_did") ++ "\n" ++
     \\    AND ((records.list_type = 'album' AND $7::boolean)
     \\      OR (records.list_type = 'playlist' AND $8::boolean))
     \\    AND (
