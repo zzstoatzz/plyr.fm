@@ -1,7 +1,8 @@
-// Deletes every track the live checks uploaded as the dedicated test account, public or only you,
-// whatever state an earlier run left it in. CI runs it after the live checks on every deploy, even
-// when they fail, so a check that dies halfway never leaves its track behind. Only titles the live
-// checks write ("live … check <ISO time>"), and old staging smoke fixtures, are touched; anything else on the account is left alone.
+// Deletes every track left on the dedicated live-check account, public or only you, whatever state
+// an earlier run (or a hand-run test) left it in. CI runs it after the live checks on every deploy,
+// even when they fail, and on a schedule, so nothing a test makes outlives the hour. A track titled
+// "live … check <ISO time>" goes at once; any other track on the account goes once it is an hour old,
+// so a check still running is never pulled out from under itself.
 import assert from 'node:assert/strict';
 
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
@@ -9,7 +10,13 @@ assert.ok(handle && password && origin, 'missing dedicated account credentials')
 const api = 'https://api.next.plyr.fm';
 const collection = 'fm.plyr.track';
 const privateSpace = did => `at:space/${did}/fm.plyr.privateMedia/self`;
-const testTitle = /^live [a-z ]+ check \d{4}-\d{2}-\d{2}T/;
+const testTitle = /^live .+ check \d{4}-\d{2}-\d{2}T/;
+const staleAfterMs = 60 * 60 * 1000;
+// the age rule only ever applies to an account minted for the checks, never one with real tracks on it
+const dedicatedHandle = /^live-[a-z-]+\.pds\.plyr\.fm$/;
+let dedicated = false;
+const isLeftover = (value, now = Date.now()) => testTitle.test(value?.title ?? '')
+  || (dedicated && now - Date.parse(value?.createdAt ?? '') > staleAfterMs);
 // fixtures earlier staging smoke runs left in the legacy staging collection, never cleaned up by those runs
 const stagingCollection = 'fm.plyr.stg.track';
 const stagingFixture = /^(publishing smoke \d+ |stg smoke )/;
@@ -42,12 +49,13 @@ async function all(method, params, token) {
 const { ok, value: session } = await call('com.atproto.server.createSession', { body: { identifier: handle, password } });
 assert.ok(ok && session.did?.startsWith('did:plc:') && session.accessJwt, 'could not sign in to the test account');
 const token = session.accessJwt, did = session.did;
+dedicated = dedicatedHandle.test(session.handle ?? '');
 const errors = [];
 let removed = 0;
 
 try {
   for (const record of await all('com.atproto.repo.listRecords', { repo: did, collection }, token)) {
-    if (!testTitle.test(record.value?.title ?? '')) continue;
+    if (!isLeftover(record.value)) continue;
     const rkey = record.uri.split('/').pop();
     const result = await call('com.atproto.repo.deleteRecord', { body: { repo: did, collection, rkey, swapRecord: record.cid }, token });
     if (!result.ok) { errors.push(new Error(`could not delete public "${record.value.title}": ${result.value.error}`)); continue; }
@@ -66,7 +74,7 @@ try {
     console.log(`deleted staging fixture "${record.value.title}"`);
   }
   for (const record of await all('com.atproto.space.listRecords', { space: privateSpace(did), repo: did, collection }, token)) {
-    if (!testTitle.test(record.value?.title ?? '')) continue;
+    if (!isLeftover(record.value)) continue;
     const result = await call('com.atproto.space.deleteRecord', { body: { space: privateSpace(did), repo: did, collection, rkey: record.rkey }, token });
     if (!result.ok) { errors.push(new Error(`could not delete only-you "${record.value.title}": ${result.value.error}`)); continue; }
     removed++;
