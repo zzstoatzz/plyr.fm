@@ -70,6 +70,10 @@ for (const file of files) {
   }
   for (const match of source.matchAll(/<Field\b[^>]*fontSize/g)) report('input-zoom', file, 'sets a font size on Field; Field keeps typing at 16px or more so iOS Safari does not zoom');
 
+  for (const match of source.matchAll(/<(\w+)\b[^<>]*>\{\s*([\w.]*(?:metadata\.description|\.bio|prose|comment\.text))\s*\}<\/\1>/g)) {
+    if (match[1] !== 'Prose') report('copyable-words', file, `<${match[1]}> renders ${match[2]}; render words people wrote in <Prose> so a long-press copies them`);
+  }
+
   for (const match of source.matchAll(/(?:^[ \t]*\/\/.*\n){4,}/gm)) {
     const line = source.slice(0, match.index).split('\n').length;
     report('comment-length', file, `comment block at line ${line} runs past three lines; rationale goes in the PR or docs`);
