@@ -38,8 +38,7 @@
             "INAlternativeAppName": "plyr",
             "INAlternativeAppNamePronunciationHint": "player"
           }
-        ],
-        "CFBundleSpokenName": "player F M"
+        ]
       },
       "entitlements": {
         "com.apple.developer.siri": true
