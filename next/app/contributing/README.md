@@ -44,4 +44,4 @@ entry whose file is gone.
 | `fs-sync` | expo-file-system `copy()`/`move()` (async) are awaited, never fire-and-forget | `await` it or call `copySync()`/`moveSync()` |
 | `audio-session` | every playing player keeps the iOS audio session between tracks | create it with `useOutputPlayer()` from `src/audio-output.ts` |
 | `input-zoom` | every `TextInput` sizes its text with `inputFontSize()`, and nothing passes a font size to `Field` | use `inputFontSize(theme.scale)` from `controls` |
-| `copyable-words` | descriptions, bios and comments people wrote can be long-pressed to select and copy | render them in `Prose` from `src/Text.tsx` |
+| `copyable-words` | descriptions, bios and comments people wrote can be long-pressed to select and copy | render them in `Prose` from `src/Text.tsx` (a read-only text view, so any part can be selected) |
