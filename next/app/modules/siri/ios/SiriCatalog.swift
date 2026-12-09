@@ -35,7 +35,13 @@ enum SiriCatalog {
           let name = [search.mediaName, search.albumName, search.artistName].compactMap({ clean($0) }).first else {
       return keepPlayingItem()
     }
-    let artistName = clean(search.artistName)
+    var name = name
+    var artistName = clean(search.artistName)
+    // Siri often hands over the whole phrase as the name: "X by Y"
+    if artistName == nil, let split = name.range(of: " by ", options: [.caseInsensitive, .backwards]) {
+      let title = clean(String(name[..<split.lowerBound])), artist = clean(String(name[split.upperBound...]))
+      if let title, let artist { name = title; artistName = artist }
+    }
     let wanted: String?
     switch search.mediaType {
     case .song: wanted = "track"
@@ -52,7 +58,18 @@ enum SiriCatalog {
       let theirs = hits.filter { fold($0.owner.display_name).contains(target) || fold($0.owner.handle).contains(target) }
       if !theirs.isEmpty { hits = theirs }
     }
-    return hits.first.map(item(for:))
+    // the search also matches handles and parts of names; a title said in full wins
+    let said = fold(name)
+    let ranked = hits.enumerated().sorted { a, b in
+      let left = rank(a.element, said), right = rank(b.element, said)
+      return left != right ? left > right : a.offset < b.offset
+    }
+    return ranked.first.map { item(for: $0.element) }
+  }
+
+  private static func rank(_ hit: Hit, _ said: String) -> Int {
+    let title = fold(hit.type == "artist" ? (hit.owner.display_name.isEmpty ? hit.owner.handle : hit.owner.display_name) : hit.title)
+    return title == said ? 2 : title.hasPrefix(said) ? 1 : 0
   }
 
   private static func clean(_ value: String?) -> String? {
