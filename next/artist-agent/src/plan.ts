@@ -1,0 +1,105 @@
+import type { Track } from '../../core/src/api.ts';
+import { trackAudience, audienceTitle, type Audience } from '../../core/src/access/audience.ts';
+import { describeRule, formatPrice, type Policy, type Rule } from '../../core/src/access/policy.ts';
+import { providerName, type StoreProduct } from '../../core/src/access/providers.ts';
+import { rulesPlan } from '../../core/src/access/move.ts';
+
+// the pure part of the artist helper: reading what the agent typed, finding
+// tracks and products, and saying what a change would do before it happens.
+
+export class UsageError extends Error {}
+
+export interface Flags { [name: string]: string[] }
+
+/** `who-can-listen x people --bought a --bought b --signed-in` → positionals + repeatable flags */
+export function parseArgs(argv: string[]): { positional: string[]; flags: Flags } {
+  const positional: string[] = [];
+  const flags: Flags = {};
+  for (let index = 0; index < argv.length; index++) {
+    const value = argv[index];
+    if (!value.startsWith('--')) { positional.push(value); continue; }
+    const [name, inline] = value.slice(2).split(/=(.*)/s, 2);
+    const next = argv[index + 1];
+    const takes = VALUE_FLAGS.has(name);
+    const flagValue = inline ?? (takes && next !== undefined && !next.startsWith('--') ? (index++, next) : '');
+    if (takes && !flagValue) throw new UsageError(`--${name} needs a value.`);
+    (flags[name] ??= []).push(flagValue);
+  }
+  return { positional, flags };
+}
+
+const VALUE_FLAGS = new Set(['bought', 'people', 'shop', 'store', 'api', 'port']);
+
+/** a track the artist named by its id, its at:// address, or its exact title */
+export function findTrack(tracks: Track[], text: string): Track {
+  const wanted = text.trim();
+  const byId = tracks.find(track => track.record.rkey === wanted || track.record.uri === wanted || track.id === wanted);
+  if (byId) return byId;
+  const titled = tracks.filter(track => track.metadata.title.trim().toLowerCase() === wanted.toLowerCase());
+  if (titled.length === 1) return titled[0];
+  if (titled.length > 1) throw new UsageError(`${titled.length} tracks are called "${wanted}". use the id instead: ${titled.map(track => track.record.rkey).join(', ')}`);
+  throw new UsageError(`no track called "${wanted}". run \`status\` to see your tracks and their ids.`);
+}
+
+/** a product the artist named by its address or its exact title, among what their stores sell */
+export function findProduct(products: StoreProduct[], text: string): StoreProduct {
+  const wanted = text.trim();
+  const exact = products.find(product => product.product === wanted);
+  if (exact) return exact;
+  const titled = products.filter(product => product.title.toLowerCase() === wanted.toLowerCase());
+  if (titled.length === 1) return titled[0];
+  if (titled.length > 1) throw new UsageError(`more than one product is called "${wanted}". use its address from \`products\`.`);
+  throw new UsageError(`no product called "${wanted}" in your connected stores. run \`products\` to see them.`);
+}
+
+export interface Target { audience: Exclude<Audience, 'only-you'>; rules: Rule[] }
+
+/** what the agent asked for, as an audience and the ways in */
+export function readTarget(positional: string[], flags: Flags, products: StoreProduct[], members: string[]): Target {
+  const choice = positional[0];
+  if (choice === 'everyone') {
+    if (flags.bought || flags.supporters || flags['signed-in'] || flags.people) throw new UsageError('everyone can already play it: drop the --bought / --supporters / --signed-in / --people options.');
+    return { audience: 'everyone', rules: [] };
+  }
+  if (choice === 'only-you') throw new UsageError('moving a track to only you is done on plyr.fm itself, not here.');
+  if (choice !== 'people') throw new UsageError('say who can listen: `everyone`, or `people` with at least one of --bought, --supporters, --signed-in, --people.');
+  const rules: Rule[] = [];
+  for (const text of flags.bought ?? []) {
+    const product = findProduct(products, text);
+    rules.push({ kind: 'receipt', provider: product.provider, storefront: product.storefront, product: product.product });
+  }
+  if (flags.supporters) rules.push({ kind: 'supporter' });
+  if (flags['signed-in']) rules.push({ kind: 'signedIn' });
+  if (members.length) rules.push({ kind: 'members', members });
+  if (!rules.length) throw new UsageError('`people` needs at least one way in: --bought <product>, --supporters, --signed-in, or --people <handles>.');
+  return { audience: 'supporters', rules };
+}
+
+/** "people who bought RX TAPES on bazaar ($5)" */
+export function ruleLine(rule: Rule, products: StoreProduct[], price: (amount: number, currency: string) => string = formatPrice): string {
+  if (rule.kind !== 'receipt') return rule.kind === 'members' ? `people you name (${rule.members.length})` : describeRule(rule);
+  const product = products.find(item => item.product === rule.product);
+  const cost = product?.price ? ` (${price(product.price.amount, product.price.currency)})` : '';
+  return `people who bought ${product ? `"${product.title}"` : rule.product} on ${providerName(rule.provider)}${cost}`;
+}
+
+function audienceLine(audience: Audience, rules: Rule[], products: StoreProduct[]): string {
+  if (audience !== 'supporters') return audienceTitle(audience);
+  return `${audienceTitle(audience)}: ${rules.map(rule => ruleLine(rule, products)).join('; ') || 'nobody yet'}`;
+}
+
+/** the dry run: what changes for this track, in words the artist can check */
+export function describeChange(track: Track, policies: Policy[], target: Target, products: StoreProduct[]): { lines: string[]; changes: boolean } {
+  const from = trackAudience(track);
+  const current = from === 'supporters' ? policies.map(policy => policy.rule) : [];
+  const lines = [`"${track.metadata.title}" (${track.record.rkey})`, `  now:   ${audienceLine(from, current, products)}`];
+  if (from === 'only-you') return { lines: [...lines, '  only you tracks are changed on plyr.fm itself.'], changes: false };
+  const plan = target.audience === 'supporters' && from === 'supporters' ? rulesPlan(policies, target.rules) : undefined;
+  const same = from === target.audience && (!plan || (!plan.add.length && !plan.remove.length));
+  lines.push(`  after: ${audienceLine(target.audience, target.rules, products)}`);
+  if (same) return { lines: [...lines, '  nothing to change.'], changes: false };
+  if (from === 'everyone' && target.audience === 'supporters') lines.push('  the audio moves into a permissioned space on your PDS. the track stays listed; only the people above can play it.');
+  if (from === 'supporters' && target.audience === 'everyone') lines.push('  the audio moves back onto the public track. anyone can play it.');
+  if (target.rules.some(rule => rule.kind === 'members')) lines.push('  note: the list of people you name is public.');
+  return { lines, changes: true };
+}

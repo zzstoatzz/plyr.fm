@@ -14,6 +14,7 @@ export default defineConfig({
       sidebar: [
         { slug: 'listeners' },
         { slug: 'artists' },
+        { slug: 'agents' },
         { slug: 'moderation' },
         {
           label: 'developers',
