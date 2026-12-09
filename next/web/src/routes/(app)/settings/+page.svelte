@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
-	import { addGrants, auth, authorizeScrobbling, canScrobble, grantFailure } from '$lib/auth';
+	import { addGrants, auth, authorizeScrobbling, canScrobble, forgetScrobbling, grantFailure } from '$lib/auth';
 	import { authConfig } from '$lib/auth-config';
 	import { player } from '$lib/player.svelte';
 	import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
@@ -25,7 +25,7 @@
 	let rememberChanged = $state(false);
 
 	async function toggleScrobbling(input: HTMLInputElement) {
-		if (!input.checked) { setPrefs({ tealScrobbling: false }); return; }
+		if (!input.checked) { forgetScrobbling(); setPrefs({ tealScrobbling: false }); return; }
 		scrobbleError = false;
 		authorizing = true;
 		try { await authorizeScrobbling(); }

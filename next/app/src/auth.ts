@@ -1,7 +1,8 @@
 import { ExpoOAuthClient, TokenInvalidError, TokenRefreshError, TokenRevokedError, type OAuthSession } from '@atproto/oauth-client-expo';
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
-import { NATIVE_REDIRECT_URI, MODERATOR_SCOPE_PARTS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
+import { createKeptGrants } from '@plyr/next-core/kept-grants';
+import { BASE_SCOPE_PARTS, NATIVE_REDIRECT_URI, MODERATOR_SCOPE_PARTS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
 import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { restoreWithin, type RestoreOutcome } from './auth-restore';
 import { clearAuth, getAuth, scopeFor, setAuth } from './auth-state';
@@ -16,6 +17,8 @@ const RESTORE_DEADLINE_MS = 8000;
 // the same list the served native client metadata registers
 const REGISTERED_SCOPE = registeredScopeParts({ SCOPE_PARTS, MODERATOR_SCOPE_PARTS });
 let grantedScope = '';
+// a sign-in asks again for the grants this account had added here (teal.fm, the review queue)
+const keptGrants = createKeptGrants({ read: readLocal, write: writeLocal }, REGISTERED_SCOPE, MODERATOR_SCOPE_PARTS);
 let client: ExpoOAuthClient | undefined;
 function oauthClient() {
 	return client ??= new ExpoOAuthClient({
@@ -37,6 +40,7 @@ function oauthClient() {
 
 function activate(session: OAuthSession, scope: string) {
 	grantedScope = scope;
+	keptGrants.remember(session.did, null, scope);
 	setAuth(session.did, { handle: session.fetchHandler.bind(session) }, scope);
 }
 
@@ -83,10 +87,11 @@ export async function login(identifier: string, deviceOnly = false, intent?: str
 	const handle = identifier.trim().replace(/^@/, '');
 	await prepareQueueLogin();
 	const session = await oauthClient().signIn(handle, {
-		scope: scopeFor(deviceOnly),
+		scope: keptGrants.scopeFor(handle, deviceOnly ? BASE_SCOPE_PARTS : SCOPE_PARTS),
 		redirect_uri: NATIVE_REDIRECT_URI
 	});
 	activate(session, (await session.getTokenInfo()).scope);
+	if (!handle.startsWith('did:')) keptGrants.rememberHandle(session.did, handle);
 	writeLocal(ACTIVE_KEY, session.did);
 }
 
@@ -97,6 +102,12 @@ export async function createAccount(provider: string, _intent?: string) {
 	});
 	activate(session, (await session.getTokenInfo()).scope);
 	writeLocal(ACTIVE_KEY, session.did);
+}
+
+/** the teal.fm switch turned off: a later sign-in stops asking for teal.fm */
+export function forgetScrobbling() {
+	const { did } = getAuth();
+	if (did) keptGrants.forget(did, TEAL_SCOPE_PARTS);
 }
 
 export function canScrobble() {

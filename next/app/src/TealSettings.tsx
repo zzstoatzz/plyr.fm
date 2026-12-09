@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Switch } from 'react-native';
 import { useAppearance } from './appearance';
-import { authorizeScrobbling, canScrobble, useAuth } from './auth';
+import { authorizeScrobbling, canScrobble, forgetScrobbling, useAuth } from './auth';
 import { Copy } from './controls';
 import { Plugs } from './icons';
 import { useAppPreferences } from './preference-context';
@@ -18,6 +18,7 @@ export function TealSettings() {
   async function toggle(enabled: boolean) {
     setError(false);
     if (!enabled) {
+      forgetScrobbling();
       setPreferences({ tealScrobbling: false });
       return;
     }
