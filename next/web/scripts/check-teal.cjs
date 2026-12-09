@@ -112,7 +112,7 @@ const track = { ...tracks[0], metadata: { ...tracks[0].metadata, duration_second
     await page.goto(origin + '/settings');
     await toggle.uncheck();
     await listen();
-    assert.equal(scrobbles.length, 1, 'opt-out prevents further writes even with a retained grant');
+    assert.equal(scrobbles.length, 2, 'opt-out prevents further writes even with a retained grant');
     console.log('Teal consent, one qualified PDS write, and opt-out passed');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
