@@ -1,7 +1,8 @@
 # native audio patch
 
 `expo-audio+58.0.11.patch` adds iOS next/previous events to Expo's single
-`AudioPlayer`. Install with `bun install --frozen-lockfile` from `next/`. Bun applies the patch during install. A native rebuild is required after changing the patch.
+`AudioPlayer`, and holds a short background task when a track ends so a locked
+phone stays awake until the app's queue starts the next one. Install with `bun install --frozen-lockfile` from `next/`. Bun applies the patch during install. A native rebuild is required after changing the patch.
 
 Expo keeps ownership of `MPRemoteCommandCenter`, metadata, seeking and playback.
 The app handles the new events through its existing personal queue and Jam

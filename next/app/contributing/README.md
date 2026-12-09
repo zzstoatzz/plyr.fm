@@ -42,4 +42,5 @@ entry whose file is gone.
 | `hand-rolled-roles` | tab, combobox, listbox, slider, dialog, menu and similar roles come from one shared control | reuse it, or add the behavior under `src/behaviors/` with its tests |
 | `comment-length` | comment blocks stay at three lines or fewer | the rationale goes in the PR or a doc |
 | `fs-sync` | expo-file-system `copy()`/`move()` (async) are awaited, never fire-and-forget | `await` it or call `copySync()`/`moveSync()` |
+| `audio-session` | every playing player keeps the iOS audio session between tracks | create it with `useOutputPlayer()` from `src/audio-output.ts` |
 | `input-zoom` | every `TextInput` sizes its text with `inputFontSize()`, and nothing passes a font size to `Field` | use `inputFontSize(theme.scale)` from `controls` |

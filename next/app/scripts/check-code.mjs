@@ -61,6 +61,10 @@ for (const file of files) {
     }
   }
 
+  if (file !== 'src/audio-output.ts' && /\buseAudioPlayer\(/.test(source)) {
+    report('audio-session', file, 'creates a player with useAudioPlayer; use useOutputPlayer() so a locked phone keeps playing the queue');
+  }
+
   if (/<TextInput\b/.test(source) && !/fontSize: inputFontSize\(/.test(source)) {
     report('input-zoom', file, 'renders a TextInput without inputFontSize(); iOS Safari zooms into text fields under 16px');
   }
