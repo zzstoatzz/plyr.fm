@@ -33,7 +33,7 @@ export function SiriHost() {
       const { player, did, hiddenTags } = latest.current;
       try {
         const start = await siriPlay(api, request, {
-          paused: !!player.current && !player.isPlaying() && !player.live,
+          loaded: !!player.current && !player.live,
           keepPlaying: () => keepPlayingSource(api, { did: () => did ?? undefined, hiddenTags: () => hiddenTags, blocked: blockedSet })(undefined),
         });
         if ('resume' in start) player.setPlaying(true);

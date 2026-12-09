@@ -26,14 +26,15 @@ export function siriRequest(value: unknown): SiriRequest | undefined {
 
 /**
  * What to start for a Siri request: the same thing pressing play on that search result's page starts.
- * Nothing in particular resumes what's paused, or starts keep playing, which holds hidden tags and blocks.
+ * Nothing in particular carries on with what's loaded, or starts keep playing, which holds hidden tags and blocks.
  */
 export async function siriPlay(api: Api, request: SiriRequest, options: {
-  paused: boolean;
+  /** something is loaded to carry on with, playing or paused */
+  loaded: boolean;
   keepPlaying(): Promise<Page<Track>>;
 }): Promise<SiriPlay> {
   if (request.kind === 'keep-playing') {
-    if (options.paused) return { resume: true };
+    if (options.loaded) return { resume: true };
     const queue = (await options.keepPlaying()).data;
     if (!queue.length) throw new SiriRefusal('plyr.fm has nothing to play right now');
     return { track: queue[0], queue, label: 'keep playing' };
