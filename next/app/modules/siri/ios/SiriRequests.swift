@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Intents
 
@@ -77,6 +78,10 @@ final class PlayMediaHandler: NSObject, INPlayMediaIntentHandling {
       await SiriRequests.shared.hold(item)
       return INPlayMediaIntentResponse(code: .continueInApp, userActivity: nil)
     }
+    // the app may be in the background; claim audio now so the player can start there
+    let session = AVAudioSession.sharedInstance()
+    try? session.setCategory(.playback, mode: .default)
+    try? session.setActive(true)
     let failure = await SiriRequests.shared.play(item)
     return INPlayMediaIntentResponse(code: failure == nil ? .success : .failure, userActivity: nil)
   }
