@@ -62,7 +62,11 @@ enum SiriCatalog {
     let said = fold(name)
     let ranked = hits.enumerated().sorted { a, b in
       let left = rank(a.element, said), right = rank(b.element, said)
-      return left != right ? left > right : a.offset < b.offset
+      if left != right { return left > right }
+      // a name that fits several kinds of thing means the track, then the release it's on
+      let order = ["track", "album", "playlist", "artist"]
+      let leftKind = order.firstIndex(of: a.element.type) ?? 4, rightKind = order.firstIndex(of: b.element.type) ?? 4
+      return wanted == nil && leftKind != rightKind ? leftKind < rightKind : a.offset < b.offset
     }
     return ranked.first.map { item(for: $0.element) }
   }

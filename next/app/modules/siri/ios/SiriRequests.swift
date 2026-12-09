@@ -7,8 +7,20 @@ import Intents
 final class SiriRequests {
   static let shared = SiriRequests()
 
-  /// set while JS is listening; Siri only plays in the background when someone is there to play
-  var deliver: ((String) -> Void)?
+  /// set while JS is running; a request it misses waits in `pending` until JS asks for it
+  private(set) var deliver: ((String) -> Void)?
+  private var owner: ObjectIdentifier?
+
+  func attach(_ module: AnyObject, deliver: @escaping (String) -> Void) {
+    owner = ObjectIdentifier(module)
+    self.deliver = deliver
+  }
+
+  func detach(_ module: AnyObject) {
+    guard owner == ObjectIdentifier(module) else { return }
+    owner = nil
+    deliver = nil
+  }
   private(set) var pending: (id: String, json: String)?
   private var waiting: [String: CheckedContinuation<String?, Never>] = [:]
 

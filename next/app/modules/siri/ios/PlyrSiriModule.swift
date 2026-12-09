@@ -6,11 +6,14 @@ public class PlyrSiriModule: Module {
     Name("PlyrSiri")
     Events("request")
 
-    OnStartObserving {
-      Task { @MainActor in SiriRequests.shared.deliver = { [weak self] json in self?.sendEvent("request", ["request": json]) } }
+    // Siri plays in the background only while JS is up; the main queue keeps create and destroy in order.
+    OnCreate {
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated { SiriRequests.shared.attach(self) { [weak self] json in self?.sendEvent("request", ["request": json]) } }
+      }
     }
-    OnStopObserving {
-      Task { @MainActor in SiriRequests.shared.deliver = nil }
+    OnDestroy {
+      DispatchQueue.main.async { MainActor.assumeIsolated { SiriRequests.shared.detach(self) } }
     }
 
     AsyncFunction("pending") { () async -> String? in

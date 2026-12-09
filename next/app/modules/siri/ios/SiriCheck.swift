@@ -6,7 +6,8 @@ import Intents
 public class SiriCheckSubscriber: ExpoAppDelegateSubscriber {
   public func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
     #if DEBUG
-    guard url.host == "siri-check", let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
+    guard url.host == "siri-check" else { return false }
+    let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
     let value = { (name: String) in query.first { $0.name == name }?.value }
     let types: [String: INMediaItemType] = ["song": .song, "album": .album, "artist": .artist, "playlist": .playlist]
     let search = INMediaSearch(mediaType: types[value("type") ?? ""] ?? .unknown, sortOrder: .unknown, mediaName: value("name"),
