@@ -11,7 +11,7 @@ import { timeAgo } from './home-state';
 import { DotsThree, Trash } from './icons';
 import { usePlayback } from './playback';
 import { PREVIEW_ROWS, commentAuthor, commentRows, emojiOnly, reachedComments } from '@plyr/next-core/timed-comments';
-import { Text } from './Text';
+import { Prose, Text } from './Text';
 import { toast } from './toast';
 import { removeComment, useTrackComments } from './track-comments';
 import { useBlocked } from './moderation/blocking';
@@ -75,7 +75,7 @@ function Stamp({ ms, name, seek }: { ms: number; name: string; seek?: (seconds: 
 function Said({ text, passing }: { text: string; passing: boolean }) {
   const theme = useAppearance();
   const emoji = emojiOnly(text);
-  return <Text selectable style={{ color: theme.text, fontSize: (emoji ? 30 : 16) * theme.scale, lineHeight: (emoji ? 33 : 22) * theme.scale, fontWeight: passing && !emoji ? '700' : '400' }}>{text}</Text>;
+  return <Prose style={{ color: theme.text, fontSize: (emoji ? 30 : 16) * theme.scale, lineHeight: (emoji ? 33 : 22) * theme.scale, fontWeight: passing && !emoji ? '700' : '400' }}>{text}</Prose>;
 }
 
 function Face({ uri, passing }: { uri?: string | null; passing: boolean }) {

@@ -11,7 +11,7 @@ import { ListeningNowStatus } from './ListeningNow';
 import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 import { compactCount } from './home-state';
 import { CaretRight, DotsThree, Heart, PencilSimple, ShareNetwork, Shuffle } from './icons';
-import { Text } from './Text';
+import { Prose, Text } from './Text';
 import { toast } from './toast';
 import { useAppPreferences } from './preference-context';
 import { atClient, profileUrl } from '@plyr/next-core/at-clients';
@@ -53,7 +53,7 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
         {({ pressed }) => <Text numberOfLines={1} style={{ color: pressed ? theme.text : theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, textAlign: 'center' }}>@{artist.handle}</Text>}
       </Pressable> : null}
       <ListeningNowStatus did={artist.did} name={name} />
-      {artist.bio ? <Text style={{ marginTop: 12, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' }}>{artist.bio}</Text> : null}
+      {artist.bio ? <Prose style={{ marginTop: 12, textAlign: 'center' }}>{artist.bio}</Prose> : null}
     </View>
 
     {totals ? <View style={styles.chips} accessibilityRole="summary">
