@@ -5,6 +5,7 @@ import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-cor
 import { CONFIDENTIAL_METADATA_FILE, oauthMetadata, registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { apiSigner, assertingFetch } from '@plyr/next-core/client-assertion';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
+import { createKeptGrants } from '@plyr/next-core/kept-grants';
 import { IDENTITY_SCOPE } from '@plyr/next-core/labeler-identity';
 import { setPrefs } from './prefs.svelte';
 import { returnPath } from '@plyr/next-core/return-path';
@@ -22,6 +23,11 @@ export function canScrobble() { return hasTealGrant(grantedScope); }
 export function canLogPlays() { return hasTealPlayGrant(grantedScope); }
 export function canChangeIdentity() { return grantedScope.split(' ').includes(IDENTITY_SCOPE); }
 export const auth = createAuthState(authConfig, handler => new Client({ handler }));
+// a sign-in asks again for the grants this account had added in this browser (teal.fm, the review queue)
+const keptGrants = createKeptGrants({
+	read: key => { try { return localStorage.getItem(key); } catch { return null; } },
+	write: (key, value) => localStorage.setItem(key, value)
+}, REGISTERED_SCOPE, authConfig.MODERATOR_SCOPE_PARTS);
 
 const addAccountKey = 'plyr-next:add-account';
 const grantUpgradeKey = 'plyr-next:grant-upgrade';
@@ -46,6 +52,7 @@ auth.subscribe(() => {
 	// signed out, or switched to another account: the saved shelf must not draw for anyone else
 	if (ready && (!did || savedShelf()?.did !== did)) forgetShelf();
 	if (!did) return;
+	keptGrants.rememberHandle(did, handle);
 	const known = knownAccounts();
 	saveKnownAccounts([{ did, handle: handle || known.find(item => item.did === did)?.handle || null }, ...known.filter(item => item.did !== did)]);
 });
@@ -189,6 +196,7 @@ async function activate(session: OAuthSession, current = () => true) {
 	const token = await session.getTokenInfo();
 	if (!current()) return;
 	grantedScope = token.scope;
+	keptGrants.remember(session.did, null, token.scope);
 	auth.setAuth(session.did, { handle: session.fetchHandler.bind(session) }, token.scope);
 }
 
@@ -272,7 +280,7 @@ async function initialize() {
 
 export async function login(identifier: string, deviceOnly: boolean, intent?: string, addAccount: boolean | 'reconnect' = false) {
 	await prepareQueueLogin();
-	const scope = auth.scopeFor(deviceOnly);
+	const scope = keptGrants.scopeFor(identifier, deviceOnly ? authConfig.BASE_SCOPE_PARTS : authConfig.SCOPE_PARTS);
 	const previous = addAccount ? auth.getAuth().did : null;
 	if (previous) sessionStorage.setItem(addAccountKey, previous);
 	try {
@@ -328,6 +336,12 @@ export async function finishIdentityChange(did: Did) {
 	const identityOnly = grantedScope.split(' ').every(part => part === 'atproto' || part === IDENTITY_SCOPE);
 	try { await switchAccount(previous as Did); } catch { return; }
 	if (identityOnly) await forgetAccount(did);
+}
+
+/** the teal.fm switch turned off: a later sign-in stops asking for teal.fm */
+export function forgetScrobbling() {
+	const { did } = auth.getAuth();
+	if (did) keptGrants.forget(did, TEAL_SCOPE_PARTS);
 }
 
 export async function authorizeScrobbling() {
