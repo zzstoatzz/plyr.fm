@@ -84,6 +84,12 @@ nate first. Add an entry when a PR settles something.
   rewritten to the short id when it is read. The codec lives in three copies
   (backend `record_id.zig`, core `record-ids.ts`, `web/edge/link-preview.js`)
   that must issue the same id.
+- Siri ("play X on plyr.fm") is SiriKit's `INPlayMediaIntent`, handled in the
+  app with no extension (`modules/siri`). The search Siri resolves against runs
+  natively against `fm.plyr.unspecced.search`, minus the blocks JS mirrors in,
+  so Siri gets an answer before JS is up; JS plays the pick the way that page's
+  play button does. iOS 27's App Intents `.audio.playAudio` schema replaces it
+  once builds use Xcode 27.
 
 ## known and open
 

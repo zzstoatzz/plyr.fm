@@ -33,7 +33,7 @@ final class SiriRequests {
       waiting[id] = continuation
       deliver?(json)
       Task { @MainActor in
-        try? await Task.sleep(nanoseconds: 15_000_000_000)
+        try? await Task.sleep(nanoseconds: 8_000_000_000)
         self.finish(id, failure: "plyr.fm took too long to start")
       }
     }
@@ -53,7 +53,7 @@ final class SiriRequests {
   private static func json(id: String, item: INMediaItem) -> String {
     let identifier = item.identifier ?? SiriCatalog.keepPlaying
     let parts = identifier.split(separator: ":", maxSplits: 1).map(String.init)
-    var body: [String: String] = ["id": id, "kind": parts[0]]
+    var body: [String: String] = ["id": id, "kind": parts.count == 2 ? parts[0] : SiriCatalog.keepPlaying]
     if parts.count == 2 { body["target"] = parts[1] }
     if let title = item.title { body["title"] = title }
     let data = (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{}".utf8)

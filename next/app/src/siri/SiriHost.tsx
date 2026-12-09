@@ -19,11 +19,13 @@ export function SiriHost() {
   const latest = useRef({ player, did: auth.did, hiddenTags: preferences.hiddenTags });
   latest.current = { player, did: auth.did, hiddenTags: preferences.hiddenTags };
 
-  useEffect(() => { siriNative?.configure(API_URL, [...blocked]); }, [blocked]);
+  // until the account is restored its blocks aren't known: neither search nor play goes ahead without them
+  const ready = auth.ready;
+  useEffect(() => { if (ready) siriNative?.configure(API_URL, [...blocked]); }, [ready, blocked]);
 
   useEffect(() => {
     const native = siriNative;
-    if (!native) return;
+    if (!native || !ready) return;
     const handled = new Set<string>();
     async function handle(raw: string | null) {
       let request;
@@ -46,7 +48,7 @@ export function SiriHost() {
     const subscription = native.addListener('request', event => void handle(event.request));
     void native.pending().then(handle, () => undefined);
     return () => subscription.remove();
-  }, []);
+  }, [ready]);
 
   return null;
 }

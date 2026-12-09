@@ -93,7 +93,7 @@ enum SiriCatalog {
     url.queryItems = [URLQueryItem(name: "q", value: String(q.prefix(100))), URLQueryItem(name: "limit", value: "10")]
     if let type { url.queryItems?.append(URLQueryItem(name: "types", value: type)) }
     guard let target = url.url else { return [] }
-    var request = URLRequest(url: target, timeoutInterval: 6)
+    var request = URLRequest(url: target, timeoutInterval: 4)
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     guard let (data, response) = try? await URLSession.shared.data(for: request),
           (response as? HTTPURLResponse)?.statusCode == 200,
