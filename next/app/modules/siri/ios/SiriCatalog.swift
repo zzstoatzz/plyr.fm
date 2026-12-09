@@ -32,10 +32,10 @@ enum SiriCatalog {
   /// The best match for the request, or nil when nothing on plyr.fm fits.
   static func find(_ search: INMediaSearch?) async -> INMediaItem? {
     guard let search, search.reference != .currentlyPlaying,
-          let name = [search.mediaName, search.albumName, search.artistName].compactMap({ clean($0) }).first else {
+          let spoken = [search.mediaName, search.albumName, search.artistName].compactMap({ clean($0) }).first else {
       return keepPlayingItem()
     }
-    var name = name
+    var name = spoken
     var artistName = clean(search.artistName)
     // Siri often hands over the whole phrase as the name: "X by Y"
     if artistName == nil, let split = name.range(of: " by ", options: [.caseInsensitive, .backwards]) {

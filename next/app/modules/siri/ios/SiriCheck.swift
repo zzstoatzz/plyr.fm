@@ -13,8 +13,7 @@ public class SiriCheckSubscriber: ExpoAppDelegateSubscriber {
                                artistName: value("artist"), albumName: nil, genreNames: nil, moodNames: nil, releaseDate: nil, reference: .unknown, mediaIdentifier: nil)
     Task { @MainActor in
       let handler = PlayMediaHandler()
-      let resolved = await handler.resolveMediaItems(for: INPlayMediaIntent(mediaItems: nil, mediaContainer: nil, playShuffled: nil, playbackRepeatMode: .unknown, resumePlayback: nil, playbackQueueLocation: .unknown, playbackSpeed: nil, mediaSearch: search))
-      let item = resolved.first?.resolvedValue
+      let item = await SiriCatalog.find(search)
       NSLog("[siri-check] resolved %@ (%@)", item?.identifier ?? "nothing", item?.title ?? "")
       guard let item else { return }
       let intent = INPlayMediaIntent(mediaItems: [item], mediaContainer: nil, playShuffled: nil, playbackRepeatMode: .unknown, resumePlayback: nil, playbackQueueLocation: .unknown, playbackSpeed: nil, mediaSearch: search)
