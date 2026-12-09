@@ -4,7 +4,8 @@ import { LoadingWatchdog } from './loading-watchdog';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayerStatus } from 'expo-audio';
+import { useOutputPlayer } from './audio-output';
 import type { Track } from '@plyr/next-core/api';
 import { restoreAuth, useAuth } from './auth';
 import { getAuth } from './auth-state';
@@ -33,7 +34,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
 }) {
   const auth = useAuth();
   const { confirmScrobblingConsent } = useAppPreferences();
-  const player = useAudioPlayer(null, { updateInterval: 250 });
+  const player = useOutputPlayer(250);
   const emittedStatus = useAudioPlayerStatus(player);
   const accounting = usePlayerAccounting(player);
   const [queue, setQueue] = useState<Track[]>([]);
