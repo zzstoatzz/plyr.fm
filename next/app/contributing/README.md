@@ -43,4 +43,4 @@ entry whose file is gone.
 | `comment-length` | comment blocks stay at three lines or fewer | the rationale goes in the PR or a doc |
 | `fs-sync` | expo-file-system `copy()`/`move()` (async) are awaited, never fire-and-forget | `await` it or call `copySync()`/`moveSync()` |
 | `input-zoom` | every `TextInput` sizes its text with `inputFontSize()`, and nothing passes a font size to `Field` | use `inputFontSize(theme.scale)` from `controls` |
-| `copyable-words` | descriptions, bios and comments people wrote can be long-pressed to select and copy | render them in `Prose` from `src/Text.tsx` |
+| `copyable-words` | descriptions, bios and comments people wrote can be long-pressed to select and copy | render them in `Prose` from `src/Text.tsx` (a read-only text view, so any part can be selected) |

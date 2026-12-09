@@ -61,7 +61,7 @@ for (const file of files) {
     }
   }
 
-  if (/<TextInput\b/.test(source) && !/fontSize: inputFontSize\(/.test(source)) {
+  if (/<TextInput\b(?![^>]*editable=\{false\})/.test(source) && !/fontSize: inputFontSize\(/.test(source)) {
     report('input-zoom', file, 'renders a TextInput without inputFontSize(); iOS Safari zooms into text fields under 16px');
   }
   for (const match of source.matchAll(/<Field\b[^>]*fontSize/g)) report('input-zoom', file, 'sets a font size on Field; Field keeps typing at 16px or more so iOS Safari does not zoom');

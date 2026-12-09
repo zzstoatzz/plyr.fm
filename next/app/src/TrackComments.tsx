@@ -72,10 +72,10 @@ function Stamp({ ms, name, seek }: { ms: number; name: string; seek?: (seconds: 
   return seek ? <Pressable accessibilityRole="button" accessibilityLabel={`Play from ${stamp}, comment by ${name}`} hitSlop={12} onPress={() => seek(ms / 1000)}>{text}</Pressable> : text;
 }
 
-function Said({ text, passing }: { text: string; passing: boolean }) {
+function Said({ text, passing, whole }: { text: string; passing: boolean; whole?: boolean }) {
   const theme = useAppearance();
   const emoji = emojiOnly(text);
-  return <Prose style={{ color: theme.text, fontSize: (emoji ? 30 : 16) * theme.scale, lineHeight: (emoji ? 33 : 22) * theme.scale, fontWeight: passing && !emoji ? '700' : '400' }}>{text}</Prose>;
+  return <Prose whole={whole} style={{ color: theme.text, fontSize: (emoji ? 30 : 16) * theme.scale, lineHeight: (emoji ? 33 : 22) * theme.scale, fontWeight: passing && !emoji ? '700' : '400' }}>{text}</Prose>;
 }
 
 function Face({ uri, passing }: { uri?: string | null; passing: boolean }) {
@@ -100,7 +100,7 @@ function PileRow({ items, text, at, passing, seek, open }: { items: TrackComment
         <Stamp ms={at} name={who} seek={seek} />
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={`Show everyone who left ${text}`} onPress={open} style={styles.pile}>
-        <Said text={text} passing={passing} />
+        <Said text={text} passing={passing} whole />
         <Text style={[styles.numeric, { color: theme.muted, fontSize: 15 * theme.scale, fontWeight: '700' }]}>× {items.length}</Text>
       </Pressable>
     </View>
