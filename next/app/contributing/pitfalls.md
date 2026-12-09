@@ -36,6 +36,10 @@ instead. Add one when something bites.
 - **Browser globals can crash native startup.** Keep browser integrations in `next/web`.
 - **The iOS player depends on a pinned `expo-audio` patch.** Changing it needs
   a native rebuild; see [patches/README.md](../patches/README.md).
+- **expo-audio releases the iOS audio session when a track ends.** On a locked
+  phone the queue then never starts the next track (#3182). Create players with
+  `useOutputPlayer()`, which keeps the session; the `audio-session` lint rule
+  enforces it.
 
 ## web layers and space
 
