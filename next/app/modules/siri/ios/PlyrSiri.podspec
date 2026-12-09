@@ -10,6 +10,6 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.dependency 'Expo'
-  s.frameworks = 'Intents'
+  s.frameworks = 'Intents', 'AVFoundation'
   s.source_files = '**/*.swift'
 end

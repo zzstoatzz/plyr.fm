@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Intents
 
@@ -68,11 +69,20 @@ final class PlayMediaHandler: NSObject, INPlayMediaIntentHandling {
     return INPlayMediaMediaItemResolutionResult.successes(with: [item])
   }
 
+  /// Already running in the app, so play here and answer once it's started. `.handleInApp` is the
+  /// extension's way to hand over to the app; from the app's own handler Siri treats it as an error.
   func handle(intent: INPlayMediaIntent) async -> INPlayMediaIntentResponse {
     guard let item = intent.mediaItems?.first else { return INPlayMediaIntentResponse(code: .failure, userActivity: nil) }
-    // JS is running: play in the background. Otherwise open the app, which plays the request once it starts.
-    if await SiriRequests.shared.deliver != nil { return INPlayMediaIntentResponse(code: .handleInApp, userActivity: nil) }
-    await SiriRequests.shared.hold(item)
-    return INPlayMediaIntentResponse(code: .continueInApp, userActivity: nil)
+    guard await SiriRequests.shared.deliver != nil else {
+      // no JS yet (launched in the background): open the app, which plays the request once it starts
+      await SiriRequests.shared.hold(item)
+      return INPlayMediaIntentResponse(code: .continueInApp, userActivity: nil)
+    }
+    // the app may be in the background; claim audio now so the player can start there
+    let session = AVAudioSession.sharedInstance()
+    try? session.setCategory(.playback, mode: .default)
+    try? session.setActive(true)
+    let failure = await SiriRequests.shared.play(item)
+    return INPlayMediaIntentResponse(code: failure == nil ? .success : .failure, userActivity: nil)
   }
 }
