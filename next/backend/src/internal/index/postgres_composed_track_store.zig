@@ -9,6 +9,7 @@
 
 const tag_cursor = @import("../identity/tag_cursor.zig");
 const scan_holds = @import("../moderation/scan_holds.zig");
+const check_accounts = @import("check_accounts.zig");
 const std = @import("std");
 const public_media = @import("../delivery/public_media.zig");
 const duration_store = @import("../delivery/postgres_duration_store.zig");
@@ -663,7 +664,7 @@ pub const discovery_policy = common_policy ++ published_policy ++
     \\    v.self_labels && ARRAY['sexual', 'porn']::text[]
     \\    OR COALESCE(pol.operator_labels, '[]'::jsonb) ?| ARRAY['sexual', 'porn']
     \\  )
-++ "\n" ++ scan_holds.not_held;
+++ "\n" ++ scan_holds.not_held ++ "\n" ++ check_accounts.excluded("v.owner_did");
 
 const artist_policy = common_policy ++ published_policy ++
     \\  AND v.collection = $1
@@ -1376,6 +1377,20 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     })).len);
     try std.testing.expect((try implementation.store().getByUri(a, pds_only_uri)) != null);
     _ = try pool.exec("DELETE FROM plyr_moderation.scan_holds", .{});
+    // a live-check account's track plays from its link and page but never reaches discovery
+    const check_did = "did:plc:mztj7zist7lpmn535vyd535u";
+    const check_uri = "at://" ++ check_did ++ "/fm.plyr.dev.track/check";
+    inline for (.{ .{ "account_availability", "repo_did = '" ++ did, "repo_did = $1 WHERE $2::text IS NOT NULL" }, .{ "actor_identities", "did = '" ++ did, "did = $1 WHERE $2::text IS NOT NULL" }, .{ "track_records", "record_uri = '" ++ pds_only_uri, "owner_did = $1, rkey = 'check', record_uri = $2" } }) |copy| {
+        _ = try pool.exec("CREATE TEMP TABLE check_copy AS SELECT * FROM plyr_index." ++ copy[0] ++ " WHERE " ++ copy[1] ++ "'", .{});
+        _ = try pool.exec("UPDATE check_copy SET " ++ copy[2], .{ check_did, check_uri });
+        _ = try pool.exec("INSERT INTO plyr_index." ++ copy[0] ++ " SELECT * FROM check_copy; DROP TABLE check_copy", .{});
+    }
+    const discovered = try implementation.store().listPublic(a, .{ .collection = "fm.plyr.dev.track", .scope = .discovery, .limit = 3, .after = null });
+    try std.testing.expectEqual(@as(usize, 1), discovered.len);
+    try std.testing.expectEqualStrings(pds_only_uri, discovered[0].value.record.uri);
+    try std.testing.expectEqual(@as(usize, 1), (try implementation.store().listPublic(a, .{ .collection = "fm.plyr.dev.track", .scope = .{ .artist = check_did }, .limit = 2, .after = null })).len);
+    try std.testing.expect((try implementation.store().getByUri(a, check_uri)) != null);
+    _ = try pool.exec("DELETE FROM plyr_index.track_records WHERE record_uri = $1", .{check_uri});
     // the newest track per artist is the first row of that artist's own listing
     const latest = try implementation.store().latestByArtists(a, "fm.plyr.dev.track", &.{ did, "did:plc:nobodyhere" }, 12);
     try std.testing.expectEqual(@as(usize, 1), latest.len);

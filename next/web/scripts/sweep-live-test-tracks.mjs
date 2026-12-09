@@ -1,6 +1,6 @@
 // Deletes every track left on the dedicated live-check account, public or only you, whatever state
 // an earlier run (or a hand-run test) left it in. CI runs it after the live checks on every deploy,
-// even when they fail, and on a schedule, so nothing a test makes outlives the hour. A track titled
+// even when they fail. (The api already keeps these accounts out of discovery.) A track titled
 // "live … check <ISO time>" goes at once; any other track on the account goes once it is an hour old,
 // so a check still running is never pulled out from under itself.
 import assert from 'node:assert/strict';

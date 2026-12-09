@@ -1,4 +1,5 @@
 const std = @import("std");
+const check_accounts = @import("../index/check_accounts.zig");
 const pg = @import("pg");
 const duration_store = @import("../delivery/postgres_duration_store.zig");
 const platform = @import("platform_stats_store.zig");
@@ -71,6 +72,7 @@ const query =
     \\LEFT JOIN plyr_index.track_policies AS pol ON pol.record_uri = v.record_uri
     \\LEFT JOIN plyr_index.track_metrics AS metrics ON metrics.record_uri = v.record_uri
     \\WHERE v.collection = $1 AND NOT v.deleted
+++ check_accounts.excluded("v.owner_did") ++ "\n" ++
     \\  AND v.support_gate_type IS NULL
     \\  AND COALESCE(pol.visibility, 'public') IN ('public', 'supporters')
     \\  AND pol.moderation_decision IS DISTINCT FROM 'exclude'
