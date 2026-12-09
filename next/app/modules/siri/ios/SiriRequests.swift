@@ -1,0 +1,78 @@
+import Foundation
+import Intents
+
+/// Siri's play requests on their way to the player in JS. A request waits here until JS
+/// takes it; JS reports back through `finish`, which answers Siri.
+@MainActor
+final class SiriRequests {
+  static let shared = SiriRequests()
+
+  /// set while JS is running; a request it misses waits in `pending` until JS asks for it
+  private(set) var deliver: ((String) -> Void)?
+  private var owner: ObjectIdentifier?
+
+  func attach(_ module: AnyObject, deliver: @escaping (String) -> Void) {
+    owner = ObjectIdentifier(module)
+    self.deliver = deliver
+  }
+
+  func detach(_ module: AnyObject) {
+    guard owner == ObjectIdentifier(module) else { return }
+    owner = nil
+    deliver = nil
+  }
+  private(set) var pending: (id: String, json: String)?
+  private var waiting: [String: CheckedContinuation<String?, Never>] = [:]
+
+  /// Hands the request to JS and waits for its answer: nil when it plays, or what went wrong.
+  func play(_ item: INMediaItem) async -> String? {
+    let id = UUID().uuidString
+    let json = Self.json(id: id, item: item)
+    pending = (id, json)
+    return await withCheckedContinuation { continuation in
+      waiting[id] = continuation
+      deliver?(json)
+      Task { @MainActor in
+        try? await Task.sleep(nanoseconds: 8_000_000_000)
+        self.finish(id, failure: "plyr.fm took too long to start")
+      }
+    }
+  }
+
+  /// Keeps the request for JS to pick up once it starts, without waiting on it.
+  func hold(_ item: INMediaItem) {
+    let id = UUID().uuidString
+    pending = (id, Self.json(id: id, item: item))
+  }
+
+  func finish(_ id: String, failure: String?) {
+    if pending?.id == id { pending = nil }
+    waiting.removeValue(forKey: id)?.resume(returning: failure)
+  }
+
+  private static func json(id: String, item: INMediaItem) -> String {
+    let identifier = item.identifier ?? SiriCatalog.keepPlaying
+    let parts = identifier.split(separator: ":", maxSplits: 1).map(String.init)
+    var body: [String: String] = ["id": id, "kind": parts.count == 2 ? parts[0] : SiriCatalog.keepPlaying]
+    if parts.count == 2 { body["target"] = parts[1] }
+    if let title = item.title { body["title"] = title }
+    let data = (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{}".utf8)
+    return String(decoding: data, as: UTF8.self)
+  }
+}
+
+/// Answers Siri's "play … on plyr.fm" inside the app, so no extension is needed.
+final class PlayMediaHandler: NSObject, INPlayMediaIntentHandling {
+  func resolveMediaItems(for intent: INPlayMediaIntent) async -> [INPlayMediaMediaItemResolutionResult] {
+    guard let item = await SiriCatalog.find(intent.mediaSearch) else { return [.unsupported()] }
+    return INPlayMediaMediaItemResolutionResult.successes(with: [item])
+  }
+
+  func handle(intent: INPlayMediaIntent) async -> INPlayMediaIntentResponse {
+    guard let item = intent.mediaItems?.first else { return INPlayMediaIntentResponse(code: .failure, userActivity: nil) }
+    // JS is running: play in the background. Otherwise open the app, which plays the request once it starts.
+    if await SiriRequests.shared.deliver != nil { return INPlayMediaIntentResponse(code: .handleInApp, userActivity: nil) }
+    await SiriRequests.shared.hold(item)
+    return INPlayMediaIntentResponse(code: .continueInApp, userActivity: nil)
+  }
+}

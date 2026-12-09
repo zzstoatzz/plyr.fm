@@ -23,6 +23,7 @@ import { usesLiquidTabs } from '../src/tab-platform';
 import { UploadQueueHost } from '../src/publishing/UploadQueue';
 import { PdsAudioHost } from '../src/PdsAudio';
 import { LegacyGatedHost } from '../src/LegacyGated';
+import { SiriHost } from '../src/siri/SiriHost';
 import { UploadIslandHost, useIslandHidesStatusBar } from '../src/publishing/UploadIsland';
 
 export default function RootLayout() {
@@ -43,6 +44,7 @@ export default function RootLayout() {
           <UploadIslandHost />
           <PdsAudioHost />
           <LegacyGatedHost />
+          <SiriHost />
         </RadioProvider>
       </PlaybackProvider>
     </AppearanceProvider>
