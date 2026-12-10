@@ -1,4 +1,4 @@
-// Live: a missing artist, album, playlist or track on next.plyr.fm shows the 404 page, not a crash.
+// Live: a missing artist, album, playlist or track on plyr.fm shows the 404 page, not a crash.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 

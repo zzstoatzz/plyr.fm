@@ -1,6 +1,6 @@
 # moderation (next's written rules and the moderators' MCP server)
 
-Two things that keep moderation on next.plyr.fm to the decisions that need a
+Two things that keep moderation on plyr.fm to the decisions that need a
 person, modeled on fastmcp's triage: routine cases are handled by rules that
 are written down, and a person sees what needs judgment, each with one line
 on what to decide.
@@ -35,7 +35,7 @@ deployed by `.github/workflows/next-moderation.yml`) serves
 `queue`, `item`, `decide`, `label`, `undo`, `rules`.
 
 It keeps no credential. An agent connects with an **agent key** its moderator
-made on next.plyr.fm/moderation while signed in; every call passes that key
+made on plyr.fm/moderation while signed in; every call passes that key
 to the api (`fm.plyr.moderation.*`), which records decisions as the moderator,
 noting the key's name. Revoking the key there cuts the agent off.
 
