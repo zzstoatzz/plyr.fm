@@ -21,10 +21,12 @@ import { UsageError, describeChange, findTrack, parseArgs, readTarget, ruleLine 
 // signed in as the artist through their PDS with only the permissions below.
 // every change to who can listen is a dry run until --confirm.
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const config = createAuthConfig({});
-const { NSID, AUDIO_SPACE_TYPE, CLOSE_SCOPE, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE } = config;
-const SCOPE = ['atproto', `repo:${NSID.track}`, `repo:${NSID.policy}`, CLOSE_SCOPE, `rpc:${JAM_JOIN_METHOD}?aud=${JAM_SERVICE_AUDIENCE}`].join(' ');
+const { NSID, AUDIO_SPACE_TYPE, CLOSE_SCOPE, JAM_SERVICE_AUDIENCE } = config;
+// settings authorize with their own method, so the consent screen says "update settings" (see the coordinator's /v1/preferences)
+const SETTINGS_METHOD = `${NSID.track.replace(/\.track$/, '')}.settings.update`;
+const SCOPE = ['atproto', `repo:${NSID.track}`, `repo:${NSID.policy}`, CLOSE_SCOPE, `rpc:${SETTINGS_METHOD}?aud=${JAM_SERVICE_AUDIENCE}`].join(' ');
 const API = (process.env.PLYR_API || 'https://api.next.plyr.fm').replace(/\/$/, '');
 const HOME = process.env.PLYR_ARTIST_HOME || join(homedir(), '.config', 'plyr-artist');
 const DEFAULT_PORT = 53682;
@@ -146,7 +148,7 @@ async function signedIn(): Promise<{ did: string; session: OAuthSession }> {
 const agentFor = (session: OAuthSession) => ({ handle: (path: string, init?: RequestInit) => session.fetchHandler(path, init) });
 
 function settings(session: OAuthSession) {
-  const transport = preferenceTransport(agentFor(session), config, AbortSignal.timeout(30_000));
+  const transport = preferenceTransport(agentFor(session), { ...config, JAM_JOIN_METHOD: SETTINGS_METHOD }, AbortSignal.timeout(30_000));
   return {
     read: () => transport(),
     save: (patch: Record<string, unknown>) => transport(patch),
@@ -309,7 +311,7 @@ async function whoCanListen(positional: string[], flags: Record<string, string[]
   const change = describeChange(track, policies, target, mine.products);
   console.log(change.lines.join('\n'));
   if (!change.changes) return;
-  if (!flags.confirm) { console.log('\ndry run: nothing changed. show this to the artist; if they agree, run the same command with --confirm.'); return; }
+  if (!flags.confirm) { console.log('\nnothing has changed yet.'); console.error('(for the agent: show the lines above to the artist; if they say yes, run the same command with --confirm.)'); return; }
   const moves = agentTrackMoves(config, agentFor(session), did);
   const cid = await moves.move(track.record.rkey, trackAudience(track), target.audience, target.rules);
   if (cid) await api.awaitRecord(track.record.uri, cid, 15_000).catch(() => undefined);

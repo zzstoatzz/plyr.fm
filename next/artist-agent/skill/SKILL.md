@@ -38,7 +38,10 @@ What you can set up:
 5. Trust the helper's output. If it says something is missing or failed,
    tell the artist what it says; don't invent an explanation. If a command
    fails, don't retry it unchanged more than once.
-6. Talk to the artist in plain words. Say "plyr.fm", "your PDS", "who can
+6. Use what the artist already told you (their handle, shop, tracks); don't
+   ask again. When you say you'll look something up, run the command in the
+   same turn instead of waiting to be told "go ahead". One question per turn.
+7. Talk to the artist in plain words. Say "plyr.fm", "your PDS", "who can
    listen". Don't show them DIDs or record addresses unless they ask.
 
 ## 1. get the helper
