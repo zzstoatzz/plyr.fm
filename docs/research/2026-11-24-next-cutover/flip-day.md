@@ -13,18 +13,18 @@ access. everything else a thread can run.
 - [x] labeler: `moderation.plyr.fm`'s PLC doc names next's key and `api.next.plyr.fm` (#3040, 11-29); bluesky reads it (#3049/#3050)
 - [x] client code follows `SITE_URL` (#3083); next.plyr.fm keeps the old native client and 301s once plyr.fm is the site (#3085, dormant until then)
 - [x] H1 moderators get a DM for each new report or scan flag (#3082); F2 status podcast publishes straight to pds.plyr.fm (#3084)
-- [ ] F1 flip PR **#3087** (draft until the day; **stale as of 12-10**, needs a rebase and the pins added since 12-01, see plan.md section 0): `SITE_URL` in core, `PUBLIC_SITE_URL` + pages guard + prod smoke in `check-svelte-next.yml`, `OAUTH_CONFIDENTIAL_CLIENT_ID` / `OAUTH_SIGNER_ORIGIN` in `fly.canary.toml`, `EXPO_PUBLIC_SITE_URL`, native redirect from `SITE_URL`
+- [ ] F1 flip PR **#3087** (draft until the day; refreshed 12-10, keep merging main in): `SITE_URL` in core, `PUBLIC_SITE_URL` + pages guard + prod smoke in `check-svelte-next.yml`, `OAUTH_CONFIDENTIAL_CLIENT_ID` / `OAUTH_SIGNER_ORIGIN` in `fly.canary.toml`, `EXPO_PUBLIC_SITE_URL`, native redirect from `SITE_URL`
 - [x] H2 comments and artists can be reported (#3106, 12-02; the nightly rehearsal opens the artist sheet signed in)
-- [ ] **nate:** read the AI policy terms PR (P1, draft #3086)
+- [x] AI policy in the terms (#3086, 12-10)
 - [x] moderation launch blocker: alerts and queue say what and why (#3153/#3154), written rules + moderators' MCP (#3163–#3171)
 - [x] old gated tracks come over into spaces by themselves (#3161/#3164/#3166; supersedes D2)
-- [ ] `next live rehearsal` green two nights running (red 12-06/08/09: upload consent and like at 390px)
-- [ ] privacy page no longer says plyr.fm runs no PDS
+- [ ] `next live rehearsal` green two nights running (red 12-06 to 12-09 on stale checks, fixed #3197/#3198; all four passed 12-10)
+- [x] privacy page says what pds.plyr.fm is for (#3196)
 - iOS public release is its own track (plan.md section 0): 1.0 is held by Apple's 2.1 request for a phone recording. TestFlight builds keep working through the flip. no installed build registers `fm.plyr` yet, so the OTA half of #3087 waits for a native build that registers both schemes
 - [ ] **nate:** lower TTLs on `plyr.fm`, `www.plyr.fm` and `api.plyr.fm`
 - [ ] **nate:** `fly certs add api.plyr.fm -a plyr-api-zig-canary`, so the cert is ready before DNS moves
 - [x] dress rehearsal on next.plyr.fm (done 12-02, nightly part red since 12-06, see above; details in plan.md R1; sign-in/upload/jam/like/publish keep running nightly as `next live rehearsal`): `next catalog diff` clean (today: 1368/1389, remainder explained), plus the route × phone/desktop × light/dark × signed in/out matrix, an upload, a jam, radio, a third-party embed, `/track/1667` and a gated legacy track
-- [ ] announcement drafted ("sign in once more"; the consent screen lists next's scopes)
+- [x] announcement drafted (project `cutover/announcement.md`; nate edits before it goes out)
 
 ## the flip (nate, in order)
 

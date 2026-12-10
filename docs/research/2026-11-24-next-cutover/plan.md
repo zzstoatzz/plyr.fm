@@ -12,16 +12,15 @@ section wins.
 
 | # | what | evidence | work |
 |---|---|---|---|
-| F1 | **the flip PR is stale** | #3087 is 102 commits behind main and its checks aren't green. pins added since 12-01 aren't in it: the moderation MCP (`next/services/moderation/fly.toml` `PLYR_SITE_URL`, and its "agent key from next.plyr.fm/moderation" error copy), live checks added since (`check-live-images`, `-access-picker`, `-closed-owner`, `-like`, `-playback`, …), the docs screenshot harness (`docs-media.mjs`, `next-docs.yml`), and the api's oembed fallback host (`siteHost` in `router.zig` defaults to next.plyr.fm) | rebase, sweep every bare `next.plyr.fm` again (leave `api.next` / `jams.next` and the old-site constants alone), test on a preview deploy, keep it draft until the day |
-| R1 | **the nightly rehearsal is red** | `next live rehearsal` failed 12-06, 12-08 and 12-09. upload consent at 390px times out "returning to the original upload form" (since the calmer upload page, #3160); like at 390px fails its assertion (since around #3147/#3173). jam and publish pass | find out whether the checks went stale or the pages regressed, fix at the shared layer, get two green nights |
-| L1 | **the privacy page is wrong** | `next/web/src/routes/(app)/privacy/+page.svelte` says "plyr.fm does not run a PDS"; plyr.fm runs `pds.plyr.fm` and the sign-in page offers creating an account. the docs copy (`next/docs/.../legal/privacy.md`) needs the same check | fix both; this is what `plyr.fm/privacy` serves on day one |
-| A1 | **no announcement** | nothing drafted | draft "sign in once more" (the consent screen lists next's scopes), for nate to edit |
+| F1 | **the flip PR** | #3087, refreshed 12-10: main merged in, plus the pins added after 12-01 (moderators' MCP `PLYR_SITE_URL`, live image check, docs screenshot harness) | keep it current until the day (merge main in, re-sweep bare `next.plyr.fm`); merged on the day |
+| R1 | **the nightly rehearsal** | red 12-06 to 12-09, and every failure was a stale check, not a broken page (#3195 made them say where they stopped): like read the PDS before the write landed, jam's host read included the suggestions under the queue (#3197), upload waited for a file size the calmer upload page no longer shows (#3198). 12-10 reruns: all four passed (like on the first rerun; its second was cancelled by a deploy's check of the same name, not failed) | two green nights from the scheduled run |
 
-### 2. needs nate before the flip
+done 12-10: privacy page (#3196, plus the docs site's legal pages, which were live placeholders); announcement drafted in the project's `cutover/announcement.md` for nate to edit.
+
+### 2. needs nate before the flip (AI terms merged 12-10, #3086)
 
 | # | what | note |
 |---|---|---|
-| P1 | read the AI terms PR, #3086 | draft since 12-02; puts the AI policy's tiers into the terms |
 | D | pick the day | everything in section 1 done first |
 | T | lower TTLs on `plyr.fm`, `www.plyr.fm`, `api.plyr.fm`; `fly certs add api.plyr.fm -a plyr-api-zig-canary` | a day ahead, so rollback is fast and the cert is ready |
 | W | docs DNS (`_wisp.docs.plyr.fm` TXT + `docs.plyr.fm` CNAME, flip-day step 8) | can happen any time; doesn't wait for the flip |
