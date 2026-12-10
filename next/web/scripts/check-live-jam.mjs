@@ -142,11 +142,12 @@ try {
   await playing(hostPage);
   step('reading the host queue and artist continuation');
   const hostQueue = await openQueue(hostPage);
-  // the now-playing hero also links its artist; only track links are queue entries
-  const queuedTracks = hostQueue.locator('a[href^="/track/"]');
-  await queuedTracks.nth(1).waitFor();
-  const [current, ...titles] = await queuedTracks.allTextContents();
-  assert.equal(current, track);
+  // the queue's entries (up next and the artist continuation); the now-playing hero
+  // and the suggestions under the queue (keep playing, shown outside a jam) aren't shared
+  await hostPage.getByTestId('player-dock').getByText(track, { exact: true }).waitFor();
+  const hostNext = hostQueue.locator('.upcoming-list a[href^="/track/"]');
+  await hostNext.first().waitFor();
+  const titles = await hostNext.allTextContents();
 
   step('starting a Jam and sharing its active queue');
   await hostQueue.getByRole('button', { name: 'Start a Jam', exact: true }).click();
