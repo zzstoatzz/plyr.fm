@@ -62,7 +62,8 @@ async function verify(browser, width, album) {
       assert.equal(await page.getByRole('textbox', { name: 'title for track 2' }).inputValue(), 'second');
     } else {
       await page.getByLabel('audio file', { exact: true }).setInputFiles(wave('single.wav'));
-      await page.getByText(/^single\.wav · /).waitFor();
+      // the calmer upload page (#3160) names the picked file without its size
+      await page.getByText('single.wav', { exact: true }).waitFor();
     }
     // a wav fits a blob, so the artist's PDS keeps the original and there is nothing to agree to
     assert.equal(await page.getByRole('checkbox', { name: 'use plyr.fm storage' }).count(), 0);
