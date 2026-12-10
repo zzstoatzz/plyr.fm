@@ -5,8 +5,8 @@ The project's focus is **next** (`next/backend` zig appview, `next/web` SvelteKi
 `next/app` Expo iOS, `next/core` shared TypeScript), live at next.plyr.fm and
 api.next.plyr.fm. Legacy prod (`backend/`, `frontend/`, `services/transcoder`) is
 being retired: next takes over the plyr.fm domains at the flip, then prod is torn
-down. As of November 30 the flip has not happened: plyr.fm and api.plyr.fm still
-serve legacy prod.
+down. As of December 7 the flip has not happened: plyr.fm and api.plyr.fm still
+serve legacy prod. The iOS app's 1.0 is waiting on App Store review.
 
 Older: the [November 12 daily-driver checkpoint](docs/research/2026-11-12-next-daily-driver-checkpoint.md)
 and the November 4–12 checkpoint sections as STATUS.md carried them, now in
@@ -58,208 +58,141 @@ plyr.fm should become:
 
 ## recent work
 
+### December 2026
+
+December 1–7, grouped by story. `next` work lands on next.plyr.fm on merge; that
+is not production, and plyr.fm has not flipped. Legacy prod changed twice in the
+window: release `2026.1201.084142` (December 1) and the frontend promote of
+December 2 00:22Z.
+
+#### an embed stuck at 0:00, and the tracks the flip would have silenced (#3099–#3103, December 1–2)
+
+mu.social reported plyr.fm embeds stuck at the beginning. The track and
+collection embeds played `track.r2_url` directly, and a public track whose
+artist turned downloads off (or kept its audio only on a PDS) has no `r2_url`,
+so the embed mounted no `<audio>` at all; the three newest prod tracks were all
+in that state. Embeds now use the same `/audio/{file_id}` path as the main
+player (#3099, prod via the frontend promote of December 2 00:22Z; plyr.fm
+replied to the report six minutes later). Checking whether next had the same
+bug found a worse one: those tracks' records name `api.plyr.fm/audio/…` and
+carry no blob, next kept no copy, and after the flip next would have treated
+every such URL as supporter-gated and answered 401, about 11 of the newest 100
+tracks. nate chose to copy them: a manifest table and an idempotent
+`next copy legacy private audio` workflow fetch the playback rendition the way
+a listener does and store it by CID (#3100); 33 of 40 copied after #3101 and
+#3102, and the last 7, mixes of 117–215 MB, needed the R2 api's 300 MiB limit
+(#3103). The copy runs once more on flip day while api.plyr.fm still serves
+prod. Lossless originals stay private.
+
+#### a track is its uri, not the version an edit replaces (#3147, #3148, December 7)
+
+"Snow Globe (Cold Take)" showed a filled heart next to 0 likes on iOS: nate's
+like named the track at the cid it had before the artist fixed a description
+typo, and the appview matched likes on uri and cid. Likes are now counted and
+read by track uri everywhere (#3147, migration 0072). That reverses an earlier
+call, that likes of an older version must not transfer, made to stop an artist
+swapping audio to inherit likes; if that gaming becomes real the answer is to
+treat new audio as a new track. #3148 applies the same rule to every read:
+playlist and album members stay available after an edit, waveforms and measured
+durations are keyed on the audio file, imported tags attach by uri, the web
+player and Jams compare uri (no more "the jam track has changed"), and a CI
+guard, `check:track-identity`, fails any new read keyed on the version. The cid
+still guards writes. This is the September track-identity collision's cousin on
+next. Merged; on next only.
+
+#### AI preferences live in people's own accounts (#3116, #3117, December 2)
+
+The atlas builder reads each artist's `community.lexicon.preference.ai` records
+from their PDS before embedding, the shared record Nick Gerakines introduced in
+April and that Blacksky and Northsky already write; an `embedding` deny leaves
+their tracks off the map and deletes their stored vectors. An override naming
+plyr.fm beats one for `fm.plyr.track`, which beats the account default (plyr's
+own resolution of a case the lexicon leaves undefined); nothing stated means
+plyr keeps embedding, and an unreachable account stays on the map until the
+next daily run. The listener's side moved too: hidden tags left plyr's settings
+service for an `fm.plyr.preferences` record on the listener's PDS, with a "show
+AI-made tracks" switch on web and iOS (#3117). Not built: writing the shared
+preference record from plyr's settings.
+
+#### the iOS app, readied for App Store review (#3106, #3146, #3149, #3150, December 2–7)
+
+Reporting covers tracks, comments and artists on web (#3106, cutover H2) and
+iOS (#3146). iOS also got blocking, stored as `blockedAccounts` on the
+listener's own `fm.plyr.preferences` record so any app can honor it (web has no
+blocking yet); settings → delete account, which deletes every plyr.fm record in
+the account and signs out while the login stays with its host; and buy pills,
+the support card and paid ways in shown only on the US App Store storefront
+(nate's call: "worldwide, links only in the US"). Build `next-ios/56` carries
+them; 1.0 is waiting on App Store review, and the outside-tester TestFlight
+steps run from GitHub because nate's mac was offline (#3149). The public
+TestFlight link waits on Apple's beta review. Comments are one design on both
+clients (#3150): face, name, tappable moment, date, text; ten rows then "show
+all"; three or more of the same emoji in the same second fold into one row
+("🔥 × 14"). Open: smoother atlas zoom on iOS (#3140).
+
+#### the store pilot got its setup and its buy button (#3119, #3121, #3129, December 4)
+
+The November 30 bazaar receipt verifier had no way to be set up. Artists the
+server lists as eligible can now connect a shop under get paid (#3119: a
+`stores` account setting and `store_providers` on the artist read), and "who
+can listen" has a middle choice, **people you choose**, a checklist: people who
+bought it, people who support you, anyone signed in, people you name. "Bought
+where?" lists the connected shop's products and writes the receipt rule
+(#3121). A listener who can't play a track sold on bazaar sees "buy it on
+bazaar / then it plays here" with a button to the product's storefront page
+(#3129). Still a pilot for the accounts in `RECEIPT_ARTISTS`; next's docs say
+plyr.fm takes no payments and handles no refunds.
+
+#### old-gated tracks, and failed plays that say why (#3118–#3126, #3141, #3145, December 4–6)
+
+nate's "part 1" carried a legacy `signed_in` gate whose audio next never
+copied; it was listed for everyone and answered every play with a bare 401.
+Every legacy gate without a space is now owner-only (#3118, the cutover's D2):
+hidden from public reads, 404 on playback. Owners see a card on the you page,
+web and iOS, listing tracks that didn't come over, with upload-again and delete
+for the leftover record (#3120, #3124, #3126). A failed play now says why on
+the row that was pressed, and a gated play waits for a restoring sign-in.
+After Rhythmicon and then Cameron's "Breathe, 1" failed on iOS with nothing
+recorded, the app reports every failed play (load, player, startup, seek,
+queue) with a short trail of what led there, no account or listener id (#3141,
+#3145). Why "Breathe, 1" failed is not yet known; the file itself is fine.
+
+#### cutover readiness (#3071–#3115, December 1–2)
+
+The readiness pass of December 1 (#3081) left a short list and most of it
+closed: client code follows `SITE_URL` (#3083); next.plyr.fm keeps its native
+client document and redirects pages once plyr.fm is the site (#3085, dormant);
+moderators get a DM for new reports and scan flags (#3082, H1); the status
+podcast publishes straight to pds.plyr.fm (#3084, F2); the dress rehearsal is
+done (#3104) and four live checks run nightly (#3090–#3095), as dedicated
+`pds.plyr.fm` accounts so uploads stop DMing nate from legacy (#3109); a tab
+open across a deploy reloads into the new build instead of "Internal Error"
+(#3115). The space syncer reads as plyr itself by client attestation (#3071),
+the mechanism Nick Gerakines' August "Space Access" post describes, with a
+post-deploy check (#3072–#3076). Left: the flip PR (#3087, draft), the AI
+policy terms (#3086, draft, nate to read), TTLs, the `api.plyr.fm` cert, and
+the announcement.
+
+#### smaller
+
+- **images** (#3132–#3135, December 5): next's cover copies took 160–420 ms to first byte against legacy's 22–30 ms, because the worker read the full original before looking for a sized variant and nothing cached in front. The worker now streams the stored variant, `/images/*` is edge-cached, clients ask for the size they draw, and a live check fails any cover more than about twice its drawn size.
+- **next docs** (#3130, #3136, #3137, December 5): a small Starlight site with four diagrams and screenshots taken from live next.plyr.fm, hosted on wisp.place as the plyr.fm account; `docs.plyr.fm` keeps serving legacy docs until its DNS moves at cutover. Layout redos are open drafts (#3138, #3142).
+- **featured artists** show on track pages (#3122); upload copy lost its storage note and filler (#3143, #3144); the who-can-listen choices stack until they have room (#3139).
+- **legacy prod**: plyr.fm may mint its own short-lived upload token from an app password (#3073, prod `2026.1201.084142`), after the old podcast token died with the move to pds.plyr.fm; the follow-up that checks the allowlist before fetching any DID document (#3078) merged after that release and is not in production. #3084 made both unnecessary for the podcast.
+- **the spaces special** (#3077, #3079, #3080, December 1): the first special was retracted as factually wrong, the June and October archives were corrected against primary sources, and v3 was published. Daniel Holmgren's December 4 reflection is a primary source for the same history; poe's December 1 dispatch reports the beta opening with Bluesky's own hosts updated.
+- pds.plyr.fm runs zds 0.25.0 and wears plyr's skin, a `dev.zat.skin` record (#3063, #3097).
+
 ### November 2026
 
-The November 4–12 checkpoint sections (daily-driver work, phone client and
-account state, personal queue sync, Jams verification, rewrite inventory) and
-the November 5 arcs are in `.status_history/2026-11.md` verbatim. What follows
-is the month grouped by story. `next` work lands on next.plyr.fm on merge
-(api since #2316, web since #2877); it is not production. Legacy prod ships
-only through `just release`, and the November releases are listed at the end.
-
-#### the rewrite: next, from a read-only appview to a client people can try (#2280–#3001, November 2–25)
-
-Next started November 2 as a read-only zig appview with its own Svelte front
-(#2280, #2281): the client writes records to the PDS itself (playlists #2283,
-uploads and PDS-blob playback #2284), a blob mirror verifies PDS audio by CID
-into R2 (#2285, #2286), ingest reads jetstreams instead of the relay firehose
-(#2292), gated audio lives on Spaces with plyr as managing app (#2293, #2294),
-and the real `fm.plyr.*` records are indexed and written (#2299). Everything
-moved under `next/` on November 3 (#2291). The same day the Svelte client was
-replaced by one Expo / React Native app for iOS, Android and web (#2331); Jams
-came back on Spaces plus Redis (#2335, #2338, #2422, #2423), radio and the
-embeds were ported (#2343–#2347), play accounting became transactional
-receipts counted on actual listening (#2363–#2366), and one account's queue
-synchronized across clients (#2447–#2453). November 11–12 ported production's
-look and lowercase voice, a dock that morphs into Now Playing under the finger,
-and queue and settings in Postgres behind one service-auth permission
-(#2459–#2484), then a daily-driver push: resumable large uploads (a 1.5 GiB
-cloud fixture, #2517, #2531, #2535), audio replacement, private publishing and
-playback, albums, canonical playlist order, owner deletion of private tracks
-(#2490–#2544). November 13 built the iOS app into the existing `fm.plyr` App
-Store slot (#2564), shared recordings from Voice Memos into upload (#2599),
-kept iOS uploads moving in the background (#2602–#2606), rewrote space access
-around policy records (#2584), let artists close a track, album or playlist
-(#2587, #2588), and moved next-only NSIDs to `fm.plyr.next.*` (#2595).
-
-On November 14 nate reversed the November 3 client decision (#2650): the web
-client moved back to **Svelte**, Expo stays for iOS and Android only, and both
-share a plain-TypeScript `next/core`. The reasons are in the issue: 31 `.web.ts`
-files already had native twins, Now Playing had been built twice across about
-18 PRs, and the desktop redesign was web-only work done inside React Native.
-The Svelte client was rebuilt in a day and a half (#2651–#2687) and took over
-next.plyr.fm on November 15 (#2687). After that the month was parity and
-polish on both clients: desktop home, library and immersive artist, album and
-playlist pages (#2613–#2619, #2879, #2883, #2887), timed comments on the
-scrubber (#2640, #2641, #2835), play next, long-press track menus and
-hold-to-drag queues (#2775, #2777), track suggestions and a listening-room
-queue (#2801, #2806), teal.fm scrobbling as an account preference (#2737,
-#2739, #2749), over-the-air JS updates and TestFlight from CI (#2765, #2774,
-#2897, #2978), upload with who-can-listen in the form (#2784, #2786, #2842,
-#2937), a track published the moment its audio can stream (#2812, #2813), link
-preview cards and oembed from the edge worker (#2838, #2841, #2843), radio on
-the zig api (#2840–#2847), covers from plyr's own image worker (#2880), the
-atlas from next's database on web and iOS (#2950, #2952, #2993, #2995), stats
-for everyone or any artist (#2947, #2996), short `trk_`/`alb_`/`pls_` links
-(#2999), `/terms`, `/privacy`, robots, sitemap and old page redirects (#2956),
-and an `/llms.txt` describing the XRPC catalog (#2979). The read API became
-XRPC only: `/v1` reads became `fm.plyr.unspecced.*` query methods (#2773,
-#2802, #2803, #2809).
-
-Next came off legacy prod at runtime on November 23: embeds, radio plays and
-iOS sign-in stopped calling api.plyr.fm (#2949); osprey calls AuDD and Claude
-directly (#2962, #2984); next stopped pulling prod's labels (#2987); the only
-remaining readers of prod are the read-only cutover workflows, a daily catalog
-diff (#2966–#2973; next indexes 1368 of prod's 1389 tracks) and the play-count
-import (#2850, #2852). The zig api answers production's `/audio`, `/tracks`
-and `/oembed` links (#2958) and already accepts the `https://plyr.fm` origin
-(#2977). The [cutover handoff](docs/research/2026-11-24-next-cutover/README.md)
-(#3001, November 24) lists what is left for flip day. plyr.fm announced
-next.plyr.fm on November 25 ("faster, cheaper backend more aligned w atproto
-ethos, more performant UI and native app clients, fun discovery mechanisms like
-next.plyr.fm/atlas") and named the open items: atmosphere.money paywalls,
-contributor and moderation docs, and an improved MCP.
-
-#### private tracks: the `at:space/` wire form, who can listen, and plyr's own PDS (#3012–#3062, November 24–30)
-
-zds 0.18.3 (live on zds.zzstoatzz.io and pds.zat.dev since November 24) takes a
-space only as `at:space/{did}/{type}/{skey}`; the old `at://{did}/space/...`
-form gets `400 Invalid space URI`. nate's own closed track said "your account
-cannot access this track" while he was signed in, because the first step, his
-own PDS asked for a delegation to his own space, failed. Next converts at the
-PDS edge only (#3012: records, track ids, policies and the index keep the form
-they were published with, since lexicon changes wait for cutover), the space
-consumer and space-stream speak it too (#3018, #3019), and the legacy backend
-got the same port (#3057, prod `2026.1130.052948`), after its live zds upload
-test had been blocking every legacy PR (#3054). poe's atmosphere dispatch of
-November 16 dated the permissioned spaces public beta for December 1; the
-primary source is Bluesky's reference PDS, which merged spaces into main and
-released them in `@atproto/pds` 0.6.0 and `@atproto/space` 0.1.0 on November 30
-(bluesky-social/atproto #6031, `209184efa`), and zds follows that release since
-December 1 (zds `d7b8f80`); Tom Scanlan's write-up of
-the November 12 alpha describes the same break other apps absorbed.
-
-Who can listen now lives in edit track on web and iOS as one section where each
-choice is also where the track lives: **everyone** (the public repo),
-**supporters & buyers** (public listing, audio in the managed space, ways in as
-`fm.plyr.policy` rules), **only you** (the whole record in the private
-memberspace, no public record). Moves keep the rkey so links and likes survive,
-write the new copy before removing the old, and a title edit never rewrites
-policies (#3026, #3029; the people picker page #2936, #2957; live checks
-#3013–#3017, #3027, #3028). A closed track links to sign-in and comes back; a
-listener whose host answers `getDelegationToken` with 501 (a Bluesky-hosted
-account) is told their hosting provider doesn't support private tracks yet
-(#3024). Timed comments are invited only when the artist opts in (#2761, #2762).
-A takedown closes the gated space and artists can remove a reader (#2817).
-
-plyr now runs its own zds PDS at **pds.plyr.fm** (zds v0.25.0, spaces on,
-invite-only, hosted handles under `.pds.plyr.fm`, about $3.19/month; #3055,
-litestream and blob backups to R2 #3056). Its pages wear plyr's own skin, a
-`dev.zat.skin` record published from the plyr.fm account ([source](infrastructure/pds/skin/README.md),
-#3063). The plyr.fm account moved there on
-November 30 06:55Z (its DID document names pds.plyr.fm; #3061), which unblocks
-the space consumer, whose delegation requests the Bluesky host answered with
-501. It now reads spaces as plyr itself, by client attestation (#3071), with a
-live check after deploys (#3072).
-#3053 adds the core for a voice note: one `fm.plyr.track` in a plyr-managed
-space with one `members` policy naming the recipient; nothing calls it yet.
-
-Audio is now served as what its bytes are (#3020–#3022): Jonesy's "Merch Shop"
-was a WAV named `.m4a`, served as `audio/mp4` with `nosniff`, so Chrome played
-it and Safari and iOS refused. The audio worker sniffs on write, heals old
-objects on first read, and clients label the PDS blob, the origin copy and the
-record's `fileType` by the bytes. A lossless upload's original now stays on the
-artist's PDS beside the mp3 (#2920, after a tester's wav landed nowhere on
-their PDS), and a signed-in prompt moves audio that isn't on your PDS onto it,
-covering woody.fm's Bog Bender, prod-era plyr.fm-storage tracks and records
-whose blob the PDS no longer serves (#2924 web, #2925 iOS).
-
-#### moderation.plyr.fm: next's own labeler, and an account that says what it did (#2794–#3050, November 19–30)
-
-Next has its own moderation log with reports and operator decisions (#2794), a
-report-a-track flow and a review queue (#2797), an osprey rules worker for
-copyright plays-through (#2798), and its own labeler with signed labels,
-`queryLabels` and a signing key created once by the deploy (#2796, #2799);
-labels stream at `subscribeLabels`, numbered past prod's (#3037), and the stream
-replays from the start without a cursor (#3049). ewan's November 15 devlog of
-taking a labeler end to end is the same checklist. Covers are checked against
-plyr's image policy, including every existing one (#2916, #2918, #2919), tracks
-written straight to a PDS are scanned (#2914), and AI upload scan budgets are in
-progress (#3000). A new `next/services/herald` runs every ten minutes: labels,
-withdrawn labels and removals from discovery are posted from moderation.plyr.fm
-within about ten minutes (actions, never suspicions; a later action replies
-under the earlier post), and a daily digest lists new uploads anyone can play,
-with a generated cover card (#3036, #3038, #3039, #3048). The labeler itself
-moved to moderation.plyr.fm: a page on next signs in as that account asking
-only `identity:*` and submits a PLC op that changes only the label key and the
-labeler endpoint (#3040–#3042, #3044); carried-over labels were re-signed
-(#3046) and the labeler redeclared (#3049, #3050). The DID document checked on
-November 30 names `https://api.next.plyr.fm` as the labeler, so Bluesky reads
-next's labels now. That is live for everyone, ahead of the web flip.
-
-#### selling music: links, then receipts (#2795, #3051, #3052, November 19–30)
-
-Artists can set one support link and a buy link per release (#2795, #2845,
-#2849); a buy link is a link only, no price or currency (#2869); a track closed
-to you lists every way in with a note that buying elsewhere doesn't unlock it on
-plyr yet. On November 30 the first verifiable way in landed: an experimental
-`fm.plyr.unspecced.receipt { provider, storefront, product }` rule, set as a
-policy's rule through the open union (nate's condition: unspecced, so
-`fm.plyr.policy` is unchanged), a provider registry switched on per provider and
-per artist (#3051), and a bazaar verifier that finds a
-`diamonds.whereditgo.bazaar.purchase.receipt` in the reader's repo and accepts
-it only when a key in the storefront's DID document signed its seven fields
-(#3052), following bazaar's November 26 third-party integration write-up. It is
-piloted for Alex's two accounts (whereditgo.diamonds, darkhart); the records
-won over the runbook (bazaar's live key is P-256, the digest joins `uri|cid`
-lines). No artist setup UI or "buy on bazaar" button yet. Atmosphere Money
-stays on the existing supporter/purchase rules.
-
-#### remember me: an opt-in confidential client (#3058, #3059, November 30)
-
-Next is a public OAuth client, so every PDS shows the approval screen on every
-sign-in. "Remember me for faster sign-ins" is an off-by-default per-device
-setting that signs in as a confidential client: the api signs short-lived
-`private_key_jwt` assertions (`/oauth/jwks.json`, `/oauth/client-assertion`,
-origin-pinned, rate-limited, audience validated against the authorization
-server's metadata) and never sees a token, code or DPoP key; the browser keeps
-those and still writes to the PDS itself. Verified end to end against a local
-zds with remembered consent: first confidential sign-in shows one screen, the
-next shows none. The signing key is created once and never replaced, since
-servers bind each session to the key that started it (HappyView's 2.14 notes
-describe the same hazard). Merged; it helps only on hosts that remember
-approvals for confidential clients.
-
-#### legacy prod in November (releases `2026.1102.163235` → `2026.1130.052948`)
-
-Legacy got small, deliberate changes. November 2: the year-one episode
-rewritten around the people (#2257–#2259); delete in the edit modal everywhere
-(#2260); telemetry stopped recording every SQL query and made browser forwarding
-opt in (#2262–#2265); album edit as one save with the plylst link on by default
-(#2270), then a dialog with a live preview (#2271, `2026.1107.011947`).
-November 7: the compact embed layout for phones (#2297) and cover art on the
-artist's PDS as `imageBlob` on `fm.plyr.track` and `fm.plyr.list` (#2306). November 15: AddLine's upload pause was lifted (#2685,
-`2026.1115.064451`). November 21: the teal.fm now-playing status follows the
-player, set on play, re-set after a seek, ended on pause, never for private,
-unlisted or gated tracks (#2822, `2026.1121.015725`, minutes after nate's reply
-that prod didn't do it yet). November 22: the radio adapter pin that lets
-`plyr-radio` read next at cutover (#2848; deploying it is a flip-day step) and
-metrics export to Logfire switched off (#2853). November 24: caleb asked for a
-home-screen icon on Bluesky; legacy had never linked an `apple-touch-icon`, so
-iOS showed a page screenshot (#3003, #3005, frontend promotes 05:10Z and
-05:25Z). November 30: the `at:space/` wire form (#3057). The later releases
-also carried next-only PRs, since next lives in the same repository; a release
-tag on a next PR does not mean it changed plyr.fm.
+See `.status_history/2026-11.md` for detailed history. Headlines: the rewrite,
+next, from a read-only zig appview to a client people can try, with the
+November 14 reversal back to Svelte for web and Expo for native (#2280–#3001,
+#2650); private tracks on the `at:space/` wire form, who can listen in edit
+track, and plyr's own PDS at pds.plyr.fm (#3012–#3062); next's own labeler on
+moderation.plyr.fm and the herald (#2794–#3050); support and buy links, then
+the bazaar receipt verifier (#2795, #3051, #3052); remember me as an opt-in
+confidential client (#3058, #3059); audio served as what its bytes are
+(#3020–#3022); legacy prod releases `2026.1102.163235` → `2026.1130.052948`.
 
 ### October 2026
 
@@ -311,15 +244,19 @@ threads; anything still live is in known issues.
 **the cutover** ([handoff](docs/research/2026-11-24-next-cutover/README.md),
 [flip-day](docs/research/2026-11-24-next-cutover/flip-day.md)): next is off
 prod at runtime, the compat routes and redirects exist, monitoring alerts to
-discord, and the labeler already serves Bluesky from next. Left for flip day,
-in order: promote next's Neon branch to its own project (every connection
-string changes at once); the iOS release build with `EXPO_PUBLIC_SITE_URL=https://plyr.fm`
-and scheme `fm.plyr`, submitted to App Store review before the web flip; DNS
-for `plyr.fm`, `www` and `api.plyr.fm` (cert first, lower TTLs ahead); prod
-freeze, the final play-count and catalog imports, the `plyr-radio` deploy,
-smoke, and the announcement that everyone signs in once more. Open decisions:
+discord, and the labeler already serves Bluesky from next. The December 1
+readiness pass closed H1, H2, F2 and the dress rehearsal (#3082, #3106, #3084,
+#3104). Left, in order: the flip PR (#3087, draft until the day); nate reading
+the AI policy terms (#3086, draft); lower TTLs and the `api.plyr.fm` cert ahead
+of DNS; prod freeze, the final play-count, catalog and downloads-off audio
+imports (#3100), the `plyr-radio` deploy, smoke, and the announcement that
+everyone signs in once more. No longer blocking: the Neon move needs no
+connection-string change and happens at teardown, and the public iOS release
+is its own track (1.0 is in App Store review; TestFlight builds keep working
+through the flip, which reaches phones as an OTA). nate's December 3 reply
+named what is holding the flip: "a couple artist paywall / moderation details". Open decisions:
 the tangled move (four questions in `tangled-move.md`), what to tell artists
-whose supporter-gated legacy tracks stay unplayable on next (D2), the rest of
+whose gated legacy tracks are owner-only on next (D2, applied in #3118), the rest of
 plan.md section 5 (retirement set, rollback window, dropping the legacy SDK/MCP
 and dev tokens, Logfire and EAS plans). Standing rules: next never depends on
 legacy prod; prod ships only via `just release`; lexicon changes wait until
@@ -345,25 +282,33 @@ documented in [private media](docs/internal/architecture/permissioned-private-me
 and [protected public audio](docs/internal/architecture/protected-pds-audio.md)
 until the flip.
 
-**selling and support**: the bazaar pilot needs an artist setup UI (mockup
-first) and the listener's "buy on bazaar" button once bazaar's product page
-links are known (#3052); Atmosphere Money paywalls are the announced open item
-(November 25); the voice-note sheet waits on its mockup (#3053).
+**selling and support**: the bazaar pilot has its artist setup and the
+listener's buy button on next (#3119, #3121, #3129) and is still switched on
+per artist; "plyr.fm checkout" is listed as coming soon; Atmosphere Money
+paywalls are the announced open item (November 25); buy and support links show
+only on the US storefront in the iOS app (#3146); the voice-note sheet waits on
+its mockup (#3053).
 
 **moderation on next**: AI upload scan budgets (sampled AuDD scans, per-account
 and global daily budgets; over-budget tracks stay out of discovery until
-scanned; an `ai` tag is disclosure, never an exemption) are in progress (#3000).
-Renewed contributor and moderation docs and an improved MCP are the other two
-announced open items.
+scanned; an `ai` tag is disclosure, never an exemption): the quota layer merged
+November 24 (#3000) and the terms that go with it are a draft for nate (#3086).
+Reports cover tracks, comments and artists on both clients and reach moderators
+by DM (#3082, #3106, #3146); blocking exists on iOS only. Next's docs are a new
+site on wisp.place (#3130, #3136); an improved MCP is the remaining announced
+open item.
 
 ### known issues
 
-- **plyr.fm has not flipped**: as of November 30 plyr.fm and api.plyr.fm serve legacy prod; next.plyr.fm is the client people can try and it has no users of its own yet. Everyone signs in once more at the flip (accepted).
-- **Bluesky-hosted accounts cannot play private tracks** (#3024): their host answers `getDelegationToken` with 501, and the player now says so instead of blaming the account. Only hosts with permissioned spaces can: zds, and the reference PDS since 0.6.0 (released November 30).
+- **plyr.fm has not flipped**: as of December 7 plyr.fm and api.plyr.fm serve legacy prod; next.plyr.fm is the client people can try and it has no users of its own yet. Everyone signs in once more at the flip (accepted).
+- **Bluesky-hosted accounts cannot play private tracks** (#3024): their host answers `getDelegationToken` with 501, and the player now says so instead of blaming the account. Only hosts with permissioned spaces can: zds, and the reference PDS since 0.6.0 (released November 30). poe's December 1 dispatch reports Bluesky's own hosts updated that day; next has not been re-checked against one.
 - **remember me helps only where the host remembers approvals** (#3059): the reference PDS and zds's remembered-grants branch do; sessions are pinned to the signing key, which the deploy creates once and must never replace.
-- **supporter-gated legacy tracks are unplayable on next for everyone** (D2): next never reads prod's private bucket, so artists re-upload or re-close them with next's policies; what to tell those artists is open.
+- **gated legacy tracks are owner-only on next** (D2, #3118): next never reads prod's private bucket, so they are hidden from everyone else and their owner sees a "didn't come over" card with upload-again and delete (#3120, #3124, #3126); what to tell those artists is open. Public downloads-off tracks are a different case and were copied (#3100–#3103; 7 long mixes needed the larger limit, and the copy re-runs on flip day).
+- **"Breathe, 1" failed to play on iOS and the cause is unknown** (#3145, December 6): the file and the audio worker check out; the app now reports every failed play with a trail, so the next occurrence leaves a record.
+- **#3078 is not in production**: the allowlist-before-DID-fetch fix to legacy's app-password mint merged after release `2026.1201.084142`; until a release, prod can be made to fetch a caller-named host's `/.well-known/did.json` (https, fixed path, response never returned).
+- **web has no blocking** (#3146, #3150): blocks are a field on the listener's `fm.plyr.preferences` record that only the iOS app writes and honors.
 - **next indexes 1368 of prod's 1389 tracks**: the remainder is explained in plan.md section 0 (M6). Decoder changes need a `projection_version` bump or unchanged repos are never re-parsed (#2972).
-- **the bazaar verifier's runbook disagrees with its records** (#3052): the live key is P-256 (runbook: ES256K) and the item digest joins `uri|cid` lines (runbook: sorted CIDs); the verifier accepts both curves and tries both digests, and the signature decides. Piloted for two accounts only.
+- **the bazaar verifier's runbook disagrees with its records** (#3052): the live key is P-256 (runbook: ES256K) and the item digest joins `uri|cid` lines (runbook: sorted CIDs); the verifier accepts both curves and tries both digests, and the signature decides. Still switched on per artist (`RECEIPT_ARTISTS`); setup and the buy button exist since December 4 (#3121, #3129).
 - **legacy's live zds test has no credentialed CORS for plyr's own PDS** (#3054): blocked every legacy PR until #3057; the CORS half is still open.
 - **an owner-only work's public PDS record still names it** (#2245, legacy, October 29): retracting or privately republishing it is a decision not made. On next, "only you" puts the whole record in the private memberspace (#3026), so new uploads don't have this.
 - **66 production tracks lost their PDS blob to the edit bug** (#1904, August 22): the audio exists in R2. Next's "move audio that isn't on your PDS onto it" prompt (#2924) is the first repair path that doesn't write on anyone's behalf: it re-uploads from a copy whose hash matches the CID.
@@ -463,8 +408,6 @@ see the [contributing guide](https://docs.plyr.fm/contributing/) for setup instr
 
 ---
 
-this is a living document. last updated 2026-11-30 by the status-maintenance
-pass covering November 1–30 (window opened by #2256): the November 4–12
-checkpoint sections, the November 5 arcs, the legacy current-focus paragraphs
-and the legacy known issues moved to `.status_history/2026-11.md`; the October
-summary moved to `.status_history/2026-10.md`.
+this is a living document. last updated 2026-12-07 by the status-maintenance
+pass covering December 1–7 (window opened by #3064): the November story
+sections moved to `.status_history/2026-11.md`; December 2026 added.
