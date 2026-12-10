@@ -16,10 +16,12 @@ type ReceiptRule = Extract<Rule, { kind: 'receipt' }>;
  */
 export interface StoreProduct {
   provider: string;
-  /** the storefront DID that signs its receipts */
-  storefront: string;
-  /** the product's at-uri: what a receipt rule names */
-  product: string;
+  /** the receipt record type its store writes: a receipt rule's format */
+  format: string;
+  /** the store DID that signs its receipts: a receipt rule's issuer */
+  issuer: string;
+  /** its at-uri in the store's catalog: what a receipt rule names as its good */
+  good: string;
   kind: 'bundle' | 'single';
   title: string;
   /** how many files buying it gets you */
@@ -40,8 +42,10 @@ export interface StoreProduct {
 export type ListRecords = (repo: string, collection: string, cursor?: string) => Promise<{ records: { uri: string; value: unknown }[]; cursor?: string }>;
 
 export interface ReceiptProvider {
-  /** the id receipt rules carry, e.g. 'bazaar' */
+  /** the store's short id, as the stores setting and the server name it, e.g. 'bazaar' */
   id: string;
+  /** the receipt record type it writes into buyers' repos: a receipt rule's format */
+  format: string;
   /** how listeners and artists see it: "bought on {name}" */
   name: string;
   /** where a listener goes to buy what a rule names, when the store has a page for it */
@@ -69,6 +73,7 @@ async function every(list: ListRecords, repo: string, collection: string): Promi
 // merchant's repo; receipts are signed by the hosted storefront.
 const BAZAAR = 'diamonds.whereditgo.bazaar';
 export const BAZAAR_STOREFRONT = 'did:web:bazaar.whereditgo.diamonds';
+export const BAZAAR_RECEIPT = `${BAZAAR}.purchase.receipt`;
 
 type Listed = { amount: number; currency: string; active: boolean; at: string };
 type Row = { uri: string; value: unknown };
@@ -108,7 +113,7 @@ export function bazaarProducts(shop: string, products: Row[], listings: Row[], i
     const inside = Array.isArray(value.items) ? value.items.flatMap(item => object(item) && typeof item.uri === 'string' ? [item.uri] : []) : [];
     const forSale = !!listed.get(uri)?.active;
     const bundle: StoreProduct = {
-      provider: 'bazaar', storefront: BAZAAR_STOREFRONT, product: uri, kind: 'bundle', title, files: Array.isArray(value.items) ? value.items.length : 0,
+      provider: 'bazaar', format: BAZAAR_RECEIPT, issuer: BAZAAR_STOREFRONT, good: uri, kind: 'bundle', title, files: Array.isArray(value.items) ? value.items.length : 0,
       contents: inside.flatMap(item => titles.get(item) ?? []), ...priced(uri), forSale, soldAlone: forSale,
     };
     for (const item of inside) bundlesOf.set(item, [...bundlesOf.get(item) ?? [], bundle]);
@@ -120,7 +125,7 @@ export function bazaarProducts(shop: string, products: Row[], listings: Row[], i
     if (!parents.length && !listed.has(uri)) return [];
     const soldAlone = !!listed.get(uri)?.active;
     return [{
-      provider: 'bazaar', storefront: BAZAAR_STOREFRONT, product: uri, kind: 'single', title, files: 1,
+      provider: 'bazaar', format: BAZAAR_RECEIPT, issuer: BAZAAR_STOREFRONT, good: uri, kind: 'single', title, files: 1,
       partOf: parents.map(bundle => bundle.title), ...priced(uri), soldAlone, forSale: soldAlone || parents.some(bundle => bundle.forSale),
     }];
   });
@@ -128,16 +133,17 @@ export function bazaarProducts(shop: string, products: Row[], listings: Row[], i
 }
 
 /** the storefront's own page for a product or single, where a buyer buys it: https://{storefront host}/item/{rkey} */
-export function bazaarItemUrl(storefront: string, product: string): string | undefined {
-  const host = /^did:web:([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(storefront)?.[1];
-  const rkey = new RegExp(`^at://[^/]+/${BAZAAR.replaceAll('.', '\\.')}\\.catalog\\.(?:product|item)/([A-Za-z0-9._~:-]{1,512})$`).exec(product)?.[1];
+export function bazaarItemUrl(issuer: string, good: string): string | undefined {
+  const host = /^did:web:([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(issuer)?.[1];
+  const rkey = new RegExp(`^at://[^/]+/${BAZAAR.replaceAll('.', '\\.')}\\.catalog\\.(?:product|item)/([A-Za-z0-9._~:-]{1,512})$`).exec(good)?.[1];
   return host && rkey ? `https://${host.toLowerCase()}/item/${rkey}` : undefined;
 }
 
 const bazaar: ReceiptProvider = {
   id: 'bazaar',
+  format: BAZAAR_RECEIPT,
   name: 'bazaar',
-  checkoutUrl: rule => bazaarItemUrl(rule.storefront, rule.product),
+  checkoutUrl: rule => bazaarItemUrl(rule.issuer, rule.good),
   async products(shop, list) {
     const [products, listings, items] = await Promise.all(['product', 'listing', 'item'].map(name => every(list, shop, `${BAZAAR}.catalog.${name}`)));
     return bazaarProducts(shop, products, listings, items);
@@ -149,6 +155,11 @@ export const RECEIPT_PROVIDERS: readonly ReceiptProvider[] = [bazaar];
 
 export function receiptProvider(id: string, providers: readonly ReceiptProvider[] = RECEIPT_PROVIDERS): ReceiptProvider | undefined {
   return providers.find(provider => provider.id === id);
+}
+
+/** the store whose receipts are of this format */
+export function formatProvider(format: string, providers: readonly ReceiptProvider[] = RECEIPT_PROVIDERS): ReceiptProvider | undefined {
+  return providers.find(provider => provider.format === format);
 }
 
 export function providerName(id: string, providers: readonly ReceiptProvider[] = RECEIPT_PROVIDERS): string {

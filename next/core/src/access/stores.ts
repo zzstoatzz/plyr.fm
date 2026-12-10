@@ -74,7 +74,15 @@ export async function myStores(storeProviders: unknown, settings: () => Promise<
   return { open, stores, products: await storeProducts(stores, storeProviders, publicRecords(signal)) };
 }
 
-const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/**
+ * a track's title as a store would list it: credits ("ft. …", "feat. …") and
+ * punctuation dropped, so "i'm on fire - live ft. Woot Noot" matches
+ * "I'm on fire ( live )"
+ */
+export function titleKey(title: string): string {
+  return title.toLowerCase().replace(/[\s(\[-]+(ft|feat|featuring)\b.*$/u, '').replace(/[^\p{L}\p{N}']+/gu, ' ').trim();
+}
+const sameTitle = (a: string, b: string) => titleKey(a) === titleKey(b);
 const names = (titles: string[], most = 3) => titles.length > most ? `${titles.slice(0, most).join(', ')} and ${titles.length - most} more` : titles.join(', ');
 
 /** what buying it gets you, in one line: "5 files: a, b, c and 2 more", "sold alone · also in bike lane" */
@@ -106,7 +114,7 @@ export function productsFor(products: readonly StoreProduct[], title: string, ti
  */
 export function singleInstead(products: readonly StoreProduct[], chosen: readonly StoreProduct[], title: string): { single: StoreProduct; bundles: StoreProduct[] } | undefined {
   const single = products.find(product => product.kind === 'single' && product.soldAlone && sameTitle(product.title, title));
-  if (!single || chosen.some(product => product.product === single.product)) return undefined;
+  if (!single || chosen.some(product => product.good === single.good)) return undefined;
   const bundles = chosen.filter(product => product.kind === 'bundle' && product.provider === single.provider && single.partOf?.includes(product.title));
   return bundles.length ? { single, bundles } : undefined;
 }

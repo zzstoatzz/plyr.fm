@@ -110,7 +110,7 @@
     {#if found}
       <p class="hint">for sale in your shop</p>
       <ul class="products">
-        {#each found.products as product (product.product)}
+        {#each found.products as product (product.good)}
           <li><span class="names"><span class="title">{product.title}</span>{#if productNote(product)}<small>{productNote(product)}</small>{/if}</span><span class="price">{productLine(product, formatPrice)}</span></li>
         {/each}
       </ul>

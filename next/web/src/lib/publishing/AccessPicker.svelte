@@ -3,7 +3,7 @@
   import { waysIn } from '@plyr/next-core/access/ways-in';
   import { AUDIENCES, CHOICES, audienceOf, chosen, lastChoice, withAudience, type Audience, type Choice } from '@plyr/next-core/access/audience';
   import { formatPrice } from '@plyr/next-core/access/policy';
-  import { providerName, type StoreProduct } from '@plyr/next-core/access/providers';
+  import { formatProvider, providerName, type StoreProduct } from '@plyr/next-core/access/providers';
   import { productLine, productNote, productsFor, singleInstead, singleInsteadLine } from '@plyr/next-core/access/stores';
   import { accessProblem, buyLinkFor, downloadChoices, downloadsFor, onlyYou, previewRules, sameProduct, sellProblem, setBuying, setReceipt, setWay, wayProblem, type AccessDraft, type UploadOptions, type WayDraft } from '@plyr/next-core/publishing/upload-access';
   import WaysInList from '$lib/access/WaysInList.svelte';
@@ -45,7 +45,7 @@
   const products = $derived.by(() => {
     const listed = stores.products;
     const missing = access.ways.flatMap((way): StoreProduct[] => way.kind === 'receipt' && !listed.some(item => sameProduct(way, item))
-      ? [{ provider: way.provider, storefront: way.storefront, product: way.product, kind: 'bundle', title: 'a product no longer in your store', files: 0, forSale: false }] : []);
+      ? [{ provider: formatProvider(way.format)?.id ?? '', format: way.format, issuer: way.issuer, good: way.good, kind: 'bundle', title: 'a product no longer in your store', files: 0, forSale: false }] : []);
     return [...listed, ...missing];
   });
   const ticked = (product: StoreProduct) => access.ways.some(way => sameProduct(way, product));
@@ -107,7 +107,7 @@
               {#if on && item.value === 'bought'}
                 <div class="nested" role="group" aria-label="bought where?">
                   <p class="where"><b>bought where?</b> people who buy it in any of these can play it here.</p>
-                  {#each offered as product (product.provider + product.product)}
+                  {#each offered as product (product.issuer + product.good)}
                     <label class="check row" class:on={ticked(product)}>
                       <input type="checkbox" checked={ticked(product)} {disabled} onchange={event => { access = setReceipt(access, product, event.currentTarget.checked); }} />
                       <span class="copy"><b>{providerName(product.provider)} · {product.title}</b>{#if productNote(product)}<small>{productNote(product)}</small>{/if}</span>

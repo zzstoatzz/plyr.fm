@@ -132,8 +132,9 @@ plyr-artist products
 
 `products` lists what the shop sells, in two groups: releases (with the
 tracks inside each) and tracks (sold alone, or only inside a release), with
-prices. Tracks in the store are matched to plyr.fm tracks by exact title; if
-the titles differ, ask the artist which goes with which.
+prices. Tracks in the store are matched to plyr.fm tracks by title, ignoring
+credits ("ft. …") and punctuation; if a track still doesn't match, ask the
+artist which store title goes with it and use `--bought "<store title>"`.
 
 ## 5. choose who can listen
 
@@ -191,6 +192,9 @@ track. Then ask whether to sign out. If they say yes, run
 - "nothing called ... in your connected stores": run `products` and copy
   the title exactly. If the artist's track isn't there under the same title,
   use `--bought` with the store's title instead of `--bought-track`.
+- a dry run that says the store rule "is saved in an older form": that's
+  expected for rules made before 2026-12-10. Show it like any dry run; saving
+  rewrites it.
 - "plyr.fm didn't keep that change": run `status`, tell the artist what it
   shows, and try once more.
 - anything else: tell the artist what the message says. Don't guess at a fix.

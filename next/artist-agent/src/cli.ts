@@ -21,7 +21,7 @@ import { UsageError, describeChange, findTrack, parseArgs, readTarget, ruleLine 
 // signed in as the artist through their PDS with only the permissions below.
 // every change to who can listen is a dry run until --confirm.
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const config = createAuthConfig({});
 const { NSID, AUDIO_SPACE_TYPE, CLOSE_SCOPE, JAM_SERVICE_AUDIENCE } = config;
 // settings authorize with their own method, so the consent screen says "update settings" (see the coordinator's /v1/preferences)
@@ -250,7 +250,7 @@ async function products(flags: Record<string, string[]>) {
 
 function printProducts(list: StoreProduct[]) {
   if (!list.length) { console.log('this shop sells nothing yet.'); return; }
-  const line = (item: StoreProduct) => `- "${item.title}" · ${productLine(item, price)}${productDetail(item) ? ` · ${productDetail(item)}` : ''} · ${item.product}`;
+  const line = (item: StoreProduct) => `- "${item.title}" · ${productLine(item, price)}${productDetail(item) ? ` · ${productDetail(item)}` : ''} · ${item.good}`;
   const bundles = list.filter(item => item.kind === 'bundle');
   const singles = list.filter(item => item.kind === 'single');
   if (bundles.length) console.log(`releases (buying one gets every track in it):\n${bundles.map(line).join('\n')}`);

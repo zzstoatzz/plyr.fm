@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CHOICES, audienceOf, chosen, lastChoice, withAudience } from '../src/access/audience.ts';
 import { formatPrice } from '../src/access/policy.ts';
-import { BAZAAR_STOREFRONT, bazaarItemUrl, bazaarProducts, openProviders, receiptProvider } from '../src/access/providers.ts';
-import { productDetail, productLine, productsFor, readStores, singleInstead, singleInsteadLine, storeProducts, withStore, withoutStore } from '../src/access/stores.ts';
+import { BAZAAR_RECEIPT, BAZAAR_STOREFRONT, bazaarItemUrl, bazaarProducts, openProviders, receiptProvider } from '../src/access/providers.ts';
+import { titleKey, productDetail, productLine, productsFor, readStores, singleInstead, singleInsteadLine, storeProducts, withStore, withoutStore } from '../src/access/stores.ts';
 import { accessFromRules, accessProblem, accessRules, accessSummary, onlyYou, readAccessDraft, setBuying, setReceipt, setWay, type AccessDraft } from '../src/publishing/upload-access.ts';
 
 const SHOP = 'did:plc:t44345nyd7jmxfs5hxs4doch';
@@ -35,7 +35,7 @@ test('a bazaar shop lists its products, priced from their own active listing, fo
     ['RX TAPES', 5, 500, true],
     ['old tape', 0, 100, false],
   ]);
-  assert.ok(found.every(p => p.provider === 'bazaar' && p.storefront === BAZAAR_STOREFRONT));
+  assert.ok(found.every(p => p.provider === 'bazaar' && p.format === BAZAAR_RECEIPT && p.issuer === BAZAAR_STOREFRONT));
   assert.equal(productLine(found[1], formatPrice), '$5');
   assert.equal(productLine(found[2], formatPrice), 'not for sale');
 });
@@ -98,7 +98,7 @@ test('the stores setting keeps only known stores and real accounts, one shop per
   assert.deepEqual(withoutStore(one, 'bazaar'), []);
 });
 
-const rx = { provider: 'bazaar', storefront: BAZAAR_STOREFRONT, product: product('3mvencome4c2d') };
+const rx = { format: BAZAAR_RECEIPT, issuer: BAZAAR_STOREFRONT, good: product('3mvencome4c2d') };
 
 test('people who bought it is one tick, and asks where before it can save', () => {
   let access: AccessDraft = withAudience({ closed: false, ways: [] }, 'supporters');
@@ -119,12 +119,15 @@ test('people who bought it is one tick, and asks where before it can save', () =
 });
 
 test('a ticked product writes the receipt rule it names, and comes back ticked', async () => {
-  const access = setReceipt(setReceipt({ closed: true, ways: [{ kind: 'supporter' }] }, rx, true), { ...rx, product: product('3other') }, true);
+  const access = setReceipt(setReceipt({ closed: true, ways: [{ kind: 'supporter' }] }, rx, true), { ...rx, good: product('3other') }, true);
   const rules = await accessRules(access, async handle => handle);
-  assert.deepEqual(rules.filter(rule => rule.kind === 'receipt').map(rule => rule.kind === 'receipt' && rule.product), [rx.product, product('3other')]);
+  assert.deepEqual(rules.filter(rule => rule.kind === 'receipt').map(rule => rule.kind === 'receipt' && rule.good), [rx.good, product('3other')]);
   assert.deepEqual(accessFromRules(rules).ways, access.ways);
   assert.deepEqual(setReceipt(access, rx, false).ways.filter(way => way.kind === 'receipt').length, 1);
   assert.deepEqual(readAccessDraft(JSON.parse(JSON.stringify(access))), access);
+  // a draft queued before 2026-12-10 comes back in the current shape
+  const queued = { closed: true, ways: [{ kind: 'receipt', provider: 'bazaar', storefront: rx.issuer, product: rx.good }] };
+  assert.deepEqual(readAccessDraft(queued).ways, [{ kind: 'receipt', ...rx }]);
 });
 
 test('switching to people you choose keeps what was ticked; switching away and back starts with supporters', () => {
@@ -142,4 +145,13 @@ test('a bazaar product or single opens on its storefront item page; anything els
   assert.equal(bazaarItemUrl(BAZAAR_STOREFRONT, item('3x')), 'https://bazaar.whereditgo.diamonds/item/3x');
   assert.equal(bazaarItemUrl(BAZAAR_STOREFRONT, listing('3x')), undefined);
   assert.equal(bazaarItemUrl(BAZAAR_STOREFRONT, `${product('3x')}?go=1`), undefined);
+});
+
+test('a track matches its store title through credits and punctuation, not through other words', () => {
+  // whereditgo.diamonds' plyr.fm titles against its bazaar titles, 2026-12-10
+  assert.equal(titleKey("i'm on fire - live ft. Woot Noot, Alexander Souris"), titleKey("I'm on fire ( live )"));
+  assert.equal(titleKey('polymath on parade ft. celerlogica'), titleKey('polymath on parade'));
+  assert.equal(titleKey('city of the stick up (feat. mae)'), titleKey('city of the stick up'));
+  assert.notEqual(titleKey('rise again'), titleKey('rise'));
+  assert.notEqual(titleKey('after'), titleKey('aft'));
 });
