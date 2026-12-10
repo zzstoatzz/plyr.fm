@@ -1,15 +1,16 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { NodeOAuthClient, buildAtprotoLoopbackClientMetadata, type NodeSavedSession, type NodeSavedState, type OAuthSession } from '@atproto/oauth-client-node';
 import { createAuthConfig } from '../../core/src/auth-config.ts';
-import { createApi, type Track } from '../../core/src/api.ts';
+import { ApiError, createApi, type Track } from '../../core/src/api.ts';
 import { resolveHandle } from '../../core/src/auth-state.ts';
 import { preferenceTransport } from '../../core/src/preference-transport.ts';
 import { readSelling, normalizeLink, storeName, withBuyLink } from '../../core/src/selling.ts';
 import { openProviders, receiptProvider, type StoreProduct } from '../../core/src/access/providers.ts';
-import { publicRecords, storeProducts, withStore, withoutStore, productLine } from '../../core/src/access/stores.ts';
+import { publicRecords, shopHandle, storeProducts, withStore, withoutStore, productLine } from '../../core/src/access/stores.ts';
 import { listPolicies, memberDid } from '../../core/src/access/policy-read.ts';
 import { trackSpace, formatPrice, type Policy } from '../../core/src/access/policy.ts';
 import { trackAudience } from '../../core/src/access/audience.ts';
@@ -20,7 +21,7 @@ import { UsageError, describeChange, findTrack, parseArgs, readTarget, ruleLine 
 // signed in as the artist through their PDS with only the permissions below.
 // every change to who can listen is a dry run until --confirm.
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const config = createAuthConfig({});
 const { NSID, AUDIO_SPACE_TYPE, CLOSE_SCOPE, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE } = config;
 const SCOPE = ['atproto', `repo:${NSID.track}`, `repo:${NSID.policy}`, CLOSE_SCOPE, `rpc:${JAM_JOIN_METHOD}?aud=${JAM_SERVICE_AUDIENCE}`].join(' ');
@@ -80,48 +81,62 @@ function client(port: number) {
   });
 }
 
+// login returns as soon as the link is printed: a detached listener waits for the
+// artist's approval, so an agent whose commands time out quickly still signs in
 async function login(handle: string | undefined) {
   if (!handle) throw new UsageError('say which account: `login <handle>`.');
   const port = Number(parseArgs(process.argv.slice(3)).flags.port?.[0] ?? DEFAULT_PORT);
-  const oauth = client(port);
-  const url = await oauth.authorize(handle.replace(/^@/, ''), { scope: SCOPE });
-  const done = new Promise<OAuthSession>((resolve, reject) => {
-    const server = createServer(async (request, response) => {
-      const params = new URL(request.url ?? '/', `http://127.0.0.1:${port}`).searchParams;
-      if (!params.has('code') && !params.has('error')) { response.writeHead(404).end(); return; }
-      try {
-        const { session } = await oauth.callback(params);
-        response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end('signed in. you can close this tab and go back to your agent.');
-        resolve(session);
-      } catch (error) {
-        response.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('sign-in didn’t finish. go back to your agent and try again.');
-        reject(error);
-      } finally { server.close(); }
-    });
-    server.on('error', reject);
-    server.listen(port, '127.0.0.1');
-    setTimeout(() => { server.close(); reject(new Error('nobody approved the sign-in within 10 minutes. run login again.')); }, 600_000).unref();
-  });
-  console.log('open this link in a browser and approve it (it shows exactly what this helper may do):\n');
+  const pending = readJson<{ pid?: number }>('login.json', {});
+  if (pending.pid) { try { process.kill(pending.pid); } catch {} }
+  if (existsSync(file('account.json'))) rmSync(file('account.json'));
+  const url = await client(port).authorize(handle.replace(/^@/, ''), { scope: SCOPE });
+  const child = spawn(process.execPath, [process.argv[1], '__listen', String(port)], { detached: true, stdio: 'ignore', env: process.env });
+  child.unref();
+  writeJson('login.json', { pid: child.pid, handle: handle.replace(/^@/, ''), state: 'waiting', at: new Date().toISOString() });
+  console.log('send the artist this link. they open it, sign in to their PDS, and approve:\n');
   console.log(url.toString());
-  console.log('\nwaiting for approval…');
-  const session = await done;
-  writeJson('account.json', { did: session.did, port } satisfies { did: string; port: number });
-  const info = await session.getTokenInfo();
-  console.log(`\nsigned in as ${handle.replace(/^@/, '')} (${session.did}).`);
-  printGrants(info.scope);
+  console.log('\nthe approval page lists exactly what this helper may do. after they approve, the page says "signed in".');
+  console.log('then run `whoami` to check. this link works for 10 minutes.');
 }
 
-function printGrants(scope: string) {
+/** the detached half of login: takes the PDS's redirect back, once */
+async function listen(port: number) {
+  const oauth = client(port);
+  const finish = (state: Record<string, unknown>) => { writeJson('login.json', { ...readJson('login.json', {}), ...state, pid: undefined }); process.exit(0); };
+  const server = createServer(async (request, response) => {
+    const params = new URL(request.url ?? '/', `http://127.0.0.1:${port}`).searchParams;
+    if (!params.has('code') && !params.has('error')) { response.writeHead(404).end(); return; }
+    try {
+      const { session } = await oauth.callback(params);
+      writeJson('account.json', { did: session.did, port });
+      response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end('signed in. you can close this tab and go back to your agent.');
+      finish({ state: 'done' });
+    } catch (error) {
+      response.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('sign-in didn’t finish. go back to your agent; it can send a new link.');
+      finish({ state: 'failed', error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+  server.on('error', error => finish({ state: 'failed', error: `could not wait for the approval on port ${port}: ${error.message}. run login again with --port <another number>.` }));
+  server.listen(port, '127.0.0.1');
+  setTimeout(() => finish({ state: 'expired' }), 600_000);
+}
+
+function printGrants(scope: string, did: string) {
   const granted = new Set(scope.split(' '));
-  const missing = SCOPE.split(' ').filter(part => !granted.has(part) && !(part.startsWith('space:') && config.hasCloseGrant(scope)));
+  const missing = SCOPE.split(' ').filter(part => !granted.has(part) && !(part.startsWith('space:') && config.hasCloseGrant(scope, did)));
   console.log('this helper may: change your tracks and who can listen to them, and your plyr.fm selling settings. nothing else.');
   if (missing.length) console.log(`your PDS left out: ${missing.join(', ')}. some commands will fail; run login again and approve everything.`);
 }
 
 async function signedIn(): Promise<{ did: string; session: OAuthSession }> {
   const account = readJson<{ did?: string; port?: number }>('account.json', {});
-  if (!account.did) throw new UsageError('not signed in. run `login <handle>` first.');
+  if (!account.did) {
+    const pending = readJson<{ state?: string; error?: string }>('login.json', {});
+    if (pending.state === 'waiting') throw new UsageError('still waiting for the artist to approve the sign-in link. run this again once they have.');
+    if (pending.state === 'failed') throw new UsageError(`the sign-in didn’t finish: ${pending.error ?? 'unknown error'}. run login again for a new link.`);
+    if (pending.state === 'expired') throw new UsageError('the sign-in link expired before it was approved. run login again for a new link.');
+    throw new UsageError('not signed in. run `login <handle>` first.');
+  }
   const session = await client(account.port ?? DEFAULT_PORT).restore(account.did).catch(() => {
     throw new UsageError('your sign-in ran out or was revoked. run `login <handle>` again.');
   });
@@ -158,13 +173,21 @@ async function policiesFor(track: Track): Promise<Policy[]> {
 }
 
 async function myProducts(did: string, session: OAuthSession): Promise<{ products: StoreProduct[]; open: string[]; stores: { provider: string; shop: string }[] }> {
-  const artist = await api.artist(did);
+  const artist = await artistRead(did);
+  if (!artist) throw new UsageError(NO_PROFILE);
   const open = openProviders(artist.store_providers).map(provider => provider.id);
   const { stores } = readSelling(await settings(session).read());
   return { products: open.length ? await storeProducts(stores, artist.store_providers, publicRecords()) : [], open, stores };
 }
 
 const price = (amount: number, currency: string) => formatPrice(amount, currency);
+
+const NO_PROFILE = 'plyr.fm has no artist profile for this account yet, so stores can’t be connected. open plyr.fm, go to your profile, and save it once (even unchanged); then try again.';
+
+/** the artist read, or undefined while the account has no plyr.fm profile */
+async function artistRead(did: string) {
+  return api.artist(did).catch(error => { if (error instanceof ApiError && error.status === 404) return undefined; throw error; });
+}
 
 async function shopDid(text: string): Promise<string> {
   const value = text.trim().replace(/^@/, '');
@@ -179,21 +202,22 @@ async function shopDid(text: string): Promise<string> {
 async function whoami() {
   const { did, session } = await signedIn();
   const info = await session.getTokenInfo();
-  const artist = await api.artist(did).catch(() => undefined);
+  const artist = await artistRead(did);
   console.log(`signed in as ${artist?.handle ?? did} (${did}).`);
-  printGrants(info.scope);
+  printGrants(info.scope, did);
 }
 
 async function status() {
   const { did, session } = await signedIn();
-  const [artist, prefs, tracks] = await Promise.all([api.artist(did), settings(session).read(), allTracks(did)]);
+  const [artist, prefs, tracks] = await Promise.all([artistRead(did), settings(session).read(), allTracks(did)]);
   const selling = readSelling(prefs);
-  const open = openProviders(artist.store_providers);
-  const products = open.length ? await storeProducts(selling.stores, artist.store_providers, publicRecords()) : [];
-  console.log(`${artist.display_name || artist.handle} (@${artist.handle})`);
+  const open = openProviders(artist?.store_providers);
+  const products = open.length ? await storeProducts(selling.stores, artist?.store_providers, publicRecords()) : [];
+  console.log(artist ? `${artist.display_name || artist.handle} (@${artist.handle})` : `${tracks[0]?.artist.profile.handle ?? did}`);
   console.log(`support link: ${selling.supportUrl ? `${selling.supportUrl} (shows as "support on ${storeName(selling.supportUrl)}")` : 'none'}`);
-  if (!open.length) console.log('stores: plyr.fm doesn’t count store purchases for your account yet, so `connect-store` won’t work. everything else does.');
-  else console.log(`stores: ${selling.stores.length ? selling.stores.map(item => `${item.provider} (shop ${item.shop})`).join(', ') : 'none connected'}. stores plyr.fm can check for you: ${open.map(item => item.id).join(', ')}.`);
+  if (!artist) console.log(`stores: ${NO_PROFILE}`);
+  else if (!open.length) console.log('stores: plyr.fm doesn’t count store purchases for your account yet, so `connect-store` won’t work. everything else does.');
+  else console.log(`stores: ${selling.stores.length ? (await Promise.all(selling.stores.map(async item => `${item.provider} (shop ${await shopHandle(item.shop)})`))).join(', ') : 'none connected'}. stores plyr.fm can check for you: ${open.map(item => item.id).join(', ')}.`);
   console.log(`\n${tracks.length} tracks:`);
   for (const track of tracks) {
     const audience = trackAudience(track);
@@ -227,7 +251,8 @@ function printProducts(list: StoreProduct[]) {
 async function connectStore(providerId: string | undefined, shopText: string | undefined) {
   if (!providerId || !shopText) throw new UsageError('`connect-store <store> <shop handle>`, e.g. `connect-store bazaar yourshop.example`.');
   const { did, session } = await signedIn();
-  const artist = await api.artist(did);
+  const artist = await artistRead(did);
+  if (!artist) throw new UsageError(NO_PROFILE);
   const provider = openProviders(artist.store_providers).find(item => item.id === providerId);
   if (!provider) throw new UsageError(receiptProvider(providerId) ? 'plyr.fm doesn’t count purchases from that store for your account yet.' : `plyr.fm doesn’t know a store called "${providerId}".`);
   const shop = await shopDid(shopText);
@@ -275,7 +300,8 @@ async function whoCanListen(positional: string[], flags: Record<string, string[]
   const { did, session } = await signedIn();
   const track = findTrack(await allTracks(did), trackText);
   const needsProducts = !!flags.bought;
-  const mine = needsProducts ? await myProducts(did, session) : { products: [] as StoreProduct[], open: [], stores: [] };
+  // products name the store rules in the dry run, so they're read even when not choosing one
+  const mine = needsProducts ? await myProducts(did, session) : await myProducts(did, session).catch(() => ({ products: [] as StoreProduct[], open: [] as string[], stores: [] }));
   if (needsProducts && !mine.open.length) throw new UsageError('plyr.fm doesn’t count store purchases for your account yet, so --bought can’t be used.');
   const members = flags.people ? await Promise.all(flags.people.flatMap(value => value.split(',')).filter(Boolean).map(memberDid)) : [];
   const target = readTarget(rest, flags, mine.products, members);
@@ -293,7 +319,7 @@ async function whoCanListen(positional: string[], flags: Record<string, string[]
 async function logout() {
   const account = readJson<{ did?: string; port?: number }>('account.json', {});
   if (account.did) await client(account.port ?? DEFAULT_PORT).revoke(account.did).catch(() => {});
-  for (const name of ['account.json', 'sessions.json', 'states.json']) if (existsSync(file(name))) rmSync(file(name));
+  for (const name of ['account.json', 'sessions.json', 'states.json', 'login.json']) if (existsSync(file(name))) rmSync(file(name));
   console.log('signed out, and the sign-in is revoked on your PDS.');
 }
 
@@ -302,6 +328,7 @@ async function main() {
   const { positional, flags } = parseArgs(args);
   switch (command) {
     case 'login': return login(positional[0]);
+    case '__listen': return listen(Number(positional[0]));
     case 'whoami': return whoami();
     case 'status': return status();
     case 'products': return products(flags);
