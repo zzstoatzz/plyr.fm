@@ -44,6 +44,9 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
     download_auth.method = try std.fmt.allocPrint(a, "{s}.download.authorize", .{settings.track_collection[0 .. settings.track_collection.len - ".track".len]});
     const budget_ms = if (env("DOWNLOAD_AUTH_BUDGET_MS")) |text| try std.fmt.parseInt(u64, text, 10) else 15_000;
     if (budget_ms == 0 or budget_ms > 15_000) return error.InvalidDownloadSettings;
+    // settings writes may also name their own method, so a consent screen says "update settings", not "join jams"
+    context.settings_auth = context.auth_config;
+    context.settings_auth.method = try std.fmt.allocPrint(a, "{s}.settings.update", .{settings.track_collection[0 .. settings.track_collection.len - ".track".len]});
     context.download_settings = .{ .identity = download_auth.identity(), .track_collection = settings.track_collection, .audio_space_type = env("SPACE_TYPE_NSID"), .budget_ns = budget_ms * std.time.ns_per_ms };
     // takedowns gate downloads like checkAccess
     if (context.records) |records| {
@@ -87,6 +90,7 @@ const Context = struct {
     store: room_store.Store,
     tickets: tickets.Tickets,
     auth_config: auth.Config,
+    settings_auth: auth.Config = undefined,
     upload_settings: ?upload_admission.Settings = null,
     download_settings: ?download_authorization.Settings = null,
     space_restrictions: ?PostgresRestrictions = null,
@@ -472,7 +476,11 @@ fn preferences(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, or
     const Request = struct { serviceToken: []const u8, patch: account_preferences.Patch = .{} };
     const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.InvalidRequest;
     const records = context.records orelse return error.PreferencesUnavailable;
-    const owner = try auth.admitOwner(a, context.io, context.auth_config, request.serviceToken);
+    const owner = auth.admitOwner(a, context.io, context.settings_auth, request.serviceToken) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        // web and iOS still authorize settings with the jam join method
+        else => try auth.admitOwner(a, context.io, context.auth_config, request.serviceToken),
+    };
     const store: account_preferences.Preferences = .{ .pool = records.pool };
     const value = if (request.patch.empty()) try store.read(a, owner.actor) else try store.merge(a, owner.actor, request.patch);
     http(conn, a, 200, try std.fmt.allocPrint(a, "{{\"preferences\":{s}}}", .{value}), origin);
