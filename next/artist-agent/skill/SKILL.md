@@ -122,7 +122,7 @@ works.
 ## 4. connect a store
 
 Ask for the shop's handle (the account the shop's catalog lives on). Look
-first, then connect:
+first (this works before signing in too), then connect:
 
 ```sh
 plyr-artist products --store bazaar --shop <shop handle>

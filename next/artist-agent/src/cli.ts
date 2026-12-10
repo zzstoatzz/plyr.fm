@@ -233,7 +233,7 @@ async function status() {
 }
 
 async function products(flags: Record<string, string[]>) {
-  const { did, session } = await signedIn();
+  // a shop's catalog is public: looking before connecting needs no sign-in
   if (flags.shop) {
     const provider = receiptProvider(flags.store?.[0] ?? '');
     if (!provider) throw new UsageError('say which store with --store (plyr.fm knows: bazaar).');
@@ -241,6 +241,7 @@ async function products(flags: Record<string, string[]>) {
     printProducts(list);
     return;
   }
+  const { did, session } = await signedIn();
   const mine = await myProducts(did, session);
   if (!mine.open.length) throw new UsageError('plyr.fm doesn’t count store purchases for your account yet.');
   if (!mine.stores.length) throw new UsageError('no store connected. connect one with `connect-store <store> <shop handle>`.');
