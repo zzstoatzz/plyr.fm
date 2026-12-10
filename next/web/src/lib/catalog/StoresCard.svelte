@@ -3,7 +3,7 @@
   import { formatPrice } from '@plyr/next-core/access/policy';
   import { memberDid } from '@plyr/next-core/access/policy-read';
   import { openProviders, type ReceiptProvider, type StoreProduct } from '@plyr/next-core/access/providers';
-  import { productLine, publicRecords, shopHandle, withoutStore, withStore, type Store } from '@plyr/next-core/access/stores';
+  import { productLine, productNote, publicRecords, shopHandle, withoutStore, withStore, type Store } from '@plyr/next-core/access/stores';
   import type { SellingSettings } from '@plyr/next-core/selling';
   import { api } from '$lib/api';
   import Sheet from '$lib/ui/Sheet.svelte';
@@ -94,7 +94,7 @@
         </li>
       {/each}
     </ul>
-    {#if settings.stores.length}<p class="hint">pick a product under "people who bought it" when you choose who can listen.</p>{/if}
+    {#if settings.stores.length}<p class="hint">pick what they bought (an album or the track alone) under "people who bought it" when you choose who can listen.</p>{/if}
   </div>
 {/if}
 
@@ -111,7 +111,7 @@
       <p class="hint">for sale in your shop</p>
       <ul class="products">
         {#each found.products as product (product.product)}
-          <li><span class="names"><span class="title">{product.title}</span><small>{product.files} {product.files === 1 ? 'file' : 'files'}</small></span><span class="price">{productLine(product, formatPrice)}</span></li>
+          <li><span class="names"><span class="title">{product.title}</span>{#if productNote(product)}<small>{productNote(product)}</small>{/if}</span><span class="price">{productLine(product, formatPrice)}</span></li>
         {/each}
       </ul>
       <p class="hint">connecting changes nothing for listeners. it makes these choosable under who can listen.</p>

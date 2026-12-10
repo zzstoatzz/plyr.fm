@@ -10,7 +10,7 @@ import { resolveHandle } from '../../core/src/auth-state.ts';
 import { preferenceTransport } from '../../core/src/preference-transport.ts';
 import { readSelling, normalizeLink, storeName, withBuyLink } from '../../core/src/selling.ts';
 import { openProviders, receiptProvider, type StoreProduct } from '../../core/src/access/providers.ts';
-import { publicRecords, shopHandle, storeProducts, withStore, withoutStore, productLine } from '../../core/src/access/stores.ts';
+import { publicRecords, shopHandle, storeProducts, withStore, withoutStore, productDetail, productLine } from '../../core/src/access/stores.ts';
 import { listPolicies, memberDid } from '../../core/src/access/policy-read.ts';
 import { trackSpace, formatPrice, type Policy } from '../../core/src/access/policy.ts';
 import { trackAudience } from '../../core/src/access/audience.ts';
@@ -21,7 +21,7 @@ import { UsageError, describeChange, findTrack, parseArgs, readTarget, ruleLine 
 // signed in as the artist through their PDS with only the permissions below.
 // every change to who can listen is a dry run until --confirm.
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const config = createAuthConfig({});
 const { NSID, AUDIO_SPACE_TYPE, CLOSE_SCOPE, JAM_SERVICE_AUDIENCE } = config;
 // settings authorize with their own method, so the consent screen says "update settings" (see the coordinator's /v1/preferences)
@@ -43,12 +43,14 @@ const HELP = `plyr-artist ${VERSION}: set up your plyr.fm artist account from yo
   disconnect-store <store>
   support-link <url | --remove>
   buy-link <track> <url | --remove>
-  who-can-listen <track> everyone
-  who-can-listen <track> people [--bought <product>]... [--supporters] [--signed-in] [--people <handle,handle>]
-                             prints what would change. add --confirm to do it.
+  who-can-listen <track> [<track>...] everyone
+  who-can-listen <track> [<track>...] people [--bought-track] [--bought <release or track>]... [--supporters] [--signed-in] [--people <handle,handle>]
+                             prints what would change for each track. add --confirm to do it.
+                             --bought-track: people who bought that track, alone or inside any release
+                             it comes in (one rule; each track gets its own).
   logout
 
-<track> is a track's id or its exact title (see \`status\`). <product> is a product's exact title or address (see \`products\`).`;
+<track> is a track's id or its exact title (see \`status\`). <release or track> is the exact title or address of something your store sells (see \`products\`).`;
 
 // ---------- session ----------
 
@@ -231,7 +233,7 @@ async function status() {
 }
 
 async function products(flags: Record<string, string[]>) {
-  const { did, session } = await signedIn();
+  // a shop's catalog is public: looking before connecting needs no sign-in
   if (flags.shop) {
     const provider = receiptProvider(flags.store?.[0] ?? '');
     if (!provider) throw new UsageError('say which store with --store (plyr.fm knows: bazaar).');
@@ -239,6 +241,7 @@ async function products(flags: Record<string, string[]>) {
     printProducts(list);
     return;
   }
+  const { did, session } = await signedIn();
   const mine = await myProducts(did, session);
   if (!mine.open.length) throw new UsageError('plyr.fm doesn’t count store purchases for your account yet.');
   if (!mine.stores.length) throw new UsageError('no store connected. connect one with `connect-store <store> <shop handle>`.');
@@ -246,8 +249,19 @@ async function products(flags: Record<string, string[]>) {
 }
 
 function printProducts(list: StoreProduct[]) {
-  if (!list.length) { console.log('this shop has no products.'); return; }
-  for (const item of list) console.log(`- "${item.title}" · ${productLine(item, price)} · ${item.files} file${item.files === 1 ? '' : 's'} · ${item.product}`);
+  if (!list.length) { console.log('this shop sells nothing yet.'); return; }
+  const line = (item: StoreProduct) => `- "${item.title}" · ${productLine(item, price)}${productDetail(item) ? ` · ${productDetail(item)}` : ''} · ${item.product}`;
+  const bundles = list.filter(item => item.kind === 'bundle');
+  const singles = list.filter(item => item.kind === 'single');
+  if (bundles.length) console.log(`releases (buying one gets every track in it):\n${bundles.map(line).join('\n')}`);
+  if (singles.length) console.log(`${bundles.length ? '\n' : ''}tracks (people who bought one alone or inside a release both count):\n${singles.map(line).join('\n')}`);
+}
+
+/** read the settings back after a write, so "saved" is what plyr.fm says, not what was sent */
+async function savedSelling(session: OAuthSession, holds: (selling: ReturnType<typeof readSelling>) => boolean) {
+  const selling = readSelling(await settings(session).read());
+  if (!holds(selling)) throw new Error('plyr.fm didn’t keep that change. run `status` to see what it has, then try again.');
+  return selling;
 }
 
 async function connectStore(providerId: string | undefined, shopText: string | undefined) {
@@ -263,7 +277,8 @@ async function connectStore(providerId: string | undefined, shopText: string | u
   const store = settings(session);
   const { stores } = readSelling(await store.read());
   await store.save({ stores: withStore(stores, { provider: provider.id, shop }) });
-  console.log(`connected ${provider.name} (${shopText}). it sells ${list.length} product${list.length === 1 ? '' : 's'}:`);
+  await savedSelling(session, saved => saved.stores.some(item => item.provider === provider.id && item.shop === shop));
+  console.log(`connected ${provider.name} (${shopText}). plyr.fm now has it saved. it sells:`);
   printProducts(list);
 }
 
@@ -273,6 +288,7 @@ async function disconnectStore(providerId: string | undefined) {
   const store = settings(session);
   const { stores } = readSelling(await store.read());
   await store.save({ stores: withoutStore(stores, providerId) });
+  await savedSelling(session, saved => !saved.stores.some(item => item.provider === providerId));
   console.log(`disconnected ${providerId}. tracks that let in people who bought there keep that rule; change them with who-can-listen.`);
 }
 
@@ -281,6 +297,7 @@ async function supportLink(text: string | undefined, remove: boolean) {
   const url = remove ? '' : normalizeLink(text ?? '');
   if (!remove && !url) throw new UsageError('give an https link, or --remove.');
   await settings(session).save({ supportUrl: url });
+  await savedSelling(session, saved => (saved.supportUrl ?? '') === url);
   console.log(url ? `support link saved. listeners see "support on ${storeName(url)}".` : 'support link removed.');
 }
 
@@ -293,29 +310,54 @@ async function buyLink(trackText: string | undefined, text: string | undefined, 
   const store = settings(session);
   const { buyLinks } = readSelling(await store.read());
   await store.save({ buyLinks: withBuyLink(buyLinks, url ? { subject: track.record.uri, url } : { subject: track.record.uri }) });
+  await savedSelling(session, saved => saved.buyLinks.find(item => item.subject === track.record.uri)?.url === url);
   console.log(url ? `"${track.metadata.title}": listeners see "buy on ${storeName(url)}". a plain link doesn’t unlock the track here; use who-can-listen --bought for that.` : `removed the buy link for "${track.metadata.title}".`);
 }
 
+const AUDIENCE_WORDS = new Set(['everyone', 'people', 'only-you']);
+
 async function whoCanListen(positional: string[], flags: Record<string, string[]>) {
-  const [trackText, ...rest] = positional;
-  if (!trackText) throw new UsageError('`who-can-listen <track> everyone` or `who-can-listen <track> people --bought <product>`.');
+  const split = positional.findIndex(word => AUDIENCE_WORDS.has(word));
+  const trackTexts = split < 0 ? positional : positional.slice(0, split);
+  const rest = split < 0 ? [] : positional.slice(split);
+  if (!trackTexts.length) throw new UsageError('`who-can-listen <track> [<track>...] everyone` or `who-can-listen <track> [<track>...] people --bought-track`.');
   const { did, session } = await signedIn();
-  const track = findTrack(await allTracks(did), trackText);
-  const needsProducts = !!flags.bought;
+  const all = await allTracks(did);
+  const tracks = trackTexts.map(text => findTrack(all, text));
+  const needsProducts = !!flags.bought || !!flags['bought-track'];
   // products name the store rules in the dry run, so they're read even when not choosing one
   const mine = needsProducts ? await myProducts(did, session) : await myProducts(did, session).catch(() => ({ products: [] as StoreProduct[], open: [] as string[], stores: [] }));
   if (needsProducts && !mine.open.length) throw new UsageError('plyr.fm doesn’t count store purchases for your account yet, so --bought can’t be used.');
   const members = flags.people ? await Promise.all(flags.people.flatMap(value => value.split(',')).filter(Boolean).map(memberDid)) : [];
-  const target = readTarget(rest, flags, mine.products, members);
-  const policies = await policiesFor(track);
-  const change = describeChange(track, policies, target, mine.products);
-  console.log(change.lines.join('\n'));
-  if (!change.changes) return;
-  if (!flags.confirm) { console.log('\nnothing has changed yet.'); console.error('(for the agent: show the lines above to the artist; if they say yes, run the same command with --confirm.)'); return; }
+  const plans = [];
+  for (const track of tracks) {
+    const target = readTarget(rest, flags, mine.products, members, track.metadata.title);
+    const change = describeChange(track, await policiesFor(track), target, mine.products);
+    plans.push({ track, target, change });
+  }
+  console.log(plans.map(plan => plan.change.lines.join('\n')).join('\n\n'));
+  const todo = plans.filter(plan => plan.change.changes);
+  if (!todo.length) return;
+  if (!flags.confirm) {
+    console.log(`\nnothing has changed yet.${todo.length > 1 ? ` one yes covers all ${todo.length} tracks above.` : ''}`);
+    console.error('(for the agent: show the lines above to the artist; if they say yes, run the same command with --confirm.)');
+    return;
+  }
   const moves = agentTrackMoves(config, agentFor(session), did);
-  const cid = await moves.move(track.record.rkey, trackAudience(track), target.audience, target.rules);
-  if (cid) await api.awaitRecord(track.record.uri, cid, 15_000).catch(() => undefined);
-  console.log(`\ndone. "${track.metadata.title}" is now ${target.audience === 'everyone' ? 'open to everyone' : 'for the people above'}. it can take a minute to show on plyr.fm.`);
+  for (const { track, target } of todo) {
+    const cid = await moves.move(track.record.rkey, trackAudience(track), target.audience, target.rules);
+    if (cid) await api.awaitRecord(track.record.uri, cid, 10_000).catch(() => undefined);
+  }
+  // read back what plyr.fm and the PDS now say, not what was asked for
+  const after = await allTracks(did);
+  console.log('\ndone. plyr.fm now says:');
+  for (const { track } of todo) {
+    const now = after.find(item => item.record.uri === track.record.uri);
+    if (!now) { console.log(`- "${track.metadata.title}": not showing yet. run \`status\` in a minute.`); continue; }
+    const audience = trackAudience(now);
+    const rules = audience === 'supporters' ? (await policiesFor(now)).map(policy => ruleLine(policy.rule, mine.products, price)) : [];
+    console.log(`- "${now.metadata.title}": ${audience === 'everyone' ? 'everyone' : audience === 'only-you' ? 'only you' : `people you choose: ${rules.join('; ') || 'nobody yet'}`}`);
+  }
 }
 
 async function logout() {

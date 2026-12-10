@@ -4,7 +4,7 @@ import { waysIn } from '@plyr/next-core/access/ways-in';
 import { AUDIENCES, CHOICES, audienceOf, chosen, lastChoice, withAudience, type Audience, type Choice } from '@plyr/next-core/access/audience';
 import { formatPrice } from '@plyr/next-core/access/policy';
 import { providerName, type StoreProduct } from '@plyr/next-core/access/providers';
-import { NO_STORES, productLine } from '@plyr/next-core/access/stores';
+import { NO_STORES, productLine, productNote, productsFor, singleInstead, singleInsteadLine } from '@plyr/next-core/access/stores';
 import { accessProblem, buyLinkFor, downloadChoices, downloadsFor, onlyYou, previewRules, sameProduct, sellProblem, setBuying, setReceipt, setWay, wayProblem, type AccessDraft, type UploadOptions, type WayDraft } from '@plyr/next-core/publishing/upload-access';
 import { useAppearance } from '../appearance';
 import { Action, InlineLink, inputFontSize } from '../controls';
@@ -44,7 +44,11 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
   const members = access.ways.find((way): way is Extract<WayDraft, { kind: 'members' }> => way.kind === 'members');
   // a ticked product the shop no longer lists still shows, so it can be unticked
   const products = [...stores.products, ...access.ways.flatMap((way): StoreProduct[] => way.kind === 'receipt' && !stores.products.some(item => sameProduct(way, item))
-    ? [{ provider: way.provider, storefront: way.storefront, product: way.product, title: 'a product no longer in your store', files: 0, forSale: false }] : [])];
+    ? [{ provider: way.provider, storefront: way.storefront, product: way.product, kind: 'bundle', title: 'a product no longer in your store', files: 0, forSale: false }] : [])];
+  const ticked = (product: StoreProduct) => access.ways.some(way => sameProduct(way, product));
+  // a bundle picked for a track that's also sold alone shuts out people who bought just the track
+  const instead = singleInstead(products, products.filter(ticked), title);
+  const pickSingle = () => instead && onChange(instead.bundles.reduce((next, bundle) => setReceipt(next, bundle, false), setReceipt(access, instead.single, true)));
   const priceProblem = checked && purchase ? wayProblem(purchase) : undefined;
   const membersProblem = checked && members ? wayProblem(members) : undefined;
   const boughtProblem = checked && access.bought && !access.ways.some(way => way.kind === 'purchase' || way.kind === 'receipt') ? accessProblem(access) : undefined;
@@ -97,11 +101,12 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
                 disabled={disabled || lastChoice(access, item.value)} onChange={next => choose(item.value, next)} />
               {on && item.value === 'bought' && <View accessibilityLabel="bought where?" style={[styles.nested, { borderTopColor: theme.line }]}>
                 <Text style={type(13, theme.muted)}><Text style={type(13, theme.text, '700')}>bought where? </Text>people who buy it in any of these can play it here.</Text>
-                {products.map(product => <Tick key={product.provider + product.product} on={access.ways.some(way => sameProduct(way, product))}
+                {productsFor(products, title, ticked).map(product => <Tick key={product.provider + product.product} on={ticked(product)}
                   label={`${providerName(product.provider)} · ${product.title}`}
-                  detail={`${product.forSale ? 'for sale' : 'not for sale'}${product.files ? ` · ${product.files} ${product.files === 1 ? 'file' : 'files'}` : ''}`}
+                  detail={productNote(product) || undefined}
                   aside={product.forSale && product.price ? productLine(product, formatPrice) : undefined}
                   disabled={disabled} onChange={next => onChange(setReceipt(access, product, next))} />)}
+                {instead && <Text style={type(13, theme.muted)}>{singleInsteadLine(instead, formatPrice)} <Text accessibilityRole="button" disabled={disabled} onPress={pickSingle} style={{ color: theme.accent, textDecorationLine: 'underline' }}>pick it</Text></Text>}
                 <Tick on={!!purchase} label="plyr.fm checkout" detail={purchase ? undefined : 'you set the price'} aside="coming soon" disabled={disabled} onChange={checkout}>
                   {purchase && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                     <Text style={type(15, theme.muted)}>$</Text>

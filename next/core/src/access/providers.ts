@@ -8,19 +8,32 @@ import type { Rule } from './policy.ts';
 
 type ReceiptRule = Extract<Rule, { kind: 'receipt' }>;
 
-/** something for sale in a shop, in the same shape whatever the store */
+/**
+ * something for sale in a shop, in the same shape whatever the store. a store
+ * sells bundles (an album, a tape) and singles (one track, sold alone or only
+ * inside bundles). a rule naming a single is met by buying it alone or by
+ * buying any bundle it comes in, so a track sold both ways names its single.
+ */
 export interface StoreProduct {
   provider: string;
   /** the storefront DID that signs its receipts */
   storefront: string;
   /** the product's at-uri: what a receipt rule names */
   product: string;
+  kind: 'bundle' | 'single';
   title: string;
   /** how many files buying it gets you */
   files: number;
-  /** from the store's current listing, display only */
+  /** a bundle's singles, by title */
+  contents?: string[];
+  /** the bundles a single also comes in, by title */
+  partOf?: string[];
+  /** from the store's current listing of this product itself, display only */
   price?: { amount: number; currency: string };
+  /** a single is for sale when it's sold alone or comes in a bundle for sale */
   forSale: boolean;
+  /** a single with its own listing; always true for a bundle that's for sale */
+  soldAlone?: boolean;
 }
 
 /** reads one page of a repo's collection; the caller owns the network */
@@ -57,12 +70,22 @@ async function every(list: ListRecords, repo: string, collection: string): Promi
 const BAZAAR = 'diamonds.whereditgo.bazaar';
 export const BAZAAR_STOREFRONT = 'did:web:bazaar.whereditgo.diamonds';
 
-/** bazaar's products in `shop`, priced from each one's newest active top-level listing */
-export function bazaarProducts(shop: string, products: { uri: string; value: unknown }[], listings: { uri: string; value: unknown }[]): StoreProduct[] {
-  const prefix = `at://${shop}/${BAZAAR}.catalog.product/`;
-  const listed = new Map<string, { amount: number; currency: string; active: boolean; at: string }>();
+type Listed = { amount: number; currency: string; active: boolean; at: string };
+type Row = { uri: string; value: unknown };
+const text = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value.trim() : undefined;
+
+/**
+ * bazaar's products in `shop`: its bundles (catalog.product) and singles
+ * (catalog.item), each priced from its newest active listing. a bundle's
+ * listing is top-level; a single's may sit under a bundle's listing.
+ */
+export function bazaarProducts(shop: string, products: Row[], listings: Row[], items: Row[] = []): StoreProduct[] {
+  const productPrefix = `at://${shop}/${BAZAAR}.catalog.product/`;
+  const itemPrefix = `at://${shop}/${BAZAAR}.catalog.item/`;
+  const listed = new Map<string, Listed>();
   for (const { value } of listings) {
-    if (!object(value) || !object(value.item) || typeof value.item.uri !== 'string' || value.parentListing !== undefined) continue;
+    if (!object(value) || !object(value.item) || typeof value.item.uri !== 'string') continue;
+    if (value.item.uri.startsWith(productPrefix) && value.parentListing !== undefined) continue;
     const price = object(value.price) && Number.isSafeInteger(value.price.amount) && typeof value.price.currency === 'string' && /^[A-Z]{3}$/.test(value.price.currency)
       ? { amount: value.price.amount as number, currency: value.price.currency } : undefined;
     if (!price) continue;
@@ -73,22 +96,41 @@ export function bazaarProducts(shop: string, products: { uri: string; value: unk
     if (seen && (seen.active && !active || seen.active === active && seen.at >= at)) continue;
     listed.set(value.item.uri, { ...price, active, at });
   }
-  return products.flatMap(({ uri, value }): StoreProduct[] => {
-    if (!uri.startsWith(prefix) || !object(value) || typeof value.title !== 'string' || !value.title.trim()) return [];
-    const listing = listed.get(uri);
+  const titles = new Map(items.flatMap(({ uri, value }): [string, string][] => {
+    const title = uri.startsWith(itemPrefix) && object(value) ? text(value.title) : undefined;
+    return title ? [[uri, title]] : [];
+  }));
+  const priced = (uri: string) => { const listing = listed.get(uri); return listing ? { price: { amount: listing.amount, currency: listing.currency } } : {}; };
+  const bundlesOf = new Map<string, StoreProduct[]>();
+  const bundles = products.flatMap(({ uri, value }): StoreProduct[] => {
+    const title = uri.startsWith(productPrefix) && object(value) ? text(value.title) : undefined;
+    if (!title || !object(value)) return [];
+    const inside = Array.isArray(value.items) ? value.items.flatMap(item => object(item) && typeof item.uri === 'string' ? [item.uri] : []) : [];
+    const forSale = !!listed.get(uri)?.active;
+    const bundle: StoreProduct = {
+      provider: 'bazaar', storefront: BAZAAR_STOREFRONT, product: uri, kind: 'bundle', title, files: Array.isArray(value.items) ? value.items.length : 0,
+      contents: inside.flatMap(item => titles.get(item) ?? []), ...priced(uri), forSale, soldAlone: forSale,
+    };
+    for (const item of inside) bundlesOf.set(item, [...bundlesOf.get(item) ?? [], bundle]);
+    return [bundle];
+  });
+  // a single counts when it can be bought: alone, or inside a bundle
+  const singles = [...titles].flatMap(([uri, title]): StoreProduct[] => {
+    const parents = bundlesOf.get(uri) ?? [];
+    if (!parents.length && !listed.has(uri)) return [];
+    const soldAlone = !!listed.get(uri)?.active;
     return [{
-      provider: 'bazaar', storefront: BAZAAR_STOREFRONT, product: uri, title: value.title.trim(),
-      files: Array.isArray(value.items) ? value.items.length : 0,
-      ...(listing ? { price: { amount: listing.amount, currency: listing.currency } } : {}),
-      forSale: !!listing?.active,
+      provider: 'bazaar', storefront: BAZAAR_STOREFRONT, product: uri, kind: 'single', title, files: 1,
+      partOf: parents.map(bundle => bundle.title), ...priced(uri), soldAlone, forSale: soldAlone || parents.some(bundle => bundle.forSale),
     }];
-  }).sort((a, b) => Number(b.forSale) - Number(a.forSale) || a.title.localeCompare(b.title));
+  });
+  return [...bundles, ...singles].sort((a, b) => Number(b.forSale) - Number(a.forSale) || Number(a.kind === 'single') - Number(b.kind === 'single') || a.title.localeCompare(b.title));
 }
 
-/** the storefront's own page for a product, where a buyer buys it: https://{storefront host}/item/{product rkey} */
+/** the storefront's own page for a product or single, where a buyer buys it: https://{storefront host}/item/{rkey} */
 export function bazaarItemUrl(storefront: string, product: string): string | undefined {
   const host = /^did:web:([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(storefront)?.[1];
-  const rkey = new RegExp(`^at://[^/]+/${BAZAAR.replaceAll('.', '\\.')}\\.catalog\\.product/([A-Za-z0-9._~:-]{1,512})$`).exec(product)?.[1];
+  const rkey = new RegExp(`^at://[^/]+/${BAZAAR.replaceAll('.', '\\.')}\\.catalog\\.(?:product|item)/([A-Za-z0-9._~:-]{1,512})$`).exec(product)?.[1];
   return host && rkey ? `https://${host.toLowerCase()}/item/${rkey}` : undefined;
 }
 
@@ -97,8 +139,8 @@ const bazaar: ReceiptProvider = {
   name: 'bazaar',
   checkoutUrl: rule => bazaarItemUrl(rule.storefront, rule.product),
   async products(shop, list) {
-    const [products, listings] = await Promise.all([every(list, shop, `${BAZAAR}.catalog.product`), every(list, shop, `${BAZAAR}.catalog.listing`)]);
-    return bazaarProducts(shop, products, listings);
+    const [products, listings, items] = await Promise.all(['product', 'listing', 'item'].map(name => every(list, shop, `${BAZAAR}.catalog.${name}`)));
+    return bazaarProducts(shop, products, listings, items);
   },
 };
 

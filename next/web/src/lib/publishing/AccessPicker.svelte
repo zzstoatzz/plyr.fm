@@ -4,7 +4,7 @@
   import { AUDIENCES, CHOICES, audienceOf, chosen, lastChoice, withAudience, type Audience, type Choice } from '@plyr/next-core/access/audience';
   import { formatPrice } from '@plyr/next-core/access/policy';
   import { providerName, type StoreProduct } from '@plyr/next-core/access/providers';
-  import { productLine } from '@plyr/next-core/access/stores';
+  import { productLine, productNote, productsFor, singleInstead, singleInsteadLine } from '@plyr/next-core/access/stores';
   import { accessProblem, buyLinkFor, downloadChoices, downloadsFor, onlyYou, previewRules, sameProduct, sellProblem, setBuying, setReceipt, setWay, wayProblem, type AccessDraft, type UploadOptions, type WayDraft } from '@plyr/next-core/publishing/upload-access';
   import WaysInList from '$lib/access/WaysInList.svelte';
   import { myStores, NO_STORES } from '$lib/access/stores';
@@ -45,9 +45,17 @@
   const products = $derived.by(() => {
     const listed = stores.products;
     const missing = access.ways.flatMap((way): StoreProduct[] => way.kind === 'receipt' && !listed.some(item => sameProduct(way, item))
-      ? [{ provider: way.provider, storefront: way.storefront, product: way.product, title: 'a product no longer in your store', files: 0, forSale: false }] : []);
+      ? [{ provider: way.provider, storefront: way.storefront, product: way.product, kind: 'bundle', title: 'a product no longer in your store', files: 0, forSale: false }] : []);
     return [...listed, ...missing];
   });
+  const ticked = (product: StoreProduct) => access.ways.some(way => sameProduct(way, product));
+  const offered = $derived(productsFor(products, title, ticked));
+  // a bundle picked for a track that's also sold alone shuts out people who bought just the track
+  const instead = $derived(singleInstead(products, products.filter(ticked), title));
+  function pickSingle() {
+    if (!instead) return;
+    access = instead.bundles.reduce((next, bundle) => setReceipt(next, bundle, false), setReceipt(access, instead.single, true));
+  }
   const priceProblem = $derived(checked && purchase ? wayProblem(purchase) : undefined);
   const boughtProblem = $derived(checked && access.bought && !access.ways.some(way => way.kind === 'purchase' || way.kind === 'receipt') ? accessProblem(access) : undefined);
   const boughtWhere = $derived(access.ways.flatMap(way => {
@@ -99,13 +107,14 @@
               {#if on && item.value === 'bought'}
                 <div class="nested" role="group" aria-label="bought where?">
                   <p class="where"><b>bought where?</b> people who buy it in any of these can play it here.</p>
-                  {#each products as product (product.provider + product.product)}
-                    <label class="check row" class:on={access.ways.some(way => sameProduct(way, product))}>
-                      <input type="checkbox" checked={access.ways.some(way => sameProduct(way, product))} {disabled} onchange={event => { access = setReceipt(access, product, event.currentTarget.checked); }} />
-                      <span class="copy"><b>{providerName(product.provider)} · {product.title}</b><small>{product.forSale ? 'for sale' : 'not for sale'}{product.files ? ` · ${product.files} ${product.files === 1 ? 'file' : 'files'}` : ''}</small></span>
+                  {#each offered as product (product.provider + product.product)}
+                    <label class="check row" class:on={ticked(product)}>
+                      <input type="checkbox" checked={ticked(product)} {disabled} onchange={event => { access = setReceipt(access, product, event.currentTarget.checked); }} />
+                      <span class="copy"><b>{providerName(product.provider)} · {product.title}</b>{#if productNote(product)}<small>{productNote(product)}</small>{/if}</span>
                       {#if product.forSale && product.price}<span class="price">{productLine(product, formatPrice)}</span>{/if}
                     </label>
                   {/each}
+                  {#if instead}<p class="note">{singleInsteadLine(instead, formatPrice)} <button type="button" class="link" {disabled} onclick={pickSingle}>pick it</button></p>{/if}
                   <div class="check row" class:on={!!purchase}>
                     <input type="checkbox" id="{id}-checkout" checked={!!purchase} {disabled} onchange={event => checkout(event.currentTarget.checked)} />
                     <span class="copy">
@@ -239,7 +248,8 @@
   .where { color: var(--muted); font-size: var(--t-13-6); line-height: 1.4; }
   .where b { color: var(--text); }
   .price { font-weight: 800; white-space: nowrap; }
-  .note a { color: var(--accent); text-decoration: underline; }
+  .note a, .note button { color: var(--accent); text-decoration: underline; }
+  .note button { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
   .adds { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   .add { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.75rem; padding: 0 0.9rem; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--muted); font-size: var(--t-14); font-weight: 700; }
   .add:hover { border-color: var(--accent); color: var(--text); }

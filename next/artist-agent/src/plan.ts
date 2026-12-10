@@ -2,6 +2,7 @@ import type { Track } from '../../core/src/api.ts';
 import { trackAudience, audienceTitle, type Audience } from '../../core/src/access/audience.ts';
 import { describeRule, formatPrice, type Policy, type Rule } from '../../core/src/access/policy.ts';
 import { providerName, type StoreProduct } from '../../core/src/access/providers.ts';
+import { productsFor, singleInstead, singleInsteadLine } from '../../core/src/access/stores.ts';
 import { rulesPlan } from '../../core/src/access/move.ts';
 
 // the pure part of the artist helper: reading what the agent typed, finding
@@ -41,37 +42,50 @@ export function findTrack(tracks: Track[], text: string): Track {
   throw new UsageError(`no track called "${wanted}". run \`status\` to see your tracks and their ids.`);
 }
 
-/** a product the artist named by its address or its exact title, among what their stores sell */
+/** something the artist's stores sell (an album, or a track sold there), named by its address or its exact title */
 export function findProduct(products: StoreProduct[], text: string): StoreProduct {
   const wanted = text.trim();
   const exact = products.find(product => product.product === wanted);
   if (exact) return exact;
-  const titled = products.filter(product => product.title.toLowerCase() === wanted.toLowerCase());
+  let titled = products.filter(product => product.title.toLowerCase() === wanted.toLowerCase());
+  // a one-track release sells a bundle and its single under one title: the single covers both
+  const single = titled.find(product => product.kind === 'single' && titled.every(other => other === product || other.kind === 'bundle' && product.partOf?.includes(other.title)));
+  if (single) titled = [single];
   if (titled.length === 1) return titled[0];
-  if (titled.length > 1) throw new UsageError(`more than one product is called "${wanted}". use its address from \`products\`.`);
-  throw new UsageError(`no product called "${wanted}" in your connected stores. run \`products\` to see them.`);
+  if (titled.length > 1) throw new UsageError(`more than one thing in your stores is called "${wanted}". use its address from \`products\`.`);
+  throw new UsageError(`nothing called "${wanted}" in your connected stores, neither a release nor a track sold there. run \`products\` to see what they sell, with each one's exact title.`);
+}
+
+/** the track's own single in the artist's stores: the same title, sold alone or inside a release */
+export function trackSingle(products: StoreProduct[], title: string): StoreProduct {
+  const own = productsFor(products, title).filter(product => product.kind === 'single');
+  if (own.length === 1) return own[0];
+  if (own.length > 1) throw new UsageError(`more than one track in your stores is called "${title}". use --bought with its address from \`products\`.`);
+  throw new UsageError(`no track called "${title}" in your connected stores. use --bought with a release or track from \`products\`.`);
 }
 
 export interface Target { audience: Exclude<Audience, 'only-you'>; rules: Rule[] }
 
 /** what the agent asked for, as an audience and the ways in */
-export function readTarget(positional: string[], flags: Flags, products: StoreProduct[], members: string[]): Target {
+export function readTarget(positional: string[], flags: Flags, products: StoreProduct[], members: string[], title = ''): Target {
   const choice = positional[0];
   if (choice === 'everyone') {
-    if (flags.bought || flags.supporters || flags['signed-in'] || flags.people) throw new UsageError('everyone can already play it: drop the --bought / --supporters / --signed-in / --people options.');
+    if (flags.bought || flags['bought-track'] || flags.supporters || flags['signed-in'] || flags.people) throw new UsageError('everyone can already play it: drop the --bought / --supporters / --signed-in / --people options.');
     return { audience: 'everyone', rules: [] };
   }
   if (choice === 'only-you') throw new UsageError('moving a track to only you is done on plyr.fm itself, not here.');
   if (choice !== 'people') throw new UsageError('say who can listen: `everyone`, or `people` with at least one of --bought, --supporters, --signed-in, --people.');
   const rules: Rule[] = [];
-  for (const text of flags.bought ?? []) {
-    const product = findProduct(products, text);
+  const bought = (flags.bought ?? []).map(text => findProduct(products, text));
+  if (flags['bought-track']) bought.unshift(trackSingle(products, title));
+  for (const product of bought) {
+    if (rules.some(rule => rule.kind === 'receipt' && rule.product === product.product)) continue;
     rules.push({ kind: 'receipt', provider: product.provider, storefront: product.storefront, product: product.product });
   }
   if (flags.supporters) rules.push({ kind: 'supporter' });
   if (flags['signed-in']) rules.push({ kind: 'signedIn' });
   if (members.length) rules.push({ kind: 'members', members });
-  if (!rules.length) throw new UsageError('`people` needs at least one way in: --bought <product>, --supporters, --signed-in, or --people <handles>.');
+  if (!rules.length) throw new UsageError('`people` needs at least one way in: --bought-track, --bought <release or track>, --supporters, --signed-in, or --people <handles>.');
   return { audience: 'supporters', rules };
 }
 
@@ -80,7 +94,8 @@ export function ruleLine(rule: Rule, products: StoreProduct[], price: (amount: n
   if (rule.kind !== 'receipt') return rule.kind === 'members' ? `people you name (${rule.members.length})` : describeRule(rule);
   const product = products.find(item => item.product === rule.product);
   const cost = product?.price ? ` (${price(product.price.amount, product.price.currency)})` : '';
-  return `people who bought ${product ? `"${product.title}"` : rule.product} on ${providerName(rule.provider)}${cost}`;
+  const also = product?.kind === 'single' && product.partOf?.length ? `, ${product.soldAlone ? 'alone or ' : ''}with ${product.partOf.map(title => `"${title}"`).join(' or ')}` : '';
+  return `people who bought ${product ? `"${product.title}"` : rule.product} on ${providerName(rule.provider)}${cost}${also}`;
 }
 
 function audienceLine(audience: Audience, rules: Rule[], products: StoreProduct[]): string {
@@ -101,5 +116,8 @@ export function describeChange(track: Track, policies: Policy[], target: Target,
   if (from === 'everyone' && target.audience === 'supporters') lines.push('  the audio moves into a permissioned space on your PDS. the track stays listed; only the people above can play it.');
   if (from === 'supporters' && target.audience === 'everyone') lines.push('  the audio moves back onto the public track. anyone can play it.');
   if (target.rules.some(rule => rule.kind === 'members')) lines.push('  note: the list of people you name is public.');
+  const chosen = target.rules.flatMap(rule => rule.kind === 'receipt' ? products.filter(product => product.product === rule.product) : []);
+  const instead = singleInstead(products, chosen, track.metadata.title);
+  if (instead) lines.push(`  heads up: ${singleInsteadLine(instead, formatPrice)} (use --bought-track)`);
   return { lines, changes: true };
 }

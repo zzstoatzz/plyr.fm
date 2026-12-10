@@ -73,3 +73,51 @@ export async function myStores(storeProviders: unknown, settings: () => Promise<
   const stores = readStores(await settings());
   return { open, stores, products: await storeProducts(stores, storeProviders, publicRecords(signal)) };
 }
+
+const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const names = (titles: string[], most = 3) => titles.length > most ? `${titles.slice(0, most).join(', ')} and ${titles.length - most} more` : titles.join(', ');
+
+/** what buying it gets you, in one line: "5 files: a, b, c and 2 more", "sold alone · also in bike lane" */
+export function productDetail(product: Pick<StoreProduct, 'kind' | 'files' | 'contents' | 'partOf' | 'soldAlone'>): string {
+  if (product.kind === 'bundle') {
+    if (!product.files) return '';
+    const files = `${product.files} ${product.files === 1 ? 'file' : 'files'}`;
+    return product.contents?.length ? `${files}: ${names(product.contents)}` : files;
+  }
+  const partOf = product.partOf?.length ? names(product.partOf, 2) : '';
+  if (product.soldAlone) return partOf ? `sold alone · also in ${partOf}` : 'sold alone';
+  return partOf ? `comes with ${partOf}` : 'not sold alone';
+}
+
+/**
+ * what to offer for one track under "people who bought it": the track's own
+ * single (same title) first, then every bundle. other singles only show once
+ * ticked, so a shop with many tracks stays a short list.
+ */
+export function productsFor(products: readonly StoreProduct[], title: string, ticked: (product: StoreProduct) => boolean = () => false): StoreProduct[] {
+  const own = products.filter(product => product.kind === 'single' && sameTitle(product.title, title));
+  return [...own, ...products.filter(product => !own.includes(product) && (product.kind === 'bundle' || ticked(product)))];
+}
+
+/**
+ * the track's single, when a bundle was picked for it and the single is also
+ * sold alone: picking the single lets in buyers of either, the bundle alone
+ * shuts out people who bought just the track.
+ */
+export function singleInstead(products: readonly StoreProduct[], chosen: readonly StoreProduct[], title: string): { single: StoreProduct; bundles: StoreProduct[] } | undefined {
+  const single = products.find(product => product.kind === 'single' && product.soldAlone && sameTitle(product.title, title));
+  if (!single || chosen.some(product => product.product === single.product)) return undefined;
+  const bundles = chosen.filter(product => product.kind === 'bundle' && product.provider === single.provider && single.partOf?.includes(product.title));
+  return bundles.length ? { single, bundles } : undefined;
+}
+
+/** "not for sale · 5 files: …": the line under a product wherever it's picked */
+export function productNote(product: StoreProduct): string {
+  return [product.forSale ? '' : 'not for sale', productDetail(product)].filter(Boolean).join(' · ');
+}
+
+/** "rise is also sold alone ($2). pick it instead: people who bought it alone or with bike lane both get in." */
+export function singleInsteadLine(found: { single: StoreProduct; bundles: StoreProduct[] }, format: (amount: number, currency: string) => string): string {
+  const price = found.single.price ? ` (${productLine(found.single, format)})` : '';
+  return `"${found.single.title}" is also sold alone${price}. pick it instead: people who bought it alone or with ${names(found.bundles.map(bundle => bundle.title), 2)} both get in.`;
+}
