@@ -12,10 +12,10 @@ export async function browserAccount(handle, password, pdsUrl) {
   assert.ok(issuer === pds.origin && new URL(authorize).origin === issuer && new URL(revoke).origin === issuer, 'unexpected authorization server metadata');
 
   async function signIn(page, step, link = 'sign in') {
-    // pds.zat.dev paints its sign-in page with a WebGL scene (zds's garden skin,
-    // 2026-11-24). Headless CI renders it in software, which at desktop widths
-    // starves the page until clicks time out. Without a WebGL context the PDS
-    // serves its plain paper page; this applies to the PDS origin only.
+    // a zds sign-in page can paint a WebGL scene (its skins do). Headless CI
+    // renders it in software, which at desktop widths starves the page until
+    // clicks time out. Without a WebGL context the PDS serves its plain paper
+    // page; this applies to the PDS origin only.
     await page.addInitScript((origin) => {
       if (location.origin !== origin) return;
       const getContext = HTMLCanvasElement.prototype.getContext;
@@ -25,6 +25,7 @@ export async function browserAccount(handle, password, pdsUrl) {
     }, issuer);
     step('opening sign-in');
     await page.locator('main').getByRole('link', { name: link, exact: true }).click();
+    step('typing the handle on the sign-in page');
     await page.getByLabel('atmosphere account').fill(handle);
     await page.locator('main form button[type=submit]').click();
     step('redirecting to the dedicated PDS');
@@ -41,7 +42,10 @@ export async function browserAccount(handle, password, pdsUrl) {
     const providerSignIn = page.getByRole('button', { name: 'Sign in', exact: true });
     if (await providerSignIn.isVisible()) await providerSignIn.click();
     step('approving the PDS consent');
-    await page.getByRole('button', { name: /^(authorize|allow)$/i }).click();
+    // a PDS that remembers an earlier approval for this client returns straight to the app
+    const approve = page.getByRole('button', { name: /^(authorize|allow)$/i });
+    const returned = page.waitForURL(url => url.origin === app, { waitUntil: 'commit' }).then(() => 'returned', () => null);
+    if (await Promise.race([approve.waitFor().then(() => 'consent', () => null), returned]) === 'consent') await approve.click();
   }
 
   async function signOut(page, destination) {

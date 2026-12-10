@@ -1,0 +1,39 @@
+/* plyr.fm's look for its own PDS (pds.plyr.fm): plyr's neutral greys and
+   blue accent, flat surfaces with hairline edges, the system sans for words
+   and monospace for handles and DIDs. Tokens first, so every page follows. */
+:root,html[data-theme]{
+  --plyr-bg:#0a0a0a;--plyr-surface:#141414;--plyr-raised:#1a1a1a;--plyr-hover:#1f1f1f;
+  --plyr-text:#e8e8e8;--plyr-muted:#b0b0b0;--plyr-faint:#8f8f8f;--plyr-line:#282828;
+  --plyr-accent:#6a9fff;--plyr-on-accent:#0a0a0a;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){
+  --plyr-bg:#fafafa;--plyr-surface:#fff;--plyr-raised:#f5f5f5;--plyr-hover:#ebebeb;
+  --plyr-text:#171717;--plyr-muted:#525252;--plyr-faint:#737373;--plyr-line:#e1e1e1;
+  --plyr-accent:#244fa9;--plyr-on-accent:#fff;
+  color-scheme:light;
+}}
+html[data-theme="light"]{
+  --plyr-bg:#fafafa;--plyr-surface:#fff;--plyr-raised:#f5f5f5;--plyr-hover:#ebebeb;
+  --plyr-text:#171717;--plyr-muted:#525252;--plyr-faint:#737373;--plyr-line:#e1e1e1;
+  --plyr-accent:#244fa9;--plyr-on-accent:#fff;
+  color-scheme:light;
+}
+:root,html[data-theme]{
+  --bg:var(--plyr-bg);--panel:var(--plyr-surface);--panel-2:var(--plyr-raised);--surface:var(--plyr-surface);
+  --field:var(--plyr-surface);--row:var(--plyr-raised);--tile:var(--plyr-raised);--tile-ink:var(--plyr-text);
+  --line:var(--plyr-line);--text:var(--plyr-text);--muted:var(--plyr-muted);--dim:var(--plyr-faint);
+  --accent:var(--plyr-accent);--accent-text:var(--plyr-on-accent);--focus:var(--plyr-accent);
+  --glass:var(--plyr-surface);--glass-a:var(--plyr-accent);--glass-b:var(--plyr-accent);--glass-c:var(--plyr-faint);--glass-d:var(--plyr-muted);
+  --ambient:var(--plyr-bg);--accent-bg:var(--plyr-bg);--accent-panel:var(--plyr-surface);--accent-panel-2:var(--plyr-raised);
+  --sheen:none;--rim:none;--shade:none;
+  --sans:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+}
+html{background:var(--plyr-bg)}
+body{background:var(--plyr-bg);color:var(--plyr-text);font-family:var(--sans)}
+body::before,body::after{content:none;display:none;animation:none}
+code,kbd,.handle,.did,.pulse-cid,.collection code,.code{font-family:var(--mono)}
+::selection{background:color-mix(in srgb,var(--plyr-accent) 28%,transparent)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--plyr-accent);outline-offset:3px}
+:root,html[data-theme]{--signal-a:var(--plyr-accent);--signal-b:var(--plyr-accent);--signal-c:var(--plyr-faint)}

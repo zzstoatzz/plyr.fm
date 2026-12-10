@@ -38,9 +38,10 @@ primary_region = "sjc"
   SPACE_SERVICE_ENDPOINT = "https://api.next.plyr.fm"
   SPACE_TYPE_NSID = "fm.plyr.next.audio"
   # storefront receipts (docs/space-access.md): bazaar, piloted with Alex's
-  # accounts only (whereditgo.diamonds, darkhart.whereditgo.diamonds)
+  # accounts only (whereditgo.diamonds, darkhart.whereditgo.diamonds) and the
+  # live-check test account (live-check.pds.plyr.fm), which tests the artist setup helper
   RECEIPT_PROVIDERS = "bazaar"
-  RECEIPT_ARTISTS = "did:plc:t44345nyd7jmxfs5hxs4doch,did:plc:xjcqgjmbdkeirpqpbyofc3fd"
+  RECEIPT_ARTISTS = "did:plc:t44345nyd7jmxfs5hxs4doch,did:plc:xjcqgjmbdkeirpqpbyofc3fd,did:plc:mztj7zist7lpmn535vyd535u"
   # who may read the moderation queue and record decisions (comma-separated)
   MODERATION_OPERATOR_DIDS = "did:plc:xbtmt2zjwlrfegqvch7fboei"
   # labels are signed as moderation.plyr.fm; its DID document points its label

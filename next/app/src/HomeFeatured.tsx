@@ -1,11 +1,12 @@
+import { useBlocked } from './moderation/blocking';
 import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, PixelRatio, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { api } from './api-client';
 import { type Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
-import { trackArtwork } from '@plyr/next-core/artwork';
+import { displayUrl, trackArtwork } from '@plyr/next-core/artwork';
 import { Cover, type Play } from './CatalogPieces';
 import { Action } from './controls';
 import { compactCount, distinctTracks, formatDuration, rankedArtists, weekNumber } from './home-state';
@@ -14,7 +15,7 @@ import { Play as PlayIcon, Shuffle } from './icons';
 import { usePlayContext } from './playback-context';
 import { PauseGlyph } from './PlayerGlyph';
 import { cardSurface } from './materials';
-import { Text } from './Text';
+import { Prose, Text } from './Text';
 import { useWidth } from './use-width';
 
 type Featured = { status: 'loading' } | { status: 'empty' } | { status: 'ready'; tracks: Track[] };
@@ -49,7 +50,8 @@ export function useFeaturedArtist(): Featured {
       () => { if (daily?.load === load) daily = undefined; if (live) setState({ status: 'empty' }); });
     return () => { live = false; };
   }, []);
-  return state;
+  const blocked = useBlocked();
+  return state.status === 'ready' && blocked.has(state.tracks[0].artist.did) ? { status: 'empty' } : state;
 }
 
 function shuffled<T>(items: T[]): T[] {
@@ -100,8 +102,8 @@ export function HomeFeatured({ featured, onPlay }: { featured: Featured; onPlay:
   const gradient = stacked ? { x1: 0, y1: STRIP - 70, x2: 0, y2: STRIP } : { x1: 0, y1: 0, x2: COPY_WIDTH + 260, y2: 0 };
   return <View testID="home-featured" ref={ref} onLayout={onLayout} style={[styles.wallCard, { backgroundColor: fade }]}>
     {wall.length ? <View aria-hidden pointerEvents="none" style={[styles.wall, stacked ? { left: -40, top: STRIP - 2 * 150 - 30 } : { left: COPY_WIDTH - 40 }]}>
-      {wall.map((uri, index) => <Image key={index} source={{ uri }} resizeMode="cover" style={[styles.tile, { backgroundColor: theme.raised }]} />)}
-    </View> : artist.profile.avatar_url ? <Image aria-hidden source={{ uri: artist.profile.avatar_url }} blurRadius={60} resizeMode="cover" style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.22 : 0.16 }]} /> : null}
+      {wall.map((uri, index) => <Image key={index} source={{ uri: displayUrl(uri, 200, PixelRatio.get()) }} resizeMode="cover" style={[styles.tile, { backgroundColor: theme.raised }]} />)}
+    </View> : artist.profile.avatar_url ? <Image aria-hidden source={{ uri: displayUrl(artist.profile.avatar_url, 320, 1) }} blurRadius={60} resizeMode="cover" style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.22 : 0.16 }]} /> : null}
     <Svg aria-hidden pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
       <Defs><LinearGradient id="featured-fade" gradientUnits="userSpaceOnUse" {...gradient}>
         <Stop offset={stacked ? 0 : COPY_WIDTH / (COPY_WIDTH + 260)} stopColor={fade} stopOpacity={stacked ? 0 : 1} />
@@ -118,7 +120,7 @@ export function HomeFeatured({ featured, onPlay }: { featured: Featured; onPlay:
         {({ hovered }: { pressed: boolean; hovered?: boolean }) => <Text accessibilityRole="header" aria-level={2} numberOfLines={2}
           style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: (stacked ? 34 : 44) * theme.scale, lineHeight: (stacked ? 38 : 48) * theme.scale, fontWeight: '800', letterSpacing: -1.2, textDecorationLine: hovered ? 'underline' : 'none' }}>{name}</Text>}
       </Pressable></Link>
-      {artist.profile.bio ? <Text numberOfLines={2} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14.5 * theme.scale, lineHeight: 21 * theme.scale }}>{artist.profile.bio}</Text> : null}
+      {artist.profile.bio ? <Prose numberOfLines={2} style={{ fontSize: 14.5 * theme.scale, lineHeight: 21 * theme.scale }}>{artist.profile.bio}</Prose> : null}
       <View style={styles.play}>
         <Pressable accessibilityRole="button" accessibilityLabel={playing ? `Pause ${name}` : `Play ${tracks.length === 1 ? '' : 'all '}${tracks.length} by ${name}`}
           testID="hero-play" onPress={() => press(() => onPlay(tracks[0], tracks, name))} style={[styles.bigPlay, { backgroundColor: theme.accent }]}>

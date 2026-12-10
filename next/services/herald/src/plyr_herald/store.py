@@ -6,7 +6,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from .decisions import ANNOUNCED, FOLLOW_UPS, Event
-from .queue import QUEUED
+from .queue import QUEUED, Entry
 from .text import Segment
 
 CURSOR = 'decisions'
@@ -54,14 +54,47 @@ class Store:
             (name, event_id),
         )
 
-    def queue_entries_after(self, event_id: int) -> list[Event]:
-        """New reports and flags, the entries that put a subject in the queue."""
+    def queue_entries_after(self, event_id: int) -> list[Entry]:
+        """New reports and flags, the entries that put a subject in the queue,
+        with the names the message gives them."""
         rows = self.conn.execute(
-            'SELECT id, subject_uri, action, reason, label_value FROM plyr_moderation.events '
-            'WHERE id > %s AND action = ANY(%s) ORDER BY id LIMIT %s',
+            'SELECT e.id, e.subject_uri, e.action, e.actor, e.reason_type, e.reason, '
+            '  coalesce(t.title, l.name, si.display_name), coalesce(t.artist_name, oi.display_name), ri.display_name, l.list_type, '
+            # closed since (the rules runner closes the obvious cases first): nobody needs to hear about it
+            '  NOT EXISTS (SELECT 1 FROM plyr_moderation.events c WHERE c.subject_uri = e.subject_uri AND c.id > e.id '
+            "    AND c.action IN ('acknowledged', 'override_allow', 'override_exclude')) "
+            'FROM plyr_moderation.events e '
+            'LEFT JOIN plyr_index.track_records t ON t.record_uri = e.subject_uri AND NOT t.deleted '
+            'LEFT JOIN plyr_index.list_records l ON l.record_uri = e.subject_uri AND NOT l.deleted '
+            'LEFT JOIN plyr_index.actor_identities si ON si.did = e.subject_uri '
+            'LEFT JOIN plyr_index.actor_identities oi ON oi.did = coalesce(t.owner_did, l.owner_did) '
+            'LEFT JOIN plyr_index.actor_identities ri ON ri.did = e.actor '
+            'WHERE e.id > %s AND e.action = ANY(%s) ORDER BY e.id LIMIT %s',
             (event_id, sorted(QUEUED), BATCH),
         ).fetchall()
-        return [Event(id=r[0], subject_uri=r[1], action=r[2], reason=r[3], label_value=r[4]) for r in rows]
+        return [Entry(*row) for row in rows]
+
+    def rule_closings_after(self, event_id: int) -> tuple[list[tuple[str, int]], int]:
+        """What the written rules closed since the entry, most first, and the newest entry counted."""
+        rows = self.conn.execute(
+            'SELECT substr(actor, 6), count(*), max(id) FROM plyr_moderation.events '
+            "WHERE id > %s AND actor LIKE 'rule:%%' "
+            "AND action IN ('acknowledged', 'override_allow', 'override_exclude') "
+            'GROUP BY 1 ORDER BY 2 DESC, 1',
+            (event_id,),
+        ).fetchall()
+        return [(rule, int(count)) for rule, count, _ in rows], max((int(r[2]) for r in rows), default=event_id)
+
+    def waiting_count(self) -> int:
+        row = self.conn.execute(
+            'WITH closed AS (SELECT subject_uri, max(id) AS id FROM plyr_moderation.events '
+            "  WHERE action IN ('acknowledged', 'override_allow', 'override_exclude') GROUP BY subject_uri) "
+            'SELECT count(DISTINCT e.subject_uri) FROM plyr_moderation.events e '
+            'LEFT JOIN closed c ON c.subject_uri = e.subject_uri '
+            'WHERE e.action = ANY(%s) AND e.id > coalesce(c.id, 0)',
+            (sorted(QUEUED | {'reopened'}),),
+        ).fetchone()
+        return int(row[0])
 
     def events_after(self, event_id: int) -> list[Event]:
         rows = self.conn.execute(

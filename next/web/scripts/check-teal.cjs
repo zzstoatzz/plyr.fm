@@ -82,10 +82,37 @@ const track = { ...tracks[0], metadata: { ...tracks[0].metadata, duration_second
     assert.equal(scrobbles[0].repo, accounts[handle].did);
     assert.equal(scrobbles[0].record.trackName, track.metadata.title);
 
+    // signing out and back in must not drop teal.fm: the sign-in asks for it again, and settings has nothing to reconnect
+    await page.goto(origin + '/settings');
+    await page.getByRole('button', { name: 'sign out' }).click();
+    await page.goto(origin + '/login?deviceOnly=true&return_to=%2Fsettings');
+    const again = page.waitForRequest(request => new URL(request.url()).pathname === '/oauth/par');
+    await page.getByLabel('atmosphere account').fill(handle);
+    await page.getByRole('button', { name: /^(sign in|continue at .+)$/i }).last().click();
+    const signInScope = new URLSearchParams((await again).postData()).get('scope');
+    assert.match(signInScope, /(?:^| )repo:fm\.teal\.feed\.play\?action=create(?: |$)/, 'sign-in again asks for teal.fm plays');
+    assert.match(signInScope, /(?:^| )repo:fm\.teal\.actor\.status\?action=create&action=update(?: |$)/, 'sign-in again asks for teal.fm now playing');
+    await page.waitForURL('https://pds.fixture.test/**');
+    if (await usePassword.isVisible()) await usePassword.click();
+    if (await password.isVisible()) {
+      await password.fill(accounts[handle].pass);
+      const signIn = page.getByRole('button', { name: /^sign in$/i });
+      if (await signIn.isVisible()) await signIn.click();
+    }
+    await page.getByRole('button', { name: /^authorize$/i }).click({ timeout: 9000 });
+    await page.waitForURL(origin + '/settings');
+    await page.locator('input[aria-label="teal.fm scrobbling"]:checked').waitFor();
+    assert.equal(await page.getByText('reconnect teal.fm').count(), 0, 'no reconnect prompt after signing in again');
+    if (process.env.SCREENS_OUTPUT) await page.screenshot({ path: path.join(process.env.SCREENS_OUTPUT, 'teal-settings-after-sign-in-again.png') });
+    const writeAgain = page.waitForResponse(response => response.url().endsWith('/com.atproto.repo.createRecord') && response.ok());
+    await listen();
+    await writeAgain;
+    assert.equal(scrobbles.length, 2, 'plays log again after signing in again');
+
     await page.goto(origin + '/settings');
     await toggle.uncheck();
     await listen();
-    assert.equal(scrobbles.length, 1, 'opt-out prevents further writes even with a retained grant');
+    assert.equal(scrobbles.length, 2, 'opt-out prevents further writes even with a retained grant');
     console.log('Teal consent, one qualified PDS write, and opt-out passed');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

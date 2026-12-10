@@ -92,7 +92,7 @@
 						<button class="stack" type="button" tabindex="-1" aria-hidden="true" disabled={typeof stack !== 'object'} onclick={() => start(starter)}>
 							{#each { length: 4 } as _, at (at)}
 								{@const cover = covers(stack)[at]}
-								<span class="cell">{#if cover}<Artwork src={trackArtwork(cover)} size={index === 0 ? 120 : 64} eager />{/if}</span>
+								<span class="cell">{#if cover}<Artwork src={trackArtwork(cover)} eager />{/if}</span>
 							{/each}
 						</button>
 						<div class="tile-row">
@@ -135,7 +135,7 @@
 		{#each tracks as track (track.id)}
 			<li class="card" out:leave={track.id}>
 				<div class="art">
-					<a href={trackHref(track)} tabindex="-1" aria-hidden="true"><Artwork src={trackArtwork(track)} size={120} /></a>
+					<a href={trackHref(track)} tabindex="-1" aria-hidden="true"><Artwork src={trackArtwork(track)} /></a>
 					<button class="plus" type="button" aria-label={`Add ${track.metadata.title} to queue`} title="add to queue" onclick={event => add(track, event.currentTarget)}>
 						<Icon name="plus" size={16} />
 					</button>

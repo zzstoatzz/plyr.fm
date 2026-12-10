@@ -122,7 +122,7 @@ const suggestion_query =
 ++ "\n" ++ composed.page_from ++ "\n" ++
     \\JOIN scored ON scored.uri = v.record_uri
     \\LEFT JOIN plyr_index.track_like_counts AS likes
-    \\  ON likes.collection = $3 AND likes.subject_uri = v.record_uri AND likes.subject_cid = v.record_cid
+    \\  ON likes.collection = $3 AND likes.subject_uri = v.record_uri
     \\WHERE v.record_uri <> ALL($4::text[]) AND v.record_uri <> ALL($5::text[])
 ++ "\n" ++ composed.discovery_policy ++ "\n" ++
     \\),

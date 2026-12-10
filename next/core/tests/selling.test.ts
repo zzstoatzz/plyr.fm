@@ -44,7 +44,7 @@ test('settings round-trip and one link per release', () => {
   assert.equal(replaced.length, 1);
   assert.equal(replaced[0].url, 'https://a.bandcamp.com/y');
   assert.deepEqual(withBuyLink(replaced, { subject: album }), []);
-  assert.deepEqual(readSelling(null), { supportUrl: '', buyLinks: [] });
+  assert.deepEqual(readSelling(null), { supportUrl: '', buyLinks: [], stores: [] });
 });
 
 test('a saved price reads back into the editor without grouping', async () => {

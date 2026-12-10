@@ -20,7 +20,7 @@ import { PauseGlyph as PauseIcon, PlayGlyph as PlayIcon } from './PlayerGlyph';
 import { api } from './api-client';
 import { type Track } from '@plyr/next-core/api';
 import {
-  Heading, ListRows, Status, trackCount,
+  Heading, ListRows, Status, trackCount, artistName,
   usePages, useResource, type Play, type TrackActions,
 } from './CatalogPieces';
 import { Search } from './Search';
@@ -42,6 +42,8 @@ import { useCollectionOrder } from './collections/use-collection-order';
 import { offerFor } from '@plyr/next-core/selling';
 import { useSeller } from './selling/use-selling';
 import { TrackSelling } from './selling/TrackSelling';
+import { BlockedNotice } from './moderation/BlockedNotice';
+import { useBlocked } from './moderation/blocking';
 
 const loadPlaylists = (cursor?: string) => api.playlists({ limit: 30, cursor });
 
@@ -80,6 +82,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
   const track = result.data;
   const player = usePlayback();
   const [actionsOpen, setActionsOpen] = useState(false);
+  const blocked = useBlocked();
   if (rkey && (!account.ready || !owner || !rpc || track === null || track && track.artist.did !== owner)) {
     return account.ready ? <Status error="couldn't find this track." /> : <Status loading />;
   }
@@ -102,6 +105,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
           }} /></>} />;
   }
   const mine = account.did === track.artist.did;
+  if (blocked.has(track.artist.did)) return <BlockedNotice did={track.artist.did} name={artistName(track)} />;
   return <>
     <TrackPresentation track={track}
       controls={<>

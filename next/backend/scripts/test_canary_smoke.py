@@ -139,7 +139,10 @@ def test_real_product_reads_traverse_projected_track_and_artist() -> None:
             {"object": "list", "data": [track]}
         ),
         "/xrpc/fm.plyr.unspecced.getTrack?uri=at%3A%2F%2Fdid%3Aplc%3Aartist%2Ffm.plyr.track%2Fone": _response(
-            {**track, "metadata": {**track["metadata"], "tags": ["ambient"]}}
+            {
+                **track,
+                "metadata": {**track["metadata"], "tags": ["ambient"], "features": []},
+            }
         ),
         "/xrpc/fm.plyr.unspecced.getPlayback?uri=at%3A%2F%2Fdid%3Aplc%3Aartist%2Ffm.plyr.track%2Fone": _response(
             {
@@ -226,7 +229,10 @@ def test_real_product_reads_traverse_album_when_present() -> None:
             {"object": "list", "data": [track]}
         ),
         "/xrpc/fm.plyr.unspecced.getTrack?uri=at%3A%2F%2Fdid%3Aplc%3Aartist%2Ffm.plyr.track%2Fone": _response(
-            {**track, "metadata": {**track["metadata"], "tags": ["ambient"]}}
+            {
+                **track,
+                "metadata": {**track["metadata"], "tags": ["ambient"], "features": []},
+            }
         ),
         "/xrpc/fm.plyr.unspecced.getPlayback?uri=at%3A%2F%2Fdid%3Aplc%3Aartist%2Ffm.plyr.track%2Fone": _response(
             {

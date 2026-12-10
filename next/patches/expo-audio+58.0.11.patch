@@ -1,5 +1,5 @@
 diff --git a/build/AudioModule.types.d.ts b/build/AudioModule.types.d.ts
-index 0d63c9b..6704eb3 100644
+index 0d63c9b949cfae7a101902fc3bb70fcf46094f68..6704eb3670cbb437575d8b13c2a77d37b29f1eb3 100644
 --- a/build/AudioModule.types.d.ts
 +++ b/build/AudioModule.types.d.ts
 @@ -218,6 +218,7 @@ export type AudioSampleChannel = {
@@ -11,13 +11,39 @@ index 0d63c9b..6704eb3 100644
      playbackStatusUpdate(status: AudioStatus): void;
      /** Fired when audio sampling is enabled and new sample data is available. */
 diff --git a/ios/AudioPlayer.swift b/ios/AudioPlayer.swift
-index 0f68a52..0102de3 100644
+index 0f68a52003416eb0e7be03d44dba1be76cd38116..1139f9ed4fa8b4cd564173146e0e9f6cd5dd6ddc 100644
 --- a/ios/AudioPlayer.swift
 +++ b/ios/AudioPlayer.swift
-@@ -82,6 +82,17 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
+@@ -82,6 +82,43 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
      ref
    }
  
++  #if os(iOS)
++  // keeps a locked phone awake between tracks so the app's queue can start the next one
++  private var nextTrackHold: UIBackgroundTaskIdentifier = .invalid
++
++  func holdForNextTrack() {
++    DispatchQueue.main.async { [weak self] in
++      guard let self else { return }
++      self.releaseNextTrackHold()
++      let task = UIApplication.shared.beginBackgroundTask(withName: "next track") { [weak self] in self?.releaseNextTrackHold() }
++      self.nextTrackHold = task
++      DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
++        if self?.nextTrackHold == task { self?.releaseNextTrackHold() }
++      }
++    }
++  }
++
++  func releaseNextTrackHold() {
++    let release = { [weak self] in
++      guard let self, self.nextTrackHold != .invalid else { return }
++      UIApplication.shared.endBackgroundTask(self.nextTrackHold)
++      self.nextTrackHold = .invalid
++    }
++    if Thread.isMainThread { release() } else { DispatchQueue.main.async(execute: release) }
++  }
++  #endif
++
 +  var supportsNextTrack: Bool { true }
 +  var supportsPreviousTrack: Bool { true }
 +
@@ -32,8 +58,38 @@ index 0f68a52..0102de3 100644
    var currentOffsetFromLive: Double? {
      // currentDate() blocks until the item has loaded, and a still-loading item looks live too.
      guard let item = ref.currentItem, item.status == .readyToPlay, item.duration.isIndefinite,
+@@ -124,6 +161,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
+     addPlaybackEndNotification()
+     registerTimeObserver()
+     ref.playImmediately(atRate: rate)
++    #if os(iOS)
++    releaseNextTrackHold()
++    #endif
+ 
+     if isActiveForLockScreen {
+       MediaController.shared.updateNowPlayingInfo(for: self)
+@@ -494,6 +534,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
+           "currentTime": currentTime.isNaN ? 0.0 : currentTime,
+           "didJustFinish": true
+         ])
++        #if os(iOS)
++        self.holdForNextTrack()
++        #endif
+         self.onPlaybackComplete?()
+       }
+     }
+@@ -532,6 +575,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
+   }
+ 
+   public override func sharedObjectWillRelease() {
++    #if os(iOS)
++    releaseNextTrackHold()
++    #endif
+     onRelease?()
+     onRelease = nil
+     ref.currentItem?.cancelPendingSeeks()
 diff --git a/src/AudioModule.types.ts b/src/AudioModule.types.ts
-index 3194a8e..2a07644 100644
+index 3194a8ebd1b91793d03a1692c563b5d2e83c2738..2a07644e25f29d846b61b3a35ef5dd329c24ee19 100644
 --- a/src/AudioModule.types.ts
 +++ b/src/AudioModule.types.ts
 @@ -277,6 +277,7 @@ export type AudioSampleChannel = {

@@ -52,7 +52,7 @@ export async function settleMove(awaitRecord: (uri: string, cid?: string) => Pro
   return 'pending';
 }
 
-/** the rules a supporters & buyers choice writes; empty for the other two */
+/** the rules a people-you-choose choice writes; empty for the other two */
 export function choiceRules(access: AccessDraft): Promise<Rule[]> {
   return accessRules(access, async () => { throw new Error('pick people by name from the track’s page.'); });
 }

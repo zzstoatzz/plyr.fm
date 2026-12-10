@@ -61,10 +61,18 @@ for (const file of files) {
     }
   }
 
-  if (/<TextInput\b/.test(source) && !/fontSize: inputFontSize\(/.test(source)) {
+  if (file !== 'src/audio-output.ts' && /\buseAudioPlayer\(/.test(source)) {
+    report('audio-session', file, 'creates a player with useAudioPlayer; use useOutputPlayer() so a locked phone keeps playing the queue');
+  }
+
+  if (/<TextInput\b(?![^>]*editable=\{false\})/.test(source) && !/fontSize: inputFontSize\(/.test(source)) {
     report('input-zoom', file, 'renders a TextInput without inputFontSize(); iOS Safari zooms into text fields under 16px');
   }
   for (const match of source.matchAll(/<Field\b[^>]*fontSize/g)) report('input-zoom', file, 'sets a font size on Field; Field keeps typing at 16px or more so iOS Safari does not zoom');
+
+  for (const match of source.matchAll(/<(\w+)\b[^<>]*>\{\s*([\w.]*(?:metadata\.description|\.bio|prose|comment\.text))\s*\}<\/\1>/g)) {
+    if (match[1] !== 'Prose') report('copyable-words', file, `<${match[1]}> renders ${match[2]}; render words people wrote in <Prose> so a long-press copies them`);
+  }
 
   for (const match of source.matchAll(/(?:^[ \t]*\/\/.*\n){4,}/gm)) {
     const line = source.slice(0, match.index).split('\n').length;

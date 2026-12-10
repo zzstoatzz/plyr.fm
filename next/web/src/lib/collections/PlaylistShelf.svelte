@@ -32,7 +32,7 @@
   {#each lists as list (list.record.uri)}
     <li>
       <a href={`/playlist/${list.id}`}>
-        <span class="art"><CollectionArtwork {list} size={240} /></span>
+        <span class="art"><CollectionArtwork {list} /></span>
         <strong class="truncate">{name(list)}</strong>
         <span class="subtle">{list.metrics.member_count} {list.metrics.member_count === 1 ? 'track' : 'tracks'}</span>
       </a>

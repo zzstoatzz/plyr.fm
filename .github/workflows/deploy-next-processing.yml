@@ -98,9 +98,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y ffmpeg
       - name: verify a processed upload end to end
         env:
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           VERIFY_UPLOAD_PROCESSING: "true"

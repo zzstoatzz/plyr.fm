@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { displayUrl, thumbnailUrl } from '../src/artwork.ts';
+import { artworkSources, coverUrl, displayUrl, thumbnailUrl } from '../src/artwork.ts';
 
 test('plyr artwork uses the stored 96px thumbnail', () => {
   assert.equal(thumbnailUrl('https://images.plyr.fm/images/46848fb2bcc66ae1.jpeg'), 'https://images.plyr.fm/images/46848fb2bcc66ae1_thumb.webp');
@@ -24,11 +24,12 @@ test('large plyr artwork is resized at the CDN in shared widths', () => {
   const original = 'https://images.plyr.fm/images/46848fb2bcc66ae1.jpeg';
   assert.equal(displayUrl(original, 372, 3), 'https://images.plyr.fm/cdn-cgi/image/width=1280,quality=82,format=auto/images/46848fb2bcc66ae1.jpeg');
   assert.equal(displayUrl(original, 160, 2), 'https://images.plyr.fm/cdn-cgi/image/width=320,quality=82,format=auto/images/46848fb2bcc66ae1.jpeg');
-  assert.equal(displayUrl(original, 40, 3), 'https://images.plyr.fm/images/46848fb2bcc66ae1_thumb.webp');
+  assert.equal(displayUrl(original, 40, 2), 'https://images.plyr.fm/images/46848fb2bcc66ae1_thumb.webp');
+  assert.equal(displayUrl(original, 40, 3), 'https://images.plyr.fm/cdn-cgi/image/width=192,quality=82,format=auto/images/46848fb2bcc66ae1.jpeg');
 });
 
 test('legacy r2.dev artwork loads through images.plyr.fm', () => {
-  assert.equal(displayUrl('https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/images/398147982ab1d2b0.png', 48, 3),
+  assert.equal(displayUrl('https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/images/398147982ab1d2b0.png', 48, 2),
     'https://images.plyr.fm/images/398147982ab1d2b0_thumb.webp');
   assert.equal(displayUrl('https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/images/398147982ab1d2b0.png', 300, 2),
     'https://images.plyr.fm/cdn-cgi/image/width=640,quality=82,format=auto/images/398147982ab1d2b0.png');
@@ -42,8 +43,32 @@ test('other hosts and transformed urls are unchanged', () => {
 test('covers copied to next\'s image worker load in its fixed sizes', () => {
   const mirrored = 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
   assert.equal(thumbnailUrl(mirrored), `${mirrored}&w=96`);
-  assert.equal(displayUrl(mirrored, 48, 3), `${mirrored}&w=96`);
+  assert.equal(displayUrl(mirrored, 48, 2), `${mirrored}&w=96`);
+  assert.equal(displayUrl(mirrored, 48, 3), `${mirrored}&w=192`);
   assert.equal(displayUrl(mirrored, 160, 2), `${mirrored}&w=320`);
   assert.equal(displayUrl(mirrored, 372, 3), `${mirrored}&w=1280`);
   assert.equal(displayUrl(`${mirrored}&w=320`, 372, 3), `${mirrored}&w=320`);
+});
+
+test('a cover blob loads through the sized copy, never straight off the PDS', () => {
+  const cover = coverUrl('did:plc:aaaaaaaaaaaaaaaaaaaaaaaa', 'bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq');
+  assert.equal(cover, 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa');
+  assert.equal(displayUrl(cover, 44, 2), `${cover}&w=96`);
+});
+
+test('bluesky avatars drawn larger than their thumbnail load as one of next\'s sized copies', () => {
+  const avatar = 'https://cdn.bsky.app/img/avatar/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq@jpeg';
+  assert.equal(displayUrl(avatar, 40, 2), 'https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq@jpeg');
+  assert.equal(displayUrl(avatar, 200, 2), 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&w=640');
+});
+
+test('a small bluesky avatar falls back to bluesky\'s thumbnail before its original', () => {
+  const avatar = 'https://cdn.bsky.app/img/avatar/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq';
+  assert.deepEqual(artworkSources(avatar, 52, 2), [
+    'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&w=192',
+    'https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq',
+    avatar,
+  ]);
+  assert.deepEqual(artworkSources(avatar, 300, 2).length, 2);
+  assert.deepEqual(artworkSources('https://example.com/a.jpg', 52, 2), ['https://example.com/a.jpg']);
 });

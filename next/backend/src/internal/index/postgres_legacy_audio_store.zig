@@ -40,16 +40,19 @@ pub const PostgresLegacyAudioStore = struct {
 
 pub const gated_prefix = "https://api.plyr.fm/audio/";
 
-// a public copy wins over a gated one when an artist re-published the file
+// a public copy wins over a gated one when an artist re-published the file;
+// next's own copy of a downloads-off track (legacy_audio_copies) is public
 const query =
-    \\SELECT v.audio_url
+    \\SELECT COALESCE(CASE WHEN v.support_gate_type IS NULL THEN
+    \\  (SELECT c.origin_url FROM plyr_index.legacy_audio_copies AS c WHERE c.legacy_url = v.audio_url) END, v.audio_url)
     \\FROM plyr_index.track_records AS v
     \\JOIN plyr_index.account_availability AS aa ON aa.repo_did = v.owner_did AND aa.available
     \\WHERE NOT v.deleted AND v.audio_space IS NULL AND (
     \\  v.audio_url LIKE 'https://audio.plyr.fm/audio/' || $1 || '.%'
     \\  OR v.audio_url LIKE 'https://pub-d4ed8a1e39d44dac85263d86ad5676fd.r2.dev/audio/' || $1 || '.%'
     \\  OR v.audio_url = 'https://api.plyr.fm/audio/' || $1)
-    \\ORDER BY (v.audio_url LIKE 'https://api.plyr.fm/%'), v.record_uri
+    \\ORDER BY (v.audio_url LIKE 'https://api.plyr.fm/%' AND (v.support_gate_type IS NOT NULL OR NOT EXISTS (
+    \\  SELECT 1 FROM plyr_index.legacy_audio_copies AS c WHERE c.legacy_url = v.audio_url))), v.record_uri
     \\LIMIT 1
 ;
 
@@ -81,10 +84,11 @@ test "PostgreSQL finds the record that names a production audio file" {
     defer _ = pool.exec("DROP SCHEMA IF EXISTS plyr_index CASCADE", .{}) catch null;
     _ = try pool.exec("CREATE SCHEMA plyr_index", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.account_availability (repo_did text PRIMARY KEY, available boolean NOT NULL)", .{});
+    _ = try pool.exec(@embedFile("migration_0071_legacy_audio_copies"), .{});
     _ = try pool.exec(
         \\CREATE TABLE plyr_index.track_records (
         \\  record_uri text PRIMARY KEY, owner_did text NOT NULL, audio_url text, audio_space text,
-        \\  deleted boolean NOT NULL DEFAULT false
+        \\  deleted boolean NOT NULL DEFAULT false, support_gate_type text
         \\)
     , .{});
     _ = try pool.exec("INSERT INTO plyr_index.account_availability VALUES ('did:plc:a', true), ('did:plc:gone', false)", .{});
@@ -97,8 +101,16 @@ test "PostgreSQL finds the record that names a production audio file" {
         \\('at://a/both-public', 'did:plc:a', 'https://audio.plyr.fm/audio/dddd4444.mp3', NULL, false),
         \\('at://a/deleted', 'did:plc:a', 'https://audio.plyr.fm/audio/eeee5555.mp3', NULL, true),
         \\('at://gone/1', 'did:plc:gone', 'https://audio.plyr.fm/audio/ffff6666.mp3', NULL, false),
-        \\('at://a/prefix', 'did:plc:a', 'https://audio.plyr.fm/audio/aaaa1111extra.mp3', NULL, false)
+        \\('at://a/prefix', 'did:plc:a', 'https://audio.plyr.fm/audio/aaaa1111extra.mp3', NULL, false),
+        \\('at://a/downloads-off', 'did:plc:a', 'https://api.plyr.fm/audio/abcd7777', NULL, false)
     , .{});
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.legacy_audio_copies VALUES ('https://api.plyr.fm/audio/abcd7777',
+        \\  'https://audio.example/audio/' || $1, $1, 0), ('https://api.plyr.fm/audio/cccc3333',
+        \\  'https://audio.example/audio/' || $1, $1, 0)
+    , .{copied_cid});
+    // a copy never opens a record that is now supporter-gated
+    _ = try pool.exec("UPDATE plyr_index.track_records SET support_gate_type = 'any' WHERE record_uri = 'at://a/gated'", .{});
     var store: PostgresLegacyAudioStore = .{ .pool = pool };
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
@@ -111,4 +123,7 @@ test "PostgreSQL finds the record that names a production audio file" {
     try std.testing.expect((try store.find(a, "eeee5555")) == null);
     try std.testing.expect((try store.find(a, "ffff6666")) == null);
     try std.testing.expect((try store.find(a, "a%")) == null);
+    try std.testing.expectEqualStrings("https://audio.example/audio/" ++ copied_cid, (try store.find(a, "abcd7777")).?.public);
 }
+
+const copied_cid = "bafkreicmum6pkctfphrcb7vupm5oxpprg7xl2x7zzmhi2zhz6a2tdviipu";

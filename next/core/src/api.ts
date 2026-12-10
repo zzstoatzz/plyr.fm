@@ -24,6 +24,8 @@ export interface Track {
 		duration_seconds: number | null;
 		created_at: string;
 		tags?: string[] | null;
+		/** artists the track features, in order; only on a single track's read */
+		features?: { did: string; handle: string; display_name: string }[] | null;
 	};
 	artist: {
 		did: string;
@@ -64,6 +66,8 @@ export interface Artist {
 	links?: { url: string; label?: string | null }[];
 	/** what sits behind the artist's page; null or missing is their photo, blurred */
 	backdrop?: { kind: string; color?: string | null; image?: string | null } | null;
+	/** stores whose receipts would open this artist's tracks (see access/providers.ts) */
+	store_providers?: string[];
 }
 
 export interface NetworkArtist { did: string; handle: string; display_name: string; avatar_url: string | null; track_count: number }
@@ -151,6 +155,20 @@ export class ApiError extends Error {
 	}
 }
 
+/** What a failed play tells the appview: no account, no listener, and the audio host rather than its full URL. */
+export interface PlaybackProblemReport {
+	/** where the app gave up: looking up or attaching audio, the player's own error, audio that never started, a seek, or the account queue */
+	stage: 'load' | 'player' | 'startup' | 'seek' | 'queue';
+	error: string;
+	/** the device's recent playback events (`playbackTrail`), so the report says how it got there */
+	trail?: string;
+	host?: string | null;
+	media?: string | null;
+	platform?: string;
+	version?: string;
+	build?: string;
+}
+
 async function request<T>(url: string, timeout: number, signal?: AbortSignal, init?: RequestInit): Promise<T> {
 	const controller = new AbortController();
 	const abort = () => controller.abort();
@@ -235,6 +253,9 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		stats: (signal?: AbortSignal) => get<{ object: 'platform_stats'; tracks: number; artists: number; duration_seconds: number; plays: number; updated_at_ms: number }>(xrpc('getStats'), undefined, signal),
 		/** the atlas map, rebuilt daily; its shape is core's atlas/types.ts */
 		atlas: (signal?: AbortSignal) => get<unknown>(xrpc('getAtlas'), undefined, signal),
+		/** Tells the appview a play failed on this device, so the failure reaches its logs. Never throws. */
+		reportPlaybackProblem: (uri: string, problem: PlaybackProblemReport) => request<unknown>(`${origin}${xrpc('reportPlaybackProblem')}?${new URLSearchParams({ uri })}`, 10_000, undefined,
+			{ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(problem) }).then(() => {}, () => {}),
 		recordPlay: async (play: QualifiedPlay): Promise<PlayReceipt> => {
 			const url = new URL(origin + xrpc('recordPlay'));
 			for (const [key, value] of Object.entries(trackSubject(play.trackId))) url.searchParams.set(key, value);

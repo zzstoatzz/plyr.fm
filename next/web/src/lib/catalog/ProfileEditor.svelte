@@ -7,6 +7,7 @@
   import { auth } from '$lib/auth';
   import { createPds } from '$lib/pds';
   import { avatarImage } from '$lib/media/avatar-image';
+  import { displayUrl } from '@plyr/next-core/artwork';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import Loading from '$lib/ui/Loading.svelte';
@@ -260,13 +261,13 @@
   {:else if profile}
     <form onsubmit={save} novalidate>
       <div class="hero">
-        {#if shownBackdrop}<div class="backdrop" class:cover={backdrop.kind === 'image'} aria-hidden="true"><img src={shownBackdrop} alt="" /></div>
+        {#if shownBackdrop}<div class="backdrop" class:cover={backdrop.kind === 'image'} aria-hidden="true"><img src={displayUrl(shownBackdrop, 640, 1)} alt="" /></div>
         {:else if backdrop.kind === 'color'}<div class="backdrop tint" aria-hidden="true" style:--tint={backdrop.color}></div>{/if}
         <div class="avatar-field" bind:this={avatarField}>
           <button type="button" class="avatar" bind:this={avatarButton} class:empty={!shown.url} disabled={locked || pending}
             aria-label={shown.url ? 'change avatar' : 'add avatar'} aria-controls={fallback ? 'avatar-choices' : undefined} aria-expanded={fallback ? menu : undefined}
             onclick={avatarPress}>
-            <Artwork src={shown.url} size={176} eager fallbackIcon="user" />
+            <Artwork src={shown.url} eager fallbackIcon="user" />
             {#if pending}<span class="overlay">preparing…</span>{/if}
             {#if !locked}<span class="badge" aria-hidden="true"><Icon name="camera" size={18} /></span>{/if}
           </button>
@@ -324,10 +325,10 @@
           <div class="part-head"><h2 id="backdrop-heading">background</h2><p>what sits behind your page</p></div>
           <div class="choices" role="radiogroup" aria-labelledby="backdrop-heading">
             <button type="button" role="radio" aria-checked={backdrop.kind === 'photo'} disabled={locked} onclick={() => { backdrop = { kind: 'photo' }; }}>
-              <span class="tile photo">{#if shown.url}<img src={shown.url} alt="" />{/if}</span>your photo
+              <span class="tile photo">{#if shown.url}<img src={displayUrl(shown.url, 96, 1)} alt="" />{/if}</span>your photo
             </button>
             <button type="button" role="radio" aria-checked={backdrop.kind === 'image'} disabled={locked || !covers.length} onclick={() => { if (backdrop.kind !== 'image' && covers[0]) backdrop = { kind: 'image', image: covers[0] }; }}>
-              <span class="tile">{#if backdrop.kind === 'image'}<img src={backdrop.image} alt="" />{:else if covers[0]}<img src={covers[0]} alt="" />{:else}<Icon name="image" size={20} />{/if}</span>a cover
+              <span class="tile">{#if backdrop.kind === 'image'}<img src={displayUrl(backdrop.image, 96, 1)} alt="" />{:else if covers[0]}<img src={displayUrl(covers[0], 96, 1)} alt="" />{:else}<Icon name="image" size={20} />{/if}</span>a cover
             </button>
             <button type="button" role="radio" aria-checked={backdrop.kind === 'color'} disabled={locked} onclick={() => { if (backdrop.kind !== 'color') backdrop = { kind: 'color', color: BACKDROP_COLORS[0] }; }}>
               <span class="tile tint" style:--tint={backdrop.kind === 'color' ? backdrop.color : BACKDROP_COLORS[0]}></span>a color
@@ -351,7 +352,7 @@
             {@const chosen = backdrop.image}
             <div class="covers" role="radiogroup" aria-label="cover">
               {#each covers as cover, index (cover)}
-                <button type="button" role="radio" aria-checked={chosen === cover} aria-label={`cover ${index + 1}`} disabled={locked} onclick={() => { backdrop = { kind: 'image', image: cover }; }}><img src={cover} alt="" loading="lazy" /></button>
+                <button type="button" role="radio" aria-checked={chosen === cover} aria-label={`cover ${index + 1}`} disabled={locked} onclick={() => { backdrop = { kind: 'image', image: cover }; }}><img src={displayUrl(cover, 96, window.devicePixelRatio)} alt="" loading="lazy" /></button>
               {/each}
             </div>
           {/if}

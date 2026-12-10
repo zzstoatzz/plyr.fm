@@ -1,9 +1,7 @@
 <script lang="ts">
 	import { isBroadcast, radioStationPath } from '@plyr/next-core/radio';
-	import { onMount } from 'svelte';
 	import { player } from './player.svelte';
 	import { api } from './api';
-	import { auth } from './auth';
 	import { artistName, clock, trackHref } from './tracks';
 	import { trackArtwork } from '@plyr/next-core/artwork';
 	import { shortDate } from '@plyr/next-core/dates';
@@ -28,12 +26,19 @@
 	import { trackTags } from './track-extras';
 	import { compactCount } from './listening/format';
 	import PlaybackProblem from './listening/PlaybackProblem.svelte';
+	import { likes } from './listening/likes';
+	import { freshTracks } from './listening/fresh-tracks';
+	import { onMount } from 'svelte';
 
 	let { close, pull }: { close?: () => void; pull?: DockPull } = $props();
+	// the queue holds the track as it was when queued, so now playing shows it as the appview has it now
+	let freshSeen = $state(0);
+	onMount(() => freshTracks.subscribe(() => { freshSeen++; }));
+	const current = $derived.by(() => { void freshSeen; return player.current && !player.liveStation ? freshTracks.fresh(player.current) : player.current; });
 	let motion: ReturnType<typeof playerSheet>;
 	let condensed = $state(false);
 	const moreBelow = oneTimeHint('now-playing.more-below');
-	const chapters = $derived(parseChapters(player.current?.metadata.description, player.current?.metadata.duration_seconds ?? undefined));
+	const chapters = $derived(parseChapters(current?.metadata.description, current?.metadata.duration_seconds ?? undefined));
 	const chapter = $derived(currentChapter(chapters.chapters, player.position));
 	let fetchedTags = $state.raw<{ id: string; tags: string[] }>();
 	$effect(() => {
@@ -42,14 +47,11 @@
 		const { id } = current;
 		void trackTags.load(id).then(tags => { fetchedTags = { id, tags }; }, () => {});
 	});
-	const tags = $derived(player.current?.metadata.tags ?? (player.current && (fetchedTags?.id === player.current.id ? fetchedTags.tags : trackTags.peek(player.current.id))) ?? []);
+	const tags = $derived(current?.metadata.tags ?? (current && (fetchedTags?.id === current.id ? fetchedTags.tags : trackTags.peek(current.id))) ?? []);
 	const playing = $derived(player.liveStation ? player.liveListening : player.playing && !player.outputElsewhere);
 	const commentable = $derived(!!player.current && !player.privateMode && !player.liveStation);
 	let commentState = $state.raw(comments.snapshot());
 	let commentsOpen = $state(false);
-	let composerBox = $state<HTMLElement>();
-	let account = $state.raw(auth.getAuth());
-	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 	$effect(() => {
 		const id = commentable ? player.current?.id : undefined;
 		commentsOpen = false;
@@ -61,11 +63,11 @@
 		return stop;
 	});
 	const showComments = $derived(commentable && commentState.enabled);
-	function compose() {
-		const field = composerBox?.querySelector<HTMLElement>('textarea, a');
-		field?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-		field?.focus({ preventScroll: true });
-	}
+	$effect(() => {
+		if (!commentable || !player.current) return;
+		freshTracks.load(player.current).catch(() => {});
+		void likes.loadLikers(player.current);
+	});
 
 	export function dismiss() {
 		if (motion) motion.dismiss();
@@ -130,14 +132,14 @@
 	<a href={resolve('/(app)/queue')} class="icon-button" aria-label="Open queue"><Icon name="queue" /></a></span>
 {/snippet}
 
-{#if player.current}
+{#if current}
 	<div class="now" class:sheet={!!close} data-testid="now-playing-dismiss-region" {@attach attachMotion}>
 		<header data-player-header data-testid="now-playing-header">
 			{#if close}<button class="icon-button dismiss" type="button" aria-label="Close" onclick={dismiss}><span class="phone-close"><Icon name="down" /></span><span class="desktop-close"><Icon name="x" /></span></button>{/if}
 			{#if close && condensed}
 				<div class="condensed" data-testid="now-playing-condensed">
-					<div class="mini"><Artwork src={trackArtwork(player.current)} size={52} /></div>
-					<div class="mini-copy"><strong class="truncate">{player.current.metadata.title}</strong><span class="truncate">{artistName(player.current)}</span></div>
+					<div class="mini"><Artwork src={trackArtwork(current)} /></div>
+					<div class="mini-copy"><strong class="truncate">{current.metadata.title}</strong><span class="truncate">{artistName(current)}</span></div>
 					<button type="button" class="icon-button" aria-label={playing ? 'Pause' : player.liveStation ? 'Listen live' : 'Play'} onclick={() => player.toggle()}><Icon name={playing ? 'pause' : 'play'} size={18} /></button>
 				</div>
 			{:else}<span>{player.liveStation ? `live · ${player.liveStation.label} radio` : 'now playing'}</span>{/if}
@@ -145,21 +147,21 @@
 		</header>
 		<div class="hero" data-testid="now-playing-hero">
 			<div class="artwork-frame">
-				<div class="cover" data-testid="now-playing-artwork"><Artwork src={trackArtwork(player.current)} size={460} eager />
+				<div class="cover" data-testid="now-playing-artwork"><Artwork src={trackArtwork(current)} eager />
 					{#if showComments && commentsOpen}
-						<CommentsView items={commentState.comments} cover={trackArtwork(player.current)} position={player.position} seek={player.canSeek ? seconds => player.seek(seconds) : undefined}
-							close={() => { commentsOpen = false; }} compose={{ label: account.commenting ? `say something at ${clock(player.position)}` : `${account.did ? 'reconnect' : 'sign in'} to leave a comment`, run: compose }} />
+						<CommentsView track={current} items={commentState.comments} cover={trackArtwork(current)} position={player.position} seek={player.canSeek ? seconds => player.seek(seconds) : undefined}
+							close={() => { commentsOpen = false; }} />
 					{:else if showComments && playing}
 						<CoverComments items={commentState.comments} position={player.position} open={() => { commentsOpen = true; }} />
 					{/if}
 				</div>
 			</div>
 			<div class="copy">
-				<h1 data-testid="now-playing-title">{player.current.metadata.title}</h1>
-				{#if isBroadcast(player.current)}<p class="subtle">{artistName(player.current)}</p>
-				{:else}<a class="subtle" href={resolve('/(app)/u/[actor]', { actor: player.current.artist.profile.handle || player.current.artist.did })}>{artistName(player.current)}</a>{/if}
-				{#if player.current.metadata.album}<p class="subtle">{player.current.metadata.album}</p>{/if}
-				{#if !player.privateMode && !player.liveStation}<p class="meta" data-testid="now-playing-meta">{compactCount(player.current.metrics.play_count)} {player.current.metrics.play_count === 1 ? 'play' : 'plays'} · added {shortDate(player.current.metadata.created_at)}</p>{/if}
+				<h1 data-testid="now-playing-title">{current.metadata.title}</h1>
+				{#if isBroadcast(current)}<p class="subtle">{artistName(current)}</p>
+				{:else}<a class="subtle" href={resolve('/(app)/u/[actor]', { actor: current.artist.profile.handle || current.artist.did })}>{artistName(current)}</a>{/if}
+				{#if current.metadata.album}<p class="subtle">{current.metadata.album}</p>{/if}
+				{#if !player.privateMode && !player.liveStation}<p class="meta" data-testid="now-playing-meta">{compactCount(current.metrics.play_count)} {current.metrics.play_count === 1 ? 'play' : 'plays'} · added {shortDate(current.metadata.created_at)}</p>{/if}
 				<div class="position">{#if player.liveStation}<LiveProgress />{:else}<Scrub stacked chapters={chapters.chapters} {chapter} />{/if}</div>
 				<div class="commands" class:live={!!player.liveStation}>
 					{#if !player.liveStation}<button class="icon-button flank" type="button" aria-label="Shuffle queue" onclick={() => player.shuffle()}><Icon name="shuffle" size={20} /></button>{/if}
@@ -168,7 +170,7 @@
 				</div>
 				<div class="utilities">
 				{#if !player.liveStation && !player.privateMode}
-					{#key player.current.id}<TrackCollections track={player.current} transport={trackActions} compact />{/key}
+					{#key current.id}<TrackCollections track={current} transport={trackActions} compact />{/key}
 				{/if}
 				{#if !player.liveStation}
 					<label class="volume">
@@ -177,7 +179,7 @@
 					</label>
 				{/if}
 				</div>
-				{#if player.error}<p class="state" role="status">{#if player.current}<PlaybackProblem message={player.error} track={player.current} />{:else}{player.error}{/if}</p>{:else if player.preparing}<p class="state" role="status">preparing…</p>{/if}
+				{#if player.error}<p class="state" role="status">{#if current}<PlaybackProblem message={player.error} track={current} />{:else}{player.error}{/if}</p>{:else if player.preparing}<p class="state" role="status">preparing…</p>{/if}
 				{#if player.liveStation}
 					<div class="radio-actions">
 						<button class="hero-pill" type="button" onclick={shareTrack}><Icon name="share" size={18} />{copied ? 'link copied' : 'share station'}</button>
@@ -192,12 +194,12 @@
 			{/if}
 		</div>
 		<div class="details" data-testid="now-playing-details">
-				{#if !player.liveStation && !player.privateMode}
-					{#key player.current.id}<div class="composer" bind:this={composerBox}><CommentComposer track={player.current} compact /></div>{/key}
+				{#if !player.liveStation && !player.privateMode && !commentsOpen}
+					{#key current.id}<div class="composer"><CommentComposer track={current} /></div>{/key}
 				{/if}
 
 			{#if !player.privateMode && !player.liveStation}
-				<div class="facts" data-testid="now-playing-facts"><div><small>plays</small><strong>{compactCount(player.current.metrics.play_count)}</strong></div><div><small>added</small><strong>{shortDate(player.current.metadata.created_at)}</strong></div><div><small>length</small><strong>{clock(player.current.metadata.duration_seconds ?? 0)}</strong></div></div>
+				<div class="facts" data-testid="now-playing-facts"><div><small>plays</small><strong>{compactCount(current.metrics.play_count)}</strong></div><div><small>added</small><strong>{shortDate(current.metadata.created_at)}</strong></div><div><small>length</small><strong>{clock(current.metadata.duration_seconds ?? 0)}</strong></div></div>
 			{/if}
 			{#if !player.liveStation}
 				<div class="options">
@@ -205,11 +207,11 @@
 					<button class="icon-button" type="button" aria-label={`Repeat ${player.repeat}`} aria-pressed={player.repeat !== 'off'} onclick={() => player.cycleRepeat()}><Icon name="repeat" size={20} /></button>
 				</div>
 			{/if}
-			{#if player.privateMode}<a class="track-link" href={trackHref(player.current)}>about this track <span aria-hidden="true">→</span></a>
-			{:else if !player.liveStation || player.current.id.startsWith('trk_')}
-				{#if !player.liveStation}<a class="artist-card" data-testid="now-playing-artist" href={resolve('/(app)/u/[actor]', { actor: player.current.artist.profile.handle || player.current.artist.did })}>
-					<div class="avatar"><Artwork src={player.current.artist.profile.avatar_url ?? undefined} size={56} /></div>
-					<span><strong>{player.current.artist.profile.display_name || artistName(player.current)}</strong><small>@{player.current.artist.profile.handle}</small></span><Icon name="chevron" size={19} />
+			{#if player.privateMode}<a class="track-link" href={trackHref(current)}>about this track <span aria-hidden="true">→</span></a>
+			{:else if !player.liveStation || current.id.startsWith('trk_')}
+				{#if !player.liveStation}<a class="artist-card" data-testid="now-playing-artist" href={resolve('/(app)/u/[actor]', { actor: current.artist.profile.handle || current.artist.did })}>
+					<div class="avatar"><Artwork src={current.artist.profile.avatar_url ?? undefined} /></div>
+					<span><strong>{current.artist.profile.display_name || artistName(current)}</strong><small>@{current.artist.profile.handle}</small></span><Icon name="chevron" size={19} />
 				</a>{/if}
 				{#if !player.liveStation}
 					{#if tags.length}
@@ -217,7 +219,7 @@
 							{#each tags as tag (tag)}<a class="tag-pill" href={resolve(`/?${new URLSearchParams({ tag })}`)}>{tag}</a>{/each}
 						</nav>
 					{/if}
-					{#key player.current.id}<TrackBuy track={player.current} />{/key}
+					{#key current.id}<TrackBuy track={current} />{/key}
 				{/if}
 			{/if}
 			{#if chapters.prose}<p class="description">{chapters.prose}</p>{/if}

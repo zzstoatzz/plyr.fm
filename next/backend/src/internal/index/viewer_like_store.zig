@@ -1,10 +1,9 @@
-//! Read port for resolving one viewer's exact-subject like state in batches.
+//! Read port for resolving one viewer's like state for tracks, by uri, in batches.
 
 const std = @import("std");
 
 pub const Subject = struct {
     uri: []const u8,
-    cid: []const u8,
 };
 
 pub const Request = struct {

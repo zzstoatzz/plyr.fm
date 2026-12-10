@@ -8,6 +8,7 @@
   import { toast } from '$lib/toast.svelte';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Sheet from '$lib/ui/Sheet.svelte';
+  import StoresCard from './StoresCard.svelte';
   import { resolve } from '$app/paths';
 
   let { did }: { did: string } = $props();
@@ -152,7 +153,7 @@
           {#each linked as { release, offer: set } (release.uri)}
             <li>
               <button type="button" class="release" onclick={() => { picking = false; edit(release); }} aria-label={`edit buy link for ${release.title}: ${offerLabel(set)}`}>
-                <span class="art"><Artwork src={release.art} size={44} /></span>
+                <span class="art"><Artwork src={release.art} /></span>
                 <span class="names"><span class="title">{release.title}</span><small>{release.group}</small></span>
                 <span class="tag">{offerLabel(set)}</span>
               </button>
@@ -163,6 +164,7 @@
       {#if !releases.length}<p class="hint">upload something first, then add where it's sold.</p>
       {:else if unlinked}<button type="button" class="pill add" onclick={pick}>+ add a buy link</button>{/if}
     </div>
+    <StoresCard {did} handle={account.handle ?? undefined} {settings} {busy} {save} />
   {/if}
 </section>
 
@@ -170,7 +172,7 @@
   {#if editing}
     <form class="edit" novalidate onsubmit={saveBuy}>
       <div class="picked">
-        <span class="art"><Artwork src={editing.art} size={44} /></span>
+        <span class="art"><Artwork src={editing.art} /></span>
         <span class="names"><span class="title">{editing.title}</span><small>{editing.kind}</small></span>
         {#if picking && !offer}<button type="button" class="text-button" disabled={busy} onclick={change}>change</button>{/if}
       </div>
@@ -193,7 +195,7 @@
         {#each found.slice(0, SHOWN) as release (release.uri)}
           <li>
             <button type="button" class="release" onclick={() => edit(release)}>
-              <span class="art"><Artwork src={release.art} size={44} /></span>
+              <span class="art"><Artwork src={release.art} /></span>
               <span class="names"><span class="title">{release.title}</span><small>{release.kind}</small></span>
             </button>
           </li>

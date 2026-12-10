@@ -116,8 +116,9 @@ def _slug(name: str) -> str:
     return ''.join(c for c in name.lower() if c.isalnum())
 
 
-def is_self_match(match_artist: str, uploader_handle: str, uploader_name: str) -> bool:
-    """whether a matched recording is the uploader's own (e.g. "Floby IV" uploaded by flo.by).
+def is_self_match(match_artist: str, uploader_handle: str, uploader_name: str, track_artist: str = '') -> bool:
+    """whether a matched recording is the uploader's own (e.g. "Floby IV" uploaded by flo.by,
+    or credited on the track to an artist name the account doesn't carry).
 
     AuDD often finds an artist's own catalog published elsewhere; that's not a
     finding. slugs are compared both ways so stage-name variants match, with a
@@ -126,7 +127,7 @@ def is_self_match(match_artist: str, uploader_handle: str, uploader_name: str) -
     m = _slug(match_artist)
     if len(m) < _SELF_MATCH_MIN_SLUG_LEN:
         return False
-    for candidate in (uploader_handle, uploader_name):
+    for candidate in (uploader_handle, uploader_name, track_artist):
         c = _slug(candidate or '')
         if len(c) >= _SELF_MATCH_MIN_SLUG_LEN and (c in m or m in c):
             return True
@@ -134,6 +135,6 @@ def is_self_match(match_artist: str, uploader_handle: str, uploader_name: str) -
 
 
 def others_playing_through(
-    matches: list[dict[str, Any]], handle: str, name: str, stride: int = 1
+    matches: list[dict[str, Any]], handle: str, name: str, stride: int = 1, artist: str = ''
 ) -> list[SongEvidence]:
-    return [e for e in song_evidence(matches, stride) if not is_self_match(e.artist, handle, name)]
+    return [e for e in song_evidence(matches, stride) if not is_self_match(e.artist, handle, name, artist)]

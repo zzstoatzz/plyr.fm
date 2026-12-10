@@ -9,7 +9,7 @@
   import Icon from '$lib/ui/Icon.svelte';
   import { comments } from './comments';
 
-  let { track, compact = false }: { track: Track; compact?: boolean } = $props();
+  let { track }: { track: Track } = $props();
   let account = $state.raw(auth.getAuth());
   let enabled = $state(false);
   let draft = $state('');
@@ -61,36 +61,32 @@
 </script>
 
 {#if enabled && account.commenting && track.record.cid}
-  <form class:compact onsubmit={event => { event.preventDefault(); void post(); }}>
-    <label for={id} class:sr-only={compact}>add a comment</label>
-    <textarea {@attach grow} {id} rows={compact ? 1 : 2} placeholder={compact ? `comment at ${clock(seconds)}` : undefined} maxlength={MAX_COMMENT_BYTES} bind:value={draft} disabled={busy} oninput={event => { if (event.currentTarget.value.trim()) pinned ??= position; else pinned = undefined; error = ''; }}></textarea>
-    <div class="form-actions">
-      <!-- the compact placeholder already names the moment, so its chip shows only once there is a draft to pin -->
-      {#if !compact || draft.trim()}<button type="button" class="text-button time" title="use the current playback position" onclick={() => { pinned = draft.trim() ? position : undefined; }}>at {clock(seconds)}</button>{/if}
-      <button type="submit" class="text-button submit" aria-label={compact ? 'Post comment' : undefined} disabled={busy || !draft.trim() || tooLong}>{#if compact}<Icon name={busy ? 'clock' : 'upload'} size={18} />{:else}{busy ? 'posting…' : 'post comment'}{/if}</button>
-    </div>
+  <form onsubmit={event => { event.preventDefault(); void post(); }}>
+    <label for={id} class="sr-only">add a comment</label>
+    <textarea {@attach grow} {id} rows={1} placeholder={`comment at ${clock(seconds)}`} maxlength={MAX_COMMENT_BYTES} bind:value={draft} disabled={busy}
+      onkeydown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); void post(); } }}
+      oninput={event => { if (event.currentTarget.value.trim()) pinned ??= position; else pinned = undefined; error = ''; }}></textarea>
+    <!-- the placeholder names the moment while empty; once there is a draft the chip holds it, tap to move it to now -->
+    {#if draft.trim()}<button type="button" class="chip" aria-label={`Comment at ${clock(seconds)}, move to now`} onclick={() => { pinned = position; }}>at {clock(seconds)}</button>{/if}
+    <button type="submit" class="send" aria-label="Post comment" disabled={busy || !draft.trim() || tooLong}><Icon name={busy ? 'clock' : 'arrow_up'} size={16} /></button>
   </form>
 {:else if enabled && track.record.cid}
-  <a class="sign-in" class:compact href={signIn}>{account.did ? 'reconnect' : 'sign in'} to leave a comment</a>
+  <a class="sign-in" href={signIn}>{account.did ? 'reconnect' : 'sign in'} to comment</a>
 {/if}
 {#if error || tooLong}<p role="alert" class="state">{tooLong ? 'that comment is too long.' : error}</p>{/if}
 
 <style>
-  form { display: grid; gap: 0.35rem; }
-  textarea { width: 100%; min-height: 4rem; resize: none; overflow-y: auto; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 0.65rem; padding: 0.55rem; }
-  .form-actions { display: flex; align-items: center; gap: 0.35rem; justify-content: space-between; }
-  .time, .sign-in { color: var(--accent); }
-  .time { font-variant-numeric: tabular-nums; }
-  .submit { background: var(--accent); color: var(--on-accent); font-weight: 650; }
-  .submit:disabled { background: var(--raised); color: var(--muted); }
-  .compact { border: 1px solid var(--line); border-radius: 1.5rem; padding: 0.15rem 0.3rem 0.15rem 0.75rem; }
-  form.compact:focus-within { border-color: var(--accent); }
-  .compact textarea:focus-visible { outline: none; }
-  form.compact { display: flex; align-items: center; gap: 0.25rem; }
-  .compact textarea { border: 0; padding: 0.5rem 0; flex: 1; min-width: 0; min-height: 2.5rem; max-height: 8rem; resize: none; background: transparent; }
-  .compact .form-actions { flex: none; }
-  .compact .submit { min-width: 2.75rem; }
-  .compact .time { padding-inline: 0.35rem; font-size: var(--t-12); white-space: nowrap; }
-  .sign-in { display: block; padding: 0.65rem 0.8rem; font-size: var(--t-14); }
+  form, .sign-in { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; border: 1px solid var(--line); border-radius: 1.375rem; background: var(--bg); }
+  form { padding: 0 0.3rem 0 0.875rem; }
+  form:focus-within { border-color: var(--accent); }
+  textarea { flex: 1; min-width: 0; min-height: 2.5rem; max-height: 8rem; padding: 0.5rem 0; border: 0; resize: none; overflow-y: auto; background: transparent; color: var(--text); }
+  textarea:focus-visible { outline: none; }
+  textarea::placeholder { color: var(--faint); }
+  .chip { flex: none; min-height: 1.875rem; padding: 0 0.625rem; border: 0; border-radius: 1rem; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: var(--t-13-6); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+  .send { flex: none; display: grid; place-items: center; width: 2.125rem; height: 2.125rem; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+  .send:disabled { background: var(--raised); color: var(--faint); cursor: default; }
+  .sign-in { padding: 0 1rem; color: var(--muted); font-size: var(--t-14); }
+  .sign-in:hover { color: var(--text); }
+  .state { color: #ef4444; font-size: var(--t-13-6); padding: 0.35rem 0.75rem 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

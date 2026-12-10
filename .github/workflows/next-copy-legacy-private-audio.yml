@@ -1,0 +1,50 @@
+# copy prod's downloads-off audio into next's audio origin
+# (next/backend/scripts/copy_legacy_private_audio). public tracks whose artist
+# turned downloads off kept their audio in prod's private bucket, and their
+# records name api.plyr.fm/audio/{id}; without a copy they go silent at the
+# flip. safe to re-run: recorded copies are skipped. run it once more right
+# before the flip, while api.plyr.fm still serves prod.
+#
+# also runs (for real) when this workflow or the script changes on main, so
+# a fix lands without anyone dispatching it.
+#
+# reads prod read-only (its database, and the audio through its public api);
+# writes only next's audio bucket and the database marked 'plyr-zig-next'.
+# logs print counts only.
+#
+# required secrets:
+#   NEON_DATABASE_URL_PRD - legacy production database
+#   ZIG_NEXT_MIGRATOR_DATABASE_URL - next database
+#   CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN - the account and token that deploy next's audio worker
+
+name: next copy legacy private audio
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/next-copy-legacy-private-audio.yml
+      - next/backend/scripts/copy_legacy_private_audio
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "dry run (report counts, write nothing)"
+        type: boolean
+        default: true
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    concurrency: next-copy-legacy-private-audio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - name: copy audio
+        working-directory: next/backend
+        env:
+          LEGACY_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL_PRD }}
+          DATABASE_URL: ${{ secrets.ZIG_NEXT_MIGRATOR_DATABASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: scripts/copy_legacy_private_audio

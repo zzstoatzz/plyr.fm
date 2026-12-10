@@ -20,7 +20,7 @@ import { UploadSignIn } from './UploadSignIn';
 import { TagsField } from './TagsField';
 import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
 import { CreateRecovery, EarlierCreates, useCreateRecovery } from './CreateRecovery';
-import { CheckRow, ChooseTrack, FieldError, FormCard, SwitchRow, TrackHero, UploadBar } from './UploadPieces';
+import { ChooseTrack, FieldError, FormCard, SwitchRow, TrackHero, UploadBar } from './UploadPieces';
 import { AccessSection } from './AccessSection';
 import { FeatureField } from './FeatureField';
 import { accessFromRules, accessProblem, accessRules, accessSummary, DEFAULT_OPTIONS, onlyYou, optionsFromInput, optionsInput, readAccessDraft, readUploadOptions, sellProblem, OPEN, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
@@ -94,8 +94,6 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
   // The title the last audio file gave, so a later pick may replace it; a typed title is never replaced.
   const autoTitle = useRef<string | undefined>(restored?.named ? restored.title : undefined);
   const [album, setAlbum] = useState(restored?.album ?? '');
-  const consentKey = `plyr-storage-consent:${auth.did}`;
-  const [serviceConsent, setServiceConsent] = useState(() => readLocal(consentKey) === 'yes');
   const autoTagKey = `plyr-auto-tag:${auth.did}`;
   const [autoTag, setAutoTag] = useState(() => restored?.autoTag ?? readLocal(autoTagKey) === 'yes');
   const [problems, setProblems] = useState<Problems>({});
@@ -184,12 +182,6 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
     try { takeAudio(item); } catch (failure) { setProblems(previous => ({ ...previous, audio: failure instanceof Error ? failure.message : 'could not open the shared file.' })); }
   }, message => { if (current()) setProblems(previous => ({ ...previous, audio: message })); });
 
-  function consent() {
-    const next = !serviceConsent;
-    setServiceConsent(next);
-    if (next) writeLocal(consentKey, 'yes'); else removeLocal(consentKey);
-  }
-
   async function editAgain(id: string) {
     const input = await uploadQueue.takeBack(id, input => {
       if (!current()) throw new Error('reopen the upload page to edit this draft.');
@@ -219,7 +211,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
   }
 
   const blocked = saving || needsSettings || privateUploads.busy || !file || !title.trim() || !artist || !!tagError || tooLargeClosed || accessSignIn
-    || (privateTrack ? privateUploads.blocked : service && ((soleCopy && !serviceConsent) || !auth.uploadStorage));
+    || (privateTrack ? privateUploads.blocked : service && !auth.uploadStorage);
 
   async function upload() {
     const problem = accessProblem(access) ?? (privateTrack ? undefined : sellProblem(options.sell));
@@ -278,14 +270,11 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
         artist={artist} file={file} reattach={reattach} onAudio={() => void chooseAudio()}>
         {problems.audio && <FieldError>{problems.audio}</FieldError>}
         {problems.artwork && <FieldError>{problems.artwork}</FieldError>}
-        {service && <View style={{ alignSelf: 'stretch', gap: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.hairline, backgroundColor: theme.surface }}>
-          {soleCopy ? <>
-            <CheckRow label="use plyr.fm storage" checked={serviceConsent} onChange={consent} />
-            <Copy>this file is over 100 MB, more than a track can keep on your PDS, so plyr.fm keeps it and serves it so it plays everywhere. playback and downloads are public.</Copy>
-          </> : <Copy><Text style={{ color: theme.text, fontWeight: '600' }}>your PDS keeps the original.</Text> plyr.fm adds an mp3 copy so it plays everywhere. playback and downloads are public.</Copy>}
-          {!auth.uploadStorage && <><Copy>sign in again to allow plyr.fm storage. what you typed stays here; you will choose the file again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/upload' } }} /></>}
+        {soleCopy && <Copy>too big for your account, so plyr.fm will hold this one for you.</Copy>}
+        {service && !auth.uploadStorage && <View style={{ alignSelf: 'stretch', gap: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.hairline, backgroundColor: theme.surface }}>
+          <Copy>sign in again to finish this upload. what you typed stays here; you will choose the file again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/upload' } }} />
         </View>}
-      </TrackHero> : <ChooseTrack onPress={() => void chooseAudio()} artist={artist}>
+      </TrackHero> : <ChooseTrack onPress={() => void chooseAudio()}>
         {problems.audio && <FieldError>{problems.audio}</FieldError>}
       </ChooseTrack>}
       {editing && <FormCard>
@@ -298,11 +287,11 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
           {tagError && <FieldError>{tagError}</FieldError>}
         </View>
         {privateTrack ? <Copy>album, featuring, auto-tag and explicit apply once someone else can listen.</Copy>
-          : <SwitchRow label="auto-tag with recommended genres" detail="we listen once it's up and add a few genre tags. you can remove them later." value={autoTag}
+          : <SwitchRow label="auto-tag genres" detail="adds a few genre tags after upload." value={autoTag}
             onChange={value => { setAutoTag(value); if (value) writeLocal(autoTagKey, 'yes'); else removeLocal(autoTagKey); }} />}
         <Field label="Description" value={description} onChangeText={setDescription} maxLength={5000} multiline placeholder="liner notes, credits, lyrics…" style={{ minHeight: 110 }} />
         {description.length > 4500 && <Copy>{description.length} / 5000</Copy>}
-        {!privateTrack && <SwitchRow label="explicit lyrics or sounds" detail="listeners who hide explicit audio won’t hear it until they choose to. the label travels with the track." value={explicit} onChange={setExplicit} />}
+        {!privateTrack && <SwitchRow label="explicit" detail="people who hide explicit audio won’t hear it unless they choose to." value={explicit} onChange={setExplicit} />}
       </FormCard>}
       {editing && <View onLayout={event => { accessAt.current = event.nativeEvent.layout.y; }}>
         <AccessSection access={access} onChange={next => { setAccess(next); setProblems(previous => ({ ...previous, form: undefined })); }} artist={artist ?? ''} title={title} artwork={artwork}

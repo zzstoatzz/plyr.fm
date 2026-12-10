@@ -5,6 +5,8 @@ import type { Track } from '@plyr/next-core/api';
 import { ListeningSession } from '@plyr/next-core/listening-session';
 import { createPersonalPlayback, type PersonalPlaybackTarget } from '@plyr/next-core/personal-playback';
 import { createQueueAdmission } from '@plyr/next-core/personal-queue-join';
+import { keepPlayingSource } from '@plyr/next-core/keep-playing';
+import { blockedSet } from './blocked-accounts';
 import type { createJamPlayback, ActiveJam } from '@plyr/next-core/jam-playback';
 import type { JamIntent } from '@plyr/next-core/jam-connection';
 import { PlayOutbox } from '@plyr/next-core/play-outbox';
@@ -105,7 +107,7 @@ class Player {
 	#audioSource: AbortController | undefined;
 	#releaseMedia: (() => void) | undefined;
 	#mediaTrack: Track | undefined;
-	#startAt: { uri: string; cid: string | null; seconds: number } | undefined;
+	#startAt: { uri: string; seconds: number } | undefined;
 	#listening = new ListeningSession();
 	#token = 0;
 	#outbox: PlayOutbox | undefined;
@@ -141,7 +143,7 @@ class Player {
 		storage: queueStorage,
 		id: () => crypto.randomUUID(),
 		resolve: api.resolveTracks,
-		recent: (cursor, signal) => api.tracks({ limit: 10, cursor }, signal),
+		recent: keepPlayingSource(api, { did: () => auth.getAuth().did ?? undefined, hiddenTags: () => prefs.hiddenTags, blocked: blockedSet }),
 		consumeLogin: consumeQueueLogin,
 		socket: url => new WebSocket(url)
 	});
@@ -238,7 +240,7 @@ class Player {
 	}
 
 	canPlayFrom(track: Track) {
-		return !this.jam || this.canSeek && this.current?.record.uri === track.record.uri && this.current.record.cid === track.record.cid;
+		return !this.jam || this.canSeek && this.current?.record.uri === track.record.uri;
 	}
 
 	playFrom(track: Track, seconds: number) {
@@ -250,14 +252,14 @@ class Player {
 			}
 			return;
 		}
-		const { uri, cid } = track.record;
-		const current = !this.liveStation && this.current?.record.uri === uri && this.current.record.cid === cid;
+		const { uri } = track.record;
+		const current = !this.liveStation && this.current?.record.uri === uri;
 		const waiting = this.loading || this.snapshot.waiting;
-		if (current && this.playing && this.#mediaTrack?.record.uri === uri && this.#mediaTrack.record.cid === cid && this.#audio && this.#audio.readyState >= 1) {
+		if (current && this.playing && this.#mediaTrack?.record.uri === uri && this.#audio && this.#audio.readyState >= 1) {
 			this.seek(seconds);
 			return;
 		}
-		const start = { uri, cid, seconds };
+		const start = { uri, seconds };
 		if (!current || (!waiting && !this.#mediaTrack && !this.snapshot.remote)) {
 			this.play(track);
 			this.#startAt = start;
@@ -709,7 +711,7 @@ class Player {
 	}
 
 	async #loadMedia(track: Track, resolve: (signal: AbortSignal) => Promise<AudioSource>, count: boolean) {
-		if (this.#startAt?.uri !== track.record.uri || this.#startAt.cid !== track.record.cid) this.#startAt = undefined;
+		if (this.#startAt?.uri !== track.record.uri) this.#startAt = undefined;
 		const audio = this.#audioElement();
 		this.#dropMedia();
 		const source = new AbortController();
@@ -784,7 +786,7 @@ class Player {
 	}
 	#seekToStart() {
 		const at = this.#startAt;
-		if (!at || at.uri !== this.#mediaTrack?.record.uri || at.cid !== this.#mediaTrack.record.cid) return;
+		if (!at || at.uri !== this.#mediaTrack?.record.uri) return;
 		this.#startAt = undefined;
 		this.seek(at.seconds);
 	}

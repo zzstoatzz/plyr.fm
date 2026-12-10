@@ -41,8 +41,7 @@ async function createAccount(name) {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    const menu = page.getByRole('dialog', { name: 'account', exact: true });
-    const you = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: /^you\b/ });
+    const menu = page.getByRole('group', { name: 'your accounts' });
     const current = () => page.evaluate(async () => (await import('/src/lib/auth.ts')).auth.getAuth().did);
     async function signIn(handle) {
       await page.getByLabel('atmosphere account').fill(handle);
@@ -67,21 +66,17 @@ async function createAccount(name) {
 
     await page.goto(app + '/login?return_to=%2Fsettings');
     await signIn(first.handle);
-    await you.click();
     await menu.getByRole('link', { name: 'add account' }).click();
     await signIn(second.handle);
     await page.evaluate(async track => { (await import('/src/lib/player.svelte.ts')).player.play(track, [track]); }, tracks[0]);
 
     for (const target of [first, second, first, second]) {
       await expire(target.did);
-      await you.click();
-      await menu.getByRole('button', { name: 'switch account' }).click();
-      await menu.getByRole('button', { name: new RegExp(target.handle.replace(/\./g, '\\.')) }).first().click();
-      await menu.waitFor({ state: 'hidden' }).catch(async () => { throw new Error(`switch to ${target.handle} left the menu open: ${await menu.innerText()}`); });
+      if (!page.url().endsWith('/settings')) await page.goto(app + '/settings');
+      await menu.getByRole('button', { name: new RegExp('^switch to .*' + target.handle.replace(/\./g, '\\.')) }).first().click();
+      await page.waitForFunction(async did => (await import('/src/lib/auth.ts')).auth.getAuth().did === did, target.did);
       assert.equal(await current(), target.did);
-      await you.click();
-      assert.doesNotMatch(await menu.innerText(), /did:plc:|signed out/, 'the menu names the account and lists no one as signed out');
-      await page.keyboard.press('Escape');
+      assert.doesNotMatch(await menu.innerText(), /did:plc:|signed out/, 'the list names the account and lists no one as signed out');
     }
     assert.deepEqual(errors, []);
     console.log('Two accounts signed in, four switches with a track playing and expired tokens, no sign-outs');

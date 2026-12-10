@@ -178,14 +178,15 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
     await page.waitForURL(origin + '/upload');
     const audioInput = page.locator('input[type=file][accept^="audio"]');
     const submit = page.getByRole('button', { name: 'upload', exact: true });
-    await page.getByText(/posts to your profile as Fixture Artist/).waitFor();
+    await page.getByRole('button', { name: 'choose audio' }).waitFor();
 
     await audioInput.setInputFiles({ name: 'direct.mp3', mimeType: 'audio/mpeg', buffer: mp3 });
+    await page.locator('.owner', { hasText: 'Fixture Artist' }).waitFor();
     const title = page.getByRole('textbox', { name: 'title', exact: true });
     await title.fill('direct from Svelte');
     await page.getByRole('combobox', { name: 'tags', exact: true }).fill('ambient,field recording,');
     await page.reload();
-    await page.getByText('your draft is still here. choose the audio file again.').waitFor();
+    await page.getByText('choose the audio again to finish this draft.').waitFor();
     assert.equal(await title.inputValue(), 'direct from Svelte');
     await audioInput.setInputFiles({ name: 'direct.mp3', mimeType: 'audio/mpeg', buffer: mp3 });
     const cover = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aMTsAAAAASUVORK5CYII=', 'base64');
@@ -194,11 +195,11 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
     if (scenario === 'regular') {
       const tags = { inputValue: () => chosenTags(page) };
       const [chooser] = await Promise.all([
-        page.waitForEvent('filechooser'), page.getByRole('button', { name: 'change audio', exact: true }).click()
+        page.waitForEvent('filechooser'), page.getByRole('button', { name: 'replace', exact: true }).click()
       ]);
       await chooser.setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') });
       await page.getByRole('alert').filter({ hasText: /choose an MP3.*WebM/ }).waitFor({ timeout: 5000 });
-      await page.getByText(/^direct\.mp3 · /).waitFor();
+      await page.locator('.file', { hasText: 'direct.mp3' }).waitFor();
       assert.ok(await submit.isEnabled(), 'an invalid replacement leaves the valid audio attached');
       assert.equal(await title.inputValue(), 'direct from Svelte');
       assert.equal(await tags.inputValue(), 'ambient\nfield recording');
@@ -238,7 +239,7 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
     } else await coverInput.setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: cover });
     if (scenario === 'regular') await page.screenshot({ path: path.join(output, width + '-' + theme + '.png'), fullPage: true });
     if (scenario === 'after-create') await interruptDraftCleanup(page);
-    if (scenario === 'after-create') await page.getByRole('switch', { name: /auto-tag with recommended genres/ }).check();
+    if (scenario === 'after-create') await page.getByRole('switch', { name: /auto-tag genres/ }).check();
     if (scenario === 'submit-navigation') await holdDraftCompletion(page);
     await submit.click();
     if (scenario === 'submit-navigation' || scenario === 'edit-navigation') {
@@ -259,7 +260,7 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
       await page.evaluate(() => window.releaseDraftTransaction());
       if (scenario === 'edit-navigation') {
         await uploadLink.click();
-        await page.getByText('your draft is still here. choose the audio file again.').waitFor();
+        await page.getByText('choose the audio again to finish this draft.').waitFor();
         assert.equal(await title.inputValue(), 'direct from Svelte');
         assert.equal(await chosenTags(page), 'ambient\nfield recording');
         assert.equal(writes.length, 0);
@@ -311,7 +312,7 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
       assert.deepEqual(restored.tags, ['ambient', 'field recording']);
       assert.equal(restored.draftId, undefined);
       await page.reload();
-      await page.getByText(/posts to your profile as Fixture Artist/).waitFor();
+      await page.getByRole('button', { name: 'choose audio' }).waitFor();
       assert.equal(await draft.count(), 0, 'finished recovery leaves no draft');
       assert.deepEqual(errors, []);
       console.log(`draft recovered ${scenario} at ${width}px (${theme})`);
@@ -338,10 +339,10 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
     assert.equal(blobWrites, 2);
 
     await audioInput.setInputFiles({ name: 'for conversion.wav', mimeType: 'audio/wav', buffer: wav });
-    // the original fits a blob, so the artist's PDS keeps it and nothing asks to hand it to plyr.fm
-    await page.getByText('your PDS keeps the original', { exact: true }).waitFor();
-    assert.equal(await page.getByRole('checkbox', { name: 'use plyr.fm storage' }).count(), 0);
-    if (manualConfirmation) await page.getByRole('switch', { name: /auto-tag with recommended genres/ }).check();
+    // the original fits a blob, so the artist's PDS keeps it and the form says nothing about storage
+    await page.locator('.file', { hasText: 'for conversion.wav' }).waitFor();
+    assert.equal(await page.getByText(/plyr\.fm will hold/).count(), 0);
+    if (manualConfirmation) await page.getByRole('switch', { name: /auto-tag genres/ }).check();
     if (scenario === 'after-transfer') {
       await interruptDraftCleanup(page);
       await submit.click();
@@ -356,7 +357,7 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
       await page.getByText('"for conversion" uploaded').waitFor({ timeout: 5000 });
       assert.equal(writes.length, 2, 'resumed transfer writes one record beyond the direct upload');
       await page.reload();
-      await page.getByText(/posts to your profile as Fixture Artist/).waitFor();
+      await page.getByRole('button', { name: 'choose audio' }).waitFor();
       assert.equal(await card.count(), 0, 'finished transfer leaves no draft');
       assert.deepEqual(errors, []);
       console.log(`draft recovered after-transfer at ${width}px (${theme})`);

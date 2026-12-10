@@ -1,6 +1,5 @@
-import { Copy } from './controls';
 import { trackArtwork } from '@plyr/next-core/artwork';
-import { Text } from './Text';
+import { Prose, Text } from './Text';
 import { Link, useRouter } from 'expo-router';
 import { Tags } from './NowPlayingDetails';
 import { type ReactNode, useState } from 'react';
@@ -30,6 +29,11 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
           style={{ minHeight: 44, maxWidth: '100%', textAlign: 'center', paddingVertical: 11, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale }}>
           {artistName(track)}
         </Link>
+        {!!track.metadata.features?.length && <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, lineHeight: 22 * theme.scale }}>feat.</Text>}
+        {track.metadata.features?.map((guest, index, all) => <Link key={guest.did} href={{ pathname: '/u/[handle]', params: { handle: guest.handle || guest.did } }}
+          style={{ minHeight: 44, paddingVertical: 11, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale }}>
+          {(guest.display_name || guest.handle) + (index < all.length - 1 ? ',' : '')}
+        </Link>)}
         {byline && <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' }}>· {byline}</Text>}
       </View>
       {track.metadata.album && <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' }}>{track.metadata.album}</Text>}
@@ -39,7 +43,7 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
     {access}
     <View style={styles.stats}>{stats}</View>
     <View style={styles.utilities}>{utilities}</View>
-    {track.metadata.description && <View style={styles.description}><Copy>{track.metadata.description}</Copy></View>}
+    {track.metadata.description && <View style={styles.description}><Prose>{track.metadata.description}</Prose></View>}
     {comments}
   </View>;
 }

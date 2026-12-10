@@ -173,11 +173,12 @@
 
 <div class="portal">
   <header class="head">
-    <a class="avatar" href={publicPath} aria-label={`${name}, view your page`}><Artwork src={profile?.avatar_url ?? undefined} size={84} eager fallbackIcon="user" /></a>
+    <a class="avatar" href={publicPath} aria-label={`${name}, view your page`}><Artwork src={profile?.avatar_url ?? undefined} eager fallbackIcon="user" /></a>
     <div class="who">
       <h1>{name}</h1>
       <p class="subtle">{#if account.handle}<span>@{account.handle}</span>{' '}<span aria-hidden="true">·</span>{' '}{/if}<a href={publicPath}>view your page</a></p>
     </div>
+    <a class="head-settings" href="/settings" aria-label="settings"><Icon name="settings" size={21} /></a>
     {#if totals && everything}
       <dl class="numbers">
         <div><dt>plays</dt><dd>{totals.plays.toLocaleString()}</dd></div>
@@ -254,7 +255,7 @@
           <ul class="hits" aria-label="matching albums">
             {#each foundAlbums.slice(0, 3) as list (list.record.uri)}
               <li><a href={`/album/${list.id}`}>
-                <span class="thumb"><CollectionArtwork {list} size={44} /></span>
+                <span class="thumb"><CollectionArtwork {list} /></span>
                 <span class="names"><b>{@render marked(list.metadata.name || 'untitled album')}</b><small>album · {count(list.metrics.member_count, 'track')}</small></span>
                 <Icon name="chevron" size={18} />
               </a></li>
@@ -271,7 +272,7 @@
               {@const hidden = isPrivateTrack(track)}
               <li class="row">
                 <span class="title">
-                  <span class="thumb"><Artwork src={trackArtwork(track)} size={44} /></span>
+                  <span class="thumb"><Artwork src={trackArtwork(track)} /></span>
                   <span class="names">
                     <a href={trackHref(track)}>{@render marked(track.metadata.title)}</a>
                     <small class="wide">{(track.metadata.tags ?? []).join(', ')}</small>
@@ -307,7 +308,7 @@
         <ul class="hits albums" aria-label="your albums">
           {#each foundAlbums as list (list.record.uri)}
             <li><a href={`/album/${list.id}`}>
-              <span class="thumb"><CollectionArtwork {list} size={44} /></span>
+              <span class="thumb"><CollectionArtwork {list} /></span>
               <span class="names"><b>{@render marked(list.metadata.name || 'untitled album')}</b><small>{count(list.metrics.member_count, 'track')}{#if list.metrics.total_plays} · {count(list.metrics.total_plays, 'play')}{/if}</small></span>
               <Icon name="chevron" size={18} />
             </a></li>
@@ -332,7 +333,7 @@
       {#if top}
         <h2>your top track</h2>
         <div class="card top">
-          <a class="thumb" href={trackHref(top)} tabindex="-1" aria-hidden="true"><Artwork src={trackArtwork(top)} size={56} /></a>
+          <a class="thumb" href={trackHref(top)} tabindex="-1" aria-hidden="true"><Artwork src={trackArtwork(top)} /></a>
           <span class="names"><a href={trackHref(top)}>{top.metadata.title}</a><small>{count(top.metrics.play_count, 'play')} · {count(top.metrics.like_count, 'like')}</small></span>
           <PlayButton class="play" size={16} name={top.metadata.title} context={tracksContext([top])} start={() => player.play(top, [top], name)} />
         </div>
@@ -341,7 +342,7 @@
         <h2>albums <a href="/create-album">new album</a></h2>
         <ul class="card list">
           {#each albums.slice(0, 5) as list (list.record.uri)}
-            <li><a href={`/album/${list.id}`}><span class="thumb"><CollectionArtwork {list} size={40} /></span><span class="names"><b>{list.metadata.name || 'untitled album'}</b><small>{count(list.metrics.member_count, 'track')}</small></span></a></li>
+            <li><a href={`/album/${list.id}`}><span class="thumb"><CollectionArtwork {list} /></span><span class="names"><b>{list.metadata.name || 'untitled album'}</b><small>{count(list.metrics.member_count, 'track')}</small></span></a></li>
           {/each}
         </ul>
         {#if albums.length > 5}<button class="text-button more" type="button" onclick={() => selectTab('albums')}>all {albums.length} albums</button>{/if}
@@ -370,6 +371,7 @@
   h1 { font-size: clamp(1.5rem, 4vw, 2.1rem); line-height: 1.15; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .who p { margin-top: 0.2rem; }
   .who a { color: var(--accent); }
+  .head-settings { display: none; }
   .numbers { display: flex; margin: 0; border: 1px solid var(--line); border-radius: 0.9rem; background: var(--surface); overflow: hidden; }
   .numbers div { display: flex; flex-direction: column-reverse; padding: 0.55rem 1.1rem; min-width: 5.75rem; border-inline-end: 1px solid var(--line); }
   .numbers div:last-child { border-inline-end: 0; }
@@ -471,6 +473,7 @@
     .action .long { display: none; }
     .status { position: absolute; top: 0.45rem; right: 0.5rem; }
     .action.settings { display: none; }
+    .head-settings { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); }
     .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -1rem; padding-inline: 1rem; }
     .filters > * { flex: none; }
     .chip.sort { margin-inline-start: 0; }

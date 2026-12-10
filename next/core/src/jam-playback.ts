@@ -46,7 +46,7 @@ export function initialJam(track: Track, capture?: {
   if (!ref) return null;
 
   const shareable = (item: Track) =>
-    jamTrack(item, item.record.uri === ref.uri && item.record.cid === ref.cid ? capture?.duration : undefined) ?? [];
+    jamTrack(item, item.record.uri === ref.uri ? capture?.duration : undefined) ?? [];
   const before = capture?.tracks.slice(0, capture.index).flatMap(shareable) ?? [];
   const after = capture?.tracks.slice(capture.index + 1).flatMap(shareable) ?? [];
   const seconds = capture?.position ?? 0;
@@ -95,7 +95,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     let pending = fetching.get(key);
     if (!pending) {
       pending = options.track(ref.id).then(track => {
-        if (track.record.cid !== ref.cid || track.record.uri !== ref.uri) throw new Error('the jam track has changed');
+        if (track.record.uri !== ref.uri) throw new Error('the jam track has changed');
         if (fetching.get(key) === pending) cache.set(key, track);
         return track;
       }).finally(() => { if (fetching.get(key) === pending) fetching.delete(key); });

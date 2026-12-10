@@ -21,7 +21,12 @@ nate first. Add an entry when a PR settles something.
   scroll behind the same bar. OAuth completion is outside the tab stacks.
 - **Now Playing uses a native Modal.** It stays above the route stack and handles hardware Back.
 - **Queue and settings live with the coordinator** behind one service-auth
-  permission, not in a Space.
+  permission, not in a Space. The exception is hidden tags (the "show AI-made
+  tracks" switch): they are the listener's own choice about what any app shows
+  them, so they live in an `fm.plyr.preferences` record at key `self` in the
+  listener's account (nate, 2026-12-02). No record means the defaults; an
+  account without one is given the device's value on its first sync.
+  `core/src/feed-preferences.ts` is the only place that splits the two.
 - **Shared controls first.** `Action`, `Field`, `Page`, `Copy` in
   `controls.tsx`, `Text`, `ActionRow`, `Sheet` and `useAppearance` before a
   new styled element.
@@ -79,6 +84,12 @@ nate first. Add an entry when a PR settles something.
   rewritten to the short id when it is read. The codec lives in three copies
   (backend `record_id.zig`, core `record-ids.ts`, `web/edge/link-preview.js`)
   that must issue the same id.
+- Siri ("play X on plyr.fm") is SiriKit's `INPlayMediaIntent`, handled in the
+  app with no extension (`modules/siri`). The search Siri resolves against runs
+  natively against `fm.plyr.unspecced.search`, minus the blocks JS mirrors in,
+  so Siri gets an answer before JS is up; JS plays the pick the way that page's
+  play button does. iOS 27's App Intents `.audio.playAudio` schema replaces it
+  once builds use Xcode 27.
 
 ## known and open
 

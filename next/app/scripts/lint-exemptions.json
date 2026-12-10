@@ -1,5 +1,8 @@
 {
   "hand-rolled-roles": {
     "src/AccountPicker.tsx": "This is the only native account picker. Extract the control if another screen needs it."
+  },
+  "copyable-words": {
+    "src/TimedComments.tsx": "The comment chips over the cover drift past in a couple of seconds and a tap opens the full list, where each comment is selectable."
   }
 }

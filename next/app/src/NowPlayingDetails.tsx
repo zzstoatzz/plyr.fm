@@ -8,12 +8,13 @@ import { tagColors } from '@plyr/next-core/tag-colors';
 import { Pill } from './HeroPieces';
 import { toast } from './toast';
 import { useTrackSelling } from './selling/use-selling';
+import { useBuyLinks } from './selling/storefront';
 import type { Track } from '@plyr/next-core/api';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { useAppearance } from './appearance';
 import { trackTags } from './track-extras';
 import { Cover, artistName } from './CatalogPieces';
-import { Text } from './Text';
+import { Prose, Text } from './Text';
 import { PlayingWave } from './PlayingWave';
 import { AccessSummary } from './access/AccessSummary';
 import { clock, currentChapter, parseChapters, type Chapter } from '@plyr/next-core/chapters';
@@ -50,7 +51,7 @@ export function NowPlayingDetails({ track, plays, navigate, position, playing, s
           <ChevronRight size={20} color={theme.muted} />
         </Pressable>
       </View>
-      {profile.bio ? <Text numberOfLines={4} style={{ ...body, color: theme.muted }}>{profile.bio}</Text> : null}
+      {profile.bio ? <Prose numberOfLines={4} style={{ ...body, color: theme.muted }}>{profile.bio}</Prose> : null}
     </View>
     <View testID="now-playing-about" style={[styles.about, { borderColor: theme.line }]}>
       {!privateTrack && <Facts track={track} plays={plays} />}
@@ -64,7 +65,7 @@ export function NowPlayingDetails({ track, plays, navigate, position, playing, s
         <Tags track={track} navigate={navigate} />
         <Buy track={track} />
       </>}
-      {prose ? <Text style={body}>{prose}</Text> : null}
+      {prose ? <Prose style={body}>{prose}</Prose> : null}
       <AccessSummary track={track} style={quiet} />
       {chapters.length > 0 && <Text accessibilityRole="header" aria-level={2} style={{ ...body, fontWeight: '700' }}>tracklist <Text style={{ ...body, color: theme.faint }}>{chapters.length}</Text></Text>}
       {chapters.length > 0 && <Chapters chapters={chapters} position={position} playing={playing} seek={seek} />}
@@ -98,7 +99,8 @@ export function Tags({ track, navigate, centered, testID = 'now-playing-tags' }:
 
 function Buy({ track }: { track: Track }) {
   const theme = useAppearance();
-  const { offer } = useTrackSelling(track);
+  const { offer: listed } = useTrackSelling(track);
+  const offer = useBuyLinks() ? listed : undefined;
   if (!offer) return null;
   return <View style={styles.buy}>
     <Pill outline role="link" icon={<ArrowSquareOut size={18 * theme.scale} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}
@@ -149,7 +151,7 @@ function Likers({ track, count, style }: { track: Track; count: number; style: o
   const [open, setOpen] = useState<Anchor>();
   const cell = useRef<ViewInstance>(null);
   const faces = useLikers(track).people.slice(0, 3);
-  useEffect(() => { if (count) void likeState.loadLikers(track); }, [track, count]);
+  useEffect(() => { void likeState.loadLikers(track); }, [track]);
   if (!count) return <Text style={style}>0</Text>;
   return <View ref={cell} >
     <Pressable accessibilityRole="button" accessibilityLabel={`See who liked ${track.metadata.title}, ${count} ${count === 1 ? 'like' : 'likes'}`}

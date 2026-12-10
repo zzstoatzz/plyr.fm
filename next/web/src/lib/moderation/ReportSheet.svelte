@@ -7,8 +7,12 @@
   import Sheet from '$lib/ui/Sheet.svelte';
   import { moderation } from './client';
 
-  // `name` is how the thing reads to people: a track title or an artist's name.
-  let { subject, name, owner, returnTo, onclose }: { subject: string; name: string; owner?: string; returnTo: string; onclose?: () => void } = $props();
+  // `name` is how the thing reads to people: a track's title, or the name of the
+  // artist or of whoever wrote the comment.
+  let { subject, kind = 'track', name, owner, returnTo, onclose }: { subject: string; kind?: 'track' | 'comment' | 'artist'; name: string; owner?: string; returnTo: string; onclose?: () => void } = $props();
+  const title = $derived(kind === 'comment' ? `report ${name}'s comment` : kind === 'artist' ? `report ${name}` : `report "${name}"`);
+  // the sensitive audio setting only hides tracks
+  const reasons = $derived(kind === 'track' ? REPORT_REASONS : REPORT_REASONS.filter(option => option.value !== 'sexual'));
   let sheet: Sheet;
   let reason = $state<ReportReason | null>(null);
   let detail = $state('');
@@ -39,7 +43,7 @@
       detail = '';
       busy = false;
       sheet.close();
-      toast.add(`thanks. we'll take a look at "${name}".`, 'success', 5000);
+      toast.add(kind === 'track' ? `thanks. we'll take a look at "${name}".` : "thanks. we'll take a look.", 'success', 5000);
     } catch (failure) {
       if (controller.signal.aborted) return;
       // keep what they picked and wrote, so trying again is one tap
@@ -50,7 +54,7 @@
   }
 </script>
 
-<Sheet bind:this={sheet} title={`report "${name}"`} {busy} onclose={() => { active?.abort(); onclose?.(); }}>
+<Sheet bind:this={sheet} {title} {busy} onclose={() => { active?.abort(); onclose?.(); }}>
   {#if !account.reporting}
     <div class="grant">
       <p>to send reports, let plyr.fm send them for you. you'll come right back here.</p>
@@ -62,7 +66,7 @@
       <p class="lead">tell us what's wrong. a person reads every report.</p>
       <fieldset disabled={busy}>
         <legend class="sr-only">what's wrong</legend>
-        {#each REPORT_REASONS as option (option.value)}
+        {#each reasons as option (option.value)}
           <label class="reason" class:picked={reason === option.value}>
             <input type="radio" name="reason" value={option.value} bind:group={reason} />
             <span><strong>{option.label}</strong>{#if option.detail}<small>{option.detail}</small>{/if}</span>

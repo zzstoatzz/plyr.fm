@@ -71,4 +71,16 @@ describe('collection embed transport', () => {
 			true
 		);
 	});
+	it('plays public tracks through the api even when they have no public r2 url', async () => {
+		const { r2_url: _unused, ...track } = collection.tracks[0];
+		await renderEmbed({ ...collection, tracks: [{ ...track, file_id: 'privatebucket' }] });
+		expect(document.querySelector('audio')?.getAttribute('src')).toMatch(/\/audio\/privatebucket$/);
+		expect(document.querySelector<HTMLButtonElement>('button[aria-label="Play"]')?.disabled).toBe(
+			false
+		);
+	});
+	it('does not mount audio for gated tracks', async () => {
+		await renderEmbed({ ...collection, tracks: [{ ...collection.tracks[0], gated: true }] });
+		expect(document.querySelector('audio')).toBeNull();
+	});
 });

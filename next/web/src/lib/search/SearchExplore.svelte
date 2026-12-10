@@ -69,7 +69,7 @@
 			<ul class="covers">
 				{#each charts.slice(0, 8) as { track } (track.id)}
 					<li><a href={trackHref(track)}>
-						<span class="tile-art"><Artwork src={track.media.artwork?.url} fallback={track.artist.profile.avatar_url ?? undefined} size={200} eager /></span>
+						<span class="tile-art"><Artwork src={track.media.artwork?.url} fallback={track.artist.profile.avatar_url ?? undefined} eager /></span>
 						<strong>{track.metadata.title}</strong><small>{artistName(track)}</small>
 					</a></li>
 				{/each}
@@ -83,7 +83,7 @@
 			<ul class="people">
 				{#each artists as track (track.artist.did)}
 					<li><a href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>
-						<span class="tile-art"><Artwork src={track.artist.profile.avatar_url ?? undefined} fallback={track.media.artwork?.url} fallbackIcon="user" size={96} /></span>
+						<span class="tile-art"><Artwork src={track.artist.profile.avatar_url ?? undefined} fallback={track.media.artwork?.url} fallbackIcon="user" /></span>
 						<strong>{track.artist.profile.display_name || '@' + track.artist.profile.handle}</strong>
 						{#if track.artist.profile.display_name && track.artist.profile.display_name !== track.artist.profile.handle}
 							<small>@{track.artist.profile.handle}</small>
@@ -104,7 +104,7 @@
 			<ul class="covers">
 				{#each lists.slice(0, 8) as list (list.id)}
 					<li><a href={resolve('/(app)/playlist/[id]', { id: list.id })}>
-						<span class="tile-art"><Artwork src={list.media?.artwork?.url} fallbackIcon="queue" size={200} /></span>
+						<span class="tile-art"><Artwork src={list.media?.artwork?.url} fallbackIcon="queue" /></span>
 						<strong>{list.metadata.name || 'untitled playlist'}</strong><small>{list.owner.profile?.display_name || list.owner.profile?.handle || 'playlist'}</small>
 					</a></li>
 				{/each}

@@ -11,6 +11,7 @@
 		setMediaSessionPositionState
 	} from '$lib/media-session';
 	import { trackCoverUrl } from '$lib/track-cover';
+	import { embedAudioSrc } from './embed-audio';
 	import type { CollectionData } from '$lib/types';
 
 	let { collection }: { collection: CollectionData } = $props();
@@ -22,11 +23,8 @@
 	let currentIndex = $state(0);
 
 	let currentTrack = $derived(collection.tracks[currentIndex]);
-	const hasAdultLabel = (track: (typeof collection.tracks)[number]) =>
-		track.labels?.some((label) => label === 'sexual' || label === 'porn') ?? false;
-	let isPlayable = $derived(
-		currentTrack?.r2_url && !currentTrack?.gated && !hasAdultLabel(currentTrack)
-	);
+	let currentSrc = $derived(embedAudioSrc(currentTrack));
+	let isPlayable = $derived(currentSrc !== null);
 	let showCopied = $state(false);
 
 	async function copyShareLink() {
@@ -62,7 +60,7 @@
 
 	async function playTrack(index: number) {
 		const track = collection.tracks[index];
-		if (!track?.r2_url || track.gated || hasAdultLabel(track)) return;
+		if (!embedAudioSrc(track)) return;
 		if (index === currentIndex && !paused) {
 			audio?.pause();
 		} else {
@@ -81,7 +79,7 @@
 		}
 		for (let i = currentIndex - 1; i >= 0; i--) {
 			const t = collection.tracks[i];
-			if (t.r2_url && !t.gated && !hasAdultLabel(t)) {
+			if (embedAudioSrc(t)) {
 				currentIndex = i;
 				await tick();
 				audio?.play().catch(() => {});
@@ -93,7 +91,7 @@
 	async function skipNext() {
 		for (let i = currentIndex + 1; i < collection.tracks.length; i++) {
 			const t = collection.tracks[i];
-			if (t.r2_url && !t.gated && !hasAdultLabel(t)) {
+			if (embedAudioSrc(t)) {
 				currentIndex = i;
 				await tick();
 				audio?.play().catch(() => {});
@@ -239,12 +237,12 @@
 				<button
 					class="track-row"
 					class:active={i === currentIndex}
-					class:gated={!track.r2_url || track.gated || hasAdultLabel(track)}
+					class:gated={!embedAudioSrc(track)}
 					onclick={(e) => {
 						if (e.composedPath().some((node) => node instanceof HTMLAnchorElement)) return;
 						playTrack(i);
 					}}
-					disabled={!track.r2_url || track.gated || hasAdultLabel(track)}
+					disabled={!embedAudioSrc(track)}
 				>
 					<span class="track-num">
 						{#if i === currentIndex && !paused}
@@ -357,10 +355,10 @@
 		</div>
 	</div>
 
-	{#if currentTrack?.r2_url && !currentTrack.gated && !hasAdultLabel(currentTrack)}
+	{#if currentSrc}
 		<audio
 			bind:this={audio}
-			src={currentTrack.r2_url}
+			src={currentSrc}
 			bind:paused
 			bind:currentTime
 			bind:duration

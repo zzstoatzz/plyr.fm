@@ -9,7 +9,7 @@ import { useAppearance } from './appearance';
 import { Cover } from './CatalogPieces';
 import { CommentComposer } from './CommentComposer';
 import { X } from './icons';
-import { Text } from './Text';
+import { Prose, Text } from './Text';
 
 const at = (comment: TrackComment) => comment.timestamp_ms;
 const FADE_MS = 400;
@@ -113,7 +113,7 @@ function Row({ comment, moment, positionMs, seek }: { comment: TrackComment; mom
         <Text style={{ color: now ? theme.accent : theme.muted, fontSize: 13 * theme.scale, fontWeight: now ? '700' : '400', fontVariant: ['tabular-nums'] }}>{stamp}</Text>
         {moment === 'ahead' && <Text style={{ color: theme.faint, fontSize: 12.5 * theme.scale, fontVariant: ['tabular-nums'] }}>in {clock((comment.timestamp_ms - positionMs) / 1000)}</Text>}
       </View>
-      <Text style={{ color: theme.text, fontSize: words * theme.scale, lineHeight: words * (emoji ? 1.1 : 1.25) * theme.scale, fontWeight: emoji ? '400' : '700' }}>{comment.text}</Text>
+      <Prose whole style={{ color: theme.text, fontSize: words * theme.scale, lineHeight: words * (emoji ? 1.1 : 1.25) * theme.scale, fontWeight: emoji ? '400' : '700' }}>{comment.text}</Prose>
     </View>
   </Pressable>;
 }

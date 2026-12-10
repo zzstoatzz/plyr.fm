@@ -10,6 +10,10 @@ OwnerHandle: str = JsonData(path='$.handle', coerce_type=True)
 
 OwnerName: str = JsonData(path='$.display_name', coerce_type=True)
 
+# the artist the track credits; covers aren't tracks, so it's optional
+CreditedArtist: Optional[str] = JsonData(path='$.artist_name', required=False)
+ArtistName: str = ResolveOptional(optional_value=CreditedArtist, default_value='')
+
 AudioUrl: Optional[str] = JsonData(path='$.audio_url', required=False)
 
 AudioHost: str = UrlHost(url=ResolveOptional(optional_value=AudioUrl, default_value=''))

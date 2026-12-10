@@ -95,16 +95,16 @@
 	<header>
 		<div class="cover" class:collage>
 			{#if collage}
-				{#each covers as cover (cover)}<Artwork src={cover} size={112} eager />{/each}
+				{#each covers as cover (cover)}<Artwork src={cover} eager />{/each}
 			{:else}
-				<CollectionArtwork {list} size={230} eager />
+				<CollectionArtwork {list} eager />
 			{/if}
 		</div>
 		<div class="copy">
 			<p class="kind">{list.object}</p>
 			<h1>{title}</h1>
 			<div class="meta">
-				{#if owner}<a class="owner" href={`/u/${list.owner.did}`}><Artwork src={owner.avatar_url ?? undefined} size={22} />{owner.display_name || owner.handle}</a>{/if}
+				{#if owner}<a class="owner" href={`/u/${list.owner.did}`}><Artwork src={owner.avatar_url ?? undefined} />{owner.display_name || owner.handle}</a>{/if}
 				<span class="hero-chip"><b>{tracks.length.toLocaleString()}</b> {tracks.length === 1 ? 'track' : 'tracks'}</span>
 				{#if seconds > 0}<span class="hero-chip"><b>{catalogRuntime(seconds)}</b></span>{/if}
 				{#if list.metrics.total_plays > 0}<span class="hero-chip"><b>{compactCount(list.metrics.total_plays)}</b> {list.metrics.total_plays === 1 ? 'play' : 'plays'}</span>{/if}

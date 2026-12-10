@@ -35,6 +35,15 @@ pub const Metadata = struct {
     duration_seconds: ?i64,
     created_at: []const u8,
     tags: ?[]const []const u8 = null,
+    /// artists the track features, in the record's order; only on a single track's read
+    features: ?[]const Featured = null,
+};
+
+/// a featured artist plyr.fm knows by name
+pub const Featured = struct {
+    did: []const u8,
+    handle: []const u8,
+    display_name: []const u8,
 };
 
 pub const Artist = struct {

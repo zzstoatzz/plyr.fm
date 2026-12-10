@@ -51,17 +51,17 @@ jobs:
       - name: verify plyr's space syncer reads a new space as plyr itself
         working-directory: next/web
         env:
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/check-live-space-sync.mjs
       - name: delete every track the live checks uploaded
         if: "!cancelled()"
         working-directory: next/web
         env:
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/sweep-live-test-tracks.mjs
       - uses: actions/upload-artifact@v4
         if: failure()

@@ -4,7 +4,7 @@ import type { Audience } from './audience.ts';
 
 // moving a track between who-can-listen choices moves its record: the public
 // repo (everyone), a public listing plus its audio in a managed space
-// (supporters & buyers), or the artist's private space (only you). the record
+// (people you choose), or the artist's private space (only you). the record
 // keeps its key everywhere, and the new copy is written before the old one goes,
 // so a failure part way leaves the track where it was, or in both places.
 
@@ -31,9 +31,8 @@ const object = (value: unknown): value is Value => !!value && typeof value === '
 const code = (error: unknown) => object(error) && typeof error.code === 'string' ? error.code : undefined;
 const PRIVATE_POLICY = { $type: 'com.atproto.memberspace.policy', publicRead: false, publicWrite: false, publishPolicy: false, publishMembers: false };
 
-/** a policy edit track owns: a plain rule for this one space, not titled, tied to a release, brokered or sold through a store */
+/** a policy edit track owns: a plain rule for this one space, not titled, tied to a release or brokered */
 export function editable(policy: Policy): boolean {
-  if (policy.rule.kind === 'receipt') return false;
   const brokers = policy.rule.kind === 'supporter' || policy.rule.kind === 'purchase' ? policy.rule.brokers : undefined;
   return policy.spaces.length === 1 && !policy.title && !policy.subject && !brokers;
 }
@@ -138,7 +137,7 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     return found.value;
   }
 
-  /** move a track to `to`, with `rules` as its ways in when that's supporters & buyers; `fields` go on a public record made from a private one.
+  /** move a track to `to`, with `rules` as its ways in when that's people you choose; `fields` go on a public record made from a private one.
    *  resolves to the public record's cid, to wait for the catalog on; only you has none */
   async function move(rkey: string, from: Audience, to: Audience, rules: Rule[] = [], fields: Value = {}): Promise<string | undefined> {
     if (to === 'supporters' && !rules.length) throw new Error('pick at least one way in.');
@@ -189,5 +188,30 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     return undefined;
   }
 
-  return { move };
+  /** a track gated on the old plyr.fm, with its audio fetched from plyr.fm: put that audio on the artist's PDS and the track
+   *  where its old gate said, at the same address. resolves to the public record's cid; only you has none */
+  async function bringOver(rkey: string, audio: { bytes: ArrayBuffer; type: string; fileType: string }, to: Audience, rules: Rule[] = []): Promise<string | undefined> {
+    const current = await readPublic(rkey);
+    if (!Object.hasOwn(current.value, 'supportGate') || Object.hasOwn(current.value, 'audioSpace')) return current.cid;
+    if (to === 'supporters' && !rules.length) throw new Error('pick at least one way in.');
+    const open: Value = { ...current.value };
+    for (const key of ['supportGate', 'audioUrl', 'audioFileId', 'originalAudioBlob', 'originalFileId', 'originalFileType']) delete open[key];
+    open.audioBlob = await ports.uploadBlob(audio.bytes, audio.type);
+    open.fileType = audio.fileType;
+    if (to === 'everyone') return await ports.putPublic(rkey, open, current.cid);
+    if (to === 'supporters') {
+      const target = spaceFor(did, rkey);
+      await ensureManaged(target);
+      const records = closedRecords(open, target, did, rkey);
+      await putSpaceCopy(target, rkey, records.protected);
+      await setRules(target, rules);
+      return await ports.putPublic(rkey, records.public, current.cid);
+    }
+    await ensurePrivate();
+    await putSpaceCopy(privateSpace, rkey, privateRecordFrom(await withOwnCover(open), NSID.track));
+    await ports.deletePublic(rkey, current.cid);
+    return undefined;
+  }
+
+  return { move, bringOver };
 }

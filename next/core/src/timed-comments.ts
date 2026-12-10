@@ -32,5 +32,32 @@ export function emojiOnly(text: string) {
     && /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\uFE0F|\u200D|\s)+$/u.test(trimmed);
 }
 
+/** How many rows the track page shows before "show all". */
+export const PREVIEW_ROWS = 10;
+
+/** Fewest copies of the same emoji at the same second that fold into one row. */
+export const PILE_MIN = 3;
+
+export type CommentRow<T> = { kind: 'one'; key: string; item: T } | { kind: 'pile'; key: string; items: T[]; text: string; at: number };
+
+/** Every comment in time order, with 3+ of the same emoji left in the same second folded into one row where the first of them sits. */
+export function commentRows<T>(items: readonly T[], at: (item: T) => number, text: (item: T) => string, key: (item: T) => string): CommentRow<T>[] {
+  const same = (item: T) => emojiOnly(text(item)) ? `${Math.floor(at(item) / 1000)}:${text(item).replace(/\uFE0F|\s/g, '')}` : undefined;
+  const groups = new Map<string, T[]>();
+  const sorted = byTime(items, at);
+  for (const item of sorted) {
+    const group = same(item);
+    if (group) groups.set(group, [...groups.get(group) ?? [], item]);
+  }
+  const rows: CommentRow<T>[] = [];
+  for (const item of sorted) {
+    const group = same(item);
+    const pile = group ? groups.get(group)! : [];
+    if (pile.length < PILE_MIN) rows.push({ kind: 'one', key: key(item), item });
+    else if (pile[0] === item) rows.push({ kind: 'pile', key: `pile:${key(item)}`, items: pile, text: text(item).trim(), at: at(item) });
+  }
+  return rows;
+}
+
 /** The name a comment goes by: the author's display name, else their handle. */
 export const commentAuthor = (comment: TrackComment) => comment.author.display_name || comment.author.handle || 'someone';

@@ -7,6 +7,7 @@ Recordings: List[str] = RecordingsPlayingThrough(
   owner_did=OwnerDid,
   owner_handle=OwnerHandle,
   owner_name=OwnerName,
+  artist_name=ArtistName,
   duration_seconds=DurationSeconds,
 )
 

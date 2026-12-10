@@ -71,9 +71,9 @@ module.exports = async function restoredListening({ page, context, origin, coord
   await now.getByTestId('now-playing-facts').getByRole('button', { name: `${track.metrics.like_count + 1} likes on ${track.metadata.title}` }).waitFor();
   const draft = now.getByRole('textbox', { name: 'add a comment' });
   await draft.fill('a comment from the full-screen player');
-  const timestamp = await now.getByRole('button', { name: /^at \d/ }).textContent();
+  const timestamp = await now.getByRole('button', { name: /^Comment at \d/ }).textContent();
   await page.waitForFunction(() => document.querySelector('[data-testid="player-dock"] input[aria-label="Playback position"]')?.valueAsNumber > 0);
-  assert.equal(await now.getByRole('button', { name: /^at \d/ }).textContent(), timestamp, 'typing pins the comment while playback continues');
+  assert.equal(await now.getByRole('button', { name: /^Comment at \d/ }).textContent(), timestamp, 'typing pins the comment while playback continues');
   await now.getByRole('button', { name: 'Post comment', exact: true }).click();
   await now.getByTestId('comments-toggle').filter({ hasText: '1' }).waitFor();
   const records = await fetch('http://127.0.0.1:5197/xrpc/com.atproto.repo.listRecords?' + new URLSearchParams({ repo: did, collection: 'fm.plyr.comment' })).then(response => response.json());
@@ -89,7 +89,8 @@ module.exports = async function restoredListening({ page, context, origin, coord
   await now.waitFor({ state: 'hidden' });
   await row.getByRole('link', { name: track.metadata.title, exact: true }).click();
   const comments = page.getByRole('region', { name: 'comments', exact: true });
-  await comments.getByRole('button', { name: 'Delete comment', exact: true }).click();
+  await comments.getByRole('button', { name: /^Options for your comment at / }).click();
+  await page.getByRole('button', { name: 'delete comment', exact: true }).click();
   await comments.getByRole('button', { name: 'delete', exact: true }).click();
   await comments.getByText('no comments yet.').waitFor();
   // a return visit draws the last shelf while the follow graph is still loading

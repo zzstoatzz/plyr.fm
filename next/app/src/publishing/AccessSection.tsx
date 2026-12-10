@@ -1,28 +1,25 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 import { waysIn } from '@plyr/next-core/access/ways-in';
-import { AUDIENCES, OFFERED_WAYS, audienceOf, withAudience, type Audience } from '@plyr/next-core/access/audience';
-import { addWay, buyLinkFor, downloadChoices, downloadsFor, onlyYou, previewRules, sellProblem, wayProblem, type AccessDraft, type UploadOptions, type WayDraft, type WayKind } from '@plyr/next-core/publishing/upload-access';
+import { AUDIENCES, CHOICES, audienceOf, chosen, lastChoice, withAudience, type Audience, type Choice } from '@plyr/next-core/access/audience';
+import { formatPrice } from '@plyr/next-core/access/policy';
+import { providerName, type StoreProduct } from '@plyr/next-core/access/providers';
+import { NO_STORES, productLine } from '@plyr/next-core/access/stores';
+import { accessProblem, buyLinkFor, downloadChoices, downloadsFor, onlyYou, previewRules, sameProduct, sellProblem, setBuying, setReceipt, setWay, wayProblem, type AccessDraft, type UploadOptions, type WayDraft } from '@plyr/next-core/publishing/upload-access';
 import { useAppearance } from '../appearance';
-import { Action, inputFontSize } from '../controls';
-import { ArrowSquareOut, Globe, Heart, Info, MusicNote, Plus, Tag, UserCircle, Users, X, type Icon } from '../icons';
+import { Action, InlineLink, inputFontSize } from '../controls';
+import { ArrowSquareOut, Check, Globe, Info, MusicNote, Plus, Tag, UserCircle, X, type Icon } from '../icons';
 import { Text } from '../Text';
+import { myStores } from '../access/stores';
 import { WaysInList } from '../access/WaysIn';
 import type { MediaFile } from '../pds';
 import { usePreviewUri } from './preview-uri';
 import { useRadioGroup } from '../behaviors/use-radio-group';
 import { FieldError, SwitchRow } from './UploadPieces';
 
-const WAYS: Record<WayKind, { icon: Icon; title: string; detail: string; add: string }> = {
-  supporter: { icon: Heart, title: 'your supporters', detail: 'anyone with a verified payment to you, any amount', add: 'your supporters' },
-  purchase: { icon: Tag, title: 'buy it for', detail: 'a one-time purchase, kept on the buyer’s account', add: 'a price to buy it' },
-  signedIn: { icon: UserCircle, title: 'anyone signed in', detail: 'any account, on plyr.fm or another app', add: 'anyone signed in' },
-  members: { icon: Users, title: 'people you pick', detail: 'they sign in to listen. the list is public.', add: 'people you pick' },
-};
-
 const AUDIENCE_ICONS: Record<Audience, Icon> = { everyone: Globe, supporters: Tag, 'only-you': UserCircle };
 
-/** who can listen: everyone, supporters & buyers (a public listing with ways in), or only you. the same section in upload and edit track. */
+/** who can listen: everyone, people you choose (a public listing with ways in), or only you. the same section in upload and edit track. */
 export function AccessSection({ access, onChange, options, onOptions, plyrStorage, needsSettings, artist, title, artwork, disabled, checked, needsSignIn, selling = true, warning, locked, returnTo = '/upload' }: {
   access: AccessDraft; onChange: (access: AccessDraft) => void; artist: string; title: string; artwork: MediaFile | null;
   options: UploadOptions; onOptions: (options: UploadOptions) => void;
@@ -34,20 +31,42 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
 }) {
   const theme = useAppearance();
   const cover = usePreviewUri(artwork);
-  const fields = useRef<Partial<Record<WayKind | 'sell', TextInputInstance | null>>>({});
+  const fields = useRef<Partial<Record<'purchase' | 'members' | 'sell', TextInputInstance | null>>>({});
   const audience = audienceOf(access);
   const radio = useRadioGroup({ label: 'who can listen', value: audience, disabled: disabled || !!locked, onChange: value => onChange(withAudience(access, value)) });
-  const missing = OFFERED_WAYS.filter(kind => !access.ways.some(way => way.kind === kind));
+  const [stores, setStores] = useState(NO_STORES);
+  useEffect(() => {
+    const controller = new AbortController();
+    myStores(controller.signal).then(setStores, () => {});
+    return () => controller.abort();
+  }, []);
+  const purchase = access.ways.find((way): way is Extract<WayDraft, { kind: 'purchase' }> => way.kind === 'purchase');
+  const members = access.ways.find((way): way is Extract<WayDraft, { kind: 'members' }> => way.kind === 'members');
+  // a ticked product the shop no longer lists still shows, so it can be unticked
+  const products = [...stores.products, ...access.ways.flatMap((way): StoreProduct[] => way.kind === 'receipt' && !stores.products.some(item => sameProduct(way, item))
+    ? [{ provider: way.provider, storefront: way.storefront, product: way.product, title: 'a product no longer in your store', files: 0, forSale: false }] : [])];
+  const priceProblem = checked && purchase ? wayProblem(purchase) : undefined;
+  const membersProblem = checked && members ? wayProblem(members) : undefined;
+  const boughtProblem = checked && access.bought && !access.ways.some(way => way.kind === 'purchase' || way.kind === 'receipt') ? accessProblem(access) : undefined;
+  const boughtWhere = access.ways.flatMap(way => {
+    if (way.kind === 'purchase') return ['on plyr.fm'];
+    const item = way.kind === 'receipt' ? products.find(found => sameProduct(way, found)) : undefined;
+    return item ? [`on ${providerName(item.provider)} · ${productLine(item, formatPrice)}`] : [];
+  });
   const buy = buyLinkFor(options.sell);
   const preview = waysIn({ artist, rules: previewRules(access), offer: buy && { provider: 'link', subject: '', ...buy } });
   const downloads = downloadsFor(access, options.downloads, plyrStorage);
   const downloadRadio = useRadioGroup({ label: 'downloads', value: downloads, disabled: disabled || plyrStorage, onChange: value => onOptions({ ...options, downloads: value }) });
   const sellIssue = checked ? sellProblem(options.sell) : undefined;
   const type = (size: number, color = theme.text, weight: '400' | '600' | '700' = '400') => ({ color, fontFamily: theme.fontFamily, fontSize: size * theme.scale, fontWeight: weight, lineHeight: size * 1.4 * theme.scale });
-  const update = (index: number, way: WayDraft) => onChange({ ...access, ways: access.ways.map((item, at) => at === index ? way : item) });
-  function add(kind: WayKind) {
-    onChange({ ...access, ways: addWay(access.ways, kind) });
-    if (kind === 'purchase' || kind === 'members') setTimeout(() => fields.current[kind]?.focus(), 0);
+  const update = (way: WayDraft) => onChange({ ...access, ways: access.ways.map(item => item.kind === way.kind ? way : item) });
+  function choose(choice: Choice, on: boolean) {
+    onChange(choice === 'bought' ? setBuying(access, on) : setWay(access, choice, on));
+    if (on && choice === 'members') setTimeout(() => fields.current.members?.focus(), 0);
+  }
+  function checkout(on: boolean) {
+    onChange(setWay(access, 'purchase', on));
+    if (on) setTimeout(() => fields.current.purchase?.focus(), 0);
   }
   const input = (bad: boolean) => [styles.input, { color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale), borderColor: bad ? theme.danger : theme.border, backgroundColor: theme.background }];
 
@@ -70,42 +89,43 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
       <View {...radio.group} style={styles.tiles}>{AUDIENCES.map(tile)}</View>
       <Text style={type(14, locked ? theme.muted : theme.text)}>{locked ?? AUDIENCES.find(item => item.value === audience)!.say}</Text>
       {audience === 'supporters' && <>
-        {access.ways.map((way, index) => {
-          const info = WAYS[way.kind];
-          const problem = checked ? wayProblem(way) : undefined;
-          return <View key={way.kind} style={[styles.way, { borderColor: theme.line, backgroundColor: theme.background }]}>
-            <View style={[styles.glyph, { backgroundColor: theme.accent + '29' }]}><info.icon size={18} color={theme.accent} /></View>
-            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-              {way.kind === 'purchase' ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <Text style={type(15, theme.text, '700')}>{info.title}</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Text style={type(15, theme.muted)}>$</Text>
-                  <TextInput ref={node => { fields.current.purchase = node; }} accessibilityLabel="price to buy it, in US dollars" value={way.price} placeholder="5"
-                    placeholderTextColor={theme.faint} keyboardType="decimal-pad" editable={!disabled} onChangeText={price => update(index, { kind: 'purchase', price })}
-                    style={[input(!!problem), { width: 84 }]} />
-                  <Text style={type(12, theme.faint, '700')}>USD</Text>
-                </View>
-              </View> : <Text style={type(15, theme.text, '700')}>{info.title}</Text>}
-              {way.kind === 'members' && <TextInput ref={node => { fields.current.members = node; }} accessibilityLabel="people you pick" value={way.people}
-                placeholder="handles, like name.bsky.social" placeholderTextColor={theme.faint} autoCapitalize="none" autoCorrect={false} editable={!disabled}
-                onChangeText={people => update(index, { kind: 'members', people })} style={input(!!problem)} />}
-              <Text style={type(13, theme.muted)}>{info.detail}</Text>
-              {way.kind === 'purchase' && <View style={[styles.soon, { backgroundColor: theme.raised }]}><Text style={type(12, theme.muted, '600')}>checkout coming soon</Text></View>}
-              {problem && <FieldError>{problem}</FieldError>}
-            </View>
-            {access.ways.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={`remove ${info.add}`} disabled={disabled} hitSlop={6} onPress={() => onChange({ ...access, ways: access.ways.filter((_, at) => at !== index) })}
-              style={({ pressed }) => [styles.remove, { backgroundColor: pressed ? theme.hover : 'transparent' }]}>
-              <X size={18} color={theme.muted} />
-            </Pressable>}
-          </View>;
-        })}
-        {!!missing.length && <View style={styles.adds}>
-          {missing.map(kind => <Pressable key={kind} accessibilityRole="button" accessibilityLabel={`add ${WAYS[kind].add}`} disabled={disabled} onPress={() => add(kind)}
-            style={({ pressed }) => [styles.add, { borderColor: theme.border, backgroundColor: pressed ? theme.hover : 'transparent' }]}>
-            <Plus size={15} color={theme.text} /><Text style={type(14, theme.text, '600')}>{WAYS[kind].add}</Text>
-          </Pressable>)}
-        </View>}
-        <Text style={type(13, theme.muted)}>people who can listen can still record what they hear.</Text>
+        <View accessibilityLabel="who can play it" style={{ gap: 8 }}>
+          {CHOICES.map(item => {
+            const on = chosen(access, item.value);
+            return <View key={item.value} style={[styles.choice, { borderColor: on ? theme.accent : theme.line, backgroundColor: on ? theme.accent + '0d' : theme.background }]}>
+              <Tick on={on} label={item.title} detail={item.value === 'bought' && boughtWhere.length ? boughtWhere.join(', ') : item.detail}
+                disabled={disabled || lastChoice(access, item.value)} onChange={next => choose(item.value, next)} />
+              {on && item.value === 'bought' && <View accessibilityLabel="bought where?" style={[styles.nested, { borderTopColor: theme.line }]}>
+                <Text style={type(13, theme.muted)}><Text style={type(13, theme.text, '700')}>bought where? </Text>people who buy it in any of these can play it here.</Text>
+                {products.map(product => <Tick key={product.provider + product.product} on={access.ways.some(way => sameProduct(way, product))}
+                  label={`${providerName(product.provider)} · ${product.title}`}
+                  detail={`${product.forSale ? 'for sale' : 'not for sale'}${product.files ? ` · ${product.files} ${product.files === 1 ? 'file' : 'files'}` : ''}`}
+                  aside={product.forSale && product.price ? productLine(product, formatPrice) : undefined}
+                  disabled={disabled} onChange={next => onChange(setReceipt(access, product, next))} />)}
+                <Tick on={!!purchase} label="plyr.fm checkout" detail={purchase ? undefined : 'you set the price'} aside="coming soon" disabled={disabled} onChange={checkout}>
+                  {purchase && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={type(15, theme.muted)}>$</Text>
+                    <TextInput ref={node => { fields.current.purchase = node; }} accessibilityLabel="price, in US dollars" value={purchase.price} placeholder="5"
+                      placeholderTextColor={theme.faint} keyboardType="decimal-pad" editable={!disabled} onChangeText={price => update({ kind: 'purchase', price })}
+                      style={[input(!!priceProblem), { width: 84 }]} />
+                    <Text style={type(12, theme.faint, '700')}>USD</Text>
+                  </View>}
+                  {priceProblem && <FieldError>{priceProblem}</FieldError>}
+                </Tick>
+                {stores.open.length && !stores.stores.length
+                  ? <Text style={type(13, theme.muted)}>sell on {stores.open.map(store => providerName(store.id)).join(' or ')}? <InlineLink href="/get-paid">connect your store</InlineLink> to pick what you sell there.</Text>
+                  : products.length ? <Text style={type(13, theme.muted)}>prices and for-sale come from each store. change them there.</Text> : null}
+                {boughtProblem && <FieldError>{boughtProblem}</FieldError>}
+              </View>}
+              {on && item.value === 'members' && members && <View style={[styles.nested, { borderTopColor: theme.line }]}>
+                <TextInput ref={node => { fields.current.members = node; }} accessibilityLabel="people you name" value={members.people}
+                  placeholder="handles, like name.bsky.social" placeholderTextColor={theme.faint} autoCapitalize="none" autoCorrect={false} editable={!disabled}
+                  onChangeText={people => update({ kind: 'members', people })} style={input(!!membersProblem)} />
+                {membersProblem && <FieldError>{membersProblem}</FieldError>}
+              </View>}
+            </View>;
+          })}
+        </View>
       </>}
       {warning && <View accessibilityRole="alert" style={[styles.warning, { borderColor: theme.danger + '55', backgroundColor: theme.danger + '14' }]}><Text style={type(14, theme.text)}>{warning}</Text></View>}
       {!onlyYou(access) && <View style={[styles.more, { borderTopColor: theme.line }]}>
@@ -171,14 +191,40 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
   </View>;
 }
 
+/** one tick in "people you choose", with what it opens under it */
+function Tick({ on, label, detail, aside, disabled, onChange, children }: {
+  on: boolean; label: string; detail?: string; aside?: string; disabled?: boolean; onChange: (on: boolean) => void; children?: ReactNode;
+}) {
+  const theme = useAppearance();
+  const type = (size: number, color: string, weight: '400' | '600' | '700' = '400') => ({ color, fontFamily: theme.fontFamily, fontSize: size * theme.scale, fontWeight: weight, lineHeight: size * 1.4 * theme.scale });
+  return <View style={styles.tick}>
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled }} aria-checked={on} accessibilityLabel={[label, detail, aside].filter(Boolean).join(', ')}
+      disabled={disabled} onPress={() => onChange(!on)} style={({ pressed }) => [styles.tickRow, { opacity: pressed ? 0.7 : 1 }]}>
+      <View style={[styles.box, { borderColor: on ? theme.accent : theme.border, backgroundColor: on ? theme.accent : 'transparent', opacity: disabled && !on ? 0.5 : 1 }]}>
+        {on && <Check size={15} color={theme.onAccent} strokeWidth={3} />}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={type(15, theme.text, '700')}>{label}</Text>
+        {detail && <Text style={type(13, theme.muted)}>{detail}</Text>}
+      </View>
+      {aside && <Text style={type(aside === 'coming soon' ? 12 : 15, aside === 'coming soon' ? theme.muted : theme.text, '700')}>{aside}</Text>}
+    </Pressable>
+    {children && <View style={{ gap: 6, paddingLeft: 34 }}>{children}</View>}
+  </View>;
+}
+
 const styles = StyleSheet.create({
+  choice: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 4 },
+  nested: { gap: 8, paddingTop: 10, paddingBottom: 10, borderTopWidth: 1 },
+  tick: { gap: 4 },
+  tickRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
+  box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   card: { gap: 12, padding: 16, borderRadius: 12, borderWidth: 1 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   tile: { flexGrow: 1, flexBasis: 260, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, padding: 12, borderRadius: 12, borderWidth: 1.5 },
   glyph: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   way: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 12, borderRadius: 12, borderWidth: 1 },
   input: { minHeight: 44, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1 },
-  soon: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
   remove: { width: 44, height: 44, marginTop: -6, marginRight: -6, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   adds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   add: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderStyle: 'dashed' },

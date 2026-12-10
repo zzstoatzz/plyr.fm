@@ -108,17 +108,17 @@ jobs:
       - name: verify deployed upload before publication
         if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.verify_prepublication
         env:
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
           VERIFY_UPLOAD_PREPUBLICATION: "true"
         run: node --experimental-strip-types scripts/verify-upload.mjs
       - name: verify deployed upload activation
         if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && !inputs.verify_prepublication && (inputs.verify_upload || inputs.diagnose_upload || inputs.full_size || inputs.verify_processing)
         env:
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DIAGNOSE_UPLOAD: ${{ inputs.diagnose_upload }}

@@ -1,11 +1,13 @@
+import { useBlockedQueue } from './moderation/blocked-queue';
 import { recordPlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
 import { LoadingWatchdog } from './loading-watchdog';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useAudioPlayerStatus } from 'expo-audio';
+import { useOutputPlayer } from './audio-output';
 import type { Track } from '@plyr/next-core/api';
-import { useAuth } from './auth';
+import { restoreAuth, useAuth } from './auth';
 import { getAuth } from './auth-state';
 import { SITE_URL } from './config';
 import { useAppPreferences } from './preference-context';
@@ -20,18 +22,19 @@ import { usePersonalQueue } from './use-personal-queue';
 import { usePlayerAccounting } from './use-player-accounting';
 import { useRemoteTrackControls } from './use-remote-track-controls';
 import { toast } from './toast';
-import { playbackFor, warm } from './playback-lookup';
+import { playbackFor, useWarmUpcoming } from './playback-lookup';
+import { FailureReports, reportPlaybackProblem, STILL_PREPARING } from './playback-problem-report';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
 import { PlaybackScope, type Playback } from './playback-context';
 
 const viewQueue = { label: 'view queue', href: '/queue' } as const;
 
-export function PlaybackProvider({ children, playThrough, keepPlaying, volume }: {
-  children: ReactNode; playThrough: boolean; keepPlaying: boolean; volume: number;
+export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTags, volume }: {
+  children: ReactNode; playThrough: boolean; keepPlaying: boolean; hiddenTags: readonly string[]; volume: number;
 }) {
   const auth = useAuth();
   const { confirmScrobblingConsent } = useAppPreferences();
-  const player = useAudioPlayer(null, { updateInterval: 250 });
+  const player = useOutputPlayer(250);
   const emittedStatus = useAudioPlayerStatus(player);
   const accounting = usePlayerAccounting(player);
   const [queue, setQueue] = useState<Track[]>([]);
@@ -61,6 +64,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
   const [pendingSeek, setPendingSeek] = useState<{ source: number; seconds: number; local: boolean; landed?: number } | null>(null);
   const objectUrl = useRef<string | null>(null);
   const current = queue[index];
+  // a failure the listener sees is reported once, whichever path gave up (load and player errors report in `load`)
+  const failures = useRef(new FailureReports()).current, fail = (stage: 'startup' | 'seek' | 'queue', message: string) => { setError(message); if (!privateMode.current) failures.report(privateQueue.current.queue[privateQueue.current.index], stage, message, sequence.current); };
   const status = ready ? emittedStatus : { ...emittedStatus, playing: false, isLoaded: false, didJustFinish: false,
     currentTime: 0, duration: current?.metadata.duration_seconds ?? 0, isBuffering: resolving, error: null };
   useEffect(() => {
@@ -95,8 +100,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
     load: (tracks, at) => privateMode.current ? Promise.resolve(false) : load(tracks, at, false), loaded: waitForMedia,
     seek: seconds => privateMode.current ? Promise.resolve() : accounting.seekTo(seconds), play: () => { if (!privateMode.current) startAudio(); }, pause: () => { if (!privateMode.current) stopAudio(); },
     setQueue: (tracks, at) => { if (privateMode.current) return; setQueue(previous => previous.length === tracks.length && previous.every((track, index) => track === tracks[index]) ? previous : tracks); setIndex(at); },
-    suspended: !!jam.jam || privatePlayback, repeat, keepPlaying, setRepeat, error: setError,
-  });
+    suspended: !!jam.jam || privatePlayback, repeat, keepPlaying, setRepeat, error: message => fail('queue', message),
+  }, hiddenTags);
 
   useEffect(() => {
     if (pendingSeek && !pendingSeek.local && personal.remote && Math.abs(personal.remote.positionMs / 1000 - pendingSeek.seconds) < 0.5) setPendingSeek(null);
@@ -117,7 +122,6 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
   }
 
   useEffect(() => {
-    void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => {});
     return () => {
       sequence.current++;
       sourceEvents.current?.remove();
@@ -173,6 +177,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
     setStarting(null);
     setError(null);
     setPreparing(false);
+    let audio: { url?: string; media?: string } = {};
     try {
       // a track published moments ago may still be copying to the streaming origin
       const lookup = () => { if (request !== sequence.current) throw new Error('superseded'); return playbackFor(track.id); };
@@ -182,16 +187,20 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       const { status: availability, space, delivery, artifact } = playback.availability;
       if (!privateTrack) console.info("[playback] availability", { request, track: track.id, availability, delivery: !!delivery, artifact: !!artifact, elapsedMs: Date.now() - startedAt });
       recordPlayback("availability", { request, availability, host: urlHost(delivery?.url), media: delivery?.media_type ?? artifact?.media_type, elapsedMs: Date.now() - startedAt });
+      audio = { url: delivery?.url, media: delivery?.media_type ?? artifact?.media_type }; if (!privateTrack) failures.audio(track, audio);
       let url: string;
       if (availability === 'gated' && space) {
-        url = await gatedAudioUrl(space.record, auth);
+        // a play pressed while the saved sign-in is still coming back waits for it, instead of failing as signed out
+        if (!getAuth().ready) await restoreAuth();
+        if (request !== sequence.current) return false;
+        url = await gatedAudioUrl(space.record, getAuth());
       } else if (availability === 'available' && delivery?.url) {
         url = delivery.url;
       } else if (availability === 'available' && artifact?.cid && Platform.OS !== 'ios') {
         // AVPlayer refuses a PDS getBlob that ignores Range, so iOS plays only delivery URLs
         url = await blobUrl(track.artist.did, artifact.cid);
       } else {
-        throw new Error(availability === 'preparing' ? 'this track is still being prepared. try again in a moment.' : 'audio unavailable');
+        throw new Error(availability === 'preparing' ? STILL_PREPARING : 'audio unavailable');
       }
       if (request !== sequence.current || privateTrack && (getAuth().rpc !== auth.rpc || getAuth().did !== auth.did)) {
         if (availability === 'gated') releaseGatedAudioUrl(url);
@@ -210,12 +219,13 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       if (previousSource) releaseGatedAudioUrl(previousSource);
       const scrobbles = availability === 'available';
       if (!privateTrack) accounting.begin(track.id, track.metadata.duration_seconds, play => { if (scrobbles) void scrobble(track, play, auth.did, confirmScrobblingConsent); });
-      let settled = false, rolling = false;
+      let settled = false, rolling = false, reported = false;
       sourceEvents.current = player.addListener('playbackStatusUpdate', (event) => {
         if (request !== sequence.current) return;
         showNowPlaying(scrobbles ? track : null, event.playing, player.currentTime, auth.did, confirmScrobblingConsent);
         if (event.error) {
           recordPlayback("player error", { request, error: String(event.error), elapsedMs: Date.now() - startedAt });
+          if (!privateTrack && !reported) { reported = true; reportPlaybackProblem(track, 'player', String(event.error), audio); }
           startupOver.current = request;
           setStarting((pending) => pending === request ? null : pending);
           setReady(false);
@@ -239,7 +249,6 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       }
       if (!privateTrack) console.info("[playback] source attached", { request, track: track.id, elapsedMs: Date.now() - startedAt });
       recordPlayback("source attached", { request, host: urlHost(url), elapsedMs: Date.now() - startedAt });
-      warm(tracks[at + 1]);
       await waitForMedia();
       if (request !== sequence.current) return false;
       setReady(true);
@@ -259,6 +268,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       if (!privateTrack) console.warn("[playback] load failed", { request, track: track.id, error: cause instanceof Error ? cause.name : "unknown", elapsedMs: Date.now() - startedAt });
       recordPlayback("load failed", { request, error: cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), elapsedMs: Date.now() - startedAt });
       if (request === sequence.current) {
+        // a player error was already reported from the status listener; a track still copying is not a fault
+        if (!privateTrack && !(cause instanceof Error && (cause.message === 'audio changed while loading' || cause.message === STILL_PREPARING))) reportPlaybackProblem(track, 'load', cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), audio);
         setStarting(null);
         setError(cause instanceof Error ? cause.message : 'could not play audio');
       }
@@ -280,7 +291,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
     setResolving(false);
     setStarting(null);
     setReady(false);
-    setError('playback got stuck. tap play to try again.');
+    fail('startup', 'playback got stuck. tap play to try again.');
   }));
   useEffect(() => { watchdog.update(shownLoading); return () => watchdog.dispose(); }, [watchdog, shownLoading]);
   useEffect(() => { recordPlayback(personal.waiting ? 'waiting on queue' : 'queue wait over'); }, [personal.waiting]);
@@ -293,7 +304,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       setStarting(null);
       if (!privateMode.current) console.warn('[playback] startup timeout', { request: starting, track: current?.id, loaded: player.isLoaded, position: player.currentTime });
       setReady(false);
-      setError('playback took too long to start');
+      fail('startup', 'playback took too long to start');
     }, 15_000);
     return () => clearTimeout(timeout);
   }, [current?.id, player, starting]);
@@ -372,7 +383,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       setPendingSeek({ source, seconds: target, local: true });
       void accounting.seekTo(target).then(() => { if (source === sequence.current && request === seekRequest.current) landSeek(source, target); }).catch(() => {
         if (request === seekRequest.current) setPendingSeek(null);
-        setError('could not seek audio');
+        fail('seek', 'could not seek audio');
       });
       return;
     }
@@ -389,7 +400,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
           if (request === seekRequest.current) landSeek(source, target);
         }).catch(() => {
           if (request === seekRequest.current) setPendingSeek(null);
-          setError('could not seek audio');
+          fail('seek', 'could not seek audio');
         });
       }
       personal.command({ action: 'seek', positionMs: Math.round(target * 1000) });
@@ -406,7 +417,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
     }).catch(cause => {
       if (request !== seekRequest.current || source !== sequence.current) return;
       setPendingSeek(null);
-      setError(cause instanceof Error ? cause.message : 'could not seek audio');
+      fail('seek', cause instanceof Error ? cause.message : 'could not seek audio');
     });
   }
 
@@ -488,6 +499,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, volume }:
       personal.shuffle();
     }
   };
+  useBlockedQueue(value, !privateMode.current && !value.jam);
+  useWarmUpcoming(value.queue[value.index + 1], status.duration - status.currentTime);
   const shown = value.current;
   useRemoteTrackControls(player, lockScreenSuspended ? 'yielded' : shown && ready && !remoteOutput ? {
     metadata: { title: shown.metadata.title, artist: shown.metadata.artist_name || shown.artist.profile.display_name || shown.artist.profile.handle, artworkUrl: trackArtwork(shown) },

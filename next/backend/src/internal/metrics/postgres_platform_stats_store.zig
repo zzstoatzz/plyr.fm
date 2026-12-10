@@ -1,4 +1,5 @@
 const std = @import("std");
+const check_accounts = @import("../index/check_accounts.zig");
 const pg = @import("pg");
 const duration_store = @import("../delivery/postgres_duration_store.zig");
 const platform = @import("platform_stats_store.zig");
@@ -71,7 +72,8 @@ const query =
     \\LEFT JOIN plyr_index.track_policies AS pol ON pol.record_uri = v.record_uri
     \\LEFT JOIN plyr_index.track_metrics AS metrics ON metrics.record_uri = v.record_uri
     \\WHERE v.collection = $1 AND NOT v.deleted
-    \\  AND v.support_gate_type IS DISTINCT FROM 'owner'
+++ check_accounts.excluded("v.owner_did") ++ "\n" ++
+    \\  AND v.support_gate_type IS NULL
     \\  AND COALESCE(pol.visibility, 'public') IN ('public', 'supporters')
     \\  AND pol.moderation_decision IS DISTINCT FROM 'exclude'
     \\  AND (pol.moderation_decision IS NOT DISTINCT FROM 'allow' OR NOT (
@@ -101,7 +103,7 @@ test "platform stats exclude unavailable and non-discoverable records and cache 
     _ = try pool.exec("DROP SCHEMA IF EXISTS plyr_index CASCADE", .{});
     _ = try pool.exec("CREATE SCHEMA plyr_index", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.account_availability (repo_did text PRIMARY KEY, available boolean)", .{});
-    _ = try pool.exec("CREATE TABLE plyr_index.track_records (record_uri text PRIMARY KEY, record_cid text, owner_did text, collection text, duration_seconds bigint, support_gate_type text, deleted boolean DEFAULT false, self_labels text[] DEFAULT '{}')", .{});
+    _ = try pool.exec("CREATE TABLE plyr_index.track_records (record_uri text PRIMARY KEY, record_cid text, owner_did text, collection text, duration_seconds bigint, support_gate_type text, deleted boolean DEFAULT false, self_labels text[] DEFAULT '{}', audio_blob_cid text, audio_url text)", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.track_policies (record_uri text PRIMARY KEY, visibility text, moderation_decision text, operator_labels jsonb DEFAULT '[]')", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.track_metrics (record_uri text PRIMARY KEY, play_count bigint)", .{});
     try duration_store.createTestTable(pool);

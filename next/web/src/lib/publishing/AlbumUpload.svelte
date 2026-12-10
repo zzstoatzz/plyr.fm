@@ -72,8 +72,6 @@
   let usesStorage = $derived(selections.some(item => needsPlyrStorage(item.file)));
   // agreeing is only asked when plyr.fm would hold a file's sole copy; smaller originals stay on the artist's PDS
   let soleCopies = $derived(selections.some(item => !originalOnPds(item.file)));
-  const consentKey = $derived(`plyr-storage-consent:${owner}`);
-  let consent = $state(false);
   let plan = $state.raw<AlbumUploadPlan>();
   let songs = $state.raw<Song[]>([]);
   let loading = $state(true);
@@ -98,7 +96,6 @@
 
   onMount(() => {
     mounted = true;
-    try { consent = localStorage.getItem(consentKey) === 'yes'; } catch {}
     void api.artist(owner).then(value => { if (current()) { artistName = creditName(value.display_name); avatar = value.avatar_url ?? undefined; } }, () => {});
     untrack(() => {
       if (files?.length) addFiles(files);
@@ -236,7 +233,7 @@
   async function start(event: SubmitEvent) {
     event.preventDefault();
     if (!current() || loading || saving || statusProblem || plan || blocked || coverPending || tagProblem || !selections.length
-      || selections.some(item => !item.title.trim()) || (soleCopies && !consent)) return;
+      || selections.some(item => !item.title.trim())) return;
     saving = true;
     problem = '';
     try {
@@ -258,7 +255,6 @@
         const saved: AlbumUploadPlan = { owner, id: crypto.randomUUID(), reservedRkey: TID.nextStr(), name: title, coverName: cover?.name, slots };
         if (!current()) return;
         await albumUploads.add(saved);
-        if (soleCopies) { try { localStorage.setItem(consentKey, 'yes'); } catch {} }
         if (signIn) return;
         for (const { input, id, reservedRkey } of entries) {
           if (!current()) return;
@@ -496,11 +492,7 @@
           <button type="button" class="chip action" onclick={startOver}><Icon name="x" size={15} />start over</button>
         </div>
         {#if usesStorage}
-          {#if soleCopies}
-            <label class="consent"><input type="checkbox" bind:checked={consent} /><span><b>use plyr.fm storage</b> files over 100 MB are more than a track can keep on your PDS, so plyr.fm keeps those. playback and downloads are public.</span></label>
-          {:else}
-            <p class="consent note"><span><b>your PDS keeps the originals</b> plyr.fm adds an mp3 copy where needed so they play everywhere. playback and downloads are public.</span></p>
-          {/if}
+          {#if soleCopies}<p class="held"><Icon name="info" size={15} />files over 100 MB are too big for your account, so plyr.fm will hold those for you.</p>{/if}
         {/if}
       </aside>
       <div class="main">
@@ -510,7 +502,7 @@
             <input bind:value={name} aria-label="album name" required maxlength="64" placeholder="name this album" />
             <Icon name="edit" size={18} />
           </label>
-          <p class="owner"><span class="avatar"><Artwork src={avatar} size={24} fallbackIcon="user" /></span>posts to your profile as {artist}</p>
+          <p class="owner"><span class="avatar"><Artwork src={avatar} fallbackIcon="user" /></span>{artist}</p>
           {#if name.trim() && albums.some(existing => existing.toLowerCase() === name.trim().toLowerCase())}
             <p class="subtle small">you already have an album with this name.</p>
           {/if}
@@ -552,7 +544,7 @@
           <TagInput bind:value={tags} />
           {#if tagProblem}<p class="problem" role="alert">{tagProblem}</p>{/if}
           <label class="switch">
-            <span><b>auto-tag with recommended genres</b><small>we listen once each track is up and add a few genre tags. you can remove them later.</small></span>
+            <span><b>auto-tag genres</b><small>adds a few genre tags to each track after upload.</small></span>
             <input type="checkbox" role="switch" bind:checked={autoTag} />
           </label>
           <label class="switch">
@@ -566,7 +558,7 @@
     <div class="bar">
       <span class="hint rights">by uploading you confirm you have the rights to share these.</span>
       <button class="pill primary submit" type="submit"
-        disabled={!!statusProblem || blocked || coverPending || !!tagProblem || !name.trim() || !selections.length || selections.some(item => !item.title.trim()) || (soleCopies && !consent)}>
+        disabled={!!statusProblem || blocked || coverPending || !!tagProblem || !name.trim() || !selections.length || selections.some(item => !item.title.trim())}>
         <Icon name="upload" size={18} />{saving ? 'starting…' : usesStorage && !account.uploadStorage ? 'save and sign in' : 'upload album'}
       </button>
     </div>
@@ -598,10 +590,7 @@
   .chip.strong { color: var(--text); font-weight: 700; }
   .chip.action { color: var(--text); font-weight: 700; cursor: pointer; }
   .chip.action:hover { background: var(--hover); }
-  .consent { margin: 0; display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.75rem 0.9rem; border-radius: 0.75rem; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(16px); color: var(--muted); font-size: var(--t-14-4); line-height: 1.4; cursor: pointer; }
-  .consent.note { cursor: default; }
-  .consent b { color: var(--text); margin-right: 0.25rem; }
-  .consent input { width: 1.2rem; height: 1.2rem; flex: none; margin: 0.1rem 0 0; accent-color: var(--accent); }
+  .held { display: flex; align-items: flex-start; gap: 0.4rem; color: var(--muted); font-size: var(--t-13-6); line-height: 1.4; }
   .copy { min-width: 0; display: grid; gap: 0.6rem; }
   .copy > * { max-width: 100%; min-width: 0; }
   .kind { color: var(--faint); font-size: var(--t-12); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -666,7 +655,7 @@
     .backdrop { inset: -2rem -1rem auto; height: 26rem; }
     .cover-slot { width: min(15rem, 56vw); }
     .meta { justify-content: center; }
-    .consent { text-align: left; }
+    .held { text-align: left; }
     .copy { justify-items: center; text-align: center; }
     .title { width: 100%; }
     .title input { text-align: center; }

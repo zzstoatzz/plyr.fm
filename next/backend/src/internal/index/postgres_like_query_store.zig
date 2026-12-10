@@ -1,4 +1,5 @@
-//! PostgreSQL reader for verified, exact-subject like records.
+//! PostgreSQL reader for verified like records. A like names a track by uri;
+//! its subject cid is the version that was liked and does not narrow a read.
 
 const std = @import("std");
 const pg = @import("pg");
@@ -74,7 +75,6 @@ pub const PostgresLikeQueryStore = struct {
         var result = if (request.after) |after|
             conn.query(after_query, .{
                 request.subject_uri,
-                request.subject_cid,
                 request.like_collection,
                 request.profile_collection,
                 after.created_at_us,
@@ -87,7 +87,6 @@ pub const PostgresLikeQueryStore = struct {
         else
             conn.query(base_query, .{
                 request.subject_uri,
-                request.subject_cid,
                 request.like_collection,
                 request.profile_collection,
                 limit,
@@ -129,14 +128,13 @@ pub const PostgresLikeQueryStore = struct {
         var result = self.pool.query(
             \\SELECT record_uri, rkey
             \\FROM plyr_index.like_records
-            \\WHERE owner_did = $1 AND subject_uri = $2 AND subject_cid = $3
-            \\  AND collection = $4 AND NOT deleted
+            \\WHERE owner_did = $1 AND subject_uri = $2
+            \\  AND collection = $3 AND NOT deleted
             \\ORDER BY record_created_at_us DESC, record_uri DESC
             \\LIMIT 33
         , .{
             request.actor_did,
             request.subject_uri,
-            request.subject_cid,
             request.like_collection,
         }) catch return error.IndexUnavailable;
         defer result.deinit();
@@ -178,8 +176,7 @@ fn decodeRow(
 
     const subject_uri = try duplicate(allocator, try row.get([]const u8, 5));
     const subject_cid = try duplicate(allocator, try row.get([]const u8, 6));
-    if (!std.mem.eql(u8, subject_uri, request.subject_uri) or
-        !std.mem.eql(u8, subject_cid, request.subject_cid))
+    if (!std.mem.eql(u8, subject_uri, request.subject_uri))
         return error.CorruptSubject;
     try validateCid(allocator, subject_cid);
     const created_at = try duplicate(allocator, try row.get([]const u8, 7));
@@ -293,35 +290,35 @@ const joins =
     \\LEFT JOIN plyr_index.actor_identities AS actor
     \\  ON actor.did = likes.owner_did
     \\LEFT JOIN plyr_index.profile_records AS profile
-    \\  ON profile.owner_did = likes.owner_did AND profile.collection = $4
+    \\  ON profile.owner_did = likes.owner_did AND profile.collection = $3
     \\  AND profile.rkey = 'self' AND NOT profile.deleted
 ;
 
 const where =
-    \\WHERE likes.subject_uri = $1 AND likes.subject_cid = $2
-    \\  AND likes.collection = $3 AND NOT likes.deleted
+    \\WHERE likes.subject_uri = $1
+    \\  AND likes.collection = $2 AND NOT likes.deleted
     \\  AND likes.record_created_at_us IS NOT NULL
 ;
 
 const base_query = columns ++ "\n" ++ joins ++ "\n" ++ where ++ "\n" ++
     \\ORDER BY likes.record_created_at_us DESC, likes.record_uri DESC
-    \\LIMIT $5::bigint
+    \\LIMIT $4::bigint
 ;
 
 const after_query = columns ++ "\n" ++ joins ++ "\n" ++ where ++ "\n" ++
     \\  AND (
-    \\    likes.record_created_at_us < $5::bigint
-    \\    OR (likes.record_created_at_us = $5::bigint
-    \\      AND likes.record_uri < $6)
+    \\    likes.record_created_at_us < $4::bigint
+    \\    OR (likes.record_created_at_us = $4::bigint
+    \\      AND likes.record_uri < $5)
     \\  )
     \\ORDER BY likes.record_created_at_us DESC, likes.record_uri DESC
-    \\LIMIT $7::bigint
+    \\LIMIT $6::bigint
 ;
 
 const viewer_query =
     \\WITH requested AS (
     \\  SELECT (ordinality - 1)::bigint AS ordinal,
-    \\    value->>'uri' AS subject_uri, value->>'cid' AS subject_cid
+    \\    value->>'uri' AS subject_uri
     \\  FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY
     \\)
     \\SELECT requested.ordinal, bool_or(likes.record_uri IS NOT NULL) AS liked
@@ -329,12 +326,11 @@ const viewer_query =
     \\LEFT JOIN plyr_index.like_records AS likes
     \\  ON likes.owner_did = $2 AND likes.collection = $3 AND NOT likes.deleted
     \\  AND likes.subject_uri = requested.subject_uri
-    \\  AND likes.subject_cid = requested.subject_cid
     \\GROUP BY requested.ordinal
     \\ORDER BY requested.ordinal
 ;
 
-test "PostgreSQL likes require exact subject CIDs and available actors" {
+test "PostgreSQL likes match the track by uri, whatever version was liked, and need available actors" {
     const url_z = std.c.getenv("PLYR_ZIG_TEST_DATABASE_URL") orelse return error.SkipZigTest;
     const allocator = std.testing.allocator;
     var threaded = std.Io.Threaded.init(allocator, .{});
@@ -396,7 +392,6 @@ test "PostgreSQL likes require exact subject CIDs and available actors" {
     var implementation: PostgresLikeQueryStore = .{ .pool = pool };
     const first = try implementation.store().listBySubject(a, .{
         .subject_uri = subject_uri,
-        .subject_cid = subject_cid,
         .like_collection = like_collection,
         .profile_collection = profile_collection,
         .limit = 1,
@@ -412,7 +407,6 @@ test "PostgreSQL likes require exact subject CIDs and available actors" {
     const existing_rkeys = try implementation.store().listRecordKeys(a, .{
         .actor_did = "did:plc:listenerone",
         .subject_uri = subject_uri,
-        .subject_cid = subject_cid,
         .like_collection = like_collection,
     });
     try std.testing.expectEqual(@as(usize, 1), existing_rkeys.len);
@@ -420,22 +414,32 @@ test "PostgreSQL likes require exact subject CIDs and available actors" {
     try std.testing.expectEqual(@as(usize, 0), (try implementation.store().listRecordKeys(a, .{
         .actor_did = "did:plc:nobody",
         .subject_uri = subject_uri,
-        .subject_cid = subject_cid,
         .like_collection = like_collection,
     })).len);
     const viewer = try implementation.viewerStore().resolve(a, .{
         .actor_did = "did:plc:listenerone",
         .like_collection = like_collection,
         .subjects = &.{
-            .{ .uri = subject_uri, .cid = subject_cid },
-            .{ .uri = subject_uri, .cid = stale_cid },
-            .{ .uri = "at://did:plc:artist/fm.plyr.dev.track/missing", .cid = subject_cid },
+            .{ .uri = subject_uri },
+            .{ .uri = "at://did:plc:artist/fm.plyr.dev.track/missing" },
         },
     });
-    try std.testing.expectEqualSlices(bool, &.{ true, false, false }, viewer);
+    try std.testing.expectEqualSlices(bool, &.{ true, false }, viewer);
+    // liked before the artist edited the track: the like names an older cid
+    const stale_viewer = try implementation.viewerStore().resolve(a, .{
+        .actor_did = "did:plc:stale",
+        .like_collection = like_collection,
+        .subjects = &.{.{ .uri = subject_uri }},
+    });
+    try std.testing.expectEqualSlices(bool, &.{true}, stale_viewer);
+    const stale_rkeys = try implementation.store().listRecordKeys(a, .{
+        .actor_did = "did:plc:stale",
+        .subject_uri = subject_uri,
+        .like_collection = like_collection,
+    });
+    try std.testing.expectEqual(@as(usize, 1), stale_rkeys.len);
     const second = try implementation.store().listBySubject(a, .{
         .subject_uri = subject_uri,
-        .subject_cid = subject_cid,
         .like_collection = like_collection,
         .profile_collection = profile_collection,
         .limit = 2,
@@ -444,8 +448,10 @@ test "PostgreSQL likes require exact subject CIDs and available actors" {
             .at_uri = first[0].value.record.uri,
         },
     });
-    try std.testing.expectEqual(@as(usize, 1), second.len);
-    try std.testing.expectEqualStrings("did:plc:listenertwo", second[0].value.actor.did);
+    try std.testing.expectEqual(@as(usize, 2), second.len);
+    try std.testing.expectEqualStrings("did:plc:stale", second[0].value.actor.did);
+    try std.testing.expectEqualStrings(stale_cid, second[0].value.subject.cid);
+    try std.testing.expectEqualStrings("did:plc:listenertwo", second[1].value.actor.did);
 }
 
 fn requireDisposableDatabase(pool: *pg.Pool, allocator: std.mem.Allocator) !void {

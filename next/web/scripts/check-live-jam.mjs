@@ -7,8 +7,8 @@ const api = 'https://api.next.plyr.fm';
 const jamType = 'fm.plyr.next.jam';
 const track = 'Sounds of the Drone Mix';
 const artistPath = '/u/did:plc:cqqtuv75m7e5s4uj6nw4czyu';
-const { ZAT_TEST_HANDLE: hostHandle, ZAT_TEST_PASSWORD: hostPassword, ZAT_TEST_PDS: hostOrigin,
-  ALPHA_TEST_HANDLE: guestHandle, ALPHA_TEST_PASSWORD: guestPassword } = process.env;
+const { LIVE_CHECK_HANDLE: hostHandle, LIVE_CHECK_PASSWORD: hostPassword, LIVE_CHECK_PDS: hostOrigin,
+  LIVE_CHECK_GUEST_HANDLE: guestHandle, LIVE_CHECK_GUEST_PASSWORD: guestPassword } = process.env;
 assert.ok(hostHandle && guestHandle && hostHandle !== guestHandle && guestPassword, 'two dedicated accounts are required');
 
 async function fetchJson(url, label) {
@@ -52,6 +52,20 @@ async function openClient(browser, width, permitSpaceWrite) {
     if (url.origin === coordinator && url.pathname === '/v1/jams/join') {
       console.log(`browser ${width}px ${url.pathname}: HTTP ${response.status()}`);
     }
+  });
+  // what a stall looks like from the page: uncaught errors and failed calls (paths only, no queries)
+  page.on('pageerror', error => console.error(`browser ${width}px page error: ${error.message.slice(0, 200)}`));
+  page.on('requestfailed', request => {
+    const url = new URL(request.url()), reason = request.failure()?.errorText ?? '';
+    // net::ERR_FAILED is this check's own route.abort()
+    if (reason === 'net::ERR_FAILED' || !(request.isNavigationRequest() || url.origin === api || url.origin === coordinator || url.pathname.startsWith('/xrpc/'))) return;
+    console.error(`browser ${width}px request failed: ${url.origin}${url.pathname} ${reason}`);
+  });
+  page.on('response', response => {
+    if (response.status() < 400) return;
+    const url = new URL(response.url());
+    if (url.origin === app || url.origin === api || url.origin === coordinator || url.pathname.startsWith('/oauth/') || url.pathname.startsWith('/xrpc/'))
+      console.error(`browser ${width}px HTTP ${response.status()}: ${url.origin}${url.pathname}`);
   });
   page.setDefaultTimeout(20_000);
   await context.route('**/xrpc/**', route => {
@@ -112,11 +126,13 @@ try {
   const hostPage = hostClient.page, guestPage = guestClient.page;
   const step = label => { stage = label; };
 
-  step('opening host settings');
-  await hostPage.goto(app + '/settings');
+  // signed-out settings has no sign-in link in main; upload does, and returns to itself
+  step('opening host upload');
+  await hostPage.goto(app + '/upload');
   await host.signIn(hostPage, label => step('host ' + label));
   hostConsented = true;
-  await hostPage.waitForURL(app + '/settings');
+  await hostPage.waitForURL(app + '/upload');
+  await hostPage.goto(app + '/settings');
   await hostPage.getByRole('button', { name: 'sign out', exact: true }).waitFor();
 
   step('opening an existing public recording in the artist catalog');
@@ -126,7 +142,8 @@ try {
   await playing(hostPage);
   step('reading the host queue and artist continuation');
   const hostQueue = await openQueue(hostPage);
-  const queuedTracks = hostQueue.getByRole('link');
+  // the now-playing hero also links its artist; only track links are queue entries
+  const queuedTracks = hostQueue.locator('a[href^="/track/"]');
   await queuedTracks.nth(1).waitFor();
   const [current, ...titles] = await queuedTracks.allTextContents();
   assert.equal(current, track);
@@ -188,7 +205,16 @@ try {
     }))).catch(() => []);
     console.error('host media state', JSON.stringify(media));
   }
-  errors.push(new Error(`live Jam failed at ${stage} (${error.name})`));
+  {
+    // where it stopped: the page's path and what it says (GitHub masks the account secrets)
+    const page = stage.startsWith('guest') ? guestClient?.page : hostClient?.page;
+    const at = page ? new URL(page.url()) : null;
+    const said = await page?.locator('body').innerText().catch(() => '') ?? '';
+    console.error('stopped at', at ? at.origin + at.pathname : '?', '::', said.replace(/\s+/g, ' ').slice(0, 300));
+  }
+  // assertions here compare public track titles; other errors can carry account details
+  const detail = error.name === 'AssertionError' ? `: ${error.message}` : '';
+  errors.push(new Error(`live Jam failed at ${stage} (${error.name})${detail}`));
 } finally {
   for (const [client, account, consented, role] of [[guestClient, guest, guestConsented, 'guest'], [hostClient, host, hostConsented, 'host']]) {
     try {

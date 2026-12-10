@@ -1,0 +1,161 @@
+//! A listener's app says a play failed on the device. The API cannot see that
+//! failure (the audio comes from a media origin, the error from the phone's
+//! player), so the app reports it here and it ships to Logfire as a warning.
+//! Only what explains the failure is kept: the track, where the app stopped,
+//! the player's message, the audio host, the app build and the device's
+//! recent playback events (hosts only, private tracks unnamed). No account,
+//! no full URL (signed URLs carry secrets), no listener ID.
+
+const std = @import("std");
+const Exchange = @import("exchange.zig").Exchange;
+const response = @import("response.zig");
+const get_playback = @import("../internal/application/get_playback.zig");
+const PlaybackStore = @import("../internal/index/playback_store.zig").PlaybackStore;
+
+const body_limit = 6 * 1024;
+const field_limit = 240;
+const trail_limit = 1600;
+
+/// Reports per minute this process ships; past it they are dropped, so a
+/// loop against the endpoint cannot flood Logfire.
+const per_minute = 120;
+var window_minute = std.atomic.Value(i64).init(0);
+var window_count = std.atomic.Value(u32).init(0);
+
+/// Where the app gave up: looking up or attaching audio, the player's own
+/// error, audio that never started, a seek, or the account queue.
+const Stage = enum { load, player, startup, seek, queue };
+
+const Report = struct {
+    stage: Stage,
+    @"error": ?[]const u8 = null,
+    host: ?[]const u8 = null,
+    media: ?[]const u8 = null,
+    platform: ?[]const u8 = null,
+    version: ?[]const u8 = null,
+    build: ?[]const u8 = null,
+    trail: ?[]const u8 = null,
+};
+
+pub fn report(
+    request: *Exchange,
+    allocator: std.mem.Allocator,
+    store: ?PlaybackStore,
+    collection: []const u8,
+    cors: response.CorsPolicy,
+    io: std.Io,
+    id: []const u8,
+    request_id: []const u8,
+) !void {
+    const body = request.readBody(body_limit) catch
+        return response.apiError(request, .invalid_request, request_id, cors);
+    const parsed = std.json.parseFromSliceLeaky(Report, allocator, body, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return response.apiError(request, .invalid_request, request_id, cors),
+    };
+    const message = parsed.@"error" orelse return response.apiError(request, .invalid_request, request_id, cors);
+    switch (get_playback.execute(allocator, store, collection, id)) {
+        .found => {},
+        .not_found, .invalid_id => return response.apiError(request, .not_found, request_id, cors),
+        else => return response.apiError(request, .service_unavailable, request_id, cors),
+    }
+    if (!admit(std.Io.Timestamp.now(io, .real).toMilliseconds())) return response.apiError(request, .rate_limited, request_id, cors);
+    std.log.warn("playback problem track={s} stage={s} error=\"{s}\" host=\"{s}\" media=\"{s}\" platform=\"{s}\" version=\"{s}\" build=\"{s}\" request={s} trail=\"{s}\"", .{
+        id,
+        @tagName(parsed.stage),
+        try clean(allocator, message),
+        try clean(allocator, parsed.host),
+        try clean(allocator, parsed.media),
+        try clean(allocator, parsed.platform),
+        try clean(allocator, parsed.version),
+        try clean(allocator, parsed.build),
+        request_id,
+        try cleanTo(allocator, parsed.trail, trail_limit),
+    });
+    try response.json(request, .ok, "{}", request_id, cors);
+}
+
+fn admit(now_ms: i64) bool {
+    const minute = @divFloor(now_ms, std.time.ms_per_min);
+    if (window_minute.swap(minute, .acq_rel) != minute) window_count.store(0, .release);
+    return window_count.fetchAdd(1, .acq_rel) < per_minute;
+}
+
+/// One printable line of bounded length, cut on a UTF-8 boundary (the
+/// exporter's protobuf refuses broken text), so a report cannot forge log
+/// lines or flood a record.
+fn clean(allocator: std.mem.Allocator, value: ?[]const u8) ![]const u8 {
+    return cleanTo(allocator, value, field_limit);
+}
+
+fn cleanTo(allocator: std.mem.Allocator, value: ?[]const u8, limit: usize) ![]const u8 {
+    const text = value orelse return "-";
+    var end = @min(text.len, limit);
+    if (end < text.len) {
+        while (end > 0 and text[end] & 0xC0 == 0x80) end -= 1;
+    }
+    const kept = text[0..end];
+    const out = try allocator.dupe(u8, kept);
+    for (out) |*byte| {
+        if (byte.* < 0x20 or byte.* == 0x7f or byte.* == '"') byte.* = ' ';
+    }
+    return if (out.len == 0) "-" else out;
+}
+
+test "a report keeps one bounded printable line per field" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try std.testing.expectEqualStrings("-", try clean(arena, null));
+    try std.testing.expectEqualStrings("-", try clean(arena, ""));
+    try std.testing.expectEqualStrings("a b  c", try clean(arena, "a\nb\"\tc"));
+    const long: [300]u8 = @splat('x');
+    try std.testing.expectEqual(@as(usize, field_limit), (try clean(arena, &long)).len);
+    var accented: [field_limit + 1]u8 = @splat('x');
+    @memcpy(accented[field_limit - 1 ..], "é");
+    const cut = try clean(arena, &accented);
+    try std.testing.expectEqual(@as(usize, field_limit - 1), cut.len);
+    try std.testing.expect(std.unicode.utf8ValidateSlice(cut));
+    const trail: [2000]u8 = @splat('t');
+    try std.testing.expectEqual(@as(usize, trail_limit), (try cleanTo(arena, &trail, trail_limit)).len);
+}
+
+test "reports past the per-minute budget are dropped" {
+    window_minute.store(0, .release);
+    window_count.store(0, .release);
+    var admitted: usize = 0;
+    for (0..per_minute + 10) |_| {
+        if (admit(60_000)) admitted += 1;
+    }
+    try std.testing.expectEqual(@as(usize, per_minute), admitted);
+    try std.testing.expect(admit(120_000));
+}
+
+const NoTracks = struct {
+    fn get(_: *anyopaque, _: std.mem.Allocator, _: []const u8) PlaybackStore.Error!?@import("../internal/domain/playback.zig").Candidate {
+        return null;
+    }
+};
+
+test "a report needs a known stage, an error and a known track" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var none: u8 = 0;
+    const store: PlaybackStore = .{ .context = &none, .get_by_uri_fn = NoTracks.get };
+    const cors: response.CorsPolicy = .{ .allowed_origins = "" };
+    var buffer: [256]u8 = undefined;
+    const id = try @import("../internal/identity/track_id.zig").encode(&buffer, "at://did:plc:a3vq3hjlkz2nbf67bpv5z6qs/fm.plyr.track/3n2zqt7q3v522");
+    const cases = [_]struct { body: []const u8, status: u16 }{
+        .{ .body = "{\"stage\":\"load\"}", .status = 400 },
+        .{ .body = "{\"stage\":\"load track=x\",\"error\":\"boom\"}", .status = 400 },
+        .{ .body = "{\"stage\":\"player\",\"error\":\"boom\",\"extra\":1}", .status = 404 },
+        .{ .body = "{\"stage\":\"startup\",\"error\":\"slow\",\"trail\":\"-1.0s load\"}", .status = 404 },
+        .{ .body = "{\"stage\":\"queue\",\"error\":\"gone\"}", .status = 404 },
+    };
+    for (cases) |case| {
+        var exchange = Exchange.initTest(arena, .POST, "/xrpc/x", &.{}, case.body);
+        try report(&exchange, arena, store, "fm.plyr.track", cors, std.testing.io, id, "req_1");
+        try std.testing.expectEqual(case.status, @backingInt(exchange.response.?.status));
+    }
+}

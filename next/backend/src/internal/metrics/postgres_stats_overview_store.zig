@@ -10,6 +10,7 @@
 //! how many of those plays carry a date.
 
 const std = @import("std");
+const check_accounts = @import("../index/check_accounts.zig");
 const pg = @import("pg");
 const query_pairs = @import("../http/query.zig");
 
@@ -119,7 +120,8 @@ const query =
     \\  LEFT JOIN plyr_index.track_policies AS pol ON pol.record_uri = v.record_uri
     \\  LEFT JOIN plyr_index.track_metrics AS m ON m.record_uri = v.record_uri
     \\  WHERE v.collection = $1 AND NOT v.deleted
-    \\    AND v.support_gate_type IS DISTINCT FROM 'owner'
+++ check_accounts.excluded("v.owner_did") ++ "\n" ++
+    \\    AND v.support_gate_type IS NULL
     \\    AND COALESCE(pol.visibility, 'public') IN ('public', 'supporters')
     \\    AND pol.moderation_decision IS DISTINCT FROM 'exclude'
     \\    AND (pol.moderation_decision IS NOT DISTINCT FROM 'allow' OR NOT (

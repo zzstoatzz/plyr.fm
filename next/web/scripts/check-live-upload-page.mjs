@@ -7,7 +7,7 @@ import { app, browserAccount } from './live-browser-account.mjs';
 // signed in on live next: the upload page opens on the drop zone, one file opens the track form and
 // several open the album form. nothing is submitted; every write and upload is refused.
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-live-upload-page';
-const { ZAT_TEST_HANDLE: handle, ZAT_TEST_PASSWORD: password, ZAT_TEST_PDS: pdsUrl } = process.env;
+const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: pdsUrl } = process.env;
 const { signIn } = await browserAccount(handle, password, pdsUrl);
 
 // sign out from settings and wait for the stored session to go; the revoke runs after the page has gone home,

@@ -59,8 +59,18 @@ const unsupported = 'your account’s hosting provider doesn’t support private
             await page.waitForTimeout(600);
             await page.screenshot({ path: path.join(output, `sign-in-now-playing-${width}-${scheme}.png`) });
           }
+          // a press on a row in a list says why on that row, not only down in the player
+          await page.goto(`${base}/u/${closed.artist.did}`);
+          const row = page.locator(`main [data-track-id="${closed.id}"]`).first();
+          await row.getByTestId('track-play-control').click();
+          const reason = row.getByRole('status');
+          await reason.waitFor();
+          assert.equal(await reason.innerText(), 'sign in to play this track', `${label}: the row you pressed says why`);
+          assert.equal(await row.getByRole('link', { name: 'sign in', exact: true }).count(), 1, `${label}: the row offers sign in`);
+          await row.evaluate(node => node.scrollIntoView({ block: 'center' }));
+          await page.screenshot({ path: path.join(output, `sign-in-row-${width}-${scheme}.png`) });
           assert.deepEqual(errors, [], `${label}: no page errors`);
-          console.log(`${label}: a signed-out press says "sign in to play this track", linked to sign in and back`);
+          console.log(`${label}: a signed-out press says "sign in to play this track", linked to sign in and back, on the track and on the row`);
         } catch (error) {
           failures.push(error);
           await page.screenshot({ path: path.join(output, `failure-${width}-${scheme}.png`) }).catch(() => {});

@@ -51,6 +51,7 @@ def _prepare(database_url: str, database: str) -> None:
             "0037",
             "0038",
             "0047",
+            "0072",
         ):
             (migration,) = (ROOT / "migrations").glob(f"{prefix}_*.sql")
             connection.execute(migration.read_text())

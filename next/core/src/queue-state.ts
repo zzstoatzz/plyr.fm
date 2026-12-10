@@ -41,7 +41,7 @@ export function appendContinuation<T extends QueueTrack>(state: QueueState<T>, e
   const fresh = entries.filter(entry => { if (seen.has(entry.track.id)) return false; seen.add(entry.track.id); return true; });
   if (!fresh.length) return state;
   state = compactHistory(state, fresh.length);
-  return { ...state, entries: [...state.entries, ...fresh].slice(0, MAX_QUEUE_TRACKS), tail: { from: explicitEnd(state), kind: 'generated', label: 'latest tracks' } };
+  return { ...state, entries: [...state.entries, ...fresh].slice(0, MAX_QUEUE_TRACKS), tail: { from: explicitEnd(state), kind: 'generated', label: 'keep playing' } };
 }
 
 export function trimGenerated<T>(state: QueueState<T>): QueueState<T> {

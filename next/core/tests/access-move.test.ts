@@ -138,17 +138,21 @@ test('changing ways in leaves people picked by name alone', () => {
   assert.deepEqual(plan.remove.map(item => item.rule.kind), ['supporter']);
 });
 
-test('changing ways in leaves a store sale alone', () => {
-  const sold = policy({ kind: 'receipt', provider: 'bazaar', storefront: 'did:web:bazaar.example', product: `at://${DID}/com.example.product/3rx` });
-  const plan = rulesPlan([policy({ kind: 'supporter' }), sold], [{ kind: 'signedIn' }]);
-  assert.deepEqual(plan.remove.map(item => item.rule.kind), ['supporter']);
+test('a store sale is a way in like the others: kept while it is picked, removed once it is not', () => {
+  const rule = { kind: 'receipt' as const, provider: 'bazaar', storefront: 'did:web:bazaar.example', product: `at://${DID}/com.example.product/3rx` };
+  const sold = policy(rule);
+  const kept = rulesPlan([policy({ kind: 'supporter' }), sold], [{ kind: 'signedIn' }, rule]);
+  assert.deepEqual(kept.remove.map(item => item.rule.kind), ['supporter']);
+  assert.deepEqual(kept.add.map(item => item.kind), ['signedIn']);
+  const dropped = rulesPlan([policy({ kind: 'supporter' }), sold], [{ kind: 'supporter' }]);
+  assert.deepEqual(dropped.remove.map(item => item.rule.kind), ['receipt']);
 });
 
 test('a track with audio elsewhere can’t be made private', () => {
   assert.throws(() => privateRecordFrom({ $type: 'fm.plyr.track', audioUrl: 'https://x' }, 'fm.plyr.track'), /audio on your PDS/);
 });
 
-test('picking supporters & buyers starts with supporters, and only you drops the ways in', () => {
+test('picking people you choose starts with supporters, and only you drops the ways in', () => {
   const start = withAudience({ closed: false, ways: [] }, 'supporters');
   assert.equal(audienceOf(start), 'supporters');
   assert.deepEqual(start.ways, [{ kind: 'supporter' }]);
@@ -162,4 +166,35 @@ test('waiting for a moved track asks for its cid again while the catalog is catc
   const status = await settleMove(async (_uri, cid) => { asked.push(cid); return { status: answers[asked.length - 1] }; }, 'at://x', 'cid-new');
   assert.equal(status, 'indexed');
   assert.deepEqual(asked, ['cid-new', 'cid-new', 'cid-new']);
+});
+
+const legacy = { $type: 'fm.plyr.track', title: 'part 1', artist: 'me', createdAt: '2025-11-20T00:00:00Z', audioUrl: 'https://api.plyr.fm/audio/abc', fileType: 'mp3', supportGate: { type: 'signed_in' }, likes: 'kept' };
+const oldAudio = { bytes: new ArrayBuffer(4), type: 'audio/mpeg', fileType: 'mp3' };
+
+test('an old signed-in gate comes over to anyone signed in, with its audio only in the space', async () => {
+  const { state, moves } = fakePds({ public: legacy });
+  await moves.bringOver('r1', oldAudio, 'supporters', [{ kind: 'signedIn' } as Rule]);
+  const listing = state.public!;
+  assert.equal(listing.audioSpace, `${MANAGED}/${DID}/fm.plyr.track/r1`);
+  for (const key of ['supportGate', 'audioUrl', 'audioBlob']) assert.equal(key in listing, false, key);
+  assert.equal(listing.likes, 'kept');
+  assert.ok(state.spaces.get(MANAGED)!.records.get('r1')!.audioBlob);
+  assert.deepEqual(state.policies.map(item => item.rule.kind), ['signedIn']);
+  assert.deepEqual(state.log, [`create ${MANAGED}`, 'putPublic']);
+});
+
+test('an old owner gate comes over to only you and leaves the public repo', async () => {
+  const { state, moves } = fakePds({ public: { ...legacy, supportGate: { type: 'owner' } } });
+  await moves.bringOver('r1', oldAudio, 'only-you');
+  assert.equal(state.public, undefined);
+  const copy = state.spaces.get(PRIVATE)!.records.get('r1')!;
+  assert.ok(copy.audioBlob);
+  assert.equal('supportGate' in copy || 'audioUrl' in copy, false);
+});
+
+test('a track already brought over is left alone', async () => {
+  const done = { ...legacy, audioSpace: `${MANAGED}/${DID}/fm.plyr.track/r1` };
+  const { state, moves } = fakePds({ public: done });
+  await moves.bringOver('r1', oldAudio, 'supporters', [{ kind: 'signedIn' } as Rule]);
+  assert.deepEqual(state.log, []);
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAuthConfig } from '../src/auth-config.ts';
 import { oauthMetadata } from '../src/oauth-metadata.ts';
-import { createModerationClient, ModerationError } from '../src/moderation.ts';
+import { createModerationClient, ModerationError, queueWhy, queueWhySource, ruleName, ruleSays } from '../src/moderation.ts';
 
 const config = createAuthConfig();
 const moderation = { apiOrigin: 'https://api.example', audience: config.MODERATION_AUDIENCE, methods: config.MODERATION_METHODS };
@@ -52,17 +52,54 @@ test('server errors come back in plain words with their code', async () => {
 	} finally { missing.restore(); }
 });
 
+test('each queue item says why it is there', () => {
+	const at = 0;
+	assert.equal(queueWhy({ action: 'reported', actor: 'did:plc:a', reasonType: 'other', reason: null, reporter: null, createdAt: at }), 'something else');
+	assert.equal(queueWhy({ action: 'reported', actor: 'did:plc:a', reasonType: 'copyright', reason: 'my song\nreally', reporter: null, createdAt: at }), 'someone else\'s music · "my song"');
+	assert.equal(queueWhy({ action: 'flagged_by_scan', actor: 'scan:audd', reasonType: null, reason: 'Marlow - Paper Tides (0:12-1:44)', reporter: null, createdAt: at }), 'sounds like Marlow – Paper Tides (0:12-1:44)');
+	assert.equal(queueWhy({ action: 'flagged_by_scan', actor: 'scan:cover', reasonType: null, reason: 'high: sexual: nudity', reporter: null, createdAt: at }), 'cover: high: sexual: nudity');
+	assert.equal(queueWhy({ action: 'flagged_by_rule', actor: 'rule:volume', reasonType: null, reason: '24 tracks in a day', reporter: null, createdAt: at }), '24 tracks in a day');
+	assert.equal(queueWhySource({ action: 'reported', actor: 'did:plc:a', reasonType: 'spam', reason: null, reporter: { did: 'did:plc:a', handle: 'nate.test', displayName: 'nate' }, createdAt: at }), 'reported by nate');
+});
+
 test('queue pages and decisions use their own methods', async () => {
 	const { client, asked, sent, restore } = harness(url => url.includes('getQueue')
 		? Response.json({ items: [{ cursor: 4, subject: 'at://x', openedAt: 1, openCount: 2, reasonTypes: ['spam'], trackTitle: 't', trackOwner: 'did:plc:a', decision: null }], cursor: '4' })
 		: Response.json({ id: 9 }));
 	try {
-		const page = await client.queue('3');
+		const page = await client.queue({ cursor: '3', state: 'done', order: 'newest' });
 		assert.equal(page.cursor, '4');
 		assert.equal(page.items[0].openCount, 2);
 		await client.decide('at://x', 'label_applied', { value: 'sexual', reason: ' explicit cover ' });
 	} finally { restore(); }
-	assert.equal(sent[0].url, 'https://api.example/xrpc/fm.plyr.moderation.getQueue?cursor=3');
+	assert.equal(sent[0].url, 'https://api.example/xrpc/fm.plyr.moderation.getQueue?cursor=3&state=done&order=newest');
 	assert.match(asked[1], /lxm=fm\.plyr\.moderation\.emitEvent/);
 	assert.deepEqual(JSON.parse(String(sent[1].init.body)), { subject: 'at://x', action: 'label_applied', reason: 'explicit cover', value: 'sexual' });
+});
+
+test('agent keys are made, listed and revoked with their own grants', async () => {
+	const { client, asked, sent, restore } = harness(url => url.includes('createAgentKey')
+		? Response.json({ id: 7, name: 'claude', key: 'plyrmod_x' })
+		: url.includes('listAgentKeys') ? Response.json({ keys: [{ id: 7, name: 'claude', createdAt: 1, lastUsedAt: null }] }) : Response.json({}));
+	try {
+		assert.equal((await client.makeAgentKey('  claude ')).key, 'plyrmod_x');
+		assert.equal((await client.agentKeys())[0].name, 'claude');
+		await client.revokeAgentKey(7);
+	} finally { restore(); }
+	assert.match(asked[0], /lxm=fm\.plyr\.moderation\.createAgentKey/);
+	assert.deepEqual(JSON.parse(String(sent[0].init.body)), { name: 'claude' });
+	assert.equal(sent[1].init.method, 'GET');
+	assert.deepEqual(JSON.parse(String(sent[2].init.body)), { id: 7 });
+	// the queue opens with its own three grants; agent keys are asked for alongside
+	const queueOnly = [config.MODERATION_METHODS.getQueue, config.MODERATION_METHODS.getSubject, config.MODERATION_METHODS.emitEvent]
+		.map(method => `rpc:${method}?aud=${config.MODERATION_AUDIENCE}`).join(' ');
+	assert.equal(config.hasModeratorGrant(queueOnly), true);
+	assert.ok(config.MODERATOR_SCOPE_PARTS.some(part => part.includes('createAgentKey')));
+});
+
+test('a rule says what it did or would do, and nothing when it handed the item over', () => {
+	assert.equal(ruleSays({ rule: 'full_copy', verdict: 'override_exclude', mode: 'dry_run', note: 'x', createdAt: 0 }), 'rule would say: keep it off feeds');
+	assert.equal(ruleSays({ rule: 'own_work', verdict: 'acknowledged', mode: 'on', note: 'x', createdAt: 0 }), 'rule said: nothing wrong');
+	assert.equal(ruleSays({ rule: 'none', verdict: 'hand_off', mode: 'on', note: 'x', createdAt: 0 }), null);
+	assert.equal(ruleName('already_decided'), 'already decided');
 });

@@ -16,7 +16,7 @@ import { CreateRecovery, EarlierCreates, useCreateRecovery } from '../publishing
 import { pickArtwork } from '../publishing/artwork';
 import { useArtistName } from '../publishing/artist-name';
 import { TagsField } from '../publishing/TagsField';
-import { CheckRow, FieldError, FormCard, SwitchRow } from '../publishing/UploadPieces';
+import { FieldError, FormCard, SwitchRow } from '../publishing/UploadPieces';
 import { useUploadQueue } from '../publishing/upload-queue';
 import { albumProgress, albumUploadCover, finishedAlbum, savedAlbumUpload, startAlbumUpload, subscribeAlbumUploads, type AlbumProgress, type AlbumTrack } from '../publishing/album-uploads';
 import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
@@ -143,21 +143,18 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
   const autoTagKey = `plyr-auto-tag:${auth.did}`;
   const [autoTag, setAutoTag] = useState(() => readLocal(autoTagKey) === 'yes');
   const [inFeeds, setInFeeds] = useState(true);
-  const consentKey = `plyr-storage-consent:${auth.did}`;
-  const [consent, setConsent] = useState(() => readLocal(consentKey) === 'yes');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const tagError = useMemo(() => { try { if (tags.trim()) normalizeTrackTags(tags.split('\n')); return; } catch (failure) { return errorMessage(failure); } }, [tags]);
   const service = tracks.some(track => needsPlyrStorage(track.file));
   const soleCopy = tracks.some(track => needsPlyrStorage(track.file) && !originalOnPds(track.file));
-  const blocked = saving || !name.trim() || !artist || !!tagError || tracks.some(track => !track.title.trim()) || (service && (!auth.uploadStorage || (soleCopy && !consent)));
+  const blocked = saving || !name.trim() || !artist || !!tagError || tracks.some(track => !track.title.trim()) || (service && !auth.uploadStorage);
   const update = (index: number, change: Partial<AlbumTrack>) => setTracks(value => value.map((track, position) => position === index ? { ...track, ...change } : track));
 
   async function upload() {
     if (blocked) return;
     setSaving(true); setError(undefined);
     try {
-      if (soleCopy) writeLocal(consentKey, 'yes');
       await startAlbumUpload(auth, artist, name, cover, tracks, { tags: tags.trim() ? tags.split('\n') : undefined, autoTag, inFeeds });
     } catch (failure) { setError(errorMessage(failure)); setSaving(false); }
   }
@@ -180,17 +177,14 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
         <TagsField value={tags} onChange={setTags} disabled={saving} />
         {tagError && <FieldError>{tagError}</FieldError>}
       </View>
-      <SwitchRow label="auto-tag with recommended genres" detail="we listen once each track is up and add a few genre tags. you can remove them later." value={autoTag} disabled={saving}
+      <SwitchRow label="auto-tag genres" detail="adds a few genre tags to each track after upload." value={autoTag} disabled={saving}
         onChange={value => { setAutoTag(value); if (value) writeLocal(autoTagKey, 'yes'); else removeLocal(autoTagKey); }} />
       <SwitchRow label="show in feeds" detail="off keeps the tracks out of latest and top. they stay on your profile and in search." value={inFeeds} onChange={setInFeeds} disabled={saving} />
       <Copy>albums are open to everyone, and anyone can download the tracks.</Copy>
     </FormCard>
-    {service && <FormCard>
-      {soleCopy ? <>
-        <CheckRow label="use plyr.fm storage" checked={consent} onChange={setConsent} />
-        <Copy>files over 100 MB are more than a track can keep on your PDS, so plyr.fm keeps those. playback and downloads are public.</Copy>
-      </> : <Copy>your PDS keeps the originals. plyr.fm adds an mp3 copy where needed so they play everywhere.</Copy>}
-      {!auth.uploadStorage && <><Copy>sign in again to allow plyr.fm storage. you will choose the files again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/create-album' } }} /></>}
+    {soleCopy && <Copy>files over 100 MB are too big for your account, so plyr.fm will hold those for you.</Copy>}
+    {service && !auth.uploadStorage && <FormCard>
+      <Copy>sign in again to finish this upload. you will choose the files again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/create-album' } }} />
     </FormCard>}
     {error && <FieldError>{error}</FieldError>}
     <Action primary label={saving ? 'Starting…' : 'Upload album'} disabled={blocked} onPress={() => void upload()} />

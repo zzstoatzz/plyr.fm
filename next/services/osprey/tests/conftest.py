@@ -121,7 +121,7 @@ CREATE SCHEMA plyr_index;
 CREATE TABLE plyr_index.track_records (
     record_uri TEXT PRIMARY KEY, record_cid TEXT, owner_did TEXT NOT NULL, collection TEXT NOT NULL,
     title TEXT, audio_url TEXT, audio_blob_cid TEXT, image_url TEXT, deleted BOOLEAN NOT NULL DEFAULT false,
-    indexed_at_us BIGINT NOT NULL, duration_seconds BIGINT
+    indexed_at_us BIGINT NOT NULL, duration_seconds BIGINT, artist_name TEXT
 );
 CREATE TABLE plyr_index.track_measured_durations (
     record_uri TEXT NOT NULL, record_cid TEXT NOT NULL, duration_seconds INTEGER NOT NULL,

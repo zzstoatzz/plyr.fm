@@ -107,8 +107,9 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
                     if (command.action == .progress) if (command.entry) |entry| {
                         const current = state.queue[state.index];
                         if (entry.durationMs == 0 or entry.durationMs > p.max_position_ms or !sameOptional(entry.key, current.key) or
-                            // by uri: a queue saved before short ids still holds the long id
-                            !std.mem.eql(u8, entry.uri, current.uri) or !std.mem.eql(u8, entry.cid, current.cid))
+                            // by uri: a queue saved before short ids still holds the long id,
+                            // and an artist's edit changes the cid, not the track
+                            !std.mem.eql(u8, entry.uri, current.uri))
                             return .{ .outcome = .invalid, .state = state };
                         const tracks = try a.dupe(p.Track, state.queue);
                         tracks[state.index].durationMs = entry.durationMs;
@@ -227,7 +228,7 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
             next.queue = try entries.toOwnedSlice(a);
             personal.explicitEnd = @intCast(explicitEnd(state));
             personal.tailKind = .generated;
-            personal.label = "latest tracks";
+            personal.label = "keep playing";
             personal.cursor = command.cursor;
         },
         .shufflePicks => {

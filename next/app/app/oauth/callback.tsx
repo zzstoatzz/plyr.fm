@@ -8,7 +8,7 @@ import { restoreAuth, takeLoginIntent, useAuth } from '../../src/auth';
 export default function OAuthCallback() {
 	const { ready, did } = useAuth();
 	useEffect(() => { void restoreAuth(); }, []);
-	useEffect(() => { if (ready) router.replace(did ? (takeLoginIntent() ?? '/settings') : '/login'); }, [did, ready]);
+	useEffect(() => { if (ready) router.replace(did ? (takeLoginIntent() ?? '/portal') : '/login'); }, [did, ready]);
 	return (
 		<View style={{ padding: 24, gap: 12, alignItems: 'center' }}>
 			<WaveLoading label="Finishing sign-in" />

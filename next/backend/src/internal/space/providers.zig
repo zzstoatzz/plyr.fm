@@ -117,6 +117,20 @@ pub fn holds(a: std.mem.Allocator, verifiers: []const Verifier, config: Config, 
     return false;
 }
 
+/// The providers `artist` can sell through: switched on, with a verifier,
+/// and open to them. What the app offers when they choose who can listen.
+pub fn openTo(a: std.mem.Allocator, verifiers: []const Verifier, config: Config, artist: []const u8) ![]const []const u8 {
+    if (!config.allowsArtist(artist)) return &.{};
+    var open: std.ArrayList([]const u8) = .empty;
+    for (config.enabled) |id| {
+        for (verifiers) |verifier| if (std.mem.eql(u8, verifier.id, id)) {
+            try open.append(a, verifier.id);
+            break;
+        };
+    }
+    return open.toOwnedSlice(a);
+}
+
 fn contains(list: []const []const u8, item: []const u8) bool {
     for (list) |entry| if (std.mem.eql(u8, entry, item)) return true;
     return false;
@@ -164,6 +178,18 @@ test "a receipt counts only for a provider that is on, for an artist it is open 
     try std.testing.expect(!try holds(a, &test_verifiers, try Config.parse(a, "shop,elsewhere", "*"), records, "did:plc:buyer", "did:plc:artist", unknown));
     try std.testing.expect(!try holds(a, &test_verifiers, .{}, records, "did:plc:buyer", "did:plc:artist", shop_receipt));
     try std.testing.expect(try holds(a, &test_verifiers, try Config.parse(a, "shop", "*"), records, "did:plc:buyer", "did:plc:other", shop_receipt));
+}
+
+test "an artist is offered only the providers that would count for them" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const piloted = try Config.parse(a, "shop,elsewhere", "did:plc:artist");
+    const open = try openTo(a, &test_verifiers, piloted, "did:plc:artist");
+    try std.testing.expectEqual(@as(usize, 1), open.len);
+    try std.testing.expectEqualStrings("shop", open[0]);
+    try std.testing.expectEqual(@as(usize, 0), (try openTo(a, &test_verifiers, piloted, "did:plc:other")).len);
+    try std.testing.expectEqual(@as(usize, 0), (try openTo(a, &test_verifiers, .{}, "did:plc:artist")).len);
 }
 
 test "bazaar is the one receipt verifier plyr ships" {

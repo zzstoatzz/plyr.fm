@@ -1,3 +1,4 @@
+import { useBlocked } from './moderation/blocking';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -39,7 +40,8 @@ export function QueueSuggestionStrips() {
   const leave = (id: string) => setLeaving(previous => { const next = new Set(previous); next.delete(id); return next; });
   // Anything already queued (or playing) stays out too, however it got there.
   const queued = new Set(player.queue.map(track => track.id));
-  const visible = (track: Track) => leaving.has(track.id) || (!store.added.has(track.id) && !queued.has(track.id));
+  const blocked = useBlocked();
+  const visible = (track: Track) => !blocked.has(track.artist.did) && (leaving.has(track.id) || (!store.added.has(track.id) && !queued.has(track.id)));
   const shownPicks = store.picks.filter(visible);
   // "more from" waits for the playing artist's own strip rather than showing the last artist's.
   const moreHere = !!store.moreFor && store.moreFor === artistDid;

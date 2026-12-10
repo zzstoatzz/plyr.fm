@@ -132,7 +132,7 @@ const metrics_query =
     \\  WHERE v.owner_did = $1
     \\    AND v.collection = $2
     \\    AND NOT v.deleted
-    \\    AND v.support_gate_type IS DISTINCT FROM 'owner'
+    \\    AND v.support_gate_type IS NULL
     \\    AND COALESCE(pol.visibility, 'public') <> 'private'
     \\    AND pol.moderation_decision IS DISTINCT FROM 'exclude'
     \\    AND (
@@ -220,6 +220,8 @@ test "PostgreSQL artist metrics aggregate only admitted canonical tracks" {
         \\  support_gate_type text,
         \\  record_created_at timestamptz NOT NULL,
         \\  self_labels text[] NOT NULL DEFAULT '{}',
+        \\  audio_blob_cid text,
+        \\  audio_url text,
         \\  deleted boolean NOT NULL DEFAULT false
         \\)
     , .{});
@@ -273,7 +275,8 @@ test "PostgreSQL artist metrics aggregate only admitted canonical tracks" {
     // a record with no duration counts the one the prober measured for it
     const unmeasured_uri = "at://did:plc:artist/fm.plyr.dev.track/unmeasured";
     _ = try postgres.pool.exec(insert_record, .{ unmeasured_uri, cid, "did:plc:artist", "fm.plyr.dev.track", "Unmeasured", @as(?i64, null), "2026-08-08T00:00:00Z", &[_][]const u8{} });
-    _ = try postgres.pool.exec("INSERT INTO plyr_index.track_measured_durations (record_uri, record_cid, duration_seconds, observed_at_us) VALUES ($1, $2, 25, 1)", .{ unmeasured_uri, cid });
+    _ = try postgres.pool.exec("UPDATE plyr_index.track_records SET audio_url = 'https://audio.example/u.mp3' WHERE record_uri = $1", .{unmeasured_uri});
+    _ = try postgres.pool.exec("INSERT INTO plyr_index.track_measured_durations (record_uri, record_cid, audio_key, duration_seconds, observed_at_us) VALUES ($1, $2, 'https://audio.example/u.mp3', 25, 1)", .{ unmeasured_uri, cid });
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();

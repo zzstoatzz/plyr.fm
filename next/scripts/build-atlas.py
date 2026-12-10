@@ -51,6 +51,7 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
+import ai_preferences
 import atlas_labels
 import httpx
 import numpy as np
@@ -369,6 +370,7 @@ def main() -> None:
     log("loading next's public catalog...")
     corpus = load_corpus(client, settings)
     log(f"  {len(corpus)} atlas-eligible tracks")
+    corpus = ai_preferences.drop_denied(client, conn, corpus, settings, args.dry_run)
 
     if args.seed_turbopuffer and not args.dry_run:
         log("copying legacy vectors from turbopuffer...")

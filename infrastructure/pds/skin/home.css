@@ -1,0 +1,7 @@
+/* the homepage (and /stats): flat cards on plyr's ground, no glass. */
+.pulse,.sheet-card{border:1px solid var(--plyr-line);background:var(--plyr-surface);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.pulse::before,.pulse::after{content:none}
+.sheet{-webkit-backdrop-filter:none;backdrop-filter:none;background:color-mix(in srgb,var(--plyr-bg) 70%,transparent)}
+.lede a{color:var(--plyr-accent)}
+.theme-option.active{background:var(--plyr-raised);border-color:var(--plyr-accent)}
+.system-links a:hover,.theme-option:hover{border-color:var(--plyr-accent)}

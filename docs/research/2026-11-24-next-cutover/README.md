@@ -1,4 +1,4 @@
-# next cutover handoff (2026-11-24)
+# next cutover handoff (2026-11-24, updated 2026-12-10)
 
 the project's focus is **next**: the zig backend (`next/backend`), the SvelteKit
 web app (`next/web`), the Expo iOS app (`next/app`) and the shared TypeScript
@@ -55,34 +55,32 @@ this folder is meant to be enough on its own. a session with only this repo and
 
 ## left for flip day
 
-plan.md section 0 (readiness pass, 2026-12-01) is the live list; [flip-day.md](flip-day.md)
+plan.md section 0 (2026-12-10) is the live list; [flip-day.md](flip-day.md)
 has order and owners. in short:
 
-- **next-only, before the flip:** one flip PR for every `next.plyr.fm` pin (F1),
-  the status podcast uploading without prod's api (F2), moderators pinged on
-  reports and scan flags (H1), reporting comments and accounts (H2), the dress
-  rehearsal (R1).
-- **nate:** read the AI policy terms PR (P1); the flip itself (TTLs, `api.plyr.fm`
-  cert, pages domains, DNS, prod freeze, `plyr-radio`).
-- **done:** labeler on `moderation.plyr.fm` points at next (11-29).
-- **no longer blocking:** the neon move needs no connection-string change and
-  happens at teardown; the public iOS release is its own track (TestFlight
-  builds keep working through the flip).
+- **next-only, before the flip:** rebase and complete the flip PR #3087 (F1),
+  get `next live rehearsal` green again (R1), fix the privacy page (L1), draft
+  the announcement (A1).
+- **nate:** read the AI terms PR #3086 (P1); pick the day; TTLs and the
+  `api.plyr.fm` cert ahead of it; then the flip itself (pages domains, DNS,
+  prod freeze, `plyr-radio`).
+- **not blocking the web flip:** App Store 1.0 (held by Apple's 2.1 request for
+  a phone recording), a native build that registers `fm.plyr`, the artist read
+  for artists with no saved profile, plyr-held data in remove-my-data, web block.
 
 ## open decisions
 
 - **tangled move:** four decisions in [tangled-move.md](tangled-move.md)
   (OK the mirror force-push; go/no-go; one repo or split; who agents push as).
-- **supporter-gated legacy tracks** stay unplayable on next for everyone
-  (decided: D2). next never reads prod, so no bucket binding. artists re-upload
-  or re-close them with next's policies. what to tell those artists is open.
+- **supporter-gated legacy tracks** (settled 12-08, supersedes D2): their audio
+  is copied into next's bucket and the artist's own signed-in session moves each
+  one into a space (#3161/#3164/#3166). nobody is asked to do anything.
 - **lexicons:** breaking changes wait until after the cutover, then move to a
   new NSID wholesale. don't publish lexicon schema records yet. next-only NSIDs
   live under `fm.plyr.next.*` and survive the cutover (space uris are baked
   into records).
-- **AI upload scan budgets** (in progress): sampled AuDD scans plus per-account
-  and global daily scan budgets, tracks over budget stay out of discovery until
-  scanned. an "ai" tag is disclosure, never a scan exemption.
+- **moderation:** written rules close the obvious cases and only judgment
+  calls reach nate (#3165). the `full_copy` rule is still `dry_run`.
 - **#146 content-addressed audio:** open question for next's storage (full
   hashes, a standard blob reference shape, RASL-style retrieval); not a
   cutover blocker.

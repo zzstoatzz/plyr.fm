@@ -232,6 +232,7 @@ test "public reads preflight for any origin; credentialed paths do not" {
     try std.testing.expect(isPublicPath(collection, "/xrpc/fm.plyr.unspecced.search"));
     try std.testing.expect(isPublicPath(collection, "/xrpc/fm.plyr.unspecced.getTrackChart"));
     try std.testing.expect(isPublicPath(collection, "/xrpc/fm.plyr.unspecced.resolveTracks"));
+    try std.testing.expect(isPublicPath(collection, "/xrpc/fm.plyr.unspecced.reportPlaybackProblem"));
     try std.testing.expect(isPublicPath(collection, "/xrpc/fm.plyr.unspecced.getTopTracks"));
     try std.testing.expect(!isPublicPath(collection, "/xrpc/fm.plyr.unspecced.recordPlay"));
     try std.testing.expect(!isPublicPath(collection, "/xrpc/com.atproto.managedspace.checkAccess"));

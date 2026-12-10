@@ -11,7 +11,7 @@ import { idFromUri } from '../edge/link-preview.js';
 const api = 'https://api.next.plyr.fm';
 const audioOrigin = 'https://plyr-next-audio.n8-3e9.workers.dev';
 const collection = 'fm.plyr.track';
-const { ZAT_TEST_HANDLE: handle, ZAT_TEST_PASSWORD: password, ZAT_TEST_PDS: origin } = process.env;
+const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 // AAC with its moov after mdat, the shape of an iPhone voice memo
 const audio = readFileSync(new URL('./fixtures/voice-memo-shape.m4a', import.meta.url));
 const title = `live publish check ${new Date().toISOString()}`;
@@ -53,16 +53,18 @@ try {
   });
 
   await page.goto(app + '/upload');
-  await page.locator('main').getByRole('link', { name: 'sign in', exact: true }).click();
   await account.signIn(page, label => { stage = label; });
   consented = true;
   await page.waitForURL(app + '/upload');
 
   stage = 'publishing the track';
-  await page.locator('input[type=file][accept^="audio"]').setInputFiles({ name: 'voice memo.m4a', mimeType: 'audio/x-m4a', buffer: audio });
+  await page.getByLabel('audio file', { exact: true }).setInputFiles({ name: 'voice memo.m4a', mimeType: 'audio/x-m4a', buffer: audio });
   await page.getByRole('textbox', { name: 'title', exact: true }).fill(title);
   await page.getByRole('button', { name: 'upload', exact: true }).click();
-  await page.getByText(`"${title}" uploaded`).waitFor({ timeout: 90_000 });
+  const done = page.getByRole('heading', { name: `${title} is up`, exact: true });
+  const failed = page.getByRole('heading', { name: `${title} didn't upload`, exact: true });
+  await done.or(failed).waitFor({ timeout: 90_000 });
+  assert.ok(await done.isVisible(), 'the upload page says the track did not upload');
   assert.ok(created?.uri?.startsWith(`at://${session.did}/${collection}/`) && created.cid, 'the record was not created');
 
   stage = 'checking the audio reached the streaming origin first';

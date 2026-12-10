@@ -1,5 +1,6 @@
 import type { Artist, ListSummary, Page, Track } from './api.ts';
 import { isPrivateTrack } from './track-access.ts';
+import { readStores, type Store } from './access/stores.ts';
 
 // "sell your music" for now: the artist points listeners at wherever they
 // already sell. plyr never sees the payment, so an offer is a link to open,
@@ -19,7 +20,7 @@ export interface Offer {
 }
 
 export interface StoredOffer { subject: string; url: string; amount?: number; currency?: string }
-export interface SellingSettings { supportUrl: string; buyLinks: StoredOffer[] }
+export interface SellingSettings { supportUrl: string; buyLinks: StoredOffer[]; stores: Store[] }
 
 const MAX_LINK = 512;
 export const MAX_OFFERS = 200;
@@ -111,7 +112,7 @@ export function supportLink(artist: Pick<Artist, 'support_url'> | undefined): st
 export function readSelling(preferences: unknown): SellingSettings {
   const value = preferences && typeof preferences === 'object' ? preferences as Record<string, unknown> : {};
   const buyLinks = Array.isArray(value.buyLinks) ? value.buyLinks.flatMap(item => { const offer = stored(item); return offer ? [offer] : []; }) : [];
-  return { supportUrl: sellingLink(value.supportUrl) ?? '', buyLinks };
+  return { supportUrl: sellingLink(value.supportUrl) ?? '', buyLinks, stores: readStores(value) };
 }
 
 /** one release's buy link set, replaced, or removed when url is empty */

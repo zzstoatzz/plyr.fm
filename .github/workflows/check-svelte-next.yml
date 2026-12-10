@@ -15,7 +15,9 @@ on:
             verify-live-like,
             verify-live-publish,
             verify-live-not-found,
+            verify-live-images,
             verify-live-playback,
+            verify-live-access-picker,
             sweep-live-test-tracks,
           ]
         default: preview
@@ -108,7 +110,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
         working-directory: next
-      - run: bun run check:boundaries && bun run check:type-scale && bun run check:play-controls && bun run check:like-state && bun run check:pagination
+      - run: bun run check:boundaries && bun run check:type-scale && bun run check:play-controls && bun run check:like-state && bun run check:track-identity && bun run check:pagination
         working-directory: next
       - run: bun run check && bun run test
         working-directory: next/core
@@ -279,6 +281,17 @@ jobs:
             sleep 5
           done
           cmp build/index.html "$RUNNER_TEMP/next-callback.html"
+          # the new page can reach an edge before its chunks do; the live checks start right after this
+          for attempt in {1..12}; do
+            missing=0
+            for chunk in build/_app/immutable/entry/*.js build/_app/immutable/nodes/*.js; do
+              type=$(curl -fsS -o /dev/null -w '%{content_type}' "$PUBLIC_SITE_URL/${chunk#build/}") || type=
+              [[ $type == *javascript* ]] || { missing=1; break; }
+            done
+            [[ $missing == 0 ]] && break
+            sleep 5
+          done
+          [[ $missing == 0 ]] || { echo "chunks of this build are not served yet"; exit 1; }
           for client in oauth-client-metadata.json oauth-confidential-client-metadata.json oauth-native-client-metadata.json; do
             curl -fsS "$PUBLIC_SITE_URL/$client?commit=$GITHUB_SHA" |
               jq -S . > "$RUNNER_TEMP/$client"
@@ -297,7 +310,7 @@ jobs:
   # dispatched targets run alone; every deploy from main also runs the signed-out not-found check
   verify-live-browser:
     needs: deploy
-    if: always() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.deploy.result == 'success') || (github.event_name == 'workflow_dispatch' && (inputs.target == 'verify-live-upload-consent' || inputs.target == 'verify-live-jam' || inputs.target == 'verify-live-like' || inputs.target == 'verify-live-publish' || inputs.target == 'verify-live-not-found' || inputs.target == 'verify-live-playback' || inputs.target == 'sweep-live-test-tracks')))
+    if: always() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.deploy.result == 'success') || (github.event_name == 'workflow_dispatch' && (inputs.target == 'verify-live-upload-consent' || inputs.target == 'verify-live-jam' || inputs.target == 'verify-live-like' || inputs.target == 'verify-live-publish' || inputs.target == 'verify-live-not-found' || inputs.target == 'verify-live-images' || inputs.target == 'verify-live-playback' || inputs.target == 'verify-live-access-picker' || inputs.target == 'sweep-live-test-tracks')))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     concurrency: next-live-browser
@@ -328,62 +341,70 @@ jobs:
         if: inputs.target == 'verify-live-upload-consent'
         working-directory: next/web
         env:
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/check-live-upload-consent.mjs
       - name: verify live Jam host and signed-out guest
         if: inputs.target == 'verify-live-jam'
         working-directory: next/web
         env:
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
-          ALPHA_TEST_HANDLE: ${{ secrets.ALPHA_TEST_HANDLE }}
-          ALPHA_TEST_PASSWORD: ${{ secrets.ALPHA_TEST_PASSWORD }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+          LIVE_CHECK_GUEST_HANDLE: ${{ secrets.LIVE_CHECK_GUEST_HANDLE }}
+          LIVE_CHECK_GUEST_PASSWORD: ${{ secrets.LIVE_CHECK_GUEST_PASSWORD }}
         run: node scripts/check-live-jam.mjs
       - name: verify live Like and Unlike
         if: inputs.target == 'verify-live-like'
         working-directory: next/web
         env:
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/check-live-like.mjs
       - name: verify a fresh public upload plays the moment it is published
         if: inputs.target == 'verify-live-publish'
         working-directory: next/web
         env:
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
           PLAYWRIGHT_CHANNEL: chrome
         run: node scripts/check-live-publish.mjs
       - name: verify a press makes sound, signed out and signed in, phone and desktop
         if: github.event_name == 'push' || inputs.target == 'verify-live-playback'
         working-directory: next/web
         env:
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/check-live-playback.mjs
       - name: verify an owner plays their own only-you track
         # every live check runs even when an earlier one fails, so one failure never hides another
         if: "!cancelled() && github.event_name == 'push'"
         working-directory: next/web
         env:
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/check-live-closed-owner.mjs
+      - name: verify who can listen and get paid, signed in
+        if: "!cancelled() && (github.event_name == 'push' || inputs.target == 'verify-live-access-picker')"
+        working-directory: next/web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-access-picker.mjs
       - name: delete every track the live checks uploaded
         # runs after the checks whatever they did, so a check that dies halfway never leaves its track on the test account
         if: "!cancelled()"
         working-directory: next/web
         env:
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/sweep-live-test-tracks.mjs
       - uses: actions/upload-artifact@v4
         if: always() && (github.event_name == 'push' || inputs.target == 'verify-live-playback')
@@ -408,13 +429,17 @@ jobs:
         if: "!cancelled() && github.event_name == 'push'"
         working-directory: next/web
         run: node scripts/check-live-artist-page.mjs
+      - name: verify covers and avatars load at their drawn size from the edge cache
+        if: "!cancelled() && (github.event_name == 'push' || inputs.target == 'verify-live-images')"
+        working-directory: next/web
+        run: node scripts/check-live-images.mjs
       - name: verify the upload page opens its track and album forms signed in
         if: "!cancelled() && github.event_name == 'push'"
         working-directory: next/web
         env:
-          ZAT_TEST_HANDLE: ${{ secrets.ZAT_TEST_HANDLE }}
-          ZAT_TEST_PASSWORD: ${{ secrets.ZAT_TEST_PASSWORD }}
-          ZAT_TEST_PDS: ${{ secrets.ZAT_TEST_PDS }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/check-live-upload-page.mjs
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name == 'push'

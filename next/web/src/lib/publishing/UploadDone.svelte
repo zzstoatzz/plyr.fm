@@ -76,7 +76,7 @@
 
 <section class="done" aria-live="polite">
   <div class="backdrop" aria-hidden="true">{#if art}<img src={art} alt="" />{/if}</div>
-  <div class="art"><Artwork src={art} size={208} fallbackIcon="music" /></div>
+  <div class="art"><Artwork src={art} fallbackIcon="music" /></div>
   <div class="copy">
     {#if job?.phase === 'failed'}
       <h2>{title} didn't upload</h2>
@@ -94,7 +94,7 @@
         <div class="row">
           {#each offered as album (album.uri)}
             <button type="button" class="pill" disabled={!!adding} onclick={() => addTo(album)}>
-              <span class="mini"><Artwork src={album.cover} size={22} fallbackIcon="disc" /></span>{adding === album.uri ? 'adding…' : album.name}
+              <span class="mini"><Artwork src={album.cover} fallbackIcon="disc" /></span>{adding === album.uri ? 'adding…' : album.name}
             </button>
           {/each}
           <button type="button" class="pill" disabled={opening} onclick={openPlaylists}><Icon name="plus" size={17} />{opening ? 'opening…' : 'a playlist'}</button>

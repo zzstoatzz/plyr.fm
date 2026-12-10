@@ -6,7 +6,9 @@
 //   node scripts/testflight.mjs wait <build>     poll until the build is available to internal testers
 //   node scripts/testflight.mjs external [build] outside testers: add the build (default newest VALID) to
 //                                                every external group, submit it for beta review, make sure
-//                                                the "Public" group exists with its public link on, print state
+//                                                the "Public" group exists with its public link on, print state.
+//                                                fills beta review contact/demo account (password from
+//                                                LIVE_CHECK_PASSWORD) and test notes first. CI: next-testflight.yml
 //   node scripts/testflight.mjs invite <email>   add an outside tester to the external "Friends" group (this app
 //                                                only, never an internal group) and send the invite if a build
 //                                                is installable
@@ -197,10 +199,63 @@ async function buildReview(key, version) {
     .find(b => b.processing === 'VALID' && !b.expired);
 }
 
+const BETA_DESCRIPTION =
+  'plyr.fm is an audio app for independent artists and the people who listen to them. ' +
+  'your tracks, playlists, likes and comments live in your own account, not inside plyr.fm.';
+const WHAT_TO_TEST = 'listen, upload a track, comment, and tell us what breaks.';
+
+// Beta review needs a contact, a demo account and a test description before outside testers get
+// anything. Contact and demo account copy the App Store review details already in App Store Connect;
+// the demo password comes from LIVE_CHECK_PASSWORD. Fields already set are left alone.
+async function betaDetails(key, build) {
+  const { data: [version] } = await api(key, 'GET', `/v1/apps/${ascAppId}/appStoreVersions?limit=1`);
+  const store = version ? (await api(key, 'GET', `/v1/appStoreVersions/${version.id}/appStoreReviewDetail`)).data?.attributes ?? {} : {};
+  const { data: beta } = await api(key, 'GET', `/v1/apps/${ascAppId}/betaAppReviewDetail`);
+  const wanted = {
+    contactFirstName: store.contactFirstName,
+    contactLastName: store.contactLastName,
+    contactPhone: store.contactPhone,
+    contactEmail: store.contactEmail,
+    demoAccountName: store.demoAccountName,
+    demoAccountPassword: process.env.LIVE_CHECK_PASSWORD,
+    demoAccountRequired: true,
+    notes: store.notes,
+  };
+  const missing = Object.fromEntries(Object.entries(wanted).filter(([field, value]) => value != null && value !== '' && !beta.attributes[field]));
+  if (Object.keys(missing).length) {
+    await api(key, 'PATCH', `/v1/betaAppReviewDetails/${beta.id}`, { data: { type: 'betaAppReviewDetails', id: beta.id, attributes: missing } });
+  }
+  const { data: filled } = await api(key, 'GET', `/v1/betaAppReviewDetails/${beta.id}`);
+  const empty = ['contactFirstName', 'contactLastName', 'contactPhone', 'contactEmail', 'demoAccountName'].filter(f => !filled.attributes[f]);
+  console.log(`beta review details: ${empty.length ? `missing ${empty.join(', ')}` : 'complete'}${filled.attributes.demoAccountPassword || missing.demoAccountPassword ? '' : ' (no demo password: set LIVE_CHECK_PASSWORD)'}`);
+
+  const { data: locales } = await api(key, 'GET', `/v1/apps/${ascAppId}/betaAppLocalizations`);
+  const english = locales.find(l => l.attributes.locale === 'en-US');
+  const app = { description: BETA_DESCRIPTION, feedbackEmail: store.contactEmail || undefined, marketingUrl: 'https://plyr.fm', privacyPolicyUrl: 'https://plyr.fm/privacy' };
+  if (!english) {
+    await api(key, 'POST', '/v1/betaAppLocalizations', {
+      data: { type: 'betaAppLocalizations', attributes: { locale: 'en-US', ...app }, relationships: { app: { data: { type: 'apps', id: ascAppId } } } },
+    });
+  } else if (!english.attributes.description) {
+    await api(key, 'PATCH', `/v1/betaAppLocalizations/${english.id}`, { data: { type: 'betaAppLocalizations', id: english.id, attributes: app } });
+  }
+  const { data: notes } = await api(key, 'GET', `/v1/builds/${build.id}/betaBuildLocalizations`);
+  const buildEnglish = notes.find(l => l.attributes.locale === 'en-US');
+  if (!buildEnglish) {
+    await api(key, 'POST', '/v1/betaBuildLocalizations', {
+      data: { type: 'betaBuildLocalizations', attributes: { locale: 'en-US', whatsNew: WHAT_TO_TEST }, relationships: { build: { data: { type: 'builds', id: build.id } } } },
+    });
+  } else if (!buildEnglish.attributes.whatsNew) {
+    await api(key, 'PATCH', `/v1/betaBuildLocalizations/${buildEnglish.id}`, { data: { type: 'betaBuildLocalizations', id: buildEnglish.id, attributes: { whatsNew: WHAT_TO_TEST } } });
+  }
+  console.log('beta description and what to test: set');
+}
+
 async function external(version) {
   const key = await ascKey();
   const build = await buildReview(key, version);
   if (!build) throw new Error(`no VALID unexpired build${version ? ` ${version}` : ''}`);
+  await betaDetails(key, build);
   let groups = await externalGroups(key);
   if (!groups.some(g => g.attributes.name === PUBLIC_GROUP)) {
     const { data } = await api(key, 'POST', '/v1/betaGroups', {

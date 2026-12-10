@@ -1,6 +1,9 @@
-import type { Agent } from '@plyr/next-core/auth-state';
+import type { Auth } from '@plyr/next-core/auth-state';
+import type { RepoRpc } from '@plyr/next-core/publishing/repo-rpc';
 import { preferenceTransport } from '@plyr/next-core/preference-transport';
+import { withHiddenTagsRecord } from '@plyr/next-core/feed-preferences';
 import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
+import { KEEP_PLAYING_CHOSEN, savedKeepPlaying } from '@plyr/next-core/keep-playing';
 import { DEFAULT_AT_CLIENT, isAtClient, type AtClientName } from '@plyr/next-core/at-clients';
 import { invalidate } from '$app/navigation';
 import { authConfig } from './auth-config';
@@ -45,7 +48,7 @@ type Preferences = {
 };
 
 const defaults: Preferences = {
-	theme: 'system', accent: accents[0].color, font: undefined, scale: 1, hiddenTags: DEFAULT_HIDDEN_TAGS, playThrough: true, keepPlaying: false, tealScrobbling: false, allowComments: false, atprotoClient: DEFAULT_AT_CLIENT
+	theme: 'system', accent: accents[0].color, font: undefined, scale: 1, hiddenTags: DEFAULT_HIDDEN_TAGS, playThrough: true, keepPlaying: true, tealScrobbling: false, allowComments: false, atprotoClient: DEFAULT_AT_CLIENT
 };
 type Account = {
 	key: string;
@@ -85,7 +88,8 @@ function decode(value: unknown, remote = false): Partial<Preferences> {
 		if (remote ? scales.some(scale => scale.value === value) : value >= 0.9 && value <= 2) result.scale = value;
 	}
 	if (typeof playThrough === 'boolean') result.playThrough = playThrough;
-	if (typeof keepPlaying === 'boolean') result.keepPlaying = keepPlaying;
+	const saved = savedKeepPlaying(keepPlaying, remote || read(KEEP_PLAYING_CHOSEN).chosen === true);
+	if (saved !== undefined) result.keepPlaying = saved;
 	if (typeof tealScrobbling === 'boolean') result.tealScrobbling = tealScrobbling;
 	if (typeof allowComments === 'boolean') result.allowComments = allowComments;
 	if (isAtClient(atprotoClient)) result.atprotoClient = atprotoClient;
@@ -144,7 +148,9 @@ async function sync() {
 	}
 }
 
-export function restorePrefs(did: string | null, agent: Agent | null, accountSync: boolean) {
+type Signed = Pick<Auth<RepoRpc>, 'did' | 'agent' | 'rpc' | 'accountSync' | 'feedPreferences'>;
+
+export function restorePrefs({ did, agent, rpc, accountSync, feedPreferences }: Signed) {
 	account?.controller.abort();
 	account = undefined;
 	tealVerified = false;
@@ -158,13 +164,14 @@ export function restorePrefs(did: string | null, agent: Agent | null, accountSyn
 	const controller = new AbortController();
 	account = {
 		key: cacheKey, controller, pending: decode(cached.pending), busy: false,
-		request: agent && accountSync ? preferenceTransport(agent, authConfig, controller.signal) : undefined
+		request: agent && accountSync ? withHiddenTagsRecord(preferenceTransport(agent, authConfig, controller.signal), rpc && feedPreferences ? { rpc, did, collection: authConfig.NSID.preferences } : null, () => prefs.hiddenTags) : undefined
 	};
 	apply({ ...local, ...decode(cached.prefs), ...account.pending });
 	void sync();
 }
 
 export function setPrefs(patch: Partial<Preferences>) {
+	if (patch.keepPlaying !== undefined) write(KEEP_PLAYING_CHOSEN, { chosen: true });
 	apply(patch);
 	if (!account) {
 		write(key, prefs);

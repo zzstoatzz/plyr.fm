@@ -5,6 +5,7 @@ const get_artist_metrics = @import("../internal/application/get_artist_metrics.z
 const ArtistStore = @import("../internal/index/artist_store.zig").ArtistStore;
 const ArtistMetricStore = @import("../internal/metrics/artist_metric_store.zig").ArtistMetricStore;
 const response = @import("response.zig");
+const providers = @import("../internal/space/providers.zig");
 
 pub fn get(
     request: *Exchange,
@@ -15,7 +16,12 @@ pub fn get(
     request_id: []const u8,
 ) !void {
     switch (get_artist.execute(allocator, store, identifier)) {
-        .found => |value| {
+        .found => |found| {
+            var value = found;
+            // a bad config offers no stores rather than failing the artist read
+            if (providers.Config.fromEnv(allocator)) |config| {
+                value.store_providers = try providers.openTo(allocator, &providers.builtin, config, value.did);
+            } else |_| {}
             const body = try std.json.Stringify.valueAlloc(allocator, value, .{});
             try response.json(request, .ok, body, request_id, cors);
         },

@@ -85,6 +85,7 @@ export function createPersonalPlayback(options: Options) {
   }, undefined, () => ({ account: source === 'anonymous' ? 'signed out' : source ? 'signed in' : 'not started' }));
   const continuation = new QueueContinuation(options.recent);
   let continuing: Promise<void> | undefined;
+  let mirrored: boolean | undefined;
   let context = '';
   let owned = false;
   let pausedHere = false;
@@ -113,6 +114,7 @@ export function createPersonalPlayback(options: Options) {
     previous?.close();
     continuation.reset();
     continuing = undefined;
+    mirrored = undefined;
     context = '';
     source = account;
     const version = ++generation;
@@ -227,7 +229,11 @@ export function createPersonalPlayback(options: Options) {
           if (current.wire) void apply(current.wire, true);
           return;
         }
-        if (wire.revision === 0 && wire.queue.length === 0 && wire.personal?.keepPlaying !== playback().keepPlaying) void current.edit({ action: 'setContinuation', keepPlaying: playback().keepPlaying });
+        const chosen = current.takeChoice();
+        if (chosen && wire.queue[wire.index]?.key !== chosen && wire.queue.some(ref => ref.key === chosen)) { adoptAudio = true; await current.dispatch({ action: 'selectTrack', entryKey: chosen, playing: playback().playing() }); }
+        // the account's keep playing switch follows this device's setting, which follows the account's saved one
+        mirrored = playback().keepPlaying;
+        if (wire.personal && wire.personal.keepPlaying !== mirrored) void current.edit({ action: 'setContinuation', keepPlaying: mirrored });
         if (resuming) {
           resuming = false;
           if (wire.personal?.output?.clientId === client) await current.dispatch(progressIntent(current, playback().position()));
@@ -287,6 +293,7 @@ export function createPersonalPlayback(options: Options) {
   function keepPlaying() { return session?.wire?.personal?.keepPlaying ?? playback().keepPlaying; }
   function save() {
     const target = playback();
+    if (session?.wire && mirrored !== undefined && target.keepPlaying !== mirrored) setKeepPlaying(target.keepPlaying);
     if (session?.initialized && !target.suspended) void session.save(snapshot.restoredPosition ?? target.position(), target.repeat, keepPlaying());
   }
   function tick() {
@@ -399,7 +406,7 @@ export function createPersonalPlayback(options: Options) {
     if (current.wire && !owned) return;
     if (current.state.index + 1 >= current.state.entries.length && playback().repeat !== 'all') await ensureContinuation(explicit);
     if (current !== session || (playback().suspended || held)) return;
-    if (current.wire) { await current.dispatch({ action: 'advance' }); return; }
+    if (current.wire && current.online) { await current.dispatch({ action: 'advance' }); return; }
     if (current.state.index + 1 < current.state.entries.length) select(current.state.index + 1);
     else if (playback().repeat === 'all' && current.state.entries.length) select(0);
     else playback().pause();
@@ -509,16 +516,18 @@ export function createPersonalPlayback(options: Options) {
     void session.editMany(tracks.map(track => ({ action: 'enqueue', entry: queueReference(track, options.id()) })));
   }
   function edit(intent: Parameters<PersonalQueue['edit']>[0]) { void session?.edit(intent); }
+  function setKeepPlaying(value: boolean) { mirrored = value; edit({ action: 'setContinuation', keepPlaying: value }); }
   function select(at: number) {
     pausedHere = false;
     forget();
     const current = session;
     const entry = current?.state.entries[at];
     if (!entry || !current) return;
-    if (!command({ action: 'selectTrack', entryKey: entry.key, playing: true })) {
-      local({ ...current.state, index: at });
-      void playback().load(current.state.entries.map(entry => entry.track), at).then(ready => { if (ready) playback().play(); });
-    }
+    // a skip never waits on the account queue: while it reconnects the track plays here and the queue hears it once back
+    if (current.synchronized && !current.online) current.choose(entry.key);
+    else if (command({ action: 'selectTrack', entryKey: entry.key, playing: true })) return;
+    else local({ ...current.state, index: at });
+    void playback().load(current.state.entries.map(entry => entry.track), at).then(ready => { if (ready) playback().play(); });
   }
   function checkpoint(position?: number) {
     const current = session;
@@ -555,7 +564,7 @@ export function createPersonalPlayback(options: Options) {
 
   return { subscribe, getSnapshot: () => snapshot, start, save, tick, prepareLogin, refresh, configureContinuation,
     ensureContinuation, hasRemoteClock, keepPlaying,
-    diagnose: () => ({ waiting: snapshot.waiting, pendingPlay: pendingPlay !== undefined, session: !!session, synchronized: !!session?.synchronized, online: !!session?.online, owned: owned, early: early.length }), unstick: () => { playRequest++; pendingPlay = undefined; early.drain(); update('waiting', false); }, position, duration, setKeepPlaying: (value: boolean) => edit({ action: 'setContinuation', keepPlaying: value }), checkpoint, ownsOutput: () => owned, next, resume, defer, command, play, select, local, remember,
+    diagnose: () => ({ waiting: snapshot.waiting, pendingPlay: pendingPlay !== undefined, session: !!session, synchronized: !!session?.synchronized, online: !!session?.online, owned: owned, early: early.length }), unstick: () => { playRequest++; pendingPlay = undefined; early.drain(); update('waiting', false); }, position, duration, setKeepPlaying, checkpoint, ownsOutput: () => owned, next, resume, defer, command, play, select, local, remember,
     enqueue, enqueueCollection, playNext,
     remove: (at: number) => { const entry = session?.state.entries[at]; if (entry) edit({ action: 'removeEntry', entryKey: entry.key }); },
     move: (from: number, to: number) => {

@@ -1,6 +1,6 @@
 import type { AuthConfig } from './auth-config.ts';
 import { reportError as report } from './report-error.ts';
-import { didDocument, pdsEndpoint, pdsSupportsSpaces } from './identity.ts';
+import { didDocument } from './identity.ts';
 
 export type Did = `did:${string}:${string}`;
 export type Agent = { handle(path: string, init?: RequestInit): Promise<Response> };
@@ -18,6 +18,8 @@ export type Auth<Rpc> = {
 	supporterDownloads: boolean;
 	policyEditing: boolean;
 	commenting: boolean;
+	/** may save hidden tags to the account's own preferences record */
+	feedPreferences: boolean;
 	closing: boolean;
 	reporting: boolean;
 	moderating: boolean;
@@ -26,10 +28,10 @@ export type Auth<Rpc> = {
 };
 
 export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agent) => Rpc) {
-	const { BASE_SCOPE_PARTS, SCOPE_PARTS, SYNC_SCOPE_PARTS, hasJamGrant, hasSyncGrant, hasPrivatePublishGrant, hasPrivateDeleteGrant, hasUploadGrant, hasDownloadGrant, hasPolicyGrant, hasCommentGrant, hasCloseGrant, hasReportGrant, hasModeratorGrant } = config;
+	const { BASE_SCOPE_PARTS, SCOPE_PARTS, hasJamGrant, hasSyncGrant, hasPrivatePublishGrant, hasPrivateDeleteGrant, hasUploadGrant, hasDownloadGrant, hasPolicyGrant, hasCommentGrant, hasPreferencesGrant, hasCloseGrant, hasReportGrant, hasModeratorGrant } = config;
 	const initial: Auth<Rpc> = {
 		did: null, ready: false, handle: null, agent: null, rpc: null,
-		jamSpace: false, accountSync: false, privatePublishing: false, privateDeleting: false, uploadStorage: false, supporterDownloads: false, policyEditing: false, commenting: false, closing: false, reporting: false, moderating: false, error: null, scopeRejected: false
+		jamSpace: false, accountSync: false, privatePublishing: false, privateDeleting: false, uploadStorage: false, supporterDownloads: false, policyEditing: false, commenting: false, feedPreferences: false, closing: false, reporting: false, moderating: false, error: null, scopeRejected: false
 	};
 
 	let state = initial;
@@ -48,7 +50,7 @@ export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agen
 	}
 
 	function setAuth(did: Did, agent: Agent, scope: string) {
-		update({ ...initial, ready: true, did, agent, rpc: createRpc(agent), jamSpace: hasJamGrant(scope), accountSync: hasSyncGrant(scope), privatePublishing: hasPrivatePublishGrant(scope, did), privateDeleting: hasPrivateDeleteGrant(scope, did), uploadStorage: hasUploadGrant(scope), supporterDownloads: hasDownloadGrant(scope), policyEditing: hasPolicyGrant(scope), commenting: hasCommentGrant(scope), closing: hasCloseGrant(scope, did), reporting: hasReportGrant(scope), moderating: hasModeratorGrant(scope) });
+		update({ ...initial, ready: true, did, agent, rpc: createRpc(agent), jamSpace: hasJamGrant(scope), accountSync: hasSyncGrant(scope), privatePublishing: hasPrivatePublishGrant(scope, did), privateDeleting: hasPrivateDeleteGrant(scope, did), uploadStorage: hasUploadGrant(scope), supporterDownloads: hasDownloadGrant(scope), policyEditing: hasPolicyGrant(scope), commenting: hasCommentGrant(scope), feedPreferences: hasPreferencesGrant(scope), closing: hasCloseGrant(scope, did), reporting: hasReportGrant(scope), moderating: hasModeratorGrant(scope) });
 		void didDocument(did).then(doc => {
 			if (state.agent !== agent) return;
 			update({ ...state, handle: doc.alsoKnownAs?.find(value => value.startsWith('at://'))?.slice(5) ?? null });
@@ -65,15 +67,9 @@ export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agen
 		}
 	}
 
-	async function scopeFor(identifier: string, deviceOnly: boolean): Promise<string> {
-		if (deviceOnly) return BASE_SCOPE_PARTS.join(' ');
-		try {
-			const did = identifier.startsWith('did:') ? identifier : await resolveHandle(identifier);
-			if (typeof did === 'string' && await pdsSupportsSpaces(await pdsEndpoint(did))) return SCOPE_PARTS.join(' ');
-		} catch {
-			/* Space scopes are optional when capability discovery fails. */
-		}
-		return SYNC_SCOPE_PARTS.join(' ');
+	// every host has spaces, so sign-in always asks for them
+	function scopeFor(deviceOnly: boolean): string {
+		return (deviceOnly ? BASE_SCOPE_PARTS : SCOPE_PARTS).join(' ');
 	}
 	return { subscribe, initial, clearAuth, getAuth, setAuth, scopeFor };
 }

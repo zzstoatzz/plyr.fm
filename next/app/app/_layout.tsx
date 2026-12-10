@@ -22,6 +22,8 @@ import { usePreferences } from '../src/preferences';
 import { usesLiquidTabs } from '../src/tab-platform';
 import { UploadQueueHost } from '../src/publishing/UploadQueue';
 import { PdsAudioHost } from '../src/PdsAudio';
+import { LegacyGatedHost } from '../src/LegacyGated';
+import { SiriHost } from '../src/siri/SiriHost';
 import { UploadIslandHost, useIslandHidesStatusBar } from '../src/publishing/UploadIsland';
 
 export default function RootLayout() {
@@ -35,12 +37,14 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError) return null;
   return <GestureHandlerRootView style={{ flex: 1 }}><PreferencesProvider value={prefs}>
     <AppearanceProvider preferences={prefs.preferences}>
-      <PlaybackProvider playThrough={prefs.preferences.playThrough} keepPlaying={prefs.preferences.keepPlaying} volume={prefs.preferences.volume}>
+      <PlaybackProvider playThrough={prefs.preferences.playThrough} keepPlaying={prefs.preferences.keepPlaying} hiddenTags={prefs.preferences.hiddenTags} volume={prefs.preferences.volume}>
         <RadioProvider>
           <UploadQueueHost />
           <Shell />
           <UploadIslandHost />
           <PdsAudioHost />
+          <LegacyGatedHost />
+          <SiriHost />
         </RadioProvider>
       </PlaybackProvider>
     </AppearanceProvider>
@@ -112,7 +116,7 @@ function Shell() {
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
             <ChartBar size={21} color={theme.muted} />
           </Pressable></Link>}
-          {path !== '/settings' && <Link href="/settings" asChild><Pressable accessibilityRole="link" accessibilityLabel="Settings"
+          {path === '/portal' && <Link href="/settings" asChild><Pressable accessibilityRole="link" accessibilityLabel="Settings"
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
             <Settings size={20} color={theme.muted} />
           </Pressable></Link>}

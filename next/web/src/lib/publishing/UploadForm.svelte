@@ -33,7 +33,6 @@
   import { auth } from '$lib/auth';
   import { coverImage } from '$lib/media/cover-image';
   import { canonicalAudioFile } from '$lib/media/audio-file';
-  import { clock, fileSize } from '$lib/media/format';
   import { createPds } from '$lib/pds';
   import { queuedDrafts, uploadStorage } from '$lib/storage/upload-storage';
   import { uploadQueue } from '$lib/upload';
@@ -70,7 +69,6 @@
   const owner = untrack(() => account.did);
   const pds = untrack(() => createPds(account));
   const draftKey = `plyr-upload-draft:${owner}`;
-  const consentKey = `plyr-storage-consent:${owner}`;
   const autoTagKey = `plyr-auto-tag:${owner}`;
   let live = false;
   let hydrated = $state(false);
@@ -90,7 +88,6 @@
   let dropTarget = $state<string>();
   let pickInto: AlbumPick | undefined;
   let finished = $state<{ jobId: string; title: string; cover?: File; joined?: AlbumPick }>();
-  let consent = $state(false);
   let autoTag = $state(false);
   let editorDraft = $derived(JSON.stringify({ title, album, albumUri: target?.uri, description, tags, autoTag, features, explicit, access, options, named: !!title && title === autoTitle }));
   let reattach = $state(false);
@@ -129,7 +126,7 @@
 
   let editing = $derived(!!audio || !!cover || reattach || !!(title || album || description || tags || features.length));
   let blocked = $derived(submitting || privateBusy || !audio || !title.trim() || !artist || !!tagProblem || imageBusy || tooLargeClosed || !!accessSignIn || (!privateTrack && !!options.sell && !account.accountSync)
-    || (privateTrack ? privateBlocked : (loading || !!recoveryProblem || creationBlocksUpload || (service && ((soleCopy && !consent) || !account.uploadStorage)))));
+    || (privateTrack ? privateBlocked : (loading || !!recoveryProblem || creationBlocksUpload || (service && (!account.uploadStorage)))));
 
   function isImage(file: File) {
     return file.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp|gif|avif)$/i.test(file.name);
@@ -211,7 +208,6 @@
         if ('access' in saved && !startOnlyYou) access = readAccessDraft(saved.access);
       }
       reattach = !!(title || album || description || tags);
-      consent = localStorage.getItem(consentKey) === 'yes';
       autoTag = draft && typeof draft === 'object' && 'autoTag' in draft && typeof draft.autoTag === 'boolean'
         ? draft.autoTag
         : localStorage.getItem(autoTagKey) === 'yes';
@@ -254,8 +250,6 @@
       draftProblem = '';
     } catch { draftProblem = 'changes to this draft could not be saved on this device.'; }
     try {
-      if (consent) localStorage.setItem(consentKey, 'yes');
-      else localStorage.removeItem(consentKey);
       if (autoTag) localStorage.setItem(autoTagKey, 'yes');
       else localStorage.removeItem(autoTagKey);
     } catch {}
@@ -485,7 +479,6 @@
       <button type="button" class="pill primary" onclick={() => openPicker()}><Icon name="plus" size={18} />choose audio</button>
       <p class="formats">{PUBLIC_AUDIO_FORMATS.toLowerCase()} · up to 1.5 GB each</p>
       {#if audioProblem}<p class="problem" role="alert">{audioProblem}</p>{/if}
-      {#if artist}<p class="formats">posts to your profile as {artist}</p>{/if}
     </div>
     {#if albums.length && !privateTrack}
       <section class="shelf" aria-labelledby="add-to-album">
@@ -498,7 +491,7 @@
                 ondragover={event => { if (event.dataTransfer?.types.includes('Files')) { event.preventDefault(); event.stopPropagation(); dragging = false; dropTarget = pick.uri; } }}
                 ondragleave={() => { if (dropTarget === pick.uri) dropTarget = undefined; }}
                 ondrop={event => { event.stopPropagation(); drop(event, pick); }}>
-                <span class="art"><Artwork src={pick.cover} size={176} fallbackIcon="disc" />{#if dropTarget === pick.uri}<span class="into">add to {pick.name}</span>{/if}</span>
+                <span class="art"><Artwork src={pick.cover} fallbackIcon="disc" />{#if dropTarget === pick.uri}<span class="into">add to {pick.name}</span>{/if}</span>
                 <b>{pick.name}</b>
                 <small>{pick.count} {pick.count === 1 ? 'track' : 'tracks'}</small>
               </button>
@@ -511,58 +504,41 @@
   {:else}
     <div class="sheet">
       <div class="backdrop" aria-hidden="true">{#if coverPreview}<img src={coverPreview} alt="" />{/if}</div>
-      <aside class="side">
+      <header class="hero">
         <div class="cover-slot">
-          <button type="button" class="cover" class:empty={!coverPreview} disabled={imageBusy} onclick={() => coverInput?.click()} aria-label={cover ? 'change cover' : 'choose cover'}>
+          <button type="button" class="cover" class:empty={!coverPreview} disabled={imageBusy} onclick={() => coverInput?.click()} aria-label={cover ? 'change cover' : 'add a cover'}>
             {#if coverPreview}
               <img src={coverPreview} alt="selected cover preview" width="320" height="320" />
-              <span class="cover-chip"><Icon name="image" size={15} />change cover</span>
             {:else}
-              <span class="cover-empty">
-                <Icon name="image" size={30} stroke={1.6} />
-                <b>{imageBusy ? 'preparing your cover…' : 'add a cover'}</b>
-                <small>optional · any photo or image</small>
-              </span>
+              <span class="cover-empty"><Icon name="image" size={26} stroke={1.6} /><b>{imageBusy ? 'preparing…' : 'add cover'}</b></span>
             {/if}
           </button>
           {#if cover}
-            <button type="button" class="remove" disabled={imageBusy} aria-label="remove cover" onclick={() => { cover = undefined; if (coverInput) coverInput.value = ''; }}><Icon name="x" size={16} /></button>
-          {/if}
-          {#if imageBusy && coverPreview}<p class="cover-note" role="status">preparing your cover…</p>{/if}
-          {#if coverProblem}<p class="problem cover-note" role="alert">{coverProblem}</p>{/if}
-        </div>
-        <div class="meta">
-          {#if audio}
-            {#if duration}<span class="chip strong">{clock(duration)}</span>{/if}
-            <span class="chip file" title={audio.name}>{audio.name} · {fileSize(audio.size)}</span>
-            <button type="button" class="chip action" onclick={() => openPicker()}><Icon name="wave" size={15} />change audio</button>
-          {:else}
-            <span class="chip">your draft is still here. choose the audio file again.</span>
-            <button type="button" class="chip action" onclick={() => openPicker()}><Icon name="wave" size={15} />choose audio</button>
+            <button type="button" class="remove" disabled={imageBusy} aria-label="remove cover" onclick={() => { cover = undefined; if (coverInput) coverInput.value = ''; }}><Icon name="x" size={15} /></button>
           {/if}
         </div>
-        {#if service}
-          {#if soleCopy}<label class="consent"><input type="checkbox" bind:checked={consent} /><span><b>use plyr.fm storage</b> this file is over 100 MB, more than a track can keep on your PDS, so plyr.fm keeps it and serves it so it plays everywhere. playback and downloads are public.</span></label>
-          {:else}<p class="consent note"><span><b>your PDS keeps the original</b> plyr.fm adds an mp3 copy so it plays everywhere. playback and downloads are public.</span></p>{/if}
-          {#if !account.uploadStorage}<p class="problem">sign in again to allow plyr.fm storage. what you typed stays here. <a href="/login?return_to=%2Fupload">sign in again</a></p>{/if}
-        {/if}
-      </aside>
-      <div class="main">
         <div class="copy">
-          <span class="kind">new track</span>
-          <label class="title">
-            <input bind:value={title} aria-label="title" maxlength="256" required placeholder="name this track" />
-            <Icon name="edit" size={18} />
-          </label>
-          {#if artist}
-            <p class="owner"><span class="avatar"><Artwork src={profileAvatar} size={24} fallbackIcon="user" /></span>posts to your profile as {artist}</p>
+          <input class="title" bind:value={title} aria-label="title" maxlength="256" required placeholder="name this track" />
+          {#if artist}<p class="owner"><span class="avatar"><Artwork src={profileAvatar} fallbackIcon="user" /></span>{artist}</p>{/if}
+          {#if audio}
+            <AudioPreview file={audio} bind:duration />
+            <p class="file"><span title={audio.name}>{audio.name}</span><button type="button" class="link" onclick={() => openPicker()}>replace</button></p>
+          {:else}
+            <p class="file"><span>choose the audio again to finish this draft.</span><button type="button" class="link" onclick={() => openPicker()}>choose audio</button></p>
           {/if}
+          {#if imageBusy && coverPreview}<p class="note" role="status">preparing your cover…</p>{/if}
+          {#if coverProblem}<p class="problem" role="alert">{coverProblem}</p>{/if}
           {#if audioProblem}<p class="problem" role="alert">{audioProblem}</p>{/if}
-          {#if audio}<AudioPreview file={audio} bind:duration />{/if}
           {#if tooLargeClosed}<p class="problem" role="alert">closed tracks can be up to 100 MB for now. choose a smaller file or make it open.</p>{/if}
+          {#if soleCopy}<p class="note held"><Icon name="info" size={15} />too big for your account, so plyr.fm will hold this one for you.</p>{/if}
+          {#if service && !account.uploadStorage}<p class="problem">sign in again to finish this upload. what you typed stays here. <a href="/login?return_to=%2Fupload">sign in again</a></p>{/if}
         </div>
-        {#if !privateTrack}<AlbumChoice {albums} bind:target bind:album closed={access.closed} disabled={submitting} />{/if}
-        <UploadDetails bind:tags bind:description bind:autoTag bind:features bind:explicit owner={owner ?? undefined} {tagProblem} onlyYou={privateTrack} />
+      </header>
+      <div class="fields">
+        <section class="panel" aria-label="about this track">
+          {#if !privateTrack}<AlbumChoice {albums} bind:target bind:album closed={access.closed} disabled={submitting} />{/if}
+          <UploadDetails bind:tags bind:description bind:autoTag bind:features bind:explicit owner={owner ?? undefined} {tagProblem} onlyYou={privateTrack} />
+        </section>
         <AccessPicker bind:access bind:options plyrStorage={service} needsSettings={options.sell && !privateTrack && !account.accountSync ? signInAgain : undefined} {artist} {title} cover={coverPreview} disabled={submitting} {checked} needsSignIn={accessSignIn || undefined} />
       </div>
     </div>
@@ -591,7 +567,7 @@
   .pill.primary { background: var(--accent); color: var(--on-accent); }
   .pill.primary:hover:not(:disabled) { filter: brightness(1.08); }
 
-  .door { display: grid; justify-items: center; align-content: center; gap: 0.8rem; min-height: 22rem; padding: 2rem 1.25rem; text-align: center; border-radius: 1.25rem; border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--line)); background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%), var(--surface); }
+  .door { display: grid; justify-items: center; align-content: center; gap: 0.8rem; min-height: 22rem; padding: 2rem 1.25rem; text-align: center; border-radius: 1.25rem; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%), var(--surface); }
   .drop-icon { width: 4.5rem; height: 4.5rem; display: grid; place-items: center; border-radius: 1.2rem; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
   .door h2 { font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -0.02em; }
   .door .narrow { display: none; }
@@ -612,43 +588,34 @@
   .album small { color: var(--faint); font-size: var(--t-12-8); }
   .formats { color: var(--faint); font-size: var(--t-13-6); }
 
-  .sheet { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(13rem, 20rem) minmax(0, 1fr); gap: clamp(1.5rem, 3vw, 2.5rem); align-items: start; }
-  .side { position: sticky; top: 1.5rem; display: grid; gap: 0.75rem; min-width: 0; }
-  .main { display: grid; gap: 1rem; min-width: 0; }
-  .backdrop { position: absolute; z-index: -1; inset: -3rem calc(-1 * clamp(1rem, 3vw, 2.25rem)) auto; height: 34rem; overflow: hidden; pointer-events: none; mask-image: linear-gradient(to bottom, black 35%, transparent); }
-  .backdrop img { width: 100%; height: 100%; object-fit: cover; filter: blur(48px) saturate(1.2); transform: scale(1.3); opacity: 0.55; }
-  .cover-slot { position: relative; width: 100%; display: grid; gap: 0.5rem; }
+  .sheet { position: relative; isolation: isolate; display: grid; gap: clamp(1.5rem, 3vw, 2.25rem); }
+  .backdrop { position: absolute; z-index: -1; inset: -3rem calc(-1 * clamp(1rem, 3vw, 2.25rem)) auto; height: 30rem; overflow: hidden; pointer-events: none; mask-image: linear-gradient(to bottom, black 30%, transparent); }
+  .backdrop img { width: 100%; height: 100%; object-fit: cover; filter: blur(56px) saturate(1.25); transform: scale(1.3); opacity: 0.5; }
+  .hero { display: grid; grid-template-columns: clamp(11rem, 18vw, 15rem) minmax(0, 1fr); gap: clamp(1.25rem, 3vw, 2.25rem); align-items: end; }
+  .cover-slot { position: relative; min-width: 0; }
   .cover { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; overflow: hidden; border-radius: 0.75rem; border: 0; background: var(--raised); box-shadow: 0 1.1rem 2.5rem rgb(0 0 0 / 0.3); }
-  .cover.empty { box-shadow: none; border: 2px dashed var(--line); background: var(--surface); }
-  .cover.empty:hover { border-color: var(--accent); }
+  .cover.empty { box-shadow: none; background: color-mix(in srgb, var(--raised) 80%, transparent); }
+  .cover.empty:hover { background: var(--hover); }
   .cover img { width: 100%; height: 100%; object-fit: cover; }
-  .cover-chip { position: absolute; left: 0.6rem; bottom: 0.6rem; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.7rem; border-radius: 999px; background: rgb(0 0 0 / 0.55); color: white; font-size: var(--t-12-8); font-weight: 700; backdrop-filter: blur(8px); }
-  .cover-empty { height: 100%; display: grid; place-items: center; align-content: center; gap: 0.4rem; padding: 1rem; color: var(--faint); }
-  .cover-empty b { color: var(--text); }
-  .cover-empty small { font-size: var(--t-12-8); }
-  .remove { position: absolute; top: 0.5rem; right: 0.5rem; width: 2rem; height: 2rem; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.55); color: white; backdrop-filter: blur(8px); }
-  .cover-note { font-size: var(--t-13-6); }
-  .copy { flex: 1; min-width: 0; display: grid; gap: 0.6rem; }
-  .copy > * { max-width: 100%; min-width: 0; }
-  .kind { color: var(--faint); font-size: var(--t-12); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-  .title { display: flex; align-items: center; gap: 0.5rem; border-bottom: 2px dashed color-mix(in srgb, var(--text) 25%, transparent); color: var(--faint); }
-  .title:focus-within { border-bottom-color: var(--accent); border-bottom-style: solid; }
-  .title input { flex: 1; min-width: 0; padding: 0.1rem 0; border: 0; outline: 0; background: none; color: var(--text); font-size: clamp(1.75rem, 4.5vw, 3.1rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
-  .title input::placeholder { color: var(--faint); opacity: 0.7; }
-  .owner { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); }
+  .cover-empty { height: 100%; display: grid; place-items: center; align-content: center; gap: 0.35rem; color: var(--faint); font-size: var(--t-14-4); }
+  .cover-empty b { color: var(--muted); }
+  .remove { position: absolute; top: 0.5rem; right: 0.5rem; width: 2rem; height: 2rem; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.5); color: white; backdrop-filter: blur(8px); opacity: 0.85; }
+  .copy { min-width: 0; display: grid; gap: 0.55rem; padding-bottom: 0.25rem; }
+  .title { width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0.4rem; outline: 0; background: none; color: var(--text); font-size: clamp(1.75rem, 4.2vw, 3rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; text-overflow: ellipsis; }
+  .title:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+  .title:focus { box-shadow: 0 2px 0 var(--accent); border-radius: 0; background: none; }
+  .title::placeholder { color: var(--faint); opacity: 0.7; }
+  .owner { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); font-weight: 700; }
   .avatar { width: 1.5rem; flex: none; border-radius: 50%; overflow: hidden; }
-  .meta { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-  .chip { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2rem; max-width: 100%; padding: 0.3rem 0.8rem; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--raised) 85%, transparent); color: var(--muted); font-size: var(--t-13-6); }
-  .chip.strong { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
-  .chip.file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 1.4rem; }
-  .chip.action { color: var(--text); font-weight: 700; }
-  .chip.action:hover { background: var(--hover); }
-  .consent { margin: 0; display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.75rem 0.9rem; border-radius: 0.75rem; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(16px); color: var(--muted); font-size: var(--t-14-4); line-height: 1.4; cursor: pointer; }
-  .consent.note { cursor: default; }
-  .consent b { color: var(--text); margin-right: 0.25rem; }
-  .consent input { accent-color: var(--accent); }
-  .consent input { width: 1.2rem; height: 1.2rem; flex: none; margin: 0.1rem 0 0; }
-
+  .copy :global(.preview) { margin-top: 0.35rem; }
+  .file { display: flex; align-items: baseline; gap: 0.6rem; min-width: 0; color: var(--faint); font-size: var(--t-13-6); }
+  .file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .link { flex: none; padding: 0; border: 0; background: none; color: var(--muted); font-weight: 700; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
+  .link:hover { color: var(--text); }
+  .note { color: var(--muted); font-size: var(--t-13-6); }
+  .note.held { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .fields { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: clamp(1rem, 2.5vw, 2rem); align-items: start; }
+  .panel { display: grid; min-width: 0; border-radius: 1rem; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px); }
 
   .bar { position: sticky; bottom: calc(1rem + var(--bar-offset, 0px)); z-index: 3; display: flex; align-items: center; gap: 1rem; padding: 0.5rem 0.5rem 0.5rem 0.75rem; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px); box-shadow: 0 0.6rem 2rem rgb(0 0 0 / 0.14); }
   .hint { flex: 1; text-align: right; color: var(--faint); font-size: var(--t-13-6); }
@@ -667,17 +634,18 @@
     .door .narrow { display: inline; }
     .wide { display: none; }
     .shelf ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
-    .sheet { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-    .side { position: static; justify-items: center; text-align: center; }
-    .backdrop { inset: -2rem -1rem auto; height: 26rem; }
-    .cover-slot { width: min(15rem, 56vw); }
-    .copy { width: 100%; justify-items: center; }
-    .title { width: 100%; }
-    .title input { text-align: center; }
-    .owner, .meta { justify-content: center; }
-    .meta { width: 100%; }
-    .copy :global(.preview) { width: 100%; }
-    .consent { text-align: left; }
+    .sheet { gap: 1.25rem; }
+    .backdrop { inset: -2rem -1rem auto; height: 22rem; }
+    .hero { grid-template-columns: 6.5rem minmax(0, 1fr); gap: 1rem; align-items: center; }
+    .hero .copy { display: contents; }
+    .hero .title, .hero .owner { grid-column: 2; }
+    .cover-slot { grid-row: 1 / span 2; }
+    .title { font-size: 1.6rem; align-self: end; }
+    .owner { align-self: start; }
+    .hero :global(.preview), .file, .hero .note, .hero .problem { grid-column: 1 / -1; }
+    .remove { width: 1.6rem; height: 1.6rem; top: 0.3rem; right: 0.3rem; }
+    .cover-empty { font-size: var(--t-12-8); }
+    .fields { grid-template-columns: minmax(0, 1fr); }
     .bar { gap: 0.5rem; padding: 0.4rem; }
     .hint { display: none; }
     .summary { flex: 1; min-height: 3rem; }

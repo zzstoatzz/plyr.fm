@@ -14,6 +14,11 @@ on:
       - "next/core/**"
       - ".github/workflows/next-ota.yml"
   workflow_dispatch:
+    inputs:
+      build:
+        description: "shipped build number to target (next-ios/<n>); empty = newest. dispatch on a branch cut from that tag to patch an older build."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -52,10 +57,13 @@ jobs:
         id: runtime
         if: env.EXPO_TOKEN != ''
         working-directory: next/app
+        env:
+          BUILD: ${{ inputs.build }}
         run: |
           fingerprint() { npx --no-install expo-updates fingerprint:generate --platform ios | jq -er .hash; }
           head=$(fingerprint)
-          tag=$(git tag -l 'next-ios/*' --sort=-v:refname | head -1)
+          tag=${BUILD:+next-ios/$BUILD}
+          tag=${tag:-$(git tag -l 'next-ios/*' --sort=-v:refname | head -1)}
           test -n "$tag"
           git worktree add --detach "$RUNNER_TEMP/shipped" "$tag"
           (cd "$RUNNER_TEMP/shipped/next" && bun install --frozen-lockfile > /dev/null)

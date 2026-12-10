@@ -77,10 +77,9 @@ const ai_artist_filter =
     \\    AND v.owner_did NOT IN (
     \\      SELECT own.owner_did FROM plyr_index.track_records AS own
     \\      JOIN plyr_index.legacy_track_tags AS annotation
-    \\        ON annotation.record_uri = own.record_uri AND annotation.observed_record_cid = own.record_cid
+    \\        ON annotation.record_uri = own.record_uri
     \\      JOIN plyr_index.track_tag_records AS observed
-    \\        ON observed.record_uri = annotation.record_uri
-    \\        AND observed.record_cid = annotation.observed_record_cid AND NOT observed.tags_present
+    \\        ON observed.record_uri = annotation.record_uri AND NOT observed.tags_present
     \\      WHERE NOT own.deleted AND own.collection = $1
     \\        AND annotation.tag = ANY(plyr_index.normalize_track_tags($6::text[]))
     \\    )
@@ -94,31 +93,29 @@ const ai_artist_filter =
 
 const chart_query =
     \\WITH period_likes AS MATERIALIZED (
-    \\  SELECT likes.subject_uri, likes.subject_cid,
+    \\  SELECT likes.subject_uri,
     \\    COUNT(DISTINCT likes.owner_did)::bigint AS like_count
     \\  FROM plyr_index.like_records AS likes
     \\  JOIN plyr_index.account_availability AS liker_account
     \\    ON liker_account.repo_did = likes.owner_did AND liker_account.available
     \\  WHERE $4::bigint IS NOT NULL AND likes.collection = $3 AND NOT likes.deleted
     \\    AND likes.record_created_at_us >= $4::bigint
-    \\  GROUP BY likes.subject_uri, likes.subject_cid
+    \\  GROUP BY likes.subject_uri
     \\),
     \\ranked_likes AS MATERIALIZED (
-    \\  SELECT counts.subject_uri, counts.subject_cid,
+    \\  SELECT counts.subject_uri,
     \\    CASE WHEN $4::bigint IS NULL THEN counts.like_count
     \\      ELSE COALESCE(period_likes.like_count, 0) END AS period_like_count,
     \\    counts.like_count AS all_time_like_count
     \\  FROM plyr_index.track_like_counts AS counts
     \\  LEFT JOIN period_likes
     \\    ON period_likes.subject_uri = counts.subject_uri
-    \\    AND period_likes.subject_cid = counts.subject_cid
     \\  WHERE counts.collection = $3
     \\),
     \\page AS MATERIALIZED (
     \\  SELECT v.record_uri, ranked_likes.period_like_count, ranked_likes.all_time_like_count
 ++ "\n" ++ composed.page_from ++ "\n" ++
     \\JOIN ranked_likes ON ranked_likes.subject_uri = v.record_uri
-    \\  AND ranked_likes.subject_cid = v.record_cid
     \\WHERE ranked_likes.period_like_count > 0
 ++ "\n" ++ composed.discovery_policy ++ "\n" ++ ai_artist_filter ++ "\n" ++
     \\ORDER BY ranked_likes.period_like_count DESC,

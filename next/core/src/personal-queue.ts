@@ -49,6 +49,7 @@ export class PersonalQueue {
   private commands = new Map<string, { finish(value: boolean): void; timer: ReturnType<typeof setTimeout> }>();
   private checkpoint?: QueueCheckpoint;
   private localVersion = 0;
+  private chosen?: string; // an entry picked while the socket was down: it plays here now and the server hears it on reconnect
   initialized = false;
   private readonly options: PersonalQueueOptions;
 
@@ -134,8 +135,16 @@ export class PersonalQueue {
     return { queue: state.entries.map(entry => queueReference(entry.track, entry.key)), index: Math.max(0, state.index),
       playing: false, positionMs: Math.round((this.checkpoint?.position ?? 0) * 1000),
       personal: { explicitEnd: queue.explicitEnd(state), tailKind: state.tail?.kind ?? null, label: state.tail?.label ?? null,
-        repeat: this.checkpoint?.repeat ?? 'off', keepPlaying: this.checkpoint?.keepPlaying ?? false, cursor: null } };
+        repeat: this.checkpoint?.repeat ?? 'off', keepPlaying: this.checkpoint?.keepPlaying ?? true, cursor: null } };
   }
+
+  choose(key: string) {
+    const at = this.state.entries.findIndex(entry => entry.key === key);
+    if (at < 0) return;
+    this.chosen = key;
+    this.local({ ...this.state, index: at });
+  }
+  takeChoice() { const key = this.chosen; this.chosen = undefined; return key; }
 
   local(state: queue.QueueState<Track>) {
     if (this.closed) return;
@@ -317,8 +326,10 @@ export class PersonalQueue {
       if (track && track.metadata.duration_seconds === null && ref.durationMs > 0) this.cache.set(ref.id, { ...track, metadata: { ...track.metadata, duration_seconds: ref.durationMs / 1000 } });
     }
     let state: queue.QueueState<Track> = { entries: wire.queue.map(ref => ({ key: ref.key!, track: this.cache.get(ref.id) ?? unavailable(ref) })),
-      index: wire.queue.length ? wire.index : -1, ...(personal.tailKind ? { tail: { from: personal.explicitEnd, kind: personal.tailKind, label: personal.label ?? 'latest tracks' } } : {}) };
+      index: wire.queue.length ? wire.index : -1, ...(personal.tailKind ? { tail: { from: personal.explicitEnd, kind: personal.tailKind, label: personal.label ?? 'keep playing' } } : {}) };
     for (const mutation of this.mutations) state = this.reduce(state, mutation.intent);
+    const chosen = this.chosen ? state.entries.findIndex(entry => entry.key === this.chosen) : -1;
+    if (chosen >= 0) state = { ...state, index: chosen };
     const previous = this.state;
     const same = previous.index === state.index && previous.entries.length === state.entries.length
       && previous.entries.every((entry, at) => entry.key === state.entries[at].key && entry.track === state.entries[at].track)

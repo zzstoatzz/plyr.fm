@@ -559,10 +559,26 @@ export async function ogImage(page, origin, api, fetcher = fetch) {
 }
 
 const API_ORIGIN = '__PLYR_API_ORIGIN__';
+const SITE_ORIGIN = '__PLYR_SITE_ORIGIN__';
+const OLD_SITE_HOST = 'next.plyr.fm';
+
+/**
+ * next.plyr.fm once plyr.fm is the site: its native client document stays (iOS
+ * builds on the old client id keep signing in until they update) and every page
+ * moves to the same path on plyr.fm. While next.plyr.fm is the site, nothing.
+ */
+export function oldHost(url, siteOrigin) {
+  if (url.hostname !== OLD_SITE_HOST || !siteOrigin.startsWith('https://') || new URL(siteOrigin).hostname === OLD_SITE_HOST) return null;
+  if (url.pathname === '/oauth-native-client-metadata.json') return { asset: '/next-native-client-metadata.json' };
+  return { redirect: siteOrigin + url.pathname + url.search };
+}
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const old = oldHost(url, SITE_ORIGIN);
+    if (old?.redirect) return Response.redirect(old.redirect, 301);
+    if (old?.asset) return env.ASSETS.fetch(new Request(new URL(old.asset, url.origin), request));
     const apiOrigin = API_ORIGIN.startsWith('http') ? API_ORIGIN : 'https://api.next.plyr.fm';
     const api = createApi(apiOrigin);
 

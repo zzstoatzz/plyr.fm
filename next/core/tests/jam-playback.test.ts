@@ -15,7 +15,7 @@ const track: Track = {
 
 test('starting from a queue keeps the active occurrence and playback position', () => {
   const unknown = { ...track, id: 'active_without_duration', metadata: { ...track.metadata, duration_seconds: null } };
-  const unavailable = { ...unknown, id: 'unrelated_without_duration', record: { ...track.record, cid: 'another-cid' } };
+  const unavailable = { ...unknown, id: 'unrelated_without_duration', record: { ...track.record, uri: track.record.uri + '-other' } };
   const next = { ...track, id: 'following_track', record: { ...track.record, uri: track.record.uri + '-next' } };
   const seed = initialJam(unknown, { tracks: [track, unknown, unavailable, unknown, next], index: 1,
     duration: 120, position: 21.25, playing: true });

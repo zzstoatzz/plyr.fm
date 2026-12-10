@@ -14,7 +14,7 @@
 
 <section class="catalog-embed">
   <header>
-    <div class="cover"><Artwork src={cover} size={64} eager /></div>
+    <div class="cover"><Artwork src={cover} eager /></div>
     <div><h1>{data.title}</h1>{#if data.subtitle}<p class="subtle">{data.subtitle}</p>{/if}</div>
   </header>
   {#each data.tracks as track}
@@ -22,7 +22,7 @@
     <div class="row">
       <button class="icon-button cover" type="button" data-play-state={playState} aria-label={`${showsPause(playState) ? 'Pause' : 'Play'} ${track.metadata.title}`} disabled={!canEmbed(track)}
         onclick={() => pressContext(tracksContext([track]), () => player.play(track, playable, data.title))}>
-        <Artwork src={embedArtwork(track)} size={42} />
+        <Artwork src={embedArtwork(track)} />
       </button>
       <div class="name">
         <a class="truncate" href={trackHref(track)} target="_blank" rel="noopener">{track.metadata.title}</a>

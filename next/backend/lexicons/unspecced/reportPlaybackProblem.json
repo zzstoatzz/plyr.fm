@@ -1,0 +1,40 @@
+{
+  "lexicon": 1,
+  "id": "fm.plyr.unspecced.reportPlaybackProblem",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Tell the appview that a play of a track failed on the listener's device, so the failure can be traced. Carries no account or listener identity.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT-URI of the fm.plyr.track record."
+          }
+        },
+        "required": ["uri"]
+      },
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["stage", "error"],
+          "properties": {
+            "stage": { "type": "string", "knownValues": ["load", "player"], "description": "Where the play stopped." },
+            "error": { "type": "string", "maxLength": 240, "description": "The player's or app's error message." },
+            "host": { "type": "string", "maxLength": 240, "description": "Host of the audio URL, never the full URL." },
+            "media": { "type": "string", "maxLength": 240 },
+            "platform": { "type": "string", "maxLength": 240 },
+            "version": { "type": "string", "maxLength": 240 },
+            "build": { "type": "string", "maxLength": 240 }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json"
+      }
+    }
+  }
+}

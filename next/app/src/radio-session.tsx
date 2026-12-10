@@ -1,4 +1,5 @@
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useAudioPlayerStatus } from 'expo-audio';
+import { useOutputPlayer } from './audio-output';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PlaybackScope, usePlayback } from './playback-context';
 import { useAppPreferences } from './preference-context';
@@ -34,7 +35,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   const [station, setStation] = useState<RadioStation | null>(null);
   const [listening, setListening] = useState(false);
   const { snapshot, error: feedError } = useRadioFeed(station);
-  const audio = useAudioPlayer(null);
+  const audio = useOutputPlayer();
   const status = useAudioPlayerStatus(audio);
   const accounting = usePlayerAccounting(audio);
   // the station's off-air check fails closed, so one slow answer from the broadcaster reads as off air: a broadcast

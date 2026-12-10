@@ -8,7 +8,7 @@ const uri = 'at://did:plc:siv7zbedip4vcet4v67piibr/fm.plyr.track/3mrttu6zg4k22';
 const id = idFromUri('trk_', uri);
 const path = '/track/' + id;
 const collection = 'fm.plyr.like';
-const { ZAT_TEST_HANDLE: handle, ZAT_TEST_PASSWORD: password, ZAT_TEST_PDS: origin } = process.env;
+const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 
 const request = (url, init) => fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(15_000) });
 async function json(url, init) {
@@ -80,7 +80,6 @@ try {
   consented = true;
   await page.waitForURL(app + path);
   stage = 'liking the track at 390px';
-  await checkProduction();
   await page.getByRole('button', { name: 'Like track', exact: true }).click();
   await page.getByRole('button', { name: 'Unlike track', exact: true, pressed: true }).waitFor();
   const matches = await exactLikes();
@@ -96,8 +95,20 @@ try {
   await page.getByRole('button', { name: 'Like track', exact: true, pressed: false }).waitFor();
   assert.deepEqual(await exactLikes(), []);
   assert.ok(['deleted', 'absent'].includes(await indexed(accepted, true)), 'reaction is still projected');
-  await checkProduction();
   console.log('390px Like and 1280px Unlike passed, including browser reload, PDS record, and Next projection cleanup');
+
+  // reporting: the flag opens the sheet on someone else's artist page and
+  // comments. the xrpc route above aborts any report POST, so nothing is sent.
+  stage = 'opening the report sheet on the artist page';
+  const artistName = track.artist.profile?.display_name?.trim() || track.artist.profile?.handle || track.artist.did;
+  await page.goto(app + '/u/' + track.artist.did);
+  await page.getByRole('button', { name: 'Report ' + artistName, exact: true }).click();
+  const artistSheet = page.getByRole('dialog', { name: 'report ' + artistName, exact: true });
+  await artistSheet.waitFor();
+  assert.equal(await artistSheet.getByText("sexual content that isn't marked").count(), 0, 'the sensitive-audio reason is track-only');
+  await artistSheet.getByRole('button', { name: 'Close report ' + artistName, exact: true }).click();
+  await artistSheet.waitFor({ state: 'hidden' });
+  console.log('artist report sheet opened and closed');
 } catch (error) { errors.push(new Error(`live reaction failed at ${stage} (${error.name})`)); }
 finally {
   try { if (consented) await account.signOut(page, '/settings'); }

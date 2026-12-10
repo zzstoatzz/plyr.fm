@@ -1,0 +1,46 @@
+import { Platform } from 'react-native';
+import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
+import type { PlaybackProblemReport, Track } from '@plyr/next-core/api';
+import { playbackEvents, playbackTrail, recordPlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
+import { api } from './api-client';
+import { isPrivateTrack } from '@plyr/next-core/track-access';
+import { listenBlock } from '@plyr/next-core/listen-blocked';
+
+export const STILL_PREPARING = 'this track is still being prepared. try again in a moment.';
+
+/** Sends a failed play of a public track, with the device's recent playback events, to the appview's logs; private tracks stay on the device. */
+export function reportPlaybackProblem(track: Track, stage: PlaybackProblemReport['stage'], error: string, audio: { url?: string | null; media?: string | null } = {}) {
+  void api.reportPlaybackProblem(track.record.uri, {
+    stage,
+    error,
+    host: urlHost(audio.url),
+    media: audio.media ?? null,
+    platform: `${Platform.OS} ${Platform.Version}`,
+    version: Constants.expoConfig?.version ?? 'unknown',
+    build: Updates.updateId ?? 'embedded',
+    trail: playbackTrail(playbackEvents()),
+  });
+}
+
+/**
+ * Reports each failure the listener sees once per attempt, whichever path gave up: audio that never started, a seek,
+ * or the account queue (load and player errors report where they happen). Access refusals, a track still being
+ * prepared and private tracks stay on the device.
+ */
+export class FailureReports {
+  private readonly sent = new Set<string>();
+  private last: { track?: Track; url?: string | null; media?: string | null } = {};
+
+  /** The audio the latest public load resolved, so a later failure on that track names its host and media. */
+  audio(track: Track, audio: { url?: string | null; media?: string | null }) { this.last = { track, ...audio }; }
+
+  report(track: Track | undefined, stage: 'startup' | 'seek' | 'queue', message: string, attempt: number) {
+    if (!track || isPrivateTrack(track) || listenBlock(message) || message === STILL_PREPARING) return;
+    const key = `${attempt}/${track.id}/${stage}/${message}`;
+    if (this.sent.has(key)) return;
+    this.sent.add(key);
+    recordPlayback('failure shown', { stage, error: message });
+    reportPlaybackProblem(track, stage, message, this.last.track?.id === track.id ? this.last : {});
+  }
+}

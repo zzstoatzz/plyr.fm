@@ -7,7 +7,7 @@ import test from 'node:test';
 import { main } from './verify-upload.mjs';
 
 for (const failed of [false, true]) test(`processing fixture ${failed ? 'retains active originals on failure' : 'cleans only the published generation'}`, async t => {
-  const env = { ZAT_TEST_PDS: 'https://fixture.invalid', ZAT_TEST_HANDLE: 'fixture.invalid', ZAT_TEST_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_ACTIONS: 'true', RUNNER_OS: 'Linux', VERIFY_UPLOAD_PROCESSING: 'true' };
+  const env = { LIVE_CHECK_PDS: 'https://fixture.invalid', LIVE_CHECK_HANDLE: 'fixture.invalid', LIVE_CHECK_PASSWORD: 'secret', CLOUDFLARE_API_TOKEN: 'secret', CLOUDFLARE_ACCOUNT_ID: 'fixture', GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_ACTIONS: 'true', RUNNER_OS: 'Linux', VERIFY_UPLOAD_PROCESSING: 'true' };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   const cwd = process.cwd(), directory = await mkdtemp(join(tmpdir(), 'processing-cleanup-'));
   Object.assign(process.env, env); process.chdir(directory);

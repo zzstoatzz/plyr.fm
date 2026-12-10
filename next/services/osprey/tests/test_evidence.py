@@ -103,6 +103,9 @@ def test_own_catalog_is_not_a_finding() -> None:
     assert is_self_match('Floby IV', 'flo.by', '')
     assert is_self_match('Nate Nowack', 'zzstoatzz.io', 'nate nowack')
     assert not is_self_match('Beartooth', 'flo.by', 'Floby')
+    # credited on the track under an artist name the account doesn't carry
+    assert is_self_match('Mouton Rayé', 'boulyprod.bsky.social', 'Bouly', 'Mouton Rayé')
+    assert not is_self_match('Mouton Rayé', 'boulyprod.bsky.social', 'Bouly')
     # short names never match by accident
     assert not is_self_match('AB', 'ab.bsky.social', 'AB')
 

@@ -4,7 +4,9 @@ import { chromium } from 'playwright';
 
 const site = 'https://plyr.fm';
 const encode = kind => kind + '_' + Buffer.from('at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/fm.plyr.list/3zzzzzzzzzzzz').toString('base64url');
-const pages = [['/u/plyr-missing-artist.invalid', 'artist'], ['/album/' + encode('alb'), 'album'], ['/playlist/' + encode('pls'), 'playlist'], ['/track/missing-track', 'track']];
+// a track gated on the old plyr.fm (nate's "part 1", supportGate signed_in): its audio never came over, so it's hidden for everyone
+const legacyGated = 'trk_' + Buffer.from('at://did:plc:xbtmt2zjwlrfegqvch7fboei/fm.plyr.track/3mvfwbf5n3s22').toString('base64url');
+const pages = [['/u/plyr-missing-artist.invalid', 'artist'], ['/album/' + encode('alb'), 'album'], ['/playlist/' + encode('pls'), 'playlist'], ['/track/missing-track', 'track'], ['/track/' + legacyGated, 'track']];
 
 const browser = await chromium.launch();
 try {

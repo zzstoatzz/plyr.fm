@@ -30,7 +30,11 @@ CREATE SCHEMA plyr_index;
 CREATE TABLE plyr_moderation.events (
     id BIGSERIAL PRIMARY KEY, subject_uri TEXT NOT NULL, action TEXT NOT NULL, actor TEXT NOT NULL DEFAULT 'did:plc:op',
     reason_type TEXT, reason TEXT, label_value TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-CREATE TABLE plyr_index.list_records (record_uri TEXT PRIMARY KEY, list_type TEXT);
+CREATE TABLE plyr_index.list_records (record_uri TEXT PRIMARY KEY, list_type TEXT, name TEXT, owner_did TEXT,
+    deleted BOOLEAN NOT NULL DEFAULT false);
+CREATE TABLE plyr_index.track_records (record_uri TEXT PRIMARY KEY, title TEXT, owner_did TEXT, deleted BOOLEAN NOT NULL DEFAULT false,
+    artist_name TEXT);
+CREATE TABLE plyr_index.actor_identities (did TEXT PRIMARY KEY, display_name TEXT NOT NULL);
 """
 
 
@@ -67,8 +71,8 @@ def store():
 
 def log(store: Store, action: str, subject: str = TRACK, **fields: Any) -> None:
     store.conn.execute(
-        'INSERT INTO plyr_moderation.events (subject_uri, action, reason, label_value) VALUES (%s, %s, %s, %s)',
-        (subject, action, fields.get('reason'), fields.get('label_value')),
+        'INSERT INTO plyr_moderation.events (subject_uri, action, reason, label_value, actor) VALUES (%s, %s, %s, %s, %s)',
+        (subject, action, fields.get('reason'), fields.get('label_value'), fields.get('actor', 'did:plc:op')),
     )
     store.conn.commit()
 
@@ -157,10 +161,10 @@ class FakeMessenger:
         self.sent: list[tuple[str, str]] = []
         self.fail = fail
 
-    def message(self, recipient_did: str, text: str) -> None:
+    def message(self, recipient_did: str, segments: list) -> None:
         if self.fail:
             raise RuntimeError('chat down')
-        self.sent.append((recipient_did, text))
+        self.sent.append((recipient_did, plain(segments)))
 
 
 def test_queue_tells_each_moderator_once_per_run(store):
@@ -168,15 +172,23 @@ def test_queue_tells_each_moderator_once_per_run(store):
     messenger = FakeMessenger()
     # the first run starts at the newest entry, like the decisions cursor
     assert main.notify_queue(store, messenger, SITE, ['did:plc:a', 'did:plc:b']) == 0
+    store.conn.execute(
+        "INSERT INTO plyr_index.track_records VALUES (%s, 'Snow Globe', 'did:plc:artist', false, 'Euro City (Band)')",
+        (TRACK,),
+    )
+    store.conn.execute(
+        "INSERT INTO plyr_index.actor_identities VALUES ('did:plc:artist', 'Euro City'), ('did:plc:op', 'nate')"
+    )
+    log(store, 'acknowledged')
     log(store, 'reported', reason='not their song')
     log(store, 'flagged_by_scan')
     log(store, 'label_applied', label_value='sexual')
-    log(store, 'acknowledged')
     assert main.notify_queue(store, messenger, SITE, ['did:plc:a', 'did:plc:b']) == 2
     assert [did for did, _ in messenger.sent] == ['did:plc:a', 'did:plc:b']
     text = messenger.sent[0][1]
-    assert text.startswith('new in the moderation queue: 1 report, 1 scan flag')
-    assert f'{SITE}/moderation' in text
+    # one track, named by the report over the scan flag
+    assert text.startswith('nate reported a track: Snow Globe by Euro City (Band)')
+    assert '"not their song"' in text
     assert main.notify_queue(store, messenger, SITE, ['did:plc:a']) == 0
     assert len(messenger.sent) == 2
 
@@ -188,4 +200,47 @@ def test_queue_keeps_its_place_when_a_message_fails(store):
         main.notify_queue(store, FakeMessenger(fail=True), SITE, ['did:plc:a'])
     retry = FakeMessenger()
     assert main.notify_queue(store, retry, SITE, ['did:plc:a']) == 1
-    assert '1 rule flag' in retry.sent[0][1]
+    assert retry.sent[0][1].startswith('a rule flagged a track')
+
+
+def test_queue_says_nothing_about_what_the_rules_already_closed(store):
+    main.notify_queue(store, FakeMessenger(), SITE, ['did:plc:a'])
+    log(store, 'flagged_by_scan')
+    log(store, 'acknowledged')
+    messenger = FakeMessenger()
+    assert main.notify_queue(store, messenger, SITE, ['did:plc:a']) == 0
+    assert messenger.sent == []
+    # its place moved on, so a later entry is told on its own
+    log(store, 'reported', subject='did:plc:someone')
+    assert main.notify_queue(store, messenger, SITE, ['did:plc:a']) == 1
+
+
+def test_once_a_day_the_moderators_hear_what_the_rules_closed(store):
+    morning = datetime(2026, 12, 8, 15, 30, tzinfo=UTC)  # 9:30 in chicago
+    early = datetime(2026, 12, 8, 13, 0, tzinfo=UTC)
+    messenger = FakeMessenger()
+    # the first run starts at the newest entry
+    assert not main.tell_rules_daily(store, messenger, SITE, ['did:plc:a'], early, CHICAGO, 9)
+    for n in range(3):
+        log(store, 'flagged_by_scan', subject=f'at://did:plc:x/fm.plyr.track/m{n}')
+        log(store, 'acknowledged', subject=f'at://did:plc:x/fm.plyr.track/m{n}', actor='rule:mix')
+    log(store, 'flagged_by_scan', subject='at://did:plc:x/fm.plyr.track/own')
+    log(store, 'acknowledged', subject='at://did:plc:x/fm.plyr.track/own', actor='rule:own_work')
+    log(store, 'reported')
+    # not before the hour
+    assert not main.tell_rules_daily(store, messenger, SITE, ['did:plc:a'], early, CHICAGO, 9)
+    assert main.tell_rules_daily(store, messenger, SITE, ['did:plc:a'], morning, CHICAGO, 9)
+    assert messenger.sent == [
+        (
+            'did:plc:a',
+            (
+                "since yesterday the written rules closed 4: 3 mixes, 1 the uploader's own work. "
+                '1 still waits for you.\ncheck or undo them'
+            ),
+        )
+    ]
+    # once a day, and each closing told once
+    assert not main.tell_rules_daily(store, messenger, SITE, ['did:plc:a'], morning, CHICAGO, 9)
+    tomorrow = datetime(2026, 12, 9, 15, 30, tzinfo=UTC)
+    assert not main.tell_rules_daily(store, messenger, SITE, ['did:plc:a'], tomorrow, CHICAGO, 9)
+    assert len(messenger.sent) == 1

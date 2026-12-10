@@ -32,7 +32,7 @@
       {@const tuned = player.liveStation === station}
       <li>
         <button type="button" class:tuned aria-label={`${tuned ? 'Open' : 'Listen to'} ${station.label} radio`} onclick={event => tuneRadio(station, () => player.openNowPlaying(event.detail === 0))}>
-          <span class="cover"><Artwork src={song?.artwork ?? undefined} size={80} /></span>
+          <span class="cover"><Artwork src={song?.artwork ?? undefined} /></span>
           <span class="copy">
             <strong><i class:on={tuned && player.liveListening} aria-hidden="true"></i>{station.label}</strong>
             <small class="truncate">{song?.live ? 'on air now' : song ? `${song.title} · ${song.artist}` : airing[index]?.error ? 'off air for a moment' : 'tuning in…'}</small>

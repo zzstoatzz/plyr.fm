@@ -76,6 +76,26 @@ async function queueSuggestions(browser, phone, scheme) {
   } finally { await context.close(); }
 }
 
+// a signed-out visitor who never touched the switch hears more once one track ends: the top tracks
+async function keepPlaying(browser) {
+  const { context, page, errors } = await setup(browser, 390, 844, { phone: true, scheme: 'dark', keepPlaying: undefined });
+  try {
+    const charts = [];
+    page.on('request', request => { if (request.url().includes('getTrackChart')) charts.push(new URL(request.url()).searchParams.get('period')); });
+    await page.goto(origin + '/track/' + tracks[0].id);
+    await page.getByRole('article').getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByTestId('player-dock').waitFor();
+    await page.goto(origin + '/queue');
+    const continuation = page.locator('section[aria-labelledby="queue-continuation"]');
+    await continuation.getByRole('heading', { name: 'keep playing' }).waitFor();
+    const queued = await continuation.locator('.labels a').allTextContents();
+    assert.ok(queued.length >= tracks.length - 1, 'the rest of the top tracks follow');
+    assert.ok(!queued.includes(tracks[0].metadata.title), 'the playing track is not queued again');
+    assert.equal(charts[0], 'week', 'signed out starts at the top tracks this week');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+}
+
 (async () => {
   await mkdir(output, { recursive: true });
   const staticBuild = !origin;
@@ -83,6 +103,7 @@ async function queueSuggestions(browser, phone, scheme) {
   const browser = await chromium.launch();
   try {
     for (const phone of [true, false]) for (const scheme of ['light', 'dark']) await queueSuggestions(browser, phone, scheme);
+    await keepPlaying(browser);
     console.log(`queue stacks and suggestions passed at phone and desktop widths → ${output}`);
   } finally { await browser.close(); if (staticBuild) close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

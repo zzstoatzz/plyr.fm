@@ -20,6 +20,28 @@
       "supportsTablet": false,
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSSiriUsageDescription": "Siri plays tracks, artists, albums and playlists from plyr.fm when you ask.",
+        "INIntentsSupported": [
+          "INPlayMediaIntent"
+        ],
+        "INSupportedMediaCategories": [
+          "INMediaCategoryMusic"
+        ],
+        "INAlternativeAppNames": [
+          {
+            "INAlternativeAppName": "player f m",
+            "INAlternativeAppNamePronunciationHint": "player eff em"
+          },
+          {
+            "INAlternativeAppName": "plyr",
+            "INAlternativeAppNamePronunciationHint": "player"
+          }
+        ]
+      },
+      "entitlements": {
+        "com.apple.developer.siri": true
       }
     },
     "android": {

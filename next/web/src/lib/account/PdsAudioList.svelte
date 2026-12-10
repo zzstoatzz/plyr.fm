@@ -13,7 +13,7 @@
   {#each gaps as gap (gap.uri)}
     {@const row = pdsAudio.state.rows[gap.uri]}
     <li>
-      <span class="thumb"><Artwork src={gap.imageUrl} size={36} /></span>
+      <span class="thumb"><Artwork src={gap.imageUrl} /></span>
       <span class="names">
         <b>{gap.title}</b>
         <small>{gapReason(gap)}{#if gap.sizeBytes !== undefined}{' · '}{gapSize(gap.sizeBytes)}{/if}</small>
