@@ -89,7 +89,7 @@ function ConnectSheet({ provider, address: initial, busy, close, connect }: {
       {!found && <View style={row}><Action primary label={looking ? 'looking…' : 'find'} disabled={looking || !address.trim()} onPress={() => void look()} /></View>}
       {found && <>
         <Text style={small}>for sale in your shop</Text>
-        {found.products.map(product => <View key={product.product} style={[styles.line, { borderTopColor: theme.hairline }]}>
+        {found.products.map(product => <View key={product.good} style={[styles.line, { borderTopColor: theme.hairline }]}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{product.title}</Text>
             {!!productNote(product) && <Text style={small}>{productNote(product)}</Text>}

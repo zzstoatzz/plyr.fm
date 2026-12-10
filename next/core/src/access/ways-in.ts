@@ -1,5 +1,5 @@
 import { formatPrice, type Policy, type Rule } from './policy.ts';
-import { providerName, receiptProvider } from './providers.ts';
+import { formatProvider } from './providers.ts';
 import { offerLabel, storeName, type Offer } from '../selling.ts';
 
 // what a listener who can't open a closed track sees instead of an error:
@@ -48,8 +48,9 @@ export function waysIn({ artist, rules, offer, support, viewer }: WaysInInput): 
     else if (rule.kind === 'supporter') ways.push({ key, kind: 'supporter', title: title ?? `supporters of ${artist}`, detail: 'any verified payment to them opens it' });
     else if (rule.kind === 'purchase') ways.push({ key, kind: 'purchase', title: title ?? 'buyers', detail: `a verified purchase of ${formatPrice(rule.amount, rule.currency)} or more opens it` });
     else if (rule.kind === 'receipt') {
-      const url = receiptProvider(rule.provider)?.checkoutUrl(rule);
-      ways.push({ key, kind: 'receipt', title: title ?? `buy it on ${providerName(rule.provider)}`, detail: 'then it plays here', ...(url ? { url, action: 'buy' } : {}) });
+      const store = formatProvider(rule.format);
+      const url = store?.checkoutUrl(rule);
+      ways.push({ key, kind: 'receipt', title: title ?? `buy it on ${store?.name ?? 'another store'}`, detail: 'then it plays here', ...(url ? { url, action: 'buy' } : {}) });
     }
   });
   // a plain link is never verified, so buying there never opens the track here, whatever the rules say

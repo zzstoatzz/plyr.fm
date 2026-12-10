@@ -1,7 +1,7 @@
 import type { Track } from '../../core/src/api.ts';
 import { trackAudience, audienceTitle, type Audience } from '../../core/src/access/audience.ts';
 import { describeRule, formatPrice, type Policy, type Rule } from '../../core/src/access/policy.ts';
-import { providerName, type StoreProduct } from '../../core/src/access/providers.ts';
+import { formatProvider, type StoreProduct } from '../../core/src/access/providers.ts';
 import { productsFor, singleInstead, singleInsteadLine } from '../../core/src/access/stores.ts';
 import { rulesPlan } from '../../core/src/access/move.ts';
 
@@ -45,7 +45,7 @@ export function findTrack(tracks: Track[], text: string): Track {
 /** something the artist's stores sell (an album, or a track sold there), named by its address or its exact title */
 export function findProduct(products: StoreProduct[], text: string): StoreProduct {
   const wanted = text.trim();
-  const exact = products.find(product => product.product === wanted);
+  const exact = products.find(product => product.good === wanted);
   if (exact) return exact;
   let titled = products.filter(product => product.title.toLowerCase() === wanted.toLowerCase());
   // a one-track release sells a bundle and its single under one title: the single covers both
@@ -79,8 +79,8 @@ export function readTarget(positional: string[], flags: Flags, products: StorePr
   const bought = (flags.bought ?? []).map(text => findProduct(products, text));
   if (flags['bought-track']) bought.unshift(trackSingle(products, title));
   for (const product of bought) {
-    if (rules.some(rule => rule.kind === 'receipt' && rule.product === product.product)) continue;
-    rules.push({ kind: 'receipt', provider: product.provider, storefront: product.storefront, product: product.product });
+    if (rules.some(rule => rule.kind === 'receipt' && rule.good === product.good)) continue;
+    rules.push({ kind: 'receipt', format: product.format, issuer: product.issuer, good: product.good });
   }
   if (flags.supporters) rules.push({ kind: 'supporter' });
   if (flags['signed-in']) rules.push({ kind: 'signedIn' });
@@ -92,10 +92,10 @@ export function readTarget(positional: string[], flags: Flags, products: StorePr
 /** "people who bought RX TAPES on bazaar ($5)" */
 export function ruleLine(rule: Rule, products: StoreProduct[], price: (amount: number, currency: string) => string = formatPrice): string {
   if (rule.kind !== 'receipt') return rule.kind === 'members' ? `people you name (${rule.members.length})` : describeRule(rule);
-  const product = products.find(item => item.product === rule.product);
+  const product = products.find(item => item.good === rule.good);
   const cost = product?.price ? ` (${price(product.price.amount, product.price.currency)})` : '';
   const also = product?.kind === 'single' && product.partOf?.length ? `, ${product.soldAlone ? 'alone or ' : ''}with ${product.partOf.map(title => `"${title}"`).join(' or ')}` : '';
-  return `people who bought ${product ? `"${product.title}"` : rule.product} on ${providerName(rule.provider)}${cost}${also}`;
+  return `people who bought ${product ? `"${product.title}"` : rule.good} on ${formatProvider(rule.format)?.name ?? 'another store'}${cost}${also}`;
 }
 
 function audienceLine(audience: Audience, rules: Rule[], products: StoreProduct[]): string {
@@ -116,7 +116,8 @@ export function describeChange(track: Track, policies: Policy[], target: Target,
   if (from === 'everyone' && target.audience === 'supporters') lines.push('  the audio moves into a permissioned space on your PDS. the track stays listed; only the people above can play it.');
   if (from === 'supporters' && target.audience === 'everyone') lines.push('  the audio moves back onto the public track. anyone can play it.');
   if (target.rules.some(rule => rule.kind === 'members')) lines.push('  note: the list of people you name is public.');
-  const chosen = target.rules.flatMap(rule => rule.kind === 'receipt' ? products.filter(product => product.product === rule.product) : []);
+  if (plan?.remove.some(policy => policy.rule.kind === 'receipt' && policy.rule.legacy)) lines.push('  note: your store rule is saved in an older form; this saves it again in the current one.');
+  const chosen = target.rules.flatMap(rule => rule.kind === 'receipt' ? products.filter(product => product.good === rule.good) : []);
   const instead = singleInstead(products, chosen, track.metadata.title);
   if (instead) lines.push(`  heads up: ${singleInsteadLine(instead, formatPrice)} (use --bought-track)`);
   return { lines, changes: true };
