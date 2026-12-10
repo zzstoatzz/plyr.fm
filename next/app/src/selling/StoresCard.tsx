@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { formatPrice } from '@plyr/next-core/access/policy';
 import { openProviders, type ReceiptProvider, type StoreProduct } from '@plyr/next-core/access/providers';
-import { productLine, publicRecords, shopHandle, withoutStore, withStore } from '@plyr/next-core/access/stores';
+import { productLine, productNote, publicRecords, shopHandle, withoutStore, withStore } from '@plyr/next-core/access/stores';
 import type { SellingSettings } from '@plyr/next-core/selling';
 import { memberDid } from '../access/policy-pds';
 import { api } from '../api-client';
@@ -52,7 +52,7 @@ export function StoresCard({ did, handle, settings, busy, save }: {
         </> : <Action label="connect" disabled={busy} onPress={() => setConnecting(provider)} />}
       </View>;
     })}
-    {!!settings.stores.length && <Text style={[small, { marginTop: 4 }]}>pick a product under "people who bought it" when you choose who can listen.</Text>}
+    {!!settings.stores.length && <Text style={[small, { marginTop: 4 }]}>pick what they bought (an album or the track alone) under "people who bought it" when you choose who can listen.</Text>}
     {connecting && <ConnectSheet provider={connecting} busy={busy} close={() => { if (!busy) setConnecting(undefined); }}
       address={(() => { const current = connected(connecting.id); return current ? names[current.shop] ?? current.shop : handle ?? ''; })()}
       connect={async shop => {
@@ -92,7 +92,7 @@ function ConnectSheet({ provider, address: initial, busy, close, connect }: {
         {found.products.map(product => <View key={product.product} style={[styles.line, { borderTopColor: theme.hairline }]}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{product.title}</Text>
-            <Text style={small}>{product.files} {product.files === 1 ? 'file' : 'files'}</Text>
+            {!!productNote(product) && <Text style={small}>{productNote(product)}</Text>}
           </View>
           <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '800' }}>{productLine(product, formatPrice)}</Text>
         </View>)}

@@ -20,6 +20,20 @@ What you can set up:
   chooses: people who bought it in a connected store, people who support
   them, anyone signed in, or people they name
 
+Know the limits before you start, and tell the artist up front if they hit one:
+
+- plyr.fm checks purchases only from stores it supports (today: bazaar), and
+  only for accounts it has turned this on for. `status` says which.
+- A store sells **releases** (an album, a tape: buying one gets every track in
+  it) and **tracks** (sold alone, or only inside a release). Either can gate a
+  track. For a track, its own entry is usually right: people who bought it
+  alone **or** inside any release it comes in both get in. `--bought-track`
+  picks it.
+- Moving a track to "only you" happens on plyr.fm itself, not here.
+- These choices show on **next.plyr.fm**, the new plyr.fm, which becomes
+  plyr.fm at launch. Until then, the current plyr.fm site doesn't show stores
+  or who-can-listen choices, so check results on next.plyr.fm.
+
 ## rules
 
 1. **Ask before every change, and wait for the answer.** Say what you are
@@ -29,12 +43,16 @@ What you can set up:
 2. **Who can listen needs a dry run first.** Run the command without
    `--confirm`. Paste its output to the artist **exactly as printed**, in a
    code block, then ask "should I do this?". Run it again with `--confirm`
-   only after they say yes to that track. One track at a time; a yes for one
-   track is not a yes for the others.
+   only after they say yes. A yes covers exactly the tracks in that dry run:
+   name several tracks in one command (a whole album) to ask once for all
+   of them. If the dry run has a "heads up" line, make sure the artist sees it.
 3. Copy links (the sign-in link especially) **exactly** as the helper prints
    them, on a line of their own. Never retype, shorten or re-encode them.
-4. Only use the commands below. Do not call PDS or plyr.fm APIs yourself, and
-   do not edit files in `~/.config/plyr-artist`.
+4. Every change goes through the helper. Never write records, call write
+   APIs, or edit files in `~/.config/plyr-artist` yourself. Reading public
+   data to answer a question is fine (a shop's public catalog, a store page,
+   a track page on next.plyr.fm), but prefer the helper's `status` and
+   `products` when they already answer it.
 5. Trust the helper's output. If it says something is missing or failed,
    tell the artist what it says; don't invent an explanation. If a command
    fails, don't retry it unchanged more than once.
@@ -92,8 +110,8 @@ This lists the support link, stores, and every track with its id and who can
 listen now. Tell the artist what you see in a few lines, then ask what they
 want. Common asks:
 
-- "make my new album buy-only": connect the store, then set each track to
-  people who bought it
+- "make my new album buy-only": connect the store, then set all its tracks
+  in one command to `people --bought-track`
 - "only people signed in can play my demos": `--signed-in` on those tracks
 - "add my ko-fi": support link
 
@@ -112,20 +130,27 @@ plyr-artist connect-store bazaar <shop handle>
 plyr-artist products
 ```
 
-`products` lists what is for sale, with prices. Ask the artist which product
-goes with which track. Product titles and track titles often differ.
+`products` lists what the shop sells, in two groups: releases (with the
+tracks inside each) and tracks (sold alone, or only inside a release), with
+prices. Tracks in the store are matched to plyr.fm tracks by exact title; if
+the titles differ, ask the artist which goes with which.
 
-## 5. choose who can listen, one track at a time
+## 5. choose who can listen
 
-Dry run first:
+Dry run first. Name one track, or several to do a whole release at once:
 
 ```sh
-plyr-artist who-can-listen "<track title or id>" people --bought "<product title>"
+plyr-artist who-can-listen "<track>" people --bought-track
+plyr-artist who-can-listen "<track 1>" "<track 2>" "<track 3>" people --bought-track
 ```
 
 Ways in, combine as many as the artist wants (at least one):
 
-- `--bought "<product title>"`: people who bought that product (repeatable)
+- `--bought-track`: people who bought this track, alone or inside any release
+  it comes in (each track gets its own; needs the same title in the store)
+- `--bought "<release or track title>"`: people who bought that exact thing
+  (repeatable). Naming only a release shuts out people who bought the track
+  alone; the dry run says so when that would happen.
 - `--supporters`: people who support the artist
 - `--signed-in`: anyone signed in
 - `--people handle1,handle2`: people they name (this list is public)
@@ -133,7 +158,8 @@ Ways in, combine as many as the artist wants (at least one):
 To open a track to everyone again: `who-can-listen "<track>" everyone`.
 
 Show the dry run, get a yes, then run the exact same command with
-`--confirm` added. Then move to the next track.
+`--confirm` added. When it's done it prints what plyr.fm now says for each
+track; tell the artist that, not what you asked for.
 
 Setting a track to `people` moves its audio into a permissioned space on the
 artist's PDS. The track stays listed on plyr.fm; people who can't play it see
@@ -162,5 +188,9 @@ track. Then ask whether to sign out. If they say yes, run
 - "no artist profile for this account yet": tell the artist to open plyr.fm,
   go to their profile and save it once, then run the command again.
 - "no track called ...": run `status` and use the track's id.
-- "no product called ...": run `products` and copy the title exactly.
+- "nothing called ... in your connected stores": run `products` and copy
+  the title exactly. If the artist's track isn't there under the same title,
+  use `--bought` with the store's title instead of `--bought-track`.
+- "plyr.fm didn't keep that change": run `status`, tell the artist what it
+  shows, and try once more.
 - anything else: tell the artist what the message says. Don't guess at a fix.
