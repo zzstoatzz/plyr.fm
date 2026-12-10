@@ -1,130 +1,75 @@
 # cutting plyr.fm over to next
 
-## 0. readiness pass, 2026-12-01 (read this first)
+## 0. what's left, 2026-12-10 (read this first)
 
-rechecked against main at `1fa6ac1` and logfire. the 11-23 audit below is all
-closed except what this section lists. the step list is [flip-day.md](flip-day.md).
+rechecked against main at `f6b146e`, open PRs, the nightly workflows and project
+notes. this section is the whole remaining list; the step list for the day is
+[flip-day.md](flip-day.md). sections 1–5 below are the 11-21 reasoning (costs,
+data, identity, dns, decisions); where they disagree with this section, this
+section wins.
 
-**what changed since 11-23**
-- labeler moved: `moderation.plyr.fm`'s PLC doc names next's label key and
-  `https://api.next.plyr.fm` (#3040, PLC op done 11-29). bluesky reads labels from
-  next (#3049/#3050). no flip-day labeler step is left; `api.next.plyr.fm` stays up.
-- plyr.fm moved to its own PDS, `pds.plyr.fm` (zds on fly, 11-30). the space syncer
-  reads as plyr itself by client attestation (#3071), checked live after every
-  deploy (#3072).
-- next has a confidential web client ("remember me", #3058/#3059). its client id
-  and signer origin are pinned to next.plyr.fm in `next/backend/fly.canary.toml`
-  and must flip with `SITE_URL`.
-- AI upload scan budgets are live (#3000).
+### 1. blocks the web flip, next-only (threads ship these)
 
-### must land before the web flip
-
-next-only, threads ship these under standing approval:
-
-| # | gap | evidence | work |
+| # | what | evidence | work |
 |---|---|---|---|
-| F1 | **the flip is many hand edits** | `next.plyr.fm` is the default or pinned in `core/src/auth-config.ts` (SITE_URL and the native redirect `fm.plyr.next:`), `check-svelte-next.yml` (`PUBLIC_SITE_URL`, a guard that refuses a pages project holding `plyr.fm`, a smoke step that curls prod), `backend/fly.canary.toml` (`OAUTH_CONFIDENTIAL_CLIENT_ID`, `OAUTH_SIGNER_ORIGIN`), `app/eas.json` | one draft PR that flips all of it, tested on a preview deploy, merged on the day. the native redirect derives from `SITE_URL` (reversed host) instead of a constant |
-| F2 | **status podcast uploads through prod's REST api** | `upload-audio.yml` mints a legacy dev token at `api.plyr.fm/auth/dev-token/app-password` and uploads with the plyrfm CLI. after the flip `api.plyr.fm` is zig and the next Monday episode fails | upload as plyr.fm straight to `pds.plyr.fm` (blob + `fm.plyr.track` record; app passwords are fine for repo writes) and let next index it |
-| H1 | **nobody is told about reports or scan flags** | no logfire alert or notifier covers `createReport` or osprey flags (osprey runs in GH Actions with no telemetry). prod DMs nate; next only fills a queue someone has to open | notify the moderators on each new queue item (same discord + phi channels as the other alerts), from a cron that reads `plyr_moderation` |
-| H2 | **only tracks can be reported** | `ReportSheet` is used by track detail and track actions only. comments and accounts have no report path | **done** 12-02 (#3106): flag on others' comments and next to share on artist pages |
-| R1 | **dress rehearsal** | done. 12-01: catalog diff unchanged (the 18 tracks M6 explains); signed-out sweep of 26 routes at 390px and 1280px in a real browser clean (no error pages, no sideways scroll, `/track/1667` and its embed resolve); every deploy runs playback (signed in/out, phone/desktop), only-you track, not-found, short links, home rail, artist page, upload page; `next live rehearsal` (nightly) runs sign-in + upload admission, jam, like, publish: all four green 12-01 12:45Z after #3091–#3094 fixed checks that had gone stale since 11-22 (jam's host sign-in stalled at the PDS consent page in 2 of 4 runs; it now logs the page if it recurs). 12-02: light theme clean on home, track, radio and artist pages; gated legacy track `/track/798` loads and asks a signed-out listener to sign in instead of playing; track, artist and radio embeds render and play inside another site (example.com). "remember me" on/off needs a real person signing in, so it moves into the flip-day smoke (step 7). **done** | `next catalog diff` clean or explained, the route × phone/desktop × light/dark × signed-in/out matrix, upload, jam, radio, a third-party embed, `/track/1667`, a gated legacy track, sign-in with "remember me" on and off |
+| F1 | **the flip PR is stale** | #3087 is 102 commits behind main and its checks aren't green. pins added since 12-01 aren't in it: the moderation MCP (`next/services/moderation/fly.toml` `PLYR_SITE_URL`, and its "agent key from next.plyr.fm/moderation" error copy), live checks added since (`check-live-images`, `-access-picker`, `-closed-owner`, `-like`, `-playback`, …), the docs screenshot harness (`docs-media.mjs`, `next-docs.yml`), and the api's oembed fallback host (`siteHost` in `router.zig` defaults to next.plyr.fm) | rebase, sweep every bare `next.plyr.fm` again (leave `api.next` / `jams.next` and the old-site constants alone), test on a preview deploy, keep it draft until the day |
+| R1 | **the nightly rehearsal is red** | `next live rehearsal` failed 12-06, 12-08 and 12-09. upload consent at 390px times out "returning to the original upload form" (since the calmer upload page, #3160); like at 390px fails its assertion (since around #3147/#3173). jam and publish pass | find out whether the checks went stale or the pages regressed, fix at the shared layer, get two green nights |
+| L1 | **the privacy page is wrong** | `next/web/src/routes/(app)/privacy/+page.svelte` says "plyr.fm does not run a PDS"; plyr.fm runs `pds.plyr.fm` and the sign-in page offers creating an account. the docs copy (`next/docs/.../legal/privacy.md`) needs the same check | fix both; this is what `plyr.fm/privacy` serves on day one |
+| A1 | **no announcement** | nothing drafted | draft "sign in once more" (the consent screen lists next's scopes), for nate to edit |
 
-needs nate:
+### 2. needs nate before the flip
 
-| # | item | recommendation |
+| # | what | note |
 |---|---|---|
-| P1 | AI policy (#3009) is still a draft and the terms say nothing about AI | a PR puts the draft's four tiers into `docs/legal/terms.md` and docs.plyr.fm, open questions left out; nate reads before it merges. not a one-way door |
-| F | the flip itself: TTLs, `api.plyr.fm` cert on `plyr-api-zig-canary`, attach `plyr.fm` to `plyr-fm-next`, DNS, prod freeze, `plyr-radio` deploy | as in flip-day.md |
+| P1 | read the AI terms PR, #3086 | draft since 12-02; puts the AI policy's tiers into the terms |
+| D | pick the day | everything in section 1 done first |
+| T | lower TTLs on `plyr.fm`, `www.plyr.fm`, `api.plyr.fm`; `fly certs add api.plyr.fm -a plyr-api-zig-canary` | a day ahead, so rollback is fast and the cert is ready |
+| W | docs DNS (`_wisp.docs.plyr.fm` TXT + `docs.plyr.fm` CNAME, flip-day step 8) | can happen any time; doesn't wait for the flip |
 
-### not blocking the web flip any more
+### 3. not blocking the web flip
 
-- **iOS App Store release (was N2).** installed TestFlight builds keep working after
-  the flip because next.plyr.fm keeps serving the native client metadata. so the
-  public iOS launch is its own track: ship one native build that registers both
-  `fm.plyr.next` and `fm.plyr` url schemes, then the flip reaches phones as an OTA
-  that changes `EXPO_PUBLIC_SITE_URL`. App Store review needs, on iOS: report on
-  tracks/comments/accounts and a way to block abusive accounts (guideline 1.2,
-  user content), and in-app account deletion or "remove my plyr data" because the
-  app offers "create account" (5.1.1(v)). none of these exist in `next/app` today.
-- **neon (was N1).** no connection string has to change. neon endpoints are named
-  by endpoint id, not project, so: rename the `plyr-stg` project, make the
-  `next-zig` branch its default, suspend staging's `main` compute. staging's
-  `main` stays as the parent branch (tiny storage). do it at teardown.
-- **labeler (was N4):** done, see above.
+- **App Store 1.0** is held by Apple's 2.1 "information needed" (12-06): they want a
+  screen recording from a real phone (launch, sign in, report, block, delete
+  account) plus written answers. the reply is drafted in the project's
+  `app-store/review-reply-2.1.md`; it waits on nate's recording. the public
+  TestFlight link waits on beta review of build 56.
+- **the `fm.plyr` url scheme**: `next/app/app.json` registers only `fm.plyr.next`,
+  so build 56 (the one in review) does too. the next native build should register
+  both. until one is installed, hold the OTA half of the flip PR; phones keep
+  signing in through next.plyr.fm, which keeps its native client document (#3085).
+- **artists with no saved profile have no artist read**, so their stores and buy
+  button don't show (the artist helper tells them to save their profile once). worth
+  fixing server-side before legacy artists arrive at the flip.
+- **remove my data**: in-app delete erases every `fm.plyr.*` record, but not what
+  plyr holds (settings, audio in R2). web has no block yet (iOS does).
+- **moderation follow-ups**: the `full_copy` rule is still `dry_run` (nate's call
+  to switch on); OAuth so the MCP works as a claude.ai connector; minting an agent
+  key hasn't been checked signed in.
+
+### done since 12-01
+
+H2 report comments and artists (#3106); the dress rehearsal (12-02) and live checks
+on dedicated pds.plyr.fm accounts (#3109) kept out of discovery (#3187); old gated
+tracks: audio copied into next (#3164/#3166) and moved into spaces by the artist's
+own session (#3161), which supersedes D2; App Store safety: report, block, delete
+account, US-only buy links (#3146, #3152, #3157–#3159), submitted 12-06; moderation
+alerts and queue (#3153/#3154), written rules and the moderators' MCP
+(#3163–#3171), so the moderation launch blocker is closed; the writer db login
+(#3156); fast images (#3132–#3134); calmer upload (#3160); you/settings nav and web
+create account (#3161); keep playing (#3172); siri (#3180/#3181/#3188); locked-phone
+advance (#3182); copyable text (#3183/#3184); artist setup skill (#3179,
+#3191–#3193); failed plays in logfire (#3141/#3145); store picker and bazaar buy
+button (#3119/#3121/#3129); docs on wisp (#3130/#3136/#3137). `next catalog diff`
+is green every day.
 
 ### after the flip
-artist analytics (slim), remove-my-data + account deletion (before the App Store
-submission, see above), moderation.plyr.fm moving to pds.plyr.fm, plyrfm SDK/MCP
-on XRPC, docs copy, llms.txt, for-you, subsonic, activity feed.
+
+artist analytics (slim), plyr-held data in remove-my-data, `moderation.plyr.fm`
+moving to pds.plyr.fm, plyrfm SDK/MCP on XRPC, for-you, subsonic.
 
 ---
 
-## 0b. gap audit, 2026-11-23
-
-> copied into the repo 2026-11-24 as part of the handoff; see [README.md](README.md)
-> for what changed since. where this file and the sections below disagree,
-> section 0 and [flip-day.md](flip-day.md) are current.
-
-**status, 2026-11-23 18:55 UTC** (flip steps: [flip-day.md](flip-day.md))
-- M1 done: next calls no prod python api (#2949). iOS stops once the next OTA ships.
-- M2 done: `/audio/{file_id}` and `/tracks/{id}` answered by the zig api (#2958).
-- M3 done: ingester back up (#2959/#2960), heartbeat span (#2953). logfire alerts "next ingester silent or behind", "next api 5xx", "next workers logging errors" go to discord + phi.
-- M4/M5 done: /terms, /privacy, robots, sitemap, manifest, old-page 301s (#2956). llms.txt still prod-api-shaped; rewrite with docs later.
-- D7 done: atlas built in next (pgvector + daily workflow) #2952, getAtlas serving.
-- cover checks call Claude directly (#2962).
-- D3 done: osprey calls AuDD directly (#2984, secret set by nate, direct-pds scan verified). plyr-moderation's `/scan` has no next caller; next stopped pulling prod's labels (#2987). retire plyr-moderation at teardown.
-- D2: gated legacy tracks stay unplayable on next for everyone (non-owners already 401). next must never read prod, so no bucket binding (#2982 closed). artists re-upload/re-close with next policies.
-- N3 done: EXPO_TOKEN set; `next-ota.yml` (#2978/#2985) publishes iOS OTAs on merge. first: group b660394a on build 55's runtime.
-- pre-flip: next api, jams, audio worker accept `https://plyr.fm` origin (#2977).
-- M6 done: next indexes 1368 of prod's 1389 tracks (was 1298). #2970 keeps tracks whose PDS blob is oversize/video when audioUrl plays them; #2972 re-projected every repo. left: 7 on an unreachable PDS (rose.madebydanny.uk), 5 gone from their PDS, 2 records next's schema rejects, 4 missing covers, 3 prod rows with malformed space uris. `next catalog diff` runs daily.
-
-re-surveyed after two days of shipping. selling music stays punted. one forced
-re-sign-in at the flip is accepted. everything below is checked against main at
-`0fdcf2d` and logfire, not carried over from the 11-21 survey.
-
-**already closed since 11-21:** radio on zig (#2840–#2847), link preview cards +
-oembed + old album/playlist link redirects (#2838/#2841/#2843), prod play counts
-imported (#2850/#2852), not-found pages, measured durations (#2890), originals on
-PDS (#2920), public CORS (#2922).
-
-### must land before the flip
-
-next-only (threads can ship these under standing approval):
-
-| # | gap | evidence | work |
-|---|---|---|---|
-| M1 | **next still calls prod python in four places** | `api.plyr.fm` in `web/src/lib/embed/catalog.ts` (numeric track, legacy album, legacy playlist embeds), `app/src/Login.tsx` (iOS sign-in preview + PDS picker: `/auth/sign-in-preview`, `/auth/pds-options`), `app/src/radio-track.ts` (numeric radio ids), `web/src/lib/atlas/catalog.ts` (`/stats/atlas`) | embeds: use `getTrack?legacyId` + the edge's legacy redirects. iOS sign-in: serve preview + pds options from next (zig or client-side resolve). radio-track: next radio returns record ids, drop the numeric path. atlas: see D7 |
-| M2 | **`api.plyr.fm` compat surface on zig** | only `/oembed` (redirect) and `/radio/*` are answered. `/audio/{id}` (gated prod records point there) and `/tracks/{id}` (third-party embeds, radio adapter) are not | add both, backed by `legacy_track_links`; `/audio/{id}` public → 301 to `audio.plyr.fm`, gated → per D2 |
-| M3 | **no monitoring on next at all** | all 4 logfire alerts watch prod python. next's ingester logged ~1k errors/day unnoticed (IntWontFit on backoff writes; fixed in #2946) and logs no heartbeat, so "ingester dead" is invisible | ingester heartbeat log; alerts for ingester silent, api 5xx, upload/processing failures, radio dead air, to the same discord + phi channels prod uses |
-| M4 | **terms + privacy + crawl basics** | next has no `/terms` `/privacy` routes (docs exist in `next/docs/legal/`), no `robots.txt`, `sitemap.xml`, `manifest.webmanifest` or `llms.txt` (prod has all) | pages from `docs/legal`, a "by signing in you agree to the terms" line on sign-in (rec, instead of prod's blocking accept step), plus the static crawl files and a sitemap from the edge worker |
-| M5 | **old prod routes 404** | prod pages with no next route: `/u/{h}/liked`, `/for-you`, `/activity`, `/costs`, `/record`, `/at/…`, `/profile/setup`, `/terms`, `/privacy` | redirect each to its nearest next page (liked → artist page, for-you → home, profile/setup → edit-profile, costs → hub feed …) |
-| M6 | **catalog reconcile** | 82 prod tracks with plays still not indexed on next (11-21), some legacy tracks lack artwork on next | diff by record uri against a read-only prod snapshot, explain each; re-run `next import legacy plays` after prod freezes; re-snapshot legacy playlists |
-
-needs nate (decision, secret, account, or prod):
-
-| # | item | one recommended option |
-|---|---|---|
-| D2 | prod supporter-gated tracks | owner-only on next, artists re-close with next policies |
-| D3 | copyright scans | move the AuDD call into osprey, retire `plyr-moderation` |
-| D7 | atlas data | copy CLAP vectors into next's neon (pgvector), keep modal for new uploads, drop turbopuffer |
-| N1 | neon: next's db is a branch of the staging project | promote it to its own project before teardown (vendors thread) |
-| N2 | iOS release: native build with scheme `fm.plyr` + `SITE_URL=plyr.fm`, App Store submission (screenshots, privacy label, demo account) | submit for review before the web flip; needs your mac + ASC metadata |
-| N3 | OTA from CI | **done**: `EXPO_TOKEN` set, `next-ota.yml` publishes OTAs on merge |
-| N4 | labeler identity | PLC op putting next's label key + endpoint on `moderation.plyr.fm`'s DID (needs its rotation key); stop `label_sync` pulling from prod |
-| N5 | flip day | DNS, `SITE_URL`, deploy `plyr-radio` at the #2848 pin with `PLYR_PRESENCE=off`, prod freeze, announcement |
-
-### can follow the flip
-
-artist analytics (slim), remove-my-data / export, account deletion, plyrfm SDK +
-MCP on XRPC (note: the weekly status podcast and `upload-audio.yml` upload with a
-prod dev token and will break), docs site copy (`next/docs`, nate rewriting),
-copyright/upload-stall DMs to nate (prod's bot), for-you, subsonic, activity feed.
-
-### not gaps
-emails (prod sends none), payments (punted), android (stays `fm.plyr.next`).
-
----
-## the 11-21 plan (still the reference for costs, data, dns, sequence)
+## the 11-21 plan (reference for costs, data, dns, sequence; section 0 is current)
 
 2026-11-21. read-only survey: nothing in prod or next was changed.
 
@@ -438,7 +383,7 @@ music when atmosphere money opens up.
 
 1. **retirement set**: retire prod fly apps, staging, turbopuffer, modal, replicate
    as listed above? (recommend yes)
-2. **prod's supporter-gated/private tracks**: atprotofans is defunct, so the gate
+2. **superseded 12-08 (#3161/#3164/#3166):** gated audio is copied into next and the artist's own signed-in session moves each track into a space. original text: **prod's supporter-gated/private tracks**: atprotofans is defunct, so the gate
    can't be verified any more. options: (a) make them owner-only on next and tell
    those artists to re-close with next's policies, (b) open them to signed-in
    listeners, (c) make them public. **recommend (a)**: no artist gets surprised by
