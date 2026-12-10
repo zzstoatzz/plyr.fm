@@ -22,19 +22,24 @@ What you can set up:
 
 ## rules
 
-1. **Never change who can listen without the artist's yes for that track.**
-   Run the command without `--confirm` first. It prints a dry run. Show the
-   artist the dry run as it is printed, ask "should I do this?", and only
-   run it again with `--confirm` after they say yes to that track. One track
-   at a time. A yes for one track is not a yes for the others.
-2. Store, support link and buy link changes are easy to undo, but still tell
-   the artist what you are about to do first.
-3. Only use the commands below. Do not call PDS or plyr.fm APIs yourself, and
+1. **Ask before every change, and wait for the answer.** Say what you are
+   about to do in one line ("connect your bazaar shop whereditgo.diamonds?",
+   "save https://ko-fi.com/name as your support link?") and do it only after
+   the artist says yes. Never announce and do in the same turn.
+2. **Who can listen needs a dry run first.** Run the command without
+   `--confirm`. Paste its output to the artist **exactly as printed**, in a
+   code block, then ask "should I do this?". Run it again with `--confirm`
+   only after they say yes to that track. One track at a time; a yes for one
+   track is not a yes for the others.
+3. Copy links (the sign-in link especially) **exactly** as the helper prints
+   them, on a line of their own. Never retype, shorten or re-encode them.
+4. Only use the commands below. Do not call PDS or plyr.fm APIs yourself, and
    do not edit files in `~/.config/plyr-artist`.
-4. If a command fails, read its message: it says what to do. Do not retry
-   the same command unchanged more than once.
-5. Talk to the artist in plain words. Say "plyr.fm", "your PDS", "who can
-   listen". Do not show them DIDs or record addresses unless they ask.
+5. Trust the helper's output. If it says something is missing or failed,
+   tell the artist what it says; don't invent an explanation. If a command
+   fails, don't retry it unchanged more than once.
+6. Talk to the artist in plain words. Say "plyr.fm", "your PDS", "who can
+   listen". Don't show them DIDs or record addresses unless they ask.
 
 ## 1. get the helper
 
@@ -58,13 +63,21 @@ Ask the artist for their handle (for example `name.bsky.social`). Then run:
 plyr-artist login <handle>
 ```
 
-It prints a link and **waits** (up to 10 minutes). Send the artist the link
-and tell them: "open this, sign in to your PDS, and approve. It only lets me
-change your tracks, who can listen, and your plyr.fm selling settings." When
-they approve, the command finishes and says who is signed in. If your tool
-cannot wait that long, run the command in the background and check its output.
+It prints a link and returns right away. Send the artist the link and tell
+them: "open this, sign in to your PDS, and approve. It only lets me change
+your tracks, who can listen, and your plyr.fm selling settings." The page
+they land on after approving says "signed in".
 
-Check any time with `plyr-artist whoami`.
+Once they say they've approved, run:
+
+```sh
+plyr-artist whoami
+```
+
+If it says it's still waiting, they haven't approved yet; wait for them and
+run it again. If it says the sign-in didn't finish or the link expired, run
+`login` again and send the new link. A browser error after approving is
+**not** normal: tell the artist to wait a moment, and run `whoami`.
 
 ## 3. look before changing anything
 
@@ -135,14 +148,16 @@ plyr-artist buy-link "<track>" --remove
 ## 7. finish
 
 Run `plyr-artist status` again and tell the artist what changed, track by
-track. When they're done, run `plyr-artist logout` to revoke the sign-in,
-unless they want you to keep it for later.
+track. Then ask whether to sign out. If they say yes, run
+`plyr-artist logout`, which revokes the sign-in on their PDS.
 
 ## when things go wrong
 
 - "not signed in" or "sign-in ran out": run `login` again.
 - "your PDS left out ...": the artist didn't approve everything. Run `login`
   again and ask them to approve the whole request.
+- "no artist profile for this account yet": tell the artist to open plyr.fm,
+  go to their profile and save it once, then run the command again.
 - "no track called ...": run `status` and use the track's id.
 - "no product called ...": run `products` and copy the title exactly.
 - anything else: tell the artist what the message says. Don't guess at a fix.
