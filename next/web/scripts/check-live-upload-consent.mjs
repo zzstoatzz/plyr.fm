@@ -80,7 +80,10 @@ async function verify(browser, width, album) {
   } catch (error) {
     const detail = stage === 'checking upload authority from the browser' && error.message.startsWith('upload admission returned HTTP') ? `: ${error.message}` : '';
     if (pdsResponses.length) console.error(pdsResponses.join(', '));
-    failure = new Error(`${width}px failed at ${stage} (${error.name})${detail}`);
+    const at = page.isClosed() ? undefined : new URL(page.url());
+    // where the browser ended up; query strings only on the app (the PDS's carry the request handle)
+    const where = at ? ` on ${at.origin}${at.pathname}${at.origin === app ? at.search : ''}` : '';
+    failure = new Error(`${width}px failed at ${stage}${where} (${error.name}: ${error.message.split('\n')[0]})${detail}`);
   } finally {
     try {
       if (consented) await signOut(page, destination);

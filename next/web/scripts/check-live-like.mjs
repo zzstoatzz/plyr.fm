@@ -109,7 +109,11 @@ try {
   await artistSheet.getByRole('button', { name: 'Close report ' + artistName, exact: true }).click();
   await artistSheet.waitFor({ state: 'hidden' });
   console.log('artist report sheet opened and closed');
-} catch (error) { errors.push(new Error(`live reaction failed at ${stage} (${error.name})`)); }
+} catch (error) {
+  // an assertion's message names what differed; a timeout's names the locator. neither carries a secret
+  const where = page && !page.isClosed() ? ` on ${new URL(page.url()).origin}${new URL(page.url()).pathname}` : '';
+  errors.push(new Error(`live reaction failed at ${stage}${where} (${error.name}: ${error.message.split('\n')[0]})`));
+}
 finally {
   try { if (consented) await account.signOut(page, '/settings'); }
   catch (error) { errors.push(new Error(`reaction browser sign-out failed (${error.name})`)); }
