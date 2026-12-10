@@ -610,3 +610,7 @@ max_lines = 683
 [[rules]]
 path = "next/backend/src/internal/jams/personal.zig"
 max_lines = 501
+
+[[rules]]
+path = "next/backend/src/internal/space/policy.zig"
+max_lines = 510
