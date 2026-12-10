@@ -311,7 +311,7 @@ async function whoCanListen(positional: string[], flags: Record<string, string[]
   const change = describeChange(track, policies, target, mine.products);
   console.log(change.lines.join('\n'));
   if (!change.changes) return;
-  if (!flags.confirm) { console.log('\ndry run: nothing changed. show this to the artist; if they agree, run the same command with --confirm.'); return; }
+  if (!flags.confirm) { console.log('\nnothing has changed yet.'); console.error('(for the agent: show the lines above to the artist; if they say yes, run the same command with --confirm.)'); return; }
   const moves = agentTrackMoves(config, agentFor(session), did);
   const cid = await moves.move(track.record.rkey, trackAudience(track), target.audience, target.rules);
   if (cid) await api.awaitRecord(track.record.uri, cid, 15_000).catch(() => undefined);
