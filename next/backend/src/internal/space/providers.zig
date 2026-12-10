@@ -37,10 +37,13 @@ pub const Records = struct {
     }
 };
 
-/// One provider's check: does `reader` hold a receipt from `receipt.storefront`
-/// for `receipt.product`? An error means it could not tell.
+/// One receipt format's check: does `reader` hold a receipt signed by
+/// `receipt.issuer` that covers `receipt.good`? An error means it could not tell.
 pub const Verifier = struct {
+    /// the short name `RECEIPT_PROVIDERS` switches it on by
     id: []const u8,
+    /// the receipt record type it reads, which rules name as their `format`
+    format: []const u8,
     holds_fn: *const fn (std.mem.Allocator, Records, []const u8, policy.Receipt) anyerror!bool,
 };
 
@@ -110,9 +113,11 @@ pub const Config = struct {
 /// A provider that is off, unknown, or not open to this artist accepts nothing.
 pub fn holds(a: std.mem.Allocator, verifiers: []const Verifier, config: Config, records: Records, reader: []const u8, authority: []const u8, receipt: policy.Receipt) !bool {
     if (!config.allowsArtist(authority)) return false;
-    if (!contains(config.enabled, receipt.provider)) return false;
     for (verifiers) |verifier| {
-        if (std.mem.eql(u8, verifier.id, receipt.provider)) return verifier.holds_fn(a, records, reader, receipt);
+        // a legacy rule names the verifier id where the format goes; see policy.parseReceipt
+        if (!std.mem.eql(u8, verifier.format, receipt.format) and !std.mem.eql(u8, verifier.id, receipt.format)) continue;
+        if (!contains(config.enabled, verifier.id)) return false;
+        return verifier.holds_fn(a, records, reader, receipt);
     }
     return false;
 }
@@ -159,8 +164,8 @@ fn alwaysHolds(_: std.mem.Allocator, _: Records, reader: []const u8, _: policy.R
     return std.mem.eql(u8, reader, "did:plc:buyer");
 }
 
-const test_verifiers = [_]Verifier{.{ .id = "shop", .holds_fn = alwaysHolds }};
-const shop_receipt: policy.Receipt = .{ .provider = "shop", .storefront = "did:web:shop.example", .product = "at://did:plc:artist/com.example.product/3rx" };
+const test_verifiers = [_]Verifier{.{ .id = "shop", .format = "com.example.receipt", .holds_fn = alwaysHolds }};
+const shop_receipt: policy.Receipt = .{ .format = "com.example.receipt", .issuer = "did:web:shop.example", .good = "at://did:plc:artist/com.example.product/3rx" };
 
 test "a receipt counts only for a provider that is on, for an artist it is open to" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -174,10 +179,14 @@ test "a receipt counts only for a provider that is on, for an artist it is open 
     try std.testing.expect(!try holds(a, &test_verifiers, piloted, records, "did:plc:buyer", "did:plc:other", shop_receipt));
     try std.testing.expect(!try holds(a, &test_verifiers, try Config.parse(a, null, "did:plc:artist"), records, "did:plc:buyer", "did:plc:artist", shop_receipt));
     var unknown = shop_receipt;
-    unknown.provider = "elsewhere";
+    unknown.format = "com.example.other";
     try std.testing.expect(!try holds(a, &test_verifiers, try Config.parse(a, "shop,elsewhere", "*"), records, "did:plc:buyer", "did:plc:artist", unknown));
     try std.testing.expect(!try holds(a, &test_verifiers, .{}, records, "did:plc:buyer", "did:plc:artist", shop_receipt));
     try std.testing.expect(try holds(a, &test_verifiers, try Config.parse(a, "shop", "*"), records, "did:plc:buyer", "did:plc:other", shop_receipt));
+    // a rule from before 2026-12-10 names the verifier id instead of its format
+    var legacy = shop_receipt;
+    legacy.format = "shop";
+    try std.testing.expect(try holds(a, &test_verifiers, piloted, records, "did:plc:buyer", "did:plc:artist", legacy));
 }
 
 test "an artist is offered only the providers that would count for them" {
@@ -195,6 +204,7 @@ test "an artist is offered only the providers that would count for them" {
 test "bazaar is the one receipt verifier plyr ships" {
     try std.testing.expectEqual(@as(usize, 1), builtin.len);
     try std.testing.expectEqualStrings("bazaar", builtin[0].id);
+    try std.testing.expectEqualStrings("diamonds.whereditgo.bazaar.purchase.receipt", builtin[0].format);
     try std.testing.expect(policy.validProvider(builtin[0].id));
 }
 
@@ -234,7 +244,7 @@ const FakeReceipts = struct {
         const self: *FakeReceipts = @ptrCast(@alignCast(context));
         try std.testing.expectEqualStrings("did:plc:fan", reader);
         try std.testing.expectEqualStrings("did:plc:artist", authority);
-        try std.testing.expectEqualStrings("shop", receipt.provider);
+        try std.testing.expectEqualStrings("com.example.receipt", receipt.format);
         self.calls += 1;
         if (self.fail) return error.StorefrontUnavailable;
         return self.held;
@@ -243,7 +253,7 @@ const FakeReceipts = struct {
 
 const space_uri = "at://did:plc:artist/space/fm.plyr.dev.audio/3album";
 const offer = "at://did:plc:artist/fm.plyr.dev.policy/3offer";
-const receipt_rule: policy.Rule = .{ .receipt = .{ .provider = "shop", .storefront = "did:web:shop.example", .product = "at://did:plc:artist/com.example.product/3rx" } };
+const receipt_rule: policy.Rule = .{ .receipt = .{ .format = "com.example.receipt", .issuer = "did:web:shop.example", .good = "at://did:plc:artist/com.example.product/3rx" } };
 
 test "a receipt rule opens nothing without a storefront verifier" {
     var receipts: FakeReceipts = .{ .held = true };

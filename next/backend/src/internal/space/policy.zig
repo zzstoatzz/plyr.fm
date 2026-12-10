@@ -15,8 +15,9 @@
 //!   - `#purchase`: a broker-verified payment to the authority whose
 //!     `entitlements` include this policy, at or above its price.
 //!   - `{namespace}.unspecced.receipt` (experimental, its own type): a receipt
-//!     from the storefront the artist named, for the product they named,
-//!     checked by that provider's verifier.
+//!     of the `format` the artist named, signed by the `issuer` they named,
+//!     that bought the `good` they named or included it in what was bought,
+//!     checked by that format's verifier.
 //!
 //! Payments are attested.network records in the reader's repo; the proofs are
 //! checked by the `Evidence` port, and so are storefront receipts (see
@@ -49,16 +50,19 @@ pub const Purchase = struct {
     brokers: Brokers = null,
 };
 
-/// A purchase made in an outside storefront. The artist names the storefront
-/// they trust and the product that opens the space: a validly signed receipt
-/// from any other storefront proves nothing.
+/// A purchase made in an outside store. The artist names the issuer they
+/// trust, the receipt format it writes, and the good that opens the space: a
+/// validly signed receipt from any other issuer proves nothing.
 pub const Receipt = struct {
-    /// which verifier reads it, e.g. `bazaar`
-    provider: []const u8,
-    /// the storefront's DID, whose keys sign its receipts
-    storefront: []const u8,
-    /// at-uri of what the storefront sells that opens the space
-    product: []const u8,
+    /// the receipt record type in the buyer's repo, e.g.
+    /// `diamonds.whereditgo.bazaar.purchase.receipt`; a legacy rule carries
+    /// its verifier id (`bazaar`) here instead, see `parseReceipt`
+    format: []const u8,
+    /// the store's DID, whose keys sign its receipts
+    issuer: []const u8,
+    /// at-uri of what was bought (a release, a single, a tier): a receipt
+    /// counts when it bought this or included it in what was bought
+    good: []const u8,
 };
 
 pub const max_provider_len = 64;
@@ -220,17 +224,45 @@ pub fn parse(a: std.mem.Allocator, item: std.json.Value, collection: []const u8,
             .currency = currency,
             .brokers = try optionalDids(a, rule_value, "brokers") orelse return null,
         } };
-    } else if (std.mem.eql(u8, kind, "receipt")) blk: {
-        const provider = stringField(rule_value, "provider") orelse return null;
-        if (!validProvider(provider)) return null;
-        const storefront = stringField(rule_value, "storefront") orelse return null;
-        if (zat.Did.parse(storefront) == null) return null;
-        const product = stringField(rule_value, "product") orelse return null;
-        const product_at = zat.AtUri.parse(product) orelse return null;
-        if (product_at.collection() == null or product_at.rkey() == null) return null;
-        break :blk .{ .receipt = .{ .provider = provider, .storefront = storefront, .product = product } };
-    } else return null;
+    } else if (std.mem.eql(u8, kind, "receipt"))
+        .{ .receipt = parseReceipt(rule_value) orelse return null }
+    else
+        return null;
     return .{ .uri = uri, .spaces = spaces, .rule = rule };
+}
+
+/// `{format, issuer, good}`. Until whereditgo.diamonds' own agent rewrites
+/// its rules (written before 2026-12-10 as `{provider, storefront, product}`),
+/// that older shape is read too, with the verifier id standing in for the
+/// format. Remove the legacy branch once those records are gone.
+fn parseReceipt(value: std.json.Value) ?Receipt {
+    if (stringField(value, "format")) |format| {
+        if (zat.Nsid.parse(format) == null) return null;
+        return .{
+            .format = format,
+            .issuer = didText(stringField(value, "issuer")) orelse return null,
+            .good = recordUri(stringField(value, "good")) orelse return null,
+        };
+    }
+    const provider = stringField(value, "provider") orelse return null;
+    if (!validProvider(provider)) return null;
+    return .{
+        .format = provider,
+        .issuer = didText(stringField(value, "storefront")) orelse return null,
+        .good = recordUri(stringField(value, "product")) orelse return null,
+    };
+}
+
+fn didText(text: ?[]const u8) ?[]const u8 {
+    const value = text orelse return null;
+    return if (zat.Did.parse(value) != null) value else null;
+}
+
+/// an at-uri naming one record: a collection and an rkey
+fn recordUri(text: ?[]const u8) ?[]const u8 {
+    const value = text orelse return null;
+    const at = zat.AtUri.parse(value) orelse return null;
+    return if (at.collection() != null and at.rkey() != null) value else null;
 }
 
 /// The receipt rule is experimental, so it is its own type in the
@@ -443,20 +475,24 @@ test "receipt rules parse strictly" {
     defer arena.deinit();
     const a = arena.allocator();
     const head = "{\"uri\":\"at://did:plc:artist/fm.plyr.dev.policy/3r\",\"value\":{\"$type\":\"fm.plyr.dev.policy\",\"spaces\":[\"" ++ space_uri ++ "\"],\"rule\":{\"$type\":\"fm.plyr.dev.unspecced.receipt\",";
-    const body = "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}";
+    const body = "\"format\":\"com.example.receipt\",\"issuer\":\"did:web:shop.example\",\"good\":\"at://did:plc:artist/com.example.item/3rx\"}}}";
     const policy_head = "{\"uri\":\"at://did:plc:artist/fm.plyr.dev.policy/3r\",\"value\":{\"$type\":\"fm.plyr.dev.policy\",\"spaces\":[\"" ++ space_uri ++ "\"],\"rule\":{\"$type\":";
+    const legacy = "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}";
     const cases = .{
         .{ true, head ++ body },
         // only the experimental type counts: not a policy def, not another namespace's
         .{ false, policy_head ++ "\"fm.plyr.dev.policy#receipt\"," ++ body },
         .{ false, policy_head ++ "\"fm.plyr.unspecced.receipt\"," ++ body },
-        // a storefront owned by someone else is the artist's call
-        .{ true, head ++ "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:label/com.example.product/3rx\"}}}" },
-        .{ false, head ++ "\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}" },
+        // a store owned by someone else is the artist's call
+        .{ true, head ++ "\"format\":\"com.example.receipt\",\"issuer\":\"did:web:shop.example\",\"good\":\"at://did:plc:label/com.example.item/3rx\"}}}" },
+        .{ false, head ++ "\"issuer\":\"did:web:shop.example\",\"good\":\"at://did:plc:artist/com.example.item/3rx\"}}}" },
+        .{ false, head ++ "\"format\":\"not an nsid\",\"issuer\":\"did:web:shop.example\",\"good\":\"at://did:plc:artist/com.example.item/3rx\"}}}" },
+        .{ false, head ++ "\"format\":\"com.example.receipt\",\"issuer\":\"shop.example\",\"good\":\"at://did:plc:artist/com.example.item/3rx\"}}}" },
+        .{ false, head ++ "\"format\":\"com.example.receipt\",\"issuer\":\"did:web:shop.example\",\"good\":\"https://shop.example/rx\"}}}" },
+        .{ false, head ++ "\"format\":\"com.example.receipt\",\"issuer\":\"did:web:shop.example\",\"good\":\"at://did:plc:artist\"}}}" },
+        // the shape written before 2026-12-10, read until those rules are rewritten
+        .{ true, head ++ legacy },
         .{ false, head ++ "\"provider\":\"Bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}" },
-        .{ false, head ++ "\"provider\":\"bazaar\",\"storefront\":\"bazaar.example\",\"product\":\"at://did:plc:artist/com.example.product/3rx\"}}}" },
-        .{ false, head ++ "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"https://bazaar.example/rx\"}}}" },
-        .{ false, head ++ "\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:artist\"}}}" },
     };
     inline for (cases) |case| {
         const item = try std.json.parseFromSliceLeaky(std.json.Value, a, case[1], .{});
@@ -464,6 +500,11 @@ test "receipt rules parse strictly" {
     }
     const item = try std.json.parseFromSliceLeaky(std.json.Value, a, cases[0][1], .{});
     const parsed = (try parse(a, item, "fm.plyr.dev.policy", "fm.plyr.dev.audio")).?;
-    try std.testing.expectEqualStrings("bazaar", parsed.rule.receipt.provider);
-    try std.testing.expectEqualStrings("did:web:bazaar.example", parsed.rule.receipt.storefront);
+    try std.testing.expectEqualStrings("com.example.receipt", parsed.rule.receipt.format);
+    try std.testing.expectEqualStrings("did:web:shop.example", parsed.rule.receipt.issuer);
+    try std.testing.expectEqualStrings("at://did:plc:artist/com.example.item/3rx", parsed.rule.receipt.good);
+    const old_item = try std.json.parseFromSliceLeaky(std.json.Value, a, head ++ legacy, .{});
+    const old = (try parse(a, old_item, "fm.plyr.dev.policy", "fm.plyr.dev.audio")).?;
+    try std.testing.expectEqualStrings("bazaar", old.rule.receipt.format);
+    try std.testing.expectEqualStrings("did:web:bazaar.example", old.rule.receipt.issuer);
 }
