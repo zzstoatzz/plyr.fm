@@ -2,6 +2,7 @@ import type { Track } from './api.ts';
 import type { Did } from './auth-state.ts';
 import type { QualifiedPlay } from './listening-session.ts';
 import { createRecord, getRecord, putRecord, repoOk, type RepoRpc } from './publishing/repo-rpc.ts';
+import { isBroadcast } from './radio.ts';
 
 export const TEAL_PLAY = 'fm.teal.feed.play';
 export const TEAL_STATUS = 'fm.teal.actor.status';
@@ -39,7 +40,8 @@ function tealLabel(value: string) {
 	return label;
 }
 
-const shareable = (track: Track) => track.access.visibility === 'public' && !track.access.gate && !track.access.space_uri;
+/** public catalog tracks, radio songs included; a live broadcast is a made-up track with nothing to log */
+const shareable = (track: Track) => track.access.visibility === 'public' && !track.access.gate && !track.access.space_uri && !isBroadcast(track);
 
 function playView(track: Track, playedAt: number, origin: string) {
 	const { title, album, duration_seconds, artist_name } = track.metadata;
@@ -102,7 +104,20 @@ export function writeTealStatus(rpc: RepoRpc, repo: Did, record: TealStatus) {
 }
 
 type Shown = { track: Track; startedAt: number };
-type Observed = { track: Track | null; playing: boolean; positionSeconds: number };
+export type Observed = { track: Track | null; playing: boolean; positionSeconds: number };
+
+/**
+ * one device can have more than one player (the app's queue and its radio): each reports as itself and the one
+ * playing is what "now playing" shows, so a paused player can't end what another one is playing.
+ */
+export function playingAcross() {
+	const players = new Map<object, Observed>();
+	return (player: object, observed: Observed): Observed => {
+		players.delete(player);
+		if (observed.track || observed.playing) players.set(player, observed);
+		return [...players.values()].reverse().find(each => each.playing) ?? { track: null, playing: false, positionSeconds: 0 };
+	};
+}
 
 /**
  * keeps the listener's teal "now playing" in step with the player: set when a track plays,

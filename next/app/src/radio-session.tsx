@@ -64,7 +64,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!listening || !song || song.live) return;
-    accounting.begin(song.id, song.durationSeconds);
+    accounting.begin(song.track);
     return () => accounting.stop();
   }, [accounting, listening, song]);
 
