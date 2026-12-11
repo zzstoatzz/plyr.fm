@@ -1,4 +1,4 @@
-// Live: a press actually makes sound on next.plyr.fm — signed out and signed in (account queue), on a phone and a desktop.
+// Live: a press actually makes sound on plyr.fm — signed out and signed in (account queue), on a phone and a desktop.
 // Each step taps the way a person does and passes only when an <audio> element is playing and its clock moves.
 // It covers a row press, the dock's next, and the dock's play after a reload (the restored queue).
 import assert from 'node:assert/strict';

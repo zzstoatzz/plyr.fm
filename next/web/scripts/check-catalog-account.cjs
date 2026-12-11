@@ -5,7 +5,7 @@ const { fixtureAccounts, fixturePage, authorizeFixture } = require('./pds-browse
 const { tracks } = require('./fixture-catalog.cjs');
 const { method, names, trackIdFromUri, uriFromId } = require('./xrpc-fixture.cjs');
 
-const origin = 'https://next.plyr.fm';
+const origin = 'https://plyr.fm';
 const first = 'svelteswitchone.test';
 const second = 'svelteswitchtwo.test';
 

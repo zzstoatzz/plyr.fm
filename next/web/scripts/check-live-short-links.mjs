@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { idFromUri } from '../edge/link-preview.js';
 
-const site = 'https://next.plyr.fm';
+const site = 'https://plyr.fm';
 const api = 'https://api.next.plyr.fm';
 const uri = 'at://did:plc:siv7zbedip4vcet4v67piibr/fm.plyr.track/3mrttu6zg4k22';
 const short = '/track/' + idFromUri('trk_', uri);

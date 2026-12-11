@@ -5,7 +5,7 @@ their own, and what reaches a person is what needs judgment, each with one
 line on what to decide. `brief` is where an agent starts.
 
 Auth: the agent connects with an agent key its operator made on
-next.plyr.fm/moderation while signed in. The server keeps no credential of
+plyr.fm/moderation while signed in. The server keeps no credential of
 its own; each call passes the caller's key to the api, which records every
 decision as that operator, noting the key's name.
 """
@@ -27,7 +27,7 @@ from starlette.responses import PlainTextResponse
 from . import rules as written
 from .api import Api, ApiError, looks_like_key
 
-SITE = os.environ.get('PLYR_SITE_URL', 'https://next.plyr.fm').rstrip('/')
+SITE = os.environ.get('PLYR_SITE_URL', 'https://plyr.fm').rstrip('/')
 DECISIONS = {'nothing_wrong': 'acknowledged', 'allow': 'override_allow', 'keep_off_feeds': 'override_exclude'}
 LABELS = {'copyright-violation', 'sexual', 'porn', 'ai'}
 REASONS = written.REASONS
@@ -124,7 +124,7 @@ def summary(item: dict[str, Any]) -> dict[str, Any]:
 def key() -> str:
     token = get_access_token()
     if token is None:
-        raise ToolError('connect with an agent key from next.plyr.fm/moderation')
+        raise ToolError(f'connect with an agent key from {SITE}/moderation')
     return token.token
 
 

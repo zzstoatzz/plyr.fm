@@ -233,7 +233,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument('--now', help='digest: pretend it is this ISO time (with --dry-run)')
     args = parser.parse_args(argv)
 
-    site = env('HERALD_SITE_URL', 'https://next.plyr.fm').rstrip('/')
+    site = env('HERALD_SITE_URL', 'https://plyr.fm').rstrip('/')
     if args.job == 'redeclare':
         did = env('HERALD_DID', MODERATION_DID)
         account = Bluesky(env('HERALD_HANDLE'), env('HERALD_APP_PASSWORD'), did)

@@ -7,7 +7,7 @@
     "base": {
       "node": "22.23.0",
       "env": {
-        "EXPO_PUBLIC_SITE_URL": "https://next.plyr.fm"
+        "EXPO_PUBLIC_SITE_URL": "https://plyr.fm"
       }
     },
     "simulator": {

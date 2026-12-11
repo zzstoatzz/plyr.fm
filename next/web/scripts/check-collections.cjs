@@ -6,7 +6,7 @@ const { authorizeFixture, fixtureAccounts, fixturePage } = require('./pds-browse
 const { serveAudio } = require('./fixture-catalog.cjs');
 const { method, names, trackIdFromUri, uriFromId } = require('./xrpc-fixture.cjs');
 
-const origin = 'https://next.plyr.fm';
+const origin = 'https://plyr.fm';
 const pds = 'http://127.0.0.1:5197/xrpc/';
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-svelte-collections';
 const time = '2026-11-09T12:00:00Z';

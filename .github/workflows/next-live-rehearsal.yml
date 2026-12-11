@@ -2,7 +2,7 @@ name: next live rehearsal
 
 # Until the cutover: every live check that otherwise runs only when someone
 # dispatches it (sign-in + upload admission, jam, like, publish), one after
-# another, against next.plyr.fm. Keeps the dress rehearsal (R1 in
+# another, against plyr.fm. Keeps the dress rehearsal (R1 in
 # docs/research/2026-11-24-next-cutover/plan.md) current without a person.
 
 on:

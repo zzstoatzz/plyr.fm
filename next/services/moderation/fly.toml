@@ -8,7 +8,7 @@ primary_region = "iad"
 
 [env]
   PLYR_API_URL = "https://api.next.plyr.fm"
-  PLYR_SITE_URL = "https://next.plyr.fm"
+  PLYR_SITE_URL = "https://plyr.fm"
 
 [http_service]
   internal_port = 8080

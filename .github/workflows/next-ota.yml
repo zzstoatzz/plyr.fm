@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 20
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      EXPO_PUBLIC_SITE_URL: https://next.plyr.fm
+      EXPO_PUBLIC_SITE_URL: https://plyr.fm
     steps:
       - name: check for EXPO_TOKEN
         if: env.EXPO_TOKEN == ''

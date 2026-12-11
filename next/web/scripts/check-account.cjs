@@ -8,7 +8,7 @@ const { fixtureAccounts, fixturePage, authorizeFixture } = require('./pds-browse
 const { tracks, serveAudio } = require('./fixture-catalog.cjs');
 const { method, names, trackIdFromUri } = require('./xrpc-fixture.cjs');
 
-const origin = 'https://next.plyr.fm';
+const origin = 'https://plyr.fm';
 const track = { ...tracks[0], record: { ...tracks[0].record, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae' } };
 const coordinator = 'https://jams.next.plyr.fm';
 
