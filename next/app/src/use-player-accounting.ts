@@ -1,79 +1,40 @@
 import type { AudioPlayer } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { AppState } from 'react-native';
-import { ListeningSession, type QualifiedPlay } from '@plyr/next-core/listening-session';
+import type { Track } from '@plyr/next-core/api';
+import { getAuth } from './auth-state';
 import { playOutbox } from './play-reporting';
+import { createPlayerAccounting } from './player-accounting';
+import { useAppPreferences } from './preference-context';
+import { scrobble, showNowPlaying } from './teal';
 
+/** A player's plays: counted, and for whoever turned on teal.fm, logged and shown as now playing. The queue and the radio both go through here. */
 export function usePlayerAccounting(player: AudioPlayer) {
+  const { confirmScrobblingConsent } = useAppPreferences();
+  const consent = useRef(confirmScrobblingConsent);
+  consent.current = confirmScrobblingConsent;
   const accounting = useMemo(() => {
-    const session = new ListeningSession();
-    let token: number | undefined;
-    let subscription: { remove(): void } | undefined;
-    let source: { trackId: string; duration?: number | null } | undefined;
-    let previous = 0;
-    let seeking = false;
-    let seekGeneration = 0;
-
+    const counted = createPlayerAccounting(player, randomUUID);
+    const confirm: typeof consent.current = did => consent.current(did);
     function stop() {
-      seekGeneration++;
-      seeking = false;
-      subscription?.remove();
-      subscription = undefined;
-      session.stop();
-      token = undefined;
-      source = undefined;
+      counted.stop();
+      showNowPlaying(player, null, false, 0, getAuth().did, confirm);
     }
-
-    function begin(trackId: string, duration?: number | null, onQualified?: (play: QualifiedPlay) => void) {
+    /** `shares` false still counts the play but keeps it off teal.fm, e.g. audio that couldn't be heard without access. */
+    function begin(track: Track, shares = true) {
       stop();
-      source = { trackId, duration };
-      token = session.begin(trackId, randomUUID(), duration ?? undefined);
-      previous = 0;
-      subscription = player.addListener('playbackStatusUpdate', (status) => {
-        if (token === undefined || !source) return;
-        const position = player.currentTime;
-        const duration = player.duration || source.duration || 0;
-        const boundary = Math.min(1, duration / 4);
-        if (!seeking && player.loop && duration > 0 && position < previous && previous >= duration - boundary && position < boundary) {
-          token = session.begin(source.trackId, randomUUID(), duration);
-        }
-        previous = position;
-        const qualified = session.observe(token, {
-          positionSeconds: position,
-          durationSeconds: duration,
-          playing: player.playing && player.isLoaded && !status.error && !status.didJustFinish && !status.isLive,
-          buffering: status.isBuffering,
-          monotonicMs: performance.now(),
-          playbackRate: status.playbackRate,
-        });
-        if (qualified) {
-          console.info('[plays] qualified', { track: qualified.trackId, occurrence: qualified.occurrenceId });
-          playOutbox().enqueue(qualified);
-          onQualified?.(qualified);
-        }
+      const did = getAuth().did;
+      counted.begin(track, {
+        observed: (playing, position) => showNowPlaying(player, shares ? track : null, playing, position, did, confirm),
+        qualified: play => {
+          console.info('[plays] qualified', { track: play.trackId, occurrence: play.occurrenceId });
+          playOutbox().enqueue(play);
+          if (shares) void scrobble(track, play, did, confirm);
+        },
       });
     }
-
-    async function seekTo(position: number) {
-      const current = token;
-      if (current !== undefined) session.discontinue(current);
-      const request = ++seekGeneration;
-      seeking = true;
-      try {
-        // Exact, not the nearest cheap point: AVPlayer's default tolerance can land well short of the target,
-        // which reads as the previous chapter, comment or scrubber spot. Android ignores the tolerances.
-        await player.seekTo(position, 0, 0);
-      } finally {
-        if (request === seekGeneration) {
-          seeking = false;
-          previous = player.currentTime;
-          if (current !== undefined && current === token) session.settle(current);
-        }
-      }
-    }
-
-    return { begin, stop, seekTo };
+    return { begin, stop, seekTo: counted.seekTo };
   }, [player]);
 
   useEffect(() => {
