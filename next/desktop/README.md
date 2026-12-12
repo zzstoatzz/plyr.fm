@@ -11,8 +11,16 @@ A separate Bun worker handles upcoming queue edits through core. Choose
 remaining tracks. **restore** returns unplayed tracks to feed order, including
 removed ones. None of these changes the current track or listening history.
 
-The queue lives in memory. No account, saved state, play reporting, private
-tracks, or writes to the PDS.
+Home shows the featured artist, latest tracks and monthly chart. Use ⌘K
+to search and ⌘B to toggle the sidebar. Radio, atlas and stats open on web.
+
+Choose **sign in** or **library**, enter a handle or DID and check the
+provider before approving the macOS authentication session. The preview uses
+Next’s native OAuth registration with identity access only. Library shows
+up to 50 public likes. There are no private tracks, play reports or PDS writes.
+The auth helper stores one session in Keychain. Sign out clears it and the
+in-memory queue, then attempts server revocation. If offline, revoke access
+at your provider to invalidate the remote grant.
 
 ## run
 
@@ -21,12 +29,13 @@ Use a Mac with Xcode, stable Rust and Bun. From `next/` run
 
 ```sh
 cd desktop
+bun install --frozen-lockfile --ignore-scripts
 cargo run --locked
 ```
 
 For a Finder app run `./package.sh` and open `target/plyr.fm.app`. The preview
 is ad hoc signed and needs Bun installed via Homebrew or on the launch PATH.
-The app bundles the catalog and queue scripts, so it can run outside the checkout.
+The app bundles the catalog, queue and auth scripts, so it can run outside the checkout.
 
 Set `PUBLIC_API_URL` and `PUBLIC_NSID_PREFIX` to point at a different Next
 environment. Set `PLYR_MUTED=1` for silent playback checks.
