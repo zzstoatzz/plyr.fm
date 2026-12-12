@@ -19,9 +19,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: next/desktop
+          cache-on-failure: true
       - run: |
           mkdir -p ../node_modules/@plyr
           ln -s ../../core ../node_modules/@plyr/next-core
+          bun test
+          cargo fmt --check
           cargo test --locked
           ./package.sh
           ditto -c -k --keepParent target/plyr.fm.app target/plyr.zip

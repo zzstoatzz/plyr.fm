@@ -275,7 +275,7 @@ impl Render for Player {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::clock;
     #[test]
     fn clock_handles_long_sets() {
         assert_eq!(clock(0.), "0:00");
