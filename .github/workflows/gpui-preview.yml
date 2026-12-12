@@ -1,0 +1,31 @@
+name: gpui desktop preview
+on:
+  push:
+    branches: [feat/gpui-desktop]
+    paths: ["next/desktop/**", ".github/workflows/gpui-preview.yml"]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: next/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: next/desktop
+      - run: |
+          mkdir -p ../node_modules/@plyr
+          ln -s ../../core ../node_modules/@plyr/next-core
+          cargo test --locked
+          ./package.sh
+          ditto -c -k --keepParent target/plyr.fm.app target/plyr.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plyr-macos
+          path: next/desktop/target/plyr.zip

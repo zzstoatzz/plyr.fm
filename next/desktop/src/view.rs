@@ -1,0 +1,284 @@
+use crate::{Player, State};
+use gpui::{prelude::*, *};
+
+const ACCENT: u32 = 0xb4cfff;
+const MUTED: u32 = 0xa5a5ad;
+const PANEL: u32 = 0x141414;
+pub const LOADING: &str = "finding new tracks…";
+
+fn clock(seconds: f64) -> String {
+    let s = seconds as u64;
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+fn button(name: &'static str, label: &'static str) -> Stateful<Div> {
+    div()
+        .id(name)
+        .flex()
+        .justify_center()
+        .items_center()
+        .h(px(40.))
+        .px_4()
+        .rounded_full()
+        .bg(rgb(0x242424))
+        .cursor_pointer()
+        .hover(|s| s.bg(rgb(0x383838)))
+        .child(label)
+}
+
+impl Player {
+    fn deck(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let track = &self.tracks[self.index];
+        let fraction = if self.duration > 0. {
+            (self.elapsed / self.duration).clamp(0., 1.)
+        } else {
+            0.
+        };
+        let label = match self.state {
+            State::Playing => "pause",
+            State::Failed => "retry",
+            State::Loading => "cancel",
+            State::Ended => "replay",
+            _ => "play",
+        };
+        let cover = div()
+            .size(px(260.))
+            .rounded_xl()
+            .overflow_hidden()
+            .bg(rgb(0x222831))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(rgb(ACCENT))
+            .text_3xl();
+        let cover = match &self.cover {
+            Some(image) => cover.child(img(image.clone()).size_full().object_fit(ObjectFit::Cover)),
+            None => cover.child("plyr.fm"),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .w(px(324.))
+            .gap_3()
+            .bg(rgb(PANEL))
+            .child(cover)
+            .child(
+                div()
+                    .w(px(260.))
+                    .child(
+                        div()
+                            .truncate()
+                            .font_weight(FontWeight::BOLD)
+                            .text_lg()
+                            .child(track.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_sm()
+                            .text_color(rgb(MUTED))
+                            .child(track.artist.clone()),
+                    ),
+            )
+            .child(
+                div()
+                    .w(px(260.))
+                    .child(
+                        div()
+                            .flex()
+                            .h(px(4.))
+                            .rounded_full()
+                            .bg(rgb(0x393939))
+                            .child(
+                                div()
+                                    .h_full()
+                                    .rounded_full()
+                                    .bg(rgb(ACCENT))
+                                    .w(relative(fraction as f32)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .mt_1()
+                            .flex()
+                            .justify_between()
+                            .text_xs()
+                            .text_color(rgb(MUTED))
+                            .child(clock(self.elapsed))
+                            .child(match self.state {
+                                State::Loading => "connecting…",
+                                State::Failed => "can’t play track",
+                                _ => "",
+                            })
+                            .child(clock(self.duration)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        button("prev", "prev")
+                            .when(self.index == 0, |s| s.opacity(0.35).cursor_default())
+                            .on_click(cx.listener(|p, _, _, cx| {
+                                if p.index > 0 {
+                                    p.select(p.index - 1, true, cx)
+                                }
+                            })),
+                    )
+                    .child(
+                        button("play", label)
+                            .w(px(88.))
+                            .bg(rgb(ACCENT))
+                            .text_color(rgb(PANEL))
+                            .hover(|s| s.bg(rgb(0xd4e4ff)))
+                            .on_click(cx.listener(|p, _, _, cx| p.toggle(cx))),
+                    )
+                    .child(
+                        button("next", "next")
+                            .when(self.index + 1 == self.tracks.len(), |s| {
+                                s.opacity(0.35).cursor_default()
+                            })
+                            .on_click(cx.listener(|p, _, _, cx| p.select(p.index + 1, true, cx))),
+                    ),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(MUTED))
+                    .child("space  play / pause       ←  →  seek 10s"),
+            )
+    }
+
+    fn queue(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let rows = self.tracks.iter().enumerate().map(|(i, t)| {
+            let selected = self.index == i;
+            div()
+                .id(("track", i))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap_3()
+                .px_3()
+                .h(px(60.))
+                .rounded_lg()
+                .cursor_pointer()
+                .when(selected, |s| s.bg(rgb(0x1a263b)).text_color(rgb(ACCENT)))
+                .when(!selected, |s| s.hover(|s| s.bg(rgb(0x202020))))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(if selected { ACCENT } else { MUTED }))
+                        .w(px(20.))
+                        .child(format!("{:02}", i + 1)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .truncate()
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(t.title.clone()),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_sm()
+                                .text_color(rgb(MUTED))
+                                .child(t.artist.clone()),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(MUTED))
+                        .child(t.duration.map(clock).unwrap_or_default()),
+                )
+                .on_click(cx.listener(move |p, _, _, cx| {
+                    if p.index == i {
+                        p.toggle(cx)
+                    } else {
+                        p.select(i, true, cx)
+                    }
+                }))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .px_4()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .p_3()
+                    .text_lg()
+                    .font_weight(FontWeight::BOLD)
+                    .child("latest tracks")
+                    .child(div().text_color(rgb(ACCENT)).child("plyr.fm")),
+            )
+            .child(
+                div()
+                    .id("list")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .children(rows),
+            )
+    }
+}
+
+impl Render for Player {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let root = div()
+            .size_full()
+            .flex()
+            .text_color(rgb(0xe8e8e8))
+            .text_size(px(15.))
+            .bg(rgb(0x0a0a0a))
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|p, e: &KeyDownEvent, window, cx| {
+                match e.keystroke.key.as_str() {
+                    "space" if !p.tracks.is_empty() => p.toggle(cx),
+                    "left" => p.seek(p.elapsed - 10., cx),
+                    "right" => p.seek(p.elapsed + 10., cx),
+                    "q" if e.keystroke.modifiers.platform => cx.quit(),
+                    "w" if e.keystroke.modifiers.platform => window.remove_window(),
+                    _ => {}
+                }
+            }));
+        if self.tracks.is_empty() {
+            return root
+                .flex_col()
+                .gap_3()
+                .items_center()
+                .justify_center()
+                .child(self.message)
+                .when(self.message != LOADING, |s| {
+                    s.child(
+                        button("retry", "try again")
+                            .on_click(cx.listener(|p, _, _, cx| p.load(cx))),
+                    )
+                });
+        }
+        root.child(self.deck(cx)).child(self.queue(cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn clock_handles_long_sets() {
+        assert_eq!(clock(0.), "0:00");
+        assert_eq!(clock(3663.9), "61:03");
+    }
+}
