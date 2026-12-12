@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "plyr.fm Tauri",
+  "version": "0.1.0",
+  "identifier": "fm.plyr.tauri.preview",
+  "app": {
+    "windows": [],
+    "security": { "capabilities": [] }
+  },
+  "bundle": { "icon": ["../web/static/icons/icon-512.png"] }
+}
