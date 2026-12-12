@@ -26,6 +26,7 @@ jobs:
           bun test
           cargo fmt --check
           cargo test --locked
+          cargo tree --locked -e features -i gpui_platform_macos | grep -F 'gpui_platform_macos feature "font-kit"'
           ./package.sh
           ditto -c -k --keepParent target/plyr.fm.app target/plyr.zip
       - uses: actions/upload-artifact@v4
