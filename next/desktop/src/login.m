@@ -28,7 +28,7 @@
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url.URL];
     [request setValue:@"plyr.fm desktop" forHTTPHeaderField:@"X-Client"];
     __weak PlyrLogin *weakSelf = self;
-    self.lookup = [NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+    self.lookup = [NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, __unused NSURLResponse *response, NSError *error) {
         if (!data || error) return;
         id result = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         if (![result isKindOfClass:NSDictionary.class] || ![result[@"actors"] isKindOfClass:NSArray.class]) return;
@@ -48,17 +48,36 @@
 
 typedef void (*Reply)(void *, const char *);
 
+static NSWindow *playerWindow(void) {
+    NSWindow *parent = NSApp.keyWindow ?: NSApp.mainWindow;
+    if (!parent) {
+        for (NSWindow *window in NSApp.orderedWindows) {
+            if (window.visible && window.canBecomeKeyWindow) {
+                parent = window;
+                break;
+            }
+        }
+    }
+    [NSApp activateIgnoringOtherApps:YES];
+    [parent makeKeyAndOrderFront:nil];
+    return parent;
+}
+
 void plyr_prompt(void *context, Reply reply, bool search) {
     PlyrLogin *login = [PlyrLogin new];
-    login.window = NSApp.keyWindow ?: NSApp.mainWindow;
+    login.window = playerWindow();
+    if (!login.window || login.window.attachedSheet) { reply(context, NULL); return; }
     NSAlert *alert = [NSAlert new];
     alert.messageText = search ? @"search tracks" : @"sign in to plyr.fm";
     alert.informativeText = search ? @"search by title or artist" : @"enter your atproto handle or DID";
-    NSComboBox *field = [[NSComboBox alloc] initWithFrame:NSMakeRect(0,0,320,30)];
+    NSRect frame = NSMakeRect(0,0,320,30);
+    NSTextField *field = search ? [[NSSearchField alloc] initWithFrame:frame] : [[NSComboBox alloc] initWithFrame:frame];
     field.font = [NSFont systemFontOfSize:16];
     field.placeholderString = search ? @"track or artist" : @"you.bsky.social";
-    login.field = field;
-    if (!search) field.delegate = login;
+    if (!search) {
+        login.field = (NSComboBox *)field;
+        login.field.delegate = login;
+    }
     alert.accessoryView = field;
     alert.window.initialFirstResponder = field;
     [alert addButtonWithTitle:search ? @"search" : @"continue"];
@@ -74,7 +93,8 @@ void plyr_authorize(const char *target, const char *scheme, const char *handle, 
     NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:target]];
     NSString *callback = [NSString stringWithUTF8String:scheme];
     PlyrLogin *login = [PlyrLogin new];
-    login.window = NSApp.keyWindow ?: NSApp.mainWindow;
+    login.window = playerWindow();
+    if (!login.window || login.window.attachedSheet) { reply(context, NULL); return; }
     NSAlert *alert = [NSAlert new];
     alert.messageText = [NSString stringWithFormat:@"sign in as %s", handle];
     alert.informativeText = @"plyr.fm will verify your account and show your public likes. no posting permissions requested.";
@@ -82,7 +102,7 @@ void plyr_authorize(const char *target, const char *scheme, const char *handle, 
     [alert addButtonWithTitle:@"cancel"];
     [alert beginSheetModalForWindow:login.window completionHandler:^(NSModalResponse result) {
         if (result != NSAlertFirstButtonReturn) {reply(context, NULL); return;}
-        login.session = [[ASWebAuthenticationSession alloc] initWithURL:url callbackURLScheme:callback completionHandler:^(NSURL *redirect, NSError *error) {
+        login.session = [[ASWebAuthenticationSession alloc] initWithURL:url callbackURLScheme:callback completionHandler:^(NSURL *redirect, __unused NSError *error) {
             reply(context, redirect.absoluteString.UTF8String);
             login.session = nil;
         }];
