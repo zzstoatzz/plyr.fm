@@ -33,3 +33,11 @@ bun test
 cargo fmt --check
 cargo test --locked
 ```
+
+## shared queue experiment
+
+`cargo test --locked --test queue_bridge` starts one Bun process and sends
+queue commands from Rust. The test worker imports the real queue functions from
+`@plyr/next-core`. It is a fixture for trusted test inputs only. The packaged
+app still uses the original in-memory Rust selection and short-lived catalog
+processes. See the [desktop plan](../../docs/plans/2026-12-12-next-desktop.md).
