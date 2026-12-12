@@ -1,0 +1,9 @@
+{
+  "name": "plyr-next-desktop",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@atproto/oauth-client-node": "0.5.25",
+    "@plyr/next-core": "file:../core"
+  }
+}
