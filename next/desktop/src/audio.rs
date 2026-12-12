@@ -49,6 +49,7 @@ pub fn snapshot() -> (State, f64, f64) {
 
 fn classify(status: i32, time: f64, duration: f64) -> State {
     match status {
+        1 if duration.is_finite() && duration > 0. && time >= duration => State::Ended,
         1 => State::Playing,
         0 => State::Loading,
         2 if duration > 0. && time >= duration - 0.05 => State::Ended,
@@ -60,6 +61,14 @@ fn classify(status: i32, time: f64, duration: f64) -> State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn advance_when_playback_clock_runs_past_end_after_seek() {
+        assert_eq!(classify(1, 203., 198.96), State::Ended);
+        assert_eq!(classify(1, 198.95, 198.96), State::Playing);
+        assert_eq!(classify(1, 1., 0.), State::Playing);
+        assert_eq!(classify(1, 1., f64::INFINITY), State::Playing);
+    }
+
     #[test]
     fn only_advance_at_end() {
         assert_eq!(classify(2, 0., 0.), State::Paused);

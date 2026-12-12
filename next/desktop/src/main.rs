@@ -151,6 +151,8 @@ impl Player {
         self.state = state;
         cx.notify();
         if state == State::Ended {
+            audio::stop();
+            self.elapsed = self.duration;
             self.select(self.index + 1, true, cx);
             return false;
         }
