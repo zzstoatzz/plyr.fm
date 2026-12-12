@@ -28,7 +28,11 @@ pub fn icon(name: &str, side: f32) -> Svg {
     let content = format!(
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {size} {size}'><path {style} d='{path}'/></svg>"
     );
-    svg().data(content.as_bytes()).size(px(side)).flex_none()
+    svg()
+        .text_color(rgb(0xe8e8e8))
+        .data(content.as_bytes())
+        .size(px(side))
+        .flex_none()
 }
 
 fn control(id: &'static str, name: &str) -> Stateful<Div> {
@@ -170,7 +174,7 @@ impl Player {
                                     .justify_center()
                                     .cursor_pointer()
                                     .hover(|s| s.bg(rgb(ACCENT)))
-                                    .child(icon(play, 21.))
+                                    .child(icon(play, 21.).text_color(rgb(0x0a0a0a)))
                                     .on_click(cx.listener(|p, _, _, cx| p.toggle(cx))),
                             )
                             .child(
@@ -246,7 +250,7 @@ impl Player {
                         .font_weight(FontWeight::BOLD)
                 })
                 .when(!active, |s| s.hover(|s| s.bg(rgb(0x202020))))
-                .child(icon(symbol, 20.))
+                .child(icon(symbol, 20.).text_color(rgb(if active { ACCENT } else { 0xe8e8e8 })))
                 .when(!small, |s| s.child(name))
         };
         let mut nav = div()
@@ -422,6 +426,11 @@ mod tests {
     #[test]
     fn build_play_button_without_duplicate_hover_style() {
         let _button = control("play", "play");
+    }
+    #[test]
+    fn inline_svg_has_explicit_paint_color() {
+        use gpui::Styled;
+        assert!(super::icon("play", 22.).style().text.color.is_some());
     }
     #[test]
     fn clock_handles_long_sets() {

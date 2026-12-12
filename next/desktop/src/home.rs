@@ -228,9 +228,9 @@ impl Player {
                             .items_center()
                             .text_xs()
                             .text_color(rgb(MUTED))
-                            .child(icon("play", 12.))
+                            .child(icon("play", 12.).text_color(rgb(MUTED)))
                             .child(t.plays.unwrap_or_default().to_string())
-                            .child(icon("heart", 14.))
+                            .child(icon("heart", 14.).text_color(rgb(MUTED)))
                             .child(t.likes.unwrap_or_default().to_string())
                             .child(
                                 div()
@@ -314,7 +314,7 @@ impl Player {
                                     .size(px(44.))
                                     .bg(rgb(ACCENT))
                                     .text_color(rgb(0x080808))
-                                    .child(icon("play", 22.)),
+                                    .child(icon("play", 22.).text_color(rgb(0x080808))),
                             ),
                     )
                     .when_some(cover, |r, im| {
