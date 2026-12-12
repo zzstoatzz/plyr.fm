@@ -11,7 +11,7 @@ fn clock(seconds: f64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-fn button(name: &'static str, label: &'static str) -> Stateful<Div> {
+fn button_base(name: &'static str, label: &'static str) -> Stateful<Div> {
     div()
         .id(name)
         .flex()
@@ -22,8 +22,19 @@ fn button(name: &'static str, label: &'static str) -> Stateful<Div> {
         .rounded_full()
         .bg(rgb(0x242424))
         .cursor_pointer()
-        .hover(|s| s.bg(rgb(0x383838)))
         .child(label)
+}
+
+fn button(name: &'static str, label: &'static str) -> Stateful<Div> {
+    button_base(name, label).hover(|s| s.bg(rgb(0x383838)))
+}
+
+fn play_button(label: &'static str) -> Stateful<Div> {
+    button_base("play", label)
+        .w(px(88.))
+        .bg(rgb(ACCENT))
+        .text_color(rgb(PANEL))
+        .hover(|s| s.bg(rgb(0xd4e4ff)))
 }
 
 impl Player {
@@ -130,14 +141,7 @@ impl Player {
                                 }
                             })),
                     )
-                    .child(
-                        button("play", label)
-                            .w(px(88.))
-                            .bg(rgb(ACCENT))
-                            .text_color(rgb(PANEL))
-                            .hover(|s| s.bg(rgb(0xd4e4ff)))
-                            .on_click(cx.listener(|p, _, _, cx| p.toggle(cx))),
-                    )
+                    .child(play_button(label).on_click(cx.listener(|p, _, _, cx| p.toggle(cx))))
                     .child(
                         button("next", "next")
                             .when(self.index + 1 == self.tracks.len(), |s| {
@@ -275,7 +279,13 @@ impl Render for Player {
 
 #[cfg(test)]
 mod tests {
-    use super::clock;
+    use super::{clock, play_button};
+
+    #[test]
+    fn build_play_button_without_duplicate_hover_style() {
+        let _button = play_button("play");
+    }
+
     #[test]
     fn clock_handles_long_sets() {
         assert_eq!(clock(0.), "0:00");
