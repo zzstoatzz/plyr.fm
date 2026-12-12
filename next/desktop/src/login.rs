@@ -162,6 +162,14 @@ impl Player {
                     Ok(did) => {
                         p.did = did;
                         if op == "logout" {
+                            crate::audio::stop();
+                            p.generation += 1;
+                            p.tracks.clear();
+                            p.order.clear();
+                            p.covers.clear();
+                            p.queue_open = false;
+                            p.index = 0;
+                            p.state = crate::State::Ready;
                             p.browse(Page::Home, cx);
                         } else if op == "login" || p.page == Page::Library {
                             p.browse(Page::Library, cx);

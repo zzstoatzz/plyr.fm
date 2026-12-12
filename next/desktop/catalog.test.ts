@@ -40,3 +40,14 @@ test('only available HTTPS streams reach AVPlayer', async () => {
         expect(result.text.trim()).toBe(valid ? JSON.stringify(url) : '');
     }
 });
+
+test('a signed-in library only queues public likes', async () => {
+    const track = {
+        id: 'song', metadata: {title: 'song', artist_name: 'artist'},
+        media: {}, artist: {profile: {}}, access: {visibility: 'public'}
+    };
+    const result = await run({handle: 'artist.test', data: [track, {...track, access: {visibility: 'private'}}]},
+        ['page:library:did:plc:example']);
+    expect(result.exit).toBe(0);
+    expect(JSON.parse(result.text)).toEqual({handle: 'artist.test', latest: [{id:'song', title:'song', artist:'artist'}]});
+});

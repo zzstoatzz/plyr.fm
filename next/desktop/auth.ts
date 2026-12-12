@@ -23,7 +23,7 @@ export function callbackParams(raw: string): URLSearchParams {
     return url.searchParams;
 }
 
-export function clientFor(saved?: Saved) {
+export function clientFor(saved?: Saved, persist = true) {
     const states = new Map<string, NodeSavedState>();
     return new NodeOAuthClient({
         clientMetadata: metadata as ConstructorParameters<typeof NodeOAuthClient>[0]['clientMetadata'],
@@ -37,17 +37,22 @@ export function clientFor(saved?: Saved) {
         sessionStore: {
             async get(did) { return saved?.did === did ? saved.session : undefined; },
             async set(did, session) {
-                await Bun.secrets.set({...key, value: JSON.stringify({did, session})});
+                if (persist) await Bun.secrets.set({...key, value: JSON.stringify({did, session})});
                 saved = { did, session };
             },
             async del(did) {
                 if (saved?.did === did) {
-                    await Bun.secrets.delete(key);
+                    if (persist) await Bun.secrets.delete(key);
                     saved = undefined;
                 }
             }
         }
     });
+}
+
+export async function logout(clear: () => Promise<unknown>, revoke: () => Promise<unknown>): Promise<void> {
+    await clear();
+    await Promise.race([revoke().catch(() => undefined), Bun.sleep(5000)]);
 }
 
 async function run(): Promise<void> {
@@ -68,13 +73,11 @@ async function run(): Promise<void> {
     const data = await Bun.secrets.get(key);
     if (!data) { console.log('{}'); return; }
     const saved: Saved = JSON.parse(data);
-    const client = clientFor(saved);
     if (op === 'logout') {
-        try { await client.revoke(saved.did); }
-        finally { await Bun.secrets.delete(key); }
+        await logout(() => Bun.secrets.delete(key), () => clientFor(saved, false).revoke(saved.did));
         console.log('{}');
     } else if (op === 'restore') {
-        const session = await client.restore(saved.did);
+        const session = await clientFor(saved).restore(saved.did);
         console.log(JSON.stringify({did:session.did}));
     }
 }
