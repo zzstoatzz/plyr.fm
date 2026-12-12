@@ -3,6 +3,7 @@ use std::ffi::{CString, c_char};
 unsafe extern "C" {
     fn audio_start(url: *const c_char, muted: bool);
     fn audio_stop();
+    fn audio_volume(level: f32);
     fn audio_pause(paused: bool);
     fn audio_duration() -> f64;
     fn audio_time() -> f64;
@@ -77,4 +78,8 @@ mod tests {
         assert_eq!(classify(2, 30., 30.), State::Ended);
         assert_eq!(classify(-1, 30., 30.), State::Failed);
     }
+}
+
+pub fn volume(level: f32) {
+    unsafe { audio_volume(level) }
 }

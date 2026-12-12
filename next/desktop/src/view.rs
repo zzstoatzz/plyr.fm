@@ -1,379 +1,428 @@
-use crate::{Player, State, queue::Edit};
+use crate::{Player, State, audio, home::Page};
 use gpui::{prelude::*, *};
 use std::{cell::Cell, rc::Rc};
 
-const ACCENT: u32 = 0xb4cfff;
-const MUTED: u32 = 0xa5a5ad;
-const PANEL: u32 = 0x141414;
-pub const LOADING: &str = "finding new tracks…";
+pub const ACCENT: u32 = 0x6a9fff;
+pub const MUTED: u32 = 0xb0b0b0;
+pub const PANEL: u32 = 0x141414;
+const LINE: u32 = 0x282828;
 
-fn clock(seconds: f64) -> String {
+pub fn clock(seconds: f64) -> String {
     let s = seconds as u64;
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-fn button_base(name: &'static str, label: &'static str) -> Stateful<Div> {
+pub fn icon(name: &str, side: f32) -> Svg {
+    let source = include_str!("../../web/src/lib/ui/Icon.svelte");
+    let path = source
+        .split_once(&format!("\t{name}: '"))
+        .and_then(|(_, s)| s.split_once('\''))
+        .map(|(p, _)| p)
+        .unwrap_or_default();
+    let size = if name.starts_with("ph_") { 256 } else { 24 };
+    let style = if size == 256 || matches!(name, "play" | "pause") {
+        "fill='black'"
+    } else {
+        "fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'"
+    };
+    let content = format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {size} {size}'><path {style} d='{path}'/></svg>"
+    );
+    svg().data(content.as_bytes()).size(px(side)).flex_none()
+}
+
+fn control(id: &'static str, name: &str) -> Stateful<Div> {
     div()
-        .id(name)
+        .id(id)
         .flex()
-        .justify_center()
         .items_center()
-        .h(px(40.))
-        .px_4()
+        .justify_center()
+        .size(px(32.))
         .rounded_full()
-        .bg(rgb(0x242424))
         .cursor_pointer()
-        .child(label)
+        .hover(|s| s.text_color(rgb(ACCENT)))
+        .child(icon(name, 19.))
 }
 
-fn button(name: &'static str, label: &'static str) -> Stateful<Div> {
-    button_base(name, label).hover(|s| s.bg(rgb(0x383838)))
-}
-
-fn play_button(label: &'static str) -> Stateful<Div> {
-    button_base("play", label)
-        .w(px(88.))
-        .bg(rgb(ACCENT))
-        .text_color(rgb(PANEL))
-        .hover(|s| s.bg(rgb(0xd4e4ff)))
+fn meter(
+    id: &'static str,
+    fraction: f64,
+    apply: fn(&mut Player, f64, &mut Context<Player>),
+    cx: &mut Context<Player>,
+) -> impl IntoElement {
+    let bounds = Rc::new(Cell::new(Bounds::<Pixels>::default()));
+    let measure = bounds.clone();
+    div()
+        .on_children_prepainted(move |items, _, _| {
+            if let Some(bar) = items.first() {
+                measure.set(*bar)
+            }
+        })
+        .id(id)
+        .flex_1()
+        .py_2()
+        .cursor_pointer()
+        .on_click(cx.listener(move |p, e: &ClickEvent, _, cx| {
+            let bar = bounds.get();
+            let part = (e.position().x - bar.origin.x) / bar.size.width;
+            apply(p, f64::from(part.clamp(0., 1.)), cx);
+        }))
+        .child(
+            div().h(px(4.)).rounded_full().bg(rgb(0x393939)).child(
+                div()
+                    .h_full()
+                    .rounded_full()
+                    .bg(rgb(ACCENT))
+                    .w(relative(fraction.clamp(0., 1.) as f32)),
+            ),
+        )
 }
 
 impl Player {
-    fn deck(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let track = &self.tracks[self.order[self.index]];
-        let seek_bounds = Rc::new(Cell::new(Bounds::<Pixels>::default()));
-        let measure = seek_bounds.clone();
+    fn set_volume(&mut self, level: f64, cx: &mut Context<Self>) {
+        self.volume = level as f32;
+        audio::volume(self.volume);
+        cx.notify();
+    }
+
+    fn dock(&self, track: &crate::catalog::Track, cx: &mut Context<Self>) -> Div {
         let fraction = if self.duration > 0. {
-            (self.elapsed / self.duration).clamp(0., 1.)
+            self.elapsed / self.duration
         } else {
             0.
         };
-        let label = match self.state {
+        let subtitle = match self.state {
+            State::Loading => "connecting…".to_string(),
+            State::Failed => "can’t play · retry".to_string(),
+            _ => track.artist.clone(),
+        };
+        let play = match self.state {
             State::Playing => "pause",
-            State::Failed => "retry",
-            State::Loading => "cancel",
-            State::Ended => "replay",
+            State::Loading => "x",
             _ => "play",
         };
-        let cover = div()
-            .size(px(260.))
-            .rounded_xl()
-            .overflow_hidden()
-            .bg(rgb(0x222831))
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_color(rgb(ACCENT))
-            .text_3xl();
-        let cover = match &self.cover {
-            Some(image) => cover.child(img(image.clone()).size_full().object_fit(ObjectFit::Cover)),
-            None => cover.child("plyr.fm"),
-        };
         div()
             .flex()
-            .flex_col()
             .flex_none()
+            .h(px(76.))
             .items_center()
-            .justify_center()
-            .w(px(324.))
-            .gap_3()
+            .px_5()
+            .border_t_1()
+            .border_color(rgb(LINE))
             .bg(rgb(PANEL))
-            .child(cover)
             .child(
                 div()
-                    .w(px(260.))
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .w(relative(0.3))
+                    .min_w_0()
+                    .child(self.art(track, 48.))
                     .child(
                         div()
-                            .truncate()
-                            .font_weight(FontWeight::BOLD)
-                            .text_lg()
-                            .child(track.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .text_sm()
-                            .text_color(rgb(MUTED))
-                            .child(track.artist.clone()),
-                    ),
-            )
-            .child(
-                div()
-                    .w(px(260.))
-                    .child(
-                        div()
-                            .on_children_prepainted(move |bounds, _, _| {
-                                if let Some(bar) = bounds.first() {
-                                    measure.set(*bar)
-                                }
-                            })
-                            .id("seek")
-                            .py_2()
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |p, e: &ClickEvent, _, cx| {
-                                let bounds = seek_bounds.get();
-                                let fraction =
-                                    (e.position().x - bounds.origin.x) / bounds.size.width;
-                                p.seek(f64::from(fraction) * p.duration, cx);
-                            }))
+                            .flex_1()
+                            .min_w_0()
                             .child(
                                 div()
+                                    .truncate()
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(track.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .truncate()
+                                    .text_color(rgb(MUTED))
+                                    .child(subtitle),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .flex_1()
+                    .px_3()
+                    .child(
+                        div()
+                            .flex()
+                            .gap_3()
+                            .items_center()
+                            .child(
+                                control("prev", "prev")
+                                    .when(self.index == 0, |s| s.opacity(0.35))
+                                    .on_click(cx.listener(|p, _, _, cx| {
+                                        if p.index > 0 {
+                                            p.select(p.index - 1, true, cx)
+                                        }
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .id("play")
                                     .flex()
-                                    .h(px(5.))
+                                    .size(px(34.))
                                     .rounded_full()
-                                    .bg(rgb(0x393939))
-                                    .child(
-                                        div()
-                                            .h_full()
-                                            .rounded_full()
-                                            .bg(rgb(ACCENT))
-                                            .w(relative(fraction as f32)),
+                                    .bg(rgb(0xe8e8e8))
+                                    .text_color(rgb(0x0a0a0a))
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(rgb(ACCENT)))
+                                    .child(icon(play, 21.))
+                                    .on_click(cx.listener(|p, _, _, cx| p.toggle(cx))),
+                            )
+                            .child(
+                                control("next", "next")
+                                    .when(self.index + 1 == self.order.len(), |s| s.opacity(0.35))
+                                    .on_click(
+                                        cx.listener(|p, _, _, cx| p.select(p.index + 1, true, cx)),
                                     ),
                             ),
-                    )
-                    .child(
-                        div()
-                            .mt_1()
-                            .flex()
-                            .justify_between()
-                            .text_xs()
-                            .text_color(rgb(MUTED))
-                            .child(clock(self.elapsed))
-                            .child(match self.state {
-                                State::Loading => "connecting…",
-                                State::Failed => "can’t play track",
-                                _ => "",
-                            })
-                            .child(clock(self.duration)),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .items_center()
-                    .child(
-                        button("prev", "prev")
-                            .when(self.index == 0, |s| s.opacity(0.35).cursor_default())
-                            .on_click(cx.listener(|p, _, _, cx| {
-                                if p.index > 0 {
-                                    p.select(p.index - 1, true, cx)
-                                }
-                            })),
-                    )
-                    .child(play_button(label).on_click(cx.listener(|p, _, _, cx| p.toggle(cx))))
-                    .child(
-                        button("next", "next")
-                            .when(self.index + 1 == self.order.len(), |s| {
-                                s.opacity(0.35).cursor_default()
-                            })
-                            .on_click(cx.listener(|p, _, _, cx| p.select(p.index + 1, true, cx))),
-                    ),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(MUTED))
-                    .child("space  play / pause       ←  →  seek 10s"),
-            )
-    }
-
-    fn queue(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows = self.order.iter().enumerate().map(|(i, &slot)| {
-            let t = &self.tracks[slot];
-            let selected = self.index == i;
-            div()
-                .id(("track", i))
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap_3()
-                .px_3()
-                .h(px(60.))
-                .rounded_lg()
-                .cursor_pointer()
-                .when(selected, |s| s.bg(rgb(0x1a263b)).text_color(rgb(ACCENT)))
-                .when(!selected, |s| s.hover(|s| s.bg(rgb(0x202020))))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgb(if selected { ACCENT } else { MUTED }))
-                        .w(px(20.))
-                        .child(format!("{:02}", i + 1)),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .truncate()
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(t.title.clone()),
-                        )
-                        .child(
-                            div()
-                                .truncate()
-                                .text_sm()
-                                .text_color(rgb(MUTED))
-                                .child(t.artist.clone()),
-                        ),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgb(MUTED))
-                        .child(t.duration.map(clock).unwrap_or_default()),
-                )
-                .when(i > self.index + 1, |row| {
-                    row.child(
-                        div()
-                            .id(("next", i))
-                            .text_xs()
-                            .text_color(rgb(ACCENT))
-                            .px_2()
-                            .py_1()
-                            .rounded_md()
-                            .hover(|s| s.bg(rgb(0x303845)))
-                            .child("play next")
-                            .on_click(cx.listener(move |p, _, _, cx| {
-                                cx.stop_propagation();
-                                p.edit(Edit::Next { at: i }, cx);
-                            })),
-                    )
-                })
-                .when(i == self.index + 1, |row| {
-                    row.child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(ACCENT))
-                            .px_2()
-                            .child("up next"),
-                    )
-                })
-                .when(i > self.index, |row| {
-                    row.child(
-                        div()
-                            .id(("remove", i))
-                            .text_lg()
-                            .text_color(rgb(MUTED))
-                            .px_2()
-                            .rounded_md()
-                            .hover(|s| s.bg(rgb(0x383838)).text_color(rgb(0xffffff)))
-                            .child("×")
-                            .on_click(cx.listener(move |p, _, _, cx| {
-                                cx.stop_propagation();
-                                p.edit(Edit::Remove { at: i }, cx);
-                            })),
-                    )
-                })
-                .on_click(cx.listener(move |p, _, _, cx| {
-                    if p.index == i {
-                        p.toggle(cx)
-                    } else {
-                        p.select(i, true, cx)
-                    }
-                }))
-        });
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .px_4()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .p_3()
-                    .child(
-                        div()
-                            .child(div().text_lg().font_weight(FontWeight::BOLD).child("queue"))
-                            .child(div().text_xs().text_color(rgb(MUTED)).child(
-                                if self.queue_error {
-                                    "edit failed · try again".to_owned()
-                                } else {
-                                    format!("{} remaining", self.order.len() - self.index - 1)
-                                },
-                            )),
                     )
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap_2()
-                            .text_sm()
-                            .when(self.order.len() > self.index + 2, |bar| {
-                                bar.child(
-                                    button("shuffle", "shuffle").on_click(
-                                        cx.listener(|p, _, _, cx| p.edit(Edit::Shuffle, cx)),
-                                    ),
-                                )
-                            })
-                            .child(
-                                button("restore", "restore")
-                                    .on_click(cx.listener(|p, _, _, cx| p.edit(Edit::Restore, cx))),
-                            ),
+                            .w_full()
+                            .text_xs()
+                            .text_color(rgb(MUTED))
+                            .child(clock(self.elapsed))
+                            .child(meter(
+                                "seek",
+                                fraction,
+                                |p, f, cx| p.seek(f * p.duration, cx),
+                                cx,
+                            ))
+                            .child(clock(self.duration)),
                     ),
             )
             .child(
                 div()
-                    .id("list")
-                    .flex_1()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .children(rows),
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap_2()
+                    .w(relative(0.3))
+                    .child(
+                        control("queue", "queue")
+                            .when(self.queue_open, |s| s.text_color(rgb(ACCENT)))
+                            .on_click(cx.listener(|p, _, _, cx| {
+                                p.queue_open = !p.queue_open;
+                                cx.notify()
+                            })),
+                    )
+                    .child(
+                        control("volume", if self.volume > 0. { "volume" } else { "mute" })
+                            .on_click(cx.listener(|p, _, _, cx| {
+                                p.set_volume(if p.volume > 0. { 0. } else { 1. }, cx)
+                            })),
+                    )
+                    .child(div().w(px(90.)).flex().child(meter(
+                        "level",
+                        self.volume.into(),
+                        Self::set_volume,
+                        cx,
+                    ))),
+            )
+    }
+
+    fn sidebar(&self, small: bool, cx: &mut Context<Self>) -> Div {
+        let link = |name: &'static str, symbol: &str, active: bool| {
+            div()
+                .id(name)
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_3()
+                .rounded_lg()
+                .h(px(40.))
+                .cursor_pointer()
+                .when(active, |s| {
+                    s.bg(rgb(0x192132))
+                        .text_color(rgb(ACCENT))
+                        .font_weight(FontWeight::BOLD)
+                })
+                .when(!active, |s| s.hover(|s| s.bg(rgb(0x202020))))
+                .child(icon(symbol, 20.))
+                .when(!small, |s| s.child(name))
+        };
+        let mut nav = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap_1()
+            .p_3()
+            .border_r_1()
+            .border_color(rgb(LINE))
+            .w(px(if small { 72. } else { 212. }))
+            .bg(rgb(0x0d0d0d))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_1()
+                    .h(px(48.))
+                    .mb_2()
+                    .when(!small, |s| {
+                        s.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_3()
+                                .child(div().text_color(rgb(ACCENT)).text_xl().child("✳"))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_size(px(24.))
+                                        .child("plyr.fm"),
+                                ),
+                        )
+                    })
+                    .child(
+                        control("collapse", "sidebar").on_click(cx.listener(|p, _, _, cx| {
+                            p.collapsed = !p.collapsed;
+                            cx.notify()
+                        })),
+                    ),
+            )
+            .child(
+                link("search", "ph_search", matches!(self.page, Page::Search(_)))
+                    .bg(rgb(0x1a1a1a))
+                    .mb_2()
+                    .when(!small, |s| {
+                        s.child(div().flex_1())
+                            .child(div().text_xs().text_color(rgb(MUTED)).child("⌘K"))
+                    })
+                    .on_click(cx.listener(|p, _, _, cx| p.search(cx))),
+            )
+            .child(
+                link("home", "ph_home_f", self.page == Page::Home)
+                    .on_click(cx.listener(|p, _, _, cx| p.browse(Page::Home, cx))),
+            )
+            .child(
+                link("library", "ph_library", self.page == Page::Library)
+                    .on_click(cx.listener(|p, _, _, cx| p.browse(Page::Library, cx))),
+            )
+            .when(!small, |s| {
+                s.child(
+                    div()
+                        .mt_4()
+                        .px_3()
+                        .text_sm()
+                        .text_color(rgb(MUTED))
+                        .child("explore"),
+                )
+            });
+        for (name, symbol) in [
+            ("radio", "ph_radio"),
+            ("atlas", "ph_atlas"),
+            ("stats", "ph_stats"),
+        ] {
+            nav = nav.child(
+                link(name, symbol, false)
+                    .when(!small, |s| {
+                        s.child(div().flex_1())
+                            .child(div().text_xs().text_color(rgb(MUTED)).child("↗"))
+                    })
+                    .on_click(move |_, _, cx| cx.open_url(&format!("https://next.plyr.fm/{name}"))),
+            );
+        }
+        let signed = self.did.is_some();
+        nav.child(div().flex_1())
+            .when(!self.notice.is_empty(), |s| {
+                s.child(div().text_sm().px_2().child(self.notice))
+            })
+            .when(!small && signed, |s| {
+                s.child(
+                    div()
+                        .px_3()
+                        .truncate()
+                        .text_sm()
+                        .text_color(rgb(MUTED))
+                        .child(
+                            self.feed
+                                .handle
+                                .clone()
+                                .or_else(|| self.did.clone())
+                                .unwrap_or_default(),
+                        ),
+                )
+            })
+            .child(
+                link(
+                    if self.signing {
+                        "connecting…"
+                    } else if signed {
+                        "sign out"
+                    } else {
+                        "sign in"
+                    },
+                    "ph_user",
+                    false,
+                )
+                .on_click(cx.listener(move |p, _, _, cx| {
+                    p.account(if signed { "logout" } else { "login" }, cx)
+                })),
             )
     }
 }
-
 impl Render for Player {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let root = div()
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let width = f32::from(window.viewport_size().width);
+        let small = self.collapsed || (self.queue_open && width < 1100.);
+        let content =
+            width - if small { 72. } else { 212. } - if self.queue_open { 400. } else { 0. };
+        let body = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(self.sidebar(small, cx))
+            .child(self.home(content, cx))
+            .when(self.queue_open, |r| r.child(self.queue(cx)));
+        div()
             .size_full()
             .flex()
-            .text_color(rgb(0xe8e8e8))
-            .text_size(px(15.))
+            .flex_col()
+            .font_family("Comic Neue")
+            .text_size(px(16.))
             .bg(rgb(0x0a0a0a))
+            .text_color(rgb(0xe8e8e8))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|p, e: &KeyDownEvent, window, cx| {
                 match e.keystroke.key.as_str() {
                     "space" if !p.tracks.is_empty() => p.toggle(cx),
                     "left" => p.seek(p.elapsed - 10., cx),
                     "right" => p.seek(p.elapsed + 10., cx),
+                    "escape" => {
+                        p.queue_open = false;
+                        cx.notify()
+                    }
+                    "k" if e.keystroke.modifiers.platform => p.search(cx),
+                    "b" if e.keystroke.modifiers.platform => {
+                        p.collapsed = !p.collapsed;
+                        cx.notify()
+                    }
                     "q" if e.keystroke.modifiers.platform => cx.quit(),
                     "w" if e.keystroke.modifiers.platform => window.remove_window(),
                     _ => {}
                 }
-            }));
-        if self.tracks.is_empty() {
-            return root
-                .flex_col()
-                .gap_3()
-                .items_center()
-                .justify_center()
-                .child(self.message)
-                .when(self.message != LOADING, |s| {
-                    s.child(
-                        button("retry", "try again")
-                            .on_click(cx.listener(|p, _, _, cx| p.load(cx))),
-                    )
-                });
-        }
-        root.child(self.deck(cx)).child(self.queue(cx))
+            }))
+            .child(body)
+            .when_some(self.current(), |root, t| root.child(self.dock(t, cx)))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{clock, play_button};
-
+    use super::{clock, control};
     #[test]
     fn build_play_button_without_duplicate_hover_style() {
-        let _button = play_button("play");
+        let _button = control("play", "play");
     }
-
     #[test]
     fn clock_handles_long_sets() {
         assert_eq!(clock(0.), "0:00");

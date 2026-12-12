@@ -1,6 +1,9 @@
 mod audio;
 mod catalog;
+mod home;
+mod login;
 mod queue;
+mod queue_panel;
 mod view;
 
 use audio::State;
@@ -20,7 +23,16 @@ struct Player {
     state: State,
     elapsed: f64,
     duration: f64,
-    cover: Option<Arc<Image>>,
+    feed: home::Feed,
+    page: home::Page,
+    revision: u64,
+    covers: std::collections::HashMap<String, Arc<Image>>,
+    queue_open: bool,
+    collapsed: bool,
+    signing: bool,
+    did: Option<String>,
+    notice: &'static str,
+    volume: f32,
     focus: FocusHandle,
     scroll: ScrollHandle,
 }
@@ -41,35 +53,22 @@ impl Player {
             state: State::Ready,
             elapsed: 0.,
             duration: 0.,
-            cover: None,
+            feed: home::Feed::default(),
+            page: home::Page::Home,
+            revision: 0,
+            covers: Default::default(),
+            queue_open: false,
+            collapsed: false,
+            signing: false,
+            did: None,
+            notice: "",
+            volume: 1.,
             focus,
             scroll: ScrollHandle::new(),
         };
-        player.load(cx);
+        player.browse(home::Page::Home, cx);
+        player.account("restore", cx);
         player
-    }
-
-    fn load(&mut self, cx: &mut Context<Self>) {
-        self.message = view::LOADING;
-        let task = cx.background_spawn(async { catalog::query::<Vec<Track>>(None) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            this.update(cx, |player, cx| {
-                match result {
-                    Some(tracks) if !tracks.is_empty() => {
-                        player.order = (0..tracks.len()).collect();
-                        player.tracks = tracks;
-                        player.select(0, false, cx);
-                    }
-                    Some(_) => player.message = "no public tracks right now",
-                    None => player.message = "couldn’t load tracks",
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-        cx.notify();
     }
 
     fn select(&mut self, index: usize, play: bool, cx: &mut Context<Self>) {
@@ -84,21 +83,6 @@ impl Player {
         self.elapsed = 0.;
         self.duration = track.duration.unwrap_or_default();
         self.state = State::Ready;
-        self.cover = None;
-        if let Some(url) = track.cover.clone() {
-            let task = cx.background_spawn(async move { catalog::cover(url) });
-            cx.spawn(async move |this, cx| {
-                let cover = task.await;
-                this.update(cx, |player, cx| {
-                    if player.generation == generation {
-                        player.cover = cover;
-                        cx.notify();
-                    }
-                })
-                .ok();
-            })
-            .detach();
-        }
         cx.notify();
         if !play {
             return;
@@ -113,6 +97,7 @@ impl Player {
                     return false;
                 }
                 player.state = url.as_deref().map(audio::start).unwrap_or(State::Failed);
+                audio::volume(player.volume);
                 cx.notify();
                 player.state == State::Loading
             });
@@ -190,12 +175,22 @@ impl Player {
 
 fn main() {
     gpui_platform::application().run(|cx| {
+        cx.text_system()
+            .add_fonts(vec![
+                include_bytes!("../../web/static/fonts/ComicNeue-Regular.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../../web/static/fonts/ComicNeue-Bold.ttf")
+                    .as_slice()
+                    .into(),
+            ])
+            .expect("bundled typeface");
         cx.on_window_closed(|cx, _| cx.quit()).detach();
-        let bounds = Bounds::centered(None, size(px(940.), px(610.)), cx);
+        let bounds = Bounds::centered(None, size(px(1240.), px(720.)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(780.), px(520.))),
+                window_min_size: Some(size(px(820.), px(520.))),
                 titlebar: Some(TitlebarOptions {
                     title: Some("plyr.fm".into()),
                     ..Default::default()

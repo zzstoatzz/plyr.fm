@@ -7,6 +7,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/debug/plyr-desktop "$app/Contents/MacOS/"
 bun build catalog.ts --target=bun --outfile="$app/Contents/Resources/catalog.js"
 bun build queue.ts --target=bun --outfile="$app/Contents/Resources/queue.js"
+bun build auth.ts --target=bun --outfile="$app/Contents/Resources/auth.js"
+cp ../web/static/fonts/OFL.txt "$app/Contents/Resources/"
 icons="target/plyr.iconset"
 mkdir -p "$icons"
 for size in 16 32 128 256 512; do

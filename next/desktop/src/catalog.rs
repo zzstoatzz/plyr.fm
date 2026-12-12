@@ -2,12 +2,15 @@ use gpui::{Image, ImageFormat};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{path::PathBuf, process::Command, sync::Arc};
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Track {
     pub id: String,
     pub title: String,
     pub artist: String,
     pub duration: Option<f64>,
+    pub plays: Option<u64>,
+    pub likes: Option<u64>,
+    pub created: Option<String>,
     pub cover: Option<String>,
 }
 

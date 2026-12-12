@@ -40,3 +40,4 @@ int audio_state(void) {
     if (player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate) return 0;
     return 2;
 }
+void audio_volume(float level) { player.volume = level; }

@@ -82,6 +82,7 @@ impl Player {
         let worker = self.worker.take();
         let order = self.order.clone();
         let index = self.index;
+        let generation = self.generation;
         let count = self.tracks.len();
         let task = cx.background_spawn(async move {
             let mut worker = worker.or_else(Worker::start)?;
@@ -98,7 +99,7 @@ impl Player {
                 player.editing = false;
                 if let Some((worker, order)) = response {
                     player.worker = Some(worker);
-                    if player.index == index {
+                    if player.generation == generation && player.index == index {
                         player.order = order;
                         if matches!(edit, Edit::Next { .. }) {
                             player.scroll.scroll_to_top_of_item(index);
