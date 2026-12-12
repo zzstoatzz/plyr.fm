@@ -1,5 +1,6 @@
 mod audio;
 mod catalog;
+mod queue;
 mod view;
 
 use audio::State;
@@ -9,6 +10,10 @@ use std::{sync::Arc, time::Duration};
 
 struct Player {
     tracks: Vec<Track>,
+    order: Vec<usize>,
+    worker: Option<queue::Worker>,
+    editing: bool,
+    queue_error: bool,
     message: &'static str,
     index: usize,
     generation: u64,
@@ -26,6 +31,10 @@ impl Player {
         window.focus(&focus, cx);
         let mut player = Self {
             tracks: vec![],
+            order: vec![],
+            worker: None,
+            editing: false,
+            queue_error: false,
             message: "",
             index: 0,
             generation: 0,
@@ -48,6 +57,7 @@ impl Player {
             this.update(cx, |player, cx| {
                 match result {
                     Some(tracks) if !tracks.is_empty() => {
+                        player.order = (0..tracks.len()).collect();
                         player.tracks = tracks;
                         player.select(0, false, cx);
                     }
@@ -63,7 +73,7 @@ impl Player {
     }
 
     fn select(&mut self, index: usize, play: bool, cx: &mut Context<Self>) {
-        let Some(track) = self.tracks.get(index) else {
+        let Some(track) = self.order.get(index).map(|&slot| &self.tracks[slot]) else {
             return;
         };
         audio::stop();
@@ -179,11 +189,11 @@ impl Player {
 fn main() {
     gpui_platform::application().run(|cx| {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
-        let bounds = Bounds::centered(None, size(px(840.), px(560.)), cx);
+        let bounds = Bounds::centered(None, size(px(940.), px(610.)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(680.), px(510.))),
+                window_min_size: Some(size(px(780.), px(520.))),
                 titlebar: Some(TitlebarOptions {
                     title: Some("plyr.fm".into()),
                     ..Default::default()

@@ -11,21 +11,31 @@ pub struct Track {
     pub cover: Option<String>,
 }
 
-pub fn query<T: DeserializeOwned>(id: Option<String>) -> Option<T> {
+pub fn script(name: &str) -> Option<PathBuf> {
     let resources = std::env::current_exe()
         .ok()?
         .parent()?
-        .join("../Resources/catalog.js");
-    let script = if resources.is_file() {
+        .join(format!("../Resources/{name}.js"));
+    Some(if resources.is_file() {
         resources
     } else {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("catalog.ts")
-    };
-    let bun = ["/opt/homebrew/bin/bun", "/usr/local/bin/bun"]
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("{name}.ts"))
+    })
+}
+
+pub fn bun() -> &'static str {
+    ["/opt/homebrew/bin/bun", "/usr/local/bin/bun"]
         .into_iter()
         .find(|path| std::path::Path::new(path).is_file())
-        .unwrap_or("bun");
-    let output = Command::new(bun).arg(script).args(id).output().ok()?;
+        .unwrap_or("bun")
+}
+
+pub fn query<T: DeserializeOwned>(id: Option<String>) -> Option<T> {
+    let output = Command::new(bun())
+        .arg(script("catalog")?)
+        .args(id)
+        .output()
+        .ok()?;
     if !output.status.success() {
         eprintln!("{}", String::from_utf8_lossy(&output.stderr));
         return None;

@@ -1,5 +1,6 @@
-use crate::{Player, State};
+use crate::{Player, State, queue::Edit};
 use gpui::{prelude::*, *};
+use std::{cell::Cell, rc::Rc};
 
 const ACCENT: u32 = 0xb4cfff;
 const MUTED: u32 = 0xa5a5ad;
@@ -39,7 +40,9 @@ fn play_button(label: &'static str) -> Stateful<Div> {
 
 impl Player {
     fn deck(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let track = &self.tracks[self.index];
+        let track = &self.tracks[self.order[self.index]];
+        let seek_bounds = Rc::new(Cell::new(Bounds::<Pixels>::default()));
+        let measure = seek_bounds.clone();
         let fraction = if self.duration > 0. {
             (self.elapsed / self.duration).clamp(0., 1.)
         } else {
@@ -99,16 +102,33 @@ impl Player {
                     .w(px(260.))
                     .child(
                         div()
-                            .flex()
-                            .h(px(4.))
-                            .rounded_full()
-                            .bg(rgb(0x393939))
+                            .on_children_prepainted(move |bounds, _, _| {
+                                if let Some(bar) = bounds.first() {
+                                    measure.set(*bar)
+                                }
+                            })
+                            .id("seek")
+                            .py_2()
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |p, e: &ClickEvent, _, cx| {
+                                let bounds = seek_bounds.get();
+                                let fraction =
+                                    (e.position().x - bounds.origin.x) / bounds.size.width;
+                                p.seek(f64::from(fraction) * p.duration, cx);
+                            }))
                             .child(
                                 div()
-                                    .h_full()
+                                    .flex()
+                                    .h(px(5.))
                                     .rounded_full()
-                                    .bg(rgb(ACCENT))
-                                    .w(relative(fraction as f32)),
+                                    .bg(rgb(0x393939))
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .rounded_full()
+                                            .bg(rgb(ACCENT))
+                                            .w(relative(fraction as f32)),
+                                    ),
                             ),
                     )
                     .child(
@@ -144,7 +164,7 @@ impl Player {
                     .child(play_button(label).on_click(cx.listener(|p, _, _, cx| p.toggle(cx))))
                     .child(
                         button("next", "next")
-                            .when(self.index + 1 == self.tracks.len(), |s| {
+                            .when(self.index + 1 == self.order.len(), |s| {
                                 s.opacity(0.35).cursor_default()
                             })
                             .on_click(cx.listener(|p, _, _, cx| p.select(p.index + 1, true, cx))),
@@ -159,7 +179,8 @@ impl Player {
     }
 
     fn queue(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows = self.tracks.iter().enumerate().map(|(i, t)| {
+        let rows = self.order.iter().enumerate().map(|(i, &slot)| {
+            let t = &self.tracks[slot];
             let selected = self.index == i;
             div()
                 .id(("track", i))
@@ -204,6 +225,48 @@ impl Player {
                         .text_color(rgb(MUTED))
                         .child(t.duration.map(clock).unwrap_or_default()),
                 )
+                .when(i > self.index + 1, |row| {
+                    row.child(
+                        div()
+                            .id(("next", i))
+                            .text_xs()
+                            .text_color(rgb(ACCENT))
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .hover(|s| s.bg(rgb(0x303845)))
+                            .child("play next")
+                            .on_click(cx.listener(move |p, _, _, cx| {
+                                cx.stop_propagation();
+                                p.edit(Edit::Next { at: i }, cx);
+                            })),
+                    )
+                })
+                .when(i == self.index + 1, |row| {
+                    row.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(ACCENT))
+                            .px_2()
+                            .child("up next"),
+                    )
+                })
+                .when(i > self.index, |row| {
+                    row.child(
+                        div()
+                            .id(("remove", i))
+                            .text_lg()
+                            .text_color(rgb(MUTED))
+                            .px_2()
+                            .rounded_md()
+                            .hover(|s| s.bg(rgb(0x383838)).text_color(rgb(0xffffff)))
+                            .child("×")
+                            .on_click(cx.listener(move |p, _, _, cx| {
+                                cx.stop_propagation();
+                                p.edit(Edit::Remove { at: i }, cx);
+                            })),
+                    )
+                })
                 .on_click(cx.listener(move |p, _, _, cx| {
                     if p.index == i {
                         p.toggle(cx)
@@ -224,10 +287,35 @@ impl Player {
                     .items_center()
                     .justify_between()
                     .p_3()
-                    .text_lg()
-                    .font_weight(FontWeight::BOLD)
-                    .child("latest tracks")
-                    .child(div().text_color(rgb(ACCENT)).child("plyr.fm")),
+                    .child(
+                        div()
+                            .child(div().text_lg().font_weight(FontWeight::BOLD).child("queue"))
+                            .child(div().text_xs().text_color(rgb(MUTED)).child(
+                                if self.queue_error {
+                                    "edit failed · try again".to_owned()
+                                } else {
+                                    format!("{} remaining", self.order.len() - self.index - 1)
+                                },
+                            )),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .when(self.order.len() > self.index + 2, |bar| {
+                                bar.child(
+                                    button("shuffle", "shuffle").on_click(
+                                        cx.listener(|p, _, _, cx| p.edit(Edit::Shuffle, cx)),
+                                    ),
+                                )
+                            })
+                            .child(
+                                button("restore", "restore")
+                                    .on_click(cx.listener(|p, _, _, cx| p.edit(Edit::Restore, cx))),
+                            ),
+                    ),
             )
             .child(
                 div()
