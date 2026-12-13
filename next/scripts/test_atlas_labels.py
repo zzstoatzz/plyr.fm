@@ -1,5 +1,5 @@
 import numpy as np
-from atlas_labels import TOP_PER_TRACK, Evidence, gather_evidence, split_unnamed
+from atlas_labels import TOP_PER_TRACK, Evidence, gather_evidence, split_lumped
 
 rng = np.random.default_rng(0)
 
@@ -29,7 +29,7 @@ def test_unnamed_cluster_splits_into_nameable_pieces():
     assert before[0].phrases() == []  # would be "mixed sounds"
     assert before[1].phrases()
 
-    after = split_unnamed(coarse, subs, X, before, target_size=20)
+    after = split_lumped(coarse, subs, X, before, fallback_size=50)
     assert len(set(after[:60])) == 3
     assert (after[60:] == 1).all()
     assert 0 in set(after[:60])  # the old id stays in use
@@ -48,4 +48,19 @@ def test_named_and_unsplittable_clusters_are_left_alone():
         0: Evidence(10, [("drone", 0.9)], []),
         1: Evidence(10, [], []),  # nothing to name it by, but one sub-sound
     }
-    assert (split_unnamed(labels, subs, X, evidence, target_size=3) == labels).all()
+    assert (split_lumped(labels, subs, X, evidence, fallback_size=3) == labels).all()
+
+
+def test_outsized_cluster_splits_even_with_a_name():
+    # coarse 0 is named, but holds four sounds: 4x the size of the others
+    subs = np.repeat(np.arange(7), 30)
+    labels = np.array([0] * 120 + [1] * 30 + [2] * 30 + [3] * 30)
+    X = np.vstack([blob(c, 30) for c in (0, 1, 2, 3, 6, 8, 10)])
+    evidence = {
+        c: Evidence(int((labels == c).sum()), [(f"sound {c}", 0.6)], [])
+        for c in range(4)
+    }
+    after = split_lumped(labels, subs, X, evidence, fallback_size=50)
+    assert len(set(after[:120])) == 4
+    assert (after[120:] == labels[120:]).all()
+    assert len(set(after)) == 7

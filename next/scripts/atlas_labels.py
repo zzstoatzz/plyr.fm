@@ -92,6 +92,7 @@ JOINERS = {"and", "&", "with", "of", "the", "for"}
 MIN_SUPPORT = 0.4  # share of a cluster's tracks that must lean towards a description
 MIN_TAG_SHARE = 0.3  # share of a cluster's tracks that must carry a tag
 TOP_PER_TRACK = 8  # descriptions each track "leans towards"
+LUMP_FACTOR = 3  # a cluster this many times the median size lumps sounds together
 
 
 def log(msg: str) -> None:
@@ -248,26 +249,34 @@ def gather_evidence(
     return out
 
 
-def split_unnamed(
+def split_lumped(
     labels: np.ndarray,
     sub_labels: np.ndarray,
     X: np.ndarray,
     evidence: dict[int, Evidence],
-    target_size: int,
+    fallback_size: int,
 ) -> np.ndarray:
-    """break up clusters with nothing in common to name them by.
+    """break up clusters that lump several sounds together.
 
-    a coarse cluster can swallow several sounds that only touch each other
-    (electronic, hip hop and piano once made 30% of the catalog). no
-    description reaches MIN_SUPPORT across that, so it would be "mixed sounds".
-    its tracks' finer clusters (`sub_labels`) are each coherent, so group them
-    by their centroids in `X` into pieces of about `target_size` tracks, and
-    give each piece a new id. clusters with evidence keep theirs."""
+    coarse HDBSCAN can merge sounds that only touch each other: electronic,
+    hip hop and piano once made 30% of the catalog with nothing in common to
+    name ("mixed sounds"), and another day half the map became "indie folk".
+    a cluster is lumped when nothing names it or it holds over LUMP_FACTOR
+    times the median cluster's tracks. its tracks' finer clusters
+    (`sub_labels`) are each coherent, so they're grouped by centroid in `X`
+    into pieces about the median size of the clusters that aren't lumped
+    (`fallback_size` when all are), each with its own id."""
+    typical = np.median([ev.count for ev in evidence.values()])
+    lumped = {
+        cid
+        for cid, ev in evidence.items()
+        if not ev.phrases() or ev.count > LUMP_FACTOR * typical
+    }
+    kept = [ev.count for cid, ev in evidence.items() if cid not in lumped]
+    target_size = int(np.median(kept)) if kept else fallback_size
     out = labels.copy()
     next_id = int(labels.max()) + 1
-    for cid, ev in sorted(evidence.items()):
-        if ev.phrases():
-            continue
+    for cid in sorted(lumped):
         members = np.flatnonzero(labels == cid)
         subs = sorted({int(s) for s in sub_labels[members]})
         k = min(len(subs), max(2, round(len(members) / max(target_size, 1))))

@@ -472,21 +472,19 @@ def main() -> None:
     summary = []
     tier_names = {}
     titles = [m["title"] or "" for m in meta]
-    # a coarse cluster with nothing in common to name it by is split along
-    # its fine clusters, to about the size of the coarse sounds that do name
+    # coarse clusters that lump sounds together (nothing names them, or
+    # they're outsized) are split along their fine clusters
     for _ in range(3):
         evidence = atlas_labels.gather_evidence(
             labels_coarse, core_coarse, tags_per_track, lean, titles
         )
-        named = [ev.count for ev in evidence.values() if ev.phrases()]
-        target = int(np.median(named)) if named else coarse_size * 3
-        split = atlas_labels.split_unnamed(
-            labels_coarse, labels_fine, X_10d, evidence, target
+        split = atlas_labels.split_lumped(
+            labels_coarse, labels_fine, X_10d, evidence, coarse_size * 3
         )
         if (split == labels_coarse).all():
             break
         log(
-            f"  split {len(set(split)) - len(set(labels_coarse))} sounds off unnamed coarse clusters"
+            f"  split {len(set(split)) - len(set(labels_coarse))} sounds off lumped coarse clusters"
         )
         labels_coarse = split
         coarse_centroids = {
