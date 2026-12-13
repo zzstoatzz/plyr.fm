@@ -23,6 +23,7 @@ if pathlib.Path(sys.argv[0]).name == 'curl':
     print(json.dumps({'events':[{'type':'exit','request':{'exit_event':{'exit_code':s.get('exit',0)}}}]}))
 elif a[:2] == ['machine','run']:
     name = a[a.index('--name')+1]
+    s['run_env'] = [a[i+1] for i, v in enumerate(a) if v == '--env']
     s['machines'].append({'id':'abc123','name':name,'state':s.get('state','stopped'),'config':{'metadata':{'purpose':'zig-catalog-reconciliation'}}})
     save()
     print(os.environ['FLY_API_TOKEN'], flush=True)
@@ -95,6 +96,15 @@ class ReconcileProcessTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("fixture-token", result.stdout + result.stderr)
         self.assert_removed()
+
+    def test_reconciler_gets_the_canary_oauth_client(self) -> None:
+        # the api config refuses the inherited signing key without these
+        self.assertEqual(self.run_script().returncode, 0)
+        env = json.loads(self.state.read_text())["run_env"]
+        toml = SCRIPT.parent.parent.joinpath("fly.canary.toml").read_text()
+        for key in ("OAUTH_CONFIDENTIAL_CLIENT_ID", "OAUTH_SIGNER_ORIGIN"):
+            value = next(e for e in env if e.startswith(f"{key}="))
+            self.assertIn(f'{key} = "{value.split("=", 1)[1]}"', toml)
 
     def test_worker_failure_preserves_exit(self) -> None:
         self.configure(exit=7)

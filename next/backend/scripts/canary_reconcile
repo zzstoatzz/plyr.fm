@@ -61,12 +61,19 @@ trap 'exit 143' TERM
 if [[ "${1:-}" == --cleanup-only ]]; then exit 0; fi
 [[ "$#" == 0 ]] || exit 64
 : "${WORKER_DATABASE_URL:?required}"
+# machine run inherits the app's secrets (OAUTH_CLIENT_SIGNING_KEY) but not fly.canary.toml's [env],
+# and the api config refuses a signing key without its client id and origin
+canary_env() { sed -nE "s/^[[:space:]]*$1 = \"([^\"]+)\"$/\1/p" "$(dirname "$0")/../fly.canary.toml"; }
+oauth_client_id="$(canary_env OAUTH_CONFIDENTIAL_CLIENT_ID)"
+oauth_signer_origin="$(canary_env OAUTH_SIGNER_ORIGIN)"
+[[ "$oauth_client_id" == https://* && "$oauth_signer_origin" == https://* ]] || exit 64
 flyctl machine run "registry.fly.io/${app}:${GITHUB_SHA}" \
     --app "$app" --name "$name" --region sjc --restart no --detach \
     --skip-dns-registration --vm-cpu-kind shared --vm-cpus 1 --vm-memory 1024 \
     --metadata "purpose=$purpose" \
     --env "WORKER_DATABASE_URL=$WORKER_DATABASE_URL" \
     --env MODE=catalog_reconciler --env INDEX_MODE=required \
+    --env "OAUTH_CONFIDENTIAL_CLIENT_ID=$oauth_client_id" --env "OAUTH_SIGNER_ORIGIN=$oauth_signer_origin" \
     --env TRACK_COLLECTION_NSID=fm.plyr.track --env LIST_COLLECTION_NSID=fm.plyr.list \
     --env LIKE_COLLECTION_NSID=fm.plyr.like --env PROFILE_COLLECTION_NSID=fm.plyr.actor.profile \
     --env CATALOG_DISCOVERY_RELAY=https://relay1.us-east.bsky.network \
