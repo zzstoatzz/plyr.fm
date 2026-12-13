@@ -21,8 +21,8 @@ jobs:
       - run: |
           cd ..
           bun install --frozen-lockfile
-          cd web
-          bun run vite build --config ../tauri/vite.config.ts
+          cd tauri
+          ./build-web.sh
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:

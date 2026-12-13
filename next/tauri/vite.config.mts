@@ -9,6 +9,7 @@ export default {
     resolve: {
         alias: {
             '@atproto/oauth-client-browser': fileURLToPath(new URL('./src/oauth.ts', import.meta.url)),
+            '@plyr/next-core/oauth-metadata': fromWeb.resolve('@plyr/next-core/oauth-metadata'),
             'desktop-browser-sdk': fromWeb.resolve('@atproto/oauth-client-browser')
         }
     }
