@@ -1,8 +1,9 @@
 //! The v1 public artist read model.
 //!
 //! Core profile fields remain flat for practical client compatibility. The
-//! resource itself is admitted only through a verified authored profile and
-//! current account-availability evidence. Transitional handle, display-name,
+//! resource is admitted through a verified authored profile, or else through at
+//! least one discoverable verified track record, and current account-availability
+//! evidence. Transitional handle, display-name,
 //! and preference fields retain field-level provenance instead of lending
 //! legacy presentation state the profile record's authority.
 
@@ -29,7 +30,9 @@ pub const Artist = struct {
     store_providers: []const []const u8 = &.{},
     created_at: []const u8,
     updated_at: []const u8,
-    record: Record,
+    /// the artist's fm.plyr.actor.profile record; null for an artist who has
+    /// published tracks but never saved a plyr profile (most legacy artists)
+    record: ?Record,
     sources: Sources,
     projection: Projection,
 };

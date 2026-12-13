@@ -119,7 +119,9 @@ test('album, artist and legacy album links', async () => {
   assert.equal(artist.large, false);
   const moved = await preview(new URL('https://plyr.fm/u/warklo.test/album/etudes-pour-dac?x=1'), api());
   assert.deepEqual(moved, { redirect: `https://plyr.fm/album/${albumId}?x=1` });
-  assert.equal(await preview(new URL('https://plyr.fm/u/warklo.test/album/nope'), api()), null);
+  // production albums that were only a name on the tracks land on the artist's page
+  assert.deepEqual(await preview(new URL('https://plyr.fm/u/warklo.test/album/nope'), api()), { redirect: 'https://plyr.fm/u/warklo.test' });
+  assert.deepEqual(await preview(new URL('https://plyr.fm/embed/album/warklo.test/nope'), api()), { redirect: 'https://plyr.fm/embed/u/warklo.test' });
 });
 
 test('the atlas card is a large picture of the map', async () => {

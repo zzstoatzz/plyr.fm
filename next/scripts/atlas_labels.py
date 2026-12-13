@@ -23,11 +23,13 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import httpx
 import numpy as np
+from sklearn.cluster import AgglomerativeClustering
 
 # neutral descriptions of sound: genre, form, instrument, texture. every word
 # a name can use comes from here or from a tag many of the cluster's tracks share.
@@ -90,6 +92,7 @@ JOINERS = {"and", "&", "with", "of", "the", "for"}
 MIN_SUPPORT = 0.4  # share of a cluster's tracks that must lean towards a description
 MIN_TAG_SHARE = 0.3  # share of a cluster's tracks that must carry a tag
 TOP_PER_TRACK = 8  # descriptions each track "leans towards"
+LUMP_FACTOR = 3  # a cluster this many times the median size lumps sounds together
 
 
 def log(msg: str) -> None:
@@ -243,6 +246,58 @@ def gather_evidence(
             )
             sample = [titles[i] for i in sorted(pick)]
         out[cid] = Evidence(int(members.sum()), descriptions, tags, sample)
+    return out
+
+
+def split_lumped(
+    labels: np.ndarray,
+    sub_labels: np.ndarray,
+    X: np.ndarray,
+    evidence: dict[int, Evidence],
+    fallback_size: int,
+) -> np.ndarray:
+    """break up clusters that lump several sounds together.
+
+    coarse HDBSCAN can merge sounds that only touch each other: electronic,
+    hip hop and piano once made 30% of the catalog with nothing in common to
+    name ("mixed sounds"), and another day half the map became "indie folk".
+    a cluster is lumped when nothing names it or it holds over LUMP_FACTOR
+    times the median cluster's tracks. its tracks' finer clusters
+    (`sub_labels`) are each coherent, so they're grouped by centroid in `X`
+    into pieces about the median size of the clusters that aren't lumped
+    (`fallback_size` when all are), each with its own id."""
+    typical = np.median([ev.count for ev in evidence.values()])
+    lumped = {
+        cid
+        for cid, ev in evidence.items()
+        if not ev.phrases() or ev.count > LUMP_FACTOR * typical
+    }
+    kept = [ev.count for cid, ev in evidence.items() if cid not in lumped]
+    target_size = int(np.median(kept)) if kept else fallback_size
+    out = labels.copy()
+    next_id = int(labels.max()) + 1
+    for cid in sorted(lumped):
+        members = np.flatnonzero(labels == cid)
+        subs = sorted({int(s) for s in sub_labels[members]})
+        k = min(len(subs), max(2, round(len(members) / max(target_size, 1))))
+        if k < 2:
+            continue
+        centroids = np.array(
+            [X[members[sub_labels[members] == s]].mean(axis=0) for s in subs]
+        )
+        groups = AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(
+            centroids
+        )
+        piece_of = dict(zip(subs, groups))
+        # the largest piece keeps the old id, so ids stay compact
+        sizes = Counter(piece_of[int(s)] for s in sub_labels[members])
+        ids = {
+            g: (cid if rank == 0 else next_id + rank - 1)
+            for rank, (g, _) in enumerate(sizes.most_common())
+        }
+        next_id += k - 1
+        for i in members:
+            out[i] = ids[piece_of[int(sub_labels[i])]]
     return out
 
 

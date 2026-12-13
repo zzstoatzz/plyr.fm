@@ -15,6 +15,19 @@ hide something on plyr.fm. it never deletes anything from your account.
 
 public moderation decisions are posted from that account.
 
+### ai-generated audio
+
+if you publish AI-generated audio, tag it `ai`. tagged tracks are left out of
+the latest feed and recommendations unless a listener unhides `ai`, and on
+radio they only play on the slop station.
+
+an account that publishes AI-generated audio without tagging it, such as an AI
+agent, can get the `ai` label on the account. a person applies it; nothing
+applies it automatically. every track from a labeled account is treated as
+tagged `ai`, the artist page still lists every track and says the account is
+labeled, and nothing is written to the account's own records. the full policy
+is in the [terms](/legal/terms/).
+
 ## automatic checks
 
 some checks run on new uploads and flag things for review. a few cases that

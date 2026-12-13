@@ -28,7 +28,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://plyr.fm"
 Source = "https://github.com/zzstoatzz/plyr.fm/tree/main/next/python"
-Documentation = "https://sites.wisp.place/plyr.fm/docs/developers/python/"
+Documentation = "https://docs.plyr.fm/developers/python/"
 
 [project.scripts]
 plyrfm-mcp = "plyrfm_mcp.server:main"

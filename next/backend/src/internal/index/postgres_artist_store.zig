@@ -1,7 +1,7 @@
 //! PostgreSQL adapter for the rebuildable public artist projection.
 //!
-//! A public artist exists here only when a verified profile record and
-//! affirmative account evidence exist. The legacy artist row supplies a handle
+//! A public artist exists here when affirmative account evidence exists and either
+//! a verified profile record or a discoverable verified track record does. The legacy artist row supplies a handle
 //! alias and display-name compatibility, while local preferences remain
 //! explicitly attributed; neither can admit an artist by itself.
 
@@ -17,6 +17,7 @@ const composed = @import("postgres_composed_track_store.zig");
 pub const PostgresArtistStore = struct {
     pool: *pg.Pool,
     profile_collection: []const u8,
+    track_collection: []const u8 = "fm.plyr.track",
 
     pub fn store(self: *PostgresArtistStore) ArtistStore {
         return .{ .context = self, .get_fn = getOpaque, .resolve_fn = resolveOpaque };
@@ -75,7 +76,7 @@ pub const PostgresArtistStore = struct {
         const first = result.next() catch |err| {
             std.log.err("PostgreSQL artist result read failed: {}", .{err});
             return error.IndexUnavailable;
-        } orelse return null;
+        } orelse return self.getFromTracks(allocator, identifier);
         const value = decodeRow(allocator, &first) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
@@ -92,6 +93,75 @@ pub const PostgresArtistStore = struct {
         } != null) return error.CorruptProjection;
 
         return value;
+    }
+
+    /// An artist who published tracks but never saved a plyr profile record.
+    fn getFromTracks(
+        self: *PostgresArtistStore,
+        allocator: std.mem.Allocator,
+        identifier: artist_index.Identifier,
+    ) ArtistStore.Error!?artist.Artist {
+        var result = switch (identifier) {
+            .did => |did| self.pool.query(track_artist_by_did_query, .{ self.track_collection, did }),
+            .handle => |handle| self.pool.query(track_artist_by_handle_query, .{ self.track_collection, handle }),
+        } catch |err| {
+            std.log.err("PostgreSQL track artist lookup failed: {}", .{err});
+            return error.IndexUnavailable;
+        };
+        defer result.deinit();
+        const first = result.next() catch |err| {
+            std.log.err("PostgreSQL track artist result read failed: {}", .{err});
+            return error.IndexUnavailable;
+        } orelse return null;
+        const value = decodeTrackArtistRow(allocator, &first) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                std.log.err("track artist projection decode failed: {}", .{err});
+                return error.CorruptProjection;
+            },
+        };
+        const extra = result.next() catch return error.IndexUnavailable;
+        if (extra != null) return error.CorruptProjection;
+        return value;
+    }
+
+    fn decodeTrackArtistRow(allocator: std.mem.Allocator, row: anytype) !artist.Artist {
+        const did = try duplicate(allocator, try row.get([]const u8, 0));
+        if (zat.Did.parse(did) == null) return error.CorruptArtistDid;
+        const handle = try duplicate(allocator, try row.get([]const u8, 1));
+        if (zat.Handle.parse(handle) == null) return error.CorruptArtistHandle;
+        const avatar_url = try duplicateOptional(allocator, try row.get(?[]const u8, 3));
+        if (avatar_url) |url| if (!lexicon_value.validUri(url)) return error.CorruptAvatar;
+        const created_at = try duplicate(allocator, try row.get([]const u8, 5));
+        if (!lexicon_value.validDatetime(created_at)) return error.CorruptCreatedAt;
+        const updated_at = try duplicate(allocator, try row.get([]const u8, 6));
+        if (!lexicon_value.validDatetime(updated_at)) return error.CorruptUpdatedAt;
+        const support_url = try duplicateOptional(allocator, try row.get(?[]const u8, 4));
+        return .{
+            .did = did,
+            .handle = handle,
+            .display_name = try duplicate(allocator, try row.get([]const u8, 2)),
+            .bio = null,
+            .avatar_url = avatar_url,
+            .show_liked_on_profile = false,
+            .support_url = if (support_url) |url| (if (artist.validLink(url)) url else null) else null,
+            .offers = try artist.parseOffers(allocator, try row.get([]const u8, 8)),
+            .links = try artist.parseProfileLinks(allocator, try row.get([]const u8, 9)),
+            .backdrop = try artist.parseBackdrop(allocator, try row.get(?[]const u8, 10)),
+            .created_at = created_at,
+            .updated_at = updated_at,
+            .record = null,
+            .sources = .{
+                .did = .verified_repo,
+                .handle = .legacy_projection,
+                .display_name = .legacy_local,
+                .profile = .legacy_projection,
+                .avatar = .legacy_projection,
+                .public_preferences = .legacy_local,
+                .account_availability = try parseClaimSource(try row.get([]const u8, 7)),
+            },
+            .projection = .{ .indexed_at = null, .verification = .verified_repo },
+        };
     }
 
     fn decodeRow(allocator: std.mem.Allocator, row: anytype) !artist.Artist {
@@ -214,6 +284,33 @@ const detail_by_handle_query = select_fields ++ "\n" ++
     \\LIMIT 2
 ;
 
+// an artist known from their discoverable tracks alone; $1 is the track collection
+const track_artist_fields =
+    \\SELECT
+    \\  identity.did,
+    \\  lower(identity.handle),
+    \\  identity.display_name,
+    \\  identity.avatar_url,
+    \\  NULLIF(btrim(pref.value->>'supportUrl'), ''),
+    \\  to_char(TIMESTAMPTZ 'epoch' + (tracks.first_us * INTERVAL '1 microsecond'), 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+    \\  to_char(TIMESTAMPTZ 'epoch' + (tracks.last_us * INTERVAL '1 microsecond'), 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+    \\  avail.evidence_source,
+    \\  CASE WHEN jsonb_typeof(pref.value->'buyLinks') = 'array' THEN (pref.value->'buyLinks')::text ELSE '[]' END,
+    \\  CASE WHEN jsonb_typeof(pref.value->'profileLinks') = 'array' THEN (pref.value->'profileLinks')::text ELSE '[]' END,
+    \\  CASE WHEN jsonb_typeof(pref.value->'backdrop') = 'object' THEN (pref.value->'backdrop')::text END
+    \\FROM plyr_index.actor_identities AS identity
+    \\JOIN plyr_index.account_availability AS avail
+    \\  ON avail.repo_did = identity.did AND avail.available
+    \\LEFT JOIN plyr_account.preferences AS pref ON pref.owner_did = identity.did
+    \\JOIN LATERAL (
+    \\  SELECT min(v.record_created_at_us) AS first_us, max(v.record_created_at_us) AS last_us
+++ "\n" ++ composed.page_from ++ "\nWHERE v.owner_did = identity.did AND v.record_created_at_us IS NOT NULL\n" ++ composed.discovery_policy ++ "\n" ++
+    \\) AS tracks ON tracks.first_us IS NOT NULL
+;
+
+const track_artist_by_did_query = track_artist_fields ++ "\nWHERE identity.did = $2\nLIMIT 2";
+const track_artist_by_handle_query = track_artist_fields ++ "\nWHERE lower(identity.handle) = $2\nLIMIT 2";
+
 fn parseClaimSource(value: []const u8) !artist.ClaimSource {
     if (std.mem.eql(u8, value, "verified_repository")) return .verified_repo;
     if (std.mem.eql(u8, value, "current_pds")) return .current_pds;
@@ -285,7 +382,7 @@ test "artist resolution returns ordered visible music and current profile artwor
     const plan_json = try plan.get([]const u8, 0);
     try std.testing.expect(std.mem.indexOf(u8, plan_json, "owner_page") != null);
     try plan.deinit();
-    var implementation: PostgresArtistStore = .{ .pool = postgres.pool, .profile_collection = "fm.plyr.dev.actor.profile" };
+    var implementation: PostgresArtistStore = .{ .pool = postgres.pool, .profile_collection = "fm.plyr.dev.actor.profile", .track_collection = "fm.plyr.dev.track" };
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const application = @import("../application/resolve_artists.zig");
@@ -333,4 +430,12 @@ test "artist resolution returns ordered visible music and current profile artwor
     try std.testing.expectEqual(@as(?[]const u8, null), absent.avatar_url);
     _ = try postgres.pool.exec("UPDATE plyr_index.account_availability SET available=false WHERE repo_did='did:plc:second'", .{});
     try std.testing.expectEqual(@as(?artist.Artist, null), try implementation.get(arena.allocator(), .{ .did = "did:plc:second" }));
+    // an artist with discoverable tracks and no plyr profile record still has a page
+    const track_only = (try implementation.get(arena.allocator(), .{ .did = "did:plc:first" })).?;
+    try std.testing.expectEqualStrings("did:plc:first", track_only.did);
+    try std.testing.expect(track_only.record == null);
+    try std.testing.expectEqual(artist.ClaimSource.legacy_projection, track_only.sources.profile);
+    // hidden, offline and wrong-collection music admits no one
+    for ([_][]const u8{ "did:plc:hidden", "did:plc:offline", "did:plc:empty" }) |did|
+        try std.testing.expectEqual(@as(?artist.Artist, null), try implementation.get(arena.allocator(), .{ .did = did }));
 }

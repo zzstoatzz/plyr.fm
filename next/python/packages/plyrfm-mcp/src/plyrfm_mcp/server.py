@@ -20,7 +20,7 @@ from plyrfm import (
 )
 from pydantic import Field
 
-DOCS = "https://sites.wisp.place/plyr.fm/docs"
+DOCS = "https://docs.plyr.fm"
 
 mcp = FastMCP(
     "plyr.fm",

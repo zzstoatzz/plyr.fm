@@ -36,7 +36,7 @@ pub const Patch = struct {
     pub fn valid(self: Patch) bool {
         if (self.theme) |value| if (!oneOf(value, &.{ "system", "light", "dark" })) return false;
         if (self.font) |value| if (!oneOf(value, &.{ "comic-sans", "system", "mono", "serif" })) return false;
-        if (self.atprotoClient) |value| if (!oneOf(value, &.{ "bsky", "blacksky", "witchsky", "reddwarf", "pdsls" })) return false;
+        if (self.atprotoClient) |value| if (!oneOf(value, &.{ "bsky", "blacksky", "witchsky", "reddwarf", "parfait", "pdsls" })) return false;
         if (self.scale) |value| if (value != 90 and value != 100 and value != 115 and value != 130) return false;
         if (self.accent) |value| if (!artist.validColor(value)) return false;
         if (self.hiddenTags) |values| {
