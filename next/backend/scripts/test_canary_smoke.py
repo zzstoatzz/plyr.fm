@@ -128,7 +128,7 @@ def test_real_product_reads_traverse_projected_track_and_artist() -> None:
             "cid": "bafyrecord",
             "commit": "bafycommit",
         },
-        "metadata": {"title": "Verified Song"},
+        "metadata": {"title": "Verified Song "},
         "artist": {"did": "did:plc:artist"},
         "metrics": {"play_count": 7},
         "sources": {"record": "verified_repo", "metrics": "application_metrics"},
@@ -166,7 +166,7 @@ def test_real_product_reads_traverse_projected_track_and_artist() -> None:
         "/xrpc/fm.plyr.unspecced.getArtistMetrics?actor=did%3Aplc%3Aartist": _response(
             ARTIST_METRICS
         ),
-        "/xrpc/fm.plyr.unspecced.search?q=Verified%20Song&types=track&limit=10": _response(
+        "/xrpc/fm.plyr.unspecced.search?q=Verified%20Song%20&types=track&limit=10": _response(
             {
                 "object": "list",
                 "query": "Verified Song",
