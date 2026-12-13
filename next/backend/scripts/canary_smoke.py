@@ -226,7 +226,9 @@ def _verify_real_product_reads(base_url: str) -> dict[str, Any]:
     assert search.status == 200, (search.status, search.body)
     _expect_request_id(search)
     assert search.body["object"] == "list", search.body
-    assert search.body["query"] == listed_track["metadata"]["title"], search.body
+    assert search.body["query"] == listed_track["metadata"]["title"].strip(), (
+        search.body
+    )
     search_hits = search.body["data"]
     matching_hits = [hit for hit in search_hits if hit["id"] == listed_track["id"]]
     assert len(matching_hits) == 1, (search.body, listed_track)
