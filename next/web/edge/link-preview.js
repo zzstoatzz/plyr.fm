@@ -53,6 +53,8 @@ export function slugify(text, maxLength = 100) {
   return slug;
 }
 
+/** next keeps 64 graphemes of an over-long album name, so an old link's slug only starts with it */
+export const albumSlugMatches = (name, slug) => slugify(name) === slug || ([...new Intl.Segmenter().segment(name || '')].length === 64 && slug.startsWith(slugify(name)) && slugify(name) !== '');
 const decode = (segment) => { try { return decodeURIComponent(segment); } catch { return segment; } };
 
 /** the page a path names, or null for pages without their own preview */
@@ -322,7 +324,7 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
     const artist = await api.artist(page.actor);
     if (!artist) return null;
     const albums = await api.albums(artist.did);
-    const album = albums?.data?.find((list) => slugify(list.metadata?.name) === page.slug);
+    const album = albums?.data?.find((list) => albumSlugMatches(list.metadata?.name, page.slug));
     return album ? { redirect: `${origin}${page.embed ? '/embed' : ''}/album/${album.id}${url.search}` } : albums ? { redirect: `${origin}${page.embed ? '/embed' : ''}/u/${artist.handle || artist.did}` } : null;
   }
 

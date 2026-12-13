@@ -10,6 +10,7 @@ const std = @import("std");
 const zat = @import("zat");
 const lexicon_value = @import("lexicon_value.zig");
 const space_uri = @import("space_uri.zig");
+const lexicon_string = @import("../text/lexicon_string.zig");
 
 pub const max_features: usize = 10;
 pub const max_labels: usize = 10;
@@ -104,7 +105,11 @@ pub fn parse(
         .support_gate_type = try parseSupportGate(value),
         .download_policy = (try optionalBoundedString(value, "downloadPolicy", 0, max_unbounded_string)) orelse (if (audio_space != null) "off" else "open"),
         .audio_space = audio_space,
-        .description = try optionalBoundedString(value, "description", 0, 5000),
+        // plyr's old app let descriptions run past the lexicon's 5000 bytes; keep the track, shorten the notes
+        .description = if (try optionalBoundedString(value, "description", 0, max_unbounded_string)) |text|
+            lexicon_string.truncate(text, 5000, std.math.maxInt(usize)) catch return error.InvalidString
+        else
+            null,
         .self_labels = try parseLabels(allocator, value),
         .tags = try parseTags(allocator, value),
         .tags_present = value.get("tags") != null,
@@ -305,6 +310,21 @@ test "track record preserves authored claims without attesting delivery" {
     try std.testing.expectEqualStrings("did:plc:featured", record.featured_dids[0]);
     try std.testing.expectEqualStrings("future-gate", record.support_gate_type.?);
     try std.testing.expectEqualStrings("porn", record.self_labels[0]);
+}
+
+test "a description past the lexicon limit is shortened, not rejected" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const blob_cid = try zat.Cid.create(a, 1, zat.cbor.Codec.raw, zat.cbor.HashFn.sha2_256, "audio");
+    const n = fixture(blob_cid).map.len;
+    const long = try a.alloc(u8, 6336);
+    @memset(long, 'n');
+    const entries = try a.alloc(@TypeOf(fixture(blob_cid).map[0]), n + 1);
+    @memcpy(entries[0..n], fixture(blob_cid).map);
+    entries[n] = .{ .key = "description", .value = .{ .text = long } };
+    const record = try parse(a, .{ .map = entries }, "fm.plyr.dev.track");
+    try std.testing.expectEqual(@as(usize, 5000), record.description.?.len);
 }
 
 test "track record rejects missing audio, wrong blob codec, and invalid datetime" {

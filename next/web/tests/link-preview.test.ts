@@ -350,3 +350,12 @@ test('next.plyr.fm keeps its native client document and moves every page once pl
   assert.deepEqual(oldHost(at('/track/trk_a.b?t=3'), 'https://plyr.fm'), { redirect: 'https://plyr.fm/track/trk_a.b?t=3' });
   assert.deepEqual(oldHost(at('/'), 'https://plyr.fm'), { redirect: 'https://plyr.fm/' });
 });
+
+test('an old album link still matches a name next shortened to 64 characters', () => {
+  const full = 'a very long album name that keeps going and going past the limit of sixty four';
+  const kept = [...new Intl.Segmenter().segment(full)].slice(0, 64).map((s) => s.segment).join('');
+  assert.ok(edge.albumSlugMatches(kept, edge.slugify(full)));
+  assert.ok(edge.albumSlugMatches('Cloudy Week', 'cloudy-week'));
+  assert.ok(!edge.albumSlugMatches('Cloudy', 'cloudy-week'));
+  assert.ok(!edge.albumSlugMatches(undefined, 'cloudy-week'));
+});
