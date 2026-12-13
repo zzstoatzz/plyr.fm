@@ -1,9 +1,11 @@
-/** apps that can open an atproto profile. mirrors the legacy app's list (frontend/src/lib/atclients.ts). */
+/** apps that can open an atproto profile. the backend validates the same values (preferences.zig; a core test keeps them in step). */
 export const AT_CLIENTS = [
 	{ value: 'bsky', label: 'bluesky', profile: 'https://bsky.app/profile/' },
 	{ value: 'blacksky', label: 'blacksky', profile: 'https://blacksky.community/profile/' },
 	{ value: 'witchsky', label: 'witchsky', profile: 'https://witchsky.app/profile/' },
 	{ value: 'reddwarf', label: 'red dwarf', profile: 'https://reddwarf.app/profile/' },
+	// parfait puts profiles at the top level (parfait.social/<handle or did>), signed out too; it also accepts /profile/ but that's only for pasted bsky.app links.
+	{ value: 'parfait', label: 'parfait', profile: 'https://parfait.social/' },
 	{ value: 'pdsls', label: 'pdsls', profile: 'https://pdsls.dev/at/' }
 ] as const;
 
