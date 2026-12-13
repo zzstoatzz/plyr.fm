@@ -4,9 +4,9 @@ description: "what replaced each old api.plyr.fm route, and what's gone"
 ---
 
 on december 13, 2026, plyr.fm moved to a new backend. `api.plyr.fm` now
-answers [XRPC methods](/developers/xrpc/) under `/xrpc/`. the old routes,
-like `/tracks/`, `/albums/{handle}` and `/search/`, are gone, and most of them
-now return 404.
+answers [XRPC methods](/developers/xrpc/) under `/xrpc/`. the old routes
+are gone. the ones still in use redirect to their new method, and the rest
+return 404.
 
 this page lists what to call instead, based on what scripts and apps were
 actually calling in the weeks before the move.
@@ -27,15 +27,28 @@ actually calling in the weeks before the move.
 
 ## still answering
 
-these old addresses keep working, so links already out in the world don't
-break:
+these old addresses still answer, so links and simple scripts already out in
+the world don't break. most redirect to the new method, which answers in the
+new shape, so you'll still need to update your parsing. `limit`, `cursor` and
+`q` carry over; other parameters are dropped.
 
 | old | now |
 | --- | --- |
 | `GET /audio/{file_id}` | redirects to the track's audio |
 | `GET /tracks/{id}` (numeric) | redirects to `getTrack?legacyId={id}` |
+| `GET /tracks/` | redirects to `listTracks` |
+| `GET /tracks/by-uri?uri=` | redirects to `getTrack?uri=` |
+| `GET /tracks/top` | redirects to `getTrackChart` |
+| `GET /tracks/tags` | redirects to `getTags` |
+| `GET /tracks/tags/{tag}` | redirects to `listTracks?tag={tag}` |
+| `GET /users/{handle}/likes` | redirects to `getActorLikes?actor={handle}` |
+| `GET /artists/by-handle/{handle}` | redirects to `getArtist?actor={handle}` |
+| `GET /albums/{handle}/{slug}` | redirects to the album's page on plyr.fm (for JSON, use `listAlbums` and `getAlbum`) |
+| `GET /search/?q=` | redirects to `search?q=` |
+| `GET /health/freshness` | redirects to `getIngestStatus` |
 | `GET /radio/state`, `/radio/state.json` | same as `getRadioState` |
 | `GET /radio/stations` | same as `getRadioStations` |
+| `/tracks/{id}/play` | 410, with a pointer to `getTrack` and `getPlayback` |
 
 audio from tracks that were limited to signed-in listeners or supporters on
 the old site isn't served this way.
@@ -55,7 +68,7 @@ every method below is under `fm.plyr.unspecced.`, so `getTrack` means
 | `GET /tracks/tags/{tag}` | `listTracks?tag={tag}` |
 | `GET /tracks/{id}/comments` | `getTrackComments?uri=` |
 | `GET /tracks/{id}/likes` | `getTrackLikes?uri=` |
-| `GET /users/{handle}/likes` | `getActorLikes?actor={did}` |
+| `GET /users/{handle}/likes` | `getActorLikes?actor=` (handle or DID) |
 | `GET /artists/by-handle/{handle}`, `/artists/{did}` | `getArtist?actor=` (handle or DID) |
 | `POST /artists/batch` | `resolveArtists` |
 | `GET /artists/{did}/analytics` | `getArtistMetrics?actor=` |
