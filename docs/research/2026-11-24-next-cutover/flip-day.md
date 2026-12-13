@@ -1,5 +1,15 @@
 # flip day: plyr.fm → next
 
+> **flipped 2026-12-13** (~07:20Z). plyr.fm and www.plyr.fm serve next's web app
+> (pages project `plyr-fm-next`), api.plyr.fm points at `plyr-api-zig-canary`, #3087
+> merged without its OTA half (installed builds only register `fm.plyr.next`), radio
+> redeployed. final pass from prod first: 432 plays, 1 downloads-off audio file, 59
+> track links, 1 unlisted setting. legacy fly machines are stopped (not destroyed),
+> prod databases suspended, legacy workflows disabled. DNS before the flip is backed
+> up on nate's mac (`~/tangled.org/_backups/plyr-fm-dns-2026-12-13.json`).
+> left: teardown below after the week, the OTA half once a build registers `fm.plyr`,
+> the leaflet `parts.page.mention.service` record, and the announcement (with Alex's album).
+
 the step list for the day plyr.fm starts serving next. the reasoning for each step is in
 [plan.md](plan.md) sections 3 and 4. steps marked **nate** need prod, DNS or account
 access. everything else a thread can run.

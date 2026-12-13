@@ -18,8 +18,8 @@ the queue.
 
 ## opening the queue
 
-1. Sign in at [next.plyr.fm](https://next.plyr.fm) with the account you sent.
-2. Go to [next.plyr.fm/moderation](https://next.plyr.fm/moderation).
+1. Sign in at [plyr.fm](https://plyr.fm) with the account you sent.
+2. Go to [plyr.fm/moderation](https://plyr.fm/moderation).
 3. The first time, press **open the queue**. Your account's server asks you to
    let plyr.fm read the queue and record decisions for you. Approve it and
    you'll come back to the queue.

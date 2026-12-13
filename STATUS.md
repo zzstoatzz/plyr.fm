@@ -2,11 +2,12 @@
 
 Start here for the next agent: [next cutover handoff](docs/research/2026-11-24-next-cutover/README.md).
 The project's focus is **next** (`next/backend` zig appview, `next/web` SvelteKit,
-`next/app` Expo iOS, `next/core` shared TypeScript), live at next.plyr.fm and
-api.next.plyr.fm. Legacy prod (`backend/`, `frontend/`, `services/transcoder`) is
-being retired: next takes over the plyr.fm domains at the flip, then prod is torn
-down. As of November 30 the flip has not happened: plyr.fm and api.plyr.fm still
-serve legacy prod.
+`next/app` Expo iOS, `next/core` shared TypeScript), which **is plyr.fm since
+December 13** (#3087): plyr.fm and www.plyr.fm are the next web app, api.plyr.fm
+is next's api. next.plyr.fm pages 301 to plyr.fm; api.next.plyr.fm and
+jams.next.plyr.fm keep serving because they are DIDs. Legacy prod (`backend/`,
+`frontend/`, `services/transcoder`) is stopped (machines stopped, databases
+suspended, data kept) and gets torn down after a week.
 
 Older: the [November 12 daily-driver checkpoint](docs/research/2026-11-12-next-daily-driver-checkpoint.md)
 and the November 4–12 checkpoint sections as STATUS.md carried them, now in
@@ -358,7 +359,7 @@ announced open items.
 
 ### known issues
 
-- **plyr.fm has not flipped**: as of November 30 plyr.fm and api.plyr.fm serve legacy prod; next.plyr.fm is the client people can try and it has no users of its own yet. Everyone signs in once more at the flip (accepted).
+- **everyone signs in once more after the flip** (December 13, accepted). installed iOS builds keep signing in through next.plyr.fm's native client until a build registers the `fm.plyr` scheme; their share links already say plyr.fm.
 - **Bluesky-hosted accounts cannot play private tracks** (#3024): their host answers `getDelegationToken` with 501, and the player now says so instead of blaming the account. Only hosts with permissioned spaces can: zds, and the reference PDS since 0.6.0 (released November 30).
 - **remember me helps only where the host remembers approvals** (#3059): the reference PDS and zds's remembered-grants branch do; sessions are pinned to the signing key, which the deploy creates once and must never replace.
 - **supporter-gated legacy tracks are unplayable on next for everyone** (D2): next never reads prod's private bucket, so artists re-upload or re-close them with next's policies; what to tell those artists is open.
@@ -394,23 +395,23 @@ announced open items.
 
 **next** (the focus; see `next/AGENTS.md` and the cutover handoff)
 - `next/backend`: zig appview on Fly (`plyr-api-zig-canary`, sjc, near Neon), Postgres (Neon, a branch of `plyr-stg` until the db move), Redis for queues and Jams, verified PDS projections from jetstreams, XRPC read methods under `fm.plyr.unspecced.*`, labels, policies, receipts, Logfire traces
-- `next/web`: SvelteKit static build on Cloudflare Pages (next.plyr.fm), deploys on merge to main; an edge worker for link previews and oembed; browser-owned OAuth, DPoP and PDS writes; optional confidential-client assertions from the api
+- `next/web`: SvelteKit static build on Cloudflare Pages (plyr.fm), deploys on merge to main; an edge worker for link previews and oembed; browser-owned OAuth, DPoP and PDS writes; optional confidential-client assertions from the api
 - `next/app`: Expo / React Native, iOS and Android only, native OAuth, expo-audio, Voice Memos share extension, background uploads, OTA JS updates from CI, TestFlight builds from nate's mac
 - `next/core`: plain TypeScript shared by both clients (api client, PDS writes, queue and sync, Jams, play accounting, upload queue, access rules, space addresses, notes); no UI framework, no platform code
 - `next/services`: jams coordinator (jams.next.plyr.fm), the space-stream consumer, osprey (copyright and image rules), herald (moderation.plyr.fm posts); audio and image workers on Cloudflare with R2
 - `infrastructure/pds`: plyr's own zds PDS at pds.plyr.fm (Fly, ord, 3 GB volume, R2 backups), home of the plyr.fm account and, next, moderation.plyr.fm
 
-**legacy prod** (plyr.fm / api.plyr.fm until the flip)
+**legacy prod** (stopped December 13; served plyr.fm / api.plyr.fm until then)
 - Python 3.11+ / FastAPI on Fly, Neon Postgres, Cloudflare R2, docket on Redis, Logfire, ATProto OAuth 2.1 with HttpOnly sessions
 - SvelteKit 5 frontend on Cloudflare Pages; `services/transcoder`; `plyr-radio` sister-radio adapter (one Fly machine)
 - ships only via `just release` / `just release-frontend-only`; see `docs/internal/deployment/environments.md`
 
-**what's working on next.plyr.fm** (the legacy checklist as of October 31 is in `.status_history/2026-10.md`): browser- or app-owned OAuth with multi-account and opt-in remembered sign-in; upload (resumable, large, lossless original on the PDS, background on iOS, from Voice Memos), replace audio, who can listen, albums, playlists and covers on the PDS; player, queue with play-next and drag, personal queue sync, Jams, radio, embeds, timed comments, likes, imported play counts, stats, atlas, search, tags, suggestions; moderation (own labeler, reports and review queue, osprey, herald); support and buy links and the bazaar receipt pilot.
+**what's working on plyr.fm** (the legacy checklist as of October 31 is in `.status_history/2026-10.md`): browser- or app-owned OAuth with multi-account and opt-in remembered sign-in; upload (resumable, large, lossless original on the PDS, background on iOS, from Voice Memos), replace audio, who can listen, albums, playlists and covers on the PDS; player, queue with play-next and drag, personal queue sync, Jams, radio, embeds, timed comments, likes, imported play counts, stats, atlas, search, tags, suggestions; moderation (own labeler, reports and review queue, osprey, herald); support and buy links and the bazaar receipt pilot.
 
 **deployment URLs**
-- next: https://next.plyr.fm, https://api.next.plyr.fm, https://jams.next.plyr.fm, https://pds.plyr.fm
-- legacy production: https://plyr.fm, https://api.plyr.fm
-- legacy staging: https://stg.plyr.fm, https://api-stg.plyr.fm (to be deleted after the db move)
+- plyr.fm: https://plyr.fm, https://api.plyr.fm (also https://api.next.plyr.fm), https://jams.next.plyr.fm, https://pds.plyr.fm, https://docs.plyr.fm
+- next.plyr.fm: 301s to plyr.fm, except the native client document installed iOS builds sign in with
+- legacy staging: https://stg.plyr.fm, https://api-stg.plyr.fm (stopped, to be deleted)
 
 ### technical decisions
 

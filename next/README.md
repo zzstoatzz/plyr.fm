@@ -10,8 +10,9 @@ with an index that can be rebuilt from the records. State that is not a record
 stays on our own services, after ana's
 [evil atproto](https://nekomimi.leaflet.pub/3mqovvmc4jk2i).
 
-**live:** [next.plyr.fm](https://next.plyr.fm), with the API at
-api.next.plyr.fm. Production is unchanged by anything here.
+**live:** [plyr.fm](https://plyr.fm) since December 13, with the API at
+api.plyr.fm (and api.next.plyr.fm, which stays because it is a DID).
+next.plyr.fm pages 301 to plyr.fm.
 
 ## status
 
@@ -68,7 +69,7 @@ bun run check:boundaries                         # check workspace imports
 ```
 
 Every merge to main that touches next web runs the Svelte screen checks and,
-once they pass, deploys `next.plyr.fm`. To redeploy by hand, or to try the
+once they pass, deploys plyr.fm. To redeploy by hand, or to try the
 isolated Pages preview first, dispatch
 `gh workflow run check-svelte-next.yml --ref main -f target=preview` (or `target=live`). The live run records the previous deployment ID for rollback
 in the `plyr-fm-next` Pages project. The frozen Expo release remains available

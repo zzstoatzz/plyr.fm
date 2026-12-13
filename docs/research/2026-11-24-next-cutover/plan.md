@@ -2,6 +2,8 @@
 
 ## 0. what's left, 2026-12-10 (read this first)
 
+**2026-12-13: flipped.** see the note at the top of [flip-day.md](flip-day.md). what remains is its teardown section, the OTA half of #3087, and the post-flip list below.
+
 rechecked against main at `f6b146e`, open PRs, the nightly workflows and project
 notes. this section is the whole remaining list; the step list for the day is
 [flip-day.md](flip-day.md). sections 1–5 below are the 11-21 reasoning (costs,
