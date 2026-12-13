@@ -66,6 +66,7 @@ export default defineConfig({
             { slug: 'developers/auth' },
             { slug: 'developers/xrpc' },
             { slug: 'developers/python' },
+            { slug: 'developers/migrating' },
             { slug: 'lexicons' },
           ],
         },
