@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "plyr.fm Tauri",
+  "productName": "plyr.fm",
   "version": "0.1.0",
-  "identifier": "fm.plyr.tauri.preview",
+  "identifier": "fm.plyr.desktop",
   "build": { "frontendDist": "../web/build" },
   "app": {
     "withGlobalTauri": true,
