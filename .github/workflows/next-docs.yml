@@ -1,6 +1,6 @@
 name: next docs
 
-# builds the docs site, and takes its screenshots and clips from live next.plyr.fm.
+# builds the docs site, and takes its screenshots and clips from live plyr.fm.
 # a PR gets both as artifacts. a push whose commit message has [docs-media] (or a manual run
 # on a branch) commits fresh media to that branch.
 on:

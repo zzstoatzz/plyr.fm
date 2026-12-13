@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 const { fixtureAccounts, fixturePage, authorizeFixture } = require('./pds-browser-fixture.cjs');
 const { method } = require('./xrpc-fixture.cjs');
 
-const origin = 'https://next.plyr.fm';
+const origin = 'https://plyr.fm';
 const appView = 'https://api.next.plyr.fm';
 const coordinator = 'https://jams.next.plyr.fm';
 const genreEndpoint = 'https://plyr-next-audio.n8-3e9.workers.dev/v1/genres';

@@ -19,7 +19,7 @@ test('both OAuth documents publish the same scope universe supplied to the clien
 });
 
 test('the native redirect scheme is the site host reversed, so the flip to plyr.fm moves it too', () => {
-	assert.equal(createAuthConfig().NATIVE_REDIRECT_URI, 'fm.plyr.next:/oauth/callback');
+	assert.equal(createAuthConfig({ siteUrl: 'https://next.plyr.fm' }).NATIVE_REDIRECT_URI, 'fm.plyr.next:/oauth/callback');
 	assert.equal(createAuthConfig({ siteUrl: 'https://plyr.fm/' }).NATIVE_REDIRECT_URI, 'fm.plyr:/oauth/callback');
 });
 

@@ -1,4 +1,4 @@
-// Takes the docs' screenshots (jpg) and short clips (mp4) from live next.plyr.fm, in dark mode at 2x.
+// Takes the docs' screenshots (jpg) and short clips (mp4) from live plyr.fm, in dark mode at 2x.
 // Signed-out shots always run; the signed-in ones (upload, who can listen, get paid) run when the
 // dedicated live-check account is in the environment. Nothing is uploaded or written to the account.
 // Clips are recorded as webm and cut to mp4 with ffmpeg so Safari plays them.

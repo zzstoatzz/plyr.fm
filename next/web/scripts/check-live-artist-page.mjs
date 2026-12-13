@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
-const site = 'https://next.plyr.fm';
+const site = 'https://plyr.fm';
 const did = 'did:plc:cqqtuv75m7e5s4uj6nw4czyu';
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-live-home-rail';
 await mkdir(output, { recursive: true });

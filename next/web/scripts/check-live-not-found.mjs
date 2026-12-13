@@ -1,8 +1,8 @@
-// Live: a missing artist, album, playlist or track on next.plyr.fm shows the 404 page, not a crash.
+// Live: a missing artist, album, playlist or track on plyr.fm shows the 404 page, not a crash.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
-const site = 'https://next.plyr.fm';
+const site = 'https://plyr.fm';
 const encode = kind => kind + '_' + Buffer.from('at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/fm.plyr.list/3zzzzzzzzzzzz').toString('base64url');
 // a track gated on the old plyr.fm (nate's "part 1", supportGate signed_in): its audio never came over, so it's hidden for everyone
 const legacyGated = 'trk_' + Buffer.from('at://did:plc:xbtmt2zjwlrfegqvch7fboei/fm.plyr.track/3mvfwbf5n3s22').toString('base64url');

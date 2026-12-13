@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export const app = 'https://next.plyr.fm';
+export const app = 'https://plyr.fm';
 
 export async function browserAccount(handle, password, pdsUrl) {
   assert.ok(handle && password && pdsUrl, 'missing dedicated account credentials');

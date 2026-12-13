@@ -1,10 +1,10 @@
-// Live: covers and avatars on next.plyr.fm load, at the size they're drawn, and repeat loads come from the edge cache.
+// Live: covers and avatars on plyr.fm load, at the size they're drawn, and repeat loads come from the edge cache.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
-const site = 'https://next.plyr.fm';
+const site = 'https://plyr.fm';
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-live-images';
 await mkdir(output, { recursive: true });
 // an image may come in the next of the shared widths (core/artwork.ts) above its box; 192 is the smallest
