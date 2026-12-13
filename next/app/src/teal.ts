@@ -3,13 +3,13 @@ import type { QualifiedPlay } from '@plyr/next-core/listening-session';
 import { RepoResponseError } from '@plyr/next-core/publishing/repo-rpc';
 import { playingAcross, tealPlay, tealStatusWriter, writeTealPlay, writeTealStatus } from '@plyr/next-core/teal-scrobble';
 import { canLogPlays, canScrobble } from './auth';
-import { SITE_URL } from './auth-config';
+import { LINK_URL } from './config';
 import { getAuth, type Did } from './auth-state';
 
 export async function scrobble(track: Track, play: QualifiedPlay, expectedDid: Did | null, confirmConsent: (did: Did) => Promise<boolean>) {
   const { did, rpc } = getAuth();
   if (!did || did !== expectedDid || !rpc || !canLogPlays()) return;
-  const record = tealPlay(track, play, Date.now(), `${SITE_URL}/track/${encodeURIComponent(String(track.legacy_id ?? track.id))}`);
+  const record = tealPlay(track, play, Date.now(), `${LINK_URL}/track/${encodeURIComponent(String(track.legacy_id ?? track.id))}`);
   if (!record) return;
   for (const delay of [0, 1000, 4000]) {
     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
@@ -26,7 +26,7 @@ export async function scrobble(track: Track, play: QualifiedPlay, expectedDid: D
 let statusAccount: Did | null = null;
 let statusConsent: (did: Did) => Promise<boolean> = async () => false;
 const nowPlaying = tealStatusWriter({
-  origin: track => `${SITE_URL}/track/${encodeURIComponent(String(track.legacy_id ?? track.id))}`,
+  origin: track => `${LINK_URL}/track/${encodeURIComponent(String(track.legacy_id ?? track.id))}`,
   write: async record => {
     const { did, rpc } = getAuth();
     if (!did || did !== statusAccount || !rpc || !canScrobble() || !await statusConsent(did).catch(() => false) || getAuth().rpc !== rpc) return false;
