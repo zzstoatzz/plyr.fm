@@ -14,6 +14,15 @@ jobs:
         working-directory: next/tauri
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          cd ..
+          bun install --frozen-lockfile
+          cd web
+          bun run vite build --config ../tauri/vite.config.ts
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:

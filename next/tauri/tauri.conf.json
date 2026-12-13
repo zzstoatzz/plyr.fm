@@ -3,7 +3,9 @@
   "productName": "plyr.fm Tauri",
   "version": "0.1.0",
   "identifier": "fm.plyr.tauri.preview",
+  "build": { "frontendDist": "../web/build" },
   "app": {
+    "withGlobalTauri": true,
     "windows": [],
     "security": { "capabilities": [] }
   },

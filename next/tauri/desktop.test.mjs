@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 
 const script = readFileSync(new URL('src/desktop.js', import.meta.url), 'utf8');
 const endpoint = 'https://typeahead.waow.tech/xrpc/app.bsky.actor.searchActorsTypeahead?q=artist';
-function boot(origin = 'https://next.plyr.fm') {
+function boot(origin = 'tauri://localhost') {
     const window = {
         fetch: (input, init) => init,
         addEventListener: (name, fn) => { window[name] = fn; }

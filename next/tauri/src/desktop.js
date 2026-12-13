@@ -9,7 +9,7 @@
         event.preventDefault();
     });
 
-    if (location.origin !== 'https://next.plyr.fm') return;
+    if (new URL(location.href).protocol !== 'tauri:' || new URL(location.href).host !== 'localhost') return;
     const fetch = window.fetch.bind(window);
     window.fetch = (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href);
