@@ -23,11 +23,13 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import httpx
 import numpy as np
+from sklearn.cluster import AgglomerativeClustering
 
 # neutral descriptions of sound: genre, form, instrument, texture. every word
 # a name can use comes from here or from a tag many of the cluster's tracks share.
@@ -243,6 +245,50 @@ def gather_evidence(
             )
             sample = [titles[i] for i in sorted(pick)]
         out[cid] = Evidence(int(members.sum()), descriptions, tags, sample)
+    return out
+
+
+def split_unnamed(
+    labels: np.ndarray,
+    sub_labels: np.ndarray,
+    X: np.ndarray,
+    evidence: dict[int, Evidence],
+    target_size: int,
+) -> np.ndarray:
+    """break up clusters with nothing in common to name them by.
+
+    a coarse cluster can swallow several sounds that only touch each other
+    (electronic, hip hop and piano once made 30% of the catalog). no
+    description reaches MIN_SUPPORT across that, so it would be "mixed sounds".
+    its tracks' finer clusters (`sub_labels`) are each coherent, so group them
+    by their centroids in `X` into pieces of about `target_size` tracks, and
+    give each piece a new id. clusters with evidence keep theirs."""
+    out = labels.copy()
+    next_id = int(labels.max()) + 1
+    for cid, ev in sorted(evidence.items()):
+        if ev.phrases():
+            continue
+        members = np.flatnonzero(labels == cid)
+        subs = sorted({int(s) for s in sub_labels[members]})
+        k = min(len(subs), max(2, round(len(members) / max(target_size, 1))))
+        if k < 2:
+            continue
+        centroids = np.array(
+            [X[members[sub_labels[members] == s]].mean(axis=0) for s in subs]
+        )
+        groups = AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(
+            centroids
+        )
+        piece_of = dict(zip(subs, groups))
+        # the largest piece keeps the old id, so ids stay compact
+        sizes = Counter(piece_of[int(s)] for s in sub_labels[members])
+        ids = {
+            g: (cid if rank == 0 else next_id + rank - 1)
+            for rank, (g, _) in enumerate(sizes.most_common())
+        }
+        next_id += k - 1
+        for i in members:
+            out[i] = ids[piece_of[int(sub_labels[i])]]
     return out
 
 

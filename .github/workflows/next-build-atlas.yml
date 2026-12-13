@@ -27,6 +27,7 @@ on:
       - "next/scripts/build-atlas.py"
       - "next/scripts/atlas_labels.py"
       - "next/scripts/ai_preferences.py"
+      - "next/scripts/test_atlas_labels.py"
       - ".github/workflows/next-build-atlas.yml"
   schedule:
     - cron: "37 9 * * *" # daily
@@ -63,6 +64,10 @@ jobs:
             sleep 20
           done
           echo "next deploy for $GITHUB_SHA didn't finish"; exit 1
+      - name: test sound naming
+        if: github.event_name == 'pull_request'
+        working-directory: next/scripts
+        run: uv run --no-project --with "numpy<2.2" --with scikit-learn --with httpx --with pytest pytest -q test_atlas_labels.py
       - name: embed new audio and build the map
         env:
           DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
