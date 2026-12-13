@@ -1,17 +1,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "macos")]
+mod auth;
 use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
 
-const HOME: &str = "https://next.plyr.fm/";
-
 fn allow_navigation(url: &Url) -> bool {
-    url.scheme() == "https" && url.host_str().is_some()
+    url.scheme() == "tauri" && url.host_str() == Some("localhost") && url.port().is_none()
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.invoke_handler(tauri::generate_handler![auth::authenticate]);
+    builder
         .setup(|app| {
-            WebviewWindowBuilder::new(app, "player", WebviewUrl::External(HOME.parse()?))
+            WebviewWindowBuilder::new(app, "player", WebviewUrl::App("index.html".into()))
                 .title("plyr.fm")
                 .inner_size(1240., 760.)
                 .min_inner_size(800., 520.)
@@ -19,10 +22,6 @@ fn main() {
                 .disable_drag_drop_handler()
                 .initialization_script(include_str!("desktop.js"))
                 .on_navigation(allow_navigation)
-                .on_page_load(|window, page| {
-                    let origin = page.url().origin().ascii_serialization();
-                    let _ = window.set_title(&format!("plyr.fm  ·  {origin}"));
-                })
                 .build()?;
             Ok(())
         })
@@ -31,14 +30,14 @@ fn main() {
 }
 
 #[test]
-fn accepts_https_identity_providers_and_rejects_local_schemes() {
-    for url in [HOME, "https://provider.example/oauth/authorize"] {
-        assert!(allow_navigation(&url.parse().unwrap()));
-    }
+fn keep_the_player_on_the_bundled_origin() {
+    assert!(allow_navigation(
+        &"tauri://localhost/oauth/callback".parse().unwrap()
+    ));
     for url in [
         "file:///tmp/x",
-        "http://next.plyr.fm/",
-        "tauri://localhost/",
+        "https://id.example/",
+        "tauri://localhost.example/",
     ] {
         assert!(!allow_navigation(&url.parse().unwrap()));
     }

@@ -2077,8 +2077,10 @@ dependencies = [
 name = "plyr-tauri"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "tauri",
  "tauri-build",
+ "tokio",
 ]
 
 [[package]]
