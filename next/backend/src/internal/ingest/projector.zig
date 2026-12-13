@@ -148,6 +148,8 @@ fn classifySnapshotVerification(err: anyerror) Error!RepairOutcome {
     return switch (err) {
         error.SignatureVerificationFailed => .invalid_signature,
         error.RepositoryTooLarge => .too_large,
+        // the host sent a repo or proof missing blocks: its fault, not the record's, so ask again later
+        error.IncompleteRepo => .unavailable,
         else => .invalid_repository,
     };
 }
@@ -226,6 +228,11 @@ test "repair releases an invalid fetched repository without projecting it" {
         try projector.repair(arena.allocator(), "did:plc:a", 1),
     );
     try std.testing.expect(fixture.released);
+}
+
+test "a repository the host sent incomplete is retried, not rejected" {
+    try std.testing.expectEqual(RepairOutcome.unavailable, try classifySnapshotVerification(error.IncompleteRepo));
+    try std.testing.expectEqual(RepairOutcome.invalid_repository, try classifySnapshotVerification(error.InvalidSnapshot));
 }
 
 test "repair refreshes a rotated signing key before one atomic snapshot apply" {
