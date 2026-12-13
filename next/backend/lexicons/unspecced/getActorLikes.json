@@ -10,7 +10,8 @@
         "properties": {
           "actor": {
             "type": "string",
-            "format": "did"
+            "format": "at-identifier",
+            "description": "Handle or DID."
           },
           "limit": {
             "type": "integer",

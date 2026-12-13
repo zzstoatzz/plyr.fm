@@ -227,7 +227,8 @@ def main() -> None:
         _expect(base_url, "getStats", 503)
         _expect(base_url, "getStats", 405, method="POST", data=b"")
         _expect(base_url, "getActorLikes?actor=did:plc:artist", 503)
-        _expect(base_url, "getActorLikes?actor=artist.example", 400)
+        _expect(base_url, "getActorLikes?actor=artist.example", 503)
+        _expect(base_url, "getActorLikes?actor=not_a_handle", 400)
 
         _expect(base_url, "listTracks?limit=2", 503)
         _expect(base_url, "listTracks", 405, method="POST")

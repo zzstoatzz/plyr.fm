@@ -56,7 +56,7 @@ def assert_xrpc_methods(
         "getTrack?uri=not-a-uri",
         f"getTrack?uri={quoted(song, safe='')}&legacyId=42",
         "getArtist",
-        "getActorLikes?actor=artist.example",
+        "getActorLikes?actor=not_a_handle",
         "getStatsOverview?range=day",
     ):
         status, _, body = request(base_url, xrpc + target)

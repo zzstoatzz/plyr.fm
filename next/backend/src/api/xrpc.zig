@@ -25,6 +25,7 @@ const stats = @import("stats.zig");
 const tracks = @import("tracks.zig");
 const waveforms = @import("waveforms.zig");
 const playback_problems = @import("playback_problems.zig");
+const get_artist = @import("../internal/application/get_artist.zig");
 const query = @import("../internal/http/query.zig");
 const track_id = @import("../internal/identity/track_id.zig");
 const album_id = @import("../internal/identity/album_id.zig");
@@ -192,8 +193,15 @@ pub fn handle(
         .resolveArtists => try artists.resolve(request, allocator, app.artist_store, app.track_collection, app.cors, request_id),
         .resolveLatestTracks => try tracks.latestByArtists(request, allocator, app.track_store, app.track_collection, app.cors, request_id),
         .getActorLikes => {
-            if (!std.mem.startsWith(u8, id, "did:")) return response.apiError(request, .invalid_request, request_id, app.cors);
-            try actors.listLikes(request, allocator, app.liked_track_store, id, app.track_collection, app.cors, request_id);
+            // a handle names the actor too, like getArtist; likes are read by DID
+            const did = if (std.mem.startsWith(u8, id, "did:")) id else switch (get_artist.execute(allocator, app.artist_store, id)) {
+                .found => |found| found.did,
+                .invalid_identifier => return response.apiError(request, .invalid_request, request_id, app.cors),
+                .not_found => return response.apiError(request, .not_found, request_id, app.cors),
+                .internal_error => return response.apiError(request, .internal_error, request_id, app.cors),
+                .unavailable => return response.apiError(request, .service_unavailable, request_id, app.cors),
+            };
+            try actors.listLikes(request, allocator, app.liked_track_store, did, app.track_collection, app.cors, request_id);
         },
         .getIngestStatus => try health.ingest(request, allocator, app.io, app.ingest_status_store, app.cors, request_id),
         .getTrackWaveform => try waveforms.get(request, allocator, app.waveform_store, app.cors, request_id),
