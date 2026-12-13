@@ -323,7 +323,11 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
     if (!artist) return null;
     const albums = await api.albums(artist.did);
     const album = albums?.data?.find((list) => slugify(list.metadata?.name) === page.slug);
-    return album ? { redirect: `${origin}${page.embed ? '/embed' : ''}/album/${album.id}${url.search}` } : null;
+    if (album) return { redirect: `${origin}${page.embed ? '/embed' : ''}/album/${album.id}${url.search}` };
+    // production made albums from a name on the tracks; with no album record the
+    // artist's page is where those tracks are now
+    if (albums) return { redirect: `${origin}${page.embed ? '/embed' : ''}/u/${artist.handle || artist.did}` };
+    return null;
   }
 
   if (page.kind === 'legacy-playlist') {
