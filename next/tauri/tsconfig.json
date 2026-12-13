@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "paths": {
+      "desktop-browser-sdk": [
+        "../web/node_modules/@atproto/oauth-client-browser/dist/index.d.ts"
+      ],
+      "$lib/*": [
+        "../web/src/lib/*"
+      ],
+      "@plyr/next-core/*": [
+        "../core/src/*.ts"
+      ]
+    }
+  },
+  "files": [
+    "./src/oauth.ts",
+    "../web/node_modules/vite/client.d.ts",
+    "../web/src/app.d.ts"
+  ]
+}
