@@ -44,10 +44,11 @@ pub fn parse(value: zat.cbor.Value, profile_collection: []const u8) Error!Record
         if (uri.len > max_uri_bytes or !lexicon_value.validUri(uri))
             return error.InvalidAvatar;
     }
-    const bio = try optionalText(value, "bio");
-    if (bio) |text| {
-        lexicon_string.validate(text, 2560, 256) catch return error.InvalidBio;
-    }
+    // plyr's old app let bios run past the lexicon's 256; keep the profile, shorten the bio
+    const bio = if (try optionalText(value, "bio")) |text|
+        lexicon_string.truncate(text, 2560, 256) catch return error.InvalidBio
+    else
+        null;
 
     const display_name = try optionalText(value, "displayName");
     if (display_name) |text| {
@@ -88,16 +89,15 @@ test "profile record preserves authored fields" {
     try std.testing.expectEqualStrings("2026-08-08T13:00:00+01:00", record.updated_at.?);
 }
 
-test "profile bio counts graphemes and bytes independently" {
+test "a bio past the lexicon limit is shortened on whole graphemes, not rejected" {
     var bio: std.ArrayList(u8) = .empty;
     defer bio.deinit(std.testing.allocator);
     for (0..256) |_| try bio.appendSlice(std.testing.allocator, "e\u{301}");
-    _ = try parse(fixture(bio.items), "fm.plyr.dev.actor.profile");
+    const fits = bio.items.len;
+    try std.testing.expectEqual(fits, (try parse(fixture(bio.items), "fm.plyr.dev.actor.profile")).bio.?.len);
     try bio.appendSlice(std.testing.allocator, "x");
-    try std.testing.expectError(
-        error.InvalidBio,
-        parse(fixture(bio.items), "fm.plyr.dev.actor.profile"),
-    );
+    try std.testing.expectEqual(fits, (try parse(fixture(bio.items), "fm.plyr.dev.actor.profile")).bio.?.len);
+    try std.testing.expectError(error.InvalidBio, parse(fixture("\xff"), "fm.plyr.dev.actor.profile"));
 }
 
 test "profile rejects relative avatars and invalid timestamps" {

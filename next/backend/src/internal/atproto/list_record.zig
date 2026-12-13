@@ -70,10 +70,11 @@ pub fn parse(
     if (updated_at) |timestamp| {
         if (!lexicon_value.validDatetime(timestamp)) return error.InvalidDatetime;
     }
-    const name = optionalString(value, "name") catch return error.InvalidRecord;
-    if (name) |text| {
-        lexicon_string.validate(text, 256, 64) catch return error.InvalidName;
-    }
+    // plyr's old app let album names run past the lexicon's 64; keep the list, shorten the name
+    const name = if (optionalString(value, "name") catch return error.InvalidRecord) |text|
+        lexicon_string.truncate(text, 256, 64) catch return error.InvalidName
+    else
+        null;
 
     const items = try allocator.alloc(StrongRef, raw_items.len);
 
@@ -242,10 +243,8 @@ test "list name observes lexicon byte and grapheme limits" {
         .{ .key = "items", .value = .{ .array = &.{} } },
         .{ .key = "createdAt", .value = .{ .text = "2026-08-08T12:00:00Z" } },
     } };
-    try std.testing.expectError(
-        error.InvalidName,
-        parse(a, too_many, "fm.plyr.dev.list", "fm.plyr.dev.track"),
-    );
+    // plyr's old app allowed long album names: shortened to the limit, not rejected
+    try std.testing.expectEqual(combining_name.items.len - 1, (try parse(a, too_many, "fm.plyr.dev.list", "fm.plyr.dev.track")).name.?.len);
 
     const too_wide = &@as([257]u8, @splat('x'));
     const too_wide_record: zat.cbor.Value = .{ .map = &.{
@@ -255,10 +254,7 @@ test "list name observes lexicon byte and grapheme limits" {
         .{ .key = "items", .value = .{ .array = &.{} } },
         .{ .key = "createdAt", .value = .{ .text = "2026-08-08T12:00:00Z" } },
     } };
-    try std.testing.expectError(
-        error.InvalidName,
-        parse(a, too_wide_record, "fm.plyr.dev.list", "fm.plyr.dev.track"),
-    );
+    try std.testing.expectEqual(@as(usize, 64), (try parse(a, too_wide_record, "fm.plyr.dev.list", "fm.plyr.dev.track")).name.?.len);
 }
 
 test "list timestamps use the ATProto datetime profile" {
