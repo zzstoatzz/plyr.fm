@@ -1,0 +1,36 @@
+name: publish plyrfm
+
+# push a tag like plyrfm-v0.1.0 to publish plyrfm and plyrfm-mcp to PyPI at
+# that version (uv-dynamic-versioning reads the tag; see next/python).
+# PyPI trusts this workflow file in zzstoatzz/plyr.fm (trusted publishing).
+on:
+  push:
+    tags: ["plyrfm-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    defaults:
+      run:
+        working-directory: next/python
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --all-packages && uv run pytest -q
+      - run: |
+          uv build --package plyrfm --out-dir dist
+          uv build --package plyrfm-mcp --out-dir dist
+          ls dist
+      - name: refuse a dev version
+        run: |
+          if ls dist | grep -q dev; then echo "built a dev version; is the tag on this commit?"; exit 1; fi
+      - run: uv publish -v dist/*

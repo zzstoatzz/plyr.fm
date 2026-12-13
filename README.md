@@ -38,11 +38,11 @@ this is a small, actively evolving project. [STATUS.md](STATUS.md) records curre
 | [next/backend](next/backend/) | the appview at api.plyr.fm: verified records from the network, XRPC reads, labels, policies, jams | Zig, Neon Postgres, Redis; Fly.io |
 | [next/services](next/services/) | audio and image workers, jams coordinator, copyright and image rules, moderation posts | Cloudflare Workers + R2, Zig, Python |
 
-[Pydantic Logfire](https://logfire.pydantic.dev) provides observability. developers can use the [XRPC api](https://docs.plyr.fm/developers/xrpc/) at api.plyr.fm and the [ATProto lexicons](https://docs.plyr.fm/lexicons/). the old FastAPI app (`backend/`, `frontend/`, `services/`) served plyr.fm until December 13, 2026 and is being retired.
+[Pydantic Logfire](https://logfire.pydantic.dev) provides observability. developers can use the [XRPC api](https://docs.plyr.fm/developers/xrpc/) at api.plyr.fm, the [ATProto lexicons](https://docs.plyr.fm/lexicons/), or the [python SDK, CLI and MCP server](next/python/). the old FastAPI app (`backend/`, `frontend/`, `services/`) served plyr.fm until December 13, 2026 and is being retired.
 
 ## build with an agent
 
-start at [llms.txt](https://plyr.fm/llms.txt) or the [agent guide](https://docs.plyr.fm/agents/), then the [XRPC reference](https://docs.plyr.fm/developers/xrpc/). the [Python SDK / MCP server](https://github.com/zzstoatzz/plyr-python-client) still targets the old api and is being moved to XRPC.
+start at [llms.txt](https://plyr.fm/llms.txt) or the [agent guide](https://docs.plyr.fm/agents/), then the [XRPC reference](https://docs.plyr.fm/developers/xrpc/). the [python SDK and `plyrfm` CLI](https://docs.plyr.fm/developers/python/) read the same api and write uploads, edits, likes and playlists to your own PDS; the read-only [hosted MCP](https://plyrfm.fastmcp.app/mcp) is for finding audio.
 
 ## work on plyr.fm
 
