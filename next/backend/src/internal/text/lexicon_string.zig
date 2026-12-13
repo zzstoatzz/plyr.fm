@@ -25,6 +25,30 @@ pub fn validate(value: []const u8, max_bytes: usize, max_graphemes: usize) Error
     }
 }
 
+/// The longest prefix of `value` that fits both limits, cut on a grapheme
+/// boundary. For records written before a limit was enforced (plyr's old app let
+/// bios and album names run long): read them, shortened, rather than drop them.
+pub fn truncate(value: []const u8, max_bytes: usize, max_graphemes: usize) error{InvalidUtf8}![]const u8 {
+    if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidUtf8;
+    var iterator = graphemes.iterator(value);
+    var end: usize = 0;
+    var count: usize = 0;
+    while (iterator.next()) |cluster| {
+        if (count == max_graphemes or cluster.offset + cluster.len > max_bytes) break;
+        count += 1;
+        end = cluster.offset + cluster.len;
+    }
+    return value[0..end];
+}
+
+test "truncate keeps whole graphemes within both limits" {
+    try std.testing.expectEqualStrings("ab", try truncate("abc", 10, 2));
+    try std.testing.expectEqualStrings("e\u{301}", try truncate("e\u{301}e\u{301}", 10, 1));
+    try std.testing.expectEqualStrings("", try truncate("👨‍👩‍👧‍👦", 24, 1));
+    try std.testing.expectEqualStrings("short", try truncate("short", 2560, 256));
+    try std.testing.expectError(error.InvalidUtf8, truncate("\xff", 1, 1));
+}
+
 test "lexicon string counts extended grapheme clusters" {
     try validate("e\u{301}", 3, 1);
     try validate("👨‍👩‍👧‍👦", 25, 1);
