@@ -30,6 +30,7 @@ jobs:
           cache-on-failure: true
       - run: |
           node --test desktop.test.mjs
+          bun test ./oauth.test.mjs
           cargo fmt --check
           cargo test --locked
           ./package.sh
