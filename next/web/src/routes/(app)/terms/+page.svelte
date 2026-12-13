@@ -2,7 +2,7 @@
 	import LegalPage from '$lib/legal/LegalPage.svelte';
 </script>
 
-<LegalPage title="Terms of Service" updated="November 23, 2026" other={{ route: '/(app)/privacy', label: 'privacy policy' }}>
+<LegalPage title="Terms of Service" updated="December 1, 2026" other={{ route: '/(app)/privacy', label: 'privacy policy' }}>
 	<p>
 		plyr.fm ("we", "us", or "our") is an audio streaming app built on the <a href="https://atproto.com" target="_blank" rel="noopener">AT Protocol</a>.
 		These terms apply to the instance at <a href="https://plyr.fm">plyr.fm</a> and its apps (the "service"). plyr.fm is open source under the MIT license;
@@ -40,7 +40,30 @@
 		<li>upload content that is illegal or infringes copyright</li>
 		<li>attempt unauthorized access to the service</li>
 		<li>interfere with or disrupt the service</li>
+		<li>impersonate a real artist or person, including uploading under their name or using a copy of their voice without their consent</li>
+		<li>upload floods of near-identical tracks, or try to fake plays, likes or chart positions</li>
+		<li>misrepresent how your audio was made</li>
 	</ul>
+
+	<h3>AI-generated audio</h3>
+	<p>You can upload audio made with AI. We ask that you're honest about it.</p>
+	<p>
+		If an AI model generated what listeners hear as the track (the music, the vocals, or the composition), tag it <code>ai</code>. You don't
+		need the tag when AI only helped with your own work, like cleanup, stem separation, mastering, a sample you built on, or help with lyrics or
+		artwork.
+	</p>
+	<p>
+		The tag tells listeners how a track was made. Tagged tracks stay out of feeds and radio unless a listener chooses to see them, and aren't
+		picked for plyr.fm's own features like artist of the week. They always play on your artist page and at their own link.
+	</p>
+	<p>
+		If a track should be tagged and isn't, we'll tag it. If an account keeps leaving it off, we tag the account, and everything it posts is
+		treated as tagged until we lift it.
+	</p>
+	<p>
+		Our decisions show up as public labels from plyr.fm, explained at <a href="https://docs.plyr.fm/moderation">docs.plyr.fm/moderation</a>.
+		They cover what plyr.fm shows. Your tracks live in your own storage, and other apps decide for themselves what to show.
+	</p>
 
 	<h2>4. Copyright and DMCA</h2>
 	<p>We respond to valid DMCA takedown notices. Our designated agent is:</p>

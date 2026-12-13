@@ -80,7 +80,11 @@ try {
   consented = true;
   await page.waitForURL(app + path);
   stage = 'liking the track at 390px';
-  await page.getByRole('button', { name: 'Like track', exact: true }).click();
+  // the heart turns at the press; the PDS answers after. read the PDS once it has
+  await Promise.all([
+    page.waitForResponse(response => response.url() === xrpc('repo.createRecord') && response.ok()),
+    page.getByRole('button', { name: 'Like track', exact: true }).click()
+  ]);
   await page.getByRole('button', { name: 'Unlike track', exact: true, pressed: true }).waitFor();
   const matches = await exactLikes();
   assert.equal(matches.length, 1, 'the PDS must contain one exact reaction');
@@ -91,7 +95,10 @@ try {
   stage = 'unliking the same track at 1280px after reload';
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.reload();
-  await page.getByRole('button', { name: 'Unlike track', exact: true, pressed: true }).click();
+  await Promise.all([
+    page.waitForResponse(response => response.url() === xrpc('repo.deleteRecord') && response.ok()),
+    page.getByRole('button', { name: 'Unlike track', exact: true, pressed: true }).click()
+  ]);
   await page.getByRole('button', { name: 'Like track', exact: true, pressed: false }).waitFor();
   assert.deepEqual(await exactLikes(), []);
   assert.ok(['deleted', 'absent'].includes(await indexed(accepted, true)), 'reaction is still projected');
@@ -109,7 +116,11 @@ try {
   await artistSheet.getByRole('button', { name: 'Close report ' + artistName, exact: true }).click();
   await artistSheet.waitFor({ state: 'hidden' });
   console.log('artist report sheet opened and closed');
-} catch (error) { errors.push(new Error(`live reaction failed at ${stage} (${error.name})`)); }
+} catch (error) {
+  // an assertion's message names what differed; a timeout's names the locator. neither carries a secret
+  const where = page && !page.isClosed() ? ` on ${new URL(page.url()).origin}${new URL(page.url()).pathname}` : '';
+  errors.push(new Error(`live reaction failed at ${stage}${where} (${error.name}: ${error.message.split('\n')[0]})`));
+}
 finally {
   try { if (consented) await account.signOut(page, '/settings'); }
   catch (error) { errors.push(new Error(`reaction browser sign-out failed (${error.name})`)); }

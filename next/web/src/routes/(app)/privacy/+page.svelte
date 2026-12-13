@@ -2,7 +2,7 @@
 	import LegalPage from '$lib/legal/LegalPage.svelte';
 </script>
 
-<LegalPage title="Privacy Policy" updated="November 23, 2026" other={{ route: '/(app)/terms', label: 'terms of service' }}>
+<LegalPage title="Privacy Policy" updated="December 10, 2026" other={{ route: '/(app)/terms', label: 'terms of service' }}>
 	<p>
 		plyr.fm ("we", "us", or "our") is an audio streaming app built on the <a href="https://atproto.com" target="_blank" rel="noopener">AT Protocol</a>.
 		This policy applies to the instance at <a href="https://plyr.fm">plyr.fm</a> and its apps. plyr.fm is open source under the MIT license;
@@ -16,8 +16,10 @@
 		Server). The AT Protocol is a public data protocol, so any AT Protocol app can read them, not just plyr.fm.
 	</p>
 	<p>
-		<strong>Your PDS:</strong> plyr.fm does not run a PDS. We write records to wherever your account is hosted (for example bsky.social or a
-		self-hosted PDS), and that host's privacy policy governs the data there.
+		<strong>Your PDS:</strong> we write records to wherever your account is hosted (for example bsky.social or a self-hosted PDS), and that
+		host's privacy policy governs the data there. plyr.fm runs a PDS of its own, pds.plyr.fm, for plyr.fm's own accounts; it does not host
+		yours. If you make an account from our sign-in page, it is made at the host you pick there (such as selfhosted.social), under that host's
+		terms.
 	</p>
 	<p>
 		<strong>Private data:</strong> sign-in tokens stay on your device. Your settings, tracks you keep private, play counts, and server logs are
@@ -61,7 +63,8 @@
 
 	<h2>5. Your rights</h2>
 	<p>
-		You can change or delete your tracks, albums, playlists and settings in the app. To have everything plyr.fm holds about you removed, email
+		You can change or delete your tracks, albums, playlists and settings in the app, and the iOS app can delete every plyr.fm record in your
+		account at once. To have everything plyr.fm holds about you removed, email
 		<a href="mailto:help@plyr.fm">help@plyr.fm</a> and we will delete your files from our storage and your data from our database.
 	</p>
 	<p><strong>We cannot delete:</strong> your DID (you control it), data on other AT Protocol servers, or records in other people's PDSes.</p>

@@ -1,7 +1,7 @@
 import type { Track } from '@plyr/next-core/api';
 import type { QualifiedPlay } from '@plyr/next-core/listening-session';
 import { RepoResponseError } from '@plyr/next-core/publishing/repo-rpc';
-import { tealPlay, tealStatusWriter, writeTealPlay, writeTealStatus } from '@plyr/next-core/teal-scrobble';
+import { playingAcross, tealPlay, tealStatusWriter, writeTealPlay, writeTealStatus } from '@plyr/next-core/teal-scrobble';
 import { canLogPlays, canScrobble } from './auth';
 import { SITE_URL } from './auth-config';
 import { getAuth, type Did } from './auth-state';
@@ -35,12 +35,17 @@ const nowPlaying = tealStatusWriter({
   },
 });
 
-/** keep the listener's teal.fm "now playing" in step with the player */
-export function showNowPlaying(track: Track | null, playing: boolean, positionSeconds: number, expectedDid: Did | null, confirmConsent: (did: Did) => Promise<boolean>) {
+const heard = playingAcross();
+
+/**
+ * keep the listener's teal.fm "now playing" in step with what this device plays. the queue and the radio are
+ * separate players, so each reports as itself and whichever one is playing is what shows.
+ */
+export function showNowPlaying(player: object, track: Track | null, playing: boolean, positionSeconds: number, expectedDid: Did | null, confirmConsent: (did: Did) => Promise<boolean>) {
   statusConsent = confirmConsent;
   if (expectedDid !== statusAccount) {
     statusAccount = expectedDid;
     nowPlaying.reset();
   }
-  nowPlaying.observe({ track, playing, positionSeconds });
+  nowPlaying.observe(heard(player, { track, playing, positionSeconds }));
 }

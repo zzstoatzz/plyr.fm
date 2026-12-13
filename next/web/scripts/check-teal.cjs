@@ -15,6 +15,10 @@ audio.writeUInt32LE(16, 16); audio.writeUInt16LE(1, 20); audio.writeUInt16LE(1, 
 audio.writeUInt32LE(8000, 24); audio.writeUInt32LE(16000, 28); audio.writeUInt16LE(2, 32);
 audio.writeUInt16LE(16, 34); audio.write('data', 36); audio.writeUInt32LE(audio.length - 44, 40);
 const track = { ...tracks[0], metadata: { ...tracks[0].metadata, duration_seconds: 2 } };
+// the radio song runs long enough for now playing to settle before it ends
+const radioUrl = 'https://panel-fixture.invalid/radio.wav';
+const radioAudio = Buffer.concat([audio.subarray(0, 44), Buffer.alloc(16000 * 6)]);
+radioAudio.writeUInt32LE(radioAudio.length - 8, 4); radioAudio.writeUInt32LE(radioAudio.length - 44, 40);
 
 (async () => {
   const accounts = await fixtureAccounts(['svelteteal']);
@@ -26,8 +30,11 @@ const track = { ...tracks[0], metadata: { ...tracks[0].metadata, duration_second
       context: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
     });
     const scrobbles = [];
+    const statuses = [];
     page.on('request', request => {
-      if (!new URL(request.url()).pathname.endsWith('/com.atproto.repo.createRecord')) return;
+      const pathname = new URL(request.url()).pathname;
+      if (pathname.endsWith('/com.atproto.repo.putRecord') && request.postDataJSON().collection === 'fm.teal.actor.status') statuses.push(request.postDataJSON());
+      if (!pathname.endsWith('/com.atproto.repo.createRecord')) return;
       const body = request.postDataJSON();
       if (body.collection === collection) scrobbles.push(body);
     });
@@ -37,10 +44,19 @@ const track = { ...tracks[0], metadata: { ...tracks[0].metadata, duration_second
         availability: { status: 'available', delivery: { url: audioUrl } }
       } });
       if (method(url) === 'getTrack' && names(url, track.id)) return route.fulfill({ json: track });
+      if (method(url) === 'getRadioState') return route.fulfill({ json: {
+        current: {
+          id: 1, title: track.metadata.title, artist: track.artist.profile.display_name, artist_handle: track.artist.profile.handle, artist_did: track.artist.did,
+          stream_url: radioUrl, duration: 6, artwork_url: null, thumbnail_url: null, atproto_record_uri: track.record.uri, atproto_record_cid: 'fixture-cid',
+          created_at: '2026-11-14T00:00:00Z', like_count: 0, play_count: 0
+        },
+        current_ends_at: new Date(Date.now() + 60_000).toISOString(), progress_seconds: 0, up_next: []
+      } });
       if (route.request().method() !== 'GET') return route.abort();
       return route.fulfill({ json: { data: [], has_more: false } });
     });
     await context.route(audioUrl, route => route.fulfill({ contentType: 'audio/wav', body: audio }));
+    await context.route(radioUrl, route => route.fulfill({ contentType: 'audio/wav', body: radioAudio }));
 
     await page.goto(origin + '/login?deviceOnly=true&return_to=%2Fsettings');
     await authorizeFixture(page, accounts, handle);
@@ -82,6 +98,18 @@ const track = { ...tracks[0], metadata: { ...tracks[0].metadata, duration_second
     assert.equal(scrobbles[0].repo, accounts[handle].did);
     assert.equal(scrobbles[0].record.trackName, track.metadata.title);
 
+    // a song on the radio logs and shows as now playing like one from the queue
+    await page.goto(origin + '/radio/fresh');
+    const now = page.getByRole('dialog', { name: 'Now playing' });
+    const radioWrite = page.waitForResponse(response => response.url().endsWith('/com.atproto.repo.createRecord') && response.ok());
+    await now.getByRole('button', { name: 'Listen live', exact: true }).first().click();
+    await radioWrite;
+    assert.equal(scrobbles.length, 2, 'a radio song is logged');
+    assert.equal(scrobbles[1].record.trackName, track.metadata.title);
+    assert.ok(statuses.some(status => status.record.item.trackName === track.metadata.title && status.record.item.originUri.includes('/track/')), 'the radio song shows as now playing');
+    await now.getByRole('button', { name: 'leave radio' }).click();
+    if (process.env.SCREENS_OUTPUT) await page.screenshot({ path: path.join(process.env.SCREENS_OUTPUT, 'teal-radio.png') });
+
     // signing out and back in must not drop teal.fm: the sign-in asks for it again, and settings has nothing to reconnect
     await page.goto(origin + '/settings');
     await page.getByRole('button', { name: 'sign out' }).click();
@@ -107,12 +135,12 @@ const track = { ...tracks[0], metadata: { ...tracks[0].metadata, duration_second
     const writeAgain = page.waitForResponse(response => response.url().endsWith('/com.atproto.repo.createRecord') && response.ok());
     await listen();
     await writeAgain;
-    assert.equal(scrobbles.length, 2, 'plays log again after signing in again');
+    assert.equal(scrobbles.length, 3, 'plays log again after signing in again');
 
     await page.goto(origin + '/settings');
     await toggle.uncheck();
     await listen();
-    assert.equal(scrobbles.length, 2, 'opt-out prevents further writes even with a retained grant');
-    console.log('Teal consent, one qualified PDS write, and opt-out passed');
+    assert.equal(scrobbles.length, 3, 'opt-out prevents further writes even with a retained grant');
+    console.log('Teal consent, one qualified PDS write, radio logging, and opt-out passed');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -62,7 +62,8 @@ async function verify(browser, width, album) {
       assert.equal(await page.getByRole('textbox', { name: 'title for track 2' }).inputValue(), 'second');
     } else {
       await page.getByLabel('audio file', { exact: true }).setInputFiles(wave('single.wav'));
-      await page.getByText(/^single\.wav · /).waitFor();
+      // the calmer upload page (#3160) names the picked file without its size
+      await page.getByText('single.wav', { exact: true }).waitFor();
     }
     // a wav fits a blob, so the artist's PDS keeps the original and there is nothing to agree to
     assert.equal(await page.getByRole('checkbox', { name: 'use plyr.fm storage' }).count(), 0);
@@ -80,7 +81,10 @@ async function verify(browser, width, album) {
   } catch (error) {
     const detail = stage === 'checking upload authority from the browser' && error.message.startsWith('upload admission returned HTTP') ? `: ${error.message}` : '';
     if (pdsResponses.length) console.error(pdsResponses.join(', '));
-    failure = new Error(`${width}px failed at ${stage} (${error.name})${detail}`);
+    const at = page.isClosed() ? undefined : new URL(page.url());
+    // where the browser ended up; query strings only on the app (the PDS's carry the request handle)
+    const where = at ? ` on ${at.origin}${at.pathname}${at.origin === app ? at.search : ''}` : '';
+    failure = new Error(`${width}px failed at ${stage}${where} (${error.name}: ${error.message.split('\n')[0]})${detail}`);
   } finally {
     try {
       if (consented) await signOut(page, destination);

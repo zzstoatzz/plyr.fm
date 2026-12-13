@@ -13,6 +13,11 @@
 //! in uri order, so both curves are accepted and the digest is taken in the
 //! order the receipt lists them, then by uri. The fixture is a real receipt.
 //!
+//! The artist may name a product (an album) or one item in it (a track, which
+//! bazaar can also sell alone). A receipt counts for an item when it bought
+//! that item or granted it with a product, so a track opens for people who
+//! bought the single or the whole album; grantedItems is signed, so it decides.
+//!
 //! Only signed fields decide. `pricePaid`, `payment.processor`, `merchantDid`
 //! and `listing.uri` are not signed and are ignored; a $0 gift is a receipt.
 //! Keys come from the storefront's DID document; a key marked `revoked`
@@ -26,18 +31,27 @@ const providers = @import("providers.zig");
 pub const id = "bazaar";
 pub const receipt_collection = "diamonds.whereditgo.bazaar.purchase.receipt";
 
-pub const verifier: providers.Verifier = .{ .id = id, .holds_fn = holds };
+pub const verifier: providers.Verifier = .{ .id = id, .format = receipt_collection, .holds_fn = holds };
 
 fn holds(a: std.mem.Allocator, records: providers.Records, reader: []const u8, receipt: policy.Receipt) anyerror!bool {
     var document: ?std.json.Value = null;
     for (try records.list(a, reader, receipt_collection)) |item| {
         const value = field(item, "value") orelse continue;
         // unsigned, so only a filter: the storefront's own key decides below
-        if (!eql(string(value, "storefrontDid"), receipt.storefront)) continue;
-        if (!eql(string(field(value, "purchasedGood") orelse continue, "uri"), receipt.product)) continue;
-        if (document == null) document = (try records.document(a, receipt.storefront)) orelse return false;
-        if (try signed(a, document.?, receipt.storefront, value, reader)) return true;
+        if (!eql(string(value, "storefrontDid"), receipt.issuer)) continue;
+        if (!buys(value, receipt.good)) continue;
+        if (document == null) document = (try records.document(a, receipt.issuer)) orelse return false;
+        if (try signed(a, document.?, receipt.issuer, value, reader)) return true;
     }
+    return false;
+}
+
+/// did this receipt buy `wanted` outright, or grant it as part of what it bought?
+fn buys(value: std.json.Value, wanted: []const u8) bool {
+    if (eql(string(field(value, "purchasedGood") orelse return false, "uri"), wanted)) return true;
+    const items = field(value, "grantedItems") orelse return false;
+    if (items != .array) return false;
+    for (items.array.items) |item| if (eql(string(item, "uri"), wanted)) return true;
     return false;
 }
 
@@ -253,15 +267,39 @@ test "the bazaar verifier finds the buyer's receipt for the product the artist n
     defer arena.deinit();
     const a = arena.allocator();
     var records: FixtureRecords = .{ .fixture = try Fixture.load(a) };
-    const named: policy.Receipt = .{ .provider = id, .storefront = shop, .product = rx_tapes };
+    const named: policy.Receipt = .{ .format = receipt_collection, .issuer = shop, .good = rx_tapes };
     try std.testing.expect(try verifier.holds_fn(a, records.port(), records.fixture.buyer, named));
     try std.testing.expect(!try verifier.holds_fn(a, records.port(), "did:plc:stranger", named));
     var other_product = named;
-    other_product.product = "at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.product/3other";
+    other_product.good = "at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.product/3other";
     try std.testing.expect(!try verifier.holds_fn(a, records.port(), records.fixture.buyer, other_product));
     var other_shop = named;
-    other_shop.storefront = "did:web:shop.example";
+    other_shop.issuer = "did:web:shop.example";
     try std.testing.expect(!try verifier.holds_fn(a, records.port(), records.fixture.buyer, other_shop));
     // the storefront's document is read only when a candidate receipt exists
     try std.testing.expectEqual(@as(usize, 1), records.documents);
+}
+
+test "a track sold alone opens for buyers of its album too: an item counts when the receipt granted it" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var records: FixtureRecords = .{ .fixture = try Fixture.load(a) };
+    // shadow flex manifesto, one of the items the RX TAPES receipt grants
+    const single: policy.Receipt = .{ .format = receipt_collection, .issuer = shop, .good = "at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.item/3mveneclmhk2a" };
+    try std.testing.expect(try verifier.holds_fn(a, records.port(), records.fixture.buyer, single));
+    try std.testing.expect(!try verifier.holds_fn(a, records.port(), "did:plc:stranger", single));
+    var not_granted = single;
+    not_granted.good = "at://did:plc:t44345nyd7jmxfs5hxs4doch/diamonds.whereditgo.bazaar.catalog.item/3mveni3zmbw2e";
+    try std.testing.expect(!try verifier.holds_fn(a, records.port(), records.fixture.buyer, not_granted));
+    // a granted item list someone edited no longer matches the signature
+    const original = field(records.fixture.receipt, "value").?;
+    var forged = try std.json.parseFromSliceLeaky(std.json.Value, a, try std.json.Stringify.valueAlloc(a, original, .{}), .{});
+    try forged.object.getPtr("grantedItems").?.array.append(.{ .object = blk: {
+        var item: std.json.ObjectMap = .empty;
+        try item.put(a, "uri", .{ .string = not_granted.good });
+        try item.put(a, "cid", .{ .string = "bafyreifkcz6kqnozs63awyyo2n5d3s75sfy6iqrfcaazpfz7nsz2vblxta" });
+        break :blk item;
+    } });
+    try std.testing.expect(!try signed(a, records.fixture.document, shop, forged, records.fixture.buyer));
 }

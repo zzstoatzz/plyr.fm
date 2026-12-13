@@ -10,8 +10,6 @@ import type { Track } from '@plyr/next-core/api';
 import { restoreAuth, useAuth } from './auth';
 import { getAuth } from './auth-state';
 import { SITE_URL } from './config';
-import { useAppPreferences } from './preference-context';
-import { scrobble, showNowPlaying } from './teal';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { editPrivateQueue, withoutPrivateTrack } from '@plyr/next-core/publishing/private-music';
 import { privateLibrary } from './publishing/private-config';
@@ -33,7 +31,6 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   children: ReactNode; playThrough: boolean; keepPlaying: boolean; hiddenTags: readonly string[]; volume: number;
 }) {
   const auth = useAuth();
-  const { confirmScrobblingConsent } = useAppPreferences();
   const player = useOutputPlayer(250);
   const emittedStatus = useAudioPlayerStatus(player);
   const accounting = usePlayerAccounting(player);
@@ -217,12 +214,10 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       }
       objectUrl.current = availability === 'gated' ? url : null;
       if (previousSource) releaseGatedAudioUrl(previousSource);
-      const scrobbles = availability === 'available';
-      if (!privateTrack) accounting.begin(track.id, track.metadata.duration_seconds, play => { if (scrobbles) void scrobble(track, play, auth.did, confirmScrobblingConsent); });
+      if (!privateTrack) accounting.begin(track, availability === 'available');
       let settled = false, rolling = false, reported = false;
       sourceEvents.current = player.addListener('playbackStatusUpdate', (event) => {
         if (request !== sequence.current) return;
-        showNowPlaying(scrobbles ? track : null, event.playing, player.currentTime, auth.did, confirmScrobblingConsent);
         if (event.error) {
           recordPlayback("player error", { request, error: String(event.error), elapsedMs: Date.now() - startedAt });
           if (!privateTrack && !reported) { reported = true; reportPlaybackProblem(track, 'player', String(event.error), audio); }

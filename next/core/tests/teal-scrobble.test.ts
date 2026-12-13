@@ -3,8 +3,9 @@ import test from 'node:test';
 import type { Track } from '../src/api.ts';
 import { createAuthConfig } from '../src/auth-config.ts';
 import { oauthMetadata } from '../src/oauth-metadata.ts';
-import { hasTealGrant, hasTealPlayGrant, tealPlay, tealStatus, tealStatusWriter, TEAL_SCOPE_PARTS, writeTealPlay, type TealStatus } from '../src/teal-scrobble.ts';
+import { hasTealGrant, hasTealPlayGrant, playingAcross, tealPlay, tealStatus, tealStatusWriter, TEAL_SCOPE_PARTS, writeTealPlay, type TealStatus } from '../src/teal-scrobble.ts';
 import type { RepoRpc } from '../src/publishing/repo-rpc.ts';
+import { parseRadio, radioStations } from '../src/radio.ts';
 
 const track: Track = {
 	object: 'track', id: 'trk_fixture',
@@ -132,4 +133,36 @@ test('a failed write waits before trying again', async () => {
 	writer.observe({ track, playing: true, positionSeconds: 31 });
 	await new Promise(resolve => setTimeout(resolve, 20));
 	assert.equal(written.length, 1);
+});
+
+test('a radio song logs and shows like any public track; a live broadcast does neither', () => {
+	const rotation = parseRadio({
+		current: { id: 42, title: 'tide', artist: 'sea', artist_handle: 'sea.test', artist_did: 'did:plc:artistaaaaaaaaaaaaaaaaaa', stream_url: 'https://api.plyr.fm/audio/abc',
+			duration: 200, artwork_url: null, atproto_record_uri: 'at://did:plc:artistaaaaaaaaaaaaaaaaaa/fm.plyr.track/3lradio', atproto_record_cid: 'bafy',
+			created_at: '2026-01-01T00:00:00Z', like_count: 0, play_count: 0 },
+		current_ends_at: null, progress_seconds: 50, up_next: [],
+	}, 0, time).currentSong!.track;
+	const radioPlay = { trackId: rotation.id, occurrenceId: play.occurrenceId };
+	assert.equal(tealPlay(rotation, radioPlay, time, url)?.record.trackName, 'tide');
+	assert.equal(tealStatus(rotation, time, time, url)?.item.artists[0].artistName, 'sea');
+
+	const firehose = radioStations.find(station => station.slug === 'firehose')!;
+	const live = parseRadio({
+		station: 'firehose', current: null, current_ends_at: null, progress_seconds: 0, up_next: [],
+		live: { stream_url: 'https://relay.test/live.m3u8', kind: 'hls', started_at: null, artwork_url: null },
+	}, 0, time, firehose).currentSong!.track;
+	assert.equal(tealPlay(live, { trackId: live.id, occurrenceId: play.occurrenceId }, time, url), undefined);
+	assert.equal(tealStatus(live, time, time, url), undefined);
+});
+
+test('a paused player cannot end what another player on the device is playing', () => {
+	const heard = playingAcross();
+	const queue = {}, radio = {};
+	const song = { ...track, id: 'trk_radio' };
+	assert.equal(heard(queue, { track, playing: true, positionSeconds: 10 }).track, track);
+	assert.equal(heard(queue, { track, playing: false, positionSeconds: 10 }).playing, false, 'pausing the only player ends it');
+	assert.equal(heard(radio, { track: song, playing: true, positionSeconds: 40 }).track, song);
+	assert.equal(heard(queue, { track, playing: false, positionSeconds: 10 }).track, song, 'the paused queue reporting late changes nothing');
+	assert.equal(heard(radio, { track: null, playing: false, positionSeconds: 0 }).playing, false, 'leaving the radio ends it');
+	assert.equal(heard(queue, { track, playing: true, positionSeconds: 11 }).track, track);
 });

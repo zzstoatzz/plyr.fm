@@ -13,7 +13,7 @@ export type WayDraft =
   | { kind: 'purchase'; price: string }
   | { kind: 'members'; people: string }
   /** bought in a store the artist connected: one per product */
-  | { kind: 'receipt'; provider: string; storefront: string; product: string };
+  | { kind: 'receipt'; format: string; issuer: string; good: string };
 export type WayKind = WayDraft['kind'];
 type ReceiptDraft = Extract<WayDraft, { kind: 'receipt' }>;
 /** `bought` is "people who bought it" ticked, before the artist has said where */
@@ -53,13 +53,13 @@ export function setWay(access: AccessDraft, kind: PlainKind, on: boolean): Acces
   return kind === 'purchase' && on ? { ...access, ways, bought: true } : { ...access, ways };
 }
 
-export const sameProduct = (way: WayDraft, product: { provider: string; product: string }) =>
-  way.kind === 'receipt' && way.provider === product.provider && way.product === product.product;
+export const sameProduct = (way: WayDraft, product: { issuer: string; good: string }) =>
+  way.kind === 'receipt' && way.issuer === product.issuer && way.good === product.good;
 
 /** tick or untick a product in a connected store under "people who bought it" */
 export function setReceipt(access: AccessDraft, product: Omit<ReceiptDraft, 'kind'>, on: boolean): AccessDraft {
   const rest = access.ways.filter(way => !sameProduct(way, product));
-  return { ...access, bought: true, ways: on ? order([...rest, { kind: 'receipt', provider: product.provider, storefront: product.storefront, product: product.product }]) : rest };
+  return { ...access, bought: true, ways: on ? order([...rest, { kind: 'receipt', format: product.format, issuer: product.issuer, good: product.good }]) : rest };
 }
 
 export function people(text: string): string[] {
@@ -92,7 +92,7 @@ export async function accessRules(access: AccessDraft, resolve: (handle: string)
   for (const way of access.ways) {
     if (way.kind === 'purchase') rules.push({ kind: 'purchase', amount: parsePrice(way.price, currency)!, currency });
     else if (way.kind === 'members') rules.push({ kind: 'members', members: [...new Set(await Promise.all(people(way.people).map(resolve)))] });
-    else if (way.kind === 'receipt') rules.push({ kind: 'receipt', provider: way.provider, storefront: way.storefront, product: way.product });
+    else if (way.kind === 'receipt') rules.push({ kind: 'receipt', format: way.format, issuer: way.issuer, good: way.good });
     else rules.push({ kind: way.kind });
   }
   return rules;
@@ -103,7 +103,7 @@ export function previewRules(access: AccessDraft, currency = UPLOAD_CURRENCY): {
   return access.ways.flatMap((way): { rule: Rule }[] => {
     if (way.kind === 'purchase') { const amount = parsePrice(way.price, currency); return amount ? [{ rule: { kind: 'purchase' as const, amount, currency } }] : []; }
     if (way.kind === 'members') return [{ rule: { kind: 'members' as const, members: people(way.people) } }];
-    if (way.kind === 'receipt') return [{ rule: { kind: 'receipt' as const, provider: way.provider, storefront: way.storefront, product: way.product } }];
+    if (way.kind === 'receipt') return [{ rule: { kind: 'receipt' as const, format: way.format, issuer: way.issuer, good: way.good } }];
     return [{ rule: { kind: way.kind } }];
   });
 }
@@ -133,13 +133,14 @@ export function readAccessDraft(value: unknown): AccessDraft {
   const read: WayDraft[] = [];
   for (const way of ways) {
     if (!way || typeof way !== 'object') continue;
-    const { kind, price, people: names, provider, storefront, product } = way as Record<string, unknown>;
+    const { kind, price, people: names, ...rest } = way as Record<string, unknown>;
     if (kind === 'supporter' || kind === 'signedIn') read.push({ kind });
     else if (kind === 'purchase' && typeof price === 'string') read.push({ kind, price });
     else if (kind === 'members' && typeof names === 'string') read.push({ kind, people: names });
     else if (kind === 'receipt') {
-      const rule = readRule({ kind, provider, storefront, product });
-      if (rule?.kind === 'receipt') read.push({ kind, provider: rule.provider, storefront: rule.storefront, product: rule.product });
+      // a draft queued before 2026-12-10 reads back in the current shape
+      const rule = readRule({ ...rest, kind });
+      if (rule?.kind === 'receipt') read.push({ kind, format: rule.format, issuer: rule.issuer, good: rule.good });
     }
   }
   const bought = closed && (value as Record<string, unknown>).bought === true ? { bought: true as const } : {};
@@ -153,7 +154,7 @@ export function accessFromRules(rules: readonly Rule[] | undefined, currency = U
   for (const rule of rules) {
     if (rule.kind === 'purchase') ways.push({ kind: 'purchase', price: rule.currency === currency ? priceText(rule.amount, currency) : '' });
     else if (rule.kind === 'members') ways.push({ kind: 'members', people: rule.members.join(' ') });
-    else if (rule.kind === 'receipt') ways.push({ kind: 'receipt', provider: rule.provider, storefront: rule.storefront, product: rule.product });
+    else if (rule.kind === 'receipt') ways.push({ kind: 'receipt', format: rule.format, issuer: rule.issuer, good: rule.good });
     else ways.push({ kind: rule.kind });
   }
   return { closed: true, ways: order(ways) };

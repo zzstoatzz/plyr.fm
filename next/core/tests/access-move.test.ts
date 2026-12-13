@@ -139,13 +139,21 @@ test('changing ways in leaves people picked by name alone', () => {
 });
 
 test('a store sale is a way in like the others: kept while it is picked, removed once it is not', () => {
-  const rule = { kind: 'receipt' as const, provider: 'bazaar', storefront: 'did:web:bazaar.example', product: `at://${DID}/com.example.product/3rx` };
+  const rule = { kind: 'receipt' as const, format: 'com.example.receipt', issuer: 'did:web:shop.example', good: `at://${DID}/com.example.product/3rx` };
   const sold = policy(rule);
   const kept = rulesPlan([policy({ kind: 'supporter' }), sold], [{ kind: 'signedIn' }, rule]);
   assert.deepEqual(kept.remove.map(item => item.rule.kind), ['supporter']);
   assert.deepEqual(kept.add.map(item => item.kind), ['signedIn']);
   const dropped = rulesPlan([policy({ kind: 'supporter' }), sold], [{ kind: 'supporter' }]);
   assert.deepEqual(dropped.remove.map(item => item.rule.kind), ['receipt']);
+});
+
+test('a store rule in the shape written before 2026-12-10 is rewritten on the next save, even when it names the same good', () => {
+  const current = { kind: 'receipt' as const, format: 'com.example.receipt', issuer: 'did:web:shop.example', good: `at://${DID}/com.example.product/3rx` };
+  const plan = rulesPlan([policy({ ...current, legacy: true })], [current]);
+  assert.deepEqual(plan.add, [current]);
+  assert.deepEqual(plan.remove.map(item => item.rule.kind), ['receipt']);
+  assert.deepEqual(rulesPlan([policy(current)], [current]), { add: [], remove: [] });
 });
 
 test('a track with audio elsewhere can’t be made private', () => {

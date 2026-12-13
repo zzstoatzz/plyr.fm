@@ -24,6 +24,7 @@
 	h1 { font-size: clamp(1.6rem, 4vw, 2.1rem); margin: 0 0 0.35rem; }
 	.updated { color: var(--muted); font-size: var(--t-14); margin: 0 0 2rem; }
 	.legal :global(h2) { font-size: var(--t-18); margin: 2rem 0 0.6rem; }
+	.legal :global(h3) { font-size: var(--t-16); margin: 1.5rem 0 0.5rem; }
 	.legal :global(p), .legal :global(ul), .legal :global(address) { margin: 0 0 1rem; color: var(--muted); }
 	.legal :global(strong) { color: var(--text); }
 	.legal :global(a) { color: var(--accent); }

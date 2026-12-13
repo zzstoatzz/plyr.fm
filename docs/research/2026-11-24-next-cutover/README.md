@@ -58,10 +58,10 @@ this folder is meant to be enough on its own. a session with only this repo and
 plan.md section 0 (2026-12-10) is the live list; [flip-day.md](flip-day.md)
 has order and owners. in short:
 
-- **next-only, before the flip:** rebase and complete the flip PR #3087 (F1),
-  get `next live rehearsal` green again (R1), fix the privacy page (L1), draft
-  the announcement (A1).
-- **nate:** read the AI terms PR #3086 (P1); pick the day; TTLs and the
+- **next-only, before the flip:** keep the flip PR #3087 current (F1), get
+  `next live rehearsal` green two nights running (R1). privacy page, AI terms
+  and the announcement draft are done (12-10).
+- **nate:** pick the day; edit the announcement; TTLs and the
   `api.plyr.fm` cert ahead of it; then the flip itself (pages domains, DNS,
   prod freeze, `plyr-radio`).
 - **not blocking the web flip:** App Store 1.0 (held by Apple's 2.1 request for
