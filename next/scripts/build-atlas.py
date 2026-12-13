@@ -471,12 +471,31 @@ def main() -> None:
     previous = None if args.no_compare else load_snapshot(conn)
     summary = []
     tier_names = {}
+    titles = [m["title"] or "" for m in meta]
+    # coarse clusters that lump sounds together (nothing names them, or
+    # they're outsized) are split along their fine clusters
+    for _ in range(3):
+        evidence = atlas_labels.gather_evidence(
+            labels_coarse, core_coarse, tags_per_track, lean, titles
+        )
+        split = atlas_labels.split_lumped(
+            labels_coarse, labels_fine, X_10d, evidence, coarse_size * 3
+        )
+        if (split == labels_coarse).all():
+            break
+        log(
+            f"  split {len(set(split)) - len(set(labels_coarse))} sounds off lumped coarse clusters"
+        )
+        labels_coarse = split
+        coarse_centroids = {
+            cid: X_2d[labels_coarse == cid].mean(axis=0) for cid in set(labels_coarse)
+        }
     for tier, labels, core in (
         ("coarse", labels_coarse, core_coarse),
         ("fine", labels_fine, core_fine),
     ):
         evidence = atlas_labels.gather_evidence(
-            labels, core, tags_per_track, lean, [m["title"] or "" for m in meta]
+            labels, core, tags_per_track, lean, titles
         )
         names = atlas_labels.name_clusters(evidence, settings.anthropic_api_key, tier)
         tier_names[tier] = names
