@@ -16,6 +16,7 @@ on:
       - "next/backend/migrations/0058_backfill_cover_checks.sql"
       - "next/backend/migrations/0064_add_quota.sql"
       - "next/backend/migrations/0065_add_scan_holds.sql"
+      - "next/backend/migrations/0076_count_uploads_once.sql"
       - ".github/workflows/next-osprey.yml"
   push:
     branches: [main]

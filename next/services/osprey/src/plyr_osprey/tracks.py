@@ -73,6 +73,8 @@ class TrackInputStream(BaseInputStream[BaseAckingContext[Action]]):
                 batch = self._store.after(cursor, position, self._batch_size)
                 interrupted = False
                 for item in batch:
+                    if isinstance(item, IndexedTrack):
+                        item = self._store.weigh_upload(item)
                     self._walk.current, self._walk.settled = item, False
                     yield NoopAckingContext(_action(item))
                     if not self._walk.settled:

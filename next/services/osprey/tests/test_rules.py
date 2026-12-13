@@ -25,6 +25,7 @@ def run(
     duration_seconds: int = 180,
     recent_uploads: int = 1,
     held: bool = False,
+    volume_step: int = 0,
 ) -> ExecutionResult:
     osprey, helpers = engine
     data = {
@@ -38,6 +39,7 @@ def run(
         'scanned_before': scanned_before,
         'duration_seconds': duration_seconds,
         'recent_uploads': recent_uploads,
+        'volume_step': volume_step,
         'held': held,
     }
     action = Action(action_id=1, action_name='track', data=data, timestamp=datetime.now(UTC))
@@ -147,3 +149,7 @@ def test_an_upload_burst_flags_the_account_once_per_step(engine, fingerprinter) 
     )
     # a held track coming round again was counted when it first came by
     assert flags(run(engine, None, recent_uploads=20, held=True)) == []
+    # each step once a day: 20 already flagged today, 100 not yet
+    assert flags(run(engine, None, recent_uploads=20, volume_step=20)) == []
+    [flag] = flags(run(engine, None, recent_uploads=100, volume_step=20))
+    assert flag.reason == '100 tracks in a day'
