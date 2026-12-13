@@ -323,7 +323,6 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
     if (!artist) return null;
     const albums = await api.albums(artist.did);
     const album = albums?.data?.find((list) => slugify(list.metadata?.name) === page.slug);
-    // a production album that was only a name on tracks has no record: its tracks are on the artist page
     return album ? { redirect: `${origin}${page.embed ? '/embed' : ''}/album/${album.id}${url.search}` } : albums ? { redirect: `${origin}${page.embed ? '/embed' : ''}/u/${artist.handle || artist.did}` } : null;
   }
 
