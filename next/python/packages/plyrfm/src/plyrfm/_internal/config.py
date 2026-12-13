@@ -1,23 +1,18 @@
-"""configuration for plyrfm client."""
+"""configuration for the plyrfm client."""
 
 from __future__ import annotations
 
-from functools import lru_cache
-
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """plyrfm configuration.
+    """plyrfm configuration, read from the environment (or a local .env).
 
-    environment variables:
-        PLYR_TOKEN: API token for authenticated operations (required for uploads/deletes)
-        PLYR_API_URL: API base URL (default: https://api.plyr.fm)
-
-    example:
-        export PLYR_TOKEN="your_token_here"
-        plyr list
+    PLYR_API_URL       the plyr.fm appview (default https://api.plyr.fm)
+    PLYR_HANDLE        your handle or DID, for anything that writes
+    PLYR_APP_PASSWORD  an app password from your PDS, for anything that writes
+    PLYR_PDS_URL       your PDS, when it can't be found from your handle
     """
 
     model_config = SettingsConfigDict(
@@ -26,28 +21,9 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    token: str | None = Field(
-        default=None,
-        description="developer token for authenticated operations",
-    )
-    api_url: str = Field(
-        default="https://api.plyr.fm",
-        description="API base URL",
-    )
-
-    @property
-    def auth_headers(self) -> dict[str, str]:
-        """get authorization headers. raises if no token configured."""
-        if not self.token:
-            msg = (
-                "PLYR_TOKEN not set. "
-                "create a token at plyr.fm/portal -> 'developer tokens'"
-            )
-            raise ValueError(msg)
-        return {"Authorization": f"Bearer {self.token}"}
-
-
-@lru_cache
-def get_settings() -> Settings:
-    """get cached settings instance."""
-    return Settings()
+    api_url: str = Field(default="https://api.plyr.fm")
+    handle: str | None = Field(default=None)
+    app_password: SecretStr | None = Field(default=None)
+    pds_url: str | None = Field(default=None)
+    plc_url: str = Field(default="https://plc.directory")
+    web_url: str = Field(default="https://plyr.fm")

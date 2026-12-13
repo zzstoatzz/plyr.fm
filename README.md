@@ -36,11 +36,11 @@ this is a small, actively evolving project. [STATUS.md](STATUS.md) records curre
 | [backend](backend/) | ATProto OAuth, audio delivery, records, catalog, and background jobs | FastAPI, Neon Postgres, R2, [docket](https://github.com/zzstoatzz/docket), Redis; Fly.io |
 | [services](services/) | audio conversion, signed moderation labels, and audio analysis | Rust + ffmpeg transcoder, Rust labeler, CLAP on Modal, genre classification on Replicate |
 
-[Pydantic Logfire](https://logfire.pydantic.dev) provides observability. CLAP embeddings and [turbopuffer](https://turbopuffer.com) power the feature-flagged mood search and audio recommendations. developers can use the [public API](https://api.plyr.fm/docs), [ATProto lexicons](https://docs.plyr.fm/lexicons/overview/), or the [Python SDK / MCP server](https://github.com/zzstoatzz/plyr-python-client).
+[Pydantic Logfire](https://logfire.pydantic.dev) provides observability. CLAP embeddings and [turbopuffer](https://turbopuffer.com) power the feature-flagged mood search and audio recommendations. developers can use the [public API](https://api.plyr.fm/docs), [ATProto lexicons](https://docs.plyr.fm/lexicons/overview/), or the [Python SDK, CLI and MCP server](next/python/).
 
 ## build with an agent
 
-start at [llms.txt](https://plyr.fm/llms.txt) or the [agent guide](https://docs.plyr.fm/developers/agents/). choose HTTP, the Python SDK / CLI, or the read-only [hosted MCP](https://plyrfm.fastmcp.app/mcp); follow a search result through to track detail and a playable link. the [live OpenAPI schema](https://api.plyr.fm/openapi.json) describes the HTTP contract.
+read the catalog with plain XRPC (`https://api.plyr.fm/xrpc/fm.plyr.unspecced.*`, no account), the [python SDK and `plyrfm` CLI](next/python/) (reads, plus uploads, edits, likes and playlists written to your own PDS), or the read-only [hosted MCP](https://plyrfm.fastmcp.app/mcp). see the [developer docs](https://sites.wisp.place/plyr.fm/docs/developers/).
 
 ## work on plyr.fm
 

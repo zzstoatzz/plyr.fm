@@ -1,319 +1,297 @@
-"""type definitions for plyrfm."""
+"""what the plyr.fm appview returns, as pydantic models.
+
+the appview's JSON is not frozen yet, so every model keeps fields it doesn't
+know about (extra="allow") and most fields are optional.
+"""
 
 from __future__ import annotations
 
-from datetime import datetime
-from pathlib import Path
-from typing import Annotated, Any, Literal, TypeAlias, TypeGuard
-from uuid import UUID
+from collections.abc import Iterator
+from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-# ---------------------------------------------------------------------------
-# identifier types
-# ---------------------------------------------------------------------------
+T = TypeVar("T")
 
-TrackId: TypeAlias = Annotated[int, Field(description="plyr.fm track ID")]
-TrackUri: TypeAlias = Annotated[
-    str, Field(description="AT-URI (at://did/collection/rkey)")
-]
-TrackRef: TypeAlias = TrackId | TrackUri
-
-PlaylistId: TypeAlias = Annotated[str, Field(description="plyr.fm playlist ID (UUID)")]
-
-ArtistDid: TypeAlias = Annotated[
-    str, Field(description="ATProto DID (did:plc:... or did:web:...)")
-]
-ArtistHandle: TypeAlias = Annotated[str, Field(description="ATProto handle")]
-ArtistRef: TypeAlias = ArtistDid | ArtistHandle
+WEB_URL = "https://plyr.fm"
 
 
-def is_at_uri(ref: int | str) -> TypeGuard[str]:
-    """check if a reference is an AT-URI."""
-    return isinstance(ref, str) and ref.startswith("at://")
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="allow")
 
 
-# ---------------------------------------------------------------------------
-# patch types
-# ---------------------------------------------------------------------------
+class RecordRef(_Model):
+    uri: str
+    cid: str | None = None
+    collection: str | None = None
+    rkey: str | None = None
+    revision: str | None = None
 
 
-class PublishingPolicy(BaseModel):
-    """Independent action permissions and discovery for a work."""
-
-    listening: Literal["public", "signed_in", "supporters", "owner", "space"] = "public"
-    downloads: Literal["open", "ask", "supporters", "off"] = "open"
-    visibility: Literal["public", "unlisted", "private"] = "public"
-    model_config = {"extra": "forbid"}
+class Profile(_Model):
+    handle: str = ""
+    display_name: str = ""
+    avatar_url: str | None = None
+    bio: str | None = None
 
 
-class PublishingDefaults(BaseModel):
-    """A complete publishing override; omission uses the artist's saved template."""
-
-    access: PublishingPolicy = Field(default_factory=PublishingPolicy)
-    attach_rights: bool = False
-    model_config = {"extra": "forbid"}
+class TrackArtist(_Model):
+    did: str
+    profile: Profile | None = None
 
 
-class TrackPatch(BaseModel):
-    """fields that can be updated on a track."""
+class Feature(_Model):
+    did: str
+    handle: str = ""
+    display_name: str = ""
 
-    title: str | None = None
+
+class TrackMetadata(_Model):
+    title: str
+    artist_name: str | None = None
+    description: str | None = None
     album: str | None = None
-    features: str | None = None
+    duration_seconds: float | None = None
+    created_at: str | None = None
     tags: list[str] | None = None
-    image: Path | str | None = None
-    # liner notes / show notes. "" clears the existing description.
-    description: str | None = None
-
-    model_config = {"extra": "forbid"}
+    features: list[Feature] | None = None
 
 
-# ---------------------------------------------------------------------------
-# artist types
-# ---------------------------------------------------------------------------
+class Artwork(_Model):
+    url: str
 
 
-class Artist(BaseModel):
-    """artist profile (minimal, from track context)."""
-
-    did: str
-    handle: str
-    display_name: str | None = None
-    avatar_url: str | None = None
+class Media(_Model):
+    artwork: Artwork | None = None
 
 
-class ArtistProfile(BaseModel):
-    """full artist profile."""
-
-    did: str
-    handle: str
-    display_name: str | None = None
-    bio: str | None = None
-    avatar_url: str | None = None
-    support_url: str | None = None
-    show_liked_on_profile: bool = False
-    labels: list[str] = []
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
+class Gate(_Model):
+    type: str
 
 
-class ArtistProfilePatch(BaseModel):
-    """fields that can be updated on an artist profile."""
-
-    bio: str | None = None
-    display_name: str | None = None
-    support_url: str | None = None
-    show_liked_on_profile: bool | None = None
-
-    model_config = {"extra": "forbid"}
+class Access(_Model):
+    visibility: str = "public"
+    download_policy: str | None = None
+    gate: Gate | None = None
+    space_uri: str | None = None
 
 
-# ---------------------------------------------------------------------------
-# album types
-# ---------------------------------------------------------------------------
-
-
-class Album(BaseModel):
-    """album metadata."""
-
-    id: UUID
-    title: str
-    slug: str
-    description: str | None = None
-    image_url: str | None = None
-
-
-# ---------------------------------------------------------------------------
-# track types
-# ---------------------------------------------------------------------------
-
-
-class Track(BaseModel):
-    """track metadata."""
-
-    id: int
-    title: str
-    description: str | None = None  # liner notes / show notes
-    file_id: str
-    file_type: str = "mp3"
-    duration: int | None = None
-    artist: str = ""  # display name or handle
-    artist_handle: str = ""
+class Metrics(_Model):
     play_count: int = 0
     like_count: int = 0
-    album: Album | None = None
-    image_url: str | None = None
-    audio_url: str | None = Field(default=None, alias="r2_url")
-    tags: list[str] = Field(default_factory=list)
-    created_at: datetime | None = None
-    unlisted: bool = False
-    visibility: str = "public"  # public | unlisted | private
-    publishing: PublishingDefaults | None = None
-    policy_origin: Literal["portal", "album", "track"] | None = None
-    support_gate: dict[str, Any] | None = None  # supporter gating config
-    gated: bool = False  # gated AND the viewer lacks access
-    audio_storage: str = "r2"  # "r2" | "r2_private" | "pds" | "both"
-    pds_blob_cid: str | None = None  # public-repo audio blob CID
-    audio_space: str | None = None
-    original_file_id: str | None = None  # pre-transcode source hash
-    original_file_type: str | None = None  # pre-transcode source extension
-    atproto_uri: str | None = Field(default=None, alias="atproto_record_uri")
-    atproto_cid: str | None = Field(default=None, alias="atproto_record_cid")
-
-    # dumps and MCP output keep the API's field names (r2_url, atproto_record_*)
-    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
 
-class UploadResult(BaseModel):
-    """result of a track upload."""
+class Track(_Model):
+    """a track as the appview serves it."""
 
-    track_id: int
-    title: str
+    id: str
+    legacy_id: int | None = None
+    record: RecordRef
+    metadata: TrackMetadata
+    artist: TrackArtist
+    media: Media = Field(default_factory=Media)
+    access: Access = Field(default_factory=Access)
+    metrics: Metrics = Field(default_factory=Metrics)
+
+    @property
+    def uri(self) -> str:
+        return self.record.uri
+
+    @property
+    def title(self) -> str:
+        return self.metadata.title
+
+    @property
+    def artist_name(self) -> str:
+        profile = self.artist.profile
+        return (
+            self.metadata.artist_name
+            or (profile.display_name if profile else "")
+            or (profile.handle if profile else "")
+            or self.artist.did
+        )
+
+    @property
+    def handle(self) -> str:
+        return self.artist.profile.handle if self.artist.profile else ""
+
+    @property
+    def tags(self) -> list[str]:
+        return self.metadata.tags or []
+
+    @property
+    def url(self) -> str:
+        """the track's page on plyr.fm."""
+        return f"{WEB_URL}/track/{self.id}"
+
+    @property
+    def downloadable(self) -> bool:
+        """whether the artist lets anyone download this track's audio."""
+        a = self.access
+        return (
+            a.visibility in ("public", "unlisted")
+            and a.gate is None
+            and not a.space_uri
+            and a.download_policy in ("open", "ask")
+        )
 
 
-class AudioRevision(BaseModel):
-    """a previous audio version of a track."""
-
-    id: int
-    track_id: int
-    created_at: datetime
-    file_type: str
-    original_file_type: str | None = None
-    audio_storage: str  # "r2" | "pds" | "both"
-    audio_space: str | None = None
-    duration: int | None = None
-    was_gated: bool
-
-
-# --- search types ---
-
-
-class TrackSearchResult(BaseModel):
-    """track search result."""
-
-    type: Literal["track"] = "track"
-    id: int
-    title: str
-    artist_handle: str
-    artist_display_name: str
-    image_url: str | None = None
-    relevance: float
-
-
-class ArtistSearchResult(BaseModel):
-    """artist search result."""
-
-    type: Literal["artist"] = "artist"
+class Artist(_Model):
     did: str
     handle: str
-    display_name: str
+    display_name: str = ""
+    bio: str | None = None
     avatar_url: str | None = None
-    relevance: float
+    support_url: str | None = None
+
+    @property
+    def url(self) -> str:
+        return f"{WEB_URL}/u/{self.handle or self.did}"
 
 
-class AlbumSearchResult(BaseModel):
-    """album search result."""
+class ListOwner(_Model):
+    did: str
+    profile: Profile | None = None
 
-    type: Literal["album"] = "album"
+
+class ListMetadata(_Model):
+    name: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class ListMetrics(_Model):
+    member_count: int = 0
+    available_count: int = 0
+    total_plays: int = 0
+
+
+class Collection(_Model):
+    """an album or a playlist (both are fm.plyr.list records)."""
+
+    object: Literal["album", "playlist"] | str
     id: str
-    title: str
-    slug: str
-    artist_handle: str
-    artist_display_name: str
-    image_url: str | None = None
-    relevance: float
+    record: RecordRef
+    metadata: ListMetadata
+    owner: ListOwner
+    media: Media | None = None
+    metrics: ListMetrics = Field(default_factory=ListMetrics)
+
+    @property
+    def uri(self) -> str:
+        return self.record.uri
+
+    @property
+    def name(self) -> str:
+        return self.metadata.name or ""
+
+    @property
+    def url(self) -> str:
+        kind = "album" if self.object == "album" else "playlist"
+        return f"{WEB_URL}/{kind}/{self.id}"
 
 
-class TagSearchResult(BaseModel):
-    """tag search result."""
+class Member(_Model):
+    position: int
+    subject: RecordRef
+    availability: str = "available"
+    track: Track | None = None
 
-    type: Literal["tag"] = "tag"
-    id: int
+
+class CollectionWithTracks(Collection):
+    members: list[Member] = Field(default_factory=list)
+
+    @property
+    def tracks(self) -> list[Track]:
+        return [m.track for m in self.members if m.track is not None]
+
+
+class Tag(_Model):
     name: str
-    track_count: int
-    relevance: float
-
-
-class PlaylistSearchResult(BaseModel):
-    """playlist search result."""
-
-    type: Literal["playlist"] = "playlist"
-    id: str
-    name: str
-    owner_handle: str
-    owner_display_name: str
-    image_url: str | None = None
-    track_count: int
-    relevance: float
-
-
-SearchResult = Annotated[
-    TrackSearchResult
-    | ArtistSearchResult
-    | AlbumSearchResult
-    | TagSearchResult
-    | PlaylistSearchResult,
-    Field(discriminator="type"),
-]
-
-
-class SearchResponse(BaseModel):
-    """unified search response."""
-
-    results: list[SearchResult]
-    counts: dict[str, int]
-
-
-# ---------------------------------------------------------------------------
-# tag types
-# ---------------------------------------------------------------------------
-
-
-class Tag(BaseModel):
-    """tag with track count."""
-
-    name: str
-    track_count: int
-
-
-# ---------------------------------------------------------------------------
-# playlist types
-# ---------------------------------------------------------------------------
-
-
-class Playlist(BaseModel):
-    """playlist metadata."""
-
-    id: str
-    name: str
-    owner_did: str
-    owner_handle: str
     track_count: int = 0
-    image_url: str | None = None
-    show_on_profile: bool = False
-    atproto_record_uri: str | None = None
-    created_at: datetime | None = None
+    total_plays: int = 0
 
 
-class PlaylistWithTracks(Playlist):
-    """playlist with its tracks."""
+class SearchOwner(_Model):
+    did: str
+    handle: str = ""
+    display_name: str = ""
 
-    tracks: list[Track] = Field(default_factory=list)
 
-
-class RecommendedTrack(BaseModel):
-    """track recommendation for a playlist."""
-
-    id: int
+class SearchHit(_Model):
+    type: Literal["track", "artist", "album", "playlist"] | str
+    id: str
     title: str
-    artist_handle: str
-    artist_display_name: str
+    record: RecordRef | None = None
+    owner: SearchOwner | None = None
     image_url: str | None = None
 
+    @property
+    def url(self) -> str:
+        if self.type == "artist":
+            handle = self.owner.handle if self.owner else ""
+            return f"{WEB_URL}/u/{handle or self.id}"
+        return f"{WEB_URL}/{self.type}/{self.id}"
 
-class PlaylistRecommendations(BaseModel):
-    """playlist track recommendations."""
 
-    tracks: list[RecommendedTrack]
-    available: bool
+class Delivery(_Model):
+    url: str
+    media_type: str | None = None
+
+
+class Availability(_Model):
+    status: str
+    delivery: Delivery | None = None
+
+
+class Playback(_Model):
+    track_id: str | None = None
+    availability: Availability
+
+
+class Written(_Model):
+    """a record you wrote to your PDS, and whether plyr.fm has picked it up.
+
+    status is the appview's answer after waiting briefly: indexed, pending
+    (not yet; it usually is within seconds), rejected (with a reason),
+    deleted or absent.
+    """
+
+    uri: str
+    cid: str | None = None
+    status: str
+    reason: str | None = None
+
+    @property
+    def id(self) -> str:
+        from plyrfm._internal.ids import id_from_uri
+
+        return id_from_uri(self.uri)
+
+    @property
+    def url(self) -> str:
+        kind = "track" if "/fm.plyr.track/" in self.uri else "playlist"
+        return f"{WEB_URL}/{kind}/{self.id}"
+
+
+class Page(_Model, Generic[T]):
+    """one page of results; iterate it, or pass next_cursor for the next page."""
+
+    data: list[T] = Field(default_factory=list)
+    has_more: bool = False
+    next_cursor: str | None = None
+
+    def __iter__(self) -> Iterator[T]:  # type: ignore[override]  # ty: ignore[incompatible-method-override]
+        return iter(self.data)
+
+    def __len__(self) -> int:
+        return len(self.data)
+
+    def __getitem__(self, index: int) -> T:
+        return self.data[index]
+
+
+class Session(_Model):
+    did: str
+    handle: str
+    pds: str

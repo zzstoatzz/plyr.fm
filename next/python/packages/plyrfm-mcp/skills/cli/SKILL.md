@@ -1,94 +1,42 @@
 ---
 name: cli
-description: Use this when you need to perform mutations on plyr.fm - uploading, deleting, liking tracks. The MCP server is read-only - use this skill when you need to trigger uploads, delete tracks, or modify likes.
+description: Use this to change things on plyr.fm (upload, edit or delete tracks, like, playlists, bio) with the plyrfm CLI. The plyr-fm MCP server is read-only.
 ---
 
-# plyrfm CLI mutations
+# changing things on plyr.fm with the plyrfm CLI
 
-the MCP server (`plyr-fm`) is **read-only** - use it to browse tracks, search, view liked tracks.
-
-for mutations (upload, delete, like, unlike), guide users to use the CLI:
-
-## prerequisites
+the person signs in with their own handle and an app password from their
+PDS's settings. they set these themselves; never ask for the password:
 
 ```bash
-# user sets their token once
-export PLYR_TOKEN="their_token"
+export PLYR_HANDLE="their.handle"
+export PLYR_APP_PASSWORD="xxxx-xxxx-xxxx-xxxx"
+uvx plyrfm me
 ```
 
-get a token at [plyr.fm/portal](https://plyr.fm/portal) -> "developer tokens"
-
-## uploading tracks
+## tracks
 
 ```bash
-# basic upload
-plyrfm tracks upload path/to/track.mp3 "Song Title"
-
-# with album
-plyrfm tracks upload track.mp3 "Song Title" --album "Album Name"
-
-# with tags (can use -t multiple times)
-plyrfm tracks upload track.mp3 "Song Title" -t electronic -t ambient
+uvx plyrfm tracks upload song.mp3 "title" --album "album" -t ambient -t ai --image cover.jpg
+uvx plyrfm tracks update trk_... --title "new title" --tags ambient,ai
+uvx plyrfm tracks delete trk_... --yes
+uvx plyrfm tracks like trk_...
+uvx plyrfm tracks my
 ```
 
-supported formats and limits: https://docs.plyr.fm/artists/
+- mp3, m4a, aac or wav, up to 100 MB. convert anything else first.
+- uploads are public; choosing who can listen happens on plyr.fm.
+- if you (the agent) made the audio, include the `ai` tag.
+- a track can be named by id (`trk_...`), plyr.fm link or AT URI.
 
-**important**: if you (Claude) composed the track, always include the `ai` tag:
-```bash
-plyrfm tracks upload piece.wav "鶴の舞" -t ambient -t ai
-```
-
-## updating tracks
+## playlists
 
 ```bash
-# update title
-plyrfm tracks update 579 --title "new title"
-
-# update tags (replaces all tags)
-plyrfm tracks update 579 --tags "ambient,ai"
-
-# update multiple fields
-plyrfm tracks update 579 --title "鶴の舞" --tags "ambient,ai"
+uvx plyrfm playlists create "name" trk_... trk_...
+uvx plyrfm playlists add-track pls_... trk_...
+uvx plyrfm playlists remove-track pls_... trk_...
+uvx plyrfm playlists rename pls_... "new name"
+uvx plyrfm playlists delete pls_... --yes
 ```
 
-## deleting tracks
-
-```bash
-# use my_tracks MCP tool to find track IDs first
-plyrfm tracks delete 42
-```
-
-## liking/unliking tracks
-
-```bash
-# like a track
-plyrfm tracks like 123
-
-# unlike a track
-plyrfm tracks unlike 123
-```
-
-## downloading tracks
-
-```bash
-# download to current directory
-plyrfm tracks download 42
-
-# download to specific path
-plyrfm tracks download 42 --output ~/Music/song.mp3
-```
-
-## common issues
-
-- "artist_profile_required" -> user needs to create artist profile at plyr.fm/portal
-- "scope_upgrade_required" -> user needs to regenerate their token
-
-## protected audio storage
-
-Uploads use the artist's Spaces-enabled PDS for protected audio. On a PDS without
-Spaces, `plyr_storage_acceptance_required` means audio would live only on plyr.fm.
-Explain that tradeoff and ask the user before using `--accept-plyr-storage`.
-Never add this flag automatically, and never use it to bypass a Spaces refusal.
-Use `plyrfm tracks upload` for this option; both SDK upload clients accept the
-same explicit `accept_plyr_storage=True` choice. `audio_space` in a track or
-revision identifies its PDS-owned protected asset.
+after a change, read it back (`plyrfm tracks get`, `plyrfm playlists get`).

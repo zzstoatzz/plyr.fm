@@ -4,17 +4,16 @@ dynamic = ["version", "dependencies"]
 description = "MCP server for plyr.fm"
 readme = "README.md"
 authors = [{ name = "zzstoatzz", email = "thrast36@gmail.com" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 
-keywords = ["plyr", "mcp", "music", "streaming", "atproto"]
+keywords = ["plyr", "mcp", "audio", "atproto"]
 
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -23,11 +22,13 @@ classifiers = [
 [tool.hatch.metadata.hooks.uv-dynamic-versioning]
 dependencies = [
     "plyrfm=={{ version }}",
-    "fastmcp>=4.1.2",
-    "fastmcp-slim>=4.1.2",
-    "mcp>=2.3.0",
-    "mcp-types>=2.3.0",
+    "fastmcp>=4.2",
 ]
+
+[project.urls]
+Homepage = "https://plyr.fm"
+Source = "https://github.com/zzstoatzz/plyr.fm/tree/main/next/python"
+Documentation = "https://sites.wisp.place/plyr.fm/docs/developers/python/"
 
 [project.scripts]
 plyrfm-mcp = "plyrfm_mcp.server:main"
@@ -46,6 +47,7 @@ source = "uv-dynamic-versioning"
 vcs = "git"
 style = "pep440"
 bump = true
+pattern-prefix = "plyrfm-"
 fallback-version = "0.0.0"
 
 [tool.uv.sources]

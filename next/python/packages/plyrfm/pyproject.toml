@@ -1,13 +1,13 @@
 [project]
 name = "plyrfm"
 dynamic = ["version"]
-description = "python sdk for plyr.fm - music streaming on AT Protocol"
+description = "python SDK and CLI for plyr.fm"
 readme = "README.md"
 authors = [{ name = "zzstoatzz", email = "thrast36@gmail.com" }]
 requires-python = ">=3.10"
 license = "MIT"
 
-keywords = ["plyr", "music", "streaming", "atproto", "bluesky", "audio"]
+keywords = ["plyr", "audio", "atproto"]
 
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -28,7 +28,13 @@ dependencies = [
     "pydantic>=2.12.5",
     "pydantic-settings>=2.7.0",
     "rich>=13.0.0",
+    "typing-extensions>=4.12",
 ]
+
+[project.urls]
+Homepage = "https://plyr.fm"
+Source = "https://github.com/zzstoatzz/plyr.fm/tree/main/next/python"
+Documentation = "https://sites.wisp.place/plyr.fm/docs/developers/python/"
 
 [project.scripts]
 plyrfm = "plyrfm.cli:main"
@@ -47,4 +53,5 @@ source = "uv-dynamic-versioning"
 vcs = "git"
 style = "pep440"
 bump = true
+pattern-prefix = "plyrfm-"
 fallback-version = "0.0.0"

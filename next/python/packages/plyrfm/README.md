@@ -1,86 +1,65 @@
 # plyrfm
 
-python sdk for [plyr.fm](https://plyr.fm) - music on atproto.
-
-## quickstart
-
-requires `uv`. lists recent tracks:
+python SDK and CLI for [plyr.fm](https://plyr.fm).
 
 ```bash
-uv run --with plyrfm python -c "
-from plyrfm import PlyrClient
-
-client = PlyrClient()
-for t in client.tracks.list(limit=5):
-    print(f'{t.id}: {t.title} by {t.artist}')
-"
+uvx plyrfm tracks list
+uvx plyrfm search "field recordings"
+uvx plyrfm tracks get https://plyr.fm/track/trk_...
 ```
-
-## install
-
-```bash
-uv add plyrfm
-```
-
-## usage
 
 ```python
 from plyrfm import PlyrClient
 
-# public operations (no auth needed)
-client = PlyrClient()
-tracks = client.tracks.list()
-track = client.tracks.get(42)
-
-# authenticated operations
-client = PlyrClient(token="your_token")
-my_tracks = client.tracks.my()
-client.tracks.upload("song.mp3", "My Song")
-client.tracks.download(42)
+plyr = PlyrClient()
+for track in plyr.tracks.list(limit=5):
+    print(track.title, "by", track.artist_name, track.url)
 ```
 
-## CLI
+`AsyncPlyrClient` has the same surface, awaited.
+
+## reading
+
+no account needed: tracks (newest, by artist, by tag, most liked), search,
+artists, albums, playlists, anyone's likes, and downloads where the artist
+allows them.
+
+a track can be named by its plyr.fm id (`trk_...`), its plyr.fm link, its AT
+URI, or the number from an old plyr.fm link.
+
+## writing
+
+writes go straight to your own PDS; plyr.fm picks them up from the network
+within seconds. make an app password in your PDS's settings, then:
 
 ```bash
-# set token once
-export PLYR_TOKEN="your_token"
+export PLYR_HANDLE="you.example.com"
+export PLYR_APP_PASSWORD="xxxx-xxxx-xxxx-xxxx"
 
-# list public tracks
-plyrfm tracks list
-
-# list your tracks
-plyrfm tracks my
-
-# upload
-plyrfm tracks upload track.mp3 "Song Title"
-
-# download
-plyrfm tracks download 42
+plyrfm me
+plyrfm tracks upload song.mp3 "title" --album "album" -t ambient --image cover.jpg
+plyrfm tracks update trk_... --title "new title" --tags ambient,drone
+plyrfm tracks delete trk_...
+plyrfm tracks like trk_...
+plyrfm playlists create "night drive" trk_... trk_...
+plyrfm playlists add-track pls_... trk_...
+plyrfm artists bio "hi"
 ```
 
-## auth
-
-get a developer token at [plyr.fm/settings#developer](https://plyr.fm/settings#developer)
-
-See [interface choices](../../docs/interfaces.md) and the generated
-[capability table](../../docs/surfaces.md). Downloads use the artist-policy
-endpoint; streaming access alone does not imply download permission.
-
-### protected upload storage
-
-restricted uploads use Spaces on your PDS when supported. If your PDS does not
-support Spaces, protected audio can instead live only on plyr.fm, after you
-explicitly accept that storage choice:
-
-```bash
-plyrfm tracks upload track.mp3 "Song Title" --accept-plyr-storage
+```python
+plyr = PlyrClient()  # reads PLYR_HANDLE / PLYR_APP_PASSWORD
+written = plyr.tracks.upload("song.mp3", "title", tags=["ambient"])
+print(written.status, written.url)  # indexed https://plyr.fm/track/trk_...
 ```
 
-The SDK equivalent is `client.tracks.upload("track.mp3", "Song Title",
-accept_plyr_storage=True)`. This option defaults to false and does not bypass
-Spaces authorization. Track and revision results expose `audio_space` when the
-audio belongs to a protected record on the artist's PDS.
+- uploads are public. mp3, m4a, aac and wav, up to 100 MB; convert anything
+  else first. to choose who can listen, or to sell, use plyr.fm.
+- if your PDS can't be found from your handle, set `PLYR_PDS_URL`.
+- you can only change your own tracks and playlists. albums are edited on
+  plyr.fm.
 
-Track metadata includes `duration` in seconds when the API has it; older API
-responses and tracks without a stored duration return `None`. The sync/async SDK
-and MCP preserve it. The CLI's text view does not display duration.
+## what changed in 0.1
+
+plyr.fm's old API is gone, and so are developer tokens (`PLYR_TOKEN`).
+ids are strings now (`trk_...`), revisions and protected storage are gone,
+and writes need your handle and an app password.
