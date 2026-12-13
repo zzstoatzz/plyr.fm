@@ -1,6 +1,6 @@
 import { Share, View } from 'react-native';
 import { ShareNetwork as ShareIcon } from './icons';
-import { SITE_URL } from './config';
+import { LINK_URL } from './config';
 import { Button } from './CatalogPieces';
 import { PlayerControl } from './PlayerControl';
 import { ActionRow } from './ActionRow';
@@ -8,7 +8,7 @@ import { toast } from './toast';
 
 export async function shareLink(path: string) {
   try {
-    await Share.share({ message: SITE_URL + path });
+    await Share.share({ message: LINK_URL + path });
   } catch (error) {
     if (!(error instanceof Error && error.name === 'AbortError')) toast.error('failed to share link');
   }

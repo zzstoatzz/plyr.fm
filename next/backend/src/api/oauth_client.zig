@@ -20,7 +20,7 @@ const http = std.http;
 const Signer = client_signer.Signer;
 
 const maximum_body_bytes = 1024;
-const user_agent = "plyr-oauth-client/1.0 (+https://next.plyr.fm/docs/remembered-sign-in)";
+const user_agent = "plyr-oauth-client/1.0 (+https://docs.plyr.fm/remembered-sign-in/)";
 
 pub fn jwks(
     request: *Exchange,
