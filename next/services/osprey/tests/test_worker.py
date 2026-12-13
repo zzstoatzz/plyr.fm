@@ -1,6 +1,8 @@
 """the worker end to end: indexed tracks in next's Postgres, through Osprey's
 RulesSink and plyr's rules, out as review flags in the moderation log."""
 
+import time
+
 from osprey.worker.sinks.sink.output_sink import MultiOutputSink
 from osprey.worker.sinks.sink.rules_sink import RulesSink
 
@@ -23,18 +25,22 @@ def add_track(
     deleted: bool = False,
     blob_cid: str | None = None,
     duration: int | None = None,
+    created_at_us: int | None | str = 'now',
+    rkey: str | None = None,
 ) -> str:
-    uri = f'at://did:plc:uploader/fm.plyr.track/{n}'
+    """a track as next indexes it; its record was made just now unless created_at_us says otherwise."""
+    uri = f'at://did:plc:uploader/fm.plyr.track/{rkey or n}'
+    created = time.time_ns() // 1000 if created_at_us == 'now' else created_at_us
     with db.cursor() as cur:
         cur.execute(
             """INSERT INTO plyr_index.track_records
                (record_uri, record_cid, owner_did, collection, title, audio_url, audio_blob_cid, deleted,
-                indexed_at_us, duration_seconds)
-               VALUES (%s, %s, 'did:plc:uploader', 'fm.plyr.track', %s, %s, %s, %s, %s, %s)
+                indexed_at_us, duration_seconds, record_created_at_us)
+               VALUES (%s, %s, 'did:plc:uploader', 'fm.plyr.track', %s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (record_uri) DO UPDATE SET indexed_at_us = EXCLUDED.indexed_at_us,
                    audio_url = EXCLUDED.audio_url, record_cid = EXCLUDED.record_cid,
                    audio_blob_cid = EXCLUDED.audio_blob_cid""",
-            (uri, f'cid{n}-{at_us}', f'song {n}', audio_url, blob_cid, deleted, at_us, duration),
+            (uri, f'cid{n}-{at_us}', f'song {n}', audio_url, blob_cid, deleted, at_us, duration, created),
         )
     return uri
 
@@ -301,6 +307,67 @@ def test_an_upload_burst_opens_one_review_of_the_account(db, engine, fingerprint
         ('did:plc:uploader', 'rule:volume', '20 tracks in a day')
     ]
     assert fingerprinter.scanned == []
+
+
+DAY_US = 86_400_000_000
+
+
+def test_tracks_indexed_again_are_not_counted_again(db, engine, fingerprinter) -> None:
+    # a reconcile or reprojection moves every track's index time to one moment
+    for n in range(1, 26):
+        add_track(db, n, 'https://audio.plyr.fm/x.mp3', n * 1_000_000)
+    drain(engine)
+    for n in range(1, 26):
+        add_track(db, n, 'https://audio.plyr.fm/x.mp3', 99_000_000)
+    drain(engine, start_at_us=50_000_000)
+    assert rows(db, 'SELECT count(*) FROM plyr_moderation.events') == [(1,)]
+    assert rows(db, 'SELECT count(*) FROM plyr_moderation.uploads') == [(25,)]
+
+
+def test_a_catalog_next_meets_late_is_not_a_burst(db, engine, fingerprinter) -> None:
+    # 20 tracks made over months, indexed (or reprojected) together the first
+    # time the worker sees them, all at one index time
+    months_ago = time.time_ns() // 1000 - 90 * DAY_US
+    for n in range(1, 21):
+        add_track(db, n, 'https://audio.plyr.fm/x.mp3', 5_000_000, created_at_us=months_ago + n * DAY_US)
+    drain(engine)
+    assert rows(db, 'SELECT count(*) FROM plyr_moderation.events') == [(0,)]
+    assert rows(db, 'SELECT count(*) FROM plyr_moderation.uploads WHERE NOT counted') == [(20,)]
+
+
+def test_a_step_already_flagged_in_the_day_is_not_flagged_again(db, engine, fingerprinter) -> None:
+    with db.cursor() as cur:
+        cur.execute(
+            """INSERT INTO plyr_moderation.events (subject_uri, action, actor, reason)
+               VALUES ('did:plc:uploader', 'flagged_by_rule', 'rule:volume', '20 tracks in a day')"""
+        )
+    for n in range(1, 21):
+        add_track(db, n, 'https://audio.plyr.fm/x.mp3', n * 1_000_000)
+    drain(engine)
+    assert rows(db, 'SELECT count(*) FROM plyr_moderation.events') == [(1,)]
+
+
+def test_a_closed_track_counts_by_its_rkey(db, engine, fingerprinter) -> None:
+    # a closed track's record lives in a space, so next has no createdAt for it
+    store = Store(TEST_DATABASE_URL, 'fm.plyr.track')
+    now = time.time_ns() // 1000
+    fresh = add_track(db, 1, None, 1_000_000, created_at_us=None, rkey=tid(now - 60_000_000))
+    stale = add_track(db, 2, None, 2_000_000, created_at_us=None, rkey=tid(now - 3 * DAY_US))
+    odd = add_track(db, 3, None, 3_000_000, created_at_us=None, rkey='self')
+    weighed = {t.uri: store.weigh_upload(t, now) for t in store.tracks_after((0, ''), 10)}
+    store.close()
+    assert (weighed[fresh].recent_uploads, weighed[fresh].upload) == (1, (now, True))
+    assert (weighed[stale].recent_uploads, weighed[stale].upload) == (0, (now, False))
+    assert (weighed[odd].recent_uploads, weighed[odd].upload) == (0, (now, False))
+
+
+def tid(at_us: int) -> str:
+    alphabet = '234567abcdefghijklmnopqrstuvwxyz'
+    value, out = at_us << 10, ''
+    for _ in range(13):
+        out = alphabet[value % 32] + out
+        value //= 32
+    return out
 
 
 def test_a_held_track_that_was_deleted_loses_its_hold(db, engine, fingerprinter) -> None:

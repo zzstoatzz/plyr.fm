@@ -121,7 +121,7 @@ CREATE SCHEMA plyr_index;
 CREATE TABLE plyr_index.track_records (
     record_uri TEXT PRIMARY KEY, record_cid TEXT, owner_did TEXT NOT NULL, collection TEXT NOT NULL,
     title TEXT, audio_url TEXT, audio_blob_cid TEXT, image_url TEXT, deleted BOOLEAN NOT NULL DEFAULT false,
-    indexed_at_us BIGINT NOT NULL, duration_seconds BIGINT, artist_name TEXT
+    indexed_at_us BIGINT NOT NULL, duration_seconds BIGINT, artist_name TEXT, record_created_at_us BIGINT
 );
 CREATE TABLE plyr_index.track_measured_durations (
     record_uri TEXT NOT NULL, record_cid TEXT NOT NULL, duration_seconds INTEGER NOT NULL,
@@ -158,6 +158,7 @@ def db() -> Iterator[psycopg2.extensions.connection]:
             '0056_add_image_scans.sql',
             '0064_add_quota.sql',
             '0065_add_scan_holds.sql',
+            '0076_count_uploads_once.sql',
         ):
             cur.execute((MIGRATIONS / name).read_text())
     yield conn

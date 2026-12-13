@@ -32,8 +32,10 @@ plyr_index.track_records ──▶ TrackInputStream ──▶ Osprey RulesSink �
 - **rules** (`rules/`): `rules/index.sml` decides what applies to a record;
   `rules/copyright.sml` pays for a scan from the uploader's budget, or holds
   the track; `rules/fingerprint.sml` is prod's "plays through" copyright rule;
-  `rules/volume.sml` flags an account (once at 20, 100 and 500 tracks in a
-  day, not per track); `rules/cover.sml` flags a cover that breaks plyr's
+  `rules/volume.sml` flags an account (once at 20, 100 and 500 new tracks in
+  a day, not per track; a track counts once, when the worker first sees it,
+  and only if its record was made in the day before, so a reconcile,
+  reprojection or backfill isn't a burst: `plyr_moderation.uploads`); `rules/cover.sml` flags a cover that breaks plyr's
   image policy.
 - **UDFs** (`src/plyr_osprey/udfs.py`): `RecordingsPlayingThrough` fingerprints
   audio with AuDD and applies

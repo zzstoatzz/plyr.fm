@@ -25,9 +25,16 @@ AudioHost: str = UrlHost(url=ResolveOptional(optional_value=AudioUrl, default_va
 KnownDuration: Optional[int] = JsonData(path='$.duration_seconds', required=False)
 DurationSeconds: int = ResolveOptional(optional_value=KnownDuration, default_value=0)
 
-# the uploader's tracks indexed in the day up to and including this one
+# the uploader's new tracks in the day up to and including this one, counted
+# once per record when the worker first sees it (store.weigh_upload); 0 when
+# this track isn't a new upload (seen before, or a record made long before
+# next met it: a backfill, a reprojection)
 UploadsInDay: Optional[int] = JsonData(path='$.recent_uploads', required=False)
 RecentUploads: int = ResolveOptional(optional_value=UploadsInDay, default_value=0)
+
+# the highest volume step (20, 100, 500) already flagged on the account in the day
+StepFlagged: Optional[int] = JsonData(path='$.volume_step', required=False)
+VolumeStep: int = ResolveOptional(optional_value=StepFlagged, default_value=0)
 
 # this track was held for scan budget and has come round again to try
 HeldBefore: Optional[bool] = JsonData(path='$.held', required=False)

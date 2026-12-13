@@ -21,7 +21,7 @@ passed over after MAX_ATTEMPTS runs, so one bad file can't stall the queue.
 
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -46,11 +46,12 @@ VALUES (%s, %s, '') ON CONFLICT (name) DO NOTHING
 # (the blob mirror's origin, as playback picks it), else the record's audioUrl
 #
 # a track's length is the record's, else the one next measured (as
-# next/backend's duration_store.effectiveDuration reads it); recent_uploads is
-# how many of the uploader's tracks were indexed in the day up to this one
+# next/backend's duration_store.effectiveDuration reads it). how it counts
+# toward its account's uploads is weighed as it comes up (Store.weigh_upload),
+# after the track before it has been recorded
 READY_TRACKS = """
 WITH ready AS (
-    SELECT t.record_uri, t.record_cid, t.owner_did, t.title, t.artist_name,
+    SELECT t.record_uri, t.record_cid, t.owner_did, t.title, t.artist_name, t.record_created_at_us,
            coalesce(d.origin_url, t.audio_url) AS audio_url,
            greatest(t.indexed_at_us, coalesce(d.observed_at_us, 0)) AS ready_at_us,
            t.indexed_at_us,
@@ -67,10 +68,9 @@ SELECT r.record_uri, r.record_cid, r.owner_did, r.title, r.audio_url, r.ready_at
        EXISTS (SELECT 1 FROM plyr_moderation.scans s
                WHERE s.record_uri = r.record_uri AND s.audio_url = r.audio_url),
        least(greatest(coalesce(r.duration, 0), 0), 86400)::int,
-       (SELECT count(*) FROM plyr_index.track_records o
-        WHERE o.owner_did = r.owner_did AND o.collection = %(collection)s AND NOT o.deleted
-          AND o.indexed_at_us > r.indexed_at_us - 86400000000 AND o.indexed_at_us <= r.indexed_at_us)::int,
-       coalesce(r.artist_name, '')
+       0,
+       coalesce(r.artist_name, ''),
+       r.record_created_at_us
 FROM ready r
 LEFT JOIN plyr_index.actor_identities a ON a.did = r.owner_did
 """
@@ -115,6 +115,31 @@ UPDATE plyr_moderation.scan_holds SET attempts = attempts + 1 WHERE record_uri =
 """
 
 RECORD_OUTCOME = 'SELECT plyr_quota.record_outcome(%s, %s)'
+
+# the volume rule counts each track once, when the worker first sees it
+# (plyr_moderation.uploads, migration 0076), never by when next last indexed it:
+# a reconcile or reprojection moves indexed_at_us on every track it touches
+SEEN_UPLOAD = 'SELECT 1 FROM plyr_moderation.uploads WHERE record_uri = %s'
+
+COUNT_UPLOADS = """
+SELECT count(*) FROM plyr_moderation.uploads
+WHERE owner_did = %s AND counted AND seen_at_us > %s AND record_uri <> %s
+"""
+
+# the highest step (20, 100, 500) the volume rule flagged on the account in the
+# day, as its own reason states it, so a step is flagged once a day
+FLAGGED_STEP = """
+SELECT coalesce(max(substring(reason FROM '^([0-9]+) tracks')::int), 0) FROM plyr_moderation.events
+WHERE subject_uri = %s AND actor = 'rule:volume' AND action = 'flagged_by_rule'
+  AND created_at > clock_timestamp() - interval '1 day'
+"""
+
+RECORD_UPLOAD = """
+INSERT INTO plyr_moderation.uploads (record_uri, owner_did, seen_at_us, counted)
+VALUES (%s, %s, %s, %s) ON CONFLICT (record_uri) DO NOTHING
+"""
+
+DAY_US = 86_400_000_000
 
 # a track names its cover as imageUrl (next writes the cover's getBlob URL
 # there); an album or playlist names it as imageBlob
@@ -188,9 +213,18 @@ class IndexedTrack:
     scanned_before: bool
     # 0 when next doesn't know it yet
     duration_seconds: int = 0
-    recent_uploads: int = 1
+    # the uploader's tracks counted in the day up to and including this one, when
+    # this track is a new upload (Store.weigh_upload); 0 when it isn't
+    recent_uploads: int = 0
     # the artist the track credits, which can differ from the account's name
     artist_name: str = ''
+    # the record's createdAt; None for a closed track, whose record lives in a space
+    created_at_us: int | None = None
+    # the highest volume step already flagged on the account in the day
+    volume_step: int = 0
+    # how this track counts toward its account's uploads, once weighed:
+    # (seen_at_us, counted), recorded with the rest when it's finished
+    upload: tuple[int, bool] | None = None
 
     cursor = 'tracks'
     action_name = 'track'
@@ -208,6 +242,7 @@ class IndexedTrack:
             'scanned_before': self.scanned_before,
             'duration_seconds': self.duration_seconds,
             'recent_uploads': self.recent_uploads,
+            'volume_step': self.volume_step,
             'artist_name': self.artist_name,
             'held': self.held,
         }
@@ -254,6 +289,20 @@ class IndexedCover:
 
 
 Indexed = IndexedTrack | IndexedCover
+
+
+TID_ALPHABET = '234567abcdefghijklmnopqrstuvwxyz'
+
+
+def tid_us(uri: str) -> int | None:
+    """when a record's TID rkey says it was made, in microseconds; None if the rkey isn't a TID."""
+    rkey = uri.rsplit('/', 1)[-1]
+    if len(rkey) != 13 or any(c not in TID_ALPHABET for c in rkey) or rkey[0] not in TID_ALPHABET[:16]:
+        return None
+    value = 0
+    for c in rkey:
+        value = value * 32 + TID_ALPHABET.index(c)
+    return value >> 10
 
 
 def cover_url(image_url: str | None, blob_cid: str | None, did: str) -> str | None:
@@ -331,6 +380,34 @@ class Store:
             rows = cur.fetchall()
         return [HeldTrack(*row) for row in rows]
 
+    def weigh_upload(self, track: IndexedTrack, now_us: int | None = None) -> IndexedTrack:
+        """how a track counts toward its account's uploads for the volume rule.
+
+        a track counts once, the first time the worker sees it, and only if its
+        record was made in the day before (its createdAt, else its rkey's TID): a
+        record next meets late (a backfill, an account indexed for the first time)
+        or meets again (a reconcile, a reprojection, an edit) isn't an upload burst.
+        weighed as the track comes up, so the count includes every track recorded
+        before it."""
+        if track.held:
+            return track
+        now = now_us if now_us is not None else time.time_ns() // 1000
+        conn = self._connection()
+        with conn, conn.cursor() as cur:
+            cur.execute(SEEN_UPLOAD, (track.uri,))
+            if cur.fetchone() is not None:
+                return replace(track, recent_uploads=0)
+            made = track.created_at_us if track.created_at_us is not None else tid_us(track.uri)
+            if made is None or made <= now - DAY_US:
+                return replace(track, recent_uploads=0, upload=(now, False))
+            cur.execute(COUNT_UPLOADS, (track.did, now - DAY_US, track.uri))
+            row = cur.fetchone()
+            earlier = int(row[0]) if row else 0
+            cur.execute(FLAGGED_STEP, (track.did,))
+            row = cur.fetchone()
+            step = int(row[0]) if row else 0
+        return replace(track, recent_uploads=earlier + 1, volume_step=step, upload=(now, True))
+
     def covers_after(self, position: tuple[int, str], limit: int) -> list[IndexedCover]:
         conn = self._connection()
         with conn, conn.cursor() as cur:
@@ -371,6 +448,8 @@ class Store:
                 elif isinstance(item, IndexedCover) and item.cover_url:
                     cur.execute(INSERT_IMAGE_SCAN, (item.uri, item.cid, item.cover_url, len(scanned)))
             if isinstance(item, IndexedTrack):
+                if item.upload is not None:
+                    cur.execute(RECORD_UPLOAD, (item.uri, item.did, *item.upload))
                 if held:
                     cur.execute(HOLD, (item.uri, item.did))
                 else:
