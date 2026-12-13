@@ -4,9 +4,9 @@ description: "what replaced each old api.plyr.fm route, and what's gone"
 ---
 
 on december 13, 2026, plyr.fm moved to a new backend. `api.plyr.fm` now
-answers [XRPC methods](/developers/xrpc/) under `/xrpc/`. the old routes,
-like `/tracks/`, `/albums/{handle}` and `/search/`, are gone, and most of them
-now return 404.
+answers [XRPC methods](/developers/xrpc/) under `/xrpc/`. the old routes
+are gone. the ones still in use redirect to their new method, and the rest
+return 404.
 
 this page lists what to call instead, based on what scripts and apps were
 actually calling in the weeks before the move.
