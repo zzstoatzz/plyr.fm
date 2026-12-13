@@ -1,3 +1,4 @@
+import { nowPlayingArtwork } from '@plyr/next-core/artwork';
 import type { AudioEvents, AudioMetadata, AudioPlayer } from 'expo-audio';
 
 export interface RemoteTrackState {
@@ -18,6 +19,11 @@ type RemotePlayer = Pick<AudioPlayer, 'setActiveForLockScreen' | 'clearLockScree
  */
 export type RemoteTrackOwnership = RemoteTrackState | 'yielded' | null;
 
+/** Lock screen metadata with artwork the system can draw: a sized copy, never a multi-megapixel original. */
+export function lockScreenMetadata(metadata: AudioMetadata): AudioMetadata {
+  return { ...metadata, artworkUrl: nowPlayingArtwork(metadata.artworkUrl)[0]?.src };
+}
+
 export function attachRemoteTrackControls(player: RemotePlayer) {
   let current: RemoteTrackState | null = null;
   let configured = '';
@@ -32,7 +38,7 @@ export function attachRemoteTrackControls(player: RemotePlayer) {
       const key = state ? JSON.stringify([state.metadata, !!state.next, !!state.previous, !!state.live]) : '';
       if (key === configured) return;
       configured = key;
-      if (state) player.setActiveForLockScreen(true, state.metadata, {
+      if (state) player.setActiveForLockScreen(true, lockScreenMetadata(state.metadata), {
         showNextTrack: !!state.next, showPreviousTrack: !!state.previous,
         showSeekForward: false, showSeekBackward: false, isLiveStream: !!state.live,
       });

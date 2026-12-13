@@ -82,3 +82,11 @@ test('yielding to another player forgets the controls without clearing them, and
   controls.update({ metadata: { title: 'queue' }, next: () => { calls++; } });
   assert.equal(configured.length, 2, 'the same track claims the lock screen again after a yield');
 });
+
+test('the lock screen gets a sized cover, not the multi-megapixel original', () => {
+  const { controls, configured } = setup();
+  controls.update({ metadata: { title: 'blue nile', artworkUrl: 'https://images.plyr.fm/images/46848fb2bcc66ae1.jpeg' } });
+  assert.equal(configured[0][1]?.artworkUrl, 'https://images.plyr.fm/cdn-cgi/image/width=640,quality=82,format=auto/images/46848fb2bcc66ae1.jpeg');
+  controls.update({ metadata: { title: 'no cover' } });
+  assert.equal(configured[1][1]?.artworkUrl, undefined);
+});

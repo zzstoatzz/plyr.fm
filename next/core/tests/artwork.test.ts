@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { artworkSources, coverUrl, displayUrl, thumbnailUrl } from '../src/artwork.ts';
+import { artworkSources, coverUrl, displayUrl, nowPlayingArtwork, thumbnailUrl } from '../src/artwork.ts';
 
 test('plyr artwork uses the stored 96px thumbnail', () => {
   assert.equal(thumbnailUrl('https://images.plyr.fm/images/46848fb2bcc66ae1.jpeg'), 'https://images.plyr.fm/images/46848fb2bcc66ae1_thumb.webp');
@@ -71,4 +71,16 @@ test('a small bluesky avatar falls back to bluesky\'s thumbnail before its origi
   ]);
   assert.deepEqual(artworkSources(avatar, 300, 2).length, 2);
   assert.deepEqual(artworkSources('https://example.com/a.jpg', 52, 2), ['https://example.com/a.jpg']);
+});
+
+test('now playing artwork offers a sized copy before the original', () => {
+  const plyr = 'https://images.plyr.fm/images/46848fb2bcc66ae1.jpeg';
+  assert.deepEqual(nowPlayingArtwork(plyr), [
+    { src: 'https://images.plyr.fm/cdn-cgi/image/width=640,quality=82,format=auto/images/46848fb2bcc66ae1.jpeg', sizes: '512x512' },
+    { src: plyr },
+  ]);
+  const copy = 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+  assert.deepEqual(nowPlayingArtwork(copy), [{ src: `${copy}&w=640`, sizes: '512x512' }, { src: copy }]);
+  assert.deepEqual(nowPlayingArtwork('https://example.com/a.jpg'), [{ src: 'https://example.com/a.jpg' }]);
+  assert.deepEqual(nowPlayingArtwork(undefined), []);
 });

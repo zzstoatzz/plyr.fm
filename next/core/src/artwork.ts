@@ -79,3 +79,18 @@ export function artworkSources(uri: string, size: number, density: number): stri
   const avatar = bskyAvatarBlob.test(uri) && size * density <= 256 ? [thumbnailUrl(uri)] : [];
   return [...new Set([displayUrl(uri, size, density), ...avatar, uri])];
 }
+
+// WebKit aims for 512px now-playing artwork (MediaSessionArtworkSizing::idealSize).
+export const NOW_PLAYING_ARTWORK_SIZE = 512;
+
+/**
+ * Artwork for the system's now playing (lock screen, control center), sized first: iOS leaves the tile
+ * blank for a multi-megapixel original. Shaped as web `MediaImage`s; the sized copy carries `sizes` so
+ * WebKit tries it first and the original is only a fallback.
+ */
+export function nowPlayingArtwork(uri: string | undefined): { src: string; sizes?: string }[] {
+  if (!uri) return [];
+  const [sized, ...rest] = artworkSources(uri, NOW_PLAYING_ARTWORK_SIZE, 1);
+  const size = `${NOW_PLAYING_ARTWORK_SIZE}x${NOW_PLAYING_ARTWORK_SIZE}`;
+  return rest.length ? [{ src: sized, sizes: size }, ...rest.map(src => ({ src }))] : [{ src: sized }];
+}

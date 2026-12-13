@@ -19,6 +19,7 @@ import { useJamPlayback } from './use-jam-playback';
 import { usePersonalQueue } from './use-personal-queue';
 import { usePlayerAccounting } from './use-player-accounting';
 import { useRemoteTrackControls } from './use-remote-track-controls';
+import { lockScreenMetadata } from './remote-track-controls';
 import { toast } from './toast';
 import { playbackFor, useWarmUpcoming } from './playback-lookup';
 import { FailureReports, reportPlaybackProblem, STILL_PREPARING } from './playback-problem-report';
@@ -236,11 +237,11 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         } else if (event.playing) rolling = true;
       });
       if (Platform.OS === 'android') {
-        player.setActiveForLockScreen(true, {
+        player.setActiveForLockScreen(true, lockScreenMetadata({
           title: track.metadata.title,
           artist: track.artist.profile.display_name,
           artworkUrl: trackArtwork(track)
-        }, { showSeekForward: true, showSeekBackward: true });
+        }), { showSeekForward: true, showSeekBackward: true });
       }
       if (!privateTrack) console.info("[playback] source attached", { request, track: track.id, elapsedMs: Date.now() - startedAt });
       recordPlayback("source attached", { request, host: urlHost(url), elapsedMs: Date.now() - startedAt });
