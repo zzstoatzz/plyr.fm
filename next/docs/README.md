@@ -17,7 +17,7 @@ This folder has its own `bun.lock` and is not part of the `next/` workspace.
 ## screenshots and clips
 
 [`web/scripts/docs-media.mjs`](../web/scripts/docs-media.mjs) takes every
-image and clip in `public/media` from live next.plyr.fm (dark, 2x). The
+image and clip in `public/media` from live plyr.fm (dark, 2x). The
 signed-in ones use the dedicated live-check account and never upload anything.
 Put `[docs-media]` in a commit message on a PR (or run the **next docs**
 workflow by hand on a branch) to commit fresh media to that branch;

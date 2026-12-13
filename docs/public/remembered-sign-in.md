@@ -59,7 +59,7 @@ so what really protects a remembered sign-in is the same thing that protects any
 
 ## turning it on or off
 
-it's in **settings → sign-in** on [next.plyr.fm](https://next.plyr.fm/settings) and only affects this device. it takes effect the next time you sign in; your current session keeps working as it is.
+it's in **settings → sign-in** on [plyr.fm](https://plyr.fm/settings) and only affects this device. it takes effect the next time you sign in; your current session keeps working as it is.
 
 if plyr.fm ever has to replace its signing key, sessions made with this setting on end and you sign in again. sessions made with it off aren't affected.
 
