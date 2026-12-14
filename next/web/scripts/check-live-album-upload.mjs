@@ -135,7 +135,11 @@ try {
   const stuck = page.getByText(/upload didn’t finish|finish this track in upload recovery/);
   await uploaded.or(stuck.first()).waitFor({ timeout: 15 * 60_000 });
   await shot('uploaded');
-  assert.ok(await uploaded.isVisible(), 'a track did not finish uploading');
+  if (!await uploaded.isVisible()) {
+    const rows = await page.locator('ol.tracks li').allInnerTexts();
+    const jobs = await page.locator('[role=alert], .problem').allInnerTexts();
+    assert.fail(`a track did not finish uploading: ${rows.map(row => row.replace(/\s+/g, ' ').trim()).join(' | ')}${jobs.length ? `; problems: ${jobs.join(' | ')}` : ''}`);
+  }
   const converted = Date.now() - started;
 
   stage = 'making the album';

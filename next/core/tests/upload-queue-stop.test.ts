@@ -25,6 +25,7 @@ function service() {
   let saved: UploadOperation[] = [];
   const drafts = new Map<string, QueuedUploadDraft>();
   const published: string[] = [];
+  let pending: string[] = [];
   const status = (operation: UploadOperation): UploadStatus => {
     const session = sessions.get(operation.uploadId)!;
     const done = session.state === 'complete' || session.state === 'published';
@@ -37,12 +38,21 @@ function service() {
   const rpc = { post: async (_method: string, { input, headers }: { input: ArrayBuffer; headers: Record<string, string> }) =>
     ({ ok: true, data: { blob: { $type: 'blob', ref: { $link: 'bafkreioriginal' }, mimeType: headers['content-type'], size: input.byteLength } } }) };
   const pds = {
-    reserveCreate: async (_kind: 'track', rkey?: string) => { const key = rkey ?? `3${String(++rkeys).padStart(12, 'a')}`; return { owner, collection, rkey: key, uri: `at://${owner}/${collection}/${key}` }; },
+    // like the real PDS client: no new address while an earlier create is unsettled
+    reserveCreate: async (_kind: 'track', rkey?: string) => {
+      if (pending.length) throw new Error('create unconfirmed');
+      const key = rkey ?? `3${String(++rkeys).padStart(12, 'a')}`; return { owner, collection, rkey: key, uri: `at://${owner}/${collection}/${key}` };
+    },
     uploadTrack: async (input: { title: string }) => { events.push(`pds ${input.title}`); published.push(input.title); return { uri: '', status: 'indexed' }; },
     prepareTrackRecord: async (input: { title: string }) => ({ $type: collection, title: input.title }),
-    pendingCreates: async () => [],
-    uploadedTrack: async (operation: UploadOperation) => { published.push(String(operation.record.title)); return { state: 'accepted' }; },
-    dismissCreate: async () => {},
+    pendingCreates: async () => pending.map(uri => ({ uri })),
+    uploadedTrack: async (operation: UploadOperation) => {
+      pending.push(`at://${owner}/${collection}/${operation.rkey}`);
+      await settle(3);
+      published.push(String(operation.record.title));
+      return { state: 'accepted' };
+    },
+    dismissCreate: async ({ uri }: { uri: string }) => { pending = pending.filter(item => item !== uri); },
   } as unknown as ReturnType<typeof createPublicPds>;
   const queue = createUploadQueue({
     getAuth: () => ({ did: owner, rpc, uploadStorage: true }) as Auth<RepoRpc>,
@@ -208,4 +218,16 @@ test('stopping by an album slot\'s draft id finds its upload and its saved trans
   await f.queue.stop([draftId]);
   assert.deepEqual(f.saved(), []);
   assert.ok(f.events.includes('cancel left'));
+});
+
+test('tracks keep starting while an earlier one publishes', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  const titles = ['one', 'two', 'three', 'four', 'five', 'six'];
+  for (const title of titles) f.convert(title);
+  for (const title of titles) await f.queue.add({ file: flac(title), artist: 'fixture', title });
+  for (let round = 0; round < 20 && f.published.length < titles.length; round++) { await settle(); context.mock.timers.tick(4_000); }
+  await settle();
+  assert.deepEqual(f.phases().filter(phase => !phase.endsWith(':done')), []);
+  assert.deepEqual([...f.published].sort(), [...titles].sort());
 });
