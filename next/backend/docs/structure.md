@@ -44,7 +44,7 @@ table has one writing module; everything else reads.
 
 | role | module | writes |
 | --- | --- | --- |
-| ingester | `internal/projection` | `plyr_index.track_records`, `track_tag_records`, `list_records`, `list_members` (its trigger stamps `list_member_adds`, when each track first showed up in a list; not rebuilt by replay, which dates members by their list's createdAt), `like_records`, `profile_records`, `comment_records`, `repo_heads`, `record_rejections` |
+| ingester | `internal/projection` | `plyr_index.track_records`, `track_tag_records`, `list_records`, `list_members` (its triggers stamp `list_first_seen` and `list_member_adds`, when each track first showed up in a list; not rebuilt by replay, which dates members by their list's createdAt), `like_records`, `profile_records`, `comment_records`, `repo_heads`, `record_rejections` |
 | ingester | `internal/ingest` | `plyr_index.relay_cursors` (stream sources) |
 | ingester (side thread) / mirror | `internal/delivery` | `plyr_index.track_delivery_origins`, `track_mirror_attempts`, `track_measured_durations` (duration prober), `track_waveforms` (waveform prober) |
 | ingester (side thread) | `internal/identity` | `plyr_index.actor_identities` |
