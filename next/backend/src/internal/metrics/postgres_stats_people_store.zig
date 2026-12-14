@@ -2,8 +2,8 @@
 //! to playlists in one range, for everyone or one artist's tracks. PostgreSQL
 //! builds the JSON; everyone's view of each range is cached for a minute.
 //!
-//! Likes are dated by their own createdAt (never later than now) and count
-//! once per person per track. Playlist adds are dated by
+//! Likes are dated by their own createdAt, never later than now nor earlier
+//! than the track, and count once per person per track. Playlist adds are dated by
 //! `list_member_adds`, which stamps when each track first showed up in each
 //! playlist; a track taken out of a playlist stops counting.
 
@@ -174,7 +174,8 @@ pub const PostgresStatsPeopleStore = struct {
 // playlists are live, owned by such an account and not removed.
 const sql =
     \\WITH listed AS (
-    \\  SELECT v.record_uri, v.owner_did, v.title, v.artist_name, v.image_url
+    \\  SELECT v.record_uri, v.owner_did, v.title, v.artist_name, v.image_url,
+    \\    to_timestamp(COALESCE(v.record_created_at_us, 0) / 1000000.0) AS created_at
     \\  FROM plyr_index.track_records AS v
     \\  JOIN plyr_index.account_availability AS aa ON aa.repo_did = v.owner_did AND aa.available
     \\  LEFT JOIN plyr_index.track_policies AS pol ON pol.record_uri = v.record_uri
@@ -191,12 +192,12 @@ const sql =
     \\  SELECT make_interval(hours => $3::int) AS width, timestamptz '2000-01-01 00:00+00' AS origin
     \\),
     \\bounds AS (
-    \\  SELECT e.end_at, e.end_at - make_interval(days => $2::int) AS start_at, now() AS now_at
-    \\  FROM (SELECT date_bin(width, now(), origin) + width AS end_at FROM bar) AS e
+    \\  SELECT e.end_at, date_bin(e.width, e.end_at - make_interval(days => $2::int), e.origin) AS start_at, now() AS now_at
+    \\  FROM (SELECT date_bin(width, now(), origin) + width AS end_at, width, origin FROM bar) AS e
     \\),
     \\likes AS (
     \\  SELECT DISTINCT ON (k.owner_did, k.subject_uri) k.owner_did AS did, k.subject_uri AS uri,
-    \\    to_timestamp(k.record_created_at_us / 1000000.0) AS at
+    \\    GREATEST(to_timestamp(k.record_created_at_us / 1000000.0), l.created_at) AS at
     \\  FROM plyr_index.like_records AS k
     \\  JOIN listed AS l ON l.record_uri = k.subject_uri
     \\  JOIN plyr_index.account_availability AS liker ON liker.repo_did = k.owner_did AND liker.available
@@ -216,7 +217,7 @@ const sql =
 ++ check_accounts.excluded("r.owner_did") ++ "\n" ++
     \\),
     \\adds AS (
-    \\  SELECT DISTINCT m.list_uri, m.track_uri AS uri, p.did, to_timestamp(a.added_at_us / 1000000.0) AS at
+    \\  SELECT DISTINCT m.list_uri, m.track_uri AS uri, p.did, GREATEST(to_timestamp(a.added_at_us / 1000000.0), l.created_at) AS at
     \\  FROM plyr_index.list_members AS m
     \\  JOIN playlists AS p ON p.uri = m.list_uri
     \\  JOIN listed AS l ON l.record_uri = m.track_uri
@@ -271,13 +272,13 @@ const sql =
     \\  LEFT JOIN bin_top AS t ON t.start = g.start
     \\),
     \\top_liked AS (
-    \\  SELECT uri, count(*)::bigint AS likes, (array_agg(did ORDER BY at DESC, did))[1:5] AS likers
-    \\  FROM in_likes GROUP BY uri ORDER BY likes DESC, max(at) DESC, uri LIMIT 10
+    \\  SELECT uri, count(*)::bigint AS likes, (array_agg(did ORDER BY at DESC, did))[1:5] AS likers, max(at) AS last_at
+    \\  FROM in_likes GROUP BY uri ORDER BY likes DESC, last_at DESC, uri LIMIT 10
     \\),
     \\top_added AS (
     \\  SELECT uri, count(DISTINCT list_uri)::bigint AS lists,
-    \\    (array_agg(DISTINCT list_uri))[1:3] AS list_uris
-    \\  FROM in_adds GROUP BY uri ORDER BY lists DESC, max(at) DESC, uri LIMIT 10
+    \\    (array_agg(DISTINCT list_uri))[1:3] AS list_uris, max(at) AS last_at
+    \\  FROM in_adds GROUP BY uri ORDER BY lists DESC, last_at DESC, uri LIMIT 10
     \\),
     \\new_playlists AS (
     \\  SELECT p.uri, p.did, p.name, p.created, count(DISTINCT m.track_uri)::bigint AS tracks,
@@ -293,8 +294,8 @@ const sql =
     \\),
     \\people AS (
     \\  SELECT did, count(*) FILTER (WHERE liked)::bigint AS likes, count(*) FILTER (WHERE NOT liked)::bigint AS adds,
-    \\    COALESCE((array_agg(uri ORDER BY at DESC, uri) FILTER (WHERE liked))[1:6], '{}') AS liked
-    \\  FROM events GROUP BY did ORDER BY count(*) DESC, max(at) DESC, did LIMIT 10
+    \\    COALESCE((array_agg(uri ORDER BY at DESC, uri) FILTER (WHERE liked))[1:6], '{}') AS liked, max(at) AS last_at
+    \\  FROM events GROUP BY did ORDER BY count(*) DESC, last_at DESC, did LIMIT 10
     \\),
     \\people_made AS (
     \\  SELECT n.did, n.uri, n.name, n.created FROM new_playlists AS n JOIN people AS p ON p.did = n.did
@@ -339,12 +340,12 @@ const sql =
     \\        ) ORDER BY b.place), '[]') FROM bin_people AS b WHERE b.start = s.start)
     \\    ) ORDER BY s.start), '[]') FROM series AS s),
     \\  'tracks', (SELECT COALESCE(json_agg(json_build_object('uri', uri, 'likes', likes, 'likers', likers)
-    \\    ORDER BY likes DESC, uri), '[]') FROM top_liked),
+    \\    ORDER BY likes DESC, last_at DESC, uri), '[]') FROM top_liked),
     \\  'added_tracks', (SELECT COALESCE(json_agg(json_build_object('uri', uri, 'lists', lists, 'list_uris', list_uris)
-    \\    ORDER BY lists DESC, uri), '[]') FROM top_added),
+    \\    ORDER BY lists DESC, last_at DESC, uri), '[]') FROM top_added),
     \\  'people', (SELECT COALESCE(json_agg(json_build_object('did', p.did, 'likes', p.likes, 'adds', p.adds, 'liked', p.liked,
     \\      'made', (SELECT COALESCE(json_agg(m.uri ORDER BY m.created DESC, m.uri), '[]') FROM people_made AS m WHERE m.did = p.did))
-    \\    ORDER BY p.likes + p.adds DESC, p.did), '[]') FROM people AS p),
+    \\    ORDER BY p.likes + p.adds DESC, p.last_at DESC, p.did), '[]') FROM people AS p),
     \\  'playlists', (SELECT COALESCE(json_agg(json_build_object('uri', uri, 'did', did, 'name', name, 'created', created,
     \\      'tracks', tracks, 'cover', cover) ORDER BY created DESC, uri), '[]') FROM shelf),
     \\  'list_names', (SELECT COALESCE(json_object_agg(p.uri, p.name), '{}') FROM playlists AS p
@@ -397,7 +398,7 @@ test "stats people dates likes and playlist adds and names who did them" {
     _ = try pool.exec("DROP SCHEMA IF EXISTS plyr_index CASCADE", .{});
     _ = try pool.exec("CREATE SCHEMA plyr_index", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.account_availability (repo_did text PRIMARY KEY, available boolean)", .{});
-    _ = try pool.exec("CREATE TABLE plyr_index.track_records (record_uri text PRIMARY KEY, owner_did text, collection text, title text, artist_name text, image_url text, support_gate_type text, deleted boolean DEFAULT false, self_labels text[] DEFAULT '{}')", .{});
+    _ = try pool.exec("CREATE TABLE plyr_index.track_records (record_uri text PRIMARY KEY, owner_did text, collection text, title text, artist_name text, image_url text, support_gate_type text, deleted boolean DEFAULT false, self_labels text[] DEFAULT '{}', record_created_at_us bigint DEFAULT (extract(epoch FROM now() - interval '100 days') * 1000000)::bigint)", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.track_policies (record_uri text PRIMARY KEY, visibility text, moderation_decision text, operator_labels jsonb DEFAULT '[]')", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.like_records (record_uri text PRIMARY KEY, owner_did text, collection text, subject_uri text, deleted boolean DEFAULT false, record_created_at_us bigint)", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.list_records (record_uri text PRIMARY KEY, owner_did text, collection text, list_type text, name text, deleted boolean DEFAULT false, record_created_at_us bigint, indexed_at_us bigint DEFAULT 0)", .{});
@@ -426,9 +427,20 @@ test "stats people dates likes and playlist adds and names who did them" {
         \\('l6','fan','fm.plyr.like','hidden',(extract(epoch FROM now()) * 1000000)::bigint),
         \\('l7','dj','fm.plyr.like','t3',(extract(epoch FROM now() + interval '3 days') * 1000000)::bigint)
     , .{});
-    // dj's playlist made a month ago with t3; first seen now, so t3 is dated a month back
-    _ = try pool.exec("INSERT INTO plyr_index.list_records (record_uri, owner_did, collection, list_type, name, record_created_at_us) VALUES ('at://dj/fm.plyr.list/p','dj','fm.plyr.list','playlist','late night',(extract(epoch FROM now() - interval '40 days') * 1000000)::bigint)", .{});
-    _ = try pool.exec("INSERT INTO plyr_index.list_members (list_uri, position, track_uri) VALUES ('at://dj/fm.plyr.list/p',0,'t3')", .{});
+    // a like claiming a time before its track existed counts from the track's upload
+    _ = try pool.exec("UPDATE plyr_index.track_records SET record_created_at_us = (extract(epoch FROM now() - interval '1 day') * 1000000)::bigint WHERE record_uri = 't2'", .{});
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.like_records (record_uri, owner_did, collection, subject_uri, record_created_at_us) VALUES
+        \\('l8','dj','fm.plyr.like','t2',0)
+    , .{});
+    // dj's playlist made a month ago with t3, indexed for the first time together: t3 is dated a month back
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.list_records (record_uri, owner_did, collection, list_type, name, record_created_at_us) VALUES ('at://dj/fm.plyr.list/p','dj','fm.plyr.list','playlist','late night',(extract(epoch FROM now() - interval '40 days') * 1000000)::bigint);
+        \\INSERT INTO plyr_index.list_members (list_uri, position, track_uri) VALUES ('at://dj/fm.plyr.list/p',0,'t3')
+    , .{});
+    // fan made an empty playlist a month ago and put t2 in it today: today's add
+    _ = try pool.exec("INSERT INTO plyr_index.list_records (record_uri, owner_did, collection, list_type, name, record_created_at_us) VALUES ('at://fan/fm.plyr.list/e','fan','fm.plyr.list','playlist','empty at first',(extract(epoch FROM now() - interval '35 days') * 1000000)::bigint)", .{});
+    _ = try pool.exec("INSERT INTO plyr_index.list_members (list_uri, position, track_uri) VALUES ('at://fan/fm.plyr.list/e',0,'t2')", .{});
     // a new version adds t1 and t2: those are dated now; re-projecting t3 keeps its date
     _ = try pool.exec("DELETE FROM plyr_index.list_members WHERE list_uri = 'at://dj/fm.plyr.list/p'", .{});
     _ = try pool.exec("INSERT INTO plyr_index.list_members (list_uri, position, track_uri) VALUES ('at://dj/fm.plyr.list/p',0,'t3'),('at://dj/fm.plyr.list/p',1,'t1'),('at://dj/fm.plyr.list/p',2,'t2')", .{});
@@ -457,18 +469,20 @@ test "stats people dates likes and playlist adds and names who did them" {
     defer allocator.free(week_json);
     const week = try std.json.parseFromSlice(People, allocator, week_json, .{ .ignore_unknown_fields = true });
     defer week.deinit();
-    try std.testing.expectEqual(@as(i64, 2), week.value.likes);
-    try std.testing.expectEqual(@as(i64, 1), week.value.likers);
-    // t1 and t2 into late night, t3 into faves
-    try std.testing.expectEqual(@as(i64, 3), week.value.added);
+    try std.testing.expectEqual(@as(i64, 3), week.value.likes);
+    try std.testing.expectEqual(@as(i64, 2), week.value.likers);
+    // t1 and t2 into late night, t3 into faves, t2 into the once-empty playlist
+    try std.testing.expectEqual(@as(i64, 4), week.value.added);
     try std.testing.expectEqual(@as(i64, 2), week.value.adders);
-    try std.testing.expectEqual(@as(i64, 2), week.value.lists);
+    try std.testing.expectEqual(@as(i64, 3), week.value.lists);
     try std.testing.expectEqual(@as(i64, 1), week.value.new_playlists);
     try std.testing.expectEqual(@as(i64, 24), week.value.bucket_hours);
     try std.testing.expectEqual(@as(usize, 7), week.value.series.len);
     const today = week.value.series[6];
     try std.testing.expectEqual(@as(i64, 2), today.likes);
-    try std.testing.expectEqual(@as(i64, 3), today.adds);
+    try std.testing.expectEqual(@as(i64, 4), today.adds);
+    // dj's like dated before t2 existed lands on t2's upload, yesterday
+    try std.testing.expectEqual(@as(i64, 1), week.value.series[5].likes);
     // the day's most acted-on track with a cover
     try std.testing.expectEqualStrings("t1", today.top.?);
     try std.testing.expectEqualStrings("fan", today.people[0].did);
@@ -488,16 +502,18 @@ test "stats people dates likes and playlist adds and names who did them" {
     defer allocator.free(month_json);
     const month = try std.json.parseFromSlice(People, allocator, month_json, .{ .ignore_unknown_fields = true });
     defer month.deinit();
-    try std.testing.expectEqual(@as(i64, 3), month.value.likes);
+    try std.testing.expectEqual(@as(i64, 4), month.value.likes);
     try std.testing.expectEqual(@as(i64, 2), month.value.tracks[0].likes);
-    try std.testing.expectEqual(@as(i64, 3), month.value.added);
+    try std.testing.expectEqual(@as(i64, 4), month.value.added);
 
     const all_json = try store.get(allocator, .{ .range = .all });
     defer allocator.free(all_json);
     const all = try std.json.parseFromSlice(People, allocator, all_json, .{ .ignore_unknown_fields = true });
     defer all.deinit();
-    try std.testing.expectEqual(@as(i64, 4), all.value.added);
+    try std.testing.expectEqual(@as(i64, 5), all.value.added);
     try std.testing.expectEqual(@as(i64, 168), all.value.bucket_hours);
+    // the all-time bars start at the oldest track, not at a like's claimed 1970
+    try std.testing.expect(all.value.series.len <= 16);
     try std.testing.expectEqualStrings("t3", all.value.added_tracks[0].uri);
     try std.testing.expectEqual(@as(i64, 2), all.value.added_tracks[0].lists);
 
@@ -517,6 +533,6 @@ test "stats people dates likes and playlist adds and names who did them" {
     defer allocator.free(removed_json);
     const removed = try std.json.parseFromSlice(People, allocator, removed_json, .{ .ignore_unknown_fields = true });
     defer removed.deinit();
-    try std.testing.expectEqual(@as(i64, 2), removed.value.added);
+    try std.testing.expectEqual(@as(i64, 3), removed.value.added);
     try std.testing.expectEqual(@as(i64, 0), removed.value.new_playlists);
 }

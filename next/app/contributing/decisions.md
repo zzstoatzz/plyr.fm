@@ -107,6 +107,17 @@ nate first. Add an entry when a PR settles something.
   end on; radio is paused just before the song ends. Hidden in a jam and while
   the queue plays on another device, since neither is this phone's to pause.
 
+- **Stats lead with people, not plays (nate, 2026-12-14, after "way
+  overindexed on plays").** `/stats` and one artist's stats open on likes
+  (one per person per track) and playlist adds for the range, stacked per
+  day (per week for year and all time) with the cover of each busy bar's most
+  acted-on track perched on it; plays are one quiet line and a faint line
+  behind the bars. Picking a bar lists who did what. Playlist add times are
+  plyr's own observation (`plyr_index.list_member_adds`, stamped by triggers
+  in the ingester's projection, migration 0077): a list record has no time
+  per item. Like play counts, a replay cannot bring them back; it dates every
+  member by its list's createdAt.
+
 ## known and open
 
 - The account picker's combobox (the only one, and it passes the APG combobox
