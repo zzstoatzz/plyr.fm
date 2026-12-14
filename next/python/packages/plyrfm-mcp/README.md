@@ -10,5 +10,7 @@ claude mcp add --transport http plyr-fm https://plyrfm.fastmcp.app/mcp
 claude mcp add plyr-fm -- uvx plyrfm-mcp
 ```
 
-for uploads, edits, likes and playlists, use the
-[`plyrfm` CLI](../plyrfm) (the `upload_guide` prompt walks through it).
+for uploads, edits, likes and playlists it serves the `plyrfm-cli` agent
+skill (`skill://plyrfm-cli/SKILL.md`, also on `skills/list` for clients that
+speak the MCP skills extension), which walks an agent through the
+[`plyrfm` CLI](../plyrfm). list tools page: pass back `next_cursor`.

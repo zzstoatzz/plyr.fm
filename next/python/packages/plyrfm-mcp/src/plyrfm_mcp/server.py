@@ -5,14 +5,17 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastmcp import FastMCP
+from fastmcp.skills.provider import SkillsDirectoryProvider
 from plyrfm import (
     Artist,
     AsyncPlyrClient,
     Collection,
     CollectionWithTracks,
+    Page,
     SearchHit,
     Settings,
     Tag,
@@ -30,9 +33,12 @@ Search is lexical: a title match says nothing about how a track sounds; read
 its tags and description before describing it. Share a track's `url`
 (https://plyr.fm/track/{id}); it opens the listening page. Nothing here plays
 audio or changes anyone's library. For uploads, edits, likes and playlists,
-point people at the `plyrfm` CLI or python SDK (read plyr://interfaces).
+load the `plyrfm-cli` skill and point people at the `plyrfm` CLI.
 Everything here is public; no sign-in, and never ask anyone for a password.""",
 )
+
+# agent skills (SEP-2640): skill://plyrfm-cli/SKILL.md etc., also listed via skills/list
+mcp.add_provider(SkillsDirectoryProvider(Path(__file__).parent / "skills"))
 
 READ_ONLY = {
     "readOnlyHint": True,
@@ -42,6 +48,7 @@ READ_ONLY = {
 }
 
 Limit = Annotated[int, Field(ge=1, le=100)]
+Cursor = Annotated[str | None, Field(description="next_cursor from the previous page")]
 
 
 def _agent() -> str:
@@ -85,12 +92,11 @@ async def list_tracks(
     limit: Limit = 20,
     artist: Annotated[str | None, Field(description="handle or DID")] = None,
     tags: list[str] | None = None,
-    cursor: str | None = None,
-) -> list[Track]:
+    cursor: Cursor = None,
+) -> Page[Track]:
     """public tracks, newest first, optionally one artist's or with tags."""
     async with plyr() as client:
-        page = await client.tracks.list(limit=limit, artist=artist, tags=tags, cursor=cursor)
-        return page.data
+        return await client.tracks.list(limit=limit, artist=artist, tags=tags, cursor=cursor)
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -107,25 +113,25 @@ async def top_tracks(
 async def liked_tracks(
     actor: Annotated[str, Field(description="handle or DID")],
     limit: Limit = 20,
-    cursor: str | None = None,
-) -> list[Track]:
+    cursor: Cursor = None,
+) -> Page[Track]:
     """tracks someone liked, newest first. likes are public."""
     async with plyr() as client:
-        return (await client.tracks.liked(actor, limit=limit, cursor=cursor)).data
+        return await client.tracks.liked(actor, limit=limit, cursor=cursor)
 
 
 @mcp.tool(annotations=READ_ONLY)
-async def list_tags(limit: Limit = 20) -> list[Tag]:
+async def list_tags(limit: Limit = 20, cursor: Cursor = None) -> Page[Tag]:
     """tags on public tracks, most used first."""
     async with plyr() as client:
-        return (await client.tags.list(limit=limit)).data
+        return await client.tags.list(limit=limit, cursor=cursor)
 
 
 @mcp.tool(annotations=READ_ONLY)
-async def tracks_by_tag(tag: str, limit: Limit = 20) -> list[Track]:
+async def tracks_by_tag(tag: str, limit: Limit = 20, cursor: Cursor = None) -> Page[Track]:
     """public tracks with an exact tag."""
     async with plyr() as client:
-        return (await client.tags.tracks(tag, limit=limit)).data
+        return await client.tags.tracks(tag, limit=limit, cursor=cursor)
 
 
 # -- artists, albums, playlists ----------------------------------------------
@@ -140,11 +146,13 @@ async def get_artist(actor: Annotated[str, Field(description="handle or DID")]) 
 
 @mcp.tool(annotations=READ_ONLY)
 async def list_albums(
-    artist: Annotated[str, Field(description="handle or DID")], limit: Limit = 20
-) -> list[Collection]:
+    artist: Annotated[str, Field(description="handle or DID")],
+    limit: Limit = 20,
+    cursor: Cursor = None,
+) -> Page[Collection]:
     """an artist's albums, newest first."""
     async with plyr() as client:
-        return (await client.albums.list(artist, limit=limit)).data
+        return await client.albums.list(artist, limit=limit, cursor=cursor)
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -160,10 +168,11 @@ async def get_album(
 async def list_playlists(
     owner: Annotated[str | None, Field(description="handle or DID")] = None,
     limit: Limit = 20,
-) -> list[Collection]:
+    cursor: Cursor = None,
+) -> Page[Collection]:
     """playlists, newest first, optionally one person's."""
     async with plyr() as client:
-        return (await client.playlists.list(owner, limit=limit)).data
+        return await client.playlists.list(owner, limit=limit, cursor=cursor)
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -190,56 +199,6 @@ XRPC: everything else, any language: https://api.plyr.fm/xrpc/fm.plyr.unspecced.
 Docs: {DOCS}/developers/
 A search hit is a summary; get_track has the details. Neither proves anything
 was played. Respect who can listen and the artist's download choice."""
-
-
-@mcp.prompt("upload_guide")
-def upload_guide() -> str:
-    """how to help someone publish a track with the CLI."""
-    return """\
-# publishing a track on plyr.fm with the CLI
-
-the person needs an atproto account (any PDS) and an app password from that
-PDS's settings. they set these once, themselves; never ask for the password:
-
-```bash
-export PLYR_HANDLE="their.handle"
-export PLYR_APP_PASSWORD="xxxx-xxxx-xxxx-xxxx"
-```
-
-```bash
-uvx plyrfm tracks upload song.mp3 "song title"
-uvx plyrfm tracks upload song.mp3 "song title" --album "album" -t ambient -t field-recording
-uvx plyrfm tracks upload song.wav "song title" --image cover.jpg --description "liner notes"
-```
-
-- mp3, m4a, aac and wav, up to 100 MB. convert anything else first
-  (`ffmpeg -i in.flac -b:a 320k out.mp3`).
-- uploads are public. to choose who can listen, or to sell, use plyr.fm.
-- if you (the agent) made the audio, add the `ai` tag.
-- edit later: `plyrfm tracks update <id> --title ... --tags a,b`
-"""
-
-
-@mcp.prompt("download_guide")
-def download_guide() -> str:
-    """how to help someone save a track's audio."""
-    return """\
-# saving a track from plyr.fm
-
-downloads follow the artist's choice. if a track allows them:
-
-```bash
-uvx plyrfm tracks download <id or link>
-uvx plyrfm tracks download <id or link> -o ~/Music/
-```
-
-```python
-from plyrfm import PlyrClient
-PlyrClient().tracks.download("trk_...")
-```
-
-if the artist turned downloads off, say so; don't look for another way.
-"""
 
 
 def main() -> None:

@@ -29,4 +29,12 @@ git tag plyrfm-v0.1.1 && git push origin plyrfm-v0.1.1
 ```
 
 `.github/workflows/publish-plyrfm.yml` publishes both to PyPI (trusted
-publishing). the hosted MCP redeploys from `main`.
+publishing).
+
+## the hosted MCP
+
+plyrfm.fastmcp.app runs on FastMCP Horizon, built from this folder on
+`main`. Horizon's GitHub app can't see plyr.fm yet, so a merge doesn't
+redeploy it on its own: deploy with the Horizon API key from the secrets
+store. the server also serves agent skills (`skill://plyrfm-cli/SKILL.md`,
+from `packages/plyrfm-mcp/src/plyrfm_mcp/skills/`).
