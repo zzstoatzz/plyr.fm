@@ -390,6 +390,17 @@ async function collectionControls(browser, phone, scheme) {
     await pause.waitFor();
     assert.ok(Number(await position.inputValue()) >= 14, 'collection play resumes the current position');
     assert.equal(requests.length, 1, 'resuming reuses the current audio');
+    if (phone) {
+      // a sideways drag across the mini player's title scrubs, and doesn't open now playing
+      const box = await dock.boundingBox(), y = box.y + box.height / 2;
+      await page.mouse.move(box.x + box.width * 0.2, y);
+      await page.mouse.down();
+      for (const at of [0.25, 0.4, 0.55, 0.7]) await page.mouse.move(box.x + box.width * at, y);
+      await page.mouse.up();
+      const duration = await page.evaluate(() => window.collectionAudio.duration);
+      await page.waitForFunction(target => Math.abs(window.collectionAudio.currentTime - target) < 3, duration * 0.7);
+      assert.equal(await page.getByRole('dialog', { name: 'Now playing' }).count(), 0, 'a scrub is not a tap');
+    }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-${kind}.png`) });
     assert.deepEqual(errors, []);
