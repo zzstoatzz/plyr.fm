@@ -31,6 +31,7 @@ import { CommentComposer } from './CommentComposer';
 import { listenBlock, signInLabel } from '@plyr/next-core/listen-blocked';
 import { useTrackComments } from './track-comments';
 import { useFreshTrack } from './fresh-tracks';
+import { SleepTimerButton } from './sleep-timer';
 
 const AnimatedSafeAreaView = Animated.createAnimatedComponent(SafeAreaView);
 const titleOriginFade = [0.05, 0.25] as const;
@@ -279,6 +280,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                     </>;
                   }}
                 </Pressable></View>}
+                <SleepTimerButton track={track} />
                 <View>{player.live ? <PlayerControl icon={RadioTower} label="Stations" onPress={() => navigate('/radio')} />
                   : <PlayerControl icon={ListMusic} label="Queue" onPress={() => navigate('/queue')} />}</View>
               </View>

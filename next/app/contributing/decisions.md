@@ -91,6 +91,18 @@ nate first. Add an entry when a PR settles something.
   play button does. iOS 27's App Intents `.audio.playAudio` schema replaces it
   once builds use Xcode 27.
 
+- Sleep timer (2026-12-14): off by default and never remembered across
+  launches. The moon in now playing's row offers 15/30/45 minutes, 1 hour or
+  the end of this track; it pauses once and turns itself off, but only after
+  playback has actually stopped. The model is `core/src/sleep-timer.ts`; one
+  `SleepTimerHost` under `RadioPlayback` checks it on every playback tick
+  (they keep arriving on a locked phone), so queue and radio both pause. For
+  "end of this track" the queue pauses itself on the finish (`pauseAtEnd`)
+  instead of moving on and goes back to the start (a finished player won't
+  play from its end), so play afterwards starts that track over; a track the listener skips to becomes the one to
+  end on; radio is paused just before the song ends. Hidden in a jam and while
+  the queue plays on another device, since neither is this phone's to pause.
+
 ## known and open
 
 - The account picker's combobox (the only one, and it passes the APG combobox
