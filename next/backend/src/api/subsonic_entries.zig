@@ -45,6 +45,14 @@ const suffixes = [_]struct { media_type: []const u8, suffix: []const u8 }{
     .{ .media_type = "audio/aiff", .suffix = "aiff" },
 };
 
+/// Records uploaded by the legacy app carry a bare file type ("mp3") where a
+/// MIME type belongs; clients expect `contentType` to be MIME.
+fn normalize(media_type: []const u8) ?[]const u8 {
+    if (std.mem.indexOfScalar(u8, media_type, '/') != null) return media_type;
+    for (suffixes) |entry| if (std.ascii.eqlIgnoreCase(entry.suffix, media_type)) return entry.media_type;
+    return null;
+}
+
 fn suffixFor(media_type: []const u8) ?[]const u8 {
     for (suffixes) |entry| if (std.ascii.eqlIgnoreCase(entry.media_type, media_type)) return entry.suffix;
     return null;
@@ -80,10 +88,10 @@ pub fn song(allocator: Allocator, value: track.Track, album_id: ?[]const u8) !El
     try attrs.int("duration", value.metadata.duration_seconds);
     try attrs.int("playCount", value.metrics.play_count);
     try attrs.text("created", value.metadata.created_at);
-    if (mediaType(value)) |media_type| {
+    if (mediaType(value)) |raw| if (normalize(raw)) |media_type| {
         try attrs.text("contentType", media_type);
         try attrs.text("suffix", suffixFor(media_type));
-    }
+    };
     if (value.media.artwork != null) try attrs.text("coverArt", value.id);
     return .{ .attrs = try attrs.done() };
 }
@@ -234,4 +242,8 @@ test "suffix follows the delivered media type" {
     try testing.expectEqualStrings("mp3", suffixFor("audio/mpeg").?);
     try testing.expectEqualStrings("flac", suffixFor("AUDIO/FLAC").?);
     try testing.expect(suffixFor("video/mp4") == null);
+    try testing.expectEqualStrings("audio/mpeg", normalize("mp3").?);
+    try testing.expectEqualStrings("audio/wav", normalize("WAV").?);
+    try testing.expectEqualStrings("audio/flac", normalize("audio/flac").?);
+    try testing.expect(normalize("exe") == null);
 }
