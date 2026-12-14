@@ -63,7 +63,8 @@ export function displayUrl(uri: string, size: number, density: number): string {
   const width = widths.find(candidate => candidate >= pixels) ?? widths[widths.length - 1];
   if (mirrored.test(canonical)) return `${canonical}&w=${width}`;
   const avatar = bskyAvatarBlob.exec(canonical);
-  if (avatar) return `${coverUrl(avatar[1], avatar[2])}&w=${width}`;
+  // `avatar=1`: a CID gone stale since the last identity refresh loads as the owner's current avatar
+  if (avatar) return `${coverUrl(avatar[1], avatar[2])}&avatar=1&w=${width}`;
   const image = resizable.exec(canonical);
   if (!image) return canonical;
   return `${image[1]}/cdn-cgi/image/width=${width},quality=82,format=auto${image[2]}`;
@@ -71,13 +72,17 @@ export function displayUrl(uri: string, size: number, density: number): string {
 
 /**
  * What to try, in order, for artwork drawn `size` points wide: the sized URL, then the
- * original. A Bluesky avatar whose blob its PDS no longer serves can't be copied, but
- * Bluesky's CDN may still have it, so a small one falls back to Bluesky's thumbnail
- * rather than its ~1000px original.
+ * original. A Bluesky avatar tries next's sized copy (which stands in the owner's current
+ * avatar for a stale CID) and Bluesky's thumbnail; a small one never falls back to the
+ * ~1000px original, which costs ten times the bytes of the slot it fills.
  */
 export function artworkSources(uri: string, size: number, density: number): string[] {
-  const avatar = bskyAvatarBlob.test(uri) && size * density <= 256 ? [thumbnailUrl(uri)] : [];
-  return [...new Set([displayUrl(uri, size, density), ...avatar, uri])];
+  const avatar = bskyAvatarBlob.exec(uri);
+  if (!avatar) return [...new Set([displayUrl(uri, size, density), uri])];
+  const pixels = size * density;
+  // next's copy comes in 96 too, for slots Bluesky's thumbnail would fill
+  const copy = pixels <= THUMBNAIL_MAX_SIZE ? `${coverUrl(avatar[1], avatar[2])}&avatar=1&w=${THUMBNAIL_MAX_SIZE}` : displayUrl(uri, size, density);
+  return [...new Set([displayUrl(uri, size, density), copy, ...(pixels <= 256 ? [thumbnailUrl(uri)] : [uri])])];
 }
 
 // WebKit aims for 512px now-playing artwork (MediaSessionArtworkSizing::idealSize).

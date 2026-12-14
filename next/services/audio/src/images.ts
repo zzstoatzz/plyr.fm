@@ -1,12 +1,16 @@
 /**
  * Cover art for next.plyr.fm, copied off the artist's PDS on first request.
  *
- *   GET/HEAD /images/{cid}?did={owner}[&w=96|192|320|640|1280]
+ *   GET/HEAD /images/{cid}?did={owner}[&avatar=1][&w=96|192|320|640|1280]
  *
  * A PDS serves the full-size original (often a 12-megapixel phone photo) and can drop a blob nothing references any
  * more, so the API points covers here instead. On a miss the worker fetches the blob from the owner's PDS, keeps it
  * only if the bytes hash to the CID, and stores it in R2 for good; sized WebP variants are made once and stored beside
  * it. The CID fixes the bytes, so anyone may trigger the copy: the most it can store is an image some repo published.
+ *
+ * An avatar CID goes stale when its owner changes their avatar between identity refreshes, and the PDS drops the old
+ * blob. With `avatar=1` such a miss answers with the owner's current avatar (their `app.bsky.actor.profile/self`, same
+ * verified copy), sized, and cached only briefly, so a stale avatar still loads at the size it's drawn.
  */
 
 import { pds } from "./genres.ts";
@@ -23,6 +27,9 @@ export const WIDTHS = [96, 192, 320, 640, 1280] as const;
 const PATH = /^\/images\/(b[a-z2-7]{58})$/;
 const DID = /^did:(?:plc:[a-z2-7]{24}|web:[a-zA-Z0-9.-]+)$/;
 const IMMUTABLE = "public, max-age=31536000, immutable";
+// the current avatar standing in for a stale CID: until the next identity refresh points pages at it directly
+const STAND_IN = "public, max-age=3600";
+const PROFILE = { collection: "app.bsky.actor.profile", rkey: "self" };
 // timing-allow-origin: pages can read image sizes and timings from resource timing
 const CORS = { "access-control-allow-origin": "*", "timing-allow-origin": "*" };
 
@@ -50,14 +57,44 @@ export async function routeImages(request: Request, env: ImageEnv, get: Fetch = 
   }
 
   const original = await stored(env, cid, did, get);
-  if (!original) return text(404, "not found");
-  if (width === null) return respond(request, cid, original.bytes, original.bytes.byteLength, original.contentType);
+  if (original) return await serve(request, env, cid, original, width, IMMUTABLE, cid);
+  if (!did || url.searchParams.get("avatar") !== "1") return text(404, "not found");
 
+  const current = await currentAvatar(did, get);
+  if (!current || current === cid) return text(404, "not found");
+  const tag = `${cid},${current}`;
+  if (width !== null) {
+    const variant = await env.IMAGES.get(`images/${current}/w${width}`);
+    if (variant) return respond(request, tag, variant.body, variant.size, variant.httpMetadata?.contentType ?? "image/webp", STAND_IN);
+  }
+  const replacement = await stored(env, current, did, get);
+  if (!replacement) return text(404, "not found");
+  return await serve(request, env, current, replacement, width, STAND_IN, tag);
+}
+
+/** `original` (stored under `cid`) at `width`, making and keeping the variant on first ask. */
+async function serve(request: Request, env: ImageEnv, cid: string, original: Original, width: number | null, cacheControl: string, tag: string): Promise<Response> {
+  if (width === null) return respond(request, tag, original.bytes, original.bytes.byteLength, original.contentType, cacheControl);
   const made = await resize(env, original.bytes, width);
   // the original stands in for a variant Cloudflare Images couldn't make this time: not for keeps
-  if (!made) return respond(request, cid, original.bytes, original.bytes.byteLength, original.contentType, "no-store");
+  if (!made) return respond(request, tag, original.bytes, original.bytes.byteLength, original.contentType, "no-store");
   await env.IMAGES.put(`images/${cid}/w${width}`, made, { httpMetadata: { contentType: "image/webp", cacheControl: IMMUTABLE } });
-  return respond(request, cid, made, made.byteLength, "image/webp");
+  return respond(request, tag, made, made.byteLength, "image/webp", cacheControl);
+}
+
+/** The CID of the avatar `did`'s profile record names now, read from their PDS. */
+async function currentAvatar(did: string, get: Fetch): Promise<string | null> {
+  try {
+    const host = await pds(did, get);
+    const query = new URLSearchParams({ repo: did, ...PROFILE });
+    const response = await get(`${host}/xrpc/com.atproto.repo.getRecord?${query}`, { redirect: "manual" });
+    if (!response.ok) return null;
+    const record = await response.json() as { value?: { avatar?: { ref?: { $link?: unknown } } } };
+    const link = record.value?.avatar?.ref?.$link;
+    return typeof link === "string" && /^b[a-z2-7]{58}$/.test(link) ? link : null;
+  } catch {
+    return null;
+  }
 }
 
 type Original = { bytes: ArrayBuffer; contentType: string };
@@ -147,7 +184,7 @@ function hex(value: ArrayBuffer | Uint8Array): string {
   return [...new Uint8Array(value)].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** Tagged with the CID so a removed cover can be purged from the edge cache (`ctx.cache.purge`). */
+/** Tagged with the CID(s) so a removed cover can be purged from the edge cache (`ctx.cache.purge`). */
 function respond(request: Request, cid: string, body: ArrayBuffer | ReadableStream, size: number, contentType: string, cacheControl = IMMUTABLE): Response {
   const headers = { ...CORS, "content-type": contentType, "content-length": String(size), "cache-control": cacheControl, "cache-tag": cid };
   if (request.method === "HEAD" && body instanceof ReadableStream) void body.cancel();
