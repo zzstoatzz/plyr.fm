@@ -40,18 +40,18 @@ async function probe(page, label) {
 
 for (const name of (process.env.ENGINES || 'firefox').split(',')) {
   const browser = await engines[name].launch();
-  for (const dpr of [0.9, 1.1, 1.25, 1.5, 1.75]) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: dpr, serviceWorkers: 'block' });
+  for (const [w, h, dpr] of [[1720, 1400, 1], [2560, 1400, 1], [1720, 1100, 1.1]]) {
+    const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, serviceWorkers: 'block' });
     await context.addInitScript(() => { const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { this.muted = true; return play.call(this); }; });
     const page = await context.newPage();
     page.on('pageerror', e => console.log('pageerror', e.message));
-    await probe(page, `${name} dpr=${dpr} signed-out`);
-    if (dpr === 1.1 && handle && password && origin) {
+    await probe(page, `${name} ${w}x${h}@${dpr} signed-out`);
+    if (w === 1720 && h === 1400 && handle && password && origin) {
       const account = await browserAccount(handle, password, origin);
       await page.goto(app + '/upload', { waitUntil: 'domcontentloaded' });
       await account.signIn(page, () => {});
       await page.waitForURL(url => url.origin === app);
-      await probe(page, `${name} dpr=${dpr} signed-in`);
+      await probe(page, `${name} ${w}x${h}@${dpr} signed-in`);
       await account.signOut(page, '/settings').catch(e => console.log('sign out failed', e.message.split('\n')[0]));
     }
     await context.close();
