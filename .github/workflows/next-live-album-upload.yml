@@ -16,7 +16,8 @@ on:
   schedule:
     - cron: "17 14 * * *"
   workflow_run:
-    workflows: ["check next svelte web", "next audio service", "deploy next processing"]
+    workflows:
+      ["check next svelte web", "next audio service", "deploy next processing"]
     types: [completed]
     branches: [main]
 
