@@ -5,7 +5,7 @@ import type { Auth } from '../src/auth-state.ts';
 import type { createPublicPds } from '../src/pds.ts';
 import type { RepoRpc } from '../src/publishing/repo-rpc.ts';
 import { UPLOAD_PART_BYTES, type UploadOperation, type UploadStatus } from '../src/publishing/upload-model.ts';
-import { createUploadQueue } from '../src/publishing/upload-queue.ts';
+import { CONVERTING, createUploadQueue } from '../src/publishing/upload-queue.ts';
 import { transient } from '../src/publishing/upload-queue-model.ts';
 import { UploadRequestError, type UploadTransport } from '../src/publishing/upload-transport.ts';
 import type { QueuedUploadDraft } from '../src/publishing/queued-upload-draft.ts';
@@ -141,14 +141,15 @@ test('a FLAC album uploads each track while earlier ones are still converting', 
 test('only a few tracks wait on the converter at once; the rest stay in line', async context => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const f = service();
-  for (let track = 1; track <= 6; track++) await f.queue.add({ file: flac(`t${track}`), artist: 'fixture', title: `t${track}` });
-  await settle();
-  assert.equal(f.events.length, 4);
-  assert.deepEqual(f.phases().slice(4), ['t5:waiting', 't6:waiting']);
+  const total = CONVERTING + 2;
+  for (let track = 1; track <= total; track++) await f.queue.add({ file: flac(`t${track}`), artist: 'fixture', title: `t${track}` });
+  await settle(40);
+  assert.equal(f.events.length, CONVERTING);
+  assert.deepEqual(f.phases().slice(CONVERTING), [`t${CONVERTING + 1}:waiting`, `t${total}:waiting`]);
   f.convert('t1');
   context.mock.timers.tick(4_000);
-  await settle();
-  assert.equal(f.events.at(-1), 'transfer t5');
+  await settle(40);
+  assert.equal(f.events.at(-1), `transfer t${CONVERTING + 1}`);
 });
 
 test('stopping a track mid-conversion cancels its stored copy and lets go of its recovery entry', async context => {
@@ -174,15 +175,15 @@ test('stopping a track mid-conversion cancels its stored copy and lets go of its
 test('stopping an album stops its waiting tracks before they upload, and the queue keeps working after', async context => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const f = service();
-  for (let track = 1; track <= 6; track++) await f.queue.add({ file: flac(`a${track}`), artist: 'fixture', title: `a${track}` });
-  await settle();
+  for (let track = 1; track <= CONVERTING + 2; track++) await f.queue.add({ file: flac(`a${track}`), artist: 'fixture', title: `a${track}` });
+  await settle(40);
   const ids = f.queue.snapshot().map(job => job.id);
   await f.queue.stop(ids);
   assert.deepEqual(f.queue.snapshot(), []);
   assert.equal(f.drafts.size, 0);
   assert.deepEqual(f.saved(), []);
-  assert.equal(f.events.filter(event => event.startsWith('transfer')).length, 4);
-  assert.equal(f.events.filter(event => event.startsWith('cancel')).length, 4);
+  assert.equal(f.events.filter(event => event.startsWith('transfer')).length, CONVERTING);
+  assert.equal(f.events.filter(event => event.startsWith('cancel')).length, CONVERTING);
   // a fresh album, say the same songs as MP3s, starts right away
   await f.queue.add({ file: mp3('again'), artist: 'fixture', title: 'again' });
   await settle();

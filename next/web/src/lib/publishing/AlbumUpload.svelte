@@ -164,7 +164,7 @@
             : !prior || prior.state === 'working' ? await organization.readUpload(address(slot)) : null;
           if (reference) updated.push({ slot, state: 'ready', reference });
           else if (draftInRecovery(slot, creates)) updated.push({ slot, state: 'recover', detail: 'finish this track in upload recovery.' });
-          else updated.push({ slot, state: 'choose', detail: job?.phase === 'failed' ? `upload didn’t finish. choose ${slot.audio.name} to try again.` : `choose ${slot.audio.name} again.` });
+          else updated.push({ slot, state: 'choose', detail: job?.phase === 'failed' ? `upload didn’t finish${job.error ? `: ${job.error}` : ''}. choose ${slot.audio.name} to try again.` : `choose ${slot.audio.name} again.` });
         }
       }
       if (current() && attempt === revision) {

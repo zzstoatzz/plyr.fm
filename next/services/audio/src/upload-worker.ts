@@ -158,7 +158,7 @@ export class OwnerUploads extends DurableObject<UploadEnv> {
     return new Response(read?.body ?? null, { status, headers });
   }
 
-  async alarm() { await this.sessions.exclusive(() => this.sessions.alarm()); }
+  async alarm() { await this.sessions.alarm(); }
 }
 
 export async function routeUpload(request: Request, env: UploadEnv): Promise<Response | null> {

@@ -11,11 +11,19 @@ export type UploadSession = Omit<UploadClaim, "expiresAt"> & {
   processingFailure?: ProcessingFailure;
   /** What the first part's bytes are, when they name a container; served over the claimed contentType. */
   sniffedType?: string;
+  /** When an upload nobody finished lets go of its bytes and its place in the owner's limit. */
+  expireAt?: number;
 };
 type Inspection = (session: UploadSession) => Promise<"published" | "absent" | "conflict">;
 type Process = (session: UploadSession, retry: boolean) => Promise<{ ready: boolean; nextCheck: number | null; artifact?: { duration: number; sizeBytes: number }; failure?: ProcessingFailure }>;
 type Discard = (session: UploadSession) => Promise<void>;
 const DAY = 86400000;
+// an upload that stopped moving waits this long for its owner to publish or cancel it, then goes
+const UNFINISHED_TRANSFER = DAY;
+const UNPUBLISHED_UPLOAD = 7 * DAY;
+// a conversion that can't reach the converter keeps asking, backing off to this, for about a day
+const PROCESSING_BACKOFF_CAP = 600000;
+const PROCESSING_CHECKS = 160;
 // an album uploads one track while earlier ones convert, so several can be open at once; bytes stay capped at two full-size uploads
 const ACTIVE_LIMIT = 12;
 const ACTIVE_BYTES = 2 * MAX_UPLOAD_BYTES;
@@ -78,10 +86,14 @@ export class UploadSessions {
   async save(session: UploadSession) {
     const active = await this.storage.get<string[]>("active") ?? [];
     const next = active.filter(id => id !== session.uploadId);
-    if (session.state !== "published" && session.state !== "cancelled") next.push(session.uploadId);
-    if (session.nextCheck != null) {
+    const open = session.state !== "published" && session.state !== "cancelled";
+    if (open) next.push(session.uploadId);
+    // nothing will move it on its own any more: it stays for its owner to recover, but not forever
+    if (open && session.nextCheck == null) session.expireAt ??= session.createdAt + (["starting", "transferring"].includes(session.state) ? UNFINISHED_TRANSFER : UNPUBLISHED_UPLOAD);
+    const due = open ? session.nextCheck ?? session.expireAt : undefined;
+    if (due != null) {
       const alarm = await this.storage.getAlarm();
-      if (alarm == null || session.nextCheck < alarm) await this.storage.setAlarm(session.nextCheck);
+      if (alarm == null || due < alarm) await this.storage.setAlarm(due);
     }
     await this.storage.put({ [`session:${session.uploadId}`]: session, active: next });
   }
@@ -240,32 +252,62 @@ export class UploadSessions {
     return this.view(session);
   }
 
+  /**
+   * Moves every due upload along, each under the lock on its own, so a part streaming in for the
+   * next track waits for one upload's check at most, never for the whole owner's list.
+   */
   async alarm() {
-    const active = await this.storage.get<string[]>("active") ?? [];
-    for (const id of active) {
-      const session = await this.load(id);
-      if (!session || session.nextCheck == null || session.nextCheck > this.now()) continue;
-      if (session.state === "processing") {
-        try { await this.progress(session); }
-        catch { session.checks += 1; session.nextCheck = session.checks < MAX_ATTEMPTS ? this.now() + 30000 : null; await this.save(session); }
-        continue;
-      }
-      try {
-        if (session.state === "transferring" && allParts(session)) await this.finish(session);
-        await this.recoverComplete(session);
-        if (session.state === "completing") await this.finish(session);
-        if (session.state === "complete") await this.activate(session);
-        if (["starting", "transferring", "cancelling"].includes(session.state) && this.now() >= session.createdAt + DAY) await this.cancel(session);
-      } catch { /* Persisted intent is retried by the bounded alarm. */ }
-      if (!["published", "cancelled"].includes(session.state)) {
-        session.checks += 1;
-        session.nextCheck = session.checks < MAX_ATTEMPTS ? this.now() + Math.min(3600000, 1000 * 2 ** session.checks) : null;
-        await this.save(session);
-      }
+    let contended = false;
+    for (const id of await this.storage.get<string[]>("active") ?? []) {
+      await this.exclusive(() => this.check(id)).catch(() => { contended = true; });
     }
     const remaining = await Promise.all((await this.storage.get<string[]>("active") ?? []).map(id => this.load(id)));
-    const times = remaining.map(session => session?.nextCheck).filter(time => time != null);
+    const times = remaining.map(session => session?.nextCheck ?? session?.expireAt).filter(time => time != null);
+    if (contended) times.push(this.now() + 5000);
     if (times.length) await this.storage.setAlarm(Math.min(...times));
+  }
+
+  private async check(id: string) {
+    const session = await this.load(id);
+    if (!session || ["published", "cancelled"].includes(session.state)) return;
+    if (session.nextCheck == null) {
+      if (session.expireAt != null && session.expireAt <= this.now()) await this.expire(session);
+      return;
+    }
+    if (session.nextCheck > this.now()) return;
+    if (session.state === "processing") {
+      // an outage (converter or network) pauses the conversion; it never uses up the upload
+      try { await this.progress(session); }
+      catch {
+        session.checks += 1;
+        session.nextCheck = session.checks < PROCESSING_CHECKS ? this.now() + Math.min(PROCESSING_BACKOFF_CAP, 30000 * 2 ** Math.min(session.checks, 5)) : null;
+        await this.save(session);
+      }
+      return;
+    }
+    try {
+      if (session.state === "transferring" && allParts(session)) await this.finish(session);
+      await this.recoverComplete(session);
+      if (session.state === "completing") await this.finish(session);
+      if (session.state === "complete") await this.activate(session);
+      if (["starting", "transferring", "cancelling"].includes(session.state) && this.now() >= session.createdAt + UNFINISHED_TRANSFER) await this.cancel(session);
+    } catch { /* Persisted intent is retried by the bounded alarm. */ }
+    if (!["published", "cancelled"].includes(session.state)) {
+      session.checks += 1;
+      session.nextCheck = session.checks < MAX_ATTEMPTS ? this.now() + Math.min(3600000, 1000 * 2 ** session.checks) : null;
+      await this.save(session);
+    }
+  }
+
+  /** An upload nobody finished: its bytes go unless a record names them, in which case it is published after all. */
+  private async expire(session: UploadSession) {
+    try { await this.cancel(session); }
+    catch {
+      const result = await this.inspect(session).catch(() => undefined);
+      if (result === "published" && session.state === "complete") return void await this.activate(session);
+      session.expireAt = this.now() + DAY;
+      await this.save(session);
+    }
   }
 }
 

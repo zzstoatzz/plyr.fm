@@ -17,7 +17,10 @@ type Job = UploadJobView & { owner: Did; draft?: QueuedUploadDraft; input?: NewT
 type Session = Pick<Auth<unknown>, 'did' | 'agent' | 'uploadStorage'>;
 type Pds = ReturnType<typeof createPublicPds>;
 // a converting track needs no bytes from here, so a few can wait on the converter while the next one uploads
-const POLL_MS = 4_000, NUDGE_MS = 60_000, ATTEMPTS = 5, KEEP_FINISHED = 4, CONVERTING = 4;
+const POLL_MS = 4_000, NUDGE_MS = 60_000, ATTEMPTS = 5, KEEP_FINISHED = 4;
+// the server holds converting tracks in line for its converter, so bytes go up as fast as they can: once a
+// track's bytes are in, its conversion no longer needs this tab. kept under the server's 12 open uploads per account
+export const CONVERTING = 8;
 export const STOPPED = 'upload stopped';
 function sleep(ms: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {

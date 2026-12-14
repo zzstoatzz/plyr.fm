@@ -113,6 +113,7 @@ test("real callback routes keep source and rendition private until canonical pub
 
 test("expired generation fences callbacks and retries retain original and record identity", async () => {
   const f = await setup(); const claim = await f.finishSource();
+  expect((await f.callback(claim, "heartbeat", "POST")).status).toBe(204);
   await runInDurableObject(f.stub, async (_, context) => {
     const job = await context.storage.get<ProcessingJob>(`processing:${f.value.uploadId}`);
     if (!job) throw new Error("missing job");
@@ -271,6 +272,8 @@ test("executor failures have bounded retries and stale reports cannot stop a lat
 test("unreported expired leases become explicit recovery after bounded attempts", async () => {
   const f = await setup(); await f.finishSource();
   for (let attempt = 1; attempt <= 3; attempt++) {
+    // the executor picked each attempt up, then went quiet: that may be the file, so it counts
+    expect((await f.callback((await f.state()).job.claim, "heartbeat", "POST")).status).toBe(204);
     await runInDurableObject(f.stub, async (_, context) => {
       const job = await context.storage.get<ProcessingJob>(`processing:${f.value.uploadId}`);
       if (!job) throw new Error("missing job");
@@ -280,6 +283,38 @@ test("unreported expired leases become explicit recovery after bounded attempts"
   }
   expect(await (await f.send("GET")).json()).toMatchObject({ recoveryRequired: true, processingFailure: "lease_expired" });
   expect((await f.state()).job.claim.generation).toBe(3);
+});
+
+test("an executor that never calls back pauses the conversion without spending its tries", async () => {
+  const f = await setup(); await f.finishSource();
+  const edit = (change: (job: ProcessingJob) => void) => runInDurableObject(f.stub, async (_, context) => {
+    const job = await context.storage.get<ProcessingJob>(`processing:${f.value.uploadId}`);
+    if (!job) throw new Error("missing job");
+    change(job); await context.storage.put(`processing:${f.value.uploadId}`, job);
+  });
+  // like the converter whose stale TLS trust failed every first heartbeat for three days
+  for (let lapsed = 1; lapsed <= 6; lapsed++) {
+    if ((await f.state()).job.phase === "preparing") {
+      // its backoff is over: the next attempt goes out
+      await edit(job => { job.notBefore = Date.now() - 1; });
+      expect((await f.send("POST", "/finish")).status).toBe(200);
+      expect((await f.state()).job.phase).toBe("running");
+    }
+    await edit(job => { job.leaseUntil = Date.now() - 1; });
+    const status = await (await f.send("POST", "/finish")).json();
+    expect(status).toMatchObject({ state: "processing", recoveryRequired: false });
+    expect(status).not.toHaveProperty("processingFailure");
+    const { job, session } = await f.state();
+    expect(job).toMatchObject({ attempts: 1, unreached: lapsed, phase: "preparing" });
+    expect(job.notBefore).toBeGreaterThan(Date.now());
+    expect(session.nextCheck).toBe(job.notBefore);
+  }
+  // once it calls back again, the same upload converts
+  await edit(job => { job.notBefore = Date.now() - 1; });
+  expect((await f.send("POST", "/finish")).status).toBe(200);
+  const { job } = await f.state();
+  expect(job.phase).toBe("running");
+  expect((await f.callback(job.claim, "heartbeat", "POST")).status).toBe(204);
 });
 
 test("cancelling mid-conversion drops the source, the partial rendition and the executor's lease", async () => {

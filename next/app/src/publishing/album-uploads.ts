@@ -99,7 +99,8 @@ export async function albumProgress(auth: Auth): Promise<AlbumProgress | undefin
     const job = jobs.findLast(item => item.owner === plan.owner && item.draftId === slot.id);
     if (job && (uploadInProgress(job.phase) || job.phase === 'awaiting-publication')) return { slot, state: job.phase === 'waiting' ? 'waiting' as const : 'working' as const, detail: job.phase === 'uploading' && job.progress ? `${Math.round(job.progress * 100)}%` : job.phase };
     if (await organization.readUpload(trackUri(slot))) return { slot, state: 'done' as const };
-    if (transfers.has(slot.id)) return { slot, state: 'working' as const, detail: 'processing' };
+    // a stored transfer is still moving only while nothing has stopped it; a failed one waits in upload recovery
+    if (transfers.has(slot.id) && job?.phase !== 'failed') return { slot, state: 'working' as const, detail: 'processing' };
     return { slot, state: 'stopped' as const, detail: job?.error ? `didn’t finish: ${job.error}` : 'waiting in upload recovery' };
   }));
   return { plan, slots };
