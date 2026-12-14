@@ -53,11 +53,13 @@
 		// The drag ends where it started on a button; that release isn't a tap.
 		const click = (event: MouseEvent) => { if (!dragged) return; dragged = false; event.preventDefault(); event.stopPropagation(); };
 		cancel = () => { dragging = undefined; start = undefined; };
+		// Touch pointers start captured by the touched button; moving the capture to the player fires that button's loss on the way down, which isn't ours.
+		const lost = (event: PointerEvent) => { if (event.target === surface) cancel(); };
 		surface.addEventListener('pointerdown', down, true);
 		surface.addEventListener('pointermove', move, true);
 		surface.addEventListener('pointerup', up, true);
 		surface.addEventListener('pointercancel', cancel, true);
-		surface.addEventListener('lostpointercapture', cancel, true);
+		surface.addEventListener('lostpointercapture', lost, true);
 		surface.addEventListener('click', click, true);
 		return () => {
 			cancel();
@@ -65,7 +67,7 @@
 			surface.removeEventListener('pointermove', move, true);
 			surface.removeEventListener('pointerup', up, true);
 			surface.removeEventListener('pointercancel', cancel, true);
-			surface.removeEventListener('lostpointercapture', cancel, true);
+			surface.removeEventListener('lostpointercapture', lost, true);
 			surface.removeEventListener('click', click, true);
 		};
 	});
