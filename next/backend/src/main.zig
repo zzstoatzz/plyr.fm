@@ -350,12 +350,6 @@ test {
     _ = @import("internal/account/repo_status.zig");
     _ = @import("api/response.zig");
     _ = @import("api/router.zig");
-    _ = @import("api/subsonic.zig");
-    _ = @import("api/subsonic_entries.zig");
-    _ = @import("api/subsonic_test.zig");
-    _ = @import("internal/subsonic/protocol.zig");
-    _ = @import("internal/subsonic/params.zig");
-    _ = @import("internal/application/subsonic_catalog.zig");
     _ = @import("api/xrpc.zig");
     _ = @import("api/managed_space.zig");
     _ = @import("api/notifications.zig");
