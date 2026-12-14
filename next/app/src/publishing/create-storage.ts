@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { createMMKV } from 'react-native-mmkv';
 import { createKey, scopedCreate, sameRecord, type CreateStorage } from '@plyr/next-core/publishing/create-operation';
 import { queuedDrafts } from './upload-storage';
@@ -17,11 +18,11 @@ export const createStorage: CreateStorage = {
     const previous = storage.getString(key);
     if (previous !== undefined) {
       const existing = scopedCreate(JSON.parse(previous), operation.owner, operation.collection, key);
-      if (!sameRecord(existing.record, operation.record)) throw new Error('another creation uses this address.');
+      if (!sameRecord(existing.record, operation.record)) throw new PlainError('another creation uses this address.');
       return;
     }
     storage.set(key, value);
-    if (storage.getString(key) !== value) throw new Error('could not save recovery information.');
+    if (storage.getString(key) !== value) throw new PlainError('could not save recovery information.');
   },
   async delete(operation) {
     if (operation.draftId) await queuedDrafts.take({ owner: operation.owner, id: operation.draftId });
@@ -29,9 +30,9 @@ export const createStorage: CreateStorage = {
   },
   async archive(operation, archived) {
     const key = createKey(operation), value = storage.getString(key);
-    if (!value) throw new Error('could not find this creation attempt.');
+    if (!value) throw new PlainError('could not find this creation attempt.');
     const updated = JSON.stringify({ ...scopedCreate(JSON.parse(value), operation.owner, operation.collection, key), archived });
     storage.set(key, updated);
-    if (storage.getString(key) !== updated) throw new Error('could not update this creation attempt.');
+    if (storage.getString(key) !== updated) throw new PlainError('could not update this creation attempt.');
   },
 };

@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { readAlbumUploadPlan, type AlbumUploadPlan } from '@plyr/next-core/publishing/album-upload-plan';
 import { sameRecord } from '@plyr/next-core/publishing/create-operation';
 import { uploadOperation, type UploadStorage } from '@plyr/next-core/publishing/upload-model';
@@ -102,9 +103,9 @@ export const queuedDrafts: QueuedUploadDrafts = {
   },
   withLock(draft, task) {
     const { locks } = navigator;
-    if (!locks) throw new Error('queued uploads need a secure browser session.');
+    if (!locks) throw new PlainError('queued uploads need a secure browser session.');
     return locks.request(`plyr-next-queued-upload/${queuedUploadKey(draft)}`, { ifAvailable: true }, lock => {
-      if (!lock) throw new Error('this queued upload is open in another tab.');
+      if (!lock) throw new PlainError('this queued upload is open in another tab.');
       return task();
     });
   },
@@ -150,9 +151,9 @@ export const albumUploads = {
   },
   withLock<T>(owner: AlbumUploadPlan['owner'], task: () => Promise<T>) {
     const { locks } = navigator;
-    if (!locks) throw new Error('album uploads need a secure browser session.');
+    if (!locks) throw new PlainError('album uploads need a secure browser session.');
     return locks.request(`plyr-next-album-upload/${owner}`, { ifAvailable: true }, lock => {
-      if (!lock) throw new Error('this album is open in another tab.');
+      if (!lock) throw new PlainError('this album is open in another tab.');
       return task();
     });
   },

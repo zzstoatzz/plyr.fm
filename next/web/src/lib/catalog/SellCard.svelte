@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
   import { onMount, tick } from 'svelte';
   import { preferenceTransport } from '@plyr/next-core/preference-transport';
   import { findReleases, linkedReleases, normalizeLink, offerLabel, readSelling, sellableReleases, storeName, withBuyLink, type Release, type SellingSettings } from '@plyr/next-core/selling';
@@ -39,7 +40,7 @@
 
   const request = () => {
     const current = auth.getAuth();
-    if (!current.agent || !current.accountSync) throw new Error('reconnect to change where listeners can pay you.');
+    if (!current.agent || !current.accountSync) throw new PlainError('reconnect to change where listeners can pay you.');
     controller ??= new AbortController();
     return preferenceTransport(current.agent, authConfig, controller.signal);
   };
@@ -54,7 +55,7 @@
       settings = readSelling(value);
       releases = list;
       supportText = settings.supportUrl;
-    } catch (failure) { loadError = failure instanceof Error ? failure.message : 'could not load your payment settings.'; }
+    } catch (failure) { loadError = sayFailure(failure, 'could not load your payment settings.'); }
   }
 
   onMount(() => {
@@ -70,7 +71,7 @@
       toast.add(done, 'success');
       return true;
     } catch (failure) {
-      toast.add(failure instanceof Error ? failure.message : 'could not save that. try again.', 'error');
+      toast.add(sayFailure(failure, 'could not save that. try again.'), 'error');
       return false;
     } finally { busy = false; }
   }

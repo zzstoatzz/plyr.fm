@@ -1,10 +1,24 @@
 import type { Auth } from '../auth-state.ts';
 import type { AuthConfig } from '../auth-config.ts';
 import { uploadStatus, type UploadOperation, type UploadReceipt } from './upload-model.ts';
+import { PlainError } from '../plain-error.ts';
 
-export class UploadRequestError extends Error {
+export class UploadRequestError extends PlainError {
   readonly status: number;
-  constructor(status: number, message: string) { super(message); this.status = status; }
+  /** the audio service's own error text, for telling refusals apart; never shown */
+  readonly code?: string;
+  constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; }
+}
+/** The audio service's error text is for developers; this is what each refusal means for the person uploading. */
+export function storageRefusal(status: number): string {
+  if (status === 409) return 'this upload is busy. try again in a moment.';
+  if (status === 410) return 'this upload was stopped.';
+  if (status === 413) return 'this file is too big for plyr.fm storage.';
+  if (status === 422) return 'this audio needs converting. upload it again.';
+  if (status === 429) return 'you have a lot of uploads going. try again when one finishes.';
+  if (status === 503) return 'plyr.fm storage is busy. try again in a minute.';
+  if (status >= 500) return "plyr.fm storage couldn't finish that. try again in a moment.";
+  return "the upload got out of step. try again.";
 }
 type Capability = { uploadUrl: string; capability: string; expiresAt: number };
 export type UploadConfig = Pick<AuthConfig, 'UPLOAD_AUTHORIZE_METHOD' | 'UPLOAD_COORDINATOR_URL' | 'UPLOAD_SERVICE_AUDIENCE'>;
@@ -37,7 +51,7 @@ export function uploadTransport(config: UploadConfig, auth: Pick<Auth<unknown>, 
   const active = () => { assertCurrent(); if (signal.aborted) throw new Error('upload paused.'); };
   async function authorize() {
     active();
-    if (!auth.agent || auth.did !== operation.owner || !auth.uploadStorage) throw new Error('sign in again to allow large uploads.');
+    if (!auth.agent || auth.did !== operation.owner || !auth.uploadStorage) throw new PlainError('sign in again to allow large uploads.');
     const admitted = await admitUpload(config, auth.agent, { ...operation, recordUri: operation.uri }, signal, fetcher);
     active();
     return capability = admitted;
@@ -51,8 +65,8 @@ export function uploadTransport(config: UploadConfig, auth: Pick<Auth<unknown>, 
     active();
     if (!response.ok) {
       const value: unknown = await response.json().catch(() => undefined);
-      const message = value && typeof value === 'object' && 'error' in value && typeof value.error === 'string' ? value.error : 'upload request failed. check its status before retrying.';
-      throw new UploadRequestError(response.status, message);
+      const code = value && typeof value === 'object' && 'error' in value && typeof value.error === 'string' ? value.error : undefined;
+      throw new UploadRequestError(response.status, storageRefusal(response.status), code);
     }
     return await response.json();
   }

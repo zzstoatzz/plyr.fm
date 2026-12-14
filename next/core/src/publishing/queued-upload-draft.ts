@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import type { Did } from '../auth-state.ts';
 import type { MediaFile, NewTrack } from '../pds.ts';
 import { isAlbumAddress, isCreateRkey, type CreateOperation } from './create-operation.ts';
@@ -9,9 +10,9 @@ const DID = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
 const optionalText = (value: unknown) => value === undefined || typeof value === 'string';
 function readFeatures(value: unknown) {
   if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length > 10) throw new Error('could not read a queued upload.');
+  if (!Array.isArray(value) || value.length > 10) throw new PlainError('could not read a queued upload.');
   return value.map(item => {
-    if (!item || typeof item !== 'object' || typeof item.did !== 'string' || !DID.test(item.did) || !optionalText(item.handle) || !optionalText(item.displayName)) throw new Error('could not read a queued upload.');
+    if (!item || typeof item !== 'object' || typeof item.did !== 'string' || !DID.test(item.did) || !optionalText(item.handle) || !optionalText(item.displayName)) throw new PlainError('could not read a queued upload.');
     return { did: item.did as string, ...(item.handle ? { handle: item.handle as string } : {}), ...(item.displayName ? { displayName: item.displayName as string } : {}) };
   });
 }
@@ -19,24 +20,24 @@ const DOWNLOADS = ['open', 'ask', 'supporters', 'off'];
 // these narrow who gets the track, so an unreadable value fails the draft rather than publishing wider
 function readDownloadPolicy(value: unknown) {
   if (value === undefined) return undefined;
-  if (typeof value !== 'string' || !DOWNLOADS.includes(value)) throw new Error('could not read a queued upload.');
+  if (typeof value !== 'string' || !DOWNLOADS.includes(value)) throw new PlainError('could not read a queued upload.');
   return value as NonNullable<NewTrack['downloadPolicy']>;
 }
 function readBuyLink(value: unknown) {
   if (value === undefined) return undefined;
-  if (!value || typeof value !== 'object') throw new Error('could not read a queued upload.');
+  if (!value || typeof value !== 'object') throw new PlainError('could not read a queued upload.');
   const { url, amount, currency } = value as Record<string, unknown>;
   const link = sellingLink(url);
   if (!link || (amount !== undefined && (!Number.isSafeInteger(amount) || (amount as number) <= 0)) || (currency !== undefined && (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)))) {
-    throw new Error('could not read a queued upload.');
+    throw new PlainError('could not read a queued upload.');
   }
   return { url: link, ...(amount !== undefined ? { amount: amount as number, currency: (currency as string | undefined) ?? 'USD' } : {}) };
 }
 // a queued upload that loses its ways in would publish open, so an unreadable rule fails the whole draft
 function readWaysIn(value: unknown) {
   if (value === undefined) return undefined;
-  if (!Array.isArray(value)) throw new Error('could not read a queued upload.');
-  return value.map(item => { const rule = readRule(item); if (!rule) throw new Error('could not read a queued upload.'); return rule; });
+  if (!Array.isArray(value)) throw new PlainError('could not read a queued upload.');
+  return value.map(item => { const rule = readRule(item); if (!rule) throw new PlainError('could not read a queued upload.'); return rule; });
 }
 
 export type QueuedUploadDraft = Omit<NewTrack, 'file' | 'artwork' | 'duration'> & {
@@ -72,7 +73,7 @@ export function queuedUploadDraft(input: NewTrack, owner: Did, id: string, reser
 }
 
 export function readQueuedUploadDraft(value: unknown, owner: Did, key: unknown): QueuedUploadDraft {
-  if (!value || typeof value !== 'object') throw new Error('could not read a queued upload.');
+  if (!value || typeof value !== 'object') throw new PlainError('could not read a queued upload.');
   const { id, title, artist, album, description, tags, autoTag, audio, coverName, reservedRkey, explicit, unlisted } = value as Record<string, unknown>;
   if (typeof id !== 'string' || key !== queuedUploadKey({ owner, id }) || !('owner' in value) || value.owner !== owner ||
     typeof title !== 'string' || typeof artist !== 'string' ||
@@ -82,7 +83,7 @@ export function readQueuedUploadDraft(value: unknown, owner: Did, key: unknown):
     (reservedRkey !== undefined && !isCreateRkey(reservedRkey)) ||
     !audio || typeof audio !== 'object' || !('name' in audio) || typeof audio.name !== 'string' ||
     !('type' in audio) || typeof audio.type !== 'string' || !('size' in audio) || typeof audio.size !== 'number') {
-    throw new Error('could not read a queued upload.');
+    throw new PlainError('could not read a queued upload.');
   }
   const file = { name: audio.name, type: audio.type, size: audio.size };
   canonicalAudioType(file);
@@ -91,7 +92,7 @@ export function readQueuedUploadDraft(value: unknown, owner: Did, key: unknown):
   const downloadPolicy = readDownloadPolicy((value as Record<string, unknown>).downloadPolicy);
   const buyLink = readBuyLink((value as Record<string, unknown>).buyLink);
   const addTo = (value as Record<string, unknown>).addTo;
-  if (addTo !== undefined && !isAlbumAddress(addTo, owner)) throw new Error('could not read a queued upload.');
+  if (addTo !== undefined && !isAlbumAddress(addTo, owner)) throw new PlainError('could not read a queued upload.');
   return { owner, id, title, artist, album, description, tags, autoTag, audio: file, coverName, ...(reservedRkey ? { reservedRkey } : {}),
     ...(features?.length ? { features } : {}), ...(explicit ? { explicit: true } : {}), ...(waysIn?.length ? { waysIn } : {}),
     ...(downloadPolicy ? { downloadPolicy } : {}), ...(unlisted ? { unlisted: true } : {}), ...(buyLink ? { buyLink } : {}), ...(addTo ? { addTo } : {}) };
@@ -99,9 +100,9 @@ export function readQueuedUploadDraft(value: unknown, owner: Did, key: unknown):
 
 export function reattachQueuedUpload(draft: QueuedUploadDraft, file: MediaFile, artwork?: MediaFile): NewTrack {
   if (file.name !== draft.audio.name || file.size !== draft.audio.size || canonicalAudioType(file) !== canonicalAudioType(draft.audio)) {
-    throw new Error('choose the original audio file.');
+    throw new PlainError('choose the original audio file.');
   }
-  if (draft.coverName && !artwork) throw new Error('choose the cover again.');
+  if (draft.coverName && !artwork) throw new PlainError('choose the cover again.');
   const { title, artist, album, description, tags, autoTag, features, explicit, waysIn, downloadPolicy, unlisted, buyLink, addTo } = draft;
   return { title, artist, album, description, tags, autoTag, file, artwork, features, explicit, waysIn, downloadPolicy, unlisted, buyLink, addTo };
 }

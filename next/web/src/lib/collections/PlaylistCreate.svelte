@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { goto } from '$app/navigation';
   import { onMount, untrack, type Snippet } from 'svelte';
   import { playlistIdFromUri, type Track } from '@plyr/next-core/api';
@@ -50,7 +51,7 @@
       }
     } catch (failure) {
       if (current()) {
-        error = failure instanceof Error ? failure.message : 'could not create this playlist.';
+        error = sayFailure(failure, 'could not create this playlist.');
         await journal.refresh();
         if (current() && blocked) dialog.close();
       }

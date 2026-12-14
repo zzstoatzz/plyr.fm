@@ -83,7 +83,7 @@ test('a failed first load shows the error and retry starts over; forget drops ev
   failing(true);
   store.open(did);
   await tick();
-  assert.equal(store.snapshot(did).error, 'down');
+  assert.equal(store.snapshot(did).error, 'could not load your playlists.');
   failing(false);
   store.retry(did);
   await tick();

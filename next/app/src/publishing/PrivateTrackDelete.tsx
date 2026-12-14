@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
@@ -30,7 +31,7 @@ export function PrivateTrackDelete({ track, auth, deletion, deleted, open = fals
       if (result === 'deleted') { if (live.current) deleted(); return; }
       if (live.current) { setState('present'); setMessage('this track is still here. review it before deleting again.'); }
     } catch (error) {
-      if (live.current && sameSession()) { setState('unknown'); setMessage(error instanceof Error ? error.message : 'could not confirm deletion. check again.'); }
+      if (live.current && sameSession()) { setState('unknown'); setMessage(sayFailure(error, 'could not confirm deletion. check again.')); }
     } finally { locked.current = false; if (live.current && sameSession()) setBusy(false); }
   }
   if (state === 'closed' && compact) return <PlayerControl icon={Trash} label={`Delete ${track.metadata.title}`} destructive onPress={() => setState('confirm')} />;

@@ -47,6 +47,10 @@ any new feature keeps its data.
   adapters; do not add auth tokens to app storage or localStorage.
 - Production is the reference for look, lowercase voice, toasts, resume and
   media controls. Match it where it is good; do not redesign it.
+- A failure reaches the screen only through `sayFailure()` from
+  `core/src/plain-error.ts`; throw `PlainError` for copy written for people.
+  `bun run check:error-copy` fails on a caught error's raw message. Toasts on
+  both clients come from `core/src/toast-store.ts`.
 
 ## working here
 

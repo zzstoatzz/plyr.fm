@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 export interface CollectionItem {
   subject: { uri: string; cid: string; [key: string]: unknown };
   [key: string]: unknown;
@@ -21,7 +22,7 @@ function object(value: unknown): value is Record<string, unknown> {
 
 export function collectionRecord(value: unknown, kind: CollectionRecord['listType'] = 'playlist'): CollectionRecord {
   if (!object(value) || value.listType !== kind || !Array.isArray(value.items)
-    || value.items.length > 500) throw new Error('this collection cannot be reordered.');
+    || value.items.length > 500) throw new PlainError('this collection cannot be reordered.');
   const items = value.items.map((item: unknown): CollectionItem => {
     if (!object(item) || !object(item.subject) || typeof item.subject.uri !== 'string'
       || typeof item.subject.cid !== 'string') throw new Error('this collection has an invalid track reference.');
@@ -50,10 +51,10 @@ export function sameRecord(left: unknown, right: unknown): boolean {
   return keys.length === Object.keys(right).length && keys.every(key => Object.hasOwn(right, key) && sameRecord(left[key], right[key]));
 }
 
-export class CollectionOrderConflict extends Error {
+export class CollectionOrderConflict extends PlainError {
   constructor(message = 'this collection changed elsewhere. reload the latest order before saving.') { super(message); }
 }
 
-export class CollectionOrderUnconfirmed extends Error {
+export class CollectionOrderUnconfirmed extends PlainError {
   constructor() { super('could not confirm the saved order. check your PDS before making more changes.'); }
 }

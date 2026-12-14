@@ -1,4 +1,5 @@
 import type { Agent } from './auth-state.ts';
+import { PlainError } from './plain-error.ts';
 
 /** What a listener can say is wrong; the server keeps the same list. */
 export const REPORT_REASONS = [
@@ -134,7 +135,7 @@ export type ModerationConfig = {
 };
 
 /** The server answered, but not with what was asked for; `code` is its error name. */
-export class ModerationError extends Error {
+export class ModerationError extends PlainError {
 	readonly code: string;
 	readonly status: number;
 	constructor(message: string, code: string, status: number) {

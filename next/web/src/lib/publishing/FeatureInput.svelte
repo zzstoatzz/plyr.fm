@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import type { SearchHit } from '@plyr/next-core/api';
   import type { FeaturedArtist } from '@plyr/next-core/pds';
   import { memberDid } from '@plyr/next-core/access/policy-read';
@@ -51,7 +52,7 @@
       add({ did, ...(handle.startsWith('did:') ? {} : { handle }) });
     } catch (failure) {
       // keep what they typed so they can fix it
-      problem = failure instanceof Error ? failure.message : 'could not find that account.';
+      problem = sayFailure(failure, 'could not find that account.');
     } finally { resolving = false; }
   }
 

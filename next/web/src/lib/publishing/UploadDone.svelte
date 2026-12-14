@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { onMount, untrack } from 'svelte';
   import { resolve } from '$app/paths';
   import { trackIdFromUri, type Track } from '@plyr/next-core/api';
@@ -49,7 +50,7 @@
       added = [...added, album.uri];
       toast.add(`added to ${album.name}`, 'success');
     } catch (failure) {
-      toast.add(failure instanceof Error ? failure.message : `could not add it to ${album.name}.`, 'error');
+      toast.add(sayFailure(failure, `could not add it to ${album.name}.`), 'error');
     } finally { adding = undefined; }
   }
 

@@ -119,7 +119,7 @@ test('lost completion response recovers the stable audio URL and cancellation co
   const f = fixture(); f.flags.lostFinish = true;
   await assert.rejects(transferParts(operation, reader(operation.sizeBytes).source, f.connect(), hash, new AbortController().signal, () => {}), /lost finish/);
   const status = await f.connect().status(); assert.equal(status.state, 'complete');
-  await assert.rejects(f.connect().cancel(), error => error instanceof UploadRequestError && error.status === 409 && error.message.includes('publication recovery'));
+  await assert.rejects(f.connect().cancel(), error => error instanceof UploadRequestError && error.status === 409 && error.code?.includes('publication') === true && !error.message.includes('publication'));
   assert.equal((await f.connect().status()).audioUrl, status.audioUrl);
 });
 test('expired capability refreshes with the dedicated grant; account change prevents refresh and bytes', async () => {

@@ -1,11 +1,12 @@
 import { assertPublicCollection } from './track-reference.ts';
 import { repoOk as ok, getRecord, createRecord, type RepoRpc } from './repo-rpc.ts';
 import { sameRecord, type CreateOperation, type CreateStorage } from './create-operation.ts';
+import { PlainError } from '../plain-error.ts';
 
 type Nsid = `${string}.${string}.${string}`;
 export type CreateResult = { state: 'accepted'; uri: string; cid: string } | { state: 'missing' | 'different'; uri: string };
 
-export class CreateUnconfirmed extends Error {
+export class CreateUnconfirmed extends PlainError {
   constructor() { super('could not confirm creation. check its status before trying again.'); }
 }
 

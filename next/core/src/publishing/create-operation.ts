@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import type { Did } from '../auth-state.ts';
 
 export type CreateReservation = { owner: Did; collection: string; rkey: string; uri: string };
@@ -31,7 +32,7 @@ export function isCreateRkey(value: unknown): value is string {
 }
 
 export function createOperation(value: unknown): CreateOperation {
-  if (!value || typeof value !== 'object') throw new Error('could not read pending creation.');
+  if (!value || typeof value !== 'object') throw new PlainError('could not read pending creation.');
   const item = value as Record<string, unknown>;
   if (typeof item.owner !== 'string' || !/^did:[a-z]+:.+$/u.test(item.owner) || typeof item.collection !== 'string'
     || !isCreateRkey(item.rkey)
@@ -42,7 +43,7 @@ export function createOperation(value: unknown): CreateOperation {
     || (item.draftId !== undefined && typeof item.draftId !== 'string')
     || (item.autoTag !== undefined && typeof item.autoTag !== 'boolean')
     || (item.addTo !== undefined && !isAlbumAddress(item.addTo, item.owner))
-    || (item.archived !== undefined && typeof item.archived !== 'boolean')) throw new Error('could not read pending creation.');
+    || (item.archived !== undefined && typeof item.archived !== 'boolean')) throw new PlainError('could not read pending creation.');
   return { owner: item.owner as Did, collection: item.collection, rkey: item.rkey, uri: item.uri,
     record: item.record as Record<string, unknown>, ...(item.cid === undefined ? {} : { cid: item.cid }),
     ...(item.archived === undefined ? {} : { archived: item.archived }), ...(item.draftId === undefined ? {} : { draftId: item.draftId }),

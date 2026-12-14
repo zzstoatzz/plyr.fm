@@ -1,3 +1,4 @@
+import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { useBlockedQueue } from './moderation/blocked-queue';
 import { recordPlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
 import { LoadingWatchdog } from './loading-watchdog';
@@ -204,7 +205,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         // AVPlayer refuses a PDS getBlob that ignores Range, so iOS plays only delivery URLs
         url = await blobUrl(track.artist.did, artifact.cid);
       } else {
-        throw new Error(availability === 'preparing' ? STILL_PREPARING : 'audio unavailable');
+        throw new PlainError(availability === 'preparing' ? STILL_PREPARING : 'audio unavailable');
       }
       if (request !== sequence.current || privateTrack && (getAuth().rpc !== auth.rpc || getAuth().did !== auth.did)) {
         if (availability === 'gated') releaseGatedAudioUrl(url);
@@ -273,7 +274,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         // a player error was already reported from the status listener; a track still copying is not a fault
         if (!privateTrack && !(cause instanceof Error && (cause.message === 'audio changed while loading' || cause.message === STILL_PREPARING))) reportPlaybackProblem(track, 'load', cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), audio);
         setStarting(null);
-        setError(cause instanceof Error ? cause.message : 'could not play audio');
+        setError(sayFailure(cause, 'could not play audio'));
       }
       return false;
     } finally {
@@ -421,7 +422,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     }).catch(cause => {
       if (request !== seekRequest.current || source !== sequence.current) return;
       setPendingSeek(null);
-      fail('seek', cause instanceof Error ? cause.message : 'could not seek audio');
+      fail('seek', sayFailure(cause, 'could not seek audio'));
     });
   }
 

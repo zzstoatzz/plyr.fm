@@ -66,7 +66,7 @@ test('a failed write puts back the saved like and count, and a retry works', asy
   await writing;
   assert.equal(model.snapshot(track).liked, false);
   assert.equal(model.snapshot(track).count, 5);
-  assert.equal(model.snapshot(track).error, 'offline');
+  assert.equal(model.snapshot(track).error, 'could not update this like.');
   fail = false;
   await model.toggle(track);
   assert.equal(model.snapshot(track).liked, true);
@@ -101,7 +101,7 @@ test('a later write in a chain failing keeps what the earlier one saved', async 
   await first;
   assert.equal(model.snapshot(track).liked, true);
   assert.equal(model.snapshot(track).count, 6);
-  assert.equal(model.snapshot(track).error, 'offline');
+  assert.equal(model.snapshot(track).error, 'could not update this like.');
 });
 
 const page = (dids: string[], next?: string) => ({ data: dids.map(did => ({ record: { uri: `at://${did}/fm.plyr.like/1` }, actor: { did, profile: { handle: `${did.slice(8)}.test` } } })), has_more: !!next, next_cursor: next ?? null });

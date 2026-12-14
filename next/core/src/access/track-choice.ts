@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import type { AwaitStatus, Track } from '../api.ts';
 import type { Auth } from '../auth-state.ts';
 import type { DownloadPolicy } from '../pds.ts';
@@ -54,7 +55,7 @@ export async function settleMove(awaitRecord: (uri: string, cid?: string) => Pro
 
 /** the rules a people-you-choose choice writes; empty for the other two */
 export function choiceRules(access: AccessDraft): Promise<Rule[]> {
-  return accessRules(access, async () => { throw new Error('pick people by name from the track’s page.'); });
+  return accessRules(access, async () => { throw new PlainError('pick people by name from the track’s page.'); });
 }
 
 /** the download setting saved with a choice */

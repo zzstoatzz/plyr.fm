@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { goto } from '$app/navigation';
   import { onMount, untrack } from 'svelte';
   import type { Track } from '@plyr/next-core/api';
@@ -66,7 +67,7 @@
       toast.add(audience === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.', 'success');
       await goto(`/track/${encodeURIComponent(trackIdFromUri(uri))}`, { replaceState: true, invalidateAll: true });
     } catch (error) {
-      if (current()) failure = error instanceof Error ? error.message : 'could not change who can listen. try again.';
+      if (current()) failure = sayFailure(error, 'could not change who can listen. try again.');
     } finally { if (current()) busy = false; }
   }
 </script>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sayFailure } from '@plyr/next-core/plain-error';
 	import { onMount } from 'svelte';
 	import { applyLabelerChange, currentIdentity, LABELER, pointsAtNext, requestCode } from '@plyr/next-core/labeler-identity';
 	import { auth, canChangeIdentity, finishIdentityChange, grantFailure, signInForIdentity } from '$lib/auth';
@@ -29,7 +30,7 @@
 			const changed = pointsAtNext(await currentIdentity());
 			if (!done) done = changed;
 		}
-		catch (failure) { readError = failure instanceof Error ? failure.message : "couldn't read the account's identity."; }
+		catch (failure) { readError = sayFailure(failure, "couldn't read the account's identity."); }
 	}
 
 	async function signIn() {
@@ -44,7 +45,7 @@
 		busy = true;
 		error = '';
 		try { await requestCode(account.agent); step = 'code'; }
-		catch (failure) { error = failure instanceof Error ? failure.message : "couldn't send the code. try again."; }
+		catch (failure) { error = sayFailure(failure, "couldn't send the code. try again."); }
 		finally { busy = false; }
 	}
 
@@ -56,7 +57,7 @@
 		// the directory accepted the change; reading it straight back can still show the old identity
 		try { await applyLabelerChange(account.agent, code); done = true; }
 		// the code stays in the field, so trying again keeps it
-		catch (failure) { error = failure instanceof Error ? failure.message : "that didn't go through. try again."; }
+		catch (failure) { error = sayFailure(failure, "that didn't go through. try again."); }
 		finally { busy = false; }
 	}
 </script>

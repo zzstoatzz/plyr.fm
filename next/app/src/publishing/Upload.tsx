@@ -1,3 +1,4 @@
+import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { usePrivateUploads } from './PrivateUploads';
@@ -70,7 +71,7 @@ function readDraft(key: string): Draft | undefined {
 
 function tagProblem(tags: string) {
   try { if (tags.trim()) normalizeTrackTags(tags.split('\n')); return; }
-  catch (failure) { return failure instanceof Error ? failure.message : 'check the tags.'; }
+  catch (failure) { return sayFailure(failure, 'check the tags.'); }
 }
 
 function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; onlyYou: boolean; scroll: RefObject<ScrollViewInstance | null> }) {
@@ -164,7 +165,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
       const item = await pickMedia('audio/*');
       if (item && current()) takeAudio(item);
     } catch (failure) {
-      if (current()) setProblems(previous => ({ ...previous, audio: failure instanceof Error ? failure.message : 'could not open that file.' }));
+      if (current()) setProblems(previous => ({ ...previous, audio: sayFailure(failure, 'could not open that file.') }));
     }
   }
   async function chooseArtwork() {
@@ -174,28 +175,28 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
       setArtwork(item);
       setProblems(previous => ({ ...previous, artwork: undefined, form: undefined }));
     } catch (failure) {
-      if (current()) setProblems(previous => ({ ...previous, artwork: failure instanceof Error ? failure.message : 'could not open that image.' }));
+      if (current()) setProblems(previous => ({ ...previous, artwork: sayFailure(failure, 'could not open that image.') }));
     }
   }
   useSharedAudio(item => {
     if (!current()) return;
-    try { takeAudio(item); } catch (failure) { setProblems(previous => ({ ...previous, audio: failure instanceof Error ? failure.message : 'could not open the shared file.' })); }
+    try { takeAudio(item); } catch (failure) { setProblems(previous => ({ ...previous, audio: sayFailure(failure, 'could not open the shared file.') })); }
   }, message => { if (current()) setProblems(previous => ({ ...previous, audio: message })); });
 
   async function editAgain(id: string) {
     const input = await uploadQueue.takeBack(id, input => {
-      if (!current()) throw new Error('reopen the upload page to edit this draft.');
+      if (!current()) throw new PlainError('reopen the upload page to edit this draft.');
       const previous = readLocal(draftKey);
       const saved = JSON.stringify({ title: input.title, album: input.album, description: input.description, tags: input.tags?.join('\n'), autoTag: !!input.autoTag, features: input.features ?? [], explicit: !!input.explicit, access: accessFromRules(input.waysIn), options: optionsFromInput(input) });
       writeLocal(draftKey, saved);
-      if (readLocal(draftKey) !== saved) throw new Error('could not save the editor draft.');
+      if (readLocal(draftKey) !== saved) throw new PlainError('could not save the editor draft.');
       return () => {
         if (readLocal(draftKey) !== saved) return;
         if (previous === null) removeLocal(draftKey);
         else writeLocal(draftKey, previous);
       };
     }).catch(failure => {
-      if (current()) setProblems(previous => ({ ...previous, form: failure instanceof Error ? failure.message : 'could not reopen the upload. try again.' }));
+      if (current()) setProblems(previous => ({ ...previous, form: sayFailure(failure, 'could not reopen the upload. try again.') }));
     });
     if (!input || !current()) return;
     setFile(input.file); setArtwork(input.artwork ?? null); setTitle(input.title); setAlbum(input.album ?? '');
@@ -249,7 +250,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
       clearSaved();
       if (unchanged()) clearEditor();
     } catch (failure) {
-      if (current()) setProblems(previous => ({ ...previous, form: failure instanceof Error ? failure.message : 'could not start the upload.' }));
+      if (current()) setProblems(previous => ({ ...previous, form: sayFailure(failure, 'could not start the upload.') }));
     } finally {
       submitting.current = false;
       if (current()) setSaving(false);

@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 import type { Track } from './api.ts';
 import { trackIdFromUri } from './record-ids.ts';
 
@@ -139,7 +140,7 @@ export function isBroadcast(track: Pick<Track, 'id'>) {
 
 export async function readRadio(api: string, station: RadioStation, signal: AbortSignal): Promise<RadioSnapshot> {
   const response = await fetch(radioStateUrl(api, station), { signal, cache: 'no-store' });
-  if (!response.ok) throw new Error('could not reach this station');
+  if (!response.ok) throw new PlainError('could not reach this station');
   return parseRadio(await response.json(), performance.now(), Date.now(), station);
 }
 

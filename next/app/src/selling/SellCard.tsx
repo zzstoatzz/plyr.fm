@@ -1,3 +1,4 @@
+import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { findReleases, linkedReleases, normalizeLink, offerLabel, readSelling, sellableReleases, storeName, withBuyLink, type Release, type SellingSettings, type StoredOffer } from '@plyr/next-core/selling';
@@ -36,7 +37,7 @@ export function SellCard({ did, alwaysOpen = false }: { did: string; alwaysOpen?
 
   const call = useCallback(() => {
     const current = getAuth();
-    if (!current.agent || !current.accountSync) throw new Error('reconnect to change where listeners can pay you.');
+    if (!current.agent || !current.accountSync) throw new PlainError('reconnect to change where listeners can pay you.');
     controller.current ??= new AbortController();
     return accountSettings(current.agent, controller.current.signal);
   }, []);
@@ -50,7 +51,7 @@ export function SellCard({ did, alwaysOpen = false }: { did: string; alwaysOpen?
       })]);
       const next = readSelling(value);
       setSettings(next); setSupport(next.supportUrl); setReleases(list);
-    } catch (error) { setLoadError(error instanceof Error ? error.message : 'could not load your payment settings.'); }
+    } catch (error) { setLoadError(sayFailure(error, 'could not load your payment settings.')); }
   }, [call, did]);
   useEffect(() => { if (auth.accountSync && auth.agent) void load(); }, [auth.accountSync, auth.agent, load]);
 
@@ -61,7 +62,7 @@ export function SellCard({ did, alwaysOpen = false }: { did: string; alwaysOpen?
       toast.success(done);
       return true;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'could not save that. try again.');
+      toast.error(sayFailure(error, 'could not save that. try again.'));
       return false;
     } finally { setBusy(false); }
   };

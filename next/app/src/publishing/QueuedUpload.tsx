@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { useState } from 'react';
 import type { QueuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
 import { canonicalAudioType } from '@plyr/next-core/publishing/upload-queue-model';
@@ -26,21 +27,21 @@ export function QueuedUpload({ draft, refresh }: { draft: QueuedUploadDraft; ref
         if (file) setAudio(retype(file, canonicalAudioType(file)));
       }
     } catch (failure) {
-      setProblem(failure instanceof Error ? failure.message : 'could not open the file.');
+      setProblem(sayFailure(failure, 'could not open the file.'));
     } finally { setBusy(false); }
   }
 
   function resume() {
     if (!audio) return;
     try { uploadQueue.reattach(draft, audio, cover); }
-    catch (failure) { setProblem(failure instanceof Error ? failure.message : 'could not resume the upload.'); }
+    catch (failure) { setProblem(sayFailure(failure, 'could not resume the upload.')); }
   }
 
   async function discard() {
     setBusy(true);
     setProblem('');
     try { await queuedDrafts.withLock(draft, () => queuedDrafts.take(draft)); await refresh(); }
-    catch (failure) { setProblem(failure instanceof Error ? failure.message : 'could not discard the queued draft. try again.'); }
+    catch (failure) { setProblem(sayFailure(failure, 'could not discard the queued draft. try again.')); }
     finally { setBusy(false); }
   }
 

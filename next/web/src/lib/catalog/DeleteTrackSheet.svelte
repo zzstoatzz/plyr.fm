@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import type { Track } from '@plyr/next-core/api';
   import { auth } from '$lib/auth';
   import { createPds } from '$lib/pds';
@@ -25,7 +26,7 @@
       busy = false;
       sheet.close();
     } catch (error) {
-      failure = error instanceof Error ? error.message : 'could not delete this track. try again.';
+      failure = sayFailure(error, 'could not delete this track. try again.');
       busy = false;
     }
   }

@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import { AUDIO_CONTAINERS, containerFromContentType, containerFromFileType, type AudioContainer } from '../audio-format.ts';
 import { createOperation, type CreateOperation } from './create-operation.ts';
 import { MAX_AUDIO_BYTES } from './track-audio.ts';
@@ -33,7 +34,7 @@ export function assertPublicUploadRecord(record: Record<string, unknown>): void 
     || (Object.hasOwn(record, 'visibility') && record.visibility !== 'public' && record.visibility !== 'unlisted')
     || (Object.hasOwn(record, 'audioBlob') && !originalBlob(record.audioBlob))
     || ['audioSpace', 'audioFileId', 'supportGate', 'audioPayload', 'privateAudio', 'originalAudioBlob', 'originalFileId', 'originalFileType'].some(field => Object.hasOwn(record, field))) {
-    throw new Error('large uploads support public, open audio only.');
+    throw new PlainError('large uploads support public, open audio only.');
   }
 }
 
@@ -57,7 +58,7 @@ export function claimedContainer(file: { name: string; type: string }): AudioCon
   const extension = file.name.includes('.') ? file.name.split('.').pop() : undefined;
   const type = file.type.split(';')[0].trim().toLowerCase();
   const container = containerFromFileType(extension) ?? (GENERIC_TYPES.has(type) ? undefined : containerFromContentType(type));
-  if (!container) throw new Error(`choose an ${PUBLIC_AUDIO_FORMATS} file.`);
+  if (!container) throw new PlainError(`choose an ${PUBLIC_AUDIO_FORMATS} file.`);
   return container;
 }
 function processingRecipe(value: unknown, sourceBytes: number): UploadProcessing {
@@ -102,7 +103,7 @@ export function uploadStatus(value: unknown, operation: UploadOperation): Upload
     });
   };
   const receivedParts = receipts(value.receivedParts), reservedDigests = receipts(value.reservedDigests);
-  if (receivedParts.some(part => !reservedDigests.some(reserved => reserved.number === part.number && reserved.sha256 === part.sha256))) throw new Error('upload receipts disagree.');
+  if (receivedParts.some(part => !reservedDigests.some(reserved => reserved.number === part.number && reserved.sha256 === part.sha256))) throw new PlainError('upload receipts disagree.');
   const audioUrl = 'audioUrl' in value && typeof value.audioUrl === 'string' ? value.audioUrl : undefined;
   if (['complete', 'published'].includes(value.state) && !audioUrl) throw new Error('completed upload has no audio address.');
   if (!['complete', 'published'].includes(value.state) && audioUrl !== undefined) throw new Error('unfinished upload has an audio address.');
@@ -133,23 +134,23 @@ export async function transferParts(operation: UploadOperation, reader: ChunkRea
   const active = () => { if (signal.aborted) throw new Error('upload paused.'); };
   try {
     active();
-    if (reader.size !== operation.sizeBytes) throw new Error('choose the original file with the same size.');
+    if (reader.size !== operation.sizeBytes) throw new PlainError('choose the original file with the same size.');
     const status = await transport.status();
     active();
     if (status.state === 'complete' || status.state === 'published') return status;
     if (status.state === 'completing' || status.state === 'processing') return await transport.finish();
-    if (status.state !== 'transferring') throw new Error('this upload cannot resume. check its status.');
+    if (status.state !== 'transferring') throw new PlainError('this upload cannot resume. check its status.');
     const read = async (number: number) => {
       active();
       const offset = (number - 1) * UPLOAD_PART_BYTES, length = Math.min(UPLOAD_PART_BYTES, operation.sizeBytes - offset);
       const bytes = await reader.read(offset, length);
       active();
-      if (bytes.byteLength !== length) throw new Error('could not read the complete audio part.');
+      if (bytes.byteLength !== length) throw new PlainError('could not read the complete audio part.');
       return bytes;
     };
     for (const part of status.reservedDigests) {
       progress((part.number - 1) * UPLOAD_PART_BYTES, true);
-      if (await digest(await read(part.number)) !== part.sha256) throw new Error('this file differs from the uploaded parts. choose the original file.');
+      if (await digest(await read(part.number)) !== part.sha256) throw new PlainError('this file differs from the uploaded parts. choose the original file.');
     }
     const received = new Set(status.receivedParts.map(part => part.number));
     let sent = status.receivedParts.reduce((sum, part) => sum + Math.min(UPLOAD_PART_BYTES, operation.sizeBytes - (part.number - 1) * UPLOAD_PART_BYTES), 0);

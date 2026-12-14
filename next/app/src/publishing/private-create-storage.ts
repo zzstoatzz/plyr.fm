@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { createMMKV } from 'react-native-mmkv';
 import type { PrivateCreate, PrivateCreateStorage } from '@plyr/next-core/publishing/private-music';
 import { privateLibrary } from './private-config';
@@ -16,16 +17,16 @@ export const privateCreateStorage: PrivateCreateStorage = {
   async put(operation) {
     const previous = storage.getString(key(operation));
     if (previous !== undefined) {
-      if (!samePrivateCreate(privateCreate(JSON.parse(previous), operation.owner), operation)) throw new Error('another private creation uses this address.');
+      if (!samePrivateCreate(privateCreate(JSON.parse(previous), operation.owner), operation)) throw new PlainError('another private creation uses this address.');
       return;
     }
     const encoded = JSON.stringify(privateCreate(operation, operation.owner));
     storage.set(key(operation), encoded);
-    if (storage.getString(key(operation)) !== encoded) throw new Error('could not save private recovery.');
+    if (storage.getString(key(operation)) !== encoded) throw new PlainError('could not save private recovery.');
   },
   async archive(operation, archived) {
     const current = privateCreate(JSON.parse(storage.getString(key(operation)) ?? 'null'), operation.owner);
-    if (!samePrivateCreate(current, operation)) throw new Error('private recovery changed.');
+    if (!samePrivateCreate(current, operation)) throw new PlainError('private recovery changed.');
     storage.set(key(operation), JSON.stringify({ ...current, archived }));
   },
   async delete(operation) { storage.remove(key(operation)); },

@@ -41,11 +41,11 @@ export function TrackLikes({ track, compact = false, returnTo, menu = false, ico
 export async function toggleLike(track: Track) {
   const before = likes.snapshot(track);
   // "retry like status" only reads it again; it never flips a like the label didn't offer
-  if (!before.known && before.error) { toast.error('failed to load like — retrying'); await likes.load(track); return; }
+  if (!before.known && before.error) { toast.error('couldn’t load that like. retrying…'); await likes.load(track); return; }
   const outcome = await likes.toggle(track);
   if (!outcome) return;
   const key = `like:${track.record.uri}`;
-  if (outcome.failed) toast.add('failed to update like', 'error', 5000, undefined, key);
+  if (outcome.failed) toast.add('couldn’t update that like', 'error', 5000, undefined, key);
   else if (outcome.changed) toast.add(`${outcome.value ? 'liked' : 'unliked'} ${track.metadata.title}`, outcome.value ? 'success' : 'info', 3000, undefined, key);
 }
 

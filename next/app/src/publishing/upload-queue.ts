@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { useSyncExternalStore } from 'react';
 import { CryptoDigestAlgorithm, digest, randomUUID } from 'expo-crypto';
 import { trackIdFromUri } from '@plyr/next-core/api';
@@ -23,7 +24,7 @@ export const uploadQueue = createUploadQueue({
   applyGenreTags: (session, uri) => applyGenreTags(() => createPds(session()), uri),
   saveBuyLink: (session, subject, link) => {
     const account = session();
-    if (!account.agent || !account.accountSync) throw new Error('sign in again to save buy links');
+    if (!account.agent || !account.accountSync) throw new PlainError('sign in again to save buy links');
     return addBuyLink(accountSettings(account.agent, new AbortController().signal), subject, link);
   },
   onJob(job) {

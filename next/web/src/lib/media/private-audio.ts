@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import type { GatedAudioSource } from '@plyr/next-core/gated-audio';
 
 const prefix = '/__plyr_private_audio/';
@@ -33,7 +34,7 @@ function listen() {
 }
 
 async function prepare() {
-	if (!('serviceWorker' in navigator)) throw new Error('protected streaming is not supported by this browser');
+	if (!('serviceWorker' in navigator)) throw new PlainError('protected streaming is not supported by this browser');
 	listen();
 	await navigator.serviceWorker.register('/private-audio-worker.js', { scope: '/', updateViaCache: 'none' });
 	await navigator.serviceWorker.ready;

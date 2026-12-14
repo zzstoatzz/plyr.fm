@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { onMount, tick, untrack } from 'svelte';
@@ -55,7 +56,7 @@
       if (did && (status === 'indexed' || status === 'pending')) ownPlaylists.added(did, list.record.uri, track);
       if (current()) announce(playlistName(list), status, list.id);
     } catch (failure) {
-      if (current()) error = failure instanceof Error ? failure.message : 'could not add this track. try again.';
+      if (current()) error = sayFailure(failure, 'could not add this track. try again.');
     } finally { if (current()) { busy = false; adding = undefined; } }
   }
 
@@ -88,7 +89,7 @@
     } catch (failure) {
       if (!current()) return;
       // Keep the name so a retry is one tap.
-      error = failure instanceof Error ? failure.message : 'could not create this playlist. try again.';
+      error = sayFailure(failure, 'could not create this playlist. try again.');
       await journal.refresh();
     } finally { if (current()) busy = false; }
   }

@@ -207,6 +207,79 @@ test("an album's worth of uploads can be open at once within the byte cap", asyn
   expect((await (await setup(claim(owner))).send("POST")).status).toBe(200);
 });
 
+test("uploads nobody finished let go of their bytes and their place in the limit", async () => {
+  const owner = claim().owner;
+  const published = await setup(claim(owner));
+  await published.send("POST"); await published.send("PUT", "/parts/1", "0123456789"); await published.send("POST", "/finish");
+  const transfer = await setup(claim(owner));
+  await transfer.send("POST");
+  await runInDurableObject(published.stub, async (_, state) => {
+    const model = new UploadSessions(state.storage, env.AUDIO, async () => "absent");
+    // both ran out of checks: a finished upload nobody published, and a transfer that stopped halfway
+    for (const id of [published.value.uploadId, transfer.value.uploadId]) {
+      const current = await session(state, id);
+      current.nextCheck = null;
+      await model.save(current);
+    }
+    const finished = await session(state, published.value.uploadId), halfway = await session(state, transfer.value.uploadId);
+    expect(finished.expireAt).toBe(finished.createdAt + 7 * 86400000);
+    expect(halfway.expireAt).toBe(halfway.createdAt + 86400000);
+    expect(model.view(finished).recoveryRequired).toBe(true);
+    await model.alarm();
+    expect((await session(state, published.value.uploadId)).state).toBe("complete");
+    for (const id of [published.value.uploadId, transfer.value.uploadId]) {
+      const current = await session(state, id);
+      current.expireAt = Date.now() - 1;
+      await state.storage.put(`session:${id}`, current);
+    }
+    await model.alarm();
+    for (const id of [published.value.uploadId, transfer.value.uploadId]) {
+      const current = await session(state, id);
+      expect(current.state).toBe("cancelled");
+      expect(await env.AUDIO.head(current.key)).toBeNull();
+    }
+    expect(await state.storage.get("active")).toEqual([]);
+  });
+});
+
+test("an expiring upload a record already names is published, not deleted", async () => {
+  const f = await setup();
+  await f.send("POST"); await f.send("PUT", "/parts/1", "0123456789"); await f.send("POST", "/finish");
+  await runInDurableObject(f.stub, async (_, state) => {
+    const model = new UploadSessions(state.storage, env.AUDIO, async () => "published");
+    const current = await session(state, f.value.uploadId);
+    current.nextCheck = null; current.expireAt = Date.now() - 1;
+    await state.storage.put(`session:${f.value.uploadId}`, current);
+    await model.alarm();
+    const after = await session(state, f.value.uploadId);
+    expect(after.state).toBe("published");
+    expect(await env.AUDIO.head(after.key)).not.toBeNull();
+  });
+});
+
+test("a converter outage pauses a conversion with backoff instead of giving up after minutes", async () => {
+  const f = await setup();
+  await f.send("POST"); await f.send("PUT", "/parts/1", "0123456789");
+  await runInDurableObject(f.stub, async (_, state) => {
+    const model = new UploadSessions(state.storage, env.AUDIO, async () => "absent", Date.now, async () => { throw new Error("processing executor unavailable"); });
+    const current = await session(state, f.value.uploadId);
+    current.state = "processing";
+    await state.storage.put(`session:${f.value.uploadId}`, current);
+    for (let check = 1; check <= 40; check++) {
+      const due = await session(state, f.value.uploadId);
+      due.nextCheck = Date.now() - 1;
+      await state.storage.put(`session:${f.value.uploadId}`, due);
+      await model.alarm();
+    }
+    // 40 failed checks used to be 20 minutes and a dead end; now it is still waiting, at most ten minutes between tries
+    const after = await session(state, f.value.uploadId);
+    expect(after.state).toBe("processing");
+    expect(after.nextCheck).not.toBeNull();
+    expect(after.nextCheck! - Date.now()).toBeLessThanOrEqual(600000);
+    expect(model.view(after).recoveryRequired).toBe(false);
+  });
+});
+
 test("digest intent without R2 receipt survives eviction without claiming received bytes", async () => {
   const f = await setup();
   await f.send("POST");
@@ -271,7 +344,7 @@ test("old publication recovery serializes new parts and cancellation without cha
     const inspecting = new Promise<void>(resolve => { entered = resolve; });
     const held = new Promise<void>(resolve => { release = resolve; });
     const model = new UploadSessions(state.storage, env.AUDIO, async () => { entered(); await held; return "absent"; });
-    const alarm = model.exclusive(() => model.alarm());
+    const alarm = model.alarm();
     await inspecting;
     const order: string[] = [];
     const part = model.exclusive(async () => {

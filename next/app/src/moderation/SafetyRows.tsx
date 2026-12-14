@@ -1,3 +1,4 @@
+import { plainMessage } from '@plyr/next-core/plain-error';
 import { useState } from 'react';
 import { ActionRow } from '../ActionRow';
 import { useAuth } from '../auth';
@@ -24,7 +25,7 @@ export function BlockRow({ did: target, name, done }: { did: string; name: strin
       toast.info(blocked ? `unblocked ${name}` : `blocked ${name}. you won’t see their tracks or comments.`, 4000);
       done?.();
     } catch (failure) {
-      toast.error(failure instanceof Error && failure.message !== 'account changed' ? failure.message : `couldn’t ${blocked ? 'unblock' : 'block'} ${name}. try again.`);
+      toast.error(plainMessage(failure) ?? `couldn’t ${blocked ? 'unblock' : 'block'} ${name}. try again.`);
     } finally {
       setBusy(false);
     }

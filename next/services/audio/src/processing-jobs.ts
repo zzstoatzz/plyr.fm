@@ -11,6 +11,10 @@ export type ProcessingJob = {
   /** the executor last answered busy: the attempt is in line, not running, so its lease can't lapse into a failure */
   waiting?: boolean; multipartId?: string; parts: Record<number, Part>; outputSize?: number; duration?: number;
   failure?: ProcessingFailure;
+  /** attempts the executor never picked up (it couldn't reach us); they cost the upload nothing */
+  unreached?: number; unreachedLapse?: boolean;
+  /** an unreached attempt's replacement waits until then, backing off */
+  notBefore?: number;
 };
 type Settings = { secret: string; url: string; auth: string };
 type Bucket = Pick<R2Bucket, "get" | "head" | "delete" | "createMultipartUpload" | "resumeMultipartUpload">;
@@ -18,6 +22,9 @@ const lease = 90000;
 const lifetime = 7200000;
 // the executor answers 429 while its one slot runs someone else's attempt; asking again soon picks the slot up when it frees
 const busyRetry = 10000;
+// an executor that takes attempts but never calls back is broken or unreachable, not the audio: keep asking for about a day
+const unreachedLimit = 100;
+const unreachedBackoffCap = 900000;
 
 export class ProcessingJobs {
   private pending = Promise.resolve();
@@ -60,7 +67,9 @@ export class ProcessingJobs {
         await this.save(current);
       }
       if (current && (retry || (current.phase === "running" && current.leaseUntil <= this.now()))) {
-        current.failure ??= current.phase === "running" ? "lease_expired" : "executor_failed";
+        // taken but never heard from (no heartbeat, e.g. it couldn't open a connection back): that's the executor, not the file
+        if (!retry && current.phase === "running" && !current.started) current.unreachedLapse = true;
+        else current.failure ??= current.phase === "running" ? "lease_expired" : "executor_failed";
         current.phase = "cleanup";
         await this.save(current);
       }
@@ -70,15 +79,21 @@ export class ProcessingJobs {
           catch (error) { if (!absentMultipart(error) && !await this.bucket.head(current.key)) throw new UploadFailure(503, "processing cleanup requires recovery"); }
         }
         await this.bucket.delete(current.key);
-        if (current.failure === "output_budget_exceeded" || (current.attempts >= 3 && !retry)) {
+        const unreached = current.unreachedLapse && !retry ? (current.unreached ?? 0) + 1 : 0;
+        if (unreached > unreachedLimit) { current.failure = "lease_expired"; current.unreachedLapse = false; }
+        if (current.failure === "output_budget_exceeded" || (!current.unreachedLapse && current.attempts >= 3 && !retry) || unreached > unreachedLimit) {
           current.phase = "recovery";
           await this.save(current);
           return current;
         }
         const generation = current.claim.generation + 1;
-        current = this.fresh(session, current.claim.ownerHash, generation, retry ? 1 : current.attempts + 1);
+        const lapsed = current.unreachedLapse && !retry;
+        const attempts = retry ? 1 : lapsed ? current.attempts : current.attempts + 1;
+        current = { ...this.fresh(session, current.claim.ownerHash, generation, attempts),
+          ...(lapsed ? { unreached, notBefore: this.now() + Math.min(unreachedBackoffCap, 60000 * 2 ** Math.min(unreached - 1, 4)) } : {}) };
       }
       if (!current) current = this.fresh(session, await ownerHash(session.owner), 1, 1);
+      if (current.phase === "preparing" && current.notBefore && current.notBefore > this.now()) { await this.save(current); return current; }
       if (current.phase === "preparing") {
         if (current.starts >= 3) { current.phase = "recovery"; current.failure = "executor_failed"; await this.save(current); return current; }
         current.starts += 1;
@@ -93,6 +108,7 @@ export class ProcessingJobs {
     });
     if (job.phase === "ready") return this.ready(job);
     if (job.phase === "recovery") return { ready: false, nextCheck: null, failure: job.failure };
+    if (job.phase === "preparing" && job.notBefore) return { ready: false, nextCheck: job.notBefore };
     if (job.phase === "completing") {
       await this.finish(job.claim);
       const completed = await this.load(session.uploadId);

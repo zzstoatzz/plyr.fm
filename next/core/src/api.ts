@@ -3,6 +3,7 @@ import { PlayDeliveryError, type PlayReceipt, type QualifiedPlay } from './play-
 import { canonicalId, uriFromId } from './record-ids.ts';
 import { readableError } from './api-errors.ts';
 import { parseTrackWaveform, type TrackWaveformBody } from './track-waveform.ts';
+import { PlainError } from './plain-error.ts';
 
 export interface Page<T> {
 	object: 'list';
@@ -146,7 +147,7 @@ export interface ChartEntry {
 
 export type AwaitStatus = 'indexed' | 'deleted' | 'absent' | 'rejected' | 'pending';
 
-export class ApiError extends Error {
+export class ApiError extends PlainError {
 	constructor(
 		readonly status: number,
 		message: string

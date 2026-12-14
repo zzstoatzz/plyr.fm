@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import type { createPublicPds } from '../pds';
 import type { CreateResult } from './create-record';
 import { uploadPublication, type UploadOperation, type UploadStatus, type UploadStorage } from './upload-model';
@@ -19,20 +20,20 @@ export async function recoverUpload({ operation, action, pds, storage, transport
   async function assertPending() {
     const pending = await storage.load(operation.owner);
     assertCurrent();
-    if (!pending.some(item => item.uploadId === operation.uploadId && item.uri === operation.uri)) throw new Error('this upload was already dismissed.');
+    if (!pending.some(item => item.uploadId === operation.uploadId && item.uri === operation.uri)) throw new PlainError('this upload was already dismissed.');
   }
 
   await assertPending();
   if (action === 'archive') {
     const status = await transport.status();
-    if (status.state !== 'complete' || !status.audioUrl) throw new Error('only an unpublished completed upload can be set aside.');
+    if (status.state !== 'complete' || !status.audioUrl) throw new PlainError('only an unpublished completed upload can be set aside.');
     await pds.archiveUploadedTrack(uploadPublication(operation, status), status.audioUrl);
     update({ status, archived: true, message: 'creation set aside. the uploaded audio remains available for recovery.' });
     return 'archived';
   }
   if (action === 'done') {
     const status = await transport.status();
-    if (status.state !== 'published' && status.state !== 'cancelled') throw new Error('this upload still needs recovery.');
+    if (status.state !== 'published' && status.state !== 'cancelled') throw new PlainError('this upload still needs recovery.');
     const pending = (await pds.pendingCreates('track')).find(item => item.rkey === operation.rkey);
     assertCurrent();
     if (pending) await pds.dismissCreate(pending, true);
@@ -48,7 +49,7 @@ export async function recoverUpload({ operation, action, pds, storage, transport
       status = await transport.cancel();
     }
     update({ status });
-    if (status.state !== 'cancelled') throw new Error('cancellation is not confirmed. check this upload again.');
+    if (status.state !== 'cancelled') throw new PlainError('cancellation is not confirmed. check this upload again.');
     assertCurrent();
     await storage.delete(operation);
     return 'cancelled';

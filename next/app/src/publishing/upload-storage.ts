@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { createMMKV } from 'react-native-mmkv';
 import { sameRecord } from '@plyr/next-core/publishing/create-operation';
 import { uploadOperation, type UploadStorage } from '@plyr/next-core/publishing/upload-model';
@@ -14,11 +15,11 @@ export const uploadStorage: UploadStorage = {
   async put(operation) {
     const key = `${operation.owner}/${operation.uploadId}`, value = JSON.stringify(operation), previous = storage.getString(key);
     if (previous !== undefined) {
-      if (!sameRecord(uploadOperation(JSON.parse(previous), operation.owner), operation)) throw new Error('another upload uses this address.');
+      if (!sameRecord(uploadOperation(JSON.parse(previous), operation.owner), operation)) throw new PlainError('another upload uses this address.');
       return;
     }
     storage.set(key, value);
-    if (storage.getString(key) !== value) throw new Error('could not save upload recovery.');
+    if (storage.getString(key) !== value) throw new PlainError('could not save upload recovery.');
   },
   async delete(operation) {
     if (operation.draftId) await queuedDrafts.take({ owner: operation.owner, id: operation.draftId });
@@ -35,10 +36,10 @@ export const queuedDrafts: QueuedUploadDrafts = {
   },
   async put(draft) {
     const key = queuedUploadKey(draft);
-    if (drafts.contains(key)) throw new Error('another queued upload uses this address.');
+    if (drafts.contains(key)) throw new PlainError('another queued upload uses this address.');
     const value = JSON.stringify(draft);
     drafts.set(key, value);
-    if (drafts.getString(key) !== value) throw new Error('could not save the queued upload.');
+    if (drafts.getString(key) !== value) throw new PlainError('could not save the queued upload.');
   },
   async take(draft) {
     return drafts.remove(queuedUploadKey(draft));
@@ -46,7 +47,7 @@ export const queuedDrafts: QueuedUploadDrafts = {
   async has(draft) { return drafts.contains(queuedUploadKey(draft)); },
   async withLock(draft, task) {
     const key = queuedUploadKey(draft);
-    if (lockedDrafts.has(key)) throw new Error('this queued upload is already open.');
+    if (lockedDrafts.has(key)) throw new PlainError('this queued upload is already open.');
     lockedDrafts.add(key);
     try { return await task(); }
     finally { lockedDrafts.delete(key); }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { PlainError } from '@plyr/next-core/plain-error';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
@@ -64,7 +65,7 @@
 	async function roomClient(check: () => void) {
 		const activeRoom = room;
 		const { did, agent } = account;
-		if (!activeRoom || !did || !agent) throw new Error('sign in to join this jam.');
+		if (!activeRoom || !did || !agent) throw new PlainError('sign in to join this jam.');
 		const [{ jamSpace, joinJam }, { P256Keypair }] = await Promise.all([import('$lib/jam-space'), import('@atproto/crypto')]);
 		check();
 		const space = jamSpace(agent, did, activeRoom.host, activeRoom.key, {
@@ -72,7 +73,7 @@
 			keypair: () => P256Keypair.create()
 		});
 		const checkAccount = () => {
-			if (auth.getAuth().agent !== agent) throw new Error('account changed.');
+			if (auth.getAuth().agent !== agent) throw new PlainError('account changed.');
 		};
 		return {
 			space,
@@ -97,7 +98,7 @@
 
 	function enter(create: boolean, fromQueue = false) {
 		return run(async check => {
-			if (player.privateMode) throw new Error('play a public track before joining a jam.');
+			if (player.privateMode) throw new PlainError('play a public track before joining a jam.');
 			const current = player.current;
 			const capture = current && (!trackId || fromQueue || current.id === trackId) && !player.liveStation
 				? { tracks: player.queue, index: player.index, duration: player.length || player.duration, position: player.position, playing: player.playing }
@@ -116,7 +117,7 @@
 					try { ref = jamTrack(track, await audioDuration(source.url)); }
 					finally { source.release?.(); }
 				}
-				if (!ref) throw new Error('couldn’t restore the jam’s track.');
+				if (!ref) throw new PlainError('couldn’t restore the jam’s track.');
 				return { queue: [ref], index: 0, playing: snapshot.playing, positionMs: Math.min(ref.durationMs, snapshot.positionMs) };
 			}
 			if (create) {

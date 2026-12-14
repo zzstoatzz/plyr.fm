@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import type { Did } from '../auth-state.ts';
 import { audioOrigin, serviceMediaUrl } from '../downloads/manifest.ts';
 import { rawCidDigest } from './audio-delivery.ts';
@@ -73,16 +74,16 @@ async function plyrCopy(audioUrl: string, fetcher: typeof fetch, signal?: AbortS
   const media = serviceMediaUrl(audioUrl);
   if (media) {
     const response = await fetcher(`${media}/manifest`, { signal, credentials: 'omit', cache: 'no-store' });
-    if (!response.ok) throw new Error('the original is unavailable.');
+    if (!response.ok) throw new PlainError('the original is unavailable.');
     const manifest = await response.json() as { original?: { url?: unknown; contentType?: unknown; sizeBytes?: unknown } };
     const original = manifest.original;
     if (original?.url !== `${media}/original` || typeof original.contentType !== 'string' || typeof original.sizeBytes !== 'number')
-      throw new Error('the original is unavailable.');
+      throw new PlainError('the original is unavailable.');
     return { url: original.url, contentType: original.contentType, sizeBytes: original.sizeBytes };
   }
   const url = canonicalAudio(audioUrl);
   const head = await fetcher(url, { method: 'HEAD', signal, credentials: 'omit' });
-  if (!head.ok) throw new Error('the plyr.fm copy is unavailable.');
+  if (!head.ok) throw new PlainError('the plyr.fm copy is unavailable.');
   const length = Number(head.headers.get('content-length'));
   return { url, contentType: head.headers.get('content-type') ?? undefined, sizeBytes: Number.isSafeInteger(length) && length > 0 ? length : undefined };
 }
@@ -199,7 +200,7 @@ export async function moveAudioGap(ctx: GapContext, gap: AudioGap, { onProgress,
   const check = () => { assertSession?.(); signal?.throwIfAborted(); };
   const read = async () => {
     const current = await repoOk(getRecord(ctx.rpc, { params: { repo: ctx.did, collection: ctx.collection, rkey: gap.rkey } }));
-    if (current.uri !== gap.uri || !current.cid) throw new Error('could not read this track.');
+    if (current.uri !== gap.uri || !current.cid) throw new PlainError('could not read this track.');
     return { value: current.value, cid: current.cid };
   };
   check();
@@ -231,9 +232,9 @@ export async function moveAudioGap(ctx: GapContext, gap: AudioGap, { onProgress,
       if (await sha256Hex(bytes) !== digest) continue;
       check();
       const uploaded = await repoOk(uploadRepoBlob(ctx.rpc, { input: bytes, headers: { 'content-type': blobMime(current.value.audioBlob) ?? 'application/octet-stream' } }));
-      if (blobCid(uploaded.blob) !== now.blobCid) throw new Error('your PDS stored a different file.');
+      if (blobCid(uploaded.blob) !== now.blobCid) throw new PlainError('your PDS stored a different file.');
       // an upload the record doesn't reference yet can be dropped by the PDS; only a served blob counts
-      if (await pdsHasBlob(ctx, now.blobCid, signal) !== true) throw new Error("your PDS didn't keep the file.");
+      if (await pdsHasBlob(ctx, now.blobCid, signal) !== true) throw new PlainError("your PDS didn't keep the file.");
       return 'moved';
     }
     return 'no-copy';
@@ -245,11 +246,11 @@ export async function moveAudioGap(ctx: GapContext, gap: AudioGap, { onProgress,
   if ((copy.sizeBytes ?? 0) > MAX_AUDIO_BYTES) return 'too-big';
   check();
   const response = await fetcher(copy.url, { signal, credentials: 'omit', cache: 'no-store' });
-  if (!response.ok) throw new Error('the plyr.fm copy is unavailable.');
+  if (!response.ok) throw new PlainError('the plyr.fm copy is unavailable.');
   let bytes: ArrayBuffer;
   try { bytes = await readBytes(response, onProgress, copy.sizeBytes, MAX_AUDIO_BYTES); }
   catch (failure) { if (failure instanceof TooBig) return 'too-big'; throw failure; }
-  if (copy.sizeBytes && bytes.byteLength !== copy.sizeBytes) throw new Error('the download was cut short. try again.');
+  if (copy.sizeBytes && bytes.byteLength !== copy.sizeBytes) throw new PlainError('the download was cut short. try again.');
   const contentType = copy.contentType?.split(';')[0].trim() || response.headers.get('content-type') || 'audio/mpeg';
   check();
   let blob: unknown;

@@ -1,3 +1,4 @@
+import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { Action, Copy } from '../controls';
@@ -20,7 +21,7 @@ export function useLargeUploads(auth: Auth, onChange: () => Promise<unknown>, on
   const [busy, setBusy] = useState<string>();
   const controller = useRef<AbortController | undefined>(undefined), live = useRef(true);
   const current = () => live.current && getAuth().did === auth.did && getAuth().rpc === auth.rpc;
-  const assertCurrent = () => { if (!current()) throw new Error('account changed. resume from the original account.'); };
+  const assertCurrent = () => { if (!current()) throw new PlainError('account changed. resume from the original account.'); };
   useEffect(() => { live.current = true; return () => { live.current = false; controller.current?.abort(); }; }, []);
   const refresh = useCallback(async () => {
     try {
@@ -44,7 +45,7 @@ export function useLargeUploads(auth: Auth, onChange: () => Promise<unknown>, on
         uploadQueue.dismissRecovery(operation, disposition);
         onDismiss(operation);
       }
-    } catch (failure) { update(operation, { message: failure instanceof Error ? failure.message : 'upload stopped. check its status.' }); }
+    } catch (failure) { update(operation, { message: sayFailure(failure, 'upload stopped. check its status.') }); }
     finally {
       controller.current = undefined;
       if (current()) { setBusy(undefined); await refresh(); await onChange(); }
@@ -67,7 +68,7 @@ function LargeUpload({ operation, uploads, disabled }: { operation: UploadOperat
   const title = typeof operation.record.title === 'string' ? operation.record.title : operation.name;
   function carryOn(original?: MediaFile) {
     try { uploadQueue.continue(operation, original); setPickError(undefined); }
-    catch (failure) { setPickError(failure instanceof Error ? failure.message : 'could not resume this upload.'); }
+    catch (failure) { setPickError(sayFailure(failure, 'could not resume this upload.')); }
   }
   async function choose() {
     try { const next = await pickMedia('audio/*'); if (next) setFile(next); setPickError(undefined); }

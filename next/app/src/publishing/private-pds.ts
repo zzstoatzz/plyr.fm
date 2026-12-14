@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { P256Keypair } from '@atproto/crypto';
 import { TID } from '@atproto/common-web';
 import { getRandomBytesAsync, randomUUID } from 'expo-crypto';
@@ -26,7 +27,7 @@ async function saveCover(artwork: PrivateArtwork, auth: Auth): Promise<string> {
     keypair: async () => P256Keypair.import(await getRandomBytesAsync(32)),
   });
   const bytes = new Uint8Array(await response.arrayBuffer());
-  if (!bytes.byteLength || bytes.byteLength > MAX_ARTWORK_BYTES) throw new Error('could not load this cover');
+  if (!bytes.byteLength || bytes.byteLength > MAX_ARTWORK_BYTES) throw new PlainError('could not load this cover');
   // written under a temporary name and moved into place, so an interrupted write is never cached under the cid
   const part = new File(directory, `${artwork.cid}.${randomUUID()}.part`);
   try {

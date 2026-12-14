@@ -1,3 +1,4 @@
+import { sayFailure } from './plain-error.ts';
 import type { LikeActor, Page, Track, TrackLike } from './api.ts';
 import { createLatestWriter } from './latest-write.ts';
 import { reportError as report } from './report-error.ts';
@@ -138,7 +139,7 @@ export function createTrackLikes<Session extends Account>({ getAuth, createPds, 
     // the next look at who liked it reads the appview again; your own like shows from here until then
     const list = lists.get(uri);
     if (list) list.at = 0;
-    if (outcome.failed) state.error = outcome.error instanceof Error ? outcome.error.message : 'could not update this like.';
+    if (outcome.failed) state.error = sayFailure(outcome.error, 'could not update this like.');
     emit();
     return outcome;
   }

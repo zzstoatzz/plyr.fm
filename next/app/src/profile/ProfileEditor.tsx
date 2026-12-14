@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Image, Pressable, View } from 'react-native';
@@ -85,7 +86,7 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
   function choosePhoto() {
     setImageError(undefined);
     void pickAvatar().then(file => { if (file && current()) update({ file }); })
-      .catch(failure => { if (current()) setImageError(failure instanceof Error ? failure.message : 'could not open this image. choose a different photo.'); });
+      .catch(failure => { if (current()) setImageError(sayFailure(failure, 'could not open this image. choose a different photo.')); });
   }
 
   function changePhoto() {
@@ -110,7 +111,7 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
       profile.retry();
     } catch (failure) {
       locked.current = false;
-      if (current()) setError(failure instanceof Error ? failure.message : 'could not save profile.');
+      if (current()) setError(sayFailure(failure, 'could not save profile.'));
     } finally {
       if (current()) setBusy(false);
     }

@@ -95,7 +95,7 @@ async function diagnose(owner, xrpc) {
     }
     console.log('read-only diagnostic: no record in the three bounded public collections');
   } catch (error) {
-    await writeFile(`${output}/failure.json`, JSON.stringify({ stage, error: error.name, message: error.message }));
+    await writeFile(`${output}/failure.json`, JSON.stringify({ stage, error: error.name, message: error.message, ...(typeof error.code === 'string' ? { code: error.code } : {}) }));
     throw error;
   }
 }

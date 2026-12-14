@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -51,7 +52,7 @@ export function CommentComposer({ track, positionMs, returnTo }: { track: Track;
       setPinned(undefined);
       toast.success(`commented at ${clock(moment / 1000)}`);
     } catch (cause) {
-      setError(cause instanceof Error && cause.message ? `couldn’t post your comment: ${cause.message}` : 'couldn’t post your comment. try again.');
+      setError(sayFailure(cause, 'couldn’t post your comment. try again.'));
     } finally {
       setSending(false);
     }

@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { ExpoOAuthClient, TokenInvalidError, TokenRefreshError, TokenRevokedError, type OAuthSession } from '@atproto/oauth-client-expo';
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
@@ -120,16 +121,16 @@ export function canLogPlays() {
 
 export async function authorizeScrobbling() {
 	const { did, agent } = getAuth();
-	if (!did) throw new Error('sign in to connect teal.fm');
+	if (!did) throw new PlainError('sign in to connect teal.fm');
 	if (canScrobble()) return;
 	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, TEAL_SCOPE_PARTS, did);
 	await prepareQueueLogin();
-	if (getAuth().agent !== agent) throw new Error('account changed');
+	if (getAuth().agent !== agent) throw new PlainError('account changed');
 	const session = await oauthClient().signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });
 	const token = await session.getTokenInfo();
-	if (session.did !== did || getAuth().agent !== agent) throw new Error('account changed');
+	if (session.did !== did || getAuth().agent !== agent) throw new PlainError('account changed');
 	activate(session, token.scope);
-	if (!hasTealGrant(token.scope)) throw new Error('teal.fm permission was not granted');
+	if (!hasTealGrant(token.scope)) throw new PlainError('teal.fm permission was not granted');
 }
 
 /** asks the account host to let plyr.fm save hidden tags and blocks to the account's own preferences record */
@@ -149,12 +150,12 @@ async function authorizeGrant(part: string, granted: (scope: string) => boolean,
 	if (granted(grantedScope)) return;
 	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, [part], did);
 	await prepareQueueLogin();
-	if (getAuth().agent !== agent) throw new Error('account changed');
+	if (getAuth().agent !== agent) throw new PlainError('account changed');
 	const session = await oauthClient().signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });
 	const token = await session.getTokenInfo();
-	if (session.did !== did || getAuth().agent !== agent) throw new Error('account changed');
+	if (session.did !== did || getAuth().agent !== agent) throw new PlainError('account changed');
 	activate(session, token.scope);
-	if (!granted(token.scope)) throw new Error('permission was not granted');
+	if (!granted(token.scope)) throw new PlainError('permission was not granted');
 }
 
 export async function logout() {

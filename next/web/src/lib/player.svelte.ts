@@ -1,3 +1,4 @@
+import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { EmbedCaptureAnalysis } from './embed/capture-analysis';
 import type { EmbedSnapshot } from '@plyr/next-core/embed-events';
 import type { RadioStation } from '@plyr/next-core/radio';
@@ -311,12 +312,12 @@ class Player {
 
 	async joinJam(room: Pick<ActiveJam, 'host' | 'key'>, admit: () => Promise<{ ticket: string; websocketUrl: string }>, guard: () => void) {
 		const account = auth.getAuth();
-		if (!account.did || !account.agent || !account.jamSpace) throw new Error('enable jams to join this room.');
-		if (this.privateMode) throw new Error('play a public track before joining a jam.');
+		if (!account.did || !account.agent || !account.jamSpace) throw new PlainError('enable jams to join this room.');
+		if (this.privateMode) throw new PlainError('play a public track before joining a jam.');
 		const { createJamPlayback } = await import('@plyr/next-core/jam-playback');
 		guard();
-		if (auth.getAuth().agent !== account.agent) throw new Error('account changed. try again.');
-		if (this.privateMode) throw new Error('play a public track before joining a jam.');
+		if (auth.getAuth().agent !== account.agent) throw new PlainError('account changed. try again.');
+		if (this.privateMode) throw new PlainError('play a public track before joining a jam.');
 		if (!this.jam) this.#holdQueue();
 		this.#jam ??= createJamPlayback({
 			did: account.did, track: api.track, socket: url => new WebSocket(url),
@@ -741,7 +742,7 @@ class Player {
 				this.#startAt = undefined;
 				this.#detachMedia();
 				this.loading = false;
-				this.error = error instanceof Error ? error.message : 'could not load this audio';
+				this.error = sayFailure(error, 'could not load this audio');
 			}
 			return false;
 		}

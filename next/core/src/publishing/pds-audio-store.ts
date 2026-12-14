@@ -1,3 +1,4 @@
+import { PlainError, sayFailure, plainMessage } from '../plain-error.ts';
 import { findAudioGaps, moveAudioGap, type AudioGap, type GapContext } from './pds-audio-gaps.ts';
 import type { RepoRpc } from './repo-rpc.ts';
 import type { Did } from '../auth-state.ts';
@@ -98,7 +99,7 @@ export function createPdsAudioStore({ getAuth, subscribeAuth, collection, pdsEnd
     rows = { ...rows, ...Object.fromEntries(gaps.filter(gap => !settled(gap) || gap.tooBig).map(gap => [gap.uri, { state: gap.tooBig ? 'too-big' : 'waiting', progress: 0 } satisfies GapRow])) };
     emit();
     const set = (uri: string, row: GapRow) => { if (mine !== run) return; rows = { ...rows, [uri]: row }; emit(); };
-    const assertSession = () => { if (getAuth().did !== owner) throw new Error('you signed out before this finished.'); };
+    const assertSession = () => { if (getAuth().did !== owner) throw new PlainError('you signed out before this finished.'); };
     try {
       const ctx = { rpc, did: owner, collection, pds: await pdsEndpoint(owner), fetcher };
       let next = 0;
@@ -116,12 +117,12 @@ export function createPdsAudioStore({ getAuth, subscribeAuth, collection, pdsEnd
             } });
             set(gap.uri, { state: result, progress: 1 });
           } catch (failure) {
-            set(gap.uri, { state: 'failed', progress: 0, error: failure instanceof Error ? failure.message : 'something went wrong.' });
+            set(gap.uri, { state: 'failed', progress: 0, error: sayFailure(failure, "plyr.fm couldn't move this one. try again.") });
           }
         }
       }));
     } catch (failure) {
-      if (mine === run) for (const gap of todo) if (rows[gap.uri]?.state === 'waiting') rows = { ...rows, [gap.uri]: { state: 'failed', progress: 0, error: failure instanceof Error ? failure.message : undefined } };
+      if (mine === run) for (const gap of todo) if (rows[gap.uri]?.state === 'waiting') rows = { ...rows, [gap.uri]: { state: 'failed', progress: 0, error: plainMessage(failure) } };
     }
     // a switch to another account already reset everything
     if (mine !== run) return;

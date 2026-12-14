@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { agentTrackMoves } from '@plyr/next-core/access/move-agent';
 import { listPolicies } from '@plyr/next-core/access/policy-read';
 import type { Audience } from '@plyr/next-core/access/audience';
@@ -12,10 +13,10 @@ export const spacePolicies = (did: string) => (space: string) =>
 
 /** moves between who-can-listen choices on this account's PDS; refuses once the account changes */
 export function trackMoves(account: Account) {
-  if (!account.did || !account.agent) throw new Error('sign in to change who can listen.');
+  if (!account.did || !account.agent) throw new PlainError('sign in to change who can listen.');
   const { did, agent, rpc } = account;
   return agentTrackMoves(authConfig, agent, did, () => {
-    if (auth.getAuth().did !== did || auth.getAuth().rpc !== rpc) throw new Error('account changed. return to the original account.');
+    if (auth.getAuth().did !== did || auth.getAuth().rpc !== rpc) throw new PlainError('account changed. return to the original account.');
   });
 }
 

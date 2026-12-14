@@ -1,9 +1,10 @@
 import type { Agent } from '../auth-state.ts';
+import { PlainError } from '../plain-error.ts';
 
 type Config = { DOWNLOAD_AUTHORIZE_METHOD: string; JAM_COORDINATOR_URL: string; JAM_SERVICE_AUDIENCE: string };
 type Account = { did: string | null; agent: Agent | null; supporterDownloads: boolean };
 
-export class DownloadGrantRequired extends Error {
+export class DownloadGrantRequired extends PlainError {
   constructor() { super('sign in again to allow supporter download checks.'); }
 }
 
@@ -23,7 +24,7 @@ export function downloadDecision(value: unknown, viewer: string, record: RecordR
   if (!value || typeof value !== 'object' || !('viewer' in value) || value.viewer !== viewer
     || !('recordUri' in value) || value.recordUri !== record.uri || !('recordCid' in value) || value.recordCid !== record.cid
     || !('downloadPolicy' in value) || value.downloadPolicy !== 'supporters' || !('expiresAt' in value)
-    || typeof value.expiresAt !== 'number' || !Number.isSafeInteger(value.expiresAt) || value.expiresAt <= now || value.expiresAt > now + 30_000) throw new Error('could not verify download access. try again.');
+    || typeof value.expiresAt !== 'number' || !Number.isSafeInteger(value.expiresAt) || value.expiresAt <= now || value.expiresAt > now + 30_000) throw new PlainError('could not verify download access. try again.');
   return { expiresAt: value.expiresAt };
 }
 
@@ -39,9 +40,9 @@ export async function authorizeSupporterDownload({ DOWNLOAD_AUTHORIZE_METHOD, JA
     signal.throwIfAborted();
     const identity = await auth.agent.handle(`/xrpc/com.atproto.server.getServiceAuth?${new URLSearchParams({ aud: JAM_SERVICE_AUDIENCE, lxm: DOWNLOAD_AUTHORIZE_METHOD })}`, { signal: controller.signal });
     guard();
-    if (!identity.ok) throw new Error('could not verify your account for this download. reconnect and try again.');
+    if (!identity.ok) throw new PlainError('could not verify your account for this download. reconnect and try again.');
     const service: unknown = await identity.json();
-    if (!service || typeof service !== 'object' || !('token' in service) || typeof service.token !== 'string' || !service.token || service.token.length > 8192) throw new Error('could not verify download access. try again.');
+    if (!service || typeof service !== 'object' || !('token' in service) || typeof service.token !== 'string' || !service.token || service.token.length > 8192) throw new PlainError('could not verify download access. try again.');
     guard();
     const body = JSON.stringify({ serviceToken: service.token, recordUri: record.uri, recordCid: record.cid });
     let response: Response;
@@ -54,16 +55,16 @@ export async function authorizeSupporterDownload({ DOWNLOAD_AUTHORIZE_METHOD, JA
       await delay(BUSY_RETRY_DELAYS_MS[attempt], controller.signal);
       guard();
     }
-    if (!response.ok) throw new Error(response.status === 409 ? 'this track changed. try the download again.' : response.status === 503 ? 'download access checks are unavailable. try again.' : 'could not authorize this download.');
+    if (!response.ok) throw new PlainError(response.status === 409 ? 'this track changed. try the download again.' : response.status === 503 ? 'download access checks are unavailable. try again.' : 'could not authorize this download.');
     const value: unknown = await response.json();
     const decision = downloadDecision(value, auth.did, record);
     guard();
     return { guard, begin() {
       guard();
-      if (Date.now() >= decision.expiresAt) throw new Error('download access expired. try again.');
+      if (Date.now() >= decision.expiresAt) throw new PlainError('download access expired. try again.');
     } };
   } catch (error) {
-    if (controller.signal.aborted && !signal.aborted) throw new Error('download access checks timed out. try again.');
+    if (controller.signal.aborted && !signal.aborted) throw new PlainError('download access checks timed out. try again.');
     throw error;
   } finally { clearTimeout(timer); signal.removeEventListener('abort', abort); }
 }

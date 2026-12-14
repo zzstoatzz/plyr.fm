@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { formatPrice } from '@plyr/next-core/access/policy';
@@ -78,7 +79,7 @@ function ConnectSheet({ provider, address: initial, busy, close, connect }: {
       if (!products.length) setProblem(`nothing is for sale on ${provider.name} from ${address.trim().replace(/^@/, '')} yet.`);
       else setFound({ shop, products });
     } catch (failure) {
-      setProblem(failure instanceof Error ? failure.message : 'could not read that shop.');
+      setProblem(sayFailure(failure, 'could not read that shop.'));
     } finally { setLooking(false); }
   };
   return <Sheet title={`connect ${provider.name}`} close={close}>

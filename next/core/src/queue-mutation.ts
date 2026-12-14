@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 import type { JamTrack, Pending } from './jam-connection.ts';
 import { MAX_QUEUE_TRACKS } from './queue-state.ts';
 import { canonicalId } from './record-ids.ts';
@@ -69,6 +70,6 @@ export function mergeQueueMutations(previous: QueueMutation[], entries: QueueMut
     merged.set(entry.id, known ? { ...known, base: known.base ?? entry.base } : entry);
   }
   for (const id of remove) merged.delete(id);
-  if (merged.size > MAX_QUEUE_TRACKS) throw new Error('connect before adding more queue changes');
+  if (merged.size > MAX_QUEUE_TRACKS) throw new PlainError('connect before adding more queue changes');
   return [...merged.values()];
 }

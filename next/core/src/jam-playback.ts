@@ -1,3 +1,4 @@
+import { PlainError, sayFailure } from './plain-error.ts';
 import type { Track } from './api.ts';
 import { JamConnection, jamPosition, type JamConnectionOptions, type JamIntent, type JamPhase, type JamQueueEdit, type JamState, type JamTrack } from './jam-connection.ts';
 
@@ -95,7 +96,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     let pending = fetching.get(key);
     if (!pending) {
       pending = options.track(ref.id).then(track => {
-        if (track.record.uri !== ref.uri) throw new Error('the jam track has changed');
+        if (track.record.uri !== ref.uri) throw new PlainError('the jam track has changed');
         if (fetching.get(key) === pending) cache.set(key, track);
         return track;
       }).finally(() => { if (fetching.get(key) === pending) fetching.delete(key); });
@@ -117,7 +118,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
       }));
       if (version === stateVersion && connection === session) target().setQueue(tracks, state.index);
     } catch (failure) {
-      if (version === stateVersion && connection === session) update({ error: failure instanceof Error ? failure.message : 'could not load the jam queue' });
+      if (version === stateVersion && connection === session) update({ error: sayFailure(failure, 'could not load the jam queue') });
     }
   }
 
@@ -178,7 +179,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
           else if (!desired) target().pause();
           void hydrateQueue(connection.state!, work.version, connection);
         } catch (failure) {
-          if (request === generation && connection === session) update({ error: failure instanceof Error ? failure.message : 'could not play this jam', pendingSeekMs: undefined });
+          if (request === generation && connection === session) update({ error: sayFailure(failure, 'could not play this jam'), pendingSeekMs: undefined });
         }
       }
     } finally { if (synchronizationId === synchronization) synchronizing = false; }

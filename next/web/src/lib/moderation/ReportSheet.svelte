@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { onMount } from 'svelte';
   import { noteTooLong, REPORT_REASONS, type ReportReason } from '@plyr/next-core/moderation';
   import { addGrants, auth, grantFailure } from '$lib/auth';
@@ -47,7 +48,7 @@
     } catch (failure) {
       if (controller.signal.aborted) return;
       // keep what they picked and wrote, so trying again is one tap
-      error = failure instanceof Error ? failure.message : "that didn't go through. try again.";
+      error = sayFailure(failure, "that didn't go through. try again.");
     } finally {
       if (active === controller) { active = undefined; busy = false; }
     }

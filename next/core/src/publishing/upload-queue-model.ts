@@ -1,3 +1,5 @@
+import { UploadRequestError } from './upload-transport.ts';
+import { PlainError } from '../plain-error.ts';
 import { AUDIO_CONTAINERS, audioRoute, containerFromContentType, containerFromFileType, type AudioContainer, type AudioFormat } from '../audio-format.ts';
 import { MAX_AUDIO_BYTES } from './track-audio.ts';
 import { claimedContainer, MAX_SERVICE_AUDIO_BYTES, PUBLIC_AUDIO_FORMATS, type UploadProcessing, type UploadStatus } from './upload-model.ts';
@@ -26,12 +28,12 @@ export function outputBudget(sizeBytes: number, container: AudioContainer, durat
  * plyr.fm storage, the original kept. `format` is undefined when the bytes are no audio at all.
  */
 export function uploadRoute(file: { size: number }, format: AudioFormat | undefined, duration?: number, closed = false): UploadRoute {
-  if (!Number.isSafeInteger(file.size) || file.size <= 0) throw new Error('choose a nonempty audio file.');
-  if (file.size > MAX_SERVICE_AUDIO_BYTES) throw new Error('audio files are limited to 1.5 GiB.');
-  if (!format) throw new Error(`this file isn't audio plyr.fm can read. choose an ${PUBLIC_AUDIO_FORMATS} file.`);
+  if (!Number.isSafeInteger(file.size) || file.size <= 0) throw new PlainError('choose a nonempty audio file.');
+  if (file.size > MAX_SERVICE_AUDIO_BYTES) throw new PlainError('audio files are limited to 1.5 GiB.');
+  if (!format) throw new PlainError(`this file isn't audio plyr.fm can read. choose an ${PUBLIC_AUDIO_FORMATS} file.`);
   // closed audio lives in a space on the artist's PDS, never in plyr storage, so it goes as is
   if (closed) {
-    if (file.size > MAX_AUDIO_BYTES) throw new Error('closed tracks can be up to 100 MB for now.');
+    if (file.size > MAX_AUDIO_BYTES) throw new PlainError('closed tracks can be up to 100 MB for now.');
     return { kind: 'pds' };
   }
   if (audioRoute(format) === 'process') {
@@ -82,7 +84,7 @@ export function transient(failure: unknown) {
   if (failure instanceof TypeError) return true;
   const status = failure && typeof failure === 'object' && 'status' in failure && typeof failure.status === 'number' ? failure.status : undefined;
   // the upload service takes one request per account at a time and turns away a third in line
-  if (status === 409 && failure instanceof Error && failure.message === 'upload operation in progress') return true;
+  if (status === 409 && failure instanceof UploadRequestError && failure.code === 'upload operation in progress') return true;
   return status !== undefined && (status === 408 || status === 429 || status >= 500);
 }
 

@@ -1,9 +1,9 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { useEffect, useRef } from 'react';
 import { keepPlayingSource } from '@plyr/next-core/keep-playing';
 import { api } from '../api-client';
 import { API_URL } from '../config';
 import { useAuth } from '../auth';
-import { errorMessage } from '../CatalogPieces';
 import { blockedSet, useBlocked } from '../moderation/blocking';
 import { useAppPreferences } from '../preference-context';
 import { usePlayback } from '../playback-context';
@@ -42,7 +42,7 @@ export function SiriHost() {
         else latest.current.player.play(start.track, start.queue, start.label);
         void native!.finish(request.id, null);
       } catch (error) {
-        void native!.finish(request.id, error instanceof SiriRefusal ? error.message : `plyr.fm couldn’t play that: ${errorMessage(error)}`);
+        void native!.finish(request.id, error instanceof SiriRefusal ? error.message : sayFailure(error, 'plyr.fm couldn’t play that.'));
       }
     }
     const subscription = native.addListener('request', event => void handle(event.request));

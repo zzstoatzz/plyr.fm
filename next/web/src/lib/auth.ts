@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { Client } from '@atcute/client';
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
 import { createAuthState, type Did } from '@plyr/next-core/auth-state';
@@ -346,7 +347,7 @@ export function forgetScrobbling() {
 
 export async function authorizeScrobbling() {
 	const { did } = auth.getAuth();
-	if (!did) throw new Error('sign in to connect teal.fm');
+	if (!did) throw new PlainError('sign in to connect teal.fm');
 	if (canScrobble()) {
 		setPrefs({ tealScrobbling: true });
 		return;
@@ -377,7 +378,7 @@ export function grantFailure(error: unknown): string | null {
 /** Adds grants to the signed-in session (reporting, the review queue) and comes back to `returnTo`. */
 export async function addGrants(parts: readonly string[], returnTo: string) {
 	const { did } = auth.getAuth();
-	if (!did) throw new Error('sign in first');
+	if (!did) throw new PlainError('sign in first');
 	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, parts, did);
 	try { sessionStorage.setItem(grantUpgradeKey, JSON.stringify({ did, returnTo })); } catch {}
 	try {

@@ -8,6 +8,7 @@ import { normalizeTrackTags } from './track-tags.ts';
 import { fromSpaceWireDeep, spaceXrpcBody, spaceXrpcPath } from '../space-address.ts';
 import { ARTWORK_TYPES, MAX_ARTWORK_BYTES } from './artwork-model.ts';
 import { sniffAudioLabel } from '../audio-format.ts';
+import { PlainError } from '../plain-error.ts';
 
 export interface MediaFile {
   name: string;
@@ -25,7 +26,7 @@ export interface PrivateCreateStorage {
   delete(operation: PrivateCreate): Promise<void>;
 }
 export type PrivateDeletionResult = 'deleted' | 'present';
-class PrivateRequestError extends Error {
+class PrivateRequestError extends PlainError {
   readonly code: string;
   constructor(code: string) { super('could not load all your tracks. try again.'); this.code = code; }
 }
@@ -57,7 +58,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
     if (!/^did:(plc|web):[^/?#]+$/.test(owner) || !/^[a-zA-Z0-9._~:-]{1,512}$/.test(rkey) || rkey === '.' || rkey === '..' || !cid || !value || typeof value !== 'object'
       || !('$type' in value) || value.$type !== NSID.track || !('title' in value) || typeof value.title !== 'string'
       || !('artist' in value) || typeof value.artist !== 'string' || !('createdAt' in value) || typeof value.createdAt !== 'string') {
-      throw new Error('could not read this track.');
+      throw new PlainError('could not read this track.');
     }
     const uri = `${privateSpace(owner)}/${owner}/${NSID.track}/${rkey}`;
     return {
@@ -87,7 +88,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
       || !('$type' in value.record) || value.record.$type !== NSID.track
       || 'audioUrl' in value.record || 'audioSpace' in value.record || 'supportGate' in value.record || 'imageUrl' in value.record
       || !('audioBlob' in value.record) || !value.record.audioBlob || typeof value.record.audioBlob !== 'object'
-      || ('archived' in value && typeof value.archived !== 'boolean')) throw new Error('could not read an earlier upload.');
+      || ('archived' in value && typeof value.archived !== 'boolean')) throw new PlainError('could not read an earlier upload.');
     return { owner, rkey: value.rkey, uri: value.uri, record: value.record as Record<string, unknown>, ...('archived' in value ? { archived: value.archived as boolean } : {}) };
   }
   function samePrivateCreate(left: PrivateCreate, right: PrivateCreate) {
@@ -96,12 +97,12 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
   function requirePrivatePolicy(value: unknown, owner: string): void {
     if (!value || typeof value !== 'object' || !('space' in value) || value.space !== privateSpace(owner)
       || !('policy' in value) || !value.policy || typeof value.policy !== 'object' || !('$type' in value.policy)
-      || value.policy.$type !== 'com.atproto.memberspace.policy') throw new Error('this account can’t use the selected visibility setting.');
+      || value.policy.$type !== 'com.atproto.memberspace.policy') throw new PlainError('this account can’t use the selected visibility setting.');
     const policy = value.policy;
     for (const key of ['publicRead', 'publicWrite', 'publishPolicy', 'publishMembers']) {
-      if (key in policy && Reflect.get(policy, key) !== false) throw new Error('this account can’t save tracks with this visibility setting.');
+      if (key in policy && Reflect.get(policy, key) !== false) throw new PlainError('this account can’t save tracks with this visibility setting.');
     }
-    if ('allowedApps' in policy) throw new Error('this account doesn’t allow plyr.fm to use this visibility setting.');
+    if ('allowedApps' in policy) throw new PlainError('this account doesn’t allow plyr.fm to use this visibility setting.');
   }
 
   function privateDeletion({ owner, current, policy, allowed, pending, read, send }: {
@@ -110,7 +111,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
   }) {
     function owned(track: Track) {
       const did = current();
-      if (did !== owner || !ownsPrivateTrack(track, did)) throw new Error('this track belongs to another account.');
+      if (did !== owner || !ownsPrivateTrack(track, did)) throw new PlainError('this track belongs to another account.');
       return track.record.rkey;
     }
     async function check(track: Track): Promise<PrivateDeletionResult> {
@@ -120,21 +121,21 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
       current();
       if (record === undefined) return 'deleted';
       if (!record || typeof record !== 'object' || !('uri' in record) || record.uri !== track.record.uri
-        || !('cid' in record) || typeof record.cid !== 'string') throw new Error('could not confirm deletion. check again.');
+        || !('cid' in record) || typeof record.cid !== 'string') throw new PlainError('could not confirm deletion. check again.');
       return 'present';
     }
     return {
       check,
       async remove(track: Track): Promise<PrivateDeletionResult> {
         const rkey = owned(track);
-        if (!allowed) throw new Error('sign in again to delete this track.');
-        if ((await pending()).some(operation => operation.uri === track.record.uri)) throw new Error('finish this upload before deleting the track.');
+        if (!allowed) throw new PlainError('sign in again to delete this track.');
+        if ((await pending()).some(operation => operation.uri === track.record.uri)) throw new PlainError('finish this upload before deleting the track.');
         current();
         await policy();
         current();
         try { await send(rkey); } catch { current(); }
         try { return await check(track); }
-        catch { current(); throw new Error('could not confirm deletion. check again before retrying.'); }
+        catch { current(); throw new PlainError('could not confirm deletion. check again before retrying.'); }
       },
     };
   }
@@ -152,13 +153,13 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
       finally { clearTimeout(timer); }
     }
     function current() {
-      if (!owner || !auth.agent || getAuth().did !== owner || getAuth().rpc !== auth.rpc) throw new Error('account changed. return to the original account.');
+      if (!owner || !auth.agent || getAuth().did !== owner || getAuth().rpc !== auth.rpc) throw new PlainError('account changed. return to the original account.');
       return owner;
     }
     async function request(method: string, params?: Record<string, string>, body?: object | ArrayBuffer, mimeType?: string) {
       current();
       const { agent } = auth;
-      if (!agent) throw new Error('sign in to access this track.');
+      if (!agent) throw new PlainError('sign in to access this track.');
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 20_000);
       try {
         const response = await agent.handle(spaceXrpcPath(method, params), {
@@ -185,7 +186,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
       const intent = owned(operation);
       try {
         const value = await request('com.atproto.space.getRecord', { space: privateSpace(intent.owner), repo: intent.owner, collection: NSID.track, rkey: intent.rkey });
-        if (!object(value) || value.uri !== intent.uri || typeof value.cid !== 'string') throw new Error('could not check whether the track was saved.');
+        if (!object(value) || value.uri !== intent.uri || typeof value.cid !== 'string') throw new PlainError('could not check whether the track was saved.');
         return { state: sameRecord(value.value, intent.record) ? 'accepted' : 'different', uri: intent.uri, cid: value.cid };
       } catch (error) {
         if (error instanceof PrivateRequestError && error.code === 'RecordNotFound') return { state: 'missing', uri: intent.uri };
@@ -197,53 +198,53 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
       await policy();
       const found = await check(intent);
       if (found.state !== 'missing' || !retry) return found;
-      if (!auth.privatePublishing) throw new Error('sign in again to upload with this setting.');
+      if (!auth.privatePublishing) throw new PlainError('sign in again to upload with this setting.');
       const stored = (await privateCreateStorage.load(intent.owner)).find(item => item.rkey === intent.rkey);
       current();
-      if (!stored || !sameRecord(stored.record, intent.record)) throw new Error('this upload has changed. reopen Upload and try again.');
+      if (!stored || !sameRecord(stored.record, intent.record)) throw new PlainError('this upload has changed. reopen Upload and try again.');
       try {
         const result = await request('com.atproto.space.createRecord', undefined, {
           space: privateSpace(intent.owner), repo: intent.owner, collection: NSID.track, rkey: intent.rkey, record: intent.record,
         });
-        if (!object(result) || result.uri !== intent.uri || typeof result.cid !== 'string') throw new Error('could not check whether the track was saved.');
+        if (!object(result) || result.uri !== intent.uri || typeof result.cid !== 'string') throw new PlainError('could not check whether the track was saved.');
         return { state: 'accepted', uri: intent.uri, cid: result.cid };
       } catch {
         current();
         const result = await check(intent).catch(() => undefined);
         if (result && result.state !== 'missing') return result;
-        throw new Error('could not check whether the track was saved. check its status before trying again.');
+        throw new PlainError('could not check whether the track was saved. check its status before trying again.');
       }
     }
     async function upload(input: { file: MediaFile; artwork?: MediaFile | null; title: string; artist: string; description: string; tags: string[]; duration?: number }, prepared: (operation: PrivateCreate) => void) {
       const did = current();
-      if (!auth.privatePublishing) throw new Error('sign in again to upload with this setting.');
-      if (!input.title.trim() || !input.artist.trim()) throw new Error('a track needs a title and artist.');
+      if (!auth.privatePublishing) throw new PlainError('sign in again to upload with this setting.');
+      if (!input.title.trim() || !input.artist.trim()) throw new PlainError('a track needs a title and artist.');
       for (const [value, limit] of [[input.title.trim(), 256], [input.artist.trim(), 256], [input.description.trim(), 5000]] as const) {
-        if (new TextEncoder().encode(value).length > limit) throw new Error('that text is too long. try a shorter version.');
+        if (new TextEncoder().encode(value).length > limit) throw new PlainError('that text is too long. try a shorter version.');
       }
-      if (!/^audio\/[a-z0-9.+-]+$/i.test(input.file.type) || !Number.isSafeInteger(input.file.size) || input.file.size <= 0 || input.file.size > 104_857_600) throw new Error('choose audio up to 100 MiB.');
+      if (!/^audio\/[a-z0-9.+-]+$/i.test(input.file.type) || !Number.isSafeInteger(input.file.size) || input.file.size <= 0 || input.file.size > 104_857_600) throw new PlainError('choose audio up to 100 MiB.');
       const claimedType = (input.file.name.includes('.') ? input.file.name.split('.').at(-1) : input.file.type.slice(6))?.toLowerCase();
-      if (!claimedType || new TextEncoder().encode(claimedType).length > 16) throw new Error('choose a file with a supported audio extension.');
+      if (!claimedType || new TextEncoder().encode(claimedType).length > 16) throw new PlainError('choose a file with a supported audio extension.');
       const tags = normalizeTrackTags(input.tags);
       const artwork = input.artwork ?? undefined;
-      if (artwork && (!(ARTWORK_TYPES as readonly string[]).includes(artwork.type) || !Number.isSafeInteger(artwork.size) || artwork.size <= 0 || artwork.size > MAX_ARTWORK_BYTES)) throw new Error('choose a PNG, JPEG, WebP, or GIF cover up to 10 MB.');
-      if ((await privateCreateStorage.load(did)).some(item => !item.archived)) throw new Error('finish or set aside your earlier upload first.');
+      if (artwork && (!(ARTWORK_TYPES as readonly string[]).includes(artwork.type) || !Number.isSafeInteger(artwork.size) || artwork.size <= 0 || artwork.size > MAX_ARTWORK_BYTES)) throw new PlainError('choose a PNG, JPEG, WebP, or GIF cover up to 10 MB.');
+      if ((await privateCreateStorage.load(did)).some(item => !item.archived)) throw new PlainError('finish or set aside your earlier upload first.');
       await policy(true);
       const bytes = await input.file.arrayBuffer();
       current();
-      if (bytes.byteLength !== input.file.size) throw new Error('the selected audio changed. choose it again.');
+      if (bytes.byteLength !== input.file.size) throw new PlainError('the selected audio changed. choose it again.');
       // the name and picker type are claims; a WAV renamed .m4a must still be labeled WAV or Safari and iOS won't play it
       const sniffed = sniffAudioLabel(new Uint8Array(bytes));
       const fileType = sniffed?.fileType ?? claimedType;
       const uploaded = await request('com.atproto.repo.uploadBlob', undefined, bytes, sniffed?.contentType ?? input.file.type);
-      if (!object(uploaded) || !object(uploaded.blob)) throw new Error('could not confirm the audio upload.');
+      if (!object(uploaded) || !object(uploaded.blob)) throw new PlainError('could not confirm the audio upload.');
       let imageBlob: Record<string, unknown> | undefined;
       if (artwork) {
         const image = await artwork.arrayBuffer();
         current();
-        if (image.byteLength !== artwork.size) throw new Error('the selected cover changed. choose it again.');
+        if (image.byteLength !== artwork.size) throw new PlainError('the selected cover changed. choose it again.');
         const cover = await request('com.atproto.repo.uploadBlob', undefined, image, artwork.type);
-        if (!object(cover) || !object(cover.blob)) throw new Error('could not confirm the cover upload.');
+        if (!object(cover) || !object(cover.blob)) throw new PlainError('could not confirm the cover upload.');
         imageBlob = cover.blob;
       }
       const rkey = nextRecordKey();
@@ -261,7 +262,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
       try {
         await policy();
         const result = await request('com.atproto.space.listRecords', { space: privateSpace(did), repo: did, collection: NSID.track, limit: '20', ...(cursor ? { cursor } : {}) });
-        if (!object(result) || !Array.isArray(result.records) || (result.cursor !== undefined && typeof result.cursor !== 'string')) throw new Error('could not load all your tracks.');
+        if (!object(result) || !Array.isArray(result.records) || (result.cursor !== undefined && typeof result.cursor !== 'string')) throw new PlainError('could not load all your tracks.');
         const tracks = await Promise.all(result.records.map((item: unknown) => {
           if (!object(item) || item.collection !== NSID.track || typeof item.rkey !== 'string' || typeof item.cid !== 'string') throw new Error('invalid private record.');
           return withArtwork(privateTrack(did, item.rkey, item.cid, item.value), item.value);
@@ -288,7 +289,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
         await policy();
         const record = await read(rkey);
         if (record === undefined) return;
-        if (!object(record) || record.uri !== uri || typeof record.cid !== 'string') throw new Error('could not load this track.');
+        if (!object(record) || record.uri !== uri || typeof record.cid !== 'string') throw new PlainError('could not load this track.');
         return await withArtwork(privateTrack(did, rkey, record.cid, record.value), record.value);
       } catch (error) {
         if (error instanceof PrivateRequestError && ['SpaceNotFound', 'RepoNotFound'].includes(error.code)) return;
@@ -305,7 +306,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
       archive: async (operation: PrivateCreate, archived: boolean) => { owned(operation); await privateCreateStorage.archive(operation, archived); },
       dismiss: async (operation: PrivateCreate, keepExisting = false) => {
         const result = await recover(operation);
-        if (result.state !== 'accepted' && !(keepExisting && result.state === 'different')) throw new Error('check this attempt before dismissing it.');
+        if (result.state !== 'accepted' && !(keepExisting && result.state === 'different')) throw new PlainError('check this attempt before dismissing it.');
         current(); await privateCreateStorage.delete(operation);
       },
     };

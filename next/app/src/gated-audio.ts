@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { P256Keypair } from '@atproto/crypto';
 import { getRandomBytesAsync, randomUUID } from 'expo-crypto';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
@@ -32,7 +33,7 @@ export async function gatedAudioUrl(uri: string, auth: Auth): Promise<string> {
 		fetch: (url, init) => fetch(url, init),
 		keypair: async () => P256Keypair.import(await getRandomBytesAsync(32))
 	});
-	if (!response.body) throw new Error('this track has no audio');
+	if (!response.body) throw new PlainError('this track has no audio');
 	const reader = response.body.getReader();
 	// Gather enough of the head to see the container's signature, even if the first chunks are tiny.
 	let head = new Uint8Array(0);
@@ -47,7 +48,7 @@ export async function gatedAudioUrl(uri: string, auth: Auth): Promise<string> {
 	}
 	if (!head.byteLength) {
 		await reader.cancel().catch(() => undefined);
-		throw new Error('this track has no audio');
+		throw new PlainError('this track has no audio');
 	}
 	const first: ReadableStreamReadResult<Uint8Array> = { done: false, value: head };
 	// AVPlayer picks its decoder from the file extension, and a PDS may serve the blob as octet-stream.
@@ -65,10 +66,10 @@ export async function gatedAudioUrl(uri: string, auth: Auth): Promise<string> {
 				const { done, value } = chunk;
 				if (done) break;
 				bytes += value.byteLength;
-				if (bytes > MAX_AUDIO_BYTES) throw new Error('this protected track exceeds the 100 MB limit');
+				if (bytes > MAX_AUDIO_BYTES) throw new PlainError('this protected track exceeds the 100 MB limit');
 				await handle.writeBytes(value);
 			}
-			if (!bytes) throw new Error('this track has no audio');
+			if (!bytes) throw new PlainError('this track has no audio');
 		} finally {
 			handle.close();
 		}

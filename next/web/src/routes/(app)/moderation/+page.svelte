@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sayFailure } from '@plyr/next-core/plain-error';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -143,7 +144,7 @@
 			cursor = result.cursor;
 			if (result.counts) counts = result.counts;
 		} catch (failure) {
-			if (!controller.signal.aborted) error = failure instanceof Error ? failure.message : 'could not load the queue.';
+			if (!controller.signal.aborted) error = sayFailure(failure, 'could not load the queue.');
 		} finally {
 			if (request === controller) loading = false;
 		}
@@ -176,7 +177,7 @@
 		const controller = historyRequest = new AbortController();
 		if (isTrack(item)) void api.track(trackIdFromUri(item.subject)).then(found => { if (selected?.subject === item.subject) track = found; }).catch(() => {});
 		try { history = await moderation(account.agent).subject(item.subject, controller.signal); }
-		catch (failure) { if (!controller.signal.aborted) historyError = failure instanceof Error ? failure.message : 'could not load what happened.'; }
+		catch (failure) { if (!controller.signal.aborted) historyError = sayFailure(failure, 'could not load what happened.'); }
 	}
 
 	async function decide(action: Decision) {
@@ -210,7 +211,7 @@
 			}
 		} catch (failure) {
 			// the note stays, so trying again keeps it
-			if (selected?.subject === item.subject) decideError = failure instanceof Error ? failure.message : "that didn't go through. try again.";
+			if (selected?.subject === item.subject) decideError = sayFailure(failure, "that didn't go through. try again.");
 		} finally {
 			deciding = null;
 		}

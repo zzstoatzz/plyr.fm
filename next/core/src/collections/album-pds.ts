@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import { publicTrackReference } from '../publishing/track-reference.ts';
 import { repoOk as ok, getRecord, type RepoRpc } from '../publishing/repo-rpc.ts';
 import type { CreateHandoff } from '../publishing/create-operation';
@@ -22,12 +23,12 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
     assertSession();
     const prefix = `at://${did}/${trackCollection}/`;
     const rkey = uri.startsWith(prefix) ? uri.slice(prefix.length) : '';
-    if (!/^(?!\.{1,2}$)[a-zA-Z0-9._~:-]{1,512}$/.test(rkey)) throw new Error('choose one of your published tracks.');
+    if (!/^(?!\.{1,2}$)[a-zA-Z0-9._~:-]{1,512}$/.test(rkey)) throw new PlainError('choose one of your published tracks.');
     const response = await getRecord(rpc, { params: { repo: did, collection: trackCollection, rkey } });
     assertSession();
     if (!response.ok && response.data.error === 'RecordNotFound') return null;
     const result = ok(response);
-    if (result.uri !== uri || !result.cid) throw new Error('could not read your track revision.');
+    if (result.uri !== uri || !result.cid) throw new PlainError('could not read your track revision.');
     return { uri: result.uri, cid: result.cid, value: result.value };
   }
   async function readUpload(uri: string) {
@@ -36,7 +37,7 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
     const { value, cid } = result;
     if (value.$type !== trackCollection || (value.visibility !== undefined && value.visibility !== 'public' && value.visibility !== 'unlisted')
       || value.audioSpace || value.supportGate) {
-      throw new Error('choose one of your published tracks.');
+      throw new PlainError('choose one of your published tracks.');
     }
     return { uri, cid };
   }
@@ -44,9 +45,9 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
     const items = new Map<Track, CollectionItem>();
     for (const track of tracks) {
       publicTrackReference(track);
-      if (track.artist.did !== did) throw new Error('choose one of your published tracks.');
+      if (track.artist.did !== did) throw new PlainError('choose one of your published tracks.');
       const result = await readTrack(track.record.uri);
-      if (!result) throw new Error('a selected track is gone. remove it and try again.');
+      if (!result) throw new PlainError('a selected track is gone. remove it and try again.');
       items.set(track, { subject: { uri: result.uri, cid: result.cid } });
     }
     return items;
@@ -56,12 +57,12 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
     try { return await uploadCover(artwork); }
     catch {
       assertSession();
-      throw new Error('could not upload the cover. try saving again.');
+      throw new PlainError('could not upload the cover. try saving again.');
     }
   }
 
   function assertTrackCount(uris: readonly string[]) {
-    if (!uris.length || uris.length > 500 || new Set(uris).size !== uris.length) throw new Error('choose between 1 and 500 of your tracks.');
+    if (!uris.length || uris.length > 500 || new Set(uris).size !== uris.length) throw new PlainError('choose between 1 and 500 of your tracks.');
   }
   async function create(name: string, tracks: Track[], artwork?: MediaFile) {
     const title = albumName(name);
@@ -78,7 +79,7 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
     const items: CollectionItem[] = [];
     for (const track of tracks) {
       const subject = await readUpload(track.uri);
-      if (!subject) throw new Error('a song is gone. refresh the album before trying again.');
+      if (!subject) throw new PlainError('a song is gone. refresh the album before trying again.');
       items.push({ subject });
     }
     assertSession();
@@ -96,9 +97,9 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
     for (let attempt = 0; ; attempt++) {
       const revision = await ordering.read(albumUri);
       if (revision.value.items.some(item => item.subject.uri === trackUri)) return;
-      if (revision.value.items.length >= 500) throw new Error('albums hold at most 500 tracks.');
+      if (revision.value.items.length >= 500) throw new PlainError('albums hold at most 500 tracks.');
       const subject = await readUpload(trackUri);
-      if (!subject) throw new Error('could not find the new track.');
+      if (!subject) throw new PlainError('could not find the new track.');
       try { return await ordering.write(revision, [...revision.value.items, { subject }]); }
       catch (failure) { if (!(failure instanceof CollectionOrderConflict) || attempt) throw failure; }
     }

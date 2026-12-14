@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { artworkName, artworkPlan, artworkType, MAX_ARTWORK_BYTES, UNREADABLE_ARTWORK } from '@plyr/next-core/publishing/artwork-model';
 
 function decodeHeic(file: File): Promise<ImageBitmap> {
@@ -24,8 +25,8 @@ export async function coverImage(file: File, maximumEdge?: number): Promise<File
     try {
       await image.decode();
     } catch {
-      if (!/^image\/hei[cf](?:-sequence)?$/.test(type) && !/\.hei[cf]$/i.test(file.name)) throw new Error(UNREADABLE_ARTWORK);
-      bitmap = await decodeHeic(file).catch(() => { throw new Error(UNREADABLE_ARTWORK); });
+      if (!/^image\/hei[cf](?:-sequence)?$/.test(type) && !/\.hei[cf]$/i.test(file.name)) throw new PlainError(UNREADABLE_ARTWORK);
+      bitmap = await decodeHeic(file).catch(() => { throw new PlainError(UNREADABLE_ARTWORK); });
     }
     const originalWidth = bitmap?.width ?? image.naturalWidth;
     const originalHeight = bitmap?.height ?? image.naturalHeight;
@@ -39,13 +40,13 @@ export async function coverImage(file: File, maximumEdge?: number): Promise<File
     canvas.width = width;
     canvas.height = Math.round(originalHeight * width / originalWidth);
     const context = canvas.getContext('2d');
-    if (!context || !width || !canvas.height) throw new Error(UNREADABLE_ARTWORK);
+    if (!context || !width || !canvas.height) throw new PlainError(UNREADABLE_ARTWORK);
     context.drawImage(bitmap ?? image, 0, 0, canvas.width, canvas.height);
     for (const quality of [0.9, 0.8, 0.65]) {
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
       if (blob && blob.size <= MAX_ARTWORK_BYTES) return new File([blob], artworkName(file.name), { type: 'image/jpeg' });
     }
-    throw new Error('that image is too large. choose a smaller one.');
+    throw new PlainError('that image is too large. choose a smaller one.');
   } finally {
     bitmap?.close();
     URL.revokeObjectURL(address);

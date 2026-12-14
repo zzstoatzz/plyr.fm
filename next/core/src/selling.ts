@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 import type { Artist, ListSummary, Page, Track } from './api.ts';
 import { isPrivateTrack } from './track-access.ts';
 import { readStores, type Store } from './access/stores.ts';
@@ -167,6 +168,6 @@ export function linkedReleases(releases: Release[], links: StoredOffer[]): { rel
 export async function addBuyLink(settings: (patch?: Record<string, unknown>) => Promise<unknown>, subject: string, link: Omit<StoredOffer, 'subject'> | undefined) {
   const { buyLinks } = readSelling(await settings());
   if (!link && !buyLinks.some(item => item.subject === subject)) return;
-  if (link && buyLinks.length >= MAX_OFFERS && !buyLinks.some(item => item.subject === subject)) throw new Error(`you have ${MAX_OFFERS} buy links already. remove one in settings first`);
+  if (link && buyLinks.length >= MAX_OFFERS && !buyLinks.some(item => item.subject === subject)) throw new PlainError(`you have ${MAX_OFFERS} buy links already. remove one in settings first`);
   await settings({ buyLinks: withBuyLink(buyLinks, link ? { subject, ...link } : { subject }) });
 }

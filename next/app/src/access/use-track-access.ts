@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { useCallback, useEffect, useState } from 'react';
 import type { Track } from '@plyr/next-core/api';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
@@ -19,7 +20,7 @@ export function useSpacePolicies(author: string, space: string | undefined) {
     const controller = new AbortController();
     listPolicies(author, space, controller.signal)
       .then(policies => setRead({ space, policies }))
-      .catch((error: unknown) => { if (!controller.signal.aborted) setRead({ space, error: error instanceof Error ? error.message : 'could not read who can listen.' }); });
+      .catch((error: unknown) => { if (!controller.signal.aborted) setRead({ space, error: sayFailure(error, 'could not read who can listen.') }); });
     return () => controller.abort();
   }, [space, author, attempt]);
   const current = space && read?.space === space ? read : undefined;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
   import { audioAccept } from '$lib/media/accept';
   import { onDestroy } from 'svelte';
   import { trackIdFromUri } from '@plyr/next-core/api';
@@ -33,7 +34,7 @@
     controller = abort;
     problem = '';
     const assertCurrent = () => {
-      if (abort.signal.aborted || auth.getAuth().rpc !== account.rpc) throw new Error('account changed. resume from the original account.');
+      if (abort.signal.aborted || auth.getAuth().rpc !== account.rpc) throw new PlainError('account changed. resume from the original account.');
     };
     try {
       const disposition = await recoverUpload({
@@ -45,7 +46,7 @@
       if (disposition) uploadQueue.dismissRecovery(operation, disposition);
       await refresh();
     } catch (failure) {
-      if (!abort.signal.aborted) problem = failure instanceof Error ? failure.message : 'upload stopped. check its status.';
+      if (!abort.signal.aborted) problem = sayFailure(failure, 'upload stopped. check its status.');
     } finally { controller = undefined; }
   }
 
@@ -56,7 +57,7 @@
       file = picked.type === type ? picked : new File([picked], picked.name, { type, lastModified: picked.lastModified });
       problem = '';
     } catch (failure) {
-      problem = failure instanceof Error ? failure.message : 'could not open the file.';
+      problem = sayFailure(failure, 'could not open the file.');
     }
   }
 
@@ -65,7 +66,7 @@
       uploadQueue.continue(operation, allParts ? undefined : file);
       problem = '';
     } catch (failure) {
-      problem = failure instanceof Error ? failure.message : 'could not resume this upload.';
+      problem = sayFailure(failure, 'could not resume this upload.');
     }
   }
 </script>

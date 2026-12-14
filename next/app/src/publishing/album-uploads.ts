@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { createMMKV } from 'react-native-mmkv';
 import { File as LocalFile } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
@@ -59,9 +60,9 @@ function forget(plan: AlbumUploadPlan) {
 
 export async function startAlbumUpload(auth: Auth, artist: string, name: string, cover: MediaFile | null, tracks: AlbumTrack[], settings: AlbumSettings) {
   const owner = auth.did;
-  if (!owner) throw new Error('sign in first.');
-  if (savedAlbumUpload(owner)) throw new Error('finish the album already uploading first.');
-  if (!tracks.length || tracks.length > 500) throw new Error('an album holds between 1 and 500 tracks.');
+  if (!owner) throw new PlainError('sign in first.');
+  if (savedAlbumUpload(owner)) throw new PlainError('finish the album already uploading first.');
+  if (!tracks.length || tracks.length > 500) throw new PlainError('an album holds between 1 and 500 tracks.');
   const title = albumName(name);
   const entries = tracks.map(track => ({
     id: randomUUID(), reservedRkey: TID.nextStr(),
@@ -99,7 +100,8 @@ export async function albumProgress(auth: Auth): Promise<AlbumProgress | undefin
     const job = jobs.findLast(item => item.owner === plan.owner && item.draftId === slot.id);
     if (job && (uploadInProgress(job.phase) || job.phase === 'awaiting-publication')) return { slot, state: job.phase === 'waiting' ? 'waiting' as const : 'working' as const, detail: job.phase === 'uploading' && job.progress ? `${Math.round(job.progress * 100)}%` : job.phase };
     if (await organization.readUpload(trackUri(slot))) return { slot, state: 'done' as const };
-    if (transfers.has(slot.id)) return { slot, state: 'working' as const, detail: 'processing' };
+    // a stored transfer is still moving only while nothing has stopped it; a failed one waits in upload recovery
+    if (transfers.has(slot.id) && job?.phase !== 'failed') return { slot, state: 'working' as const, detail: 'processing' };
     return { slot, state: 'stopped' as const, detail: job?.error ? `didn’t finish: ${job.error}` : 'waiting in upload recovery' };
   }));
   return { plan, slots };

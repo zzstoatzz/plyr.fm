@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { randomUUID } from 'expo-crypto';
@@ -5,7 +6,7 @@ import { MAX_BUFFERED_DOWNLOAD_BYTES, type PreparedDownload, type ProtectedDownl
 
 async function writeProtected(download: ProtectedDownload, file: File, signal: AbortSignal): Promise<void> {
   const response = await download.open();
-  if (!response.ok || !response.body) throw new Error('the audio could not be downloaded. try again.');
+  if (!response.ok || !response.body) throw new PlainError('the audio could not be downloaded. try again.');
   const reader = response.body.getReader();
   let size = 0;
   try {
@@ -28,7 +29,7 @@ async function writeProtected(download: ProtectedDownload, file: File, signal: A
 }
 
 export async function saveDownload(download: PreparedDownload, signal: AbortSignal): Promise<void> {
-  if (!(await isAvailableAsync())) throw new Error('saving files is unavailable on this device.');
+  if (!(await isAvailableAsync())) throw new PlainError('saving files is unavailable on this device.');
   signal.throwIfAborted();
   const directory = new Directory(Paths.cache, `plyr-download-${randomUUID()}`);
   directory.create();
@@ -39,7 +40,7 @@ export async function saveDownload(download: PreparedDownload, signal: AbortSign
     else await File.downloadFileAsync(download.source, file, { signal });
     signal.throwIfAborted();
     download.guard?.();
-    if (!file.size) throw new Error('the audio file is empty.');
+    if (!file.size) throw new PlainError('the audio file is empty.');
     await shareAsync(file.uri, { mimeType: download.mime, dialogTitle: 'save audio' });
   } finally { if (directory.exists) directory.delete(); }
 }

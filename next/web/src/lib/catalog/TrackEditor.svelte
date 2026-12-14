@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { audioAccept } from '$lib/media/accept';
   import TagInput from '$lib/publishing/TagInput.svelte';
   import { goto } from '$app/navigation';
@@ -129,7 +130,7 @@
     } catch (error) {
       if (audioInput) audioInput.value = '';
       audio = undefined;
-      failure = error instanceof Error ? error.message : 'could not open this file.';
+      failure = sayFailure(error, 'could not open this file.');
     }
   }
 
@@ -142,7 +143,7 @@
     } catch (error) {
       if (current()) {
         if (artworkInput) artworkInput.value = '';
-        failure = error instanceof Error ? error.message : 'could not open cover art.';
+        failure = sayFailure(error, 'could not open cover art.');
       }
     } finally { if (current()) imageBusy = false; }
   }
@@ -191,7 +192,7 @@
     } catch (error) {
       if (!current()) return;
       conflict = error instanceof TrackRevisionConflict || error instanceof TrackWriteUnconfirmed;
-      failure = error instanceof Error ? error.message : 'could not update this track.';
+      failure = sayFailure(error, 'could not update this track.');
       if (conflict) {
         await tick();
         if (current()) conflictNotice?.focus();

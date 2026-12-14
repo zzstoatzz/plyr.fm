@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { createUploadQueue } from '@plyr/next-core/publishing/upload-queue';
 import { uploadTransport } from '@plyr/next-core/publishing/upload-transport';
 import { transferParts, type UploadOperation } from '@plyr/next-core/publishing/upload-model';
@@ -26,7 +27,7 @@ export const uploadQueue = createUploadQueue({
   applyGenreTags: (session, uri) => applyGenreTags(() => createPds(session()), uri),
   saveBuyLink: (session, subject, link) => {
     const account = session();
-    if (!account.agent || !account.accountSync) throw new Error('sign in again to save buy links');
+    if (!account.agent || !account.accountSync) throw new PlainError('sign in again to save buy links');
     return addBuyLink(preferenceTransport(account.agent, authConfig, new AbortController().signal), subject, link);
   },
 });

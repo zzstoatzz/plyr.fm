@@ -1,3 +1,4 @@
+import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { ApiError, type Track } from '@plyr/next-core/api';
@@ -52,7 +53,7 @@ export function DownloadAction({ track, reconnect, expanded, onExpand, done }: {
         track: id => api.track(id, { fresh: true }), artist: api.artist,
         albums: did => api.albums(did, { limit: 100 }).then(page => page.data),
         playback: id => api.playback(id, { fresh: true }).catch(failure => {
-          if (failure instanceof ApiError && failure.status === 401) throw new Error('this track has no supported download source.');
+          if (failure instanceof ApiError && failure.status === 401) throw new PlainError('this track has no supported download source.');
           throw failure;
         }),
         authorize: record => authorizeSupporterDownload(auth, record, downloadSession(auth, controller.signal), controller.signal),
@@ -61,13 +62,13 @@ export function DownloadAction({ track, reconnect, expanded, onExpand, done }: {
       controller.signal.throwIfAborted();
       if (!selection && (prepared.support || prepared.buy || prepared.original)) { expand(prepared); return; }
       const selected = selection === 'original' ? prepared.original : prepared;
-      if (!selected) throw new Error('the original file changed. choose again.');
+      if (!selected) throw new PlainError('the original file changed. choose again.');
       await saveDownload(selected, controller.signal);
       if (!controller.signal.aborted) done();
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof DownloadGrantRequired) expand(undefined, true);
-      else setError(failure instanceof Error ? failure.message : 'could not download this track. try again.');
+      else setError(sayFailure(failure, 'could not download this track. try again.'));
     } finally {
       if (active.current === controller) { active.current = null; setBusy(false); setPicked(undefined); }
     }

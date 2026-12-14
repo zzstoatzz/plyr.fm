@@ -9,10 +9,11 @@ import { spaceParts } from './policy';
 import { sameRule } from '@plyr/next-core/access/policy';
 import type { UploadAccess } from '@plyr/next-core/pds';
 import { addPolicy, listPolicies } from './policy-pds';
+import { PlainError } from '@plyr/next-core/plain-error';
 
 type Nsid = `${string}.${string}.${string}`;
 type Value = Record<string, unknown>;
-class SpaceRequestError extends Error {
+class SpaceRequestError extends PlainError {
   readonly code: string;
   constructor(code: string) { super('could not change who can listen. try again.'); this.code = code; }
 }
@@ -22,9 +23,9 @@ const object = (value: unknown): value is Value => !!value && typeof value === '
 export function trackAccess(auth: Auth) {
   function session() {
     const { did, agent, rpc } = auth;
-    if (!did || !agent || !rpc) throw new Error('sign in to change who can listen.');
-    if (getAuth().did !== did || getAuth().rpc !== rpc) throw new Error('account changed. return to the original account.');
-    if (!auth.closing) throw new Error('sign in again to allow closing your tracks.');
+    if (!did || !agent || !rpc) throw new PlainError('sign in to change who can listen.');
+    if (getAuth().did !== did || getAuth().rpc !== rpc) throw new PlainError('account changed. return to the original account.');
+    if (!auth.closing) throw new PlainError('sign in again to allow closing your tracks.');
     return { did, agent, rpc };
   }
   async function space(method: string, params?: Record<string, string>, body?: object) {
@@ -46,20 +47,20 @@ export function trackAccess(auth: Auth) {
   async function readPublic(rkey: string) {
     const { did, rpc } = session();
     const result = await ok(rpc.get('com.atproto.repo.getRecord', { params: { repo: did, collection: NSID.track as Nsid, rkey } }));
-    if (!result.cid || !object(result.value)) throw new Error('could not read your track.');
+    if (!result.cid || !object(result.value)) throw new PlainError('could not read your track.');
     return { cid: result.cid, value: result.value };
   }
   async function writePublic(rkey: string, record: Value, swap: string) {
     const { did, rpc } = session();
     await ok(rpc.post('com.atproto.repo.putRecord', { input: { repo: did, collection: NSID.track as Nsid, rkey, record, swapRecord: swap } }))
       .catch((error: unknown) => {
-        if (error instanceof ClientResponseError && error.error === 'InvalidSwap') throw new Error('this track changed elsewhere. reload and try again.');
+        if (error instanceof ClientResponseError && error.error === 'InvalidSwap') throw new PlainError('this track changed elsewhere. reload and try again.');
         throw error;
       });
   }
   function ownRkey(uri: string, did: string) {
     const prefix = `at://${did}/${NSID.track}/`;
-    if (!uri.startsWith(prefix)) throw new Error('you can only change your own tracks.');
+    if (!uri.startsWith(prefix)) throw new PlainError('you can only change your own tracks.');
     return uri.slice(prefix.length);
   }
 
@@ -88,9 +89,9 @@ export function trackAccess(auth: Auth) {
       const current = await readPublic(rkey);
       const location = typeof current.value.audioSpace === 'string' ? current.value.audioSpace : '';
       const match = /^(at:\/\/[^/]+\/space\/[^/]+\/[^/]+)\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(location);
-      if (!match || match[2] !== did || match[3] !== NSID.track) throw new Error('this track is not closed in your own space.');
+      if (!match || match[2] !== did || match[3] !== NSID.track) throw new PlainError('this track is not closed in your own space.');
       const copy = await space('com.atproto.space.getRecord', { space: match[1], repo: did, collection: NSID.track, rkey: match[4] });
-      if (!object(copy) || !object(copy.value)) throw new Error('could not find the audio for this track.');
+      if (!object(copy) || !object(copy.value)) throw new PlainError('could not find the audio for this track.');
       await writePublic(rkey, reopenedRecord(current.value, copy.value), current.cid);
       await space('com.atproto.space.deleteRecord', undefined, { space: match[1], repo: did, collection: NSID.track, rkey: match[4] }).catch(() => undefined);
     }

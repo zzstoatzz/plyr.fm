@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
   import { audioAccept } from '$lib/media/accept';
   import { TID } from '@atproto/common-web';
   import { goto } from '$app/navigation';
@@ -93,7 +94,7 @@
   const address = (slot: AlbumUploadSlot) => `at://${slot.owner}/${authConfig.NSID.track}/${slot.reservedRkey}`;
   const albumAddress = (saved: AlbumUploadPlan) => `at://${saved.owner}/${authConfig.NSID.list}/${saved.reservedRkey}`;
   const albumHref = (uri: string) => resolve('/(app)/album/[id]', { id: albumIdFromUri(uri) });
-  const message = (error: unknown, fallback: string) => error instanceof Error && !(error instanceof RepoResponseError) ? error.message : fallback;
+  const message = (error: unknown, fallback: string) => sayFailure(error, fallback);
 
   onMount(() => {
     mounted = true;
@@ -164,7 +165,7 @@
             : !prior || prior.state === 'working' ? await organization.readUpload(address(slot)) : null;
           if (reference) updated.push({ slot, state: 'ready', reference });
           else if (draftInRecovery(slot, creates)) updated.push({ slot, state: 'recover', detail: 'finish this track in upload recovery.' });
-          else updated.push({ slot, state: 'choose', detail: job?.phase === 'failed' ? `upload didn’t finish. choose ${slot.audio.name} to try again.` : `choose ${slot.audio.name} again.` });
+          else updated.push({ slot, state: 'choose', detail: job?.phase === 'failed' ? `upload didn’t finish${job.error ? `: ${job.error}` : ''}. choose ${slot.audio.name} to try again.` : `choose ${slot.audio.name} again.` });
         }
       }
       if (current() && attempt === revision) {
@@ -251,7 +252,7 @@
       }));
       await albumUploads.withLock(owner, async () => {
         if (!current()) return;
-        if (await albumUploads.load(owner)) throw new Error('finish the album upload already on this device first.');
+        if (await albumUploads.load(owner)) throw new PlainError('finish the album upload already on this device first.');
         const slots = entries.map(({ input, id, reservedRkey }) => ({
           ...queuedUploadDraft(input, owner, id, reservedRkey), reservedRkey
         }));
@@ -280,9 +281,9 @@
     try {
       const audio = canonicalAudioFile(file);
       const input = reattachQueuedUpload(slot, audio);
-      if (needsPlyrStorage(audio) && !account.uploadStorage) throw new Error('sign in again to allow plyr.fm storage.');
+      if (needsPlyrStorage(audio) && !account.uploadStorage) throw new PlainError('sign in again to allow plyr.fm storage.');
       await albumUploads.withLock(owner, async () => {
-        if ((await albumUploads.load(owner))?.id !== planId) throw new Error('this album upload has already changed. refresh and try again.');
+        if ((await albumUploads.load(owner))?.id !== planId) throw new PlainError('this album upload has already changed. refresh and try again.');
         const [reference, drafts, creates, transfers] = await Promise.all([
           organization.readUpload(address(slot)), queuedDrafts.load(owner), pds.pendingCreates('track'), uploadStorage.load(owner)
         ]);
@@ -334,7 +335,7 @@
     try {
       await albumUploads.withLock(owner, async () => {
         const saved = await albumUploads.load(owner);
-        if (saved?.id !== selected.id) throw new Error('this album upload has already changed. refresh and try again.');
+        if (saved?.id !== selected.id) throw new PlainError('this album upload has already changed. refresh and try again.');
         await keepUnfinished(saved, tracks);
         if (!current()) return;
         await albumUploads.finish(saved);
@@ -356,7 +357,7 @@
     try {
       await albumUploads.withLock(owner, async () => {
         const saved = await albumUploads.load(owner);
-        if (saved?.id !== selected.id) throw new Error('this album upload has already changed. refresh and try again.');
+        if (saved?.id !== selected.id) throw new PlainError('this album upload has already changed. refresh and try again.');
         await uploadQueue.stop(saved.slots.map(slot => slot.id));
         if (!current()) return;
         await albumUploads.finish(saved);
@@ -378,7 +379,7 @@
     try {
       await albumUploads.withLock(owner, async () => {
         const saved = await albumUploads.load(owner);
-        if (saved?.id !== selected.id) throw new Error('this album upload has already changed. refresh and try again.');
+        if (saved?.id !== selected.id) throw new PlainError('this album upload has already changed. refresh and try again.');
         if (!current()) return;
         const uri = albumAddress(saved);
         const existing = await readSavedAlbum(saved);

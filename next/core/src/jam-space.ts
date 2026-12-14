@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 import type { AuthConfig } from './auth-config.ts';
 import type { Agent, Auth, Did } from './auth-state.ts';
 import { createGatedAudio, type SpaceAudioSdk, type SpaceAudioTransport } from './gated-audio.ts';
@@ -20,7 +21,7 @@ export function parseJamTrackSnapshot(value: unknown) {
   if (!value || typeof value !== 'object' || !('trackId' in value) || typeof value.trackId !== 'string'
     || !('cid' in value) || typeof value.cid !== 'string' || !('playing' in value) || typeof value.playing !== 'boolean'
     || !('positionMs' in value) || typeof value.positionMs !== 'number' || !Number.isSafeInteger(value.positionMs) || value.positionMs < 0) {
-    throw new Error('could not read this jam.');
+    throw new PlainError('could not read this jam.');
   }
   return { trackId: value.trackId, cid: value.cid, playing: value.playing, positionMs: value.positionMs };
 }
@@ -43,7 +44,7 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
     const record = { space, repo: host, collection, rkey: 'self' };
 
     async function hostWrite(method: string, body: object) {
-      if (did !== host) throw new Error('only the host can change this jam');
+      if (did !== host) throw new PlainError('only the host can change this jam');
       const response = await agent.handle(`/xrpc/com.atproto.${method}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -90,7 +91,7 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
             const body: { error?: string } | undefined = await response.json().catch(() => undefined);
             if (response.status === 404 || body?.error === 'RecordNotFound') return undefined;
           }
-          throw new Error('could not read this jam');
+          throw new PlainError('could not read this jam');
         }
         const decoded = lexParse(await response.text(), { strict: true });
         if (!isLexMap(decoded) || typeof decoded.uri !== 'string' || typeof decoded.cid !== 'string' || !isLexMap(decoded.value)) {
@@ -100,12 +101,12 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
         const uri = `${space}/${host}/${collection}/self`;
         if (!isSpaceAtUriString(uri)) throw new Error('invalid jam record uri');
         if (value.value.$type !== collection) {
-          throw new Error('could not verify this jam');
+          throw new PlainError('could not verify this jam');
         }
         try {
           await verifyRecord(value, { uri: toSpaceWire(uri), keyShare, sharedSecret, headers: response.headers });
         } catch {
-          throw new Error('could not verify this jam');
+          throw new PlainError('could not verify this jam');
         }
         return value.value;
       }
@@ -114,7 +115,7 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
 
   /** `headers` carries the native Origin the coordinator binds the ticket to; browsers send their own. */
   async function joinJam(auth: Pick<Auth<unknown>, 'agent'>, host: Did, key: string, initial?: InitialJam, headers: Record<string, string> = {}): Promise<{ ticket: string; websocketUrl: string }> {
-    if (!auth.agent) throw new Error('sign in to join this jam');
+    if (!auth.agent) throw new PlainError('sign in to join this jam');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
     try {
@@ -123,12 +124,12 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
         auth.agent.handle(`/xrpc/com.atproto.server.getServiceAuth?${new URLSearchParams({ aud: JAM_SERVICE_AUDIENCE, lxm: JAM_JOIN_METHOD })}`, { signal: controller.signal }),
         auth.agent.handle(spaceXrpcPath('com.atproto.space.getDelegationToken', { space }), { method: 'GET', signal: controller.signal })
       ]);
-      if (!service.ok) throw new Error('enable jams again to allow real-time playback');
+      if (!service.ok) throw new PlainError('enable jams again to allow real-time playback');
       if (delegation.status === 403) throw new JamAccessDenied('your account cannot access this jam');
-      if (!delegation.ok) throw new Error('your account cannot access this jam');
+      if (!delegation.ok) throw new PlainError('your account cannot access this jam');
       const serviceBody = await service.json() as { token?: unknown };
       const delegationBody = await delegation.json() as { token?: unknown };
-      if (typeof serviceBody.token !== 'string' || typeof delegationBody.token !== 'string') throw new Error('could not authorize this jam');
+      if (typeof serviceBody.token !== 'string' || typeof delegationBody.token !== 'string') throw new PlainError('could not authorize this jam');
       const response = await fetch(`${JAM_COORDINATOR_URL}/v1/jams/join`, {
         method: 'POST', headers: { 'content-type': 'application/json', ...headers }, signal: controller.signal,
         body: JSON.stringify({ host, key, serviceToken: serviceBody.token, delegationToken: delegationBody.token, initial })
@@ -136,7 +137,7 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
       const body = await response.json() as { ticket?: unknown; error?: { message?: string } };
       if (response.status === 409) throw new JamNotStarted('the host hasn’t started this jam yet.');
       if (response.status === 403) throw new JamAccessDenied('your account cannot access this jam');
-      if (!response.ok || typeof body.ticket !== 'string') throw new Error(body.error?.message || 'could not connect to this jam');
+      if (!response.ok || typeof body.ticket !== 'string') throw new PlainError('could not connect to this jam');
       const socket = new URL('/v1/jams/socket', JAM_COORDINATOR_URL);
       socket.protocol = socket.protocol === 'https:' ? 'wss:' : 'ws:';
       socket.searchParams.set('ticket', body.ticket);

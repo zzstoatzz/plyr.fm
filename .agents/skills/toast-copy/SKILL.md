@@ -36,13 +36,16 @@ word competes with the thing they actually care about.
    action is a blizzard (the 8-track album upload).
 9. **lowercase, no trailing period, `…` for ongoing work** — house style.
 
-## the repo's API (frontend/src/lib/toast.svelte.ts)
+## the repo's API (next: core/src/toast-store.ts, wrapped by next/web/src/lib/toast.svelte.ts and next/app/src/toast.ts)
 
 - `toast.add(msg, type, duration, action)` → id; `duration=0` = persistent
-- `toast.update(id, msg, type?)` — mutate in place for progress
+- `toast.update(id, msg, type?, duration?)` — mutate in place for progress; pass a duration when the flow ends
+- `key` (5th arg of `add`) replaces the live toast with that key instead of stacking
+- default durations by kind: success/info 3s, warning 4s, error 5s; the store drops a trailing period
 - `toast.dismiss(id)` — always dismiss the persistent one before the
   terminal success/error toast
-- `action: { label, href }` renders a link — see rule 5
+- `action` renders a link (web `{ label, run }`, iOS `{ label, href }`) — see rule 5
+- error text comes from `sayFailure(failure, fallback)`, never a caught error's own message
 
 ## worked example (album download, the before/after)
 

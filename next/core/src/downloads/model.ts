@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import { AUDIO_CONTAINERS, containerFromContentType, containerFromFileType } from '../audio-format.ts';
 import type { Artist, ListSummary, Playback, Track } from '../api.ts';
 import { readDownloadManifest, serviceMediaUrl, type DownloadManifest } from './manifest.ts';
@@ -66,19 +67,19 @@ export async function prepareDownload(id: string, uri: string, read: {
   protected?: (track: Track, uri: string, admission?: DownloadAdmission) => Promise<Omit<ProtectedDownload, 'filename'> & { policy: 'open' | 'ask' | 'supporters' }>;
 }, signal?: AbortSignal): Promise<DownloadChoice> {
   let track = await read.track(id);
-  if (track.record.uri !== uri || !track.record.cid || !downloadAllowed(track)) throw new Error('downloads are unavailable for this track.');
+  if (track.record.uri !== uri || !track.record.cid || !downloadAllowed(track)) throw new PlainError('downloads are unavailable for this track.');
   let admission: DownloadAdmission | undefined;
   if (track.access.download_policy === 'supporters') {
-    if (!read.authorize) throw new Error('could not authorize this download.');
+    if (!read.authorize) throw new PlainError('could not authorize this download.');
     const cid = track.record.cid;
     admission = await read.authorize({ uri: track.record.uri, cid });
     track = await read.track(id);
-    if (track.record.uri !== uri || track.record.cid !== cid || track.access.download_policy !== 'supporters' || !downloadAllowed(track)) throw new Error('this track changed or is unavailable. try again.');
+    if (track.record.uri !== uri || track.record.cid !== cid || track.access.download_policy !== 'supporters' || !downloadAllowed(track)) throw new PlainError('this track changed or is unavailable. try again.');
     admission.begin();
   }
   const playback = await read.playback(id);
   const availability = playback.availability;
-  if (playback.record.uri !== uri || playback.record.cid !== track.record.cid) throw new Error('this track changed or is unavailable. try again.');
+  if (playback.record.uri !== uri || playback.record.cid !== track.record.cid) throw new PlainError('this track changed or is unavailable. try again.');
   const asks = async (ask: boolean) => {
     if (!ask) return { support: null, buy: null };
     const [artist, albums] = await Promise.all([
@@ -95,11 +96,11 @@ export async function prepareDownload(id: string, uri: string, read: {
     admission?.begin();
     return { ...protectedAudio, begin: admission?.begin, filename: downloadFilename(track, protectedAudio.mime), support, buy, title: track.metadata.title };
   }
-  if (availability.status !== 'available' || availability.space) throw new Error('this track changed or is unavailable. try again.');
+  if (availability.status !== 'available' || availability.space) throw new PlainError('this track changed or is unavailable. try again.');
   const { support, buy } = await asks(track.access.download_policy === 'ask');
   const source = safeHttpUrl(availability.delivery?.url);
   const mime = audioMime(availability.delivery?.media_type);
-  if (!source || !mime) throw new Error('no downloadable audio is available.');
+  if (!source || !mime) throw new PlainError('no downloadable audio is available.');
   const manifest = serviceMediaUrl(source) ? await (read.manifest || readDownloadManifest)(source, signal) : undefined;
   const playbackAudio = manifest?.playback || { source, mime, sizeBytes: undefined };
   admission?.begin();

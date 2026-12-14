@@ -1,26 +1,23 @@
-export type ToastType = 'success' | 'info' | 'error';
-export interface ToastAction { label: string; run: () => void }
-export interface Toast { id: number; message: string; type: ToastType; action?: ToastAction }
+import { toastStore, type Toast as StoredToast } from '@plyr/next-core/toast-store';
 
-const limit = 3;
-let serial = 0;
-const timers = new Map<number, ReturnType<typeof setTimeout>>();
+export type { ToastType } from '@plyr/next-core/toast-store';
+export interface ToastAction { label: string; run: () => void }
+export type Toast = StoredToast<ToastAction>;
+
+const store = toastStore<ToastAction>(0);
 
 class Toasts {
+	/** oldest first, so the newest sits nearest the dock */
 	items = $state.raw<Toast[]>([]);
-
-	add(message: string, type: ToastType = 'info', duration = 3000, action?: ToastAction) {
-		const id = ++serial;
-		this.items = [...this.items, { id, message, type, action }].slice(-limit);
-		timers.set(id, setTimeout(() => this.dismiss(id), duration));
-		return id;
-	}
-
-	dismiss(id: number) {
-		clearTimeout(timers.get(id));
-		timers.delete(id);
-		this.items = this.items.filter(item => item.id !== id);
-	}
+	constructor() { store.subscribe(() => { this.items = [...store.snapshot()].reverse(); }); }
+	add = store.add;
+	update = store.update;
+	dismiss = store.dismiss;
+	dismissKey = store.dismissKey;
+	success = store.success;
+	info = store.info;
+	warning = store.warning;
+	error = store.error;
 }
 
 export const toast = new Toasts();

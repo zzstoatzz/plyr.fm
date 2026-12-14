@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import { formatPrice, parsePrice, priceText, readRule, type Rule } from '../access/policy.ts';
 import { normalizeLink } from '../selling.ts';
 import type { BuyLink, DownloadPolicy } from '../pds.ts';
@@ -87,7 +88,7 @@ export const onlyYou = (access: AccessDraft) => access.closed && !access.ways.le
 export async function accessRules(access: AccessDraft, resolve: (handle: string) => Promise<string>, currency = UPLOAD_CURRENCY): Promise<Rule[]> {
   if (!access.closed) return [];
   const problem = accessProblem(access, currency);
-  if (problem) throw new Error(problem);
+  if (problem) throw new PlainError(problem);
   const rules: Rule[] = [];
   for (const way of access.ways) {
     if (way.kind === 'purchase') rules.push({ kind: 'purchase', amount: parsePrice(way.price, currency)!, currency });

@@ -8,7 +8,7 @@
     "ios": "expo run:ios",
     "android": "expo run:android",
     "check": "tsc --noEmit",
-    "lint": "node scripts/check-code.mjs",
+    "lint": "node scripts/check-code.mjs && node ../scripts/check-error-copy.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
