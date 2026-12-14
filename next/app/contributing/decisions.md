@@ -98,7 +98,8 @@ nate first. Add an entry when a PR settles something.
   `SleepTimerHost` under `RadioPlayback` checks it on every playback tick
   (they keep arriving on a locked phone), so queue and radio both pause. For
   "end of this track" the queue pauses itself on the finish (`pauseAtEnd`)
-  instead of moving on, and a track the listener skips to becomes the one to
+  instead of moving on and goes back to the start (a finished player won't
+  play from its end), so play afterwards starts that track over; a track the listener skips to becomes the one to
   end on; radio is paused just before the song ends. Hidden in a jam and while
   the queue plays on another device, since neither is this phone's to pause.
 

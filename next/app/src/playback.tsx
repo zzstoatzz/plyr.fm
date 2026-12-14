@@ -341,7 +341,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
 
   const pauseAtEnd = useRef<string | null>(null);
   useEffect(() => {
-    if (ready && status.didJustFinish && pauseAtEnd.current === current?.id && !jam.active()) { pauseAtEnd.current = null; setPlaying(false); return; }
+    if (ready && status.didJustFinish && pauseAtEnd.current === current?.id && !jam.active()) { pauseAtEnd.current = null; setPlaying(false); seek(0); return; }
     if (ready && status.didJustFinish && (jam.active() ? jam.jam?.canSeek : repeat !== 'one')) void next(false);
     // Audio status is the trigger. Queue edits must not replay a finish event.
     // eslint-disable-next-line react-hooks/exhaustive-deps
