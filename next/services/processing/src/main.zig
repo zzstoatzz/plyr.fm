@@ -17,10 +17,11 @@ const Runner = runner_module.Runner;
 
 pub const std_options: std.Options = .{ .log_level = .info, .logFn = logFn };
 
-/// Warnings and errors ship to Logfire (when LOGFIRE_WRITE_TOKEN is set), so a
-/// converter that fails every attempt is seen within minutes, not days.
+/// Warnings, errors and each finished job's usage line ship to Logfire (when
+/// LOGFIRE_WRITE_TOKEN is set): a converter that fails every attempt is seen
+/// within minutes, and one that converts is seen converting.
 fn logFn(comptime level: std.log.Level, comptime scope: @EnumLiteral(), comptime format: []const u8, args: anytype) void {
-    if (comptime @backingInt(level) <= @backingInt(std.log.Level.warn)) {
+    if (comptime @backingInt(level) <= @backingInt(std.log.Level.warn) or std.mem.startsWith(u8, format, "processing usage ")) {
         logfire.logFn(level, scope, format, args);
     } else {
         std.log.defaultLog(level, scope, format, args);
