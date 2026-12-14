@@ -29,9 +29,10 @@ env:
   HANDLE: plyr.fm
   # docs.plyr.fm is claimed now and goes live when its DNS moves at cutover
   DOMAINS: docs.next.plyr.fm docs.plyr.fm
-  # wisp's statically linked linux build; bump both lines together
-  WISPCTL_URL: https://sites.wisp.place/nekomimi.pet/wisp-cli-binaries/wisp-cli-x86_64-linux
-  WISPCTL_SHA256: 79a6250c5bcc0d2cf6b93a7a7550255bba78351af73566aca908f07a5def8fbc # 2.1.2
+  # wisp's statically linked linux build from its versioned npm package (wisp.place's own download
+  # link is overwritten on every release); bump both lines together
+  WISPCTL_URL: https://registry.npmjs.org/@wispplace/wispctl-linux-x64/-/wispctl-linux-x64-2.1.2.tgz
+  WISPCTL_SHA256: 79a6250c5bcc0d2cf6b93a7a7550255bba78351af73566aca908f07a5def8fbc # package/bin/wispctl, 2.1.2
 
 jobs:
   deploy:
@@ -56,7 +57,7 @@ jobs:
         working-directory: next/docs
       - name: fetch wispctl
         run: |
-          curl -fsSL "$WISPCTL_URL" -o wispctl
+          curl -fsSL "$WISPCTL_URL" | tar -xzO package/bin/wispctl > wispctl
           got=$(sha256sum wispctl | cut -d' ' -f1)
           echo "wispctl sha256 $got"
           if [ -n "$WISPCTL_SHA256" ] && [ "$got" != "$WISPCTL_SHA256" ]; then
