@@ -92,8 +92,12 @@ nate first. Add an entry when a PR settles something.
   once builds use Xcode 27.
 
 - Sleep timer (2026-12-14): off by default and never remembered across
-  launches. The moon in now playing's row offers 15/30/45 minutes, 1 hour or
-  the end of this track; it pauses once and turns itself off, but only after
+  launches, and it takes no room in now playing until it runs (nate,
+  2026-12-14, after Spotify's music player): now playing's ⋯ (top right, the
+  corner the condensed pause takes over on scroll) opens the track menu with
+  "sleep timer" first, offering 15/30/45 minutes, 1 hour or the end of this
+  track; only a running timer shows, as a moon chip with the minutes left
+  beside the ⋯. A live broadcast's ⋯ is just the timer. The timer pauses once and turns itself off, but only after
   playback has actually stopped. The model is `core/src/sleep-timer.ts`; one
   `SleepTimerHost` under `RadioPlayback` checks it on every playback tick
   (they keep arriving on a locked phone), so queue and radio both pause. For

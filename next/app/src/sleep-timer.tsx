@@ -57,44 +57,69 @@ export function SleepTimerHost() {
   return null;
 }
 
-/** Off until the listener picks a time; then it shows what's left and pauses playback once. */
-export function SleepTimerButton({ track }: { track: Track }) {
-  const theme = useAppearance();
+/** The timer is offered wherever this phone's own output is playing: not in a jam, not for a queue on another device. */
+export function useSleepTimerOffered() {
   const player = usePlayback();
-  const current = useSleepTimer();
-  const [open, setOpen] = useState<Anchor>();
-  const button = useRef<ViewInstance>(null);
+  return !player.jam && !player.outputElsewhere;
+}
+
+function useMinuteTicks(current: SleepTimer) {
   const [, refresh] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
     if (current.kind !== 'at') return;
     const tick = setInterval(refresh, 15_000);
     return () => clearInterval(tick);
   }, [current]);
-  if (player.jam || player.outputElsewhere) return null;
-  const now = Date.now();
-  const on = current.kind !== 'off';
-  const remaining = sleepRemaining(current, now);
-  const tint = on ? theme.accent : theme.muted;
+}
+
+/** The track menu's first row: names the timer's state and opens the choices. */
+export function SleepTimerRow({ onPress }: { onPress: () => void }) {
+  const current = useSleepTimer();
+  useMinuteTicks(current);
+  const remaining = sleepRemaining(current, Date.now());
+  const label = current.kind === 'off' ? 'sleep timer' : `sleep timer · ${remaining ?? 'end of this track'}`;
+  return <ActionRow icon={Moon} label={label} onPress={onPress} />;
+}
+
+/** The timer's choices, and a way to turn it off while one runs. */
+export function SleepTimerChoices({ track, done }: { track: Track; done: () => void }) {
+  const player = usePlayback();
+  const current = useSleepTimer();
   const trackEnds = !isBroadcast(track) && (player.status.duration || track.metadata.duration_seconds || 0) > 0;
+  return <>
+    {sleepChoices.filter(choice => choice.minutes !== 'track' || trackEnds).map(choice => <ActionRow key={choice.label} icon={Timer}
+      label={choice.minutes === 'track' ? 'pause at the end of this track' : `pause in ${choice.label}`}
+      onPress={() => { setTimer(setSleepTimer(choice, Date.now(), track.id)); done(); }} />)}
+    {current.kind !== 'off' && <ActionRow icon={X} label="turn off sleep timer" onPress={() => { setTimer(SLEEP_OFF); done(); }} />}
+  </>;
+}
+
+/** Shows only while a timer runs: the minutes left (just the moon for the end of a track), opening the choices. */
+export function SleepTimerChip({ track }: { track: Track }) {
+  const theme = useAppearance();
+  const current = useSleepTimer();
+  const offered = useSleepTimerOffered();
+  const [open, setOpen] = useState<Anchor>();
+  const chip = useRef<ViewInstance>(null);
+  useMinuteTicks(current);
+  if (current.kind === 'off' || !offered) return null;
+  const now = Date.now();
+  const remaining = sleepRemaining(current, now);
   const close = () => setOpen(undefined);
-  return <View ref={button}>
+  return <View ref={chip}>
     <Pressable testID="sleep-timer" accessibilityRole="button" accessibilityLabel={sleepLabel(current, now)}
-      onPress={() => button.current?.measureInWindow((x, y, width, height) => setOpen({ x, y, width, height }))} style={styles.button}>
-      {({ hovered }: { pressed: boolean; hovered?: boolean }) => <>
-        <Moon size={22} color={on || !hovered ? tint : theme.text} weight={on ? 'fill' : undefined} />
-        {remaining && <Text style={[styles.remaining, { color: tint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }]}>{remaining}</Text>}
-      </>}
+      onPress={() => chip.current?.measureInWindow((x, y, width, height) => setOpen({ x, y, width, height }))} style={styles.target}>
+      <View style={[styles.chip, { backgroundColor: theme.accent + '29' }]}>
+        <Moon size={15 * theme.scale} color={theme.accent} weight="fill" />
+        {remaining && <Text style={[styles.remaining, { color: theme.accent, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }]}>{remaining}</Text>}
+      </View>
     </Pressable>
-    {open && <Sheet title="sleep timer" anchor={open} close={close}>
-      {sleepChoices.filter(choice => choice.minutes !== 'track' || trackEnds).map(choice => <ActionRow key={choice.label} icon={Timer}
-        label={choice.minutes === 'track' ? 'pause at the end of this track' : `pause in ${choice.label}`}
-        onPress={() => { setTimer(setSleepTimer(choice, Date.now(), track.id)); close(); }} />)}
-      {on && <ActionRow icon={X} label="turn off sleep timer" onPress={() => { setTimer(SLEEP_OFF); close(); }} />}
-    </Sheet>}
+    {open && <Sheet title="sleep timer" anchor={open} close={close}><SleepTimerChoices track={track} done={close} /></Sheet>}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  button: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44, paddingHorizontal: 10, justifyContent: 'center' },
-  remaining: { fontVariant: ['tabular-nums'] },
+  target: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, minWidth: 30, borderRadius: 15, paddingHorizontal: 9, justifyContent: 'center' },
+  remaining: { fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

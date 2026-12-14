@@ -16,14 +16,17 @@ import { DownloadAction } from './downloads/DownloadAction';
 import { artistName } from './CatalogPieces';
 import { ReportForm, reportTitle } from './moderation/ReportForm';
 import { BlockRow, ReportRow } from './moderation/SafetyRows';
+import { SleepTimerChoices, SleepTimerRow } from './sleep-timer';
 
-export function TrackMenu({ track, close, actions, returnTo, anchor, lift }: { track: Track; close: () => void; actions?: ReactNode; returnTo?: string; anchor?: Anchor; lift?: Lift }) {
+/** `sleepTimer`: now playing's menu, which leads with the sleep timer. */
+export function TrackMenu({ track, close, actions, returnTo, anchor, lift, sleepTimer }: { track: Track; close: () => void; actions?: ReactNode; returnTo?: string; anchor?: Anchor; lift?: Lift; sleepTimer?: boolean }) {
   const { did } = useAuth();
   const player = usePlayback();
   const router = useRouter();
   const [playlists, setPlaylists] = useState(false);
   const [download, setDownload] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [sleep, setSleep] = useState(false);
   const [destination, setDestination] = useState<Href>();
   function finishNavigation() {
     if (!destination) return;
@@ -40,7 +43,13 @@ export function TrackMenu({ track, close, actions, returnTo, anchor, lift }: { t
     else { close(); router.push(href); }
   }
   const edit: Href = { pathname: '/edit-track/[id]', params: { id: track.id } };
+  if (sleep) return <Sheet title="sleep timer" close={close} anchor={anchor} lift={lift}>
+    <ActionRow icon={ArrowLeft} label="back" onPress={() => setSleep(false)} />
+    <SleepTimerChoices track={track} done={close} />
+  </Sheet>;
+  const timerRow = sleepTimer && <SleepTimerRow onPress={() => setSleep(true)} />;
   if (isPrivateTrack(track)) return <Sheet title="private track" close={close} visible={!destination} onDismiss={finishNavigation} anchor={anchor} lift={lift}>
+    {timerRow}
     <ActionRow icon={ListPlus} label="add to private queue" onPress={() => { player.enqueue(track); close(); }} />
     {did === track.artist.did && <ActionRow icon={Pencil} label="edit track" onPress={() => go(edit)} />}
   </Sheet>;
@@ -56,6 +65,7 @@ export function TrackMenu({ track, close, actions, returnTo, anchor, lift }: { t
         <TrackPlaylistPicker key={did} track={track} done={close} />
       </> : <>
         {!download && <>
+        {timerRow}
         <ActionRow icon={SkipForward} label="play next" onPress={() => { player.playNext(track); close(); }} />
         <ActionRow icon={ListPlus} label="add to queue" onPress={() => { player.enqueue(track); close(); }} />
         {did ? <ActionRow icon={PlaylistIcon} label="add to playlist" onPress={() => setPlaylists(true)} /> :
