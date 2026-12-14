@@ -88,7 +88,7 @@ for (const failure of [undefined, 'start-invalid', 'start-lost', 'part', 'status
   const run = main({ deleteObject: async key => { removed = key; if (++deletes === 2 && failure === 'cleanup') throw new Error('denied'); } });
   if (failure) await assert.rejects(run, error => {
     assert.ok(!error.message.includes('do not expose private payloads'));
-    if (failure === 'activate') assert.match(error.message, /record authority unavailable/);
+    if (failure === 'activate') assert.equal(error.code, 'record authority unavailable');
     return true;
   }); else await run;
   assert.equal(`at://${deleted.repo}/${deleted.collection}/${deleted.rkey}`, admission.recordUri);
