@@ -1,0 +1,20 @@
+{
+  "lexicon": 1,
+  "id": "fm.plyr.unspecced.getStatsPeople",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Who liked which tracks and who added which tracks to playlists in one range, for everyone or one artist: totals, likes and adds over time (by day for week and month, by week for year and all) with the people behind each bar, the most liked and most added tracks, the busiest people and new playlists, plus the profiles, playlist names and track details they reference. The response body is the appview's own JSON shape, not yet specified here.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "range": { "type": "string", "knownValues": ["week", "month", "year", "all"], "default": "month" },
+          "artist": { "type": "string", "format": "did", "description": "Only this artist's tracks." }
+        }
+      },
+      "output": {
+        "encoding": "application/json"
+      }
+    }
+  }
+}

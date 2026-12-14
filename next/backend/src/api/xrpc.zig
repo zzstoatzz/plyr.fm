@@ -48,6 +48,7 @@ pub const Method = enum {
     getStats,
     getAtlas,
     getStatsOverview,
+    getStatsPeople,
     awaitRecord,
     listAlbums,
     getAlbum,
@@ -178,6 +179,7 @@ pub fn handle(
         .getStats => try stats.get(request, allocator, app.stats_store, app.cors, request_id),
         .getAtlas => try stats.atlas(request, allocator, app.stats_store, app.cors, request_id),
         .getStatsOverview => try stats.overview(request, allocator, app.stats_overview_store, app.cors, request_id),
+        .getStatsPeople => try stats.people(request, allocator, app.stats_people_store, app.cors, request_id),
         .awaitRecord => try records.awaitRecord(request, allocator, app.io, app.record_status_store, .{
             .track = app.track_collection,
             .list = app.list_collection,
