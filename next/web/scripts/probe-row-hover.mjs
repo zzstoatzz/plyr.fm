@@ -21,8 +21,10 @@ async function probe(page, label) {
     for (const t of ['mouseover', 'mouseout']) document.addEventListener(t, e => window.__e.push([Math.round(performance.now()), t, name(e.target), name(e.relatedTarget)]), true);
   });
   const rows = await page.getByTestId('home-track-row').evaluateAll(els => els.slice(1, 4).map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
-  for (const [ri, b] of rows.entries()) {
-    for (const fx of [0.03, 0.25, 0.5, 0.7, 0.82, 0.9, 0.97]) {
+  const ro = await page.evaluate(async () => { let n = 0; const o = new ResizeObserver(() => n++); o.observe(document.body); await new Promise(r => setTimeout(r, 1000)); o.disconnect(); return n; });
+  console.log(label, 'body resizes in 1s', ro, 'dpr', await page.evaluate(() => devicePixelRatio));
+  for (const [ri, b] of rows.slice(0, 2).entries()) {
+    for (const fx of [0.25, 0.5, 0.82]) {
       await page.mouse.move(b[0] + b[2] * fx, b[1] + b[3] / 2, { steps: 3 });
       await page.evaluate(() => { window.__h = []; window.__m = []; window.__e = []; window.__hit = {}; });
       await page.waitForTimeout(1200);
@@ -38,18 +40,21 @@ async function probe(page, label) {
 
 for (const name of (process.env.ENGINES || 'firefox').split(',')) {
   const browser = await engines[name].launch();
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
-  await context.addInitScript(() => { const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { this.muted = true; return play.call(this); }; });
-  const page = await context.newPage();
-  page.on('pageerror', e => console.log('pageerror', e.message));
-  if (!process.env.SKIP_SIGNED_OUT) await probe(page, name + ' signed-out');
-  if (handle && password && origin) {
-    const account = await browserAccount(handle, password, origin);
-    await page.goto(app + '/upload', { waitUntil: 'domcontentloaded' });
-    await account.signIn(page, s => console.log('step', s));
-    await page.waitForURL(url => url.origin === app);
-    await probe(page, name + ' signed-in');
-    await account.signOut(page, '/');
+  for (const dpr of [0.9, 1.1, 1.25, 1.5, 1.75]) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: dpr, serviceWorkers: 'block' });
+    await context.addInitScript(() => { const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { this.muted = true; return play.call(this); }; });
+    const page = await context.newPage();
+    page.on('pageerror', e => console.log('pageerror', e.message));
+    await probe(page, `${name} dpr=${dpr} signed-out`);
+    if (dpr === 1.1 && handle && password && origin) {
+      const account = await browserAccount(handle, password, origin);
+      await page.goto(app + '/upload', { waitUntil: 'domcontentloaded' });
+      await account.signIn(page, () => {});
+      await page.waitForURL(url => url.origin === app);
+      await probe(page, `${name} dpr=${dpr} signed-in`);
+      await account.signOut(page, '/settings').catch(e => console.log('sign out failed', e.message.split('\n')[0]));
+    }
+    await context.close();
   }
   await browser.close();
 }
