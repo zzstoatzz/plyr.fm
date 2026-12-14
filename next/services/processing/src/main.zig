@@ -9,12 +9,23 @@
 
 const std = @import("std");
 const httpz = @import("httpz");
+const logfire = @import("logfire");
 const attempt_module = @import("attempt.zig");
 const runner_module = @import("runner.zig");
 
 const Runner = runner_module.Runner;
 
-pub const std_options: std.Options = .{ .log_level = .info };
+pub const std_options: std.Options = .{ .log_level = .info, .logFn = logFn };
+
+/// Warnings and errors ship to Logfire (when LOGFIRE_WRITE_TOKEN is set), so a
+/// converter that fails every attempt is seen within minutes, not days.
+fn logFn(comptime level: std.log.Level, comptime scope: @EnumLiteral(), comptime format: []const u8, args: anytype) void {
+    if (comptime @backingInt(level) <= @backingInt(std.log.Level.warn)) {
+        logfire.logFn(level, scope, format, args);
+    } else {
+        std.log.defaultLog(level, scope, format, args);
+    }
+}
 
 const Handler = struct {
     runner: *Runner,
@@ -41,6 +52,12 @@ fn route(runner: *Runner, req: *httpz.Request) struct { u16, []const u8 } {
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const env = init.environ_map;
+    _ = logfire.configure(.{
+        .service_name = "plyr-next-processing",
+        .service_version = env.get("FLY_IMAGE_REF") orelse "dev",
+        .environment = env.get("LOGFIRE_ENVIRONMENT") orelse "next",
+    }) catch |err| std.log.err("logfire configure failed: {}", .{err});
+    defer logfire.shutdown();
     const origin_value = env.get("NEXT_PROCESSING_ORIGIN");
     const auth = env.get("NEXT_PROCESSING_AUTH_TOKEN");
     if (origin_value == null or auth == null) {
