@@ -214,12 +214,18 @@ pub const PostgresVerifiedListStore = struct {
                 .available_count = available_count,
                 .total_plays = total_plays,
             },
-            .media = .{ .artwork = value.legacy_artwork },
+            .media = .{ .artwork = value.legacy_artwork orelse firstArtwork(owned_members) },
             .sources = value.sources,
             .projection = value.projection,
         };
     }
 };
+
+/// Same fallback the summaries use: the first available member, by position, that has artwork.
+fn firstArtwork(members: []const verified_list.Member) ?@import("../domain/track.zig").Artwork {
+    for (members) |member| if (member.track) |value| if (value.media.artwork) |artwork| return artwork;
+    return null;
+}
 
 fn logQueryError(conn: *pg.Conn, message: []const u8, err: anyerror) void {
     if (conn.err) |pg_err|
@@ -543,3 +549,28 @@ const detail_query = "SELECT\n" ++ header_columns ++ "\n" ++
     \\  AND records.list_type = $5 AND NOT records.deleted
     \\ORDER BY members.position
 ;
+
+test "a list without its own cover takes the first available member's artwork" {
+    const track_domain = @import("../domain/track.zig");
+    const bare: track_domain.Track = .{
+        .id = "trk_one",
+        .record = .{ .uri = "at://did:plc:a/fm.plyr.track/one", .cid = "cid", .revision = null, .collection = "fm.plyr.track", .rkey = "one" },
+        .metadata = .{ .title = "one", .description = null, .album = null, .duration_seconds = null, .created_at = "2026-11-17T00:00:00Z" },
+        .artist = .{ .did = "did:plc:a", .profile = .{ .handle = "a.example", .display_name = "a", .avatar_url = null } },
+        .media = .{ .artifacts = &.{}, .origins = &.{} },
+        .access = .{ .visibility = .public, .in_discovery = true, .gate = null, .space_uri = null },
+        .moderation = .{ .self_labels = &.{}, .operator_labels = &.{}, .override = null },
+        .metrics = .{ .play_count = 0, .like_count = 0 },
+        .projection = .{ .indexed_at = "2026-11-18T00:00:00.000000Z", .verification = .verified_repo },
+    };
+    var covered = bare;
+    covered.media.artwork = .{ .url = "https://media.plyr.fm/images/b?did=did:plc:a", .source = .verified_repo };
+    const subject: verified_list.Subject = .{ .uri = bare.record.uri, .cid = "cid" };
+    const members = [_]verified_list.Member{
+        .{ .position = 0, .subject = subject, .availability = .unavailable, .track = null },
+        .{ .position = 1, .subject = subject, .availability = .available, .track = bare },
+        .{ .position = 2, .subject = subject, .availability = .available, .track = covered },
+    };
+    try std.testing.expectEqualStrings(covered.media.artwork.?.url, firstArtwork(&members).?.url);
+    try std.testing.expect(firstArtwork(members[0..2]) == null);
+}
