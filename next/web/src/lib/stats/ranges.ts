@@ -1,4 +1,4 @@
-import type { StatsOverview, StatsPeople, StatsRange } from '@plyr/next-core/api';
+import type { StatsRange } from '@plyr/next-core/api';
 
 export const ranges: { value: StatsRange; label: string }[] = [
 	{ value: 'week', label: '7 days' },
@@ -44,17 +44,4 @@ export function barDetail(start: string, hours: number) {
 	const end = new Date(date.getTime() + hours * 3_600_000);
 	const hour = (value: Date) => value.getHours() === 12 && value.getMinutes() === 0 ? 'noon' : value.getHours() === 0 && value.getMinutes() === 0 ? 'midnight' : value.toLocaleTimeString('en-US', { hour: 'numeric', minute: value.getMinutes() ? '2-digit' : undefined });
 	return `${date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}, ${hour(date)}–${hour(end)}`;
-}
-
-/** The overview's plays added up into the people view's longer bars (both start from the same UTC origin). */
-export function foldPlays(overview: StatsOverview | undefined, people: StatsPeople): number[] | undefined {
-	if (!overview) return undefined;
-	const width = people.bucket_hours * 3_600_000;
-	const first = Date.parse(people.series[0]?.start ?? people.start);
-	const plays = people.series.map(() => 0);
-	for (const entry of overview.series) {
-		const at = Math.floor((Date.parse(entry.start) - first) / width);
-		if (at >= 0 && at < plays.length) plays[at] += entry.plays;
-	}
-	return plays;
 }

@@ -6,6 +6,7 @@
 	import type { StatsPeople } from '@plyr/next-core/api';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import PeopleChart from './PeopleChart.svelte';
+	import { busiestBar } from '@plyr/next-core/stats-people';
 	import { barDetail } from './ranges';
 	import { count, person, playlist, trackInfo } from './people';
 
@@ -21,15 +22,7 @@
 		quiet?: Snippet;
 	} = $props();
 
-	/** the busiest bar (the latest of equals) is picked until someone picks another */
-	const busiest = $derived.by(() => {
-		let best: number | undefined;
-		people.series.forEach((entry, index) => {
-			const total = entry.likes + entry.adds;
-			if (total && (best === undefined || total >= people.series[best].likes + people.series[best].adds)) best = index;
-		});
-		return best;
-	});
+	const busiest = $derived(busiestBar(people.series));
 	let picked = $state<number>();
 	const selected = $derived(picked ?? busiest);
 	const bars = $derived(people.series.map(entry => ({ start: entry.start, likes: entry.likes, adds: entry.adds, cover: entry.top ? people.track_info[entry.top]?.image ?? undefined : undefined })));

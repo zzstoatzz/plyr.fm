@@ -1,17 +1,17 @@
 import { resolve } from '$app/paths';
 import { playlistIdFromUri, trackIdFromUri, type StatsPeople } from '@plyr/next-core/api';
+import { personName } from '@plyr/next-core/stats-people';
 import { trackHref } from '$lib/tracks';
 
 export type Person = { did: string; name: string; avatar?: string; href: string };
 export type TrackInfo = { uri: string; title: string; artist: string; image?: string; href: string };
 
 export function person(people: StatsPeople, did: string): Person {
-	const profile = people.profiles[did];
-	const handle = profile?.handle && profile.handle !== 'handle.invalid' ? profile.handle : undefined;
+	const { name, handle } = personName(people, did);
 	return {
 		did,
-		name: profile?.display_name?.trim() || handle || 'someone',
-		avatar: profile?.avatar ?? undefined,
+		name,
+		avatar: people.profiles[did]?.avatar ?? undefined,
 		href: resolve('/(app)/u/[actor]', { actor: handle ?? did })
 	};
 }

@@ -10,7 +10,8 @@
 	import PeopleView from './PeopleView.svelte';
 	import SoundTable from './SoundTable.svelte';
 	import { sounds as toSounds, typicalPlays } from './sounds';
-	import { foldPlays, rangeSpan } from './ranges';
+	import { foldPlays } from '@plyr/next-core/stats-people';
+	import { rangeSpan } from './ranges';
 
 	let { range }: { range: StatsRange } = $props();
 
