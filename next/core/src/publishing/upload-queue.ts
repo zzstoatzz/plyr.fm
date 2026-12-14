@@ -69,9 +69,10 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     const finished = jobs.filter(job => job.phase === 'done' || (job.phase === 'failed' && !job.input));
     const stale = new Set(finished.slice(0, Math.max(0, finished.length - KEEP_FINISHED)));
     if (stale.size) jobs = jobs.filter(job => !stale.has(job));
-    snapshot = jobs.map(({ id, owner, title, phase, progress, uri, error, draft, operation, kind }) => ({
-      id, draftId: draft?.id ?? operation?.draftId, owner, title, phase, progress, uri, error, ...(kind ? { kind } : {}),
-    }));
+    snapshot = jobs.map(({ id, owner, title, phase, progress, uri, error, draft, operation, kind, input, cover }) => {
+      const group = input?.album ?? draft?.album, image = cover ?? input?.artwork ?? undefined;
+      return { id, draftId: draft?.id ?? operation?.draftId, owner, title, phase, progress, uri, error, ...(kind ? { kind } : {}), ...(group ? { group } : {}), ...(image ? { cover: image } : {}) };
+    });
     for (const listener of listeners) listener();
   }
 
@@ -400,9 +401,9 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     /** Refuses new audio the queue would refuse, before an editor saves anything else. */
     checkReplacement,
     /** New audio for one of your published tracks, carried on in the background like an upload. */
-    async replaceAudio(uri: string, file: MediaFile, title: string) {
+    async replaceAudio(uri: string, file: MediaFile, title: string, cover?: string) {
       const owner = await checkReplacement(uri, file);
-      const job: Job = { id: randomUUID(), owner, title: title.trim() || file.name, phase: 'waiting', kind: 'replace', replace: { uri }, file, uri };
+      const job: Job = { id: randomUUID(), owner, title: title.trim() || file.name, phase: 'waiting', kind: 'replace', replace: { uri }, file, uri, ...(cover ? { cover } : {}) };
       jobs = [...jobs, job];
       patch(job, {});
       void drain();

@@ -244,7 +244,7 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
     await submit.click();
     if (scenario === 'submit-navigation' || scenario === 'edit-navigation') {
       if (scenario === 'edit-navigation') {
-        const edit = page.getByRole('button', { name: 'edit and try again' });
+        const edit = page.getByRole('button', { name: 'fix', exact: true });
         await edit.waitFor({ timeout: 5000 });
         await holdDraftCompletion(page);
         await edit.click();
@@ -387,7 +387,7 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
       assert.equal(await uploadForm.getByRole('textbox', { name: 'description', exact: true }).inputValue(), 'liner notes that survive a reload');
       await page.evaluate(() => window.restoreDraftInsert());
       await uploadForm.getByRole('button', { name: 'upload', exact: true }).click();
-      await page.getByText(`"${waitingTitle}" is next…`).waitFor({ timeout: 5000 });
+      await page.getByRole('list', { name: 'Upload queue' }).getByRole('listitem', { name: `"${waitingTitle}" is next…` }).waitFor({ timeout: 5000 });
       assert.equal(writes.length, 1, 'the waiting upload has no PDS record yet');
 
       await page.reload();
@@ -403,7 +403,7 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
       await draft.getByLabel('audio').setInputFiles({ name: 'waiting.mp3', mimeType: 'audio/mpeg', buffer: mp3 });
       await page.screenshot({ path: path.join(output, `queued-draft-recovery-${width}-${theme}.png`) });
       await resume.click();
-      await page.getByText(`"${waitingTitle}" uploaded`).waitFor({ timeout: 5000 });
+      await page.getByRole('listitem', { name: `"${waitingTitle}" uploaded` }).waitFor({ timeout: 5000 });
       assert.equal(writes.length, 2, 'restored draft publishes only once');
       const { value: restored } = await getRecord(`at://${did}/${collection}/${writes[1].rkey}`);
       assert.equal(restored.title, waitingTitle);
@@ -423,9 +423,9 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
     releasePart.resolve();
     await progress.waitFor({ state: 'detached' });
     await main.getByRole('link', { name: 'upload', exact: true }).click();
-    const jobLinks = page.getByRole('list', { name: 'Upload queue' }).getByRole('link', { name: 'view track' });
+    const jobLinks = page.getByRole('list', { name: 'Upload queue' }).getByRole('link', { name: 'open', exact: true });
     if (waitForConfirmation) {
-      const awaiting = page.getByText('"for conversion" is waiting for playback confirmation');
+      const awaiting = page.getByRole('listitem', { name: '"for conversion" is waiting for playback confirmation' });
       await awaiting.waitFor();
       assert.equal(activationChecks, 3);
       assert.equal(state, 'complete');

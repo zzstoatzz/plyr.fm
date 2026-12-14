@@ -33,7 +33,7 @@ nate first. Add an entry when a PR settles something.
 - **Reusable native accessibility behavior lives in `src/behaviors/`.** Exercise it with platform accessibility controls.
 - **Uploads run in the app-level queue** (`src/publishing/upload-queue.ts`),
   mounted above the route stack like playback. The upload page only queues a
-  track and resets; on iOS the upload island (a pill drawn over the Dynamic Island, after noti's refresh island) carries each upload's progress; a toast marks the finish with a link.
+  track and resets; background jobs on both clients show as one ring pill in the toast stack (core `job-pill.ts`: the cover ringed with an arc per job, paused, amber problems that wait to be cleared, one grown "up" moment, then gone). progress never toasts. on iOS the Lock Screen Live Activity mirrors it while the app is in the background.
   WAV, FLAC, AIFF and WebM go through plyr storage with the server's MP3
   playback copy (the original stays downloadable), as production does; small
   MP3/M4A/AAC/OGG go straight to the account's PDS. Storage consent is asked

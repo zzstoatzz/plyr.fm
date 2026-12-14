@@ -178,8 +178,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
         toast.success(to === 'only-you' ? 'only you can see it now.' : to === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.');
       }
       if (audio) {
-        await uploadQueue.replaceAudio(track.record.uri, audio, title || track.metadata.title);
-        toast.info(`uploading new audio for "${title || track.metadata.title}"…`);
+        await uploadQueue.replaceAudio(track.record.uri, audio, title || track.metadata.title, track.media?.artwork?.url ?? undefined);
       }
       setSaved(true);
       if (to === 'only-you' || status === 'indexed' || status === 'deleted' || status === 'absent') {

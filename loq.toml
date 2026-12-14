@@ -605,7 +605,7 @@ max_lines = 635
 
 [[rules]]
 path = "next/web/src/lib/publishing/AlbumUpload.svelte"
-max_lines = 714
+max_lines = 715
 
 [[rules]]
 path = "next/backend/src/internal/jams/personal.zig"
@@ -617,4 +617,4 @@ max_lines = 510
 
 [[rules]]
 path = "next/core/src/publishing/upload-queue.ts"
-max_lines = 506
+max_lines = 507

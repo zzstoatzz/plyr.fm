@@ -127,12 +127,18 @@ try {
   await search.fill('plyr');
   timings.push(await visit(page, page.locator('a.brand'), page.getByRole('button', { name: 'Pause', exact: true }).first(), 'going home again'));
   await shot('foreground');
+  // away from the upload page the album is one ring pill, counting its tracks, and nothing toasts
+  await page.locator('.job-pill').waitFor({ timeout: 20_000 });
+  const pill = page.locator('.job-pill button.pill');
+  // (a fast converter may already have it grown into "up")
+  if (await pill.isVisible()) assert.match(await pill.getAttribute('aria-label') ?? '', new RegExp(`: \\d+ of ${tracks} up$| paused$`));
+  assert.equal(await page.getByTestId('toast').count(), 0, 'uploading never toasts');
   await page.getByRole('button', { name: 'Pause', exact: true }).first().click();
 
   stage = 'waiting for every track to convert';
   await visit(page, page.locator('a[href="/upload"]').first(), page.getByRole('heading', { name: marker, exact: true }), 'returning to the upload');
   const uploaded = page.getByText(`${tracks} of ${tracks} tracks uploaded`, { exact: true });
-  const stuck = page.getByText(/upload didn’t finish|finish this track in upload recovery/);
+  const stuck = page.getByText(/· choose .+ again$|finish it in upload recovery/);
   await uploaded.or(stuck.first()).waitFor({ timeout: 15 * 60_000 });
   await shot('uploaded');
   if (!await uploaded.isVisible()) {

@@ -9,8 +9,10 @@ import { measureAudioDuration } from '../media-picker';
 import type { MediaFile } from '../pds';
 import { privatePds, type PrivateResult } from './private-pds';
 import type { PrivateCreate } from '@plyr/next-core/publishing/private-music';
-import { hideUploadIsland, showUploadIsland } from './upload-island-store';
-import { toast } from '../toast';
+import type { UploadIsland } from '@plyr/next-core/publishing/upload-island';
+import { reasonWord } from '@plyr/next-core/publishing/upload-pill';
+import { endUploadActivity, reportUploadActivity } from './upload-activity';
+import { setDirectJob } from '../job-pill';
 
 export interface PrivateTrack { file: MediaFile; artwork: MediaFile | null; title: string; artist: string; description: string; tags: string[] }
 
@@ -40,30 +42,37 @@ export function usePrivateUploads(auth: Auth) {
     finally { locked.current = false; if (current()) { await refresh(); setBusy(false); } }
   }
 
+  /** a private save shows in the ring pill and on the Lock Screen, like a queued upload */
+  function showSave(key: string, island: UploadIsland, cover?: MediaFile | null) {
+    reportUploadActivity(key, island);
+    setDirectJob(key, { title: island.title, state: island.phase === 'active' ? 'moving' : island.phase === 'done' ? 'done' : 'problem', detail: island.announce,
+      ...(island.phase === 'failed' ? { reason: island.summary === 'check it' ? 'check it' : reasonWord(island.announce) } : {}), ...(island.phase === 'done' ? { href: '/portal' } : {}), ...(cover ? { cover } : {}) });
+    // the pill's batch remembers a finished save; leaving it here would bring it back into the next batch
+    if (island.phase !== 'active') setDirectJob(key, undefined);
+  }
+  function hideSave(key: string) { endUploadActivity(key); setDirectJob(key, undefined); }
+
   /** saves to the private library; true once it's there */
   async function save(track: PrivateTrack): Promise<boolean> {
     let saved = false;
     await run('upload', async () => {
       const title = track.title.trim(), name = `"${title}"`, island = `private:${title}`;
-      showUploadIsland(island, { phase: 'active', title, summary: 'uploading', announce: `uploading ${name}…` });
+      showSave(island, { phase: 'active', title, summary: 'uploading', announce: `uploading ${name}…` }, track.artwork);
       let result: Awaited<ReturnType<typeof pds.upload>>;
       try {
         const duration = await measureAudioDuration(track.file).catch(() => undefined);
-        if (!current()) { hideUploadIsland(island); return; }
+        if (!current()) { hideSave(island); return; }
         // the cover rides along: a private track keeps its artwork in the library too
-        result = await pds.upload({ ...track, duration }, () => showUploadIsland(island, { phase: 'active', title, summary: 'saving', announce: `saving ${name}…` }));
+        result = await pds.upload({ ...track, duration }, () => showSave(island, { phase: 'active', title, summary: 'saving', announce: `saving ${name}…` }));
       } catch (failure) {
         const reason = plainMessage(failure)?.replace(/\.$/, '');
         const line = reason ? `${name} didn't upload: ${reason}` : `${name} didn't upload`;
-        showUploadIsland(island, { phase: 'failed', title, summary: 'failed', announce: line });
-        toast.add(line, 'error', 10000, { label: 'open upload', href: '/upload' }, island);
+        showSave(island, { phase: 'failed', title, summary: 'failed', announce: line });
         throw failure;
       }
       const accepted = result.result.state === 'accepted';
-      showUploadIsland(island, accepted ? { phase: 'done', title, summary: 'uploaded', announce: `${name} uploaded` }
+      showSave(island, accepted ? { phase: 'done', title, summary: 'uploaded', announce: `${name} uploaded` }
         : { phase: 'failed', title, summary: 'check it', announce: `${name} may not have saved. check its status on the upload page.` });
-      if (accepted) toast.add(`${name} uploaded`, 'success', 6000, { label: 'your uploads', href: '/portal' }, island);
-      else toast.add(`${name} may not have saved`, 'warning', 10000, { label: 'open upload', href: '/upload' }, island);
       if (!current()) return;
       setResults(values => ({ ...values, [result.operation.rkey]: result.result }));
       if (accepted) { await pds.dismiss(result.operation); saved = true; }

@@ -2,6 +2,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { toast, type Toast } from '$lib/toast.svelte';
 	import Icon from './Icon.svelte';
+	import JobPill from './JobPill.svelte';
 
 	const icons = { success: 'check', info: 'info', warning: 'info', error: 'x' } as const;
 
@@ -28,6 +29,7 @@
 			{/if}
 		</div>
 	{/each}
+	<JobPill />
 </div>
 
 <style>

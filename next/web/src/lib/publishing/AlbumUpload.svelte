@@ -16,7 +16,8 @@
   import { draftInRecovery, queuedUploadDraft, reattachQueuedUpload } from '@plyr/next-core/publishing/queued-upload-draft';
   import { RepoResponseError } from '@plyr/next-core/publishing/repo-rpc';
   import { PUBLIC_AUDIO_FORMATS } from '@plyr/next-core/publishing/upload-model';
-  import { jobLine, needsPlyrStorage, originalOnPds, uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
+  import { phaseWord, reasonWord } from '@plyr/next-core/publishing/upload-pill';
+  import { needsPlyrStorage, originalOnPds, uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
   import { api } from '$lib/api';
   import { auth } from '$lib/auth';
   import { authConfig } from '$lib/auth-config';
@@ -155,17 +156,17 @@
         if (!current() || attempt !== revision) return;
         const job = uploadQueue.snapshot().findLast(item => item.owner === owner && item.draftId === slot.id);
         if (job && uploadInProgress(job.phase)) {
-          updated.push({ slot, state: 'working', detail: jobLine(job) });
+          updated.push({ slot, state: 'working', detail: phaseWord(job) });
         } else if (transfers.some(item => item.draftId === slot.id)) {
-          updated.push({ slot, state: 'recover', detail: 'finish this track in upload recovery.' });
+          updated.push({ slot, state: 'recover', detail: 'finish it in upload recovery' });
         } else {
           // a slot's record only appears when its job finishes, so re-read it then, not on every progress tick
           const prior = previous.find(song => song.slot.id === slot.id);
           const reference = prior?.state === 'ready' ? prior.reference
             : !prior || prior.state === 'working' ? await organization.readUpload(address(slot)) : null;
           if (reference) updated.push({ slot, state: 'ready', reference });
-          else if (draftInRecovery(slot, creates)) updated.push({ slot, state: 'recover', detail: 'finish this track in upload recovery.' });
-          else updated.push({ slot, state: 'choose', detail: job?.phase === 'failed' ? `upload didn’t finish${job.error ? `: ${job.error}` : ''}. choose ${slot.audio.name} to try again.` : `choose ${slot.audio.name} again.` });
+          else if (draftInRecovery(slot, creates)) updated.push({ slot, state: 'recover', detail: 'finish it in upload recovery' });
+          else updated.push({ slot, state: 'choose', detail: job?.phase === 'failed' ? `${reasonWord(job.error)} · choose ${slot.audio.name} again` : `choose ${slot.audio.name} again` });
         }
       }
       if (current() && attempt === revision) {
@@ -469,7 +470,7 @@
             <span class="number">{index + 1}</span>
             <div class="song">
               <b>{song.slot.title}</b>
-              <small class:done={song.state === 'ready'}>{song.state === 'ready' ? 'uploaded' : song.detail}</small>
+              <small class:done={song.state === 'ready'}>{song.state === 'ready' ? 'up' : song.detail}</small>
               {#if song.state === 'choose'}
                 <label class="chip action file-pick">choose {song.slot.audio.name}
                   <input type="file" hidden aria-label={`original file for ${song.slot.title}`} accept={audioAccept()} disabled={saving} onchange={event => {
