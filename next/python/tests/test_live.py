@@ -52,6 +52,7 @@ def test_playback_answers(plyr: PlyrClient) -> None:
 async def test_mcp_tools_live() -> None:
     async with Client(mcp) as client:
         result = await client.call_tool("list_tracks", {"limit": 2})
-        assert result.structured_content
+        assert result.structured_content["data"]
+        assert "next_cursor" in result.structured_content
         hits = await client.call_tool("search", {"query": "plyr", "limit": 3})
         assert not hits.is_error
