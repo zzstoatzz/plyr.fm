@@ -1,0 +1,29 @@
+name: probe row hover (temporary)
+on:
+  pull_request:
+    paths:
+      - "next/web/scripts/probe-row-hover.mjs"
+      - ".github/workflows/next-probe-row-hover.yml"
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: next
+      - run: bun run playwright install --with-deps firefox chromium
+        working-directory: next/web
+      - working-directory: next/web
+        env:
+          ENGINES: firefox,chromium
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/probe-row-hover.mjs
