@@ -27,6 +27,7 @@ def assert_xrpc_methods(
         "search?q=ambient",
         "getStats",
         "getStatsOverview?range=week",
+        "getStatsPeople?range=week&artist=did%3Aplc%3Aartist",
         "listAlbums?artistDid=did%3Aplc%3Aartist",
         f"getAlbum?uri={quoted(album, safe='')}",
         "listPlaylists?limit=5",
@@ -58,6 +59,7 @@ def assert_xrpc_methods(
         "getArtist",
         "getActorLikes?actor=not_a_handle",
         "getStatsOverview?range=day",
+        "getStatsPeople?artist=not-a-did",
     ):
         status, _, body = request(base_url, xrpc + target)
         assert status == 400, (target, status, body)

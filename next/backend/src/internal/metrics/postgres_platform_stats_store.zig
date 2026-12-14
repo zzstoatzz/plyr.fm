@@ -83,6 +83,7 @@ const query =
 
 test {
     _ = @import("postgres_stats_overview_store.zig");
+    _ = @import("postgres_stats_people_store.zig");
 }
 
 test "platform stats exclude unavailable and non-discoverable records and cache one snapshot" {
