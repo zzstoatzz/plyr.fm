@@ -105,6 +105,24 @@ export async function albumProgress(auth: Auth): Promise<AlbumProgress | undefin
   return { plan, slots };
 }
 
+/**
+ * Stops the album upload: tracks still uploading or converting stop and their stored copies go,
+ * finished tracks stay in the artist's uploads, and no album is made. Nothing is left to block the next one.
+ */
+export async function stopAlbumUpload(auth: Auth) {
+  const owner = auth.did;
+  const plan = owner ? savedAlbumUpload(owner) : undefined;
+  if (!owner || !plan || busy.has(owner)) return;
+  busy.add(owner);
+  try {
+    await uploadQueue.stop(plan.slots.map(slot => slot.id));
+    forget(plan);
+  } finally {
+    busy.delete(owner);
+    changed();
+  }
+}
+
 /** Once no track is still uploading, make the album from the ones that made it; the rest stay in upload recovery. */
 export async function finishAlbumUpload(auth: Auth): Promise<string | undefined> {
   const owner = auth.did;

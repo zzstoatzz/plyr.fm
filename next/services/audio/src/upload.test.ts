@@ -186,9 +186,25 @@ test("authority outage stops bounded recovery without deleting completed bytes o
     expect(await env.AUDIO.head(after.key)).not.toBeNull();
     expect(await state.storage.get("active")).toEqual([f.value.uploadId]);
     await expect(restarted.cancel(after)).rejects.toThrow("PDS offline");
+    // once no record names the bytes, the owner can still cancel: the bytes go and the quota frees
     const absent = new UploadSessions(state.storage, env.AUDIO, async () => "absent");
-    await expect(absent.cancel(after)).rejects.toThrow("publication recovery");
+    expect(await absent.cancel(after)).toMatchObject({ state: "cancelled", reservedBytes: 0 });
+    expect(await env.AUDIO.head(after.key)).toBeNull();
+    expect(await state.storage.get("active")).toEqual([]);
   });
+});
+
+test("an album's worth of uploads can be open at once within the byte cap", async () => {
+  const owner = claim().owner;
+  const open = [];
+  for (let track = 0; track < 12; track++) {
+    const f = await setup(claim(owner));
+    expect((await f.send("POST")).status).toBe(200);
+    open.push(f);
+  }
+  expect((await (await setup(claim(owner))).send("POST")).status).toBe(429);
+  expect((await open[0].send("DELETE")).status).toBe(200);
+  expect((await (await setup(claim(owner))).send("POST")).status).toBe(200);
 });
 
 test("digest intent without R2 receipt survives eviction without claiming received bytes", async () => {

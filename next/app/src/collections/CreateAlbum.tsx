@@ -18,7 +18,7 @@ import { useArtistName } from '../publishing/artist-name';
 import { TagsField } from '../publishing/TagsField';
 import { FieldError, FormCard, SwitchRow } from '../publishing/UploadPieces';
 import { useUploadQueue } from '../publishing/upload-queue';
-import { albumProgress, albumUploadCover, finishedAlbum, savedAlbumUpload, startAlbumUpload, subscribeAlbumUploads, type AlbumProgress, type AlbumTrack } from '../publishing/album-uploads';
+import { albumProgress, albumUploadCover, finishedAlbum, savedAlbumUpload, startAlbumUpload, stopAlbumUpload, subscribeAlbumUploads, type AlbumProgress, type AlbumTrack } from '../publishing/album-uploads';
 import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
 import { albumTitles } from '@plyr/next-core/publishing/album-titles';
 import { AlbumTracks, OwnTrackSearch } from './AlbumTracks';
@@ -197,6 +197,9 @@ function AlbumUploading({ auth }: { auth: Auth }) {
   const artist = useArtistName(auth);
   const queue = useUploadQueue();
   const [progress, setProgress] = useState<AlbumProgress>();
+  const [confirming, setConfirming] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [error, setError] = useState<string>();
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const tick = queue.map(job => `${job.id}:${job.phase}:${Math.floor((job.progress ?? 0) * 20)}`).join();
@@ -215,6 +218,18 @@ function AlbumUploading({ auth }: { auth: Auth }) {
       </View>
       <Text style={{ color: state === 'done' ? theme.accent : theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, fontWeight: '700' }}>{state === 'done' ? 'up' : state === 'working' ? '…' : ''}</Text>
     </View>)}</View>
+    {error && <FieldError>{error}</FieldError>}
+    {confirming ? <FormCard>
+      <Copy>tracks that finished stay in your uploads. the rest stop now, and the album isn't made.</Copy>
+      <View style={row}>
+        <Action primary label={stopping ? 'Stopping…' : 'Stop the album'} disabled={stopping} onPress={() => {
+          setStopping(true); setError(undefined);
+          void stopAlbumUpload(auth).catch(failure => { if (live.current) setError(errorMessage(failure)); })
+            .finally(() => { if (live.current) { setStopping(false); setConfirming(false); } });
+        }} />
+        <Action label="Keep going" disabled={stopping} onPress={() => setConfirming(false)} />
+      </View>
+    </FormCard> : <Action label="Stop this album" onPress={() => setConfirming(true)} />}
   </View>;
 }
 

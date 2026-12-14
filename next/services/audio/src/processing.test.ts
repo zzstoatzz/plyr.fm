@@ -5,6 +5,7 @@ import { MAX_UPLOAD_BYTES, ownerHash, validClaim } from "./upload-capability.ts"
 import type { UploadClaim } from "./upload-capability.ts";
 import { OwnerUploads, routeUpload } from "./upload-worker.ts";
 import { ProcessingJobs } from "./processing-jobs.ts";
+import { UploadSessions } from "./upload-session.ts";
 import type { ProcessingJob } from "./processing-jobs.ts";
 import { signProcessing, verifyProcessing } from "./processing-capability.ts";
 import type { ProcessingClaim } from "./processing-capability.ts";
@@ -23,8 +24,8 @@ async function token(value: UploadClaim) {
   const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(payload)));
   return `${payload}.${btoa(String.fromCharCode(...signature)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`;
 }
-async function setup(owner = `did:plc:${crypto.randomUUID().replaceAll("-", "").slice(0, 24)}`, sizeBytes = source.length, outputBudget = 20) {
-  const value: UploadClaim = { version: 1, owner, uploadId: crypto.randomUUID(), recordUri: `at://${owner}/fm.plyr.track/network-verified`,
+async function setup(owner = `did:plc:${crypto.randomUUID().replaceAll("-", "").slice(0, 24)}`, sizeBytes = source.length, outputBudget = 20, uploadId = crypto.randomUUID()) {
+  const value: UploadClaim = { version: 1, owner, uploadId, recordUri: `at://${owner}/fm.plyr.track/network-verified`,
     sizeBytes, contentType: "audio/aiff", fileType: "aiff", visibility: "public", downloadPolicy: "open", expiresAt: Date.now() + 300000,
     processing: { recipe: "mp3-320k-44100-v1", outputBudget } };
   const hash = await ownerHash(owner);
@@ -279,4 +280,52 @@ test("unreported expired leases become explicit recovery after bounded attempts"
   }
   expect(await (await f.send("GET")).json()).toMatchObject({ recoveryRequired: true, processingFailure: "lease_expired" });
   expect((await f.state()).job.claim.generation).toBe(3);
+});
+
+test("cancelling mid-conversion drops the source, the partial rendition and the executor's lease", async () => {
+  const f = await setup(); const claim = await f.finishSource();
+  expect((await f.callback(claim, "heartbeat", "POST")).status).toBe(204);
+  expect((await f.callback(claim, "parts/1", "PUT", output, { "X-Part-SHA256": await digest(output) })).status).toBe(204);
+  const { job, session: before } = await f.state();
+  await runInDurableObject(f.stub, async (_, context) => {
+    const jobs = new ProcessingJobs(context.storage, env.AUDIO, null);
+    const sessions = new UploadSessions(context.storage, env.AUDIO, async () => "absent", Date.now, undefined, current => jobs.discard(current.uploadId));
+    expect(await sessions.cancel(before)).toMatchObject({ state: "cancelled", reservedBytes: 0, recoveryRequired: false });
+    expect(await context.storage.get(`processing:${f.value.uploadId}`)).toBeUndefined();
+    expect(await context.storage.get("active")).toEqual([]);
+  });
+  expect(await env.AUDIO.head(before.key)).toBeNull();
+  expect(await env.AUDIO.head(job.key)).toBeNull();
+  // the running executor's next heartbeat finds no lease, so it stops and kills ffmpeg
+  expect((await f.callback(claim, "heartbeat", "POST")).status).toBe(409);
+  expect((await f.callback(claim, "complete", "POST", JSON.stringify({ sizeBytes: output.length, duration: 1, contentType: "audio/mpeg", parts: [{ number: 1, sha256: await digest(output) }] }))).status).toBe(409);
+});
+
+test("cancelling refuses once a record names the converted audio", async () => {
+  const f = await setup(); await f.finishSource();
+  // fixture records ending network-verified are published
+  expect((await f.send("DELETE")).status).toBe(409);
+  expect((await f.state()).job.phase).toBe("running");
+});
+
+test("a busy executor holds the attempt in line without spending its retries", async () => {
+  const f = await setup(undefined, source.length, 20, `00000000-${crypto.randomUUID().slice(9)}` as ReturnType<typeof crypto.randomUUID>);
+  await f.finishSource();
+  for (let wait = 0; wait < 6; wait++) {
+    // far past the lease: still the first generation and attempt, never recovery
+    await runInDurableObject(f.stub, async (_, context) => {
+      const job = await context.storage.get<ProcessingJob>(`processing:${f.value.uploadId}`);
+      if (!job) throw new Error("missing job");
+      job.leaseUntil = Date.now() - 1; await context.storage.put(`processing:${f.value.uploadId}`, job);
+    });
+    expect((await f.send("POST", "/finish")).status).toBe(200);
+    const status = await (await f.send("GET")).json();
+    expect(status).toMatchObject({ state: "processing", recoveryRequired: false, processingGeneration: 1 });
+    expect(status).not.toHaveProperty("processingFailure");
+  }
+  const { job, session } = await f.state();
+  expect(job).toMatchObject({ attempts: 1, phase: "running" });
+  expect(job.started).toBeFalsy();
+  expect(job.leaseUntil).toBeGreaterThan(Date.now() + 60000);
+  expect(session.nextCheck).toBeLessThanOrEqual(Date.now() + 10000);
 });

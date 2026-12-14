@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import type { Auth } from '../src/auth-state.ts';
+import type { createPublicPds } from '../src/pds.ts';
+import type { RepoRpc } from '../src/publishing/repo-rpc.ts';
+import { UPLOAD_PART_BYTES, type UploadOperation, type UploadStatus } from '../src/publishing/upload-model.ts';
+import { createUploadQueue } from '../src/publishing/upload-queue.ts';
+import { transient } from '../src/publishing/upload-queue-model.ts';
+import { UploadRequestError, type UploadTransport } from '../src/publishing/upload-transport.ts';
+import type { QueuedUploadDraft } from '../src/publishing/queued-upload-draft.ts';
+import { headReader } from './audio-heads.ts';
+
+const owner = 'did:plc:fixture';
+const collection = 'fm.plyr.track';
+const flac = (name: string) => ({ name: `${name}.flac`, type: 'audio/flac', size: 1, arrayBuffer: async () => new ArrayBuffer(1) });
+const mp3 = (name: string) => ({ name: `${name}.mp3`, type: 'audio/mpeg', size: 1, arrayBuffer: async () => new ArrayBuffer(1) });
+
+/** A queue against a fake upload service: each FLAC converts only when the test says so. */
+function service() {
+  let counter = 0, rkeys = 0;
+  const events: string[] = [];
+  const sessions = new Map<string, { state: UploadStatus['state']; convert: () => void }>();
+  const converted = new Set<string>();
+  let saved: UploadOperation[] = [];
+  const drafts = new Map<string, QueuedUploadDraft>();
+  const published: string[] = [];
+  const status = (operation: UploadOperation): UploadStatus => {
+    const session = sessions.get(operation.uploadId)!;
+    const done = session.state === 'complete' || session.state === 'published';
+    return {
+      state: session.state, recoveryRequired: false, reservedBytes: 1, partSizeBytes: UPLOAD_PART_BYTES, partCount: 1,
+      receivedParts: [], reservedDigests: [],
+      ...(done ? { audioUrl: `https://audio.invalid/media/${operation.uploadId}`, rendition: { duration: 1, sizeBytes: 1, contentType: 'audio/mpeg', fileType: 'mp3' } } : {}),
+    } as UploadStatus;
+  };
+  const rpc = { post: async (_method: string, { input, headers }: { input: ArrayBuffer; headers: Record<string, string> }) =>
+    ({ ok: true, data: { blob: { $type: 'blob', ref: { $link: 'bafkreioriginal' }, mimeType: headers['content-type'], size: input.byteLength } } }) };
+  const pds = {
+    reserveCreate: async (_kind: 'track', rkey?: string) => { const key = rkey ?? `3${String(++rkeys).padStart(12, 'a')}`; return { owner, collection, rkey: key, uri: `at://${owner}/${collection}/${key}` }; },
+    uploadTrack: async (input: { title: string }) => { events.push(`pds ${input.title}`); published.push(input.title); return { uri: '', status: 'indexed' }; },
+    prepareTrackRecord: async (input: { title: string }) => ({ $type: collection, title: input.title }),
+    pendingCreates: async () => [],
+    uploadedTrack: async (operation: UploadOperation) => { published.push(String(operation.record.title)); return { state: 'accepted' }; },
+    dismissCreate: async () => {},
+  } as unknown as ReturnType<typeof createPublicPds>;
+  const queue = createUploadQueue({
+    getAuth: () => ({ did: owner, rpc, uploadStorage: true }) as Auth<RepoRpc>,
+    createPds: () => pds,
+    measureAudioDuration: async () => 1,
+    openUploadReader: headReader,
+    sendParts: async (operation, _reader, transport, _hash, signal) => {
+      events.push(`transfer ${operation.record.title}`);
+      signal.throwIfAborted();
+      return transport.finish();
+    },
+    uploadStorage: {
+      load: async () => saved,
+      put: async value => { saved = [...saved.filter(item => item.uploadId !== value.uploadId), value]; },
+      delete: async value => { saved = saved.filter(item => item.uploadId !== value.uploadId); },
+    },
+    queuedDrafts: {
+      load: async () => [...drafts.values()],
+      put: async draft => { drafts.set(draft.id, draft); },
+      has: async draft => drafts.has(draft.id),
+      take: async draft => drafts.delete(draft.id),
+      withLock: async (_draft, task) => task(),
+    },
+    createUploadTransport: (_auth, operation, _current, signal) => {
+      const request = (step: () => UploadStatus) => async () => { if (signal.aborted) throw new Error('aborted'); return step(); };
+      return {
+        start: request(() => {
+          if (!sessions.has(operation.uploadId)) sessions.set(operation.uploadId, { state: 'transferring', convert: () => {} });
+          return status(operation);
+        }),
+        finish: request(() => {
+          const session = sessions.get(operation.uploadId)!;
+          if (session.state === 'transferring') session.state = converted.has(String(operation.record.title)) ? 'complete' : 'processing';
+          return status(operation);
+        }),
+        status: request(() => {
+          const session = sessions.get(operation.uploadId)!;
+          if (session.state === 'processing' && converted.has(String(operation.record.title))) session.state = 'complete';
+          return status(operation);
+        }),
+        activate: request(() => { sessions.get(operation.uploadId)!.state = 'published'; return status(operation); }),
+        cancel: async () => {
+          const session = sessions.get(operation.uploadId)!;
+          if (session.state === 'published') throw new UploadRequestError(409, 'published audio cannot be cancelled');
+          events.push(`cancel ${operation.record.title}`);
+          session.state = 'cancelled';
+          return status(operation);
+        },
+      } as unknown as UploadTransport;
+    },
+    applyGenreTags: async () => {},
+    randomUUID: () => `00000000-0000-4000-8000-${String(++counter).padStart(12, '0')}`,
+    sha256: async () => new ArrayBuffer(32),
+  });
+  return {
+    queue, events, published, drafts, saved: () => saved,
+    state: (title: string) => [...sessions.entries()].find(([id]) => saved.some(item => item.uploadId === id && item.record.title === title))?.[1].state
+      ?? [...sessions.values()].at(-1)?.state,
+    convert: (title: string) => { converted.add(title); },
+    phases: () => queue.snapshot().map(job => `${job.title}:${job.phase}`),
+  };
+}
+
+async function settle(ticks = 20) { for (let tick = 0; tick < ticks; tick++) await setImmediate(); }
+
+test('a FLAC album uploads each track while earlier ones are still converting', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  for (const title of ['one', 'two', 'three']) await f.queue.add({ file: flac(title), artist: 'fixture', title });
+  await settle();
+  // all three transferred though none has converted yet
+  assert.deepEqual(f.events, ['transfer one', 'transfer two', 'transfer three']);
+  assert.deepEqual(f.phases(), ['one:processing', 'two:processing', 'three:processing']);
+  f.convert('two');
+  context.mock.timers.tick(4_000);
+  await settle();
+  assert.deepEqual(f.phases(), ['one:processing', 'two:done', 'three:processing']);
+  f.convert('one'); f.convert('three');
+  context.mock.timers.tick(4_000);
+  await settle();
+  assert.deepEqual(f.phases(), ['one:done', 'two:done', 'three:done']);
+  assert.deepEqual(f.published.sort(), ['one', 'three', 'two']);
+  assert.deepEqual(f.saved(), []);
+});
+
+test('only a few tracks wait on the converter at once; the rest stay in line', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  for (let track = 1; track <= 6; track++) await f.queue.add({ file: flac(`t${track}`), artist: 'fixture', title: `t${track}` });
+  await settle();
+  assert.equal(f.events.length, 4);
+  assert.deepEqual(f.phases().slice(4), ['t5:waiting', 't6:waiting']);
+  f.convert('t1');
+  context.mock.timers.tick(4_000);
+  await settle();
+  assert.equal(f.events.at(-1), 'transfer t5');
+});
+
+test('stopping a track mid-conversion cancels its stored copy and lets go of its recovery entry', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  await f.queue.add({ file: flac('slow'), artist: 'fixture', title: 'slow' });
+  await settle();
+  const [job] = f.queue.snapshot();
+  assert.equal(job.phase, 'processing');
+  assert.equal(f.queue.stoppable(job.id), true);
+  assert.equal(f.saved().length, 1);
+  await f.queue.stop([job.id]);
+  assert.deepEqual(f.queue.snapshot(), []);
+  assert.deepEqual(f.saved(), []);
+  assert.ok(f.events.includes('cancel slow'));
+  // converting later publishes nothing: nobody is polling it any more
+  f.convert('slow');
+  context.mock.timers.tick(60_000);
+  await settle();
+  assert.deepEqual(f.published, []);
+});
+
+test('stopping an album stops its waiting tracks before they upload, and the queue keeps working after', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  for (let track = 1; track <= 6; track++) await f.queue.add({ file: flac(`a${track}`), artist: 'fixture', title: `a${track}` });
+  await settle();
+  const ids = f.queue.snapshot().map(job => job.id);
+  await f.queue.stop(ids);
+  assert.deepEqual(f.queue.snapshot(), []);
+  assert.equal(f.drafts.size, 0);
+  assert.deepEqual(f.saved(), []);
+  assert.equal(f.events.filter(event => event.startsWith('transfer')).length, 4);
+  assert.equal(f.events.filter(event => event.startsWith('cancel')).length, 4);
+  // a fresh album, say the same songs as MP3s, starts right away
+  await f.queue.add({ file: mp3('again'), artist: 'fixture', title: 'again' });
+  await settle();
+  assert.deepEqual(f.phases(), ['again:done']);
+  assert.deepEqual(f.published, ['again']);
+});
+
+test('a stuck conversion never holds up a new upload', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  await f.queue.add({ file: flac('stuck'), artist: 'fixture', title: 'stuck' });
+  await settle();
+  await f.queue.add({ file: mp3('fresh'), artist: 'fixture', title: 'fresh' });
+  await settle();
+  assert.deepEqual(f.phases(), ['stuck:processing', 'fresh:done']);
+});
+
+test('the upload service turning away a third request in line is worth another try', () => {
+  assert.equal(transient(new UploadRequestError(409, 'upload operation in progress')), true);
+  assert.equal(transient(new UploadRequestError(409, 'publication must be resolved before cancellation')), false);
+});
+
+test('stopping by an album slot\'s draft id finds its upload and its saved transfer', async () => {
+  const f = service();
+  await f.queue.add({ file: flac('left'), artist: 'fixture', title: 'left' });
+  await settle();
+  const [job] = f.queue.snapshot();
+  const draftId = job.draftId!;
+  // as after a reload: the saved transfer is all that remains
+  await f.queue.stop([]);
+  const saved = f.saved()[0];
+  assert.equal(saved.draftId, draftId);
+  await f.queue.stop([draftId]);
+  assert.deepEqual(f.saved(), []);
+  assert.ok(f.events.includes('cancel left'));
+});

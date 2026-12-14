@@ -34,6 +34,7 @@ export function UploadQueueList({ onEdit }: { onEdit?: (id: string) => void }) {
     {jobs.map(job => <View key={job.id} style={{ gap: 6 }}>
       <Copy live>{jobLine(job)}</Copy>
       {onEdit && uploadQueue.editable(job.id) && <Action label="Put back in the form" onPress={() => onEdit(job.id)} />}
+      {uploadQueue.stoppable(job.id) && <Action label="Stop" onPress={() => void uploadQueue.stop([job.id]).catch(() => undefined)} />}
     </View>)}
     {jobs.filter(job => job.phase === 'done' && job.uri).slice(-1).map(job =>
       <Action key={job.id} label="View track" href={`/track/${trackIdFromUri(job.uri!)}`} />)}

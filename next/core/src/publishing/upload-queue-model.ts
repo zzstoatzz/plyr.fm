@@ -81,6 +81,8 @@ export function genreTags(current: readonly string[], genres: readonly Genre[]) 
 export function transient(failure: unknown) {
   if (failure instanceof TypeError) return true;
   const status = failure && typeof failure === 'object' && 'status' in failure && typeof failure.status === 'number' ? failure.status : undefined;
+  // the upload service takes one request per account at a time and turns away a third in line
+  if (status === 409 && failure instanceof Error && failure.message === 'upload operation in progress') return true;
   return status !== undefined && (status === 408 || status === 429 || status >= 500);
 }
 
