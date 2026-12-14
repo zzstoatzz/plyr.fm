@@ -11,6 +11,7 @@ const std = @import("std");
 const check_accounts = @import("../index/check_accounts.zig");
 const pg = @import("pg");
 const query_pairs = @import("../http/query.zig");
+const public_media = @import("../delivery/public_media.zig");
 
 pub const Range = enum {
     week,
@@ -75,6 +76,26 @@ fn isDid(value: []const u8) bool {
 
 pub const Error = error{ MetricsUnavailable, CorruptMetrics, OutOfMemory };
 
+/// The JSON with every cover and avatar at the address plyr serves it from
+/// (a PDS `getBlob` cover goes through next's image worker), as tracks are.
+fn withServedImages(allocator: std.mem.Allocator, text: []const u8) Error![]u8 {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var root = std.json.parseFromSliceLeaky(std.json.Value, a, text, .{}) catch return error.CorruptMetrics;
+    if (root != .object) return error.CorruptMetrics;
+    for ([_][2][]const u8{ .{ "track_info", "image" }, .{ "profiles", "avatar" } }) |field| {
+        const map = root.object.getPtr(field[0]) orelse continue;
+        if (map.* != .object) return error.CorruptMetrics;
+        for (map.object.values()) |*entry| {
+            if (entry.* != .object) return error.CorruptMetrics;
+            const image = entry.object.getPtr(field[1]) orelse continue;
+            if (image.* == .string) image.* = .{ .string = try public_media.canonicalImage(a, image.string) };
+        }
+    }
+    return std.json.Stringify.valueAlloc(allocator, root, .{}) catch return error.OutOfMemory;
+}
+
 const Cached = struct { json: []u8, refreshed_ns: i96 };
 
 pub const PostgresStatsPeopleStore = struct {
@@ -127,7 +148,7 @@ pub const PostgresStatsPeopleStore = struct {
             row.deinit() catch row.result.deinit();
         };
         const text = row.get([]const u8, 0) catch return error.CorruptMetrics;
-        const owned = try allocator.dupe(u8, text);
+        const owned = try withServedImages(allocator, text);
         errdefer allocator.free(owned);
         active = false;
         row.deinit() catch {
@@ -233,6 +254,7 @@ const sql =
     \\  SELECT * FROM (
     \\    SELECT start, did, count(*) FILTER (WHERE liked)::bigint AS likes, count(*) FILTER (WHERE NOT liked)::bigint AS adds,
     \\      COALESCE((array_agg(uri ORDER BY at DESC, uri) FILTER (WHERE liked))[1:5], '{}') AS liked,
+    \\      COALESCE((array_agg(uri ORDER BY at DESC, uri) FILTER (WHERE NOT liked))[1:5], '{}') AS added,
     \\      row_number() OVER (PARTITION BY start ORDER BY count(*) DESC, did) AS place
     \\    FROM events GROUP BY start, did
     \\  ) AS ranked WHERE place <= 6
@@ -282,6 +304,7 @@ const sql =
     \\  UNION SELECT uri FROM top_liked
     \\  UNION SELECT uri FROM top_added
     \\  UNION SELECT unnest(liked) FROM bin_people
+    \\  UNION SELECT unnest(added) FROM bin_people
     \\  UNION SELECT unnest(liked) FROM people
     \\  UNION SELECT cover FROM shelf
     \\),
@@ -310,7 +333,7 @@ const sql =
     \\  'series', (SELECT COALESCE(json_agg(json_build_object(
     \\      'start', s.start, 'likes', s.likes, 'adds', s.adds, 'top', s.top,
     \\      'people', (SELECT COALESCE(json_agg(json_build_object(
-    \\          'did', b.did, 'likes', b.likes, 'adds', b.adds, 'liked', b.liked,
+    \\          'did', b.did, 'likes', b.likes, 'adds', b.adds, 'liked', b.liked, 'added', b.added,
     \\          'lists', (SELECT COALESCE(json_agg(json_build_object('uri', bl.list_uri, 'tracks', bl.tracks)
     \\            ORDER BY bl.tracks DESC, bl.list_uri), '[]') FROM bin_lists AS bl WHERE bl.start = b.start AND bl.did = b.did)
     \\        ) ORDER BY b.place), '[]') FROM bin_people AS b WHERE b.start = s.start)
@@ -387,7 +410,7 @@ test "stats people dates likes and playlist adds and names who did them" {
     _ = try pool.exec("INSERT INTO plyr_index.account_availability VALUES ('a',true),('b',true),('fan',true),('dj',true),('gone',false)", .{});
     _ = try pool.exec(
         \\INSERT INTO plyr_index.track_records (record_uri, owner_did, collection, title, image_url) VALUES
-        \\('t1','a','fm.plyr.track','one','https://img/1'),('t2','a','fm.plyr.track','two',null),
+        \\('t1','a','fm.plyr.track','one','https://pds.example/xrpc/com.atproto.sync.getBlob?did=did%3Aplc%3Aa&cid=bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),('t2','a','fm.plyr.track','two',null),
         \\('t3','b','fm.plyr.track','three','https://img/3'),('hidden','a','fm.plyr.track','h',null)
     , .{});
     _ = try pool.exec("INSERT INTO plyr_index.track_policies VALUES ('hidden','private',null,'[]')", .{});
@@ -456,8 +479,10 @@ test "stats people dates likes and playlist adds and names who did them" {
     try std.testing.expectEqualStrings("faves", week.value.playlists[0].name);
     try std.testing.expectEqualStrings("t3", week.value.playlists[0].cover);
     try std.testing.expectEqualStrings("at://fan/fm.plyr.list/q", week.value.people[0].made[0]);
-    try std.testing.expect(std.mem.indexOf(u8, week_json, "\"display_name\" : \"DJ\"") != null or std.mem.indexOf(u8, week_json, "\"display_name\":\"DJ\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, week_json, "\"display_name\":\"DJ\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, week_json, "late night") != null);
+    try std.testing.expect(std.mem.indexOf(u8, week_json, "https://media.plyr.fm/images/bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?did=did:plc:a") != null);
+    try std.testing.expect(std.mem.indexOf(u8, week_json, "getBlob") == null);
 
     const month_json = try store.get(allocator, .{ .range = .month });
     defer allocator.free(month_json);
