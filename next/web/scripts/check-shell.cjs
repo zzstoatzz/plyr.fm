@@ -390,11 +390,11 @@ async function collectionControls(browser, phone, scheme) {
     await pause.waitFor();
     assert.ok(Number(await position.inputValue()) >= 14, 'collection play resumes the current position');
     assert.equal(requests.length, 1, 'resuming reuses the current audio');
-    if (phone) { // a sideways drag across the mini player's title scrubs, and doesn't open now playing
-      const box = await dock.boundingBox(), y = box.y + box.height / 2; await page.mouse.move(box.x + box.width * 0.2, y); await page.mouse.down();
-      for (const at of [0.25, 0.4, 0.55, 0.7]) await page.mouse.move(box.x + box.width * at, y);
-      await page.mouse.up(); await page.waitForFunction(() => Math.abs(window.collectionAudio.currentTime - window.collectionAudio.duration * 0.7) < 3);
-      assert.equal(await page.getByRole('dialog', { name: 'Now playing' }).count(), 0, 'a scrub is not a tap');
+    if (phone) { // a sideways finger drag across the mini player's title scrubs (touch starts captured by the button), and doesn't open now playing
+      const box = await dock.boundingBox(), y = box.y + box.height / 2, cdp = await context.newCDPSession(page);
+      const touch = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x: box.x + box.width * at, y, id: 1 }] });
+      await touch('touchStart', 0.2); for (let i = 1; i <= 10; i++) await touch('touchMove', 0.2 + 0.05 * i); await touch('touchEnd');
+      await page.waitForFunction(() => Math.abs(window.collectionAudio.currentTime - window.collectionAudio.duration * 0.7) < 3); assert.equal(await page.getByRole('dialog', { name: 'Now playing' }).count(), 0, 'a scrub is not a tap');
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-${kind}.png`) });
