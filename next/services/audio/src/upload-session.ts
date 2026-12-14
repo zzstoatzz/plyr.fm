@@ -14,7 +14,8 @@ export type UploadSession = Omit<UploadClaim, "expiresAt"> & {
   /** When an upload nobody finished lets go of its bytes and its place in the owner's limit. */
   expireAt?: number;
 };
-type Inspection = (session: UploadSession) => Promise<"published" | "absent" | "conflict">;
+/** `elsewhere`: the record exists but names other audio (a replacement stopped, a create that lost its address), so nothing names this upload's */
+type Inspection = (session: UploadSession) => Promise<"published" | "absent" | "conflict" | "elsewhere">;
 type Process = (session: UploadSession, retry: boolean) => Promise<{ ready: boolean; nextCheck: number | null; artifact?: { duration: number; sizeBytes: number }; failure?: ProcessingFailure }>;
 type Discard = (session: UploadSession) => Promise<void>;
 const DAY = 86400000;
@@ -236,7 +237,7 @@ export class UploadSessions {
     if (["complete", "completing", "processing"].includes(session.state)) {
       // stored bytes go only while no record names them; the owner cancelling is the only one who writes that record
       const result = await this.inspect(session);
-      if (result !== "absent") throw new UploadFailure(409, "publication must be resolved before cancellation");
+      if (result !== "absent" && result !== "elsewhere") throw new UploadFailure(409, "publication must be resolved before cancellation");
       await this.discard?.(session);
     }
     session.state = "cancelling";

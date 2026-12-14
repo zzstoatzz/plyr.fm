@@ -148,11 +148,10 @@ export interface ChartEntry {
 export type AwaitStatus = 'indexed' | 'deleted' | 'absent' | 'rejected' | 'pending';
 
 export class ApiError extends PlainError {
-	constructor(
-		readonly status: number,
-		message: string
-	) {
+	readonly status: number;
+	constructor(status: number, message: string) {
 		super(message);
+		this.status = status;
 	}
 }
 

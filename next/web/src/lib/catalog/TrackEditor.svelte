@@ -13,7 +13,7 @@
   import { toast } from '$lib/toast.svelte';
   import { auth } from '$lib/auth';
   import { coverImage } from '$lib/media/cover-image';
-  import { fileDuration } from '$lib/media/file-duration';
+  import { uploadQueue } from '$lib/upload';
   import { createPds } from '$lib/pds';
   import Loading from '$lib/ui/Loading.svelte';
   import { clock, fileSize } from '$lib/media/format';
@@ -153,8 +153,6 @@
     busy = true;
     failure = '';
     try {
-      const duration = !deleting && audio ? await fileDuration(audio).catch(() => undefined) : undefined;
-      if (!current()) return;
       if (deleting) {
         // The record is gone from the PDS once this resolves; the catalog follows on its own, so there is nothing left to edit.
         await pds.deleteTrack(track.record.uri);
@@ -168,11 +166,12 @@
       checked = true;
       const problem = moving ? moveBlocked(account, from, to) ?? (to === 'supporters' ? accessProblem(access) : undefined) : undefined;
       if (problem) { failure = problem; return; }
+      if (audio && moving && to !== 'everyone') { failure = 'save the new audio first, then change who can listen.'; return; }
+      if (audio) await uploadQueue.checkReplacement(track.record.uri, audio);
       const rules = moving && to === 'supporters' ? await choiceRules(access) : [];
       const listed = to === 'only-you' ? undefined : options.listed;
       let status = await pds.editTrack(track.record.uri, {
         title, album, description, artwork, tags: tagsEdited ? tags.split('\n') : undefined,
-        audio: audio ? { file: audio, duration } : undefined,
         listed, downloads: to === 'only-you' ? undefined : choiceDownloads(access, options)
       }, revision);
       if (!current()) return;
@@ -185,6 +184,10 @@
         status = await settleMove(api.awaitRecord, track.record.uri, cid);
         if (!current()) return;
         toast.add(to === 'only-you' ? 'only you can see it now.' : to === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.', 'success');
+      }
+      if (audio) {
+        await uploadQueue.replaceAudio(track.record.uri, audio, title || track.metadata.title);
+        toast.add(`uploading new audio for "${title || track.metadata.title}"…`, 'info');
       }
       saved = { status };
       const next = trackPathAfter(account.did!, track.record.rkey, trackPath, to);
@@ -261,7 +264,7 @@
           {/if}
         </div>
         {#if artwork === null}<p class="subtle note">the cover will be removed when you save.</p>{/if}
-        {#if audio}<p class="subtle note">saving replaces the audio at this track’s link. title, likes and playlists stay. keep your original: this can't be undone here.</p>{/if}
+        {#if audio}<p class="subtle note">the new audio uploads in the background and the track plays its current audio until it’s ready. title, likes and playlists stay. keep your original: this can't be undone here.</p>{/if}
       </div>
     </header>
 

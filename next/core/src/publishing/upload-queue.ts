@@ -6,11 +6,14 @@ import { audioLabel, sniffAudioSource } from '../audio-format.ts';
 import { uploadPublication, type ChunkReader, type UploadOperation, type UploadStatus, type UploadStorage, type transferParts } from './upload-model.ts';
 import { originalOnPds, processingStep, retryDelay, transient, uploadInProgress, uploadRoute, type UploadJobView, type UploadPhase } from './upload-queue-model.ts';
 import { repoOk, uploadRepoBlob, type RepoRpc } from './repo-rpc.ts';
+import { canReplaceTrackAudio, validateReplacementAudio } from './track-audio.ts';
 import type { UploadTransport } from './upload-transport';
 import type { UploadRecoveryDisposition } from './upload-recovery';
 import { draftInRecovery, queuedUploadDraft, reattachQueuedUpload, type QueuedUploadDraft, type QueuedUploadDrafts } from './queued-upload-draft.ts';
 
 type Job = UploadJobView & { owner: Did; draft?: QueuedUploadDraft; input?: NewTrack; file?: MediaFile; operation?: UploadOperation; rkey?: string; uploadId?: string; handedOff?: boolean; buyLinkFor?: string;
+  /** the published track getting new audio */
+  replace?: { uri: string };
   /** stops this job's requests, waits and transfer when the artist stops it */
   abort?: AbortController; stopped?: boolean; work?: Promise<void>;
   /** called once the bytes are all in, so the next track can upload while this one converts */
@@ -66,8 +69,8 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     const finished = jobs.filter(job => job.phase === 'done' || (job.phase === 'failed' && !job.input));
     const stale = new Set(finished.slice(0, Math.max(0, finished.length - KEEP_FINISHED)));
     if (stale.size) jobs = jobs.filter(job => !stale.has(job));
-    snapshot = jobs.map(({ id, owner, title, phase, progress, uri, error, draft, operation }) => ({
-      id, draftId: draft?.id ?? operation?.draftId, owner, title, phase, progress, uri, error,
+    snapshot = jobs.map(({ id, owner, title, phase, progress, uri, error, draft, operation, kind }) => ({
+      id, draftId: draft?.id ?? operation?.draftId, owner, title, phase, progress, uri, error, ...(kind ? { kind } : {}),
     }));
     for (const listener of listeners) listener();
   }
@@ -198,18 +201,17 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     live(job);
     patch(job, { phase: 'publishing' });
     if (status.state !== 'published') {
-      const audioUrl = status.audioUrl!;
-      const publication = await withRetries(job, () => createPds(session(job)).uploadedTrack(uploadPublication(operation, status), audioUrl, true));
-      if (publication.state !== 'accepted') throw new PlainError('a different record already uses this address');
+      const audioUrl = status.audioUrl!, ready = uploadPublication(operation, status);
+      if (operation.replaces) await withRetries(job, () => createPds(session(job)).replaceTrackAudio(operation.uri, { audioUrl, original: operation.replaces!.original,
+        fileType: String(ready.record.fileType), duration: typeof ready.record.duration === 'number' ? ready.record.duration : undefined }));
+      else if ((await withRetries(job, () => createPds(session(job)).uploadedTrack(ready, audioUrl, true))).state !== 'accepted') throw new PlainError('a different record already uses this address');
       for (let check = 0; status.state !== 'published' && check < 3; check++) {
         if (check) await sleep(POLL_MS);
         status = await withRetries(job, () => transport.activate());
       }
     }
-    if (status.state !== 'published') {
-      patch(job, { phase: 'awaiting-publication' });
-      return;
-    }
+    if (status.state !== 'published') return patch(job, { phase: 'awaiting-publication' });
+    if (operation.replaces) return patch(job, { phase: 'done', uri: operation.uri });
     await finishCreate(job, operation.uri, operation.autoTag, operation, operation.addTo);
   }
 
@@ -261,7 +263,46 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     return runService(job, operation);
   }
 
+  async function checkReplacement(uri: string, file: MediaFile) {
+    const owner = getAuth().did;
+    if (!owner) throw new PlainError('sign in first.');
+    if (!uri.startsWith(`at://${owner}/`)) throw new PlainError('you can only change your own tracks.');
+    uploadRoute(file, await sniffFile(file));
+    if (jobs.some(job => job.replace?.uri === uri && uploadInProgress(job.phase))) throw new PlainError('this track is already getting new audio.');
+    return owner;
+  }
+
+  /** New audio for a published track, routed like a new upload by what its bytes are; the track keeps its old audio until the last step. */
+  async function runReplace(job: Job, uri: string, file: MediaFile) {
+    const auth = session(job), pds = createPds(auth);
+    const current = await withRetries(job, () => pds.myTrack(uri));
+    if (!canReplaceTrackAudio(current.value as Record<string, unknown>)) throw new PlainError('replace protected or restricted audio in the current app.');
+    validateReplacementAudio(current.value as Record<string, unknown>, file);
+    const duration = await measureAudioDuration(file).catch(() => undefined);
+    const format = await sniffFile(file);
+    const route = uploadRoute(file, format, duration);
+    const label = audioLabel(format!);
+    live(job);
+    patch(job, { phase: 'uploading', progress: undefined });
+    if (route.kind === 'pds') {
+      const blob = await withRetries(job, () => uploadOriginal(session(job).rpc!, file, label.contentType));
+      patch(job, { phase: 'publishing' });
+      await withRetries(job, () => createPds(session(job)).replaceTrackAudio(uri, { blob, file, duration, fileType: label.fileType }));
+      patch(job, { phase: 'done', uri });
+      return;
+    }
+    if (!auth.uploadStorage) throw new PlainError('sign in again to allow plyr.fm storage');
+    const original = originalOnPds(file) ? await withRetries(job, () => uploadOriginal(session(job).rpc!, file, label.contentType)) : undefined;
+    const [, , , collection, rkey] = uri.split('/');
+    live(job);
+    const operation: UploadOperation = { owner: job.owner, collection, rkey, uri, record: { ...(current.value as Record<string, unknown>), fileType: label.fileType },
+      uploadId: randomUUID(), name: file.name, sizeBytes: file.size, ...label, ...(route.processing ? { processing: route.processing } : {}), replaces: original ? { original } : {} };
+    patch(job, { operation, uploadId: operation.uploadId });
+    return runService(job, operation);
+  }
+
   async function run(job: Job) {
+    if (job.replace && job.file && !job.operation) return runReplace(job, job.replace.uri, job.file);
     if (job.operation) return runService(job, job.operation);
     const { draft, input } = job;
     if (!draft || !input) throw new PlainError('the queued upload is missing its draft');
@@ -292,6 +333,8 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       if (job.stopped) return;
       if (job.handedOff) { job.input = undefined; job.file = undefined; }
       else if (job.buyLinkFor) { const subject = job.buyLinkFor; job.buyLinkFor = undefined; void saveBuyLink?.(() => session({ owner: job.owner }), subject, undefined).catch(() => undefined); }
+      // a replacement's storage copy is named by no record until its last step, so it goes rather than wait out its expiry
+      if (job.replace && job.operation) void createUploadTransport(getAuth(), job.operation, () => undefined, new AbortController().signal).cancel().catch(() => undefined);
       patch(job, { phase: 'failed', error: plainMessage(failure)?.replace(/\.$/, '') });
     } finally {
       job.transferred?.();
@@ -354,6 +397,17 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   }
 
   return {
+    /** Refuses new audio the queue would refuse, before an editor saves anything else. */
+    checkReplacement,
+    /** New audio for one of your published tracks, carried on in the background like an upload. */
+    async replaceAudio(uri: string, file: MediaFile, title: string) {
+      const owner = await checkReplacement(uri, file);
+      const job: Job = { id: randomUUID(), owner, title: title.trim() || file.name, phase: 'waiting', kind: 'replace', replace: { uri }, file, uri };
+      jobs = [...jobs, job];
+      patch(job, {});
+      void drain();
+      return job.id;
+    },
     async add(input: NewTrack, planned?: { owner: Did; id: string; reservedRkey: string }) {
       const owner = getAuth().did;
       if (!owner) throw new PlainError('sign in first.');

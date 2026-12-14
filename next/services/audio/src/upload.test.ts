@@ -191,6 +191,12 @@ test("authority outage stops bounded recovery without deleting completed bytes o
     expect(await absent.cancel(after)).toMatchObject({ state: "cancelled", reservedBytes: 0 });
     expect(await env.AUDIO.head(after.key)).toBeNull();
     expect(await state.storage.get("active")).toEqual([]);
+    // a record naming other audio (a replacement stopped after its bytes were in) doesn't hold these: they go too,
+    // while a record naming these bytes, valid or not, keeps them
+    const conflict = new UploadSessions(state.storage, env.AUDIO, async () => "conflict");
+    await expect(conflict.cancel({ ...after, state: "complete" })).rejects.toThrow("publication must be resolved");
+    const elsewhere = new UploadSessions(state.storage, env.AUDIO, async () => "elsewhere");
+    expect(await elsewhere.cancel({ ...after, state: "complete" })).toMatchObject({ state: "cancelled", reservedBytes: 0 });
   });
 });
 

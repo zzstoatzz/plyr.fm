@@ -552,7 +552,7 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		return { imageBlob, imageUrl: await blobUrl(did, cid) };
 	}
 
-	const { myTrack, editTrack, deleteTrack } = trackEditor({ session, assertSession, ownedRkey, uploadArtwork, settle, trackCollection: NSID.track as Nsid, readPublicTrack: api.track });
+	const { myTrack, editTrack, replaceTrackAudio, deleteTrack } = trackEditor({ session, assertSession, ownedRkey, uploadArtwork, settle, trackCollection: NSID.track as Nsid, readPublicTrack: api.track });
 	function collectionOrder(kind: 'album' | 'playlist' = 'playlist') {
 		return collectionOrdering({ ...session(), collection: LIST(), kind, assertSession, settle });
 	}
@@ -568,5 +568,5 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		await access.addWaysIn(trackUri, rules);
 	}
 
-	return { addWaysIn, albumOrganization, collectionOrder, myLikes, like, unlike, newCommentAttempt, comment, deleteComment, createPlaylist, addToPlaylist, removeFromPlaylist, renameCollection, deleteCollection, deletePlaylist, uploadTrack, myProfile, saveProfile, myTrack, editTrack, deleteTrack, reserveCreate, pendingCreates, recoverCreate, dismissCreate, archiveCreate, prepareTrackRecord, uploadedTrack, archiveUploadedTrack };
+	return { addWaysIn, albumOrganization, collectionOrder, myLikes, like, unlike, newCommentAttempt, comment, deleteComment, createPlaylist, addToPlaylist, removeFromPlaylist, renameCollection, deleteCollection, deletePlaylist, uploadTrack, myProfile, saveProfile, myTrack, editTrack, replaceTrackAudio, deleteTrack, reserveCreate, pendingCreates, recoverCreate, dismissCreate, archiveCreate, prepareTrackRecord, uploadedTrack, archiveUploadedTrack };
 }

@@ -8,7 +8,8 @@ const MIB = 1_048_576;
 
 export type UploadRoute = { kind: 'pds' } | { kind: 'service'; processing?: UploadProcessing };
 export type UploadPhase = 'waiting' | 'uploading' | 'processing' | 'publishing' | 'retrying' | 'awaiting-publication' | 'done' | 'failed';
-export type UploadJobView = { id: string; draftId?: string; owner: string; title: string; phase: UploadPhase; progress?: number; uri?: string; error?: string };
+/** `replace`: new audio for a track already up, rather than a new track */
+export type UploadJobView = { id: string; draftId?: string; owner: string; title: string; phase: UploadPhase; progress?: number; uri?: string; error?: string; kind?: 'replace' };
 
 export function uploadInProgress(phase: UploadPhase) {
   return phase === 'waiting' || phase === 'uploading' || phase === 'processing' || phase === 'publishing' || phase === 'retrying';
@@ -94,6 +95,16 @@ export function retryDelay(attempt: number) {
 
 export function jobLine(job: UploadJobView): string {
   const name = `"${job.title}"`;
+  if (job.kind === 'replace') switch (job.phase) {
+    case 'waiting': return `new audio for ${name} is next…`;
+    case 'uploading': return job.progress === undefined ? `uploading new audio for ${name}…` : `uploading new audio for ${name} ${Math.min(100, Math.floor(job.progress * 100))}%`;
+    case 'processing': return `converting ${name}'s new audio to mp3…`;
+    case 'publishing': return `switching ${name} to its new audio…`;
+    case 'retrying': return `retrying ${name}'s new audio…`;
+    case 'awaiting-publication': return `${name}'s new audio is waiting for playback confirmation`;
+    case 'done': return `${name} plays its new audio`;
+    case 'failed': return job.error ? `${name} kept its old audio: ${job.error}` : `${name} kept its old audio`;
+  }
   switch (job.phase) {
     case 'waiting': return `${name} is next…`;
     case 'uploading': return job.progress === undefined ? `uploading ${name}…` : `uploading ${name} ${Math.min(100, Math.floor(job.progress * 100))}%`;

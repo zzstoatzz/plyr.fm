@@ -1,13 +1,12 @@
-import { RepoResponseError, repoOk as ok, getRecord, putRecord, uploadRepoBlob, type RepoRpc } from './repo-rpc';
+import { RepoResponseError, repoOk as ok, getRecord, putRecord, uploadRepoBlob, type RepoRpc } from './repo-rpc.ts';
 import type { Did } from '../auth-state';
-import { trackIdFromUri, type AwaitStatus, type createApi } from '../api';
-import { isOpen } from '../access/policy';
+import { trackIdFromUri, type AwaitStatus, type createApi } from '../api.ts';
+import { isOpen } from '../access/policy.ts';
 import type { MediaFile } from './private-music';
 import type { DownloadPolicy } from '../pds';
-import { normalizeTrackTags } from './track-tags';
-import { sameRecord } from './create-operation';
-import { sniffAudioLabel } from '../audio-format.ts';
-import { replacedTrackAudio, validateReplacementAudio, TrackWriteUnconfirmed } from './track-audio';
+import { normalizeTrackTags } from './track-tags.ts';
+import { sameRecord } from './create-operation.ts';
+import { pointedTrackAudio, replacedTrackAudio, TrackWriteUnconfirmed } from './track-audio.ts';
 import { PlainError } from '../plain-error.ts';
 
 export class TrackRevisionConflict extends PlainError {
@@ -15,7 +14,6 @@ export class TrackRevisionConflict extends PlainError {
 }
 
 export interface TrackEdits {
-	audio?: { file: MediaFile; duration?: number };
 	tags?: string[];
 	title: string;
 	album: string;
@@ -53,7 +51,6 @@ export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, 
 		if (current.uri !== uri) throw new Error('track revision does not match');
 		assertSession();
 		let record = { ...(current.value as Record<string, unknown>) };
-		if (edits.audio) validateReplacementAudio(record, edits.audio.file);
 		if (tags !== undefined) record.tags = tags;
 		if (!edits.title.trim()) throw new PlainError('a track needs a title');
 		record.title = edits.title.trim();
@@ -70,17 +67,6 @@ export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, 
 			delete record.imageUrl;
 		} else if (edits.artwork) {
 			Object.assign(record, await uploadArtwork(edits.artwork));
-		}
-		if (edits.audio) {
-			await requireOpenAudio(uri);
-			const bytes = await edits.audio.file.arrayBuffer();
-			assertSession();
-			if (bytes.byteLength !== edits.audio.file.size) throw new PlainError('the selected audio changed. choose it again.');
-			const format = sniffAudioLabel(new Uint8Array(bytes));
-			const uploaded = await ok(uploadRepoBlob(rpc, { input: bytes, headers: { 'content-type': format?.contentType ?? edits.audio.file.type } }));
-			assertSession();
-			record = replacedTrackAudio(record, edits.audio.file, uploaded.blob, edits.audio.duration, format?.fileType);
-			await requireOpenAudio(uri);
 		}
 		assertSession();
 		const res = await ok(
@@ -99,17 +85,41 @@ export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, 
 			return result;
 		}).catch(async (error: unknown) => {
 			assertSession();
-			if (edits.audio) {
-				let latest: Awaited<ReturnType<typeof readTrack>>;
-				try { latest = await readTrack(uri, rkey); }
-				catch { assertSession(); throw new TrackWriteUnconfirmed(); }
-				if (sameRecord(latest.value, record)) return { uri: latest.uri, cid: latest.cid };
-				if (latest.cid !== current.cid) throw new TrackRevisionConflict();
-			}
 			if (error instanceof RepoResponseError && error.error === 'InvalidSwap') throw new TrackRevisionConflict();
 			throw error;
 		});
 		return await settle(res.uri, res.cid);
+	}
+
+	/**
+	 * New audio for a published track. Only the audio fields change, each try against the latest revision, so an
+	 * edit to its details made meanwhile is kept rather than refused. `audio` is a blob already on the PDS, or a
+	 * copy in plyr.fm storage with the original's blob beside it.
+	 */
+	async function replaceTrackAudio(uri: string, audio: { blob: unknown; file: MediaFile; duration?: number; fileType?: string } | { audioUrl: string; original?: unknown; fileType: string; duration?: number }): Promise<AwaitStatus> {
+		assertSession();
+		const { rpc, did } = session();
+		const rkey = ownedRkey(uri, did, trackCollection);
+		await requireOpenAudio(uri);
+		for (let attempt = 0; ; attempt++) {
+			const current = await readTrack(uri, rkey);
+			const before = current.value as Record<string, unknown>;
+			const record = 'blob' in audio ? replacedTrackAudio(before, audio.file, audio.blob, audio.duration, audio.fileType) : pointedTrackAudio(before, audio);
+			try {
+				const result = await ok(putRecord(rpc, { input: { repo: did, collection: trackCollection, rkey, record, swapRecord: current.cid } }));
+				assertSession();
+				if (result.uri !== uri || !result.cid) throw new TrackWriteUnconfirmed();
+				return await settle(uri, result.cid);
+			} catch (error) {
+				assertSession();
+				if (!(error instanceof RepoResponseError && error.error === 'InvalidSwap') || attempt >= 2) {
+					// a lost reply can hide a write that landed
+					const latest = await readTrack(uri, rkey).catch(() => undefined);
+					if (latest && sameRecord(latest.value, record)) return await settle(uri, latest.cid);
+					throw error instanceof RepoResponseError && error.error === 'InvalidSwap' ? new TrackRevisionConflict() : error;
+				}
+			}
+		}
 	}
 
 	async function readTrack(uri: string, rkey: string) {
@@ -140,5 +150,5 @@ export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, 
 		);
 		return await settle(uri);
 	}
-  return { myTrack, editTrack, deleteTrack };
+  return { myTrack, editTrack, replaceTrackAudio, deleteTrack };
 }

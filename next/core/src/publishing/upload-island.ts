@@ -3,12 +3,12 @@ import { jobLine, type UploadJobView } from './upload-queue-model.ts';
 /** What the upload island shows: a short word or two beside the camera, plus the full sentence for VoiceOver. */
 export type UploadIsland = { phase: 'active' | 'done' | 'failed'; title: string; summary: string; progress?: number; announce: string };
 
-export function uploadIsland(job: Pick<UploadJobView, 'title' | 'phase' | 'progress' | 'error'>): UploadIsland | undefined {
+export function uploadIsland(job: Pick<UploadJobView, 'title' | 'phase' | 'progress' | 'error' | 'kind'>): UploadIsland | undefined {
   const island = step(job);
   return island && { ...island, title: job.title };
 }
 
-function step(job: Pick<UploadJobView, 'title' | 'phase' | 'progress' | 'error'>): Omit<UploadIsland, 'title'> | undefined {
+function step(job: Pick<UploadJobView, 'title' | 'phase' | 'progress' | 'error' | 'kind'>): Omit<UploadIsland, 'title'> | undefined {
   const announce = jobLine({ id: '', owner: '', ...job });
   switch (job.phase) {
     case 'waiting': return { phase: 'active', summary: 'up next', announce };
@@ -19,8 +19,8 @@ function step(job: Pick<UploadJobView, 'title' | 'phase' | 'progress' | 'error'>
     case 'retrying': return { phase: 'active', summary: 'retrying', announce };
     // The queue stops here and recovery finishes it later, so the island folds away like a finish.
     case 'awaiting-publication': return { phase: 'done', summary: 'almost', announce };
-    case 'done': return { phase: 'done', summary: 'uploaded', announce };
-    case 'failed': return { phase: 'failed', summary: 'failed', announce };
+    case 'done': return { phase: 'done', summary: job.kind === 'replace' ? 'replaced' : 'uploaded', announce };
+    case 'failed': return { phase: 'failed', summary: job.kind === 'replace' ? 'kept old' : 'failed', announce };
   }
 }
 
