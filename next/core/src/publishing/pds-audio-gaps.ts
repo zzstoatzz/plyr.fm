@@ -1,6 +1,6 @@
 import { PlainError } from '../plain-error.ts';
 import type { Did } from '../auth-state.ts';
-import { audioOrigin, serviceMediaUrl } from '../downloads/manifest.ts';
+import { audioOrigin, serviceMediaUrl, uploadOrigin } from '../downloads/manifest.ts';
 import { rawCidDigest } from './audio-delivery.ts';
 import { RepoResponseError, getRecord, listRecords, putRecord, repoOk, uploadRepoBlob, type RepoRpc } from './repo-rpc.ts';
 import { MAX_AUDIO_BYTES, canReplaceTrackAudio } from './track-audio.ts';
@@ -40,7 +40,7 @@ export interface GapContext {
 
 /** where plyr.fm itself keeps public audio (same list as the appview's `held_audio_prefixes`) */
 const prodBucket = 'https://pub-d4ed8a1e39d44dac85263d86ad5676fd.r2.dev/';
-const heldPrefixes = ['https://audio.plyr.fm/', prodBucket, `${audioOrigin}/`];
+const heldPrefixes = ['https://audio.plyr.fm/', prodBucket, `${audioOrigin}/`, `${uploadOrigin}/`];
 
 export function heldAudioUrl(url: unknown): url is string {
   return typeof url === 'string' && heldPrefixes.some(prefix => url.startsWith(prefix));
@@ -77,9 +77,9 @@ async function plyrCopy(audioUrl: string, fetcher: typeof fetch, signal?: AbortS
     if (!response.ok) throw new PlainError('the original is unavailable.');
     const manifest = await response.json() as { original?: { url?: unknown; contentType?: unknown; sizeBytes?: unknown } };
     const original = manifest.original;
-    if (original?.url !== `${media}/original` || typeof original.contentType !== 'string' || typeof original.sizeBytes !== 'number')
+    if (typeof original?.url !== 'string' || original.url.replace(uploadOrigin, audioOrigin) !== `${media}/original` || typeof original.contentType !== 'string' || typeof original.sizeBytes !== 'number')
       throw new PlainError('the original is unavailable.');
-    return { url: original.url, contentType: original.contentType, sizeBytes: original.sizeBytes };
+    return { url: `${media}/original`, contentType: original.contentType, sizeBytes: original.sizeBytes };
   }
   const url = canonicalAudio(audioUrl);
   const head = await fetcher(url, { method: 'HEAD', signal, credentials: 'omit' });

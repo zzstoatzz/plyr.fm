@@ -1,5 +1,5 @@
 import type { Auth } from '../auth-state.ts';
-import { audioOrigin } from '../downloads/manifest.ts';
+import { uploadOrigin } from '../downloads/manifest.ts';
 import { sniffAudioLabel } from '../audio-format.ts';
 import { admitUpload, type UploadConfig } from './upload-transport.ts';
 
@@ -38,7 +38,7 @@ export function audioDelivery(config: UploadConfig, getAuth: () => Pick<Auth<unk
       if (!label) return false;
       const { fileType, contentType } = label;
       const { capability } = await admitUpload(config, auth.agent, { uploadId: newId(), recordUri: uri, sizeBytes: bytes.byteLength, contentType, fileType }, undefined, fetcher);
-      const stored = await fetcher(`${audioOrigin}/audio/${cid}`, { method: 'PUT', body: bytes, redirect: 'error',
+      const stored = await fetcher(`${uploadOrigin}/audio/${cid}`, { method: 'PUT', body: bytes, redirect: 'error',
         headers: { authorization: `Bearer ${capability}`, 'content-type': contentType, 'x-content-sha256': digest } });
       return stored.ok;
     } catch {

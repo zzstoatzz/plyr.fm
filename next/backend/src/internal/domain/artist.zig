@@ -100,6 +100,7 @@ pub const Backdrop = struct {
 /// images the page may show: the ones plyr.fm already hosts (covers), never an
 /// arbitrary site, so a backdrop can't track visitors or swap under moderation.
 const image_hosts = [_][]const u8{
+    "https://media.plyr.fm/images/",
     "https://plyr-next-audio.n8-3e9.workers.dev/images/",
     "https://images.plyr.fm/",
     "https://images-stg.plyr.fm/",

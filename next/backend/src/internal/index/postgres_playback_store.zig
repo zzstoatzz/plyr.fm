@@ -108,7 +108,7 @@ fn decode(
     else
         null;
 
-    const delivery_url = try duplicateOptional(allocator, try row.get(?[]const u8, 10));
+    const delivery_url = try public_media.canonicalOwned(allocator, try duplicateOptional(allocator, try row.get(?[]const u8, 10)));
     const delivery_media_type = try duplicateOptional(allocator, try row.get(?[]const u8, 11));
     const delivery_artifact_cid = try duplicateOptional(allocator, try row.get(?[]const u8, 12));
     if ((delivery_url == null) != (delivery_media_type == null) or

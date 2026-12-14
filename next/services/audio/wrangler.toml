@@ -6,6 +6,9 @@ name = "plyr-next-audio"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
 workers_dev = true
+# reads (playback, downloads, covers) go through media.plyr.fm; uploads and the
+# backend's mirror PUTs stay on workers.dev, which has no proxied body limit
+routes = [{ pattern = "media.plyr.fm", custom_domain = true }]
 
 # Workers caching, for cover art only: the Images entrypoint's responses are
 # content-addressed and immutable, so they stay cached across deploys. Audio

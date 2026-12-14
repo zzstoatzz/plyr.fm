@@ -20,7 +20,7 @@ export const THUMBNAIL_MAX_SIZE = 96;
 const plyrImage = /^(https:\/\/images\.plyr\.fm\/images\/(?![A-Za-z0-9_-]*_thumb\.)[A-Za-z0-9_-]+)\.(?:jpe?g|png|webp|gif)$/i;
 const bskyAvatar = /^(https:\/\/cdn\.bsky\.app\/img\/)avatar(\/plain\/.+)$/;
 // next's cover copier (services/audio images.ts) serves sized WebP variants with `&w=`
-const mirrored = /^https:\/\/plyr-next-audio\.n8-3e9\.workers\.dev\/images\/b[a-z2-7]{58}\?did=[A-Za-z0-9:.-]+$/;
+const mirrored = /^https:\/\/(?:media\.plyr\.fm|plyr-next-audio\.n8-3e9\.workers\.dev)\/images\/b[a-z2-7]{58}\?did=[A-Za-z0-9:.-]+$/;
 
 /**
  * A small rendition of artwork for list-sized covers. Uploaded artwork can be a

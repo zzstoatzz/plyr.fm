@@ -8,6 +8,8 @@ const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const collection = 'fm.plyr.track';
 const pds = 'https://pds.example';
 const media = `https://plyr-next-audio.n8-3e9.workers.dev/media/${'b'.repeat(64)}/3d2adcd3-6eb7-4f67-94ab-cb54e2c7c1a7`;
+// records keep the upload origin; reads go through the edge domain
+const edge = media.replace('https://plyr-next-audio.n8-3e9.workers.dev', 'https://media.plyr.fm');
 
 function rawCid(bytes: Uint8Array) {
   const all = [0x01, 0x55, 0x12, 0x20, ...createHash('sha256').update(bytes).digest()];
@@ -64,8 +66,8 @@ function network({ onPds = [presentCid], mirror = {} as Record<string, Uint8Arra
       if (onPds.includes(cid)) return new Response(init?.method === 'HEAD' ? null : 'x', { status: 200 });
       return init?.method === 'HEAD' ? new Response(null, { status: 400 }) : Response.json({ error: 'InvalidRequest', message: 'Blob not found' }, { status: 400 });
     }
-    if (url === `${media}/manifest`) return Response.json({ processed: true, original: { url: `${media}/original`, contentType: 'audio/aiff', sizeBytes: original.byteLength } });
-    if (url === `${media}/original`) return new Response(original, { headers: { 'content-length': String(original.byteLength) } });
+    if (url === `${edge}/manifest`) return Response.json({ processed: true, original: { url: `${media}/original`, contentType: 'audio/aiff', sizeBytes: original.byteLength } });
+    if (url === `${edge}/original`) return new Response(original, { headers: { 'content-length': String(original.byteLength) } });
     if (url === 'https://audio.plyr.fm/audio/big.wav') return new Response(null, { headers: { 'content-length': String(200 * 1024 * 1024), 'content-type': 'audio/wav' } });
     const mirrored = Object.entries(mirror).find(([key]) => url.endsWith(`/audio/${key}`));
     if (mirrored) return new Response(mirrored[1]);
@@ -122,7 +124,7 @@ test('an edit made elsewhere mid-move is kept, and the blob lands on the newest 
   const { fetcher } = network();
   const [gap] = await findAudioGaps(ctx(fixture.rpc, fetcher));
   const racing = (async (url: string, init?: RequestInit) => {
-    if (url === `${media}/original`) { fixture.records.a = { title: 'new title', audioUrl: media }; fixture.cids.set('a', 'bafyreiedited'); }
+    if (url === `${edge}/original`) { fixture.records.a = { title: 'new title', audioUrl: media }; fixture.cids.set('a', 'bafyreiedited'); }
     return fetcher(url, init);
   }) as typeof fetch;
   assert.equal(await moveAudioGap(ctx(fixture.rpc, racing), gap), 'moved');
@@ -222,7 +224,7 @@ test('switching accounts mid-move stops the old move and starts clean', async ()
   let account = { did: did as `did:${string}:${string}`, rpc: fixture.rpc, ready: true };
   const authListeners = new Set<() => void>();
   const slow = (async (url: string, init?: RequestInit) => {
-    if (url === `${media}/original`) await gate;
+    if (url === `${edge}/original`) await gate;
     return fetcher(url, init);
   }) as typeof fetch;
   const store = createPdsAudioStore({ getAuth: () => account, subscribeAuth: listener => authListeners.add(listener), collection, fetcher: slow,

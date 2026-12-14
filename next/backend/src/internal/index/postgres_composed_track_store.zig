@@ -360,7 +360,7 @@ pub fn decodeRow(allocator: std.mem.Allocator, row: anytype) !track.Track {
     const id = try allocator.alloc(u8, track_id.encodedLength(uri));
     _ = try track_id.encode(id, uri);
     const blob_cid = try duplicateOptional(allocator, try row.get(?[]const u8, 11));
-    const delivery_url = try duplicateOptional(allocator, try row.get(?[]const u8, 37));
+    const delivery_url = try public_media.canonicalOwned(allocator, try duplicateOptional(allocator, try row.get(?[]const u8, 37)));
     if (delivery_url) |url| {
         if (!lexicon_value.validUri(url)) return error.CorruptOrigin;
     }
