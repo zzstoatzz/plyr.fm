@@ -1,4 +1,4 @@
-import type { StatsRange } from '@plyr/next-core/api';
+import type { StatsOverview, StatsPeople, StatsRange } from '@plyr/next-core/api';
 
 export const ranges: { value: StatsRange; label: string }[] = [
 	{ value: 'week', label: '7 days' },
@@ -21,18 +21,9 @@ export function rangeSpan(range: StatsRange) {
 	}
 }
 
-/** What one bar covers, for the legend: "3 hours", "a day". */
-export const barSpan = (hours: number) => hours === 24 ? 'a day' : `${hours} hours`;
-
-/** What the running-average line averages over, for the legend. */
-export const averageSpan = (hours: number) => hours === 24 ? '7-day average' : 'daily average';
-
-/** How many bars the running average spans: a week of days, or a day of shorter bars. */
-export const averageBars = (hours: number) => hours === 24 ? 7 : Math.max(1, Math.round(24 / hours));
-
-/** Axis labels: each bar that starts a new day (short bars, in the viewer's time) or a new month (daily bars, UTC) gets one. */
+/** Axis labels: each bar that starts a new day (short bars, in the viewer's time) or a new month (daily or weekly bars, UTC) gets one. */
 export function barTicks(starts: string[], hours: number): (string | undefined)[] {
-	const daily = hours === 24;
+	const daily = hours >= 24;
 	let last = '';
 	return starts.map(start => {
 		const date = new Date(start);
@@ -40,16 +31,30 @@ export function barTicks(starts: string[], hours: number): (string | undefined)[
 		if (key === last) return undefined;
 		const first = last === '';
 		last = key;
-		if (daily) return first && date.getUTCDate() > 7 ? undefined : date.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+		if (daily) return first && date.getUTCDate() > (hours > 24 ? 14 : 7) ? undefined : date.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
 		return first && date.getHours() >= 12 ? undefined : date.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' });
 	});
 }
 
-/** A bar's tip: "Tue, Jul 14" for a day, "Mon, Nov 16, 9 AM–noon" for a few hours (viewer's time). */
+/** A bar's tip: "week of Dec 7, 2026" for a week, "Tue, Jul 14" for a day, "Mon, Nov 16, 9 AM–noon" for a few hours (viewer's time). */
 export function barDetail(start: string, hours: number) {
 	const date = new Date(start);
+	if (hours > 24) return `week of ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`;
 	if (hours === 24) return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 	const end = new Date(date.getTime() + hours * 3_600_000);
 	const hour = (value: Date) => value.getHours() === 12 && value.getMinutes() === 0 ? 'noon' : value.getHours() === 0 && value.getMinutes() === 0 ? 'midnight' : value.toLocaleTimeString('en-US', { hour: 'numeric', minute: value.getMinutes() ? '2-digit' : undefined });
 	return `${date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}, ${hour(date)}–${hour(end)}`;
+}
+
+/** The overview's plays added up into the people view's longer bars (both start from the same UTC origin). */
+export function foldPlays(overview: StatsOverview | undefined, people: StatsPeople): number[] | undefined {
+	if (!overview) return undefined;
+	const width = people.bucket_hours * 3_600_000;
+	const first = Date.parse(people.series[0]?.start ?? people.start);
+	const plays = people.series.map(() => 0);
+	for (const entry of overview.series) {
+		const at = Math.floor((Date.parse(entry.start) - first) / width);
+		if (at >= 0 && at < plays.length) plays[at] += entry.plays;
+	}
+	return plays;
 }

@@ -43,36 +43,6 @@ export function pace(sound: Pick<Sound, 'plays' | 'tracks'>, typical: number): '
 	return perTrack >= typical * 1.4 ? 'above' : perTrack < typical * 0.75 ? 'below' : 'about';
 }
 
-/** The most played sound, and the sizeable sound whose tracks get the most plays each (if it isn't the same one). */
-export function soundHeadline(list: Sound[], typical: number) {
-	const [top] = list;
-	if (!top) return undefined;
-	const total = list.reduce((sum, sound) => sum + sound.tracks, 0);
-	const perTrack = (sound: Sound) => sound.plays / sound.tracks;
-	const standout = list
-		.filter(sound => sound !== top && sound.tracks >= total * 0.03 && pace(sound, typical) === 'above')
-		.sort((a, b) => perTrack(b) - perTrack(a))[0];
-	return { top, standout, standoutPerTrack: standout ? perTrack(standout) : 0 };
-}
-
-/** Each artist's home sound (where their plays are), by handle. */
-export function homeSounds(data: AtlasData): Map<string, string> {
-	const labels = new Map(data.clusters.coarse.map(cluster => [cluster.id, cluster.label]));
-	const plays = new Map<string, Map<number, number>>();
-	for (const point of data.points) {
-		const mine = plays.get(point.handle) ?? new Map<number, number>();
-		mine.set(point.clusterCoarse, (mine.get(point.clusterCoarse) ?? 0) + point.plays + 1);
-		plays.set(point.handle, mine);
-	}
-	const homes = new Map<string, string>();
-	for (const [handle, mine] of plays) {
-		const [id] = [...mine].sort((a, b) => b[1] - a[1])[0];
-		const label = labels.get(id);
-		if (label) homes.set(handle, label);
-	}
-	return homes;
-}
-
 /** One sound an artist is in: their tracks and plays there, against everyone's. */
 export interface ArtistSound {
 	id: number;

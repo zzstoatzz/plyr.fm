@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AtlasData, AtlasPoint } from '@plyr/next-core/atlas/types';
-import { artistSounds, homeSounds, pace, soundHeadline, sounds, typicalPlays } from '../src/lib/stats/sounds.ts';
+import { artistSounds, pace, sounds, typicalPlays } from '../src/lib/stats/sounds.ts';
 
 let next = 1;
 const point = (cluster: number, handle: string, plays: number): AtlasPoint => ({
@@ -30,12 +30,6 @@ test('sounds rank by plays and compare plays per track with a typical track', ()
 	assert.equal(pace(list[0], 15), 'above');
 	assert.equal(pace(list[2], 15), 'below');
 	assert.equal(pace({ plays: 30, tracks: 2 }, 15), 'about');
-	const headline = soundHeadline(list, typicalPlays(data));
-	assert.equal(headline?.top.label, 'deep house');
-	assert.equal(headline?.standout?.label, 'piano');
-	assert.equal(headline?.standoutPerTrack, 50);
-	assert.equal(homeSounds(data).get('stellz.test'), 'deep house');
-	assert.equal(homeSounds(data).get('drone.test'), 'drones', 'an artist with no plays still has a home');
 });
 
 test('an artist’s sounds say where they rank in each', () => {
