@@ -1,6 +1,6 @@
 import { Link, type Href } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { playlistIdFromUri, type StatsPeople, type StatsRange } from '@plyr/next-core/api';
 import { trackIdFromUri } from '@plyr/next-core/record-ids';
 import { busiestBar, didWhat, foldPlays, personName } from '@plyr/next-core/stats-people';
@@ -31,11 +31,11 @@ export default function Stats() {
   const term = query.trim().replace(/^@/, '');
   const loadPeople = useCallback(() => api.statsPeople(range, artist?.did), [range, artist?.did]);
   const result = useResource(loadPeople, 0, true);
-  // the last answer stays up, dimmed, while the next range or artist loads
-  const last = useRef<StatsPeople>(undefined);
-  if (result.data) last.current = result.data;
-  const people = result.data ?? last.current;
-  const loadOverview = useCallback(() => api.statsOverview(range), [range]);
+  // the last answer for the same scope stays up, dimmed, while the next range loads
+  const [shown, setShown] = useState<{ did?: string; data: StatsPeople }>();
+  useEffect(() => { if (result.data) setShown({ did: artist?.did, data: result.data }); }, [result.data, artist?.did]);
+  const people = result.data ?? (shown && shown.did === artist?.did ? shown.data : undefined);
+  const loadOverview = useCallback(() => artist ? Promise.resolve(undefined) : api.statsOverview(range), [range, artist]);
   const overview = useResource(loadOverview, 0, true).data;
   const tabs = useTabs({ label: 'time range', value: range, onChange: setRange });
   const span = ranges.find(entry => entry.value === range)!;
@@ -58,14 +58,14 @@ export default function Stats() {
         </Pressable>;
       })}</View>
     </View>
+    {people && !result.data && result.error && <Status error={`couldn’t load ${artist ? `stats for ${artist.name}` : span.label}.`} retry={result.retry} />}
     {people ? <View style={{ gap: 28, opacity: result.data ? 1 : 0.55 }}>
-      {!result.data && result.error && <Status error={`couldn’t load ${span.label}.`} retry={result.retry} />}
       <PeopleView key={`${people.range}${artist?.did ?? ''}`} people={people} artist={artist}
-        plays={artist ? undefined : foldPlays(overview, people)} phrase={span.phrase} />
+        plays={overview?.range === people.range ? foldPlays(overview, people) : undefined} phrase={span.phrase} />
       {!artist && overview && overview.range === people.range && <Text style={{ color: theme.muted, fontSize: 14 * theme.scale }}>
         {plural(overview.plays, 'play')}{range === 'all' ? '' : ` ${span.phrase}`} · {plural(overview.uploads, 'new track')}
       </Text>}
-    </View> : <Status loading={!result.error} error={result.error && 'couldn’t load stats.'} retry={result.retry} />}
+    </View> : <Status loading={!result.error} error={result.error && `couldn’t load ${artist ? `stats for ${artist.name}` : 'stats'}.`} retry={result.retry} />}
   </Page>;
 }
 
@@ -93,16 +93,24 @@ function PeopleView({ people, artist, plays, phrase }: { people: StatsPeople; ar
   const bar = selected === undefined ? undefined : people.series[selected];
   const listName = (uri: string) => people.list_names[uri] || 'untitled playlist';
   const big = { color: theme.text, fontSize: 40 * theme.scale, fontWeight: '800', fontVariant: ['tabular-nums'] } as const;
+  const fit = { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 } as const;
+  const addedBy = new Map(people.added_tracks.map(entry => [entry.uri, entry]));
+  const inLists = (uris: string[], count: number) => `in ${uris.slice(0, 2).map(listName).join(', ')}${count > 2 ? ` and ${count - 2} more` : ''}`;
+  // an artist's tracks: liked first, then ones only added to playlists
+  const artistTracks = [
+    ...people.tracks.map(entry => ({ ...entry, added: addedBy.get(entry.uri) })),
+    ...people.added_tracks.filter(entry => !people.tracks.some(liked => liked.uri === entry.uri)).map(entry => ({ uri: entry.uri, likes: 0, likers: [], added: entry })),
+  ];
   const small = { color: theme.muted, fontSize: 14 * theme.scale };
   const empty = !people.likes && !people.added;
   return <View style={{ gap: 28 }}>
     <View accessibilityLabel="likes and playlist adds" style={styles.hero}>
       <View style={styles.figure}>
-        <Text style={[big, { color: theme.accent }]}>{people.likes.toLocaleString()}</Text>
-        <Text style={small}>{people.likes === 1 ? 'like' : 'likes'} from {plural(people.likers, 'person', 'people')}</Text>
+        <Text {...fit} style={[big, { color: theme.accent }]}>{people.likes.toLocaleString()}</Text>
+        <Text style={small}>{people.likes === 1 ? 'like' : 'likes'} {people.likers ? `from ${plural(people.likers, 'person', 'people')}` : phrase}</Text>
       </View>
       <View style={styles.figure}>
-        <Text style={[big, { color: theme.added }]}>{people.added.toLocaleString()}</Text>
+        <Text {...fit} style={[big, { color: theme.added }]}>{people.added.toLocaleString()}</Text>
         <Text style={small}>added to playlists · {artist
           ? `${plural(people.lists, 'playlist')} by ${plural(people.adders, 'person', 'people')}`
           : plural(people.new_playlists, 'new playlist')}</Text>
@@ -121,21 +129,28 @@ function PeopleView({ people, artist, plays, phrase }: { people: StatsPeople; ar
       {bar && <View style={styles.section}>
         <Heading>{barDetail(bar.start, people.bucket_hours).toLowerCase()}</Heading>
         <Text style={small}>{bar.likes || bar.adds ? `${plural(bar.likes, 'like')} · ${bar.adds.toLocaleString()} added` : 'nothing'}</Text>
+        {!bar.people.length && <Copy>no likes or playlist adds here.</Copy>}
         {bar.people.map(entry => <Person key={entry.did} people={people} did={entry.did} detail={didWhat(entry, listName)}
           covers={[...new Set([...entry.liked, ...entry.added])]} />)}
       </View>}
-      <Ranked title={artist ? 'tracks' : 'most liked'} rows={people.tracks.slice(0, 5).map(entry => ({
+      {artist ? <Ranked title="tracks" rows={artistTracks.slice(0, 8).map(entry => ({
+        uri: entry.uri, faces: entry.likers, detail: entry.added && inLists(entry.added.list_uris, entry.added.lists),
+        ...(entry.likes ? { count: entry.likes, spoken: plural(entry.likes, 'like'), color: theme.accent }
+          : { count: entry.added?.lists ?? 0, spoken: `in ${plural(entry.added?.lists ?? 0, 'playlist')}`, color: theme.added }),
+      }))} people={people} /> : <Ranked title="most liked" rows={people.tracks.slice(0, 5).map(entry => ({
         uri: entry.uri, count: entry.likes, spoken: plural(entry.likes, 'like'), color: theme.accent, faces: entry.likers,
-        detail: artist ? undefined : people.track_info[entry.uri]?.artist ?? undefined,
-      }))} people={people} />
+        detail: people.track_info[entry.uri]?.artist ?? undefined,
+      }))} people={people} />}
       {!artist && <Ranked title="in playlists" rows={people.added_tracks.slice(0, 5).map(entry => ({
         uri: entry.uri, count: entry.lists, spoken: `in ${plural(entry.lists, 'playlist')}`, color: theme.added,
-        detail: `in ${entry.list_uris.slice(0, 2).map(listName).join(', ')}${entry.lists > 2 ? ` and ${entry.lists - 2} more` : ''}`,
+        detail: inLists(entry.list_uris, entry.lists),
       }))} people={people} />}
       <View style={styles.section}>
         <Heading>{artist ? `who liked or added ${artist.name}` : 'people'}</Heading>
         {people.people.slice(0, 6).map(entry => <Person key={entry.did} people={people} did={entry.did}
-          detail={[entry.likes && plural(entry.likes, 'like'), entry.adds && `${entry.adds.toLocaleString()} added`].filter(Boolean).join(' · ')} />)}
+          detail={[entry.likes && plural(entry.likes, 'like'), entry.adds && `${entry.adds.toLocaleString()} added`,
+            entry.made.length && `made ${entry.made.slice(0, 2).map(listName).join(', ')}`].filter(Boolean).join(' · ')}
+          covers={entry.liked} />)}
       </View>
     </>}
     {people.playlists.length > 0 && <View style={styles.section}>
@@ -144,9 +159,10 @@ function PeopleView({ people, artist, plays, phrase }: { people: StatsPeople; ar
         {people.playlists.map(list => <Link key={list.uri} href={{ pathname: '/playlist/[id]', params: { id: playlistIdFromUri(list.uri) } }} asChild>
           <Pressable accessibilityRole="link" accessibilityLabel={`${list.name || 'untitled playlist'} by ${personName(people, list.did).name}, ${plural(list.tracks, 'track')}`}
             style={{ width: 112, gap: 4 }}>
-            <Cover uri={list.cover} size={112} radius={6} />
+            <Cover uri={people.track_info[list.cover]?.image} size={112} radius={6} />
             <Text numberOfLines={2} style={{ color: theme.text, fontWeight: '700', fontSize: 14 * theme.scale }}>{list.name || 'untitled playlist'}</Text>
             <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 12.5 * theme.scale }}>{personName(people, list.did).name}</Text>
+            <Text numberOfLines={1} style={{ color: theme.faint, fontSize: 12 * theme.scale }}>{plural(list.tracks, 'track')}</Text>
           </Pressable>
         </Link>)}
       </ScrollView>
@@ -191,6 +207,8 @@ function Ranked({ title, rows, people }: {
   rows: { uri: string; count: number; spoken: string; color: string; detail?: string; faces?: string[] }[];
 }) {
   const theme = useAppearance();
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale * theme.scale > 1.35;
   if (!rows.length) return null;
   return <View style={styles.section}>
     <Heading>{title}</Heading>
@@ -202,12 +220,13 @@ function Ranked({ title, rows, people }: {
           style={[styles.line, { borderColor: theme.hairline }]}>
           <Cover uri={info?.image} size={40} radius={6} />
           <View style={styles.name}>
-            <Text numberOfLines={2} style={{ color: theme.text, fontWeight: '700', fontSize: 15 * theme.scale }}>{name}</Text>
-            {entry.detail ? <Text numberOfLines={2} style={{ color: theme.muted, fontSize: 13 * theme.scale }}>{entry.detail}</Text> : null}
+            <Text numberOfLines={stacked ? undefined : 2} style={{ color: theme.text, fontWeight: '700', fontSize: 15 * theme.scale }}>{name}</Text>
+            {entry.detail ? <Text numberOfLines={stacked ? undefined : 2} style={{ color: theme.muted, fontSize: 13 * theme.scale }}>{entry.detail}</Text> : null}
+            {stacked && <Text style={{ color: entry.color, fontWeight: '700', fontSize: 13 * theme.scale }}>{entry.spoken}</Text>}
           </View>
-          {entry.faces && <View style={styles.faces}>{entry.faces.slice(0, 2).map((did, at) =>
+          {!stacked && entry.faces && <View style={styles.faces}>{entry.faces.slice(0, 2).map((did, at) =>
             <View key={did} style={{ marginLeft: at ? -8 : 0 }}><Cover uri={people.profiles[did]?.avatar} size={22} round /></View>)}</View>}
-          <Text style={[styles.count, { color: entry.color, fontSize: 15 * theme.scale }]}>{compactCount(entry.count)}</Text>
+          {!stacked && <Text style={[styles.count, { color: entry.color, fontSize: 15 * theme.scale }]}>{compactCount(entry.count)}</Text>}
         </Pressable>
       </Link>;
     })}
