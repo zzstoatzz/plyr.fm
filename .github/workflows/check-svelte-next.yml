@@ -158,7 +158,7 @@ jobs:
           # holds the wheel down on home through several pages of latest and records the rail every frame
           # (with video): the live site as it is, then this build on the live catalog, which must not move
           - name: home-rail-scroll
-            run: RAIL_SITE=live node scripts/probe-home-rail-scroll.mjs; RAIL_STRICT=1 node scripts/probe-home-rail-scroll.mjs
+            run: RAIL_SITE=live node scripts/probe-home-rail-scroll.mjs; RAIL_STRICT=1 node scripts/probe-home-rail-scroll.mjs && node scripts/check-live-home-rail.mjs
     defaults:
       run:
         working-directory: next/web

@@ -28,12 +28,25 @@ try {
     // each station says what it airs once its feed answers
     await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="home-radio"] small')].every(node => node.textContent && node.textContent !== 'tuning in…'), undefined, { timeout: 20_000 });
     await page.screenshot({ path: path.join(output, `${name}-top.png`) });
+    // scroll until the rail's end has come up past the screen's bottom, however tall live content makes it (a
+    // narrow rail lists one tag per row and can run well over two screens), then let the scroll come to rest:
+    // a wheel scrolls smoothly, so a fixed amount and a fixed wait measured the rail mid-scroll or before it pinned
+    const railNode = page.getByRole('complementary', { name: 'explore' });
+    const railEnd = await railNode.evaluate(node => node.getBoundingClientRect().bottom + window.scrollY);
+    const target = Math.max(1500, Math.ceil(railEnd - height + 300));
     await page.mouse.move(width / 3, height / 2);
-    await page.mouse.wheel(0, 1500);
-    await page.waitForFunction(() => window.scrollY > 600);
-    await page.waitForTimeout(400);
-    const rail = await page.getByRole('complementary', { name: 'explore' }).evaluate(node => { const box = node.getBoundingClientRect(); return { top: box.top, bottom: box.bottom }; });
-    assert.ok(rail.bottom > height / 2 && rail.bottom <= height, `the rail stays on screen after scrolling (bottom at ${Math.round(rail.bottom)}px)`);
+    for (let step = 0; step < 40 && await page.evaluate(() => window.scrollY) < target; step++) {
+      await page.mouse.wheel(0, 600);
+      await page.waitForTimeout(80);
+    }
+    await page.waitForFunction(() => new Promise(done => {
+      const start = window.scrollY;
+      requestAnimationFrame(() => requestAnimationFrame(() => done(window.scrollY === start)));
+    }), undefined, { timeout: 5_000 });
+    const scrolled = await page.evaluate(() => window.scrollY);
+    assert.ok(scrolled >= target, `the page scrolled past the rail's end (${Math.round(scrolled)}px of ${target}px)`);
+    const rail = await railNode.evaluate(node => { const box = node.getBoundingClientRect(); return { top: box.top, bottom: box.bottom }; });
+    assert.ok(rail.bottom > height / 2 && rail.bottom <= height, `the rail stays on screen after scrolling (bottom at ${Math.round(rail.bottom)}px, rail ${Math.round(rail.bottom - rail.top)}px tall, scrolled ${Math.round(scrolled)}px)`);
     assert.ok(await radio.isVisible(), 'radio is still in view');
     await page.screenshot({ path: path.join(output, `${name}-scrolled.png`) });
     // hold the wheel down through more pages of latest: the pinned rail must not move when the end is reached or a page lands
