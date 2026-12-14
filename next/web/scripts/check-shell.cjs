@@ -6,6 +6,7 @@ const homePagination = require('./home-pagination.cjs');
 const { method, names, xrpc } = require('./xrpc-fixture.cjs');
 process.env.PLAYER_DIST ??= path.resolve(__dirname, '../build');
 const { tracks, collectionTracks, setup, serve, close } = require('./fixture-catalog.cjs');
+const { people: statsPeople } = require('./stats-fixture.cjs');
 
 let origin = process.env.NEXT_WEB_URL;
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-svelte-shell';
@@ -222,7 +223,7 @@ async function queueGroups(browser, phone, scheme) {
 async function statsScreen(browser, phone, scheme) {
   const width = phone ? 390 : 1280;
   const { context, page, errors } = await setup(browser, width, phone ? 844 : 960, { phone, scheme });
-  let overviewReads = 0;
+  let overviewReads = 0, peopleReads = 0;
   try {
     await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getStats', route => route.fulfill({ json: { object: 'platform_stats', plays: 19081, tracks: 1422, artists: 122, duration_seconds: 532800, updated_at_ms: 1794651020000 } }));
     const did = tracks[0].artist.did;
@@ -238,21 +239,18 @@ async function statsScreen(browser, phone, scheme) {
       const plays = range === 'all' ? 19081 : series.reduce((sum, bar) => sum + bar.plays, 0);
       return { object: 'stats_overview', range, bucket_hours: hours, start: series[0].start, end: new Date(end).toISOString(), plays, dated_plays: plays,
         previous_plays: range === 'week' ? plays * 2 : Math.round(plays / 3), uploads: 9, likes: 357, series,
-        tracks: tracks.slice(0, 5).map((track, i) => ({ uri: track.record.uri, plays: 50 - i * 7 })),
-        artists: [{ did, plays: 2441, tracks: 12 }, { did: 'did:plc:other', plays: 900, tracks: 3 }] };
+        tracks: [], artists: [{ did, plays: 2441, tracks: 12 }, { did: 'did:plc:other', plays: 900, tracks: 3 }] };
     };
     await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getStatsOverview?**', route => {
       const range = new URL(route.request().url()).searchParams.get('range');
-      if (++overviewReads === 1) return route.fulfill({ status: 503, json: {} });
+      overviewReads += 1;
       return route.fulfill({ json: overview(range) });
     });
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.resolveTracks', route => {
-      const uris = JSON.parse(route.request().postData()).uris;
-      return route.fulfill({ json: { object: 'list', data: tracks.filter(track => uris.includes(track.record.uri)), missing: [] } });
+    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getStatsPeople?**', route => {
+      const params = new URL(route.request().url()).searchParams;
+      if (++peopleReads === 1) return route.fulfill({ status: 503, json: {} });
+      return route.fulfill({ json: statsPeople(params.get('range'), tracks, params.get('artist') || undefined) });
     });
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.resolveArtists', route => route.fulfill({ json: { object: 'list', data: [
-      { did, handle: 'sketches.test', display_name: 'replyomatic', avatar_url: null, track_count: 12 },
-      { did: 'did:plc:other', handle: 'other.test', display_name: 'another artist', avatar_url: null, track_count: 3 }] } }));
     await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getTags?**', route => route.fulfill({ json: { object: 'list', has_more: false, data: [
       { name: 'ambient', track_count: 56, total_plays: 1046 }, { name: 'electronic', track_count: 120, total_plays: 2263 }] } }));
     await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.search?**', route => {
@@ -268,7 +266,7 @@ async function statsScreen(browser, phone, scheme) {
     });
     await page.goto(origin);
     await page.getByTestId('home-track-row').first().waitFor();
-    assert.equal(overviewReads, 0, 'stats do not load in the home shell');
+    assert.equal(overviewReads + peopleReads, 0, 'stats do not load in the home shell');
     if (phone) {
       await page.getByRole('button', { name: 'Open links menu' }).click();
       await page.getByText('1,422 tracks · 122 artists', { exact: true }).waitFor();
@@ -280,28 +278,36 @@ async function statsScreen(browser, phone, scheme) {
     await page.getByRole('heading', { name: 'stats for', exact: true }).waitFor();
     await page.getByRole('alert').getByText('couldn’t load stats.').waitFor();
     await page.getByRole('button', { name: 'try again' }).click();
-    const month = overview('month');
-    await page.getByText(month.plays.toLocaleString('en-US'), { exact: true }).waitFor();
-    await page.getByText('plays in the last 30 days', { exact: true }).waitFor();
-    await page.getByText(/^3\.0× the 30 days before, about [\d,]+ a day$/).waitFor();
-    await page.getByLabel('totals').getByText('19,081', { exact: true }).waitFor();
-    await page.getByRole('group', { name: 'plays in the last 30 days, each bar 6 hours' }).waitFor();
-    await page.getByText('each bar is 6 hours', { exact: true }).waitFor();
+    const month = overview('month'), people = statsPeople('month', tracks);
+    const hero = page.getByRole('region', { name: 'likes and playlist adds', exact: true });
+    await hero.getByText(people.likes.toLocaleString('en-US'), { exact: true }).waitFor();
+    await hero.getByText('from 3 people').waitFor();
+    await hero.getByText(people.added.toLocaleString('en-US'), { exact: true }).waitFor();
+    await page.getByText(`${month.plays.toLocaleString('en-US')} plays, 3.0× the 30 days before`).waitFor();
+    const chart = page.getByRole('group', { name: 'likes and playlist adds in the last 30 days' });
+    await chart.waitFor();
+    // the busiest bar is picked first, and says who did what
+    await page.getByRole('heading', { name: /^sun, nov 22 24 likes · 5 added$/ }).waitFor();
+    await page.getByRole('link', { name: 'Angel 💜💗', exact: true }).first().waitFor();
+    await page.getByText(/liked 23 tracks/).waitFor();
+    await chart.press('ArrowLeft');
+    await page.getByRole('heading', { name: /^sat, nov 21 / }).waitFor();
+    await page.getByRole('region', { name: 'most liked' }).getByRole('link', { name: tracks[0].metadata.title, exact: true }).waitFor();
+    await page.getByRole('region', { name: 'in playlists' }).getByRole('link', { name: 'late night' }).first().waitFor();
+    await page.getByRole('region', { name: 'people' }).getByRole('link', { name: 'business goose' }).waitFor();
+    await page.getByRole('region', { name: 'new playlists' }).getByRole('link', { name: 'faves for the porch' }).waitFor();
     await page.getByRole('heading', { name: 'sounds on plyr.fm' }).waitFor();
     await page.getByRole('table', { name: 'sounds by plays' }).getByRole('row', { name: /field recordings/ }).waitFor();
-    const top = page.getByRole('region', { name: 'most played' });
-    await top.getByRole('link', { name: tracks[0].metadata.title, exact: true }).waitFor();
-    assert.equal(await top.getByRole('button', { name: `Play ${tracks[0].metadata.title}` }).count(), 1, 'most played rows play from the shared control');
     await page.getByRole('region', { name: 'tags' }).getByText('2,263').waitFor();
-    const chart = page.getByRole('group', { name: 'plays in the last 30 days, each bar 6 hours' }); await chart.press('End'); // the newest bar's tip sits at the right edge
+    await chart.press('End');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'stats fit the window'); await chart.blur();
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-stats.png`), fullPage: true });
 
     await page.getByRole('navigation', { name: 'time range' }).getByRole('link', { name: '7 days', exact: true }).click();
     await page.waitForURL('**/stats?range=week');
-    await page.getByText('plays in the last 7 days', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('table', { name: 'sounds by plays' }).count(), 1, 'a range switch keeps the page while the next range loads');
+    await page.getByRole('group', { name: 'likes and playlist adds in the last 7 days' }).waitFor();
     await page.getByText(/% fewer than the 7 days before/).waitFor();
-    await page.getByRole('group', { name: 'plays in the last 7 days, each bar 3 hours' }).waitFor();
 
     const field = page.locator('#stat-artist');
     await field.fill('nobody');
@@ -310,22 +316,21 @@ async function statsScreen(browser, phone, scheme) {
     await page.getByRole('option', { name: /replyomatic/ }).waitFor();
     await field.press('Enter');
     await page.waitForURL('**/stats?artist=sketches.test');
-    const hero = page.getByRole('region', { name: 'artist totals' });
-    await hero.getByText('2,441', { exact: true }).waitFor();
-    await hero.getByText('the most played artist on plyr.fm, 13% of every play').waitFor();
+    await page.getByRole('region', { name: 'likes and playlist adds', exact: true }).waitFor();
+    await page.getByText('2,441 plays all time, the most of any artist').waitFor();
+    await page.getByRole('region', { name: 'people' }).getByText('who liked or added replyomatic').waitFor();
     await page.getByRole('heading', { name: 'where replyomatic fits' }).waitFor();
     await page.getByText(/most played artist here$/).first().waitFor();
     await page.getByText('8 of replyomatic’s 9 tracks aren’t in a sound yet.').waitFor();
-    await page.getByRole('region', { name: 'tracks' }).getByText('field recordings').waitFor();
-    assert.equal(await page.getByRole('navigation', { name: 'time range' }).count(), 0, 'artist stats are all time only');
+    await page.getByRole('region', { name: 'every track' }).getByText('field recordings').waitFor();
+    await page.getByRole('navigation', { name: 'time range' }).getByRole('link', { name: 'year', exact: true }).click();
+    await page.waitForURL('**/stats?artist=sketches.test&range=year');
+    await page.getByRole('group', { name: 'likes and playlist adds in the last year' }).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'artist stats fit the window');
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-artist-stats.png`), fullPage: true });
     await page.getByRole('link', { name: 'back to everyone' }).click();
     await page.waitForURL(url => url.pathname === '/stats' && !url.search);
-    await page.getByText('plays in the last 30 days', { exact: true }).waitFor();
-    await page.getByRole('table', { name: 'sounds by plays' }).waitFor();
-    await page.getByRole('link', { name: /another artist/ }).press('Enter');
-    await page.waitForURL('**/stats?artist=other.test');
+    await page.getByRole('group', { name: 'likes and playlist adds in the last 30 days' }).waitFor();
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 }

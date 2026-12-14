@@ -107,6 +107,47 @@ export interface StatsOverview {
 	artists: { did: string; plays: number; tracks: number }[];
 }
 
+/** Who liked and who added tracks to playlists in one range, for everyone or one artist. Bars are by day
+ *  for week and month, by week for year and all, aligned like the overview's so its plays fold into them. */
+export interface StatsPeople {
+	object: 'stats_people';
+	range: StatsRange;
+	/** 24 or 168 */
+	bucket_hours: number;
+	start: string;
+	end: string;
+	/** one per person per track */
+	likes: number;
+	likers: number;
+	/** tracks added to playlists, counting each playlist once per track */
+	added: number;
+	adders: number;
+	/** playlists that picked up a track */
+	lists: number;
+	/** playlists created in range with at least one track on plyr.fm */
+	new_playlists: number;
+	series: {
+		start: string;
+		likes: number;
+		adds: number;
+		/** the bar's most acted-on track, covered ones first */
+		top: string | null;
+		/** up to six, busiest first */
+		people: { did: string; likes: number; adds: number; liked: string[]; added: string[]; lists: { uri: string; tracks: number }[] }[];
+	}[];
+	/** most liked, up to ten, with the latest five likers */
+	tracks: { uri: string; likes: number; likers: string[] }[];
+	/** most added, up to ten, with up to three of their playlists */
+	added_tracks: { uri: string; lists: number; list_uris: string[] }[];
+	/** busiest, up to ten, with what they liked lately and playlists they made in range */
+	people: { did: string; likes: number; adds: number; liked: string[]; made: string[] }[];
+	/** newest playlists created in range, up to twelve */
+	playlists: { uri: string; did: string; name: string | null; created: string; tracks: number; cover: string }[];
+	list_names: Record<string, string | null>;
+	profiles: Record<string, { handle: string | null; display_name: string | null; avatar: string | null }>;
+	track_info: Record<string, { title: string | null; artist: string | null; did: string; image: string | null }>;
+}
+
 export interface ListSummary {
 	object: 'album' | 'playlist';
 	id: string;
@@ -250,6 +291,7 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		resolveTracks: (ids: string[], signal?: AbortSignal) => request<{ object: 'list'; data: Track[]; missing: string[] }>(origin + xrpc('resolveTracks'), 15_000, signal,
 			{ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ uris: ids.map(uriFromId) }) }),
 		statsOverview: (range: StatsRange, signal?: AbortSignal) => get<StatsOverview>(xrpc('getStatsOverview'), { range }, signal),
+		statsPeople: (range: StatsRange, artist?: string, signal?: AbortSignal) => get<StatsPeople>(xrpc('getStatsPeople'), artist ? { range, artist } : { range }, signal),
 		stats: (signal?: AbortSignal) => get<{ object: 'platform_stats'; tracks: number; artists: number; duration_seconds: number; plays: number; updated_at_ms: number }>(xrpc('getStats'), undefined, signal),
 		/** the atlas map, rebuilt daily; its shape is core's atlas/types.ts */
 		atlas: (signal?: AbortSignal) => get<unknown>(xrpc('getAtlas'), undefined, signal),

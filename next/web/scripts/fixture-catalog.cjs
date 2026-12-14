@@ -115,6 +115,7 @@ async function setup(browser, width, height = 900, options = {}) {
     else if (call === 'getStatsOverview') body = { object: 'stats_overview', range: url.searchParams.get('range') || 'week', bucket_hours: 24,
       start: '2026-11-23T00:00:00.000Z', end: '2026-11-24T00:00:00.000Z', plays: 9, dated_plays: 9, previous_plays: null, uploads: 0, likes: 0,
       series: [{ start: '2026-11-23T00:00:00.000Z', plays: 9, uploads: 0 }], tracks: [], artists: [] };
+    else if (call === 'getStatsPeople') body = require('./stats-fixture.cjs').people(url.searchParams.get('range') || 'month', tracks, url.searchParams.get('artist') || undefined);
     else if (call === 'listTracks') body = { object: 'list', data: tracks, has_more: false };
     else if ((call === 'getAlbum' || call === 'getPlaylist') && url.searchParams.get('uri') === 'fixture') {
       const kind = call === 'getAlbum' ? 'album' : 'playlist';
