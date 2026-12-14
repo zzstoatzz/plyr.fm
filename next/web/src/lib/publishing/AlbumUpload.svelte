@@ -158,8 +158,10 @@
         } else if (transfers.some(item => item.draftId === slot.id)) {
           updated.push({ slot, state: 'recover', detail: 'finish this track in upload recovery.' });
         } else {
-          const known = previous.find((song): song is Extract<Song, { state: 'ready' }> => song.slot.id === slot.id && song.state === 'ready');
-          const reference = known?.reference ?? await organization.readUpload(address(slot));
+          // a slot's record only appears when its job finishes, so re-read it then, not on every progress tick
+          const prior = previous.find(song => song.slot.id === slot.id);
+          const reference = prior?.state === 'ready' ? prior.reference
+            : !prior || prior.state === 'working' ? await organization.readUpload(address(slot)) : null;
           if (reference) updated.push({ slot, state: 'ready', reference });
           else if (draftInRecovery(slot, creates)) updated.push({ slot, state: 'recover', detail: 'finish this track in upload recovery.' });
           else updated.push({ slot, state: 'choose', detail: job?.phase === 'failed' ? `upload didn’t finish. choose ${slot.audio.name} to try again.` : `choose ${slot.audio.name} again.` });

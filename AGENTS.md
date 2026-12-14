@@ -6,6 +6,8 @@ Use the root and component justfiles for development commands.
 ## workflow
 
 - Track work in GitHub Issues. Use review PRs; never push directly to main.
+- plyr.fm runs on `next/` since 2026-12-13. Title PRs and commits by the area
+  they change (`uploads:`, `player:`, `converter:`), never a `next:` prefix.
 - Merging main deploys staging. Production uses `just release`, or
   `just release-frontend-only` for frontend-only changes, through the
   [environment workflow](docs/internal/deployment/environments.md). Never deploy locally.

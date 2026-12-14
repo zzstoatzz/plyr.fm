@@ -80,6 +80,15 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     publish();
   }
 
+  // The PDS client won't reserve a new address while an earlier create is unsettled, so reserving
+  // and publishing take turns: a track starting never collides with one being written.
+  let records: Promise<unknown> = Promise.resolve();
+  function oneRecordAtATime<T>(task: () => Promise<T>): Promise<T> {
+    const turn = records.then(task, task);
+    records = turn.catch(() => undefined);
+    return turn;
+  }
+
   function live(job: Job) {
     if (job.stopped || job.abort?.signal.aborted) throw new Error(STOPPED);
   }
@@ -178,6 +187,11 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       status = await withRetries(job, () => nudge ? transport.finish() : transport.status());
     }
     live(job);
+    await oneRecordAtATime(() => publishService(job, operation, transport, status));
+  }
+
+  async function publishService(job: Job, operation: UploadOperation, transport: UploadTransport, status: UploadStatus) {
+    live(job);
     patch(job, { phase: 'publishing' });
     if (status.state !== 'published') {
       const audioUrl = status.audioUrl!;
@@ -223,12 +237,12 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     if (route.kind === 'service' && input.downloadPolicy && input.downloadPolicy !== 'open') throw new Error('downloads stay on for tracks in plyr.fm storage');
     if (input.buyLink && !saveBuyLink) throw new Error('sign in again to save buy links');
     live(job);
-    const reservation = await pds.reserveCreate('track', draft.reservedRkey).catch(() => { throw new Error('finish the earlier upload first'); });
+    const reservation = await oneRecordAtATime(() => pds.reserveCreate('track', draft.reservedRkey)).catch(() => { throw new Error('finish the earlier upload first'); });
     session(job);
     patch(job, { phase: 'uploading', rkey: reservation.rkey });
     // saved before the track exists, so a crash after publishing can't lose it; taken back if the upload fails before that
     if (input.buyLink) { await withRetries(job, () => saveBuyLink!(() => session(job), reservation.uri, input.buyLink!)); job.buyLinkFor = reservation.uri; }
-    if (route.kind === 'pds') return runPds(job, ready, reservation, draft);
+    if (route.kind === 'pds') return oneRecordAtATime(() => runPds(job, ready, reservation, draft));
     const label = audioLabel(format!);
     // the original stays the artist's: on their PDS whenever it fits a blob, beside plyr.fm's playable copy
     const original = originalOnPds(input.file) ? await withRetries(job, () => uploadOriginal(session(job).rpc!, input.file, label.contentType)) : undefined;
