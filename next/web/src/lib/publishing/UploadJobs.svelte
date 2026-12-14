@@ -20,6 +20,7 @@
           </span>
           {#if job.phase === 'done' && job.uri}<a class="text-button" href={`/track/${trackIdFromUri(job.uri)}`}>view track</a>{/if}
           {#if job.phase === 'failed' && uploadQueue.editable(job.id)}<button class="text-button" onclick={() => edit(job.id)} {disabled}>edit and try again</button>{/if}
+          {#if uploadQueue.stoppable(job.id)}<button class="text-button" onclick={() => void uploadQueue.stop([job.id]).catch(() => {})}>stop</button>{/if}
         </li>
       {/each}
     </ul>

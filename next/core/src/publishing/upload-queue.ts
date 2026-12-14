@@ -3,17 +3,30 @@ import type { BuyLink, createPublicPds, MediaFile, NewTrack } from '../pds';
 import type { CreateReservation } from './create-operation';
 import { audioLabel, sniffAudioSource } from '../audio-format.ts';
 import { uploadPublication, type ChunkReader, type UploadOperation, type UploadStatus, type UploadStorage, type transferParts } from './upload-model.ts';
-import { originalOnPds, processingStep, retryDelay, transient, uploadInProgress, uploadRoute, type UploadJobView } from './upload-queue-model.ts';
+import { originalOnPds, processingStep, retryDelay, transient, uploadInProgress, uploadRoute, type UploadJobView, type UploadPhase } from './upload-queue-model.ts';
 import { repoOk, uploadRepoBlob, type RepoRpc } from './repo-rpc.ts';
 import type { UploadTransport } from './upload-transport';
 import type { UploadRecoveryDisposition } from './upload-recovery';
 import { draftInRecovery, queuedUploadDraft, reattachQueuedUpload, type QueuedUploadDraft, type QueuedUploadDrafts } from './queued-upload-draft.ts';
 
-type Job = UploadJobView & { owner: Did; draft?: QueuedUploadDraft; input?: NewTrack; file?: MediaFile; operation?: UploadOperation; rkey?: string; uploadId?: string; handedOff?: boolean; buyLinkFor?: string };
+type Job = UploadJobView & { owner: Did; draft?: QueuedUploadDraft; input?: NewTrack; file?: MediaFile; operation?: UploadOperation; rkey?: string; uploadId?: string; handedOff?: boolean; buyLinkFor?: string;
+  /** stops this job's requests, waits and transfer when the artist stops it */
+  abort?: AbortController; stopped?: boolean; work?: Promise<void>;
+  /** called once the bytes are all in, so the next track can upload while this one converts */
+  transferred?: () => void };
 type Session = Pick<Auth<unknown>, 'did' | 'agent' | 'uploadStorage'>;
 type Pds = ReturnType<typeof createPublicPds>;
-const POLL_MS = 4_000, NUDGE_MS = 20_000, ATTEMPTS = 5, KEEP_FINISHED = 4;
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+// a converting track needs no bytes from here, so a few can wait on the converter while the next one uploads
+const POLL_MS = 4_000, NUDGE_MS = 60_000, ATTEMPTS = 5, KEEP_FINISHED = 4, CONVERTING = 4;
+export const STOPPED = 'upload stopped';
+function sleep(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error(STOPPED));
+    const stop = () => { clearTimeout(timer); reject(new Error(STOPPED)); };
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', stop); resolve(); }, ms);
+    signal?.addEventListener('abort', stop, { once: true });
+  });
+}
 async function uploadOriginal(rpc: RepoRpc, file: MediaFile, contentType: string) {
   return (await repoOk(uploadRepoBlob(rpc, { input: await file.arrayBuffer(), headers: { 'content-type': contentType } }))).blob as Record<string, unknown>;
 }
@@ -42,6 +55,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   let jobs: Job[] = [];
   let snapshot: readonly UploadJobView[] = [];
   let running = false;
+  const converting = new Set<Promise<void>>();
   const listeners = new Set<() => void>();
 
   function publish() {
@@ -66,7 +80,12 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     publish();
   }
 
-  function session(job: Pick<Job, 'owner'>): Auth<Rpc> {
+  function live(job: Job) {
+    if (job.stopped || job.abort?.signal.aborted) throw new Error(STOPPED);
+  }
+
+  function session(job: Pick<Job, 'owner'> & Partial<Pick<Job, 'stopped' | 'abort'>>): Auth<Rpc> {
+    if (job.stopped || job.abort?.signal.aborted) throw new Error(STOPPED);
     const auth = getAuth();
     if (auth.did !== job.owner || !auth.rpc) throw new Error('sign in to the account that started it');
     return auth;
@@ -76,11 +95,13 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     const phase = job.phase;
     try {
       for (let attempt = 0; ; attempt++) {
+        live(job);
         try { return await step(); }
         catch (failure) {
+          live(job);
           if (attempt + 1 >= ATTEMPTS || !transient(failure)) throw failure;
           if (job.phase !== 'retrying') patch(job, { phase: 'retrying' });
-          await sleep(retryDelay(attempt));
+          await sleep(retryDelay(attempt), job.abort?.signal);
           session(job);
         }
       }
@@ -108,6 +129,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       await queuedDrafts.take(draft);
     };
     try {
+      live(job);
       await withRetries(job, () => createPds(session(job)).uploadTrack(input, reservation, { id: draft.id, handedOff }));
     } catch (failure) {
       // A reauthentication or lost reply can interrupt a create that still reached the PDS: settle it at the same address.
@@ -123,7 +145,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
 
   async function runService(job: Job, operation: UploadOperation) {
     session(job);
-    const abort = new AbortController();
+    const abort = job.abort ?? new AbortController();
     // Read the account at each request so a same-account sign-in mid-transfer carries on with the fresh session.
     const current = { get did() { return session(job).did; }, get agent() { return session(job).agent; }, get uploadStorage() { return session(job).uploadStorage; } };
     const transport = createUploadTransport(current, operation, () => { session(job); }, abort.signal);
@@ -136,6 +158,8 @@ export function createUploadQueue<Rpc extends RepoRpc>({
         async bytes => hex(await sha256(bytes)), abort.signal,
         (sent, checking) => patch(job, { phase: 'uploading', progress: checking ? undefined : sent / operation.sizeBytes })));
     }
+    // every byte is in: the converter and the server's own checks carry it from here
+    job.transferred?.();
     let retried = false, nudged = Date.now();
     for (;;) {
       const step = processingStep(status);
@@ -148,11 +172,12 @@ export function createUploadQueue<Rpc extends RepoRpc>({
         continue;
       }
       if (job.phase !== 'processing') patch(job, { phase: 'processing', progress: undefined });
-      await sleep(POLL_MS);
+      await sleep(POLL_MS, abort.signal);
       const nudge = Date.now() - nudged > NUDGE_MS;
       if (nudge) nudged = Date.now();
       status = await withRetries(job, () => nudge ? transport.finish() : transport.status());
     }
+    live(job);
     patch(job, { phase: 'publishing' });
     if (status.state !== 'published') {
       const audioUrl = status.audioUrl!;
@@ -197,6 +222,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     if (route.kind === 'service' && !auth.uploadStorage) throw new Error('sign in again to allow plyr.fm storage');
     if (route.kind === 'service' && input.downloadPolicy && input.downloadPolicy !== 'open') throw new Error('downloads stay on for tracks in plyr.fm storage');
     if (input.buyLink && !saveBuyLink) throw new Error('sign in again to save buy links');
+    live(job);
     const reservation = await pds.reserveCreate('track', draft.reservedRkey).catch(() => { throw new Error('finish the earlier upload first'); });
     session(job);
     patch(job, { phase: 'uploading', rkey: reservation.rkey });
@@ -207,6 +233,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     // the original stays the artist's: on their PDS whenever it fits a blob, beside plyr.fm's playable copy
     const original = originalOnPds(input.file) ? await withRetries(job, () => uploadOriginal(session(job).rpc!, input.file, label.contentType)) : undefined;
     const record = await pds.prepareTrackRecord(ready);
+    live(job);
     const operation: UploadOperation = { ...reservation, draftId: draft.id, record: { ...record, fileType: label.fileType, ...(original ? { audioBlob: original } : {}) }, uploadId: randomUUID(),
       name: input.file.name, sizeBytes: input.file.size, ...label, ...(route.processing ? { processing: route.processing } : {}), ...(input.autoTag ? { autoTag: true } : {}), ...(input.addTo ? { addTo: input.addTo } : {}) };
     await uploadStorage.put(operation);
@@ -238,21 +265,67 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     patch(job, {});
   }
 
+  /** Runs one job to its end, recording why it didn't finish; never rejects. */
+  async function settle(job: Job) {
+    try {
+      await run(job);
+      job.input = undefined; job.file = undefined;
+    } catch (failure) {
+      if (job.stopped) return;
+      if (job.handedOff) { job.input = undefined; job.file = undefined; }
+      else if (job.buyLinkFor) { const subject = job.buyLinkFor; job.buyLinkFor = undefined; void saveBuyLink?.(() => session({ owner: job.owner }), subject, undefined).catch(() => undefined); }
+      patch(job, { phase: 'failed', error: failure instanceof Error ? failure.message.replace(/\.$/, '') : undefined });
+    } finally {
+      job.transferred?.();
+    }
+  }
+
+  // one transfer at a time; a job whose bytes are all in waits for its conversion beside the next one's upload
   async function drain() {
     if (running) return;
     running = true;
     try {
-      for (let job = jobs.find(item => item.phase === 'waiting'); job; job = jobs.find(item => item.phase === 'waiting')) {
-        try {
-          await run(job);
-          job.input = undefined; job.file = undefined;
-        } catch (failure) {
-          if (job.handedOff) { job.input = undefined; job.file = undefined; }
-          else if (job.buyLinkFor) { const subject = job.buyLinkFor; job.buyLinkFor = undefined; void saveBuyLink?.(() => session(job), subject, undefined).catch(() => undefined); }
-          patch(job, { phase: 'failed', error: failure instanceof Error ? failure.message.replace(/\.$/, '') : undefined });
-        }
+      const next = () => jobs.find(item => item.phase === 'waiting' && !item.stopped);
+      for (let job = next(); job; job = next()) {
+        if (converting.size >= CONVERTING) { await Promise.race(converting); continue; }
+        const current = job;
+        let transferred = () => {};
+        const handoff = new Promise<void>(resolve => { transferred = resolve; });
+        current.transferred = transferred;
+        current.abort = new AbortController();
+        const work = current.work = settle(current);
+        await Promise.race([work, handoff]);
+        converting.add(work);
+        void work.finally(() => { converting.delete(work); });
       }
     } finally { running = false; }
+  }
+
+  /**
+   * Stops a job wherever it is: no more bytes or polls, the plyr.fm storage copy and its conversion
+   * dropped, its saved recovery entry and queued draft let go. A track whose record is already written
+   * stays, since it is up; stopping never removes a published track.
+   */
+  async function stop(job: Job) {
+    if (job.stopped || !(uploadInProgress(job.phase) || job.phase === 'failed')) return;
+    job.stopped = true;
+    job.abort?.abort();
+    await job.work;
+    // a record already written means the track is up; it stays, with its buy link
+    const phase = job.phase as UploadPhase;
+    const landed = phase === 'publishing' || phase === 'done';
+    if (!landed) remove(job);
+    if (landed) return;
+    const operation = job.operation;
+    if (operation) {
+      const auth = getAuth();
+      if (auth.did === operation.owner) {
+        await createUploadTransport(auth, operation, () => undefined, new AbortController().signal).cancel().catch(() => undefined);
+        await uploadStorage.delete(operation).catch(() => undefined);
+      }
+    }
+    if (job.draft && !job.handedOff) await queuedDrafts.take(job.draft).catch(() => undefined);
+    if (job.buyLinkFor) void saveBuyLink?.(() => session({ owner: job.owner }), job.buyLinkFor, undefined).catch(() => undefined);
   }
 
   function enqueueDraft(draft: QueuedUploadDraft, input: NewTrack) {
@@ -333,6 +406,21 @@ export function createUploadQueue<Rpc extends RepoRpc>({
         if (operation.addTo) void createPds(session(operation)).albumOrganization().appendUpload(operation.addTo, operation.uri).catch(() => undefined);
       }
     },
+    /** Stops these uploads (by job or draft id) and cleans up after them; finished ones are left as they are. */
+    async stop(ids: readonly string[]) {
+      const auth = getAuth(), owner = auth.did;
+      if (!owner) return;
+      const chosen = jobs.filter(job => job.owner === owner && (ids.includes(job.id) || (!!job.draft?.id && ids.includes(job.draft.id)) || (!!job.operation?.draftId && ids.includes(job.operation.draftId))));
+      await Promise.all(chosen.map(stop));
+      // and the ones the queue isn't driving: a transfer saved for recovery, a draft waiting for its file
+      for (const operation of await uploadStorage.load(owner)) {
+        if (!operation.draftId || !ids.includes(operation.draftId) || jobs.some(job => job.uploadId === operation.uploadId)) continue;
+        const cancelled = await createUploadTransport(auth, operation, () => undefined, new AbortController().signal).cancel().then(status => status.state === 'cancelled', () => false);
+        if (cancelled) await uploadStorage.delete(operation).catch(() => undefined);
+      }
+      for (const draft of await queuedDrafts.load(owner)) if (ids.includes(draft.id)) await queuedDrafts.take(draft).catch(() => undefined);
+    },
+    stoppable: (id: string) => jobs.some(job => job.id === id && job.owner === getAuth().did && uploadInProgress(job.phase) && job.phase !== 'publishing'),
     /** Creations and transfers the queue is driving, so recovery screens leave them alone. */
     busy() {
       const active = jobs.filter(job => uploadInProgress(job.phase));

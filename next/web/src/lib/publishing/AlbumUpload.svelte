@@ -81,6 +81,7 @@
   let statusProblem = $state('');
   let savedUri = $state('');
   let confirming = $state(false);
+  let stopping = $state(false);
   let journalReady = $state(false);
   const savedInJournal = $derived(journalReady && journal.view.operations.some(operation => !operation.archived && operation.uri === savedUri));
   let ready = $derived(songs.flatMap(song => song.state === 'ready' ? [song.reference] : []));
@@ -310,6 +311,18 @@
     }
   }
 
+  function resetForm() {
+    selections = [];
+    cover = undefined;
+    name = '';
+    tags = '';
+    autoTag = false;
+    inFeeds = true;
+    omitCover = false;
+    confirming = false;
+    stopping = false;
+  }
+
   async function setAside() {
     if (!plan || !current() || saving || loading || statusProblem || working) return;
     const selected = plan;
@@ -323,17 +336,32 @@
         await keepUnfinished(saved, tracks);
         if (!current()) return;
         await albumUploads.finish(saved);
-        selections = [];
-        cover = undefined;
-        name = '';
-        tags = '';
-        autoTag = false;
-        inFeeds = true;
-        omitCover = false;
-        confirming = false;
+        resetForm();
       });
     } catch (failure) {
       if (current()) problem = message(failure, 'could not set this album aside.');
+    } finally {
+      if (current()) { saving = false; await refresh(); }
+    }
+  }
+
+  // stops whatever is still uploading or converting; finished tracks stay in uploads and no album is made
+  async function stopAlbum() {
+    if (!plan || !current() || saving) return;
+    const selected = plan;
+    saving = true;
+    problem = '';
+    try {
+      await albumUploads.withLock(owner, async () => {
+        const saved = await albumUploads.load(owner);
+        if (saved?.id !== selected.id) throw new Error('this album upload has already changed. refresh and try again.');
+        await uploadQueue.stop(saved.slots.map(slot => slot.id));
+        if (!current()) return;
+        await albumUploads.finish(saved);
+        resetForm();
+      });
+    } catch (failure) {
+      if (current()) problem = message(failure, 'could not stop this album.');
     } finally {
       if (current()) { saving = false; await refresh(); }
     }
@@ -459,6 +487,15 @@
       {#if ready.length && ready.length < plan.slots.length && !working}
         <p class="subtle small">unfinished tracks stay available in upload recovery.</p>
       {/if}
+      {#if stopping}
+        <div class="card">
+          <p>tracks that finished stay in your uploads. the rest stop now, and the album isn't made.</p>
+          <div class="actions">
+            <button type="button" class="pill" onclick={stopAlbum} disabled={saving}>stop the album</button>
+            <button type="button" class="pill quiet" onclick={() => { stopping = false; }} disabled={saving}>keep going</button>
+          </div>
+        </div>
+      {/if}
       {#if confirming && !working}
         <div class="card">
           <p>uploaded tracks stay in your uploads. unfinished tracks stay in upload recovery.</p>
@@ -472,7 +509,9 @@
   </div>
   <div class="bar">
     <span class="hint">{working ? 'you can leave this page. the upload keeps going.' : ''}</span>
-    {#if !working && !confirming}
+    {#if working && !stopping}
+      <button type="button" class="pill quiet" onclick={() => { stopping = true; }} disabled={saving}>stop</button>
+    {:else if !working && !confirming}
       <button type="button" class="pill quiet" onclick={() => { confirming = true; }} disabled={saving || !!statusProblem}>set aside</button>
     {/if}
     <button type="button" class="pill quiet" onclick={() => refresh(true)} disabled={saving}>refresh</button>

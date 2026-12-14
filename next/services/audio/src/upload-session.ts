@@ -14,12 +14,21 @@ export type UploadSession = Omit<UploadClaim, "expiresAt"> & {
 };
 type Inspection = (session: UploadSession) => Promise<"published" | "absent" | "conflict">;
 type Process = (session: UploadSession, retry: boolean) => Promise<{ ready: boolean; nextCheck: number | null; artifact?: { duration: number; sizeBytes: number }; failure?: ProcessingFailure }>;
+type Discard = (session: UploadSession) => Promise<void>;
 const DAY = 86400000;
-const ACTIVE_LIMIT = 2;
+// an album uploads one track while earlier ones convert, so several can be open at once; bytes stay capped at two full-size uploads
+const ACTIVE_LIMIT = 12;
+const ACTIVE_BYTES = 2 * MAX_UPLOAD_BYTES;
 const MAX_ATTEMPTS = 20;
 
 export class UploadFailure extends Error {
   constructor(public status: number, message: string) { super(message); this.status = status; }
+}
+
+/** R2's answer when a multipart upload is already gone: completed, aborted or never made. */
+export function absentMultipart(error: unknown) {
+  return error instanceof Error && (("code" in error && error.code === 10024 && "action" in error && error.action === "abortMultipartUpload")
+    || /^abortMultipartUpload: .+ \(10024\)$/.test(error.message));
 }
 
 function allParts(session: UploadSession) {
@@ -31,7 +40,7 @@ function allParts(session: UploadSession) {
 export class UploadSessions {
   busy = false;
   private waiting: (() => void)[] = [];
-  constructor(private storage: DurableObjectStorage, private bucket: R2Bucket, private inspect: Inspection, private now = Date.now, private process?: Process) {}
+  constructor(private storage: DurableObjectStorage, private bucket: R2Bucket, private inspect: Inspection, private now = Date.now, private process?: Process, private discard?: Discard) {}
 
   async exclusive<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     if (signal?.aborted) throw new UploadFailure(408, "upload request aborted");
@@ -101,7 +110,7 @@ export class UploadSessions {
     } else {
       const active = await this.storage.get<string[]>("active") ?? [];
       const sessions = await Promise.all(active.map(id => this.load(id)));
-      if (active.length >= ACTIVE_LIMIT || sessions.reduce((sum, item) => sum + (item ? reservedBytes(item) : MAX_UPLOAD_BYTES), reservedBytes(claim)) > ACTIVE_LIMIT * MAX_UPLOAD_BYTES)
+      if (active.length >= ACTIVE_LIMIT || sessions.reduce((sum, item) => sum + (item ? reservedBytes(item) : MAX_UPLOAD_BYTES), reservedBytes(claim)) > ACTIVE_BYTES)
         throw new UploadFailure(429, "active upload limit reached");
       const { expiresAt, ...reservation } = claim;
       session = { ...reservation, audioUrl, key: `uploads/${await ownerHash(claim.owner)}/${claim.uploadId}`, state: "starting", parts: {}, createdAt: this.now(), nextCheck: this.now() + DAY, starts: 0, checks: 0 };
@@ -213,14 +222,18 @@ export class UploadSessions {
     if (session.state === "published") throw new UploadFailure(409, "published audio cannot be cancelled");
     if (session.state === "cancelled") return this.view(session);
     if (["complete", "completing", "processing"].includes(session.state)) {
+      // stored bytes go only while no record names them; the owner cancelling is the only one who writes that record
       const result = await this.inspect(session);
       if (result !== "absent") throw new UploadFailure(409, "publication must be resolved before cancellation");
-      // A later client create can still race absence, so completed bytes are retained.
-      throw new UploadFailure(409, "completed upload requires publication recovery");
+      await this.discard?.(session);
     }
     session.state = "cancelling";
     await this.save(session);
-    if (session.multipartId) await this.bucket.resumeMultipartUpload(session.key, session.multipartId).abort();
+    if (session.multipartId) {
+      try { await this.bucket.resumeMultipartUpload(session.key, session.multipartId).abort(); }
+      catch (error) { if (!absentMultipart(error)) throw error; }
+    }
+    await this.bucket.delete(session.key);
     session.state = "cancelled";
     session.nextCheck = null;
     await this.save(session);

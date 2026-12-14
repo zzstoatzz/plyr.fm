@@ -1,24 +1,23 @@
 import { PART_BYTES, ownerHash } from "./upload-capability.ts";
 import { signProcessing } from "./processing-capability.ts";
 import type { ProcessingClaim } from "./processing-capability.ts";
-import { UploadFailure, boundedBody } from "./upload-session.ts";
+import { UploadFailure, absentMultipart, boundedBody } from "./upload-session.ts";
 import type { ProcessingFailure, UploadSession } from "./upload-session.ts";
 
 type Part = { size: number; sha256: string; etag?: string };
 export type ProcessingJob = {
   claim: ProcessingClaim; key: string; phase: "preparing" | "running" | "completing" | "ready" | "cleanup" | "recovery";
-  attempts: number; starts: number; leaseUntil: number; started?: boolean; multipartId?: string; parts: Record<number, Part>; outputSize?: number; duration?: number;
+  attempts: number; starts: number; leaseUntil: number; started?: boolean;
+  /** the executor last answered busy: the attempt is in line, not running, so its lease can't lapse into a failure */
+  waiting?: boolean; multipartId?: string; parts: Record<number, Part>; outputSize?: number; duration?: number;
   failure?: ProcessingFailure;
 };
 type Settings = { secret: string; url: string; auth: string };
 type Bucket = Pick<R2Bucket, "get" | "head" | "delete" | "createMultipartUpload" | "resumeMultipartUpload">;
 const lease = 90000;
 const lifetime = 7200000;
-
-function absentMultipart(error: unknown) {
-  return error instanceof Error && (("code" in error && error.code === 10024 && "action" in error && error.action === "abortMultipartUpload")
-    || /^abortMultipartUpload: .+ \(10024\)$/.test(error.message));
-}
+// the executor answers 429 while its one slot runs someone else's attempt; asking again soon picks the slot up when it frees
+const busyRetry = 10000;
 
 export class ProcessingJobs {
   private pending = Promise.resolve();
@@ -56,6 +55,10 @@ export class ProcessingJobs {
       if (retry && current?.failure === "output_budget_exceeded") throw new UploadFailure(409, "rendition exceeds the reserved space; retry cannot increase it");
       if (current?.phase === "recovery" && !retry) return current;
       if (retry && current?.phase === "running" && current.leaseUntil > this.now()) throw new UploadFailure(409, "processing is still active");
+      if (current?.phase === "running" && current.waiting && !current.started && !retry) {
+        current.leaseUntil = Math.min(current.claim.expiresAt, this.now() + lease);
+        await this.save(current);
+      }
       if (current && (retry || (current.phase === "running" && current.leaseUntil <= this.now()))) {
         current.failure ??= current.phase === "running" ? "lease_expired" : "executor_failed";
         current.phase = "cleanup";
@@ -105,10 +108,49 @@ export class ProcessingJobs {
         body: JSON.stringify({ uploadId: session.uploadId, generation: job.claim.generation, sourceBytes: session.sizeBytes,
           outputBudget: session.processing.outputBudget, recipe: session.processing.recipe, capability: await signProcessing(job.claim, settings.secret) }) });
       await response.body?.cancel();
+      if (response.status === 429) return this.waitForSlot(job);
       if (!response.ok) throw new UploadFailure(503, "processing executor unavailable");
+      if (job.waiting) await this.dispatched(job);
       } finally { clearTimeout(timeout); }
     }
     return { ready: false, nextCheck: this.now() + 30000 };
+  }
+
+  /** Waiting for the executor is not a failed attempt: the unstarted attempt keeps its lease and its generation. */
+  private async waitForSlot(job: ProcessingJob) {
+    await this.locked(async () => {
+      const current = await this.load(job.claim.uploadId);
+      if (current?.claim.generation !== job.claim.generation || current.phase !== "running" || current.started) return;
+      current.waiting = true;
+      current.leaseUntil = Math.min(current.claim.expiresAt, this.now() + lease);
+      await this.save(current);
+    });
+    return { ready: false, nextCheck: this.now() + busyRetry };
+  }
+
+  /** The executor took the attempt: from here its lease runs, and lapsing it is a failed attempt. */
+  private async dispatched(job: ProcessingJob) {
+    await this.locked(async () => {
+      const current = await this.load(job.claim.uploadId);
+      if (current?.claim.generation !== job.claim.generation || !current.waiting) return;
+      current.waiting = false;
+      current.leaseUntil = Math.min(current.claim.expiresAt, this.now() + lease);
+      await this.save(current);
+    });
+  }
+
+  /** Drops an upload's processing on cancellation: its output is removed, and the executor's next callback finds no lease and stops. */
+  async discard(uploadId: string) {
+    await this.locked(async () => {
+      const job = await this.load(uploadId);
+      if (!job) return;
+      if (job.multipartId && job.phase !== "ready") {
+        try { await this.bucket.resumeMultipartUpload(job.key, job.multipartId).abort(); }
+        catch (error) { if (!absentMultipart(error)) throw error; }
+      }
+      await this.bucket.delete(job.key);
+      await this.storage.delete(`processing:${uploadId}`);
+    });
   }
 
   private ready(job: ProcessingJob) {

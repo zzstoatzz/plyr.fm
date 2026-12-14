@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { ownerHash, verifyCapability, sameUpload } from "./upload-capability.ts";
 import { UploadFailure, UploadSessions, boundedBody } from "./upload-session.ts";
 import type { UploadSession } from "./upload-session.ts";
+import type { UploadClaim } from "./upload-capability.ts";
 import { ProcessingJobs } from "./processing-jobs.ts";
 import { verifyProcessing } from "./processing-capability.ts";
 
@@ -25,7 +26,8 @@ export class OwnerUploads extends DurableObject<UploadEnv> {
     this.processing = new ProcessingJobs(ctx.storage, env.AUDIO, origin === "https://plyr-next-processing.fly.dev/v1/processing" && auth && auth.length >= 32 ? {
       secret: env.UPLOAD_CAPABILITY_SECRET, url: origin, auth,
     } : null);
-    this.sessions = new UploadSessions(ctx.storage, env.AUDIO, session => this.inspect(session), Date.now, (session, retry) => this.processing.advance(session, retry));
+    this.sessions = new UploadSessions(ctx.storage, env.AUDIO, session => this.inspect(session), Date.now, (session, retry) => this.processing.advance(session, retry),
+      session => this.processing.discard(session.uploadId));
   }
 
   private async inspect(session: UploadSession) {
@@ -47,24 +49,19 @@ export class OwnerUploads extends DurableObject<UploadEnv> {
       const mediaPath = new URL(request.url).pathname.split("/");
       if (mediaPath[1] === "media" && [4, 5].includes(mediaPath.length)) return await this.media(request, mediaPath[3], mediaPath[4]);
       if (mediaPath[1] === "v1" && mediaPath[2] === "processing") return await this.processingCallback(request, mediaPath);
+      const url = new URL(request.url);
+      const pieces = url.pathname.split("/");
+      const claim = await verifyCapability(request.headers.get("authorization")?.replace(/^Bearer /, "") ?? null, this.env.UPLOAD_CAPABILITY_SECRET);
+      if (!claim || pieces[3] !== await ownerHash(claim.owner) || pieces[4] !== claim.uploadId) throw new UploadFailure(403, "invalid upload capability");
+      // reading status changes nothing, so it never queues behind a part still streaming in for another track
+      if (request.method === "GET" && pieces.length === 5) return Response.json(await this.status(claim));
       return await this.sessions.exclusive(async () => {
-        const url = new URL(request.url);
-        const pieces = url.pathname.split("/");
-        const claim = await verifyCapability(request.headers.get("authorization")?.replace(/^Bearer /, "") ?? null, this.env.UPLOAD_CAPABILITY_SECRET);
-        if (!claim || pieces[3] !== await ownerHash(claim.owner) || pieces[4] !== claim.uploadId) throw new UploadFailure(403, "invalid upload capability");
         const base = `${url.origin}/media/${pieces[3]}/${claim.uploadId}`;
         if (request.method === "POST" && pieces.length === 5) {
           if (claim.processing && ((this.env.PROCESSING_TRANSCODER_KEY?.length ?? 0) < 32 || this.env.PROCESSING_TRANSCODER_URL !== "https://plyr-next-processing.fly.dev/v1/processing")) throw new UploadFailure(503, "processing is not configured");
           return Response.json(await this.sessions.start(claim, base));
         }
-        const session = await this.sessions.load(claim.uploadId);
-        if (!session) throw new UploadFailure(404, "upload not found");
-        if (!sameUpload(session, claim)) throw new UploadFailure(403, "upload reservation mismatch");
-        if (request.method === "GET" && pieces.length === 5) {
-          const job = session.processing ? await this.processing.load(session.uploadId) : undefined;
-          return Response.json({ ...this.sessions.view(session), ...(job ? { processingGeneration: job.claim.generation } : {}), ...(job?.failure ? { processingFailure: job.failure,
-            recoveryRequired: session.nextCheck === null || job.failure === "output_budget_exceeded" || job.phase === "recovery" } : {}) });
-        }
+        const session = await this.owned(claim);
         if (request.method === "PUT" && pieces[5] === "parts" && pieces.length === 7) return Response.json(await this.sessions.part(session, Number(pieces[6]), request));
         if (request.method === "POST" && pieces[5] === "finish" && pieces.length === 6) return Response.json(await this.sessions.finish(session));
         if (request.method === "POST" && pieces[5] === "activate" && pieces.length === 6) return Response.json(await this.sessions.activate(session));
@@ -75,6 +72,30 @@ export class OwnerUploads extends DurableObject<UploadEnv> {
     } catch (error) {
       return Response.json({ error: error instanceof UploadFailure ? error.message : "upload unavailable" }, { status: error instanceof UploadFailure ? error.status : 503 });
     }
+  }
+
+  /** A finished rendition lands on the next alarm rather than the 30-second check, so the client sees it at once. */
+  private async landSoon(uploadId: string) {
+    await this.sessions.exclusive(async () => {
+      const session = await this.sessions.load(uploadId);
+      if (session?.state !== "processing") return;
+      session.nextCheck = Date.now() + 500;
+      await this.sessions.save(session);
+    }).catch(() => undefined);
+  }
+
+  private async owned(claim: UploadClaim) {
+    const session = await this.sessions.load(claim.uploadId);
+    if (!session) throw new UploadFailure(404, "upload not found");
+    if (!sameUpload(session, claim)) throw new UploadFailure(403, "upload reservation mismatch");
+    return session;
+  }
+
+  private async status(claim: UploadClaim) {
+    const session = await this.owned(claim);
+    const job = session.processing ? await this.processing.load(session.uploadId) : undefined;
+    return { ...this.sessions.view(session), ...(job ? { processingGeneration: job.claim.generation } : {}), ...(job?.failure ? { processingFailure: job.failure,
+      recoveryRequired: session.nextCheck === null || job.failure === "output_budget_exceeded" || job.phase === "recovery" } : {}) };
   }
 
   private async processingCallback(request: Request, pieces: string[]) {
@@ -91,7 +112,10 @@ export class OwnerUploads extends DurableObject<UploadEnv> {
       const bytes = await boundedBody(request, length);
       const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
       if (pieces[5] === "failed") await this.processing.failed(claim, value);
-      else await this.processing.complete(claim, session, value);
+      else {
+        await this.processing.complete(claim, session, value);
+        await this.landSoon(claim.uploadId);
+      }
     } else throw new UploadFailure(405, "method not allowed");
     return new Response(null, { status: 204 });
   }
