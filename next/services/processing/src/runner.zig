@@ -64,11 +64,23 @@ pub const Runner = struct {
     }
 
     fn job(r: *Runner, attempt: Attempt) void {
+        refreshTrust(r.io, r.client);
         execute(r, attempt) catch log.warn("processing attempt stopped; owner reconciliation required upload_id={s} generation={d}", .{ attempt.uploadId, attempt.generation });
         r.mutex.lockUncancelable(r.io);
         defer r.mutex.unlock(r.io);
         r.active = null;
         attempt.free(r.gpa);
+    }
+
+    /// std.http reads the clock and CA roots on a client's first TLS dial and
+    /// keeps them for the client's life, so after a renewal the callback
+    /// origin's certificate looks not yet valid and every attempt fails with
+    /// TlsInitializationFailed. The slot means no request is in flight here,
+    /// so clearing them makes the attempt's first dial read both afresh.
+    pub fn refreshTrust(io: Io, client: *std.http.Client) void {
+        client.ca_bundle_lock.lockUncancelable(io);
+        defer client.ca_bundle_lock.unlock(io);
+        client.now = null;
     }
 
     /// Blocks until no attempt holds the slot (tests and shutdown).

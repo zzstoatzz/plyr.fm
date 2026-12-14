@@ -416,8 +416,12 @@ test "a dispatched attempt runs end to end and frees the slot" {
     const body = try std.fmt.bufPrint(&body_buffer,
         \\{{"uploadId":"12345678-1234-1234-1234-123456789abc","generation":3,"sourceBytes":{d},"outputBudget":1000000,"recipe":"mp3-320k-44100-v1","capability":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
     , .{source.len});
+    // a clock read long ago, as on a machine up since before the origin's certificate renewed
+    h.client.now = .zero;
     try testing.expectEqual(Runner.Dispatch.accepted, h.runner.start("fixture-key", body));
     h.runner.waitIdle();
+    // the attempt read trust afresh (plain http here never reads it back)
+    try testing.expectEqual(@as(?Io.Timestamp, null), h.client.now);
     const Completion = struct { sizeBytes: u64, duration: u32, contentType: []const u8, parts: []const struct { number: usize, sha256: []const u8 } };
     const parsed = try std.json.parseFromSlice(Completion, testing.allocator, context.completion[0..context.completion_len], .{});
     defer parsed.deinit();
