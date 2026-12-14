@@ -12,6 +12,7 @@ import { PlaybackProvider } from '../src/playback';
 import { RadioPlayback, RadioProvider } from '../src/radio-session';
 import { PlayerBar } from '../src/PlayerBar';
 import { Toasts } from '../src/Toasts';
+import { SleepTimerHost } from '../src/sleep-timer';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { PreferencesProvider } from '../src/preference-context';
 import { pageFrame } from '../src/controls';
@@ -45,6 +46,7 @@ export default function RootLayout() {
           <PdsAudioHost />
           <LegacyGatedHost />
           <SiriHost />
+          <RadioPlayback><SleepTimerHost /></RadioPlayback>
         </RadioProvider>
       </PlaybackProvider>
     </AppearanceProvider>

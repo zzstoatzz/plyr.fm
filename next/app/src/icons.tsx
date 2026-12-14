@@ -72,6 +72,8 @@ import { UsersIcon } from 'phosphor-react-native/src/icons/Users';
 import { WarningIcon } from 'phosphor-react-native/src/icons/Warning';
 import { WaveformIcon } from 'phosphor-react-native/src/icons/Waveform';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
+import { MoonIcon } from 'phosphor-react-native/src/icons/Moon';
+import { TimerIcon } from 'phosphor-react-native/src/icons/Timer';
 
 /** Lucide-shaped props: a filled `fill` draws the solid weight and a heavy `strokeWidth` the bold one, so active states read at a glance. */
 export interface IconProps { size?: number; color?: string; fill?: string; strokeWidth?: number; weight?: IconWeight; style?: PhosphorProps['style'] }
@@ -156,3 +158,5 @@ export const Users = icon(UsersIcon);
 export const Warning = icon(WarningIcon);
 export const Waveform = icon(WaveformIcon);
 export const X = icon(XIcon);
+export const Moon = icon(MoonIcon);
+export const Timer = icon(TimerIcon);
