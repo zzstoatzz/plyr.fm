@@ -127,6 +127,12 @@ try {
   await search.fill('plyr');
   timings.push(await visit(page, page.locator('a.brand'), page.getByRole('button', { name: 'Pause', exact: true }).first(), 'going home again'));
   await shot('foreground');
+  // away from the upload page the album is one ring pill, counting its tracks, and nothing toasts
+  await page.locator('.job-pill').waitFor({ timeout: 20_000 });
+  const pill = page.locator('.job-pill button.pill');
+  // (a fast converter may already have it grown into "up")
+  if (await pill.isVisible()) assert.match(await pill.getAttribute('aria-label') ?? '', new RegExp(`: \\d+ of ${tracks} up$| paused$`));
+  assert.equal(await page.getByTestId('toast').count(), 0, 'uploading never toasts');
   await page.getByRole('button', { name: 'Pause', exact: true }).first().click();
 
   stage = 'waiting for every track to convert';
