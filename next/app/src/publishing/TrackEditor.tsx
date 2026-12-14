@@ -11,7 +11,8 @@ import { getAuth, type Auth } from '../auth-state';
 import { useResource } from '../CatalogPieces';
 import { BarButton, Sheet } from '../Sheet';
 import { Action, Copy, Field } from '../controls';
-import { measureAudioDuration, pickMedia } from '../media-picker';
+import { pickMedia } from '../media-picker';
+import { uploadQueue } from './upload-queue';
 import { createPds, TrackRevisionConflict, type MediaFile } from '../pds';
 import { isOpen } from '@plyr/next-core/access/policy';
 import { recordTags } from '@plyr/next-core/publishing/track-tags';
@@ -147,8 +148,6 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
     setBusy(true); setDeleting(deleting); setError(undefined);
     try {
       const pds = createPds(auth);
-      const duration = !deleting && audio ? await measureAudioDuration(audio).catch(() => undefined) : undefined;
-      if (!current()) return;
       if (deleting) {
         // The record is gone from the PDS once this resolves; the catalog follows on its own, so there is nothing left to edit.
         await pds.deleteTrack(track.record.uri);
@@ -161,9 +160,10 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
       setChecked(true);
       const problem = moving ? moveBlocked(auth, from, to) ?? (to === 'supporters' ? accessProblem(access) : undefined) : undefined;
       if (problem) { locked.current = false; setError(problem); return; }
+      if (audio && moving && to !== 'everyone') { locked.current = false; setError('save the new audio first, then change who can listen.'); return; }
       const rules = moving && to === 'supporters' ? await choiceRules(access) : [];
       let status = await pds.editTrack(track.record.uri, {
-        title, album, description, artwork, audio: audio ? { file: audio, duration } : undefined, tags: tagsEdited ? tags.split('\n') : undefined,
+        title, album, description, artwork, tags: tagsEdited ? tags.split('\n') : undefined,
         listed: to === 'only-you' ? undefined : options.listed, downloads: to === 'only-you' ? undefined : choiceDownloads(access, options),
       }, latestRevision.current);
       if (!current()) return;
@@ -175,6 +175,10 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
         status = await settleMove(api.awaitRecord, track.record.uri, cid);
         if (!current()) return;
         toast.success(to === 'only-you' ? 'only you can see it now.' : to === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.');
+      }
+      if (audio) {
+        await uploadQueue.replaceAudio(track.record.uri, audio, title || track.metadata.title);
+        toast.info(`uploading new audio for "${title || track.metadata.title}"…`);
       }
       setSaved(true);
       if (to === 'only-you' || status === 'indexed' || status === 'deleted' || status === 'absent') {
@@ -246,7 +250,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
         : replaceable && <Chip icon={Waveform} label="replace audio" onPress={busy || conflict ? undefined : chooseAudio} />}
     </View>
     {artwork === null && <Copy>the cover will be removed when you save.</Copy>}
-    {audio && <Copy>saving replaces the audio at this track's link. title, likes and playlists stay. keep your original: this can't be undone here.</Copy>}
+    {audio && <Copy>the new audio uploads in the background and the track plays its current audio until it’s ready. title, likes and playlists stay. keep your original: this can't be undone here.</Copy>}
     {!title.trim() && <FieldError>a track needs a title.</FieldError>}
     <Field label="Album" value={album} onChangeText={setAlbum} maxLength={256} editable={!busy} placeholder="optional" />
     <TagsField value={tags} onChange={value => { setTags(value); setTagsEdited(true); }} disabled={busy} />

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canReplaceTrackAudio, replacedTrackAudio, validateReplacementAudio, MAX_AUDIO_BYTES } from '@plyr/next-core/publishing/track-audio';
+import { canReplaceTrackAudio, replacedTrackAudio, validateReplacementAudio, MAX_AUDIO_BYTES, MAX_SERVICE_AUDIO_BYTES } from '@plyr/next-core/publishing/track-audio';
 
 const file = { name: 'new.WAV', type: 'audio/wav', size: 4, async arrayBuffer() { return new ArrayBuffer(4); } };
 const blob = { $type: 'blob', ref: { $link: 'new-cid' }, mimeType: file.type, size: file.size };
@@ -31,7 +31,9 @@ test('replacing an unlisted track preserves its authored visibility', () => {
 });
 
 test('replacement validates the actual blob contract and rejects empty or non-audio input', () => {
-  for (const size of [0, -1, 1.5, NaN, Infinity, MAX_AUDIO_BYTES + 1]) assert.throws(() => validateReplacementAudio({}, { ...file, size }));
+  for (const size of [0, -1, 1.5, NaN, Infinity, MAX_SERVICE_AUDIO_BYTES + 1]) assert.throws(() => validateReplacementAudio({}, { ...file, size }));
   assert.throws(() => validateReplacementAudio({}, { ...file, type: 'image/png' }), /audio file/);
   validateReplacementAudio({}, { ...file, size: MAX_AUDIO_BYTES });
+  // past a PDS blob it goes through plyr.fm storage, like a new upload
+  validateReplacementAudio({}, { ...file, size: MAX_AUDIO_BYTES + 1 });
 });

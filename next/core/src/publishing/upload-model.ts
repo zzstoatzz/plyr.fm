@@ -1,10 +1,10 @@
 import { PlainError } from '../plain-error.ts';
 import { AUDIO_CONTAINERS, containerFromContentType, containerFromFileType, type AudioContainer } from '../audio-format.ts';
 import { createOperation, type CreateOperation } from './create-operation.ts';
-import { MAX_AUDIO_BYTES } from './track-audio.ts';
+import { MAX_AUDIO_BYTES, MAX_SERVICE_AUDIO_BYTES } from './track-audio.ts';
+export { MAX_SERVICE_AUDIO_BYTES };
 
 export const UPLOAD_PART_BYTES = 10_485_760;
-export const MAX_SERVICE_AUDIO_BYTES = 1_610_612_736;
 export const PUBLIC_AUDIO_FORMATS = 'MP3, WAV, FLAC, AIFF, OGG, Opus, M4A, AAC or WebM';
 const CONTAINERS = Object.keys(AUDIO_CONTAINERS) as AudioContainer[];
 /**
@@ -19,7 +19,9 @@ export function audioPickerAccept(touch: boolean): string {
 export type UploadProcessing = { recipe: 'mp3-320k-44100-v1'; outputBudget: number };
 export type UploadRendition = { duration: number; sizeBytes: number; contentType: 'audio/mpeg'; fileType: 'mp3' };
 export type UploadProcessingFailure = 'output_budget_exceeded' | 'executor_failed' | 'lease_expired';
-export type UploadOperation = Omit<CreateOperation, 'cid' | 'archived'> & { uploadId: string; name: string; sizeBytes: number; contentType: string; fileType: string; processing?: UploadProcessing };
+export type UploadOperation = Omit<CreateOperation, 'cid' | 'archived'> & { uploadId: string; name: string; sizeBytes: number; contentType: string; fileType: string; processing?: UploadProcessing;
+  /** new audio for a track that already exists, its original's blob when it fit on the PDS; never saved for recovery */
+  replaces?: { original?: Record<string, unknown> } };
 export type UploadReceipt = { number: number; sha256: string };
 export type UploadStatus = {
   state: 'starting' | 'transferring' | 'completing' | 'processing' | 'complete' | 'published' | 'cancelling' | 'cancelled';
