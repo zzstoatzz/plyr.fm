@@ -23,7 +23,8 @@ SEND_EDGE = 1568
 SEND_TYPES = ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
 # next's cover worker (next/services/audio/src/images.ts): copies a cover off its
 # PDS, keeps it only if it hashes to the CID, and serves it sized with &w=
-NEXT_IMAGES = ('https://media.plyr.fm/images/', 'https://plyr-next-audio.n8-3e9.workers.dev/images/')
+NEXT_IMAGES = 'https://media.plyr.fm/images/'
+NEXT_IMAGE_HOSTS = (NEXT_IMAGES, 'https://plyr-next-audio.n8-3e9.workers.dev/images/')
 USER_AGENT = 'plyr.fm-next-osprey/0.1 (+https://plyr.fm)'
 
 
@@ -45,7 +46,7 @@ class ImageScanner(Protocol):
 
 def fetch_url(image_url: str) -> str:
     """next's cover worker serves a bounded webp at &w=1280; anything else as named."""
-    if image_url.startswith(NEXT_IMAGES):
+    if image_url.startswith(NEXT_IMAGE_HOSTS):
         return image_url + ('&' if '?' in image_url else '?') + 'w=1280'
     return image_url
 
