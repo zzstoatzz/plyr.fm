@@ -339,7 +339,9 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     await personal.next(explicit);
   }
 
+  const pauseAtEnd = useRef<string | null>(null);
   useEffect(() => {
+    if (ready && status.didJustFinish && pauseAtEnd.current === current?.id && !jam.active()) { pauseAtEnd.current = null; setPlaying(false); return; }
     if (ready && status.didJustFinish && (jam.active() ? jam.jam?.canSeek : repeat !== 'one')) void next(false);
     // Audio status is the trigger. Queue edits must not replay a finish event.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -444,7 +446,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     leaveJam: (restore = true) => { jam.leave(false); if (restore) personal.restore(); },
     jamCommand: intent => intent.action === 'play' || intent.action === 'pause' ? jam.setPlaying(intent.action === 'play', jam.jam?.state) : jam.command(intent),
     play, queue: accountVisible ? queue : [], current: accountVisible ? current : undefined, index: accountVisible ? index : -1, loading: shownLoading, preparing, error, status: presentationStatus, tail: privatePlayback || jam.jam || !accountVisible ? undefined : personal.state.tail, outputElsewhere: !privatePlayback && !jam.jam && personal.outputElsewhere, deviceQueue: !privatePlayback && personal.deviceOnly, queueError: privatePlayback || jam.jam ? undefined : personal.queueError, keepPlaying: !privatePlayback && personal.keepPlaying, setKeepPlaying: value => { if (!privateMode.current) personal.setKeepPlaying(value); }, repeat: jam.jam ? 'off' : repeat, setRepeat: value => { if (privateMode.current) setRepeat(value); else if (!jam.active()) personal.setRepeat(value); }, toggle, setPlaying, next,
-    isPlaying: () => player.playing,
+    isPlaying: () => player.playing, pauseAtEnd: trackId => { pauseAtEnd.current = trackId; },
     pauseLocal: () => { setLockScreenSuspended(true); personal.suspend(); stopAudio(); },
     previous: () => {
       if (privateMode.current) { if (player.currentTime > 3 || index === 0) seek(0); else void load(queue, index - 1); return; }

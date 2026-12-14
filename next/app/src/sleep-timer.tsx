@@ -21,29 +21,39 @@ const useSleepTimer = () => useSyncExternalStore(subscribe, () => timer);
 
 /**
  * Mounted once, under the player the listener hears (queue or radio). It checks on every playback tick, which keeps
- * coming on a locked phone, and on a timeout and a return to the app for when nothing ticks.
+ * coming on a locked phone, and on a timeout and a return to the app for when nothing ticks. The queue pauses itself
+ * at a track's end; radio is paused just before it.
  */
 export function SleepTimerHost() {
   const player = usePlayback();
   const current = useSleepTimer();
   const latest = useRef(player);
   latest.current = player;
-  const inJam = !!player.jam;
+  const seen = useRef<{ trackId?: string; time: number }>({ time: 0 });
+  // a jam plays for everyone in it, and a queue playing on another device isn't this phone's to pause
+  const shared = !!player.jam || player.outputElsewhere;
   const check = () => {
     const playback = latest.current;
-    if (!sleepDue(timer, { now: Date.now(), trackId: playback.current?.id, currentTime: playback.status.currentTime, duration: playback.status.duration })) return;
-    setTimer(SLEEP_OFF);
-    if (playback.status.playing || playback.loading) playback.setPlaying(false);
+    if (playback.jam || playback.outputElsewhere) { if (timer.kind !== 'off') setTimer(SLEEP_OFF); return; }
+    const trackId = playback.current?.id, { currentTime, duration, playing } = playback.status;
+    const previousTime = seen.current.trackId === trackId ? seen.current.time : undefined;
+    seen.current = { trackId, time: currentTime };
+    // the queue never moves on by itself while this is set, so a new track is one the listener picked: it's now the one to end on
+    if (timer.kind === 'track' && playback.pauseAtEnd && trackId && trackId !== timer.trackId) { setTimer({ kind: 'track', trackId }); return; }
+    if (!sleepDue(timer, { now: Date.now(), trackId, currentTime, duration, playing, previousTime, endHandled: !!playback.pauseAtEnd })) return;
+    // stays armed until playback has actually stopped: a pause sent while the next track loads can be overtaken by it
+    if (playing || playback.loading) playback.setPlaying(false);
+    else setTimer(SLEEP_OFF);
   };
-  useEffect(check, [player.current?.id, player.status.currentTime, player.status.duration]);
+  useEffect(check, [player.current?.id, player.status.currentTime, player.status.duration, player.status.playing, player.loading, shared]);
   useEffect(() => {
-    if (current.kind !== 'at') return;
-    const wait = setTimeout(check, Math.max(0, current.deadline - Date.now()) + 50);
+    if (current.kind === 'off') return;
+    const pauseAtEnd = current.kind === 'track' ? latest.current.pauseAtEnd : undefined;
+    if (current.kind === 'track') pauseAtEnd?.(current.trackId);
+    const wait = current.kind === 'at' ? setTimeout(check, Math.max(0, current.deadline - Date.now()) + 50) : undefined;
     const back = AppState.addEventListener('change', state => { if (state === 'active') check(); });
-    return () => { clearTimeout(wait); back.remove(); };
+    return () => { pauseAtEnd?.(null); clearTimeout(wait); back.remove(); };
   }, [current]);
-  // a jam plays for everyone in it, so a timer never pauses one
-  useEffect(() => { if (inJam) setTimer(SLEEP_OFF); }, [inJam]);
   return null;
 }
 
@@ -60,7 +70,7 @@ export function SleepTimerButton({ track }: { track: Track }) {
     const tick = setInterval(refresh, 15_000);
     return () => clearInterval(tick);
   }, [current]);
-  if (player.jam) return null;
+  if (player.jam || player.outputElsewhere) return null;
   const now = Date.now();
   const on = current.kind !== 'off';
   const remaining = sleepRemaining(current, now);
@@ -78,7 +88,7 @@ export function SleepTimerButton({ track }: { track: Track }) {
     {open && <Sheet title="sleep timer" anchor={open} close={close}>
       {sleepChoices.filter(choice => choice.minutes !== 'track' || trackEnds).map(choice => <ActionRow key={choice.label} icon={Timer}
         label={choice.minutes === 'track' ? 'pause at the end of this track' : `pause in ${choice.label}`}
-        onPress={() => { setTimer(setSleepTimer(choice, Date.now(), player.current?.id)); close(); }} />)}
+        onPress={() => { setTimer(setSleepTimer(choice, Date.now(), track.id)); close(); }} />)}
       {on && <ActionRow icon={X} label="turn off sleep timer" onPress={() => { setTimer(SLEEP_OFF); close(); }} />}
     </Sheet>}
   </View>;

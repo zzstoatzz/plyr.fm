@@ -149,7 +149,7 @@ export function RadioPlayback({ children }: { children: ReactNode }) {
     setPlaying: radio.setListening,
     toggle: () => radio.setListening(!listening),
     isPlaying: () => listening,
-    pauseLocal: () => radio.setListening(false),
+    pauseLocal: () => radio.setListening(false), pauseAtEnd: undefined,
     next: async () => {}, previous: () => {}, seek: () => {}, skip: () => {}, jump: () => {},
   }}>{children}</PlaybackScope>;
 }

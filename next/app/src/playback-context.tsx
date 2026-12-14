@@ -45,6 +45,8 @@ export interface Playback {
   setPlaying(playing: boolean): void;
   isPlaying(): boolean;
   pauseLocal(): void;
+  /** The sleep timer's "end of this track": when that track finishes, pause instead of moving on. Queue output only. */
+  pauseAtEnd?: (trackId: string | null) => void;
   next(): Promise<void>;
   previous(): void;
   seek(seconds: number): void;
