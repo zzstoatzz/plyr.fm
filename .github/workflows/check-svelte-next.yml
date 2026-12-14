@@ -316,6 +316,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     concurrency: next-live-browser
+    env:
+      # runners have no IPv6 route; node's 250ms per address failed a deploy check on a slow handshake (12-14)
+      NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

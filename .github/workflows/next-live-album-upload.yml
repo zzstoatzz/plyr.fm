@@ -31,6 +31,9 @@ jobs:
     timeout-minutes: 25
     # shared with the other live browser checks and the sweep that deletes their tracks
     concurrency: next-live-browser
+    env:
+      # runners have no IPv6 route; node's 250ms per address failed a deploy check on a slow handshake (12-14)
+      NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -4,6 +4,11 @@
 // "live … check <ISO time>" goes at once; any other track on the account goes once it is an hour old,
 // so a check still running is never pulled out from under itself.
 import assert from 'node:assert/strict';
+import net from 'node:net';
+
+// runners have no IPv6 route, and node gives each address 250ms before giving up on all of them,
+// so a slow TCP handshake to the PDS failed the whole deploy check (12-14). give each address 5s.
+net.setDefaultAutoSelectFamilyAttemptTimeout(5_000);
 
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 assert.ok(handle && password && origin, 'missing dedicated account credentials');
