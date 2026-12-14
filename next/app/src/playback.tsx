@@ -105,7 +105,12 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     if (pendingSeek && !pendingSeek.local && personal.remote && Math.abs(personal.remote.positionMs / 1000 - pendingSeek.seconds) < 0.5) setPendingSeek(null);
   }, [personal.remote, pendingSeek]);
 
-  function startAudio() { clearTimeout(handoff.current); if (startupOver.current !== sequence.current && player.isLoaded) setStarting(sequence.current); player.play(); }
+  function startAudio() {
+    clearTimeout(handoff.current); if (startupOver.current !== sequence.current && player.isLoaded) setStarting(sequence.current);
+    // a finished player stays at its end and play does nothing there, so play starts the track over
+    if (player.isLoaded && player.duration > 0 && player.currentTime >= player.duration - 0.25) { const source = sequence.current; void accounting.seekTo(0).then(() => { if (source === sequence.current) player.play(); }); return; }
+    player.play();
+  }
   function stopAudio() { clearTimeout(handoff.current); setStarting(null); player.pause(); }
   async function waitForMedia() {
     if (player.isLoaded) return;
