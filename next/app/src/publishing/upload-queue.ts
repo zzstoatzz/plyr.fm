@@ -6,13 +6,13 @@ import { applyGenreTags } from '@plyr/next-core/publishing/genre-tags';
 import { addBuyLink } from '@plyr/next-core/selling';
 import { accountSettings } from '../preference-sync';
 import { createUploadQueue } from '@plyr/next-core/publishing/upload-queue';
-import { jobLine } from '@plyr/next-core/publishing/upload-queue-model';
 import { islandJob, uploadIsland } from '@plyr/next-core/publishing/upload-island';
 import { getAuth } from '../auth-state';
 import { measureAudioDuration } from '../media-picker';
 import { createPds } from '../pds';
-import { toast } from '../toast';
-import { hideUploadIsland, showUploadIsland } from './upload-island-store';
+import { endUploadActivity, reportUploadActivity } from './upload-activity';
+import { setPillSource } from '../job-pill';
+import { uploadPillItems } from '@plyr/next-core/publishing/upload-pill';
 import { openUploadReader } from './upload-reader';
 import { sendParts } from './part-sender';
 import { queuedDrafts, uploadStorage } from './upload-storage';
@@ -28,18 +28,17 @@ export const uploadQueue = createUploadQueue({
     return addBuyLink(accountSettings(account.agent, new AbortController().signal), subject, link);
   },
   onJob(job) {
-    const key = `upload:${job.id}`;
-    // Steps show in the island; the finish also leaves a toast with somewhere to go.
+    // the in-app pill draws from the queue's snapshot; this keeps the Lock Screen and Dynamic Island (Live Activity) in step
     // onJob runs before the queue republishes, so the snapshot may hold this job's previous step; `job` is current.
     const followed = islandJob(uploadQueue.snapshot(), job);
-    showUploadIsland(`upload:${followed.id}`, uploadIsland(followed.id === job.id ? job : followed));
-    if (job.phase === 'done') toast.add(jobLine(job), 'success', 6000, job.uri ? { label: 'view track', href: `/track/${trackIdFromUri(job.uri)}` } : undefined, key);
-    else if (job.phase === 'awaiting-publication') toast.add(jobLine(job), 'info', 10000, { label: 'open upload', href: '/upload' }, key);
-    else if (job.phase === 'failed') toast.add(jobLine(job), 'error', 10000, { label: 'open upload', href: '/upload' }, key);
-    else toast.dismissKey(key);
+    const island = uploadIsland(followed.id === job.id ? job : followed);
+    if (island) reportUploadActivity(`upload:${followed.id}`, island);
   },
-  onDismiss(job) { toast.dismissKey(`upload:${job.id}`); hideUploadIsland(`upload:${job.id}`); }
+  onDismiss(job) { endUploadActivity(`upload:${job.id}`); }
 });
+
+uploadQueue.subscribe(() => setPillSource('uploads', uploadPillItems(uploadQueue.snapshot().filter(job => job.owner === getAuth().did), true, job => job.cover,
+  uri => `/track/${trackIdFromUri(uri)}`)));
 
 export function useUploadQueue() {
   return useSyncExternalStore(uploadQueue.subscribe, uploadQueue.snapshot, uploadQueue.snapshot);

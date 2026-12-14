@@ -195,7 +195,7 @@ async function fixture(browser, accounts, handle, width, scheme, scenario, audio
       await view.click();
       await page.waitForURL('**/album/**');
     } else if (scenario === 'partial') {
-      await page.getByText('upload didn’t finish. choose alpha.mp3 to try again.').waitFor();
+      await page.getByText(/· choose alpha\.mp3 again$/).waitFor();
       await page.getByRole('button', { name: 'set aside', exact: true }).click();
       await page.getByText('uploaded tracks stay in your uploads. unfinished tracks stay in upload recovery.').waitFor();
       await page.getByRole('button', { name: 'keep going', exact: true }).click();

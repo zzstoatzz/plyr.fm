@@ -13,7 +13,6 @@
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import PdsAudioSheet from '$lib/account/PdsAudioSheet.svelte';
 	import { pdsAudio } from '$lib/account/pds-audio.svelte';
-	import { activeUploadCount } from '$lib/upload-activity.svelte';
 	import { createDockPull } from '$lib/dock-pull';
 	import { navCollapsed, setNavCollapsed } from '$lib/nav';
 	import '../../app.css';
@@ -50,7 +49,6 @@
 		});
 		return () => controller.abort();
 	});
-	let uploading = $derived(activeUploadCount(account.did));
 	const links = [
 		{ path: '/', label: 'home', icon: 'ph_home', filled: 'ph_home_f' },
 		{ path: '/search', label: 'search', icon: 'ph_search', filled: 'ph_search_f' },
@@ -299,7 +297,7 @@
 		{/each}
 		{#if account.did}
 			<a href="/upload" class:active={page.url.pathname === '/upload'} aria-current={page.url.pathname === '/upload' ? 'page' : undefined}>
-				<Icon name={page.url.pathname === '/upload' ? 'ph_upload_f' : 'ph_upload'} size={22} /><span class="label">{uploading ? `uploading ${uploading}` : 'upload'}</span>
+				<Icon name={page.url.pathname === '/upload' ? 'ph_upload_f' : 'ph_upload'} size={22} /><span class="label">upload</span>
 			</a>
 		{/if}
 		<p class="group-label desktop-only" aria-hidden="true">explore</p>

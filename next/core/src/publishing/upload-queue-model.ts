@@ -1,5 +1,6 @@
 import { UploadRequestError } from './upload-transport.ts';
 import { PlainError } from '../plain-error.ts';
+import type { MediaFile } from './private-music.ts';
 import { AUDIO_CONTAINERS, audioRoute, containerFromContentType, containerFromFileType, type AudioContainer, type AudioFormat } from '../audio-format.ts';
 import { MAX_AUDIO_BYTES } from './track-audio.ts';
 import { claimedContainer, MAX_SERVICE_AUDIO_BYTES, PUBLIC_AUDIO_FORMATS, type UploadProcessing, type UploadStatus } from './upload-model.ts';
@@ -9,7 +10,11 @@ const MIB = 1_048_576;
 export type UploadRoute = { kind: 'pds' } | { kind: 'service'; processing?: UploadProcessing };
 export type UploadPhase = 'waiting' | 'uploading' | 'processing' | 'publishing' | 'retrying' | 'awaiting-publication' | 'done' | 'failed';
 /** `replace`: new audio for a track already up, rather than a new track */
-export type UploadJobView = { id: string; draftId?: string; owner: string; title: string; phase: UploadPhase; progress?: number; uri?: string; error?: string; kind?: 'replace' };
+export type UploadJobView = { id: string; draftId?: string; owner: string; title: string; phase: UploadPhase; progress?: number; uri?: string; error?: string; kind?: 'replace';
+  /** the album it's part of, when it is */
+  group?: string;
+  /** its cover: the picked image, or the published track's artwork url */
+  cover?: MediaFile | string };
 
 export function uploadInProgress(phase: UploadPhase) {
   return phase === 'waiting' || phase === 'uploading' || phase === 'processing' || phase === 'publishing' || phase === 'retrying';

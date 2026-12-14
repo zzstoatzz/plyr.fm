@@ -2,9 +2,11 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useAuth } from '../auth';
 import { trackIdFromUri } from '@plyr/next-core/api';
-import { Action, Copy } from '../controls';
+import { Action } from '../controls';
 import { guardLeave } from './leave-guard';
-import { jobLine } from '@plyr/next-core/publishing/upload-queue-model';
+import { phaseWord, uploadPillItems } from '@plyr/next-core/publishing/upload-pill';
+import { useAppearance } from '../appearance';
+import { Text } from '../Text';
 import { uploadQueue, useUploadQueue } from './upload-queue';
 import { endOrphanedUploadActivities } from './upload-activity';
 import { finishAlbumUpload } from './album-uploads';
@@ -28,15 +30,22 @@ export function UploadQueueHost() {
 
 export function UploadQueueList({ onEdit }: { onEdit?: (id: string) => void }) {
   const did = useAuth().did;
+  const theme = useAppearance();
   const jobs = useUploadQueue().filter(job => job.owner === did);
   if (!jobs.length) return null;
-  return <>
-    {jobs.map(job => <View key={job.id} style={{ gap: 6 }}>
-      <Copy live>{jobLine(job)}</Copy>
-      {onEdit && uploadQueue.editable(job.id) && <Action label="Put back in the form" onPress={() => onEdit(job.id)} />}
-      {uploadQueue.stoppable(job.id) && <Action label="Stop" onPress={() => void uploadQueue.stop([job.id]).catch(() => undefined)} />}
-    </View>)}
-    {jobs.filter(job => job.phase === 'done' && job.uri).slice(-1).map(job =>
-      <Action key={job.id} label="View track" href={`/track/${trackIdFromUri(job.uri!)}`} />)}
-  </>;
+  const items = uploadPillItems(jobs);
+  const text = { fontFamily: theme.fontFamily, fontSize: 15 * theme.scale };
+  return <View>
+    {jobs.map((job, index) => {
+      const item = items[index];
+      return <View key={job.id} accessible accessibilityLabel={item.detail} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, borderBottomWidth: 1, borderBottomColor: theme.dark ? '#ffffff14' : '#0000000f' }}>
+        <Text numberOfLines={1} style={[text, { flex: 1, color: item.state === 'waiting' ? theme.muted : theme.text }]}>{job.title}</Text>
+        {item.state === 'problem' ? <Text style={[text, { color: theme.dark ? '#f2c078' : '#a35f00' }]}>{item.reason}</Text>
+          : <Text style={[text, { color: item.state === 'done' ? theme.accent : theme.muted, fontVariant: ['tabular-nums'] }]}>{phaseWord(job)}</Text>}
+        {onEdit && uploadQueue.editable(job.id) && <Action label="Fix" onPress={() => onEdit(job.id)} />}
+        {uploadQueue.stoppable(job.id) && <Action label="Stop" onPress={() => void uploadQueue.stop([job.id]).catch(() => undefined)} />}
+        {job.phase === 'done' && job.uri && <Action label="Open" href={`/track/${trackIdFromUri(job.uri)}`} />}
+      </View>;
+    })}
+  </View>;
 }

@@ -6,13 +6,18 @@ import { useAppearance } from './appearance';
 import { glassSurface } from './materials';
 import { Text } from './Text';
 import { toast, useToasts, type Toast } from './toast';
+import { JobPill } from './JobPill';
+import { usePill } from './job-pill';
 
 const icons = { success: Check, error: X, info: Info, warning: TriangleAlert };
 
 export function Toasts() {
   const items = useToasts();
+  const pill = usePill();
+  // background jobs sit at the edge, nearest the island; toasts stack beside them, never over them
   return <View pointerEvents="box-none" style={styles.anchor}>
-    {items.length > 0 && <View testID="toasts" role="region" aria-live="polite" aria-label="notifications" pointerEvents="box-none" style={styles.stack}>
+    {(items.length > 0 || !!pill) && <View testID="toasts" role="region" aria-live="polite" aria-label="notifications" pointerEvents="box-none" style={styles.stack}>
+      <JobPill />
       {items.map(item => <ToastCard key={item.id} item={item} />)}
     </View>}
   </View>;

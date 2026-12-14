@@ -7,8 +7,6 @@ import { preferenceTransport } from '@plyr/next-core/preference-transport';
 import { addBuyLink } from '@plyr/next-core/selling';
 import { auth } from './auth';
 import { uploadActivity } from './upload-activity.svelte';
-import { toast } from './toast.svelte';
-import { jobLine } from '@plyr/next-core/publishing/upload-queue-model';
 import { authConfig } from './auth-config';
 import { createPds } from './pds';
 import { fileDuration } from './media/file-duration';
@@ -27,13 +25,6 @@ export const uploadQueue = createUploadQueue({
   randomUUID: () => crypto.randomUUID(),
   sha256: bytes => crypto.subtle.digest('SHA-256', bytes),
   applyGenreTags: (session, uri) => applyGenreTags(() => createPds(session()), uri),
-  // a replacement starts from a track's editor, not the upload page, so it says how it ended wherever you are
-  onJob(job) {
-    if (job.kind !== 'replace') return;
-    if (job.phase === 'done') toast.add(jobLine(job), 'success', undefined, undefined, `replace:${job.id}`);
-    if (job.phase === 'failed') toast.add(jobLine(job), 'error', undefined, undefined, `replace:${job.id}`);
-    if (job.phase === 'awaiting-publication') toast.add(jobLine(job), 'info', undefined, undefined, `replace:${job.id}`);
-  },
   saveBuyLink: (session, subject, link) => {
     const account = session();
     if (!account.agent || !account.accountSync) throw new PlainError('sign in again to save buy links');

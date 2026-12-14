@@ -132,7 +132,7 @@ try {
   stage = 'waiting for every track to convert';
   await visit(page, page.locator('a[href="/upload"]').first(), page.getByRole('heading', { name: marker, exact: true }), 'returning to the upload');
   const uploaded = page.getByText(`${tracks} of ${tracks} tracks uploaded`, { exact: true });
-  const stuck = page.getByText(/upload didn’t finish|finish this track in upload recovery/);
+  const stuck = page.getByText(/· choose .+ again$|finish it in upload recovery/);
   await uploaded.or(stuck.first()).waitFor({ timeout: 15 * 60_000 });
   await shot('uploaded');
   if (!await uploaded.isVisible()) {

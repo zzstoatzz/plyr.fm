@@ -185,10 +185,7 @@
         if (!current()) return;
         toast.add(to === 'only-you' ? 'only you can see it now.' : to === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.', 'success');
       }
-      if (audio) {
-        await uploadQueue.replaceAudio(track.record.uri, audio, title || track.metadata.title);
-        toast.add(`uploading new audio for "${title || track.metadata.title}"…`, 'info');
-      }
+      if (audio) await uploadQueue.replaceAudio(track.record.uri, audio, title || track.metadata.title, track.media?.artwork?.url ?? undefined);
       saved = { status };
       const next = trackPathAfter(account.did!, track.record.rkey, trackPath, to);
       if (to === 'only-you' || status === 'indexed' || status === 'deleted' || status === 'absent') await goto(next, { replaceState: true, invalidateAll: true });
