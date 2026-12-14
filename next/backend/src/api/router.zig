@@ -36,6 +36,7 @@ const VerifiedListStore = @import("../internal/index/verified_list_store.zig").V
 const RecordStatusStore = @import("../internal/index/record_status_store.zig").RecordStatusStore;
 const IngestStatusStore = @import("../internal/index/ingest_status_store.zig").IngestStatusStore;
 const legacy_links = @import("legacy_links.zig");
+const subsonic = @import("subsonic.zig");
 
 const mem = std.mem;
 
@@ -187,6 +188,10 @@ pub fn handle(
             app.cors,
             request_id,
         );
+    } else if (subsonic.match(path)) |name| {
+        try subsonic.handle(request, allocator, app, name, request_id);
+    } else if (mem.eql(u8, path, "/auth/login")) {
+        try subsonic.navidromeLogin(request, allocator, request_id);
     } else if (legacy_links.match(path)) |route| {
         try legacy_links.handle(request, allocator, route, app.legacy_audio, app.track_collection, app.cors, request_id);
     } else if (mem.eql(u8, path, "/oembed")) {
@@ -217,6 +222,7 @@ fn isPublicPath(track_collection: []const u8, path: []const u8) bool {
     if (catalog.match(track_collection, path) != null) return true;
     if (radio.match(track_collection, path) != null) return true;
     if (mem.eql(u8, path, labels.path)) return true;
+    if (subsonic.match(path) != null or mem.eql(u8, path, "/auth/login")) return true;
     if (xrpc.match(track_collection, path)) |method| return method.isPublic();
     return false;
 }

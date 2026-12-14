@@ -129,13 +129,16 @@ form.
 - developer tokens (`/auth/developer-tokens`, `/auth/dev-token/…`) and the
   old sign-in routes under `/auth/`
 - track revisions and restoring old audio (`/tracks/{id}/revisions`)
-- the Subsonic API (`/rest/…`)
 - shared queue and now-playing sync (`/queue/`, `/now-playing/`)
 - `/for-you/`, `/discover/network`, `/preferences/`, `/tracks/liked`,
   `/tracks/me` and the rest of the signed-in-only routes. sign in with OAuth
   and read the account's own records instead.
 - the OpenAPI schema (`/openapi.json`, `/docs`). the method schemas live in
   [`next/backend/lexicons`](https://github.com/zzstoatzz/plyr.fm/tree/main/next/backend/lexicons).
+
+the Subsonic API (`/rest/…`) is back, signed out: see
+[Subsonic apps](/developers/subsonic/). old developer-token passwords aren't
+needed any more.
 
 if you depended on something here and can't find a way forward,
 [open an issue](https://github.com/zzstoatzz/plyr.fm/issues).
