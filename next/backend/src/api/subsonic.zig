@@ -387,6 +387,14 @@ fn coverArt(allocator: Allocator, app: router.App, id: []const u8) !Outcome {
 
 const testing = std.testing;
 
+test {
+    _ = entries;
+    _ = protocol;
+    _ = params_module;
+    _ = catalog;
+    _ = @import("subsonic_test.zig");
+}
+
 test "rest paths name their method with or without .view" {
     try testing.expectEqualStrings("ping", match("/rest/ping.view").?);
     try testing.expectEqualStrings("getAlbumList2", match("/rest/getAlbumList2").?);

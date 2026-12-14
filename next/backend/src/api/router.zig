@@ -229,6 +229,7 @@ fn isPublicPath(track_collection: []const u8, path: []const u8) bool {
 
 test {
     _ = oauth_client;
+    _ = subsonic;
     _ = space_sync;
     _ = sync_client;
 }
