@@ -133,3 +133,48 @@ test("errors are never cached, covers are immutable", async () => {
   expect(head!.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
   expect(head!.headers.get("content-length")).toBe(String(png.byteLength));
 });
+
+// a PDS that dropped the stale avatar blob and serves only the profile's current one
+function pdsWithAvatar(current: string, blob: Uint8Array<ArrayBuffer>) {
+  return (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === `https://plc.directory/${did}`) return Response.json({ service: [{ id: "#atproto_pds", serviceEndpoint: "https://pds.example/" }] });
+    if (url.startsWith("https://pds.example/xrpc/com.atproto.repo.getRecord?") && url.includes("app.bsky.actor.profile"))
+      return Response.json({ value: { avatar: { $type: "blob", ref: { $link: current }, mimeType: "image/png", size: blob.byteLength } } });
+    if (url === `https://pds.example/xrpc/com.atproto.sync.getBlob?${new URLSearchParams({ did, cid: current })}`) return new Response(blob);
+    return new Response(null, { status: 404 });
+  }) as typeof fetch;
+}
+
+test("a stale avatar loads as the owner's current avatar, sized and briefly cached", async () => {
+  const current = await cidFor(png);
+  const stale = await cidFor(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 9, 9, 9]));
+  const IMAGES_API = { input: () => ({ transform: () => ({ output: async () => ({ response: () => new Response("webp-bytes") }) }) }) };
+  const env = { IMAGES: bucket(), IMAGES_API };
+  const response = await routeImages(new Request(`https://w.example/images/${stale}?did=${did}&avatar=1&w=192`), env as never, pdsWithAvatar(current, png));
+  expect(response!.status).toBe(200);
+  expect(await response!.text()).toBe("webp-bytes");
+  expect(response!.headers.get("cache-control")).toBe("public, max-age=3600");
+  expect(response!.headers.get("cache-tag")).toBe(`${stale},${current}`);
+  // kept under the current avatar's own CID, never under the stale one
+  expect(env.IMAGES.objects.has(`images/${current}/w192`)).toBe(true);
+  expect(env.IMAGES.objects.has(`images/${stale}/w192`)).toBe(false);
+
+  // a cover (no avatar=1) that's gone stays gone
+  const cover = await routeImages(new Request(`https://w.example/images/${stale}?did=${did}&w=192`), env as never, pdsWithAvatar(current, png));
+  expect(cover!.status).toBe(404);
+});
+
+test("a stale avatar whose owner has none now, or the same CID, is not found", async () => {
+  const stale = await cidFor(png);
+  const env = { IMAGES: bucket() };
+  const none = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === `https://plc.directory/${did}`) return Response.json({ service: [{ id: "#atproto_pds", serviceEndpoint: "https://pds.example/" }] });
+    if (url.includes("getRecord")) return Response.json({ value: {} });
+    return new Response(null, { status: 404 });
+  }) as typeof fetch;
+  expect((await routeImages(new Request(`https://w.example/images/${stale}?did=${did}&avatar=1&w=192`), env as never, none))!.status).toBe(404);
+  const same = await routeImages(new Request(`https://w.example/images/${stale}?did=${did}&avatar=1&w=192`), env as never, pdsWithAvatar(stale, new Uint8Array([1])));
+  expect(same!.status).toBe(404);
+});

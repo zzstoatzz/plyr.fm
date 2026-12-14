@@ -59,17 +59,19 @@ test('a cover blob loads through the sized copy, never straight off the PDS', ()
 test('bluesky avatars drawn larger than their thumbnail load as one of next\'s sized copies', () => {
   const avatar = 'https://cdn.bsky.app/img/avatar/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq@jpeg';
   assert.equal(displayUrl(avatar, 40, 2), 'https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq@jpeg');
-  assert.equal(displayUrl(avatar, 200, 2), 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&w=640');
+  assert.equal(displayUrl(avatar, 200, 2), 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&avatar=1&w=640');
 });
 
-test('a small bluesky avatar falls back to bluesky\'s thumbnail before its original', () => {
+test('a small bluesky avatar tries next\'s copy, then bluesky\'s thumbnail, never its ~1000px original', () => {
   const avatar = 'https://cdn.bsky.app/img/avatar/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq';
-  assert.deepEqual(artworkSources(avatar, 52, 2), [
-    'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&w=192',
-    'https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq',
-    avatar,
-  ]);
-  assert.deepEqual(artworkSources(avatar, 300, 2).length, 2);
+  const copy = 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&avatar=1';
+  const thumbnail = 'https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq';
+  // the home page's 52pt and 40pt slots at 2x: what the live image check caught loading the original
+  assert.deepEqual(artworkSources(avatar, 52, 2), [`${copy}&w=192`, thumbnail]);
+  // thumbnail-sized: bluesky's thumbnail first, next's 96 copy when it's gone
+  assert.deepEqual(artworkSources(avatar, 40, 2), [thumbnail, `${copy}&w=96`]);
+  // large: the original is a fair last resort
+  assert.deepEqual(artworkSources(avatar, 300, 2), [`${copy}&w=640`, avatar]);
   assert.deepEqual(artworkSources('https://example.com/a.jpg', 52, 2), ['https://example.com/a.jpg']);
 });
 
