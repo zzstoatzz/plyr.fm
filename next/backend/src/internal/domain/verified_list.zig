@@ -4,6 +4,7 @@
 //! substrate. Product semantics choose the kind and REST identifier, while the
 //! projection, member availability, and provenance model remain common.
 
+const std = @import("std");
 const track = @import("track.zig");
 
 pub const Kind = enum { album, playlist };
@@ -105,3 +106,33 @@ pub const Projection = struct {
     commit_rev: []const u8,
     indexed_at_us: i64,
 };
+
+/// Same fallback the summaries use: the first available member, by position, that has artwork.
+pub fn firstArtwork(members: []const Member) ?track.Artwork {
+    for (members) |member| if (member.track) |value| if (value.media.artwork) |artwork| return artwork;
+    return null;
+}
+
+test "a list without its own cover takes the first available member's artwork" {
+    const bare: track.Track = .{
+        .id = "trk_one",
+        .record = .{ .uri = "at://did:plc:a/fm.plyr.track/one", .cid = "cid", .revision = null, .collection = "fm.plyr.track", .rkey = "one" },
+        .metadata = .{ .title = "one", .description = null, .album = null, .duration_seconds = null, .created_at = "2026-11-17T00:00:00Z" },
+        .artist = .{ .did = "did:plc:a", .profile = .{ .handle = "a.example", .display_name = "a", .avatar_url = null } },
+        .media = .{ .artifacts = &.{}, .origins = &.{} },
+        .access = .{ .visibility = .public, .in_discovery = true, .gate = null, .space_uri = null },
+        .moderation = .{ .self_labels = &.{}, .operator_labels = &.{}, .override = null },
+        .metrics = .{ .play_count = 0, .like_count = 0 },
+        .projection = .{ .indexed_at = "2026-11-18T00:00:00.000000Z", .verification = .verified_repo },
+    };
+    var covered = bare;
+    covered.media.artwork = .{ .url = "https://media.plyr.fm/images/b?did=did:plc:a", .source = .verified_repo };
+    const subject: Subject = .{ .uri = bare.record.uri, .cid = "cid" };
+    const members = [_]Member{
+        .{ .position = 0, .subject = subject, .availability = .unavailable, .track = null },
+        .{ .position = 1, .subject = subject, .availability = .available, .track = bare },
+        .{ .position = 2, .subject = subject, .availability = .available, .track = covered },
+    };
+    try std.testing.expectEqualStrings(covered.media.artwork.?.url, firstArtwork(&members).?.url);
+    try std.testing.expect(firstArtwork(members[0..2]) == null);
+}

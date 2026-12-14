@@ -214,7 +214,7 @@ pub const PostgresVerifiedListStore = struct {
                 .available_count = available_count,
                 .total_plays = total_plays,
             },
-            .media = .{ .artwork = value.legacy_artwork },
+            .media = .{ .artwork = value.legacy_artwork orelse verified_list.firstArtwork(owned_members) },
             .sources = value.sources,
             .projection = value.projection,
         };
