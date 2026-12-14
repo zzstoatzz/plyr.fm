@@ -167,6 +167,7 @@
       const problem = moving ? moveBlocked(account, from, to) ?? (to === 'supporters' ? accessProblem(access) : undefined) : undefined;
       if (problem) { failure = problem; return; }
       if (audio && moving && to !== 'everyone') { failure = 'save the new audio first, then change who can listen.'; return; }
+      if (audio) await uploadQueue.checkReplacement(track.record.uri, audio);
       const rules = moving && to === 'supporters' ? await choiceRules(access) : [];
       const listed = to === 'only-you' ? undefined : options.listed;
       let status = await pds.editTrack(track.record.uri, {

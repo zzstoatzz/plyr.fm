@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { trackEditor } from '../src/publishing/track-pds.ts';
+import { assertPublicUploadRecord } from '../src/publishing/upload-model.ts';
 import type { RepoRpc } from '../src/publishing/repo-rpc.ts';
 
 const did = 'did:plc:fixture';
@@ -31,7 +32,9 @@ test('new audio from plyr.fm storage lands on the latest revision, keeping a tit
   const { tracks, written } = editor([old, { ...old, title: 'song (renamed)' }], true);
   const original = { $type: 'blob', ref: { $link: 'flac' }, mimeType: 'audio/flac', size: 1 };
   assert.equal(await tracks.replaceTrackAudio(uri, { audioUrl: 'https://audio.invalid/media/x', original, fileType: 'mp3', duration: 61.4 }), 'indexed');
-  assert.deepEqual(written, [{ $type: 'fm.plyr.track', title: 'song (renamed)', audioUrl: 'https://audio.invalid/media/x', audioBlob: original, fileType: 'mp3', duration: 61 }]);
+  assert.deepEqual(written, [{ $type: 'fm.plyr.track', title: 'song (renamed)', audioUrl: 'https://audio.invalid/media/x', downloadPolicy: 'open', audioBlob: original, fileType: 'mp3', duration: 61 }]);
+  // what the audio service checks before it serves the copy: an open, public record naming it
+  assertPublicUploadRecord(written[0]);
 });
 
 test('new audio as a PDS blob drops a storage copy the track pointed at before', async () => {

@@ -36,6 +36,8 @@ export function pointedTrackAudio(record: Record<string, unknown>, audio: { audi
   const next = { ...record };
   for (const key of ['audioBlob', 'audioUrl', 'audioFileId', 'originalAudioBlob', 'originalFileId', 'originalFileType', 'duration']) delete next[key];
   next.audioUrl = audio.audioUrl;
+  // plyr.fm serves stored audio only once the record says, in so many words, that it's open
+  next.downloadPolicy = 'open';
   if (audio.original) next.audioBlob = audio.original;
   next.fileType = audio.fileType.slice(0, 16);
   if (audio.duration !== undefined && Number.isFinite(audio.duration) && audio.duration > 0) next.duration = Math.round(audio.duration);

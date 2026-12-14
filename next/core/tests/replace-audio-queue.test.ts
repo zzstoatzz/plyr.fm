@@ -24,9 +24,10 @@ function harness(record: Record<string, unknown> = { $type: 'fm.plyr.track', tit
   } as UploadStatus);
   const rpc = { post: async (_method: string, { input, headers }: { input: ArrayBuffer; headers: Record<string, string> }) =>
     ({ ok: true, data: { blob: { $type: 'blob', ref: { $link: 'new' }, mimeType: headers['content-type'], size: input.byteLength } } }) };
+  let refuse: Error | undefined;
   const pds = {
     myTrack: async () => ({ uri, cid: 'bafyold', value: record }),
-    replaceTrackAudio: async (target: string, audio: unknown) => { assert.equal(target, uri); writes.push(audio); return 'indexed'; },
+    replaceTrackAudio: async (target: string, audio: unknown) => { assert.equal(target, uri); if (refuse) throw refuse; writes.push(audio); return 'indexed'; },
   } as unknown as ReturnType<typeof createPublicPds>;
   const queue = createUploadQueue({
     getAuth: () => ({ did: owner, rpc, uploadStorage: true }) as Auth<RepoRpc>,
@@ -52,7 +53,7 @@ function harness(record: Record<string, unknown> = { $type: 'fm.plyr.track', tit
     randomUUID: () => '00000000-0000-4000-8000-000000000001',
     sha256: async () => new ArrayBuffer(32),
   });
-  return { queue, writes, events, hold: (value: boolean) => { hold = value; } };
+  return { queue, writes, events, hold: (value: boolean) => { hold = value; }, refuse: (error: Error) => { refuse = error; } };
 }
 
 async function settle(ticks = 40) { for (let tick = 0; tick < ticks; tick++) await setImmediate(); }
@@ -113,4 +114,20 @@ test('one replacement per track at a time, and only your own tracks', async () =
   await assert.rejects(queue.replaceAudio(uri, file('take3.flac', 'audio/flac'), 'song'), /already getting new audio/);
   await assert.rejects(queue.replaceAudio('at://did:plc:other/fm.plyr.track/3x', file('a.mp3', 'audio/mpeg'), 'x'), /your own tracks/);
   hold(false);
+});
+
+test('a replacement that fails after its bytes are in drops its storage copy instead of holding an upload slot', async () => {
+  const { queue, events, refuse } = harness();
+  const { TrackRevisionConflict } = await import('../src/publishing/track-pds.ts');
+  refuse(new TrackRevisionConflict());
+  await queue.replaceAudio(uri, file('take2.flac', 'audio/flac'), 'song');
+  await settle();
+  assert.equal(queue.snapshot()[0].phase, 'failed');
+  assert.ok(events.includes('cancel'));
+});
+
+test('an editor can ask first, so a refused file never leaves the details half saved', async () => {
+  const { queue } = harness();
+  await assert.rejects(queue.checkReplacement(uri, file('cover.png', 'audio/mpeg')), /isn't audio plyr.fm can read/);
+  assert.equal(queue.snapshot().length, 0);
 });

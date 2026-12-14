@@ -7,7 +7,8 @@ const Keys = @import("../ingest/zat_signing_key_resolver.zig").ZatSigningKeyReso
 const verifier = @import("../projection/record_proof_verifier.zig");
 
 pub const Request = struct { owner: []const u8, recordUri: []const u8, audioUrl: []const u8 };
-pub const State = enum { published, absent, conflict };
+/// `elsewhere`: the record exists but names other audio, so nothing names this upload's and it may go
+pub const State = enum { published, absent, conflict, elsewhere };
 
 pub fn inspect(a: std.mem.Allocator, io: std.Io, settings: admission.Settings, body: []const u8) !State {
     const span = logfire.span("upload.inspect", .{});
@@ -45,6 +46,7 @@ fn inspectTraced(span: logfire.Span, a: std.mem.Allocator, io: std.Io, settings:
 fn inspectProof(a: std.mem.Allocator, proof: []const u8, path: []const u8, owner: []const u8, key: zat.multicodec.PublicKey, url: []const u8, collection: []const u8) !State {
     const state = try verifier.verifyRecord(a, proof, path, owner, key);
     const record = state.record orelse return .absent;
+    if (!std.mem.eql(u8, record.value.getString("audioUrl") orelse "", url)) return .elsewhere;
     return if (try publicRecord(a, record.value, url, collection)) .published else .conflict;
 }
 
@@ -88,7 +90,7 @@ test "activation accepts signed owner proof and rejects incomplete or unauthoriz
     const collection = "fm.plyr.dev.track";
     const proof = try signedFixture(a, "open", true);
     try std.testing.expectEqual(State.published, try inspectProof(a, proof.bytes, path, owner, proof.key, url, collection));
-    try std.testing.expectEqual(State.conflict, try inspectProof(a, proof.bytes, path, owner, proof.key, "https://audio.example/other", collection));
+    try std.testing.expectEqual(State.elsewhere, try inspectProof(a, proof.bytes, path, owner, proof.key, "https://audio.example/other", collection));
     try std.testing.expectEqual(State.absent, try inspectProof(a, proof.bytes, "fm.plyr.dev.track/absent", owner, proof.key, url, collection));
     const restricted = try signedFixture(a, "supporters", true);
     try std.testing.expectEqual(State.conflict, try inspectProof(a, restricted.bytes, path, owner, restricted.key, url, collection));

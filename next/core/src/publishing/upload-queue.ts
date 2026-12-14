@@ -263,6 +263,15 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     return runService(job, operation);
   }
 
+  async function checkReplacement(uri: string, file: MediaFile) {
+    const owner = getAuth().did;
+    if (!owner) throw new PlainError('sign in first.');
+    if (!uri.startsWith(`at://${owner}/`)) throw new PlainError('you can only change your own tracks.');
+    uploadRoute(file, await sniffFile(file));
+    if (jobs.some(job => job.replace?.uri === uri && uploadInProgress(job.phase))) throw new PlainError('this track is already getting new audio.');
+    return owner;
+  }
+
   /** New audio for a published track, routed like a new upload by what its bytes are; the track keeps its old audio until the last step. */
   async function runReplace(job: Job, uri: string, file: MediaFile) {
     const auth = session(job), pds = createPds(auth);
@@ -324,6 +333,8 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       if (job.stopped) return;
       if (job.handedOff) { job.input = undefined; job.file = undefined; }
       else if (job.buyLinkFor) { const subject = job.buyLinkFor; job.buyLinkFor = undefined; void saveBuyLink?.(() => session({ owner: job.owner }), subject, undefined).catch(() => undefined); }
+      // a replacement's storage copy is named by no record until its last step, so it goes rather than wait out its expiry
+      if (job.replace && job.operation) void createUploadTransport(getAuth(), job.operation, () => undefined, new AbortController().signal).cancel().catch(() => undefined);
       patch(job, { phase: 'failed', error: plainMessage(failure)?.replace(/\.$/, '') });
     } finally {
       job.transferred?.();
@@ -386,14 +397,11 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   }
 
   return {
+    /** Refuses new audio the queue would refuse, before an editor saves anything else. */
+    checkReplacement,
     /** New audio for one of your published tracks, carried on in the background like an upload. */
     async replaceAudio(uri: string, file: MediaFile, title: string) {
-      const owner = getAuth().did;
-      if (!owner) throw new PlainError('sign in first.');
-      if (!uri.startsWith(`at://${owner}/`)) throw new PlainError('you can only change your own tracks.');
-      uploadRoute(file, await sniffFile(file));
-      const busy = jobs.find(job => job.replace?.uri === uri && uploadInProgress(job.phase));
-      if (busy) throw new PlainError('this track is already getting new audio.');
+      const owner = await checkReplacement(uri, file);
       const job: Job = { id: randomUUID(), owner, title: title.trim() || file.name, phase: 'waiting', kind: 'replace', replace: { uri }, file, uri };
       jobs = [...jobs, job];
       patch(job, {});

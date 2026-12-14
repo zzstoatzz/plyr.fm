@@ -40,7 +40,7 @@ export class OwnerUploads extends DurableObject<UploadEnv> {
     });
     if (!response.ok) throw new UploadFailure(503, "record authority unavailable");
     const result: unknown = await response.json();
-    if (result !== null && typeof result === "object" && "state" in result && (result.state === "published" || result.state === "absent" || result.state === "conflict")) return result.state;
+    if (result !== null && typeof result === "object" && "state" in result && (result.state === "published" || result.state === "absent" || result.state === "conflict" || result.state === "elsewhere")) return result.state;
     throw new UploadFailure(503, "invalid authority response");
   }
 

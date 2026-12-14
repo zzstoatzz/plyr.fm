@@ -32,6 +32,7 @@ export const uploadQueue = createUploadQueue({
     if (job.kind !== 'replace') return;
     if (job.phase === 'done') toast.add(jobLine(job), 'success', undefined, undefined, `replace:${job.id}`);
     if (job.phase === 'failed') toast.add(jobLine(job), 'error', undefined, undefined, `replace:${job.id}`);
+    if (job.phase === 'awaiting-publication') toast.add(jobLine(job), 'info', undefined, undefined, `replace:${job.id}`);
   },
   saveBuyLink: (session, subject, link) => {
     const account = session();
