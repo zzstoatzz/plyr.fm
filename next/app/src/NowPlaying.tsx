@@ -31,7 +31,8 @@ import { CommentComposer } from './CommentComposer';
 import { listenBlock, signInLabel } from '@plyr/next-core/listen-blocked';
 import { useTrackComments } from './track-comments';
 import { useFreshTrack } from './fresh-tracks';
-import { SleepTimerButton } from './sleep-timer';
+import { NowPlayingMenu } from './NowPlayingMenu';
+import { SleepTimerChip } from './sleep-timer';
 
 const AnimatedSafeAreaView = Animated.createAnimatedComponent(SafeAreaView);
 const titleOriginFade = [0.05, 0.25] as const;
@@ -205,9 +206,14 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
             </View>
           </Animated.View>
           </View>
-          {compact ? <Animated.View  pointerEvents={condensed ? 'auto' : 'none'} aria-hidden={!condensed} style={{ opacity: condense }}>
-            <PlayerControl primary icon={playing ? Pause : Play} label={playing ? 'Pause' : 'Play'} onPress={() => player.setPlaying(!playing)} busy={player.loading} />
-          </Animated.View> : <View><PlayerControl icon={ChevronDown} label="Close" onPress={close} /></View>}
+          <SleepTimerChip track={track} />
+          {/* On a phone the menu gives its corner to the pause button once the header condenses. */}
+          {compact ? <View>
+            <Animated.View pointerEvents={condensed ? 'none' : 'auto'} aria-hidden={condensed} style={{ opacity: headerTitle }}><NowPlayingMenu track={track} /></Animated.View>
+            <Animated.View pointerEvents={condensed ? 'auto' : 'none'} aria-hidden={!condensed} style={[StyleSheet.absoluteFill, { opacity: condense }]}>
+              <PlayerControl primary icon={playing ? Pause : Play} label={playing ? 'Pause' : 'Play'} onPress={() => player.setPlaying(!playing)} busy={player.loading} />
+            </Animated.View>
+          </View> : <><NowPlayingMenu track={track} /><View><PlayerControl icon={ChevronDown} label="Close" onPress={close} /></View></>}
         </View>
         <Animated.View {...dismiss.contentStartHandlers} onLayout={event => setViewport(event.nativeEvent.layout.height)} style={[styles.scrollRegion, { transform: [{ translateY: motion.lift }] }]}>
           <PullDetector gesture={pull.scroll}><Animated.ScrollView testID="now-playing-scroll" {...dismiss.scrollProps} scrollEventThrottle={16} scrollEnabled={!dismiss.dragging && !wheelActive && !inComments} showsVerticalScrollIndicator={!dismiss.dragging}
@@ -280,7 +286,6 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                     </>;
                   }}
                 </Pressable></View>}
-                <SleepTimerButton track={track} />
                 <View>{player.live ? <PlayerControl icon={RadioTower} label="Stations" onPress={() => navigate('/radio')} />
                   : <PlayerControl icon={ListMusic} label="Queue" onPress={() => navigate('/queue')} />}</View>
               </View>
