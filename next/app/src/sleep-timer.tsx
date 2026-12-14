@@ -86,12 +86,13 @@ export function SleepTimerChoices({ track, done }: { track: Track; done: () => v
   const player = usePlayback();
   const current = useSleepTimer();
   const trackEnds = !isBroadcast(track) && (player.status.duration || track.metadata.duration_seconds || 0) > 0;
-  return <>
+  // sheet rows sit flush, like the menu's
+  return <View style={styles.rows}>
     {sleepChoices.filter(choice => choice.minutes !== 'track' || trackEnds).map(choice => <ActionRow key={choice.label} icon={Timer}
       label={choice.minutes === 'track' ? 'pause at the end of this track' : `pause in ${choice.label}`}
       onPress={() => { setTimer(setSleepTimer(choice, Date.now(), track.id)); done(); }} />)}
     {current.kind !== 'off' && <ActionRow icon={X} label="turn off sleep timer" onPress={() => { setTimer(SLEEP_OFF); done(); }} />}
-  </>;
+  </View>;
 }
 
 /** Shows only while a timer runs: the minutes left (just the moon for the end of a track), opening the choices. */
@@ -119,6 +120,7 @@ export function SleepTimerChip({ track }: { track: Track }) {
 }
 
 const styles = StyleSheet.create({
+  rows: { gap: 0 },
   target: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, minWidth: 30, borderRadius: 15, paddingHorizontal: 9, justifyContent: 'center' },
   remaining: { fontWeight: '700', fontVariant: ['tabular-nums'] },

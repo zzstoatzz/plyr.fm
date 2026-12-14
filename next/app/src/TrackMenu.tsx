@@ -44,8 +44,10 @@ export function TrackMenu({ track, close, actions, returnTo, anchor, lift, sleep
   }
   const edit: Href = { pathname: '/edit-track/[id]', params: { id: track.id } };
   if (sleep) return <Sheet title="sleep timer" close={close} anchor={anchor} lift={lift}>
-    <ActionRow icon={ArrowLeft} label="back" onPress={() => setSleep(false)} />
-    <SleepTimerChoices track={track} done={close} />
+    <View style={{ gap: 0 }}>
+      <ActionRow icon={ArrowLeft} label="back" onPress={() => setSleep(false)} />
+      <SleepTimerChoices track={track} done={close} />
+    </View>
   </Sheet>;
   const timerRow = sleepTimer && <SleepTimerRow onPress={() => setSleep(true)} />;
   if (isPrivateTrack(track)) return <Sheet title="private track" close={close} visible={!destination} onDismiss={finishNavigation} anchor={anchor} lift={lift}>
