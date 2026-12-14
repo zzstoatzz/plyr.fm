@@ -28,7 +28,7 @@ export function trackInfo(people: StatsPeople, uri: string): TrackInfo {
 }
 
 export function playlist(people: StatsPeople, uri: string) {
-	return { uri, name: people.list_names[uri] || 'a playlist', href: resolve('/(app)/playlist/[id]', { id: playlistIdFromUri(uri) }) };
+	return { uri, name: people.list_names[uri] || 'untitled playlist', href: resolve('/(app)/playlist/[id]', { id: playlistIdFromUri(uri) }) };
 }
 
 export const count = (value: number, unit: [string, string]) => `${value.toLocaleString()} ${value === 1 ? unit[0] : unit[1]}`;

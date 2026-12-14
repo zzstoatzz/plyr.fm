@@ -43,28 +43,30 @@
 		return () => request.abort();
 	});
 
-	const span = $derived(rangeSpan(range));
-	const shown = $derived(people?.range === range ? people : undefined);
-	const plays = $derived(shown && overview?.range === range ? foldPlays(overview, shown) : undefined);
+	const plays = $derived(people && overview?.range === people.range ? foldPlays(overview, people) : undefined);
 	const soundList = $derived(atlas ? toSounds(atlas) : undefined);
 	const typical = $derived(atlas ? typicalPlays(atlas) : 0);
 	const change = $derived(overview?.previous_plays ? overview.plays / overview.previous_plays : undefined);
 </script>
 
-{#if failed && !shown}
+{#if failed && !people}
 	<p role="alert" class="state">couldn’t load stats.</p>
 	<button type="button" class="text-button" onclick={() => { retry += 1; }}>try again</button>
-{:else if !shown}
+{:else if !people}
 	<Loading inline label="loading stats" />
 {:else}
-	<PeopleView people={shown} {plays} {span}>
+	{#if failed}
+		<p role="alert" class="state">couldn’t load {rangeSpan(range).short}.</p>
+		<button type="button" class="text-button" onclick={() => { retry += 1; }}>try again</button>
+	{/if}
+	{#key people.range}<PeopleView {people} {plays} span={rangeSpan(people.range)} busy={people.range !== range}>
 		{#snippet quiet()}
-			{#if overview?.range === range}
-				<span><b>{overview.plays.toLocaleString()}</b> plays{#if change !== undefined}, {#if change >= 1.05}{change.toFixed(1)}× {span.before}{:else if change > 0.95}about the same as {span.before}{:else}{Math.round((1 - change) * 100)}% fewer than {span.before}{/if}{:else if range !== 'all'}{' '}{span.phrase}{/if}</span>
+			{#if overview && overview.range === people?.range}
+				<span><b>{overview.plays.toLocaleString()}</b> plays{#if change !== undefined}, {#if change >= 1.05}{change.toFixed(1)}× {rangeSpan(overview.range).before}{:else if change > 0.95}about the same as {rangeSpan(overview.range).before}{:else}{Math.round((1 - change) * 100)}% fewer than {rangeSpan(overview.range).before}{/if}{:else if overview.range !== 'all'}{` ${rangeSpan(overview.range).phrase}`}{/if}</span>
 				<span><b>{overview.uploads.toLocaleString()}</b> new {overview.uploads === 1 ? 'track' : 'tracks'}</span>
 			{:else}&nbsp;{/if}
 		{/snippet}
-	</PeopleView>
+	</PeopleView>{/key}
 
 	{#if soundList?.length}
 		<section class="block" aria-labelledby="sounds-title">

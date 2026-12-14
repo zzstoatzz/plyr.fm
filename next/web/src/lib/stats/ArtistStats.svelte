@@ -25,6 +25,8 @@
 	let atlas = $state.raw<AtlasData>();
 	let missing = $state(false);
 	let failed = $state(false);
+	let peopleFailed = $state(false);
+	let peopleRetry = $state(0);
 	let retry = $state(0);
 	let shown = $state(25);
 
@@ -74,19 +76,19 @@
 
 	// the range only changes who liked and added what
 	$effect(() => {
+		peopleRetry;
 		const did = artist?.did;
 		const chosen = range;
 		if (!did) return;
 		const request = new AbortController();
+		peopleFailed = false;
 		void api.statsPeople(chosen, did, request.signal).then(value => { if (!request.signal.aborted) people = value; },
-			() => { if (!request.signal.aborted) failed = true; });
+			() => { if (!request.signal.aborted) peopleFailed = true; });
 		return () => request.abort();
 	});
 
 	const name = $derived(artist ? artist.display_name || artist.handle : '');
 	const mine = $derived(atlas && artist ? artistSounds(atlas, artist.handle) : undefined);
-	const span = $derived(rangeSpan(range));
-	const current = $derived(people?.range === range ? people : undefined);
 </script>
 
 {#if artist?.avatar_url}<ImmersiveWash src={artist.avatar_url} />{/if}
@@ -97,15 +99,22 @@
 {:else if failed}
 	<p role="alert" class="state">couldn’t load this artist’s stats.</p>
 	<button type="button" class="text-button" onclick={() => { retry += 1; }}>try again</button>
-{:else if !artist || !metrics || !tracks || !current}
+{:else if !artist || !metrics || !tracks}
 	<Loading inline label="loading artist stats" />
 {:else}
-	<PeopleView people={current} {span} artist={name}>
+	{#if people}
+	{#key people.range}<PeopleView {people} span={rangeSpan(people.range)} artist={name} busy={people.range !== range}>
 		{#snippet quiet()}
 			<span><b>{metrics!.totals.tracks.toLocaleString()}</b> {metrics!.totals.tracks === 1 ? 'track' : 'tracks'}</span>
 			<span><b>{metrics!.totals.plays.toLocaleString()}</b> plays all time{#if rank === 1}, the most of any artist{:else if rank && artistCount}, #{rank} of {artistCount.toLocaleString()} artists{/if}</span>
 		{/snippet}
-	</PeopleView>
+	</PeopleView>{/key}
+	{:else if peopleFailed}
+		<p role="alert" class="state">couldn’t load who liked and added {name}.</p>
+		<button type="button" class="text-button" onclick={() => { peopleRetry += 1; }}>try again</button>
+	{:else}
+		<Loading inline label="loading artist stats" />
+	{/if}
 
 	{#if mine?.sounds.length}
 		<section class="block" aria-labelledby="artist-sounds-title">

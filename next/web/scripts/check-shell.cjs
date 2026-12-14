@@ -305,6 +305,7 @@ async function statsScreen(browser, phone, scheme) {
 
     await page.getByRole('navigation', { name: 'time range' }).getByRole('link', { name: '7 days', exact: true }).click();
     await page.waitForURL('**/stats?range=week');
+    assert.equal(await page.getByRole('table', { name: 'sounds by plays' }).count(), 1, 'a range switch keeps the page while the next range loads');
     await page.getByRole('group', { name: 'likes and playlist adds in the last 7 days' }).waitFor();
     await page.getByText(/% fewer than the 7 days before/).waitFor();
 

@@ -9,13 +9,15 @@
 	import { barDetail } from './ranges';
 	import { count, person, playlist, trackInfo } from './people';
 
-	let { people, plays, span, artist, quiet }: {
+	let { people, plays, span, artist, busy = false, quiet }: {
 		people: StatsPeople;
 		/** plays per bar, drawn as a faint line */
 		plays?: number[];
 		span: { phrase: string; short: string };
 		/** the artist's name when this is one artist's view */
 		artist?: string;
+		/** the next range is loading: this one stays, dimmed */
+		busy?: boolean;
 		quiet?: Snippet;
 	} = $props();
 
@@ -29,7 +31,6 @@
 		return best;
 	});
 	let picked = $state<number>();
-	$effect(() => { people; picked = undefined; });
 	const selected = $derived(picked ?? busiest);
 	const bars = $derived(people.series.map(entry => ({ start: entry.start, likes: entry.likes, adds: entry.adds, cover: entry.top ? people.track_info[entry.top]?.image ?? undefined : undefined })));
 	const day = $derived(selected !== undefined ? people.series[selected] : undefined);
@@ -46,6 +47,7 @@
 	});
 </script>
 
+<div class="view" class:busy aria-busy={busy}>
 <section class="hero" aria-label="likes and playlist adds">
 	<div class="fig like">
 		<p class="big" aria-live="polite">{people.likes.toLocaleString()}</p>
@@ -64,7 +66,7 @@
 
 	{#if day}
 		<div class="day">
-			<h3>{barDetail(day.start, people.bucket_hours).toLowerCase()} <span>{[day.likes ? count(day.likes, ['like', 'likes']) : '', day.adds ? `${day.adds.toLocaleString()} added` : ''].filter(Boolean).join(' · ') || 'nothing yet'}</span></h3>
+			<h3>{barDetail(day.start, people.bucket_hours).toLowerCase()} <span>{[day.likes ? count(day.likes, ['like', 'likes']) : '', day.adds ? `${day.adds.toLocaleString()} added` : ''].filter(Boolean).join(' · ') || 'nothing'}</span></h3>
 			{#if day.people.length}
 				<ul class="day-rows">
 					{#each day.people as entry (entry.did)}
@@ -80,7 +82,7 @@
 							<span class="strip">
 								{#each [...entry.liked, ...entry.added].filter((uri, index, all) => all.indexOf(uri) === index).slice(0, 5) as uri (uri)}
 									{@const info = trackInfo(people, uri)}
-									<a class="cover" href={info.href} title={info.title}><Artwork src={info.image} /></a>
+									<a class="cover" href={info.href} title={info.title} aria-label={info.artist ? `${info.title} by ${info.artist}` : info.title}><Artwork src={info.image} /></a>
 								{/each}
 							</span>
 						</li>
@@ -157,7 +159,7 @@
 						<a class="avatar" href={who.href} tabindex="-1" aria-hidden="true"><Artwork src={who.avatar} fallbackIcon="user" /></a>
 						<span class="name"><a class="truncate title" href={who.href}>{who.name}</a>
 							{#if made.length}<small class="truncate">made {#each made as list, index (list.uri)}{index ? ', ' : ''}<a class="list" href={list.href}>{list.name}</a>{/each}</small>
-							{:else if entry.liked.length}<span class="strip small">{#each entry.liked as uri (uri)}{@const info = trackInfo(people, uri)}<a class="cover" href={info.href} title={info.title}><Artwork src={info.image} /></a>{/each}</span>{/if}</span>
+							{:else if entry.liked.length}<span class="strip small">{#each entry.liked as uri (uri)}{@const info = trackInfo(people, uri)}<a class="cover" href={info.href} title={info.title} aria-label={info.artist ? `${info.title} by ${info.artist}` : info.title}><Artwork src={info.image} /></a>{/each}</span>{/if}</span>
 						<span class="count tallies">
 							{#if entry.likes}<b class="like" title={count(entry.likes, ['like', 'likes'])}>{entry.likes.toLocaleString()}</b>{/if}
 							{#if entry.adds}<b class="add" title={`${entry.adds.toLocaleString()} added to playlists`}>{entry.adds.toLocaleString()}</b>{/if}
@@ -180,18 +182,22 @@
 					<a class="shelf-cover" href={list.href} tabindex="-1" aria-hidden="true"><Artwork src={trackInfo(people, entry.cover).image} /></a>
 					<a class="truncate title" href={list.href}>{list.name}</a>
 					<a class="by truncate" href={who.href}><span class="avatar tiny"><Artwork src={who.avatar} fallbackIcon="user" /></span>{who.name}</a>
-					<small>{count(entry.tracks, ['track', 'tracks'])} · {new Date(entry.created).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase()}</small>
+					<small>{count(entry.tracks, ['track', 'tracks'])} · {new Date(entry.created).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).toLowerCase()}</small>
 				</li>
 			{/each}
 		</ul>
 	</section>
 {/if}
 
+</div>
+
 {#snippet faces(dids: string[])}
 	<span class="faces" aria-hidden="true">{#each dids as did (did)}<span class="avatar face"><Artwork src={person(people, did).avatar} fallbackIcon="user" /></span>{/each}</span>
 {/snippet}
 
 <style>
+	.view { transition: opacity 160ms; }
+	.busy { opacity: 0.55; pointer-events: none; }
 	.hero { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 3.5rem; }
 	.fig { display: flex; align-items: baseline; gap: 0.9rem; }
 	.big { margin: 0; font-size: clamp(4rem, 8vw, 6.4rem); font-weight: 800; line-height: 0.85; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
@@ -259,7 +265,7 @@
 		.quiet { font-size: var(--t-14); gap: 0.15rem 0.9rem; }
 		.quiet :global(b) { font-size: var(--t-16); }
 		.day-rows, .columns, .columns.two { grid-template-columns: minmax(0, 1fr); }
-		.day-rows .strip .cover:nth-child(n + 4) { display: none; }
+		.day-rows .strip .cover:nth-child(n + 4), .face:nth-child(n + 3) { display: none; }
 		.columns { gap: 2.25rem; margin-top: 2.5rem; }
 		.block { margin-top: 2.5rem; }
 		.shelf { grid-auto-columns: 8rem; gap: 0.85rem; }
