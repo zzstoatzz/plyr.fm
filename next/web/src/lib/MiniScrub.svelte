@@ -2,64 +2,81 @@
 	import { player } from './player.svelte';
 	import { clock } from './tracks';
 
-	// The phone mini player's progress: a soft accent wash filling the pill. Sideways drags along its bottom scrub; taps and vertical swipes don't.
-	let band: HTMLDivElement | undefined = $state();
+	// The phone mini player's progress: a soft accent wash filling the pill. A sideways drag anywhere on the player scrubs; taps and vertical swipes don't.
+	let lip: HTMLDivElement | undefined = $state();
 	let dragging: number | undefined = $state();
-	let start: { x: number; y: number } | undefined;
 	const enabled = $derived(player.duration > 0 && player.canSeek);
 	const position = $derived(dragging ?? player.position);
 	const fill = $derived(player.duration ? Math.min(100, Math.max(0, position / player.duration * 100)) : 0);
+	let cancel = () => { dragging = undefined; };
 
 	// A track change or lost seek permission mid-drag drops the drag instead of seeking the old position.
 	$effect(() => {
 		void player.current;
 		if (!enabled) cancel();
-		return cancel;
+		return () => cancel();
 	});
 
-	function at(x: number) {
-		const box = band!.getBoundingClientRect();
-		return Math.max(0, Math.min(1, (x - box.left) / box.width)) * player.duration;
-	}
-
-	function down(event: PointerEvent) {
-		if (!enabled || !event.isPrimary || event.button > 0) return;
-		event.preventDefault();
-		start = { x: event.clientX, y: event.clientY };
-	}
-
-	function move(event: PointerEvent) {
-		if (!start || !event.isPrimary) return;
-		if (event.buttons === 0) { cancel(); return; }
-		if (dragging === undefined) {
-			const across = Math.abs(event.clientX - start.x), vertical = Math.abs(event.clientY - start.y);
-			if (vertical > 8 && vertical > across) { start = undefined; return; }
-			if (across < 6) return;
-			band!.setPointerCapture(event.pointerId);
-		}
-		dragging = at(event.clientX);
-	}
-
-	function up() {
-		if (dragging !== undefined) player.seek(dragging);
-		dragging = undefined;
-		start = undefined;
-	}
-
-	function cancel() {
-		dragging = undefined;
-		start = undefined;
-	}
+	$effect(() => {
+		const surface = lip?.parentElement;
+		if (!surface) return;
+		const phone = matchMedia('(max-width: 720px)');
+		let start: { x: number; y: number; id: number } | undefined;
+		let dragged = false;
+		const at = (x: number) => {
+			const box = lip!.getBoundingClientRect();
+			return Math.max(0, Math.min(1, (x - box.left) / box.width)) * player.duration;
+		};
+		const down = (event: PointerEvent) => {
+			dragged = false;
+			if (!enabled || !phone.matches || !event.isPrimary || event.button > 0) return;
+			start = { x: event.clientX, y: event.clientY, id: event.pointerId };
+		};
+		const move = (event: PointerEvent) => {
+			if (!start || event.pointerId !== start.id) return;
+			if (event.buttons === 0) { cancel(); return; }
+			if (dragging === undefined) {
+				const across = Math.abs(event.clientX - start.x), vertical = Math.abs(event.clientY - start.y);
+				if (vertical > 10 && vertical >= across) { start = undefined; return; }
+				if (across < 8 || across < vertical * 1.5) return;
+				surface.setPointerCapture(event.pointerId);
+			}
+			event.preventDefault();
+			dragging = at(event.clientX);
+		};
+		const up = (event: PointerEvent) => {
+			if (!start || event.pointerId !== start.id) return;
+			if (dragging !== undefined) { player.seek(dragging); dragged = true; }
+			dragging = undefined;
+			start = undefined;
+		};
+		// The drag ends where it started on a button; that release isn't a tap.
+		const click = (event: MouseEvent) => { if (!dragged) return; dragged = false; event.preventDefault(); event.stopPropagation(); };
+		cancel = () => { dragging = undefined; start = undefined; };
+		surface.addEventListener('pointerdown', down, true);
+		surface.addEventListener('pointermove', move, true);
+		surface.addEventListener('pointerup', up, true);
+		surface.addEventListener('pointercancel', cancel, true);
+		surface.addEventListener('lostpointercapture', cancel, true);
+		surface.addEventListener('click', click, true);
+		return () => {
+			cancel();
+			surface.removeEventListener('pointerdown', down, true);
+			surface.removeEventListener('pointermove', move, true);
+			surface.removeEventListener('pointerup', up, true);
+			surface.removeEventListener('pointercancel', cancel, true);
+			surface.removeEventListener('lostpointercapture', cancel, true);
+			surface.removeEventListener('click', click, true);
+		};
+	});
 </script>
 
-<div class="lip" class:dragging={dragging !== undefined} style:--fill={`${fill}%`}>
+<div class="lip" bind:this={lip} class:dragging={dragging !== undefined} style:--fill={`${fill}%`}>
 	<span class="wash" aria-hidden="true"></span>
 	{#if dragging !== undefined}
 		<span class="head" aria-hidden="true"></span>
 		<span class="bubble" aria-hidden="true">{clock(dragging)}</span>
 	{/if}
-	<div class="band" bind:this={band} aria-hidden="true" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel}
-		onlostpointercapture={() => { if (dragging !== undefined) up(); }}></div>
 	<input type="range" aria-label="Playback position" min="0" max={player.duration || 1} step="0.01" value={Math.min(position, player.duration)} disabled={!enabled}
 		oninput={event => { dragging = event.currentTarget.valueAsNumber; }}
 		onchange={event => { player.seek(event.currentTarget.valueAsNumber); dragging = undefined; }}
@@ -80,8 +97,6 @@
 	.head { position: absolute; top: 0.45rem; bottom: 0.45rem; left: var(--fill); width: 2px; margin-left: -1px; border-radius: 2px; background: var(--accent); }
 	.bubble { position: absolute; top: -2.4rem; left: clamp(1.5rem, var(--fill), calc(100% - 1.5rem)); transform: translateX(-50%); padding: 0.2rem 0.55rem; border-radius: 999px;
 		background: var(--text); color: var(--surface); font-size: var(--t-12-8); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; box-shadow: 0 0.25rem 0.8rem rgb(0 0 0 / 0.25); }
-	.band { position: absolute; left: 0; right: 0; bottom: -0.25rem; height: 0.875rem; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
 	input { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-	.lip:has(input:disabled) .band { pointer-events: none; }
-	@media (max-width: 720px) { .lip { display: block; } }
+	@media (max-width: 720px) { .lip { display: block; } :global([data-testid='player-dock']:has(> .lip)) { touch-action: pan-y; } }
 </style>

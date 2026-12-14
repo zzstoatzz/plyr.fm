@@ -14,7 +14,7 @@ import { TrackLikes } from './TrackLikes';
 import { NowPlaying } from './NowPlaying';
 import { PlayerControl } from './PlayerControl';
 import { useRadio } from './radio-session';
-import { MiniLip } from './MiniLip';
+import { MiniLip, useMiniScrub } from './MiniLip';
 import { clock } from '@plyr/next-core/chapters';
 import { playbackProblem } from './playback-context';
 
@@ -29,6 +29,7 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
   const flying = useFlying();
   const [scrub, setScrub] = useState<number>();
   const dock = useRef<ViewInstance>(null);
+  const miniScrub = useMiniScrub(dock, setScrub);
   const present = !!player.current;
   useEffect(() => {
     if (!present || width >= 600) { playerSheet.dockTop = undefined; return; }
@@ -78,14 +79,14 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
     </View>
   </Pressable>;
   return <>
-    <View ref={dock} testID="player-dock" style={accessory ? { flex: 1, justifyContent: 'center', paddingHorizontal: 12 } : [glassSurface(theme), {
+    <View ref={dock} testID="player-dock" {...miniScrub.handlers} style={accessory ? { flex: 1, justifyContent: 'center', paddingHorizontal: 12 } : [glassSurface(theme), {
       borderWidth: 0, borderTopWidth: 1, paddingHorizontal: 12, paddingVertical: 4, overflow: 'hidden'
     }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>{identity}{!player.privatePlayback && <TrackLikes key={track.id} track={track} iconOnly returnTo={path} />}</View>
         {play}{player.live ? stopRadio : <PlayerControl label="Next" icon={SkipForward} onPress={() => void player.next()} />}
       </View>
-      {!player.live && <MiniLip key={track.id} capsule={accessory} onScrub={setScrub} />}
+      {!player.live && <MiniLip key={track.id} capsule={accessory} dragging={miniScrub.dragging} />}
     </View>
     {expanded && <NowPlaying track={track} close={() => setExpanded(false)} navigate={target => { setExpanded(false); router.push(target); }} />}
   </>;
