@@ -2,13 +2,13 @@ export const palettes = {
   light: {
     background: '#fafafa', surface: '#ffffff', raised: '#f5f5f5', hover: '#ebebeb',
     text: '#171717', muted: '#525252', faint: '#737373',
-    border: '#8a8a8a', line: '#d4d4d4', hairline: '#e5e5e5', danger: '#dc2626',
+    border: '#8a8a8a', line: '#d4d4d4', hairline: '#e5e5e5', danger: '#dc2626', added: '#c2551f',
     card: '#fffffff0', cardBorder: '#00000014', glass: '#fafafabf', glassBorder: '#0000000f'
   },
   dark: {
     background: '#0a0a0a', surface: '#141414', raised: '#1a1a1a', hover: '#1f1f1f',
     text: '#e8e8e8', muted: '#b0b0b0', faint: '#808080',
-    border: '#6e6e6e', line: '#333333', hairline: '#282828', danger: '#ef4444',
+    border: '#6e6e6e', line: '#333333', hairline: '#282828', danger: '#ef4444', added: '#ef8a54',
     card: '#121212e0', cardBorder: '#ffffff0f', glass: '#141414bf', glassBorder: '#ffffff0f'
   }
 };

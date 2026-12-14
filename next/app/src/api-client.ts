@@ -5,7 +5,7 @@ import { playListenerId } from './play-listener';
 import { blockedSet } from './moderation/blocking';
 
 /** answers about one thing asked for by name; the screen showing it decides what a block means there */
-const UNFILTERED = new Set(['track', 'playback', 'trackWaveform', 'artist', 'artistMetrics', 'recordPlay', 'reportPlaybackProblem', 'awaitRecord', 'stats', 'statsOverview', 'atlas']);
+const UNFILTERED = new Set(['track', 'playback', 'trackWaveform', 'artist', 'artistMetrics', 'recordPlay', 'reportPlaybackProblem', 'awaitRecord', 'stats', 'statsOverview', 'statsPeople', 'atlas']);
 
 /** the appview client, with whatever accounts the listener blocked taken out of every list it returns */
 function filtered<T extends Record<string, unknown>>(client: T): T {
