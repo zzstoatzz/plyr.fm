@@ -47,6 +47,8 @@ export function usePrivateUploads(auth: Auth) {
     reportUploadActivity(key, island);
     setDirectJob(key, { title: island.title, state: island.phase === 'active' ? 'moving' : island.phase === 'done' ? 'done' : 'problem', detail: island.announce,
       ...(island.phase === 'failed' ? { reason: island.summary === 'check it' ? 'check it' : reasonWord(island.announce) } : {}), ...(island.phase === 'done' ? { href: '/portal' } : {}), ...(cover ? { cover } : {}) });
+    // the pill's batch remembers a finished save; leaving it here would bring it back into the next batch
+    if (island.phase !== 'active') setDirectJob(key, undefined);
   }
   function hideSave(key: string) { endUploadActivity(key); setDirectJob(key, undefined); }
 

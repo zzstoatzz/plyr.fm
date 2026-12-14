@@ -27,9 +27,15 @@
   });
 
   const view = $derived(pill.view);
-  $effect(() => { if (!view) open = false; });
+  // the grown pill replaces the button, so the list closes rather than strand focus
+  $effect(() => { if (!view || view.stage === 'finished') open = false; });
 
-  const urls = new WeakMap<object, string>();
+  const urls = new Map<Blob, string>();
+  // a picked cover's url goes once it leaves the pill
+  $effect(() => {
+    const keep = new Set<unknown>(view?.covers ?? []);
+    for (const [blob, url] of urls) if (!keep.has(blob)) { URL.revokeObjectURL(url); urls.delete(blob); }
+  });
   function coverUrl(cover: Cover | undefined) {
     if (!cover) return undefined;
     if (typeof cover === 'string') return cover;
@@ -51,15 +57,21 @@
   const ring = $derived(view ? ringArcs(view.arcs, 18) : undefined);
   const covers = $derived(view ? (view.covers.length ? view.covers.map(coverUrl) : [undefined]) : []);
   const href = $derived(view?.href ? (view.total > 1 ? resolve('/(app)/portal') : view.href) : undefined);
-  const stoppable = $derived(view?.items.filter(item => item.state !== 'done' && item.state !== 'problem').map(item => item.id) ?? []);
+  let stoppable = $state<string[]>([]);
+  // only what the queue can still stop; a job already writing its record finishes
 
   function close(refocus = true) {
     open = false;
     if (refocus) button?.focus();
   }
+  $effect(() => {
+    const ids = view?.items.filter(item => item.state !== 'done' && item.state !== 'problem').map(item => item.id) ?? [];
+    if (!ids.length) { stoppable = []; return; }
+    void import('$lib/upload').then(({ uploadQueue }) => { stoppable = ids.filter(id => uploadQueue.stoppable(id)); });
+  });
   async function stopAll() {
     const { uploadQueue } = await import('$lib/upload');
-    await uploadQueue.stop(stoppable).catch(() => undefined);
+    await uploadQueue.stop(stoppable.filter(id => uploadQueue.stoppable(id))).catch(() => undefined);
   }
   function outside(event: PointerEvent) {
     if (open && panel && !panel.contains(event.target as Node) && !button?.contains(event.target as Node)) close(false);

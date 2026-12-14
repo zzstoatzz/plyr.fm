@@ -85,6 +85,10 @@ test('a new job after a finish starts a fresh batch', () => {
   store.update([item('a', 'done'), item('n', 'waiting')]);
   assert.equal(store.view()!.total, 1);
   assert.equal(store.view()!.stage, 'going');
+  // old finished and failed jobs the queue still lists stay out on later steps too
+  store.update([item('a', 'done'), item('f', 'problem'), item('n', 'moving')]);
+  assert.equal(store.view()!.total, 1);
+  assert.equal(store.view()!.title, 'n');
 });
 
 test('upload jobs map to states, words and a share of the run', () => {
@@ -92,6 +96,8 @@ test('upload jobs map to states, words and a share of the run', () => {
   const items = uploadPillItems([job('uploading', { progress: 0.5 }), job('processing'), job('retrying'), job('failed', { error: "plyr.fm can't be reached. check your connection and try again" }), job('done', { uri: 'at://x/fm.plyr.track/1', group: 'field recordings' })],
     true, undefined, uri => `/track/${uri.split('/').pop()}`);
   assert.deepEqual(items.map(entry => entry.state), ['moving', 'moving', 'paused', 'problem', 'done']);
+  const [waiting, notInAlbum] = uploadPillItems([job('awaiting-publication'), job('done', { error: 'could not add it to the album' })]);
+  assert.deepEqual([waiting.state, waiting.reason, notInAlbum.state, notInAlbum.reason], ['problem', 'almost', 'problem', 'not in album']);
   assert.equal(items[0].progress, 0.3);
   assert.equal(items[3].reason, 'offline');
   assert.equal(items[4].href, '/track/1');

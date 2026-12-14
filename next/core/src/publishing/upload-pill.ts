@@ -15,7 +15,9 @@ function stateOf(job: UploadJobView, online: boolean): PillState {
   switch (job.phase) {
     case 'waiting': return online ? 'waiting' : 'paused';
     case 'retrying': return 'paused';
-    case 'done': case 'awaiting-publication': return 'done';
+    // up, but not playable yet, or not in its album: worth a look, not a failure
+    case 'awaiting-publication': return 'problem';
+    case 'done': return job.error ? 'problem' : 'done';
     case 'failed': return 'problem';
     default: return online ? 'moving' : 'paused';
   }
@@ -42,10 +44,10 @@ export function uploadPillItems<Cover>(jobs: readonly UploadJobView[], online = 
     return {
       id: job.id, title: job.title, state, progress: progressOf(job),
       ...(job.group ? { group: job.group } : {}),
-      ...(state === 'problem' ? { reason: reasonWord(job.error) } : {}),
+      ...(state === 'problem' ? { reason: job.phase === 'awaiting-publication' ? 'almost' : job.phase === 'done' ? 'not in album' : reasonWord(job.error) } : {}),
       detail: jobLine(job),
       ...(image === undefined ? {} : { cover: image }),
-      ...(state === 'done' && job.uri && trackHref ? { href: trackHref(job.uri) } : {}),
+      ...((job.phase === 'done') && job.uri && trackHref ? { href: trackHref(job.uri) } : {}),
     };
   });
 }

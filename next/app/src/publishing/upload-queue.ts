@@ -7,7 +7,7 @@ import { addBuyLink } from '@plyr/next-core/selling';
 import { accountSettings } from '../preference-sync';
 import { createUploadQueue } from '@plyr/next-core/publishing/upload-queue';
 import { islandJob, uploadIsland } from '@plyr/next-core/publishing/upload-island';
-import { getAuth } from '../auth-state';
+import { getAuth, subscribeAuth } from '../auth-state';
 import { measureAudioDuration } from '../media-picker';
 import { createPds } from '../pds';
 import { endUploadActivity, reportUploadActivity } from './upload-activity';
@@ -37,8 +37,11 @@ export const uploadQueue = createUploadQueue({
   onDismiss(job) { endUploadActivity(`upload:${job.id}`); }
 });
 
-uploadQueue.subscribe(() => setPillSource('uploads', uploadPillItems(uploadQueue.snapshot().filter(job => job.owner === getAuth().did), true, job => job.cover,
-  uri => `/track/${trackIdFromUri(uri)}`)));
+const feedPill = () => setPillSource('uploads', uploadPillItems(uploadQueue.snapshot().filter(job => job.owner === getAuth().did), true, job => job.cover,
+  uri => `/track/${trackIdFromUri(uri)}`));
+uploadQueue.subscribe(feedPill);
+// another account's jobs leave the pill when the account changes, not at the queue's next step
+subscribeAuth(feedPill);
 
 export function useUploadQueue() {
   return useSyncExternalStore(uploadQueue.subscribe, uploadQueue.snapshot, uploadQueue.snapshot);

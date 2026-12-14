@@ -104,9 +104,9 @@ export function pillStore<Cover>(timers: { set: (run: () => void, ms: number) =>
       for (const [id, item] of batch) if (!present.has(id) && !settled(item.state)) batch.delete(id);
       // finished jobs that belong with ones still running (an album part way through) count; other leftovers aren't news
       const running = new Set(items.filter(item => !settled(item.state) && item.group).map(item => item.group));
-      const fresh = stage !== 'going' || !batch.size;
       for (const item of items) {
-        if (!batch.has(item.id) && settled(item.state) && fresh && !(item.group && running.has(item.group))) continue;
+        // jobs are seen while they run, so a settled one the batch never met is old news
+        if (!batch.has(item.id) && settled(item.state) && !(item.group && running.has(item.group))) continue;
         batch.set(item.id, item);
       }
       settle();

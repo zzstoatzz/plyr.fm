@@ -52,6 +52,8 @@ export function JobPill() {
   }
 
   const ring = ringArcs(view.arcs, 18);
+  // only queue jobs the queue can still stop; private saves and records being written finish
+  const stoppable = view.items.filter(item => item.state !== 'done' && item.state !== 'problem' && uploadQueue.stoppable(item.id)).map(item => item.id);
   const amber = view.stage === 'problem';
   return <View style={{ alignItems: 'center', gap: 8, maxWidth: '100%' }}>
     <Pressable accessibilityRole="button" accessibilityLabel={view.announce} accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)}
@@ -72,7 +74,7 @@ export function JobPill() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 }}>
         <Art view={view} size={40} />
         <Text numberOfLines={1} style={[label, { flex: 1 }]}>{view.title}</Text>
-        {view.items.some(item => item.state !== 'done' && item.state !== 'problem') && <Chip label="stop" onPress={() => void uploadQueue.stop(view.items.filter(item => item.state !== 'done' && item.state !== 'problem').map(item => item.id)).catch(() => undefined)} />}
+        {stoppable.length > 0 && <Chip label="stop" onPress={() => void uploadQueue.stop(stoppable.filter(id => uploadQueue.stoppable(id))).catch(() => undefined)} />}
         {view.stage !== 'going' && <Chip label="clear" onPress={() => { jobPill.dismiss(); setOpen(false); }} />}
       </View>
       {view.items.map((item, index) => <Row key={item.id} item={item} index={index} onFix={() => { setOpen(false); router.navigate('/upload'); }} />)}
