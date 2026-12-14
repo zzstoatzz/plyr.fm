@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { noteTooLong, REPORT_REASONS, type ReportReason } from '@plyr/next-core/moderation';
@@ -27,7 +28,7 @@ export function ReportForm({ subject, kind, name, owner, done }: { subject: stri
   async function allow() {
     setBusy(true);
     setError('');
-    try { await authorizeReports(); } catch (failure) { setError(failure instanceof Error ? failure.message : 'couldn’t ask your account host. try again.'); }
+    try { await authorizeReports(); } catch (failure) { setError(sayFailure(failure, 'couldn’t ask your account host. try again.')); }
     finally { setBusy(false); }
   }
 
@@ -41,7 +42,7 @@ export function ReportForm({ subject, kind, name, owner, done }: { subject: stri
       done();
     } catch (failure) {
       // keep what they picked and wrote, so trying again is one tap
-      setError(failure instanceof Error ? failure.message : "that didn't go through. try again.");
+      setError(sayFailure(failure, "that didn't go through. try again."));
       setBusy(false);
     }
   }

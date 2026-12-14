@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { createMMKV } from 'react-native-mmkv';
 import { File as LocalFile } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
@@ -59,9 +60,9 @@ function forget(plan: AlbumUploadPlan) {
 
 export async function startAlbumUpload(auth: Auth, artist: string, name: string, cover: MediaFile | null, tracks: AlbumTrack[], settings: AlbumSettings) {
   const owner = auth.did;
-  if (!owner) throw new Error('sign in first.');
-  if (savedAlbumUpload(owner)) throw new Error('finish the album already uploading first.');
-  if (!tracks.length || tracks.length > 500) throw new Error('an album holds between 1 and 500 tracks.');
+  if (!owner) throw new PlainError('sign in first.');
+  if (savedAlbumUpload(owner)) throw new PlainError('finish the album already uploading first.');
+  if (!tracks.length || tracks.length > 500) throw new PlainError('an album holds between 1 and 500 tracks.');
   const title = albumName(name);
   const entries = tracks.map(track => ({
     id: randomUUID(), reservedRkey: TID.nextStr(),

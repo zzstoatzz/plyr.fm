@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import { didDocument, pdsEndpoint } from '../identity.ts';
 import { openProviders, receiptProvider, type ListRecords, type ReceiptProvider, type StoreProduct } from './providers.ts';
 
@@ -35,7 +36,7 @@ export function publicRecords(signal?: AbortSignal): ListRecords {
   return async (repo, collection, cursor) => {
     const params = new URLSearchParams({ repo, collection, limit: '100', ...(cursor ? { cursor } : {}) });
     const response = await fetch(`${await pdsEndpoint(repo)}/xrpc/com.atproto.repo.listRecords?${params}`, { signal });
-    if (!response.ok) throw new Error('could not read that shop.');
+    if (!response.ok) throw new PlainError('could not read that shop.');
     const body: unknown = await response.json();
     const object = body && typeof body === 'object' ? body as Record<string, unknown> : {};
     const records = Array.isArray(object.records) ? object.records.filter((item): item is { uri: string; value: unknown } => !!item && typeof item === 'object' && typeof (item as { uri?: unknown }).uri === 'string') : [];

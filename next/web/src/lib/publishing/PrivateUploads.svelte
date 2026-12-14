@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -51,7 +52,7 @@
 		busy = true;
 		feedback = '';
 		try { await action(); }
-		catch (error) { if (current()) feedback = error instanceof Error ? error.message : 'could not save this track.'; }
+		catch (error) { if (current()) feedback = sayFailure(error, 'could not save this track.'); }
 		finally {
 			if (current()) {
 				if (reload) await refresh();
@@ -70,7 +71,7 @@
 			const result = await pds.upload({ ...input, duration }, () => {});
 			if (!current()) return false;
 			results[result.operation.rkey] = result.result;
-			if (result.result.state !== 'accepted') throw new Error('this track may already be saved. check its status below before trying again.');
+			if (result.result.state !== 'accepted') throw new PlainError('this track may already be saved. check its status below before trying again.');
 			await pds.dismiss(result.operation);
 			return true;
 		} finally {

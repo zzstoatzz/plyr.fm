@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { goto } from '$app/navigation';
   import { onMount, tick, untrack } from 'svelte';
   import { trackIdFromUri, type AwaitStatus, type ListDetail, type Track } from '@plyr/next-core/api';
@@ -87,7 +88,7 @@
       name = typeof record.value.name === 'string' ? record.value.name : '';
       conflict = confirming = false;
     } catch (failure) {
-      if (current() && reader === request) error = failure instanceof Error ? failure.message : 'could not load this collection.';
+      if (current() && reader === request) error = sayFailure(failure, 'could not load this collection.');
     } finally {
       if (current() && reader === request) loading = false;
     }
@@ -114,7 +115,7 @@
     } catch (failure) {
       if (!current()) return;
       conflict = failure instanceof CollectionOrderConflict || failure instanceof CollectionOrderUnconfirmed;
-      error = failure instanceof Error ? failure.message : 'could not save this collection.';
+      error = sayFailure(failure, 'could not save this collection.');
       if (conflict) { await tick(); if (current()) notice?.focus(); }
     } finally { if (current()) busy = false; }
   }

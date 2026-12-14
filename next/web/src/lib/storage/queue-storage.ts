@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { mergeQueueMutations, queueMutations } from '@plyr/next-core/queue-mutation';
 import { applyQueueProgress, newerProgress, queueCheckpoint, type QueueStorage } from '@plyr/next-core/queue-checkpoint';
 
@@ -67,7 +68,7 @@ export const queueStorage: QueueStorage = {
       transaction.onabort = () => reject(transaction.error);
     });
   },
-  async save(owner, snapshot) { const safe = queueCheckpoint(snapshot, owner); if (!safe) throw new Error('could not save this queue'); await write(owner, safe); },
+  async save(owner, snapshot) { const safe = queueCheckpoint(snapshot, owner); if (!safe) throw new PlainError('could not save this queue'); await write(owner, safe); },
   progress: (owner, progress) => write(owner + ':progress', progress),
   latest(owner, progress) { try { localStorage.setItem(latestKey(owner), JSON.stringify(progress)); } catch { /* storage full or blocked */ } },
 };

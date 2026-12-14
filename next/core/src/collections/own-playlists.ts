@@ -1,3 +1,4 @@
+import { sayFailure } from '../plain-error.ts';
 import type { ListSummary, Page, Track } from '../api.ts';
 import { playlistIdFromUri } from '../record-ids.ts';
 
@@ -48,7 +49,7 @@ export function createOwnPlaylists(options: {
       patch(did, { data, cursor: page.has_more ? page.next_cursor ?? undefined : undefined, loading: false, busy: false, at: cursor ? entries.get(did)!.at : now(), revision });
     } catch (failure) {
       if (entries.get(did)?.request !== request) return;
-      patch(did, { loading: false, busy: false, error: entries.get(did)!.data.length && !cursor ? undefined : failure instanceof Error ? failure.message : 'could not load your playlists.' });
+      patch(did, { loading: false, busy: false, error: entries.get(did)!.data.length && !cursor ? undefined : sayFailure(failure, 'could not load your playlists.') });
     }
   }
 

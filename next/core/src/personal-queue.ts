@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 import type { Track } from './api.ts';
 import { isPrivateTrack } from './track-access.ts';
 import { JamConnection, type JamConnectionOptions, type JamState, type JamTrack, type Pending, type PlaybackIntent } from './jam-connection.ts';
@@ -10,8 +11,8 @@ const EDIT_INTERVAL_MS = 50;
 
 export type Reference = JamTrack & { key: string };
 export function queueReference(track: Track, key: string): Reference {
-  if (isPrivateTrack(track)) throw new Error('private tracks stay in the private queue.');
-  if (!track.record.cid) throw new Error('this track is unavailable');
+  if (isPrivateTrack(track)) throw new PlainError('private tracks stay in the private queue.');
+  if (!track.record.cid) throw new PlainError('this track is unavailable');
   return { id: track.id, uri: track.record.uri, cid: track.record.cid, key, durationMs: Math.round((track.metadata.duration_seconds ?? 0) * 1000) };
 }
 
@@ -125,7 +126,7 @@ export class PersonalQueue {
   }
 
   remember(tracks: Track[]) {
-    if (tracks.some(isPrivateTrack)) throw new Error('private tracks stay in the private queue.');
+    if (tracks.some(isPrivateTrack)) throw new PlainError('private tracks stay in the private queue.');
     for (const track of tracks) { this.cache.set(track.id, track); this.validated.add(track.id); this.missing.delete(track.id); }
   }
   isMissing(id: string) { return this.missing.has(id); }
@@ -148,7 +149,7 @@ export class PersonalQueue {
 
   local(state: queue.QueueState<Track>) {
     if (this.closed) return;
-    if (state.entries.some(entry => isPrivateTrack(entry.track))) throw new Error('private tracks stay in the private queue.');
+    if (state.entries.some(entry => isPrivateTrack(entry.track))) throw new PlainError('private tracks stay in the private queue.');
     this.localVersion++;
     this.state = state;
     this.remember(state.entries.map(entry => entry.track));

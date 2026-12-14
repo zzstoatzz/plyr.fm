@@ -10,7 +10,7 @@ export async function shareLink(path: string) {
   try {
     await Share.share({ message: LINK_URL + path });
   } catch (error) {
-    if (!(error instanceof Error && error.name === 'AbortError')) toast.error('failed to share link');
+    if (!(error instanceof Error && error.name === 'AbortError')) toast.error('couldn’t share the link');
   }
 }
 

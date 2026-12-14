@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 /**
  * Confidential-client authentication for the browser OAuth client.
  *
@@ -24,9 +25,9 @@ export function apiSigner(url: string, baseFetch: typeof fetch = fetch): Asserti
 			credentials: 'omit',
 			cache: 'no-store'
 		});
-		if (!response.ok) throw new Error(response.status === 429
-			? 'Too many sign-in attempts. Try again in a minute.'
-			: 'plyr.fm couldn’t vouch for this sign-in. Try again, or turn off “remember me for faster sign-ins” in settings.');
+		if (!response.ok) throw new PlainError(response.status === 429
+			? 'too many sign-in tries. try again in a minute.'
+			: 'plyr.fm couldn’t vouch for this sign-in. try again, or turn off “remember me for faster sign-ins” in settings.');
 		const body = await response.json();
 		if (typeof body?.client_assertion !== 'string' || typeof body?.client_assertion_type !== 'string') throw new Error('Unexpected client assertion response');
 		return body;

@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import type { createPrivateLibrary, PrivateCreate, PrivateCreateStorage } from '@plyr/next-core/publishing/private-music';
 
 export function createPrivateCreateStorage({ privateCreate, samePrivateCreate }: Pick<ReturnType<typeof createPrivateLibrary>, 'privateCreate' | 'samePrivateCreate'>): PrivateCreateStorage {
@@ -18,10 +19,10 @@ export function createPrivateCreateStorage({ privateCreate, samePrivateCreate }:
       request.onsuccess = () => {
         try {
           const current = request.result === undefined ? undefined : privateCreate(request.result, operation.owner);
-          if (current && !samePrivateCreate(current, operation)) throw new Error('private recovery changed.');
+          if (current && !samePrivateCreate(current, operation)) throw new PlainError('private recovery changed.');
           if (action === 'put') { if (!current) store.put(privateCreate(operation, operation.owner), key); }
           else if (action === 'delete') store.delete(key);
-          else { if (!current) throw new Error('private recovery was dismissed.'); store.put({ ...current, archived: action }, key); }
+          else { if (!current) throw new PlainError('private recovery was dismissed.'); store.put({ ...current, archived: action }, key); }
         } catch { transaction.abort(); }
       };
       transaction.oncomplete = () => resolve();

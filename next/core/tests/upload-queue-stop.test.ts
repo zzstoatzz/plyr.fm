@@ -202,7 +202,7 @@ test('a stuck conversion never holds up a new upload', async context => {
 });
 
 test('the upload service turning away a third request in line is worth another try', () => {
-  assert.equal(transient(new UploadRequestError(409, 'upload operation in progress')), true);
+  assert.equal(transient(new UploadRequestError(409, 'this upload is busy. try again in a moment.', 'upload operation in progress')), true);
   assert.equal(transient(new UploadRequestError(409, 'publication must be resolved before cancellation')), false);
 });
 

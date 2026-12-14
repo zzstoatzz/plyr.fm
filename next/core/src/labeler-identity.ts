@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 import type { Agent } from './auth-state.ts';
 
 /**
@@ -26,7 +27,7 @@ export type PlcData = {
 /** the account's identity as the PLC directory holds it now */
 export async function currentIdentity(did: string = LABELER.did, fetcher: typeof fetch = fetch): Promise<PlcData> {
 	const response = await fetcher(`https://plc.directory/${did}/data`);
-	if (!response.ok) throw new Error(`couldn't read the account's identity (${response.status}).`);
+	if (!response.ok) throw new PlainError("couldn't read the account's identity.");
 	return await response.json() as PlcData;
 }
 
@@ -67,6 +68,6 @@ export async function applyLabelerChange(agent: Agent, code: string, fetcher: ty
 	const change = labelerChange(await currentIdentity(LABELER.did, fetcher));
 	const signed = await call(agent, 'com.atproto.identity.signPlcOperation', { token: code.trim(), ...change });
 	const operation = signed && typeof signed === 'object' && 'operation' in signed ? signed.operation : null;
-	if (!operation) throw new Error("the account host didn't sign the change.");
+	if (!operation) throw new PlainError("the account host didn't sign the change.");
 	await call(agent, 'com.atproto.identity.submitPlcOperation', { operation });
 }

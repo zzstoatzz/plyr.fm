@@ -1,3 +1,4 @@
+import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { useUnblocked, useUnblocks, useWithoutBlocked } from './moderation/blocking';
 import { artworkSources, collectionArtwork } from '@plyr/next-core/artwork';
 import { MusicNote as Music2, UserCircle as UserRound } from './icons';
@@ -19,7 +20,7 @@ export type TrackActions = (track: Track) => ReactNode;
 type Result<T> = { data?: T; error?: string; gone?: boolean };
 
 export function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : 'could not load the catalog.';
+  return sayFailure(error, 'could not load the catalog.');
 }
 
 export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetry = false) {
@@ -69,7 +70,7 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
     try {
       const page = await load(next);
       if (request !== generation.current) return;
-      if (page.has_more && (!page.next_cursor || page.next_cursor === next || seen.current.has(page.next_cursor))) throw new Error('could not load more items');
+      if (page.has_more && (!page.next_cursor || page.next_cursor === next || seen.current.has(page.next_cursor))) throw new PlainError('could not load more items');
       if (next) seen.current.add(next);
       continuation.current = page.has_more ? page.next_cursor ?? undefined : undefined;
       done.current = !page.has_more;

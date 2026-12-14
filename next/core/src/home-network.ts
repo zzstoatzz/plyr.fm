@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 export interface Follow {
   did: string;
   avatar: string | null;
@@ -5,11 +6,11 @@ export interface Follow {
 
 function parseFollows(value: unknown): { follows: Follow[]; cursor?: string } {
   if (!value || typeof value !== 'object' || !('follows' in value) || !Array.isArray(value.follows)) {
-    throw new Error('could not read your follows.');
+    throw new PlainError('could not read your follows.');
   }
   const follows = value.follows.map((profile: unknown): Follow => {
     if (!profile || typeof profile !== 'object' || !('did' in profile) || typeof profile.did !== 'string' || !profile.did.startsWith('did:')) {
-      throw new Error('could not read your follows.');
+      throw new PlainError('could not read your follows.');
     }
     return { did: profile.did, avatar: 'avatar' in profile && typeof profile.avatar === 'string' ? profile.avatar : null };
   });
@@ -33,7 +34,7 @@ export async function readFollows(actor: string, signal: AbortSignal, request: t
       url.searchParams.set('limit', '100');
       if (cursor) url.searchParams.set('cursor', cursor);
       const response = await request(url, { signal: controller.signal });
-      if (!response.ok) throw new Error('could not load artists you know.');
+      if (!response.ok) throw new PlainError('could not load artists you know.');
       const result = parseFollows(await response.json());
       for (const follow of result.follows) follows.set(follow.did, follow);
       onPage?.(result.follows);
@@ -42,7 +43,7 @@ export async function readFollows(actor: string, signal: AbortSignal, request: t
       if (cursors.has(cursor)) throw new Error('follows pagination did not advance.');
       cursors.add(cursor);
     }
-    throw new Error('your follow list is too large to load here.');
+    throw new PlainError('your follow list is too large to load here.');
   } finally {
     clearTimeout(timer);
     signal.removeEventListener('abort', abort);
@@ -63,7 +64,7 @@ export async function resolveFollowArtists<T extends { did: string; avatar_url: 
       while (next < follows.length && batch.length < 500) {
         const did = follows[next].did;
         const length = encoder.encode(JSON.stringify(did)).length + 1;
-        if (length > 60_000) throw new Error('could not read your follows');
+        if (length > 60_000) throw new PlainError('could not read your follows');
         if (bytes + length > 60_000) break;
         batch.push(did);
         bytes += length;

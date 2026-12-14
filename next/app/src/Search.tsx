@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { Link, useFocusEffect, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import { MagnifyingGlass as SearchIcon, X, CaretRight as ChevronRight } from './icons';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -77,7 +78,7 @@ export function Search({ onPlay }: { onPlay: Play }) {
     }
     setLoadingTrack(hit.id);
     try { const track = await api.track(hit.id); if (attempt === request.current) onPlay(track); }
-    catch (error) { if (attempt === request.current) setFailure({ id: hit.id, message: errorMessage(error) }); }
+    catch (error) { if (attempt === request.current) setFailure({ id: hit.id, message: sayFailure(error, 'couldn’t play this. try again.') }); }
     finally { if (attempt === request.current) setLoadingTrack(undefined); }
   }
   return <>

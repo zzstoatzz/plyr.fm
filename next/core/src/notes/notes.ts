@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import type { Policy, Rule } from '../access/policy.ts';
 import { spaceParts } from '../access/policy.ts';
 import { createClosing } from '../access/close.ts';
@@ -69,7 +70,7 @@ export function createNotes(config: Config, ports: NotePorts) {
   }
 
   function noteRecord(note: NewNote): Value {
-    if (!object(note.audioBlob)) throw new Error('record something first.');
+    if (!object(note.audioBlob)) throw new PlainError('record something first.');
     if (!Number.isInteger(note.duration) || note.duration < 0) throw new Error('invalid voice note length.');
     return {
       $type: NSID.track,
@@ -84,8 +85,8 @@ export function createNotes(config: Config, ports: NotePorts) {
 
   /** write the note into its own space, then let the recipient in. resolves to the note's space */
   async function send(note: NewNote): Promise<string> {
-    if (!DID.test(note.recipient)) throw new Error('pick who it’s for.');
-    if (note.recipient === did) throw new Error('pick someone other than yourself.');
+    if (!DID.test(note.recipient)) throw new PlainError('pick who it’s for.');
+    if (note.recipient === did) throw new PlainError('pick someone other than yourself.');
     const record = noteRecord(note);
     const space = noteSpace(note.rkey);
     const parts = spaceParts(space)!;

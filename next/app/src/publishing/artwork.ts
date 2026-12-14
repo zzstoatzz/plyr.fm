@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { launchImageLibraryAsync, UIImagePickerPreferredAssetRepresentationMode } from 'expo-image-picker';
 import { File as LocalFile } from 'expo-file-system';
@@ -13,7 +14,7 @@ async function encode(uri: string, name: string, width?: number): Promise<MediaF
     const file = new LocalFile(saved.uri);
     if (file.size <= MAX_ARTWORK_BYTES) return { name: artworkName(name), uri: saved.uri, type: 'image/jpeg', size: file.size, arrayBuffer: () => file.arrayBuffer() };
   }
-  throw new Error('that image is too large. choose a smaller one.');
+  throw new PlainError('that image is too large. choose a smaller one.');
 }
 
 /** A cover from the photo library, converted to what the track lexicon accepts. Null when cancelled. */
@@ -28,5 +29,5 @@ export async function pickArtwork(): Promise<MediaFile | null> {
   const plan = artworkPlan(file, asset.width, asset.height);
   if (plan.keep) return { ...file, arrayBuffer: () => local.arrayBuffer() };
   try { return await encode(asset.uri, name, plan.width); }
-  catch (failure) { throw failure instanceof Error && failure.message.includes('too large') ? failure : new Error(UNREADABLE_ARTWORK); }
+  catch (failure) { throw failure instanceof PlainError ? failure : new PlainError(UNREADABLE_ARTWORK); }
 }

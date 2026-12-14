@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import { assertPublicCollection } from '../publishing/track-reference.ts';
 import { repoOk as ok, getRecord, putRecord, type RepoRpc } from '../publishing/repo-rpc.ts';
 import type { AwaitStatus } from '../api';
@@ -22,7 +23,7 @@ export function collectionOrdering({ rpc, did, collection, kind, assertSession, 
     assertSession();
     const result = await ok(getRecord(rpc, { params: { repo: did, collection, rkey: rkey(uri) } }));
     assertSession();
-    if (result.uri !== uri || !result.cid) throw new Error(`could not verify this ${kind}.`);
+    if (result.uri !== uri || !result.cid) throw new PlainError(`could not verify this ${kind}.`);
     return { uri, cid: result.cid, value: collectionRecord(result.value, kind) };
   }
 

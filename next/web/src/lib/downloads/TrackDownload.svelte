@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
   import { onDestroy, onMount } from 'svelte';
   import { resolve } from '$app/paths';
   import type { Track } from '@plyr/next-core/api';
@@ -53,7 +54,7 @@
     const controller = active = new AbortController();
     busy = true;
     picked = selection;
-    const progress = announce && !selection ? toast.add('preparing download…', 'info', 60_000) : undefined;
+    const progress = announce && !selection ? toast.add('preparing download…', 'info', 0) : undefined;
     let flow: typeof import('./prepare') | undefined;
     try {
       flow = await import('./prepare');
@@ -62,16 +63,16 @@
       controller.signal.throwIfAborted();
       if (!selection && (prepared.support || prepared.buy || prepared.original)) { choice = prepared; needsGrant = false; sheet.show(); return; }
       const selected = selection === 'original' ? prepared.original : prepared;
-      if (!selected) throw new Error('the original file changed. choose again.');
+      if (!selected) throw new PlainError('the original file changed. choose again.');
       await saveDownload(selected, controller.signal);
       if (controller.signal.aborted) return;
       sheet.close();
       toast.add('download started', 'success');
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (!flow) { toast.add('could not start the download. reload the page and try again.', 'error', 6000); return; }
+      if (!flow) { toast.add('could not start the download. reload and try again.', 'error'); return; }
       if (failure instanceof flow.DownloadGrantRequired) { needsGrant = true; sheet.show(); return; }
-      const message = failure instanceof Error ? failure.message : 'could not download this track. try again.';
+      const message = sayFailure(failure, 'could not download this track. try again.');
       if (choice) error = message;
       else toast.add(message, 'error', 5000);
     } finally {

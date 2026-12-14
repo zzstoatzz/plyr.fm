@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { useEffect, useId, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import type { SearchHit } from '@plyr/next-core/api';
@@ -52,7 +53,7 @@ export function FeatureField({ value, onChange, disabled, owner }: { value: Feat
       add({ did, ...(handle.startsWith('did:') ? {} : { handle }) });
     } catch (failure) {
       // keep what they typed so they can fix it
-      setProblem(failure instanceof Error ? failure.message : 'could not find that account.');
+      setProblem(sayFailure(failure, 'could not find that account.'));
     } finally { setResolving(false); }
   }
 

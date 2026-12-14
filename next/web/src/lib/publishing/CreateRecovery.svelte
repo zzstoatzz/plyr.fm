@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { albumIdFromUri, playlistIdFromUri, trackIdFromUri } from '@plyr/next-core/api';
   import type { CreateOperation } from '@plyr/next-core/publishing/create-operation';
   import type { CreateResult } from '@plyr/next-core/publishing/create-record';
@@ -44,7 +45,7 @@
         result = await pds.recoverCreate(operation, action === 'retry');
       }
     } catch (failure) {
-      problem = failure instanceof Error ? failure.message : 'could not confirm this creation.';
+      problem = sayFailure(failure, 'could not confirm this creation.');
     } finally { busy = false; }
   }
 </script>

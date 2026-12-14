@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { trackArtwork, collectionArtwork } from '@plyr/next-core/artwork';
 import { ArrowsDownUp, CaretDown, CaretRight as ChevronRight, Check, CurrencyCircleDollar, Disc, Globe, LinkSimple, Lock, MagnifyingGlass, PencilSimple as Pencil, ShareNetwork, Tag, Trash, UploadSimple, X, type Icon as IconGlyph } from './icons';
 import { Link, useFocusEffect, type Href } from 'expo-router';
@@ -324,7 +325,7 @@ function DeleteTrack({ track, deleted }: { track: Track; deleted: () => void }) 
       deleted();
     }, failure => {
       setBusy(false);
-      toast.error(failure instanceof Error ? failure.message : 'could not delete this track. try again.');
+      toast.error(sayFailure(failure, 'could not delete this track. try again.'));
     });
   });
   return <Pressable accessibilityRole="button" accessibilityLabel={`delete ${track.metadata.title}`} accessibilityState={{ disabled: busy }} disabled={busy} onPress={confirm}

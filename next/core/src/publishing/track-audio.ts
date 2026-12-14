@@ -1,4 +1,5 @@
 import type { MediaFile } from './private-music';
+import { PlainError } from '../plain-error.ts';
 
 export const MAX_AUDIO_BYTES = 104_857_600;
 
@@ -9,10 +10,10 @@ export function canReplaceTrackAudio(record: Record<string, unknown>): boolean {
 }
 
 export function validateReplacementAudio(record: Record<string, unknown>, file: MediaFile): void {
-  if (!canReplaceTrackAudio(record)) throw new Error('replace protected or restricted audio in the current app.');
-  if (!file.type.startsWith('audio/')) throw new Error('choose an audio file.');
-  if (!Number.isSafeInteger(file.size) || file.size <= 0) throw new Error('choose a nonempty audio file.');
-  if (file.size > MAX_AUDIO_BYTES) throw new Error('replacement audio is limited to 100 MiB.');
+  if (!canReplaceTrackAudio(record)) throw new PlainError('replace protected or restricted audio in the current app.');
+  if (!file.type.startsWith('audio/')) throw new PlainError('choose an audio file.');
+  if (!Number.isSafeInteger(file.size) || file.size <= 0) throw new PlainError('choose a nonempty audio file.');
+  if (file.size > MAX_AUDIO_BYTES) throw new PlainError('replacement audio is limited to 100 MiB.');
 }
 
 /** `sniffedType` is the container the bytes turned out to be, which wins over the file's name. */
@@ -27,6 +28,6 @@ export function replacedTrackAudio(record: Record<string, unknown>, file: MediaF
   return next;
 }
 
-export class TrackWriteUnconfirmed extends Error {
+export class TrackWriteUnconfirmed extends PlainError {
   constructor() { super('could not confirm the saved track. reload the latest version before saving again.'); }
 }

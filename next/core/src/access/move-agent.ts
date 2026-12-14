@@ -3,6 +3,7 @@ import { fromSpaceWireDeep, spaceXrpcBody, spaceXrpcPath } from '../space-addres
 import { createTrackMoves, type MovePorts } from './move.ts';
 import { policyRecord } from './policy.ts';
 import { listPolicies } from './policy-read.ts';
+import { PlainError } from '../plain-error.ts';
 
 // the moves between who-can-listen choices, spoken to the artist's own PDS
 // through their signed-in agent; web and iOS both use this.
@@ -10,13 +11,13 @@ import { listPolicies } from './policy-read.ts';
 type Config = { NSID: { track: string; policy: string }; AUDIO_SPACE_TYPE: string; SPACE_MANAGING_APP: string; PRIVATE_SPACE_TYPE: string };
 type Value = Record<string, unknown>;
 
-export class MoveRequestError extends Error {
+export class MoveRequestError extends PlainError {
   readonly code: string;
   constructor(code: string, message = 'could not change who can listen. try again.') { super(message); this.code = code; }
 }
 const object = (value: unknown): value is Value => !!value && typeof value === 'object' && !Array.isArray(value);
 function written(result: unknown): string {
-  if (!object(result) || typeof result.cid !== 'string') throw new Error('your PDS didn’t confirm the track. reload and try again.');
+  if (!object(result) || typeof result.cid !== 'string') throw new PlainError('your PDS didn’t confirm the track. reload and try again.');
   return result.cid;
 }
 
@@ -50,12 +51,12 @@ export function agentTrackMoves(config: Config, agent: Agent, did: string, still
     space: (method, params, body) => call(method, params, body),
     async uploadBlob(bytes, mimeType) {
       const result = await call('com.atproto.repo.uploadBlob', undefined, bytes, mimeType);
-      if (!object(result) || !object(result.blob)) throw new Error('your PDS didn’t take the file. try again.');
+      if (!object(result) || !object(result.blob)) throw new PlainError('your PDS didn’t take the file. try again.');
       return result.blob;
     },
     async fetchBytes(url) {
       const response = await fetch(url);
-      if (!response.ok) throw new Error('could not read the cover.');
+      if (!response.ok) throw new PlainError('could not read the cover.');
       return { bytes: await response.arrayBuffer(), type: response.headers.get('content-type') ?? 'image/jpeg' };
     },
     listPolicies: space => listPolicies({ policyCollection: policies, audioSpaceType: config.AUDIO_SPACE_TYPE }, did, space),

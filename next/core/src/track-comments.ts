@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 import type { Artist, Track, TrackComment, TrackCommentPage } from './api.ts';
 import type { createPublicPds } from './pds.ts';
 
@@ -65,8 +66,8 @@ export function createTrackComments<Account extends CommentAccount>({ api, getAu
 
   async function addComment(track: Track, text: string, timestampMs: number): Promise<void> {
     const auth = getAuth();
-    if (!auth.did || !auth.rpc) throw new Error('sign in to comment');
-    if (!entry(track.id).enabled) throw new Error('comments are off for this track');
+    if (!auth.did || !auth.rpc) throw new PlainError('sign in to comment');
+    if (!entry(track.id).enabled) throw new PlainError('comments are off for this track');
     const writer = createPds(auth);
     const moment = Math.max(0, Math.round(timestampMs));
     const key = JSON.stringify([auth.did, track.record.uri, track.record.cid, text, moment]);

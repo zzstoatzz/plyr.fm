@@ -1,3 +1,4 @@
+import { sayFailure, plainMessage } from '@plyr/next-core/plain-error';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { View } from 'react-native';
@@ -35,7 +36,7 @@ export function usePrivateUploads(auth: Auth) {
     if (!current() || locked.current) return;
     locked.current = true; setBusy(true); setNotice(undefined);
     try { await action(); }
-    catch (failure) { if (current()) setNotice({ area, text: failure instanceof Error ? failure.message : 'could not save this track.' }); }
+    catch (failure) { if (current()) setNotice({ area, text: sayFailure(failure, 'could not save this track.') }); }
     finally { locked.current = false; if (current()) { await refresh(); setBusy(false); } }
   }
 
@@ -52,7 +53,7 @@ export function usePrivateUploads(auth: Auth) {
         // the cover rides along: a private track keeps its artwork in the library too
         result = await pds.upload({ ...track, duration }, () => showUploadIsland(island, { phase: 'active', title, summary: 'saving', announce: `saving ${name}…` }));
       } catch (failure) {
-        const reason = failure instanceof Error ? failure.message.replace(/\.$/, '') : undefined;
+        const reason = plainMessage(failure)?.replace(/\.$/, '');
         const line = reason ? `${name} didn't upload: ${reason}` : `${name} didn't upload`;
         showUploadIsland(island, { phase: 'failed', title, summary: 'failed', announce: line });
         toast.add(line, 'error', 10000, { label: 'open upload', href: '/upload' }, island);

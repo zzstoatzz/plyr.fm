@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { audioAccept } from '$lib/media/accept';
   import type { QueuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
   import { canonicalAudioFile } from '$lib/media/audio-file';
@@ -19,7 +20,7 @@
     try {
       audio = canonicalAudioFile(file);
     } catch (failure) {
-      problem = failure instanceof Error ? failure.message : 'could not open the audio file.';
+      problem = sayFailure(failure, 'could not open the audio file.');
     }
   }
 
@@ -35,14 +36,14 @@
   function resume() {
     if (!audio) return;
     try { uploadQueue.reattach(draft, audio, cover); }
-    catch (failure) { problem = failure instanceof Error ? failure.message : 'could not resume the upload.'; }
+    catch (failure) { problem = sayFailure(failure, 'could not resume the upload.'); }
   }
 
   async function discard() {
     busy = true;
     problem = '';
     try { await queuedDrafts.withLock(draft, () => queuedDrafts.take(draft)); await refresh(); }
-    catch (failure) { problem = failure instanceof Error ? failure.message : 'could not discard the queued draft. try again.'; }
+    catch (failure) { problem = sayFailure(failure, 'could not discard the queued draft. try again.'); }
     finally { busy = false; }
   }
 </script>

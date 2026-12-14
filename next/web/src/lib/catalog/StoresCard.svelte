@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { onMount, tick } from 'svelte';
   import { formatPrice } from '@plyr/next-core/access/policy';
   import { memberDid } from '@plyr/next-core/access/policy-read';
@@ -62,7 +63,7 @@
       if (!products.length) problem = `nothing is for sale on ${connecting.name} from ${address.trim().replace(/^@/, '')} yet.`;
       else found = { shop, products };
     } catch (failure) {
-      problem = failure instanceof Error ? failure.message : 'could not read that shop.';
+      problem = sayFailure(failure, 'could not read that shop.');
     } finally { looking = false; }
   }
 

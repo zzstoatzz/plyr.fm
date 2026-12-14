@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import type { Agent, Did } from '../auth-state.ts';
 import type { Audience } from '../access/audience.ts';
 import type { Rule } from '../access/policy.ts';
@@ -58,19 +59,19 @@ export type LegacyAudio = { bytes: ArrayBuffer; type: string; fileType: string }
 export async function readLegacyAudio(config: ReadConfig, agent: Agent, uri: string, fetcher: typeof fetch = fetch): Promise<LegacyAudio | undefined> {
   const issued = await agent.handle(`/xrpc/com.atproto.server.getServiceAuth?${new URLSearchParams({ aud: config.UPLOAD_SERVICE_AUDIENCE, lxm: config.UPLOAD_AUTHORIZE_METHOD })}`);
   const token: unknown = issued.ok ? await issued.json() : undefined;
-  if (!token || typeof token !== 'object' || !('token' in token) || typeof token.token !== 'string') throw new Error('could not verify your account.');
+  if (!token || typeof token !== 'object' || !('token' in token) || typeof token.token !== 'string') throw new PlainError('could not verify your account.');
   const admitted = await fetcher(`${config.UPLOAD_COORDINATOR_URL}/v1/legacy-gated/authorize`, { method: 'POST', redirect: 'error', cache: 'no-store',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify({ serviceToken: token.token, recordUri: uri }) });
-  if (!admitted.ok) throw new Error('could not reach plyr.fm.');
+  if (!admitted.ok) throw new PlainError('could not reach plyr.fm.');
   const grant: unknown = await admitted.json();
-  if (!grant || typeof grant !== 'object' || !('url' in grant) || !('capability' in grant) || typeof grant.url !== 'string' || typeof grant.capability !== 'string') throw new Error('could not reach plyr.fm.');
+  if (!grant || typeof grant !== 'object' || !('url' in grant) || !('capability' in grant) || typeof grant.url !== 'string' || typeof grant.capability !== 'string') throw new PlainError('could not reach plyr.fm.');
   const url = new URL(grant.url);
-  if (url.protocol !== 'https:' || url.search || url.hash || !url.pathname.endsWith('/' + uri.split('/').pop())) throw new Error('could not reach plyr.fm.');
+  if (url.protocol !== 'https:' || url.search || url.hash || !url.pathname.endsWith('/' + uri.split('/').pop())) throw new PlainError('could not reach plyr.fm.');
   const response = await fetcher(url.href, { redirect: 'error', cache: 'no-store', headers: { authorization: `Bearer ${grant.capability}` } });
   if (response.status === 404) return undefined;
-  if (!response.ok) throw new Error('could not read the old audio.');
+  if (!response.ok) throw new PlainError('could not read the old audio.');
   const container = containerFromContentType(response.headers.get('content-type'));
-  if (!container) throw new Error('the old audio is in a format plyr.fm can’t place.');
+  if (!container) throw new PlainError('the old audio is in a format plyr.fm can’t place.');
   const bytes = await response.arrayBuffer();
   if (bytes.byteLength > MAX_AUDIO_BYTES) return undefined;
   const { contentType, fileType } = AUDIO_CONTAINERS[container];

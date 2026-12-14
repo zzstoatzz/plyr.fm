@@ -1,3 +1,4 @@
+import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { P256Keypair } from '@atproto/crypto';
@@ -25,7 +26,7 @@ export default function JamRoom() {
   const [notice, setNotice] = useState('');
 
   function client() {
-    if (!auth.agent || !auth.did) throw new Error('sign in to join this jam');
+    if (!auth.agent || !auth.did) throw new PlainError('sign in to join this jam');
     return jamSpace(auth.agent, auth.did, host as Did, key, {
       fetch: (url, init) => fetch(url, init), keypair: () => P256Keypair.create()
     });
@@ -35,7 +36,7 @@ export default function JamRoom() {
     if (busy) return;
     setBusy(true); setError('');
     try { await action(); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : 'jam request failed'); }
+    catch (failure) { setError(sayFailure(failure, 'jam request failed')); }
     finally { setBusy(false); }
   }
 
@@ -43,27 +44,27 @@ export default function JamRoom() {
     const agent = auth.agent;
     player.joinJam({ host, key, admit: async () => {
       const account = getAuth();
-      if (account.agent !== agent) throw new Error('account changed');
+      if (account.agent !== agent) throw new PlainError('account changed');
       try { return await joinJam(account, host as Did, key, initial, coordinatorHeaders); }
       catch (failure) { if (!(failure instanceof JamNotStarted) || !isHost || initial) throw failure; }
       const snapshot = parseJamTrackSnapshot(await client().read());
       const track = await api.track(snapshot.trackId);
       const ref = jamTrack(track, player.current?.id === track.id ? player.status.duration : undefined);
-      if (!ref || ref.cid !== snapshot.cid) throw new Error('couldn’t restore the jam’s track.');
-      if (getAuth().agent !== agent) throw new Error('account changed');
+      if (!ref || ref.cid !== snapshot.cid) throw new PlainError('couldn’t restore the jam’s track.');
+      if (getAuth().agent !== agent) throw new PlainError('account changed');
       return joinJam(account, host as Did, key, { queue: [ref], index: 0, playing: snapshot.playing,
         positionMs: Math.min(ref.durationMs, snapshot.positionMs) }, coordinatorHeaders);
     } });
   }
 
   async function start() {
-    if (player.privatePlayback) throw new Error('play a public track before starting a jam.');
+    if (player.privatePlayback) throw new PlainError('play a public track before starting a jam.');
     const current = player.current && (!trackId || player.current.id === trackId) ? player.current : undefined;
     const capture = current && { tracks: player.queue, index: player.index, duration: player.status.duration,
       position: player.seekPreview ?? player.status.currentTime, playing: player.status.playing };
     const track = current ?? (trackId ? await api.track(trackId) : undefined);
     const seed = track && initialJam(track, capture);
-    if (!seed) throw new Error('couldn’t start a jam with this track.');
+    if (!seed) throw new PlainError('couldn’t start a jam with this track.');
     if (getAuth().agent !== auth.agent) return;
 
     const space = client();

@@ -8,8 +8,9 @@ import { normalizeTrackTags } from './track-tags';
 import { sameRecord } from './create-operation';
 import { sniffAudioLabel } from '../audio-format.ts';
 import { replacedTrackAudio, validateReplacementAudio, TrackWriteUnconfirmed } from './track-audio';
+import { PlainError } from '../plain-error.ts';
 
-export class TrackRevisionConflict extends Error {
+export class TrackRevisionConflict extends PlainError {
   constructor() { super('this track changed elsewhere. reload the latest version before saving.'); }
 }
 
@@ -40,7 +41,7 @@ export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, 
     const track = await readPublicTrack(trackIdFromUri(uri), { fresh: true });
     assertSession();
     if (track.record.uri !== uri || track.artist.did !== session().did || !isOpen(track)) {
-      throw new Error('replace protected or restricted audio in the current app.');
+      throw new PlainError('replace protected or restricted audio in the current app.');
     }
   }
 	async function editTrack(uri: string, edits: TrackEdits, revision?: Awaited<ReturnType<typeof myTrack>>): Promise<AwaitStatus> {
@@ -54,7 +55,7 @@ export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, 
 		let record = { ...(current.value as Record<string, unknown>) };
 		if (edits.audio) validateReplacementAudio(record, edits.audio.file);
 		if (tags !== undefined) record.tags = tags;
-		if (!edits.title.trim()) throw new Error('a track needs a title');
+		if (!edits.title.trim()) throw new PlainError('a track needs a title');
 		record.title = edits.title.trim();
 		for (const key of ['album', 'description'] as const) {
 			const v = edits[key].trim();
@@ -74,7 +75,7 @@ export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, 
 			await requireOpenAudio(uri);
 			const bytes = await edits.audio.file.arrayBuffer();
 			assertSession();
-			if (bytes.byteLength !== edits.audio.file.size) throw new Error('the selected audio changed. choose it again.');
+			if (bytes.byteLength !== edits.audio.file.size) throw new PlainError('the selected audio changed. choose it again.');
 			const format = sniffAudioLabel(new Uint8Array(bytes));
 			const uploaded = await ok(uploadRepoBlob(rpc, { input: bytes, headers: { 'content-type': format?.contentType ?? edits.audio.file.type } }));
 			assertSession();
@@ -118,7 +119,7 @@ export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, 
 			getRecord(rpc, { params: { repo: did, collection: trackCollection, rkey } })
 		);
 		assertSession();
-		if (result.uri !== uri || !result.cid) throw new Error('could not read your track revision');
+		if (result.uri !== uri || !result.cid) throw new PlainError('could not read your track revision');
 		return { ...result, cid: result.cid };
 	}
 

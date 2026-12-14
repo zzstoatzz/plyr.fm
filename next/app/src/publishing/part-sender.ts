@@ -1,5 +1,7 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { Directory, File, Paths } from 'expo-file-system';
 import { UploadRequestError, type createUploadTransport } from './upload-transport';
+import { storageRefusal } from '@plyr/next-core/publishing/upload-transport';
 import { UPLOAD_PART_BYTES, type ChunkReader, type UploadOperation, type UploadStatus } from '@plyr/next-core/publishing/upload-model';
 
 type Transport = ReturnType<typeof createUploadTransport>;
@@ -19,18 +21,18 @@ export async function sendParts(operation: UploadOperation, reader: ChunkReader,
   async function read(number: number) {
     active();
     const bytes = await reader.read((number - 1) * UPLOAD_PART_BYTES, length(number));
-    if (bytes.byteLength !== length(number)) throw new Error('could not read the complete audio part.');
+    if (bytes.byteLength !== length(number)) throw new PlainError('could not read the complete audio part.');
     return bytes;
   }
   try {
-    if (reader.size !== operation.sizeBytes) throw new Error('choose the original file with the same size.');
+    if (reader.size !== operation.sizeBytes) throw new PlainError('choose the original file with the same size.');
     let status = await transport.status();
     if (status.state === 'complete' || status.state === 'published') return status;
     if (status.state === 'completing' || status.state === 'processing') return await transport.finish();
-    if (status.state !== 'transferring') throw new Error('this upload cannot resume. check its status.');
+    if (status.state !== 'transferring') throw new PlainError('this upload cannot resume. check its status.');
     for (const part of status.reservedDigests) {
       progress((part.number - 1) * UPLOAD_PART_BYTES, true);
-      if (await digest(await read(part.number)) !== part.sha256) throw new Error('this file differs from the uploaded parts. choose the original file.');
+      if (await digest(await read(part.number)) !== part.sha256) throw new PlainError('this file differs from the uploaded parts. choose the original file.');
     }
     if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
     const received = new Set(status.receivedParts.map(part => part.number));
@@ -56,8 +58,8 @@ export async function sendParts(operation: UploadOperation, reader: ChunkReader,
         try {
           const result = await part.file.upload(target.url, { httpMethod: 'PUT', headers: target.headers, sessionType: 'background' });
           if (result.status === 403) { transport.forgetCapability(); throw new UploadRequestError(503, 'upload authorization expired. retrying.'); }
-          if (result.status === 409 || result.status === 429 || result.status >= 500) throw new UploadRequestError(result.status, 'upload service is busy. retrying.');
-          if (result.status < 200 || result.status >= 300) throw new UploadRequestError(result.status, 'upload request failed. check its status before retrying.');
+          if (result.status === 409 || result.status === 429 || result.status >= 500) throw new UploadRequestError(result.status, storageRefusal(result.status));
+          if (result.status < 200 || result.status >= 300) throw new UploadRequestError(result.status, storageRefusal(result.status));
           return { part, receipt: JSON.parse(result.body) as unknown };
         } catch (failure) {
           if (failure instanceof UploadRequestError) throw failure;

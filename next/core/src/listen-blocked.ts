@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 /**
  * Why a closed track will not play for this listener, when the listener (not a network hiccup) has to do something
  * about it, or can do nothing at all. Players keep only the message, so `listenBlock` reads the reason back from it.
@@ -10,7 +11,7 @@ const messages: Record<ListenBlock, string> = {
 	'unsupported-host': 'your account’s hosting provider doesn’t support private tracks yet, so this track can’t play for you.'
 };
 
-export class ListenBlocked extends Error {
+export class ListenBlocked extends PlainError {
 	readonly block: ListenBlock;
 	constructor(block: ListenBlock) {
 		super(messages[block]);

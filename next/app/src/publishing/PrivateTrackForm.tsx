@@ -1,3 +1,4 @@
+import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
@@ -27,9 +28,9 @@ export function PrivateTrackForm({ id, auth, feedback }: { id: string; auth: Aut
   const rkey = ownerTrackAddress(id)!.rkey;
   const pds = useMemo(() => privatePds(auth), [auth.did, auth.rpc]);
   const load = useCallback(async () => {
-    if (ownerTrackAddress(id)?.owner !== auth.did) throw new Error('only the artist can edit this track.');
+    if (ownerTrackAddress(id)?.owner !== auth.did) throw new PlainError('only the artist can edit this track.');
     const found = await pds.track(rkey);
-    if (!found) throw new Error('couldn’t find this track.');
+    if (!found) throw new PlainError('couldn’t find this track.');
     return found;
   }, [id, rkey, auth.did, pds]);
   const resource = useResource(load);
@@ -69,7 +70,7 @@ export function PrivateTrackForm({ id, auth, feedback }: { id: string; auth: Aut
       toast.success(audience === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.');
       router.replace({ pathname: '/track/[id]', params: { id: trackIdFromUri(uri) } });
     } catch (failure) {
-      if (current()) setError(failure instanceof Error ? failure.message : 'could not change who can listen. try again.');
+      if (current()) setError(sayFailure(failure, 'could not change who can listen. try again.'));
     } finally { if (current()) { setBusy(false); feedback.busy(false); } }
   }
   const latest = useRef(save);

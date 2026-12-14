@@ -63,7 +63,7 @@ test('the api signer posts only the audience and explains refusals', async () =>
 	assert.equal(calls[0].init?.credentials, 'omit');
 
 	const limited = apiSigner('https://api.next.plyr.fm/oauth/client-assertion', (async () => new Response('', { status: 429 })) as typeof fetch);
-	await assert.rejects(limited('https://bsky.social'), /Too many sign-in attempts/);
+	await assert.rejects(limited('https://bsky.social'), /too many sign-in tries/);
 });
 
 test('the confidential metadata is the public client plus private_key_jwt, nothing else', async () => {

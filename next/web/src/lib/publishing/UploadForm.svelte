@@ -6,13 +6,14 @@
   function writeEditor<T>(owner: string, task: () => Promise<T>): Promise<T> {
     if (!navigator.locks) return task();
     return navigator.locks.request(editorLock(owner), { ifAvailable: true }, lock => {
-      if (!lock) throw new Error('another upload is saving its draft.');
+      if (!lock) throw new PlainError('another upload is saving its draft.');
       return task();
     });
   }
 </script>
 
 <script lang="ts">
+	import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 	import { audioAccept } from '$lib/media/accept';
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
@@ -176,7 +177,7 @@
   }
 
   function message(failure: unknown, fallback: string) {
-    return failure instanceof Error ? failure.message : fallback;
+    return sayFailure(failure, fallback);
   }
 
   function current() {
@@ -331,7 +332,7 @@
   async function editAgain(id: string) {
     if (!owner || !hydrated || !current() || imageBusy) return;
     const input = await writeEditor(owner, () => uploadQueue.takeBack(id, input => {
-      if (!current()) throw new Error('reopen the upload page to edit this draft.');
+      if (!current()) throw new PlainError('reopen the upload page to edit this draft.');
       const previous = localStorage.getItem(draftKey);
       const saved = JSON.stringify({ title: input.title, album: input.album, albumUri: input.addTo, description: input.description, tags: input.tags?.join('\n'), autoTag: !!input.autoTag, features: input.features ?? [], explicit: !!input.explicit, access: accessFromRules(input.waysIn), options: optionsFromInput(input) });
       localStorage.setItem(draftKey, saved);

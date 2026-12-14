@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 import type { Agent, Auth, Did } from './auth-state.ts';
 import { didDocument, pdsEndpoint } from './identity.ts';
 import { delegationRefusal, ListenBlocked } from './listen-blocked.ts';
@@ -75,7 +76,7 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 			const failure: { error?: string } | undefined = await response.json().catch(() => undefined);
 			if (failure?.error === 'UnknownMethod') response = await transport.fetch(address + credentialMethods[1], request);
 		}
-		if (!response.ok) throw new Error('your account cannot access this track');
+		if (!response.ok) throw new PlainError('your account cannot access this track');
 		const { credential: token } = await response.json();
 		if (typeof token !== 'string') throw new Error('invalid space credential');
 		const { payload } = parseSpaceToken('credential', token);
@@ -138,25 +139,25 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 		const record = await signedFetch(transport, credential, `${repoPds}/xrpc/com.atproto.space.getRecord?${recordParams}`, repo, {
 			'accept-signature': formatMacRequest(RECORD_MAC_PROFILE, keyShare)
 		});
-		if (!record.ok) throw new Error('could not read this protected track');
+		if (!record.ok) throw new PlainError('could not read this protected track');
 		const decoded = lexParse(await record.text(), { strict: true });
 		if (!isLexMap(decoded) || typeof decoded.uri !== 'string' || typeof decoded.cid !== 'string' || !isLexMap(decoded.value)) {
 			throw new Error('invalid protected track');
 		}
 		const value = { uri: decoded.uri, cid: decoded.cid, value: decoded.value };
 		if (value.value.$type !== collection) {
-			throw new Error('could not verify this protected track');
+			throw new PlainError('could not verify this protected track');
 		}
 		try {
 			await verifyRecord(value, { uri: toSpaceWire(uri), keyShare, sharedSecret, headers: record.headers });
 		} catch {
-			throw new Error('could not verify this protected track');
+			throw new PlainError('could not verify this protected track');
 		}
 		validate?.(value.value);
 		const blob = value.value.audioBlob;
 		if (!isLexMap(blob) || !isCid(blob.ref) || typeof blob.size !== 'number' || !Number.isSafeInteger(blob.size)
 			|| blob.size <= 0 || blob.size > 104_857_600 || typeof blob.mimeType !== 'string' || !playableBlobType(blob.mimeType)) {
-			throw new Error('this track has no playable audio');
+			throw new PlainError('this track has no playable audio');
 		}
 		const blobParams = new URLSearchParams({ space: wire, repo, cid: blob.ref.toString() });
 		return {
@@ -176,13 +177,13 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 	async function openGatedAudio(uri: string, auth: Pick<Auth<unknown>, 'agent'>, transport: SpaceAudioTransport<Key>): Promise<Response> {
 		const source = await resolveGatedAudio(uri, auth, transport);
 		const blob = await transport.fetch(source.url, { headers: await source.headers(), redirect: 'error', cache: 'no-store' });
-		if (!blob.ok) throw new Error('could not load this protected audio');
+		if (!blob.ok) throw new PlainError('could not load this protected audio');
 		return blob;
 	}
 
 	/** Read one blob of a space record the caller already holds, such as a private track's cover. */
 	async function openSpaceBlob({ space, repo, cid }: { space: string; repo: string; cid: string }, auth: Pick<Auth<unknown>, 'agent'>, transport: SpaceAudioTransport<Key>): Promise<Response> {
-		if (!auth.agent) throw new Error('sign in to see this cover');
+		if (!auth.agent) throw new PlainError('sign in to see this cover');
 		const authority = space.slice('at://'.length).split('/')[0];
 		if (!isDid(authority) || !isDid(repo) || !/^b[a-z2-7]{20,}$/.test(cid)) throw new Error('invalid space blob');
 		const authorityPds = await pdsEndpoint(authority);
@@ -190,7 +191,7 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 		transport.guard?.();
 		const credential = await credentialFor(auth.agent, space, authorityPds, transport);
 		const response = await signedFetch(transport, credential, `${repoPds}/xrpc/com.atproto.space.getBlob?${new URLSearchParams({ space: toSpaceWire(space), repo, cid })}`, repo);
-		if (!response.ok) throw new Error('could not load this cover');
+		if (!response.ok) throw new PlainError('could not load this cover');
 		return response;
 	}
 

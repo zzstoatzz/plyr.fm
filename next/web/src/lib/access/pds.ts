@@ -8,12 +8,13 @@ import { listPolicies } from '@plyr/next-core/access/policy-read';
 import type { UploadAccess } from '@plyr/next-core/pds';
 import { auth as authState } from '$lib/auth';
 import { authConfig } from '$lib/auth-config';
+import { PlainError } from '@plyr/next-core/plain-error';
 
 const { NSID } = authConfig;
 const { closedRecords, managedPolicy, requireManagedSpace, spaceFor } = createClosing(authConfig);
 
 type Value = Record<string, unknown>;
-class SpaceRequestError extends Error {
+class SpaceRequestError extends PlainError {
   readonly code: string;
   constructor(code: string) { super('could not change who can listen. try again.'); this.code = code; }
 }
@@ -23,9 +24,9 @@ const object = (value: unknown): value is Value => !!value && typeof value === '
 export function trackAccess(auth: Auth<RepoRpc>) {
   function session() {
     const { did, agent, rpc } = auth;
-    if (!did || !agent || !rpc) throw new Error('sign in to change who can listen.');
-    if (authState.getAuth().did !== did || authState.getAuth().rpc !== rpc) throw new Error('account changed. return to the original account.');
-    if (!auth.closing) throw new Error('sign in again to allow closing your tracks.');
+    if (!did || !agent || !rpc) throw new PlainError('sign in to change who can listen.');
+    if (authState.getAuth().did !== did || authState.getAuth().rpc !== rpc) throw new PlainError('account changed. return to the original account.');
+    if (!auth.closing) throw new PlainError('sign in again to allow closing your tracks.');
     return { did, agent, rpc };
   }
   async function space(method: string, params?: Record<string, string>, body?: object) {
@@ -78,13 +79,13 @@ export function uploadAccess(account: Auth<RepoRpc>): UploadAccess | undefined {
 const collection = () => NSID.policy as `${string}.${string}.${string}`;
 
 function policySession(auth: Auth<RepoRpc>) {
-  if (!auth.did || !auth.rpc) throw new Error('sign in to change who can listen.');
-  if (!auth.policyEditing) throw new Error('sign in again to allow changing who can listen.');
+  if (!auth.did || !auth.rpc) throw new PlainError('sign in to change who can listen.');
+  if (!auth.policyEditing) throw new PlainError('sign in again to allow changing who can listen.');
   return { did: auth.did, rpc: auth.rpc };
 }
 
 export async function addPolicy(auth: Auth<RepoRpc>, space: string, rule: Rule, title?: string): Promise<void> {
   const { did, rpc } = policySession(auth);
-  if (!space.startsWith(`at://${did}/space/`)) throw new Error('you can only open your own tracks.');
+  if (!space.startsWith(`at://${did}/space/`)) throw new PlainError('you can only open your own tracks.');
   await ok(createRecord(rpc, { input: { repo: did, collection: collection(), record: policyRecord(NSID.policy, [space], rule, title) } }));
 }

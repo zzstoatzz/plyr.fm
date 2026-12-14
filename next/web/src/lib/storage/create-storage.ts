@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { createKey, scopedCreate, sameRecord, type CreateStorage } from '@plyr/next-core/publishing/create-operation';
 import { queuedDrafts } from './upload-storage';
 
@@ -47,7 +48,7 @@ export const createStorage: CreateStorage = {
         try {
           if (request.result !== undefined) {
             const existing = scopedCreate(request.result, operation.owner, operation.collection, key);
-            if (!sameRecord(existing.record, operation.record)) throw new Error('another creation uses this address.');
+            if (!sameRecord(existing.record, operation.record)) throw new PlainError('another creation uses this address.');
           } else store.put(operation, key);
         } catch { transaction.abort(); }
       };

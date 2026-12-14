@@ -1,3 +1,4 @@
+import { sayFailure } from './plain-error.ts';
 import type { Page, Track } from './api.ts';
 import { EarlyIntents } from './early-intents.ts';
 import { jamPosition, type JamConnectionOptions, type JamState, type PlaybackIntent } from './jam-connection.ts';
@@ -194,7 +195,7 @@ export function createPersonalPlayback(options: Options) {
         update('restoredPosition', undefined);
         if (settled.personal?.output?.clientId === client && settled.playing && !pausedHere) playback().play();
         else playback().pause();
-      } catch (error) { if (!stale()) playback().error(error instanceof Error ? error.message : 'could not restore playback'); }
+      } catch (error) { if (!stale()) playback().error(sayFailure(error, 'could not restore playback')); }
       finally {
         synchronizing.key = '';
         if (!stale() && (reapply !== synchronizing.requested || current.wire?.occurrence !== wire.occurrence) && current.wire) void apply(current.wire, true);

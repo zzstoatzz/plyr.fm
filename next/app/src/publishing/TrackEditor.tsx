@@ -1,3 +1,4 @@
+import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { router, useIsFocused, useNavigation } from 'expo-router';
 import { toast } from '../toast';
 import { deletedScreens } from './deleted-screens';
@@ -85,7 +86,7 @@ function EditorSession({ id, auth, feedback, deleted, reveal }: { id: string; au
   const pds = useMemo(() => createPds(auth), [auth.did, auth.rpc]);
   const load = useCallback(async () => {
     const track = await api.track(id);
-    if (track.artist.did !== auth.did) throw new Error('only the artist can edit this track.');
+    if (track.artist.did !== auth.did) throw new PlainError('only the artist can edit this track.');
     const revision = await pds.myTrack(track.record.uri);
     const choice = await trackChoice(track, revision.value, AUDIO_SPACE_TYPE, space => listPolicies(track.artist.did, space));
     return { track, revision, choice, tags: recordTags(revision.value.tags) };
@@ -185,7 +186,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
       locked.current = false;
       if (current()) {
         setConflict(failure instanceof TrackRevisionConflict || failure instanceof TrackWriteUnconfirmed);
-        setError(failure instanceof Error ? failure.message : 'could not update track.');
+        setError(sayFailure(failure, 'could not update track.'));
       }
     } finally { if (current()) { setBusy(false); feedback.busy(false); } }
   }
@@ -199,7 +200,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
       if (!file || !current()) return;
       validateReplacementAudio(revision.value, file);
       setAudio(file); setError(undefined);
-    }).catch(failure => { if (current()) setError(failure instanceof Error ? failure.message : 'could not open audio.'); });
+    }).catch(failure => { if (current()) setError(sayFailure(failure, 'could not open audio.')); });
   }
 
   const saveLabel = busy && !deleting ? 'Saving…' : 'Save';
@@ -211,7 +212,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
 
   function changeCover() {
     const choose = () => void pickArtwork().then(file => { if (file && current()) setArtwork(file); })
-      .catch(failure => { if (current()) setError(failure instanceof Error ? failure.message : 'could not open cover art.'); });
+      .catch(failure => { if (current()) setError(sayFailure(failure, 'could not open cover art.')); });
     if (!cover) return choose();
     Alert.alert('cover', undefined, [
       { text: 'Choose a new cover', onPress: choose },

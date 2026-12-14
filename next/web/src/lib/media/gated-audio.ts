@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { P256Keypair } from '@atproto/crypto';
 import { isCid, isLexMap, type LexMap } from '@atproto/lex-data';
 import { lexParse } from '@atproto/lex-json';
@@ -44,7 +45,7 @@ export async function protectedAudio(uri: string, signal: AbortSignal): Promise<
 	signal.throwIfAborted();
 	const guard = () => {
 		signal.throwIfAborted();
-		if (auth.getAuth().agent !== account.agent) throw new Error('account changed. try again.');
+		if (auth.getAuth().agent !== account.agent) throw new PlainError('account changed. try again.');
 	};
 	const source = await resolveGatedAudio(uri, account, {
 		guard,
@@ -84,7 +85,7 @@ export async function protectedAudio(uri: string, signal: AbortSignal): Promise<
 
 async function bufferedAudio(source: GatedAudioSource, signal: AbortSignal): Promise<AudioSource> {
 	const response = await fetch(source.url, { headers: await source.headers(), redirect: 'error', cache: 'no-store', signal });
-	if (!response.ok || !response.body) throw new Error('could not load this protected audio');
+	if (!response.ok || !response.body) throw new PlainError('could not load this protected audio');
 	const reader = response.body.getReader();
 	const chunks: Uint8Array<ArrayBuffer>[] = [];
 	let bytes = 0;
@@ -106,11 +107,11 @@ async function bufferedAudio(source: GatedAudioSource, signal: AbortSignal): Pro
 export async function privateCoverUrl(artwork: PrivateArtwork): Promise<string> {
 	const account = auth.getAuth();
 	const response = await openSpaceBlob(artwork, account, {
-		guard: () => { if (auth.getAuth().agent !== account.agent) throw new Error('account changed. try again.'); },
+		guard: () => { if (auth.getAuth().agent !== account.agent) throw new PlainError('account changed. try again.'); },
 		fetch: (url, init) => fetch(url, init),
 		keypair: () => P256Keypair.create()
 	});
 	const bytes = await response.arrayBuffer();
-	if (!bytes.byteLength || bytes.byteLength > MAX_ARTWORK_BYTES) throw new Error('could not load this cover');
+	if (!bytes.byteLength || bytes.byteLength > MAX_ARTWORK_BYTES) throw new PlainError('could not load this cover');
 	return URL.createObjectURL(new Blob([bytes], { type: artwork.mimeType }));
 }

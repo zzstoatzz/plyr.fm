@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import type { AudioSource } from './gated-audio';
 
 type Hls = typeof import('hls.js').default;
@@ -17,7 +18,7 @@ export async function liveStream(url: string, audio: HTMLAudioElement, signal: A
 	if (navigator.vendor.startsWith('Apple') && audio.canPlayType('application/vnd.apple.mpegurl')) return { url };
 	const Hls = await preloadLiveStream();
 	signal.throwIfAborted();
-	if (!Hls.isSupported()) throw new Error('this browser cannot play live radio');
+	if (!Hls.isSupported()) throw new PlainError('this browser cannot play live radio');
 	let hls: InstanceType<Hls> | undefined;
 	return {
 		url,

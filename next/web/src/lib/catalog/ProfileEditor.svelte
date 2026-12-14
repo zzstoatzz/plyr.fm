@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
   import { onMount, untrack } from 'svelte';
   import { beforeNavigate, goto } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -106,13 +107,13 @@
       file = undefined;
       latestRead = true;
     } catch (failure) {
-      if (current()) readError = failure instanceof Error ? failure.message : 'could not load your profile.';
+      if (current()) readError = sayFailure(failure, 'could not load your profile.');
     } finally { if (current()) loading = false; }
   }
 
   function settings() {
     const current = auth.getAuth();
-    if (!current.agent || !current.accountSync) throw new Error('sign in again to change your links and background.');
+    if (!current.agent || !current.accountSync) throw new PlainError('sign in again to change your links and background.');
     settingsRequest ??= new AbortController();
     return preferenceTransport(current.agent, authConfig, settingsRequest.signal);
   }
@@ -130,7 +131,7 @@
       const value = readArtistPage(await settings()());
       if (current()) showPage(value);
     } catch (failure) {
-      if (current()) pageError = failure instanceof Error && failure.message.startsWith('sign in again') ? failure.message : 'could not load your links and background.';
+      if (current()) pageError = sayFailure(failure, 'could not load your links and background.');
     }
     if (!account.did) return;
     // covers the page can sit on: the artist's own artwork, already hosted by plyr.fm
@@ -178,7 +179,7 @@
       const image = await avatarImage(picked);
       if (attempt === generation) file = image;
     } catch (failure) {
-      if (attempt === generation) imageError = failure instanceof Error ? failure.message : 'could not open this image. choose a different photo.';
+      if (attempt === generation) imageError = sayFailure(failure, 'could not open this image. choose a different photo.');
     } finally { if (attempt === generation) pending = false; }
   }
 
@@ -222,7 +223,7 @@
       saved = status;
       if (profileChanged) await load();
     } catch (failure) {
-      if (current()) writeError = failure instanceof Error ? failure.message : 'could not save profile.';
+      if (current()) writeError = sayFailure(failure, 'could not save profile.');
     } finally { if (current()) busy = false; }
   }
 

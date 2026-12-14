@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { useMemo, useSyncExternalStore } from 'react';
 import { blockedAccounts, madeByBlocked, readBlocked, writeBlocked, withoutBlocked, BLOCK_LIMIT } from '@plyr/next-core/blocked-accounts';
 import { authorizeFeedPreferences } from '../auth';
@@ -89,16 +90,16 @@ export function useWithoutBlocked<T>(value: T): T {
 /** blocks or unblocks an account; the list on this device changes first, and goes back if saving fails */
 export async function setBlocked(target: string, block: boolean): Promise<void> {
   const { did } = getAuth();
-  if (!did) throw new Error('sign in to block accounts');
-  if (target === did) throw new Error('you can’t block yourself');
+  if (!did) throw new PlainError('sign in to block accounts');
+  if (target === did) throw new PlainError('you can’t block yourself');
   const before = [...blocked];
   const after = block ? [...new Set([...before, target])] : before.filter(item => item !== target);
-  if (after.length > BLOCK_LIMIT) throw new Error(`you can block up to ${BLOCK_LIMIT} accounts`);
+  if (after.length > BLOCK_LIMIT) throw new PlainError(`you can block up to ${BLOCK_LIMIT} accounts`);
   publish(did, after);
   try {
     if (!getAuth().feedPreferences) await authorizeFeedPreferences();
     const where = record();
-    if (!where || getAuth().did !== did) throw new Error('account changed');
+    if (!where || getAuth().did !== did) throw new PlainError('account changed');
     // read first so a block saved from another device isn't lost
     const saved = await readBlocked(where);
     const merged = block ? [...new Set([...saved, target])] : saved.filter(item => item !== target);

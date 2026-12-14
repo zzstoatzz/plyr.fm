@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sayFailure } from '@plyr/next-core/plain-error';
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { shortDate } from '@plyr/next-core/dates';
@@ -32,7 +33,7 @@
 		catch (failure) {
 			if (controller.signal.aborted) return;
 			needsGrant = failure instanceof ModerationError && failure.code === 'GrantRequired';
-			error = needsGrant ? '' : failure instanceof Error ? failure.message : "couldn't load your keys.";
+			error = needsGrant ? '' : sayFailure(failure, "couldn't load your keys.");
 		}
 	}
 	async function allow() {
@@ -49,7 +50,7 @@
 			made = await moderation(agent).makeAgentKey(name);
 			name = '';
 			await load();
-		} catch (failure) { error = failure instanceof Error ? failure.message : "couldn't make that key."; }
+		} catch (failure) { error = sayFailure(failure, "couldn't make that key."); }
 		finally { making = false; }
 	}
 	async function remove(key: AgentKey) {
@@ -60,7 +61,7 @@
 			keys = keys?.filter(each => each.id !== key.id) ?? null;
 			if (made?.name === key.name) made = null;
 			toast.add(`${key.name} can't decide anything now`, 'success');
-		} catch (failure) { error = failure instanceof Error ? failure.message : "couldn't remove that key."; }
+		} catch (failure) { error = sayFailure(failure, "couldn't remove that key."); }
 		finally { removing = null; }
 	}
 	async function copy(text: string, what: string) {

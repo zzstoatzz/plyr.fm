@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { goto } from '$app/navigation';
   import { onMount, untrack } from 'svelte';
   import { albumIdFromUri, type Track } from '@plyr/next-core/api';
@@ -53,7 +54,7 @@
         if (current()) await goto('/album/' + albumIdFromUri(result.uri));
       }
     } catch (failure) {
-      if (current()) error = failure instanceof Error ? failure.message : 'could not create this album.';
+      if (current()) error = sayFailure(failure, 'could not create this album.');
       await journal.refresh();
     } finally { if (current()) busy = false; }
   }

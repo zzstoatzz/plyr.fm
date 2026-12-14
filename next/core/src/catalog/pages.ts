@@ -1,3 +1,4 @@
+import { sayFailure } from '../plain-error.ts';
 import type { Page } from '../api.ts';
 
 type CatalogPage<T> = { data: T[]; cursor?: string; loading: boolean; error?: string };
@@ -42,7 +43,7 @@ export function createCatalogPages<T>(load: (cursor?: string) => Promise<Page<T>
     } catch (failure) {
       if (current()) {
         failed = mode;
-        patch({ error: failure instanceof Error ? failure.message : 'could not load the catalog.' });
+        patch({ error: sayFailure(failure, 'could not load the catalog.') });
       }
     } finally {
       if (current()) {

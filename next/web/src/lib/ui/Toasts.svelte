@@ -3,6 +3,8 @@
 	import { toast, type Toast } from '$lib/toast.svelte';
 	import Icon from './Icon.svelte';
 
+	const icons = { success: 'check', info: 'info', warning: 'info', error: 'x' } as const;
+
 	function run(item: Toast) {
 		toast.dismiss(item.id);
 		item.action?.run();
@@ -10,17 +12,17 @@
 </script>
 
 <div class="toasts" role="region" aria-live="polite" aria-label="notifications">
-	{#each toast.items as item (item.id)}
+	{#each toast.items.filter(item => !item.leaving) as item (item.id)}
 		<div class="toast" data-testid="toast" role={item.type === 'error' ? 'alert' : undefined} in:fly={{ y: 8, duration: 200 }} out:fade={{ duration: 400 }}>
 			{#if item.action}
 				<button type="button" onclick={() => run(item)}>
-					<span class="icon {item.type}"><Icon name={item.type === 'error' ? 'x' : 'check'} size={16} /></span>
+					<span class="icon {item.type}"><Icon name={icons[item.type]} size={16} /></span>
 					<span class="message">{item.message}</span>
 					<span class="action">{item.action.label} ›</span>
 				</button>
 			{:else}
 				<span class="row">
-					<span class="icon {item.type}"><Icon name={item.type === 'error' ? 'x' : 'check'} size={16} /></span>
+					<span class="icon {item.type}"><Icon name={icons[item.type]} size={16} /></span>
 					<span class="message">{item.message}</span>
 				</span>
 			{/if}
@@ -37,7 +39,7 @@
 	.message { min-width: 0; overflow-wrap: anywhere; }
 	.icon { display: grid; flex: none; color: var(--muted); }
 	.icon.success { color: var(--accent); }
-	.icon.error { color: #ef4444; }
+	.icon.error, .icon.warning { color: #ef4444; }
 	.action { flex: none; color: var(--accent); font-weight: 650; white-space: nowrap; }
 	@media (max-width: 720px) {
 		.toasts { left: 0.75rem; right: 0.75rem; max-width: none; justify-items: stretch; bottom: calc(var(--tabs) + var(--toast-dock, 0px) + 0.6rem); }

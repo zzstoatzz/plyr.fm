@@ -1,3 +1,4 @@
+import { PlainError } from './plain-error.ts';
 import { sniffAudioLabel } from './audio-format.ts';
 import { publicTrackReference, assertPublicCollection } from './publishing/track-reference';
 import { RepoResponseError, repoOk as ok, getRecord, listRecords, createRecord, putRecord, uploadRepoBlob, type RepoRpc } from './publishing/repo-rpc';
@@ -118,13 +119,13 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 	};
 
 	function session() {
-		if (!auth.rpc || !auth.did) throw new Error('sign in first');
+		if (!auth.rpc || !auth.did) throw new PlainError('sign in first');
 		return { rpc: auth.rpc, did: auth.did as `did:${string}:${string}` };
 	}
 
 	function assertSession() {
 		const { did, rpc } = session();
-		if (getAuth().did !== did || getAuth().rpc !== rpc) throw new Error('account changed before publishing.');
+		if (getAuth().did !== did || getAuth().rpc !== rpc) throw new PlainError('account changed before publishing.');
 	}
 	function pendingCreates(kind: 'track' | 'playlist' | 'album') {
 		return createStorage.load(session().did, kind === 'track' ? NSID.track : NSID.list);
@@ -344,7 +345,7 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		const subject = publicTrackReference(track);
 		const { value, cid } = await readList(playlistUri);
 		if (value.items.some((i) => i.subject.uri === track.record.uri)) return 'present';
-		if (value.items.length >= MAX_ITEMS) throw new Error(`playlists hold at most ${MAX_ITEMS} tracks`);
+		if (value.items.length >= MAX_ITEMS) throw new PlainError(`playlists hold at most ${MAX_ITEMS} tracks`);
 		value.items = [...value.items, { subject }];
 		return writeList(playlistUri, value, cid);
 	}
@@ -402,10 +403,10 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		const reservation = reserved ?? await reserveCreate('track');
 		if (reservation.owner !== did || reservation.collection !== NSID.track || reservation.uri !== `at://${did}/${NSID.track}/${reservation.rkey}`) throw new Error('not your upload reservation');
 		assertSession();
-		if (!input.file.type.startsWith('audio/')) throw new Error('pick an audio file');
-		if (input.file.size > MAX_AUDIO_BYTES) throw new Error('audio files are limited to 100 MB');
+		if (!input.file.type.startsWith('audio/')) throw new PlainError('pick an audio file');
+		if (input.file.size > MAX_AUDIO_BYTES) throw new PlainError('audio files are limited to 100 MB');
 		const closed = !!input.waysIn?.length;
-		if (closed && !access) throw new Error('sign in again to allow closing your tracks');
+		if (closed && !access) throw new PlainError('sign in again to allow closing your tracks');
 		const uploaded = await uploadBlob(rpc, input.file, assertSession, true);
 		assertSession();
 		const cid = (uploaded.blob as { ref: { $link: string } }).ref.$link;
@@ -523,8 +524,8 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 
 	async function uploadAvatar(file: MediaFile): Promise<{ blob: unknown; url: string }> {
 		const { rpc, did } = session();
-		if (!(AVATAR_TYPES as readonly string[]).includes(file.type)) throw new Error('choose a PNG or JPEG avatar');
-		if (file.size > MAX_AVATAR_BYTES) throw new Error('avatars are limited to 1 MB');
+		if (!(AVATAR_TYPES as readonly string[]).includes(file.type)) throw new PlainError('choose a PNG or JPEG avatar');
+		if (file.size > MAX_AVATAR_BYTES) throw new PlainError('avatars are limited to 1 MB');
 		const uploaded = await uploadBlob(rpc, file, assertSession);
 		const cid = (uploaded.blob as { ref: { $link: string } }).ref.$link;
 		return { blob: uploaded.blob, url: await blobUrl(did, cid) };
@@ -537,8 +538,8 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 	async function uploadCover(file: MediaFile) {
 		const { rpc } = session();
 		assertSession();
-		if (!(ARTWORK_TYPES as readonly string[]).includes(file.type)) throw new Error('choose a PNG, JPEG, WebP, or GIF cover');
-		if (file.size > MAX_ARTWORK_BYTES) throw new Error('cover art is limited to 10 MB');
+		if (!(ARTWORK_TYPES as readonly string[]).includes(file.type)) throw new PlainError('choose a PNG, JPEG, WebP, or GIF cover');
+		if (file.size > MAX_ARTWORK_BYTES) throw new PlainError('cover art is limited to 10 MB');
 		const uploaded = await uploadBlob(rpc, file, assertSession);
 		assertSession();
 		return { imageBlob: uploaded.blob };
@@ -563,7 +564,7 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		});
 	}
 	async function addWaysIn(trackUri: string, rules: Rule[]) {
-		if (!access) throw new Error('sign in again to allow changing who can listen');
+		if (!access) throw new PlainError('sign in again to allow changing who can listen');
 		await access.addWaysIn(trackUri, rules);
 	}
 

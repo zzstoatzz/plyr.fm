@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import type { Track } from '@plyr/next-core/api';
 import { isSpaceCredentialRequest } from '@plyr/next-core/gated-audio';
 import type { Auth } from '../auth-state';
@@ -22,7 +23,7 @@ export async function prepareProtectedDownload(track: Track, uri: string, auth: 
   } };
   const source = await resolveGatedAudio(uri, auth, transport, record => { guard(); admission?.begin(); policy = protectedDownloadPolicy(record, !!admission); });
   guard();
-  if (!policy) throw new Error('downloads are unavailable for this protected track.');
+  if (!policy) throw new PlainError('downloads are unavailable for this protected track.');
   return { kind: 'protected' as const, mime: source.mimeType, sizeBytes: source.size, policy, guard,
     async open() {
       guard();

@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { launchImageLibraryAsync, UIImagePickerPreferredAssetRepresentationMode } from 'expo-image-picker';
 import { File as LocalFile } from 'expo-file-system';
@@ -25,7 +26,7 @@ export async function pickAvatar(): Promise<MediaFile | null> {
       if (file.size <= MAX_AVATAR_BYTES) return { name: 'avatar.jpg', uri: saved.uri, type: 'image/jpeg', size: file.size, arrayBuffer: () => file.arrayBuffer() };
     }
   } catch {
-    throw new Error('could not open this image. choose a different photo.');
+    throw new PlainError('could not open this image. choose a different photo.');
   }
-  throw new Error('that image is too large. choose a smaller one.');
+  throw new PlainError('that image is too large. choose a smaller one.');
 }

@@ -1,3 +1,4 @@
+import { sayFailure } from './plain-error.ts';
 import type { DurableQueueEdit } from './queue-mutation.ts';
 import { canonicalId } from './record-ids.ts';
 export interface JamTrack {
@@ -234,7 +235,7 @@ export class JamConnection {
       };
     } catch (failure) {
       if (this.closed || generation !== this.generation) return;
-      this.options.onError(failure instanceof Error ? failure.message : 'could not connect to the jam. retrying…');
+      this.options.onError(sayFailure(failure, 'could not connect to the jam. retrying…'));
       this.reconnectAttempt++;
       this.reconnectTimer = setTimeout(() => void this.connect(), Math.min(10_000, 500 * this.reconnectAttempt));
     }

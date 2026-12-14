@@ -1,3 +1,4 @@
+import { plainMessage } from '@plyr/next-core/plain-error';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { eraseRecords, erasureOrder } from '@plyr/next-core/erase-account';
@@ -27,7 +28,7 @@ export function DeleteAccount() {
       await logout().catch(() => {});
       toast.success('your plyr.fm account is deleted.', 6000);
     } catch (failure) {
-      setError(`deleting stopped partway${failure instanceof Error ? ` (${failure.message})` : ''}. try again to finish.`);
+      setError(`deleting stopped partway${plainMessage(failure) ? ` (${plainMessage(failure)!.replace(/\.$/, '')})` : ''}. try again to finish.`);
     }
   }
 

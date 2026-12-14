@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Image, View } from 'react-native';
@@ -95,7 +96,7 @@ export default function Login() {
       else await login(identifier, localOnly, destination);
       finish();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'could not continue. please try again.');
+      setError(sayFailure(failure, 'could not continue. please try again.'));
     } finally {
       pending.current = false;
       setBusy(false);

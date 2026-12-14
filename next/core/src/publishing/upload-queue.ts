@@ -1,3 +1,4 @@
+import { PlainError, plainMessage } from '../plain-error.ts';
 import type { Auth, Did } from '../auth-state';
 import type { BuyLink, createPublicPds, MediaFile, NewTrack } from '../pds';
 import type { CreateReservation } from './create-operation';
@@ -99,7 +100,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   function session(job: Pick<Job, 'owner'> & Partial<Pick<Job, 'stopped' | 'abort'>>): Auth<Rpc> {
     if (job.stopped || job.abort?.signal.aborted) throw new Error(STOPPED);
     const auth = getAuth();
-    if (auth.did !== job.owner || !auth.rpc) throw new Error('sign in to the account that started it');
+    if (auth.did !== job.owner || !auth.rpc) throw new PlainError('sign in to the account that started it');
     return auth;
   }
 
@@ -165,7 +166,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     if (status.state === 'completing') status = await withRetries(job, () => transport.finish());
     if (status.state === 'transferring') {
       const file = job.file;
-      if (!file) throw new Error('reselect the original file on the upload page');
+      if (!file) throw new PlainError('reselect the original file on the upload page');
       status = await withRetries(job, () => sendParts(operation, openUploadReader(file), transport,
         async bytes => hex(await sha256(bytes)), abort.signal,
         (sent, checking) => patch(job, { phase: 'uploading', progress: checking ? undefined : sent / operation.sizeBytes })));
@@ -176,9 +177,9 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     for (;;) {
       const step = processingStep(status);
       if (step === 'publish') break;
-      if (step === 'stop') throw new Error(status.processingFailure === 'output_budget_exceeded' ? 'the mp3 came out larger than expected' : 'this upload needs attention');
+      if (step === 'stop') throw new PlainError(status.processingFailure === 'output_budget_exceeded' ? 'the mp3 came out larger than expected' : 'this upload needs attention');
       if (step === 'retry') {
-        if (retried) throw new Error('conversion failed. the original is kept');
+        if (retried) throw new PlainError('conversion failed. the original is kept');
         retried = true;
         status = await withRetries(job, () => transport.retryProcessing());
         continue;
@@ -199,7 +200,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     if (status.state !== 'published') {
       const audioUrl = status.audioUrl!;
       const publication = await withRetries(job, () => createPds(session(job)).uploadedTrack(uploadPublication(operation, status), audioUrl, true));
-      if (publication.state !== 'accepted') throw new Error('a different record already uses this address');
+      if (publication.state !== 'accepted') throw new PlainError('a different record already uses this address');
       for (let check = 0; status.state !== 'published' && check < 3; check++) {
         if (check) await sleep(POLL_MS);
         status = await withRetries(job, () => transport.activate());
@@ -229,18 +230,18 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     if (!await draftAvailable(draft)) {
       job.input = undefined;
       job.file = undefined;
-      throw new Error('this queued upload has already moved to upload recovery');
+      throw new PlainError('this queued upload has already moved to upload recovery');
     }
     const auth = session(job), pds = createPds(auth);
     const duration = input.duration ?? await measureAudioDuration(input.file).catch(() => undefined);
     const ready = { ...input, duration };
     const format = await sniffFile(input.file);
     const route = uploadRoute(input.file, format, duration, !!input.waysIn?.length);
-    if (route.kind === 'service' && !auth.uploadStorage) throw new Error('sign in again to allow plyr.fm storage');
-    if (route.kind === 'service' && input.downloadPolicy && input.downloadPolicy !== 'open') throw new Error('downloads stay on for tracks in plyr.fm storage');
-    if (input.buyLink && !saveBuyLink) throw new Error('sign in again to save buy links');
+    if (route.kind === 'service' && !auth.uploadStorage) throw new PlainError('sign in again to allow plyr.fm storage');
+    if (route.kind === 'service' && input.downloadPolicy && input.downloadPolicy !== 'open') throw new PlainError('downloads stay on for tracks in plyr.fm storage');
+    if (input.buyLink && !saveBuyLink) throw new PlainError('sign in again to save buy links');
     live(job);
-    const reservation = await oneRecordAtATime(() => pds.reserveCreate('track', draft.reservedRkey)).catch(() => { throw new Error('finish the earlier upload first'); });
+    const reservation = await oneRecordAtATime(() => pds.reserveCreate('track', draft.reservedRkey)).catch(() => { throw new PlainError('finish the earlier upload first'); });
     session(job);
     patch(job, { phase: 'uploading', rkey: reservation.rkey });
     // saved before the track exists, so a crash after publishing can't lose it; taken back if the upload fails before that
@@ -263,7 +264,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   async function run(job: Job) {
     if (job.operation) return runService(job, job.operation);
     const { draft, input } = job;
-    if (!draft || !input) throw new Error('the queued upload is missing its draft');
+    if (!draft || !input) throw new PlainError('the queued upload is missing its draft');
     return queuedDrafts.withLock(draft, () => runDraft(job, input, draft));
   }
 
@@ -291,7 +292,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       if (job.stopped) return;
       if (job.handedOff) { job.input = undefined; job.file = undefined; }
       else if (job.buyLinkFor) { const subject = job.buyLinkFor; job.buyLinkFor = undefined; void saveBuyLink?.(() => session({ owner: job.owner }), subject, undefined).catch(() => undefined); }
-      patch(job, { phase: 'failed', error: failure instanceof Error ? failure.message.replace(/\.$/, '') : undefined });
+      patch(job, { phase: 'failed', error: plainMessage(failure)?.replace(/\.$/, '') });
     } finally {
       job.transferred?.();
     }
@@ -355,8 +356,8 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   return {
     async add(input: NewTrack, planned?: { owner: Did; id: string; reservedRkey: string }) {
       const owner = getAuth().did;
-      if (!owner) throw new Error('sign in first.');
-      if (planned && planned.owner !== owner) throw new Error('sign in to the account that started it');
+      if (!owner) throw new PlainError('sign in first.');
+      if (planned && planned.owner !== owner) throw new PlainError('sign in to the account that started it');
       uploadRoute(input.file, await sniffFile(input.file), undefined, !!input.waysIn?.length);
       const draft = queuedUploadDraft(input, owner, planned?.id ?? randomUUID(), planned?.reservedRkey);
       await queuedDrafts.put(draft);
@@ -364,7 +365,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       return draft.id;
     },
     reattach(draft: QueuedUploadDraft, file: MediaFile, artwork?: MediaFile) {
-      if (draft.owner !== getAuth().did) throw new Error('sign in to the account that queued it.');
+      if (draft.owner !== getAuth().did) throw new PlainError('sign in to the account that queued it.');
       const previous = jobs.find(job => job.id === draft.id && job.owner === draft.owner);
       if (previous && !(draft.reservedRkey && previous.phase === 'failed' && !previous.handedOff)) return;
       const input = reattachQueuedUpload(draft, file, artwork);
@@ -375,7 +376,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     async resume(owner: Did) {
       const account = getAuth();
       if (account.did !== owner || !account.rpc) return;
-      const assertCurrent = () => { if (getAuth().rpc !== account.rpc) throw new Error('account changed.'); };
+      const assertCurrent = () => { if (getAuth().rpc !== account.rpc) throw new PlainError('account changed.'); };
       const pds = createPds(account), pending = await pds.pendingCreates('track');
       for (const operation of await uploadStorage.load(owner)) {
         if (jobs.some(job => job.uploadId === operation.uploadId && job.phase !== 'awaiting-publication') || pending.some(item => item.rkey === operation.rkey && item.archived)) continue;
@@ -400,11 +401,11 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       return queuedDrafts.withLock(draft, async () => {
         if (!await draftAvailable(draft)) {
           remove(job);
-          throw new Error('this queued upload was already opened elsewhere');
+          throw new PlainError('this queued upload was already opened elsewhere');
         }
         const undo = saveEditor(input);
         try {
-          if (!await queuedDrafts.take(draft)) throw new Error('could not reopen the queued upload.');
+          if (!await queuedDrafts.take(draft)) throw new PlainError('could not reopen the queued upload.');
         } catch (failure) {
           undo();
           throw failure;

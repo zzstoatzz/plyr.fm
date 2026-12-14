@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import type { AtlasData } from './types.ts';
 
 let cached: { at: number; load: Promise<AtlasData> } | undefined;
@@ -18,8 +19,8 @@ function isAtlas(value: unknown): value is AtlasData {
 /** the atlas, kept for an hour; `fetchAtlas` is the client's own `api.atlas` */
 export function loadAtlas(fetchAtlas: () => Promise<unknown>) {
 	if (cached && Date.now() - cached.at < 3_600_000) return cached.load;
-	const load = fetchAtlas().catch(() => { throw new Error('could not load the atlas.'); }).then(data => {
-		if (!isAtlas(data)) throw new Error('could not read the atlas.');
+	const load = fetchAtlas().catch(() => { throw new PlainError('could not load the atlas.'); }).then(data => {
+		if (!isAtlas(data)) throw new PlainError('could not read the atlas.');
 		return data;
 	});
 	cached = { at: Date.now(), load };

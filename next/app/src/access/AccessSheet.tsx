@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { useState } from 'react';
 import { Trash } from '../icons';
 import { View } from 'react-native';
@@ -41,7 +42,7 @@ export function AccessSheet({ subject, close }: { subject: AccessSubject; close:
   async function run(work: () => Promise<void>, done: string) {
     setBusy(true);
     try { await work(); toast.success(done); setDraft(undefined); setText(''); reload(); }
-    catch (failure) { toast.error(failure instanceof Error ? failure.message : 'could not save that. try again.'); }
+    catch (failure) { toast.error(sayFailure(failure, 'could not save that. try again.')); }
     finally { setBusy(false); }
   }
   const add = (rule: Rule) => run(() => addPolicy(auth, space!, rule), `${describeRule(rule)} can now listen`);

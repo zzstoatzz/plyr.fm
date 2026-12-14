@@ -1,3 +1,4 @@
+import { PlainError } from '../plain-error.ts';
 import { createClosing } from './close.ts';
 import { sameRule, spaceParts, type Policy, type Rule } from './policy.ts';
 import type { Audience } from './audience.ts';
@@ -56,7 +57,7 @@ export function rulesPlan(policies: Policy[], rules: Rule[]): { add: Rule[]; rem
 
 /** a track record as it's kept in the private space: its audio and cover on the artist's PDS, nothing pointing elsewhere */
 export function privateRecordFrom(full: Value, trackNsid: string): Value {
-  if (full.$type !== trackNsid || !object(full.audioBlob)) throw new Error('only tracks with audio on your PDS can be made private.');
+  if (full.$type !== trackNsid || !object(full.audioBlob)) throw new PlainError('only tracks with audio on your PDS can be made private.');
   const record: Value = { ...full };
   for (const key of ['audioUrl', 'audioSpace', 'supportGate', 'visibility', 'downloadPolicy']) delete record[key];
   // a cover that couldn't be copied to the PDS keeps its public link rather than going missing
@@ -83,7 +84,7 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     const found = await ports.space('com.atproto.space.getSpace', { space: privateSpace });
     const policy = object(found) && object(found.policy) ? found.policy : undefined;
     if (!policy || policy.$type !== PRIVATE_POLICY.$type || policy.publicRead !== false && policy.publicRead !== undefined) {
-      throw new Error('your private space is set up in a way plyr.fm can’t use.');
+      throw new PlainError('your private space is set up in a way plyr.fm can’t use.');
     }
   }
   /** the space and key a closed public record keeps its audio under */
@@ -91,12 +92,12 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     const address = typeof value.audioSpace === 'string' ? value.audioSpace : '';
     const match = /^(at:\/\/[^/]+\/space\/[^/]+\/[^/]+)\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(address);
     if (!match) return undefined;
-    if (match[2] !== did || match[3] !== NSID.track) throw new Error('this track’s audio is in someone else’s space.');
+    if (match[2] !== did || match[3] !== NSID.track) throw new PlainError('this track’s audio is in someone else’s space.');
     return { space: match[1], rkey: match[4] };
   }
   async function spaceCopy(where: { space: string; rkey: string }): Promise<Value> {
     const copy = await ports.space('com.atproto.space.getRecord', { space: where.space, repo: did, collection: NSID.track, rkey: where.rkey });
-    if (!object(copy) || !object(copy.value)) throw new Error('could not find the audio for this track.');
+    if (!object(copy) || !object(copy.value)) throw new PlainError('could not find the audio for this track.');
     return copy.value;
   }
   async function dropSpaceCopy(where: { space: string; rkey: string }, rkey: string) {
@@ -107,7 +108,7 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     }
   }
   async function setRules(space: string, rules: Rule[]) {
-    if (!rules.length) throw new Error('pick at least one way in.');
+    if (!rules.length) throw new PlainError('pick at least one way in.');
     const plan = rulesPlan(await ports.listPolicies(space), rules);
     for (const rule of plan.add) await ports.addPolicy(space, rule);
     for (const policy of plan.remove) await ports.removePolicy(policy);
@@ -128,19 +129,19 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
   }
   async function readPublic(rkey: string) {
     const found = await ports.getPublic(rkey);
-    if (!found) throw new Error('could not find this track. reload and try again.');
+    if (!found) throw new PlainError('could not find this track. reload and try again.');
     return found;
   }
   async function readPrivate(rkey: string): Promise<Value> {
     const found = await ports.space('com.atproto.space.getRecord', { space: privateSpace, repo: did, collection: NSID.track, rkey });
-    if (!object(found) || !object(found.value)) throw new Error('could not find this track. reload and try again.');
+    if (!object(found) || !object(found.value)) throw new PlainError('could not find this track. reload and try again.');
     return found.value;
   }
 
   /** move a track to `to`, with `rules` as its ways in when that's people you choose; `fields` go on a public record made from a private one.
    *  resolves to the public record's cid, to wait for the catalog on; only you has none */
   async function move(rkey: string, from: Audience, to: Audience, rules: Rule[] = [], fields: Value = {}): Promise<string | undefined> {
-    if (to === 'supporters' && !rules.length) throw new Error('pick at least one way in.');
+    if (to === 'supporters' && !rules.length) throw new PlainError('pick at least one way in.');
     if (from === 'only-you') {
       if (to === 'only-you') return;
       const value = { ...await readPrivate(rkey), ...fields };
@@ -193,7 +194,7 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
   async function bringOver(rkey: string, audio: { bytes: ArrayBuffer; type: string; fileType: string }, to: Audience, rules: Rule[] = []): Promise<string | undefined> {
     const current = await readPublic(rkey);
     if (!Object.hasOwn(current.value, 'supportGate') || Object.hasOwn(current.value, 'audioSpace')) return current.cid;
-    if (to === 'supporters' && !rules.length) throw new Error('pick at least one way in.');
+    if (to === 'supporters' && !rules.length) throw new PlainError('pick at least one way in.');
     const open: Value = { ...current.value };
     for (const key of ['supportGate', 'audioUrl', 'audioFileId', 'originalAudioBlob', 'originalFileId', 'originalFileType']) delete open[key];
     open.audioBlob = await ports.uploadBlob(audio.bytes, audio.type);

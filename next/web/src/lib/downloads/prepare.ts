@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import { ApiError, type Track } from '@plyr/next-core/api';
 import type { Auth } from '@plyr/next-core/auth-state';
 import { prepareDownload } from '@plyr/next-core/downloads/model';
@@ -15,7 +16,7 @@ export function prepareTrackDownload(track: Track, account: Auth<unknown>, signa
     track: id => api.track(id, { fresh: true }), artist: api.artist,
     albums: did => api.albums(did, { limit: 100 }).then(page => page.data),
     playback: id => api.playback(id, { fresh: true }).catch(error => {
-      if (error instanceof ApiError && error.status === 401) throw new Error('this track has no supported download source.');
+      if (error instanceof ApiError && error.status === 401) throw new PlainError('this track has no supported download source.');
       throw error;
     }),
     authorize: record => authorizeSupporterDownload(authConfig, account, record, downloadSession(account, signal), signal),
