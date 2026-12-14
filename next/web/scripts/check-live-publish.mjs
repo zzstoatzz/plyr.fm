@@ -9,7 +9,8 @@ import { app, browserAccount } from './live-browser-account.mjs';
 import { idFromUri } from '../edge/link-preview.js';
 
 const api = 'https://api.next.plyr.fm';
-const audioOrigin = 'https://plyr-next-audio.n8-3e9.workers.dev';
+const uploadOrigin = 'https://plyr-next-audio.n8-3e9.workers.dev';
+const audioOrigin = 'https://media.plyr.fm';
 const collection = 'fm.plyr.track';
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 // AAC with its moov after mdat, the shape of an iPhone voice memo
@@ -43,12 +44,12 @@ try {
   page.on('dialog', dialog => dialog.accept());
   page.on('request', req => {
     const url = new URL(req.url());
-    if (req.method() === 'PUT' && url.origin === audioOrigin && url.pathname.startsWith('/audio/')) events.stored ??= Date.now();
+    if (req.method() === 'PUT' && url.origin === uploadOrigin && url.pathname.startsWith('/audio/')) events.stored ??= Date.now();
     if (req.method() === 'POST' && url.href === xrpc('repo.createRecord') && req.postDataJSON()?.collection === collection) events.written ??= Date.now();
   });
   page.on('response', async response => {
     const url = new URL(response.url());
-    if (response.request().method() === 'PUT' && url.origin === audioOrigin && url.pathname.startsWith('/audio/')) events.storedStatus = response.status();
+    if (response.request().method() === 'PUT' && url.origin === uploadOrigin && url.pathname.startsWith('/audio/')) events.storedStatus = response.status();
     if (url.href === xrpc('repo.createRecord') && response.ok() && response.request().postDataJSON()?.collection === collection) created = await response.json();
   });
 

@@ -1,6 +1,9 @@
 //! plyr's public R2 buckets were first exposed on `r2.dev` hosts, which
 //! Cloudflare rate-limits and never caches. Records written then still name
 //! those hosts; the same objects are served, edge-cached, from the CDN domains.
+//! next's audio worker likewise moved from `workers.dev`, where Cloudflare's
+//! browser check can't be turned off, to `media.plyr.fm`; uploads still write
+//! to the worker's first address, so records keep naming it.
 
 const std = @import("std");
 
@@ -9,7 +12,11 @@ const Rewrite = struct { from: []const u8, to: []const u8 };
 const rewrites = [_]Rewrite{
     .{ .from = "https://pub-d4ed8a1e39d44dac85263d86ad5676fd.r2.dev/", .to = "https://audio.plyr.fm/" },
     .{ .from = "https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/", .to = "https://images.plyr.fm/" },
+    .{ .from = "https://plyr-next-audio.n8-3e9.workers.dev/", .to = media_origin ++ "/" },
 };
+
+/// next's audio worker (next/services/audio) on plyr's own domain
+pub const media_origin = "https://media.plyr.fm";
 
 /// Where plyr itself stores public audio: prod's bucket (and its CDN domain) and
 /// next's audio worker. An `audioUrl` elsewhere is only the artist's word for
@@ -20,6 +27,7 @@ pub const held_audio_prefixes = [_][]const u8{
     // the worker's whole origin: small uploads land under /audio/, large ones
     // under /media/
     "https://plyr-next-audio.n8-3e9.workers.dev/",
+    media_origin ++ "/",
 };
 
 /// SQL that is true when `column` names audio on one of `held_audio_prefixes`
@@ -47,7 +55,7 @@ pub fn canonical(allocator: std.mem.Allocator, url: []const u8) std.mem.Allocato
 /// next's cover art worker (next/services/audio/src/images.ts): copies a cover off
 /// its PDS on first request, keeps it only if it hashes to the CID, and serves
 /// sized variants with `&w=`.
-pub const image_origin = "https://plyr-next-audio.n8-3e9.workers.dev/images/";
+pub const image_origin = media_origin ++ "/images/";
 
 /// Like `canonical`, and a PDS `getBlob` cover moves to next's image worker: a PDS
 /// serves only the full-size original and may drop a blob nothing references.
@@ -125,7 +133,8 @@ test "held audio is plyr's own buckets, by prefix" {
     try std.testing.expectEqualStrings(
         "(v.audio_url IS NOT NULL AND (v.audio_url LIKE 'https://audio.plyr.fm/%' OR " ++
             "v.audio_url LIKE 'https://pub-d4ed8a1e39d44dac85263d86ad5676fd.r2.dev/%' OR " ++
-            "v.audio_url LIKE 'https://plyr-next-audio.n8-3e9.workers.dev/%'))",
+            "v.audio_url LIKE 'https://plyr-next-audio.n8-3e9.workers.dev/%' OR " ++
+            "v.audio_url LIKE 'https://media.plyr.fm/%'))",
         comptime heldAudioSql("v.audio_url"),
     );
 }
@@ -141,6 +150,10 @@ test "public bucket hosts move to their CDN domains" {
     try std.testing.expectEqualStrings(
         "https://images.plyr.fm/images/398147982ab1d2b0.png",
         try canonical(allocator, "https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/images/398147982ab1d2b0.png"),
+    );
+    try std.testing.expectEqualStrings(
+        "https://media.plyr.fm/media/abc/def",
+        try canonical(allocator, "https://plyr-next-audio.n8-3e9.workers.dev/media/abc/def"),
     );
     for ([_][]const u8{
         "https://audio.plyr.fm/audio/a.mp3",

@@ -191,7 +191,7 @@ def add_list(db, n: int, cover_blob: str | None, at_us: int) -> str:
     return uri
 
 
-IMAGES = 'https://plyr-next-audio.n8-3e9.workers.dev/images/'
+IMAGES = 'https://media.plyr.fm/images/'
 
 
 def test_every_cover_next_shows_is_checked_however_it_was_written(db, engine, fingerprinter, image_scanner) -> None:

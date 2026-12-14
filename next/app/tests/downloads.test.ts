@@ -40,8 +40,9 @@ test('ask uses an existing safe support destination without making payment manda
 });
 test('attachment routing is limited to the published service contract', () => {
   const path = '/media/' + 'a'.repeat(64) + '/12345678-1234-4123-8123-123456789abc';
-  assert.equal(attachmentUrl('https://plyr-next-audio.n8-3e9.workers.dev' + path), 'https://plyr-next-audio.n8-3e9.workers.dev' + path + '?download=1');
-  for (const url of ['https://other.test' + path, 'https://plyr-next-audio.n8-3e9.workers.dev/other', 'https://plyr-next-audio.n8-3e9.workers.dev' + path + '?other=1']) assert.equal(attachmentUrl(url), undefined);
+  assert.equal(attachmentUrl('https://media.plyr.fm' + path), 'https://media.plyr.fm' + path + '?download=1');
+  assert.equal(attachmentUrl('https://plyr-next-audio.n8-3e9.workers.dev' + path), 'https://media.plyr.fm' + path + '?download=1');
+  for (const url of ['https://other.test' + path, 'https://media.plyr.fm/other', 'https://media.plyr.fm' + path + '?other=1']) assert.equal(attachmentUrl(url), undefined);
   assert.ok(!downloadFilename(track, 'text/html').endsWith('.html'));
 });
 
@@ -52,8 +53,10 @@ test('Unicode filenames fit native filesystem component limits without splitting
 });
 
 test('processed service downloads bind both choices to the published media path', async () => {
-  const source = 'https://plyr-next-audio.n8-3e9.workers.dev/media/' + 'a'.repeat(64) + '/12345678-1234-4123-8123-123456789abc';
-  const value = { processed: true, playback: { url: source, contentType: 'audio/mpeg', sizeBytes: 1000 }, original: { url: source + '/original', contentType: 'audio/flac', fileType: 'flac', sizeBytes: 2000 } };
+  const source = 'https://media.plyr.fm/media/' + 'a'.repeat(64) + '/12345678-1234-4123-8123-123456789abc';
+  // the worker's manifest still names the upload origin it was published under
+  const stored = source.replace('https://media.plyr.fm', 'https://plyr-next-audio.n8-3e9.workers.dev');
+  const value = { processed: true, playback: { url: stored, contentType: 'audio/mpeg', sizeBytes: 1000 }, original: { url: stored + '/original', contentType: 'audio/flac', fileType: 'flac', sizeBytes: 2000 } };
   const manifest = parseDownloadManifest(value, source);
   const serviceRead = { ...read, playback: async () => ({ ...playback, availability: { status: 'available' as const, delivery: { url: source, media_type: 'audio/mpeg' } } }), manifest: async () => manifest };
   const prepared = await prepareDownload(track.id, track.record.uri, serviceRead);

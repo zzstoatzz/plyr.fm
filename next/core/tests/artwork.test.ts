@@ -41,30 +41,32 @@ test('other hosts and transformed urls are unchanged', () => {
 });
 
 test('covers copied to next\'s image worker load in its fixed sizes', () => {
-  const mirrored = 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+  const mirrored = 'https://media.plyr.fm/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
   assert.equal(thumbnailUrl(mirrored), `${mirrored}&w=96`);
   assert.equal(displayUrl(mirrored, 48, 2), `${mirrored}&w=96`);
   assert.equal(displayUrl(mirrored, 48, 3), `${mirrored}&w=192`);
   assert.equal(displayUrl(mirrored, 160, 2), `${mirrored}&w=320`);
   assert.equal(displayUrl(mirrored, 372, 3), `${mirrored}&w=1280`);
   assert.equal(displayUrl(`${mirrored}&w=320`, 372, 3), `${mirrored}&w=320`);
+  const old = mirrored.replace('https://media.plyr.fm', 'https://plyr-next-audio.n8-3e9.workers.dev');
+  assert.equal(displayUrl(old, 160, 2), `${old}&w=320`);
 });
 
 test('a cover blob loads through the sized copy, never straight off the PDS', () => {
   const cover = coverUrl('did:plc:aaaaaaaaaaaaaaaaaaaaaaaa', 'bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq');
-  assert.equal(cover, 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa');
+  assert.equal(cover, 'https://media.plyr.fm/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa');
   assert.equal(displayUrl(cover, 44, 2), `${cover}&w=96`);
 });
 
 test('bluesky avatars drawn larger than their thumbnail load as one of next\'s sized copies', () => {
   const avatar = 'https://cdn.bsky.app/img/avatar/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq@jpeg';
   assert.equal(displayUrl(avatar, 40, 2), 'https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq@jpeg');
-  assert.equal(displayUrl(avatar, 200, 2), 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&avatar=1&w=640');
+  assert.equal(displayUrl(avatar, 200, 2), 'https://media.plyr.fm/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&avatar=1&w=640');
 });
 
 test('a small bluesky avatar tries next\'s copy, then bluesky\'s thumbnail, never its ~1000px original', () => {
   const avatar = 'https://cdn.bsky.app/img/avatar/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq';
-  const copy = 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&avatar=1';
+  const copy = 'https://media.plyr.fm/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa&avatar=1';
   const thumbnail = 'https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq';
   // the home page's 52pt and 40pt slots at 2x: what the live image check caught loading the original
   assert.deepEqual(artworkSources(avatar, 52, 2), [`${copy}&w=192`, thumbnail]);
@@ -81,7 +83,7 @@ test('now playing artwork offers a sized copy before the original', () => {
     { src: 'https://images.plyr.fm/cdn-cgi/image/width=640,quality=82,format=auto/images/46848fb2bcc66ae1.jpeg', sizes: '512x512' },
     { src: plyr },
   ]);
-  const copy = 'https://plyr-next-audio.n8-3e9.workers.dev/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+  const copy = 'https://media.plyr.fm/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
   assert.deepEqual(nowPlayingArtwork(copy), [{ src: `${copy}&w=640`, sizes: '512x512' }, { src: copy }]);
   assert.deepEqual(nowPlayingArtwork('https://example.com/a.jpg'), [{ src: 'https://example.com/a.jpg' }]);
   assert.deepEqual(nowPlayingArtwork(undefined), []);

@@ -23,7 +23,7 @@ SEND_EDGE = 1568
 SEND_TYPES = ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
 # next's cover worker (next/services/audio/src/images.ts): copies a cover off its
 # PDS, keeps it only if it hashes to the CID, and serves it sized with &w=
-NEXT_IMAGES = 'https://plyr-next-audio.n8-3e9.workers.dev/images/'
+NEXT_IMAGES = ('https://media.plyr.fm/images/', 'https://plyr-next-audio.n8-3e9.workers.dev/images/')
 USER_AGENT = 'plyr.fm-next-osprey/0.1 (+https://plyr.fm)'
 
 
