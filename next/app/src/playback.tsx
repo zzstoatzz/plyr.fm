@@ -349,7 +349,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   const pauseAtEnd = useRef<string | null>(null);
   useEffect(() => {
     if (ready && status.didJustFinish && pauseAtEnd.current === current?.id && !jam.active()) { pauseAtEnd.current = null; setPlaying(false); seek(0); return; }
-    if (ready && status.didJustFinish && (jam.active() ? jam.jam?.canSeek : repeat !== 'one')) void next(false);
+    // when nothing follows, rewind: a finished player ignores play, and the lock screen's play goes straight to it
+    if (ready && status.didJustFinish && (jam.active() ? jam.jam?.canSeek : repeat !== 'one')) { const source = sequence.current, solo = !jam.active(); void next(false).then(() => { if (solo && source === sequence.current && !player.playing && player.duration > 0 && player.currentTime >= player.duration - 0.25) void accounting.seekTo(0); }); }
     // Audio status is the trigger. Queue edits must not replay a finish event.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status.didJustFinish]);
