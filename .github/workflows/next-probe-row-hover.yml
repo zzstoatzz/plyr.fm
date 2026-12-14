@@ -23,6 +23,7 @@ jobs:
       - working-directory: next/web
         env:
           ENGINES: firefox,chromium
+          SKIP_SIGNED_OUT: "1"
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
           LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}

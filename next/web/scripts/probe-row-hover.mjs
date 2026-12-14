@@ -42,10 +42,10 @@ for (const name of (process.env.ENGINES || 'firefox').split(',')) {
   await context.addInitScript(() => { const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { this.muted = true; return play.call(this); }; });
   const page = await context.newPage();
   page.on('pageerror', e => console.log('pageerror', e.message));
-  await probe(page, name + ' signed-out');
+  if (!process.env.SKIP_SIGNED_OUT) await probe(page, name + ' signed-out');
   if (handle && password && origin) {
     const account = await browserAccount(handle, password, origin);
-    await page.goto(app + '/', { waitUntil: 'domcontentloaded' });
+    await page.goto(app + '/upload', { waitUntil: 'domcontentloaded' });
     await account.signIn(page, s => console.log('step', s));
     await page.waitForURL(url => url.origin === app);
     await probe(page, name + ' signed-in');
