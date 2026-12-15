@@ -14,7 +14,7 @@ This is scripts/moderation_loop.py (#672, #683) brought onto next's log.
 
 import json
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import resources
 from typing import Literal, Protocol
 
@@ -75,8 +75,9 @@ Answer with:
   needs_a_person when you can't tell what's right.
 - sure: true only when what's in front of you settles it. Don't guess an
   artist's aliases; say what would settle it instead.
-- reason: one or two plain sentences a moderator reads in a direct message:
-  what you think and why. No personal details beyond what's below.
+- reason: one or two plain sentences, under 300 characters, that a moderator
+  reads in a direct message: what you think and why. No personal details
+  beyond what's below.
 
 <item>
 {item}
@@ -98,6 +99,7 @@ class Precedent:
 class Context:
     tracks: list[tuple[str, str | None]]
     precedents: list[Precedent]
+    waiting: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -136,6 +138,9 @@ def describe(item: Item, context: Context) -> str:
     if context.tracks:
         lines.append(f"the uploader's tracks ({len(context.tracks)}):")
         lines += [f'  {title} — credited to {artist or "-"}' for title, artist in context.tracks]
+    if context.waiting:
+        lines.append("the uploader's other items also waiting for review:")
+        lines += [f'  {title}: {why}' for title, why in context.waiting]
     if context.precedents:
         lines.append('earlier decisions on items like it:')
         lines += [
@@ -156,7 +161,14 @@ def answer_from(message) -> Answer:
     if text is None:
         raise TypeError('triage answered no text')
     raw = json.loads(text)
-    return Answer(str(raw['decision']), bool(raw['sure']), ' '.join(str(raw['reason']).split())[:400])
+    return Answer(str(raw['decision']), bool(raw['sure']), clip(' '.join(str(raw['reason']).split())))
+
+
+def clip(text: str, limit: int = 400) -> str:
+    """Shorten at a word boundary so a note never ends mid-word."""
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rsplit(' ', 1)[0].rstrip(' ,;:') + '…'
 
 
 def verdict(answer: Answer, mode: Mode, may_close: bool = True) -> Verdict:

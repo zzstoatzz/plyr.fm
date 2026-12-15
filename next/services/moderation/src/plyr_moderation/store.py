@@ -106,6 +106,23 @@ WHERE owner_did = %s AND NOT deleted ORDER BY title LIMIT 60
 # decisions people made (newest first) on the uploader's other items, on
 # items flagged for the same artists, and lately anywhere, with what each
 # review was about; a person undoing a triage decision counts too
+# the uploader's other items still waiting, with why each is open: a volume
+# flag on an account reads differently once its tracks' scan matches are beside it
+_SIBLINGS = """
+WITH closed AS (
+  SELECT subject_uri, max(id) AS id FROM plyr_moderation.events
+  WHERE action = ANY(%(closing)s) AND (subject_uri = %(owner)s OR subject_uri LIKE %(prefix)s)
+  GROUP BY subject_uri
+)
+SELECT coalesce(t.title, e.subject_uri), string_agg(coalesce(e.reason, e.reason_type, e.action), '; ' ORDER BY e.id)
+FROM plyr_moderation.events e
+LEFT JOIN closed c ON c.subject_uri = e.subject_uri
+LEFT JOIN plyr_index.track_records t ON t.record_uri = e.subject_uri
+WHERE (e.subject_uri = %(owner)s OR e.subject_uri LIKE %(prefix)s) AND e.subject_uri <> %(s)s
+  AND e.action = ANY(%(opening)s) AND e.id > coalesce(c.id, 0)
+GROUP BY e.subject_uri, t.title ORDER BY min(e.id) LIMIT 20
+"""
+
 _PRECEDENTS = """
 SELECT coalesce(t.title, l.name, a.display_name, d.subject_uri), coalesce(t.artist_name, oi.display_name, ''),
   (SELECT string_agg(coalesce(o.reason, o.reason_type, o.action), ' | ' ORDER BY o.id) FROM plyr_moderation.events o
@@ -214,6 +231,16 @@ class Store:
         """What triage reads beside an item: the uploader's tracks and precedents."""
         owner = owner_of(item.subject)
         tracks = [(title or '-', artist) for title, artist in self.conn.execute(_TRACKS, (owner,)).fetchall()]
+        siblings = self.conn.execute(
+            _SIBLINGS,
+            {
+                'opening': list(OPENING),
+                'closing': list(CLOSING),
+                's': item.subject,
+                'prefix': f'at://{owner}/%',
+                'owner': owner,
+            },
+        ).fetchall()
         artists = sorted({h.artist for h in item.heard})
         rows = self.conn.execute(
             _PRECEDENTS,
@@ -229,6 +256,7 @@ class Store:
         self.conn.rollback()
         return Context(
             tracks=tracks,
+            waiting=[(str(title), why or '-') for title, why in siblings],
             precedents=[
                 Precedent(title=str(t), owner=o or '-', found=f or '-', action=a, by=b, note=(n or None))
                 for t, o, f, a, b, n in rows

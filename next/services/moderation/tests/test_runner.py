@@ -343,3 +343,21 @@ def test_a_flag_after_the_allow_clears_nothing(conn):
     run(Store(conn), rules.load())
     # still a person's (full_copy stands aside once the account has an allow)
     assert verdict(conn, KYE_B)[:2] == ('none', 'hand_off')
+
+
+def test_triage_sees_the_uploaders_other_waiting_items(conn):
+    kye(conn)
+    flag(conn, KYE_B, 'Vibrafox - Run (0:00-2:12)')
+    account = 'did:plc:znbyv54us4ouk3tlma5hg5db'
+    conn.execute(
+        "INSERT INTO plyr_moderation.events (subject_uri, action, actor, reason) VALUES (%s,'flagged_by_rule','rule:volume','26 tracks in a day')",
+        (account,),
+    )
+    conn.commit()
+    reader = FakeReader({account: triage.Answer('needs_a_person', False, 'check the matches')})
+    run(Store(conn), rules.load(), reader, triage.Config(mode='on'))
+    assert reader.read_items == [account]
+    assert reader.contexts[0].waiting == [('Run', 'Vibrafox - Run (0:00-2:12)')]
+    assert 'Run: Vibrafox - Run (0:00-2:12)' in triage.describe(
+        Store(conn).item(Store(conn).waiting()[-1]), reader.contexts[0]
+    )

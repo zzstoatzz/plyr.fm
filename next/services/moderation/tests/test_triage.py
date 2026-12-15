@@ -70,3 +70,11 @@ def test_the_shipped_config_reads():
     with pytest.raises(ValueError):
         triage.load('[triage]\nmode = "always"\n')
     assert triage.load('').mode == 'off'
+
+
+def test_long_reasons_end_on_a_word():
+    text = ' '.join(['original'] * 80)
+    clipped = triage.clip(text)
+    assert len(clipped) <= 400
+    assert clipped.endswith('original…')
+    assert triage.clip('short') == 'short'
