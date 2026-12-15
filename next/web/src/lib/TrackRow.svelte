@@ -81,8 +81,8 @@
 	/* the stats heart is the like itself; the count beside it opens liked by */
 	.metrics .like { gap: 0.3rem; }
 	.metrics .like :global(.icon-button) { position: relative; min-width: 0; min-height: 1.4rem; padding: 0; border-radius: 0.3rem; color: inherit; background: none; }
-	/* a finger-sized target that reaches up, down and left, never over the count beside it */
-	.metrics .like :global(.icon-button)::after { content: ''; position: absolute; inset: -0.75rem 0 -0.75rem -0.75rem; }
+	/* for a finger: a target that reaches up, down and left, never over the count beside it */
+	@media (pointer: coarse) { .metrics .like :global(.icon-button)::after { content: ''; position: absolute; inset: -0.75rem 0 -0.75rem -0.75rem; } }
 	.metrics .like :global(.icon-button.liked) { color: var(--accent); }
 	.metrics .like :global(.icon-button:hover) { color: var(--text); background: none; }
 	.row-actions { grid-area: actions; position: relative; z-index: 2; display: flex; justify-content: flex-end; align-items: center; }

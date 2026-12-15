@@ -34,6 +34,9 @@ async function verify(browser, origin, width) {
         continue;
       }
       await heart.waitFor();
+      // the heart's reach is for fingers; with a mouse, the artist name above it stays the artist link
+      if (await row.locator('.artist').isVisible()) assert.ok(await row.locator('.artist').evaluate(node => { const r = node.getBoundingClientRect();
+        return [0.25, 0.5, 0.75].every(f => document.elementFromPoint(r.x + r.width * f, r.y + r.height * 0.75)?.closest('a') === node); }), `${name} at ${width}px: the artist name is the artist link all along`);
       if (width >= 1240) {
         const stats = await row.locator('.metrics').boundingBox();
         const length = await row.locator('.duration').boundingBox();
