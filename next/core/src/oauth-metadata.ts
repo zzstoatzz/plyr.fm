@@ -15,7 +15,7 @@ export function oauthMetadata(config: AuthConfig, applicationType: 'web' | 'nati
 	const filename = native ? 'oauth-native-client-metadata.json' : 'oauth-client-metadata.json';
 	return {
 		client_id: `${SITE_URL}/${filename}`,
-		client_name: 'plyr.fm (next)',
+		client_name: 'plyr.fm',
 		client_uri: SITE_URL,
 		redirect_uris: [native ? NATIVE_REDIRECT_URI : `${SITE_URL}/oauth/callback`],
 		scope: registeredScopeParts(config).join(' '),
