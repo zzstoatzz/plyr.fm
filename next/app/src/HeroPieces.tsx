@@ -24,10 +24,11 @@ export function shuffled<T>(items: T[]): T[] {
 }
 
 /** Blurred artwork behind a hero, fading into the page at the top and bottom. */
-export function HeroBackdrop({ uri, height }: { uri: string; height: number }) {
+export function HeroBackdrop({ uri, color, height }: { uri?: string; height: number; /** a plain wash in the artist's chosen color instead of artwork */ color?: string }) {
   const theme = useAppearance();
   return <View aria-hidden pointerEvents="none" style={[styles.backdrop, { height }]}>
-    <Backdrop key={uri} uri={uri} opacity={theme.dark ? 0.6 : 0.7} />
+    {uri ? <Backdrop key={uri} uri={uri} opacity={theme.dark ? 0.6 : 0.7} />
+      : color ? <View style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: theme.dark ? 0.45 : 0.35 }]} /> : null}
     {/* 100% so the fade covers a backdrop wider than the window (the queue's bleeds past the page padding) */}
     <Svg style={StyleSheet.absoluteFill} width="100%" height={height}>
       <Defs><LinearGradient id="hero-fade" x1="0" y1="0" x2="0" y2="1">
