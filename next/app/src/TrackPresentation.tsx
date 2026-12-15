@@ -7,6 +7,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
 import { Cover, artistName } from './CatalogPieces';
+import { useAlbumId } from './use-album-id';
 
 export function TrackPresentation({ track, controls, stats, utilities, access, comments, byline }: {
   track: Track; controls: ReactNode; stats: ReactNode; utilities: ReactNode; access?: ReactNode; comments?: ReactNode;
@@ -36,7 +37,7 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
         </Link>)}
         {byline && <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' }}>· {byline}</Text>}
       </View>
-      {track.metadata.album && <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' }}>{track.metadata.album}</Text>}
+      {track.metadata.album && <TrackAlbumLine track={track} />}
     </View>
     <View style={styles.controls}>{controls}</View>
     <View style={styles.tags}><Tags track={track} navigate={target => router.navigate(target)} centered testID="track-tags" /></View>
@@ -46,6 +47,15 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
     {track.metadata.description && <View style={styles.description}><Prose>{track.metadata.description}</Prose></View>}
     {comments}
   </View>;
+}
+
+/** The album under the byline; a link once the artist's album by that name is found. */
+function TrackAlbumLine({ track }: { track: Track }) {
+  const theme = useAppearance();
+  const id = useAlbumId(track);
+  const style = { color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' } as const;
+  if (!id) return <Text style={style}>{track.metadata.album}</Text>;
+  return <Link testID="track-album" href={{ pathname: '/album/[id]', params: { id } }} accessibilityLabel={`Album: ${track.metadata.album}`} style={style}>{track.metadata.album}</Link>;
 }
 
 const styles = StyleSheet.create({
