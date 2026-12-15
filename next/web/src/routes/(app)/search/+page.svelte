@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { RECENT_SEARCHES_KEY, matchingTags as tagsMatching, readRecentSearches, rememberSearch } from '@plyr/next-core/search/explore';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -23,21 +24,17 @@
 		void api.tags(100, request.signal).then(({ data }) => { browseTags = data; }, () => {});
 		return () => request.abort();
 	});
-	const recentKey = 'plyr:recent-searches';
 	const filters = [[undefined, 'all'], ['track', 'tracks'], ['artist', 'artists'], ['album', 'albums'], ['playlist', 'playlists']] as const;
 	const type = $derived(data.type);
 	const resultIcons = { track: 'music', artist: 'user', album: 'library', playlist: 'queue' } as const;
 
 	onMount(() => {
-		try {
-			const saved: unknown = JSON.parse(localStorage.getItem(recentKey) ?? '[]');
-			if (Array.isArray(saved)) recent = saved.filter((value): value is string => typeof value === 'string' && value.length >= 2 && value.length <= 100).slice(0, 6);
-		} catch {}
+		try { recent = readRecentSearches(localStorage.getItem(RECENT_SEARCHES_KEY)); } catch {}
 	});
 
 	function saveRecent(entries: string[]) {
 		recent = entries;
-		try { localStorage.setItem(recentKey, JSON.stringify(entries)); } catch {}
+		try { localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(entries)); } catch {}
 	}
 
 	function clearRecent() {
@@ -47,7 +44,7 @@
 
 	function rememberQuery(query: string) {
 		if (query.length < 2) return;
-		saveRecent([query, ...recent.filter(value => value.toLowerCase() !== query.toLowerCase())].slice(0, 6));
+		saveRecent(rememberSearch(recent, query));
 	}
 
 	function searchHref(query: string, kind?: SearchHit['type']) {
@@ -57,7 +54,7 @@
 	let preview = $state.raw<Preview>();
 	const term = $derived(query.trim());
 	const length = $derived([...term].length);
-	const matchingTags = $derived(length >= 2 ? browseTags.filter(tag => tag.name.toLocaleLowerCase().includes(term.toLocaleLowerCase())).slice(0, 8) : []);
+	const matchingTags = $derived(tagsMatching(browseTags, term));
 	const matching = $derived(preview?.query === term && preview.type === type ? preview : undefined);
 	const suggestionCount = $derived(matching && 'results' in matching ? matching.results.length : 0);
 
