@@ -12,7 +12,7 @@ const query = @import("../internal/http/query.zig");
 pub const Route = union(enum) {
     audio: []const u8,
     track: []const u8,
-    /// `/tracks/{id}/play`: plays are counted by plyr.fm's own player now
+    /// `/tracks/{id}/play`: gone; plays are counted with `recordPlay` by AT-URI
     play: []const u8,
     /// a path and the XRPC method (or plyr.fm page) that answers it now
     moved: Moved,
@@ -82,7 +82,7 @@ const public_headers: []const std.http.Header = &.{
 };
 
 const play_gone =
-    \\{"error":"Gone","message":"plyr.fm counts plays in its own player now. Read tracks with fm.plyr.unspecced.getTrack and audio with fm.plyr.unspecced.getPlayback; see https://docs.plyr.fm/developers/xrpc/"}
+    \\{"error":"Gone","message":"this route is gone. count a play with POST /xrpc/fm.plyr.unspecced.recordPlay?uri=&occurrence=&listener=, and read tracks with fm.plyr.unspecced.getTrack; see https://docs.plyr.fm/developers/migrating/"}
 ;
 
 /// Where a moved path lives now: `/xrpc/{namespace}.unspecced.{method}` with the
