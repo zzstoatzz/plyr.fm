@@ -58,6 +58,44 @@ test("copies a verified cover off the PDS once, then serves it from R2", async (
   expect(calls.filter(url => url.includes("getBlob")).length).toBe(1);
 });
 
+test("follows a PDS getBlob redirect to its blob store (Bluesky hosts answer 307)", async () => {
+  const cid = await cidFor(png);
+  const env = { IMAGES: bucket() };
+  const presigned = "https://blobs.r2.example/blocks/x?X-Amz-Expires=60";
+  const redirects: (RequestRedirect | undefined)[] = [];
+  const get = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === `https://plc.directory/${did}`) return Response.json({ service: [{ id: "#atproto_pds", serviceEndpoint: "https://pds.example" }] });
+    if (url.startsWith("https://pds.example/xrpc/com.atproto.sync.getBlob?")) {
+      redirects.push(init?.redirect);
+      return new Response(null, { status: 307, headers: { location: presigned } });
+    }
+    if (url === presigned) return new Response(png, { headers: { "content-type": "image/png" } });
+    return new Response(null, { status: 404 });
+  }) as typeof fetch;
+  const response = await routeImages(new Request(`https://w.example/images/${cid}?did=${did}`), env as never, get);
+  expect(response!.status).toBe(200);
+  expect(new Uint8Array(await response!.arrayBuffer())).toEqual(png);
+  expect(env.IMAGES.objects.has(`images/${cid}`)).toBe(true);
+  expect(redirects).toEqual(["manual"]);
+});
+
+test("won't follow a getBlob redirect off https, or redirect loops", async () => {
+  const cid = await cidFor(png);
+  for (const location of ["http://blobs.example/x", "https://pds.example/xrpc/com.atproto.sync.getBlob?loop=1"]) {
+    const env = { IMAGES: bucket() };
+    const get = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === `https://plc.directory/${did}`) return Response.json({ service: [{ id: "#atproto_pds", serviceEndpoint: "https://pds.example" }] });
+      if (url.startsWith("https://pds.example/")) return new Response(null, { status: 307, headers: { location } });
+      return new Response(png);
+    }) as typeof fetch;
+    const response = await routeImages(new Request(`https://w.example/images/${cid}?did=${did}`), env as never, get);
+    expect(response!.status).toBe(404);
+    expect(env.IMAGES.objects.size).toBe(0);
+  }
+});
+
 test("refuses bytes that don't hash to the CID", async () => {
   const cid = await cidFor(png);
   const env = { IMAGES: bucket() };
