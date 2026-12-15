@@ -109,7 +109,9 @@ try {
   stage = 'opening the report sheet on the artist page';
   const artistName = track.artist.profile?.display_name?.trim() || track.artist.profile?.handle || track.artist.did;
   await page.goto(app + '/u/' + track.artist.did);
-  await page.getByRole('button', { name: 'Report ' + artistName, exact: true }).click();
+  // report lives in the artist page's ⋯ menu (#3271), next to block
+  await page.getByRole('button', { name: 'Options for ' + artistName, exact: true }).click();
+  await page.getByRole('group', { name: 'Options for ' + artistName, exact: true }).getByRole('button', { name: 'report ' + artistName, exact: true }).click();
   const artistSheet = page.getByRole('dialog', { name: 'report ' + artistName, exact: true });
   await artistSheet.waitFor();
   assert.equal(await artistSheet.getByText("sexual content that isn't marked").count(), 0, 'the sensitive-audio reason is track-only');

@@ -1,4 +1,5 @@
 import { PlainError } from './plain-error.ts';
+import { postCoordinator } from './coordinator-post.ts';
 import type { AuthConfig } from './auth-config.ts';
 import type { Auth } from './auth-state.ts';
 import type { QueueSeed } from './personal-playback.ts';
@@ -16,8 +17,8 @@ export function createQueueAdmission(
       if (!identity.ok) throw new PlainError('sign in again to save your queue across devices');
       const service: unknown = await identity.json();
       if (!service || typeof service !== 'object' || !('token' in service) || typeof service.token !== 'string') throw new PlainError('could not authorize your queue');
-      const response = await fetch(`${JAM_COORDINATOR_URL}/v1/playback/join`, {
-        method: 'POST', signal: controller.signal, headers: { 'content-type': 'application/json', ...coordinatorHeaders },
+      const response = await postCoordinator(`${JAM_COORDINATOR_URL}/v1/playback/join`, {
+        signal: controller.signal, headers: { 'content-type': 'application/json', ...coordinatorHeaders },
         body: JSON.stringify({ serviceToken: service.token, clientId, initial, resumePlaying }),
       });
       const body: unknown = await response.json();
