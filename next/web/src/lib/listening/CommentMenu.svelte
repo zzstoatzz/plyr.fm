@@ -3,9 +3,10 @@
   import { commentAuthor } from '@plyr/next-core/timed-comments';
   import { clock } from '$lib/tracks';
   import Icon from '$lib/ui/Icon.svelte';
+  import BlockButton from '$lib/moderation/BlockButton.svelte';
   import { placePopover } from './popover';
 
-  /** One ⋯ per comment: delete for your own, report for anyone else's. */
+  /** One ⋯ per comment: delete for your own, report or block for anyone else's. */
   let { comment, mine, remove, report }: { comment: TrackComment; mine: boolean; remove: () => void; report: (trigger: HTMLButtonElement) => void } = $props();
   let panel: HTMLDivElement;
   let trigger: HTMLButtonElement;
@@ -25,6 +26,7 @@
     <button class="text-button danger" type="button" onclick={() => pick(remove)}><Icon name="trash" size={18} />delete comment</button>
   {:else}
     <button class="text-button" type="button" onclick={() => pick(() => report(trigger))}><Icon name="ph_flag" size={18} />report this comment</button>
+    <BlockButton did={comment.author.did} name={commentAuthor(comment)} done={() => panel.hidePopover()} />
   {/if}
 </div>
 

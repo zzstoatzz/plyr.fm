@@ -14,6 +14,7 @@
 	import Likers from './listening/Likers.svelte';
 	import TrackActions from './listening/TrackActions.svelte';
 	import { pressMenu } from './listening/press-menu';
+	import { blocks } from './blocks.svelte';
 	import RowPlaybackProblem from './listening/RowPlaybackProblem.svelte';
 	import { compactCount, postedAt } from './listening/format';
 
@@ -33,6 +34,7 @@
 	}
 </script>
 
+{#if !blocks.has(track.artist.did)}
 <div class="track" class:numbered={number !== undefined} class:current={currentTrack} data-testid={testid} data-track-id={track.id} use:pressMenu={(x, y) => actions?.openAt(x, y)}>
 	<button class="playback" type="button" data-testid="track-play-control" aria-label={`${playing ? 'Pause' : 'Play'} ${title}`} onclick={toggle}>
 		<span class="cover">
@@ -52,6 +54,7 @@
 	</div>
 	<span class="duration">{clock(track.metadata.duration_seconds)}</span>
 </div>
+{/if}
 
 <style>
 	.track { -webkit-touch-callout: none; position: relative; display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto 3rem; align-items: center; gap: 0.75rem; min-height: 4.65rem; padding-inline: 0.75rem; margin-inline: -0.75rem; border-radius: 0.6rem; }

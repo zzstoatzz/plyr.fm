@@ -1,4 +1,5 @@
 import { createApi } from '@plyr/next-core/api';
+import { withoutBlocked } from '@plyr/next-core/blocked-accounts';
 
 export const apiOrigin = (import.meta.env.PUBLIC_API_URL || 'https://api.next.plyr.fm').replace(/\/$/, '');
 const listenerKey = 'plyr-next:anonymous-play-listener';
@@ -17,7 +18,23 @@ function listenerId(): string {
 	return listener;
 }
 
-export const api = createApi(apiOrigin, listenerId);
+/** answers about one thing asked for by name; the screen showing it decides what a block means there */
+const UNFILTERED = new Set(['track', 'playback', 'trackWaveform', 'artist', 'artistMetrics', 'recordPlay', 'reportPlaybackProblem', 'awaitRecord', 'stats', 'statsOverview', 'statsPeople', 'atlas']);
+let blocked: () => ReadonlySet<string> = () => new Set();
+/** blocked-accounts registers its list here; importing it from this module would loop through auth */
+export function filterBlocked(source: () => ReadonlySet<string>) { blocked = source; }
+
+/** the appview client, with whatever accounts the listener blocked taken out of every list it returns, as in the iOS app */
+function filtered<T extends Record<string, unknown>>(client: T): T {
+	return Object.fromEntries(Object.entries(client).map(([name, call]) => [name,
+		typeof call !== 'function' || UNFILTERED.has(name) ? call
+			: (...args: unknown[]) => {
+				const result = call(...args);
+				return result instanceof Promise ? result.then(value => withoutBlocked(value, blocked())) : result;
+			}])) as T;
+}
+
+export const api = filtered(createApi(apiOrigin, listenerId));
 
 export async function accountIdentity(did: string, signal: AbortSignal): Promise<{ avatar?: string; name?: string }> {
 	const artist = await api.artist(did, signal).catch(() => undefined);
