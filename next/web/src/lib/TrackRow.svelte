@@ -45,20 +45,21 @@
 	<div class="name">
 		<a class="truncate title" href={trackHref(track)}>{title}</a>
 		<a class="truncate artist" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>{artistName(track)}</a>
-		<div class="metrics"><span aria-label={`${track.metrics.play_count} ${track.metrics.play_count === 1 ? 'play' : 'plays'}`}><Icon name="play" size={10} />{compactCount(track.metrics.play_count)}</span><Likers {track} /><time datetime={track.metadata.created_at}>{postedAt(track.metadata.created_at)}</time></div>
 		<RowPlaybackProblem {track} held={currentTrack} />
 	</div>
 	<div class="row-actions">
 	<button class="icon-button add" type="button" aria-label={`Add ${title} to queue`} disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="queue" size={20} /></button>
-	<LikeButton {track} count={false} named /><TrackActions bind:this={actions} {track} />
+	<TrackActions bind:this={actions} {track} />
 	</div>
+	<div class="metrics"><span aria-label={`${track.metrics.play_count} ${track.metrics.play_count === 1 ? 'play' : 'plays'}`}><Icon name="play" size={10} />{compactCount(track.metrics.play_count)}</span><span class="like"><LikeButton {track} count={false} named size={12} /><Likers {track} icon={false} /></span><time datetime={track.metadata.created_at}>{postedAt(track.metadata.created_at)}</time></div>
 	<span class="duration">{clock(track.metadata.duration_seconds)}</span>
 </div>
 {/if}
 
 <style>
-	.track { -webkit-touch-callout: none; position: relative; display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto 3rem; align-items: center; gap: 0.75rem; min-height: 4.65rem; padding-inline: 0.75rem; margin-inline: -0.75rem; border-radius: 0.6rem; }
-	.playback { display: block; border: 0; border-radius: 0.42rem; padding: 0; background: transparent; }
+	/* two lines (title, artist) with the stats under them; the actions and length on the right */
+	.track { -webkit-touch-callout: none; position: relative; display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto 3rem; grid-template-areas: "cover name actions duration" "cover metrics actions duration"; align-items: center; align-content: center; column-gap: 0.75rem; min-height: 4.65rem; padding-inline: 0.75rem; margin-inline: -0.75rem; border-radius: 0.6rem; }
+	.playback { grid-area: cover; display: block; border: 0; border-radius: 0.42rem; padding: 0; background: transparent; }
 	.playback::after { content: ''; position: absolute; inset: 0; z-index: 1; }
 	.cover { position: relative; display: block; border-radius: inherit; overflow: hidden; }
 	.play { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.5); color: white; opacity: 0; }
@@ -70,17 +71,31 @@
 	.numbered .cover:has(.play.playing) .number, .numbered:hover .number, .numbered .playback:focus-visible .number { visibility: hidden; }
 	.numbered.current .number, .numbered.current .title { color: var(--accent); }
 	.numbered .artist { display: none; }
-	.name { display: grid; justify-items: start; min-width: 0; }
+	.name { grid-area: name; align-self: end; display: grid; justify-items: start; min-width: 0; }
 	.name a { position: relative; z-index: 2; max-width: 100%; }
 	.title { font-weight: 650; }
 	.artist, .duration { color: var(--muted); font-size: var(--t-14); }
-	.metrics { position: relative; z-index: 2; display: flex; align-items: center; gap: 0.8rem; color: var(--faint); font-size: var(--t-12); min-height: 1.4rem; }
+	.metrics { grid-area: metrics; align-self: start; position: relative; z-index: 2; display: flex; align-items: center; gap: 0.8rem; color: var(--faint); font-size: var(--t-12); min-height: 1.4rem; }
 	.metrics time { white-space: nowrap; }
 	.metrics > span { display: flex; align-items: center; gap: 0.3rem; }
-	.row-actions { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+	/* the stats heart is the like itself; the count beside it opens liked by */
+	.metrics .like { gap: 0.3rem; }
+	.metrics .like :global(.icon-button) { position: relative; min-width: 0; min-height: 1.4rem; padding: 0; border-radius: 0.3rem; color: inherit; background: none; }
+	/* for a finger: a target that reaches up, down and left, never over the count beside it */
+	@media (pointer: coarse) { .metrics .like :global(.icon-button)::after { content: ''; position: absolute; inset: -0.75rem 0 -0.75rem -0.75rem; } }
+	.metrics .like :global(.icon-button.liked) { color: var(--accent); }
+	.metrics .like :global(.icon-button:hover) { color: var(--text); background: none; }
+	.row-actions { grid-area: actions; position: relative; z-index: 2; display: flex; justify-content: flex-end; align-items: center; }
 	.track:hover, .track:focus-within { background: var(--hover); }
-	.duration { text-align: end; font-variant-numeric: tabular-nums; }
+	.duration { grid-area: duration; text-align: end; font-variant-numeric: tabular-nums; }
 	.add { position: relative; z-index: 2; color: var(--muted); }
-	@media (hover: hover) { .track:not(:hover, :focus-within) .row-actions > :global(:not(.liked)) { opacity: 0; } }
-	@media (max-width: 520px) { .track { grid-template-columns: 3.25rem minmax(0, 1fr) auto; padding-inline: 0.5rem; margin-inline: -0.5rem; } .numbered { grid-template-columns: 2.25rem minmax(0, 1fr) auto 2.75rem; } .numbered .metrics, .numbered .row-actions > :global(:nth-child(-n+2)) { display: none; } .numbered .duration { display: block; } .duration, .metrics time { display: none; } }
+	@media (hover: hover) { .track:not(:hover, :focus-within) .row-actions { opacity: 0; } }
+	/* where a list opts in (.one-line-rows) and there's room: one line, the stats in columns beside the length */
+	@media (min-width: 1240px) {
+		:global(.one-line-rows) .track { min-height: 4rem; grid-template-columns: 3.25rem minmax(0, 1fr) auto auto 3rem; grid-template-areas: "cover name actions metrics duration"; }
+		:global(.one-line-rows) .numbered { grid-template-columns: 2.25rem minmax(0, 1fr) auto auto 3rem; }
+		:global(.one-line-rows) .name, :global(.one-line-rows) .metrics { align-self: center; }
+		:global(.one-line-rows) .metrics { display: grid; grid-template-columns: 3.25rem 3.25rem 4.5rem; gap: 0.5rem; font-size: var(--t-12-8); }
+	}
+	@media (max-width: 520px) { .track { grid-template-columns: 3.25rem minmax(0, 1fr) auto; grid-template-areas: "cover name actions" "cover metrics actions"; padding-inline: 0.5rem; margin-inline: -0.5rem; } .numbered { grid-template-columns: 2.25rem minmax(0, 1fr) auto 2.75rem; grid-template-areas: "cover name actions duration" "cover metrics actions duration"; } .numbered .metrics, .numbered .row-actions > :global(:nth-child(1)) { display: none; } .numbered .duration { display: block; } .duration, .metrics time { display: none; } }
 </style>

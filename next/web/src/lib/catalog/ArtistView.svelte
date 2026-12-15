@@ -218,7 +218,7 @@
 		{/each}
 	</div>
 	{#each tabs as item (item)}
-		<div class="panel" class:own={item === 'tracks'} id={`${id}-panel-${item}`} role="tabpanel" aria-labelledby={`${id}-tab-${item}`} hidden={item !== tab} tabindex="0">
+		<div class="panel one-line-rows" class:own={item === 'tracks'} id={`${id}-panel-${item}`} role="tabpanel" aria-labelledby={`${id}-tab-${item}`} hidden={item !== tab} tabindex="0">
 			{#if item === tab}
 				{@const view = views[item]}
 				{@const collections = item === 'albums' || item === 'playlists' ? views[item].data.filter(entry => owner || entry.metrics.available_count > 0) : []}
@@ -295,14 +295,6 @@
 		.avatar { width: 100%; max-width: 16rem; }
 		.cards { grid-template-columns: minmax(0, 1fr); }
 		.catalog { padding-top: 1rem; }
-	}
-	@media (min-width: 1240px) {
-		/* rows go to one line: plays, likes and when line up in columns, as on home */
-		.panel :global(.track) { min-height: 4rem; }
-		.panel :global(.name) { grid-template-columns: minmax(0, 1fr) auto; column-gap: 2rem; align-items: center; }
-		.panel :global(.name > a) { grid-column: 1; }
-		.panel.own :global(.metrics) { grid-row: 1; }
-		.panel :global(.metrics) { grid-column: 2; grid-row: 1 / 3; display: grid; grid-template-columns: 3.25rem 3.25rem 4.5rem; gap: 0.5rem; font-size: var(--t-12-8); }
 	}
 	@media (max-width: 720px) {
 		header { flex-direction: column; text-align: center; gap: 1rem; padding-top: 0.5rem; }

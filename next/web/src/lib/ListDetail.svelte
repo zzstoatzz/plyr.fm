@@ -139,7 +139,7 @@
 			{/await}
 		{/key}
 	{:else}
-		<section class="members" aria-label={`${title} tracks`}>
+		<section class="members one-line-rows" aria-label={`${title} tracks`}>
 			{#each list.members as member, index (member.position)}
 				{#if member.track}<TrackRow track={member.track} collection={tracks} label={title} number={list.object === 'album' ? index + 1 : undefined} />
 				{:else}<p class="state unavailable">{#if list.object === 'album'}<span class="number">{index + 1}</span>{/if}<span>track unavailable</span></p>{/if}
@@ -190,14 +190,6 @@
 		.long { display: none; }
 		.short { display: inline; }
 		.body { padding-top: 1rem; }
-	}
-	@media (min-width: 1240px) {
-		/* rows go to one line: plays, likes and when line up in columns, as on home */
-		.members :global(.track) { min-height: 4rem; }
-		.members :global(.name) { grid-template-columns: minmax(0, 1fr) auto; column-gap: 2rem; align-items: center; }
-		.members :global(.name > a) { grid-column: 1; }
-		.members :global(.numbered .metrics) { grid-row: 1; }
-		.members :global(.metrics) { grid-column: 2; grid-row: 1 / 3; display: grid; grid-template-columns: 3.25rem 3.25rem 4.5rem; gap: 0.5rem; font-size: var(--t-12-8); }
 	}
 	@media (max-width: 720px) {
 		header { flex-direction: column; align-items: center; text-align: center; gap: 1.1rem; padding-top: 0.5rem; }
