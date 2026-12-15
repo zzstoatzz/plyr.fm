@@ -11,9 +11,9 @@ doesn't run an agent for you; you bring your own.
 ## what to send your agent
 
 > set up my plyr.fm account using the skill at
-> https://sites.wisp.place/plyr.fm/docs/agents/plyr-artist/SKILL.md
+> https://docs.plyr.fm/agents/plyr-artist/SKILL.md
 
-the [skill](https://sites.wisp.place/plyr.fm/docs/agents/plyr-artist/SKILL.md)
+the [skill](https://docs.plyr.fm/agents/plyr-artist/SKILL.md)
 tells the agent how to get a small helper program and use it. if your agent
 installs skills, it can install that file as one.
 
