@@ -136,7 +136,7 @@
 	<form class="add" bind:this={form} onsubmit={event => { event.preventDefault(); void add(handle); }}>
 		<label for="add-account-handle">add account</label>
 		<div class="field">
-			<AccountInput id="add-account-handle" bind:value={handle} disabled={busy} select={value => { void add(value); }} />
+			<AccountInput prefix="add-account" bind:value={handle} disabled={busy} select={value => { void add(value); }} />
 			<button class="go" type="submit" disabled={busy || !handle.trim()}>{busy ? '…' : 'continue'}</button>
 		</div>
 		{#if addFailure}<p class="failure" role="alert">{addFailure}</p>{/if}
