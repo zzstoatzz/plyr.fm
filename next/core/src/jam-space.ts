@@ -4,6 +4,7 @@ import type { Agent, Auth, Did } from './auth-state.ts';
 import { createGatedAudio, type SpaceAudioSdk, type SpaceAudioTransport } from './gated-audio.ts';
 import { didDocument, pdsEndpoint } from './identity.ts';
 import { spaceXrpcBody, spaceXrpcPath, toSpaceWire } from './space-address.ts';
+import { postCoordinator } from './coordinator-post.ts';
 
 export interface InitialJam {
   queue: { id: string; uri: string; cid: string; durationMs: number }[];
@@ -130,8 +131,8 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
       const serviceBody = await service.json() as { token?: unknown };
       const delegationBody = await delegation.json() as { token?: unknown };
       if (typeof serviceBody.token !== 'string' || typeof delegationBody.token !== 'string') throw new PlainError('could not authorize this jam');
-      const response = await fetch(`${JAM_COORDINATOR_URL}/v1/jams/join`, {
-        method: 'POST', headers: { 'content-type': 'application/json', ...headers }, signal: controller.signal,
+      const response = await postCoordinator(`${JAM_COORDINATOR_URL}/v1/jams/join`, {
+        headers: { 'content-type': 'application/json', ...headers }, signal: controller.signal,
         body: JSON.stringify({ host, key, serviceToken: serviceBody.token, delegationToken: delegationBody.token, initial })
       });
       const body = await response.json() as { ticket?: unknown; error?: { message?: string } };
