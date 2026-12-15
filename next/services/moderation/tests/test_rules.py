@@ -145,3 +145,9 @@ def test_a_volume_flag_on_an_account_already_labelled_ai_is_already_answered():
     # a report on a labelled account is still a person's
     report = Opening(90, 'reported', 'did:plc:r', 'spam')
     assert judge(Item(account, [report], 'account', labelled_ai=True), SHIPPED).action == 'hand_off'
+
+
+def test_a_mix_stays_a_mix_when_one_of_its_artists_was_allowed():
+    reason = 'Degiheugi - Blues and Sushi (0:00-5:12)\nBoogie Belgique - Volta (29:36-34:24)'
+    item = track(reason, artist_name='AddLine', duration=3600, cleared_artists=frozenset({'degiheugi'}))
+    assert judge(item, SHIPPED).rule == 'mix'

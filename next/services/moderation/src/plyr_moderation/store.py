@@ -75,7 +75,7 @@ SELECT EXISTS (
 # decision was a person allowing them
 _ALLOWED_HEARD = """
 WITH latest AS (
-  SELECT DISTINCT ON (subject_uri) subject_uri, action, actor FROM plyr_moderation.events
+  SELECT DISTINCT ON (subject_uri) subject_uri, id, action, actor FROM plyr_moderation.events
   WHERE subject_uri LIKE %(prefix)s AND subject_uri <> %(s)s
     AND action IN ('acknowledged', 'override_allow', 'override_exclude', 'override_clear', 'reopened')
   ORDER BY subject_uri, id DESC
@@ -83,6 +83,10 @@ WITH latest AS (
 SELECT f.reason FROM plyr_moderation.events f JOIN latest l USING (subject_uri)
 WHERE l.action = 'override_allow' AND l.actor NOT LIKE 'rule:%%'
   AND f.action = 'flagged_by_scan' AND f.actor = 'scan:audd'
+  -- only the review the person allowed: flags after it are nobody's decision yet
+  AND f.id < l.id
+  AND f.id > coalesce((SELECT max(p.id) FROM plyr_moderation.events p WHERE p.subject_uri = l.subject_uri
+    AND p.id < l.id AND p.action IN ('acknowledged', 'override_allow', 'override_exclude')), 0)
 """
 
 _LABELLED_AI = """
@@ -109,9 +113,10 @@ SELECT coalesce(t.title, l.name, a.display_name, d.subject_uri), coalesce(t.arti
      AND o.id > coalesce((SELECT max(p.id) FROM plyr_moderation.events p WHERE p.subject_uri = d.subject_uri
        AND p.id < d.id AND p.action = ANY(%(closing)s)), 0)),
   d.action,
-  CASE WHEN d.action IN ('override_clear', 'reopened') AND EXISTS (
-    SELECT 1 FROM plyr_moderation.events r WHERE r.subject_uri = d.subject_uri AND r.id < d.id
-      AND r.actor = 'rule:triage') THEN 'a person, undoing your earlier answer,' ELSE 'a person' END,
+  CASE WHEN d.action IN ('override_clear', 'reopened') AND (
+    SELECT r.actor FROM plyr_moderation.events r WHERE r.subject_uri = d.subject_uri AND r.id < d.id
+      AND r.action = ANY(%(closing)s) ORDER BY r.id DESC LIMIT 1) = 'rule:triage'
+    THEN 'a person, undoing your earlier answer,' ELSE 'a person' END,
   d.reason
 FROM plyr_moderation.events d
 LEFT JOIN plyr_index.track_records t ON t.record_uri = d.subject_uri

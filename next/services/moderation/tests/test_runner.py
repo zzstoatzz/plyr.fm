@@ -290,7 +290,7 @@ def test_triage_learns_from_a_person_undoing_it(conn):
     assert verdict(conn, other)[:2] == ('triage', 'hand_off')
 
 
-def test_triage_reads_at_most_per_run_and_survives_errors(conn):
+def test_a_read_that_fails_is_recorded_once(conn):
     seed(conn)
 
     class Broken:
@@ -299,6 +299,47 @@ def test_triage_reads_at_most_per_run_and_survives_errors(conn):
 
     tally = run(Store(conn), rules.load(), Broken(), triage.Config(mode='on'))
     assert tally['triage_failed'] == 1
-    assert verdict(conn, PART)[:2] == ('none', 'hand_off')
+    assert verdict(conn, PART)[:2] == ('triage', 'hand_off')
+    # recorded, so it isn't read (and paid for) again every run
+    assert run(Store(conn), rules.load(), Broken(), triage.Config(mode='on')) == {}
+
+
+def test_triage_reads_at_most_per_run(conn):
+    seed(conn)
     tally = run(Store(conn), rules.load(), FakeReader({}), triage.Config(mode='on', per_run=0))
-    assert tally == {'triage_deferred': 1}
+    assert tally['triage_deferred'] == 1
+    assert verdict(conn, PART)[:2] == ('none', 'hand_off')
+
+
+def test_a_run_without_claude_keeps_what_claude_said(conn):
+    seed(conn)
+    reader = FakeReader({PART: triage.Answer('keep_off_feeds', True, 'the whole record')})
+    run(Store(conn), rules.load(), reader, triage.Config(mode='on'))
+    assert run(Store(conn), rules.load()) == {}
+    assert verdict(conn, PART) == ('triage', 'override_exclude', 'dry_run', False)
+
+
+def test_triage_never_closes_a_report(conn):
+    conn.execute(
+        "INSERT INTO plyr_moderation.events (subject_uri, action, actor, reason_type, reason) VALUES (%s,'reported','did:plc:r','harassment','mean')",
+        (PART,),
+    )
+    conn.commit()
+    reader = FakeReader({PART: triage.Answer('nothing_wrong', True, 'not harassment')})
+    run(Store(conn), rules.load(), reader, triage.Config(mode='on'))
+    assert verdict(conn, PART) == ('triage', 'acknowledged', 'dry_run', False)
+
+
+def test_a_flag_after_the_allow_clears_nothing(conn):
+    kye(conn)
+    flag(conn, KYE_A, 'Vibrafox - Wonder (0:00-4:24)')
+    conn.execute(
+        "INSERT INTO plyr_moderation.events (subject_uri, action, actor) VALUES (%s,'override_allow','did:plc:nate')",
+        (KYE_A,),
+    )
+    conn.commit()
+    flag(conn, KYE_A, 'Drake - Hotline Bling (0:00-4:24)')
+    flag(conn, KYE_B, 'Drake - Hotline Bling (0:00-2:12)')
+    run(Store(conn), rules.load())
+    # still a person's (full_copy stands aside once the account has an allow)
+    assert verdict(conn, KYE_B)[:2] == ('none', 'hand_off')

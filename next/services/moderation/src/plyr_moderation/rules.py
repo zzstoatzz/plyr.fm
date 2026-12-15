@@ -157,7 +157,7 @@ def _mix(item: Item) -> bool:
     length = item.length()
     if item.kind != 'track' or not item.only('flagged_by_scan', SCAN) or not length or length < MIX_SECONDS:
         return False
-    heard = item.others()
+    heard = item.others(cleared=False)
     distinct = {(h.artist.lower(), h.title.lower()) for h in heard}
     return len(distinct) >= 2 and all(h.seconds < MIX_SHARE * length for h in heard)
 

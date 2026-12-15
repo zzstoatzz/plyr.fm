@@ -65,7 +65,7 @@ class Store:
             "    AND c.action IN ('acknowledged', 'override_allow', 'override_exclude')), "
             # what Claude made of it, when the rules runner's triage read it
             '  (SELECT v.note FROM plyr_moderation.rule_verdicts v WHERE v.subject_uri = e.subject_uri '
-            "    AND v.rule = 'triage' ORDER BY v.opening_id DESC LIMIT 1) "
+            "    AND v.rule = 'triage' AND v.opening_id >= e.id ORDER BY v.opening_id DESC LIMIT 1) "
             'FROM plyr_moderation.events e '
             'LEFT JOIN plyr_index.track_records t ON t.record_uri = e.subject_uri AND NOT t.deleted '
             'LEFT JOIN plyr_index.list_records l ON l.record_uri = e.subject_uri AND NOT l.deleted '
