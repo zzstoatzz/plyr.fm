@@ -1,0 +1,41 @@
+name: tauri desktop preview
+on:
+  push:
+    branches: [codex/tauri-preview]
+    paths: ["next/tauri/**", ".github/workflows/tauri-preview.yml"]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: next/tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          cd ..
+          bun install --frozen-lockfile
+          cd tauri
+          ./build-web.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: next/tauri
+          cache-on-failure: true
+      - run: |
+          node --test desktop.test.mjs packaging.test.mjs
+          bun test ./oauth.test.mjs
+          cargo fmt --check
+          cargo test --locked
+          cargo build --locked
+          ditto -c -k --keepParent target/debug/plyr-tauri build-input.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-signing-input
+          path: next/tauri/build-input.zip
