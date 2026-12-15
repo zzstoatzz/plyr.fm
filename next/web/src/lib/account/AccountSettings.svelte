@@ -92,6 +92,7 @@
 	<a class="row" href={resolve('/login') + '?addAccount=1&return_to=%2Fsettings'}><span class="avatar plus"><Icon name="plus" size={17} /></span><span class="who"><strong>add account</strong></span></a>
 	{#if moderator}<a class="row" href={resolve('/(app)/moderation')}><span class="avatar plus"><Icon name="ph_flag" size={17} /></span><span class="who"><strong>moderation</strong><small>reports waiting for a decision</small></span></a>{/if}
 	<button type="button" class="row out" disabled={switching} onclick={signOut}><Icon name="logout" size={19} /><span class="who"><strong>sign out</strong></span></button>
+	<a class="row out" data-testid="delete-account" href={resolve('/(app)/delete-account')}><Icon name="trash" size={19} /><span class="who"><strong>delete account</strong><small>remove everything you’ve made on plyr.fm</small></span></a>
 </div>
 
 <style>
