@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { ChatCircle, Check, LinkSimple, Palette, Headphones, UserCircle as UserRound } from '../../../src/icons';
 import { AT_CLIENTS, atClient } from '@plyr/next-core/at-clients';
 import { Pressable, Switch, View } from 'react-native';
-import { useAuth, logout } from '../../../src/auth';
+import { useAuth, signOutHere } from '../../../src/auth';
+import { AccountSheet } from '../../../src/account/AccountSheet';
+import { forgetFace } from '../../../src/account/faces';
+import { toast } from '../../../src/toast';
 import { useAppearance } from '../../../src/appearance';
 import { Action, Copy, Field, Page, row } from '../../../src/controls';
 import { Choice } from '../../../src/AccountPieces';
@@ -30,6 +33,7 @@ export default function Settings() {
   const [accent, setAccent] = useState<string>();
   const [error, setError] = useState<string>();
   const [savingHelp, setSavingHelp] = useState(false);
+  const [accounts, setAccounts] = useState(false);
   const login = { pathname: '/login', params: { return_to: '/settings' } } as const;
   const fontName = preferences.font === 'comic-sans' ? 'comic sans' : preferences.font;
   return <Page title="settings">
@@ -65,11 +69,19 @@ export default function Settings() {
         <SettingsRow label={auth.handle ? `@${auth.handle}` : auth.did} detail={status === 'synced' ? 'your settings are saved with your account.' : status === 'syncing' ? 'saving your settings…' : status === 'error' ? 'couldn’t save settings with your account. your changes are kept on this device.' : 'your settings are saved on this device.'} />
         {status === 'error' && <SettingsRow label="try saving again" disclosure={false} onPress={() => void sync()} />}
         {!auth.accountSync && <SettingsRow label="save preferences across devices" onPress={() => setSavingHelp(true)} />}
-        <SettingsRow label="sign out" destructive onPress={() => void logout().catch(() => setError('could not revoke this session.'))} />
+        <SettingsRow label="switch or add account" onPress={() => setAccounts(true)} />
+        <SettingsRow label="sign out" destructive onPress={() => {
+          const leaving = auth.did;
+          const was = auth.handle ? '@' + auth.handle : 'that account';
+          void signOutHere().then(still => { if (still) toast.success(`signed out of ${was}`); })
+            .catch(() => setError('could not revoke this session.'))
+            .finally(() => { if (leaving) forgetFace(leaving); });
+        }} />
         <SettingsRow testID="delete-account" label="delete account" detail="remove everything you’ve made on plyr.fm" destructive href="/delete-account" />
       </> : <SettingsRow label="sign in" detail="settings are saved on this device. sign in to save them with your account." href={login} />}
     </SettingsSection>
     {error && <Copy live>{error}</Copy>}
+    {accounts && <AccountSheet close={() => setAccounts(false)} />}
     {savingHelp && <Sheet title="save preferences across devices" close={() => setSavingHelp(false)}>
       <Copy>your appearance and playback settings are saved on this device for this sign-in. sign in again to save them with your account and use them on other devices.</Copy>
       <Action label="continue to sign in" href={login} onPress={() => setSavingHelp(false)} />

@@ -30,6 +30,7 @@ import { PrivateTrackDelete } from './publishing/PrivateTrackDelete';
 import { Sheet } from './Sheet';
 import { usePlayback } from './playback';
 import { PdsAudioCard } from './PdsAudio';
+import { AccountSheet } from './account/AccountSheet';
 
 const portalTabs = ['tracks', 'albums'] as const;
 /** rows rendered at once; a big catalog grows on request instead of mounting hundreds of rows */
@@ -126,6 +127,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   const paidStatus = [support && storeName(support), offers && `${offers} buy ${offers === 1 ? 'link' : 'links'}`].filter(Boolean).join(' · ');
   const name = profile?.display_name || handle || 'your uploads';
   const publicPath = '/u/' + (handle || did);
+  const [accounts, setAccounts] = useState(false);
   const remove = (track: Track) => {
     setTracks(current => current?.filter(item => item.record.uri !== track.record.uri));
     setPrivateTracks(current => current.filter(item => item.record.uri !== track.record.uri));
@@ -137,18 +139,26 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   const sortLabel = { recent: 'recent', title: 'title', plays: 'most played' } as const;
 
   return <PortalPage>
-    <Link href={{ pathname: '/u/[handle]', params: { handle: handle || did } }} asChild>
-      <Pressable accessibilityRole="link" accessibilityLabel={`${name}, view your page`} style={{ paddingTop: 4 }}>
-        {({ pressed }) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, opacity: pressed ? 0.7 : 1 }}>
-          <Cover uri={profile?.avatar_url} size={60} round />
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Text numberOfLines={2} style={text(22, theme.text, '800')}>{name}</Text>
-            {handle && <Text numberOfLines={1} style={text(14, theme.muted)}>@{handle}</Text>}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 4 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, your accounts`} onPress={() => setAccounts(true)}
+        style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14, opacity: pressed ? 0.7 : 1 })}>
+        <Cover uri={profile?.avatar_url} size={60} round />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text numberOfLines={2} style={[text(22, theme.text, '800'), { flexShrink: 1 }]}>{name}</Text>
+            <CaretDown size={18} color={theme.muted} strokeWidth={2.4} />
           </View>
-          <ChevronRight size={20} color={theme.muted} />
-        </View>}
+          {handle && <Text numberOfLines={1} style={text(14, theme.muted)}>@{handle}</Text>}
+        </View>
       </Pressable>
-    </Link>
+      <Link href={{ pathname: '/u/[handle]', params: { handle: handle || did } }} asChild>
+        <Pressable accessibilityRole="link" accessibilityLabel="view your page" hitSlop={4}
+          style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+          <ChevronRight size={20} color={theme.muted} />
+        </Pressable>
+      </Link>
+    </View>
+    {accounts && <AccountSheet close={() => setAccounts(false)} />}
     {everything && <View accessible accessibilityLabel={`${plays} plays, ${everything.length} tracks, ${catalogDuration(seconds)} of audio`}
       style={[styles.numbers, { borderColor: theme.hairline, backgroundColor: theme.surface }]}>
       {[[plays.toLocaleString(), 'plays'], [everything.length.toLocaleString(), everything.length === 1 ? 'track' : 'tracks'], [catalogDuration(seconds), 'of audio']].map(([value, caption], index) =>

@@ -75,3 +75,7 @@ instead. Add one when something bites.
 - **A queue started from a list keeps your picks above the collection.** A
   pick can't be moved below the "from …" line, so a drag or key that would
   cross it does nothing. Exercise long drags with collection tracks.
+- **The account list reads the OAuth library's own session store.**
+  `storedSessionDids()` in `src/storage.ts` lists the MMKV store
+  `expo-atproto-oauth-client.session`, whose keys are dids. Recheck the id and
+  key layout when bumping `@atproto/oauth-client-expo`.
