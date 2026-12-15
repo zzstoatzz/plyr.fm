@@ -18,12 +18,15 @@
   import Loading from '$lib/ui/Loading.svelte';
   import DeleteTrackSheet from './DeleteTrackSheet.svelte';
   import PdsAudioCard from '$lib/account/PdsAudioCard.svelte';
+  import AccountMenu from '$lib/account/AccountMenu.svelte';
+  import Sheet from '$lib/ui/Sheet.svelte';
   import { loadAlbums, loadPrivateTracks, loadProfile, loadTracks, portalFor } from './portal';
   import { tracksContext } from '@plyr/next-core/play-context';
   import PlayButton from '$lib/ui/PlayButton.svelte';
 
   type Account = ReturnType<typeof auth.getAuth> & { did: string };
   let { account }: { account: Account } = $props();
+  let accounts = $state<Sheet>();
 
   const did = untrack(() => account.did);
   const cached = untrack(() => portalFor(account));
@@ -175,7 +178,7 @@
   <header class="head">
     <a class="avatar" href={publicPath} aria-label={`${name}, view your page`}><Artwork src={profile?.avatar_url ?? undefined} eager fallbackIcon="user" /></a>
     <div class="who">
-      <h1>{name}</h1>
+      <h1><button type="button" class="name" aria-haspopup="dialog" aria-label={`${name}, your accounts`} onclick={() => accounts?.show()}>{name}<Icon name="down" size={20} /></button></h1>
       <p class="subtle">{#if account.handle}<span>@{account.handle}</span>{' '}<span aria-hidden="true">·</span>{' '}{/if}<a href={publicPath}>view your page</a></p>
     </div>
     <a class="head-settings" href="/settings" aria-label="settings"><Icon name="settings" size={21} /></a>
@@ -361,6 +364,7 @@
     tracks = cached.tracks = tracks?.filter(item => item.record.uri !== track.record.uri);
     privateTracks = cached.privateTracks = privateTracks.filter(item => item.record.uri !== track.record.uri);
   }} />
+  <Sheet bind:this={accounts} title="your accounts"><div class="accounts"><AccountMenu showYou={false} close={() => accounts?.close()} /></div></Sheet>
 </div>
 
 <style>
@@ -368,6 +372,9 @@
   .head { display: flex; align-items: center; gap: 1.25rem; }
   .avatar { width: 5.25rem; flex: 0 0 5.25rem; border-radius: 50%; overflow: hidden; }
   .who { flex: 1; min-width: 0; }
+  .accounts { padding: 0 0.6rem; }
+  .name { display: inline; padding: 0; outline-offset: -2px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .name :global(svg) { margin-inline-start: 0.25rem; color: var(--muted); vertical-align: middle; }
   h1 { font-size: clamp(1.5rem, 4vw, 2.1rem); line-height: 1.15; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .who p { margin-top: 0.2rem; }
   .who a { color: var(--accent); }

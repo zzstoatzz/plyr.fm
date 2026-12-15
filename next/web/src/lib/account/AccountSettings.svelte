@@ -3,11 +3,13 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { auth, forgetAccount, logout, otherAccounts, signBackIn, switchAccount, SwitchError, type OtherAccount } from '$lib/auth';
+	import { auth, forgetAccount, otherAccounts, signOutHere, signBackIn, switchAccount, SwitchError, type OtherAccount } from '$lib/auth';
 	import { isModerator } from '$lib/moderation/client';
 	import { accountIdentity } from '$lib/api';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
+	import { toast } from '$lib/toast.svelte';
+	import { forgetFace } from './faces.svelte';
 
 	// settings › account: who you're signed in as, the other accounts this browser knows, and signing out
 	let { did, handle }: { did: string; handle: string | null } = $props();
@@ -63,7 +65,11 @@
 	}
 
 	async function signOut() {
-		void logout();
+		switching = true;
+		const was = me?.name || (handle ? '@' + handle : 'your account');
+		const still = await signOutHere().catch(() => false);
+		forgetFace(did);
+		if (still) { switching = false; toast.success(`signed out of ${was}`); return; }
 		await goto(resolve('/'));
 	}
 </script>

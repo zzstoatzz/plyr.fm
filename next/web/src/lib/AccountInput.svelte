@@ -2,8 +2,8 @@
 	import Artwork from './ui/Artwork.svelte';
 
 	interface Actor { did: string; handle: string; displayName?: string; avatar?: string }
-	let { value = $bindable(''), disabled, select }: {
-		value?: string; disabled: boolean; select: (handle: string) => void;
+	let { value = $bindable(''), disabled, select, prefix = 'account' }: {
+		value?: string; disabled: boolean; select: (handle: string) => void; prefix?: string;
 	} = $props();
 	let actors = $state.raw<Actor[]>([]);
 	let active = $state(-1);
@@ -54,16 +54,16 @@
 </script>
 
 <div class="picker">
-	<input id="account-handle" type="search" role="combobox" aria-autocomplete="list" aria-expanded={open}
-		aria-controls="account-matches" aria-activedescendant={open && active >= 0 ? 'account-match-' + active : undefined}
+	<input id={prefix + '-handle'} type="search" role="combobox" aria-autocomplete="list" aria-expanded={open}
+		aria-controls={prefix + '-matches'} aria-activedescendant={open && active >= 0 ? prefix + '-match-' + active : undefined}
 		bind:value {disabled} autocomplete="off" autocapitalize="none" spellcheck="false"
 		data-1p-ignore data-lpignore data-bwignore placeholder="you.bsky.social"
 		onfocus={() => { focused = true; dismissed = false; }}
 		onblur={() => { focused = false; }}
 		oninput={() => { dismissed = false; }} onkeydown={keydown} />
-	<div role="listbox" id="account-matches" aria-label="matching accounts" hidden={!open}>
+	<div role="listbox" id={prefix + '-matches'} aria-label="matching accounts" hidden={!open}>
 		{#each actors as actor, index (actor.did)}
-			<button role="option" type="button" tabindex="-1" id={'account-match-' + index} aria-selected={active === index}
+			<button role="option" type="button" tabindex="-1" id={prefix + '-match-' + index} aria-selected={active === index}
 				onpointerdown={event => event.preventDefault()} onclick={() => choose(actor.handle)}>
 				<span class="avatar"><Artwork src={actor.avatar} eager /></span>
 				<span class="result"><strong class="truncate">@{actor.handle}</strong>

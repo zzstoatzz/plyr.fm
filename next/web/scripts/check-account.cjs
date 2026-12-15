@@ -172,11 +172,20 @@ const coordinator = 'https://jams.next.plyr.fm';
     assert.deepEqual((await fetch(records).then(response => response.json())).records, []);
 
     const desktopNav = page.getByRole('navigation', { name: 'Main navigation' });
-    const you = desktopNav.getByRole('link', { name: /^you\b/ });
-    assert.equal(await page.getByRole('dialog', { name: 'account', exact: true }).count(), 0, 'you is a place, not a menu');
+    const you = desktopNav.getByRole('button', { name: /^you\b/ });
     assert.equal(await desktopNav.getByRole('link', { name: 'settings', exact: true }).count(), 0, 'settings is reached from the you page');
+    // the account card opens quick actions: your page, adding an account (no one to switch to yet), signing out
     await you.click();
+    const quick = page.locator('#account-menu').getByRole('group', { name: 'your accounts' });
+    await quick.getByRole('button', { name: 'add account' }).waitFor();
+    await quick.getByRole('button', { name: 'sign out' }).waitFor();
+    assert.equal(await quick.getByRole('button', { name: 'switch account' }).count(), 0);
+    await quick.getByRole('button', { name: 'add account' }).click();
+    await quick.getByLabel('add account').waitFor();
+    assert.ok(await quick.getByLabel('add account').evaluate(input => input === document.activeElement), 'adding focuses the handle field');
+    await quick.getByRole('link', { name: /your page/ }).click();
     await page.waitForURL('**/portal');
+    assert.equal(await page.locator('#account-menu:popover-open').count(), 0, 'leaving for your page closes the menu');
     assert.equal(await you.getAttribute('aria-current'), 'page', 'the account card marks the you page as current');
     assert.equal(await desktopNav.locator('[aria-current="page"]:visible').count(), 1);
     await page.locator('main').getByRole('link', { name: 'settings', exact: true }).first().click();
@@ -194,6 +203,14 @@ const coordinator = 'https://jams.next.plyr.fm';
     await page.waitForURL(origin + '/library');
     await account.click();
     await page.waitForURL(origin + '/portal');
+    // on a phone the you tab stays your page; your name there opens the same menu in a sheet
+    await page.locator('main h1').getByRole('button').click();
+    const sheet = page.getByRole('dialog', { name: 'your accounts' });
+    await sheet.getByRole('button', { name: 'add account' }).waitFor();
+    await sheet.getByRole('button', { name: 'sign out' }).waitFor();
+    assert.equal(await sheet.getByRole('link', { name: /your page/ }).count(), 0, 'the sheet leaves out the page it opened from');
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({ state: 'hidden' });
     if (process.env.SCREENS_OUTPUT) {
       await mkdir(process.env.SCREENS_OUTPUT, { recursive: true });
       await page.screenshot({ path: path.join(process.env.SCREENS_OUTPUT, 'next-account-mobile.png') });
