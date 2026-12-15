@@ -59,8 +59,8 @@ export interface Scene {
   links: { step: number; d: string }[];
   linkAlpha: number;
   linkWidth: number;
-  /** each hue's dots as one path, stroked `dotWidth` wide; dark mode strokes it again `haloWidth` wide and faint underneath */
-  dots: { step: number; d: string }[];
+  /** each hue's dot centres as x, y pairs, drawn `dotWidth` wide; dark mode draws them again `haloWidth` wide and faint underneath */
+  dots: { step: number; xy: number[] }[];
   dotWidth: number;
   haloWidth: number;
   covers: { i: number; x: number; y: number; size: number }[];
@@ -72,8 +72,6 @@ export interface Scene {
 }
 
 const fixed = (v: number) => Math.round(v * 10) / 10;
-/** a dot as a near-zero stroke: drawn with a round cap as wide as the dot, so one short path serves every size */
-const dot = (x: number, y: number) => `M${fixed(x)} ${fixed(y)}h.01`;
 
 /** rough rendered width, for keeping labels apart; the app has no text measuring off screen */
 const textWidth = (text: string, size: number) => text.length * size * 0.56;
@@ -145,14 +143,14 @@ export function buildScene(atlas: PreparedAtlas, frame: Frame): Scene {
   // dark mode: a bright centre in a soft halo, like the web's star sprites; light mode: solid ink dots
   const starR = zoom >= 2 ? Math.min(8, 1.8 + zoom * 0.22) : 2.3;
   const inkR = Math.min(5, 1.5 + zoom * 0.25);
-  const dotParts = new Map<number, string[]>();
+  const dotParts = new Map<number, number[]>();
   for (let i = 0; i < n; i++) {
     const sx = cx + xs[i] * scale;
     const sy = cy + ys[i] * scale;
     if (!inBounds(sx, sy, 8)) continue;
-    let parts = dotParts.get(steps[i]);
-    if (!parts) dotParts.set(steps[i], (parts = []));
-    parts.push(dot(sx, sy));
+    let xy = dotParts.get(steps[i]);
+    if (!xy) dotParts.set(steps[i], (xy = []));
+    xy.push(sx, sy);
   }
 
   // covers: the tracks nearest the middle resolve into their artwork, sized to the local spacing
@@ -198,7 +196,7 @@ export function buildScene(atlas: PreparedAtlas, frame: Frame): Scene {
     links: [...linkPaths].map(([step, parts]) => ({ step, d: parts.join('') })),
     linkAlpha,
     linkWidth: Math.min(1.4, 0.7 + zoom * 0.08),
-    dots: [...dotParts].map(([step, parts]) => ({ step, d: parts.join('') })),
+    dots: [...dotParts].map(([step, xy]) => ({ step, xy })),
     dotWidth: dark ? starR * 0.9 : inkR * 2,
     haloWidth: dark ? starR * 2.4 : 0,
     covers,
