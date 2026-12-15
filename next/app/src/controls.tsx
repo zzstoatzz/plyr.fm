@@ -29,10 +29,10 @@ export function Action({ label, onPress, href, disabled, selected, primary, dest
   return href ? <Link href={href} asChild>{control}</Link> : control;
 }
 
-export function Page({ title, children, scrollRef, scrollEnabled, onScroll, onContentSizeChange, onLayout }: { title: string; children: ReactNode; scrollRef?: Ref<ScrollViewInstance> } & Pick<ScrollViewProps, 'scrollEnabled' | 'onScroll' | 'onContentSizeChange' | 'onLayout'>) {
+export function Page({ title, children, scrollRef, scrollEnabled, onScroll, onContentSizeChange, onLayout, testID }: { title: string; children: ReactNode; scrollRef?: Ref<ScrollViewInstance> } & Pick<ScrollViewProps, 'scrollEnabled' | 'onScroll' | 'onContentSizeChange' | 'onLayout' | 'testID'>) {
   const theme = useAppearance();
   const scroll = useScrollEdge();
-  return <ScrollView ref={scrollRef} scrollEnabled={scrollEnabled} scrollEventThrottle={16}
+  return <ScrollView testID={testID} ref={scrollRef} scrollEnabled={scrollEnabled} scrollEventThrottle={16}
     onScroll={event => { scroll.props.onScroll(event); onScroll?.(event); }}
     onContentSizeChange={(width, height) => { scroll.props.onContentSizeChange(width, height); onContentSizeChange?.(width, height); }}
     onLayout={event => { scroll.props.onLayout(event); onLayout?.(event); }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page}>

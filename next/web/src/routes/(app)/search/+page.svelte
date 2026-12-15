@@ -184,7 +184,7 @@
 		<Loading label="searching" />
 	{/if}
 	{#if matchingTags.length}
-			<nav class="search-tags" aria-label="Matching tags">
+			<nav class="search-tags" aria-label="Matching tags" data-testid="search-tags">
 				<h2>tags</h2>
 				{#each matchingTags as tag (tag.name)}
 					<a class="tag-pill" href={resolve('/(app)/tag/[name]', { name: tag.name })}>{tag.name} <small>{tag.track_count}</small></a>

@@ -271,7 +271,7 @@
 			{@const picked = data.tags.map(name => tags.find(tag => tag.name === name) ?? { name, track_count: undefined })}
 			{@const rest = tags.filter(tag => !data.tags.includes(tag.name) && !prefs.hiddenTags.includes(tag.name))}
 			{#if picked.length || rest.length}
-				<nav class="tag-shelf" aria-label="Browse by tag">
+				<nav class="tag-shelf" aria-label="Browse by tag" data-testid="home-tags">
 					{#each [...picked, ...rest] as tag (tag.name)}
 						{@const selected = data.tags.includes(tag.name)}
 						{@const light = tagColors(tag.name, palettes.light.background, selected)}

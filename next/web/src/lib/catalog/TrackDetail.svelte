@@ -160,7 +160,7 @@
 			{#if canDiscuss}<TrackCollections {track} {transport} />{:else}<div class="actions">{@render transport()}</div>{/if}
 			{#if closedToMe}<WaysIn {track} {offer} {support} bind:admitted={waysAdmitted} />{/if}
 			{#if track.metadata.tags?.length}
-				<nav class="tags" aria-label="Tags">
+				<nav class="tags" aria-label="Tags" data-testid="track-tags">
 					{#each track.metadata.tags as tag (tag)}
 						<a class="tag-pill" href={resolve(`/?${new URLSearchParams({ tag })}`)}>{tag}</a>
 					{/each}
@@ -196,7 +196,7 @@
 					</p>
 				{/if}
 				{#if track.metadata.description}
-					<section class="block" aria-labelledby="track-notes">
+					<section class="block" aria-labelledby="track-notes" data-testid="track-notes">
 						<h2 id="track-notes">notes</h2>
 						{#if chapterList.prose}<p class="description">{chapterList.prose}</p>{/if}
 						{#if chapterList.chapters.length}
@@ -227,7 +227,7 @@
 		{/if}
 
 		{#if shown && (shown.more.length || shown.similar.length)}
-			<div class="related">
+			<div class="related" data-testid="track-related">
 				{#if shown.more.length}
 					<section class="block" aria-labelledby="track-more">
 						<header><h2 id="track-more">more from {artistName(track)}</h2><a href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>all</a></header>

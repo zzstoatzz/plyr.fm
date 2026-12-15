@@ -31,6 +31,7 @@ on:
       - "next/scripts/check-boundaries.mjs"
       - "next/scripts/check-type-scale.mjs"
       - "next/scripts/check-play-controls.mjs"
+      - "next/scripts/check-parity.mjs"
       - "next/scripts/check-pagination.mjs"
       - "next/scripts/check-error-copy.mjs"
       - ".github/workflows/check-svelte-next.yml"
@@ -47,6 +48,7 @@ on:
       - "next/scripts/check-boundaries.mjs"
       - "next/scripts/check-type-scale.mjs"
       - "next/scripts/check-play-controls.mjs"
+      - "next/scripts/check-parity.mjs"
       - "next/scripts/check-pagination.mjs"
       - "next/scripts/check-error-copy.mjs"
       - ".github/workflows/check-svelte-next.yml"
@@ -112,7 +114,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
         working-directory: next
-      - run: bun run check:boundaries && bun run check:type-scale && bun run check:play-controls && bun run check:like-state && bun run check:track-identity && bun run check:pagination && bun run check:error-copy
+      - run: bun run check:boundaries && bun run check:type-scale && bun run check:play-controls && bun run check:like-state && bun run check:track-identity && bun run check:pagination && bun run check:error-copy && bun run check:parity
         working-directory: next
       - run: bun run check && bun run test
         working-directory: next/core

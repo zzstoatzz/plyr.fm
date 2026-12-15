@@ -51,7 +51,7 @@ export function NowPlayingDetails({ track, plays, navigate, position, playing, s
           <ChevronRight size={20} color={theme.muted} />
         </Pressable>
       </View>
-      {profile.bio ? <Prose numberOfLines={4} style={{ ...body, color: theme.muted }}>{profile.bio}</Prose> : null}
+      {profile.bio ? <Prose testID="now-playing-artist-bio" numberOfLines={4} style={{ ...body, color: theme.muted }}>{profile.bio}</Prose> : null}
     </View>
     <View testID="now-playing-about" style={[styles.about, { borderColor: theme.line }]}>
       {!privateTrack && <Facts track={track} plays={plays} />}

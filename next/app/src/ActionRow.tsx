@@ -8,14 +8,14 @@ import { useAppearance } from './appearance';
 /** Rows inside a dropdown anchored to its button sit tighter than rows in a sheet. */
 export const CompactRows = createContext(false);
 
-export function ActionRow({ label, icon: Icon, onPress, href, disabled }: {
-  label: string; icon: Icon; onPress?: () => void; href?: Href; disabled?: boolean;
+export function ActionRow({ label, icon: Icon, onPress, href, disabled, testID }: {
+  label: string; icon: Icon; onPress?: () => void; href?: Href; disabled?: boolean; testID?: string;
 }) {
   const theme = useAppearance();
   const [pressed, setPressed] = useState(false);
   const [hovered, setHovered] = useState(false);
   const compact = useContext(CompactRows);
-  const control = <Pressable accessibilityRole={href ? 'link' : 'button'} accessibilityLabel={label}
+  const control = <Pressable testID={testID} accessibilityRole={href ? 'link' : 'button'} accessibilityLabel={label}
     accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
     style={{ minHeight: compact ? 40 : 54, flexDirection: 'row', alignItems: 'center', gap: compact ? 12 : 14, paddingHorizontal: compact ? 12 : 8,
       paddingVertical: compact ? 8 : 12, borderBottomWidth: compact ? 0 : StyleSheet.hairlineWidth, borderColor: theme.hairline, borderRadius: compact ? 8 : 0,

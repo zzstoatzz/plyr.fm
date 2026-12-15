@@ -8,6 +8,7 @@ on:
       - "next/core/**"
       - "next/scripts/check-boundaries.mjs"
       - "next/scripts/check-play-controls.mjs"
+      - "next/scripts/check-parity.mjs"
       - "next/scripts/check-pagination.mjs"
       - "next/package.json"
       - "next/bun.lock"
@@ -31,7 +32,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
         working-directory: next
-      - run: bun run check:boundaries && bun run check:play-controls && bun run check:pagination
+      - run: bun run check:boundaries && bun run check:play-controls && bun run check:pagination && bun run check:parity
         working-directory: next
       - name: check native app
         working-directory: next/app

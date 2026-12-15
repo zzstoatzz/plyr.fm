@@ -154,7 +154,7 @@
 			<ListeningNow did={artist.did} {name} />
 			{#if artist.bio}<p class="bio">{artist.bio}</p>{/if}
 			{#if links.length}
-				<ul class="links" aria-label={`${name} elsewhere`}>
+				<ul class="links" data-testid="artist-links" aria-label={`${name} elsewhere`}>
 					{#each links as link (link.url)}
 						<li><a class="hero-chip link" href={link.url} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} />{linkName(link)}</a></li>
 					{/each}
