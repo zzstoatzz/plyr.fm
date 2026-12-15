@@ -46,6 +46,7 @@
 	let accountButton = $state<HTMLButtonElement>();
 	let accountMenu = $state<HTMLDivElement>();
 	let accountMenuOpen = $state(false);
+	$effect(() => { if (!did) accountMenuOpen = false; });
 	function placeAccountMenu(event: ToggleEvent) {
 		if (event.newState !== 'open' || !accountButton || !accountMenu) return;
 		const at = accountButton.getBoundingClientRect();
@@ -72,6 +73,7 @@
 	let slideEnd: ReturnType<typeof setTimeout> | undefined;
 	function toggleSidebar() {
 		if (matchMedia('(max-width: 720px)').matches) return;
+		accountMenu?.hidePopover();
 		const next = !collapsed;
 		clearTimeout(slideEnd);
 		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -277,7 +279,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={shortcuts} />
+<svelte:window onkeydown={shortcuts} onresize={() => { if (accountMenuOpen) accountMenu?.hidePopover(); }} />
 <a class="skip" href="#main">skip to content</a>
 <input bind:this={keyboardProxy} class="keyboard-proxy" type="search" tabindex="-1" aria-hidden="true" autocomplete="off" />
 
@@ -318,7 +320,7 @@
 				<span class="who"><strong>{identity?.name || (account.handle ? '@' + account.handle : 'your account')}</strong>{#if account.handle && identity?.name}<small>@{account.handle}</small>{/if}</span>
 			{/snippet}
 			<a href={resolve('/(app)/portal')} class="account phone-only" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>{@render chip()}</a>
-			<button bind:this={accountButton} type="button" class="account desktop-only" class:open={accountMenuOpen} class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined} popovertarget="account-menu" aria-haspopup="menu" aria-expanded={accountMenuOpen}>
+			<button bind:this={accountButton} type="button" class="account desktop-only" class:open={accountMenuOpen} class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined} popovertarget="account-menu" aria-expanded={accountMenuOpen}>
 				{@render chip()}<span class="updown"><Icon name="ph_updown" size={14} /></span>
 			</button>
 		{:else}
@@ -435,7 +437,7 @@
 		.collapsed nav .account .tab-label { width: auto; height: auto; overflow: visible; clip-path: none; }
 		.collapsed .group-label { height: 1px; margin: 0.9rem 0.6rem; padding: 0; overflow: hidden; color: transparent; background: var(--line); }
 	}
-	.account-menu { position: fixed; inset: auto auto 0 0; width: 17.5rem; max-height: calc(100dvh - 2rem); overflow-y: auto; margin: 0; padding: 0.3rem; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 0.875rem; box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.3); }
+	.account-menu { position: fixed; inset: auto auto 0 0; width: 17.5rem; overflow: visible; margin: 0; padding: 0.3rem; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 0.875rem; box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.3); }
 	.shortcuts { width: min(30rem, calc(100% - 2rem)); height: fit-content; max-height: calc(100dvh - 2rem); margin: auto; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
 	.shortcuts header, .shortcuts dl div { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 	.shortcuts h2 { font-size: 1.2rem; }

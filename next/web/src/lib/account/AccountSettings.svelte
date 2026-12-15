@@ -9,6 +9,7 @@
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { toast } from '$lib/toast.svelte';
+	import { forgetFace } from './faces.svelte';
 
 	// settings › account: who you're signed in as, the other accounts this browser knows, and signing out
 	let { did, handle }: { did: string; handle: string | null } = $props();
@@ -66,7 +67,9 @@
 	async function signOut() {
 		switching = true;
 		const was = me?.name || (handle ? '@' + handle : 'your account');
-		if (await signOutHere().catch(() => false)) { switching = false; toast.success(`signed out of ${was}`); return; }
+		const still = await signOutHere().catch(() => false);
+		forgetFace(did);
+		if (still) { switching = false; toast.success(`signed out of ${was}`); return; }
 		await goto(resolve('/'));
 	}
 </script>

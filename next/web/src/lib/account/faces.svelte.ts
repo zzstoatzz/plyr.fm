@@ -39,3 +39,8 @@ export function forgetFace(did: string) {
 	delete faces[did];
 	save();
 }
+
+export function forgetFaces() {
+	for (const did of Object.keys(faces)) delete faces[did];
+	try { localStorage.removeItem(facesKey); } catch {}
+}

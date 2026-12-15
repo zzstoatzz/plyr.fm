@@ -130,9 +130,11 @@ export async function forgetAccount(did: Did) {
 	saveKnownAccounts(knownAccounts().filter(item => item.did !== did));
 	if (did === auth.getAuth().did) return;
 	const current = localStorage.getItem(currentSubKey);
-	// the SDK's revoke also forgets which account restores on reload; that is still the current one
-	await oauthClient(clientForSession(did)).then(client => client.revoke(did)).catch(() => undefined);
+	// the SDK's revoke forgets which account restores on reload as it starts; that is still the current one
+	const client = await oauthClient(clientForSession(did)).catch(() => undefined);
+	const revoked = client?.revoke(did).catch(() => undefined);
 	if (current) localStorage.setItem(currentSubKey, current);
+	await revoked;
 }
 const currentSubKey = '@@atproto/oauth-client-browser(sub)';
 
@@ -409,8 +411,11 @@ export async function signOutHere(): Promise<boolean> {
 	for (const other of (await otherAccounts()).filter(item => item.signedIn)) {
 		try { await switchAccount(other.did); }
 		catch { continue; }
+		// another tab can change who is signed in while the switch runs
+		const now = auth.getAuth().did;
+		if (now === did) continue;
 		await forgetAccount(did);
-		return true;
+		return !!now;
 	}
 	await logout();
 	return false;

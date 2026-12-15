@@ -178,7 +178,7 @@
   <header class="head">
     <a class="avatar" href={publicPath} aria-label={`${name}, view your page`}><Artwork src={profile?.avatar_url ?? undefined} eager fallbackIcon="user" /></a>
     <div class="who">
-      <h1><button type="button" class="name" aria-haspopup="dialog" onclick={() => accounts?.show()}>{name}<Icon name="down" size={20} /></button></h1>
+      <h1><button type="button" class="name" aria-haspopup="dialog" aria-label={`${name}, your accounts`} onclick={() => accounts?.show()}>{name}<Icon name="down" size={20} /></button></h1>
       <p class="subtle">{#if account.handle}<span>@{account.handle}</span>{' '}<span aria-hidden="true">·</span>{' '}{/if}<a href={publicPath}>view your page</a></p>
     </div>
     <a class="head-settings" href="/settings" aria-label="settings"><Icon name="settings" size={21} /></a>
@@ -373,7 +373,7 @@
   .avatar { width: 5.25rem; flex: 0 0 5.25rem; border-radius: 50%; overflow: hidden; }
   .who { flex: 1; min-width: 0; }
   .accounts { padding: 0 0.6rem; }
-  .name { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .name { display: inline; padding: 0; outline-offset: -2px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
   .name :global(svg) { margin-inline-start: 0.25rem; color: var(--muted); vertical-align: middle; }
   h1 { font-size: clamp(1.5rem, 4vw, 2.1rem); line-height: 1.15; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .who p { margin-top: 0.2rem; }

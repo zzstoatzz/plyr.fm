@@ -1,10 +1,16 @@
+<script lang="ts" module>
+	import type { OtherAccount as Known } from '$lib/auth';
+	// what the last open found, so the menu opens with it instead of growing once the store answers
+	let lastOthers: Known[] = [];
+</script>
+
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { auth, forgetAccount, login, otherAccounts, signBackIn, signOutEverywhere, signOutHere, switchAccount, SwitchError, type OtherAccount } from '$lib/auth';
-	import { faces, forgetFace, lookUp } from './faces.svelte';
+	import { faces, forgetFace, forgetFaces, lookUp } from './faces.svelte';
 	import { toast } from '$lib/toast.svelte';
 	import AccountInput from '$lib/AccountInput.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
@@ -14,7 +20,7 @@
 	// the sidebar shows it in a popover, the you page in a sheet (which leaves out "your page")
 	let { close, showYou = true }: { close: () => void; showYou?: boolean } = $props();
 	let account = $state.raw(auth.getAuth());
-	let others = $state.raw<OtherAccount[]>([]);
+	let others = $state.raw<OtherAccount[]>(lastOthers);
 	let switching = $state(false);
 	let adding = $state(false);
 	let leaving = $state(false);
@@ -33,7 +39,7 @@
 	function load() {
 		failure = undefined;
 		if (did) lookUp(did);
-		void otherAccounts().then(found => { others = found; for (const item of found) lookUp(item.did); });
+		void otherAccounts().then(found => { others = lastOthers = found; for (const item of found) lookUp(item.did); });
 	}
 	onMount(() => {
 		load();
@@ -76,7 +82,7 @@
 	}
 
 	async function remove(target: OtherAccount) {
-		others = others.filter(item => item.did !== target.did);
+		others = lastOthers = others.filter(item => item.did !== target.did);
 		if (failure?.did === target.did) failure = undefined;
 		forgetFace(target.did);
 		await forgetAccount(target.did);
@@ -93,9 +99,12 @@
 
 	async function signOutOfThis() {
 		const was = me;
+		const leaving = did;
 		busy = true;
 		const still = await signOutHere().catch(() => false);
 		busy = false;
+		if (leaving) forgetFace(leaving);
+		lastOthers = [];
 		close();
 		if (still) { toast.success(`signed out of ${was}`); return; }
 		await goto(resolve('/'));
@@ -105,6 +114,8 @@
 		busy = true;
 		await signOutEverywhere().catch(() => undefined);
 		busy = false;
+		forgetFaces();
+		lastOthers = [];
 		close();
 		await goto(resolve('/'));
 	}
@@ -231,6 +242,8 @@
 	.add label { color: var(--muted); font-size: var(--t-12-8); }
 	.field { display: flex; gap: 0.4rem; }
 	.field :global(:first-child) { flex: 1; min-width: 0; }
+	/* suggestions open upward here: below the field there is only the rest of a small menu */
+	.field :global([role='listbox']) { inset: auto 0 calc(100% + 0.25rem); max-height: 11rem; overflow-y: auto; }
 	.go { flex: none; min-height: 2.75rem; padding: 0 0.85rem; border: 0; border-radius: 0.6rem; background: var(--accent); color: var(--on-accent); font: inherit; font-size: var(--t-14); font-weight: 650; cursor: pointer; }
 	.go:disabled { opacity: 0.6; cursor: default; }
 	.hint { color: var(--muted); font-size: var(--t-12-8); text-decoration: none; }
