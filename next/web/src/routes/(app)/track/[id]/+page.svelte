@@ -6,7 +6,6 @@
 	import Loading from '$lib/ui/Loading.svelte';
 	import BlockedNotice from '$lib/moderation/BlockedNotice.svelte';
 	import { blocks } from '$lib/blocks.svelte';
-	import { artistName } from '$lib/tracks';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -15,7 +14,7 @@
 </script>
 
 {#if data.track && blocks.has(data.track.artist.did)}
-	<div class="page-content"><BlockedNotice did={data.track.artist.did} name={artistName(data.track)} /></div>
+	<div class="page-content"><BlockedNotice did={data.track.artist.did} name={data.track.artist.profile.display_name || data.track.artist.profile.handle} /></div>
 {:else if data.track}
 	<TrackDetail track={data.track} />
 {:else if !account.ready}

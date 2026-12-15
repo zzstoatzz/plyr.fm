@@ -55,7 +55,8 @@ export function Search({ onPlay }: { onPlay: Play }) {
   const results = useSearch(term, filter === 'all' ? undefined : filter, limit);
   const [recent, setRecent] = useState(() => readRecentSearches(readLocal(RECENT_SEARCHES_KEY)));
   const saveRecent = (entries: string[]) => { setRecent(entries); writeLocal(RECENT_SEARCHES_KEY, JSON.stringify(entries)); };
-  const remember = () => saveRecent(rememberSearch(recent, term));
+  // return can land before the last keystroke's state update, so submit passes the field's own text
+  const remember = (text = term) => saveRecent(rememberSearch(recent, text.trim()));
   const tags = useResource(loadTags);
   const tagHits = matchingTags(tags.data ?? [], term);
   useEffect(() => { request.current++; setQuery(routeQuery); setLoadingTrack(undefined); setFailure(undefined); }, [routeQuery]);
@@ -97,7 +98,7 @@ export function Search({ onPlay }: { onPlay: Play }) {
     <View style={[glassSurface(theme), styles.field, { borderColor: focused ? theme.accent : theme.line }]}>
       <SearchIcon size={19} color={theme.muted} />
       <TextInput ref={input} accessibilityLabel="Search tracks, artists, albums and playlists" placeholder="tracks, artists, albums, playlists" placeholderTextColor={theme.muted}
-        value={query} onChangeText={change} onSubmitEditing={remember} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} autoCapitalize="none" autoCorrect={false} returnKeyType="search"
+        value={query} onChangeText={change} onSubmitEditing={event => remember(event.nativeEvent.text)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} autoCapitalize="none" autoCorrect={false} returnKeyType="search"
         style={{ flex: 1, minWidth: 0, paddingVertical: 12, color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale), outlineWidth: 0 }} />
       {query.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clear} onPress={() => { change(''); input.current?.focus(); }}><X size={18} color={theme.muted} /></Pressable>}
     </View>
@@ -109,7 +110,7 @@ export function Search({ onPlay }: { onPlay: Play }) {
       {tagHits.length > 0 && <View testID="search-tags" accessibilityLabel="Matching tags" style={styles.tags}>
         {tagHits.map(tag => {
           const palette = tagColors(tag.name, theme.background, false);
-          return <Link key={tag.name} href={{ pathname: '/', params: { tag: tag.name } }} asChild><Pressable accessibilityRole="link" accessibilityLabel={`Tracks tagged ${tag.name}`} onPressIn={remember} style={styles.tagTarget}>
+          return <Link key={tag.name} href={{ pathname: '/', params: { tag: tag.name } }} asChild><Pressable accessibilityRole="link" accessibilityLabel={`Tracks tagged ${tag.name}`} onPressIn={() => remember()} style={styles.tagTarget}>
             <View style={[styles.tag, { borderColor: palette.borderColor }]}><Text numberOfLines={1} style={{ color: palette.color, fontSize: 13 * theme.scale }}>{tag.name} <Text style={{ color: theme.muted, fontSize: 12 * theme.scale }}>{tag.track_count}</Text></Text></View>
           </Pressable></Link>;
         })}

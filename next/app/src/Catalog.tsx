@@ -20,7 +20,7 @@ import { PauseGlyph as PauseIcon, PlayGlyph as PlayIcon } from './PlayerGlyph';
 import { api } from './api-client';
 import { type Track } from '@plyr/next-core/api';
 import {
-  Heading, ListRows, Status, trackCount, artistName,
+  Heading, ListRows, Status, trackCount,
   usePages, useResource, type Play, type TrackActions,
 } from './CatalogPieces';
 import { Search } from './Search';
@@ -106,7 +106,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
           }} /></>} />;
   }
   const mine = account.did === track.artist.did;
-  if (blocked.has(track.artist.did)) return <BlockedNotice did={track.artist.did} name={artistName(track)} />;
+  if (blocked.has(track.artist.did)) return <BlockedNotice did={track.artist.did} name={track.artist.profile.display_name || track.artist.profile.handle} />;
   return <>
     <TrackPresentation track={track}
       controls={<>
