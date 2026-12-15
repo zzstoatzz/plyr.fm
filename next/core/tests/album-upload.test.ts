@@ -12,8 +12,12 @@ const collection = 'fm.plyr.list';
 const prefix = `at://${did}/${trackCollection}/`;
 const missing = '3222222222229';
 
-function fixture(ordering?: ReturnType<typeof collectionOrdering>) {
+const blob = (link: string) => ({ $type: 'blob', ref: { $link: link }, mimeType: 'image/jpeg', size: 1 });
+const albumCover = blob('bnewcover');
+
+function fixture(ordering?: ReturnType<typeof collectionOrdering>, covers: Record<string, string> = {}) {
   const reads: string[] = [];
+  const trackWrites: { rkey: string; swap: string; record: Record<string, unknown> }[] = [];
   const published: { name: string; items: CollectionItem[]; draftId?: string }[] = [];
   let handoffs = 0;
   const rpc: RepoRpc = {
@@ -26,15 +30,25 @@ function fixture(ordering?: ReturnType<typeof collectionOrdering>) {
       reads.push(rkey);
       if (rkey === missing) return { ok: false, status: 400, data: { error: 'RecordNotFound' } };
       return { ok: true, data: { uri: prefix + rkey, cid: 'current-' + rkey,
-        value: { $type: trackCollection, ...(rkey === 'private' ? { visibility: 'private' } : rkey === 'unlisted' ? { visibility: 'unlisted' } : {}) } } };
+        value: { $type: trackCollection, title: rkey, ...(rkey === 'private' ? { visibility: 'private' } : rkey === 'unlisted' ? { visibility: 'unlisted' } : {}),
+          ...(covers[rkey] ? { imageBlob: blob(covers[rkey]) } : {}) } } };
     },
-    async post() { throw new Error('album publishing must not rewrite a track'); }
-  };
+    async post(method, options) {
+      // the only track write album publishing makes: the album cover onto a track
+      assert.equal(method, 'com.atproto.repo.putRecord');
+      const input = options.input as { collection: string; rkey: string; swapRecord: string; record: Record<string, unknown> };
+      assert.equal(input.collection, trackCollection);
+      if (input.rkey === 'edited') return { ok: false, status: 400, data: { error: 'InvalidSwap' } };
+      trackWrites.push({ rkey: input.rkey, swap: input.swapRecord, record: input.record });
+      return { ok: true, data: { uri: prefix + input.rkey, cid: 'covered-' + input.rkey } };
+    }
+  } as RepoRpc;
   const assertSession = () => {};
   const albums = albumPublishing({
     rpc, did, trackCollection, assertSession,
     ordering: ordering ?? collectionOrdering({ rpc, did, collection, kind: 'album', assertSession, settle: async () => 'indexed' }),
-    async uploadCover() { return { imageBlob: 'cover' }; },
+    async uploadCover() { return { imageBlob: albumCover }; },
+    async trackCover(imageBlob) { return { imageBlob, imageUrl: 'https://pds.example/cover' }; },
     async publish(name, items, _cover, draft) {
       published.push({ name, items, draftId: draft?.id });
       await draft?.handedOff();
@@ -42,7 +56,7 @@ function fixture(ordering?: ReturnType<typeof collectionOrdering>) {
     },
   });
   const draft = { id: 'album-draft', reservedRkey: '3222222222232', async handedOff() { handoffs++; } };
-  return { albums, draft, reads, published, handoffs: () => handoffs };
+  return { albums, draft, reads, published, trackWrites, handoffs: () => handoffs };
 }
 
 test('a bulk album publishes current PDS references in the selected order', async () => {
@@ -118,4 +132,37 @@ test('a track kept out of feeds can still join an album', async () => {
   const f = fixture();
   assert.deepEqual(await f.albums.readUpload(prefix + 'unlisted'), { uri: prefix + 'unlisted', cid: 'current-unlisted' });
   await assert.rejects(f.albums.readUpload(prefix + 'private'), /published tracks/);
+});
+
+const artwork = { name: 'cover.jpg', type: 'image/jpeg', size: 1 } as never;
+
+test('an uploaded album puts its cover on each track that has none', async () => {
+  const f = fixture(undefined, { '3222222222223': 'bowncover' });
+  const tracks = ['3222222222222', '3222222222223', 'edited'].map(key => ({ uri: prefix + key, cid: 'current-' + key }));
+  await f.albums.createFromUploads('recordings', tracks, artwork, f.draft);
+  assert.deepEqual(f.trackWrites.map(write => [write.rkey, write.swap]), [['3222222222222', 'current-3222222222222']]);
+  assert.deepEqual(f.trackWrites[0].record, { $type: trackCollection, title: '3222222222222', imageBlob: albumCover, imageUrl: 'https://pds.example/cover' });
+  // the album names each track's revision; a track edited meanwhile keeps the one it had
+  assert.deepEqual(f.published[0].items.map(item => item.subject.cid), ['covered-3222222222222', 'current-3222222222223', 'current-edited']);
+});
+
+test('an album without a cover writes no track', async () => {
+  const f = fixture();
+  await f.albums.createFromUploads('recordings', [{ uri: prefix + '3222222222222', cid: 'current-3222222222222' }], undefined, f.draft);
+  assert.deepEqual(f.trackWrites, []);
+});
+
+test('a new album cover replaces the old one only on tracks wearing it', async () => {
+  const albumUri = `at://${did}/${collection}/3album`;
+  const keys = ['3222222222222', '3222222222223', '3222222222224'];
+  const items: CollectionItem[] = keys.map(key => ({ subject: { uri: prefix + key, cid: 'current-' + key } }));
+  const writes: CollectionItem[][] = [];
+  const ordering = {
+    async write(_revision: CollectionRevision, next: CollectionItem[]) { writes.push(next); return { revision: _revision, status: 'indexed' as const }; },
+  } as unknown as ReturnType<typeof collectionOrdering>;
+  const f = fixture(ordering, { '3222222222222': 'boldcover', '3222222222223': 'bowncover' });
+  const revision = { uri: albumUri, cid: 'list', value: { $type: collection, name: 'recordings', listType: 'album', items, imageBlob: blob('boldcover') } } as CollectionRevision;
+  await f.albums.save(revision, [0, 1, 2], undefined, artwork);
+  assert.deepEqual(f.trackWrites.map(write => write.rkey), ['3222222222222']);
+  assert.deepEqual(writes[0].map(item => item.subject.cid), ['covered-3222222222222', 'current-3222222222223', 'current-3222222222224']);
 });

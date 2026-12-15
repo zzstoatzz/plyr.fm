@@ -1,22 +1,24 @@
 import { PlainError } from '../plain-error.ts';
 import { publicTrackReference } from '../publishing/track-reference.ts';
-import { repoOk as ok, getRecord, type RepoRpc } from '../publishing/repo-rpc.ts';
+import { RepoResponseError, repoOk as ok, getRecord, putRecord, type RepoRpc } from '../publishing/repo-rpc.ts';
 import type { CreateHandoff } from '../publishing/create-operation';
 import type { MediaFile } from '../publishing/private-music';
 import type { Track, AwaitStatus } from '../api';
-import { CollectionOrderConflict, type CollectionItem, type CollectionRevision } from './collection-order.ts';
+import { CollectionOrderConflict, coverBlobCid, type CollectionItem, type CollectionRevision } from './collection-order.ts';
 import type { collectionOrdering } from './collection-order-pds';
 import { albumName, albumMembership, type AlbumEntry } from './album-membership.ts';
 
 type AlbumHandoff = CreateHandoff & { reservedRkey: string };
 
-export function albumPublishing({ rpc, did, trackCollection, assertSession, ordering, publish, uploadCover }: {
+export function albumPublishing({ rpc, did, trackCollection, assertSession, ordering, publish, uploadCover, trackCover }: {
   rpc: RepoRpc;
   did: `did:${string}:${string}`;
   trackCollection: `${string}.${string}.${string}`;
   assertSession: () => void;
   ordering: ReturnType<typeof collectionOrdering>;
   uploadCover: (file: MediaFile) => Promise<{ imageBlob: unknown }>;
+  /** the cover fields a track record carries for this blob (imageBlob + imageUrl) */
+  trackCover: (imageBlob: unknown) => Promise<Record<string, unknown>>;
   publish: (name: string, items: CollectionItem[], cover?: { imageBlob: unknown }, draft?: AlbumHandoff) => Promise<{ uri: string; status: AwaitStatus }>;
 }) {
   async function readTrack(uri: string) {
@@ -61,6 +63,34 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
     }
   }
 
+  /**
+   * The album cover written onto its tracks, so a track names its cover wherever it's read, not only on plyr.fm.
+   * Only a track with no cover (or, with `replacing`, the album's previous cover) changes, and only the cover fields;
+   * a track edited meanwhile keeps its revision. Returns the items pointing at each track's new revision.
+   */
+  async function coverTracks(items: CollectionItem[], imageBlob: unknown, replacing?: string): Promise<CollectionItem[]> {
+    const fields = await trackCover(imageBlob);
+    const covered: CollectionItem[] = [];
+    const prefix = `at://${did}/${trackCollection}/`;
+    for (const item of items) {
+      const current = item.subject.uri.startsWith(prefix) ? await readTrack(item.subject.uri) : null;
+      const value = current?.value as Record<string, unknown> | undefined;
+      const worn = coverBlobCid(value?.imageBlob);
+      if (!current || (worn !== undefined && worn !== replacing) || (worn === undefined && replacing)) { covered.push(item); continue; }
+      const rkey = item.subject.uri.slice(prefix.length);
+      try {
+        const result = await ok(putRecord(rpc, { input: { repo: did, collection: trackCollection, rkey, record: { ...value, ...fields }, swapRecord: current.cid } }));
+        assertSession();
+        covered.push(result.uri === item.subject.uri && result.cid ? { ...item, subject: { uri: result.uri, cid: result.cid } } : item);
+      } catch (failure) {
+        assertSession();
+        // edited meanwhile: that revision wins, and plyr.fm still draws the album cover for it
+        if (!(failure instanceof RepoResponseError && failure.error === 'InvalidSwap')) throw failure;
+        covered.push(item);
+      }
+    }
+    return covered;
+  }
   function assertTrackCount(uris: readonly string[]) {
     if (!uris.length || uris.length > 500 || new Set(uris).size !== uris.length) throw new PlainError('choose between 1 and 500 of your tracks.');
   }
@@ -83,14 +113,16 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
       items.push({ subject });
     }
     assertSession();
-    return publish(title, items, cover, draft);
+    return publish(title, cover ? await coverTracks(items, cover.imageBlob) : items, cover, draft);
   }
   async function save(revision: CollectionRevision, entries: AlbumEntry[], name?: string, artwork?: MediaFile) {
     if (revision.value.listType !== 'album') throw new Error('not an album.');
     const cover = await prepareCover(artwork);
     const additions = await verify(entries.filter((entry): entry is Track => typeof entry !== 'number'));
     const items = albumMembership(revision, entries, additions);
-    return ordering.write(revision, items, name, cover);
+    // tracks wearing the old album cover move to the new one; a track's own cover stays
+    const previous = coverBlobCid(revision.value.imageBlob);
+    return ordering.write(revision, cover && previous ? await coverTracks(items, cover.imageBlob, previous) : items, name, cover);
   }
   /** put a just-published track at the end of one of the artist's albums; a second call changes nothing */
   async function appendUpload(albumUri: string, trackUri: string) {

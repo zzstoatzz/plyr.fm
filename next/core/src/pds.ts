@@ -558,6 +558,7 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 	}
 	function albumOrganization() {
 		return albumPublishing({ ...session(), trackCollection: NSID.track as Nsid, assertSession, ordering: collectionOrder('album'), uploadCover,
+			trackCover: async imageBlob => ({ imageBlob, imageUrl: await blobUrl(session().did, (imageBlob as { ref: { $link: string } }).ref.$link) }),
 			publish: async (name, items, cover, draft) => publishCreate(await reserveCreate('album', draft?.reservedRkey), {
 				$type: NSID.list, name, listType: 'album', items, ...cover, createdAt: new Date().toISOString(),
 			}, draft),
