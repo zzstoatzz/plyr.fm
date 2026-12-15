@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import type { ChartEntry, ListSummary } from '@plyr/next-core/api';
 	import { api } from '$lib/api';
+	import { chartArtists } from '@plyr/next-core/search/explore';
 	import { artistName, trackHref } from '$lib/tracks';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
@@ -20,8 +21,7 @@
 	let listError = $state(false);
 	let chartRequest: AbortController | undefined;
 	let live = false;
-	const artists = $derived([...new Map((charts ?? []).map(({ track }) =>
-		[track.artist.did, track])).values()].slice(0, 10));
+	const artists = $derived(chartArtists((charts ?? []).map(({ track }) => track)));
 
 	function loadChart() {
 		chartError = false;
