@@ -12,6 +12,7 @@
   import PlaylistSheet from '$lib/collections/PlaylistSheet.svelte';
   import TrackDownload from '$lib/downloads/TrackDownload.svelte';
   import ReportSheet from '$lib/moderation/ReportSheet.svelte';
+  import BlockButton from '$lib/moderation/BlockButton.svelte';
   let { track }: { track: Track } = $props();
   let panel: HTMLDivElement;
   let trigger: HTMLButtonElement;
@@ -99,9 +100,10 @@
   <hr>
   <a class="text-button" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}><Icon name="user" size={18} />go to artist</a>
   <a class="text-button" href={trackHref(track)}><Icon name="info" size={18} />about this track</a>
-  {#if account.agent && account.did !== track.artist.did}
+  {#if account.did && account.did !== track.artist.did}
     <hr>
-    <button class="text-button" type="button" onclick={async () => { reporting = true; panel.hidePopover(); await tick(); reporter?.show(); }}><Icon name="ph_flag" size={18} />report this track</button>
+    {#if account.agent}<button class="text-button" type="button" onclick={async () => { reporting = true; panel.hidePopover(); await tick(); reporter?.show(); }}><Icon name="ph_flag" size={18} />report this track</button>{/if}
+    <BlockButton did={track.artist.did} name={artistName(track)} done={() => panel.hidePopover()} />
   {/if}
   {#if error}<p role="alert">could not share this track. try again.</p>{/if}
 </div>

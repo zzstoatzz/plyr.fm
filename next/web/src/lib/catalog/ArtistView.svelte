@@ -23,6 +23,9 @@
 	import ReportSheet from '$lib/moderation/ReportSheet.svelte';
 	import { artistCatalogFor } from './artist-catalog';
 	import ListeningNow from './ListeningNow.svelte';
+	import BlockButton from '$lib/moderation/BlockButton.svelte';
+	import BlockedNotice from '$lib/moderation/BlockedNotice.svelte';
+	import { blocks } from '$lib/blocks.svelte';
 	import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 	import { compactCount } from '$lib/listening/format';
 	import { trackHref } from '$lib/tracks';
@@ -175,6 +178,7 @@
 				{/if}
 				{#if owner}<a class="hero-round" href={resolve('/(app)/edit-profile')} aria-label="edit profile"><Icon name="edit" /></a>{/if}
 				<button class="hero-round" type="button" aria-label="Share artist" onclick={share}><Icon name="share" /></button>
+				<BlockButton round did={artist.did} {name} />
 				{#if reportable}<button bind:this={reportButton} class="hero-round" type="button" aria-label={`Report ${name}`} aria-haspopup="dialog" onclick={async () => { reporting = true; await tick(); reporter?.show(); }}><Icon name="ph_flag" /></button>{/if}
 			</div>
 			{#if reporting}<ReportSheet bind:this={reporter} subject={artist.did} kind="artist" {name} owner={name} returnTo={profilePath} onclose={() => { reporting = false; reportButton?.focus(); }} />{/if}
@@ -205,6 +209,7 @@
 		{/if}
 	{/await}
 	</div>
+	{#if blocks.has(artist.did)}<BlockedNotice did={artist.did} {name} />{:else}
 	<div class="catalog">
 	<div class="tabs" role="tablist" aria-label="Artist catalog">
 		{#each tabs as item (item)}
@@ -238,6 +243,7 @@
 		</div>
 	{/each}
 	</div>
+	{/if}
 </article>
 
 <style>

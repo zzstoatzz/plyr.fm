@@ -4,6 +4,9 @@
 	import OwnerTrack from '$lib/catalog/OwnerTrack.svelte';
 	import TrackDetail from '$lib/catalog/TrackDetail.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
+	import BlockedNotice from '$lib/moderation/BlockedNotice.svelte';
+	import { blocks } from '$lib/blocks.svelte';
+	import { artistName } from '$lib/tracks';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -11,7 +14,9 @@
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 </script>
 
-{#if data.track}
+{#if data.track && blocks.has(data.track.artist.did)}
+	<div class="page-content"><BlockedNotice did={data.track.artist.did} name={artistName(data.track)} /></div>
+{:else if data.track}
 	<TrackDetail track={data.track} />
 {:else if !account.ready}
 	<Loading label="loading track" />
