@@ -267,3 +267,7 @@ test "IPv6 special-purpose and mapped-private addresses are unsafe" {
     try std.testing.expect(!isGlobalIp6((try net.Ip6Address.parse("::ffff:127.0.0.1", 0)).bytes));
     try std.testing.expect(isGlobalIp6((try net.Ip6Address.parse("2606:4700:4700::1111", 0)).bytes));
 }
+
+test {
+    _ = @import("safe_redirect.zig");
+}
