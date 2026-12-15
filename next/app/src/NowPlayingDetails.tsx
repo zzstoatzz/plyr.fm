@@ -167,7 +167,7 @@ function Likers({ track, count, style }: { track: Track; count: number; style: o
 }
 
 /** A tracklist read from the description. Each line jumps there; the playing one is marked. */
-function Chapters({ chapters, position, playing, seek }: { chapters: Chapter[]; position: number; playing: boolean; seek?: (seconds: number) => void }) {
+export function Chapters({ chapters, position, playing, seek }: { chapters: Chapter[]; position: number; playing: boolean; seek?: (seconds: number) => void }) {
   const theme = useAppearance();
   const [all, setAll] = useState(false);
   const now = currentChapter(chapters, position);

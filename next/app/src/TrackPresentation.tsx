@@ -9,8 +9,10 @@ import { useAppearance } from './appearance';
 import { Cover, artistName } from './CatalogPieces';
 import { useAlbumId } from './use-album-id';
 
-export function TrackPresentation({ track, controls, stats, utilities, access, comments, byline }: {
+export function TrackPresentation({ track, controls, stats, utilities, access, comments, byline, notes, related }: {
   track: Track; controls: ReactNode; stats: ReactNode; utilities: ReactNode; access?: ReactNode; comments?: ReactNode;
+  /** the description with its tracklist; the plain description when left out */ notes?: ReactNode;
+  /** more from the artist and similar tracks, after comments */ related?: ReactNode;
   /** a few words after the artist's name, like who can listen when it isn't everyone */ byline?: string;
 }) {
   const theme = useAppearance();
@@ -44,8 +46,9 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
     {access}
     <View style={styles.stats}>{stats}</View>
     <View style={styles.utilities}>{utilities}</View>
-    {track.metadata.description && <View style={styles.description}><Prose>{track.metadata.description}</Prose></View>}
+    {notes ?? (track.metadata.description && <View style={styles.description}><Prose>{track.metadata.description}</Prose></View>)}
     {comments}
+    {related}
   </View>;
 }
 
