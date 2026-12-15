@@ -115,6 +115,14 @@ async function verify(browser, origin, width, scheme) {
     };
     await open();
     await dialog.getByText('now: morning', { exact: true }).waitFor();
+    // the track's ⋯ menu sits in the header like iOS now playing's: playlist, download, artist, report all live there
+    const more = header.getByRole('button', { name: /^More actions for / });
+    assert.ok(await more.isVisible(), `${width} ${scheme}: now playing has the track's ⋯ menu in its header`);
+    await more.click();
+    await page.getByRole('group', { name: /^Actions for / }).getByText(/^(add to playlist|sign in to save)$/).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('group', { name: /^Actions for / }).waitFor({ state: 'hidden' });
+    assert.ok(await dialog.isVisible(), `${width} ${scheme}: closing the ⋯ menu leaves now playing open`);
     await dialog.getByText(/^−[0-9]+:[0-9]{2}$/).waitFor();
     if (phone) {
       await hint.waitFor();

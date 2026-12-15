@@ -23,6 +23,7 @@
 	import CommentsView from './listening/CommentsView.svelte';
 	import { comments } from './listening/comments';
 	import TrackBuy from './selling/TrackBuy.svelte';
+	import TrackActions from './listening/TrackActions.svelte';
 	import { trackTags } from './track-extras';
 	import { trackAlbum } from './catalog/track-album.svelte';
 	import { compactCount } from './listening/format';
@@ -145,7 +146,11 @@
 					<button type="button" class="icon-button" aria-label={playing ? 'Pause' : player.liveStation ? 'Listen live' : 'Play'} onclick={() => player.toggle()}><Icon name={playing ? 'pause' : 'play'} size={18} /></button>
 				</div>
 			{:else}<span>{player.liveStation ? `live · ${player.liveStation.label} radio` : 'now playing'}</span>{/if}
-			{#if !player.liveStation}<a href={resolve('/(app)/queue')} class="icon-button" aria-label="Queue"><Icon name="queue" /></a>{:else}<span></span>{/if}
+			<span class="end-controls">
+				<!-- like iOS, a condensed header gives the menu's room to its pause button -->
+				{#if !player.liveStation && !player.privateMode && !(close && condensed)}{#key current.id}<span data-testid="now-playing-menu"><TrackActions track={current} /></span>{/key}{/if}
+				{#if !player.liveStation}<a href={resolve('/(app)/queue')} class="icon-button queue-link" aria-label="Queue"><Icon name="queue" /></a>{/if}
+			</span>
 		</header>
 		<div class="hero" data-testid="now-playing-hero">
 			<div class="artwork-frame">
@@ -252,6 +257,7 @@
 	h1 { font-size: clamp(1.35rem, 4vw, 2rem); line-height: 1.18; overflow-wrap: anywhere; margin-bottom: 0.35rem; transform-origin: top left; }
 	.phone-close { display: none; }
 	.desktop-close { display: flex; }
+	.end-controls { display: flex; align-items: center; }
 	.condensed { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; align-items: center; flex: 1; gap: 0.5rem; min-width: 0; }
 	.mini { border-radius: 0.35rem; overflow: hidden; }
 	.mini-copy { display: grid; min-width: 0; }
@@ -293,7 +299,8 @@
 		.sheet { max-width: 90rem; min-height: 100dvh; padding: 5.625rem 2.5rem 2.5rem; display: grid; grid-template-columns: max(10rem, min(41.25rem, calc(48vw - 3.5rem), calc(100dvh - 9rem))) minmax(0, 27.5rem); column-gap: 3.5rem; justify-content: center; align-content: center; }
 		.sheet header { position: fixed; inset: 0 1.25rem auto; height: 3.125rem; }
 		.sheet .dismiss { order: 1; }
-		.sheet header > a { display: none; }
+		.sheet .queue-link { display: none; }
+		.sheet .end-controls { margin-left: auto; }
 		.sheet .hero { display: contents; }
 		.sheet .artwork-frame { grid-column: 1; grid-row: 1 / 3; align-self: start; }
 		.sheet .cover { box-shadow: 0 0.25rem 0.625rem rgb(0 0 0 / 0.12); }
