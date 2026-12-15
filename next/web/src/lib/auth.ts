@@ -35,9 +35,10 @@ const grantUpgradeKey = 'plyr-next:grant-upgrade';
 const accountDirectoryKey = 'plyr-next:recent-accounts';
 type AccountIdentity = { did: Did; handle: string | null };
 
+// kept for the whole browser, so every tab lists the same accounts; read once from the old per-tab copy
 function knownAccounts(): AccountIdentity[] {
 	try {
-		const accounts: unknown = JSON.parse(sessionStorage.getItem(accountDirectoryKey) ?? '[]');
+		const accounts: unknown = JSON.parse(localStorage.getItem(accountDirectoryKey) ?? sessionStorage.getItem(accountDirectoryKey) ?? '[]');
 		if (Array.isArray(accounts)) return accounts.filter(item => typeof item?.did === 'string'
 			&& /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/.test(item.did) && (typeof item.handle === 'string' || item.handle === null));
 	} catch {}
@@ -45,7 +46,7 @@ function knownAccounts(): AccountIdentity[] {
 }
 
 function saveKnownAccounts(accounts: AccountIdentity[]) {
-	try { sessionStorage.setItem(accountDirectoryKey, JSON.stringify(accounts.slice(0, 8))); } catch {}
+	try { localStorage.setItem(accountDirectoryKey, JSON.stringify(accounts.slice(0, 8))); } catch {}
 }
 
 auth.subscribe(() => {
@@ -83,7 +84,7 @@ async function storedSessions(): Promise<Set<string>> {
 }
 
 /**
- * The other accounts this tab has used. An account whose session this browser no longer holds
+ * The other accounts this browser has used. An account whose session this browser no longer holds
  * stays listed as signed out, so it can be signed back into or removed, never offered as a switch that can't work.
  */
 export async function otherAccounts(): Promise<OtherAccount[]> {
@@ -124,7 +125,7 @@ export function signBackIn(account: AccountIdentity, intent: string) {
 	return login(account.handle ?? account.did, false, intent, 'reconnect');
 }
 
-/** Takes an account off this tab's list and ends whatever session this browser still holds for it. */
+/** Takes an account off this browser's list and ends whatever session this browser still holds for it. */
 export async function forgetAccount(did: Did) {
 	saveKnownAccounts(knownAccounts().filter(item => item.did !== did));
 	if (did === auth.getAuth().did) return;
@@ -396,4 +397,29 @@ export async function logout() {
 	if (did) saveKnownAccounts(knownAccounts().filter(item => item.did !== did));
 	await switchingAccount?.catch(() => undefined);
 	if (did) await oauthClient(clientForSession(did)).then(client => client.revoke(did)).catch(() => undefined);
+}
+
+/**
+ * Signs out of the account in use and carries on as the next account still signed in here.
+ * Resolves to whether one was, so the caller can say who you are now.
+ */
+export async function signOutHere(): Promise<boolean> {
+	const { did } = auth.getAuth();
+	if (!did) return false;
+	for (const other of (await otherAccounts()).filter(item => item.signedIn)) {
+		try { await switchAccount(other.did); }
+		catch { continue; }
+		await forgetAccount(did);
+		return true;
+	}
+	await logout();
+	return false;
+}
+
+/** Signs out of every account this browser knows, ending each one's session. */
+export async function signOutEverywhere() {
+	const everyone = new Set([...knownAccounts().map(item => item.did), ...await storedSessions()]);
+	await logout();
+	saveKnownAccounts([]);
+	await Promise.all([...everyone].map(did => oauthClient(clientForSession(did as Did)).then(client => client.revoke(did as Did)).catch(() => undefined)));
 }
