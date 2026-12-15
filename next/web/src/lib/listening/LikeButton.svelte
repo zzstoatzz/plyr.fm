@@ -8,7 +8,7 @@
   import { likes } from './likes';
   import { compactCount } from './format';
 
-  let { track, count = true, named = false }: { track: Track; count?: boolean; named?: boolean } = $props();
+  let { track, count = true, named = false, size }: { track: Track; count?: boolean; named?: boolean; size?: number } = $props();
   let account = $state.raw(auth.getAuth());
   let snapshot = $state.raw(untrack(() => likes.snapshot(track)));
   const label = $derived((snapshot.liked ? 'Unlike' : 'Like') + (named ? ` ${track.metadata.title}` : ' track'));
@@ -23,9 +23,9 @@
 
 <span class="like-control" class:liked={snapshot.liked}>
 {#if account.ready && account.rpc}
-  <button class="icon-button" class:liked={snapshot.liked} type="button" aria-label={label} aria-pressed={snapshot.liked} disabled={snapshot.loading} onclick={() => likes.toggle(track)}><Icon name={snapshot.liked ? 'heart_f' : 'heart'} />{#if count}{compactCount(snapshot.count)}{/if}</button>
+  <button class="icon-button" class:liked={snapshot.liked} type="button" aria-label={label} aria-pressed={snapshot.liked} disabled={snapshot.loading} onclick={() => likes.toggle(track)}><Icon name={snapshot.liked ? 'heart_f' : 'heart'} {size} />{#if count}{compactCount(snapshot.count)}{/if}</button>
 {:else}
-  <a class="icon-button" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: trackHref(track) })} aria-label={named ? `Sign in to like ${track.metadata.title}` : 'Sign in to like'}><Icon name="heart" />{#if count}{compactCount(snapshot.count)}{/if}</a>
+  <a class="icon-button" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: trackHref(track) })} aria-label={named ? `Sign in to like ${track.metadata.title}` : 'Sign in to like'}><Icon name="heart" {size} />{#if count}{compactCount(snapshot.count)}{/if}</a>
 {/if}
 {#if snapshot.error}<p role="alert" class="state">{snapshot.error}</p>{/if}
 </span>

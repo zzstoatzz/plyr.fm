@@ -265,7 +265,7 @@
 		{/if}
 	{/await}
 	{#if !data.tags.length}<FollowingLatest bind:this={following} />{/if}
-	<section class="latest" aria-labelledby="home-latest">
+	<section class="latest one-line-rows" aria-labelledby="home-latest">
 		<header><h2 id="home-latest" tabindex="-1">{data.tags.length ? data.tags.join(' + ') : 'latest'}</h2>{#if data.tags.length}<a href={resolve('/')}>all tracks</a>{:else}<span>newest first</span>{/if}</header>
 		{#await data.discovery then tags}
 			{@const picked = data.tags.map(name => tags.find(tag => tag.name === name) ?? { name, track_count: undefined })}
@@ -389,11 +389,6 @@
 	@media (min-width: 1240px) {
 		.home { grid-template-columns: minmax(0, 1fr) clamp(19rem, 25%, 25rem); column-gap: 2.75rem; }
 		.rail > :global(.tile) { min-height: 9.5rem; }
-		/* rows go to one line: plays, likes and when line up in columns before the hover actions */
-		.latest :global(.track) { min-height: 4rem; }
-		.latest :global(.name) { grid-template-columns: minmax(0, 1fr) auto; column-gap: 2rem; align-items: center; }
-		.latest :global(.name > a) { grid-column: 1; }
-		.latest :global(.metrics) { grid-column: 2; grid-row: 1 / 3; display: grid; grid-template-columns: 3.25rem 3.25rem 4.5rem; gap: 0.5rem; font-size: var(--t-12-8); }
 	}
 	@media (max-width: 900px) {
 		.main, .rail { display: contents; }
