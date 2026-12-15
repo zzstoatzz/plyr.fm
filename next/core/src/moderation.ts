@@ -77,12 +77,15 @@ export type QueueItem = {
 
 /** A rule's name as people read it: `own_work` → `own work`. */
 export const ruleName = (name: string) => name.replace(/_/g, ' ');
+/** Who a rule verdict is from: triage is Claude reading what no rule fit. */
+export const ruleWho = (name: string) => (name === 'triage' ? 'claude' : `the ${ruleName(name)} rule`);
 
 const verdictLabel: Record<string, string> = { acknowledged: 'nothing wrong', override_allow: 'allow', override_exclude: 'keep it off feeds' };
 /** What a rule did or would do, in a few words. */
 export function ruleSays(rule: RuleVerdict | null | undefined): string | null {
 	if (!rule || rule.verdict === 'hand_off') return null;
-	return `${rule.mode === 'dry_run' ? 'rule would say' : 'rule said'}: ${verdictLabel[rule.verdict] ?? rule.verdict}`;
+	const who = rule.rule === 'triage' ? 'claude' : 'rule';
+	return `${who} ${rule.mode === 'dry_run' ? 'would say' : 'said'}: ${verdictLabel[rule.verdict] ?? rule.verdict}`;
 }
 
 export type AgentKey = { id: number; name: string; createdAt: number; lastUsedAt: number | null };

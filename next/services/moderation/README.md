@@ -27,6 +27,31 @@ what the rules left for a person.
 To change a rule's mode, edit `rules.toml` and merge; the next run uses it.
 To add a rule, add its check to `CHECKS` in `rules.py` with a test.
 
+## triage: Claude reads what no rule fits
+
+What no rule fits used to go straight to a person. Now
+[`triage.py`](src/plyr_moderation/triage.py) has Claude read it first (once
+per review, at most `per_run` a run), beside the uploader's other tracks and
+up to 30 decisions people made on items like it: the uploader's own, items
+flagged for the same artists, and the latest. A decision a person undid after
+triage closed it is marked as such, so the next read learns from it. This is
+`scripts/moderation_loop.py` (#672, #683) on next's log.
+
+- a **sure "nothing wrong"** closes the item, recorded as `rule:triage` with
+  Claude's reason, undoable like any rule's.
+- anything else waits for a person, with Claude's suggestion in the verdict
+  box and the moderators' message. Triage never keeps anything off feeds,
+  allows or labels: those stay a person's call.
+
+`[triage]` in `rules.toml` sets the mode (`off`, `dry_run` = suggest only,
+`on`). It needs `ANTHROPIC_API_KEY`; without it the run skips triage.
+
+People's decisions also close later items by rule: allowing one track
+clears the artists it matched for the rest of that account (`allowed_before`,
+the stage-name gap `docs/internal/moderation/copyright-detection.md` names),
+and an account already carrying the `ai` label isn't asked about again for
+upload volume (`labelled_ai`).
+
 ## the MCP server
 
 `python -m plyr_moderation serve` (Fly app `plyr-next-moderation-mcp`,

@@ -52,6 +52,8 @@ class Entry:
     list_type: str | None = None
     # nothing has closed it since; the rules runner may have
     waiting: bool = True
+    # Claude's read of it (next/services/moderation triage.py), when it has one
+    suggestion: str | None = None
 
 
 def review_url(site: str, uri: str) -> str:
@@ -137,6 +139,9 @@ RULE_WORDS = {
     'already_decided': 'already decided',
     'full_copy': 'copies kept off feeds',
     'mix': 'mixes',
+    'allowed_before': 'already allowed on that account',
+    'labelled_ai': 'accounts already labelled ai',
+    'triage': 'nothing wrong, by claude',
 }
 
 
@@ -174,13 +179,17 @@ def render(entries: Sequence[Entry], site: str) -> list[Segment] | None:
             Segment(_opening(entry, reports.get(entry.subject_uri, 0))),
             *_name(entry, site),
             Segment(f'\n{why(entry)}\n'),
+            *([Segment(f'{_clip(entry.suggestion, NOTE_CHARS * 2)}\n')] if entry.suggestion else []),
             Segment('review it', review_url(site, entry.subject_uri)),
         ]
     lines: list[list[Segment]] = []
     for entry in subjects[:LISTED]:
         count = reports.get(entry.subject_uri, 0)
         kind = f'{count} reports' if count > 1 else _kind(entry)
-        lines.append([Segment(f'\n· {kind}: '), *_name(entry, site), Segment(f' ({why(entry)})')])
+        line = [Segment(f'\n· {kind}: '), *_name(entry, site), Segment(f' ({why(entry)})')]
+        if entry.suggestion:
+            line.append(Segment(f'\n  {_clip(entry.suggestion, NOTE_CHARS)}'))
+        lines.append(line)
     while True:
         segments = [Segment(f'{len(subjects)} new to look at')]
         for line in lines:

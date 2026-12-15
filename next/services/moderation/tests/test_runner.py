@@ -6,7 +6,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from plyr_moderation import rules
+from plyr_moderation import rules, triage
 from plyr_moderation.runner import run
 from plyr_moderation.store import Pending, Store
 
@@ -177,3 +177,169 @@ def test_a_rule_switched_on_reaches_what_is_already_waiting(conn):
     # the hand-off is still with a person
     assert verdict(conn, PART)[:2] == ('none', 'hand_off')
     assert run(Store(conn), rules.load(on)) == {}
+
+
+KYE_A = 'at://did:plc:znbyv54us4ouk3tlma5hg5db/fm.plyr.track/wonder'
+KYE_B = 'at://did:plc:znbyv54us4ouk3tlma5hg5db/fm.plyr.track/run'
+PENNY = 'did:plc:m4247k3y7qpbpw5opune7nvf'
+
+
+def kye(conn):
+    conn.execute(
+        'INSERT INTO plyr_index.track_records (record_uri, owner_did, title, artist_name, duration_seconds) VALUES '
+        "(%s,'did:plc:znbyv54us4ouk3tlma5hg5db','Wonder','Kye Fox',264),"
+        "(%s,'did:plc:znbyv54us4ouk3tlma5hg5db','Run','Kye Fox',132)",
+        (KYE_A, KYE_B),
+    )
+    conn.execute(
+        "INSERT INTO plyr_index.actor_identities (did, handle, display_name) VALUES ('did:plc:znbyv54us4ouk3tlma5hg5db','kyefox.com','Kye Fox')"
+    )
+    conn.commit()
+
+
+def test_allowing_one_track_clears_that_artist_on_the_rest_of_the_account(conn):
+    kye(conn)
+    flag(conn, KYE_A, 'Vibrafox - Wonder (0:00-4:24)')
+    flag(conn, KYE_B, 'Vibrafox - Run (0:00-2:12)')
+    assert run(Store(conn), rules.load()) == {'full_copy:dry_run': 2}
+    # nate allows one of them
+    conn.execute(
+        "INSERT INTO plyr_moderation.events (subject_uri, action, actor) VALUES (%s,'override_allow','did:plc:nate')",
+        (KYE_A,),
+    )
+    conn.commit()
+    assert run(Store(conn), rules.load()) == {'allowed_before:on': 1}
+    assert events(conn, KYE_B)[-1][:2] == ('acknowledged', 'rule:allowed_before')
+
+
+def test_a_rule_allowing_doesnt_clear_an_artist(conn):
+    kye(conn)
+    flag(conn, KYE_B, 'Vibrafox - Run (0:00-2:12)')
+    conn.execute(
+        "INSERT INTO plyr_moderation.events (subject_uri, action, actor) VALUES (%s,'override_allow','rule:triage')",
+        (KYE_A,),
+    )
+    flag(conn, KYE_A, 'Vibrafox - Wonder (0:00-4:24)')
+    run(Store(conn), rules.load())
+    assert verdict(conn, KYE_B)[0] == 'full_copy'
+
+
+def test_a_volume_flag_on_an_ai_labelled_account_closes(conn):
+    conn.execute(
+        "INSERT INTO plyr_moderation.events (subject_uri, action, actor, reason) VALUES (%s,'flagged_by_rule','rule:volume','20 tracks in a day')",
+        (PENNY,),
+    )
+    conn.execute(
+        'INSERT INTO plyr_index.account_label_policies (owner_did, operator_labels, observed_at_us) VALUES (%s,\'["ai"]\',1)',
+        (PENNY,),
+    )
+    conn.commit()
+    assert run(Store(conn), rules.load()) == {'labelled_ai:on': 1}
+    assert events(conn, PENNY)[-1][:2] == ('acknowledged', 'rule:labelled_ai')
+
+
+class FakeReader:
+    def __init__(self, answers):
+        self.answers = answers
+        self.read_items = []
+        self.contexts = []
+
+    def read(self, item, context):
+        self.read_items.append(item.subject)
+        self.contexts.append(context)
+        return self.answers[item.subject]
+
+
+def test_triage_closes_what_its_sure_of_and_suggests_the_rest_once(conn):
+    seed(conn)
+    reader = FakeReader({PART: triage.Answer('nothing_wrong', True, 'a short sample in an original track')})
+    config = triage.Config(mode='on')
+    tally = run(Store(conn), rules.load(), reader, config)
+    assert tally['triage:on'] == 1
+    assert events(conn, PART)[-1] == ('acknowledged', 'rule:triage', 'claude: a short sample in an original track')
+    assert reader.read_items == [PART]
+
+    # a suggestion waits, and the same review isn't read again
+    flag(conn, PART, 'Kid Cudi - 50 Ways To Make A Record (0:00-2:48)')
+    reader.answers[PART] = triage.Answer('keep_off_feeds', True, 'the whole record')
+    assert run(Store(conn), rules.load(), reader, config)['triage:dry_run'] == 1
+    assert verdict(conn, PART) == ('triage', 'override_exclude', 'dry_run', False)
+    assert run(Store(conn), rules.load(), reader, config) == {}
+    assert len(reader.read_items) == 2
+
+
+def test_triage_learns_from_a_person_undoing_it(conn):
+    seed(conn)
+    reader = FakeReader({PART: triage.Answer('nothing_wrong', True, 'fine')})
+    run(Store(conn), rules.load(), reader, triage.Config(mode='on'))
+    conn.execute(
+        "INSERT INTO plyr_moderation.events (subject_uri, action, actor, reason) VALUES (%s,'reopened','did:plc:nate','it plays the whole verse')",
+        (PART,),
+    )
+    conn.commit()
+    other = 'at://did:plc:ibloud/fm.plyr.track/other'
+    conn.execute(
+        "INSERT INTO plyr_index.track_records (record_uri, owner_did, title, artist_name, duration_seconds) VALUES (%s,'did:plc:ibloud','Nite','I. B. Loud',300)",
+        (other,),
+    )
+    flag(conn, other, 'Kid Cudi - Day N Nite (0:00-1:30)')
+    reader.answers[other] = triage.Answer('needs_a_person', False, 'like the last one')
+    run(Store(conn), rules.load(), reader, triage.Config(mode='on'))
+    seen = reader.contexts[-1].precedents
+    assert any(p.by.startswith('a person, undoing') and p.note == 'it plays the whole verse' for p in seen)
+    assert verdict(conn, other)[:2] == ('triage', 'hand_off')
+
+
+def test_a_read_that_fails_is_recorded_once(conn):
+    seed(conn)
+
+    class Broken:
+        def read(self, item, context):
+            raise RuntimeError('api down')
+
+    tally = run(Store(conn), rules.load(), Broken(), triage.Config(mode='on'))
+    assert tally['triage_failed'] == 1
+    assert verdict(conn, PART)[:2] == ('triage', 'hand_off')
+    # recorded, so it isn't read (and paid for) again every run
+    assert run(Store(conn), rules.load(), Broken(), triage.Config(mode='on')) == {}
+
+
+def test_triage_reads_at_most_per_run(conn):
+    seed(conn)
+    tally = run(Store(conn), rules.load(), FakeReader({}), triage.Config(mode='on', per_run=0))
+    assert tally['triage_deferred'] == 1
+    assert verdict(conn, PART)[:2] == ('none', 'hand_off')
+
+
+def test_a_run_without_claude_keeps_what_claude_said(conn):
+    seed(conn)
+    reader = FakeReader({PART: triage.Answer('keep_off_feeds', True, 'the whole record')})
+    run(Store(conn), rules.load(), reader, triage.Config(mode='on'))
+    assert run(Store(conn), rules.load()) == {}
+    assert verdict(conn, PART) == ('triage', 'override_exclude', 'dry_run', False)
+
+
+def test_triage_never_closes_a_report(conn):
+    conn.execute(
+        "INSERT INTO plyr_moderation.events (subject_uri, action, actor, reason_type, reason) VALUES (%s,'reported','did:plc:r','harassment','mean')",
+        (PART,),
+    )
+    conn.commit()
+    reader = FakeReader({PART: triage.Answer('nothing_wrong', True, 'not harassment')})
+    run(Store(conn), rules.load(), reader, triage.Config(mode='on'))
+    assert verdict(conn, PART) == ('triage', 'acknowledged', 'dry_run', False)
+
+
+def test_a_flag_after_the_allow_clears_nothing(conn):
+    kye(conn)
+    flag(conn, KYE_A, 'Vibrafox - Wonder (0:00-4:24)')
+    conn.execute(
+        "INSERT INTO plyr_moderation.events (subject_uri, action, actor) VALUES (%s,'override_allow','did:plc:nate')",
+        (KYE_A,),
+    )
+    conn.commit()
+    flag(conn, KYE_A, 'Drake - Hotline Bling (0:00-4:24)')
+    flag(conn, KYE_B, 'Drake - Hotline Bling (0:00-2:12)')
+    run(Store(conn), rules.load())
+    # still a person's (full_copy stands aside once the account has an allow)
+    assert verdict(conn, KYE_B)[:2] == ('none', 'hand_off')

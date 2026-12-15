@@ -63,6 +63,18 @@ right, it gets switched on.
 When no rule fits, the review says so, and the item is yours. Rules never
 apply labels, and never touch an item someone put back in the queue.
 
+Your decisions teach the rules too. **Allow** one track and the artists it
+matched stop counting as someone else's on that account, so an artist's other
+names (a stage name, an alias) are settled once. An account that already
+carries the `ai` label isn't sent back to you for uploading a lot.
+
+Before anything no rule fits reaches you, Claude reads it, with the
+uploader's other tracks and the decisions people made on items like it. When
+it's sure nothing is wrong, it closes the item; that shows in **done** as "by
+claude" and can be undone, and an undo is shown to it next time. Otherwise
+the item waits for you with what Claude would do and why. Claude never keeps
+anything off feeds, allows or labels.
+
 ## agents
 
 Under **agents** on the moderation page you can make a key for an agent, such

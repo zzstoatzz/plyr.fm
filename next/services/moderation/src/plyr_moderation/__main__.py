@@ -21,7 +21,7 @@ def main() -> None:
         serve()
         return
 
-    from . import rules, runner
+    from . import rules, runner, triage
     from .store import Store
 
     url = os.environ.get('DATABASE_URL')
@@ -30,8 +30,17 @@ def main() -> None:
     for scheme in ('postgresql+psycopg:', 'postgresql+psycopg2:', 'postgresql+asyncpg:'):
         url = url.replace(scheme, 'postgresql:')
     loaded = rules.load()
+    config = triage.load()
+    reader = None
+    if config.mode != 'off':
+        if os.environ.get('ANTHROPIC_API_KEY'):
+            import anthropic
+
+            reader = triage.Claude(anthropic.Anthropic(), config.model)
+        else:
+            print('ANTHROPIC_API_KEY is not set: triage skipped')
     with psycopg.connect(url) as conn:
-        tally = runner.run(Store(conn, dry_run=args.dry_run), loaded)
+        tally = runner.run(Store(conn, dry_run=args.dry_run), loaded, reader, config)
     print(', '.join(f'{k} {v}' for k, v in sorted(tally.items())) or 'nothing waiting without a verdict')
 
 

@@ -153,7 +153,9 @@ applied per recording, so one of the uploader's own tracks inside a mix does
 not hide the others.
 
 it misses a stage name that shares nothing with the handle or display name.
-Those arrive in the queue and are acknowledged by hand.
+Those arrive in the queue once: on next, allowing one of them clears those
+artists for the rest of the account (`allowed_before` in
+`next/services/moderation/src/plyr_moderation/rules.toml`).
 
 ### what evidence is not
 

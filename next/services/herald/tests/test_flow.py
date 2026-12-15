@@ -35,6 +35,8 @@ CREATE TABLE plyr_index.list_records (record_uri TEXT PRIMARY KEY, list_type TEX
 CREATE TABLE plyr_index.track_records (record_uri TEXT PRIMARY KEY, title TEXT, owner_did TEXT, deleted BOOLEAN NOT NULL DEFAULT false,
     artist_name TEXT);
 CREATE TABLE plyr_index.actor_identities (did TEXT PRIMARY KEY, display_name TEXT NOT NULL);
+CREATE TABLE plyr_moderation.rule_verdicts (subject_uri TEXT NOT NULL, opening_id BIGINT NOT NULL, rule TEXT NOT NULL,
+    note TEXT NOT NULL, PRIMARY KEY (subject_uri, opening_id));
 """
 
 
