@@ -8,10 +8,11 @@
 	import Icon from '$lib/ui/Icon.svelte';
 	import Toasts from '$lib/ui/Toasts.svelte';
 	import LinksMenu from '$lib/LinksMenu.svelte';
-	import { accountIdentity } from '$lib/api';
 	import { mountPrefs, restorePrefs } from '$lib/prefs.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import PdsAudioSheet from '$lib/account/PdsAudioSheet.svelte';
+	import AccountMenu from '$lib/account/AccountMenu.svelte';
+	import { faces, lookUp } from '$lib/account/faces.svelte';
 	import { pdsAudio } from '$lib/account/pds-audio.svelte';
 	import { createDockPull } from '$lib/dock-pull';
 	import { navCollapsed, setNavCollapsed } from '$lib/nav';
@@ -38,17 +39,20 @@
 	}
 	const pull = createDockPull(() => player.openNowPlaying(), preloadNowPlaying);
 	let account = $state.raw(auth.getAuth());
-	let identity = $state.raw<{ did: string; avatar?: string; name?: string }>();
 	const did = $derived(account.did);
-	$effect(() => {
-		if (!did) return;
-		const owner = did;
-		const controller = new AbortController();
-		void accountIdentity(owner, controller.signal).catch(() => undefined).then(found => {
-			if (!controller.signal.aborted) identity = found ? { did: owner, ...found } : undefined;
-		});
-		return () => controller.abort();
-	});
+	const identity = $derived(did ? faces[did] : undefined);
+	$effect(() => { if (did) lookUp(did); });
+	// the desktop account chip opens the account menu above itself (beside it when the sidebar is collapsed)
+	let accountButton = $state<HTMLButtonElement>();
+	let accountMenu = $state<HTMLDivElement>();
+	let accountMenuOpen = $state(false);
+	$effect(() => { if (!did) accountMenuOpen = false; });
+	function placeAccountMenu(event: ToggleEvent) {
+		if (event.newState !== 'open' || !accountButton || !accountMenu) return;
+		const at = accountButton.getBoundingClientRect();
+		accountMenu.style.left = `${collapsed ? at.right + 8 : at.left}px`;
+		accountMenu.style.bottom = `${innerHeight - (collapsed ? at.bottom : at.top - 8)}px`;
+	}
 	const links = [
 		{ path: '/', label: 'home', icon: 'ph_home', filled: 'ph_home_f' },
 		{ path: '/search', label: 'search', icon: 'ph_search', filled: 'ph_search_f' },
@@ -69,6 +73,7 @@
 	let slideEnd: ReturnType<typeof setTimeout> | undefined;
 	function toggleSidebar() {
 		if (matchMedia('(max-width: 720px)').matches) return;
+		accountMenu?.hidePopover();
 		const next = !collapsed;
 		clearTimeout(slideEnd);
 		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -274,7 +279,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={shortcuts} />
+<svelte:window onkeydown={shortcuts} onresize={() => { if (accountMenuOpen) accountMenu?.hidePopover(); }} />
 <a class="skip" href="#main">skip to content</a>
 <input bind:this={keyboardProxy} class="keyboard-proxy" type="search" tabindex="-1" aria-hidden="true" autocomplete="off" />
 
@@ -309,15 +314,24 @@
 		{/each}
 		<div class="nav-spacer" aria-hidden="true"></div>
 		{#if account.did}
-			<a href={resolve('/(app)/portal')} class="account" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>
-				<span class="profile-avatar"><Artwork src={identity?.did === did ? identity?.avatar : undefined} fallbackIcon="user" eager /></span>
+			{#snippet chip()}
+				<span class="profile-avatar"><Artwork src={identity?.avatar} fallbackIcon="user" eager /></span>
 				<span class="tab-label label">you</span>
-				<span class="who"><strong>{(identity?.did === did && identity?.name) || (account.handle ? '@' + account.handle : 'your account')}</strong>{#if account.handle && identity?.did === did && identity?.name}<small>@{account.handle}</small>{/if}</span>
-			</a>
+				<span class="who"><strong>{identity?.name || (account.handle ? '@' + account.handle : 'your account')}</strong>{#if account.handle && identity?.name}<small>@{account.handle}</small>{/if}</span>
+			{/snippet}
+			<a href={resolve('/(app)/portal')} class="account phone-only" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>{@render chip()}</a>
+			<button bind:this={accountButton} type="button" class="account desktop-only" class:open={accountMenuOpen} class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined} popovertarget="account-menu" aria-expanded={accountMenuOpen}>
+				{@render chip()}<span class="updown"><Icon name="ph_updown" size={14} /></span>
+			</button>
 		{:else}
 			<a class="sign-in" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: page.url.pathname + page.url.search })} class:active={page.url.pathname === '/login'}><Icon name="ph_user" size={22} /><span class="label">sign in</span></a>
 		{/if}
 	</nav>
+	{#if account.did}
+		<div bind:this={accountMenu} id="account-menu" class="account-menu" popover="auto" onbeforetoggle={placeAccountMenu} ontoggle={event => { accountMenuOpen = event.newState === 'open'; }}>
+			{#if accountMenuOpen}<AccountMenu close={() => accountMenu?.hidePopover()} />{/if}
+		</div>
+	{/if}
 	<main id="main" tabindex="-1">{@render children()}</main>
 	{#if queuePanelOpen}
 		<aside data-testid="queue-panel">
@@ -388,7 +402,9 @@
 		nav .search-field.active { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); font-weight: 500; }
 		.nav-spacer { flex: 1; min-height: 1.5rem; }
 		nav .account { gap: 0.625rem; min-height: 3.25rem; padding: 0.5rem 0.625rem; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 0.875rem; background: var(--surface); }
-		nav .account.active { background: var(--raised); }
+		nav .account.active, nav .account.open { background: var(--raised); }
+		nav button.account { width: 100%; color: var(--text); text-align: start; cursor: pointer; }
+		nav .account .updown { display: flex; color: var(--muted); }
 		nav .account .profile-avatar, nav .account .profile-avatar :global(svg) { width: 2.125rem; height: 2.125rem; }
 		nav .account .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 		.who { display: grid; min-width: 0; flex: 1; line-height: 1.2; }
@@ -411,7 +427,7 @@
 		/* the open sidebar names its toggle only on hover; collapsed, every item does */
 		.collapsed nav { overflow: visible; z-index: 7; }
 		.collapsed nav :is(a, button) { position: relative; }
-		.collapsed .brand-row :global(.trigger), .collapsed nav .brand, .collapsed nav .search-field kbd, .collapsed .who { display: none; }
+		.collapsed .brand-row :global(.trigger), .collapsed nav .brand, .collapsed nav .search-field kbd, .collapsed .who, .collapsed .updown { display: none; }
 		.collapsed .sidebar-toggle { margin-left: 0; width: 100%; height: 2.5rem; }
 		.collapsed nav .search-field { justify-content: center; padding: 0; background: none; border-color: transparent; }
 		.collapsed nav .search-field:hover { background: var(--raised); }
@@ -421,6 +437,7 @@
 		.collapsed nav .account .tab-label { width: auto; height: auto; overflow: visible; clip-path: none; }
 		.collapsed .group-label { height: 1px; margin: 0.9rem 0.6rem; padding: 0; overflow: hidden; color: transparent; background: var(--line); }
 	}
+	.account-menu { position: fixed; inset: auto auto 0 0; width: 17.5rem; overflow: visible; margin: 0; padding: 0.3rem; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 0.875rem; box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.3); }
 	.shortcuts { width: min(30rem, calc(100% - 2rem)); height: fit-content; max-height: calc(100dvh - 2rem); margin: auto; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
 	.shortcuts header, .shortcuts dl div { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 	.shortcuts h2 { font-size: 1.2rem; }
