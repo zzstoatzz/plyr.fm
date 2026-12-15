@@ -73,10 +73,9 @@ export default function Settings() {
         <SettingsRow label="sign out" destructive onPress={() => {
           const leaving = auth.did;
           const was = auth.handle ? '@' + auth.handle : 'that account';
-          void signOutHere().then(still => {
-            if (leaving) forgetFace(leaving);
-            if (still) toast.success(`signed out of ${was}`);
-          }).catch(() => setError('could not revoke this session.'));
+          void signOutHere().then(still => { if (still) toast.success(`signed out of ${was}`); })
+            .catch(() => setError('could not revoke this session.'))
+            .finally(() => { if (leaving) forgetFace(leaving); });
         }} />
         <SettingsRow testID="delete-account" label="delete account" detail="remove everything you’ve made on plyr.fm" destructive href="/delete-account" />
       </> : <SettingsRow label="sign in" detail="settings are saved on this device. sign in to save them with your account." href={login} />}

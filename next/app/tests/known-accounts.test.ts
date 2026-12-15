@@ -21,7 +21,8 @@ test('an account signed in before several accounts keeps its client when another
   before.adoptSignedIn('did:plc:alice');
   before.madeBy('did:plc:bob', PLYR);
   assert.equal(before.clientFor('did:plc:alice'), LEGACY, 'no key at all meant next.plyr.fm made it');
-  assert.equal(old.values.get('plyr-next:client-id'), PLYR, 'older builds read the newest sign-in');
+  before.pinSignedIn('did:plc:alice');
+  assert.equal(old.values.get('plyr-next:client-id'), LEGACY, 'older builds restore the signed-in account with its own client');
 });
 
 test('the list keeps the most recent account first and marks ones without a session as signed out', () => {

@@ -40,10 +40,8 @@ export function createKnownAccounts(local: Local, legacyClientId: string) {
 			if (did && !local.read(clientKey(did))) local.write(clientKey(did), local.read(CLIENT_KEY) ?? legacyClientId);
 		},
 		clientFor: (did: string) => local.read(clientKey(did)) ?? legacyClientId,
-		madeBy(did: string, clientId: string) {
-			local.write(clientKey(did), clientId);
-			// builds that still read the device-wide key see the newest sign-in's client
-			local.write(CLIENT_KEY, clientId);
-		},
+		madeBy: (did: string, clientId: string) => local.write(clientKey(did), clientId),
+		/** builds that still read the device-wide key restore the signed-in account with its own client */
+		pinSignedIn: (did: string) => local.write(CLIENT_KEY, local.read(clientKey(did)) ?? legacyClientId),
 	};
 }

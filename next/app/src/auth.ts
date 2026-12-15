@@ -69,6 +69,7 @@ async function signIn(input: string, options: Parameters<ExpoOAuthClient['signIn
 function activate(session: OAuthSession, scope: string) {
 	grantedScope = scope;
 	keptGrants.remember(session.did, null, scope);
+	accounts.pinSignedIn(session.did);
 	setAuth(session.did, { handle: session.fetchHandler.bind(session) }, scope);
 }
 
@@ -186,6 +187,7 @@ async function authorizeGrant(part: string, granted: (scope: string) => boolean,
 }
 
 export async function logout() {
+	await switching?.catch(() => undefined);
 	const { did } = getAuth();
 	clearAuth();
 	removeLocal(ACTIVE_KEY);
@@ -220,6 +222,7 @@ export class SwitchError extends Error {
 
 let switching: Promise<void> | undefined;
 export function switchAccount(did: string): Promise<void> {
+	const previous = getAuth().agent;
 	return switching ??= (async () => {
 		let restored: Restored;
 		try {
@@ -229,10 +232,15 @@ export function switchAccount(did: string): Promise<void> {
 			// the library drops a session it can't refresh, even over a dropped connection, so ask the store what is left
 			throw new SwitchError(sessionGone(cause) || !storedSessionDids().has(did) ? 'signed-out' : 'unreachable', { cause });
 		}
+		// a sign-in or sign-out while this ran wins
+		if (getAuth().agent !== previous) return;
 		activate(restored.session, restored.scope);
 		writeLocal(ACTIVE_KEY, did);
 	})().finally(() => { switching = undefined; });
 }
+
+/** the account host's page was closed without signing in: nothing to say */
+export const signInCancelled = (error: unknown) => error instanceof Error && String(error).includes('Authentication cancelled');
 
 /** Adds another account; cancelling at the account host leaves the current one signed in. */
 export function addAccount(identifier: string) {

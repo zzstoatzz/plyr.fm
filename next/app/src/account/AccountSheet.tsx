@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { addAccount, forgetAccount, login, otherAccounts, signOutEverywhere, signOutHere, switchAccount, SwitchError, useAuth, type OtherAccount } from '../auth';
+import { addAccount, forgetAccount, login, otherAccounts, signInCancelled, signOutEverywhere, signOutHere, switchAccount, SwitchError, useAuth, type OtherAccount } from '../auth';
 import { useAppearance } from '../appearance';
 import { Cover } from '../CatalogPieces';
 import { Action, Field } from '../controls';
@@ -28,7 +28,7 @@ export function AccountSheet({ close }: { close: () => void }) {
   const named = (target: { did: string; handle: string | null }) => faces[target.did]?.name || (target.handle ? '@' + target.handle : 'that account');
   const me = auth.did ? named({ did: auth.did, handle: auth.handle }) : '';
   const next = others.find(item => item.signedIn);
-  const small = (size: number, color = theme.muted) => ({ color, fontFamily: theme.fontFamily, fontSize: size * theme.scale });
+  const small = (size: number, color = theme.muted) => ({ color, fontSize: size * theme.scale });
 
   async function select(target: OtherAccount) {
     setBusy(true);
@@ -50,7 +50,7 @@ export function AccountSheet({ close }: { close: () => void }) {
     setBusy(true);
     setFailure(undefined);
     try { await login(target.handle ?? target.did); close(); }
-    catch { setFailure({ did: target.did, message: `couldn’t sign in to ${named(target)}. try again.` }); }
+    catch (error) { if (!signInCancelled(error)) setFailure({ did: target.did, message: `couldn’t sign in to ${named(target)}. try again.` }); }
     finally { setBusy(false); }
   }
 
@@ -67,7 +67,7 @@ export function AccountSheet({ close }: { close: () => void }) {
     setBusy(true);
     setAddFailure('');
     try { await addAccount(identifier); close(); }
-    catch { setAddFailure('couldn’t sign in to that account. check the handle and try again.'); }
+    catch (error) { if (!signInCancelled(error)) setAddFailure('couldn’t sign in to that account. check the handle and try again.'); }
     finally { setBusy(false); }
   }
 
@@ -121,9 +121,12 @@ export function AccountSheet({ close }: { close: () => void }) {
                   <View style={{ opacity: 0.5 }}><Cover round uri={faces[item.did]?.avatar} size={40} /></View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text numberOfLines={1} style={[small(17, theme.muted), { fontWeight: '700' }]}>{named(item)}</Text>
-                    <Text style={small(14)}>signed out here · <Text accessibilityRole="button" accessibilityLabel={`sign in to ${named(item)}`} disabled={busy}
-                      onPress={() => void signIn(item)} style={[small(14, theme.accent), { fontWeight: '700' }]}>sign in</Text></Text>
+                    <Text style={small(14)}>signed out here</Text>
                   </View>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`sign in to ${named(item)}`} disabled={busy} onPress={() => void signIn(item)}
+                    style={{ minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' }}>
+                    <Text style={[small(15, theme.accent), { fontWeight: '700' }]}>sign in</Text>
+                  </Pressable>
                   <Pressable accessibilityRole="button" accessibilityLabel={`remove ${named(item)} from this phone`} disabled={busy} onPress={() => void remove(item)}
                     style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><X size={16} color={theme.muted} /></Pressable>
                 </View>}
@@ -151,7 +154,7 @@ function Row({ icon: Glyph, label, onPress, expanded, trailing, danger, disabled
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded, disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.row, { backgroundColor: pressed || expanded ? theme.surface : 'transparent' }]}>
     <View style={styles.slot}><Glyph size={22} color={danger ? theme.danger : theme.muted} /></View>
-    <Text style={{ flex: 1, color, fontFamily: theme.fontFamily, fontSize: 17 * theme.scale }}>{label}</Text>
+    <Text style={{ flex: 1, color, fontSize: 17 * theme.scale }}>{label}</Text>
     {trailing}
     {expanded !== undefined && <CaretDown size={16} color={theme.muted} strokeWidth={2.4} style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }} />}
   </Pressable>;
@@ -165,8 +168,8 @@ function Person({ avatar, name, detail, label, onPress, danger, disabled }: {
     style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surface : 'transparent' }]}>
     <Cover round uri={avatar} size={40} />
     <View style={{ flex: 1, minWidth: 0 }}>
-      <Text numberOfLines={1} style={{ color: danger ? theme.danger : theme.text, fontFamily: theme.fontFamily, fontSize: 17 * theme.scale, fontWeight: '700' }}>{name}</Text>
-      {detail && <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale }}>{detail}</Text>}
+      <Text numberOfLines={1} style={{ color: danger ? theme.danger : theme.text, fontSize: 17 * theme.scale, fontWeight: '700' }}>{name}</Text>
+      {detail && <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 14 * theme.scale }}>{detail}</Text>}
     </View>
   </Pressable>;
 }
