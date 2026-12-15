@@ -23,6 +23,7 @@ type Fetch = typeof fetch;
 
 /** track lexicon `imageBlob.maxSize` */
 const MAX_BYTES = 10_000_000;
+const MAX_REDIRECTS = 3;
 export const WIDTHS = [96, 192, 320, 640, 1280] as const;
 const PATH = /^\/images\/(b[a-z2-7]{58})$/;
 const DID = /^did:(?:plc:[a-z2-7]{24}|web:[a-zA-Z0-9.-]+)$/;
@@ -126,12 +127,30 @@ async function fetchBlob(did: string, cid: string, get: Fetch): Promise<ArrayBuf
   } catch {
     return null;
   }
-  const response = await get(`${host}/xrpc/com.atproto.sync.getBlob?${new URLSearchParams({ did, cid })}`, { redirect: "manual" });
-  if (!response.ok) return null;
+  const response = await followBlob(`${host}/xrpc/com.atproto.sync.getBlob?${new URLSearchParams({ did, cid })}`, get);
+  if (!response?.ok) return null;
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_BYTES) return null;
   const bytes = await response.arrayBuffer();
   return bytes.byteLength > 0 && bytes.byteLength <= MAX_BYTES ? bytes : null;
+}
+
+/**
+ * A PDS may answer getBlob with a redirect to its blob store: Bluesky's hosts send a 307 to a presigned R2 URL.
+ * Followed over https only, a few hops at most; the bytes are checked against the CID either way.
+ */
+async function followBlob(url: string, get: Fetch): Promise<Response | null> {
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const response = await get(url, { redirect: "manual" });
+    if (response.status < 300 || response.status >= 400) return response;
+    const location = response.headers.get("location");
+    void response.body?.cancel();
+    if (!location) return null;
+    const next = new URL(location, url);
+    if (next.protocol !== "https:") return null;
+    url = next.href;
+  }
+  return null;
 }
 
 /** A WebP `width` pixels wide, or null when Cloudflare Images can't make one (the original is served instead). */
