@@ -14,13 +14,13 @@ const typeahead = 'https://typeahead.waow.tech/xrpc/app.bsky.actor.searchActorsT
 
 export default function Login() {
   const auth = useAuth();
-  const { deviceOnly, return_to } = useLocalSearchParams<{ deviceOnly?: string; return_to?: string }>();
+  const { deviceOnly, return_to, create } = useLocalSearchParams<{ deviceOnly?: string; return_to?: string; create?: string }>();
   const intent = returnPath(return_to);
   // on the you tab this screen is the tab itself: signing in turns it into the you page where it stands
   const onYouTab = usePathname() === '/portal';
   const finish = () => { if (!onYouTab) router.replace(intent ?? '/portal'); };
   const [showHelp, setShowHelp] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(create === '1');
   const [handle, setHandle] = useState('');
   const [actors, setActors] = useState<AccountSuggestion[]>([]);
   const [chosen, setChosen] = useState<AccountSuggestion>();
