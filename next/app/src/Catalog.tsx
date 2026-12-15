@@ -27,6 +27,7 @@ import { Search } from './Search';
 import { Home } from './Home';
 import { CollectionHero } from './CollectionHero';
 import { TrackPresentation } from './TrackPresentation';
+import { ShareAt, TrackNotes, TrackRelated } from './TrackPageExtras';
 import { TrackComments } from './TrackComments';
 import { PlayerControl } from './PlayerControl';
 import { usePlayback } from './playback';
@@ -122,9 +123,12 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
         <ShareLink compact path={`/track/${encodeURIComponent(track.id)}`} />
         {mine && <EditTrackButton id={track.id} />}
         <PlayerControl icon={Ellipsis} label="More" onPress={() => setActionsOpen(true)} />
+        <ShareAt track={track} />
       </>}
       access={<TrackSelling track={track} viewer={account.did} />}
-      comments={<TrackComments track={track} />} />
+      comments={<TrackComments track={track} />}
+      notes={<TrackNotes track={track} onPlay={onPlay} />}
+      related={<TrackRelated track={track} onPlay={onPlay} />} />
     {actionsOpen && <TrackMenu track={track} close={() => setActionsOpen(false)} actions={trackActions?.(track)} />}
   </>;
 }
