@@ -65,7 +65,7 @@ async function verify(browser, origin, width, scheme) {
   const height = phone ? 760 : 900;
   const { context, page, errors } = await setup(browser, width, height, { phone: true, scheme, scale: phone && scheme === 'dark' ? 1.5 : 1 });
   try {
-    const chaptered = { ...tracks[0], metadata: { ...tracks[0].metadata, album: 'Sketches at Dawn', description: 'A recording made at dawn on the porch. '.repeat(80) + '\n\n0:00 morning\n0:25 field\n1:00 porch' } };
+    const chaptered = { ...tracks[0], metadata: { ...tracks[0].metadata, title: 'Somewhere Beyond the Render Distance, Where the Longest Titles Live', album: 'Sketches at Dawn', description: 'A recording made at dawn on the porch. '.repeat(80) + '\n\n0:00 morning\n0:25 field\n1:00 porch' } };
     await page.route(url => url.hostname === 'api.next.plyr.fm' && method(url) === 'listTracks', route => route.fulfill({ json: {
       object: 'list', has_more: false, data: [chaptered, ...tracks.slice(1)]
     } }));
@@ -116,6 +116,12 @@ async function verify(browser, origin, width, scheme) {
     await open();
     await dialog.getByText('now: morning', { exact: true }).waitFor();
     await dialog.getByText(/^−[0-9]+:[0-9]{2}$/).waitFor();
+    // no track takes more room than another: a title or name wider than its line keeps one line and glides through it
+    const lines = await dialog.evaluate(node => [...node.querySelectorAll('.copy .marquee')].map(element => ({
+      height: element.getBoundingClientRect().height, size: parseFloat(getComputedStyle(element).fontSize), moving: element.classList.contains('moving')
+    })));
+    assert.ok(lines.length === 3 && lines.every(({ height, size }) => height <= size * 1.6), `title, artist and album each keep one line: ${JSON.stringify(lines)}`);
+    assert.deepEqual(lines.map(({ moving }) => moving), [true, false, false], 'only the name wider than its line glides');
     if (phone) {
       await hint.waitFor();
       const queue = dialog.getByRole('link', { name: 'Open queue' });
