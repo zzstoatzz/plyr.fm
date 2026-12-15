@@ -22,6 +22,7 @@
 	import CoverComments from './listening/CoverComments.svelte';
 	import CommentsView from './listening/CommentsView.svelte';
 	import { comments } from './listening/comments';
+	import AccessSummary from '$lib/access/AccessSummary.svelte';
 	import TrackBuy from './selling/TrackBuy.svelte';
 	import TrackActions from './listening/TrackActions.svelte';
 	import { trackTags } from './track-extras';
@@ -219,7 +220,8 @@
 				{#if !player.liveStation}<a class="artist-card" data-testid="now-playing-artist" href={resolve('/(app)/u/[actor]', { actor: current.artist.profile.handle || current.artist.did })}>
 					<div class="avatar"><Artwork src={current.artist.profile.avatar_url ?? undefined} /></div>
 					<span><strong>{current.artist.profile.display_name || artistName(current)}</strong><small>@{current.artist.profile.handle}</small></span><Icon name="chevron" size={19} />
-				</a>{/if}
+				</a>
+				{#if current.artist.profile.bio}<p class="artist-bio" data-testid="now-playing-artist-bio">{current.artist.profile.bio}</p>{/if}{/if}
 				{#if !player.liveStation}
 					{#if tags.length}
 						<nav class="tags" aria-label="Tags" data-testid="now-playing-tags">
@@ -230,6 +232,7 @@
 				{/if}
 			{/if}
 			{#if chapters.prose}<p class="description">{chapters.prose}</p>{/if}
+			{#if !player.liveStation}{#key current.id}<AccessSummary track={current} />{/key}{/if}
 			{#if !player.liveStation && chapters.chapters.length}
 				<section class="chapters" aria-label="Tracklist">
 					<h2>tracklist</h2>
@@ -290,6 +293,7 @@
 	.tags { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-block: 0.85rem 0.5rem; }
 	.tags a { display: grid; align-items: center; min-height: 2.75rem; padding-inline: 0.75rem; max-width: 100%; overflow-wrap: anywhere; border-radius: 0.6rem; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); font-size: var(--t-13-6); font-weight: 650; }
 	@media (hover: hover) { .tags a:hover { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); } }
+	.artist-bio { margin: 0.6rem 0 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; user-select: text; }
 	.description { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); margin-top: 1rem; }
 	.chapters { margin-top: 1.25rem; }
 	h2 { font-size: var(--t-16); }
@@ -306,7 +310,7 @@
 		.sheet .cover { box-shadow: 0 0.25rem 0.625rem rgb(0 0 0 / 0.12); }
 		.sheet .copy { grid-column: 2; min-width: 0; padding-top: 0; align-self: end; }
 		.sheet h1 { font-size: 1.5625rem; line-height: 1.2; letter-spacing: -0.4px; font-weight: 800; }
-		.sheet .artist-card { display: none; }
+		.sheet .artist-card, .sheet .artist-bio { display: none; }
 		.sheet .commands :global(.transport) { justify-content: center; gap: clamp(0.5rem, 3vw, 2.25rem); }
 		.sheet .commands :global(.toggle) { width: 4.5rem; height: 4.5rem; }
 		.sheet .details { grid-column: 2; padding-bottom: 0; align-self: start; }
