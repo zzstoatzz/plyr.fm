@@ -23,7 +23,7 @@
 	import ReportSheet from '$lib/moderation/ReportSheet.svelte';
 	import { artistCatalogFor } from './artist-catalog';
 	import ListeningNow from './ListeningNow.svelte';
-	import BlockButton from '$lib/moderation/BlockButton.svelte';
+	import ArtistMenu from '$lib/moderation/ArtistMenu.svelte';
 	import BlockedNotice from '$lib/moderation/BlockedNotice.svelte';
 	import { blocks } from '$lib/blocks.svelte';
 	import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
@@ -178,16 +178,16 @@
 				{/if}
 				{#if owner}<a class="hero-round" href={resolve('/(app)/edit-profile')} aria-label="edit profile"><Icon name="edit" /></a>{/if}
 				<button class="hero-round" type="button" aria-label="Share artist" onclick={share}><Icon name="share" /></button>
-				<BlockButton round did={artist.did} {name} />
-				{#if reportable}<button bind:this={reportButton} class="hero-round" type="button" aria-label={`Report ${name}`} aria-haspopup="dialog" onclick={async () => { reporting = true; await tick(); reporter?.show(); }}><Icon name="ph_flag" /></button>{/if}
+				{#if reportable}<ArtistMenu did={artist.did} {name} report={async trigger => { reportButton = trigger; reporting = true; await tick(); reporter?.show(); }} />{/if}
 			</div>
 			{#if reporting}<ReportSheet bind:this={reporter} subject={artist.did} kind="artist" {name} owner={name} returnTo={profilePath} onclose={() => { reporting = false; reportButton?.focus(); }} />{/if}
 			{#if copied}<p role="status" class="subtle">link copied</p>{/if}
 		</div>
 	</header>
 	{#await visibleMetrics then result}
-		{#if support || result?.top_track}
-			<div class="cards" class:pair={support && result?.top_track}>
+		{@const topTrack = blocks.has(artist.did) ? undefined : result?.top_track}
+		{#if support || topTrack}
+			<div class="cards" class:pair={support && topTrack}>
 				{#if support}
 					<a class="card" href={support} target="_blank" rel="noopener noreferrer" aria-label={`Support ${name} at ${supportLabel(support)}`}>
 						<span class="lead heart"><Icon name="heart" size={20} /></span>
@@ -195,8 +195,8 @@
 						<Icon name="chevron" size={16} />
 					</a>
 				{/if}
-				{#if result?.top_track}
-					{@const top = result.top_track}
+				{#if topTrack}
+					{@const top = topTrack}
 					{@const art = views.tracks.data.find(track => track.id === top.id)}
 					<a class="card" href={trackHref({ id: top.id })} aria-label={`Most played: ${top.title}`}>
 						<span class="lead"><Artwork src={art ? trackArtwork(art) : undefined} /></span>
