@@ -30,5 +30,5 @@ export function BlockRow({ did: target, name, done }: { did: string; name: strin
       setBusy(false);
     }
   }
-  return <ActionRow icon={Prohibit} label={blocked ? `unblock ${name}` : `block ${name}`} disabled={busy} onPress={() => void toggle()} />;
+  return <ActionRow testID="block-account" icon={Prohibit} label={blocked ? `unblock ${name}` : `block ${name}`} disabled={busy} onPress={() => void toggle()} />;
 }

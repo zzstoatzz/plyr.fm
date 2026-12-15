@@ -17,8 +17,8 @@ export function SettingsSection({ title, icon: Icon, children }: { title: string
   </View>;
 }
 
-export function SettingsRow({ label, value, detail, onPress, children, destructive, href, disclosure = true }: {
-  label: string; value?: string; detail?: string; onPress?: () => void; children?: ReactNode; destructive?: boolean; href?: Href; disclosure?: boolean;
+export function SettingsRow({ label, value, detail, onPress, children, destructive, href, disclosure = true, testID }: {
+  label: string; value?: string; detail?: string; onPress?: () => void; children?: ReactNode; destructive?: boolean; href?: Href; disclosure?: boolean; testID?: string;
 }) {
   const theme = useAppearance();
   const [pressed, setPressed] = useState(false);
@@ -33,7 +33,7 @@ export function SettingsRow({ label, value, detail, onPress, children, destructi
   </>;
   const style = { minHeight: 60, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.hairline };
-  const control = <Pressable accessibilityRole={href ? 'link' : 'button'} accessibilityLabel={value ? `${label}: ${value}` : label} onPress={onPress} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
+  const control = <Pressable testID={testID} accessibilityRole={href ? 'link' : 'button'} accessibilityLabel={value ? `${label}: ${value}` : label} onPress={onPress} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
     style={{ ...style, backgroundColor: pressed ? theme.surface : theme.background }}>{content}</Pressable>;
   return href ? <Link href={href} asChild>{control}</Link> : onPress ? control : <View style={[style, { backgroundColor: theme.background }]}>{content}</View>;
 }

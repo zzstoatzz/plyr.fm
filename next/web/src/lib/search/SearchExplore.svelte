@@ -51,7 +51,7 @@
 
 <div class="explore">
 	{#if recent.length}
-		<section aria-labelledby="recent-searches">
+		<section aria-labelledby="recent-searches" data-testid="recent-searches">
 			<header><h2 id="recent-searches">recent searches</h2><button class="text-button clear" type="button" onclick={clear}>clear</button></header>
 			<ul class="recent">
 				{#each recent as query (query)}<li><a href={searchHref(query)} onclick={event => selectRecent(event, query)}><Icon name="clock" size={16} /><span>{query}</span></a></li>{/each}
@@ -78,7 +78,7 @@
 	</section>
 
 	{#if artists.length}
-		<section aria-labelledby="discover-artists">
+		<section aria-labelledby="discover-artists" data-testid="search-artists">
 			<header><h2 id="discover-artists">artists to explore</h2></header>
 			<ul class="people">
 				{#each artists as track (track.artist.did)}
@@ -94,7 +94,7 @@
 		</section>
 	{/if}
 
-	<section aria-labelledby="discover-playlists">
+	<section aria-labelledby="discover-playlists" data-testid="search-playlists">
 		<header><h2 id="discover-playlists">playlists</h2></header>
 		{#if listError}
 			<p class="subtle">could not load playlists.</p><button class="text-button" type="button" onclick={loadLists}>retry playlists</button>
