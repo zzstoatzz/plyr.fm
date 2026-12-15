@@ -117,3 +117,31 @@ def test_rules_file_is_checked_when_loaded():
         rules.load('[[rule]]\nname="vibes"\nwhen="x"\ndo="nothing wrong"\nnote="x"\nmode="on"\n')
     with pytest.raises(ValueError, match='do must'):
         rules.load('[[rule]]\nname="gone"\nwhen="x"\ndo="delete it"\nnote="x"\nmode="on"\n')
+
+
+# kyefox.com's "Library Music Sampler" on 2026-12-14: every track matched one
+# of two other names the uploader releases under
+KYE = {'artist_name': 'Kye Fox', 'owner_handle': 'kyefox.com', 'owner_name': 'Kye Fox', 'duration': 228}
+
+
+def test_an_artist_a_person_allowed_on_the_account_isnt_someone_elses():
+    item = track('Vibrafox - Shadow Valley (0:00-3:48)', **KYE)
+    assert (judge(item, ON).rule, judge(item, ON).action) == ('full_copy', 'override_exclude')
+    allowed = track('Vibrafox - Shadow Valley (0:00-3:48)', **KYE, cleared_artists=frozenset({'vibrafox'}))
+    verdict = judge(allowed, ON)
+    assert (verdict.rule, verdict.action, verdict.mode) == ('allowed_before', 'acknowledged', 'on')
+    # an artist nobody allowed still goes to a person
+    other = track('Riley Reverb - Wonder (0:00-3:48)', **KYE, cleared_artists=frozenset({'vibrafox'}))
+    assert judge(other, ON).rule == 'full_copy'
+
+
+def test_a_volume_flag_on_an_account_already_labelled_ai_is_already_answered():
+    flag = Opening(89, 'flagged_by_rule', 'rule:volume', None, '20 tracks in a day')
+    account = 'did:plc:m4247k3y7qpbpw5opune7nvf'
+    verdict = judge(Item(account, [flag], 'account', labelled_ai=True), SHIPPED)
+    assert (verdict.rule, verdict.action, verdict.mode) == ('labelled_ai', 'acknowledged', 'on')
+    verdict = judge(Item(account, [flag], 'account'), SHIPPED)
+    assert (verdict.action, verdict.note) == ('hand_off', 'lots of uploads from one account at once')
+    # a report on a labelled account is still a person's
+    report = Opening(90, 'reported', 'did:plc:r', 'spam')
+    assert judge(Item(account, [report], 'account', labelled_ai=True), SHIPPED).action == 'hand_off'

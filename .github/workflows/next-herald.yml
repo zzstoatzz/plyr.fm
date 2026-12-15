@@ -114,6 +114,9 @@ jobs:
       - name: the written rules
         continue-on-error: true
         working-directory: next/services/moderation
+        env:
+          # triage: Claude reads what no rule fits (rules.toml [triage])
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: uv run python -m plyr_moderation rules
       - name: tell the moderators about new queue entries
         run: uv run python -m plyr_herald queue

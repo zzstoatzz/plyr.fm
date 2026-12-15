@@ -11,7 +11,9 @@ from dataclasses import dataclass
 
 import psycopg
 
+from .evidence import recordings
 from .rules import Item, Opening, Verdict
+from .triage import Context, Precedent
 
 OPENING = ('reported', 'flagged_by_scan', 'flagged_by_rule', 'reopened')
 CLOSING = ('acknowledged', 'override_allow', 'override_exclude')
@@ -69,6 +71,64 @@ SELECT EXISTS (
 """
 
 
+# what the recording check heard on the uploader's other tracks whose latest
+# decision was a person allowing them
+_ALLOWED_HEARD = """
+WITH latest AS (
+  SELECT DISTINCT ON (subject_uri) subject_uri, action, actor FROM plyr_moderation.events
+  WHERE subject_uri LIKE %(prefix)s AND subject_uri <> %(s)s
+    AND action IN ('acknowledged', 'override_allow', 'override_exclude', 'override_clear', 'reopened')
+  ORDER BY subject_uri, id DESC
+)
+SELECT f.reason FROM plyr_moderation.events f JOIN latest l USING (subject_uri)
+WHERE l.action = 'override_allow' AND l.actor NOT LIKE 'rule:%%'
+  AND f.action = 'flagged_by_scan' AND f.actor = 'scan:audd'
+"""
+
+_LABELLED_AI = """
+SELECT EXISTS (
+  SELECT 1 FROM plyr_index.account_label_policies
+  WHERE owner_did = %s AND operator_labels ? 'ai'
+    AND (expires_at_us IS NULL OR expires_at_us > (extract(epoch FROM clock_timestamp()) * 1000000)::bigint)
+)
+"""
+
+
+_TRACKS = """
+SELECT title, artist_name FROM plyr_index.track_records
+WHERE owner_did = %s AND NOT deleted ORDER BY title LIMIT 60
+"""
+
+# decisions people made (newest first) on the uploader's other items, on
+# items flagged for the same artists, and lately anywhere, with what each
+# review was about; a person undoing a triage decision counts too
+_PRECEDENTS = """
+SELECT coalesce(t.title, l.name, a.display_name, d.subject_uri), coalesce(t.artist_name, oi.display_name, ''),
+  (SELECT string_agg(coalesce(o.reason, o.reason_type, o.action), ' | ' ORDER BY o.id) FROM plyr_moderation.events o
+   WHERE o.subject_uri = d.subject_uri AND o.id < d.id AND o.action = ANY(%(opening)s)
+     AND o.id > coalesce((SELECT max(p.id) FROM plyr_moderation.events p WHERE p.subject_uri = d.subject_uri
+       AND p.id < d.id AND p.action = ANY(%(closing)s)), 0)),
+  d.action,
+  CASE WHEN d.action IN ('override_clear', 'reopened') AND EXISTS (
+    SELECT 1 FROM plyr_moderation.events r WHERE r.subject_uri = d.subject_uri AND r.id < d.id
+      AND r.actor = 'rule:triage') THEN 'a person, undoing your earlier answer,' ELSE 'a person' END,
+  d.reason
+FROM plyr_moderation.events d
+LEFT JOIN plyr_index.track_records t ON t.record_uri = d.subject_uri
+LEFT JOIN plyr_index.list_records l ON l.record_uri = d.subject_uri
+LEFT JOIN plyr_index.actor_identities a ON a.did = d.subject_uri
+LEFT JOIN plyr_index.actor_identities oi ON oi.did = t.owner_did
+WHERE d.action IN ('acknowledged', 'override_allow', 'override_exclude', 'override_clear', 'reopened')
+  AND d.actor NOT LIKE 'rule:%%' AND d.actor NOT LIKE 'scan:%%' AND d.subject_uri <> %(s)s
+  AND (d.subject_uri LIKE %(prefix)s OR d.subject_uri = %(owner)s
+       OR EXISTS (SELECT 1 FROM plyr_moderation.events f WHERE f.subject_uri = d.subject_uri
+                  AND f.action = 'flagged_by_scan' AND f.reason ILIKE ANY(%(artists)s))
+       OR d.id > (SELECT coalesce(max(id), 0) - 400 FROM plyr_moderation.events))
+ORDER BY (d.subject_uri LIKE %(prefix)s OR d.subject_uri = %(owner)s) DESC, d.id DESC
+LIMIT 30
+"""
+
+
 def kind_of(subject: str) -> str:
     if subject.startswith('did:'):
         return 'account'
@@ -122,6 +182,12 @@ class Store:
             _DECIDED, {'s': subject, 'first': pending.first, 'closing': list(CLOSING)}
         ).fetchall()
         allowed = self.conn.execute(_OWNER_ALLOWED, (f'at://{owner}/%',)).fetchone()[0]
+        cleared = frozenset(
+            h.artist.casefold()
+            for (reason,) in self.conn.execute(_ALLOWED_HEARD, {'prefix': f'at://{owner}/%', 's': subject}).fetchall()
+            for h in recordings(reason)
+        )
+        labelled = kind_of(subject) == 'account' and self.conn.execute(_LABELLED_AI, (owner,)).fetchone()[0]
         self.conn.rollback()
         return Item(
             subject=subject,
@@ -135,6 +201,33 @@ class Store:
             duration=int(duration) if duration else None,
             decided_reasons=frozenset(r[0] for r in decided),
             owner_allowed=bool(allowed),
+            cleared_artists=cleared,
+            labelled_ai=bool(labelled),
+        )
+
+    def context(self, item: Item) -> Context:
+        """What triage reads beside an item: the uploader's tracks and precedents."""
+        owner = owner_of(item.subject)
+        tracks = [(title or '-', artist) for title, artist in self.conn.execute(_TRACKS, (owner,)).fetchall()]
+        artists = sorted({h.artist for h in item.heard})
+        rows = self.conn.execute(
+            _PRECEDENTS,
+            {
+                'opening': list(OPENING),
+                'closing': list(CLOSING),
+                's': item.subject,
+                'prefix': f'at://{owner}/%',
+                'owner': owner,
+                'artists': [f'%{a.replace("%", "").replace("_", "")} - %' for a in artists] or ['-'],
+            },
+        ).fetchall()
+        self.conn.rollback()
+        return Context(
+            tracks=tracks,
+            precedents=[
+                Precedent(title=str(t), owner=o or '-', found=f or '-', action=a, by=b, note=(n or None))
+                for t, o, f, a, b, n in rows
+            ],
         )
 
     def settle(self, pending: Pending, verdict: Verdict) -> int | None:

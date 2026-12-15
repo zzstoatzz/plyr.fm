@@ -6,7 +6,7 @@
 	import { replaceState } from '$app/navigation';
 	import { albumIdFromUri, playlistIdFromUri, trackIdFromUri, type Track } from '@plyr/next-core/api';
 	import { shortDate } from '@plyr/next-core/dates';
-	import { noteTooLong, queueWhy, queueWhySource, REPORT_REASONS, ruleName, ruleSays, type AgentKey, type Decision, type QueueCounts, type QueueItem, type QueueOrder, type QueueSource, type QueueState, type SubjectEvent } from '@plyr/next-core/moderation';
+	import { noteTooLong, queueWhy, queueWhySource, REPORT_REASONS, ruleSays, ruleWho, type AgentKey, type Decision, type QueueCounts, type QueueItem, type QueueOrder, type QueueSource, type QueueState, type SubjectEvent } from '@plyr/next-core/moderation';
 	import { api } from '$lib/api';
 	import { addGrants, auth, grantFailure } from '$lib/auth';
 	import { authConfig } from '$lib/auth-config';
@@ -96,7 +96,7 @@
 	}
 	/** `· by the own work rule` for a rule, `· via claude` for an agent key */
 	function who(actor: string | null | undefined, via: string | null | undefined): string {
-		if (actor?.startsWith('rule:')) return ` · by the ${ruleName(actor.slice(5))} rule`;
+		if (actor?.startsWith('rule:')) return ` · by ${ruleWho(actor.slice(5))}`;
 		return via ? ` · via ${via}` : '';
 	}
 	function happened(event: SubjectEvent): string {
@@ -342,7 +342,7 @@
 								<span class="k">no rule fits, so it's yours</span>
 								<strong>{rule.note}</strong>
 							{:else}
-								<span class="k">{ruleName(rule.rule)} rule{rule.mode === 'dry_run' ? ' · trying it out, so it waits for you' : ''}</span>
+								<span class="k">{ruleWho(rule.rule)}{rule.mode === 'dry_run' ? (rule.rule === 'triage' ? ' · a suggestion, so it waits for you' : ' · trying it out, so it waits for you') : ''}</span>
 								<strong>{ruleSays(rule)}</strong>
 								<span>{rule.note}</span>
 							{/if}

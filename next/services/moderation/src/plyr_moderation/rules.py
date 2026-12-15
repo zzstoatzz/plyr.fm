@@ -84,6 +84,11 @@ class Item:
     decided_reasons: frozenset[str] = field(default_factory=frozenset)
     # a person ever allowed one of the uploader's tracks
     owner_allowed: bool = False
+    # artists a person allowed on another of the uploader's tracks: the
+    # uploader's other names, like a stage name Osprey can't tell is theirs
+    cleared_artists: frozenset[str] = field(default_factory=frozenset)
+    # the account carries plyr's ai label (accounts only)
+    labelled_ai: bool = False
 
     @property
     def newest(self) -> Opening:
@@ -96,10 +101,14 @@ class Item:
     def only(self, action: str, actor: str | None = None) -> bool:
         return all(o.action == action and (actor is None or o.actor == actor) for o in self.openings)
 
-    def others(self) -> list[Heard]:
-        """What the check heard that isn't credited to the uploader."""
+    def others(self, cleared: bool = True) -> list[Heard]:
+        """What the check heard that isn't credited to the uploader (nor, with
+        `cleared`, to a name a person already allowed on their account)."""
         return [
-            h for h in self.heard if not credited_to(h.artist, self.artist_name, self.owner_name, self.owner_handle)
+            h
+            for h in self.heard
+            if not credited_to(h.artist, self.artist_name, self.owner_name, self.owner_handle)
+            and not (cleared and h.artist.casefold() in self.cleared_artists)
         ]
 
     def length(self) -> int | None:
@@ -120,7 +129,15 @@ def _gone(item: Item) -> bool:
 
 
 def _own_work(item: Item) -> bool:
+    return item.only('flagged_by_scan', SCAN) and bool(item.heard) and not item.others(cleared=False)
+
+
+def _allowed_before(item: Item) -> bool:
     return item.only('flagged_by_scan', SCAN) and bool(item.heard) and not item.others()
+
+
+def _labelled_ai(item: Item) -> bool:
+    return item.kind == 'account' and item.labelled_ai and item.only('flagged_by_rule', 'rule:volume')
 
 
 def _already_decided(item: Item) -> bool:
@@ -148,6 +165,8 @@ def _mix(item: Item) -> bool:
 CHECKS = {
     'gone': _gone,
     'own_work': _own_work,
+    'allowed_before': _allowed_before,
+    'labelled_ai': _labelled_ai,
     'already_decided': _already_decided,
     'full_copy': _full_copy,
     'mix': _mix,

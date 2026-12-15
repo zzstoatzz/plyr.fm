@@ -30,6 +30,20 @@ note = "the recording it matched is the uploader's own"
 mode = "on"
 
 [[rule]]
+name = "allowed_before"
+when = "every recording the check heard is the uploader's own or by an artist a person already allowed on another of the uploader's tracks"
+do = "nothing wrong"
+note = "a person already allowed this artist's recordings on this account"
+mode = "on"
+
+[[rule]]
+name = "labelled_ai"
+when = "the upload volume rule flagged an account that already carries plyr.fm's ai label"
+do = "nothing wrong"
+note = "the account already carries the ai label, which is what a volume flag asks for"
+mode = "on"
+
+[[rule]]
 name = "already_decided"
 when = "a new report gives the same reason as an earlier report a person already decided, and adds no note"
 do = "nothing wrong"
@@ -49,3 +63,15 @@ when = "the upload is at least 20 minutes long and the check heard two or more r
 do = "nothing wrong"
 note = "it's a mix: other recordings play for short stretches"
 mode = "on"
+
+# What no rule fits, Claude reads before a person does (triage.py): the item,
+# the uploader's other tracks, and decisions people made on items like it,
+# including any of Claude's own that a person undid. It may close an item as
+# "nothing wrong" when it is sure (recorded as rule:triage, undoable like any
+# rule's); anything else waits for a person with what Claude would do and why.
+# It never keeps anything off feeds, allows or labels.
+#   mode  off, dry_run (only suggests) or on (may close as nothing wrong)
+[triage]
+mode = "on"
+model = "claude-opus-5-5"
+per_run = 20
