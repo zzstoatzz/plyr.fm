@@ -7,8 +7,8 @@ primary_region = "ord"
 kill_timeout = 30
 
 [build]
-  # zds v0.27.0 (90f6270), the CI image pds.zat.dev ran
-  image = "registry.fly.io/zds-pds@sha256:eb7ff148d1633eaedd50cff8c7bd8fd677d2fffb214a36d2bfb2ea1b2e56b78d"
+  # zds v0.28.1 (15995c3), the CI image pds.zat.dev ran
+  image = "registry.fly.io/zds-pds@sha256:ef9057cb051fc638cefffe1cdbe1795a2b2b521d20451e7ba33e509b1f5b7d2f"
 
 [env]
   ZDS_HOST = "0.0.0.0"
