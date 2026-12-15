@@ -9,7 +9,8 @@
 	import { isPrivateTrack } from '@plyr/next-core/track-access';
 	import { showsPause, tracksContext } from '@plyr/next-core/play-context';
 	import { trackArtwork } from '@plyr/next-core/artwork';
-	import { albums, sellers } from '$lib/track-extras';
+	import { sellers } from '$lib/track-extras';
+	import { trackAlbum } from './track-album.svelte';
 	import { comments as trackComments } from '$lib/listening/comments';
 	import { parseChapters, clock } from '@plyr/next-core/chapters';
 	import { player } from '$lib/player.svelte';
@@ -86,7 +87,7 @@
 	});
 	const shown = $derived(related?.id === track.id ? related : undefined);
 	let openedAt: string | undefined;
-	let album = $state.raw<{ trackId: string; id: string; uri: string }>();
+	const album = trackAlbum(() => canDiscuss ? track : undefined);
 	let seller = $state.raw<{ did: string; artist: Artist }>();
 	$effect(() => {
 		const did = track.artist.did;
@@ -95,19 +96,11 @@
 		return () => { live = false; };
 	});
 	const sellerArtist = $derived(seller?.did === track.artist.did ? seller.artist : sellers.peek(track.artist.did));
-	const offer = $derived(offerFor(sellerArtist, [track.record.uri, album?.trackId === track.id ? album.uri : undefined]));
+	const offer = $derived(offerFor(sellerArtist, [track.record.uri, album.current?.uri]));
 	const support = $derived(supportLink(sellerArtist));
 	let waysAdmitted = $state(false);
 	const closedToMe = $derived(!isPrivateTrack(track) && !isOpen(track) && !!track.access.space_uri && auth.getAuth().did !== track.artist.did);
 	const chapterList = $derived(parseChapters(track.metadata.description ?? '', track.metadata.duration_seconds ?? undefined));
-	$effect(() => {
-		const title = track.metadata.album;
-		if (!title || !canDiscuss) return;
-		const { id, artist } = track;
-		let live = true;
-		void albums.load(`${artist.did} ${title}`).then(found => { if (live) album = found ? { trackId: id, ...found } : undefined; }, () => {});
-		return () => { live = false; };
-	});
 
 	function play() {
 		const timestamp = page.url.searchParams.get('t');
@@ -160,7 +153,7 @@
 				{#if account.did === track.artist.did && canDiscuss && !isOpen(track)}<span aria-hidden="true">·</span><span>{accessLabel(track, authConfig.AUDIO_SPACE_TYPE)}</span>{/if}
 				{#if track.metadata.album}
 					<span aria-hidden="true">·</span>
-					{#if album?.trackId === track.id}<a href={resolve('/(app)/album/[id]', { id: album.id })}>{track.metadata.album}</a>
+					{#if album.current}<a data-testid="track-album" href={resolve('/(app)/album/[id]', { id: album.current.id })}>{track.metadata.album}</a>
 					{:else}<span>{track.metadata.album}</span>{/if}
 				{/if}
 			</div>

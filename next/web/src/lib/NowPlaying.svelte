@@ -24,6 +24,7 @@
 	import { comments } from './listening/comments';
 	import TrackBuy from './selling/TrackBuy.svelte';
 	import { trackTags } from './track-extras';
+	import { trackAlbum } from './catalog/track-album.svelte';
 	import { compactCount } from './listening/format';
 	import PlaybackProblem from './listening/PlaybackProblem.svelte';
 	import { likes } from './listening/likes';
@@ -38,6 +39,7 @@
 	let motion: ReturnType<typeof playerSheet>;
 	let condensed = $state(false);
 	const moreBelow = oneTimeHint('now-playing.more-below');
+	const album = trackAlbum(() => player.liveStation || player.privateMode ? undefined : current);
 	const chapters = $derived(parseChapters(current?.metadata.description, current?.metadata.duration_seconds ?? undefined));
 	const chapter = $derived(currentChapter(chapters.chapters, player.position));
 	let fetchedTags = $state.raw<{ id: string; tags: string[] }>();
@@ -160,7 +162,7 @@
 				<h1 data-testid="now-playing-title">{current.metadata.title}</h1>
 				{#if isBroadcast(current)}<p class="subtle">{artistName(current)}</p>
 				{:else}<a class="subtle" href={resolve('/(app)/u/[actor]', { actor: current.artist.profile.handle || current.artist.did })}>{artistName(current)}</a>{/if}
-				{#if current.metadata.album}<p class="subtle">{current.metadata.album}</p>{/if}
+				{#if current.metadata.album}<p class="subtle">{#if album.current}<a class="subtle" data-testid="now-playing-album" href={resolve('/(app)/album/[id]', { id: album.current.id })}>{current.metadata.album}</a>{:else}{current.metadata.album}{/if}</p>{/if}
 				{#if !player.privateMode && !player.liveStation}<p class="meta" data-testid="now-playing-meta">{compactCount(current.metrics.play_count)} {current.metrics.play_count === 1 ? 'play' : 'plays'} · added {shortDate(current.metadata.created_at)}</p>{/if}
 				<div class="position">{#if player.liveStation}<LiveProgress />{:else}<Scrub stacked chapters={chapters.chapters} {chapter} />{/if}</div>
 				<div class="commands" class:live={!!player.liveStation}>

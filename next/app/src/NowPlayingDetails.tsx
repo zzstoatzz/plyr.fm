@@ -120,7 +120,7 @@ export function AlbumLink({ track, navigate }: { track: Track; navigate: (target
     <Text numberOfLines={1} style={text(hovered)}>{name}</Text>
   </>;
   if (!id) return <View style={styles.album}>{content()}</View>;
-  return <Pressable accessibilityRole="link" accessibilityLabel={`Album: ${name}`} onPress={() => navigate({ pathname: '/album/[id]', params: { id } })} style={styles.album}>
+  return <Pressable testID="now-playing-album" accessibilityRole="link" accessibilityLabel={`Album: ${name}`} onPress={() => navigate({ pathname: '/album/[id]', params: { id } })} style={styles.album}>
     {({ hovered }: { pressed: boolean; hovered?: boolean }) => content(hovered)}
   </Pressable>;
 }

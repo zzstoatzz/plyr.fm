@@ -21,5 +21,5 @@ export function useSeller(did: string | undefined): Artist | undefined {
 export function useTrackSelling(track: Track): { offer?: Offer; support?: string } {
   const artist = useSeller(track.artist.did);
   const album = useAlbum(track);
-  return { offer: offerFor(artist, [track.record.uri, album?.record.uri]), support: supportLink(artist) };
+  return { offer: offerFor(artist, [track.record.uri, album?.uri]), support: supportLink(artist) };
 }
