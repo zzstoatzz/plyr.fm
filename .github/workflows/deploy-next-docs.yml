@@ -27,8 +27,8 @@ concurrency:
 
 env:
   HANDLE: plyr.fm
-  # docs.plyr.fm is claimed now and goes live when its DNS moves at cutover
-  DOMAINS: docs.next.plyr.fm docs.plyr.fm
+  # verified and live since cutover (TXT _wisp.docs.plyr.fm + CNAME in Cloudflare)
+  DOMAINS: docs.plyr.fm
   # wisp's statically linked linux build from its versioned npm package (wisp.place's own download
   # link is overwritten on every release); bump both lines together
   WISPCTL_URL: https://registry.npmjs.org/@wispplace/wispctl-linux-x64/-/wispctl-linux-x64-2.1.2.tgz

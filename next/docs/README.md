@@ -38,7 +38,13 @@ payments and handles no refunds.
 the site and deploys it with [wisp.place](https://wisp.place) as plyr.fm's own
 account: `dist/` goes to pds.plyr.fm as blobs under a `place.wisp.fs` record
 (site `docs`). It runs on every merge to main that touches this folder, and a
-PR deploys `docs-preview` instead. It also keeps `docs.next.plyr.fm` and
-`docs.plyr.fm` claimed and mapped to the site; each needs a TXT
-`_wisp.<domain>` = plyr.fm's DID and a CNAME to its `dns.wisp.place` target
-(the job summary lists them). Limits: 2,000 files, 100 MB a file.
+PR deploys `docs-preview` (https://sites.wisp.place/plyr.fm/docs-preview/)
+instead. It also keeps `docs.plyr.fm` claimed and mapped to the site; the
+domain is verified through a TXT `_wisp.docs.plyr.fm` = plyr.fm's DID and a
+CNAME to its `dns.wisp.place` target in Cloudflare (the job summary shows
+both). Limits: 2,000 files, 100 MB a file.
+
+Links to the docs, including the artist skill and helper under
+`/agents/plyr-artist/`, use `https://docs.plyr.fm`, never the
+`sites.wisp.place` address. Pages the old docs site had are kept as
+`redirects` in [`astro.config.mjs`](astro.config.mjs).

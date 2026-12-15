@@ -68,7 +68,7 @@ It needs Node.js 22 or newer (`node --version`).
 
 ```sh
 mkdir -p ~/.local/share/plyr-artist
-curl -fsSL https://sites.wisp.place/plyr.fm/docs/agents/plyr-artist/plyr-artist.mjs -o ~/.local/share/plyr-artist/plyr-artist.mjs
+curl -fsSL https://docs.plyr.fm/agents/plyr-artist/plyr-artist.mjs -o ~/.local/share/plyr-artist/plyr-artist.mjs
 alias plyr-artist='node ~/.local/share/plyr-artist/plyr-artist.mjs'
 plyr-artist --version
 ```
