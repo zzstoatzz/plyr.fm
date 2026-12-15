@@ -24,6 +24,7 @@ const pg = @import("pg");
 const zat = @import("zat");
 const pinned_tls = @import("../net/pinned_tls.zig");
 const safe_endpoint = @import("../net/safe_endpoint.zig");
+const safe_redirect = @import("../net/safe_redirect.zig");
 const store_module = @import("postgres_mirror_store.zig");
 const audio_format = @import("../media/audio_format.zig");
 
@@ -248,13 +249,12 @@ const Worker = struct {
         );
         defer self.allocator.free(url);
         try pinned_tls.prepare(self.io, self.pds_transport);
-        const result = self.pds_transport.fetch(.{
+        // Bluesky's hosts redirect getBlob to their blob store; the CID check covers the bytes
+        const result = safe_redirect.fetch(self.io, self.allocator, self.pds_transport, endpoint, .{
             .url = url,
             .accept = "*/*",
             .accept_encoding = "identity",
             .max_response_size = max_blob_bytes,
-            .on_redirect = .refuse,
-            .resolved_connection = endpoint.connection(),
             .deadline_ns = 5 * std.time.ns_per_min,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,

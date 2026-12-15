@@ -479,6 +479,7 @@ test {
     _ = @import("internal/ingest/repository_candidates.zig");
     _ = @import("internal/ingest/repair_runner.zig");
     _ = @import("internal/net/safe_endpoint.zig");
+    _ = @import("internal/net/safe_redirect.zig");
     _ = @import("internal/ingest/projector.zig");
     _ = @import("internal/ingest/signing_key.zig");
     _ = @import("internal/ingest/zat_repository_source.zig");
