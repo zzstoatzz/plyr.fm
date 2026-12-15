@@ -14,6 +14,7 @@ import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { useAppearance } from './appearance';
 import { trackTags } from './track-extras';
 import { Cover, artistName } from './CatalogPieces';
+import { Marquee } from './Marquee';
 import { Prose, Text } from './Text';
 import { PlayingWave } from './PlayingWave';
 import { AccessSummary } from './access/AccessSummary';
@@ -117,7 +118,7 @@ export function AlbumLink({ track, navigate }: { track: Track; navigate: (target
   const text = (hovered?: boolean) => ({ color: hovered ? theme.text : theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, textDecorationLine: hovered ? 'underline' : 'none' } as const);
   const content = (hovered?: boolean) => <>
     <View><Disc size={16 * theme.scale} color={hovered ? theme.text : theme.muted} /></View>
-    <Text numberOfLines={1} style={text(hovered)}>{name}</Text>
+    <Marquee text={name ?? ''} style={text(hovered)} />
   </>;
   if (!id) return <View style={styles.album}>{content()}</View>;
   return <Pressable accessibilityRole="link" accessibilityLabel={`Album: ${name}`} onPress={() => navigate({ pathname: '/album/[id]', params: { id } })} style={styles.album}>

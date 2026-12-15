@@ -12,6 +12,7 @@
 	import Artwork from './ui/Artwork.svelte';
 	import TrackCollections from './collections/TrackCollections.svelte';
 	import Icon from './ui/Icon.svelte';
+	import Marquee from './ui/Marquee.svelte';
 	import PlayingWave from './ui/PlayingWave.svelte';
 	import Scrub from './Scrub.svelte';
 	import Transport from './Transport.svelte';
@@ -157,10 +158,10 @@
 				</div>
 			</div>
 			<div class="copy">
-				<h1 data-testid="now-playing-title">{current.metadata.title}</h1>
-				{#if isBroadcast(current)}<p class="subtle">{artistName(current)}</p>
-				{:else}<a class="subtle" href={resolve('/(app)/u/[actor]', { actor: current.artist.profile.handle || current.artist.did })}>{artistName(current)}</a>{/if}
-				{#if current.metadata.album}<p class="subtle">{current.metadata.album}</p>{/if}
+				<h1 data-testid="now-playing-title"><Marquee text={current.metadata.title} /></h1>
+				{#if isBroadcast(current)}<p class="subtle"><Marquee text={artistName(current)} /></p>
+				{:else}<a class="subtle" href={resolve('/(app)/u/[actor]', { actor: current.artist.profile.handle || current.artist.did })}><Marquee text={artistName(current)} /></a>{/if}
+				{#if current.metadata.album}<p class="subtle"><Marquee text={current.metadata.album} /></p>{/if}
 				{#if !player.privateMode && !player.liveStation}<p class="meta" data-testid="now-playing-meta">{compactCount(current.metrics.play_count)} {current.metrics.play_count === 1 ? 'play' : 'plays'} · added {shortDate(current.metadata.created_at)}</p>{/if}
 				<div class="position">{#if player.liveStation}<LiveProgress />{:else}<Scrub stacked chapters={chapters.chapters} {chapter} />{/if}</div>
 				<div class="commands" class:live={!!player.liveStation}>
@@ -246,8 +247,9 @@
 	.cover { position: relative; border-radius: 0.95rem; width: 100%; transform-origin: top left; }
 	.comment-toggle { display: inline-flex; gap: 0.3rem; width: auto; padding-inline: 0.5rem; font-size: var(--t-13-6); font-variant-numeric: tabular-nums; }
 	.comment-toggle[aria-pressed='true'] { color: var(--accent); }
-	.copy { padding-top: 1.25rem; }
-	h1 { font-size: clamp(1.35rem, 4vw, 2rem); line-height: 1.18; overflow-wrap: anywhere; margin-bottom: 0.35rem; transform-origin: top left; }
+	.copy { padding-top: 1.25rem; min-width: 0; }
+	h1 { font-size: clamp(1.35rem, 4vw, 2rem); line-height: 1.18; margin-bottom: 0.35rem; transform-origin: top left; }
+	.copy > .subtle { display: block; width: fit-content; max-width: 100%; }
 	.phone-close { display: none; }
 	.desktop-close { display: flex; }
 	.condensed { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; align-items: center; flex: 1; gap: 0.5rem; min-width: 0; }
@@ -332,6 +334,5 @@
 		.sheet .position { margin-top: 0.5rem; }
 		.sheet .commands { margin-block: 0.4rem; }
 		.sheet .copy { padding-top: 0.5rem; }
-		.sheet h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 	}
 </style>

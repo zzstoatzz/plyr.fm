@@ -1,6 +1,7 @@
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { ChatCircle, CaretDown as ChevronDown, Playlist as ListMusic, Radio as RadioTower } from './icons';
 import { Text } from './Text';
+import { Marquee } from './Marquee';
 import Slider from './Slider';
 import { usePathname, type Href } from 'expo-router';
 import { NextGlyph as SkipForward, PauseGlyph as Pause, PlayGlyph as Play, PreviousGlyph as SkipBack } from './PlayerGlyph';
@@ -231,15 +232,13 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
               titleEnd.current.body = event.nativeEvent.layout.y;
             }} style={[styles.body, { width: artwork }]}>
               <View onLayout={event => { titleEnd.current.meta = event.nativeEvent.layout.y + event.nativeEvent.layout.height; }} style={styles.meta}>
-                <Animated.View ref={titleRef} style={carried}><Text testID="now-playing-title" accessibilityRole="header" accessibilityLabel={track.metadata.title} style={titleStyle}>
-                  {track.metadata.title}
-                </Text></Animated.View>
-                {isBroadcast(track) ? <Text numberOfLines={1} style={{ ...caption, fontSize: 15 * theme.scale, color: theme.muted }}>{artistName(track)}</Text>
+                <Animated.View ref={titleRef} style={carried}><Marquee testID="now-playing-title" accessibilityRole="header" text={track.metadata.title} style={titleStyle} /></Animated.View>
+                {isBroadcast(track) ? <Marquee text={artistName(track)} style={{ ...caption, fontSize: 15 * theme.scale, color: theme.muted }} />
                 : <View  style={{ alignSelf: 'flex-start', maxWidth: '100%' }}><Pressable accessibilityRole="link" accessibilityLabel={`Artist: ${artistName(track)}`} style={styles.artist} onPress={() => {
                   navigate(`/u/${encodeURIComponent(track.artist.profile.handle || track.artist.did)}`);
                 }}>
                   {({ hovered }: { pressed: boolean; hovered?: boolean }) => <>
-                    <Text numberOfLines={1} style={{ ...caption, fontSize: 15 * theme.scale, color: hovered ? theme.text : theme.muted, textDecorationLine: hovered ? 'underline' : 'none' }}>{artistName(track)}</Text>
+                    <Marquee text={artistName(track)} style={{ ...caption, fontSize: 15 * theme.scale, color: hovered ? theme.text : theme.muted, textDecorationLine: hovered ? 'underline' : 'none' }} />
                   </>}
                 </Pressable></View>}
                 {!!track.metadata.album && <View  style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
@@ -307,7 +306,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
             </Animated.View>
             <Animated.View style={[StyleSheet.absoluteFill, { opacity: motion.titleFlies }]}><PlayerFlight testID="now-playing-flight-title" {...flights.title} rest={rest} left={paths?.title} originFade={titleOriginFade} fade={titleFade}
               origin={<Text numberOfLines={1} style={{ color: theme.text, fontSize: 14 * theme.scale, fontWeight: '700' }}>{track.metadata.title}</Text>}>
-              <Text style={titleStyle}>{track.metadata.title}</Text>
+              <Text numberOfLines={1} style={titleStyle}>{track.metadata.title}</Text>
             </PlayerFlight></Animated.View>
           </View>}
         </View>
