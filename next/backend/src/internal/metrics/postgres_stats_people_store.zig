@@ -416,12 +416,12 @@ test "stats people dates likes and playlist adds and names who did them" {
     , .{});
     _ = try pool.exec("INSERT INTO plyr_index.track_policies VALUES ('hidden','private',null,'[]')", .{});
     _ = try pool.exec("INSERT INTO plyr_index.actor_identities VALUES ('fan','fan.example','Fan',null),('dj','dj.example','DJ','https://av/dj')", .{});
-    // fan liked t1 twice (counts once) and t3 today; dj liked t1 ten days ago; a gone account and a private track never count
+    // fan liked t1 twice (counts once) and t3 today (seconds ago: hours ago is yesterday just after midnight); dj liked t1 ten days ago; a gone account and a private track never count
     _ = try pool.exec(
         \\INSERT INTO plyr_index.like_records (record_uri, owner_did, collection, subject_uri, record_created_at_us) VALUES
-        \\('l1','fan','fm.plyr.like','t1',(extract(epoch FROM now() - interval '1 hour') * 1000000)::bigint),
-        \\('l2','fan','fm.plyr.like','t1',(extract(epoch FROM now() - interval '2 hours') * 1000000)::bigint),
-        \\('l3','fan','fm.plyr.like','t3',(extract(epoch FROM now() - interval '3 hours') * 1000000)::bigint),
+        \\('l1','fan','fm.plyr.like','t1',(extract(epoch FROM now() - interval '1 second') * 1000000)::bigint),
+        \\('l2','fan','fm.plyr.like','t1',(extract(epoch FROM now() - interval '2 seconds') * 1000000)::bigint),
+        \\('l3','fan','fm.plyr.like','t3',(extract(epoch FROM now() - interval '3 seconds') * 1000000)::bigint),
         \\('l4','dj','fm.plyr.like','t1',(extract(epoch FROM now() - interval '10 days') * 1000000)::bigint),
         \\('l5','gone','fm.plyr.like','t1',(extract(epoch FROM now()) * 1000000)::bigint),
         \\('l6','fan','fm.plyr.like','hidden',(extract(epoch FROM now()) * 1000000)::bigint),
@@ -445,7 +445,7 @@ test "stats people dates likes and playlist adds and names who did them" {
     _ = try pool.exec("DELETE FROM plyr_index.list_members WHERE list_uri = 'at://dj/fm.plyr.list/p'", .{});
     _ = try pool.exec("INSERT INTO plyr_index.list_members (list_uri, position, track_uri) VALUES ('at://dj/fm.plyr.list/p',0,'t3'),('at://dj/fm.plyr.list/p',1,'t1'),('at://dj/fm.plyr.list/p',2,'t2')", .{});
     // fan's new playlist from today with t3; an album never counts
-    _ = try pool.exec("INSERT INTO plyr_index.list_records (record_uri, owner_did, collection, list_type, name, record_created_at_us) VALUES ('at://fan/fm.plyr.list/q','fan','fm.plyr.list','playlist','faves',(extract(epoch FROM now() - interval '1 hour') * 1000000)::bigint),('at://a/fm.plyr.list/al','a','fm.plyr.list','album','lp',(extract(epoch FROM now()) * 1000000)::bigint)", .{});
+    _ = try pool.exec("INSERT INTO plyr_index.list_records (record_uri, owner_did, collection, list_type, name, record_created_at_us) VALUES ('at://fan/fm.plyr.list/q','fan','fm.plyr.list','playlist','faves',(extract(epoch FROM now() - interval '1 second') * 1000000)::bigint),('at://a/fm.plyr.list/al','a','fm.plyr.list','album','lp',(extract(epoch FROM now()) * 1000000)::bigint)", .{});
     _ = try pool.exec("INSERT INTO plyr_index.list_members (list_uri, position, track_uri) VALUES ('at://fan/fm.plyr.list/q',0,'t3'),('at://a/fm.plyr.list/al',0,'t1')", .{});
 
     var store: PostgresStatsPeopleStore = .{ .pool = pool, .io = io, .collection = "fm.plyr.track", .like_collection = "fm.plyr.like", .list_collection = "fm.plyr.list", .profile_collection = "app.bsky.actor.profile", .cache_allocator = allocator };
