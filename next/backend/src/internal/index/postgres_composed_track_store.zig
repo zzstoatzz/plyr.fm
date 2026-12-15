@@ -12,6 +12,7 @@ const scan_holds = @import("../moderation/scan_holds.zig");
 const check_accounts = @import("check_accounts.zig");
 const std = @import("std");
 const public_media = @import("../delivery/public_media.zig");
+const album_cover = @import("album_cover_sql.zig");
 const duration_store = @import("../delivery/postgres_duration_store.zig");
 const pg = @import("pg");
 const postgres_read = @import("postgres_read.zig");
@@ -456,7 +457,9 @@ pub fn decodeRow(allocator: std.mem.Allocator, row: anytype) !track.Track {
     const has_moderation_policy = try row.get(bool, 42);
     const has_metrics = try row.get(bool, 43);
     const account_labels = try parseLabels(allocator, try row.get([]const u8, 46));
-    const artwork_url = try public_media.canonicalImageOwned(allocator, try duplicateOptional(allocator, try row.get(?[]const u8, 45)));
+    const own_artwork = try public_media.canonicalImageOwned(allocator, try duplicateOptional(allocator, try row.get(?[]const u8, 45)));
+    const album_artwork = if (own_artwork == null) try public_media.canonicalImageOwned(allocator, try duplicateOptional(allocator, try row.get(?[]const u8, 49))) else null;
+    const artwork_url = own_artwork orelse album_artwork;
     if (artwork_url) |url| if (!lexicon_value.validUri(url)) return error.CorruptArtwork;
     return .{
         .id = id,
@@ -488,7 +491,7 @@ pub fn decodeRow(allocator: std.mem.Allocator, row: anytype) !track.Track {
         .media = .{
             .artifacts = artifacts,
             .origins = origins,
-            .artwork = if (artwork_url) |url| .{ .url = url, .source = .verified_repo } else null,
+            .artwork = if (artwork_url) |url| .{ .url = url, .source = if (own_artwork != null) .verified_repo else .derived } else null,
         },
         .access = .{
             .visibility = try parseEnum(track.Visibility, try row.get([]const u8, 27)),
@@ -548,7 +551,7 @@ pub fn decodeRow(allocator: std.mem.Allocator, row: anytype) !track.Track {
     };
 }
 
-pub const projected_column_count = 49;
+pub const projected_column_count = 50;
 
 pub const projected_columns =
     \\  v.record_uri,
@@ -603,8 +606,8 @@ pub const projected_columns =
     \\  COALESCE((SELECT operator_labels FROM plyr_index.account_label_policies WHERE owner_did = v.owner_did
     \\    AND (expires_at_us IS NULL OR expires_at_us > (extract(epoch FROM statement_timestamp()) * 1000000)::bigint)), '[]'::jsonb)::text,
     \\  v.download_policy,
-    \\  (SELECT links.legacy_id FROM plyr_index.legacy_track_links AS links WHERE links.record_uri = v.record_uri)
-;
+    \\  (SELECT links.legacy_id FROM plyr_index.legacy_track_links AS links WHERE links.record_uri = v.record_uri),
+++ "\n" ++ album_cover.sql;
 
 pub const projected_from = "FROM plyr_index.track_records AS v\n" ++ projected_joins;
 
@@ -1229,6 +1232,20 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try std.testing.expectEqual(@as(?[]const u8, null), playlist_detail.metadata.cover_blob_cid);
     try std.testing.expectEqualStrings("Verified Title", album_detail.members[0].track.?.metadata.title);
     try std.testing.expectEqual(@as(?i32, 1667), album_detail.members[0].track.?.legacy_id);
+
+    // a track with no cover of its own is drawn with its album's cover
+    const album_track_uri = album_detail.members[0].track.?.record.uri;
+    const own_cover = album_detail.members[0].track.?.media.artwork.?.url;
+    _ = try pool.exec("UPDATE plyr_index.track_records SET image_url = NULL WHERE record_uri = $1", .{album_track_uri});
+    const from_legacy = (try implementation.store().getByUri(a, album_track_uri)).?;
+    try std.testing.expectEqualStrings(legacy_cover_url, from_legacy.media.artwork.?.url);
+    try std.testing.expectEqual(track.Source.derived, from_legacy.media.artwork.?.source);
+    _ = try pool.exec("DELETE FROM plyr_index.legacy_album_covers WHERE record_uri = $1", .{album_list_uri});
+    const from_blob = (try implementation.store().getByUri(a, album_track_uri)).?;
+    const expected_cover = try std.fmt.allocPrint(a, "{s}{s}?did={s}", .{ public_media.image_origin, cover_cid_text, did });
+    try std.testing.expectEqualStrings(expected_cover, from_blob.media.artwork.?.url);
+    _ = try pool.exec("INSERT INTO plyr_index.legacy_album_covers VALUES ($1, $2)", .{ album_list_uri, legacy_cover_url });
+    _ = try pool.exec("UPDATE plyr_index.track_records SET image_url = $1 WHERE record_uri = $2", .{ own_cover, album_track_uri });
 
     _ = try pool.exec(
         \\INSERT INTO plyr_index.track_delivery_origins VALUES (

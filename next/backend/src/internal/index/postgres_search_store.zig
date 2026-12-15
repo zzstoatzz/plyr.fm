@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const public_media = @import("../delivery/public_media.zig");
+const album_cover = @import("album_cover_sql.zig");
 const pg = @import("pg");
 const zat = @import("zat");
 const lexicon_value = @import("../atproto/lexicon_value.zig");
@@ -232,7 +233,9 @@ const search_query =
     \\    v.owner_did,
     \\    lower(a.handle) AS owner_handle,
     \\    a.display_name AS owner_display_name,
-    \\    v.image_url AS image_url,
+    \\    COALESCE(v.image_url,
+++ album_cover.sql ++
+    \\) AS image_url,
     \\    NULL::bigint AS play_count,
     \\    NULL::bigint AS member_count,
     \\    v.indexed_at_us,
