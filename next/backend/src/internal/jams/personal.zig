@@ -12,6 +12,11 @@ pub fn validate(a: std.mem.Allocator, state: p.State, collection: []const u8) !b
     if (personal.output) |output| {
         if (!p.boundedId(output.clientId) or !p.boundedId(output.connectionId)) return false;
     } else if (state.playing) return false;
+    if (personal.devices.len > p.max_devices) return false;
+    for (personal.devices, 0..) |device, index| {
+        if (!p.boundedId(device.clientId) or !p.boundedId(device.connectionId) or !p.deviceLabel(device.label)) return false;
+        for (personal.devices[0..index]) |previous| if (std.mem.eql(u8, previous.clientId, device.clientId)) return false;
+    }
     for (state.queue, 0..) |entry, index| {
         if (!p.boundedId(entry.key orelse return false)) return false;
         for (state.queue[0..index]) |previous| if (std.mem.eql(u8, previous.key.?, entry.key.?)) return false;
@@ -64,32 +69,49 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
     next.positionMs = position(state, now);
     next.updatedAtMs = now;
     var personal = old;
-    const controls = command.action == .play or command.action == .pause or command.action == .seek;
+    const controls = command.action == .play or command.action == .pause or command.action == .seek or command.action == .transfer;
+    // the device already making sound, when it is still connected: remote controls act on it
+    const live_output = if (old.disconnected) null else old.output;
+    const remote = command.moveOutput == false and live_output != null;
     if (controls and !sameOptional(command.expectedOutput, if (old.output) |output| output.connectionId else null))
         return .{ .outcome = .conflict, .state = state };
     switch (command.action) {
         .connected, .disconnected => {
             if (!client.internal) return .{ .outcome = .forbidden, .state = state };
-            const output = old.output orelse return .{ .outcome = .noop, .state = state };
-            if (!std.mem.eql(u8, output.clientId, client.id)) return .{ .outcome = .noop, .state = state };
+            var changed = false;
             if (command.action == .connected) {
-                if (std.mem.eql(u8, output.connectionId, client.connection)) return .{ .outcome = .noop, .state = state };
-                personal.output = .{ .clientId = client.id, .connectionId = client.connection };
-                if (old.disconnected and client.resumePlaying) next.playing = true;
-                personal.disconnected = false;
-            } else {
-                if (!std.mem.eql(u8, output.connectionId, client.connection)) return .{ .outcome = .noop, .state = state };
-                next.playing = false;
-                personal.disconnected = true;
+                if (try withDevice(a, old.devices, client)) |devices| {
+                    personal.devices = devices;
+                    changed = true;
+                }
+            } else if (try withoutDevice(a, old.devices, client)) |devices| {
+                personal.devices = devices;
+                changed = true;
             }
+            if (old.output) |output| if (std.mem.eql(u8, output.clientId, client.id)) {
+                const same_connection = std.mem.eql(u8, output.connectionId, client.connection);
+                if (command.action == .connected and !same_connection) {
+                    personal.output = .{ .clientId = client.id, .connectionId = client.connection };
+                    if (old.disconnected and client.resumePlaying) next.playing = true;
+                    personal.disconnected = false;
+                    changed = true;
+                } else if (command.action == .disconnected and same_connection) {
+                    next.playing = false;
+                    personal.disconnected = true;
+                    changed = true;
+                }
+            };
+            if (!changed) return .{ .outcome = .noop, .state = state };
         },
         .play, .pause, .seek, .progress, .advance => {
             if (state.queue.len == 0) return .{ .outcome = .invalid, .state = state };
-            if ((command.action == .progress or command.action == .advance) and !owns(old, client)) return .{ .outcome = .forbidden, .state = state };
+            // a skip pressed on another device is allowed; the track ending only counts from the device playing it
+            const remote_skip = command.action == .advance and remote;
+            if ((command.action == .progress or command.action == .advance) and !owns(old, client) and !remote_skip) return .{ .outcome = .forbidden, .state = state };
             switch (command.action) {
                 .play => {
-                    if (state.playing and owns(old, client)) return .{ .outcome = .noop, .state = state };
-                    personal.output = .{ .clientId = client.id, .connectionId = client.connection };
+                    if (state.playing and (remote or owns(old, client))) return .{ .outcome = .noop, .state = state };
+                    if (!remote) personal.output = .{ .clientId = client.id, .connectionId = client.connection };
                     personal.disconnected = false;
                     next.playing = true;
                     if (next.positionMs >= duration(state.queue[state.index])) {
@@ -191,8 +213,21 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
                 next.occurrence += 1;
             }
             next.playing = command.playing orelse true;
-            personal.output = .{ .clientId = client.id, .connectionId = client.connection };
+            if (!remote) personal.output = .{ .clientId = client.id, .connectionId = client.connection };
             personal.disconnected = false;
+        },
+        .transfer => {
+            if (state.queue.len == 0) return .{ .outcome = .invalid, .state = state };
+            const target = command.target orelse client.id;
+            const connection = if (std.mem.eql(u8, target, client.id)) client.connection else for (old.devices) |device| {
+                if (std.mem.eql(u8, device.clientId, target)) break device.connectionId;
+            } else return .{ .outcome = .invalid, .state = state };
+            const playing = command.playing orelse state.playing;
+            if (live_output) |output| if (std.mem.eql(u8, output.connectionId, connection) and playing == state.playing)
+                return .{ .outcome = .noop, .state = state };
+            personal.output = .{ .clientId = target, .connectionId = connection };
+            personal.disconnected = false;
+            next.playing = playing;
         },
         .clearPicks => {
             if (command.expectedRevision != state.revision) return .{ .outcome = .conflict, .state = state };
@@ -254,6 +289,32 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
 
 fn explicitEnd(state: p.State) usize {
     return @min(state.queue.len, @max(@min(state.index + 1, state.queue.len), state.personal.?.explicitEnd));
+}
+/// The devices with this client named at its new connection, or null when the list already says so.
+fn withDevice(a: std.mem.Allocator, devices: []const p.Device, client: p.Client) !?[]const p.Device {
+    const label = if (p.deviceLabel(client.label)) client.label else "";
+    var kept: std.ArrayList(p.Device) = .empty;
+    for (devices) |device| {
+        if (!std.mem.eql(u8, device.clientId, client.id)) {
+            try kept.append(a, device);
+            continue;
+        }
+        if (std.mem.eql(u8, device.connectionId, client.connection) and std.mem.eql(u8, device.label, label)) return null;
+    }
+    // the oldest open client gives way once the list is full
+    const start = (kept.items.len + 1) -| p.max_devices;
+    try kept.append(a, .{ .clientId = client.id, .connectionId = client.connection, .label = label });
+    return kept.items[start..];
+}
+/// The devices without this connection, or null when it isn't listed (a newer connection of the same client stays).
+fn withoutDevice(a: std.mem.Allocator, devices: []const p.Device, client: p.Client) !?[]const p.Device {
+    for (devices, 0..) |device, at| if (std.mem.eql(u8, device.connectionId, client.connection)) {
+        const kept = try a.alloc(p.Device, devices.len - 1);
+        @memcpy(kept[0..at], devices[0..at]);
+        @memcpy(kept[at..], devices[at + 1 ..]);
+        return kept;
+    };
+    return null;
 }
 fn owns(personal: p.Personal, client: p.Client) bool {
     const output = personal.output orelse return false;
@@ -498,4 +559,125 @@ test "a queue saved with a long track id accepts progress from a client holding 
     progress.entry.?.id = "trk_aaaaaaaaaaaaaaaaaaaaaaaa.3k2";
     progress.positionMs = 400;
     try std.testing.expectEqual(p.Outcome.applied, (try transition(a, state, progress, test_client, 300, "fm.plyr.track")).outcome);
+}
+
+test "open clients are listed by name while connected and never twice" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var state = try testState(a);
+    var phone: p.Client = .{ .id = "device-b", .connection = "socket-b", .internal = true, .label = "iPhone" };
+    var laptop = test_client;
+    laptop.internal = true;
+    laptop.label = "Mac \u{b7} Chrome";
+    state = (try transition(a, state, testCommand(state, .connected), laptop, 110, test_collection)).state;
+    state = (try transition(a, state, testCommand(state, .connected), phone, 120, test_collection)).state;
+    try std.testing.expectEqual(@as(usize, 2), state.personal.?.devices.len);
+    try std.testing.expectEqualStrings("iPhone", state.personal.?.devices[1].label);
+    try std.testing.expectEqual(p.Outcome.noop, (try transition(a, state, testCommand(state, .connected), phone, 130, test_collection)).outcome);
+    phone.connection = "socket-b2";
+    state = (try transition(a, state, testCommand(state, .connected), phone, 140, test_collection)).state;
+    try std.testing.expectEqual(@as(usize, 2), state.personal.?.devices.len);
+    try std.testing.expectEqualStrings("socket-b2", state.personal.?.devices[1].connectionId);
+    var stale = phone;
+    stale.connection = "socket-b";
+    try std.testing.expectEqual(p.Outcome.noop, (try transition(a, state, testCommand(state, .disconnected), stale, 150, test_collection)).outcome);
+    state = (try transition(a, state, testCommand(state, .disconnected), phone, 160, test_collection)).state;
+    try std.testing.expectEqual(@as(usize, 1), state.personal.?.devices.len);
+    try std.testing.expect(state.playing);
+    var odd = phone;
+    odd.label = "bad\nname";
+    state = (try transition(a, state, testCommand(state, .connected), odd, 170, test_collection)).state;
+    try std.testing.expectEqualStrings("", state.personal.?.devices[1].label);
+    for (0..p.max_devices) |at| {
+        var tab: p.Client = .{ .id = try std.fmt.allocPrint(a, "tab-{d}", .{at}), .connection = try std.fmt.allocPrint(a, "socket-tab-{d}", .{at}), .internal = true };
+        tab.label = "tab";
+        state = (try transition(a, state, testCommand(state, .connected), tab, @intCast(200 + at), test_collection)).state;
+    }
+    try std.testing.expectEqual(@as(usize, p.max_devices), state.personal.?.devices.len);
+    try std.testing.expectEqualStrings("socket-tab-7", state.personal.?.devices[p.max_devices - 1].connectionId);
+    try std.testing.expect(try validate(a, state, test_collection));
+}
+
+test "remote controls act on the device playing and leave the sound there" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const initial = try testState(a);
+    const phone: p.Client = .{ .id = "device-b", .connection = "socket-b" };
+    var pause = testCommand(initial, .pause);
+    pause.moveOutput = false;
+    var state = (try transition(a, initial, pause, phone, 200, test_collection)).state;
+    try std.testing.expect(!state.playing);
+    var play = testCommand(state, .play);
+    play.moveOutput = false;
+    state = (try transition(a, state, play, phone, 210, test_collection)).state;
+    try std.testing.expect(state.playing);
+    try std.testing.expectEqualStrings(test_client.id, state.personal.?.output.?.clientId);
+    var skip = testCommand(state, .advance);
+    try std.testing.expectEqual(p.Outcome.forbidden, (try transition(a, state, skip, phone, 220, test_collection)).outcome);
+    skip.moveOutput = false;
+    const skipped = (try transition(a, state, skip, phone, 220, test_collection)).state;
+    try std.testing.expectEqual(@as(u32, 1), skipped.index);
+    try std.testing.expectEqualStrings(test_client.id, skipped.personal.?.output.?.clientId);
+    var pick = testCommand(state, .selectTrack);
+    pick.entryKey = "tail";
+    pick.moveOutput = false;
+    try std.testing.expectEqualStrings(test_client.id, (try transition(a, state, pick, phone, 230, test_collection)).state.personal.?.output.?.clientId);
+    pick.moveOutput = null;
+    try std.testing.expectEqualStrings("device-b", (try transition(a, state, pick, phone, 230, test_collection)).state.personal.?.output.?.clientId);
+}
+
+test "remote play with nobody connected plays where it was pressed" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var state = try testState(a);
+    var gone = test_client;
+    gone.internal = true;
+    state = (try transition(a, state, testCommand(state, .disconnected), gone, 200, test_collection)).state;
+    try std.testing.expect(!state.playing);
+    const phone: p.Client = .{ .id = "device-b", .connection = "socket-b" };
+    var play = testCommand(state, .play);
+    play.moveOutput = false;
+    state = (try transition(a, state, play, phone, 210, test_collection)).state;
+    try std.testing.expect(state.playing);
+    try std.testing.expectEqualStrings("device-b", state.personal.?.output.?.clientId);
+}
+
+test "transfer moves the sound to the sender or a listed device, fenced by the output it saw" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var state = try testState(a);
+    var phone: p.Client = .{ .id = "device-b", .connection = "socket-b", .internal = true, .label = "iPhone" };
+    state = (try transition(a, state, testCommand(state, .connected), phone, 110, test_collection)).state;
+    phone.internal = false;
+    const here = testCommand(state, .transfer);
+    const moved = try transition(a, state, here, phone, 200, test_collection);
+    try std.testing.expectEqual(p.Outcome.applied, moved.outcome);
+    try std.testing.expectEqualStrings("socket-b", moved.state.personal.?.output.?.connectionId);
+    try std.testing.expect(moved.state.playing);
+    try std.testing.expectEqual(@as(u64, 100), moved.state.positionMs);
+    try std.testing.expectEqual(p.Outcome.conflict, (try transition(a, moved.state, here, test_client, 210, test_collection)).outcome);
+    var back = testCommand(moved.state, .transfer);
+    back.target = test_client.id;
+    try std.testing.expectEqual(p.Outcome.invalid, (try transition(a, moved.state, back, phone, 220, test_collection)).outcome);
+    var send = testCommand(state, .transfer);
+    send.target = "device-b";
+    send.playing = false;
+    const paused = (try transition(a, state, send, test_client, 230, test_collection)).state;
+    try std.testing.expectEqualStrings("socket-b", paused.personal.?.output.?.connectionId);
+    try std.testing.expect(!paused.playing);
+}
+
+test "a saved queue forgets which clients were open" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var state = try testState(a);
+    const phone: p.Client = .{ .id = "device-b", .connection = "socket-b", .internal = true, .label = "iPhone" };
+    state = (try transition(a, state, testCommand(state, .connected), phone, 110, test_collection)).state;
+    const stored = @import("queue_record.zig").resting(state, 200);
+    try std.testing.expectEqual(@as(usize, 0), stored.personal.?.devices.len);
 }
