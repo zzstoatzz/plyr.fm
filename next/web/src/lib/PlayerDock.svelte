@@ -10,13 +10,15 @@
 	import MiniScrub from './MiniScrub.svelte';
 	import LikeButton from './listening/LikeButton.svelte';
 	import PlaybackProblem from './listening/PlaybackProblem.svelte';
+	import PlayOn from './PlayOn.svelte';
+	import { deviceName } from '@plyr/next-core/device-label';
 	import type { DockPull } from './dock-pull';
 
 	let { onQueue, queuePage, pull }: { onQueue: () => void; queuePage: boolean; pull: DockPull } = $props();
 </script>
 
 {#if player.current}
-	<div class="dock" data-testid="player-dock">
+	<div class="dock" class:elsewhere={!!player.elsewhere} data-testid="player-dock">
 		{#if !player.liveStation}<MiniScrub />{/if}
 		<div class="song">
 			<button type="button" class="open" aria-label="Open now playing" {@attach pull.attach} onclick={event => player.openNowPlaying(event.detail === 0)}></button>
@@ -26,9 +28,9 @@
 				<span class="subtitle">
 					{#if player.error}<span class="error truncate" role="status"><PlaybackProblem message={player.error} track={player.current} /></span>
 					{:else if player.liveStation}<span class="truncate">live · {player.liveStation.label} radio</span>
-					{:else if player.outputElsewhere}<span class="truncate">playing on another device</span>
+					{:else if player.elsewhere}<span class="truncate">{player.elsewhere.playing ? 'playing' : 'paused'} on {deviceName(player.elsewhere.label)}</span>
 					{:else}<a class="artist truncate" href={resolve('/(app)/u/[actor]', { actor: player.current.artist.profile.handle || player.current.artist.did })}>{artistName(player.current)}</a>{/if}
-					{#if !player.error && !player.liveStation && !player.outputElsewhere}<span class="mobile-time" aria-hidden="true">· {clock(player.position)}</span>{/if}
+					{#if !player.error && !player.liveStation && !player.elsewhere}<span class="mobile-time" aria-hidden="true">· {clock(player.position)}</span>{/if}
 				</span>
 			</span>
 			{#if !player.liveStation && !player.privateMode}<span class="like">{#key player.current.id}<LikeButton track={player.current} count={false} named />{/key}</span>{/if}
@@ -41,6 +43,7 @@
 			{#if player.liveStation}
 				<button type="button" class="icon-button" aria-label="Stop radio" onclick={() => player.stopRadio()}><Icon name="x" /></button>
 			{:else}
+				{#if player.devices.length > 1 || player.elsewhere}<span class="play-on"><PlayOn /></span>{/if}
 				<button type="button" class="icon-button" aria-label="Queue" class:active={queuePage || player.queueOpen} aria-pressed={queuePage || player.queueOpen} onclick={onQueue}><Icon name="queue" /></button>
 			{/if}
 			<div class="volume">
@@ -48,10 +51,23 @@
 				<input type="range" aria-label="Volume" min="0" max="1" step="0.01" value={player.volume} style:--fill={`${player.volume * 100}%`} oninput={event => player.setVolume(event.currentTarget.valueAsNumber)} />
 			</div>
 		</div>
+		{#if player.elsewhere}
+			<!-- the sound is on another open device: say which, and offer to bring it here -->
+			<div class="bar" data-testid="playing-elsewhere">
+				<Icon name="devices" size={17} />
+				<span class="truncate">{player.elsewhere.playing ? 'playing' : 'paused'} on <strong>{deviceName(player.elsewhere.label)}</strong></span>
+				<button type="button" onclick={() => player.listenHere()}>listen here</button>
+			</div>
+		{/if}
 	</div>
 {/if}
 
 <style>
+	.dock.elsewhere { grid-template-rows: minmax(3.2rem, auto) auto; row-gap: 0; padding-bottom: 0; min-height: 0; }
+	/* the bar adds its own height to the dock, so everything that clears the dock clears the bar too */
+	:global(body:has(.dock.elsewhere)) { --dock: 6rem; }
+	.bar { grid-column: 1 / -1; box-sizing: border-box; height: 2rem; display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; margin: 0.4rem -1.25rem 0; padding: 0 1.5rem; background: var(--accent); color: var(--on-accent); font-size: var(--t-14); }
+	.bar button { flex: none; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; padding: 0.1rem 0.75rem; font-size: var(--t-12-8); font-weight: 700; }
 	.dock { position: fixed; z-index: 10; inset: auto 0 0; background: var(--surface); border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 2fr) minmax(0, 1fr); gap: 1rem; padding: 0.4rem 1.25rem; min-height: var(--dock); align-items: center; }
 	.song { position: relative; display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 	.open { position: absolute; inset: 0; background: none; border: 0; padding: 0; border-radius: 0.5rem; }
@@ -81,6 +97,8 @@
 		.artist { pointer-events: none; }
 		.dock { grid-template-columns: minmax(0, 1fr) auto auto; inset: auto 0.75rem var(--tabs); gap: 0.25rem; padding: 0.3rem 0.75rem; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 1.25rem; background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.14); }
 		.volume, .desktop-progress { display: none; }
+		.bar { margin: 0.3rem -0.75rem 0; padding: 0 0.9rem; justify-content: space-between; border-radius: 0 0 1.2rem 1.2rem; }
+		.play-on { display: none; }
 	}
 	/* a narrow pill (a small phone, or larger text in settings) gives up the cover, then the heart, before the title gets too
 	   thin to read: the dock is the container, so these follow its width in rem whatever the text size */

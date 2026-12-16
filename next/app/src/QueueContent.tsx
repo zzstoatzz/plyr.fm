@@ -16,6 +16,7 @@ import { Action, Copy, InlineLink, row } from './controls';
 import { usePlayback } from './playback';
 import { useAppPreferences } from './preference-context';
 import { Sheet } from './Sheet';
+import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
 import { QueueReorder, type ScrollMetrics } from './QueueReorder';
 import { QueueStarters, QueueSuggestionStrips } from './QueueSuggestions';
 import { BLEED, HeroBackdrop, TOP } from './HeroPieces';
@@ -31,7 +32,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
   const theme = useAppearance();
   const { preferences, setPreferences } = useAppPreferences();
   const [history, setHistory] = useState(false);
-  const [dialog, setDialog] = useState<'clear' | 'volume' | null>(null);
+  const [dialog, setDialog] = useState<'clear' | 'volume' | 'play on' | null>(null);
   const upcoming = player.queue.slice(player.index + 1);
   const picks = Math.max(0, (player.tail?.from ?? player.queue.length) - player.index - 1);
   const RepeatIcon = player.repeat === 'one' ? Repeat1 : Repeat;
@@ -61,12 +62,12 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
             <IconButton label="Volume" onPress={() => setDialog('volume')}><Volume2 size={20} color={theme.muted} /></IconButton>
           </View>
         </View>
-        <NowPlayingHero track={player.current} playing={player.status.playing} />
+        <NowPlayingHero track={player.current} playing={player.playingAnywhere} />
       </View>
       <View style={styles.section}>
         {player.privatePlayback && <Copy>this queue stays on this device and is not shared with jams.</Copy>}
         {player.deviceQueue && <Copy>this sign-in keeps your queue on this device. <InlineLink href={`/login?return_to=${encodeURIComponent(returnTo)}`}>sign in again</InlineLink> to sync it to your account.</Copy>}
-        {player.outputElsewhere && <Copy>playing on another device. press play to listen here.</Copy>}
+        <PlayingElsewhereBar openList={() => setDialog('play on')} />
         <View style={styles.header}>
           <Heading>up next</Heading>
           <View style={styles.actions}>
@@ -106,6 +107,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
         <Action label="Clear upcoming" primary onPress={() => { player.clear(); setDialog(null); }} />
       </View>
     </Sheet>}
+    {dialog === 'play on' && <PlayOnSheet close={() => setDialog(null)} />}
     {dialog === 'volume' && <Sheet title="volume" close={() => setDialog(null)}>
       <Slider accessibilityLabel="Volume" minimumValue={0} maximumValue={1} value={preferences.volume}
         minimumTrackTintColor={theme.accent} onSlidingComplete={(volume) => setPreferences({ volume })} />

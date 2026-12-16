@@ -307,7 +307,7 @@
 		<button class="text-button" onclick={() => player.stopRadio()}>leave radio</button>
 	{:else if player.current}
 		{@const now = player.current}
-		{@const nowPlaying = player.playing && !player.outputElsewhere}
+		{@const nowPlaying = player.playingAnywhere}
 		<section class="hero" aria-labelledby="queue-current">
 			<button class="hero-cover" class:playing={nowPlaying} type="button" aria-label={`${nowPlaying ? 'Pause' : 'Play'} ${now.metadata.title}`} onclick={() => player.toggle()}>
 				<Artwork src={trackArtwork(now)} eager />

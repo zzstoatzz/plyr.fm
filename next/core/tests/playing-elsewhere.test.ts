@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPersonalPlayback, type PersonalPlaybackTarget } from '../src/personal-playback.ts';
+import { deviceLabel, deviceName } from '../src/device-label.ts';
+import type { Track } from '../src/api.ts';
+import type { JamSocket, JamState } from '../src/jam-connection.ts';
+import { trackIdFromUri } from '../src/record-ids.ts';
+
+const uri = 'at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/fm.plyr.track/a';
+const track: Track = { object: 'track', id: trackIdFromUri(uri), record: { uri, cid: 'cid', revision: null, collection: 'fm.plyr.track', rkey: 'a' },
+  metadata: { title: 'A', description: null, album: null, duration_seconds: 60, created_at: '' },
+  artist: { did: 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa', profile: { handle: 'artist.test', display_name: 'Artist', avatar_url: null } },
+  media: {}, access: { visibility: 'public' }, metrics: { play_count: 0, like_count: 0 } };
+const first = { id: track.id, uri, cid: 'cid', durationMs: 60_000, key: 'first' };
+const second = { ...first, key: 'second' };
+const phone = { clientId: 'phone', connectionId: 'phone-socket', label: 'iPhone' };
+const here = { clientId: 'tab', connectionId: 'tab-socket', label: 'Mac · Chrome' };
+const playingOnPhone: JamState = { epoch: 'personal', revision: 3, occurrence: 1, queue: [first, second], index: 0, playing: true, positionMs: 10_000, updatedAtMs: Date.now(),
+  personal: { explicitEnd: 2, tailKind: null, label: null, repeat: 'off', keepPlaying: false, cursor: null, output: { clientId: 'phone', connectionId: 'phone-socket' }, disconnected: false, devices: [phone, here] } };
+
+class Socket implements JamSocket {
+  readyState = 1;
+  onopen: JamSocket['onopen'] = null;
+  onmessage: JamSocket['onmessage'] = null;
+  onclose: JamSocket['onclose'] = null;
+  onerror: JamSocket['onerror'] = null;
+  sent: Record<string, unknown>[] = [];
+  send(value: string) { this.sent.push(JSON.parse(value)); }
+  close() { this.readyState = 3; }
+  receive(value: object) { this.onmessage?.call(this as unknown as WebSocket, new MessageEvent('message', { data: JSON.stringify(value) })); }
+}
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+function quietTab() {
+  const socket = new Socket();
+  const loads: number[] = [];
+  let active = false;
+  const target: PersonalPlaybackTarget = {
+    ready: true, suspended: false, repeat: 'off', keepPlaying: false,
+    position: () => 0, duration: () => 60, playing: () => active,
+    load: async (_, index) => { loads.push(index); return true; }, loaded: async () => {}, seek: async () => {},
+    play: () => { active = true; }, pause: () => { active = false; }, setQueue: () => {}, setRepeat: () => {}, error: assert.fail,
+  };
+  const model = createPersonalPlayback({
+    target: () => target,
+    account: () => ({ did: track.artist.did, ready: true, accountSync: true, join: async () => ({ ticket: 'test', websocketUrl: 'wss://test', connectionId: 'tab-socket' }) }),
+    id: () => 'tab',
+    storage: { load: async () => null, loadMutations: async () => [], saveMutations: async (_, entries) => entries, save: async () => {}, progress: async () => {} },
+    consumeLogin: () => false, socket: () => socket,
+    resolve: async () => ({ data: [track], missing: [] }),
+    recent: async () => ({ object: 'list', data: [], has_more: false }),
+  });
+  return { model, socket, loads, playing: () => active };
+}
+const sent = (socket: Socket, action: string) => socket.sent.filter(frame => frame.action === action);
+/** The coordinator answers one command at a time; answer the last one so the next goes out. */
+const answer = (socket: Socket) => socket.receive({ type: 'result', id: socket.sent.at(-1)?.id, outcome: 'applied' });
+
+test('a quiet tab knows which device plays, and its clock runs instead of stepping', async () => {
+  const { model, socket, playing } = quietTab();
+  const stop = model.start();
+  try {
+    await tick();
+    socket.receive({ type: 'state', state: playingOnPhone });
+    await tick();
+    const snapshot = model.getSnapshot();
+    assert.deepEqual(snapshot.elsewhere, { clientId: 'phone', label: 'iPhone', playing: true });
+    assert.equal(snapshot.devices.length, 2);
+    assert.equal(snapshot.restoredPosition, undefined, 'a fixed position would hold the scrubber still between updates');
+    assert.equal(model.hasRemoteClock(), true);
+    assert.ok(model.position() >= 10);
+    assert.equal(playing(), false);
+
+    socket.receive({ type: 'state', state: { ...playingOnPhone, revision: 4, playing: false, positionMs: 12_000 } });
+    await tick();
+    assert.deepEqual(model.getSnapshot().elsewhere, { clientId: 'phone', label: 'iPhone', playing: false });
+    assert.equal(model.getSnapshot().restoredPosition, 12);
+  } finally { stop?.(); }
+});
+
+test('controls on a quiet tab steer the device that plays instead of taking the sound', async () => {
+  const { model, socket, loads } = quietTab();
+  const stop = model.start();
+  try {
+    await tick();
+    socket.receive({ type: 'state', state: playingOnPhone });
+    await tick();
+    assert.equal(model.steer('pause'), true);
+    assert.deepEqual(sent(socket, 'pause').map(frame => frame.moveOutput), [false]);
+    answer(socket);
+    void model.next();
+    await tick();
+    assert.deepEqual(sent(socket, 'advance').map(frame => frame.moveOutput), [false]);
+    answer(socket);
+    model.select(1);
+    assert.deepEqual(sent(socket, 'selectTrack').map(frame => [frame.entryKey, frame.moveOutput]), [['second', false]]);
+    assert.deepEqual(loads, [], 'nothing loads here while another device holds the sound');
+  } finally { stop?.(); }
+});
+
+test('listen here and play on move the sound with one transfer', async () => {
+  const { model, socket } = quietTab();
+  const stop = model.start();
+  try {
+    await tick();
+    socket.receive({ type: 'state', state: playingOnPhone });
+    await tick();
+    assert.equal(model.transfer(), true);
+    assert.deepEqual(sent(socket, 'transfer').map(({ target, playing }) => ({ target, playing })), [{ target: undefined, playing: true }]);
+    answer(socket);
+    model.transfer('phone');
+    assert.equal(sent(socket, 'transfer')[1].target, 'phone');
+  } finally { stop?.(); }
+});
+
+test('a device that dropped off holds no sound, so the tab looks and acts like its own player', async () => {
+  const { model, socket } = quietTab();
+  const stop = model.start();
+  try {
+    await tick();
+    socket.receive({ type: 'state', state: { ...playingOnPhone, playing: false, personal: { ...playingOnPhone.personal!, disconnected: true, devices: [here] } } });
+    await tick();
+    assert.equal(model.getSnapshot().elsewhere, undefined);
+    assert.equal(model.steer('play'), false);
+  } finally { stop?.(); }
+});
+
+test('device labels name the system and the browser in a few words', () => {
+  assert.equal(deviceLabel('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'), 'Mac · Chrome');
+  assert.equal(deviceLabel('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15'), 'Mac · Safari');
+  assert.equal(deviceLabel('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'), 'iPhone · Safari');
+  assert.equal(deviceLabel('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0'), 'Windows · Edge');
+  assert.equal(deviceLabel('Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0'), 'Linux · Firefox');
+  assert.equal(deviceName(''), 'another device');
+});

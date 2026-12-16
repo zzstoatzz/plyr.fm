@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { player } from './player.svelte';
 	import Icon from './ui/Icon.svelte';
-	const playing = $derived(player.liveStation ? player.liveListening : player.playing && !player.outputElsewhere);
+	const playing = $derived(player.liveStation ? player.liveListening : player.playingAnywhere);
 	let { compact = false }: { compact?: boolean } = $props();
 </script>
 

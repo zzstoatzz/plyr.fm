@@ -7,6 +7,7 @@ import type { QueueSeed } from './personal-playback.ts';
 export function createQueueAdmission(
   { JAM_COORDINATOR_URL, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE }: AuthConfig,
   coordinatorHeaders: Record<string, string> = {},
+  device = '',
 ) {
   async function joinPersonalQueue(auth: Pick<Auth<unknown>, 'agent' | 'did'>, clientId: string, initial: QueueSeed | undefined, resumePlaying: boolean) {
     if (!auth.agent || !auth.did) throw new PlainError('sign in to save your queue across devices');
@@ -19,7 +20,7 @@ export function createQueueAdmission(
       if (!service || typeof service !== 'object' || !('token' in service) || typeof service.token !== 'string') throw new PlainError('could not authorize your queue');
       const response = await postCoordinator(`${JAM_COORDINATOR_URL}/v1/playback/join`, {
         signal: controller.signal, headers: { 'content-type': 'application/json', ...coordinatorHeaders },
-        body: JSON.stringify({ serviceToken: service.token, clientId, initial, resumePlaying }),
+        body: JSON.stringify({ serviceToken: service.token, clientId, initial, resumePlaying, ...(device ? { device } : {}) }),
       });
       const body: unknown = await response.json();
       if (!response.ok || !body || typeof body !== 'object' || !('ticket' in body) || typeof body.ticket !== 'string'

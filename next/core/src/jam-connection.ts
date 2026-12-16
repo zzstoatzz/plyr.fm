@@ -18,7 +18,11 @@ export interface PersonalQueueState {
   cursor: string | null;
   output: { clientId: string; connectionId: string } | null;
   disconnected: boolean;
+  /** Every open client of the account (tabs, the app), named for the "play on" list. Older coordinators send none. */
+  devices?: PersonalDevice[];
 }
+
+export interface PersonalDevice { clientId: string; connectionId: string; label: string }
 
 export interface JamState {
   epoch: string;
@@ -41,8 +45,11 @@ export type JamQueueEdit = (queue: JamTrack[], index: number) => { queue: JamTra
 
 export type PersonalQueueIntent = DurableQueueEdit
   | { action: 'playContext'; queue: (JamTrack & { key: string })[]; index: number; label?: string; playing: boolean; positionMs?: number }
-  | { action: 'selectTrack'; entryKey: string; playing?: boolean }
-  | { action: 'advance' }
+  | { action: 'selectTrack'; entryKey: string; playing?: boolean; moveOutput?: false }
+  | { action: 'advance'; moveOutput?: false }
+  // moveOutput false: act on the device already playing instead of bringing the sound here
+  | { action: 'play' | 'pause'; moveOutput: false }
+  | { action: 'transfer'; target?: string; playing?: boolean }
   | { action: 'appendContinuation'; queue: (JamTrack & { key: string })[]; cursor?: string | null }
   | { action: 'progress'; positionMs: number; entry?: JamTrack };
 
@@ -71,6 +78,8 @@ export function isPersonalQueue(value: unknown, length: number): value is Person
   if (value.cursor !== null && (typeof value.cursor !== 'string' || value.cursor.length > 4096)) return false;
   if (value.output !== null && (!record(value.output) || typeof value.output.clientId !== 'string' || typeof value.output.connectionId !== 'string'
     || !/^[a-zA-Z0-9_-]{1,64}$/.test(value.output.clientId) || !/^[a-zA-Z0-9_-]{1,64}$/.test(value.output.connectionId))) return false;
+  if (value.devices !== undefined && (!Array.isArray(value.devices) || value.devices.length > 8 || !value.devices.every(device => record(device)
+    && typeof device.clientId === 'string' && typeof device.connectionId === 'string' && typeof device.label === 'string' && device.label.length <= 40))) return false;
   return value.tailKind !== null || value.explicitEnd === length;
 }
 

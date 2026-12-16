@@ -358,6 +358,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   function setPlaying(playing: boolean) {
     if (playing) setLockScreenSuspended(false);
     if (!privateMode.current && jam.setPlaying(playing, jam.jam?.state)) return;
+    // another open device holds the sound: play and pause steer it, and "listen here" brings it over
+    if (!privateMode.current && personal.elsewhere && personal.steer(playing ? 'play' : 'pause')) return;
     if (!playing) { if (!privateMode.current) personal.checkpoint(); stopAudio(); }
     if (!privateMode.current && personal.command({ action: playing ? 'play' : 'pause' })) return;
     if (loading || !current) return;
@@ -368,7 +370,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
 
   function toggle() {
     if (!privateMode.current && jam.toggle()) return;
-    setPlaying(!player.playing);
+    setPlaying(!privateMode.current && personal.elsewhere ? !personal.elsewhere.playing : !player.playing);
   }
 
   function landSeek(source: number, target: number) {
@@ -428,6 +430,17 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   }
 
   const remoteOutput = !privatePlayback && !jam.jam && !!personal.remote && !personal.ownsOutput();
+  const shared = !privatePlayback && !jam.jam;
+  const personalOutput = shared && personal.remote?.personal && !personal.remote.personal.disconnected ? personal.remote.personal.output?.clientId : undefined;
+  const elsewhereFields = {
+    elsewhere: shared ? personal.elsewhere : undefined,
+    devices: shared ? personal.devices : [],
+    clientId: personal.clientId,
+    holder: personalOutput,
+    playingAnywhere: shared && personal.elsewhere ? personal.elsewhere.playing : !remoteOutput && status.playing,
+    listenHere: () => { if (!privateMode.current) personal.transfer(); },
+    playOn: (clientId: string) => { if (!privateMode.current) personal.transfer(clientId === personal.clientId ? undefined : clientId); },
+  };
   const presentationStatus = remoteOutput ? { ...status, playing: false, isLoaded: false, isBuffering: false, didJustFinish: false,
     currentTime: personal.position(), duration: personal.duration(), error: null } : status;
   useEffect(() => { if (remoteOutput) setError(null); }, [personal.remote?.personal?.output?.clientId, current?.id]);
@@ -453,7 +466,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     joinJam: input => { if (privateMode.current) { setError('play a public track before joining a jam.'); return; } personal.suspend(); jam.join(input); },
     leaveJam: (restore = true) => { jam.leave(false); if (restore) personal.restore(); },
     jamCommand: intent => intent.action === 'play' || intent.action === 'pause' ? jam.setPlaying(intent.action === 'play', jam.jam?.state) : jam.command(intent),
-    play, queue: accountVisible ? queue : [], current: accountVisible ? current : undefined, index: accountVisible ? index : -1, loading: shownLoading, preparing, error, status: presentationStatus, tail: privatePlayback || jam.jam || !accountVisible ? undefined : personal.state.tail, outputElsewhere: !privatePlayback && !jam.jam && personal.outputElsewhere, deviceQueue: !privatePlayback && personal.deviceOnly, queueError: privatePlayback || jam.jam ? undefined : personal.queueError, keepPlaying: !privatePlayback && personal.keepPlaying, setKeepPlaying: value => { if (!privateMode.current) personal.setKeepPlaying(value); }, repeat: jam.jam ? 'off' : repeat, setRepeat: value => { if (privateMode.current) setRepeat(value); else if (!jam.active()) personal.setRepeat(value); }, toggle, setPlaying, next,
+    play, queue: accountVisible ? queue : [], current: accountVisible ? current : undefined, index: accountVisible ? index : -1, loading: shownLoading, preparing, error, status: presentationStatus, tail: privatePlayback || jam.jam || !accountVisible ? undefined : personal.state.tail, outputElsewhere: !privatePlayback && !jam.jam && personal.outputElsewhere, ...elsewhereFields, deviceQueue: !privatePlayback && personal.deviceOnly, queueError: privatePlayback || jam.jam ? undefined : personal.queueError, keepPlaying: !privatePlayback && personal.keepPlaying, setKeepPlaying: value => { if (!privateMode.current) personal.setKeepPlaying(value); }, repeat: jam.jam ? 'off' : repeat, setRepeat: value => { if (privateMode.current) setRepeat(value); else if (!jam.active()) personal.setRepeat(value); }, toggle, setPlaying, next,
     isPlaying: () => player.playing, pauseAtEnd: trackId => { pauseAtEnd.current = trackId; },
     pauseLocal: () => { setLockScreenSuspended(true); personal.suspend(); stopAudio(); },
     previous: () => {
