@@ -118,6 +118,16 @@ nate first. Add an entry when a PR settles something.
   per item. Like play counts, a replay cannot bring them back; it dates every
   member by its list's createdAt.
 
+- **A quiet device steers the one that plays (nate, 2026-12-16, "do what
+  spotify does").** When another open plyr.fm on the account holds the sound,
+  this device shows that device's play state and a running clock, names it
+  ("playing on iPhone") in a bar under the web dock and in iOS now playing,
+  and play, pause, next and track picks act on that device
+  (`moveOutput: false`). Only "listen here" (the bar), a "play on" pick, or
+  playing something new brings the sound over. Devices name themselves at join
+  (`core/src/device-label.ts`); the list rows come from `core/src/play-on.ts`
+  on both clients.
+
 ## known and open
 
 - The account picker's combobox (the only one, and it passes the APG combobox

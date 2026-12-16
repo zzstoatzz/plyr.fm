@@ -1,5 +1,6 @@
 import { Pressable, View } from 'react-native';
 import { deviceName, isHandheld } from '@plyr/next-core/device-label';
+import { playOnRows } from '@plyr/next-core/play-on';
 import { clock } from '@plyr/next-core/chapters';
 import { useAppearance } from './appearance';
 import { DeviceMobile, Devices, Laptop, Waveform } from './icons';
@@ -11,19 +12,15 @@ import { Text } from './Text';
 export function PlayOnSheet({ close }: { close: () => void }) {
   const theme = useAppearance();
   const player = usePlayback();
-  const rows = player.devices.map(device => {
-    const here = device.clientId === player.clientId;
-    const holds = device.clientId === player.holder;
-    const playing = holds && (here ? player.status.playing : !!player.elsewhere?.playing);
-    return { ...device, here, holds, name: here ? `this ${device.label || 'phone'}` : deviceName(device.label),
-      detail: holds ? playing ? 'playing' : 'paused' : here ? `listen here, from ${clock(player.status.currentTime)}` : 'open, not playing' };
-  });
+  const self = player.devices.find(device => device.clientId === player.clientId)?.label || 'phone';
+  const rows = playOnRows(player.devices, { clientId: player.clientId, holder: player.holder, playing: player.playingAnywhere, self: `this ${self}` })
+    .map(row => ({ ...row, detail: row.holds ? row.playing ? 'playing' : 'paused' : row.here ? `listen here, from ${clock(player.status.currentTime)}` : 'open, not playing' }));
   return <Sheet title="play on" close={close}>
     <View style={{ gap: 4 }}>
       {rows.map(row => {
         const Glyph = isHandheld(row.label) ? DeviceMobile : Laptop;
         const color = row.holds ? theme.accent : theme.text;
-        return <Pressable key={row.connectionId} accessibilityRole="button" accessibilityLabel={`play on ${row.name}`} accessibilityState={{ selected: row.holds }}
+        return <Pressable key={row.connectionId} accessibilityRole="button" accessibilityLabel={`play on ${row.name}, ${row.detail}`} accessibilityState={{ selected: row.holds }}
           onPress={() => { player.playOn(row.clientId); close(); }}
           style={({ pressed }) => ({ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14,
             backgroundColor: row.holds ? `${theme.accent}22` : pressed ? theme.surface : 'transparent' })}>

@@ -439,7 +439,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     holder: personalOutput,
     playingAnywhere: shared && personal.elsewhere ? personal.elsewhere.playing : !remoteOutput && status.playing,
     listenHere: () => { if (!privateMode.current) personal.transfer(); },
-    playOn: (clientId: string) => { if (!privateMode.current) personal.transfer(clientId === personal.clientId ? undefined : clientId); },
+    playOn: (clientId: string) => { if (!privateMode.current && clientId !== personalOutput) personal.transfer(clientId === personal.clientId ? undefined : clientId); },
   };
   const presentationStatus = remoteOutput ? { ...status, playing: false, isLoaded: false, isBuffering: false, didJustFinish: false,
     currentTime: personal.position(), duration: personal.duration(), error: null } : status;

@@ -93,9 +93,13 @@ class Player {
 	/** The open device that makes the sound, this one included. */
 	get holder() { const personal = this.localMode || this.#embedded ? undefined : this.snapshot.remote?.personal; return personal && !personal.disconnected ? personal.output?.clientId : undefined; }
 	/** Bring the sound to this device. */
-	listenHere() { this.#wantsPlay = true; this.#model.transfer(); }
+	listenHere() { if (this.#model.transfer()) this.#wantsPlay = true; else toast.error('couldn’t reach your other devices. try again.'); }
 	/** Send the sound to another open device. */
-	playOn(clientId: string) { if (clientId === this.clientId) this.listenHere(); else this.#model.transfer(clientId); }
+	playOn(clientId: string) {
+		if (clientId === this.holder) return;
+		if (clientId === this.clientId) this.listenHere();
+		else if (!this.#model.transfer(clientId)) toast.error('couldn’t reach your other devices. try again.');
+	}
 	#publicRepeat: PersonalPlaybackTarget['repeat'] = 'off';
 	#embedInstance = '';
 	#embedAnalysis: EmbedCaptureAnalysis | undefined;

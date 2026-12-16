@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPersonalPlayback, type PersonalPlaybackTarget } from '../src/personal-playback.ts';
 import { deviceLabel, deviceName } from '../src/device-label.ts';
+import { playOnRows } from '../src/play-on.ts';
 import type { Track } from '../src/api.ts';
 import type { JamSocket, JamState } from '../src/jam-connection.ts';
 import { trackIdFromUri } from '../src/record-ids.ts';
@@ -132,4 +133,30 @@ test('device labels name the system and the browser in a few words', () => {
   assert.equal(deviceLabel('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0'), 'Windows · Edge');
   assert.equal(deviceLabel('Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0'), 'Linux · Firefox');
   assert.equal(deviceName(''), 'another device');
+});
+
+test('the play on list names every device apart and marks the one that plays', () => {
+  const rows = playOnRows([phone, here, { clientId: 'tab-2', connectionId: 'tab-2-socket', label: 'Mac · Chrome' }, { clientId: 'tab-3', connectionId: 'tab-3-socket', label: 'Mac · Chrome' }],
+    { clientId: 'tab', holder: 'phone', playing: true, self: 'this browser' });
+  assert.deepEqual(rows.map(row => [row.name, row.holds, row.playing]), [['iPhone', true, true], ['this browser', false, false], ['Mac · Chrome', false, false], ['Mac · Chrome 2', false, false]]);
+});
+
+test('a device the sound left forgets its own pause, so sending the sound back plays', async () => {
+  const { model, socket, playing } = quietTab();
+  const stop = model.start();
+  try {
+    await tick();
+    const mineOutput = { clientId: 'tab', connectionId: 'tab-socket' };
+    socket.receive({ type: 'state', state: { ...playingOnPhone, playing: false, personal: { ...playingOnPhone.personal!, output: mineOutput } } });
+    await tick();
+    model.command({ action: 'pause' });
+    answer(socket);
+    socket.receive({ type: 'state', state: { ...playingOnPhone, revision: 5 } });
+    await tick();
+    const before = sent(socket, 'pause').length;
+    socket.receive({ type: 'state', state: { ...playingOnPhone, revision: 6, updatedAtMs: Date.now(), personal: { ...playingOnPhone.personal!, output: mineOutput } } });
+    await tick(); await tick();
+    assert.equal(sent(socket, 'pause').length, before, 'the tab must not pause the sound it was just handed');
+    assert.equal(playing(), true);
+  } finally { stop?.(); }
 });

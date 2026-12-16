@@ -149,6 +149,8 @@ export function createPersonalPlayback(options: Options) {
       }
       if (adopt?.state.entries.length && !imported && wire.queue[wire.index]?.key !== adopt.state.entries[adopt.state.index]?.key) return skip('adopting');
       const mine = wire.personal.output?.clientId === client;
+      // a pause made here belongs to the sound here: once another device takes it, sending it back must play
+      if (!mine && wire.personal.output && !wire.personal.disconnected) pausedHere = false;
       if (mine && resuming) return skip('resuming');
       if (mine && pausedHere && wire.playing) { if (current.online) current.command({ action: 'pause' }); return skip('paused here'); }
       const becameOwner = mine && !owned;
