@@ -55,6 +55,7 @@ pub fn resting(state: model.State, now_ms: i64) model.State {
     if (stored.personal) |*personal| {
         personal.output = null;
         personal.disconnected = false;
+        personal.devices = &.{};
     }
     return stored;
 }

@@ -536,11 +536,11 @@ max_lines = 2100
 
 [[rules]]
 path = "next/backend/src/internal/jams/store.zig"
-max_lines = 987
+max_lines = 1035
 
 [[rules]]
 path = "next/backend/src/internal/coordinator/server.zig"
-max_lines = 607
+max_lines = 631
 
 [[rules]]
 path = "next/backend/src/internal/projection/postgres_track_store.zig"
@@ -609,7 +609,7 @@ max_lines = 715
 
 [[rules]]
 path = "next/backend/src/internal/jams/personal.zig"
-max_lines = 501
+max_lines = 683
 
 [[rules]]
 path = "next/backend/src/internal/space/policy.zig"

@@ -342,13 +342,27 @@ fn commandJson(a: std.mem.Allocator, command: model.Command) ![]const u8 {
             break;
         }
     };
-    if (!legacy) return std.json.Stringify.valueAlloc(a, command, .{});
+    if (!legacy) {
+        if (command.moveOutput != null or command.target != null) return std.json.Stringify.valueAlloc(a, command, .{});
+        // the fields commands had before moveOutput and target, so a resend across a deploy still dedupes
+        return std.json.Stringify.valueAlloc(a, .{ .id = command.id, .epoch = command.epoch, .expectedRevision = command.expectedRevision, .occurrence = command.occurrence, .action = command.action, .playing = command.playing, .positionMs = command.positionMs, .queue = command.queue, .index = command.index, .entry = command.entry, .entryKey = command.entryKey, .beforeKey = command.beforeKey, .label = command.label, .repeat = command.repeat, .keepPlaying = command.keepPlaying, .cursor = command.cursor, .expectedOutput = command.expectedOutput }, .{});
+    }
     const queue: ?[]LegacyTrack = if (command.queue) |entries| blk: {
         const converted = try a.alloc(LegacyTrack, entries.len);
         for (entries, converted) |entry, *out| out.* = .{ .id = entry.id, .uri = entry.uri, .cid = entry.cid, .durationMs = entry.durationMs };
         break :blk converted;
     } else null;
     return std.json.Stringify.valueAlloc(a, .{ .id = command.id, .epoch = command.epoch, .expectedRevision = command.expectedRevision, .occurrence = command.occurrence, .action = command.action, .playing = command.playing, .positionMs = command.positionMs, .queue = queue, .index = command.index }, .{});
+}
+
+test "keyed command fingerprints survive the upgrade that added moveOutput and target" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const command: model.Command = .{ .id = "keyed", .epoch = "epoch", .expectedRevision = 0, .occurrence = 1, .action = .removeEntry, .entryKey = "pick" };
+    try std.testing.expectEqualStrings(
+        "{\"id\":\"keyed\",\"epoch\":\"epoch\",\"expectedRevision\":0,\"occurrence\":1,\"action\":\"removeEntry\",\"playing\":null,\"positionMs\":null,\"queue\":null,\"index\":null,\"entry\":null,\"entryKey\":\"pick\",\"beforeKey\":null,\"label\":null,\"repeat\":null,\"keepPlaying\":null,\"cursor\":null,\"expectedOutput\":null}",
+        try commandJson(arena.allocator(), command),
+    );
 }
 
 test "legacy command fingerprints survive rolling coordinator upgrades" {
@@ -984,4 +998,38 @@ test "personal rooms written by a newer coordinator stay readable and keep their
     try std.testing.expectEqual(model.Outcome.applied, applied.outcome);
     const stored = (try store.send(a, &.{ "GET", keys[0] }, false)).bulk.?;
     try std.testing.expect(std.mem.indexOf(u8, stored, "\"devices\":{}") == null);
+}
+
+test "open devices survive the trip through Redis, named and then gone" {
+    const url_z = std.c.getenv("PLYR_ZIG_TEST_REDIS_URL") orelse return error.SkipZigTest;
+    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var threaded = std.Io.Threaded.init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var store = try Store.init(allocator, io, std.mem.span(url_z), fixture_collection);
+    defer store.deinit();
+    var random: [16]u8 = undefined;
+    io.random(&random);
+    const room = try std.fmt.allocPrint(a, "integration:personal-devices:{x}", .{random});
+    const keys = try roomKeys(a, room);
+    defer _ = store.send(a, &.{ "DEL", keys[0], keys[1], keys[2], keys[3] }, false) catch {};
+    var current = try fixtureTrack(a, "current");
+    current.key = "current";
+    var initial = try store.createAt(allocator, room, .{ .epoch = "personal", .revision = 0, .queue = &.{current}, .index = 0, .occurrence = 1, .playing = false, .positionMs = 0, .updatedAtMs = 0, .personal = .{ .explicitEnd = 1 } });
+    defer initial.deinit();
+    const tab: protocol.Client = .{ .id = "tab", .connection = "tab1", .internal = true, .label = "Mac \u{b7} Chrome" };
+    var opened = try store.applyAsClient(allocator, room, fixture_host, fixture_host, .{ .id = "connected-tab1", .epoch = "personal", .expectedRevision = 0, .occurrence = 1, .action = .connected }, tab);
+    defer opened.deinit();
+    var listed = (try store.read(allocator, room)).?;
+    defer listed.deinit();
+    try std.testing.expectEqual(@as(usize, 1), listed.state.personal.?.devices.len);
+    try std.testing.expectEqualStrings("Mac \u{b7} Chrome", listed.state.personal.?.devices[0].label);
+    var closed = try store.applyAsClient(allocator, room, fixture_host, fixture_host, .{ .id = "disconnected-tab1", .epoch = "personal", .expectedRevision = 1, .occurrence = 1, .action = .disconnected }, tab);
+    defer closed.deinit();
+    var empty = (try store.read(allocator, room)).?;
+    defer empty.deinit();
+    try std.testing.expectEqual(@as(usize, 0), empty.state.personal.?.devices.len);
 }

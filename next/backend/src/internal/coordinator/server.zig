@@ -13,6 +13,7 @@ const upload_inspection = @import("../uploads/inspection.zig");
 const tickets = @import("../jams/tickets.zig");
 const config = @import("../../config.zig");
 const telemetry = @import("../telemetry.zig");
+const logfire = @import("logfire");
 
 const allocator = std.heap.smp_allocator;
 const max_outbox_bytes = 512 * 1024;
@@ -159,7 +160,13 @@ const Context = struct {
         const now = self.store.nowMs() catch return;
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
-        for (self.peers.items) |peer| if (now >= peer.ticket.admission.expires_ms or idle(now, peer.last_message_ms.load(.monotonic))) peer.stop();
+        for (self.peers.items) |peer| {
+            const quiet = idle(now, peer.last_message_ms.load(.monotonic));
+            if (now >= peer.ticket.admission.expires_ms or quiet) {
+                if (quiet) peer.idle.store(true, .monotonic);
+                peer.stop();
+            }
+        }
     }
     fn tail(self: *Context, start: []const u8) void {
         var cursor = allocator.dupe(u8, start) catch return;
@@ -226,6 +233,8 @@ const Peer = struct {
     window_ms: i64 = 0,
     messages: usize = 0,
     last_message_ms: std.atomic.Value(i64),
+    /// stopped for going quiet, not for closing
+    idle: std.atomic.Value(bool) = .init(false),
 
     fn enqueue(self: *Peer, body: []const u8) void {
         const io = self.context.io;
@@ -347,6 +356,7 @@ const Handler = struct {
         const command = try std.json.parseFromValueLeaky(model.Command, a, value, .{ .ignore_unknown_fields = true });
         var applied = try context.store.applyAsClient(a, peer.ticket.admission.room, peer.ticket.admission.actor, peer.ticket.admission.host, command, peer.ticket.client orelse .{});
         defer applied.deinit();
+        if (command.action == .transfer and applied.outcome == .applied) outputEvent("moved", false);
         const body = try std.json.Stringify.valueAlloc(a, .{ .type = "result", .id = command.id, .outcome = applied.outcome, .state = applied.snapshot.state, .serverTimeMs = applied.snapshot.serverTimeMs }, .{});
         peer.enqueue(body);
     }
@@ -370,9 +380,12 @@ const Handler = struct {
             if (context.store.read(allocator, peer.ticket.admission.room) catch null) |value| {
                 var snapshot = value;
                 defer snapshot.deinit();
+                const was_playing = snapshot.state.playing;
                 if (self.lifecycle(.disconnected, snapshot.state, client)) |value_applied| {
                     var applied = value_applied;
-                    applied.deinit();
+                    defer applied.deinit();
+                    if (was_playing and !applied.snapshot.state.playing and if (applied.snapshot.state.personal) |personal| personal.disconnected else false)
+                        outputEvent("disconnected", peer.idle.load(.monotonic));
                 } else |_| {}
             }
         }
@@ -494,6 +507,8 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
         serviceToken: []const u8,
         delegationToken: []const u8 = "",
         clientId: ?[]const u8 = null,
+        /// what the "play on" list calls this client, like "Mac · Chrome"
+        device: []const u8 = "",
         resumePlaying: bool = false,
         initial: ?Initial = null,
     };
@@ -504,7 +519,7 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
     if (personal_join) {
         var bytes: [16]u8 = undefined;
         context.io.random(&bytes);
-        client = .{ .id = request.clientId.?, .connection = try std.fmt.allocPrint(a, "{x}", .{bytes}), .resumePlaying = request.resumePlaying };
+        client = .{ .id = request.clientId.?, .connection = try std.fmt.allocPrint(a, "{x}", .{bytes}), .resumePlaying = request.resumePlaying, .label = if (protocol.deviceLabel(request.device)) request.device else "" };
     }
     var snapshot = try context.store.read(a, admission.room);
     defer if (snapshot) |*value| value.deinit();
@@ -539,6 +554,7 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
             .personal = if (personal_join) blk: {
                 var value = initial.personal orelse protocol.Personal{ .explicitEnd = @intCast(initial.queue.len) };
                 value.output = if (initial.playing) .{ .clientId = client.?.id, .connectionId = client.?.connection } else null;
+                value.devices = &.{};
                 value.disconnected = false;
                 break :blk value;
             } else null,
@@ -594,6 +610,14 @@ fn upload(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin:
         .authorize => try upload_admission.authorize(a, context.io, settings, body),
         .legacy_gated => try upload_admission.authorizeLegacy(a, context.io, settings, body),
     }, origin);
+}
+
+/// Where an account's sound went: moved to another device, or stopped because the playing one dropped.
+fn outputEvent(event: []const u8, quiet: bool) void {
+    const span = logfire.span("playback.output", .{});
+    defer span.end();
+    span.setAttribute("output.event", event);
+    span.setAttribute("output.idle", quiet);
 }
 
 fn idle(now: i64, last_message_ms: i64) bool {
