@@ -4,7 +4,7 @@ import { X } from './icons';
 import { PlayerControl } from './PlayerControl';
 import { AccountSection } from './AccountPieces';
 import { PinnedCollection, PlaylistGrid } from './LibraryPieces';
-import { loadAll } from '@plyr/next-core/catalog/owned';
+import { reads } from './session-reads';
 import type { ListSummary } from '@plyr/next-core/api';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -78,16 +78,17 @@ export function Library({ likesOnly, onPlay }: { likesOnly: boolean; onPlay: Pla
 }
 
 type Whole<T> = { items?: T[]; failed?: boolean };
-/** a whole collection, re-read on demand; a re-read keeps what is drawn until the new copy lands */
-function useWhole<T>(load: () => Promise<T[]>, enabled: boolean) {
-  const [value, setValue] = useState<Whole<T>>({});
+type Source<T> = { peek: (did: string) => T[] | undefined; load: (did: string) => Promise<T[]> };
+/** a whole collection from the session's reads, re-read on demand; a re-read keeps what is drawn until the new copy lands */
+function useWhole<T>(source: Source<T>, did: string, enabled: boolean) {
+  const [value, setValue] = useState<Whole<T>>(() => ({ items: source.peek(did) }));
   const [version, setVersion] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    load().then(items => { if (live) setValue({ items }); }, () => { if (live) setValue(previous => ({ items: previous.items, failed: true })); });
+    source.load(did).then(items => { if (live) setValue(previous => previous.items === items && !previous.failed ? previous : { items }); }, () => { if (live) setValue(previous => ({ items: previous.items, failed: true })); });
     return () => { live = false; };
-  }, [load, enabled, version]);
+  }, [source, did, enabled, version]);
   return { ...value, reload: useCallback(() => setVersion(current => current + 1), []) };
 }
 
@@ -107,9 +108,9 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
     : Promise.resolve({ object: 'list' as const, data: [], has_more: false }), [did, likesOnly]);
   const likes = usePages(loadLikes);
   // the overview reads whole collections: the pinned tiles count, play and shuffle all of them
-  const allLikes = useWhole(useCallback(() => loadAll(cursor => api.actorLikes(did, { limit: 100, cursor })), [did]), !likesOnly);
-  const uploads = useWhole(useCallback(() => loadAll(cursor => api.tracks({ artist_did: did, limit: 100, cursor })), [did]), !likesOnly);
-  const playlists = useWhole<ListSummary>(useCallback(() => loadAll(cursor => api.playlists({ owner_did: did, limit: 100, cursor })), [did]), !likesOnly);
+  const allLikes = useWhole(reads.likes, did, !likesOnly);
+  const uploads = useWhole(reads.uploads, did, !likesOnly);
+  const playlists = useWhole<ListSummary>(reads.playlists, did, !likesOnly);
   const focus = useRef({ visited: false, active: false });
   const reloadLikes = likes.reload;
   const reloadAllLikes = allLikes.reload;

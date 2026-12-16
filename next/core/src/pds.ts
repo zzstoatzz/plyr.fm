@@ -171,15 +171,14 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 	 */
 	async function settle(uri: string, cid?: string): Promise<AwaitStatus> {
 		try {
-			const status = (await api.awaitRecord(uri, cid)).status;
-			if (status === 'indexed' || status === 'deleted' || status === 'absent') {
-				const [, owner, collection] = /^at:\/\/([^/]+)\/([^/]+)\//.exec(uri) ?? [];
-				const scope = Object.hasOwn(catalogScopes, collection) ? catalogScopes[collection] : undefined;
-				if (owner && scope) catalogChanged(owner, scope);
-			}
-			return status;
+			return (await api.awaitRecord(uri, cid)).status;
 		} catch {
 			return 'pending';
+		} finally {
+			// the PDS has the write either way, so lists of it read again even while it's still indexing
+			const [, owner, collection] = /^at:\/\/([^/]+)\/([^/]+)\//.exec(uri) ?? [];
+			const scope = Object.hasOwn(catalogScopes, collection) ? catalogScopes[collection] : undefined;
+			if (owner && scope) catalogChanged(owner, scope);
 		}
 	}
 

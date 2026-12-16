@@ -3,6 +3,7 @@
   import { onMount, tick } from 'svelte';
   import { preferenceTransport } from '@plyr/next-core/preference-transport';
   import { findReleases, linkedReleases, normalizeLink, offerLabel, readSelling, sellableReleases, storeName, withBuyLink, type Release, type SellingSettings } from '@plyr/next-core/selling';
+  import { catalogChanged } from '@plyr/next-core/catalog/changes';
   import { api } from '$lib/api';
   import { auth } from '$lib/auth';
   import { authConfig } from '$lib/auth-config';
@@ -68,6 +69,8 @@
     busy = true;
     try {
       settings = readSelling(await request()(patch));
+      // the you page reads support and buy links off the profile
+      if (account.did) catalogChanged(account.did, 'profile');
       toast.add(done, 'success');
       return true;
     } catch (failure) {

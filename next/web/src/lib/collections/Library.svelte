@@ -9,8 +9,7 @@
   import TrackRow from '$lib/TrackRow.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import Loading from '$lib/ui/Loading.svelte';
-  import { loadAll } from '@plyr/next-core/catalog/owned';
-  import { loadTracks } from '$lib/catalog/portal';
+  import { reads } from '$lib/session-reads';
   import PinnedCollection from './PinnedCollection.svelte';
   import PlaylistCreate from './PlaylistCreate.svelte';
   import PlaylistShelf from './PlaylistShelf.svelte';
@@ -44,35 +43,42 @@
     return subscribeCatalogChanges(did, () => { written++; });
   });
 
-  // the overview reads whole collections: the pinned tiles count, play and shuffle all of them
+  // the overview reads whole collections: the pinned tiles count, play and shuffle all of them.
+  // they live in the session's reads, so coming back draws them at once and only re-reads once they're old
   type Read<T> = { did: string; items?: T[]; failed?: boolean };
-  let liked = $state.raw<Read<Track>>({ did: '' });
-  let uploads = $state.raw<Read<Track>>({ did: '' });
-  let lists = $state.raw<Read<ListSummary>>({ did: '' });
+  type Source<T> = { peek: (did: string) => T[] | undefined; load: (did: string) => Promise<T[]> };
+  const first = <T>(source: Source<T>): Read<T> => {
+    const did = untrack(() => account.did);
+    return did ? { did, items: source.peek(did) } : { did: '' };
+  };
+  let liked = $state.raw<Read<Track>>(first(reads.likes));
+  let uploads = $state.raw<Read<Track>>(first(reads.uploads));
+  let lists = $state.raw<Read<ListSummary>>(first(reads.playlists));
   const shelf = $derived(lists.did === account.did ? [...hidden.data, ...(lists.items ?? [])] : [...hidden.data]);
-  function read<T>(did: string, load: () => Promise<T[]>, set: (value: Read<T>) => void, keep: Read<T>) {
+  function read<T>(did: string, source: Source<T>, set: (value: Read<T>) => void, keep: Read<T>) {
     // a re-read keeps what is drawn until the new copy lands
-    if (keep.did !== did) set({ did });
+    const items = keep.did === did ? keep.items : source.peek(did);
+    if (keep.did !== did) set({ did, items });
     let live = true;
-    load().then(items => { if (live) set({ did, items }); }, () => { if (live) set({ did, items: keep.did === did ? keep.items : undefined, failed: true }); });
+    source.load(did).then(value => { if (live && value !== items) set({ did, items: value }); }, () => { if (live) set({ did, items, failed: true }); });
     return () => { live = false; };
   }
   $effect(() => {
     const did = account.did;
     if (likesOnly || !did) return;
     likedVersion;
-    return read(did, () => loadAll(cursor => api.actorLikes(did, { limit: 100, cursor })), value => { liked = value; }, untrack(() => liked));
+    return read(did, reads.likes, value => { liked = value; }, untrack(() => liked));
   });
   $effect(() => {
     const did = account.did;
     if (likesOnly || !did) return;
-    return read(did, () => loadTracks(did), value => { uploads = value; }, untrack(() => uploads));
+    return read(did, reads.uploads, value => { uploads = value; }, untrack(() => uploads));
   });
   $effect(() => {
     const did = account.did;
     if (likesOnly || !did) return;
     version; listsVersion;
-    return read(did, () => loadAll(cursor => api.playlists({ owner_did: did, limit: 100, cursor })), value => { lists = value; }, untrack(() => lists));
+    return read(did, reads.playlists, value => { lists = value; }, untrack(() => lists));
   });
 </script>
 
@@ -116,7 +122,7 @@
     {#key account.rpc}
       <PlaylistShelf lists={shelf}>
         {#snippet first()}
-          <PlaylistCreate {account} onCreated={() => { version++; }}>
+          <PlaylistCreate {account} onCreated={() => { reads.playlists.forget(did); version++; }}>
             {#snippet trigger({ open, disabled })}
               <button type="button" class="new-card" {disabled} onclick={open}><span class="plus"><Icon name="plus" size={34} /></span><strong>new playlist</strong></button>
             {/snippet}
