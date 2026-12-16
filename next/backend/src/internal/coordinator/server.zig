@@ -384,7 +384,7 @@ const Handler = struct {
                 if (self.lifecycle(.disconnected, snapshot.state, client)) |value_applied| {
                     var applied = value_applied;
                     defer applied.deinit();
-                    if (was_playing and !applied.snapshot.state.playing and applied.snapshot.state.personal.?.disconnected)
+                    if (was_playing and !applied.snapshot.state.playing and if (applied.snapshot.state.personal) |personal| personal.disconnected else false)
                         outputEvent("disconnected", peer.idle.load(.monotonic));
                 } else |_| {}
             }
@@ -554,6 +554,7 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
             .personal = if (personal_join) blk: {
                 var value = initial.personal orelse protocol.Personal{ .explicitEnd = @intCast(initial.queue.len) };
                 value.output = if (initial.playing) .{ .clientId = client.?.id, .connectionId = client.?.connection } else null;
+                value.devices = &.{};
                 value.disconnected = false;
                 break :blk value;
             } else null,
