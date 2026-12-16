@@ -36,7 +36,7 @@ pub const Tickets = struct {
         for (token) |byte| if (!std.ascii.isHex(byte)) return error.InvalidTicket;
         const key = try std.fmt.allocPrint(allocator, "plyr:next:jam-ticket:{s}", .{token});
         const body = try self.command(allocator, &.{ "GETDEL", key }) orelse return error.InvalidTicket;
-        return std.json.parseFromSliceLeaky(Ticket, allocator, body, .{});
+        return std.json.parseFromSliceLeaky(Ticket, allocator, body, .{ .ignore_unknown_fields = true });
     }
     pub fn latestEvent(self: *Tickets, allocator: std.mem.Allocator) ![]const u8 {
         return try self.command(allocator, &.{ "EVAL", "local e=redis.call('XREVRANGE',KEYS[1],'+','-','COUNT',1); if #e==0 then return '0-0' end; return e[1][1]", "1", @import("store.zig").global_stream }) orelse "0-0";

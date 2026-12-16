@@ -35,9 +35,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
+    # service images come through Google's Docker Hub mirror: Docker Hub itself rate-limits
+    # and refuses runner pulls often enough to fail whole runs (2026-12-16)
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: mirror.gcr.io/pgvector/pgvector:pg16
         env:
           POSTGRES_USER: zig_test
           POSTGRES_PASSWORD: zig_test
@@ -48,7 +50,7 @@ jobs:
           --health-cmd "pg_isready -U zig_test -d zig_test"
           --health-interval 2s --health-timeout 5s --health-retries 30
       redis:
-        image: redis:7
+        image: mirror.gcr.io/library/redis:7
         ports:
           - 6380:6379
         options: >-
@@ -185,7 +187,7 @@ jobs:
     # the like-count property runs the migration's triggers against this
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: mirror.gcr.io/pgvector/pgvector:pg16
         env:
           POSTGRES_USER: zig_test
           POSTGRES_PASSWORD: zig_test
@@ -249,7 +251,7 @@ jobs:
 
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: mirror.gcr.io/pgvector/pgvector:pg16
         env:
           POSTGRES_USER: zig_test
           POSTGRES_PASSWORD: zig_test
