@@ -22,7 +22,8 @@
 	let browseTags = $state.raw<{ name: string; track_count: number }[]>(reads.tags.peek('100') ?? []);
 	onMount(() => {
 		let live = true;
-		void kept(reads.tags, '100').then(data => { if (live) browseTags = data; }, () => {});
+		const show = (data: typeof browseTags) => { if (live) browseTags = data; };
+		void kept(reads.tags, '100', show).then(show, () => {});
 		return () => { live = false; };
 	});
 	const filters = [[undefined, 'all'], ['track', 'tracks'], ['artist', 'artists'], ['album', 'albums'], ['playlist', 'playlists']] as const;

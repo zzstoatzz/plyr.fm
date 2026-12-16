@@ -57,3 +57,14 @@ test('forget drops what was kept', async () => {
   cache.forget();
   assert.equal(cache.peek('b'), undefined);
 });
+
+test('an answer forgotten while in flight is not kept over a newer one', async () => {
+  const waits: Array<(value: string) => void> = [];
+  const cache = createKeyedCache(() => new Promise<string>(resolve => waits.push(resolve)));
+  const old = cache.load('a');
+  cache.forget('a');
+  const fresh = cache.load('a');
+  waits[1]('new'); await fresh;
+  waits[0]('old'); await old;
+  assert.equal(cache.peek('a'), 'new');
+});

@@ -26,7 +26,9 @@ export function createKeyedCache<V>(fetch: (key: string) => Promise<V>, options:
       const at = revision(key);
       const inflight = pending.get(key);
       if (inflight && inflight.revision === at) return inflight.request;
-      const request = fetch(key).then(value => {
+      const request: Promise<V> = fetch(key).then(value => {
+        // an answer someone forgot, or one a newer request replaced, is handed back but not kept
+        if (pending.get(key)?.request !== request) return value;
         values.delete(key);
         values.set(key, { value, at: now(), revision: at });
         if (values.size > max) values.delete(values.keys().next().value!);

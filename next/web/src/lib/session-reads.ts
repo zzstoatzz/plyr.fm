@@ -44,11 +44,12 @@ export const reads = {
   albums: createKeyedCache(did => loadAll(cursor => api.albums(did, { limit: 100, cursor })), { freshFor: FRESH, max: 4, revision: own('collections') })
 };
 
-/** The last copy at once when there is one (asking again behind it once it's old), else the request. */
-export function kept<V>(cache: { peek: (key: string) => V | undefined; fresh: (key: string) => boolean; load: (key: string) => Promise<V> }, key: string): Promise<V> {
+/** The last copy at once when there is one (asking again behind it once it's old, and handing the new
+ * answer to `update`), else the request. */
+export function kept<V>(cache: { peek: (key: string) => V | undefined; fresh: (key: string) => boolean; load: (key: string) => Promise<V> }, key: string, update?: (value: V) => void): Promise<V> {
   const last = cache.peek(key);
   if (last === undefined) return cache.load(key);
-  if (!cache.fresh(key)) void cache.load(key).catch(() => {});
+  if (!cache.fresh(key)) void cache.load(key).then(value => update?.(value), () => {});
   return Promise.resolve(last);
 }
 

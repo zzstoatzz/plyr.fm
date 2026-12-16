@@ -169,16 +169,20 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 	 * indexing", never "failed", so callers don't retry a create that already
 	 * happened. a newer revision showing up first also counts as indexed.
 	 */
+	// the PDS has the write either way, so lists of it read again even while it's still indexing
+	function changed(uri: string) {
+		const [, owner, collection] = /^at:\/\/([^/]+)\/([^/]+)\//.exec(uri) ?? [];
+		const scope = Object.hasOwn(catalogScopes, collection) ? catalogScopes[collection] : undefined;
+		if (owner && scope) catalogChanged(owner, scope);
+	}
+
 	async function settle(uri: string, cid?: string): Promise<AwaitStatus> {
 		try {
 			const status = (await api.awaitRecord(uri, cid)).status;
-			if (status === 'indexed' || status === 'deleted' || status === 'absent') {
-				const [, owner, collection] = /^at:\/\/([^/]+)\/([^/]+)\//.exec(uri) ?? [];
-				const scope = Object.hasOwn(catalogScopes, collection) ? catalogScopes[collection] : undefined;
-				if (owner && scope) catalogChanged(owner, scope);
-			}
+			changed(uri);
 			return status;
 		} catch {
+			changed(uri);
 			return 'pending';
 		}
 	}

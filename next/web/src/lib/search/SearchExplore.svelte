@@ -24,16 +24,18 @@
 
 	function loadChart() {
 		chartError = false;
-		void kept(reads.chart, 'month:14').then(
-			data => { if (live) charts = data; },
+		const show = (data: ChartEntry[]) => { if (live) charts = data; };
+		void kept(reads.chart, 'month:14', show).then(
+			show,
 			() => { if (live) chartError = true; }
 		);
 	}
 
 	function loadLists() {
 		listError = false;
-		void kept(reads.explorePlaylists, '').then(
-			data => { if (live) lists = data; },
+		const show = (data: ListSummary[]) => { if (live) lists = data; };
+		void kept(reads.explorePlaylists, '', show).then(
+			show,
 			() => { if (live) listError = true; }
 		);
 	}
