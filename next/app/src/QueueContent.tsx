@@ -31,9 +31,14 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
   const theme = useAppearance();
   const { preferences, setPreferences } = useAppPreferences();
   const [history, setHistory] = useState(false);
+  // keep playing can run to dozens of tracks: show a few so the suggestions stay in reach, the rest on request
+  const [continuationOpen, setContinuationOpen] = useState(false);
   const [dialog, setDialog] = useState<'clear' | 'volume' | null>(null);
   const upcoming = player.queue.slice(player.index + 1);
   const picks = Math.max(0, (player.tail?.from ?? player.queue.length) - player.index - 1);
+  const continuationFrom = player.index + 1 + picks;
+  const continuationCount = player.tail ? player.queue.length - continuationFrom : 0;
+  const listEnd = player.tail && !continuationOpen && continuationCount > CONTINUATION_PREVIEW + 1 ? continuationFrom + CONTINUATION_PREVIEW : undefined;
   const RepeatIcon = player.repeat === 'one' ? Repeat1 : Repeat;
   // The reorder hint gets its own room above the list until it is seen, so it never covers a row or shifts one mid-touch.
   const hintPending = useHintPending('queue.reorder');
@@ -67,7 +72,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
         {player.privatePlayback && <Copy>this queue stays on this device and is not shared with jams.</Copy>}
         {player.deviceQueue && <Copy>this sign-in keeps your queue on this device. <InlineLink href={`/login?return_to=${encodeURIComponent(returnTo)}`}>sign in again</InlineLink> to sync it to your account.</Copy>}
         {player.outputElsewhere && <Copy>playing on another device. press play to listen here.</Copy>}
-        <View style={styles.header}>
+        {(upcoming.length > 0 || player.jam) && <View style={styles.header}>
           <Heading>up next</Heading>
           <View style={styles.actions}>
             <IconButton label="Shuffle upcoming" disabled={picks < 2 && !player.jam} onPress={player.shuffle}>
@@ -77,19 +82,23 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
               <Trash size={20} color={theme.muted} />
             </IconButton>
           </View>
-        </View>
+        </View>}
         {hintPending && upcoming.length > 1 && <View style={{ minHeight: 60 * theme.scale, justifyContent: 'center', paddingBottom: 6 }}>
           <Coachmark hint="queue.reorder" />
         </View>}
         {!upcoming.length && !player.privatePlayback && !player.jam && !player.live ? <QueueStarters />
-          : upcoming.length ? <View style={styles.list}><QueueReorder queue={player.queue} start={player.index + 1} move={(from, to) => { player.move(from, to); learned(); }} remove={index => { player.remove(index); learned(); }}
+          : upcoming.length ? <View style={styles.list}><QueueReorder queue={player.queue} start={player.index + 1} end={listEnd} move={(from, to) => { player.move(from, to); learned(); }} remove={index => { player.remove(index); learned(); }}
           scrollRef={scrollRef} scrollMetrics={scrollMetrics} onDragging={onDragging}
           renderHeader={index => player.tail && index === Math.max(player.index + 1, player.tail.from)
             ? <View style={{ paddingTop: 10, paddingBottom: 4, paddingHorizontal: 8 }}><Copy>from {player.tail.label}</Copy></View> : null}
-          renderTrack={(track, index, dismiss) => <QueueTrack track={track} play={() => player.jump(index)} remove={dismiss} />} /></View>
+          renderTrack={(track, index, dismiss) => <QueueTrack track={track} play={() => player.jump(index)} remove={dismiss} />} />
+          {listEnd !== undefined && <Pressable accessibilityRole="button" onPress={() => setContinuationOpen(true)}
+            style={({ pressed }) => [styles.more, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}>
+            <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13.5 * theme.scale, fontWeight: '600' }}>show {player.queue.length - listEnd} more</Text>
+          </Pressable>}</View>
           : <Copy>nothing queued. add tracks from their menus.</Copy>}
       </View>
-      {upcoming.length > 0 && !player.privatePlayback && !player.jam && !player.live && <QueueSuggestionStrips />}
+      {!player.privatePlayback && !player.jam && !player.live && <QueueSuggestionStrips />}
       {player.index > 0 && <View style={styles.section}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: history }} onPress={() => setHistory(!history)}
           style={{ minHeight: 44, justifyContent: 'center' }}>
@@ -167,5 +176,8 @@ const styles = StyleSheet.create({
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   hero: { flexDirection: 'row', alignItems: 'flex-end', gap: 14, paddingVertical: 4 },
   // no card around the list: rows pull out by their own padding so covers line up with the hero
-  list: { marginHorizontal: -8 }
+  list: { marginHorizontal: -8 },
+  more: { alignSelf: 'flex-start', marginTop: 6, marginLeft: 8, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center' }
 });
+
+const CONTINUATION_PREVIEW = 5;
