@@ -65,7 +65,8 @@ try {
 		};
 	}), null, { timeout: 30_000, polling: 500 });
 	console.log(`${since()} signed in`);
-	await first.goto(app + '/');
+	// stay in the page the sign-in returned to: a full reload right after it came back signed out (the session store was
+	// empty), so the check moves on inside the app instead
 	await first.waitForResponse(response => response.url().endsWith('/v1/playback/join') && response.request().method() === 'POST', { timeout: 30_000 })
 		.catch(async error => {
 			// what the account granted decides whether the queue may sync: name the grants (no tokens) so a refusal is plain
@@ -81,6 +82,8 @@ try {
 			const requests = await first.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(name => /jams|playback|getServiceAuth/.test(name)).join(' ')).catch(() => '');
 			throw new Error(`${since()} the signed-in tab never joined the account queue (granted: ${granted}; queue requests: ${requests || 'none'})`, { cause: error });
 		});
+	console.log(`${since()} first tab joined the account queue`);
+	await first.locator('nav').getByRole('link', { name: 'home' }).first().click();
 	const row = first.locator('main').getByRole('button', { name: /^Play / }).first();
 	await row.click();
 	await heard(first, 'first tab row press');
