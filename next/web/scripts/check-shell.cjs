@@ -201,6 +201,8 @@ async function queueGroups(browser, phone, scheme) {
     const upNext = queue.getByRole('region', { name: 'up next', exact: true });
     const continuation = queue.locator('section[aria-labelledby="queue-continuation"]');
     await upNext.getByRole('button', { name: `Remove ${tracks[3].metadata.title}` }).waitFor({ timeout: 3000 });
+    // a long keep playing shows a few rows until asked
+    await continuation.getByRole('button', { name: /^show \d+ more/ }).click();
     await continuation.getByRole('button', { name: `Remove ${tracks[8].metadata.title}` }).waitFor();
     assert.equal(await upNext.getByRole('listitem').count(), 4);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -209,7 +211,8 @@ async function queueGroups(browser, phone, scheme) {
     await upNext.getByRole('button', { name: `Move ${tracks[3].metadata.title} up` }).press('Enter'); // keyboard-only control
     await upNext.getByRole('listitem').nth(2).getByRole('link', { name: tracks[3].metadata.title, exact: true }).waitFor();
     await queue.getByRole('button', { name: 'clear your queued tracks' }).click();
-    await upNext.getByText('no tracks queued by you.').waitFor();
+    // nothing picked: no empty up next above keep playing
+    await upNext.waitFor({ state: 'detached' });
     assert.ok(await continuation.getByRole('link', { name: tracks[8].metadata.title, exact: true }).isVisible());
     const promote = continuation.getByRole('button', { name: `Move ${tracks[2].metadata.title} into up next` });
     await promote.focus();
