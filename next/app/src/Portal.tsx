@@ -13,6 +13,7 @@ import { catalogRevision } from '@plyr/next-core/catalog/changes';
 import { accessGroup, accessGroups, catalogDuration, facets, filterAlbums, filterTracks, loadAll, type AccessGroup, type OwnedSort } from '@plyr/next-core/catalog/owned';
 import { artistOffers, storeName, supportLink } from '@plyr/next-core/selling';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
+import { keepPrivateCovers, loadPrivateTracks } from '@plyr/next-core/publishing/private-music';
 import { useAuth } from './auth';
 import { useAppearance } from './appearance';
 import { AUDIO_SPACE_TYPE } from './auth-config';
@@ -97,10 +98,12 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
         .then(value => { if (live()) { setTracks(value); fail('catalog', false); } }, () => fail('catalog', true)),
       loadAll(cursor => api.albums(did, { limit: 100, cursor }))
         .then(value => { if (live()) { setAlbums(value); fail('albums', false); } }, () => fail('albums', true)),
-      (pds ? loadAll(async cursor => {
-        const page = await pds.list(cursor);
-        return { object: 'list', data: page.tracks, has_more: !!page.cursor, next_cursor: page.cursor };
-      }) : Promise.resolve([])).then(value => { if (live()) { setPrivateTracks(value); fail('private', false); } }, () => fail('private', true))
+      (pds ? loadPrivateTracks(cursor => pds.list(cursor)) : Promise.resolve({ tracks: [], covered: Promise.resolve([]) })).then(({ tracks: value, covered }) => {
+        if (!live()) return;
+        setPrivateTracks(previous => keepPrivateCovers(value, previous));
+        fail('private', false);
+        void covered.then(withCovers => { if (live()) setPrivateTracks(withCovers); });
+      }, () => fail('private', true))
         .finally(() => { if (live()) setPrivateSettled(true); })
     ]);
   }, [did, pds]);

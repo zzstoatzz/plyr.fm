@@ -51,6 +51,34 @@ export function withoutPrivateTrack(tracks: Track[], index: number, uri: string)
   return { queue, index: queue.length ? Math.min(Math.max(0, index - before), queue.length - 1) : -1, currentRemoved };
 }
 
+type PrivatePage = { tracks: Track[]; cursor: string | undefined; covered: Promise<Track[]> };
+
+/**
+ * Every private track, resolved as soon as the records are in; `covered` follows once each
+ * cover has been read, so a slow cover never holds the list back.
+ */
+export async function loadPrivateTracks(list: (cursor?: string) => Promise<PrivatePage>, maxPages = 40): Promise<{ tracks: Track[]; covered: Promise<Track[]> }> {
+  const tracks: Track[] = [], covers: Promise<Track[]>[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < maxPages; page++) {
+    const result = await list(cursor);
+    tracks.push(...result.tracks);
+    covers.push(result.covered);
+    cursor = result.cursor;
+    if (!cursor) break;
+  }
+  return { tracks, covered: Promise.all(covers).then(pages => pages.flat()) };
+}
+
+/** Carries covers already drawn onto a fresh list of the same records, so a reload doesn't blink them out. */
+export function keepPrivateCovers(next: Track[], shown: Track[]): Track[] {
+  const covers = new Map(shown.filter(track => track.media.artwork).map(track => [track.record.cid, track.media.artwork]));
+  return next.map(track => {
+    const artwork = track.media.artwork ?? covers.get(track.record.cid);
+    return artwork === track.media.artwork ? track : { ...track, media: { ...track.media, artwork } };
+  });
+}
+
 export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConfig, 'NSID' | 'PRIVATE_SPACE_TYPE'>) {
   function privateSpace(owner: string) { return `at://${owner}/space/${PRIVATE_SPACE_TYPE}/self`; }
 
@@ -257,19 +285,22 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
       prepared(operation);
       return { operation, result: await recover(operation, true) };
     }
-    async function list(cursor?: string) {
+    /** One page of your private tracks, drawn without waiting on covers; `covered` is the same page once its covers are read. */
+    async function list(cursor?: string): Promise<PrivatePage> {
       const did = current();
       try {
-        await policy();
-        const result = await request('com.atproto.space.listRecords', { space: privateSpace(did), repo: did, collection: NSID.track, limit: '20', ...(cursor ? { cursor } : {}) });
+        // a cursor only comes from a first page that already passed the policy check
+        if (!cursor) await policy();
+        const result = await request('com.atproto.space.listRecords', { space: privateSpace(did), repo: did, collection: NSID.track, limit: '100', ...(cursor ? { cursor } : {}) });
         if (!object(result) || !Array.isArray(result.records) || (result.cursor !== undefined && typeof result.cursor !== 'string')) throw new PlainError('could not load all your tracks.');
-        const tracks = await Promise.all(result.records.map((item: unknown) => {
+        const page = result.records.map((item: unknown) => {
           if (!object(item) || item.collection !== NSID.track || typeof item.rkey !== 'string' || typeof item.cid !== 'string') throw new Error('invalid private record.');
-          return withArtwork(privateTrack(did, item.rkey, item.cid, item.value), item.value);
-        }));
-        return { tracks, cursor: result.cursor };
+          return { track: privateTrack(did, item.rkey, item.cid, item.value), value: item.value };
+        });
+        const tracks = page.map(item => item.track);
+        return { tracks, cursor: result.cursor, covered: Promise.all(page.map(item => withArtwork(item.track, item.value))) };
       } catch (error) {
-        if (error instanceof PrivateRequestError && ['SpaceNotFound', 'RepoNotFound'].includes(error.code)) return { tracks: [], cursor: undefined };
+        if (error instanceof PrivateRequestError && ['SpaceNotFound', 'RepoNotFound'].includes(error.code)) return { tracks: [], cursor: undefined, covered: Promise.resolve([]) };
         throw error;
       }
     }
