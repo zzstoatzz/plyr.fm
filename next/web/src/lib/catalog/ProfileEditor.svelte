@@ -43,12 +43,13 @@
   let avatarButton = $state<HTMLButtonElement>();
   let live = false;
   let generation = 0;
-  // the page part (links, background) lives in plyr.fm settings, not the profile record
+  // the page part (links, background, showing likes) lives in plyr.fm settings, not the profile record
   type LinkDraft = { url: string; label: string; error?: string };
   let page = $state.raw<ArtistPageSettings>();
   let pageError = $state('');
   let linkDrafts = $state<LinkDraft[]>([]);
   let backdrop = $state.raw<Backdrop>({ kind: 'photo' });
+  let showLikes = $state(false);
   let covers = $state.raw<string[]>([]);
   let settingsRequest: AbortController | undefined;
 
@@ -58,7 +59,7 @@
   const name = $derived((typeof profile?.value?.displayName === 'string' && profile.value.displayName.trim()) || face.name || account.handle || '');
   const profileChanged = $derived(file !== undefined || bio.trim() !== (profile?.value?.bio ?? ''));
   const draftLinks = $derived(linkDrafts.filter(draft => draft.url.trim()).map(draft => ({ url: normalizeLink(draft.url) ?? draft.url.trim(), ...(draft.label.trim() ? { label: draft.label.trim() } : {}) })));
-  const pageChanged = $derived(!!page && (!sameLinks(draftLinks, page.links) || !sameBackdrop(backdrop, page.backdrop)));
+  const pageChanged = $derived(!!page && (!sameLinks(draftLinks, page.links) || !sameBackdrop(backdrop, page.backdrop) || showLikes !== page.showLikes));
   const changed = $derived(profileChanged || pageChanged);
   const shownBackdrop = $derived(backdrop.kind === 'image' ? backdrop.image : backdrop.kind === 'photo' ? shown.url : undefined);
   const used = $derived(graphemes(bio));
@@ -122,6 +123,7 @@
     page = value;
     linkDrafts = value.links.map(link => ({ url: link.url, label: link.label ?? '' }));
     backdrop = value.backdrop;
+    showLikes = value.showLikes;
   }
 
   async function loadPage() {
@@ -214,7 +216,7 @@
     writeError = '';
     try {
       if (pageChanged) {
-        const value = readArtistPage(await settings()({ profileLinks: links, backdrop }));
+        const value = readArtistPage(await settings()({ profileLinks: links, backdrop, showLikes }));
         if (!current()) return;
         showPage(value);
       }
@@ -358,6 +360,13 @@
             </div>
           {/if}
         </section>
+        <section class="page-part" aria-labelledby="shown-heading">
+          <div class="part-head"><h2 id="shown-heading">on your page</h2><p>what visitors see besides your tracks, albums and playlists</p></div>
+          <label class="toggle">
+            <span><strong>show your likes</strong><small id="likes-detail">your likes stay public on your account; this only changes your plyr.fm page.</small></span>
+            <input type="checkbox" role="switch" aria-describedby="likes-detail" bind:checked={showLikes} disabled={locked} />
+          </label>
+        </section>
       {/if}
       {#if leaving}
         <div class="discard" role="alert">
@@ -397,6 +406,15 @@
   .part-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; }
   .part-head h2 { font-size: var(--t-16); font-weight: 700; }
   .part-head p { color: var(--muted); font-size: var(--t-13-6); }
+  .toggle { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; min-height: 3.5rem; cursor: pointer; }
+  .toggle strong { display: block; font-weight: 600; }
+  .toggle small { color: var(--muted); }
+  .toggle input { appearance: none; box-sizing: content-box; flex: none; width: 2.1rem; height: 1.2rem; border: 1px solid var(--faint); border-radius: 2rem; margin: 0; padding: 0.15rem; background: var(--raised); cursor: pointer; }
+  .toggle input::before { content: ''; display: block; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--muted); }
+  .toggle input:checked { background: var(--accent); border-color: var(--accent); }
+  .toggle input:checked::before { transform: translateX(0.9rem); background: var(--on-accent); }
+  .toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .toggle input:disabled { opacity: 0.5; cursor: default; }
   .link-row { display: grid; grid-template-columns: auto minmax(0, 2fr) minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; }
   .link-row > :global(svg) { color: var(--faint); }
   .link-row input { min-width: 0; height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--raised); color: var(--text); font-size: var(--t-16); }

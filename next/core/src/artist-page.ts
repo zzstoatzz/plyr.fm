@@ -10,7 +10,8 @@ export type Backdrop =
   | { kind: 'plain' }
   | { kind: 'color'; color: string }
   | { kind: 'image'; image: string };
-export interface ArtistPageSettings { links: ProfileLink[]; backdrop: Backdrop }
+/** showLikes: visitors see your likes on your page (off unless you choose) */
+export interface ArtistPageSettings { links: ProfileLink[]; backdrop: Backdrop; showLikes: boolean }
 
 export const MAX_LINKS = 6;
 export const MAX_LABEL = 64;
@@ -54,7 +55,7 @@ export function readLinks(value: unknown): ProfileLink[] {
 /** the artist-page part of an account's settings */
 export function readArtistPage(settings: unknown): ArtistPageSettings {
   const value = settings && typeof settings === 'object' ? settings as Record<string, unknown> : {};
-  return { links: readLinks(value.profileLinks), backdrop: readBackdrop(value.backdrop) };
+  return { links: readLinks(value.profileLinks), backdrop: readBackdrop(value.backdrop), showLikes: value.showLikes === true };
 }
 
 /** what a link reads as: the artist's label, else "Bandcamp" or the bare host */

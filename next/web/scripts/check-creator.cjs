@@ -298,6 +298,10 @@ async function run(browser, accounts, width, theme, mp3) {
     await main.getByRole('link', { name: 'new album', exact: true }).waitFor();
     await main.getByRole('link', { name: 'draft album 0 tracks', exact: true }).waitFor();
     await capture('artist-owner');
+    // the owner can look at their page the way visitors see it: only sections with something public in them
+    await main.getByRole('button', { name: 'visitors', exact: true }).click();
+    assert.deepEqual(await main.getByRole('tablist', { name: 'Artist catalog' }).getByRole('tab').allTextContents(), ['tracks']);
+    await main.getByRole('button', { name: 'you', exact: true }).click();
     await main.getByRole('tab', { name: 'likes' }).click();
     await main.getByText('no likes yet.', { exact: true }).waitFor();
     await main.getByRole('tab', { name: 'tracks' }).click();

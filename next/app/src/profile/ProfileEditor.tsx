@@ -17,6 +17,7 @@ import { BarButton, Sheet } from '../Sheet';
 import { Text } from '../Text';
 import { WaveLoading } from '../WaveLoading';
 import { pickAvatar } from './avatar';
+import { LikesOnPage } from './LikesOnPage';
 
 type Profile = Awaited<ReturnType<ReturnType<typeof createPds>['myProfile']>>;
 /** `file`: undefined keeps the saved photo, null drops the plyr.fm photo, a file replaces it. */
@@ -155,6 +156,7 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
       <View style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: draft.file !== undefined ? theme.accent + '29' : theme.raised }}>
         <Text style={{ color: draft.file !== undefined ? theme.text : theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{sourceNote}</Text>
       </View>
+      <LikesOnPage />
       {saved && data !== saved.previous && <Action label="Edit again" onPress={() => { locked.current = false; setSaved(undefined); setError(undefined); }} />}
     </>}
     {error && <FieldError>{error}</FieldError>}

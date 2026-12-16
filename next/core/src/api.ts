@@ -65,6 +65,8 @@ export interface Artist {
 	offers?: { subject: string; url: string; amount?: number | null; currency?: string | null }[];
 	/** links the artist shows on their page; see artist-page.ts */
 	links?: { url: string; label?: string | null }[];
+	/** the owner shows their likes to visitors of their page; missing means no */
+	show_liked_on_profile?: boolean;
 	/** what sits behind the artist's page; null or missing is their photo, blurred */
 	backdrop?: { kind: string; color?: string | null; image?: string | null } | null;
 	/** stores whose receipts would open this artist's tracks (see access/providers.ts) */
