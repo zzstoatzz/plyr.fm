@@ -52,7 +52,7 @@
 		void trackTags.load(id).then(tags => { fetchedTags = { id, tags }; }, () => {});
 	});
 	const tags = $derived(current?.metadata.tags ?? (current && (fetchedTags?.id === current.id ? fetchedTags.tags : trackTags.peek(current.id))) ?? []);
-	const playing = $derived(player.liveStation ? player.liveListening : player.playing && !player.outputElsewhere);
+	const playing = $derived(player.liveStation ? player.liveListening : player.playingAnywhere);
 	const commentable = $derived(!!player.current && !player.privateMode && !player.liveStation);
 	let commentState = $state.raw(comments.snapshot());
 	let commentsOpen = $state(false);

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import type { useAudioPlayerStatus } from 'expo-audio';
 import type { Track } from '@plyr/next-core/api';
 import { playState, pressPlay, showsPause, tracksContext, type PlayContext } from '@plyr/next-core/play-context';
-import type { JamIntent } from '@plyr/next-core/jam-connection';
+import type { JamIntent, PersonalDevice } from '@plyr/next-core/jam-connection';
 import type { RadioStation } from '@plyr/next-core/radio';
 import type { ActiveJam } from '@plyr/next-core/jam-playback';
 import { listenBlock } from '@plyr/next-core/listen-blocked';
@@ -27,6 +27,19 @@ export interface Playback {
   play(track: Track, collection?: Track[], label?: string): void;
   tail?: import('@plyr/next-core/queue-state').QueueTail;
   outputElsewhere: boolean;
+  /** The other open device that holds the sound, playing or paused. */
+  elsewhere?: { clientId: string; label: string; playing: boolean };
+  /** Every open plyr.fm on this account, this one included, for "play on". */
+  devices: PersonalDevice[];
+  clientId: string;
+  /** The open device that makes the sound, this one included. */
+  holder?: string;
+  /** What play buttons show: sound here, or sound on the device that holds it. */
+  playingAnywhere: boolean;
+  /** Bring the sound to this device. */
+  listenHere(): void;
+  /** Send the sound to another open device. */
+  playOn(clientId: string): void;
   deviceQueue: boolean;
   queueError?: string;
   keepPlaying: boolean;
@@ -76,7 +89,7 @@ const TrackPlaybackContext = createContext<{
 } | null>(null);
 
 export function PlaybackScope({ value, children }: { value: Playback; children: ReactNode }) {
-  const { current, status: { playing }, loading: starting } = value;
+  const { current, playingAnywhere: playing, loading: starting } = value;
   const station = value.live?.station.slug;
   const inJam = !!value.jam;
   const problem = playbackProblem(value.error ?? value.status.error);

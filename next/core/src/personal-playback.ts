@@ -1,7 +1,7 @@
 import { sayFailure } from './plain-error.ts';
 import type { Page, Track } from './api.ts';
 import { EarlyIntents } from './early-intents.ts';
-import { jamPosition, type JamConnectionOptions, type JamState, type PlaybackIntent } from './jam-connection.ts';
+import { jamPosition, type JamConnectionOptions, type JamState, type PersonalDevice, type PlaybackIntent } from './jam-connection.ts';
 import { PersonalQueue, queueReference } from './personal-queue.ts';
 import { recordPlayback } from './playback-diagnostics.ts';
 import { queueCheckpoint, type QueueCheckpoint, type QueueStorage } from './queue-checkpoint.ts';
@@ -51,6 +51,10 @@ interface Snapshot {
   state: queue.QueueState<Track>;
   remote?: JamState;
   outputElsewhere: boolean;
+  /** The open device that holds the sound when it is not this one, playing or paused. */
+  elsewhere?: { clientId: string; label: string; playing: boolean };
+  /** Every open device of the account, this one included, for the "play on" list. */
+  devices: PersonalDevice[];
   restoredPosition?: number;
   queueError?: string;
   waiting: boolean;
@@ -59,7 +63,7 @@ interface Snapshot {
 export function createPersonalPlayback(options: Options) {
   const { target: playback } = options;
 
-  let snapshot: Snapshot = { state: queue.emptyQueue(), waiting: false, outputElsewhere: false };
+  let snapshot: Snapshot = { state: queue.emptyQueue(), waiting: false, outputElsewhere: false, devices: [] };
   const listeners = new Set<() => void>();
   function subscribe(listener: () => void) {
     listeners.add(listener);
@@ -129,6 +133,8 @@ export function createPersonalPlayback(options: Options) {
     loaded = adopting ? loaded : '';
     owned = false; update('remote', undefined);
     update('outputElsewhere', false);
+    update('elsewhere', undefined);
+    update('devices', []);
     deferred = undefined; update('restoredPosition', undefined);
     let skipped = ''; const skip = (reason: string) => { if (reason !== skipped) recordPlayback('queue apply skipped', { reason }); skipped = reason; };
 
@@ -143,11 +149,14 @@ export function createPersonalPlayback(options: Options) {
       }
       if (adopt?.state.entries.length && !imported && wire.queue[wire.index]?.key !== adopt.state.entries[adopt.state.index]?.key) return skip('adopting');
       const mine = wire.personal.output?.clientId === client;
+      // a pause made here belongs to the sound here: once another device takes it, sending it back must play
+      if (!mine && wire.personal.output && !wire.personal.disconnected) pausedHere = false;
       if (mine && resuming) return skip('resuming');
       if (mine && pausedHere && wire.playing) { if (current.online) current.command({ action: 'pause' }); return skip('paused here'); }
       const becameOwner = mine && !owned;
       owned = mine;
       update('outputElsewhere', !!wire.playing && !mine);
+      noteDevices(wire);
       update('remote', wire);
       const scope = wire.queue[0]?.key ?? '';
       if (scope !== context || becameOwner) { context = scope; continuation.reset(wire.personal.cursor); }
@@ -159,7 +168,8 @@ export function createPersonalPlayback(options: Options) {
         if (ref && current.isMissing(ref.id)) { playback().error('this track is unavailable'); if (mine && wire.playing) current.command({ action: 'pause' }); }
         return skip(!ref ? 'no entry' : current.isMissing(ref.id) ? 'track missing' : 'track not resolved yet');
       }
-      if (!mine) { update('restoredPosition', jamPosition(wire, current.position(Date.now())) / 1000); return skip('output elsewhere'); }
+      // while another device plays, the clock here runs on its own (hasRemoteClock); a paused one holds still
+      if (!mine) { update('restoredPosition', wire.playing ? undefined : jamPosition(wire, current.position(Date.now())) / 1000); return skip('output elsewhere'); }
       const key = `${wire.epoch}/${wire.occurrence}/${ref.key}/${ref.cid}`;
       if (adoptAudio && playback().ready && playback().current?.id === ref.id && playback().playing()) loaded = key;
       adoptAudio = false;
@@ -316,6 +326,33 @@ export function createPersonalPlayback(options: Options) {
     if (!keepPlaying()) continuation.reset(remote?.personal?.cursor);
     if (!remote && session && !playback().keepPlaying && session.state.tail?.kind === 'generated') session.local(queue.trimGenerated(session.state));
   }
+  function noteDevices(wire: JamState) {
+    const personal = wire.personal;
+    const devices = personal?.devices ?? [];
+    if (devices.length !== snapshot.devices.length || devices.some((device, at) => device.connectionId !== snapshot.devices[at]?.connectionId || device.label !== snapshot.devices[at]?.label)) update('devices', devices);
+    const output = personal && !personal.disconnected ? personal.output : null;
+    if (!output || output.clientId === client) { update('elsewhere', undefined); return; }
+    const label = devices.find(device => device.connectionId === output.connectionId)?.label ?? '';
+    const was = snapshot.elsewhere;
+    if (was?.clientId !== output.clientId || was.label !== label || was.playing !== wire.playing) update('elsewhere', { clientId: output.clientId, label, playing: wire.playing });
+  }
+  /** True while another open device holds the sound: controls here then steer that device. */
+  function steering(current: PersonalQueue) {
+    return !!current.wire && !owned && current.online && !!snapshot.elsewhere;
+  }
+  /** Play or pause the device that holds the sound, leaving it there. */
+  function steer(action: 'play' | 'pause') {
+    const current = session;
+    if (!current || !steering(current)) return false;
+    return current.command({ action, moveOutput: false });
+  }
+  /** Bring the sound to another open device, or here when target is left out. */
+  function transfer(target?: string) {
+    const current = session;
+    if (!current?.online || !current.wire) return false;
+    if (!target || target === client) { pausedHere = false; held = false; loaded = ''; }
+    return current.command({ action: 'transfer', ...(target && target !== client ? { target } : {}), playing: true });
+  }
   function hasRemoteClock() {
     return !!snapshot.remote?.playing && !owned && !playback().suspended && !held;
   }
@@ -404,6 +441,7 @@ export function createPersonalPlayback(options: Options) {
     if (explicit) pausedHere = false;
     const current = session;
     if (!current || (playback().suspended || held)) return;
+    if (steering(current)) { await current.dispatch({ action: 'advance', moveOutput: false }); return; }
     if (current.wire && !owned) return;
     if (current.state.index + 1 >= current.state.entries.length && playback().repeat !== 'all') await ensureContinuation(explicit);
     if (current !== session || (playback().suspended || held)) return;
@@ -519,10 +557,11 @@ export function createPersonalPlayback(options: Options) {
   function edit(intent: Parameters<PersonalQueue['edit']>[0]) { void session?.edit(intent); }
   function setKeepPlaying(value: boolean) { mirrored = value; edit({ action: 'setContinuation', keepPlaying: value }); }
   function select(at: number) {
-    pausedHere = false;
-    forget();
     const current = session;
     const entry = current?.state.entries[at];
+    if (entry && current && steering(current)) { current.command({ action: 'selectTrack', entryKey: entry.key, playing: true, moveOutput: false }); return; }
+    pausedHere = false;
+    forget();
     if (!entry || !current) return;
     // a skip never waits on the account queue: while it reconnects the track plays here and the queue hears it once back
     if (current.synchronized && !current.online) current.choose(entry.key);
@@ -565,7 +604,7 @@ export function createPersonalPlayback(options: Options) {
 
   return { subscribe, getSnapshot: () => snapshot, start, save, tick, prepareLogin, refresh, configureContinuation,
     ensureContinuation, hasRemoteClock, keepPlaying,
-    diagnose: () => ({ waiting: snapshot.waiting, pendingPlay: pendingPlay !== undefined, session: !!session, synchronized: !!session?.synchronized, online: !!session?.online, owned: owned, early: early.length }), unstick: () => { playRequest++; pendingPlay = undefined; early.drain(); update('waiting', false); }, position, duration, setKeepPlaying, checkpoint, ownsOutput: () => owned, next, resume, defer, command, play, select, local, remember,
+    diagnose: () => ({ waiting: snapshot.waiting, pendingPlay: pendingPlay !== undefined, session: !!session, synchronized: !!session?.synchronized, online: !!session?.online, owned: owned, early: early.length }), unstick: () => { playRequest++; pendingPlay = undefined; early.drain(); update('waiting', false); }, position, duration, setKeepPlaying, checkpoint, ownsOutput: () => owned, clientId: client, steer, transfer, next, resume, defer, command, play, select, local, remember,
     enqueue, enqueueCollection, playNext,
     remove: (at: number) => { const entry = session?.state.entries[at]; if (entry) edit({ action: 'removeEntry', entryKey: entry.key }); },
     move: (from: number, to: number) => {

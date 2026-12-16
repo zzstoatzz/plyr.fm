@@ -377,6 +377,14 @@ jobs:
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
           LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/check-live-playback.mjs
+      - name: verify a quiet tab names, steers and takes over the tab that plays
+        if: "!cancelled() && github.event_name == 'push'"
+        working-directory: next/web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-playing-elsewhere.mjs
       - name: verify an owner plays their own only-you track
         # every live check runs even when an earlier one fails, so one failure never hides another
         if: "!cancelled() && github.event_name == 'push'"

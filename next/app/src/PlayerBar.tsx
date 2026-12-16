@@ -1,5 +1,6 @@
 import { displayUrl, trackArtwork } from '@plyr/next-core/artwork';
-import { X } from './icons';
+import { Devices, X } from './icons';
+import { deviceName } from '@plyr/next-core/device-label';
 import { Text } from './Text';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -59,13 +60,13 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
   const carried = flying ? { opacity: 0 } : undefined;
   if (!player.current) return null;
   const track = player.current;
-  const playing = player.status.playing;
+  const playing = player.playingAnywhere;
   const play = <PlayerControl primary label={playing ? 'Pause' : 'Play'} icon={playing ? Pause : Play}
     onPress={() => player.setPlaying(!playing)} busy={player.loading} />;
   const error = player.error ?? player.status.error;
   const stopRadio = <PlayerControl label="Stop radio" icon={X} onPress={radio.stop} />;
   const artist = artistName(track);
-  const subtitle = error ? playbackProblem(error) : player.preparing ? "preparing…" : player.outputElsewhere ? "playing on another device" : player.live ? `${artist} · ${player.live.station.label} radio` : artist;
+  const subtitle = error ? playbackProblem(error) : player.preparing ? "preparing…" : player.elsewhere ? `${player.elsewhere.playing ? 'playing' : 'paused'} on ${deviceName(player.elsewhere.label)}` : player.live ? `${artist} · ${player.live.station.label} radio` : artist;
   const compactAccessory = accessory && theme.scale * fontScale >= 1.6;
   const titleMaxScale = accessory ? 2.2 / theme.scale : undefined;
   const identity = <Pressable accessibilityRole="button" accessibilityLabel={`Open now playing, ${track.metadata.title}, ${subtitle}`} onPress={() => setExpanded(true)}
@@ -74,7 +75,11 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
     <View style={{ flex: 1, minWidth: 0 }}>
       <View ref={node => { playerSheet.dock.title = node; }} style={carried}><Text numberOfLines={1} maxFontSizeMultiplier={titleMaxScale}
         style={{ color: theme.text, fontSize: 14 * theme.scale, fontWeight: '700' }}>{compactAccessory && error ? subtitle : track.metadata.title}</Text></View>
-      {!compactAccessory && (scrub === undefined ? <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 12 * theme.scale }}>{subtitle}</Text>
+      {!compactAccessory && (scrub === undefined ? player.elsewhere && !error
+        // the device that holds the sound, in the accent so a quiet phone never reads as paused
+        ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Devices size={13} color={theme.accent} />
+            <Text numberOfLines={1} style={{ flex: 1, color: theme.accent, fontSize: 12 * theme.scale, fontWeight: '700' }}>{deviceName(player.elsewhere.label)}</Text></View>
+        : <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 12 * theme.scale }}>{subtitle}</Text>
         : <Text numberOfLines={1} style={{ color: theme.accent, fontSize: 12 * theme.scale, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock(scrub)} / {clock(player.status.duration || track.metadata.duration_seconds || 0)}</Text>)}
     </View>
   </Pressable>;

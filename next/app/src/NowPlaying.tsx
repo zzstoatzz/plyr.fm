@@ -1,5 +1,6 @@
 import { trackArtwork } from '@plyr/next-core/artwork';
-import { ChatCircle, CaretDown as ChevronDown, Playlist as ListMusic, Radio as RadioTower } from './icons';
+import { ChatCircle, CaretDown as ChevronDown, Devices, Playlist as ListMusic, Radio as RadioTower } from './icons';
+import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
 import { Text } from './Text';
 import Slider from './Slider';
 import { usePathname, type Href } from 'expo-router';
@@ -89,7 +90,8 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const duration = player.status.duration || track.metadata.duration_seconds || 0;
   const position = Math.max(0, Math.min(duration, scrub?.id === track.id ? scrub.seconds : player.seekPreview ?? player.status.currentTime));
   const updateScrub = (seconds: number) => setScrub({ id: track.id, seconds });
-  const playing = player.status.playing;
+  const playing = player.playingAnywhere;
+  const [playOn, setPlayOn] = useState(false);
   useEffect(() => {
     if (!morph) { setRects(undefined); setMeasured(true); return; }
     if (!shown) return;
@@ -273,6 +275,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                   onPress={() => player.setPlaying(!playing)} primary large busy={player.loading} /></View>
                 {!player.live && <View><PlayerControl large icon={SkipForward} label="Next" onPress={() => void player.next()} /></View>}
               </View>
+              {!player.live && <PlayingElsewhereBar openList={() => setPlayOn(true)} />}
               <View style={styles.utilities}>
                 {!player.privatePlayback && !isBroadcast(track) && <View><TrackLikes key={track.id} track={track} iconOnly returnTo={returnTo} /></View>}
                 {!player.privatePlayback && <View><ShareLink compact path={player.live ? radioStationPath(player.live.station) : `/track/${encodeURIComponent(track.id)}`} /></View>}
@@ -286,6 +289,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                     </>;
                   }}
                 </Pressable></View>}
+                {!player.live && !player.elsewhere && player.devices.length > 1 && <View><PlayerControl icon={Devices} label="Play on another device" onPress={() => setPlayOn(true)} /></View>}
                 <View>{player.live ? <PlayerControl icon={RadioTower} label="Stations" onPress={() => navigate('/radio')} />
                   : <PlayerControl icon={ListMusic} label="Queue" onPress={() => navigate('/queue')} />}</View>
               </View>
@@ -313,7 +317,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
         </View>
       </AnimatedSafeAreaView></PullDetector>
     </View>;
-  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot></Modal>;
+  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot>{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}</Modal>;
 }
 
 const styles = StyleSheet.create({
