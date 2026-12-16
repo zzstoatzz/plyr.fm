@@ -50,7 +50,24 @@ try {
 	await (await browserAccount(handle, password, pdsUrl)).signIn(first, () => {});
 	signedIn = true;
 	await first.waitForURL(url => url.origin === app);
+	// the sign-in callback trades its code for a session on this page: leaving before the session is stored left the
+	// check signed out, playing a local queue with nothing to share
+	await first.waitForFunction(() => new Promise(resolve => {
+		const open = indexedDB.open('@atproto-oauth-client');
+		open.onerror = () => resolve(false);
+		open.onsuccess = () => {
+			const db = open.result;
+			if (!db.objectStoreNames.contains('session')) { db.close(); resolve(false); return; }
+			const count = db.transaction('session').objectStore('session').count();
+			db.close();
+			count.onerror = () => resolve(false);
+			count.onsuccess = () => resolve(count.result > 0);
+		};
+	}), null, { timeout: 30_000, polling: 500 });
+	console.log(`${since()} signed in`);
 	await first.goto(app + '/');
+	await first.waitForResponse(response => response.url().endsWith('/v1/playback/join') && response.request().method() === 'POST', { timeout: 30_000 })
+		.catch(error => { throw new Error(`${since()} the signed-in tab never joined the account queue`, { cause: error }); });
 	const row = first.locator('main').getByRole('button', { name: /^Play / }).first();
 	await row.click();
 	await heard(first, 'first tab row press');
