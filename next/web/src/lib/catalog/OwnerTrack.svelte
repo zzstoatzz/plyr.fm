@@ -25,7 +25,7 @@
 	onMount(() => {
 		live = true;
 		void load();
-		siblings = pds.list().then(result => result.tracks, () => []);
+		siblings = pds.list().then(result => result.covered, () => []);
 		return () => { live = false; };
 	});
 

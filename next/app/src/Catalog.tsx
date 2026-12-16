@@ -79,7 +79,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
   const { state, pause: playing, press } = usePlayContext(tracksContext(result.data ? [result.data] : []));
   const loadPending = useCallback(async () => pds ? await pds.pending() : [], [pds]);
   const pending = useResource(loadPending);
-  const loadCollection = useCallback(async () => pds ? (await pds.list()).tracks : [], [pds]);
+  const loadCollection = useCallback(async () => pds ? await (await pds.list()).covered : [], [pds]);
   const collection = useResource(loadCollection);
   const navigation = useNavigation();
   const track = result.data;
