@@ -43,6 +43,9 @@ async function queueSuggestions(browser, phone, scheme) {
     const top = queue.getByRole('button', { name: 'Play top tracks this week' }).last();
     await page.waitForFunction(node => !node.disabled, await top.elementHandle());
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-queue-starters.png`) });
+    // a stack shows only real, different covers: never an empty cell or the same picture twice
+    const fans = await queue.locator('.stack-row .fan').evaluateAll(nodes => nodes.map(node => [...node.querySelectorAll('img')].map(img => img.getAttribute('src'))));
+    for (const fan of fans) assert.equal(new Set(fan).size, fan.length, 'no repeated covers in a stack');
     await top.click();
     await dock.getByRole('button', { name: 'Pause', exact: true }).waitFor();
     await queue.getByRole('region', { name: 'now playing', exact: true }).getByRole('link', { name: tracks[0].metadata.title, exact: true }).waitFor();
@@ -88,6 +91,14 @@ async function keepPlaying(browser) {
     await page.goto(origin + '/queue');
     const continuation = page.locator('section[aria-labelledby="queue-continuation"]');
     await continuation.getByRole('heading', { name: 'keep playing' }).waitFor();
+    // no empty "up next" sits above keep playing, and a long keep playing shows a few rows until asked
+    assert.equal(await page.locator('section[aria-labelledby="queue-picks"]').count(), 0, 'no empty up next section');
+    const more = continuation.getByRole('button', { name: /^show \d+ more/ });
+    if (await more.count()) {
+      assert.equal(await continuation.locator('li.upcoming').count(), 5, 'keep playing shows five rows at first');
+      await page.screenshot({ path: path.join(output, '390-dark-queue-keep-playing.png') });
+      await more.click();
+    }
     const queued = await continuation.locator('.labels a').allTextContents();
     assert.ok(queued.length >= tracks.length - 1, 'the rest of the top tracks follow');
     assert.ok(!queued.includes(tracks[0].metadata.title), 'the playing track is not queued again');

@@ -16,8 +16,8 @@ interface Drag {
   top: number; bottom: number; rows: Row[];
 }
 
-export function QueueReorder({ queue, start, move, remove, renderTrack, renderHeader, scrollRef, scrollMetrics, onDragging }: {
-  queue: Track[]; start: number; move(from: number, to: number): void; remove?(index: number): void;
+export function QueueReorder({ queue, start, end, move, remove, renderTrack, renderHeader, scrollRef, scrollMetrics, onDragging }: {
+  queue: Track[]; start: number; /** Rows past this index are left out (a collapsed list). */ end?: number; move(from: number, to: number): void; remove?(index: number): void;
   /** dismiss collapses the row out of the list before it is removed. */
   renderTrack(track: Track, index: number, dismiss: () => void): ReactNode;
   /** Content above a row that stays put while that row is dragged, such as a section label. */
@@ -114,7 +114,7 @@ export function QueueReorder({ queue, start, move, remove, renderTrack, renderHe
   }
 
   function begin(index: number, pointerY: number) {
-    const rows = queue.slice(start).map((_, offset) => layouts.current.get(offset));
+    const rows = queue.slice(start, end).map((_, offset) => layouts.current.get(offset));
     if (rows.some(row => !row)) return;
     const measured = rows.flatMap(row => row ? [row] : []);
     const request = ++pickup.current;
@@ -139,7 +139,7 @@ export function QueueReorder({ queue, start, move, remove, renderTrack, renderHe
   const landing = drag ? landingTop(drag.rows, drag.from, drag.to) : null;
   return <View>
     {landing !== null && <View pointerEvents="none" style={{ position: 'absolute', top: landing, left: 8, right: 8, height: 2, borderRadius: 1, backgroundColor: theme.accent, zIndex: 3 }} />}
-    {queue.slice(start).map((track, offset) => {
+    {queue.slice(start, end).map((track, offset) => {
       const lifted = drag?.from === offset;
       const shift = drag ? rowShift(drag.rows, drag.from, drag.to, offset) : 0;
       const gone = leaving?.queue === queue && leaving.at === start + offset && leaving.id === track.id ? leaving : null;
