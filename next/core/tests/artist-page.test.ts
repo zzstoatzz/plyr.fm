@@ -32,7 +32,9 @@ test('a backdrop falls back to the photo unless it is well formed', () => {
 });
 
 test('settings read with defaults and compare by value', () => {
-  assert.deepEqual(readArtistPage({ theme: 'dark' }), { links: [], backdrop: { kind: 'photo' } });
+  assert.deepEqual(readArtistPage({ theme: 'dark' }), { links: [], backdrop: { kind: 'photo' }, showLikes: false });
+  assert.equal(readArtistPage({ showLikes: true }).showLikes, true);
+  assert.equal(readArtistPage({ showLikes: 'yes' }).showLikes, false);
   assert.ok(sameLinks([{ url: 'https://a.example' }], [{ url: 'https://a.example', label: '' }]));
   assert.ok(!sameLinks([{ url: 'https://a.example' }], [{ url: 'https://b.example' }]));
 });

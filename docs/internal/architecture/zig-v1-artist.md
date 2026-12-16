@@ -52,7 +52,7 @@ current transitional state:
 | handle alias | legacy identity cache |
 | display name | legacy app-local presentation |
 | bio, avatar, and profile timestamps | verified authored profile record |
-| public preferences | legacy app-local state |
+| public preferences (`show_liked_on_profile` from `showLikes`, support link, links, backdrop) | plyr.fm account settings |
 | projection verification | verified repository |
 
 The adapter deliberately omits `pds_url` and other storage topology. A PDS

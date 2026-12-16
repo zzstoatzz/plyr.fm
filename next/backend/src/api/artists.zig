@@ -101,6 +101,7 @@ test "v1 artist JSON preserves compatible fields and exposes their provenance" {
     try std.testing.expectEqualStrings("artist", root.get("object").?.string);
     try std.testing.expectEqualStrings("did:plc:artist", root.get("did").?.string);
     try std.testing.expectEqualStrings("Artist", root.get("display_name").?.string);
+    try std.testing.expect(root.get("show_liked_on_profile").?.bool);
     try std.testing.expect(root.get("record") != null);
     try std.testing.expect(root.get("sources") != null);
     try std.testing.expect(root.get("projection") != null);

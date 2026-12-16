@@ -144,7 +144,7 @@ pub const PostgresArtistStore = struct {
             .display_name = try duplicate(allocator, try row.get([]const u8, 2)),
             .bio = null,
             .avatar_url = avatar_url,
-            .show_liked_on_profile = false,
+            .show_liked_on_profile = try row.get(bool, 11),
             .support_url = if (support_url) |url| (if (artist.validLink(url)) url else null) else null,
             .offers = try artist.parseOffers(allocator, try row.get([]const u8, 8)),
             .links = try artist.parseProfileLinks(allocator, try row.get([]const u8, 9)),
@@ -244,7 +244,7 @@ const select_fields =
     \\  a.display_name,
     \\  p.bio,
     \\  CASE WHEN a.avatar_url IS NOT NULL AND p.avatar LIKE 'https://cdn.bsky.app/img/avatar/plain/%' THEN a.avatar_url ELSE COALESCE(NULLIF(p.avatar, ''), a.avatar_url) END,
-    \\  false,
+    \\  COALESCE(pref.value->'showLikes' = 'true'::jsonb, false),
     \\  NULLIF(btrim(pref.value->>'supportUrl'), ''),
     \\  p.record_created_at,
     \\  COALESCE(p.record_updated_at, p.record_created_at),
@@ -299,7 +299,8 @@ const track_artist_fields =
     \\  avail.evidence_source,
     \\  CASE WHEN jsonb_typeof(pref.value->'buyLinks') = 'array' THEN (pref.value->'buyLinks')::text ELSE '[]' END,
     \\  CASE WHEN jsonb_typeof(pref.value->'profileLinks') = 'array' THEN (pref.value->'profileLinks')::text ELSE '[]' END,
-    \\  CASE WHEN jsonb_typeof(pref.value->'backdrop') = 'object' THEN (pref.value->'backdrop')::text END
+    \\  CASE WHEN jsonb_typeof(pref.value->'backdrop') = 'object' THEN (pref.value->'backdrop')::text END,
+    \\  COALESCE(pref.value->'showLikes' = 'true'::jsonb, false)
     \\FROM plyr_index.actor_identities AS identity
     \\JOIN plyr_index.account_availability AS avail
     \\  ON avail.repo_did = identity.did AND avail.available
@@ -420,6 +421,11 @@ test "artist resolution returns ordered visible music and current profile artwor
     try std.testing.expectEqualStrings("site", selling.links[0].label.?);
     try std.testing.expectEqualStrings("#1f7a55", selling.backdrop.?.color.?);
     try std.testing.expect(authored.backdrop == null);
+    try std.testing.expect(!selling.show_liked_on_profile);
+    _ = try postgres.pool.exec("UPDATE plyr_account.preferences SET value = value || '{\"showLikes\":\"yes\"}' WHERE owner_did='did:plc:second'", .{});
+    try std.testing.expect(!(try implementation.get(arena.allocator(), .{ .did = "did:plc:second" })).?.show_liked_on_profile);
+    _ = try postgres.pool.exec("UPDATE plyr_account.preferences SET value = value || '{\"showLikes\":true}' WHERE owner_did='did:plc:second'", .{});
+    try std.testing.expect((try implementation.get(arena.allocator(), .{ .did = "did:plc:second" })).?.show_liked_on_profile);
     try std.testing.expectEqual(artist.ClaimSource.verified_repo, authored.sources.avatar);
     _ = try postgres.pool.exec("UPDATE plyr_index.profile_records SET avatar='https://cdn.bsky.app/img/avatar/plain/did:plc:second/stale'", .{});
     const copied = (try implementation.get(arena.allocator(), .{ .did = "did:plc:second" })).?;
@@ -439,6 +445,9 @@ test "artist resolution returns ordered visible music and current profile artwor
     const track_only = (try implementation.get(arena.allocator(), .{ .did = "did:plc:first" })).?;
     try std.testing.expectEqualStrings("did:plc:first", track_only.did);
     try std.testing.expect(track_only.record == null);
+    try std.testing.expect(!track_only.show_liked_on_profile);
+    _ = try postgres.pool.exec("INSERT INTO plyr_account.preferences (owner_did, value) VALUES ('did:plc:first', '{\"showLikes\":true}')", .{});
+    try std.testing.expect((try implementation.get(arena.allocator(), .{ .did = "did:plc:first" })).?.show_liked_on_profile);
     try std.testing.expectEqual(artist.ClaimSource.legacy_projection, track_only.sources.profile);
     // an account with no discoverable music (a listener) still has a page, without a profile record
     for ([_][]const u8{ "did:plc:hidden", "did:plc:empty" }) |did| {
