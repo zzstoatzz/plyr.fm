@@ -10,6 +10,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { api } from './api-client';
+import { onlyYou, playlistSpace, useOnlyYou } from './collections/only-you';
+import { OnlyYouSwitch } from './collections/OnlyYouSwitch';
 import { playlistIdFromUri, type AwaitStatus, type ListDetail, type Track } from '@plyr/next-core/api';
 import { useAuth } from './auth';
 import { getAuth } from './auth-state';
@@ -95,6 +97,8 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
   const recovery = useCreateRecovery(auth, 'playlist');
   const router = useRouter();
   const [name, setName] = useState('');
+  const [hidden, setHidden] = useState(false);
+  const onlyYouLists = useOnlyYou(auth);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string>();
   const mutation = useMutation();
@@ -125,6 +129,14 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
   function create() {
     void mutation.run(async () => {
       try {
+        if (hidden) {
+          const list = await playlistSpace(auth).create(name);
+          if (getAuth().rpc !== auth.rpc) return '';
+          if (auth.did) onlyYou.put(auth.did, list);
+          setCreating(false); setName(''); setHidden(false);
+          if (focus.current.active) router.push({ pathname: '/playlist/[id]', params: { id: list.id } });
+          return 'playlist created.';
+        }
         const { uri, status } = await pds.createPlaylist(name);
         if (getAuth().rpc !== auth.rpc) return '';
         setCreating(false); setCreated(uri); setName('');
@@ -155,12 +167,14 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
       <Status empty={mutation.message} />
       {created && <InlineLink standalone href={{ pathname: '/playlist/[id]', params: { id: playlistIdFromUri(created) } }}>open created playlist</InlineLink>}
     </>}
-    <AccountSection title={playlists.items ? `playlists · ${playlists.items.length}` : 'playlists'}>
+    <AccountSection title={playlists.items ? `playlists · ${onlyYouLists.data.length + playlists.items.length}` : 'playlists'}>
+      {onlyYouLists.error ? <Status error={onlyYouLists.error} /> : null}
       {playlists.failed && !playlists.items ? <Status error="could not load your playlists." retry={playlists.reload} /> : null}
-      <PlaylistGrid lists={playlists.items ?? []} newDisabled={newBlocked} onNew={() => { mutation.clear(); setCreating(true); }} />
+      <PlaylistGrid lists={[...onlyYouLists.data, ...(playlists.items ?? [])]} newDisabled={newBlocked} onNew={() => { mutation.clear(); setCreating(true); }} />
     </AccountSection>
     {creating && <Sheet title="new playlist" close={() => { if (!mutation.busy) setCreating(false); }}>
       <Field label="Playlist name" value={name} onChangeText={setName} maxLength={64} editable={!mutation.busy} autoFocus />
+      <OnlyYouSwitch value={hidden} onChange={setHidden} allowed={auth.playlistSpaces} disabled={mutation.busy} />
       <Status loading={mutation.busy} error={mutation.message} />
       <View style={styles.actions}>
         <Action primary label="Create playlist" disabled={mutation.busy || !name.trim()} onPress={create} />

@@ -14,6 +14,7 @@
   import PinnedCollection from './PinnedCollection.svelte';
   import PlaylistCreate from './PlaylistCreate.svelte';
   import PlaylistShelf from './PlaylistShelf.svelte';
+  import { onlyYou } from './only-you';
 
   let { likesOnly = false }: { likesOnly?: boolean } = $props();
   let account = $state.raw(auth.getAuth());
@@ -27,8 +28,15 @@
 
   const heading = $derived(likesOnly ? 'liked tracks' : 'library');
 
+  // only-you playlists come from the account's own spaces, first, before the public ones
+  let hidden = $state.raw(onlyYou.snapshot(auth.getAuth().did, auth.getAuth().playlistSpaces));
   onMount(() => {
-    return auth.subscribe(() => { account = auth.getAuth(); });
+    const stop = onlyYou.subscribe(() => { hidden = onlyYou.snapshot(auth.getAuth().did, auth.getAuth().playlistSpaces); });
+    const off = auth.subscribe(() => { account = auth.getAuth(); hidden = onlyYou.snapshot(account.did, account.playlistSpaces); });
+    return () => { stop(); off(); };
+  });
+  $effect(() => {
+    if (!likesOnly && account.did && account.playlistSpaces) void onlyYou.open(account.did);
   });
   $effect(() => {
     const did = account.did;
@@ -41,6 +49,7 @@
   let liked = $state.raw<Read<Track>>({ did: '' });
   let uploads = $state.raw<Read<Track>>({ did: '' });
   let lists = $state.raw<Read<ListSummary>>({ did: '' });
+  const shelf = $derived(lists.did === account.did ? [...hidden.data, ...(lists.items ?? [])] : [...hidden.data]);
   function read<T>(did: string, load: () => Promise<T[]>, set: (value: Read<T>) => void, keep: Read<T>) {
     // a re-read keeps what is drawn until the new copy lands
     if (keep.did !== did) set({ did });
@@ -101,10 +110,11 @@
         <PinnedCollection title="your uploads" href="/portal" tracks={uploads.items} />
       {/if}
     </div>
-    <h2>playlists {#if lists.did === did && lists.items}<span class="count">{lists.items.length}</span>{/if}</h2>
+    <h2>playlists {#if lists.did === did && lists.items}<span class="count">{shelf.length}</span>{/if}</h2>
     {#if lists.did === did && lists.failed && !lists.items}<p class="state" role="alert">could not load your playlists.</p>{/if}
+    {#if hidden.error}<p class="state" role="alert">{hidden.error}</p>{/if}
     {#key account.rpc}
-      <PlaylistShelf lists={lists.did === did ? lists.items ?? [] : []}>
+      <PlaylistShelf lists={shelf}>
         {#snippet first()}
           <PlaylistCreate {account} onCreated={() => { version++; }}>
             {#snippet trigger({ open, disabled })}

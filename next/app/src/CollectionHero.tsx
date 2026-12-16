@@ -23,9 +23,12 @@ function collage(list: ListDetail, tracks: Track[]) {
   return covers.length >= 4 ? covers.slice(0, 4) : null;
 }
 
-export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, onShare }: {
+export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, onShare, onlyYou }: {
   list: ListDetail; tracks: Track[]; title: string; offer?: Offer;
-  onPlay: (track: Track, queue: Track[]) => void; onEnqueue: () => void; onShare: () => void;
+  /** absent for an only-you playlist, which has no link to share */
+  onShare?: () => void;
+  onPlay: (track: Track, queue: Track[]) => void; onEnqueue: () => void;
+  onlyYou?: boolean;
 }) {
   const buyLinks = useBuyLinks();
   const theme = useAppearance();
@@ -62,6 +65,7 @@ export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, 
     </View>
 
     <View style={styles.chips} accessibilityRole="summary">
+      {onlyYou ? <Chip value="only you" /> : null}
       <Chip value={tracks.length.toLocaleString()} label={tracks.length === 1 ? 'track' : 'tracks'} />
       {seconds > 0 ? <Chip value={catalogRuntime(seconds)} /> : null}
       {plays > 0 ? <Chip value={compactCount(plays)} label={plays === 1 ? 'play' : 'plays'} /> : null}
@@ -74,7 +78,7 @@ export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, 
       {tracks.length > 1 ? <Round label={`Shuffle ${title}`} onPress={() => { const order = shuffled(tracks); onPlay(order[0], order); }}>
         <Shuffle size={icon(20)} color={theme.text} />
       </Round> : null}
-      <Round label={`Share ${title}`} onPress={onShare}><ShareNetwork size={icon(20)} color={theme.text} /></Round>
+      {onShare ? <Round label={`Share ${title}`} onPress={onShare}><ShareNetwork size={icon(20)} color={theme.text} /></Round> : null}
     </View> : null}
     {offer && buyLinks ? <View style={styles.buy}>
       <Pill outline role="link" icon={<ArrowSquareOut size={icon(18)} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}

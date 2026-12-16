@@ -2,6 +2,7 @@ import { plainMessage } from '@plyr/next-core/plain-error';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { eraseRecords, erasureOrder } from '@plyr/next-core/erase-account';
+import { playlistSpace } from '../collections/only-you';
 import { logout, useAuth } from '../auth';
 import { NSID } from '../auth-config';
 import { Action, Copy, Page } from '../controls';
@@ -24,6 +25,7 @@ export function DeleteAccount() {
     setError('');
     setDeleted(0);
     try {
+      if (auth.playlistSpaces) await playlistSpace(auth).deleteAll();
       await eraseRecords(auth.rpc, auth.did, erasureOrder(NSID), setDeleted);
       await logout().catch(() => {});
       toast.success('your plyr.fm account is deleted.', 6000);

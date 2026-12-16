@@ -265,7 +265,7 @@ export function ListRows({ lists, includeEmpty = false }: { lists: ListSummary[]
       params: { id: list.id },
     }}
     title={list.metadata.name ?? 'untitled'}
-    subtitle={list.metrics.available_count > 0 ? trackCount(list.metrics.available_count) : 'no playable tracks'}
+    subtitle={(list.record.uri.includes('/space/') ? 'only you · ' : '') + (list.metrics.available_count > 0 ? trackCount(list.metrics.available_count) : 'no playable tracks')}
     image={collectionArtwork(list)}
   />)}</View>;
 }

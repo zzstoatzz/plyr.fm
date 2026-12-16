@@ -6,6 +6,7 @@ export const authOptions = {
   audioSpaceType: import.meta.env.PUBLIC_AUDIO_SPACE_TYPE,
   spaceManagingApp: import.meta.env.PUBLIC_SPACE_MANAGING_APP,
   jamSpaceType: import.meta.env.PUBLIC_JAM_SPACE_TYPE,
+  playlistSpaceType: import.meta.env.PUBLIC_PLAYLIST_SPACE_TYPE,
   jamStateCollection: import.meta.env.PUBLIC_JAM_STATE_COLLECTION,
   jamCoordinatorUrl: import.meta.env.PUBLIC_JAM_COORDINATOR_URL,
   jamServiceAudience: import.meta.env.PUBLIC_JAM_SERVICE_AUDIENCE,

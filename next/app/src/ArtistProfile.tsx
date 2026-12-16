@@ -9,6 +9,7 @@ import { profileSections, sectionPage, type ProfileSection } from '@plyr/next-co
 import { useAuth } from './auth';
 import { Action, Copy } from './controls';
 import { ListRows, Status, usePages, useResource, type Play } from './CatalogPieces';
+import { useOnlyYou } from './collections/only-you';
 import { Choice } from './AccountPieces';
 import { shareLink } from './ShareLink';
 import { ArtistHero } from './ArtistHero';
@@ -63,6 +64,8 @@ function ArtistCatalog({ artist, onPlay }: { artist: Artist; onPlay: Play }) {
   });
   const selected = shown.selected ?? 'tracks';
   const ownerView = owner && !asVisitor;
+  // your only-you playlists, on your own page for you alone; never in what visitors see or count
+  const hidden = useOnlyYou(auth);
   const visited = useRef(false);
   const revalidateAlbums = albums.revalidate;
   useFocusEffect(useCallback(() => {
@@ -109,7 +112,7 @@ function ArtistCatalog({ artist, onPlay }: { artist: Artist; onPlay: Play }) {
         <PageStatus page={tracks} label="tracks" />
       </>}
       {selected === 'albums' && <>{ownerView && <Action primary label="New album" href="/create-album" />}<ListRows lists={albums.data} includeEmpty={ownerView} /><PageStatus page={albums} label="albums" /></>}
-      {selected === 'playlists' && <><ListRows lists={playlists.data} includeEmpty={ownerView} /><PageStatus page={playlists} label="playlists" /></>}
+      {selected === 'playlists' && <><ListRows lists={ownerView ? [...hidden.data, ...playlists.data] : playlists.data} includeEmpty={ownerView} /><PageStatus page={playlists} label="playlists" alsoShown={ownerView && hidden.data.length > 0} /></>}
       {selected === 'likes' && <>
         <TrackRows tracks={likes.data} onPlay={(track, queue) => onPlay(track, queue, `liked by ${name}`)} />
         <PageStatus page={likes} label="likes" />
@@ -120,9 +123,9 @@ function ArtistCatalog({ artist, onPlay }: { artist: Artist; onPlay: Play }) {
   </>;
 }
 
-function PageStatus<T>({ page, label }: { page: ReturnType<typeof usePages<T>>; label: string }) {
+function PageStatus<T>({ page, label, alsoShown = false }: { page: ReturnType<typeof usePages<T>>; label: string; alsoShown?: boolean }) {
   return <>
-    <Status loading={page.loading} error={page.error} retry={page.more} empty={!page.data.length ? `no ${label} yet.` : undefined} />
+    <Status loading={page.loading} error={page.error} retry={page.more} empty={!page.data.length && !alsoShown ? `no ${label} yet.` : undefined} />
     <LoadMore more={page.cursor} loading={page.loading} error={page.error} load={page.more} />
   </>;
 }

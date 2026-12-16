@@ -4,6 +4,7 @@ interface Options {
   audioSpaceType?: string;
   spaceManagingApp?: string;
   jamSpaceType?: string;
+  playlistSpaceType?: string;
   jamStateCollection?: string;
   jamCoordinatorUrl?: string;
   jamServiceAudience?: string;
@@ -73,6 +74,19 @@ export function createAuthConfig(options: Options = {}) {
     return scope.split(' ').some(value => {
       const [type, query] = value.split('?'), grant = new URLSearchParams(query);
       return isOwnedPrivateGrant(type, grant, owner) && grant.getAll('action').includes('read') && grant.getAll('action').includes('create') && grant.getAll('manage').includes('create');
+    });
+  }
+
+  // an only-you playlist is its own space plyr.fm manages, admitting nobody but its owner
+  const PLAYLIST_SPACE_TYPE = options.playlistSpaceType || 'fm.plyr.next.playlist';
+  const PLAYLIST_SCOPE = `space:${PLAYLIST_SPACE_TYPE}?authority=self&collection=${NSID.list}&action=read&action=create&action=update&action=delete&manage=create&manage=delete`;
+  function hasPlaylistGrant(scope: string, owner?: string): boolean {
+    return scope.split(' ').some(value => {
+      const [type, query] = value.split('?'), grant = new URLSearchParams(query), authority = grant.get('authority');
+      return type === `space:${PLAYLIST_SPACE_TYPE}` && grant.getAll('authority').length === 1 && (authority === 'self' || authority === owner)
+        && grant.getAll('collection').includes(NSID.list)
+        && ['read', 'create', 'update', 'delete'].every(action => grant.getAll('action').includes(action))
+        && ['create', 'delete'].every(manage => grant.getAll('manage').includes(manage));
     });
   }
 
@@ -159,7 +173,7 @@ export function createAuthConfig(options: Options = {}) {
     ? [`space:${prefix}.privateMedia?authority=*&collection=${NSID.track}&action=read`, `space:${AUDIO_SPACE_TYPE}?authority=*&collection=${NSID.track}&action=read`]
     : [];
   const SYNC_SCOPE_PARTS = [...BASE_SCOPE_PARTS, SYNC_SCOPE, UPLOAD_SCOPE, DOWNLOAD_SCOPE, REPORT_SCOPE];
-  const SCOPE_PARTS = [...SYNC_SCOPE_PARTS, ...protectedAudioScope, ...JAM_SCOPE_PARTS, PRIVATE_PUBLISH_SCOPE, PRIVATE_DELETE_SCOPE, CLOSE_SCOPE];
+  const SCOPE_PARTS = [...SYNC_SCOPE_PARTS, ...protectedAudioScope, ...JAM_SCOPE_PARTS, PRIVATE_PUBLISH_SCOPE, PRIVATE_DELETE_SCOPE, CLOSE_SCOPE, PLAYLIST_SCOPE];
   return {
     SITE_URL,
     NATIVE_REDIRECT_URI,
@@ -168,6 +182,9 @@ export function createAuthConfig(options: Options = {}) {
     SPACE_MANAGING_APP,
     CLOSE_SCOPE,
     hasCloseGrant,
+    PLAYLIST_SPACE_TYPE,
+    PLAYLIST_SCOPE,
+    hasPlaylistGrant,
     hasPolicyGrant,
     hasCommentGrant,
     hasPreferencesGrant,

@@ -20,7 +20,8 @@
 	import { api } from './api';
 	import { offerFor, offerLabel, type Offer } from '@plyr/next-core/selling';
 
-	let { list: indexed }: { list: ListDetail } = $props();
+	// onlyYou: read from the owner's own space; no share, no buy link, its own editor
+	let { list: indexed, onlyYou = false, reload }: { list: ListDetail; onlyYou?: boolean; reload?: () => Promise<void> } = $props();
 	let account = $state.raw(auth.getAuth());
 	let editing = $state(false);
 	let copied = $state(false);
@@ -31,6 +32,7 @@
 	const list = $derived(accepted ? applyCollectionRevision(indexed, accepted.revision, accepted.tracks) : indexed);
 	let offer = $state.raw<Offer>();
 	onMount(() => {
+		if (onlyYou) return;
 		const controller = new AbortController();
 		api.artist(indexed.owner.did, controller.signal).then(artist => { offer = offerFor(artist, [indexed.record.uri]); }).catch(() => {});
 		return () => controller.abort();
@@ -59,6 +61,8 @@
 		if (status === 'indexed') void invalidateAll();
 	}
 	const title = $derived(list.metadata.name || (list.object === 'album' ? 'untitled album' : 'untitled playlist'));
+	// the play label goes to plyr.fm's queue service, so an only-you playlist's name never does
+	const playLabel = $derived(onlyYou ? 'playlist' : title);
 	const tracks = $derived(list.members.flatMap(member => member.track ? [member.track] : []));
 	const seconds = $derived(tracks.reduce((total, track) => total + (track.metadata.duration_seconds ?? 0), 0));
 	const year = $derived(list.object === 'album' ? new Date(list.metadata.created_at).getFullYear() : NaN);
@@ -80,7 +84,7 @@
 			const j = Math.floor(Math.random() * (i + 1));
 			[order[i], order[j]] = [order[j], order[i]];
 		}
-		if (order[0]) player.play(order[0], order, title);
+		if (order[0]) player.play(order[0], order, playLabel);
 	}
 	function addToQueue() {
 		queueRequest = list.record.uri;
@@ -104,6 +108,7 @@
 			<p class="kind">{list.object}</p>
 			<h1>{title}</h1>
 			<div class="meta">
+				{#if onlyYou}<span class="hero-chip"><Icon name="lock" size={14} /> only you</span>{/if}
 				{#if owner}<a class="owner" href={`/u/${list.owner.did}`}><Artwork src={owner.avatar_url ?? undefined} />{owner.display_name || owner.handle}</a>{/if}
 				<span class="hero-chip"><b>{tracks.length.toLocaleString()}</b> {tracks.length === 1 ? 'track' : 'tracks'}</span>
 				{#if seconds > 0}<span class="hero-chip"><b>{catalogRuntime(seconds)}</b></span>{/if}
@@ -112,11 +117,11 @@
 				{#if list.metrics.member_count > tracks.length}<span class="hero-chip">{list.metrics.member_count - tracks.length} unavailable</span>{/if}
 			</div>
 			<div class="actions">
-				<PlayButton class="hero-pill primary" text name={title} context={tracksContext(tracks)} disabled={!tracks.length} start={() => player.play(tracks[0], tracks, title)} />
+				<PlayButton class="hero-pill primary" text name={title} context={tracksContext(tracks)} disabled={!tracks.length} start={() => player.play(tracks[0], tracks, playLabel)} />
 				{#if offer}<a class="hero-pill buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" /> <span>buy · {offerLabel(offer)}</span></a>{/if}
 				<button type="button" class="hero-pill" aria-label={`Add ${title} to queue`} disabled={!tracks.length || !player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={addToQueue}><Icon name="queue" /> <span class="long">Add to queue</span><span class="short">Queue</span></button>
 				{#if tracks.length > 1}<button type="button" class="hero-round" aria-label={`Shuffle ${title}`} onclick={shuffle}><Icon name="shuffle" /></button>{/if}
-				<button type="button" class="hero-round" aria-label={`Share ${title}`} onclick={share}><Icon name="share" /></button>
+				{#if !onlyYou}<button type="button" class="hero-round" aria-label={`Share ${title}`} onclick={share}><Icon name="share" /></button>{/if}
 			</div>
 			{#if owned && !editing}<button type="button" class="text-button edit" onclick={() => { editing = true; }}>edit {list.object}</button>{/if}
 			{#if copied}<p role="status" class="subtle">link copied</p>{/if}
@@ -127,7 +132,18 @@
 	{#if accepted}
 		<p class="state" role="status">{accepted.status === 'rejected' ? 'saved to your account. the catalog could not apply it.' : 'saved to your account. the catalog is catching up.'}</p>
 	{/if}
-	{#if editing && owned}
+	{#if editing && owned && onlyYou}
+		{#key account.rpc}
+			{#await import('./collections/OnlyYouEditor.svelte')}
+				<Loading label="loading editor" inline />
+			{:then editor}
+				<editor.default {account} {list} saved={async () => { editing = false; await reload?.(); }} close={() => { editing = false; }} />
+			{:catch}
+				<p role="alert" class="state">could not open the editor.</p>
+				<button type="button" class="text-button" onclick={() => { editing = false; }}>close editor</button>
+			{/await}
+		{/key}
+	{:else if editing && owned}
 		{#key account.rpc}
 			{#await import('./collections/CollectionEditor.svelte')}
 				<Loading label="loading editor" inline />
@@ -141,7 +157,7 @@
 	{:else}
 		<section class="members one-line-rows" aria-label={`${title} tracks`}>
 			{#each list.members as member, index (member.position)}
-				{#if member.track}<TrackRow track={member.track} collection={tracks} label={title} number={list.object === 'album' ? index + 1 : undefined} />
+				{#if member.track}<TrackRow track={member.track} collection={tracks} label={playLabel} number={list.object === 'album' ? index + 1 : undefined} />
 				{:else}<p class="state unavailable">{#if list.object === 'album'}<span class="number">{index + 1}</span>{/if}<span>track unavailable</span></p>{/if}
 			{:else}
 				<p class="state">no tracks yet.</p>

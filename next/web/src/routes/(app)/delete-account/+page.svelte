@@ -25,6 +25,7 @@
 		error = '';
 		deleted = 0;
 		try {
+			if (auth.getAuth().playlistSpaces) await import('$lib/collections/only-you').then(({ playlistSpace }) => playlistSpace(auth.getAuth()).deleteAll());
 			await eraseRecords(rpc, did, erasureOrder(authConfig.NSID), count => { deleted = count; });
 			await logout().catch(() => {});
 			toast.success('your plyr.fm account is deleted.', 6000);
