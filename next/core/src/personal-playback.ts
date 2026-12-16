@@ -153,6 +153,9 @@ export function createPersonalPlayback(options: Options) {
       if (!mine && wire.personal.output && !wire.personal.disconnected) pausedHere = false;
       if (mine && resuming) return skip('resuming');
       if (mine && pausedHere && wire.playing) { if (current.online) current.command({ action: 'pause' }); return skip('paused here'); }
+      // once the queue shows the pause made here, it has landed: a later play is someone's press (another device's play
+      // button steers this one), not a stale echo to undo
+      if (mine && !wire.playing) pausedHere = false;
       const becameOwner = mine && !owned;
       owned = mine;
       update('outputElsewhere', !!wire.playing && !mine);
@@ -338,20 +341,31 @@ export function createPersonalPlayback(options: Options) {
   }
   /** True while another open device holds the sound: controls here then steer that device. */
   function steering(current: PersonalQueue) {
-    return !!current.wire && !owned && current.online && !!snapshot.elsewhere;
+    return !!current.wire && !owned && current.synchronized && !!snapshot.elsewhere;
+  }
+  /** Sends once the account queue is connected. A phone back from the background reconnects first, and a tap made
+   *  meanwhile must still land instead of failing or falling back to playing here. */
+  function whenOnline(current: PersonalQueue, intent: PlaybackIntent) {
+    if (current.online) return current.command(intent);
+    void current.whenConnected(10_000).then(connected => {
+      if (current !== session) return;
+      if (connected && current.wire) current.command(intent);
+      else playback().error('couldn’t reach your other devices. try again.');
+    });
+    return true;
   }
   /** Play or pause the device that holds the sound, leaving it there. */
   function steer(action: 'play' | 'pause') {
     const current = session;
     if (!current || !steering(current)) return false;
-    return current.command({ action, moveOutput: false });
+    return whenOnline(current, { action, moveOutput: false });
   }
   /** Bring the sound to another open device, or here when target is left out. */
   function transfer(target?: string) {
     const current = session;
-    if (!current?.online || !current.wire) return false;
+    if (!current?.synchronized || !current.wire) return false;
     if (!target || target === client) { pausedHere = false; held = false; loaded = ''; }
-    return current.command({ action: 'transfer', ...(target && target !== client ? { target } : {}), playing: true });
+    return whenOnline(current, { action: 'transfer', ...(target && target !== client ? { target } : {}), playing: true });
   }
   function hasRemoteClock() {
     return !!snapshot.remote?.playing && !owned && !playback().suspended && !held;
@@ -441,7 +455,7 @@ export function createPersonalPlayback(options: Options) {
     if (explicit) pausedHere = false;
     const current = session;
     if (!current || (playback().suspended || held)) return;
-    if (steering(current)) { await current.dispatch({ action: 'advance', moveOutput: false }); return; }
+    if (steering(current)) { if (current.online || await current.whenConnected(10_000)) await current.dispatch({ action: 'advance', moveOutput: false }); return; }
     if (current.wire && !owned) return;
     if (current.state.index + 1 >= current.state.entries.length && playback().repeat !== 'all') await ensureContinuation(explicit);
     if (current !== session || (playback().suspended || held)) return;
@@ -559,7 +573,7 @@ export function createPersonalPlayback(options: Options) {
   function select(at: number) {
     const current = session;
     const entry = current?.state.entries[at];
-    if (entry && current && steering(current)) { current.command({ action: 'selectTrack', entryKey: entry.key, playing: true, moveOutput: false }); return; }
+    if (entry && current && steering(current)) { whenOnline(current, { action: 'selectTrack', entryKey: entry.key, playing: true, moveOutput: false }); return; }
     pausedHere = false;
     forget();
     if (!entry || !current) return;

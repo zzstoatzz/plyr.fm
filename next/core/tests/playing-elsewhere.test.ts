@@ -160,3 +160,24 @@ test('a device the sound left forgets its own pause, so sending the sound back p
     assert.equal(playing(), true);
   } finally { stop?.(); }
 });
+
+test('a device paused here plays when another device presses play on it', async () => {
+  const { model, socket, playing } = quietTab();
+  const stop = model.start();
+  try {
+    await tick();
+    const mine = { ...playingOnPhone.personal!, output: { clientId: 'tab', connectionId: 'tab-socket' } };
+    socket.receive({ type: 'state', state: { ...playingOnPhone, personal: mine } });
+    await tick(); await tick();
+    model.command({ action: 'pause' });
+    answer(socket);
+    socket.receive({ type: 'state', state: { ...playingOnPhone, revision: 4, playing: false, personal: mine } });
+    await tick();
+    const pauses = sent(socket, 'pause').length;
+    // the phone's play button steers this tab: the queue says play, and the tab must not pause it right back
+    socket.receive({ type: 'state', state: { ...playingOnPhone, revision: 5, playing: true, updatedAtMs: Date.now(), personal: mine } });
+    await tick(); await tick();
+    assert.equal(sent(socket, 'pause').length, pauses, 'the tab paused the play another device asked for');
+    assert.equal(playing(), true);
+  } finally { stop?.(); }
+});

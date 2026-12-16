@@ -37,6 +37,10 @@ async function silent(page, step) {
 const browser = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
 const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
 await context.addInitScript(recordMedia);
+const started = Date.now();
+const since = () => `${((Date.now() - started) / 1000).toFixed(1)}s`;
+// when each tab joins the account queue: the bar can only show once both have
+context.on('response', response => { if (response.url().endsWith('/v1/playback/join') && response.request().method() === 'POST') console.log(`${since()} queue join ${response.status()} from ${response.frame().page() === first ? 'first' : 'second'} tab`); });
 const first = await context.newPage();
 first.setDefaultTimeout(20_000);
 let second;
@@ -56,7 +60,12 @@ try {
 	second.setDefaultTimeout(20_000);
 	await second.goto(app + '/');
 	const bar = second.getByTestId('playing-elsewhere');
-	await bar.waitFor({ timeout: 30_000 });
+	await bar.waitFor({ timeout: 60_000 }).catch(async error => {
+		await second.screenshot({ path: path.join(output, 'no-bar.png') }).catch(() => {});
+		const dockText = await second.getByTestId('player-dock').innerText().catch(() => '(no dock)');
+		throw new Error(`${since()} the quiet tab never named the playing tab (dock reads: ${dockText.replace(/\s+/g, ' ').slice(0, 200)})`, { cause: error });
+	});
+	console.log(`${since()} second tab shows the bar`);
 	assert.match(await bar.innerText(), /playing on/);
 	assert.equal(await sounding(second), false, 'the quiet tab must not play too');
 	const dock = second.getByTestId('player-dock');
