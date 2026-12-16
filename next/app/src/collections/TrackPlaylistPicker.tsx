@@ -124,7 +124,8 @@ export function TrackPlaylistPicker({ track, done }: { track: Track; done: () =>
       </View>
       {adding === list.id ? <ActivityIndicator color={theme.accent} /> : <Plus size={18} color={theme.faint} />}
     </Pressable>)}
-    {closedTrack ? <>{!hidden.data.length && !hidden.loading && <Copy>only-you tracks go in playlists only you can see. make one from your library.</Copy>}</> : <>
+    {closedTrack ? <>{!auth.playlistSpaces ? <Copy>only-you tracks go in playlists only you can see. sign in again to make one.</Copy>
+      : !hidden.data.length && !hidden.loading && <Copy>only-you tracks go in playlists only you can see. make one from your library.</Copy>}</> : <>
     {lists.loading && <WaveLoading label="Loading playlists" />}
     {lists.error && <><Copy>{lists.error}</Copy><ActionRow icon={ArrowsClockwise} label="retry" onPress={() => auth.did && ownPlaylists.retry(auth.did)} /></>}
     {!lists.loading && !lists.error && !lists.data.length && <Copy>no playlists yet. start one above.</Copy>}

@@ -67,6 +67,8 @@ export function route(pathname) {
   if (kind === 'track' && a && parts.length === 2) return { kind: 'track', id: a };
   if (kind === 'album' && a && parts.length === 2) return { kind: 'album', id: a };
   if (kind === 'playlist' && a && UUID.test(a) && parts.length === 2) return { kind: 'legacy-playlist', id: a };
+  // `did|rkey` is an only-you playlist: never ask the appview about it
+  if (kind === 'playlist' && a && a.includes('|')) return null;
   if (kind === 'playlist' && a && parts.length === 2) return { kind: 'playlist', id: a };
   if (kind === 'tag' && a && parts.length === 2) return { kind: 'tag', name: a };
   if (kind === 'jam' && a && parts.length === 2) return { kind: 'jam', room: a };

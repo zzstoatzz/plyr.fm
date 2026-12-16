@@ -19,11 +19,13 @@
   const name = (list: ListSummary) => list.metadata.name || 'untitled playlist';
   async function start(list: ListSummary) {
     try {
-      const detail = spacePlaylists.isOnlyYou(list) ? await onlyYouDetail(auth.getAuth(), list.record.rkey) : await api.playlist(list.id);
-      if (!detail) throw new Error('gone');
+      const hidden = spacePlaylists.isOnlyYou(list);
+      const detail = hidden ? await onlyYouDetail(auth.getAuth(), list.record.rkey) : await api.playlist(list.id);
+      if (!detail) { toast.add(`${name(list)} is gone.`, 'error'); return; }
       const tracks = detail.members.flatMap(member => member.track ? [member.track] : []);
       members[list.id] = tracks;
-      if (tracks[0]) player.play(tracks[0], tracks, name(list));
+      // the play label goes to plyr.fm's queue service, so an only-you playlist's name never does
+      if (tracks[0]) player.play(tracks[0], tracks, hidden ? 'playlist' : name(list));
       else toast.add(`nothing in ${name(list)} can play right now.`, 'error');
     } catch {
       toast.add(`could not load ${name(list)}. try again.`, 'error');

@@ -16,6 +16,9 @@ import { Text } from '../Text';
 import { TrackRows } from '../TrackRows';
 import { onlyYou, onlyYouDetail, playlistSpace } from './only-you';
 
+// the play label goes to plyr.fm's queue service, so an only-you playlist's name never does
+const PLAY_LABEL = 'playlist';
+
 /** an only-you playlist, read by its owner's own app from their own space; anyone else gets not-found */
 export function OnlyYouPlaylist({ owner, rkey, onPlay }: { owner: string; rkey: string; onPlay: Play }) {
   const auth = useAuth();
@@ -25,7 +28,10 @@ export function OnlyYouPlaylist({ owner, rkey, onPlay }: { owner: string; rkey: 
 }
 
 function Owned({ auth, rkey, onPlay }: { auth: Auth; rkey: string; onPlay: Play }) {
-  const load = useCallback(() => onlyYouDetail(auth, rkey), [auth, rkey]);
+  // null is gone; keyed by account and session, not every auth update
+  const { did, rpc } = auth;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const load = useCallback(() => onlyYouDetail(auth, rkey).then(found => found ?? null), [did, rpc, rkey]);
   const result = useResource(load, 0, true);
   const player = usePlayback();
   const [editing, setEditing] = useState(false);
@@ -43,11 +49,11 @@ function Owned({ auth, rkey, onPlay }: { auth: Auth; rkey: string; onPlay: Play 
   const missing = list.metrics.member_count - tracks.length;
   return <>
     <CollectionHero list={list} tracks={tracks} title={title} onlyYou
-      onPlay={(track, queue) => onPlay(track, queue, title)}
-      onEnqueue={() => player.enqueueAll(tracks, title)} />
+      onPlay={(track, queue) => onPlay(track, queue, PLAY_LABEL)}
+      onEnqueue={() => player.enqueueAll(tracks, PLAY_LABEL)} />
     {missing > 0 && <Copy>{missing} no longer available.</Copy>}
     <Action label="Edit playlist" onPress={() => setEditing(true)} />
-    <TrackRows tracks={tracks} onPlay={(track, queue) => onPlay(track, queue, title)} />
+    <TrackRows tracks={tracks} onPlay={(track, queue) => onPlay(track, queue, PLAY_LABEL)} />
     {!list.members.length && <Copy>no tracks yet. add some from any track’s menu.</Copy>}
     {editing && <Editor auth={auth} list={list} close={() => setEditing(false)} saved={() => { setEditing(false); result.retry(); }} />}
   </>;

@@ -61,6 +61,8 @@
 		if (status === 'indexed') void invalidateAll();
 	}
 	const title = $derived(list.metadata.name || (list.object === 'album' ? 'untitled album' : 'untitled playlist'));
+	// the play label goes to plyr.fm's queue service, so an only-you playlist's name never does
+	const playLabel = $derived(onlyYou ? 'playlist' : title);
 	const tracks = $derived(list.members.flatMap(member => member.track ? [member.track] : []));
 	const seconds = $derived(tracks.reduce((total, track) => total + (track.metadata.duration_seconds ?? 0), 0));
 	const year = $derived(list.object === 'album' ? new Date(list.metadata.created_at).getFullYear() : NaN);
@@ -82,7 +84,7 @@
 			const j = Math.floor(Math.random() * (i + 1));
 			[order[i], order[j]] = [order[j], order[i]];
 		}
-		if (order[0]) player.play(order[0], order, title);
+		if (order[0]) player.play(order[0], order, playLabel);
 	}
 	function addToQueue() {
 		queueRequest = list.record.uri;
@@ -115,7 +117,7 @@
 				{#if list.metrics.member_count > tracks.length}<span class="hero-chip">{list.metrics.member_count - tracks.length} unavailable</span>{/if}
 			</div>
 			<div class="actions">
-				<PlayButton class="hero-pill primary" text name={title} context={tracksContext(tracks)} disabled={!tracks.length} start={() => player.play(tracks[0], tracks, title)} />
+				<PlayButton class="hero-pill primary" text name={title} context={tracksContext(tracks)} disabled={!tracks.length} start={() => player.play(tracks[0], tracks, playLabel)} />
 				{#if offer}<a class="hero-pill buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" /> <span>buy · {offerLabel(offer)}</span></a>{/if}
 				<button type="button" class="hero-pill" aria-label={`Add ${title} to queue`} disabled={!tracks.length || !player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={addToQueue}><Icon name="queue" /> <span class="long">Add to queue</span><span class="short">Queue</span></button>
 				{#if tracks.length > 1}<button type="button" class="hero-round" aria-label={`Shuffle ${title}`} onclick={shuffle}><Icon name="shuffle" /></button>{/if}
@@ -155,7 +157,7 @@
 	{:else}
 		<section class="members one-line-rows" aria-label={`${title} tracks`}>
 			{#each list.members as member, index (member.position)}
-				{#if member.track}<TrackRow track={member.track} collection={tracks} label={title} number={list.object === 'album' ? index + 1 : undefined} />
+				{#if member.track}<TrackRow track={member.track} collection={tracks} label={playLabel} number={list.object === 'album' ? index + 1 : undefined} />
 				{:else}<p class="state unavailable">{#if list.object === 'album'}<span class="number">{index + 1}</span>{/if}<span>track unavailable</span></p>{/if}
 			{:else}
 				<p class="state">no tracks yet.</p>

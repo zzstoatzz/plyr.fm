@@ -29,10 +29,10 @@
   const heading = $derived(likesOnly ? 'liked tracks' : 'library');
 
   // only-you playlists come from the account's own spaces, first, before the public ones
-  let hidden = $state.raw(onlyYou.snapshot(auth.getAuth().did));
+  let hidden = $state.raw(onlyYou.snapshot(auth.getAuth().did, auth.getAuth().playlistSpaces));
   onMount(() => {
-    const stop = onlyYou.subscribe(() => { hidden = onlyYou.snapshot(auth.getAuth().did); });
-    const off = auth.subscribe(() => { account = auth.getAuth(); hidden = onlyYou.snapshot(account.did); });
+    const stop = onlyYou.subscribe(() => { hidden = onlyYou.snapshot(auth.getAuth().did, auth.getAuth().playlistSpaces); });
+    const off = auth.subscribe(() => { account = auth.getAuth(); hidden = onlyYou.snapshot(account.did, account.playlistSpaces); });
     return () => { stop(); off(); };
   });
   $effect(() => {

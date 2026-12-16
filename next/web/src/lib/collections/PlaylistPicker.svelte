@@ -32,16 +32,17 @@
   const did = untrack(() => account.did);
   let lists = $state.raw(ownPlaylists.snapshot(did));
   // only-you playlists first; an only-you track can only go into one of those
-  let hidden = $state.raw(onlyYou.snapshot(did));
+  const allowed = untrack(() => account.playlistSpaces);
+  let hidden = $state.raw(onlyYou.snapshot(did, allowed));
   const closedTrack = untrack(() => track.record.uri.includes('/space/'));
   const shown = $derived([...hidden.data, ...(closedTrack ? [] : lists.data)]);
   onMount(() => {
     live = true;
     void journal.refresh();
     const stop = ownPlaylists.subscribe(() => { lists = ownPlaylists.snapshot(did); });
-    const stopHidden = onlyYou.subscribe(() => { hidden = onlyYou.snapshot(did); });
+    const stopHidden = onlyYou.subscribe(() => { hidden = onlyYou.snapshot(did, allowed); });
     if (did) ownPlaylists.open(did);
-    if (did && account.playlistSpaces) void onlyYou.open(did);
+    if (did && allowed) void onlyYou.open(did);
     lists = ownPlaylists.snapshot(did);
     return () => { live = false; stop(); stopHidden(); };
   });
@@ -140,7 +141,8 @@
       </ul>
     {/if}
     {#if closedTrack}
-      {#if !hidden.data.length}<p class="state">only-you tracks go in playlists only you can see. make one from your library.</p>{/if}
+      {#if !allowed}<p class="state">only-you tracks go in playlists only you can see. sign in again to make one.</p>
+      {:else if !hidden.data.length && !hidden.loading}<p class="state">only-you tracks go in playlists only you can see. make one from your library.</p>{/if}
     {:else if lists.data.length}
       <LoadMore cursor={lists.cursor} loading={lists.loading} error={lists.error} label="playlists" load={() => did && ownPlaylists.more(did)} retry={() => did && ownPlaylists.retry(did)} />
     {:else if lists.error}

@@ -1,3 +1,4 @@
+import { PlainError } from '@plyr/next-core/plain-error';
 import type { Track } from '@plyr/next-core/api';
 import { collectionArtwork, trackArtwork } from '@plyr/next-core/artwork';
 import { api } from '$lib/api';
@@ -22,6 +23,8 @@ export async function catalogEmbed(kind: 'album' | 'playlist' | 'artist', id: st
     const page = await api.tracks({ artist_did: artist.did, limit: 10 });
     return { title: artist.display_name || artist.handle, artwork: artist.avatar_url, tracks: page.data };
   }
+  // `did|rkey` is an only-you playlist: it has no embed, and the appview never hears of it
+  if (id.includes('|')) throw new PlainError("we couldn't find that playlist");
   const list = await (kind === 'album' ? api.album(id) : api.playlist(id));
   return {
     title: list.metadata.name || kind,

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { ListDetail as Detail } from '@plyr/next-core/api';
+	import { sayFailure } from '@plyr/next-core/plain-error';
 	import { auth } from '$lib/auth';
 	import ListDetail from '$lib/ListDetail.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
@@ -19,8 +20,8 @@
 		try {
 			const found = await onlyYouDetail(account, rkey);
 			if (current()) list = found;
-		} catch {
-			if (current()) problem = 'could not load this playlist.';
+		} catch (failure) {
+			if (current()) problem = sayFailure(failure, 'could not load this playlist.');
 		} finally {
 			if (current()) loading = false;
 		}

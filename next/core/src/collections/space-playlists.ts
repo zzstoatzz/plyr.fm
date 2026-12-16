@@ -14,7 +14,8 @@ export const MAX_SPACE_PLAYLIST_ITEMS = 500;
 
 type Subject = { uri: string; cid: string };
 export type SpacePlaylistRecord = { $type: string; name: string; listType: 'playlist'; items: { subject: Subject }[]; createdAt: string; updatedAt?: string };
-type Found = { rkey: string; cid: string; value: SpacePlaylistRecord };
+/** `raw` is the record as stored, so a write keeps fields other apps added */
+type Found = { rkey: string; cid: string; value: SpacePlaylistRecord; raw?: Record<string, unknown> };
 
 class SpaceRequestError extends PlainError {
   readonly code: string;
@@ -99,7 +100,7 @@ export function createSpacePlaylists({ NSID, PLAYLIST_SPACE_TYPE, SPACE_MANAGING
       try {
         const value = await request('com.atproto.space.getRecord', { space: spaceOf(did, checkedRkey(rkey)), repo: did, collection: NSID.list, rkey });
         if (!object(value) || value.uri !== uriOf(did, rkey) || typeof value.cid !== 'string') throw new PlainError('could not read this playlist.');
-        return { rkey, cid: value.cid, value: record(value.value) };
+        return { rkey, cid: value.cid, value: record(value.value), raw: object(value.value) ? value.value : undefined };
       } catch (error) {
         if (missing(error)) return undefined;
         throw error;
@@ -107,7 +108,7 @@ export function createSpacePlaylists({ NSID, PLAYLIST_SPACE_TYPE, SPACE_MANAGING
     }
 
     /** every only-you playlist, newest first; one that can't be read is left out rather than hiding the rest */
-    async function listed(): Promise<ListSummary[]> {
+    async function spaces(): Promise<string[]> {
       const did = allowed();
       const rkeys: string[] = [];
       let cursor: string | undefined;
@@ -122,7 +123,15 @@ export function createSpacePlaylists({ NSID, PLAYLIST_SPACE_TYPE, SPACE_MANAGING
         }
         cursor = typeof page.cursor === 'string' && page.cursor !== cursor && page.spaces.length ? page.cursor : undefined;
       } while (cursor);
-      const found = await Promise.all(rkeys.map(rkey => read(rkey).catch(() => undefined)));
+      return rkeys;
+    }
+
+    async function listed(): Promise<ListSummary[]> {
+      const did = allowed(), rkeys = await spaces();
+      const found: (Found | undefined)[] = [];
+      for (let at = 0; at < rkeys.length; at += 8) {
+        found.push(...await Promise.all(rkeys.slice(at, at + 8).map(rkey => read(rkey).catch(() => undefined))));
+      }
       return found.flatMap(item => item ? [summary(did, item)] : [])
         .sort((a, b) => b.metadata.created_at.localeCompare(a.metadata.created_at));
     }
@@ -141,9 +150,15 @@ export function createSpacePlaylists({ NSID, PLAYLIST_SPACE_TYPE, SPACE_MANAGING
       const rkey = newRkey(), space = spaceOf(did, rkey);
       await request('com.atproto.space.createSpace', undefined, { spaceType: PLAYLIST_SPACE_TYPE, skey: rkey, policy: { $type: 'com.atproto.managedspace.policy', managingApp: SPACE_MANAGING_APP } });
       const value: SpacePlaylistRecord = { $type: NSID.list, name: title, listType: 'playlist', items: first ? [{ subject: subjectOf(first) }] : [], createdAt: new Date().toISOString() };
-      const result = await request('com.atproto.space.createRecord', undefined, { space, repo: did, collection: NSID.list, rkey, record: value });
-      if (!object(result) || result.uri !== uriOf(did, rkey) || typeof result.cid !== 'string') throw new PlainError('could not confirm the playlist was saved.');
-      return summary(did, { rkey, cid: result.cid, value });
+      try {
+        const result = await request('com.atproto.space.createRecord', undefined, { space, repo: did, collection: NSID.list, rkey, record: value });
+        if (!object(result) || result.uri !== uriOf(did, rkey) || typeof result.cid !== 'string') throw new PlainError('could not confirm the playlist was saved.');
+        return summary(did, { rkey, cid: result.cid, value });
+      } catch (error) {
+        // an empty space would never show anywhere, so it goes too
+        await drop(rkey).catch(() => undefined);
+        throw error;
+      }
     }
 
     async function write(rkey: string, change: (value: SpacePlaylistRecord) => SpacePlaylistRecord | undefined): Promise<'saved' | 'present'> {
@@ -153,13 +168,11 @@ export function createSpacePlaylists({ NSID, PLAYLIST_SPACE_TYPE, SPACE_MANAGING
       const next = change(found.value);
       if (!next) return 'present';
       if (next.items.length > MAX_SPACE_PLAYLIST_ITEMS) throw new PlainError(`playlists hold at most ${MAX_SPACE_PLAYLIST_ITEMS} tracks`);
-      try {
-        await request('com.atproto.space.putRecord', undefined, { space: spaceOf(did, rkey), repo: did, collection: NSID.list, rkey,
-          record: { ...next, updatedAt: new Date().toISOString() }, swapRecord: found.cid });
-      } catch (error) {
-        if (error instanceof SpaceRequestError && error.code === 'InvalidSwap') throw new PlainError('this playlist changed elsewhere. reload it and try again.');
-        throw error;
-      }
+      // space putRecord has no swap: the last write wins, as only the owner writes here
+      const stored = Array.isArray(found.raw?.items) ? found.raw.items : [];
+      const items = next.items.map(item => stored.find(entry => object(entry) && object(entry.subject) && entry.subject.uri === item.subject.uri) ?? item);
+      await request('com.atproto.space.putRecord', undefined, { space: spaceOf(did, rkey), repo: did, collection: NSID.list, rkey,
+        record: { ...found.raw, ...next, items, updatedAt: new Date().toISOString() } });
       return 'saved';
     }
 
@@ -183,7 +196,7 @@ export function createSpacePlaylists({ NSID, PLAYLIST_SPACE_TYPE, SPACE_MANAGING
       delete: drop,
       /** every only-you playlist and its space, for deleting the account */
       async deleteAll(): Promise<void> {
-        for (const list of await listed()) await drop(list.record.rkey);
+        for (const rkey of await spaces()) await drop(rkey);
       },
     };
   }
@@ -232,7 +245,8 @@ export function createOnlyYouPlaylists(load: (did: string) => Promise<ListSummar
   const set = (next: OnlyYouPlaylistsView) => { view = next; for (const listener of listeners) listener(); };
   return {
     // the same object until something changes, so React's external-store hooks don't loop
-    snapshot: (did: string | null | undefined): OnlyYouPlaylistsView => did && view.did === did ? view : did ? WAITING : SIGNED_OUT,
+    // `enabled` false: the account can't keep them, so there is nothing to wait for
+    snapshot: (did: string | null | undefined, enabled = true): OnlyYouPlaylistsView => !enabled ? SIGNED_OUT : did && view.did === did ? view : did ? WAITING : SIGNED_OUT,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     /** reads the list for `did`, or again when `fresh` */
     async open(did: string, fresh = false) {

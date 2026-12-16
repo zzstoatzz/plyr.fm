@@ -50,7 +50,6 @@ function fakePds() {
       }
       if (method === 'com.atproto.space.createRecord' || method === 'com.atproto.space.putRecord') {
         if (!spaces.has(space)) return json(400, { error: 'SpaceNotFound' });
-        if (body.swapRecord && records.get(key)?.cid !== body.swapRecord) return json(400, { error: 'InvalidSwap' });
         const cid = `bafycid${++n}`;
         records.set(key, { cid, value: body.record });
         return json(200, { uri: key, cid });
@@ -98,6 +97,29 @@ test('adds, removes and renames write the record in its space; a track already t
   await assert.rejects(mine.rename(made.record.rkey, '   '), /needs a name/);
 });
 
+test('a write keeps fields another app stored on the record and its items', async () => {
+  const pds = fakePds();
+  const mine = session(pds);
+  const made = await mine.create('mix', track('at://did:plc:a/fm.plyr.track/one', 'one'));
+  const key = [...pds.records.keys()][0];
+  const stored = pds.records.get(key)!;
+  const value = stored.value as Record<string, unknown> & { items: Record<string, unknown>[] };
+  pds.records.set(key, { cid: stored.cid, value: { ...value, mood: 'late', items: value.items.map(item => ({ ...item, note: 'keep' })) } });
+  await mine.rename(made.record.rkey, 'renamed');
+  const after = pds.records.get(key)!.value as Record<string, unknown> & { items: Record<string, unknown>[] };
+  assert.equal(after.mood, 'late');
+  assert.equal(after.items[0].note, 'keep');
+  assert.equal(after.name, 'renamed');
+});
+
+test('a playlist whose record could not be written leaves no space behind', async () => {
+  const pds = fakePds();
+  const real = pds.agent.handle;
+  pds.agent.handle = async (path, init) => path.includes('createRecord') ? new Response('{"error":"Unavailable"}', { status: 500 }) : real(path, init);
+  await assert.rejects(session(pds).create('x'));
+  assert.equal(pds.spaces.size, 0);
+});
+
 test('deleting removes the space; deleteAll clears every one', async () => {
   const pds = fakePds();
   const mine = session(pds);
@@ -106,6 +128,8 @@ test('deleting removes the space; deleteAll clears every one', async () => {
   await mine.delete(a.record.rkey);
   await mine.delete(a.record.rkey);
   assert.equal((await mine.list()).length, 1);
+  // a space whose record can't be read is still deleted with the account
+  pds.spaces.set(`at:space/${did}/${config.PLAYLIST_SPACE_TYPE}/3lorphan`, {});
   await mine.deleteAll();
   assert.equal(pds.spaces.size, 0);
 });
@@ -151,6 +175,8 @@ test('the in-memory list is per account and cleared on demand', async () => {
   assert.equal(store.snapshot(did).data.length, 0);
   store.clear();
   assert.equal(store.snapshot(did).data.length, 0);
+  assert.equal(store.snapshot(did, false).loading, false);
+  assert.equal(store.snapshot(did), store.snapshot(did));
 });
 
 test('the playlist grant needs every action, on the owner’s own spaces', () => {

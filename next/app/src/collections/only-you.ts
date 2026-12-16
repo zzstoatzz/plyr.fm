@@ -44,7 +44,8 @@ export async function onlyYouDetail(auth: Auth, rkey: string): Promise<ListDetai
 /** the signed-in account's only-you playlists, read once it can keep them */
 export function useOnlyYou(auth: Auth) {
   const did = auth.did;
-  const view = useSyncExternalStore(onlyYou.subscribe, () => onlyYou.snapshot(did), () => onlyYou.snapshot(did));
+  const allowed = auth.playlistSpaces;
+  const view = useSyncExternalStore(onlyYou.subscribe, () => onlyYou.snapshot(did, allowed), () => onlyYou.snapshot(did, allowed));
   useEffect(() => { if (did && auth.playlistSpaces) void onlyYou.open(did); }, [did, auth.playlistSpaces]);
   return view;
 }

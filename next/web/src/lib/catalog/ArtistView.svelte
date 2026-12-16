@@ -50,7 +50,7 @@
 	let active = $state(false);
 	let asVisitor = $state(false);
 	// your only-you playlists, on your own page for you alone; never part of what visitors see or count
-	let hidden = $state.raw(onlyYou.snapshot(auth.getAuth().did));
+	let hidden = $state.raw(onlyYou.snapshot(auth.getAuth().did, auth.getAuth().playlistSpaces));
 	let copied = $state(false);
 	let retriedMetrics = $state.raw<Promise<Metrics>>();
 	const name = $derived(artist.display_name?.trim() || artist.handle || artist.did);
@@ -75,8 +75,8 @@
 	const profilePath = $derived(resolve('/(app)/u/[actor]', { actor: artist.handle || artist.did }));
 
 	onMount(() => {
-		const stopAuth = auth.subscribe(() => { account = auth.getAuth(); hidden = onlyYou.snapshot(account.did); });
-		const stopHidden = onlyYou.subscribe(() => { hidden = onlyYou.snapshot(auth.getAuth().did); });
+		const stopAuth = auth.subscribe(() => { account = auth.getAuth(); hidden = onlyYou.snapshot(account.did, account.playlistSpaces); });
+		const stopHidden = onlyYou.subscribe(() => { hidden = onlyYou.snapshot(auth.getAuth().did, auth.getAuth().playlistSpaces); });
 		const stopCatalog = PROFILE_SECTIONS.map(item => {
 			const section = catalog[item];
 			section.connect();
