@@ -13,7 +13,7 @@
 {#if data.list}
 	{#key data.list.record.uri}<ListDetail list={data.list} />{/key}
 {:else if !account.ready}
-	<Loading label="loading playlist" />
+	<Loading label="loading playlist" page />
 {:else if account.did === data.address.owner && account.rpc}
 	{#key account.rpc}
 		{#key data.address.rkey}<OwnerPlaylist {account} rkey={data.address.rkey} />{/key}

@@ -18,7 +18,7 @@
 {:else if data.track}
 	<TrackDetail track={data.track} />
 {:else if !account.ready}
-	<Loading label="loading track" />
+	<Loading label="loading track" page />
 {:else if account.did === data.address.owner && account.rpc}
 	{#key account.rpc}
 		{#key data.address.rkey}<OwnerTrack {account} rkey={data.address.rkey} />{/key}
