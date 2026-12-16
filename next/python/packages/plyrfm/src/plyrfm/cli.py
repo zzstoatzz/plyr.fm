@@ -9,10 +9,13 @@ from typing import Annotated, NoReturn
 
 import cyclopts
 import httpx
+from atproto_oauth.exceptions import OAuthError
 from rich.console import Console
 from rich.table import Table
 
+from plyrfm._internal.config import Settings
 from plyrfm._internal.core import AuthRequired, NotFound, PlyrError
+from plyrfm._internal.private import new_upload_key
 from plyrfm._internal.types import Collection, Track, Written
 from plyrfm.client import PlyrClient
 
@@ -20,8 +23,7 @@ console = Console()
 
 app = cyclopts.App(
     name="plyrfm",
-    help="plyr.fm from the command line. reads need nothing; writes need "
-    "PLYR_HANDLE and PLYR_APP_PASSWORD (an app password from your PDS).",
+    help="plyr.fm from the command line. private tracks use PLYR_HANDLE and browser OAuth. public writes use PLYR_HANDLE and PLYR_APP_PASSWORD.",
     help_flags=["--help", "-h"],
 )
 
@@ -41,6 +43,8 @@ def _client() -> PlyrClient:
 def _run(fn):  # type: ignore[no-untyped-def]
     try:
         return fn()
+    except OAuthError:
+        _error("could not authorize private tracks. check the account and browser consent")
     except AuthRequired as e:
         _error(e.message)
     except NotFound:
@@ -146,9 +150,32 @@ def tracks_get(track: str) -> None:
     console.print(f"[dim]uri:[/] {t.uri}")
 
 
+def _account() -> str:
+    handle = Settings().handle
+    if not handle:
+        raise AuthRequired("set PLYR_HANDLE to the account to authorize")
+    return handle
+
+
 @tracks_app.command(name="my")
-def tracks_my(*, limit: Limit = 20, cursor: Cursor = None) -> None:
-    """your tracks."""
+def tracks_my(*, limit: Limit = 20, cursor: Cursor = None, private: bool = False) -> None:
+    """your public tracks, or --private for your owner-only space."""
+    if private:
+
+        def show() -> None:
+            with PlyrClient.authorize(_account()) as client:
+                result = client.tracks.private(limit=limit, cursor=cursor)
+                for item in result:
+                    console.print(
+                        item.model_dump_json(), markup=False, highlight=False, soft_wrap=True
+                    )
+                if result.next_cursor:
+                    console.print("more: --cursor", result.next_cursor, markup=False)
+                if not result and not result.next_cursor:
+                    console.print("no private tracks")
+
+        _run(show)
+        return
     page = _run(lambda: _client().tracks.my(limit=limit, cursor=cursor))
     _tracks(page, "your tracks", page.next_cursor)
 
@@ -187,10 +214,34 @@ def tracks_upload(
     image: Annotated[
         Path | None, cyclopts.Parameter("--image", help="cover art (jpg, png, webp)")
     ] = None,
+    private: bool = False,
+    upload_key: str | None = None,
 ) -> None:
-    """publish a track (mp3, m4a, aac or wav) for everyone."""
+    """publish publicly by default. --private saves only to your own space."""
     if not file.exists():
         _error(f"no such file: {file}")
+    if private:
+
+        def save() -> None:
+            key = upload_key if upload_key is not None else new_upload_key()
+            with PlyrClient.authorize(_account(), write=True) as client:
+                console.print("retry with --private --upload-key", key, markup=False)
+                written = client.tracks.upload(
+                    file,
+                    title,
+                    album=album,
+                    tags=_split_tags(tag),
+                    description=description,
+                    image=image,
+                    private=True,
+                    upload_key=key,
+                )
+                console.print("saved privately", written.uri, markup=False)
+
+        _run(save)
+        return
+    if upload_key is not None:
+        _error("--upload-key requires --private")
     with console.status("uploading to your PDS..."):
         w = _run(
             lambda: _client().tracks.upload(

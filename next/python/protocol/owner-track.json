@@ -1,0 +1,27 @@
+{
+  "owner": "did:plc:abcdefghijklmnopqrstuvwx",
+  "space": "at:space/did:plc:abcdefghijklmnopqrstuvwx/fm.plyr.privateMedia/self",
+  "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/space/fm.plyr.privateMedia/self/did:plc:abcdefghijklmnopqrstuvwx/fm.plyr.track/3n44wsrakms2z",
+  "rkey": "3n44wsrakms2z",
+  "policy": {
+    "$type": "com.atproto.memberspace.policy",
+    "publicRead": false,
+    "publicWrite": false,
+    "publishPolicy": false,
+    "publishMembers": false
+  },
+  "input": {"audio": "ID3test", "cover": "cover", "title": " era ", "artist": "stoat", "tags": [" Ambient ", "ambient"], "duration": 128},
+  "record": {
+    "$type": "fm.plyr.track",
+    "artist": "stoat",
+    "title": "era",
+    "createdAt": "2026-12-08T03:46:53.671Z",
+    "description": "",
+    "tags": ["ambient"],
+    "duration": 128,
+    "fileType": "mp3",
+    "audioBlob": {"$type": "blob", "mimeType": "audio/mpeg", "size": 7, "ref": {"$link": "bafkreid5aqs6i2xufndbcpw62lclmnpl7jok3sd4wiwwafj7javhnj3m2e"}},
+    "imageBlob": {"$type": "blob", "mimeType": "image/jpeg", "size": 5, "ref": {"$link": "bafkreib7uqc2qma2zy2nchhujkawbafy6dsjush32belrlxrkq5iywf5wy"}}
+  },
+  "calls": ["space.getSpace", "space.createSpace", "space.getSpace", "memberspace.listMembers", "repo.uploadBlob", "repo.uploadBlob", "space.getSpace", "memberspace.listMembers", "space.createRecord"]
+}

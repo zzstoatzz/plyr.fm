@@ -4,7 +4,7 @@ dynamic = ["version"]
 description = "python SDK and CLI for plyr.fm"
 readme = "README.md"
 authors = [{ name = "zzstoatzz", email = "thrast36@gmail.com" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 
 keywords = ["plyr", "audio", "atproto"]
@@ -14,7 +14,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -23,6 +22,8 @@ classifiers = [
 ]
 
 dependencies = [
+    "anyio>=4.4",
+    "atproto>=0.0.75,<0.1",
     "cyclopts>=4.8.0",
     "httpx>=0.27,<1",
     "pydantic>=2.12.5",
