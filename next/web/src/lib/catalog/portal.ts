@@ -1,9 +1,9 @@
-import { ApiError, type Artist, type ListSummary, type Track } from '@plyr/next-core/api';
-import { loadAll, type OwnedFilter } from '@plyr/next-core/catalog/owned';
+import type { Artist, ListSummary, Track } from '@plyr/next-core/api';
+import type { OwnedFilter } from '@plyr/next-core/catalog/owned';
 import { loadPrivateTracks as readPrivateTracks } from '@plyr/next-core/publishing/private-music';
-import { api } from '$lib/api';
 import { auth } from '$lib/auth';
 import { privateMusic } from '$lib/private-library';
+import { reads } from '$lib/session-reads';
 
 type Account = ReturnType<typeof auth.getAuth>;
 
@@ -30,15 +30,13 @@ export function portalFor(account: Account): Portal {
   return portal;
 }
 
-export const loadProfile = (did: string) => api.artist(did).catch(failure => {
-  if (failure instanceof ApiError && failure.status === 404) return null;
-  throw failure;
-});
+/** Each catalog read answers from the session's copy for a minute and until a write here changes it. */
+export const loadProfile = (did: string) => reads.profile.load(did);
+export const loadTracks = (did: string) => reads.uploads.load(did);
+export const loadAlbums = (did: string) => reads.albums.load(did);
 
-export const loadTracks = (did: string) => loadAll(cursor => api.tracks({ artist_did: did, limit: 100, cursor }));
-export const loadAlbums = (did: string) => loadAll(cursor => api.albums(did, { limit: 100, cursor }));
-
-/** Tracks that live only on your own PDS (private or space uploads), which the catalog can't list. */
+/** Tracks that live only on your own PDS (private or space uploads), which the catalog can't list. Read on
+ * every visit, behind what the page already shows: writes to them don't all pass through the catalog's revision. */
 export function loadPrivateTracks(account: Account) {
   if (!account.privatePublishing && !account.privateDeleting) return Promise.resolve({ tracks: [] as Track[], covered: Promise.resolve([] as Track[]) });
   const library = privateMusic(account);

@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import type { ChartEntry, ListSummary } from '@plyr/next-core/api';
-	import { api } from '$lib/api';
+	import { kept, reads } from '$lib/session-reads';
 	import { chartArtists } from '@plyr/next-core/search/explore';
 	import { artistName, trackHref } from '$lib/tracks';
 	import Artwork from '$lib/ui/Artwork.svelte';
@@ -15,28 +15,25 @@
 		selectRecent: (event: MouseEvent, query: string) => void;
 		clear: () => void;
 	} = $props();
-	let charts = $state.raw<ChartEntry[]>();
-	let lists = $state.raw<ListSummary[]>();
+	let charts = $state.raw<ChartEntry[] | undefined>(reads.chart.peek('month:14'));
+	let lists = $state.raw<ListSummary[] | undefined>(reads.explorePlaylists.peek(''));
 	let chartError = $state(false);
 	let listError = $state(false);
-	let chartRequest: AbortController | undefined;
 	let live = false;
 	const artists = $derived(chartArtists((charts ?? []).map(({ track }) => track)));
 
 	function loadChart() {
 		chartError = false;
-		chartRequest = new AbortController();
-		const { signal } = chartRequest;
-		void api.chart('month', 14, signal).then(
-			({ data }) => { if (!signal.aborted) charts = data; },
-			() => { if (!signal.aborted) chartError = true; }
+		void kept(reads.chart, 'month:14').then(
+			data => { if (live) charts = data; },
+			() => { if (live) chartError = true; }
 		);
 	}
 
 	function loadLists() {
 		listError = false;
-		void api.playlists({ limit: 8 }).then(
-			({ data }) => { if (live) lists = data; },
+		void kept(reads.explorePlaylists, '').then(
+			data => { if (live) lists = data; },
 			() => { if (live) listError = true; }
 		);
 	}
@@ -45,7 +42,7 @@
 		live = true;
 		loadChart();
 		loadLists();
-		return () => { live = false; chartRequest?.abort(); };
+		return () => { live = false; };
 	});
 </script>
 

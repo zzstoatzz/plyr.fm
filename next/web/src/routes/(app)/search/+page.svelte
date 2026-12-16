@@ -6,6 +6,7 @@
 	import { resolve } from '$app/paths';
 	import type { SearchHit } from '@plyr/next-core/api';
 	import { api } from '$lib/api';
+	import { kept, reads } from '$lib/session-reads';
 	import { trackHref } from '$lib/tracks';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
@@ -18,11 +19,11 @@
 	let input: HTMLInputElement;
 	let list = $state<HTMLUListElement>();
 	let recent = $state<string[]>([]);
-	let browseTags = $state.raw<{ name: string; track_count: number }[]>([]);
+	let browseTags = $state.raw<{ name: string; track_count: number }[]>(reads.tags.peek('100') ?? []);
 	onMount(() => {
-		const request = new AbortController();
-		void api.tags(100, request.signal).then(({ data }) => { browseTags = data; }, () => {});
-		return () => request.abort();
+		let live = true;
+		void kept(reads.tags, '100').then(data => { if (live) browseTags = data; }, () => {});
+		return () => { live = false; };
 	});
 	const filters = [[undefined, 'all'], ['track', 'tracks'], ['artist', 'artists'], ['album', 'albums'], ['playlist', 'playlists']] as const;
 	const type = $derived(data.type);

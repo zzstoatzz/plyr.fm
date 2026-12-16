@@ -32,3 +32,28 @@ test('a stale answer still shows while it is asked for again', async () => {
   assert.equal(cache.peek('a'), 1);
   assert.equal(await cache.load('a'), 2);
 });
+
+test('a change you made makes the kept answer stale, and an older request is not shared after it', async () => {
+  let rev = 0, calls = 0;
+  const cache = createKeyedCache(async () => ++calls, { revision: () => rev });
+  assert.equal(await cache.load('a'), 1);
+  assert.equal(cache.fresh('a'), true);
+  rev = 1;
+  assert.equal(cache.fresh('a'), false);
+  assert.equal(cache.peek('a'), 1);
+  const before = cache.load('a');
+  rev = 2;
+  const after = cache.load('a');
+  assert.notEqual(before, after);
+  assert.equal(await after, 3);
+  assert.equal(cache.fresh('a'), true);
+});
+
+test('forget drops what was kept', async () => {
+  const cache = createKeyedCache(async key => key);
+  await cache.load('a'); await cache.load('b');
+  cache.forget('a');
+  assert.equal(cache.peek('a'), undefined);
+  cache.forget();
+  assert.equal(cache.peek('b'), undefined);
+});
