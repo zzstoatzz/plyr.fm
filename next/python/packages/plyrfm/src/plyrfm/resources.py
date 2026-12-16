@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import builtins
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
+import anyio
+
 from plyrfm._internal import collections, ops
-from plyrfm._internal.core import Op
+from plyrfm._internal.core import AuthRequired, Op
+from plyrfm._internal.private import PrivateTrack, Upload, listing
+from plyrfm._internal.spaces import Space
 from plyrfm._internal.types import (
     Artist,
     Collection,
@@ -73,6 +78,11 @@ class Tracks(_Sync):
     def download(self, track: Ref, dest: str | Path | None = None) -> Path:
         return self._run(ops.download(self._c._core, track, Path(dest) if dest else None))
 
+    def private(self, *, limit: int = 50, cursor: str | None = None) -> Page[PrivateTrack]:
+        """One page from the owner's private media space."""
+        space = Space.for_session(self._c._oauth)
+        return self._c._run(listing(space, limit, cursor), private=True)
+
     def upload(
         self,
         file: str | Path,
@@ -83,7 +93,34 @@ class Tracks(_Sync):
         tags: builtins.list[str] | None = None,
         image: str | Path | None = None,
         artist: str | None = None,
+        private: bool = False,
+        upload_key: str | None = None,
+        duration: int | None = None,
     ) -> Written:
+        """Set private=True with OAuth. Reuse upload_key to resume identical input."""
+        if private:
+            space = Space.for_session(self._c._oauth)
+            prepare = partial(
+                Upload.prepare,
+                file,
+                title,
+                artist=artist
+                if artist is not None
+                else self._c._core.settings.handle or space.owner,
+                album=album,
+                tags=tags,
+                image=image,
+                description=description,
+                duration=duration,
+                key=upload_key,
+            )
+            with self._c._uploads:
+                upload = prepare()
+                return self._c._run(upload.write(space), private=True)
+        if self._c._oauth is not None:
+            raise AuthRequired("use private=True with a private session")
+        if upload_key is not None or duration is not None:
+            raise ValueError("upload_key and duration require private=True")
         return self._run(
             ops.upload(
                 self._c._core,
@@ -220,6 +257,11 @@ class AsyncTracks(_Async):
     async def download(self, track: Ref, dest: str | Path | None = None) -> Path:
         return await self._run(ops.download(self._c._core, track, Path(dest) if dest else None))
 
+    async def private(self, *, limit: int = 50, cursor: str | None = None) -> Page[PrivateTrack]:
+        """One page from the owner's private media space."""
+        space = Space.for_session(self._c._oauth)
+        return await self._c._run(listing(space, limit, cursor), private=True)
+
     async def upload(
         self,
         file: str | Path,
@@ -230,7 +272,34 @@ class AsyncTracks(_Async):
         tags: builtins.list[str] | None = None,
         image: str | Path | None = None,
         artist: str | None = None,
+        private: bool = False,
+        upload_key: str | None = None,
+        duration: int | None = None,
     ) -> Written:
+        """Set private=True with OAuth. Reuse upload_key to resume identical input."""
+        if private:
+            space = Space.for_session(self._c._oauth)
+            prepare = partial(
+                Upload.prepare,
+                file,
+                title,
+                artist=artist
+                if artist is not None
+                else self._c._core.settings.handle or space.owner,
+                album=album,
+                tags=tags,
+                image=image,
+                description=description,
+                duration=duration,
+                key=upload_key,
+            )
+            async with self._c._uploads:
+                upload = await anyio.to_thread.run_sync(prepare)
+                return await self._c._run(upload.write(space), private=True)
+        if self._c._oauth is not None:
+            raise AuthRequired("use private=True with a private session")
+        if upload_key is not None or duration is not None:
+            raise ValueError("upload_key and duration require private=True")
         return await self._run(
             ops.upload(
                 self._c._core,
