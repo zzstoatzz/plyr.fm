@@ -201,8 +201,7 @@ async function queueGroups(browser, phone, scheme) {
     const upNext = queue.getByRole('region', { name: 'up next', exact: true });
     const continuation = queue.locator('section[aria-labelledby="queue-continuation"]');
     await upNext.getByRole('button', { name: `Remove ${tracks[3].metadata.title}` }).waitFor({ timeout: 3000 });
-    await continuation.getByRole('button', { name: /^show \d+ more/ }).click(); // a long keep playing shows a few rows until asked
-    await continuation.getByRole('button', { name: `Remove ${tracks[8].metadata.title}` }).waitFor();
+    await continuation.getByRole('button', { name: /^show \d+ more/ }).click(); await continuation.getByRole('button', { name: `Remove ${tracks[8].metadata.title}` }).waitFor(); // keep playing opens on request
     assert.equal(await upNext.getByRole('listitem').count(), 4);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-queue-grouped.png`) });
