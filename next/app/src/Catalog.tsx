@@ -18,6 +18,8 @@ import { LoadMore } from './LoadMore';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
 import { PauseGlyph as PauseIcon, PlayGlyph as PlayIcon } from './PlayerGlyph';
 import { api } from './api-client';
+import { spacePlaylists } from './collections/only-you';
+import { OnlyYouPlaylist } from './collections/OnlyYouPlaylist';
 import { type Track } from '@plyr/next-core/api';
 import {
   Heading, ListRows, Status, trackCount,
@@ -187,7 +189,9 @@ export function Catalog({
   else if (screen === 'library' || screen === 'liked') content = <Library likesOnly={screen === 'liked'} onPlay={onPlay} />;
   else if (screen === 'track' && id) content = <TrackDetail key={id} id={id} onPlay={onPlay} onEnqueue={onEnqueue} trackActions={trackActions} />;
   else if ((screen === 'album' || screen === 'playlist') && id) {
-    content = <Collection key={id} id={id} album={screen === 'album'} onPlay={onPlay} />;
+    const address = screen === 'playlist' ? spacePlaylists.parseId(id) : undefined;
+    content = address ? <OnlyYouPlaylist key={id} owner={address.owner} rkey={address.rkey} onPlay={onPlay} />
+      : <Collection key={id} id={id} album={screen === 'album'} onPlay={onPlay} />;
   } else if (screen === 'artist' && handle) content = <ArtistProfile key={handle} handle={handle} onPlay={onPlay} />;
   else content = <Copy>this catalog link is incomplete.</Copy>;
   return <ScrollView {...scroll.props} style={{ flex: 1, backgroundColor: colors.background }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode={screen === 'search' ? 'on-drag' : undefined} automaticallyAdjustKeyboardInsets>

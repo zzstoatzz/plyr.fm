@@ -31,6 +31,7 @@
 	import { compactCount } from '$lib/listening/format';
 	import { trackHref } from '$lib/tracks';
 	import { linkName, readBackdrop, readLinks } from '@plyr/next-core/artist-page';
+	import { onlyYou, spacePlaylists } from '$lib/collections/only-you';
 
 	type Metrics = ArtistMetrics | null;
 	let { artist, metrics }: { artist: Artist; metrics: Promise<Metrics> } = $props();
@@ -48,6 +49,8 @@
 	let account = $state.raw(auth.getAuth());
 	let active = $state(false);
 	let asVisitor = $state(false);
+	// your only-you playlists, on your own page for you alone; never part of what visitors see or count
+	let hidden = $state.raw(onlyYou.snapshot(auth.getAuth().did));
 	let copied = $state(false);
 	let retriedMetrics = $state.raw<Promise<Metrics>>();
 	const name = $derived(artist.display_name?.trim() || artist.handle || artist.did);
@@ -72,7 +75,8 @@
 	const profilePath = $derived(resolve('/(app)/u/[actor]', { actor: artist.handle || artist.did }));
 
 	onMount(() => {
-		const stopAuth = auth.subscribe(() => { account = auth.getAuth(); });
+		const stopAuth = auth.subscribe(() => { account = auth.getAuth(); hidden = onlyYou.snapshot(account.did); });
+		const stopHidden = onlyYou.subscribe(() => { hidden = onlyYou.snapshot(auth.getAuth().did); });
 		const stopCatalog = PROFILE_SECTIONS.map(item => {
 			const section = catalog[item];
 			section.connect();
@@ -82,10 +86,15 @@
 		active = true;
 		return () => {
 			stopAuth();
+			stopHidden();
 			stopChanges();
 			for (const stop of stopCatalog) stop();
 			for (const item of PROFILE_SECTIONS) catalog[item].disconnect();
 		};
+	});
+
+	$effect(() => {
+		if (owner && account.playlistSpaces && account.did) void onlyYou.open(account.did);
 	});
 
 	// first pages decide which tabs a visitor gets, so every section this viewer may see loads
@@ -146,7 +155,7 @@
 	{#each entries as entry (entry.id)}
 		<a class="collection" href={entry.object === 'album' ? resolve('/(app)/album/[id]', { id: entry.id }) : resolve('/(app)/playlist/[id]', { id: entry.id })}>
 			<div class="art"><CollectionArtwork list={entry} /></div>
-			<span><strong>{entry.metadata.name || ('untitled ' + entry.object)}</strong><small>{entry.metrics.member_count} {entry.metrics.member_count === 1 ? 'track' : 'tracks'}</small></span>
+			<span><strong>{#if spacePlaylists.isOnlyYou(entry)}<span class="lock" role="img" aria-label="only you"><Icon name="lock" size={13} /></span>{/if}{entry.metadata.name || ('untitled ' + entry.object)}</strong><small>{entry.metrics.member_count} {entry.metrics.member_count === 1 ? 'track' : 'tracks'}</small></span>
 			<Icon name="chevron" size={18} />
 		</a>
 	{/each}
@@ -251,7 +260,8 @@
 			{#if item === tab}
 				{@const view = views[item]}
 				{@const ownerView = owner && !asVisitor}
-				{@const collections = item === 'albums' || item === 'playlists' ? views[item].data.filter(entry => ownerView || open(entry)) : []}
+				{@const listed = item === 'albums' || item === 'playlists' ? views[item].data.filter(entry => ownerView || open(entry)) : []}
+				{@const collections = item === 'playlists' && ownerView ? [...hidden.data, ...listed] : listed}
 				{@const tracks = item === 'tracks' || item === 'likes' ? views[item].data : []}
 				{#if item === 'albums' && ownerView}<a class="text-button" href={resolve('/(app)/create-album')}>new album</a>{/if}
 				{#each tracks as track (track.id)}
@@ -266,7 +276,7 @@
 					<button type="button" class="text-button" onclick={catalog[item].retry}>retry</button>
 				{:else if view.loading}
 					<Loading label={`loading ${item}`} inline />
-				{:else}
+				{:else if !collections.length}
 					<p class="state">no {item} yet.</p>
 				{/if}
 			{/if}
@@ -318,6 +328,7 @@
 	.panel[hidden] { display: none; }
 	/* every row on the tracks tab is this artist's, so the name under each title says nothing */
 	.panel.own :global(.name > .artist) { display: none; }
+	.lock { display: inline-flex; vertical-align: -0.1em; margin-right: 0.3rem; color: var(--faint); }
 	.collection { display: grid; grid-template-columns: min(3.25rem, 16vw) minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; min-height: 4.65rem; padding-inline: 0.75rem; margin-inline: -0.75rem; border-radius: 0.6rem; color: var(--text); overflow-wrap: anywhere; }
 	.collection:hover { background: var(--hover); text-decoration: none; }
 	.collection > :global(svg) { color: var(--faint); }

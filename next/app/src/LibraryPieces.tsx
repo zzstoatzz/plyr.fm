@@ -7,7 +7,8 @@ import { tracksContext } from '@plyr/next-core/play-context';
 import { useAppearance } from './appearance';
 import { Cover, trackCount, type Play } from './CatalogPieces';
 import { shuffled } from './HeroPieces';
-import { Heart, Pause, Play as PlayIcon, Plus, Shuffle, UploadSimple } from './icons';
+import { Heart, Lock, Pause, Play as PlayIcon, Plus, Shuffle, UploadSimple } from './icons';
+import { spacePlaylists } from './collections/only-you';
 import { usePlayContext } from './playback-context';
 import { Text } from './Text';
 
@@ -65,10 +66,14 @@ export function PinnedCollection({ title, href, tracks, failed, liked = false, o
 function PlaylistCard({ list, width }: { list: ListSummary; width: number }) {
   const theme = useAppearance();
   const name = list.metadata.name || 'untitled playlist';
+  const hidden = spacePlaylists.isOnlyYou(list);
   return <Link href={{ pathname: '/playlist/[id]', params: { id: list.id } }} asChild>
-    <Pressable accessibilityRole="link" accessibilityLabel={name} style={StyleSheet.flatten([styles.card, { width }])}>
+    <Pressable accessibilityRole="link" accessibilityLabel={hidden ? `${name}, only you` : name} style={StyleSheet.flatten([styles.card, { width }])}>
       <Cover uri={collectionArtwork(list)} size={width} radius={10} />
-      <Text numberOfLines={1} style={{ marginTop: 6, color: theme.text, fontFamily: theme.fontFamily, fontSize: 14.5 * theme.scale, fontWeight: '600' }}>{name}</Text>
+      <View style={styles.named}>
+        {hidden ? <Lock size={13} color={theme.faint} /> : null}
+        <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 14.5 * theme.scale, fontWeight: '600' }}>{name}</Text>
+      </View>
       <Text numberOfLines={1} style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12.5 * theme.scale }}>{trackCount(list.metrics.member_count)}</Text>
     </Pressable>
   </Link>;
@@ -101,5 +106,6 @@ const styles = StyleSheet.create({
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, rowGap: 18 },
   card: { gap: 2 },
+  named: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
   plus: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 });
