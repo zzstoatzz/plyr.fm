@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAuthConfig } from '../src/auth-config.ts';
-import { createPrivateLibrary, type PrivateCreate } from '../src/publishing/private-music.ts';
+import { createPrivateLibrary, keepPrivateCovers, loadPrivateTracks, type PrivateCreate } from '../src/publishing/private-music.ts';
 
 const library = createPrivateLibrary(createAuthConfig());
 const owner = 'did:plc:fixture', space = library.privateSpace(owner);
@@ -10,9 +10,10 @@ const policy = { $type: 'com.atproto.memberspace.policy', publicRead: false, pub
 const file = (type: string, size: number) => ({ name: type.startsWith('audio') ? 'song.mp3' : 'cover.jpg', type, size, arrayBuffer: async () => new ArrayBuffer(size) });
 
 function fixture() {
-  const records = new Map<string, unknown>(), blobs: string[] = [];
+  const records = new Map<string, unknown>(), blobs: string[] = [], calls: string[] = [];
   const agent = { async handle(path: string, init: { method: string; body?: unknown; headers?: Record<string, string> }) {
     const method = path.slice('/xrpc/'.length).split('?')[0], params = new URLSearchParams(path.split('?')[1] ?? '');
+    calls.push(path);
     const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
     if (method === 'com.atproto.space.createSpace') return json({ error: 'SpaceAlreadyExists' }, 400);
     if (method === 'com.atproto.space.getSpace') return json({ space, policy });
@@ -30,7 +31,11 @@ function fixture() {
       const value = records.get(params.get('rkey') ?? '');
       return value ? json({ uri: `${space}/${owner}/fm.plyr.track/${params.get('rkey')}`, cid: 'bafyrecord', value }) : json({ error: 'RecordNotFound' }, 400);
     }
-    if (method === 'com.atproto.space.listRecords') return json({ records: [...records].map(([rkey, value]) => ({ collection: 'fm.plyr.track', rkey, cid: 'bafyrecord', value })) });
+    if (method === 'com.atproto.space.listRecords') {
+      const all = [...records], size = Number(params.get('limit')), from = Number(params.get('cursor') ?? 0);
+      const next = from + size < all.length ? String(from + size) : undefined;
+      return json({ records: all.slice(from, from + size).map(([rkey, value]) => ({ collection: 'fm.plyr.track', rkey, cid: `bafyrecord${rkey}`, value })), ...(next ? { cursor: next } : {}) });
+    }
     return json({ error: 'UnknownMethod' }, 404);
   } };
   const auth = { did: owner, rpc: 'https://pds.fixture', agent, privatePublishing: true, privateDeleting: true } as never;
@@ -39,7 +44,7 @@ function fixture() {
     load: async () => stored, put: async (operation: PrivateCreate) => { stored.push(operation); },
     archive: async () => {}, delete: async (operation: PrivateCreate) => { stored.splice(stored.indexOf(operation), 1); },
   };
-  return { records, blobs, auth, storage };
+  return { records, blobs, calls, auth, storage };
 }
 
 test('a private upload keeps its cover as a blob in the private record, never as a public url', async () => {
@@ -52,8 +57,8 @@ test('a private upload keeps its cover as a blob in the private record, never as
   const record = records.get('3jzfcijpj2z2a') as Record<string, unknown>;
   assert.deepEqual((record.imageBlob as { ref: unknown }).ref, { $link: imageCid });
   assert.equal('imageUrl' in record, false);
-  const { tracks } = await pds.list();
-  assert.equal(tracks[0].media.artwork?.url, 'blob:cover');
+  const [covered] = await (await pds.list()).covered;
+  assert.equal(covered.media.artwork?.url, 'blob:cover');
   assert.deepEqual(seen[0], { space, repo: owner, cid: imageCid, mimeType: 'image/jpeg' });
   assert.equal((await pds.track('3jzfcijpj2z2a'))?.media.artwork?.url, 'blob:cover');
 });
@@ -62,7 +67,7 @@ test('a cover that cannot be read leaves the private track listed without art', 
   const { auth, storage } = fixture();
   const pds = library.privatePds(auth, () => auth, storage, () => '3jzfcijpj2z2a', async () => { throw new Error('offline'); });
   await pds.upload({ file: file('audio/mpeg', 10), artwork: file('image/png', 5), title: 'song', artist: 'me', description: '', tags: [] }, () => {});
-  const { tracks } = await pds.list();
+  const tracks = await (await pds.list()).covered;
   assert.equal(tracks.length, 1);
   assert.equal(tracks[0].media.artwork, undefined);
 });
@@ -91,4 +96,30 @@ test('a private upload is labeled by its bytes, not its name', async () => {
   await pds.upload({ file: renamed, artwork: null, title: 'song', artist: 'me', description: '', tags: [] }, () => {});
   assert.deepEqual(blobs, ['audio/wav']);
   assert.equal((records.get('3jzfcijpj2z2a') as Record<string, unknown>).fileType, 'wav');
+});
+
+test('your private tracks list as soon as the records are in, and covers follow without holding it back', async () => {
+  const { records, calls, auth, storage } = fixture();
+  const cover = { $type: 'blob', ref: { $link: imageCid }, mimeType: 'image/jpeg', size: 1 };
+  for (let at = 0; at < 150; at++) records.set(`3jzfcijpj2z${String(at).padStart(3, 'a')}`, { $type: 'fm.plyr.track', title: `song ${at}`, artist: 'me', createdAt: '2026-12-16T00:00:00Z', audioBlob: {}, imageBlob: cover });
+  let release!: () => void;
+  const stuck = new Promise<void>(resolve => { release = resolve; });
+  const pds = library.privatePds(auth, () => auth, storage, () => '3jzfcijpj2z2a', async () => { await stuck; return 'blob:cover'; });
+  const { tracks, covered } = await loadPrivateTracks(cursor => pds.list(cursor));
+  assert.equal(tracks.length, 150);
+  assert.ok(tracks.every(track => !track.media.artwork));
+  // one policy read for the whole load, and pages of 100 rather than 20
+  assert.equal(calls.filter(path => path.includes('getSpace')).length, 1);
+  assert.equal(calls.filter(path => path.includes('listRecords')).length, 2);
+  release();
+  const withCovers = await covered;
+  assert.equal(withCovers.length, 150);
+  assert.ok(withCovers.every(track => track.media.artwork?.url === 'blob:cover'));
+});
+
+test('a reload keeps covers already drawn for the same records', () => {
+  const track = (cid: string, url?: string) => ({ record: { cid }, media: url ? { artwork: { url } } : {} }) as never;
+  const [kept, fresh] = keepPrivateCovers([track('a'), track('b')], [track('a', 'blob:a'), track('c', 'blob:c')]);
+  assert.equal((kept as { media: { artwork?: { url: string } } }).media.artwork?.url, 'blob:a');
+  assert.equal((fresh as { media: { artwork?: unknown } }).media.artwork, undefined);
 });

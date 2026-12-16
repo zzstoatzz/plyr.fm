@@ -34,7 +34,7 @@
 </script>
 
 {#if loading}
-	<Loading label="loading playlist" />
+	<Loading label="loading playlist" page />
 {:else if list}
 	<ListDetail {list} onlyYou reload={load} />
 {:else}

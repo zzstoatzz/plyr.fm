@@ -1,5 +1,6 @@
 import { ApiError, type Artist, type ListSummary, type Track } from '@plyr/next-core/api';
 import { loadAll, type OwnedFilter } from '@plyr/next-core/catalog/owned';
+import { loadPrivateTracks as readPrivateTracks } from '@plyr/next-core/publishing/private-music';
 import { api } from '$lib/api';
 import { auth } from '$lib/auth';
 import { privateMusic } from '$lib/private-library';
@@ -38,16 +39,8 @@ export const loadTracks = (did: string) => loadAll(cursor => api.tracks({ artist
 export const loadAlbums = (did: string) => loadAll(cursor => api.albums(did, { limit: 100, cursor }));
 
 /** Tracks that live only on your own PDS (private or space uploads), which the catalog can't list. */
-export async function loadPrivateTracks(account: Account) {
-  if (!account.privatePublishing && !account.privateDeleting) return [];
+export function loadPrivateTracks(account: Account) {
+  if (!account.privatePublishing && !account.privateDeleting) return Promise.resolve({ tracks: [] as Track[], covered: Promise.resolve([] as Track[]) });
   const library = privateMusic(account);
-  const tracks: Track[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < 40; page++) {
-    const result = await library.list(cursor);
-    tracks.push(...result.tracks);
-    cursor = result.cursor;
-    if (!cursor) break;
-  }
-  return tracks;
+  return readPrivateTracks(cursor => library.list(cursor));
 }
