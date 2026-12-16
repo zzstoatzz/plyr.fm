@@ -67,7 +67,20 @@ try {
 	console.log(`${since()} signed in`);
 	await first.goto(app + '/');
 	await first.waitForResponse(response => response.url().endsWith('/v1/playback/join') && response.request().method() === 'POST', { timeout: 30_000 })
-		.catch(error => { throw new Error(`${since()} the signed-in tab never joined the account queue`, { cause: error }); });
+		.catch(async error => {
+			// what the account granted decides whether the queue may sync: name the grants (no tokens) so a refusal is plain
+			const granted = await first.evaluate(() => new Promise(resolve => {
+				const open = indexedDB.open('@atproto-oauth-client');
+				open.onerror = () => resolve('(no session store)');
+				open.onsuccess = () => {
+					const read = open.result.transaction('session').objectStore('session').getAll();
+					read.onsuccess = () => resolve(read.result.map(entry => entry?.value?.tokenSet?.scope ?? entry?.tokenSet?.scope ?? Object.keys(entry ?? {}).join(',')).join(' | '));
+					read.onerror = () => resolve('(unreadable)');
+				};
+			})).catch(() => '(unreadable)');
+			const requests = await first.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(name => /jams|playback|getServiceAuth/.test(name)).join(' ')).catch(() => '');
+			throw new Error(`${since()} the signed-in tab never joined the account queue (granted: ${granted}; queue requests: ${requests || 'none'})`, { cause: error });
+		});
 	const row = first.locator('main').getByRole('button', { name: /^Play / }).first();
 	await row.click();
 	await heard(first, 'first tab row press');
