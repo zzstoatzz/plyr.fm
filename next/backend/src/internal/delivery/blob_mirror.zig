@@ -222,7 +222,11 @@ const Worker = struct {
             .deadline_ns = 30 * std.time.ns_per_s,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return null,
+            else => {
+                // copied again from the PDS below; the reason shows why the bucket was unreachable
+                log.warn("bucket HEAD {s}: {s}", .{ key, @errorName(err) });
+                return null;
+            },
         };
         if (result.status != .ok and result.status != .partial_content) {
             self.bucket_transport.allocator.free(result.body);
@@ -267,7 +271,16 @@ const Worker = struct {
         return result.body;
     }
 
+    /// One PUT, and once more on a transport failure: the key is content-addressed, so a
+    /// repeat can only store the same bytes, and a moved track isn't playable until it lands.
     fn put(self: *Worker, key: []const u8, media_type: []const u8, body: []const u8) !void {
+        self.putOnce(key, media_type, body) catch |err| switch (err) {
+            error.BucketUnavailable => return self.putOnce(key, media_type, body),
+            else => return err,
+        };
+    }
+
+    fn putOnce(self: *Worker, key: []const u8, media_type: []const u8, body: []const u8) !void {
         const url = try std.fmt.allocPrint(self.allocator, "{s}/{s}", .{ self.settings.base_url, key });
         defer self.allocator.free(url);
         const auth = try std.fmt.allocPrint(self.allocator, "Bearer {s}", .{self.settings.upload_token});
@@ -288,7 +301,10 @@ const Worker = struct {
             .deadline_ns = 5 * std.time.ns_per_min,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return error.BucketUnavailable,
+            else => {
+                log.warn("bucket PUT {s}: {s}", .{ key, @errorName(err) });
+                return error.BucketUnavailable;
+            },
         };
         defer result.deinit(self.bucket_transport.allocator);
         switch (result.status) {
