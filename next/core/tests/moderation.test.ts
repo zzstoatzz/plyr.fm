@@ -34,7 +34,7 @@ test('a report is signed for createReport and sends only what the listener wrote
 		await client.report('at://did:plc:a/fm.plyr.track/1', 'spam', '   ');
 	} finally { restore(); }
 	assert.match(asked[0], /lxm=fm\.plyr\.moderation\.createReport/);
-	assert.match(asked[0], /aud=did%3Aweb%3Aapi\.next\.plyr\.fm%23plyr_appview/);
+	assert.match(asked[0], /aud=did%3Aweb%3Aapi\.plyr\.fm%23plyr_appview/);
 	assert.equal(sent[0].url, 'https://api.example/xrpc/fm.plyr.moderation.createReport');
 	assert.equal((sent[0].init.headers as Record<string, string>).authorization, 'Bearer jwt');
 	assert.deepEqual(JSON.parse(String(sent[0].init.body)), { subject: 'at://did:plc:a/fm.plyr.track/1', reasonType: 'copyright', reason: 'this is my song' });
