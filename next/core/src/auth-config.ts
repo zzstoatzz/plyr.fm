@@ -205,7 +205,7 @@ export function createAuthConfig(options: Options = {}) {
   });
   const PERMISSION_SETS = [FULL_SET, MODERATE_SET];
   // registered (and published) one deploy before sign-in asks for them: a host caches client metadata for minutes
-  const REQUEST_SETS = options.requestSets ?? false;
+  const REQUEST_SETS = options.requestSets ?? true;
   const ACTIVE_SETS = REQUEST_SETS ? PERMISSION_SETS : [];
   const SCOPE_PARTS = REQUEST_SETS ? ['atproto', FULL_SET.include, 'blob:*/*', REPORT_SCOPE] : GRANULAR_SCOPE_PARTS;
   const MODERATOR_SCOPE_PARTS = REQUEST_SETS ? [MODERATE_SET.include] : GRANULAR_MODERATOR_PARTS;

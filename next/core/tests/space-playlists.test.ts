@@ -184,5 +184,5 @@ test('the playlist grant needs every action, on the owner’s own spaces', () =>
   assert.ok(config.hasPlaylistGrant(config.PLAYLIST_SCOPE.replace('authority=self', `authority=${did}`), did));
   assert.ok(!config.hasPlaylistGrant(config.PLAYLIST_SCOPE.replace('authority=self', 'authority=did:plc:else'), did));
   assert.ok(!config.hasPlaylistGrant(config.PLAYLIST_SCOPE.replace('&manage=delete', ''), did));
-  assert.ok(config.SCOPE_PARTS.includes(config.PLAYLIST_SCOPE));
+  assert.ok(config.GRANULAR_SCOPE_PARTS.includes(config.PLAYLIST_SCOPE));
 });

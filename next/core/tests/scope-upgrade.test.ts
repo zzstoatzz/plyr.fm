@@ -5,7 +5,8 @@ import { oauthMetadata, registeredScopeParts } from '../src/oauth-metadata.ts';
 import { upgradeScope } from '../src/scope-upgrade.ts';
 import { TEAL_SCOPE_PARTS } from '../src/teal-scrobble.ts';
 
-const config = createAuthConfig();
+// the part-by-part wording older sessions hold; sets are covered in permission-sets.test
+const config = createAuthConfig({ requestSets: false });
 const registered = registeredScopeParts(config);
 const did = 'did:plc:xbtmt2zjwlrfegqvch7fboei';
 const subset = (scope: string) => scope.split(' ').every(part => registered.includes(part));

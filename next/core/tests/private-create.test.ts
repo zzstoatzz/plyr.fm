@@ -4,7 +4,7 @@ import { createAuthConfig } from '../src/auth-config.ts';
 import { createPrivateLibrary } from '../src/publishing/private-music.ts';
 
 const config = createAuthConfig();
-const { hasPrivatePublishGrant, PRIVATE_PUBLISH_SCOPE, SCOPE_PARTS } = config;
+const { hasPrivatePublishGrant, PRIVATE_PUBLISH_SCOPE, GRANULAR_SCOPE_PARTS } = config;
 const { privateCreate, requirePrivatePolicy, privateSpace } = createPrivateLibrary(config);
 
 const owner = 'did:plc:fixture', space = privateSpace(owner);
@@ -24,7 +24,7 @@ test('private recovery cannot be routed to a public repo, another owner, or a pu
   for (const key of ['audioUrl', 'audioSpace', 'supportGate']) assert.throws(() => privateCreate({ ...operation, record: { ...operation.record, [key]: null } }, owner));
 });
 test('private publication permission is explicit and scoped to the existing collection and self space', () => {
-  assert.ok(SCOPE_PARTS.includes(PRIVATE_PUBLISH_SCOPE));
+  assert.ok(GRANULAR_SCOPE_PARTS.includes(PRIVATE_PUBLISH_SCOPE));
   assert.ok(hasPrivatePublishGrant(PRIVATE_PUBLISH_SCOPE));
   for (const part of ['&action=create', '&manage=create', '&skey=self', '&collection=fm.plyr.track']) assert.ok(!hasPrivatePublishGrant(PRIVATE_PUBLISH_SCOPE.replace(part, '')));
 });

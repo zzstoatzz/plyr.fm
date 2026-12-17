@@ -54,9 +54,11 @@ test('a device-only sign-in keeps teal.fm but not the sync grants it left out', 
 });
 
 test('the review queue grant is kept the same way', () => {
-	const kept = createKeptGrants(memory(), registered, config.MODERATOR_SCOPE_PARTS);
-	kept.remember(did, null, [...config.SCOPE_PARTS, ...config.MODERATOR_SCOPE_PARTS].join(' '));
-	assert.ok(config.hasModeratorGrant(kept.scopeFor(did, config.SCOPE_PARTS)));
+	const kept = createKeptGrants(memory(), registered, config.MODERATOR_SCOPE_PARTS, config.ACTIVE_SETS);
+	// a host hands the sets back as the parts they expand to
+	kept.remember(did, null, [...config.GRANULAR_SCOPE_PARTS, ...config.GRANULAR_MODERATOR_PARTS].join(' '));
+	const scope = parts(kept.scopeFor(did, config.SCOPE_PARTS));
+	for (const part of [...config.SCOPE_PARTS, ...config.MODERATOR_SCOPE_PARTS]) assert.ok(scope.includes(part), part);
 });
 
 test('turning teal.fm off stops a later sign-in asking for it', () => {

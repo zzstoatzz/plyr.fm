@@ -23,7 +23,8 @@ test('listeners are asked only to report; moderator grants are allowed but added
 	assert.equal(config.hasReportGrant(config.BASE_SCOPE_PARTS.join(' ')), false);
 	const allowed = oauthMetadata(config, 'native').scope;
 	for (const method of Object.values(config.MODERATION_METHODS)) assert.ok(allowed.includes(`rpc:${method}?aud=did:web:api.next.plyr.fm#plyr_appview`), method);
-	assert.equal(config.hasModeratorGrant([asked, ...config.MODERATOR_SCOPE_PARTS].join(' ')), true);
+	// a host hands the queue's set back as its parts
+	assert.equal(config.hasModeratorGrant([asked, ...config.GRANULAR_MODERATOR_PARTS].join(' ')), true);
 });
 
 test('a report is signed for createReport and sends only what the listener wrote', async () => {
@@ -94,7 +95,7 @@ test('agent keys are made, listed and revoked with their own grants', async () =
 	const queueOnly = [config.MODERATION_METHODS.getQueue, config.MODERATION_METHODS.getSubject, config.MODERATION_METHODS.emitEvent]
 		.map(method => `rpc:${method}?aud=${config.MODERATION_AUDIENCE}`).join(' ');
 	assert.equal(config.hasModeratorGrant(queueOnly), true);
-	assert.ok(config.MODERATOR_SCOPE_PARTS.some(part => part.includes('createAgentKey')));
+	assert.ok(config.GRANULAR_MODERATOR_PARTS.some(part => part.includes('createAgentKey')));
 });
 
 test('a rule says what it did or would do, and nothing when it handed the item over', () => {
