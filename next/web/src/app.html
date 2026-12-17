@@ -63,7 +63,7 @@
 			// every screen reads the api: open the connection (and wake a scaled-to-zero
 			// machine) while the app's javascript is still downloading
 			try {
-				var api = ('%sveltekit.env.PUBLIC_API_URL%' || 'https://api.next.plyr.fm').replace(/\/$/, '');
+				var api = ('%sveltekit.env.PUBLIC_API_URL%' || 'https://api.plyr.fm').replace(/\/$/, '');
 				var l = document.createElement('link');
 				l.rel = 'preconnect';
 				l.href = api;

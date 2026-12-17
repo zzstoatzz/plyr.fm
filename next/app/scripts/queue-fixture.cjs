@@ -4,7 +4,7 @@ const { spawn, execFileSync } = require('node:child_process');
 const http = require('node:http');
 const path = require('node:path');
 
-const audience = 'did:web:jams.next.plyr.fm#jams';
+const audience = 'did:web:api.plyr.fm#plyr_jams';
 const method = 'fm.plyr.next.jam.join';
 const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function base58(bytes) {
@@ -56,7 +56,7 @@ async function startQueueFixture(accounts, { port = Number(process.env.QUEUE_TES
   const record = account => { const row = sql(`SELECT revision || ' ' || state::text FROM plyr_playback.queue_records WHERE owner_did = '${account.did}'`); return row ? { revision: Number(row.slice(0, row.indexOf(' '))), state: JSON.parse(row.slice(row.indexOf(' ') + 1)) } : null; };
   const cleanup = () => { forget(); sql(drop); };
   forget();
-  const environment = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', DOCKET_URL: 'redis://127.0.0.1:6380/0', TRACK_COLLECTION_NSID: 'fm.plyr.track', LIST_COLLECTION_NSID: 'fm.plyr.list', PROFILE_COLLECTION_NSID: 'fm.plyr.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.like', CORS_ALLOWED_ORIGINS: 'https://next.plyr.fm', PLC_DIRECTORY_URL: `http://127.0.0.1:${port + count}`,
+  const environment = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', DOCKET_URL: 'redis://127.0.0.1:6380/0', TRACK_COLLECTION_NSID: 'fm.plyr.track', LIST_COLLECTION_NSID: 'fm.plyr.list', PROFILE_COLLECTION_NSID: 'fm.plyr.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.like', CORS_ALLOWED_ORIGINS: 'https://plyr.fm', PLC_DIRECTORY_URL: `http://127.0.0.1:${port + count}`,
     DATABASE_URL: process.env.QUEUE_TEST_DATABASE_URL || 'postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test' };
   delete environment.JAM_TEST_MODE; delete environment.JAM_TEST_PDS_ORIGIN; delete environment.WORKER_DATABASE_URL;
   const children = ports.map(value => spawn(path.resolve(__dirname, '../../backend/zig-out/bin/plyr-backend'), [], { env: { ...environment, PORT: String(value) }, stdio: ['ignore', 'ignore', process.env.QUEUE_FIXTURE_LOGS ? 'inherit' : 'ignore'] }));

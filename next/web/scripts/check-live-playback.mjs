@@ -126,7 +126,7 @@ async function run(browser, { width, height, signIn }) {
 		await page.screenshot({ path: path.join(output, `${width}-${signIn ? 'in' : 'out'}.png`) });
 		if (!signIn) {
 			// last, since it leaves a track this listener can't hear in the queue: it must say why in the dock, not sit on play at 0:00
-			const latest = await (await fetch('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.listTracks?limit=30')).json();
+			const latest = await (await fetch('https://api.plyr.fm/xrpc/fm.plyr.unspecced.listTracks?limit=30')).json();
 			const closed = latest.data?.find(track => track.access?.space_uri || track.access?.gate);
 			const closedRow = closed && page.locator('main').getByRole('button', { name: 'Play ' + closed.metadata.title, exact: true }).first();
 			if (closedRow && await closedRow.count()) {

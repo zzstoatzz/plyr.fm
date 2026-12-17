@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 import { idFromUri } from '../edge/link-preview.js';
 
-const api = 'https://api.next.plyr.fm';
+const api = 'https://api.plyr.fm';
 const uploadOrigin = 'https://plyr-next-audio.n8-3e9.workers.dev';
 const audioOrigin = 'https://media.plyr.fm';
 const collection = 'fm.plyr.track';

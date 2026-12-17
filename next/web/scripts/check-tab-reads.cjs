@@ -13,7 +13,7 @@ const { method } = require('./xrpc-fixture.cjs');
     await page.clock.install();
     const asked = [];
     page.on('request', request => {
-      if (request.url().startsWith('https://api.next.plyr.fm/xrpc/')) asked.push(method(new URL(request.url())));
+      if (request.url().startsWith('https://api.plyr.fm/xrpc/')) asked.push(method(new URL(request.url())));
     });
     const homeReads = () => asked.filter(call => ['listTracks', 'getTags', 'getTrackChart'].includes(call)).length;
     const tab = name => page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true }).first();

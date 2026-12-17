@@ -83,7 +83,7 @@ smoke-canary URL="https://plyr-api-zig-canary.fly.dev":
     uv run --project ../../backend python scripts/canary_smoke.py "{{ URL }}"
 
 # Verify v1 through next's dedicated API hostname.
-smoke-next URL="https://api.next.plyr.fm":
+smoke-next URL="https://api.plyr.fm":
     uv run --project ../../backend python scripts/canary_smoke.py --product-only "{{ URL }}"
 
 bench-http *ARGS:

@@ -12,7 +12,7 @@ async function verify(browser, origin, width) {
   const phone = width < 500;
   const { page, errors } = await setup(browser, width, phone ? 760 : 900, { phone });
   try {
-    await page.route(url => url.hostname === 'api.next.plyr.fm' && method(url) === 'getTrackLikes', route => route.fulfill({ json: {
+    await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'getTrackLikes', route => route.fulfill({ json: {
       object: 'list', has_more: false, data: [{ record: { uri: 'at://did:plc:fan/fm.plyr.like/1' }, actor: { did: 'did:plc:fan', profile: { handle: 'fan.test', display_name: 'A Fan' } } }]
     } }));
     await page.goto(origin);

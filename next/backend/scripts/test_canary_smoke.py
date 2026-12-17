@@ -75,7 +75,7 @@ def test_request_identifies_the_smoke_client() -> None:
     with patch.object(
         canary_smoke.urllib.request, "urlopen", return_value=_UrlResponse()
     ) as urlopen:
-        response = canary_smoke._request("https://api.next.plyr.fm", "/")
+        response = canary_smoke._request("https://api.plyr.fm", "/")
 
     assert response.status == 200
     request = urlopen.call_args.args[0]
@@ -439,12 +439,12 @@ def test_product_only_transport_does_not_probe_infrastructure_routes() -> None:
         patch.object(canary_smoke, "_verify_read_only_boundary") as auth,
     ):
         try:
-            canary_smoke.verify_product("https://api.next.plyr.fm/")
+            canary_smoke.verify_product("https://api.plyr.fm/")
         except RuntimeError as error:
             assert str(error) == "stop after transport assertion"
         else:
             raise AssertionError("product verification unexpectedly continued")
 
-    request.assert_called_once_with("https://api.next.plyr.fm", "/")
-    auth.assert_called_once_with("https://api.next.plyr.fm")
-    reads.assert_called_once_with("https://api.next.plyr.fm")
+    request.assert_called_once_with("https://api.plyr.fm", "/")
+    auth.assert_called_once_with("https://api.plyr.fm")
+    reads.assert_called_once_with("https://api.plyr.fm")

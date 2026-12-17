@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 import { idFromUri } from '../edge/link-preview.js';
 
-const api = 'https://api.next.plyr.fm';
+const api = 'https://api.plyr.fm';
 const uri = 'at://did:plc:siv7zbedip4vcet4v67piibr/fm.plyr.track/3mrttu6zg4k22';
 const id = idFromUri('trk_', uri);
 const path = '/track/' + id;

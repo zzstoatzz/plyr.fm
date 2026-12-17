@@ -36,8 +36,8 @@ async function fixture(browser, width, scheme, fastChange = false) {
   const appViewWrites = [];
   const broadcast = { offAir: false };
   // a numeric production id resolves through the appview's legacy links
-  await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getTrack?legacyId=42', route => route.fulfill({ json: tracks[0] }));
-  await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getRadioState?**', route => {
+  await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getTrack?legacyId=42', route => route.fulfill({ json: tracks[0] }));
+  await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getRadioState?**', route => {
     const url = new URL(route.request().url());
     const slug = url.searchParams.get('station');
     if (!slugs.includes(slug)) return route.abort();
@@ -81,7 +81,7 @@ async function fixture(browser, width, scheme, fastChange = false) {
     return route.fulfill({ status: range ? 206 : 200, contentType: 'audio/wav', body: audio.subarray(from, to + 1),
       headers: { 'accept-ranges': 'bytes', ...(range ? { 'content-range': `bytes ${from}-${to}/${audio.length}` } : {}) } });
   });
-  await page.route('https://api.next.plyr.fm/**', route => {
+  await page.route('https://api.plyr.fm/**', route => {
     const request = route.request();
     const url = new URL(request.url());
     if (request.method() !== 'POST') return route.fallback();

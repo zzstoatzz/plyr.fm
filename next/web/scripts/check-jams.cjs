@@ -48,7 +48,7 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
     await context.route('https://typeahead.waow.tech/**', route => route.fulfill({ json: { actors: [] } }));
     await context.route('https://panel-fixture.invalid/**', route => route.request().url().endsWith('/audio.wav')
       ? serveAudio(route) : route.fulfill({ status: 404 }));
-    await context.route('https://api.next.plyr.fm/**', route => {
+    await context.route('https://api.plyr.fm/**', route => {
       const url = new URL(route.request().url());
       const call = method(url);
       const published = ['getTrack', 'getPlayback'].includes(call) ? catalog.find(item => names(url, item.id)) : undefined;
@@ -279,7 +279,7 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
 async function verifySoloHandoff({ page, context }, room) {
   const solo = Promise.withResolvers();
   const jam = Promise.withResolvers();
-  const soloPlayback = url => url.hostname === 'api.next.plyr.fm' && method(url) === 'getPlayback' && names(url, catalog[1].id);
+  const soloPlayback = url => url.hostname === 'api.plyr.fm' && method(url) === 'getPlayback' && names(url, catalog[1].id);
   const join = coordinator + '/v1/jams/join';
   await context.route(soloPlayback, async route => { await solo.promise; await route.fallback(); });
   await context.route(join, async route => { await jam.promise; await route.fallback(); });

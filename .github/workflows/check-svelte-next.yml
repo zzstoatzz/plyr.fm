@@ -235,7 +235,7 @@ jobs:
             curl -fsS -D - -o /dev/null -H "Origin: $PUBLIC_SITE_URL" "$@" |
               tr -d '\r' | grep -ix "access-control-allow-origin: $PUBLIC_SITE_URL"
           }
-          check_origin https://api.next.plyr.fm/health
+          check_origin https://api.plyr.fm/health
           check_origin -X OPTIONS -H 'Access-Control-Request-Method: POST' https://jams.next.plyr.fm/v1/playback/join
           check_origin -X OPTIONS -H 'Access-Control-Request-Method: POST' https://plyr-next-audio.n8-3e9.workers.dev/v1/genres
       - name: select Next Pages deployment

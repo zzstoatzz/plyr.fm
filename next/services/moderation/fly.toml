@@ -7,7 +7,7 @@ primary_region = "iad"
   dockerfile = "Dockerfile"
 
 [env]
-  PLYR_API_URL = "https://api.next.plyr.fm"
+  PLYR_API_URL = "https://api.plyr.fm"
   PLYR_SITE_URL = "https://plyr.fm"
 
 [http_service]

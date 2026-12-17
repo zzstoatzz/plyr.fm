@@ -14,7 +14,7 @@ async function acceptTerms(pds, handle, password) {
   const { accessJwt, refreshJwt } = await created.json();
   try {
     const terms = async accept => {
-      const auth = new URLSearchParams({ aud: 'did:web:jams.next.plyr.fm#jams', lxm: 'fm.plyr.next.jam.join' });
+      const auth = new URLSearchParams({ aud: 'did:web:api.plyr.fm#plyr_jams', lxm: 'fm.plyr.next.jam.join' });
       const service = await xrpc(`com.atproto.server.getServiceAuth?${auth}`, { headers: { authorization: `Bearer ${accessJwt}` } });
       assert.ok(service.ok, `could not authorize the terms request (${service.status})`);
       const { token } = await service.json();

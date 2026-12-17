@@ -30,7 +30,7 @@ const coordinator = 'https://jams.next.plyr.fm';
     let failCommentsRead = true;
     page.on('pageerror', error => errors.push(error.message));
     await context.route('https://typeahead.waow.tech/**', route => route.fulfill({ json: { actors: [] } }));
-    await page.route('https://api.next.plyr.fm/**', route => {
+    await page.route('https://api.plyr.fm/**', route => {
       const url = new URL(route.request().url());
       if (method(url) === 'getTrackComments') return failCommentsRead ? route.fulfill({ status: 503, json: {} })
         : route.fulfill({ json: { object: 'list', data: [], has_more: false, comments_enabled: true } });

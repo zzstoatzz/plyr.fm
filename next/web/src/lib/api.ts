@@ -1,7 +1,7 @@
 import { createApi } from '@plyr/next-core/api';
 import { withoutBlocked } from '@plyr/next-core/blocked-accounts';
 
-export const apiOrigin = (import.meta.env.PUBLIC_API_URL || 'https://api.next.plyr.fm').replace(/\/$/, '');
+export const apiOrigin = (import.meta.env.PUBLIC_API_URL || 'https://api.plyr.fm').replace(/\/$/, '');
 const listenerKey = 'plyr-next:anonymous-play-listener';
 let listener: string | undefined;
 

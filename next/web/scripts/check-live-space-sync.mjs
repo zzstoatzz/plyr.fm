@@ -10,7 +10,7 @@ import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
-const api = 'https://api.next.plyr.fm';
+const api = 'https://api.plyr.fm';
 const title = `live space sync check ${new Date().toISOString()}`;
 // the consumer re-lists spaces every minute, then the stream replays the space from the start
 const syncDeadlineMs = 4 * 60_000;

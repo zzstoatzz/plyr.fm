@@ -75,7 +75,7 @@ async function run(browser, accounts, width, theme, mp3) {
   await context.route('https://jams.next.plyr.fm/**', route => route.fulfill({ status: 403, json: {} }));
   await context.route('https://fixture.invalid/**', route => route.request().url() === seed.audioUrl
     ? serveAudio(route) : route.fulfill({ status: 404, body: '' }));
-  await context.route('https://api.next.plyr.fm/**', async route => {
+  await context.route('https://api.plyr.fm/**', async route => {
     const url = new URL(route.request().url());
     if (method(url) === 'recordPlay' && names(url, id)) return route.fulfill({ status: 204 });
     assert.equal(route.request().method(), 'GET', 'creator activity never writes to the AppView');
