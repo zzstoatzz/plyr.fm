@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { NodeOAuthClient, buildAtprotoLoopbackClientMetadata, type NodeSavedSession, type NodeSavedState, type OAuthSession } from '@atproto/oauth-client-node';
 import { createAuthConfig } from '../../core/src/auth-config.ts';
 import { ApiError, createApi, type Track } from '../../core/src/api.ts';
-import { resolveHandle } from '../../core/src/auth-state.ts';
+import { resolveHandle, signsUnderHeldNames } from '../../core/src/auth-state.ts';
 import { preferenceTransport } from '../../core/src/preference-transport.ts';
 import { readSelling, normalizeLink, storeName, withBuyLink } from '../../core/src/selling.ts';
 import { openProviders, receiptProvider, type StoreProduct } from '../../core/src/access/providers.ts';
@@ -147,7 +147,13 @@ async function signedIn(): Promise<{ did: string; session: OAuthSession }> {
   return { did: account.did, session };
 }
 
-const agentFor = (session: OAuthSession) => ({ handle: (path: string, init?: RequestInit) => session.fetchHandler(path, init) });
+// a session from before plyr's services moved to api.plyr.fm signs service tokens under the old names
+const agentFor = (session: OAuthSession) => ({
+  handle: async (path: string, init?: RequestInit) => {
+    const base = { handle: (target: string, options?: RequestInit) => session.fetchHandler(target, options) };
+    return signsUnderHeldNames(base, (await session.getTokenInfo()).scope, config.AUDIENCE_ALIASES).handle(path, init);
+  }
+});
 
 function settings(session: OAuthSession) {
   const transport = preferenceTransport(agentFor(session), { ...config, JAM_JOIN_METHOD: SETTINGS_METHOD }, AbortSignal.timeout(30_000));

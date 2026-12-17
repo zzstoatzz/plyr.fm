@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AppState, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { createTermsStore, termsCopy, termsTransport } from '@plyr/next-core/terms';
 import { getAuth, subscribeAuth } from './auth-state';
@@ -8,6 +8,7 @@ import { JAM_COORDINATOR_URL, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE } from './au
 import { useAppearance } from './appearance';
 import { InlineLink } from './controls';
 import { Text } from './Text';
+import { toast } from './toast';
 
 const store = createTermsStore({
   getAuth, subscribeAuth,
@@ -41,13 +42,20 @@ export function TermsHost() {
               <Text accessibilityRole="header" style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 24 * theme.scale, fontWeight: '800' }}>{copy.title}</Text>
               <Text style={words(theme.muted, 15)}>{copy.lead}</Text>
             </View>
-            <View style={{ gap: 10 }}>
-              {copy.points.map(point => <View key={point} style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={[styles.dot, { backgroundColor: theme.accent, marginTop: 8 * theme.scale }]} />
-                <Text style={[words(theme.text), { flex: 1 }]}>{point}</Text>
+            <View style={[styles.points, { backgroundColor: theme.raised, borderColor: theme.line }]}>
+              {copy.points.map(point => <View key={point.label} style={{ gap: 2 }}>
+                <Text style={[words(theme.text, 15), { fontWeight: '700' }]}>{point.label}</Text>
+                <Text style={words(theme.muted, 15)}>{point.text}</Text>
               </View>)}
             </View>
-            <Text style={words(theme.muted, 15)}>read the full <InlineLink href="https://plyr.fm/terms">terms</InlineLink> and <InlineLink href="https://plyr.fm/privacy">privacy policy</InlineLink></Text>
+            <View style={{ gap: 4 }}>
+              <Pressable accessibilityRole="link" accessibilityLabel="read the full terms" onPress={() => void Linking.openURL('https://plyr.fm/terms').catch(() => toast.error('couldn’t open that link'))}
+                style={({ pressed }) => [styles.full, { borderColor: theme.line, backgroundColor: pressed ? theme.hover : 'transparent' }]}>
+                <Text style={[words(theme.text), { fontWeight: '700' }]}>read the full terms</Text>
+                <Text style={words(theme.accent)}>→</Text>
+              </Pressable>
+              <Text style={words(theme.muted, 15)}>and the <InlineLink href="https://plyr.fm/privacy">privacy policy</InlineLink></Text>
+            </View>
             {terms.error && <Text accessibilityLiveRegion="polite" style={words(theme.text, 15)}>{terms.error}</Text>}
             <Pressable accessibilityRole="button" accessibilityLabel={copy.accept} accessibilityState={{ disabled: busy, busy: terms.busy }} disabled={busy} onPress={() => void store.accept()}
               style={({ pressed }) => [styles.accept, { backgroundColor: theme.accent, opacity: busy ? 0.6 : pressed ? 0.85 : 1 }]}>
@@ -69,7 +77,8 @@ const styles = StyleSheet.create({
   scrim: { backgroundColor: 'rgba(0,0,0,0.6)' },
   bottom: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   panel: { width: '100%', maxWidth: 520, maxHeight: '90%', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: StyleSheet.hairlineWidth, borderBottomWidth: 0, paddingHorizontal: 22, paddingTop: 22, paddingBottom: 12 },
-  dot: { width: 7, height: 7, borderRadius: 4 },
+  points: { gap: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14 },
+  full: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 16 },
   accept: { minHeight: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   out: { minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }
 });
