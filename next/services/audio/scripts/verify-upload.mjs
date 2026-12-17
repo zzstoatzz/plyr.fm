@@ -151,9 +151,15 @@ async function acceptTerms(session, xrpc) {
   const terms = async accept => {
     const auth = new URLSearchParams({ aud: 'did:web:jams.next.plyr.fm#jams', lxm: 'fm.plyr.next.jam.join' });
     const { token } = await json(`${xrpc('com.atproto.server.getServiceAuth')}?${auth}`, { headers: { authorization: `Bearer ${session.accessJwt}` } });
-    return json(`${coordinator}/v1/terms`, post({ serviceToken: token, source: 'web', ...(accept ? { accept } : {}) }));
+    const response = await request(`${coordinator}/v1/terms`, post({ serviceToken: token, source: 'web', ...(accept ? { accept } : {}) }));
+    // a coordinator from before terms acceptance has nothing to accept
+    if (response.status === 404) return null;
+    assert.ok(response.ok, `/v1/terms: HTTP ${response.status}`);
+    return response.json();
   };
-  const { current, accepted } = await terms();
+  const status = await terms();
+  if (!status) return;
+  const { current, accepted } = status;
   if (accepted !== current) assert.equal((await terms(current)).accepted, current, 'fixture account terms acceptance did not stick');
 }
 

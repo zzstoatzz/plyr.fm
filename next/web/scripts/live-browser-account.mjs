@@ -20,10 +20,14 @@ async function acceptTerms(pds, handle, password) {
       const { token } = await service.json();
       const response = await fetch(coordinator + '/v1/terms', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(10000),
         body: JSON.stringify({ serviceToken: token, source: 'web', ...(accept ? { accept } : {}) }) });
+      // a coordinator from before terms acceptance (a PR's checks run against the deployed one) has nothing to accept
+      if (response.status === 404) return null;
       assert.ok(response.ok, `the coordinator answered the terms request with ${response.status}`);
       return response.json();
     };
-    const { current, accepted } = await terms();
+    const status = await terms();
+    if (!status) return;
+    const { current, accepted } = status;
     if (accepted !== current) assert.equal((await terms(current)).accepted, current, 'the terms acceptance did not stick');
   } finally {
     await xrpc('com.atproto.server.deleteSession', { method: 'POST', headers: { authorization: `Bearer ${refreshJwt}` } }).catch(() => {});
