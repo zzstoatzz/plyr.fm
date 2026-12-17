@@ -36,7 +36,7 @@ async function createAccount(name) {
       if (url.pathname.endsWith('resolveHandle')) return route.fulfill({ json: { did: dids[url.searchParams.get('handle')] }, headers: { 'access-control-allow-origin': '*' } });
       return route.fulfill({ status: 404, json: {}, headers: { 'access-control-allow-origin': '*' } });
     });
-    await context.route(/^https:\/\/(api\.next\.plyr\.fm|api\.plyr\.fm|jams\.next\.plyr\.fm|typeahead\.waow\.tech|images\.plyr\.fm|cdn\.bsky\.app)\//,
+    await context.route(/^https:\/\/(api\.plyr\.fm|jams\.next\.plyr\.fm|typeahead\.waow\.tech|images\.plyr\.fm|cdn\.bsky\.app)\//,
       route => route.fulfill({ json: { data: [], has_more: false, actors: [] }, headers: { 'access-control-allow-origin': '*' } }));
     const page = await context.newPage();
     const errors = [];

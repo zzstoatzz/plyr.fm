@@ -20,7 +20,7 @@ async function homePullRefresh(browser, origin, output) {
     try {
       const fresh = { ...tracks[1], id: tracks[1].id + '-fresh', metadata: { ...tracks[1].metadata, title: 'a brand new upload' } };
       let reads = 0;
-      await page.route(/^https:\/\/api\.next\.plyr\.fm\/xrpc\/fm\.plyr\.unspecced\.listTracks(?:\?|$)/, route => {
+      await page.route(/^https:\/\/api\.plyr\.fm\/xrpc\/fm\.plyr\.unspecced\.listTracks(?:\?|$)/, route => {
         if (new URL(route.request().url()).searchParams.has('cursor')) return route.fallback();
         reads++;
         return route.fulfill({ json: { data: reads > 1 ? [fresh, ...tracks.slice(0, 3)] : tracks.slice(0, 3), has_more: false } });

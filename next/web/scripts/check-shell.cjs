@@ -31,7 +31,7 @@ async function screen(browser, phone, scheme) {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'share', { value: async ({ url }) => sessionStorage.setItem('shared-track', url) });
     });
-    await page.route(/^https:\/\/api\.next\.plyr\.fm\/xrpc\/fm\.plyr\.unspecced\.listTracks(?:\?|$)/, route => route.fulfill({
+    await page.route(/^https:\/\/api\.plyr\.fm\/xrpc\/fm\.plyr\.unspecced\.listTracks(?:\?|$)/, route => route.fulfill({
       json: { object: 'list', data: [linkedTrack, ...tracks.slice(1)], has_more: false }
     }));
     await page.route(url => url.pathname === xrpc('getTrack') && (names(url, 1667) || names(url, tracks[0].id)), route => route.fulfill({ json: linkedTrack }));
@@ -228,7 +228,7 @@ async function statsScreen(browser, phone, scheme) {
     await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getStats', route => route.fulfill({ json: { object: 'platform_stats', plays: 19081, tracks: 1422, artists: 122, duration_seconds: 532800, updated_at_ms: 1794651020000 } }));
     const did = tracks[0].artist.did;
     // the one mapped track is the atlas fixture's point 19
-    await page.route(/^https:\/\/api\.next\.plyr\.fm\/xrpc\/fm\.plyr\.unspecced\.listTracks(?:\?|$)/, route => route.fulfill({
+    await page.route(/^https:\/\/api\.plyr\.fm\/xrpc\/fm\.plyr\.unspecced\.listTracks(?:\?|$)/, route => route.fulfill({
       json: { object: 'list', data: [{ ...tracks[0], legacy_id: 19 }, ...tracks.slice(1)], has_more: false } }));
     const artist = { object: 'artist', did, handle: 'sketches.test', display_name: 'replyomatic', bio: null, avatar_url: null, support_url: null };
     const end = Date.UTC(2026, 10, 24);

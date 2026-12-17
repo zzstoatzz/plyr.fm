@@ -20,7 +20,7 @@
 		const timer = setTimeout(() => {
 			const endpoint = new URL('https://typeahead.waow.tech/xrpc/app.bsky.actor.searchActorsTypeahead');
 			endpoint.search = new URLSearchParams({ q: input, limit: '5' }).toString();
-			void fetch(endpoint, { signal: controller.signal, headers: { 'X-Client': 'next.plyr.fm' } })
+			void fetch(endpoint, { signal: controller.signal, headers: { 'X-Client': 'plyr.fm' } })
 				.then(async response => {
 					if (!response.ok || controller.signal.aborted) return;
 					const result: { actors?: Actor[] } = await response.json();

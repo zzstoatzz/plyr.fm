@@ -4,7 +4,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 
 const api = (process.env.PUBLIC_API_URL || 'https://api.plyr.fm').replace(/\/$/, '');
-const site = (process.env.PUBLIC_SITE_URL || 'https://next.plyr.fm').replace(/\/$/, '');
+const site = (process.env.PUBLIC_SITE_URL || 'https://plyr.fm').replace(/\/$/, '');
 const source = await readFile(new URL('../edge/link-preview.js', import.meta.url), 'utf8');
 const playlists = JSON.parse(await readFile(new URL('../edge/legacy-playlists.json', import.meta.url), 'utf8'));
 const llms = await readFile(new URL('../edge/llms.txt', import.meta.url), 'utf8');

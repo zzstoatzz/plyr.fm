@@ -1,5 +1,5 @@
 // Holds the mouse wheel down on the desktop home so latest keeps loading pages, and records where the rail
-// is on every frame, with a video. RAIL_SITE=live drives https://next.plyr.fm as it is; otherwise it drives
+// is on every frame, with a video. RAIL_SITE=live drives https://plyr.fm as it is; otherwise it drives
 // this build, fed by the live catalog (api.plyr.fm fetched from here, so the origin does not matter).
 // With RAIL_STRICT=1 it fails when the rail moves at all once it has pinned.
 import assert from 'node:assert/strict';
