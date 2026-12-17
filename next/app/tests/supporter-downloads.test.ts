@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { authorizeSupporterDownload, downloadDecision, DownloadGrantRequired } from '../src/downloads/supporter.ts';
-import { DOWNLOAD_SCOPE, DOWNLOAD_AUTHORIZE_METHOD, JAM_SERVICE_AUDIENCE, JAM_COORDINATOR_URL, SCOPE_PARTS, SYNC_SCOPE_PARTS, SYNC_SCOPE, UPLOAD_SCOPE, hasDownloadGrant } from '../src/auth-config.ts';
+import { DOWNLOAD_SCOPE, DOWNLOAD_AUTHORIZE_METHOD, JAM_SERVICE_AUDIENCE, JAM_COORDINATOR_URL, GRANULAR_SCOPE_PARTS, SYNC_SCOPE_PARTS, SYNC_SCOPE, UPLOAD_SCOPE, hasDownloadGrant } from '../src/auth-config.ts';
 import { protectedDownloadPolicy } from '../src/downloads/protected-policy.ts';
 
 const record = { uri: 'at://did:plc:artist/fm.plyr.track/song', cid: 'current-cid' };
@@ -9,7 +9,7 @@ const viewer = 'did:plc:viewer' as const;
 const reply = () => ({ viewer, recordUri: record.uri, recordCid: record.cid, downloadPolicy: 'supporters', expiresAt: Date.now() + 29_000 });
 
 test('supporter download checks require their own advertised RPC grant', () => {
-  assert.ok(hasDownloadGrant(DOWNLOAD_SCOPE)); assert.ok(SCOPE_PARTS.includes(DOWNLOAD_SCOPE)); assert.ok(SYNC_SCOPE_PARTS.includes(DOWNLOAD_SCOPE));
+  assert.ok(hasDownloadGrant(DOWNLOAD_SCOPE)); assert.ok(GRANULAR_SCOPE_PARTS.includes(DOWNLOAD_SCOPE)); assert.ok(SYNC_SCOPE_PARTS.includes(DOWNLOAD_SCOPE));
   for (const scope of [SYNC_SCOPE, UPLOAD_SCOPE, DOWNLOAD_SCOPE.replace(JAM_SERVICE_AUDIENCE, 'did:web:other.test'), DOWNLOAD_SCOPE + '&aud=did:web:other.test', 'atproto']) assert.equal(hasDownloadGrant(scope), false);
 });
 

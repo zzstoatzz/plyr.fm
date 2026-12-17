@@ -26,7 +26,7 @@ test('sign-in asks for the sets and the client registers them', () => {
 	assert.deepEqual(config.MODERATOR_SCOPE_PARTS, [moderate.include]);
 	assert.equal(full.include, 'include:fm.plyr.authFull?aud=did%3Aweb%3Ajams.next.plyr.fm%23jams');
 	for (const part of [...config.SCOPE_PARTS, ...config.MODERATOR_SCOPE_PARTS, ...config.GRANULAR_SCOPE_PARTS]) assert.ok(registered.includes(part), part);
-	assert.ok(!createAuthConfig().SCOPE_PARTS.includes(full.include), 'until the sets are published, sign-in lists parts');
+	assert.ok(!createAuthConfig({ requestSets: false }).SCOPE_PARTS.includes(full.include), 'requestSets: false lists parts');
 });
 
 test('an expanded full set grants everything the part-by-part sign-in did', () => {
