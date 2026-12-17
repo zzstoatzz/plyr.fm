@@ -117,7 +117,7 @@ export function createAuthConfig(options: Options = {}) {
     jams: { previous: 'did:web:jams.next.plyr.fm#jams', current: 'did:web:api.plyr.fm#plyr_jams' },
     appview: { previous: 'did:web:api.next.plyr.fm#plyr_appview', current: 'did:web:api.plyr.fm#plyr_appview' }
   } as const;
-  const MOVED_AUDIENCES = options.movedAudiences ?? false;
+  const MOVED_AUDIENCES = options.movedAudiences ?? true;
   const nameFor = (service: keyof typeof SERVICE_NAMES) => MOVED_AUDIENCES ? SERVICE_NAMES[service].current : SERVICE_NAMES[service].previous;
   /** each service name and its other name */
   const AUDIENCE_ALIASES = new Map<string, string>(Object.values(SERVICE_NAMES).flatMap(({ previous, current }) => [[previous, current], [current, previous]] as const));
