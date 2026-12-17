@@ -13,14 +13,14 @@ export const TERMS_DATE = 'December 17, 2026';
 export type TermsAsk = 'first' | 'updated';
 
 /** What the prompt says. `first`: an account that never accepted any version; `updated`: one that accepted an older one. */
-export const termsCopy: Record<TermsAsk, { title: string; lead: string; points: string[]; accept: string }> = {
+export const termsCopy: Record<TermsAsk, { title: string; lead: string; points: { label: string; text: string }[]; accept: string }> = {
 	first: {
 		title: 'before you start',
 		lead: "plyr.fm's terms and privacy policy, in short:",
 		points: [
-			'upload only audio you have the rights to',
-			'if an AI model made what listeners hear, tag the track ai',
-			'public audio is analyzed for recommendations and copyright checks'
+			{ label: 'your rights to it', text: 'upload only audio you have the rights to' },
+			{ label: 'tag AI-made audio', text: 'if an AI model made what listeners hear, tag the track ai' },
+			{ label: 'how audio is used', text: 'public audio is analyzed for recommendations and copyright checks' }
 		],
 		accept: 'accept and continue'
 	},
@@ -28,9 +28,9 @@ export const termsCopy: Record<TermsAsk, { title: string; lead: string; points: 
 		title: "plyr.fm's terms changed",
 		lead: "on december 17. what's new:",
 		points: [
-			'if an AI model made what listeners hear, tag the track ai',
-			"don't impersonate real artists or people, or flood plyr.fm with near-identical tracks",
-			'plyr.fm keeps a record of which terms you accepted and when'
+			{ label: 'tag AI-made audio', text: 'if an AI model made what listeners hear, tag the track ai' },
+			{ label: 'no impersonation or spam', text: "don't impersonate real artists or people, or flood plyr.fm with near-identical tracks" },
+			{ label: 'a record of what you accepted', text: 'plyr.fm keeps a record of which terms you accepted and when' }
 		],
 		accept: 'accept'
 	}
