@@ -28,7 +28,7 @@ export const auth = createAuthState(authConfig, handler => new Client({ handler 
 const keptGrants = createKeptGrants({
 	read: key => { try { return localStorage.getItem(key); } catch { return null; } },
 	write: (key, value) => localStorage.setItem(key, value)
-}, REGISTERED_SCOPE, authConfig.MODERATOR_SCOPE_PARTS, authConfig.ACTIVE_SETS);
+}, REGISTERED_SCOPE, authConfig.MODERATOR_SCOPE_PARTS, authConfig.ACTIVE_SETS, authConfig.AUDIENCE_ALIASES);
 
 const addAccountKey = 'plyr-next:add-account';
 const grantUpgradeKey = 'plyr-next:grant-upgrade';
@@ -357,7 +357,7 @@ export async function authorizeScrobbling() {
 	}
 	sessionStorage.setItem(tealUpgradeKey, did);
 	try {
-		const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, TEAL_SCOPE_PARTS, did, authConfig.ACTIVE_SETS);
+		const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, TEAL_SCOPE_PARTS, did, authConfig.ACTIVE_SETS, authConfig.AUDIENCE_ALIASES);
 		await signInRedirect(did, { scope, state: 'teal:' + did }, did);
 	} catch (error) {
 		sessionStorage.removeItem(tealUpgradeKey);
@@ -382,7 +382,7 @@ export function grantFailure(error: unknown): string | null {
 export async function addGrants(parts: readonly string[], returnTo: string) {
 	const { did } = auth.getAuth();
 	if (!did) throw new PlainError('sign in first');
-	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, parts, did, authConfig.ACTIVE_SETS);
+	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, parts, did, authConfig.ACTIVE_SETS, authConfig.AUDIENCE_ALIASES);
 	try { sessionStorage.setItem(grantUpgradeKey, JSON.stringify({ did, returnTo })); } catch {}
 	try {
 		await signInRedirect(did, { scope, state: returnPath(returnTo) }, did);

@@ -6,6 +6,7 @@ const service_auth = @import("../atproto/service_auth.zig");
 
 pub const Config = struct {
     audience: []const u8,
+    previous_audience: ?[]const u8 = null,
     method: []const u8,
     space_type: []const u8,
     plc_url: []const u8 = "https://plc.directory",
@@ -14,7 +15,7 @@ pub const Config = struct {
     /// The service-auth half of this config: who the coordinator is and
     /// which method a join token must name.
     pub fn identity(self: Config) service_auth.Resolved {
-        return .{ .audience = self.audience, .method = self.method, .plc_url = self.plc_url };
+        return .{ .audience = self.audience, .previous_audience = self.previous_audience, .method = self.method, .plc_url = self.plc_url };
     }
 };
 

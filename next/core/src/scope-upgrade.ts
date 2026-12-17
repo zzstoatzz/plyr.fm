@@ -11,7 +11,8 @@ export type ScopeSet = { include: string; parts: readonly string[] };
  * request is built only from this client's registered parts: those the session already holds,
  * matched by meaning rather than by spelling, plus the new ones.
  */
-export function upgradeScope(registered: readonly string[], granted: string, parts: readonly string[], did?: string, sets: readonly ScopeSet[] = []): string {
+export function upgradeScope(registered: readonly string[], granted: string, parts: readonly string[], did?: string, sets: readonly ScopeSet[] = [], aliases: ReadonlyMap<string, string> = new Map()): string {
+	const meaning = (part: string, owner?: string) => meaningOf(part, owner, aliases);
 	const byMeaning = new Map(registered.map(part => [meaning(part), part]));
 	const grantedMeanings = new Set(granted.split(' ').filter(Boolean).map(part => meaning(part, did)));
 	const held = new Set<string>();
@@ -35,12 +36,13 @@ export function upgradeScope(registered: readonly string[], granted: string, par
 	return registered.filter(part => held.has(part)).join(' ');
 }
 
-/** a scope part with its parameters sorted, and the account's own DID read as `self` */
-function meaning(part: string, did?: string): string {
+/** a scope part with its parameters sorted, the account's own DID read as `self`, and a service's two names as one */
+function meaningOf(part: string, did: string | undefined, aliases: ReadonlyMap<string, string>): string {
 	const at = part.indexOf('?');
 	if (at < 0) return part;
 	const params = [...new URLSearchParams(part.slice(at + 1))]
 		.map(([key, value]) => [key, key === 'authority' && did && value === did ? 'self' : value])
+		.map(([key, value]) => [key, key === 'aud' && aliases.has(value) && aliases.get(value)! < value ? aliases.get(value)! : value])
 		.map(([key, value]) => `${key}=${value}`)
 		.sort();
 	return `${part.slice(0, at)}?${params.join('&')}`;

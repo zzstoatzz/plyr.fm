@@ -3,11 +3,12 @@ import type { AuthConfig } from './auth-config.ts';
 import { IDENTITY_SCOPE } from './labeler-identity.ts';
 
 /** every scope part this client registers; a request may ask only for these */
-export function registeredScopeParts(config: Pick<AuthConfig, 'SCOPE_PARTS' | 'MODERATOR_SCOPE_PARTS' | 'GRANULAR_SCOPE_PARTS' | 'GRANULAR_MODERATOR_PARTS' | 'PERMISSION_SETS'>): string[] {
+export function registeredScopeParts(config: Pick<AuthConfig, 'SCOPE_PARTS' | 'MODERATOR_SCOPE_PARTS' | 'GRANULAR_SCOPE_PARTS' | 'GRANULAR_MODERATOR_PARTS' | 'PERMISSION_SETS' | 'ALIAS_SCOPE_PARTS'>): string[] {
 	// teal's and the moderator grants are only ever added on top of a session; identity only on
 	// the moderation account's own sign-in, to point it at next's labeler. the part-by-part
 	// wording stays registered beside the sets, so sessions that hold it can still upgrade
-	return [...new Set([...config.SCOPE_PARTS, ...config.PERMISSION_SETS.map(set => set.include), ...config.GRANULAR_SCOPE_PARTS,
+	// the services' other names come first, so an upgrade reads a held grant as the name sign-in asks for
+	return [...new Set([...config.ALIAS_SCOPE_PARTS, ...config.SCOPE_PARTS, ...config.PERMISSION_SETS.map(set => set.include), ...config.GRANULAR_SCOPE_PARTS,
 		...TEAL_SCOPE_PARTS, ...config.MODERATOR_SCOPE_PARTS, ...config.GRANULAR_MODERATOR_PARTS, IDENTITY_SCOPE])];
 }
 

@@ -32,7 +32,9 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
         .store = try room_store.Store.init(a, io, url, settings.track_collection),
         .tickets = try tickets.Tickets.init(a, io, url),
         .auth_config = .{
-            .audience = env("JAM_SERVICE_AUDIENCE") orelse "did:web:jams.next.plyr.fm#jams",
+            .audience = env("JAM_SERVICE_AUDIENCE") orelse "did:web:api.plyr.fm#plyr_jams",
+            // what sessions granted before the move to api.plyr.fm still sign for
+            .previous_audience = env("JAM_PREVIOUS_SERVICE_AUDIENCE"),
             .method = env("JAM_JOIN_METHOD") orelse "fm.plyr.next.jam.join",
             .space_type = env("JAM_SPACE_TYPE") orelse "fm.plyr.next.jam",
             .plc_url = env("PLC_DIRECTORY_URL") orelse "https://plc.directory",
@@ -414,9 +416,16 @@ const Handler = struct {
             return http(conn, a, 200, "{\"status\":\"ok\",\"role\":\"jams\"}", origin);
         }
         if (std.mem.eql(u8, url, "/.well-known/did.json")) {
-            const did = context.auth_config.audience[0 .. std.mem.indexOfScalar(u8, context.auth_config.audience, '#') orelse context.auth_config.audience.len];
-            const result = std.json.Stringify.valueAlloc(a, .{ .id = did, .service = .{.{ .id = context.auth_config.audience, .type = "PlyrJamCoordinator", .serviceEndpoint = env("JAM_PUBLIC_URL") orelse "https://jams.next.plyr.fm" }} }, .{}) catch return;
-            return http(conn, a, 200, result, origin);
+            // the did:web this host is: the old jams name lives here, the current one on api.plyr.fm
+            const host = headers.get("host") orelse "";
+            for ([_]?[]const u8{ context.auth_config.audience, context.auth_config.previous_audience }) |candidate| {
+                const audience = candidate orelse continue;
+                const did = audience[0 .. std.mem.indexOfScalar(u8, audience, '#') orelse audience.len];
+                if (!std.mem.startsWith(u8, did, "did:web:") or !std.mem.eql(u8, did["did:web:".len..], host)) continue;
+                const result = std.json.Stringify.valueAlloc(a, .{ .id = did, .service = .{.{ .id = audience[did.len..], .type = "PlyrJamCoordinator", .serviceEndpoint = env("JAM_PUBLIC_URL") orelse "https://jams.plyr.fm" }} }, .{}) catch return;
+                return http(conn, a, 200, result, origin);
+            }
+            return http(conn, a, 404, "{}", origin);
         }
         if (std.mem.eql(u8, url, "/v1/downloads/authorize")) {
             if (!std.mem.eql(u8, method, "POST") or body.len > 8192) return http(conn, a, 400, "{}", origin);

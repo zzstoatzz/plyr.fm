@@ -23,13 +23,19 @@ pub const Config = struct {
     pub fn init(
         allocator: std.mem.Allocator,
         service_did: []const u8,
+        public_did: ?[]const u8,
         plc_url: []const u8,
         collections: store_module.Collections,
     ) !Config {
         const prefix = namespace(collections.track) orelse return error.UnsupportedTrackCollection;
-        const audiences = try allocator.alloc([]const u8, 2);
+        // sessions granted before plyr's services moved to `public_did` still sign for `service_did`
+        const audiences = try allocator.alloc([]const u8, if (public_did != null) 4 else 2);
         audiences[0] = service_did;
         audiences[1] = try std.fmt.allocPrint(allocator, "{s}#{s}", .{ service_did, appview_service_id });
+        if (public_did) |did| {
+            audiences[2] = did;
+            audiences[3] = try std.fmt.allocPrint(allocator, "{s}#{s}", .{ did, appview_service_id });
+        }
         return .{
             .audiences = audiences,
             .list_method = try std.fmt.allocPrint(allocator, "{s}.notification.listNotifications", .{prefix}),
@@ -52,7 +58,7 @@ test "notification methods follow the record namespace" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const config = try Config.init(arena, "did:web:api.next.plyr.fm", "https://plc.directory", .{
+    const config = try Config.init(arena, "did:web:api.next.plyr.fm", "did:web:api.plyr.fm", "https://plc.directory", .{
         .track = "fm.plyr.track",
         .like = "fm.plyr.like",
         .profile = "fm.plyr.actor.profile",
@@ -62,7 +68,8 @@ test "notification methods follow the record namespace" {
     try std.testing.expectEqualStrings("fm.plyr.notification.updateSeen", config.seen_method);
     try std.testing.expectEqualStrings("did:web:api.next.plyr.fm", config.audiences[0]);
     try std.testing.expectEqualStrings("did:web:api.next.plyr.fm#plyr_appview", config.audiences[1]);
-    const dev = try Config.init(arena, "did:web:x", "https://plc.directory", .{ .track = "fm.plyr.dev.track", .like = "l", .profile = "p" });
+    try std.testing.expectEqualStrings("did:web:api.plyr.fm#plyr_appview", config.audiences[3]);
+    const dev = try Config.init(arena, "did:web:x", null, "https://plc.directory", .{ .track = "fm.plyr.dev.track", .like = "l", .profile = "p" });
     try std.testing.expectEqualStrings("fm.plyr.dev.notification.listNotifications", dev.list_method);
-    try std.testing.expectError(error.UnsupportedTrackCollection, Config.init(arena, "did:web:x", "u", .{ .track = "fm.plyr.song", .like = "l", .profile = "p" }));
+    try std.testing.expectError(error.UnsupportedTrackCollection, Config.init(arena, "did:web:x", null, "u", .{ .track = "fm.plyr.song", .like = "l", .profile = "p" }));
 }

@@ -18,6 +18,8 @@ pub fn didDocument(
     cors: response.CorsPolicy,
     request_id: []const u8,
 ) !void {
+    // api.plyr.fm is plyr's public name; every other host (api.next.plyr.fm, fly.dev) is the managing app
+    if (try config.publicDocument(allocator, request.header("host") orelse "")) |doc| return response.json(request, .ok, doc, request_id, cors);
     try response.json(request, .ok, try config.didDocument(allocator), request_id, cors);
 }
 

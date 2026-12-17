@@ -36,6 +36,31 @@ pub const Config = struct {
     /// the labeler's `#atproto_label` key (`z…` multibase), when labels are
     /// signed as this DID
     label_key: ?[]const u8 = null,
+    /// the name sign-in grants use for plyr's services (`did:web:api.plyr.fm`).
+    /// `service_did` stays the managing app, since artists' space policies name it
+    public_did: ?[]const u8 = null,
+    /// where `{public_did}#plyr_jams` answers (the jams coordinator)
+    jams_endpoint: ?[]const u8 = null,
+
+    /// `public_did`'s document, when `host` is the host it names
+    pub fn publicDocument(self: Config, allocator: std.mem.Allocator, host: []const u8) !?[]const u8 {
+        const did = self.public_did orelse return null;
+        if (!std.mem.startsWith(u8, did, "did:web:") or !std.mem.eql(u8, did["did:web:".len..], host)) return null;
+        const endpoint = try std.fmt.allocPrint(allocator, "https://{s}", .{host});
+        if (self.jams_endpoint) |jams| return try std.json.Stringify.valueAlloc(allocator, .{
+            .@"@context" = .{"https://www.w3.org/ns/did/v1"},
+            .id = did,
+            .service = .{
+                .{ .id = "#" ++ appview_service_id, .type = "PlyrAppView", .serviceEndpoint = endpoint },
+                .{ .id = "#plyr_jams", .type = "PlyrJamCoordinator", .serviceEndpoint = jams },
+            },
+        }, .{});
+        return try std.json.Stringify.valueAlloc(allocator, .{
+            .@"@context" = .{"https://www.w3.org/ns/did/v1"},
+            .id = did,
+            .service = .{.{ .id = "#" ++ appview_service_id, .type = "PlyrAppView", .serviceEndpoint = endpoint }},
+        }, .{});
+    }
 
     /// The managingApp value artists put in their space policy, and the aud
     /// every checkAccess JWT must carry (fragment included).
@@ -243,4 +268,25 @@ test "service JWTs are bound to the managing app, method, authority and key" {
 
     const fragment_issuer = try signToken(arena, keypair, .{ .iss = "did:plc:artist#atproto_pds", .aud = app, .exp = now + 60, .lxm = check_access_nsid });
     try verifyServiceAuth(arena, now, fragment_issuer, app, "did:plc:artist", lookup);
+}
+
+test "the public name answers only on its own host" {
+    const config: Config = .{
+        .service_did = "did:web:api.next.plyr.fm",
+        .service_id = "plyr_space",
+        .service_endpoint = "https://api.next.plyr.fm",
+        .space_type = "fm.plyr.next.audio",
+        .public_did = "did:web:api.plyr.fm",
+        .jams_endpoint = "https://jams.plyr.fm",
+    };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.expect(try config.publicDocument(arena.allocator(), "api.next.plyr.fm") == null);
+    const doc = (try config.publicDocument(arena.allocator(), "api.plyr.fm")).?;
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), doc, .{});
+    try std.testing.expectEqualStrings("did:web:api.plyr.fm", parsed.object.get("id").?.string);
+    const services = parsed.object.get("service").?.array.items;
+    try std.testing.expectEqualStrings("#plyr_appview", services[0].object.get("id").?.string);
+    try std.testing.expectEqualStrings("https://api.plyr.fm", services[0].object.get("serviceEndpoint").?.string);
+    try std.testing.expectEqualStrings("#plyr_jams", services[1].object.get("id").?.string);
 }

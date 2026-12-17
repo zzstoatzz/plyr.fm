@@ -44,6 +44,8 @@ export const {
   PERMISSION_SETS,
   ACTIVE_SETS,
   REQUEST_SETS,
+  ALIAS_SCOPE_PARTS,
+  AUDIENCE_ALIASES,
   hasReportGrant,
   hasModeratorGrant,
   PLAYLIST_SPACE_TYPE,

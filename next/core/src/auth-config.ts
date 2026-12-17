@@ -16,6 +16,8 @@ interface Options {
   uploadCoordinatorUrl?: string;
   apiAudience?: string;
   requestSets?: boolean;
+  /** sign in under plyr's services' api.plyr.fm names instead of their next.plyr.fm ones */
+  movedAudiences?: boolean;
 }
 
 export function createAuthConfig(options: Options = {}) {
@@ -108,7 +110,20 @@ export function createAuthConfig(options: Options = {}) {
   } as const;
 
   const JAM_COORDINATOR_URL = (options.jamCoordinatorUrl || 'https://jams.next.plyr.fm').replace(/\/$/, '');
-  const JAM_SERVICE_AUDIENCE = options.jamServiceAudience || 'did:web:jams.next.plyr.fm#jams';
+  // plyr's services moved from next.plyr.fm names to api.plyr.fm. Sessions granted under the old
+  // names keep them until they sign in again, so the services answer to both, grant checks read
+  // either, and a session signs service tokens under whichever name it holds (auth-state)
+  const SERVICE_NAMES = {
+    jams: { previous: 'did:web:jams.next.plyr.fm#jams', current: 'did:web:api.plyr.fm#plyr_jams' },
+    appview: { previous: 'did:web:api.next.plyr.fm#plyr_appview', current: 'did:web:api.plyr.fm#plyr_appview' }
+  } as const;
+  const MOVED_AUDIENCES = options.movedAudiences ?? false;
+  const nameFor = (service: keyof typeof SERVICE_NAMES) => MOVED_AUDIENCES ? SERVICE_NAMES[service].current : SERVICE_NAMES[service].previous;
+  /** each service name and its other name */
+  const AUDIENCE_ALIASES = new Map<string, string>(Object.values(SERVICE_NAMES).flatMap(({ previous, current }) => [[previous, current], [current, previous]] as const));
+  const JAM_SERVICE_AUDIENCE = options.jamServiceAudience || nameFor('jams');
+  /** `aud` is `audience` or its other name */
+  const answersAs = (aud: string | null, audience: string) => aud === audience || (aud !== null && AUDIENCE_ALIASES.get(audience) === aud);
   const JAM_JOIN_METHOD = options.jamJoinMethod || `${JAM_SPACE.type}.join`;
 
   const UPLOAD_AUTHORIZE_METHOD = options.uploadAuthorizeMethod || `${prefix}.upload.authorize`;
@@ -121,18 +136,18 @@ export function createAuthConfig(options: Options = {}) {
     return scope.split(' ').some(value => {
       const [type, query] = value.split('?');
       const grant = new URLSearchParams(query);
-      return type === `rpc:${DOWNLOAD_AUTHORIZE_METHOD}` && grant.getAll('aud').length === 1 && grant.get('aud') === JAM_SERVICE_AUDIENCE;
+      return type === `rpc:${DOWNLOAD_AUTHORIZE_METHOD}` && grant.getAll('aud').length === 1 && answersAs(grant.get('aud'), JAM_SERVICE_AUDIENCE);
     });
   }
   function hasUploadGrant(scope: string): boolean {
     return scope.split(' ').some(value => {
       const [type, query] = value.split('?');
-      return type === `rpc:${UPLOAD_AUTHORIZE_METHOD}` && new URLSearchParams(query).get('aud') === UPLOAD_SERVICE_AUDIENCE;
+      return type === `rpc:${UPLOAD_AUTHORIZE_METHOD}` && answersAs(new URLSearchParams(query).get('aud'), UPLOAD_SERVICE_AUDIENCE);
     });
   }
 
   // moderation answers at the appview; one grant per method, like the others
-  const MODERATION_AUDIENCE = options.apiAudience || 'did:web:api.next.plyr.fm#plyr_appview';
+  const MODERATION_AUDIENCE = options.apiAudience || nameFor('appview');
   const MODERATION_METHODS = {
     createReport: `${prefix}.moderation.createReport`,
     getQueue: `${prefix}.moderation.getQueue`,
@@ -145,7 +160,7 @@ export function createAuthConfig(options: Options = {}) {
   const moderationGrant = (method: string) => `rpc:${method}?aud=${MODERATION_AUDIENCE}`;
   const hasRpcGrant = (scope: string, method: string) => scope.split(' ').some(value => {
     const [type, query] = value.split('?');
-    return type === `rpc:${method}` && new URLSearchParams(query).get('aud') === MODERATION_AUDIENCE;
+    return type === `rpc:${method}` && answersAs(new URLSearchParams(query).get('aud'), MODERATION_AUDIENCE);
   });
   // every listener can report; the queue's grants are asked for only by
   // moderators, from the queue page, so a listener's consent screen stays short
@@ -168,7 +183,7 @@ export function createAuthConfig(options: Options = {}) {
   function hasSyncGrant(scope: string): boolean {
     return scope.split(' ').some(value => {
       const [type, query] = value.split('?');
-      return type === `rpc:${JAM_JOIN_METHOD}` && new URLSearchParams(query).get('aud') === JAM_SERVICE_AUDIENCE;
+      return type === `rpc:${JAM_JOIN_METHOD}` && answersAs(new URLSearchParams(query).get('aud'), JAM_SERVICE_AUDIENCE);
     });
   }
 
@@ -204,6 +219,17 @@ export function createAuthConfig(options: Options = {}) {
     parts: GRANULAR_MODERATOR_PARTS
   });
   const PERMISSION_SETS = [FULL_SET, MODERATE_SET];
+  // the same grants under each service's other name: registered beside these, so a host knows both
+  // the deploy before sign-in switches names, and sessions holding the old ones can still upgrade
+  const renamed = (part: string) => {
+    const at = part.indexOf('?');
+    if (at < 0) return part;
+    const params = new URLSearchParams(part.slice(at + 1)), aud = params.get('aud'), other = aud && AUDIENCE_ALIASES.get(aud);
+    if (!other) return part;
+    return `${part.slice(0, at)}?aud=${part.startsWith('include:') ? encodeURIComponent(other) : other}`;
+  };
+  const ALIAS_SCOPE_PARTS = [...new Set([...GRANULAR_SCOPE_PARTS, ...GRANULAR_MODERATOR_PARTS, ...PERMISSION_SETS.map(set => set.include)].map(renamed))]
+    .filter(part => !GRANULAR_SCOPE_PARTS.includes(part) && !GRANULAR_MODERATOR_PARTS.includes(part) && !PERMISSION_SETS.some(set => set.include === part));
   // registered (and published) one deploy before sign-in asks for them: a host caches client metadata for minutes
   const REQUEST_SETS = options.requestSets ?? true;
   const ACTIVE_SETS = REQUEST_SETS ? PERMISSION_SETS : [];
@@ -252,6 +278,8 @@ export function createAuthConfig(options: Options = {}) {
     PERMISSION_SETS,
     ACTIVE_SETS,
     REQUEST_SETS,
+    ALIAS_SCOPE_PARTS,
+    AUDIENCE_ALIASES,
     MODERATION_AUDIENCE,
     MODERATION_METHODS,
     REPORT_SCOPE,
