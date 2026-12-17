@@ -34,6 +34,7 @@
     "check:track-identity": "node scripts/check-track-identity.mjs",
     "check:pagination": "node scripts/check-pagination.mjs",
     "check:error-copy": "node scripts/check-error-copy.mjs",
-    "check:parity": "node scripts/check-parity.mjs"
+    "check:parity": "node scripts/check-parity.mjs",
+    "lexicons": "node --experimental-strip-types scripts/write-permission-sets.ts"
   }
 }

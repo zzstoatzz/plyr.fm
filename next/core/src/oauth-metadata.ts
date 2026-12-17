@@ -3,10 +3,12 @@ import type { AuthConfig } from './auth-config.ts';
 import { IDENTITY_SCOPE } from './labeler-identity.ts';
 
 /** every scope part this client registers; a request may ask only for these */
-export function registeredScopeParts(config: Pick<AuthConfig, 'SCOPE_PARTS' | 'MODERATOR_SCOPE_PARTS'>): string[] {
+export function registeredScopeParts(config: Pick<AuthConfig, 'SCOPE_PARTS' | 'MODERATOR_SCOPE_PARTS' | 'GRANULAR_SCOPE_PARTS' | 'GRANULAR_MODERATOR_PARTS' | 'PERMISSION_SETS'>): string[] {
 	// teal's and the moderator grants are only ever added on top of a session; identity only on
-	// the moderation account's own sign-in, to point it at next's labeler
-	return [...new Set([...config.SCOPE_PARTS, ...TEAL_SCOPE_PARTS, ...config.MODERATOR_SCOPE_PARTS, IDENTITY_SCOPE])];
+	// the moderation account's own sign-in, to point it at next's labeler. the part-by-part
+	// wording stays registered beside the sets, so sessions that hold it can still upgrade
+	return [...new Set([...config.SCOPE_PARTS, ...config.PERMISSION_SETS.map(set => set.include), ...config.GRANULAR_SCOPE_PARTS,
+		...TEAL_SCOPE_PARTS, ...config.MODERATOR_SCOPE_PARTS, ...config.GRANULAR_MODERATOR_PARTS, IDENTITY_SCOPE])];
 }
 
 export function oauthMetadata(config: AuthConfig, applicationType: 'web' | 'native') {

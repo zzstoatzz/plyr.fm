@@ -1,0 +1,214 @@
+{
+  "lexicon": 1,
+  "id": "fm.plyr.authFull",
+  "defs": {
+    "main": {
+      "type": "permission-set",
+      "title": "plyr.fm",
+      "detail": "upload and manage your tracks, albums and playlists, like and comment, join jams, and play what artists share with you",
+      "description": "Everything plyr.fm does as an account: write its records, publish and close tracks in the account's own audio spaces, keep only-you playlists, run jams, and read the spaces artists share with it. Request as include:fm.plyr.authFull?aud=<the jams service>. Grows as plyr.fm does: a part added here reaches signed-in accounts as their hosts re-resolve the set.",
+      "permissions": [
+        {
+          "type": "permission",
+          "resource": "repo",
+          "collection": [
+            "fm.plyr.track"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "repo",
+          "collection": [
+            "fm.plyr.list"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "repo",
+          "collection": [
+            "fm.plyr.like"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "repo",
+          "collection": [
+            "fm.plyr.comment"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "repo",
+          "collection": [
+            "fm.plyr.actor.profile"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "repo",
+          "collection": [
+            "fm.plyr.policy"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "repo",
+          "collection": [
+            "fm.plyr.release"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "repo",
+          "collection": [
+            "fm.plyr.preferences"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "rpc",
+          "lxm": [
+            "fm.plyr.next.jam.join"
+          ],
+          "inheritAud": true
+        },
+        {
+          "type": "permission",
+          "resource": "rpc",
+          "lxm": [
+            "fm.plyr.upload.authorize"
+          ],
+          "inheritAud": true
+        },
+        {
+          "type": "permission",
+          "resource": "rpc",
+          "lxm": [
+            "fm.plyr.download.authorize"
+          ],
+          "inheritAud": true
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "fm.plyr.privateMedia",
+          "authority": "*",
+          "collection": [
+            "fm.plyr.track"
+          ],
+          "action": [
+            "read"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "fm.plyr.next.audio",
+          "authority": "*",
+          "collection": [
+            "fm.plyr.track"
+          ],
+          "action": [
+            "read"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "fm.plyr.next.jam",
+          "authority": "self",
+          "collection": [
+            "fm.plyr.next.jamState"
+          ],
+          "action": [
+            "create",
+            "update"
+          ],
+          "manage": [
+            "create",
+            "update"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "fm.plyr.next.jam",
+          "authority": "*",
+          "collection": [
+            "fm.plyr.next.jamState"
+          ],
+          "action": [
+            "read"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "fm.plyr.privateMedia",
+          "authority": "self",
+          "skey": "self",
+          "collection": [
+            "fm.plyr.track"
+          ],
+          "action": [
+            "read",
+            "create"
+          ],
+          "manage": [
+            "create"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "fm.plyr.privateMedia",
+          "authority": "self",
+          "skey": "self",
+          "collection": [
+            "fm.plyr.track"
+          ],
+          "action": [
+            "read",
+            "delete"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "fm.plyr.next.audio",
+          "authority": "self",
+          "collection": [
+            "fm.plyr.track"
+          ],
+          "action": [
+            "read",
+            "create",
+            "delete"
+          ],
+          "manage": [
+            "create"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "fm.plyr.next.playlist",
+          "authority": "self",
+          "collection": [
+            "fm.plyr.list"
+          ],
+          "action": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ],
+          "manage": [
+            "create",
+            "delete"
+          ]
+        }
+      ]
+    }
+  }
+}

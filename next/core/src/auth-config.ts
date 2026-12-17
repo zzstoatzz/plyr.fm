@@ -1,3 +1,5 @@
+import { permissionSet } from './permission-sets.ts';
+
 interface Options {
   siteUrl?: string;
   nsidPrefix?: string;
@@ -13,6 +15,7 @@ interface Options {
   uploadServiceAudience?: string;
   uploadCoordinatorUrl?: string;
   apiAudience?: string;
+  requestSets?: boolean;
 }
 
 export function createAuthConfig(options: Options = {}) {
@@ -44,14 +47,23 @@ export function createAuthConfig(options: Options = {}) {
         && ['read', 'create', 'delete'].every(action => grant.getAll('action').includes(action)) && grant.getAll('manage').includes('create');
     });
   }
+  // a host may write a repo grant as `repo:<nsid>` or `repo?collection=<nsid>`, and spell out the default actions
+  function hasRepoGrant(scope: string, collection: string): boolean {
+    return scope.split(' ').some(value => {
+      const [type, query] = value.split('?'), grant = new URLSearchParams(query);
+      const named = type === `repo:${collection}` || (type === 'repo' && grant.getAll('collection').includes(collection));
+      const actions = grant.getAll('action');
+      return named && (actions.length === 0 || ['create', 'update', 'delete'].every(action => actions.includes(action)));
+    });
+  }
   function hasPolicyGrant(scope: string): boolean {
-    return scope.split(' ').includes(`repo:${NSID.policy}`);
+    return hasRepoGrant(scope, NSID.policy);
   }
   function hasPreferencesGrant(scope: string): boolean {
-    return scope.split(' ').includes(`repo:${NSID.preferences}`);
+    return hasRepoGrant(scope, NSID.preferences);
   }
   function hasCommentGrant(scope: string): boolean {
-    return scope.split(' ').includes(`repo:${NSID.comment}`);
+    return hasRepoGrant(scope, NSID.comment);
   }
 
   const PRIVATE_SPACE_TYPE = `${prefix}.privateMedia`;
@@ -139,7 +151,7 @@ export function createAuthConfig(options: Options = {}) {
   // moderators, from the queue page, so a listener's consent screen stays short
   const REPORT_SCOPE = moderationGrant(MODERATION_METHODS.createReport);
   // agent keys ride along with the queue's grants; the queue itself needs only the first three
-  const MODERATOR_SCOPE_PARTS = [
+  const GRANULAR_MODERATOR_PARTS = [
     MODERATION_METHODS.getQueue, MODERATION_METHODS.getSubject, MODERATION_METHODS.emitEvent,
     MODERATION_METHODS.createAgentKey, MODERATION_METHODS.listAgentKeys, MODERATION_METHODS.revokeAgentKey
   ].map(moderationGrant);
@@ -173,7 +185,30 @@ export function createAuthConfig(options: Options = {}) {
     ? [`space:${prefix}.privateMedia?authority=*&collection=${NSID.track}&action=read`, `space:${AUDIO_SPACE_TYPE}?authority=*&collection=${NSID.track}&action=read`]
     : [];
   const SYNC_SCOPE_PARTS = [...BASE_SCOPE_PARTS, SYNC_SCOPE, UPLOAD_SCOPE, DOWNLOAD_SCOPE, REPORT_SCOPE];
-  const SCOPE_PARTS = [...SYNC_SCOPE_PARTS, ...protectedAudioScope, ...JAM_SCOPE_PARTS, PRIVATE_PUBLISH_SCOPE, PRIVATE_DELETE_SCOPE, CLOSE_SCOPE, PLAYLIST_SCOPE];
+  // what sign-in listed part by part before the sets; still registered, so older sessions keep upgrading
+  const GRANULAR_SCOPE_PARTS = [...SYNC_SCOPE_PARTS, ...protectedAudioScope, ...JAM_SCOPE_PARTS, PRIVATE_PUBLISH_SCOPE, PRIVATE_DELETE_SCOPE, CLOSE_SCOPE, PLAYLIST_SCOPE];
+
+  // createReport answers at the appview, not the jams service the set names, so it stays a part of its own
+  const FULL_SET = permissionSet({
+    id: `${prefix}.authFull`,
+    title: 'plyr.fm',
+    detail: 'upload and manage your tracks, albums and playlists, like and comment, join jams, and play what artists share with you',
+    description: `Everything plyr.fm does as an account: write its records, publish and close tracks in the account's own audio spaces, keep only-you playlists, run jams, and read the spaces artists share with it. Request as include:${prefix}.authFull?aud=<the jams service>. Grows as plyr.fm does: a part added here reaches signed-in accounts as their hosts re-resolve the set.`,
+    parts: GRANULAR_SCOPE_PARTS.filter(part => part !== 'atproto' && !part.startsWith('blob:') && part !== REPORT_SCOPE)
+  });
+  const MODERATE_SET = permissionSet({
+    id: `${prefix}.authModerate`,
+    title: 'plyr.fm moderation',
+    detail: 'review reports and act on them',
+    description: `The review queue and its agent keys, for plyr.fm moderators. Request as include:${prefix}.authModerate?aud=<the appview>, added from the queue page.`,
+    parts: GRANULAR_MODERATOR_PARTS
+  });
+  const PERMISSION_SETS = [FULL_SET, MODERATE_SET];
+  // registered (and published) one deploy before sign-in asks for them: a host caches client metadata for minutes
+  const REQUEST_SETS = options.requestSets ?? false;
+  const ACTIVE_SETS = REQUEST_SETS ? PERMISSION_SETS : [];
+  const SCOPE_PARTS = REQUEST_SETS ? ['atproto', FULL_SET.include, 'blob:*/*', REPORT_SCOPE] : GRANULAR_SCOPE_PARTS;
+  const MODERATOR_SCOPE_PARTS = REQUEST_SETS ? [MODERATE_SET.include] : GRANULAR_MODERATOR_PARTS;
   return {
     SITE_URL,
     NATIVE_REDIRECT_URI,
@@ -212,6 +247,11 @@ export function createAuthConfig(options: Options = {}) {
     BASE_SCOPE_PARTS,
     SYNC_SCOPE_PARTS,
     SCOPE_PARTS,
+    GRANULAR_SCOPE_PARTS,
+    GRANULAR_MODERATOR_PARTS,
+    PERMISSION_SETS,
+    ACTIVE_SETS,
+    REQUEST_SETS,
     MODERATION_AUDIENCE,
     MODERATION_METHODS,
     REPORT_SCOPE,

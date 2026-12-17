@@ -127,6 +127,12 @@ nate first. Add an entry when a PR settles something.
   playing something new brings the sound over. Devices name themselves at join
   (`core/src/device-label.ts`); the list rows come from `core/src/play-on.ts`
   on both clients.
+- **Sign-in asks for permission sets, not a list of parts** (nate, 2026-12-17).
+  One `fm.plyr.authFull` (aud = the jams service) for everyone and
+  `fm.plyr.authModerate` (aud = the appview) from the queue page, following
+  grain rather than splitting by app area. `blob`, `createReport` and teal
+  stay separate parts. The sets are built in `core/src/permission-sets.ts`;
+  `bun run lexicons` writes `next/lexicons`, which publish on merge.
 
 ## known and open
 
