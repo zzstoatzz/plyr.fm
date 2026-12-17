@@ -51,7 +51,8 @@ export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agen
 		return state;
 	}
 
-	function setAuth(did: Did, agent: Agent, scope: string) {
+	function setAuth(did: Did, granted: Agent, scope: string) {
+		const agent = signsUnderHeldNames(granted, scope, config.AUDIENCE_ALIASES);
 		update({ ...initial, ready: true, did, agent, rpc: createRpc(agent), jamSpace: hasJamGrant(scope), accountSync: hasSyncGrant(scope), privatePublishing: hasPrivatePublishGrant(scope, did), privateDeleting: hasPrivateDeleteGrant(scope, did), uploadStorage: hasUploadGrant(scope), supporterDownloads: hasDownloadGrant(scope), policyEditing: hasPolicyGrant(scope), commenting: hasCommentGrant(scope), playlistSpaces: hasPlaylistGrant(scope, did), feedPreferences: hasPreferencesGrant(scope), closing: hasCloseGrant(scope, did), reporting: hasReportGrant(scope), moderating: hasModeratorGrant(scope) });
 		void didDocument(did).then(doc => {
 			if (state.agent !== agent) return;
@@ -74,6 +75,33 @@ export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agen
 		return (deviceOnly ? BASE_SCOPE_PARTS : SCOPE_PARTS).join(' ');
 	}
 	return { subscribe, initial, clearAuth, getAuth, setAuth, scopeFor };
+}
+
+/** the `aud` values a scope's rpc grants (and permission sets) name */
+function grantedAudiences(scope: string): Set<string> {
+	return new Set(scope.split(' ').flatMap(part => {
+		const at = part.indexOf('?');
+		return at < 0 ? [] : new URLSearchParams(part.slice(at + 1)).getAll('aud');
+	}));
+}
+
+/**
+ * A session granted before plyr's services were renamed holds their old names, and its host signs
+ * service tokens only for those. This agent asks for a token under whichever of a service's two
+ * names the session holds, so every caller can name the service the current way.
+ */
+export function signsUnderHeldNames(agent: Agent, scope: string, aliases: ReadonlyMap<string, string>): Agent {
+	const held = grantedAudiences(scope);
+	const path = '/xrpc/com.atproto.server.getServiceAuth?';
+	return {
+		handle(target, init) {
+			if (!target.startsWith(path)) return agent.handle(target, init);
+			const params = new URLSearchParams(target.slice(path.length)), aud = params.get('aud'), other = aud && aliases.get(aud);
+			if (!aud || !other || held.has(aud) || !held.has(other)) return agent.handle(target, init);
+			params.set('aud', other);
+			return agent.handle(path + params, init);
+		}
+	};
 }
 
 export async function resolveHandle(handle: string): Promise<unknown> {

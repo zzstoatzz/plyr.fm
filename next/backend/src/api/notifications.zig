@@ -140,7 +140,7 @@ fn xrpcError(
 test "notification routes match only the configured method names" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
-    const config = try service.Config.init(arena_state.allocator(), "did:web:api.example", "https://plc.directory", .{
+    const config = try service.Config.init(arena_state.allocator(), "did:web:api.example", null, "https://plc.directory", .{
         .track = "fm.plyr.track",
         .like = "fm.plyr.like",
         .profile = "fm.plyr.actor.profile",

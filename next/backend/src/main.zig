@@ -160,7 +160,7 @@ pub fn main() !void {
     const notification_store = if (postgres_notification_store) |*store| store.store() else null;
     // notifications answer to the same service DID as the managed spaces
     const notification_service: ?notification_service_config.Config = if (settings.managed_space) |space|
-        try notification_service_config.Config.init(allocator, space.service_did, space.plc_url, .{
+        try notification_service_config.Config.init(allocator, space.service_did, space.public_did, space.plc_url, .{
             .track = settings.track_collection,
             .like = settings.like_collection,
             .profile = settings.profile_collection,
