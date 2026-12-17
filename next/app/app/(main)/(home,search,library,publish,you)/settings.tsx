@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChatCircle, Check, LinkSimple, Palette, Headphones, UserCircle as UserRound } from '../../../src/icons';
+import { ChatCircle, Check, LinkSimple, Palette, Headphones, UserCircle as UserRound, Warning } from '../../../src/icons';
 import { AT_CLIENTS, atClient } from '@plyr/next-core/at-clients';
 import { Pressable, Switch, View } from 'react-native';
 import { useAuth, signOutHere } from '../../../src/auth';
@@ -37,6 +37,21 @@ export default function Settings() {
   const login = { pathname: '/login', params: { return_to: '/settings' } } as const;
   const fontName = preferences.font === 'comic-sans' ? 'comic sans' : preferences.font;
   return <Page title="settings">
+    <SettingsSection title="account" icon={UserRound}>
+      {auth.did ? <>
+        <SettingsRow label={auth.handle ? `@${auth.handle}` : auth.did} detail={status === 'synced' ? 'your settings are saved with your account.' : status === 'syncing' ? 'saving your settings…' : status === 'error' ? 'couldn’t save settings with your account. your changes are kept on this device.' : 'your settings are saved on this device.'} />
+        {status === 'error' && <SettingsRow label="try saving again" disclosure={false} onPress={() => void sync()} />}
+        {!auth.accountSync && <SettingsRow label="save preferences across devices" onPress={() => setSavingHelp(true)} />}
+        <SettingsRow label="switch or add account" onPress={() => setAccounts(true)} />
+        <SettingsRow label="sign out" destructive onPress={() => {
+          const leaving = auth.did;
+          const was = auth.handle ? '@' + auth.handle : 'that account';
+          void signOutHere().then(still => { if (still) toast.success(`signed out of ${was}`); })
+            .catch(() => setError('could not revoke this session.'))
+            .finally(() => { if (leaving) forgetFace(leaving); });
+        }} />
+      </> : <SettingsRow label="sign in" detail="settings are saved on this device. sign in to save them with your account." href={login} />}
+    </SettingsSection>
     <SettingsSection title="appearance" icon={Palette}>
       <SettingsRow label="theme" value={preferences.theme} onPress={() => setPicker('theme')} />
       <SettingsRow label="font" value={fontName} onPress={() => setPicker('font')} />
@@ -64,22 +79,9 @@ export default function Settings() {
     </SettingsSection>}
     <TealSettings key={'teal:' + (auth.did ?? 'anonymous')} />
     <DiscoverySettings key={'discovery:' + (auth.did ?? 'anonymous')} />
-    <SettingsSection title="account" icon={UserRound}>
-      {auth.did ? <>
-        <SettingsRow label={auth.handle ? `@${auth.handle}` : auth.did} detail={status === 'synced' ? 'your settings are saved with your account.' : status === 'syncing' ? 'saving your settings…' : status === 'error' ? 'couldn’t save settings with your account. your changes are kept on this device.' : 'your settings are saved on this device.'} />
-        {status === 'error' && <SettingsRow label="try saving again" disclosure={false} onPress={() => void sync()} />}
-        {!auth.accountSync && <SettingsRow label="save preferences across devices" onPress={() => setSavingHelp(true)} />}
-        <SettingsRow label="switch or add account" onPress={() => setAccounts(true)} />
-        <SettingsRow label="sign out" destructive onPress={() => {
-          const leaving = auth.did;
-          const was = auth.handle ? '@' + auth.handle : 'that account';
-          void signOutHere().then(still => { if (still) toast.success(`signed out of ${was}`); })
-            .catch(() => setError('could not revoke this session.'))
-            .finally(() => { if (leaving) forgetFace(leaving); });
-        }} />
-        <SettingsRow testID="delete-account" label="delete account" detail="remove everything you’ve made on plyr.fm" destructive href="/delete-account" />
-      </> : <SettingsRow label="sign in" detail="settings are saved on this device. sign in to save them with your account." href={login} />}
-    </SettingsSection>
+    {auth.did && <SettingsSection title="danger zone" icon={Warning} danger>
+      <SettingsRow testID="delete-account" label="delete account" detail="remove everything you’ve made on plyr.fm. you’ll confirm on the next screen." destructive href="/delete-account" />
+    </SettingsSection>}
     {error && <Copy live>{error}</Copy>}
     {accounts && <AccountSheet close={() => setAccounts(false)} />}
     {savingHelp && <Sheet title="save preferences across devices" close={() => setSavingHelp(false)}>

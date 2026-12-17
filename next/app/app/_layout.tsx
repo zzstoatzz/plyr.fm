@@ -1,7 +1,7 @@
 import { Text } from '../src/Text';
 import { type Icon, ArrowLeft, House, MagnifyingGlass as Search, Books as Library, UserCircle as UserRound, PlusCircle as CirclePlus, Radio, ChartBar, GlobeHemisphereWest, GearSix as Settings, SignIn } from '../src/icons';
 import { Link, Stack, router, usePathname, useSegments, type Href } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +26,7 @@ import { PdsAudioHost } from '../src/PdsAudio';
 import { TermsHost } from '../src/TermsPrompt';
 import { LegacyGatedHost } from '../src/LegacyGated';
 import { SiriHost } from '../src/siri/SiriHost';
+import { AccountSheet } from '../src/account/AccountSheet';
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -61,6 +62,8 @@ function Shell() {
   const auth = useAuth();
   const avatar = useMyAvatar(usesLiquidTabs ? null : auth.did);
   useFinishPendingLike();
+  // holding the you tab opens your accounts, like the desktop chip on web (the iOS 26 native tab bar takes no hold)
+  const [accounts, setAccounts] = useState(false);
   const tabs: { label: string; href: Href; icon: Icon; active: boolean }[] = [
     { label: 'Home', href: '/(main)/(home)', icon: House, active: tab === '(home)' },
     { label: 'Search', href: '/(main)/(search)/search', icon: Search, active: tab === '(search)' },
@@ -80,6 +83,9 @@ function Shell() {
   }}>
     {tabs.map(({ label, href, icon: Icon, active }) => <Link key={label} href={href} asChild>
       <Pressable accessibilityRole="link" accessibilityLabel={label} aria-current={active ? 'page' : undefined} accessibilityState={{ selected: active }}
+        onLongPress={label === 'You' ? () => setAccounts(true) : undefined}
+        accessibilityActions={label === 'You' ? [{ name: 'longpress', label: 'your accounts' }] : undefined}
+        onAccessibilityAction={label === 'You' ? event => { if (event.nativeEvent.actionName === 'longpress') setAccounts(true); } : undefined}
         style={{ minHeight: 48, flex: 1, paddingHorizontal: 8, borderRadius: 12, gap: 2,
           flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
         {label === 'You' && avatar ? <View style={{ borderRadius: 13, borderWidth: 1.5, borderColor: active ? theme.accent : 'transparent', padding: 1 }}><Cover uri={avatar} size={22} round instant /></View>
@@ -127,6 +133,7 @@ function Shell() {
         </Stack>
         {dock}
         {nav}
+        {accounts && <AccountSheet close={() => setAccounts(false)} />}
       </View>
     </View>
   </SafeAreaView>;
