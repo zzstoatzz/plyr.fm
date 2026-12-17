@@ -1,3 +1,5 @@
+export type ScopeSet = { include: string; parts: readonly string[] };
+
 /**
  * The scope to ask for when adding grants (teal.fm, reporting, the review queue) to a session.
  *
@@ -9,12 +11,22 @@
  * request is built only from this client's registered parts: those the session already holds,
  * matched by meaning rather than by spelling, plus the new ones.
  */
-export function upgradeScope(registered: readonly string[], granted: string, parts: readonly string[], did?: string): string {
+export function upgradeScope(registered: readonly string[], granted: string, parts: readonly string[], did?: string, sets: readonly ScopeSet[] = []): string {
 	const byMeaning = new Map(registered.map(part => [meaning(part), part]));
+	const grantedMeanings = new Set(granted.split(' ').filter(Boolean).map(part => meaning(part, did)));
 	const held = new Set<string>();
-	for (const part of granted.split(' ').filter(Boolean)) {
-		const match = byMeaning.get(meaning(part, did));
+	for (const part of grantedMeanings) {
+		const match = byMeaning.get(part);
 		if (match) held.add(match);
+	}
+	// a host hands back a permission set as the parts it expanded to; a session holding all of a
+	// set's parts (or, from an older sign-in, the same parts asked for one by one) asks for the set
+	for (const set of sets) {
+		if (!registered.includes(set.include)) continue;
+		const covered = set.parts.map(part => meaning(part));
+		if (!held.has(set.include) && !covered.every(part => grantedMeanings.has(part))) continue;
+		held.add(set.include);
+		for (const part of covered) { const match = byMeaning.get(part); if (match) held.delete(match); }
 	}
 	for (const part of parts) {
 		if (!registered.includes(part)) throw new Error(`${part} is not in this client's registered scope`);
