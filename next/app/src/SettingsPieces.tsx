@@ -6,14 +6,16 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { useAppearance } from './appearance';
 
-export function SettingsSection({ title, icon: Icon, children }: { title: string; icon: Icon; children: ReactNode }) {
+// danger sets a section apart (red heading and edge, extra space above) so nothing in it sits near everyday rows
+export function SettingsSection({ title, icon: Icon, danger, children }: { title: string; icon: Icon; danger?: boolean; children: ReactNode }) {
   const theme = useAppearance();
-  return <View style={{ gap: 10 }}>
+  const tone = danger ? theme.danger : theme.muted;
+  return <View style={{ gap: 10, marginTop: danger ? 28 : 0 }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
-      <Icon size={18} color={theme.muted} />
-      <Text accessibilityRole="header" aria-level={2} style={{ color: theme.muted, fontSize: 14 * theme.scale, fontWeight: '600' }}>{title}</Text>
+      <Icon size={18} color={tone} />
+      <Text accessibilityRole="header" aria-level={2} style={{ color: tone, fontSize: 14 * theme.scale, fontWeight: '600' }}>{title}</Text>
     </View>
-    <View style={{ borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.hairline, overflow: 'hidden' }}>{children}</View>
+    <View style={{ borderRadius: 14, borderWidth: danger ? 1 : StyleSheet.hairlineWidth, borderColor: danger ? theme.danger : theme.hairline, overflow: 'hidden' }}>{children}</View>
   </View>;
 }
 
