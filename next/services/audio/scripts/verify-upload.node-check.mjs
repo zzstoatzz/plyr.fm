@@ -26,6 +26,7 @@ for (const state of ['complete', 'transferring']) test(`resume refuses ${state =
     const path = new URL(url).pathname;
     if (path.endsWith('createSession')) return Response.json({ did: owner, accessJwt: 'session' });
     if (path.endsWith('getServiceAuth')) return Response.json({ token: 'scoped-token' });
+    if (path.endsWith('/v1/terms')) return Response.json({ current: '2026-12-17', accepted: '2026-12-17' });
     if (path.endsWith('/authorize')) return Response.json({ capability: 'capability', expiresAt: Date.now() + 299000, uploadUrl: audioUrl.replace('/media/', '/v1/uploads/') });
     assert.ok(!init.method || init.method === 'GET', 'resume preflight must not mutate');
     if (path.endsWith('getRecord')) return Response.json({ value: { title: 'existing record' } });
@@ -51,6 +52,7 @@ for (const failure of [undefined, 'start-invalid', 'start-lost', 'part', 'status
     const body = () => JSON.parse(init.body);
     if (path.endsWith('createSession')) return response({ did: owner, accessJwt: 'session' });
     if (path.endsWith('getServiceAuth')) return response({ token: 'scoped-token' });
+    if (path.endsWith('/v1/terms')) return response({ current: '2026-12-17', accepted: '2026-12-17' });
     if (path.endsWith('/authorize')) {
       admission = body();
       const hash = createHash('sha256').update(owner).digest('hex');
@@ -179,6 +181,7 @@ for (const lostReceipt of [false, true]) test(`prepublication cancels the transf
     const address = new URL(url);
     if (address.pathname.endsWith('createSession')) return Response.json({ did: owner, accessJwt: 'session' });
     if (address.pathname.endsWith('getServiceAuth')) return Response.json({ token: 'scoped-token' });
+    if (address.pathname.endsWith('/v1/terms')) return Response.json({ current: '2026-12-17', accepted: '2026-12-17' });
     if (address.pathname.endsWith('getRecord')) {
       assert.equal(init.method, 'GET');
       assert.equal(address.searchParams.get('repo'), owner);

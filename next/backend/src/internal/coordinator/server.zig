@@ -6,6 +6,7 @@ const protocol = @import("../jams/protocol.zig");
 const room_store = @import("../jams/store.zig");
 const queue_record = @import("../jams/queue_record.zig");
 const account_preferences = @import("preferences.zig");
+const account_terms = @import("../account/terms.zig");
 const upload_admission = @import("../uploads/admission.zig");
 const download_authorization = @import("../downloads/authorization.zig");
 const PostgresRestrictions = @import("../space/postgres_restrictions.zig").PostgresRestrictions;
@@ -55,6 +56,9 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
         context.download_settings.?.restrictions = context.space_restrictions.?.restrictions();
     }
     context.upload_settings = try upload_admission.fromEnvironment(a, settings.track_collection, context.auth_config.identity());
+    if (context.records) |records| if (context.upload_settings) |*upload_settings| {
+        upload_settings.terms = .{ .pool = records.pool };
+    };
     defer context.store.deinit();
     defer context.tickets.deinit();
     defer if (context.records) |*records| records.deinit();
@@ -446,6 +450,7 @@ const Handler = struct {
             defer _ = context.upload_admissions.fetchSub(1, .acq_rel);
             return upload(conn, a, body, origin, context, upload_settings, if (upload_inspect) .inspect else if (legacy_gated) .legacy_gated else .authorize) catch |err| {
                 traced.failed(err);
+                if (err == error.TermsRequired) return http(conn, a, 403, terms_required, origin);
                 http(conn, a, switch (err) {
                     error.InvalidUpload => 400,
                     error.InvalidIdentity, error.UploadPaused => 403,
@@ -455,12 +460,23 @@ const Handler = struct {
         }
         const personal_join = std.mem.eql(u8, url, "/v1/playback/join");
         const settings = std.mem.eql(u8, url, "/v1/preferences");
-        if (!std.mem.eql(u8, method, "POST") or (!personal_join and !settings and !std.mem.eql(u8, url, "/v1/jams/join")) or body.len > (if (personal_join) @as(usize, 63 * 1024) else 60 * 1024)) return http(conn, a, 404, "{}", origin);
+        const terms_request = std.mem.eql(u8, url, "/v1/terms");
+        if (!std.mem.eql(u8, method, "POST") or (!personal_join and !settings and !terms_request and !std.mem.eql(u8, url, "/v1/jams/join")) or body.len > (if (personal_join) @as(usize, 63 * 1024) else 60 * 1024)) return http(conn, a, 404, "{}", origin);
         if (context.admissions.fetchAdd(1, .acq_rel) >= 2) {
             _ = context.admissions.fetchSub(1, .acq_rel);
             return http(conn, a, 503, "{}", origin);
         }
         defer _ = context.admissions.fetchSub(1, .acq_rel);
+        if (terms_request) return termsStatus(conn, a, body, origin, context) catch |err| {
+            traced.failed(err);
+            std.log.warn("terms request failed: {s}", .{@errorName(err)});
+            if (err == error.StaleTerms) return http(conn, a, 409, std.json.Stringify.valueAlloc(a, .{ .@"error" = "StaleTerms", .current = account_terms.current_version }, .{}) catch return, origin);
+            http(conn, a, switch (err) {
+                error.InvalidRequest => 400,
+                error.InvalidIdentity => 403,
+                else => 503,
+            }, "{}", origin);
+        };
         if (settings) return preferences(conn, a, body, origin, context) catch |err| {
             traced.failed(err);
             std.log.warn("settings request failed: {s}", .{@errorName(err)});
@@ -497,6 +513,28 @@ fn preferences(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, or
     const store: account_preferences.Preferences = .{ .pool = records.pool };
     const value = if (request.patch.empty()) try store.read(a, owner.actor) else try store.merge(a, owner.actor, request.patch);
     http(conn, a, 200, try std.fmt.allocPrint(a, "{{\"preferences\":{s}}}", .{value}), origin);
+}
+
+const terms_required =
+    \\{"error":"TermsRequired","message":"accept plyr.fm's updated terms to upload. sign in at plyr.fm to read and accept them."}
+;
+
+/// Which terms version the account accepted last, and the current one. With
+/// `accept`, first records that the account accepts that (current) version.
+fn termsStatus(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context) !void {
+    const Request = struct { serviceToken: []const u8, accept: ?[]const u8 = null, source: account_terms.Source = .web };
+    const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.InvalidRequest;
+    const records = context.records orelse return error.TermsUnavailable;
+    const owner = auth.admitOwner(a, context.io, context.settings_auth, request.serviceToken) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => try auth.admitOwner(a, context.io, context.auth_config, request.serviceToken),
+    };
+    const store: account_terms.Terms = .{ .pool = records.pool };
+    if (request.accept) |version| {
+        try store.accept(owner.actor, version, request.source);
+        std.log.info("terms {s} accepted ({s})", .{ version, @tagName(request.source) });
+    }
+    http(conn, a, 200, try std.json.Stringify.valueAlloc(a, try store.status(a, owner.actor), .{}), origin);
 }
 
 fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context, personal_join: bool) !void {

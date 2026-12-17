@@ -23,6 +23,7 @@ import { usePreferences } from '../src/preferences';
 import { usesLiquidTabs } from '../src/tab-platform';
 import { UploadQueueHost } from '../src/publishing/UploadQueue';
 import { PdsAudioHost } from '../src/PdsAudio';
+import { TermsHost } from '../src/TermsPrompt';
 import { LegacyGatedHost } from '../src/LegacyGated';
 import { SiriHost } from '../src/siri/SiriHost';
 
@@ -44,6 +45,7 @@ export default function RootLayout() {
           <PdsAudioHost />
           <LegacyGatedHost />
           <SiriHost />
+          <TermsHost />
           <RadioPlayback><SleepTimerHost /></RadioPlayback>
         </RadioProvider>
       </PlaybackProvider>
