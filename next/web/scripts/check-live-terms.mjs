@@ -56,6 +56,7 @@ try {
       throw new Error(`terms prompt failed at ${stage}: ${error.message}`);
     } finally {
       if (consented) await account.signOut(page, '/settings').catch(() => {});
+      await context.unrouteAll({ behavior: 'ignoreErrors' });
       await context.close();
     }
   }
