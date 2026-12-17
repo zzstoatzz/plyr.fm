@@ -181,6 +181,8 @@ pub const Config = struct {
                 // lives as long as the process
                 .policy_collection = try policyCollection(std.heap.page_allocator, track_collection),
                 .plc_url = getenv("PLC_DIRECTORY_URL") orelse "https://plc.directory",
+                .public_did = getenv("PUBLIC_SERVICE_DID"),
+                .jams_endpoint = getenv("JAM_PUBLIC_URL"),
                 // lives as long as the process
                 .sync_client_id = if (space_sync) |sync| try sync.clientId(std.heap.page_allocator) else null,
             } else null,

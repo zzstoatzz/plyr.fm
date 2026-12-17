@@ -38,8 +38,9 @@
   {#if copy}
     <h2 id={titleId}>{copy.title}</h2>
     <p class="lead">{copy.lead}</p>
-    <ul>{#each copy.points as point (point)}<li>{point}</li>{/each}</ul>
-    <p class="links">read the full <a href={resolve('/(app)/terms')}>terms</a> and <a href={resolve('/(app)/privacy')}>privacy policy</a></p>
+    <ul>{#each copy.points as point (point.label)}<li><b>{point.label}</b><span>{point.text}</span></li>{/each}</ul>
+    <a class="full" href={resolve('/(app)/terms')}>read the full terms <span aria-hidden="true">→</span></a>
+    <p class="also">and the <a href={resolve('/(app)/privacy')}>privacy policy</a></p>
     {#if terms.state.error}<p class="error" role="alert">{terms.state.error}</p>{/if}
     <div class="actions">
       <button class="text-button out" type="button" disabled={terms.state.busy || leaving} onclick={signOut}>sign out</button>
@@ -53,11 +54,15 @@
   .terms::backdrop { background: rgb(0 0 0 / 0.6); }
   h2 { margin: 0 0 0.25rem; font-size: 1.5rem; line-height: 1.15; }
   .lead { margin: 0 0 1rem; color: var(--muted); font-size: var(--t-15); }
-  ul { display: grid; gap: 0.6rem; margin: 0 0 1rem; padding: 0; list-style: none; }
-  li { display: flex; gap: 0.6rem; line-height: 1.35; }
-  li::before { content: ''; flex: none; width: 0.45rem; height: 0.45rem; margin-top: 0.45rem; border-radius: 50%; background: var(--accent); }
-  .links { margin: 0 0 1.25rem; color: var(--muted); font-size: var(--t-15); }
-  .links a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+  ul { display: grid; gap: 0.75rem; margin: 0 0 0.75rem; padding: 0.9rem 1rem; list-style: none; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--raised); }
+  li { display: grid; gap: 0.1rem; line-height: 1.35; }
+  li b { font-size: var(--t-15); }
+  li span { color: var(--muted); font-size: var(--t-15); }
+  .full { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; min-height: 2.9rem; margin: 0 0 0.45rem; padding: 0 1rem; border: 1px solid var(--line); border-radius: 0.75rem; color: var(--text); font-weight: 700; text-decoration: none; }
+  .full span { color: var(--accent); }
+  .full:hover { background: var(--hover); }
+  .also { margin: 0 0 1.2rem; color: var(--muted); font-size: var(--t-15); }
+  .also a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
   .error { margin: 0 0 0.75rem; color: var(--text); font-size: var(--t-15); }
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 0.6rem; }
   .go { min-height: 2.75rem; padding: 0 1.3rem; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 700; }

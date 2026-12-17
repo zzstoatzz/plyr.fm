@@ -20,7 +20,7 @@ const LIMIT = 8;
  * This remembers, per account on this device, which of those grants its last session held, and
  * every sign-in to that account asks for them again with the standard parts.
  */
-export function createKeptGrants(store: KeptGrantStore, registered: readonly string[], moderatorParts: readonly string[], sets: readonly ScopeSet[] = []) {
+export function createKeptGrants(store: KeptGrantStore, registered: readonly string[], moderatorParts: readonly string[], sets: readonly ScopeSet[] = [], aliases: ReadonlyMap<string, string> = new Map()) {
 	const addOns = new Set<string>([...TEAL_SCOPE_PARTS, ...moderatorParts].filter(part => registered.includes(part)));
 
 	function entries(): Entry[] {
@@ -45,7 +45,7 @@ export function createKeptGrants(store: KeptGrantStore, registered: readonly str
 
 	/** the add-on grants `scope` holds, in their registered wording */
 	function held(scope: string, did: string): string[] {
-		return upgradeScope(registered, scope, [], did, sets).split(' ').filter(part => addOns.has(part));
+		return upgradeScope(registered, scope, [], did, sets, aliases).split(' ').filter(part => addOns.has(part));
 	}
 
 	return {
@@ -76,7 +76,7 @@ export function createKeptGrants(store: KeptGrantStore, registered: readonly str
 		/** the scope a sign-in as `identifier` (a handle or DID) asks for: `base` plus what that account had added here */
 		scopeFor(identifier: string, base: readonly string[]): string {
 			const entry = find(identifier);
-			return upgradeScope(registered, (entry?.parts ?? []).join(' '), base, entry?.did, sets);
+			return upgradeScope(registered, (entry?.parts ?? []).join(' '), base, entry?.did, sets, aliases);
 		},
 	};
 }

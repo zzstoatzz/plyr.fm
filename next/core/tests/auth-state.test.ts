@@ -5,7 +5,7 @@ import type { AuthConfig } from '../src/auth-config.ts';
 
 const never = () => false;
 const config = {
-  BASE_SCOPE_PARTS: [], SCOPE_PARTS: [], SYNC_SCOPE_PARTS: [],
+  BASE_SCOPE_PARTS: [], SCOPE_PARTS: [], SYNC_SCOPE_PARTS: [], AUDIENCE_ALIASES: new Map(),
   hasJamGrant: never, hasSyncGrant: never, hasPrivatePublishGrant: never, hasPrivateDeleteGrant: never, hasUploadGrant: never,
   hasDownloadGrant: never, hasPolicyGrant: never, hasCommentGrant: never, hasPreferencesGrant: never, hasCloseGrant: never, hasReportGrant: never, hasModeratorGrant: never, hasPlaylistGrant: never
 } as unknown as AuthConfig;

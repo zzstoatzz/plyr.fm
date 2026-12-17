@@ -6,15 +6,28 @@ const service_auth = @import("../atproto/service_auth.zig");
 
 pub const Config = struct {
     audience: []const u8,
+    previous_audience: ?[]const u8 = null,
     method: []const u8,
     space_type: []const u8,
     plc_url: []const u8 = "https://plc.directory",
     test_pds_origin: ?[]const u8 = null,
 
+    /// The DID document for the did:web `host` is, when one of the coordinator's names lives
+    /// there (the old jams name on jams.next.plyr.fm; the current one is served by the api).
+    pub fn didDocument(self: Config, allocator: std.mem.Allocator, host: []const u8, endpoint: []const u8) !?[]const u8 {
+        for ([_]?[]const u8{ self.audience, self.previous_audience }) |candidate| {
+            const audience = candidate orelse continue;
+            const did = audience[0 .. std.mem.indexOfScalar(u8, audience, '#') orelse audience.len];
+            if (!std.mem.startsWith(u8, did, "did:web:") or !std.ascii.eqlIgnoreCase(did["did:web:".len..], host)) continue;
+            return try std.json.Stringify.valueAlloc(allocator, .{ .id = did, .service = .{.{ .id = audience[did.len..], .type = "PlyrJamCoordinator", .serviceEndpoint = endpoint }} }, .{});
+        }
+        return null;
+    }
+
     /// The service-auth half of this config: who the coordinator is and
     /// which method a join token must name.
     pub fn identity(self: Config) service_auth.Resolved {
-        return .{ .audience = self.audience, .method = self.method, .plc_url = self.plc_url };
+        return .{ .audience = self.audience, .previous_audience = self.previous_audience, .method = self.method, .plc_url = self.plc_url };
     }
 };
 
@@ -151,4 +164,15 @@ test "only an unknown credential method permits a legacy exchange" {
     try std.testing.expect(!credentialMethodUnknown(a, .not_found, "{\"error\":\"SpaceNotFound\"}"));
     try std.testing.expect(!credentialMethodUnknown(a, .forbidden, "{\"error\":\"UnknownMethod\"}"));
     try std.testing.expect(!credentialMethodUnknown(a, .not_found, "not found"));
+}
+
+test "the coordinator's did.json is the name its host carries" {
+    const config: Config = .{ .audience = "did:web:api.plyr.fm#plyr_jams", .previous_audience = "did:web:jams.next.plyr.fm#jams", .method = "m", .space_type = "t" };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const doc = (try config.didDocument(arena.allocator(), "jams.next.plyr.fm", "https://jams.next.plyr.fm")).?;
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), doc, .{});
+    try std.testing.expectEqualStrings("did:web:jams.next.plyr.fm", parsed.object.get("id").?.string);
+    try std.testing.expectEqualStrings("#jams", parsed.object.get("service").?.array.items[0].object.get("id").?.string);
+    try std.testing.expect(try config.didDocument(arena.allocator(), "plyr-jams-next.fly.dev", "x") == null);
 }

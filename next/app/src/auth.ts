@@ -3,7 +3,7 @@ import { ExpoOAuthClient, TokenInvalidError, TokenRefreshError, TokenRevokedErro
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
 import { createKeptGrants } from '@plyr/next-core/kept-grants';
-import { ACTIVE_SETS, BASE_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, GRANULAR_SCOPE_PARTS, NATIVE_REDIRECT_URI, MODERATOR_SCOPE_PARTS, PERMISSION_SETS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
+import { ACTIVE_SETS, ALIAS_SCOPE_PARTS, AUDIENCE_ALIASES, BASE_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, GRANULAR_SCOPE_PARTS, NATIVE_REDIRECT_URI, MODERATOR_SCOPE_PARTS, PERMISSION_SETS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
 import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { restoreWithin, type RestoreOutcome } from './auth-restore';
 import { clearAuth, getAuth, scopeFor, setAuth, subscribeAuth } from './auth-state';
@@ -19,10 +19,10 @@ const ACTIVE_KEY = 'plyr-next:active-did';
 const RESTORE_DEADLINE_MS = 8000;
 
 // the same list the served native client metadata registers
-const REGISTERED_SCOPE = registeredScopeParts({ SCOPE_PARTS, MODERATOR_SCOPE_PARTS, GRANULAR_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, PERMISSION_SETS });
+const REGISTERED_SCOPE = registeredScopeParts({ SCOPE_PARTS, MODERATOR_SCOPE_PARTS, GRANULAR_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, PERMISSION_SETS, ALIAS_SCOPE_PARTS });
 let grantedScope = '';
 // a sign-in asks again for the grants this account had added here (teal.fm, the review queue)
-const keptGrants = createKeptGrants({ read: readLocal, write: writeLocal }, REGISTERED_SCOPE, MODERATOR_SCOPE_PARTS, ACTIVE_SETS);
+const keptGrants = createKeptGrants({ read: readLocal, write: writeLocal }, REGISTERED_SCOPE, MODERATOR_SCOPE_PARTS, ACTIVE_SETS, AUDIENCE_ALIASES);
 // plyr.fm's own client; the reversed host is the app's URL scheme (fm.plyr)
 const CLIENT_ID = `${SITE_URL}/oauth-native-client-metadata.json`;
 // builds before the plyr.fm move signed in as next.plyr.fm (scheme fm.plyr.next). Those
@@ -151,7 +151,7 @@ export async function authorizeScrobbling() {
 	const { did, agent } = getAuth();
 	if (!did) throw new PlainError('sign in to connect teal.fm');
 	if (canScrobble()) return;
-	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, TEAL_SCOPE_PARTS, did, ACTIVE_SETS);
+	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, TEAL_SCOPE_PARTS, did, ACTIVE_SETS, AUDIENCE_ALIASES);
 	await prepareQueueLogin();
 	if (getAuth().agent !== agent) throw new PlainError('account changed');
 	const session = await signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });
@@ -176,7 +176,7 @@ async function authorizeGrant(part: string, granted: (scope: string) => boolean,
 	const { did, agent } = getAuth();
 	if (!did) throw new Error(signedOut);
 	if (granted(grantedScope)) return;
-	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, [part], did, ACTIVE_SETS);
+	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, [part], did, ACTIVE_SETS, AUDIENCE_ALIASES);
 	await prepareQueueLogin();
 	if (getAuth().agent !== agent) throw new PlainError('account changed');
 	const session = await signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });

@@ -80,6 +80,9 @@ pub fn verify(
 /// finds them: the coordinator's endpoints, uploads and downloads.
 pub const Resolved = struct {
     audience: []const u8,
+    /// the name this service went by before `audience`; sessions granted under
+    /// it keep minting tokens for it until they sign in again
+    previous_audience: ?[]const u8 = null,
     method: []const u8,
     plc_url: []const u8 = "https://plc.directory",
 };
@@ -102,7 +105,8 @@ pub fn verifyResolved(allocator: std.mem.Allocator, io: std.Io, token: []const u
     resolver.plc_url = config.plc_url;
     var keys: DocumentKeys = .{ .resolver = &resolver };
     const now = std.Io.Timestamp.now(io, .real).toSeconds();
-    const issuer = verify(allocator, now, token, .{ .audiences = &.{config.audience}, .method = config.method }, keys.lookup()) catch |err| return switch (err) {
+    const both = [_][]const u8{ config.audience, config.previous_audience orelse config.audience };
+    const issuer = verify(allocator, now, token, .{ .audiences = &both, .method = config.method }, keys.lookup()) catch |err| return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
         error.IssuerKeyUnavailable => if (keys.unresolved) error.IdentityUnavailable else error.InvalidIdentity,
         else => error.InvalidIdentity,

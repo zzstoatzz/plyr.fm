@@ -444,6 +444,15 @@ jobs:
           echo "$labels" | jq -e --arg src "$labeler" '(.labels | length > 0) and all(.labels[]; .src == $src)' > /dev/null
           echo "labeler signing as $labeler"
 
+      # sign-in grants name plyr's services as did:web:api.plyr.fm; a PDS resolves it here
+      - name: check plyr's public service identity
+        run: |
+          public="$(sed -n 's/^ *PUBLIC_SERVICE_DID = "\(.*\)"/\1/p' next/backend/fly.canary.toml)"
+          host="${public#did:web:}"
+          doc="$(curl --fail --silent --retry 5 --retry-all-errors "https://${host}/.well-known/did.json")"
+          echo "$doc" | jq -e --arg id "$public" '.id == $id and any(.service[]; .id == "#plyr_appview") and any(.service[]; .id == "#plyr_jams")' > /dev/null
+          echo "$public resolves"
+
       # flyctl deploy leaves a stopped machine stopped, so a worker that exited
       # once stayed down through every later deploy (the ingester, 2026-11-23,
       # silently for hours). Start any stopped worker, show what it logs, and
