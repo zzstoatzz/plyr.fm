@@ -59,6 +59,9 @@ instead. Add one when something bites.
   feature may depend on a capability only some PDSes offer.
 - **Records are shared with production.** Keep published lexicon shapes and
   preserve fields Next doesn't know.
+- **A new scope part breaks fresh sign-ins on zds for up to 10 minutes.** zds
+  caches client metadata and refuses any part it doesn't list. Register a part
+  (or a permission set's include) one deploy before sign-in asks for it.
 
 ## checks
 
