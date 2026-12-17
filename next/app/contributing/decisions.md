@@ -133,7 +133,7 @@ nate first. Add an entry when a PR settles something.
   grain rather than splitting by app area. `blob`, `createReport` and teal
   stay separate parts. The sets are built in `core/src/permission-sets.ts`;
   `bun run lexicons` writes `next/lexicons`, which publish on merge.
-- **plyr's services sign in as `did:web:api.plyr.fm`** (nate, 2026-12-17).
+- **plyr's services are named `did:web:api.plyr.fm` in sign-in grants** (nate, 2026-12-17).
   The appview is `#plyr_appview` and the jams coordinator `#plyr_jams`, so a
   consent screen never shows a next.plyr.fm name. The old names
   (`did:web:api.next.plyr.fm`, `did:web:jams.next.plyr.fm`) stay accepted and
