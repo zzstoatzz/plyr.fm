@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
 	import { addGrants, auth, authorizeScrobbling, canScrobble, forgetScrobbling, grantFailure } from '$lib/auth';
 	import { authConfig } from '$lib/auth-config';
 	import { player } from '$lib/player.svelte';
@@ -12,6 +13,7 @@
 	import { accents, fonts, prefs, scales, setPrefs, themes } from '$lib/prefs.svelte';
 	import { comments } from '$lib/listening/comments';
 	import AccountSettings from '$lib/account/AccountSettings.svelte';
+	import Icon from '$lib/ui/Icon.svelte';
 	import { rememberedSignIn, rememberedSignInAvailable, setRememberedSignIn } from '$lib/remembered-sign-in.svelte';
 
 	let account = $state.raw(auth.getAuth());
@@ -59,6 +61,13 @@
 
 <div class="page-content settings">
 	<h1>settings</h1>
+
+	{#if account.did}
+		<section aria-labelledby="account">
+			<h2 id="account">account</h2>
+			{#key account.did}<AccountSettings did={account.did} handle={account.handle} />{/key}
+		</section>
+	{/if}
 
 	<section aria-labelledby="appearance">
 		<h2 id="appearance">appearance</h2>
@@ -205,14 +214,26 @@
 				{:else if prefs.tealScrobbling && !granted}<p class="integration-status" role="status">sign in again to reconnect teal.fm on this device.</p>{/if}
 			</div>
 		</section>
-		<section aria-labelledby="account">
-			<h2 id="account">account</h2>
-			{#key account.did}<AccountSettings did={account.did} handle={account.handle} />{/key}
+		<section class="danger" aria-labelledby="danger-zone">
+			<h2 id="danger-zone">danger zone</h2>
+			<div class="card">
+				<a class="delete" data-testid="delete-account" href={resolve('/(app)/delete-account')}><Icon name="trash" size={19} /><span><strong>delete account</strong><small>remove everything you’ve made on plyr.fm</small></span><Icon name="chevron" size={15} /></a>
+			</div>
+			<p class="detail">you’ll confirm on the next screen.</p>
 		</section>
 	{/if}
 </div>
 
 <style>
+	.danger { margin-top: 2.5rem; }
+	.danger h2 { color: var(--danger, #e5534b); }
+	.danger .card { border-color: color-mix(in srgb, var(--danger, #e5534b) 55%, var(--line)); padding-inline: 0; }
+	.delete { display: flex; align-items: center; gap: 0.8rem; min-height: 3.5rem; padding: 0.55rem 1rem; color: var(--danger, #e5534b); border-radius: inherit; }
+	.delete:hover { background: var(--hover); text-decoration: none; }
+	.delete span { display: grid; flex: 1; min-width: 0; }
+	.delete strong { font-weight: 600; }
+	.delete small { color: var(--muted); font-size: var(--t-13-6); }
+	.danger .detail { margin: 0.5rem 0.25rem 0; font-size: var(--t-14); }
 	.settings { max-width: 44rem; display: grid; gap: 1.4rem; }
 	h2 { font-size: var(--t-18); margin-bottom: 0.55rem; }
 	.card { background: var(--surface); border: 1px solid var(--line); border-radius: 0.85rem; padding-inline: 1rem; }

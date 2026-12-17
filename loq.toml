@@ -626,3 +626,7 @@ max_lines = 538
 [[rules]]
 path = ".github/workflows/check-svelte-next.yml"
 max_lines = 507
+
+[[rules]]
+path = "next/web/src/lib/catalog/CreatorPortal.svelte"
+max_lines = 502

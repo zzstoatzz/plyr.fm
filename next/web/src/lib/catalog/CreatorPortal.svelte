@@ -21,6 +21,7 @@
   import PdsAudioCard from '$lib/account/PdsAudioCard.svelte';
   import AccountMenu from '$lib/account/AccountMenu.svelte';
   import Sheet from '$lib/ui/Sheet.svelte';
+  import HoldYouHint from '$lib/account/HoldYouHint.svelte';
   import { loadAlbums, loadPrivateTracks, loadProfile, loadTracks, portalFor } from './portal';
   import { tracksContext } from '@plyr/next-core/play-context';
   import PlayButton from '$lib/ui/PlayButton.svelte';
@@ -197,6 +198,7 @@
       </dl>
     {/if}
   </header>
+  <HoldYouHint />
 
   <nav class="actions" aria-label="your tools">
     <a class="action primary" href="/upload"><Icon name="upload" size={20} /><span>upload</span></a>

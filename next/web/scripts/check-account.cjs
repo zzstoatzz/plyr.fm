@@ -203,10 +203,26 @@ const coordinator = 'https://jams.next.plyr.fm';
     await page.waitForURL(origin + '/library');
     await account.click();
     await page.waitForURL(origin + '/portal');
-    // on a phone the you tab stays your page; your name there opens the same menu in a sheet
+    // on a phone a tap on the you tab is your page; holding it opens the desktop menu as a sheet
+    const holdHint = page.getByTestId('you-tab-hint');
+    await holdHint.waitFor();
+    const box = await account.boundingBox();
+    const at = { pointerType: 'touch', isPrimary: true, pointerId: 7, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, bubbles: true };
+    await account.dispatchEvent('pointerdown', at);
+    await page.waitForTimeout(600);
+    await account.dispatchEvent('pointerup', at);
+    await account.dispatchEvent('click', at);
+    const held = page.getByRole('dialog', { name: 'your accounts' });
+    await held.getByRole('button', { name: 'sign out' }).waitFor();
+    await held.getByRole('button', { name: 'add account' }).waitFor();
+    await held.getByRole('link', { name: /your page/ }).waitFor();
+    assert.equal(page.url(), origin + '/portal', 'holding the tab does not also follow it');
+    await holdHint.waitFor({ state: 'detached' });
+    await page.keyboard.press('Escape');
+    await held.waitFor({ state: 'hidden' });
+    // your name on the you page still opens it too
     await page.locator('main h1').getByRole('button').click();
-    const sheet = page.getByRole('dialog', { name: 'your accounts' });
-    await sheet.getByRole('button', { name: 'add account' }).waitFor();
+    const sheet = page.getByRole('dialog', { name: 'your accounts' }).last();
     await sheet.getByRole('button', { name: 'sign out' }).waitFor();
     assert.equal(await sheet.getByRole('link', { name: /your page/ }).count(), 0, 'the sheet leaves out the page it opened from');
     await page.keyboard.press('Escape');
@@ -219,6 +235,12 @@ const coordinator = 'https://jams.next.plyr.fm';
     await page.waitForURL(origin + '/settings');
     await page.getByRole('heading', { name: 'appearance', exact: true }).waitFor();
     await page.getByRole('heading', { name: 'playback', exact: true }).waitFor();
+    // account comes first; delete account sits alone in the danger zone at the end, away from sign out
+    const headings = await page.locator('main h2').allTextContents();
+    assert.equal(headings[0], 'account');
+    assert.equal(headings.at(-1), 'danger zone');
+    assert.equal(await page.getByRole('group', { name: 'your accounts' }).getByTestId('delete-account').count(), 0);
+    await page.getByRole('region', { name: 'danger zone' }).getByTestId('delete-account').waitFor();
     assert.equal(await page.locator('main').getByRole('link', { name: /your music|upload|portal/i }).count(), 0);
     assert.equal(await page.getByText(/queue sync|queue stays|queue is saved/i).count(), 0);
     if (process.env.SCREENS_OUTPUT) {

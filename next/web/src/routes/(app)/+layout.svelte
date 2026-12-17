@@ -13,6 +13,9 @@
 	import PdsAudioSheet from '$lib/account/PdsAudioSheet.svelte';
 	import TermsPrompt from '$lib/account/TermsPrompt.svelte';
 	import AccountMenu from '$lib/account/AccountMenu.svelte';
+	import Sheet from '$lib/ui/Sheet.svelte';
+	import { pressMenu } from '$lib/listening/press-menu';
+	import { oneTimeHint } from '$lib/hints.svelte';
 	import { faces, lookUp } from '$lib/account/faces.svelte';
 	import { pdsAudio } from '$lib/account/pds-audio.svelte';
 	import { createDockPull } from '$lib/dock-pull';
@@ -54,6 +57,9 @@
 		accountMenu.style.left = `${collapsed ? at.right + 8 : at.left}px`;
 		accountMenu.style.bottom = `${innerHeight - (collapsed ? at.bottom : at.top - 8)}px`;
 	}
+	// on phones, holding the you tab opens the same menu as a sheet
+	let accountSheet = $state<Sheet>();
+	const holdHint = oneTimeHint('you-tab.hold');
 	const links = [
 		{ path: '/', label: 'home', icon: 'ph_home', filled: 'ph_home_f' },
 		{ path: '/search', label: 'search', icon: 'ph_search', filled: 'ph_search_f' },
@@ -320,7 +326,7 @@
 				<span class="tab-label label">you</span>
 				<span class="who"><strong>{identity?.name || (account.handle ? '@' + account.handle : 'your account')}</strong>{#if account.handle && identity?.name}<small>@{account.handle}</small>{/if}</span>
 			{/snippet}
-			<a href={resolve('/(app)/portal')} class="account phone-only" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>{@render chip()}</a>
+			<a href={resolve('/(app)/portal')} class="account phone-only" use:pressMenu={() => { holdHint.dismiss(); accountSheet?.show(); }} oncontextmenu={event => event.preventDefault()} class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>{@render chip()}</a>
 			<button bind:this={accountButton} type="button" class="account desktop-only" class:open={accountMenuOpen} class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined} popovertarget="account-menu" aria-expanded={accountMenuOpen}>
 				{@render chip()}<span class="updown"><Icon name="ph_updown" size={14} /></span>
 			</button>
@@ -332,6 +338,7 @@
 		<div bind:this={accountMenu} id="account-menu" class="account-menu" popover="auto" onbeforetoggle={placeAccountMenu} ontoggle={event => { accountMenuOpen = event.newState === 'open'; }}>
 			{#if accountMenuOpen}<AccountMenu close={() => accountMenu?.hidePopover()} />{/if}
 		</div>
+		<Sheet bind:this={accountSheet} title="your accounts"><div class="account-sheet"><AccountMenu close={() => accountSheet?.close()} /></div></Sheet>
 	{/if}
 	<main id="main" tabindex="-1">{@render children()}</main>
 	{#if queuePanelOpen}
@@ -439,6 +446,7 @@
 		.collapsed nav .account .tab-label { width: auto; height: auto; overflow: visible; clip-path: none; }
 		.collapsed .group-label { height: 1px; margin: 0.9rem 0.6rem; padding: 0; overflow: hidden; color: transparent; background: var(--line); }
 	}
+	.account-sheet { padding: 0 0.6rem; }
 	.account-menu { position: fixed; inset: auto auto 0 0; width: 17.5rem; overflow: visible; margin: 0; padding: 0.3rem; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 0.875rem; box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.3); }
 	.shortcuts { width: min(30rem, calc(100% - 2rem)); height: fit-content; max-height: calc(100dvh - 2rem); margin: auto; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
 	.shortcuts header, .shortcuts dl div { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
@@ -463,6 +471,7 @@
 		nav :is(a, button).active, nav :is(a, button).active:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 700; }
 		nav :is(a, button):focus-visible { outline-offset: -3px; }
 		nav .account .profile-avatar, nav .account .profile-avatar :global(svg) { width: 1.5rem; height: 1.5rem; }
+		nav a.account { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 		dialog:not(.shortcuts) { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
 		dialog.now-sheet { overscroll-behavior: contain; }
 		.now-sheet::backdrop { background: rgb(0 0 0 / var(--player-backdrop, 0.18)); }
