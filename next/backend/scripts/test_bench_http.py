@@ -40,9 +40,7 @@ class _CookieHandler(_Handler):
 
 
 def test_parse_target_applies_scheme_default_ports() -> None:
-    assert parse_target("https://plyr.fm") == HttpTarget(
-        "https", "plyr.fm", 443
-    )
+    assert parse_target("https://plyr.fm") == HttpTarget("https", "plyr.fm", 443)
     assert parse_target("http://127.0.0.1:8000/") == HttpTarget(
         "http", "127.0.0.1", 8000
     )
