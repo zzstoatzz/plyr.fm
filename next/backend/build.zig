@@ -56,6 +56,9 @@ pub fn build(b: *std.Build) void {
     root_module.addAnonymousImport("migration_0036_account_preferences", .{
         .root_source_file = b.path("migrations/0036_add_account_preferences.sql"),
     });
+    root_module.addAnonymousImport("migration_0078_terms_acceptances", .{
+        .root_source_file = b.path("migrations/0078_add_terms_acceptances.sql"),
+    });
     root_module.addAnonymousImport("migration_0037_account_labels", .{
         .root_source_file = b.path("migrations/0037_add_account_label_policies.sql"),
     });

@@ -3,6 +3,7 @@ const zat = @import("zat");
 const logfire = @import("logfire");
 const service_auth = @import("../atproto/service_auth.zig");
 const audio_format = @import("../media/audio_format.zig");
+const terms = @import("../account/terms.zig");
 
 pub const max_bytes = 1_610_612_736;
 pub const Processing = struct { recipe: []const u8, outputBudget: u64 };
@@ -36,6 +37,8 @@ pub const Settings = struct {
     track_collection: []const u8,
     identity: service_auth.Resolved,
     processing_enabled: bool = false,
+    /// storing someone's audio needs them to have accepted the current terms
+    terms: ?terms.Terms = null,
 };
 
 pub fn validId(id: []const u8) bool {
@@ -117,6 +120,7 @@ fn authorizeTraced(span: logfire.Span, a: std.mem.Allocator, io: std.Io, setting
     const owner = (try service_auth.verifyResolved(a, io, request.serviceToken, settings.identity)).issuer;
     span.setAttribute("upload.owner_did", owner);
     try requireAllowed(a, owner);
+    if (settings.terms) |accepted| if (!try accepted.acceptedCurrent(owner)) return error.TermsRequired;
     try validate(request, owner, settings.track_collection);
     const container = try admittedFormat(request);
     const expiry = (std.Io.Timestamp.now(io, .real).toSeconds() + 300) * 1000;

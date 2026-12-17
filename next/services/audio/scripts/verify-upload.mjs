@@ -146,6 +146,23 @@ async function verifyPrepublication(makeTransport, source, audioUrl, recordUrl) 
   console.log('deployed admission, multipart receipt, cancellation and quota release verified; no record or public media');
 }
 
+/** The coordinator stores audio only for accounts that accepted the current terms; the fixture account accepts first. */
+async function acceptTerms(session, xrpc) {
+  const terms = async accept => {
+    const auth = new URLSearchParams({ aud: 'did:web:jams.next.plyr.fm#jams', lxm: 'fm.plyr.next.jam.join' });
+    const { token } = await json(`${xrpc('com.atproto.server.getServiceAuth')}?${auth}`, { headers: { authorization: `Bearer ${session.accessJwt}` } });
+    const response = await request(`${coordinator}/v1/terms`, post({ serviceToken: token, source: 'web', ...(accept ? { accept } : {}) }));
+    // a coordinator from before terms acceptance has nothing to accept
+    if (response.status === 404) return null;
+    assert.ok(response.ok, `/v1/terms: HTTP ${response.status}`);
+    return response.json();
+  };
+  const status = await terms();
+  if (!status) return;
+  const { current, accepted } = status;
+  if (accepted !== current) assert.equal((await terms(current)).accepted, current, 'fixture account terms acceptance did not stick');
+}
+
 export async function main({ deleteObject = deleteFixtureObject, verifyProcessing = verifyProcessedMedia } = {}) {
   const prepublication = process.env.VERIFY_UPLOAD_PREPUBLICATION === 'true';
   const required = ['LIVE_CHECK_PDS', 'LIVE_CHECK_HANDLE', 'LIVE_CHECK_PASSWORD'];
@@ -169,6 +186,7 @@ export async function main({ deleteObject = deleteFixtureObject, verifyProcessin
   assert.ok(typeof session.did === 'string' && session.did.startsWith('did:'), 'invalid fixture DID');
   assert.ok(typeof session.accessJwt === 'string', 'missing fixture session');
   if (process.env.DIAGNOSE_UPLOAD === 'true') return diagnose(session.did, xrpc);
+  await acceptTerms(session, xrpc);
   const owner = session.did, { rkey, uploadId, resume } = identity;
   const ownerHash = createHash('sha256').update(owner).digest('hex');
   const object = `plyr-next-audio/uploads/${ownerHash}/${uploadId}`;

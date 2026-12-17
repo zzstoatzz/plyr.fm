@@ -540,7 +540,7 @@ max_lines = 1035
 
 [[rules]]
 path = "next/backend/src/internal/coordinator/server.zig"
-max_lines = 631
+max_lines = 669
 
 [[rules]]
 path = "next/backend/src/internal/projection/postgres_track_store.zig"
@@ -589,7 +589,7 @@ max_lines = 532
 
 [[rules]]
 path = "next/backend/src/main.zig"
-max_lines = 535
+max_lines = 536
 
 [[rules]]
 path = "next/web/src/lib/publishing/UploadForm.svelte"
@@ -622,3 +622,7 @@ max_lines = 507
 [[rules]]
 path = "next/backend/src/internal/metrics/postgres_stats_people_store.zig"
 max_lines = 538
+
+[[rules]]
+path = ".github/workflows/check-svelte-next.yml"
+max_lines = 507

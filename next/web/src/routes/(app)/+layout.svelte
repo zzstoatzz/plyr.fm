@@ -11,6 +11,7 @@
 	import { mountPrefs, restorePrefs } from '$lib/prefs.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import PdsAudioSheet from '$lib/account/PdsAudioSheet.svelte';
+	import TermsPrompt from '$lib/account/TermsPrompt.svelte';
 	import AccountMenu from '$lib/account/AccountMenu.svelte';
 	import { faces, lookUp } from '$lib/account/faces.svelte';
 	import { pdsAudio } from '$lib/account/pds-audio.svelte';
@@ -344,6 +345,7 @@
 
 {#if account.did}
 	<PdsAudioSheet />
+	<TermsPrompt />
 {/if}
 
 <Toasts />

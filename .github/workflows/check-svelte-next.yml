@@ -306,7 +306,7 @@ jobs:
     needs: deploy
     if: always() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.deploy.result == 'success') || (github.event_name == 'workflow_dispatch' && (inputs.target == 'verify-live-upload-consent' || inputs.target == 'verify-live-jam' || inputs.target == 'verify-live-like' || inputs.target == 'verify-live-publish' || inputs.target == 'verify-live-not-found' || inputs.target == 'verify-live-images' || inputs.target == 'verify-live-playback' || inputs.target == 'verify-live-access-picker' || inputs.target == 'sweep-live-test-tracks')))
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     concurrency: next-live-browser
     env:
       # runners have no IPv6 route; node's 250ms per address failed a deploy check on a slow handshake (12-14)
@@ -402,6 +402,14 @@ jobs:
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
           LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/check-live-access-picker.mjs
+      - name: verify the terms prompt, signed in
+        if: "!cancelled() && github.event_name == 'push'"
+        working-directory: next/web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-terms.mjs
       - name: delete every track the live checks uploaded
         # runs after the checks whatever they did, so a check that dies halfway never leaves its track on the test account
         if: "!cancelled()"

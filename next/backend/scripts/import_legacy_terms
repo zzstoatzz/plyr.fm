@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Copies who accepted the old plyr.fm's terms, and when, into
+# plyr_account.terms_acceptances with source 'legacy', so plyr.fm keeps that
+# history after the legacy database is gone. It changes nobody's prompt: every
+# legacy acceptance is for terms older than next's current version.
+#
+# Legacy kept one timestamp per account (public.user_preferences
+# .terms_accepted_at) and no version. The version recorded here is the one
+# legacy itself treated as accepted: the newest `terms_last_updated` at or
+# before that time (backend/src/backend/config.py history: 2026-02-04,
+# 02-06, 03-20, 03-22, 07-28, 08-04), and 2025-12-10, when acceptance began,
+# for anything earlier. Safe to re-run: existing rows are kept as they are.
+#
+#   LEGACY_DATABASE_URL  legacy production database (read only)
+#   DATABASE_URL         next database; must carry the 'plyr-zig-next' or
+#                        'plyr-zig-test' marker comment, like scripts/migrate
+#   DRY_RUN=1            report what would change, then roll back
+#
+# Prints counts only, so its output is safe in public CI logs.
+set -euo pipefail
+
+: "${LEGACY_DATABASE_URL:?set LEGACY_DATABASE_URL to the legacy production database}"
+: "${DATABASE_URL:?set DATABASE_URL to the next database}"
+
+plain() { local url="${1/postgresql+psycopg:/postgresql:}"; url="${url/postgresql+psycopg2:/postgresql:}"; echo "${url/postgresql+asyncpg:/postgresql:}"; }
+legacy="$(plain "$LEGACY_DATABASE_URL")"
+next="$(plain "$DATABASE_URL")"
+next_psql() { PGOPTIONS='-c client_min_messages=warning -c timezone=UTC' psql "$next" -X -q -v ON_ERROR_STOP=1 "$@"; }
+
+marker="$(next_psql -At -c "SELECT coalesce(shobj_description(oid, 'pg_database'), '') FROM pg_database WHERE datname = current_database()")"
+case "$marker" in
+    plyr-zig-next | plyr-zig-test) ;;
+    *) echo "refusing: next database has no plyr-zig marker comment" >&2; exit 1 ;;
+esac
+
+# On main this runs beside the deploy that migrates the database: wait for the table.
+for _ in $(seq 1 40); do
+    [[ "$(next_psql -At -c "SELECT to_regclass('plyr_account.terms_acceptances') IS NOT NULL")" == t ]] && break
+    echo "waiting for the migration that adds plyr_account.terms_acceptances"
+    sleep 15
+done
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+PGOPTIONS='-c default_transaction_read_only=on -c timezone=UTC' psql "$legacy" -X -q -v ON_ERROR_STOP=1 -c "
+COPY (
+    SELECT did, to_char(terms_accepted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')
+    FROM public.user_preferences
+    WHERE terms_accepted_at IS NOT NULL AND did ~ '^did:[a-z]+:[A-Za-z0-9._:%-]+\$' AND length(did) <= 512
+) TO STDOUT WITH (FORMAT csv)" > "$work/legacy.csv"
+
+finish=COMMIT
+[[ "${DRY_RUN:-}" == 1 ]] && finish=ROLLBACK
+
+next_psql <<SQL
+BEGIN;
+CREATE TEMP TABLE incoming (owner_did TEXT PRIMARY KEY, accepted_at TIMESTAMPTZ NOT NULL) ON COMMIT DROP;
+\copy incoming FROM '$work/legacy.csv' WITH (FORMAT csv)
+
+CREATE TEMP TABLE versioned ON COMMIT DROP AS
+SELECT owner_did, accepted_at, CASE
+    WHEN accepted_at >= '2026-08-04T00:00:00Z' THEN '2026-08-04'
+    WHEN accepted_at >= '2026-07-28T00:00:00Z' THEN '2026-07-28'
+    WHEN accepted_at >= '2026-03-22T00:00:00Z' THEN '2026-03-22'
+    WHEN accepted_at >= '2026-03-20T00:00:00Z' THEN '2026-03-20'
+    WHEN accepted_at >= '2026-02-06T00:00:00Z' THEN '2026-02-06'
+    WHEN accepted_at >= '2026-02-04T00:00:00Z' THEN '2026-02-04'
+    ELSE '2025-12-10' END AS version
+FROM incoming;
+
+\echo legacy export
+SELECT count(*) AS accounts, min(accepted_at)::date AS first, max(accepted_at)::date AS last FROM incoming;
+\echo by version
+SELECT version, count(*) FROM versioned GROUP BY version ORDER BY version;
+
+INSERT INTO plyr_account.terms_acceptances (owner_did, version, accepted_at, source)
+SELECT owner_did, version, accepted_at, 'legacy' FROM versioned
+ON CONFLICT (owner_did, version) DO NOTHING;
+
+\echo after
+SELECT source, count(*) AS rows, count(DISTINCT owner_did) AS accounts FROM plyr_account.terms_acceptances GROUP BY source ORDER BY source;
+$finish;
+\echo $finish
+SQL

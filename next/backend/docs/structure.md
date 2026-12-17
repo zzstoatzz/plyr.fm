@@ -56,6 +56,7 @@ table has one writing module; everything else reads.
 | api | `internal/radio` | `plyr_playback.radio_rotations` (pinned loops; pruned as new periods are written) |
 | jams (coordinator) | `internal/jams` | `plyr_playback.queue_records`, `plyr_playback.jam_room_records` (Redis holds the live copy) |
 | jams (coordinator) | `internal/coordinator` | `plyr_account.preferences` |
+| jams (coordinator) | `internal/account/terms.zig` | `plyr_account.terms_acceptances` (insert only: which terms version each account accepted, and when; the upload admission reads it) |
 | api, Osprey worker | `internal/quota` (migration 0064's functions) | `plyr_quota.usage`, `standing` |
 | Osprey worker (`next/services/osprey`) | its store | `plyr_moderation.rule_cursors`, `scans`, `image_scans`, `scan_holds`, flag rows in `events` |
 | api, rules runner (`next/services/moderation`) | `plyr_moderation.record_entry()` (migration 0075) | decision rows in `events`, and their projection on `track_policies` / `list_policies` |

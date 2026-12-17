@@ -1,6 +1,38 @@
 import assert from 'node:assert/strict';
 
 export const app = 'https://plyr.fm';
+const coordinator = 'https://jams.next.plyr.fm';
+
+/**
+ * Dedicated accounts accept the current terms before a check signs in, so the terms prompt never covers the page
+ * under test. Recorded with the coordinator as the account itself; accepting again keeps the first time.
+ */
+async function acceptTerms(pds, handle, password) {
+  const xrpc = (method, init) => fetch(new URL(`/xrpc/${method}`, pds), { redirect: 'error', signal: AbortSignal.timeout(10000), ...init });
+  const created = await xrpc('com.atproto.server.createSession', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identifier: handle, password }) });
+  assert.ok(created.ok, `could not sign the dedicated account in to accept the terms (${created.status})`);
+  const { accessJwt, refreshJwt } = await created.json();
+  try {
+    const terms = async accept => {
+      const auth = new URLSearchParams({ aud: 'did:web:jams.next.plyr.fm#jams', lxm: 'fm.plyr.next.jam.join' });
+      const service = await xrpc(`com.atproto.server.getServiceAuth?${auth}`, { headers: { authorization: `Bearer ${accessJwt}` } });
+      assert.ok(service.ok, `could not authorize the terms request (${service.status})`);
+      const { token } = await service.json();
+      const response = await fetch(coordinator + '/v1/terms', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({ serviceToken: token, source: 'web', ...(accept ? { accept } : {}) }) });
+      // a coordinator from before terms acceptance (a PR's checks run against the deployed one) has nothing to accept
+      if (response.status === 404) return null;
+      assert.ok(response.ok, `the coordinator answered the terms request with ${response.status}`);
+      return response.json();
+    };
+    const status = await terms();
+    if (!status) return;
+    const { current, accepted } = status;
+    if (accepted !== current) assert.equal((await terms(current)).accepted, current, 'the terms acceptance did not stick');
+  } finally {
+    await xrpc('com.atproto.server.deleteSession', { method: 'POST', headers: { authorization: `Bearer ${refreshJwt}` } }).catch(() => {});
+  }
+}
 
 export async function browserAccount(handle, password, pdsUrl) {
   assert.ok(handle && password && pdsUrl, 'missing dedicated account credentials');
@@ -10,6 +42,7 @@ export async function browserAccount(handle, password, pdsUrl) {
   assert.ok(discovery.ok, 'could not discover the dedicated authorization server');
   const { issuer, authorization_endpoint: authorize, revocation_endpoint: revoke } = await discovery.json();
   assert.ok(issuer === pds.origin && new URL(authorize).origin === issuer && new URL(revoke).origin === issuer, 'unexpected authorization server metadata');
+  await acceptTerms(pds, handle, password);
 
   async function signIn(page, step, link = 'sign in') {
     // a zds sign-in page can paint a WebGL scene (its skins do). Headless CI
