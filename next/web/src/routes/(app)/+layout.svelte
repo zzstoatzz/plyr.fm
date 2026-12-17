@@ -326,7 +326,7 @@
 				<span class="tab-label label">you</span>
 				<span class="who"><strong>{identity?.name || (account.handle ? '@' + account.handle : 'your account')}</strong>{#if account.handle && identity?.name}<small>@{account.handle}</small>{/if}</span>
 			{/snippet}
-			<a href={resolve('/(app)/portal')} class="account phone-only" use:pressMenu={() => { holdHint.dismiss(); accountSheet?.show(); }} oncontextmenu={event => event.preventDefault()} class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>{@render chip()}</a>
+			<a href={resolve('/(app)/portal')} class="account phone-only" use:pressMenu={() => { holdHint.dismiss(); accountSheet?.show(); }} oncontextmenu={event => event.preventDefault()} draggable="false" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>{@render chip()}</a>
 			<button bind:this={accountButton} type="button" class="account desktop-only" class:open={accountMenuOpen} class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined} popovertarget="account-menu" aria-expanded={accountMenuOpen}>
 				{@render chip()}<span class="updown"><Icon name="ph_updown" size={14} /></span>
 			</button>
@@ -471,7 +471,7 @@
 		nav :is(a, button).active, nav :is(a, button).active:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 700; }
 		nav :is(a, button):focus-visible { outline-offset: -3px; }
 		nav .account .profile-avatar, nav .account .profile-avatar :global(svg) { width: 1.5rem; height: 1.5rem; }
-		nav a.account { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+		nav a.account { -webkit-touch-callout: none; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
 		dialog:not(.shortcuts) { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
 		dialog.now-sheet { overscroll-behavior: contain; }
 		.now-sheet::backdrop { background: rgb(0 0 0 / var(--player-backdrop, 0.18)); }

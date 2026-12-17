@@ -23,9 +23,34 @@ export function pressMenu(node: HTMLElement, open: (x: number, y: number) => voi
 			swallowClick = true;
 			opened = performance.now();
 			navigator.vibrate?.(10);
+			swallowLiftClick(start.pointer);
 			open(start.x, start.y);
 			start = undefined;
 		}, 450);
+	}
+	// the menu can open under the finger; the click from lifting it must not press whatever is there now
+	function swallowLiftClick(pointer: number) {
+		const stop = (event: MouseEvent) => {
+			done();
+			event.preventDefault();
+			event.stopPropagation();
+		};
+		const done = () => {
+			swallowClick = false;
+			removeEventListener('click', stop, true);
+			removeEventListener('pointerup', lifted, true);
+			removeEventListener('pointercancel', lifted, true);
+		};
+		const lifted = (event: PointerEvent) => {
+			if (event.pointerId !== pointer) return;
+			removeEventListener('pointerup', lifted, true);
+			removeEventListener('pointercancel', lifted, true);
+			if (event.type === 'pointercancel') done();
+			else setTimeout(done, 400);
+		};
+		addEventListener('pointerup', lifted, true);
+		addEventListener('pointercancel', lifted, true);
+		addEventListener('click', stop, true);
 	}
 	function move(event: PointerEvent) {
 		if (start?.pointer === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancel();

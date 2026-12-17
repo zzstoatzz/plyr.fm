@@ -84,6 +84,8 @@ function Shell() {
     {tabs.map(({ label, href, icon: Icon, active }) => <Link key={label} href={href} asChild>
       <Pressable accessibilityRole="link" accessibilityLabel={label} aria-current={active ? 'page' : undefined} accessibilityState={{ selected: active }}
         onLongPress={label === 'You' ? () => setAccounts(true) : undefined}
+        accessibilityActions={label === 'You' ? [{ name: 'longpress', label: 'your accounts' }] : undefined}
+        onAccessibilityAction={label === 'You' ? event => { if (event.nativeEvent.actionName === 'longpress') setAccounts(true); } : undefined}
         style={{ minHeight: 48, flex: 1, paddingHorizontal: 8, borderRadius: 12, gap: 2,
           flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
         {label === 'You' && avatar ? <View style={{ borderRadius: 13, borderWidth: 1.5, borderColor: active ? theme.accent : 'transparent', padding: 1 }}><Cover uri={avatar} size={22} round instant /></View>
