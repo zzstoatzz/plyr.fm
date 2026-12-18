@@ -1,14 +1,31 @@
 <script lang="ts">
-	import type { Track } from '@plyr/next-core/api';
+	import { untrack } from 'svelte';
 	import { player } from '$lib/player.svelte';
-	import PlaybackProblem from './PlaybackProblem.svelte';
 
-	// a play that fails says why on the row you pressed, not only in the player
-	let { track, held }: { track: Track; held: boolean } = $props();
+	// a play that fails nudges the row you pressed; the reason and what to do about it are in the toast
+	let { held }: { held: boolean } = $props();
+	let mark: HTMLSpanElement;
+	const failed = $derived(held && !!player.error);
+	// only a failure that happens while the row is on screen: a row drawn later for the same refused track stays still
+	let was = untrack(() => failed);
+
+	$effect(() => {
+		const now = failed;
+		const started = now && !was;
+		was = now;
+		if (!started) return;
+		const row = mark.closest<HTMLElement>('[data-track-id], li');
+		if (!row || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		const nudge = row.animate([
+			{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(4px)' },
+			{ transform: 'translateX(-3px)' }, { transform: 'translateX(2px)' }, { transform: 'translateX(0)' }
+		], { duration: 380, easing: 'ease-out' });
+		return () => nudge.cancel();
+	});
 </script>
 
-{#if held && player.error}<p class="row-problem" role="status"><PlaybackProblem message={player.error} {track} /></p>{/if}
+<span class="mark" bind:this={mark} aria-hidden="true"></span>
 
 <style>
-	.row-problem { position: relative; z-index: 2; margin: 0.15rem 0 0; color: var(--muted); font-size: var(--t-13-6); line-height: 1.35; }
+	.mark { display: none; }
 </style>

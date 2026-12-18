@@ -1,5 +1,6 @@
 // A closed track a listener can't hear says exactly why, and when signing in is the fix, the words "sign in" are the way
-// there and back to the track: in the dock, on the track, and in now playing, on a phone and a desktop.
+// there and back to the track: on the track and in now playing, and from a row as one toast that leaves the row and the
+// dock their size, on a phone and a desktop.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -29,13 +30,14 @@ const unsupported = 'your account’s hosting provider doesn’t support private
           await page.goto(`${base}/track/${closed.id}`);
           await page.locator('article').getByRole('button', { name: 'Play', exact: true }).click();
           const dock = page.getByTestId('player-dock');
-          const link = dock.getByRole('link', { name: 'sign in', exact: true });
-          await link.waitFor();
-          assert.equal(await dock.getByRole('status').innerText(), 'sign in to play this track', `${label}: the dock says why`);
-          const target = new URL(await link.getAttribute('href'), base);
-          assert.equal(target.pathname, '/login', `${label}: the dock links to sign in`);
-          assert.equal(target.searchParams.get('return_to'), `/track/${closed.id}`, `${label}: signing in comes back to the track`);
           const onTrack = page.locator('main').getByRole('link', { name: 'sign in', exact: true });
+          await onTrack.waitFor();
+          const link = onTrack;
+          assert.equal(await dock.getByRole('status').count(), 0, `${label}: the dock keeps the artist, not the reason`);
+          assert.equal(await page.getByTestId('toast').count(), 0, `${label}: the track's own page says why, so no toast`);
+          const target = new URL(await link.getAttribute('href'), base);
+          assert.equal(target.pathname, '/login', `${label}: the track links to sign in`);
+          assert.equal(target.searchParams.get('return_to'), `/track/${closed.id}`, `${label}: signing in comes back to the track`);
           assert.equal(await onTrack.count(), 1, `${label}: the track itself offers sign in`);
           await onTrack.evaluate(node => node.scrollIntoView({ block: 'center' }));
           await page.screenshot({ path: path.join(output, `sign-in-track-${width}-${scheme}.png`) });
@@ -59,18 +61,24 @@ const unsupported = 'your account’s hosting provider doesn’t support private
             await page.waitForTimeout(600);
             await page.screenshot({ path: path.join(output, `sign-in-now-playing-${width}-${scheme}.png`) });
           }
-          // a press on a row in a list says why on that row, not only down in the player
+          // a press on a row in a list says why in one toast: the row nudges but never grows to hold the reason
           await page.goto(`${base}/u/${closed.artist.did}`);
           const row = page.locator(`main [data-track-id="${closed.id}"]`).first();
+          const before = (await row.boundingBox()).height;
           await row.getByTestId('track-play-control').click();
-          const reason = row.getByRole('status');
-          await reason.waitFor();
-          assert.equal(await reason.innerText(), 'sign in to play this track', `${label}: the row you pressed says why`);
-          assert.equal(await row.getByRole('link', { name: 'sign in', exact: true }).count(), 1, `${label}: the row offers sign in`);
+          const toast = page.getByTestId('toast').filter({ hasText: 'this track requires an account' });
+          await toast.waitFor();
+          assert.match(await toast.innerText(), /sign in ›/, `${label}: the toast offers sign in`);
+          assert.equal(await row.getByRole('status').count(), 0, `${label}: the row holds no reason`);
+          assert.equal((await row.boundingBox()).height, before, `${label}: the row keeps its height`);
+          assert.equal(await dock.getByRole('status').count(), 0, `${label}: the dock keeps the artist`);
           await row.evaluate(node => node.scrollIntoView({ block: 'center' }));
-          await page.screenshot({ path: path.join(output, `sign-in-row-${width}-${scheme}.png`) });
+          await page.screenshot({ path: path.join(output, `sign-in-row-toast-${width}-${scheme}.png`) });
+          await toast.getByRole('button').click();
+          await page.waitForURL(url => url.pathname === '/login');
+          assert.equal(new URL(page.url()).searchParams.get('return_to'), `/track/${closed.id}`, `${label}: the toast's sign in comes back to the track`);
           assert.deepEqual(errors, [], `${label}: no page errors`);
-          console.log(`${label}: a signed-out press says "sign in to play this track", linked to sign in and back, on the track and on the row`);
+          console.log(`${label}: a signed-out press says why on the track, and from a row in one toast with sign in, rows and dock unchanged`);
         } catch (error) {
           failures.push(error);
           await page.screenshot({ path: path.join(output, `failure-${width}-${scheme}.png`) }).catch(() => {});

@@ -5,13 +5,7 @@ import { playState, pressPlay, showsPause, tracksContext, type PlayContext } fro
 import type { JamIntent, PersonalDevice } from '@plyr/next-core/jam-connection';
 import type { RadioStation } from '@plyr/next-core/radio';
 import type { ActiveJam } from '@plyr/next-core/jam-playback';
-import { listenBlock } from '@plyr/next-core/listen-blocked';
 import { feedPlayingLevels } from './playing-levels';
-
-/** What a failed play says, wherever it shows: the reason when a sign-in or access rule explains it. */
-export function playbackProblem(error: string | null | undefined) {
-  return error ? listenBlock(error) ? error : 'couldn’t play this track' : null;
-}
 
 export interface Playback {
   /** Set while a radio station is the output: there is nothing to seek, skip or queue. */
@@ -84,7 +78,6 @@ const TrackPlaybackContext = createContext<{
   starting: boolean;
   station: string | undefined;
   inJam: boolean;
-  problem: string | null;
   setPlaying: Playback['setPlaying'];
 } | null>(null);
 
@@ -92,11 +85,10 @@ export function PlaybackScope({ value, children }: { value: Playback; children: 
   const { current, playingAnywhere: playing, loading: starting } = value;
   const station = value.live?.station.slug;
   const inJam = !!value.jam;
-  const problem = playbackProblem(value.error ?? value.status.error);
   const latestSetPlaying = useRef(value.setPlaying);
   useLayoutEffect(() => { latestSetPlaying.current = value.setPlaying; }, [value.setPlaying]);
   const setPlaying = useCallback((playing: boolean) => latestSetPlaying.current(playing), []);
-  const trackPlayback = useMemo(() => ({ current, playing, starting, station, inJam, problem, setPlaying }), [current, playing, starting, station, inJam, problem, setPlaying]);
+  const trackPlayback = useMemo(() => ({ current, playing, starting, station, inJam, setPlaying }), [current, playing, starting, station, inJam, setPlaying]);
   const audible = !!playing && !station && !value.outputElsewhere;
   useEffect(() => feedPlayingLevels(current?.record.uri, value.status.currentTime, audible), [current, value.status.currentTime, audible]);
   return <PlaybackContext.Provider value={value}>
@@ -125,9 +117,7 @@ export function usePlayContext(context: PlayContext) {
 
 export function useTrackPlayback(track: Track) {
   const { state, pause, press } = usePlayContext(tracksContext([track]));
-  const { problem } = useTrackPlaybackState();
-  // a failed play shows its reason on the row that was pressed, not only in the player bar
-  return { current: state !== 'idle', playing: pause, toggle: press, problem: state !== 'idle' ? problem : null };
+  return { current: state !== 'idle', playing: pause, toggle: press };
 }
 
 export function usePlayback(): Playback {

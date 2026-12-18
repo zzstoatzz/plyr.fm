@@ -104,7 +104,7 @@
             <div class="copy">
               <a class="title truncate" href={trackHref(track)}>{track.metadata.title}</a>
               <span class="meta truncate"><a class="who" href={artist}>{artistName(track)}</a> · <time datetime={track.metadata.created_at}>{postedAt(track.metadata.created_at)}</time></span>
-              <RowPlaybackProblem {track} held={current(track)} />
+              <RowPlaybackProblem held={current(track)} />
             </div>
             <span class="duration">{clock(track.metadata.duration_seconds)}</span>
           </article>

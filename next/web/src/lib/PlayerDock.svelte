@@ -9,7 +9,6 @@
 	import Scrub from './Scrub.svelte';
 	import MiniScrub from './MiniScrub.svelte';
 	import LikeButton from './listening/LikeButton.svelte';
-	import PlaybackProblem from './listening/PlaybackProblem.svelte';
 	import PlayOn from './PlayOn.svelte';
 	import { deviceName } from '@plyr/next-core/device-label';
 	import type { DockPull } from './dock-pull';
@@ -31,11 +30,10 @@
 			<span class="description">
 				<strong class="truncate">{player.current.metadata.title}</strong>
 				<span class="subtitle">
-					{#if player.error}<span class="error truncate" role="status"><PlaybackProblem message={player.error} track={player.current} /></span>
-					{:else if player.liveStation}<span class="truncate">live · {player.liveStation.label} radio</span>
+					{#if player.liveStation}<span class="truncate">live · {player.liveStation.label} radio</span>
 					{:else if player.elsewhere}<span class="truncate">{player.elsewhere.playing ? 'playing' : 'paused'} on {deviceName(player.elsewhere.label)}</span>
 					{:else}<a class="artist truncate" href={resolve('/(app)/u/[actor]', { actor: player.current.artist.profile.handle || player.current.artist.did })}>{artistName(player.current)}</a>{/if}
-					{#if !player.error && !player.liveStation && !player.elsewhere}<span class="mobile-time" aria-hidden="true">· {clock(player.position)}</span>{/if}
+					{#if !player.liveStation && !player.elsewhere}<span class="mobile-time" aria-hidden="true">· {clock(player.position)}</span>{/if}
 				</span>
 			</span>
 			{#if !player.liveStation && !player.privateMode}<span class="like">{#key player.current.id}<LikeButton track={player.current} count={false} named />{/key}</span>{/if}
@@ -87,7 +85,6 @@
 	.artist, .like { position: relative; pointer-events: auto; }
 	.like { flex: none; color: var(--muted); }
 	/* a press that can't make sound says why where the press landed, instead of a dock that sits on play */
-	.description .error { color: var(--danger); }
 	.subtitle { display: flex; gap: 0.25rem; min-width: 0; }
 	.mobile-time { display: none; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 	.description span { color: var(--muted); font-size: var(--t-12-8); }

@@ -24,12 +24,11 @@ export function TrackRows({ tracks: all, onPlay }: { tracks: Track[]; onPlay: Pl
 function TrackRow({ track, onPlay }: { track: Track; onPlay: () => void }) {
   const { row, hold, menu } = useTrackPress(track);
   const { count } = useTrackLike(track);
-  const { problem } = useTrackPlayback(track);
   return <>
     <GestureDetector gesture={hold}><View collapsable={false}><Row rowRef={row}
       href={{ pathname: '/track/[id]', params: { id: track.id } }}
       title={track.metadata.title}
-      subtitle={problem ?? artistName(track)}
+      subtitle={artistName(track)}
       meta={trackMeta(track, count)}
       image={trackArtwork(track)}
       action={<RowPlay track={track} onPress={onPlay} />}
@@ -46,7 +45,7 @@ export function AlbumRows({ tracks, onPlay }: { tracks: Track[]; onPlay: Play })
 
 function AlbumRow({ track, number, onPlay, last }: { track: Track; number: number; onPlay: () => void; last: boolean }) {
   const colors = useAppearance();
-  const { current, problem } = useTrackPlayback(track);
+  const { current } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track);
   return <>
     <GestureDetector gesture={hold}><View ref={row} collapsable={false}
@@ -56,7 +55,6 @@ function AlbumRow({ track, number, onPlay, last }: { track: Track; number: numbe
           <Text style={[styles.number, { color: current ? colors.accent : colors.faint, fontFamily: colors.fontFamily, fontSize: 15 * colors.scale }]}>{number}</Text>
           <View style={styles.albumText}>
             <Text numberOfLines={2} style={[styles.rowTitle, { color: current ? colors.accent : colors.text, fontFamily: colors.fontFamily, fontSize: 16 * colors.scale }]}>{track.metadata.title}</Text>
-            {problem && <Text numberOfLines={2} style={{ color: colors.muted, fontFamily: colors.fontFamily, fontSize: 13 * colors.scale }}>{problem}</Text>}
           </View>
           <Text style={{ color: colors.faint, fontFamily: colors.fontFamily, fontSize: 14 * colors.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(track.metadata.duration_seconds)}</Text>
         </Pressable>
