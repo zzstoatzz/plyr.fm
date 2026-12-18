@@ -173,7 +173,7 @@ pub const Network = struct {
                     try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100&cursor={f}", .{ payer, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
                 else
                     try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100", .{ payer, collection });
-                const body = (try self.getJson(allocator, pds, path)) orelse break;
+                const body = (try self.repoJson(allocator, payer, pds, path)) orelse break;
                 const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
                 try validatePage(parsed);
                 for (try attested.proofRefs(allocator, parsed, payer, recipient, trusted)) |proof| {
@@ -211,7 +211,7 @@ pub const Network = struct {
                 try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100&cursor={f}", .{ repo, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
             else
                 try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100", .{ repo, collection });
-            const body = (try self.getJson(allocator, pds, path)) orelse break;
+            const body = (try self.repoJson(allocator, repo, pds, path)) orelse break;
             const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
             try validatePage(parsed);
             try out.appendSlice(allocator, parsed.object.get("records").?.array.items);
@@ -232,7 +232,7 @@ pub const Network = struct {
         if (zat.Rkey.parse(rkey) == null) return error.InvalidRecordUri;
         const pds = try self.pdsOf(allocator, repo);
         const path = try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.getRecord?repo={s}&collection={s}&rkey={s}", .{ repo, collection, rkey });
-        const body = (try self.getJson(allocator, pds, path)) orelse return null;
+        const body = (try self.repoJson(allocator, repo, pds, path)) orelse return null;
         const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
         if (parsed != .object or parsed.object.get("value") == null) return error.InvalidRecordResponse;
         return parsed;
@@ -275,7 +275,7 @@ pub const Network = struct {
                 try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100&cursor={f}", .{ authority, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
             else
                 try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100", .{ authority, collection });
-            const body = (try self.getJson(allocator, pds, path)) orelse break;
+            const body = (try self.repoJson(allocator, authority, pds, path)) orelse break;
             const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
             try validatePage(parsed);
             for (parsed.object.get("records").?.array.items) |item| {
@@ -291,7 +291,7 @@ pub const Network = struct {
         if (zat.Rkey.parse(proof.rkey) == null) return false;
         const pds = try self.pdsOf(allocator, proof.broker);
         const path = try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.getRecord?repo={s}&collection={s}&rkey={s}", .{ proof.broker, attested.proof_collection, proof.rkey });
-        const body = (try self.getJson(allocator, pds, path)) orelse return false;
+        const body = (try self.repoJson(allocator, proof.broker, pds, path)) orelse return false;
         const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
         return attested.proofVerifies(allocator, parsed, proof);
     }
@@ -299,6 +299,15 @@ pub const Network = struct {
     fn pdsOf(self: *Network, allocator: std.mem.Allocator, did_text: []const u8) ![]const u8 {
         const found = try self.identity(did_text);
         return allocator.dupe(u8, found.pds() orelse return error.EndpointMissing);
+    }
+
+    /// `getJson` from `did`'s PDS. A PDS that fails may be one the account
+    /// left, so its cached identity is dropped and the next check resolves it.
+    fn repoJson(self: *Network, allocator: std.mem.Allocator, did: []const u8, pds: []const u8, path: []const u8) !?[]const u8 {
+        return self.getJson(allocator, pds, path) catch |err| {
+            _ = self.forget(did);
+            return err;
+        };
     }
 
     /// GET from a DID-declared PDS, address-pinned past SSRF checks. Null on
@@ -354,6 +363,11 @@ test "a cached identity answers without plc.directory until it is forgotten" {
     try std.testing.expect(network.forget("did:plc:artist"));
     try std.testing.expect(!network.forget("did:plc:artist"));
     try std.testing.expect(std.meta.isError(network.keys().lookup(a, "did:plc:artist")));
+
+    // a PDS that fails a read drops the identity, so the next check resolves it again
+    cache.put("did:plc:artist", identity_cache.Identity.init(now + 60, "https://127.0.0.1:1", "zArtistKey").?);
+    try std.testing.expect(std.meta.isError(network.policies().list(a, "did:plc:artist", "fm.plyr.policy", "fm.plyr.audio")));
+    try std.testing.expect(!network.forget("did:plc:artist"));
 }
 
 fn validatePage(page: std.json.Value) !void {
