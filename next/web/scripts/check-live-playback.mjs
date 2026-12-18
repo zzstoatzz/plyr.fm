@@ -126,15 +126,16 @@ async function run(browser, { width, height, signIn }) {
 		console.log(`${label}: the restored queue plays from the dock (${restored})`);
 		await page.screenshot({ path: path.join(output, `${width}-${signIn ? 'in' : 'out'}.png`) });
 		if (!signIn) {
-			// last, since it leaves a track this listener can't hear in the queue: it must say why in the dock, not sit on play at 0:00
+			// last, since it leaves a track this listener can't hear in the queue: it must say why in a toast with sign in, not sit on play at 0:00
 			const latest = await (await fetch('https://api.plyr.fm/xrpc/fm.plyr.unspecced.listTracks?limit=30')).json();
 			const closed = latest.data?.find(track => track.access?.space_uri || track.access?.gate);
 			const closedRow = closed && page.locator('main').getByRole('button', { name: 'Play ' + closed.metadata.title, exact: true }).first();
 			if (closedRow && await closedRow.count()) {
 				await closedRow.click();
-				const reason = page.getByTestId('player-dock').getByRole('status');
+				const reason = page.getByTestId('toast').filter({ hasText: 'this track requires an account' });
 				await reason.waitFor({ timeout: 20_000 });
-				console.log(`${label}: pressing closed "${closed.metadata.title}" says "${await reason.innerText()}"`);
+				assert.match(await reason.innerText(), /sign in ›/, `${label}: the toast offers sign in`);
+				console.log(`${label}: pressing closed "${closed.metadata.title}" says "${(await reason.innerText()).replace(/\s+/g, ' ')}"`);
 			} else console.log(`${label}: no closed track in latest right now; skipped the says-why check`);
 		}
 	} catch (error) {
