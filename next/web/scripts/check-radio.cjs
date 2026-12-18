@@ -291,6 +291,59 @@ async function accountingAndEmbeds(browser, origin) {
   } finally { await context.close(); }
 }
 
+async function embedDial(browser, origin) {
+  const { context, page, errors } = await fixture(browser, 356, 'dark');
+  try {
+    await page.setViewportSize({ width: 356, height: 220 });
+    await page.goto(origin + '/embed/radio');
+    const card = page.getByTestId('radio-embed');
+    const dial = card.getByRole('tablist', { name: 'Radio stations' });
+    await card.getByRole('link', { name: 'Heavy rotation' }).waitFor();
+    assert.equal(await dial.getByRole('tab').count(), slugs.length, 'the documented height shows the whole dial');
+    assert.equal(await card.getByRole('link', { name: 'Fixture radio artist' }).getAttribute('href'), '/u/sketches.test');
+    await dial.getByRole('tab', { name: 'loved' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await card.getByRole('link', { name: titles[1] }).waitFor();
+    assert.equal(await dial.getByRole('tab', { name: 'fresh' }).evaluate(tab => tab === document.activeElement && tab.ariaSelected), 'true', 'arrows move along the dial');
+    await dial.getByRole('tab', { name: 'deep cuts' }).click();
+    await card.getByRole('link', { name: titles[2] }).waitFor();
+    assert.equal(await page.evaluate(() => window.media.some(media => !media.paused)), false, 'switching while paused only shows the station');
+    await card.getByRole('button', { name: 'Listen live' }).click();
+    await page.waitForFunction(() => window.media.some(media => !media.paused && media.src.includes('deep-cuts-first')));
+    await dial.getByRole('tab', { name: 'slop' }).click();
+    await card.getByRole('link', { name: titles[3] }).waitFor();
+    await page.waitForFunction(() => window.media.some(media => !media.paused && media.src.includes('slop-first')), null, { timeout: 15_000 });
+    assert.equal(await dial.getByRole('tab', { name: 'slop' }).getAttribute('aria-selected'), 'true');
+    await card.getByRole('button', { name: 'Pause' }).click();
+    await page.waitForFunction(() => window.media.every(media => media.paused));
+    await page.screenshot({ path: path.join(output, 'radio-embed-dial.png') });
+
+    await page.setViewportSize({ width: 356, height: 120 });
+    await page.goto(origin + '/embed/radio?station=fresh');
+    await card.getByRole('link', { name: titles[1] }).waitFor();
+    assert.equal(await dial.isVisible(), false, 'a short frame drops the dial');
+    await card.getByText('· fresh').waitFor();
+    await card.getByRole('button', { name: 'Listen live' }).click();
+    await page.waitForFunction(() => window.media.some(media => !media.paused && media.src.includes('fresh-first')));
+    await card.getByRole('button', { name: 'Pause' }).click();
+    await page.screenshot({ path: path.join(output, 'radio-embed-short.png') });
+
+    // the zzstoatzz.io panel grows the art; the narrowest frame still fits the whole dial and the play button
+    for (const [width, height] of [[398, 360], [260, 220]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(origin + '/embed/radio');
+      await card.getByRole('link', { name: 'Heavy rotation' }).waitFor();
+      for (const control of [dial.getByRole('tab', { name: 'firehose' }), dial.getByRole('tab', { name: 'loved' }), card.getByRole('button', { name: 'Listen live' })]) {
+        const box = await control.boundingBox();
+        assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `${width}x${height} shows every control`);
+      }
+      await page.screenshot({ path: path.join(output, `radio-embed-${width}x${height}.png`) });
+    }
+    assert.deepEqual(errors, []);
+    console.log('radio embed switches stations on its dial and a short pinned frame plays without it');
+  } finally { await context.close(); }
+}
+
 (async () => {
   await fs.mkdir(output, { recursive: true });
   const origin = await serve();
@@ -304,6 +357,7 @@ async function accountingAndEmbeds(browser, origin) {
         await broadcastFlow(browser, origin, 390);
         for (const width of [390, 1280]) await linkedStationFlow(browser, origin, width);
         await accountingAndEmbeds(browser, origin);
+        await embedDial(browser, origin);
       })()
     ]);
   } finally { await browser.close(); close(); }
