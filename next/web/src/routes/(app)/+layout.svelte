@@ -7,6 +7,7 @@
 	import { player } from '$lib/player.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Toasts from '$lib/ui/Toasts.svelte';
+	import PlayRefusalToast from '$lib/listening/PlayRefusalToast.svelte';
 	import LinksMenu from '$lib/LinksMenu.svelte';
 	import { mountPrefs, restorePrefs } from '$lib/prefs.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
@@ -356,6 +357,7 @@
 {/if}
 
 <Toasts />
+<PlayRefusalToast />
 {#if player.current}
 	{#await import('$lib/PlayerDock.svelte') then { default: Dock }}<Dock onQueue={toggleQueue} {queuePage} {pull} />{/await}
 {/if}

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Check, Info, Warning as TriangleAlert, X } from './icons';
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useAppearance } from './appearance';
 import { glassSurface } from './materials';
 import { Text } from './Text';
@@ -43,7 +43,7 @@ function ToastCard({ item }: { item: Toast }) {
     style={[glassSurface(theme), styles.card, { boxShadow: theme.dark ? '0px 8px 24px #0000004d' : '0px 8px 24px #00000024',
       opacity: shown, transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}>
     {item.action ? <Pressable accessibilityRole="link" accessibilityLabel={[item.message, item.action.label].filter(Boolean).join('. ')}
-      onPress={() => { const href = item.action!.href; toast.dismiss(item.id); router.navigate(href); }}
+      onPress={() => { const action = item.action!; toast.dismiss(item.id); if (action.url === undefined) router.navigate(action.href); else void Linking.openURL(action.url).catch(() => toast.error('couldn’t open that link')); }}
       style={({ pressed }) => [styles.content, { opacity: pressed ? 0.7 : 1 }]}>{body}</Pressable> : <View style={styles.content}>{body}</View>}
   </Animated.View>;
 }

@@ -125,9 +125,7 @@ export function usePlayContext(context: PlayContext) {
 
 export function useTrackPlayback(track: Track) {
   const { state, pause, press } = usePlayContext(tracksContext([track]));
-  const { problem } = useTrackPlaybackState();
-  // a failed play shows its reason on the row that was pressed, not only in the player bar
-  return { current: state !== 'idle', playing: pause, toggle: press, problem: state !== 'idle' ? problem : null };
+  return { current: state !== 'idle', playing: pause, toggle: press };
 }
 
 export function usePlayback(): Playback {
