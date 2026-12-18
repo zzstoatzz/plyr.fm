@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
+import { closedTrackTitles, firstOpenPlay } from './live-open-tracks.mjs';
 
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 const tracks = Number(process.env.ALBUM_TRACKS || 10);
@@ -121,7 +122,8 @@ try {
   const pause = page.getByRole('button', { name: 'Pause', exact: true }).first();
   const search = page.getByLabel('Search tracks, artists, albums and playlists');
   timings.push(await visit(page, page.locator('a.brand'), playControl, 'going home'));
-  await playControl.click();
+  // a shelf can lead with a gated release: press a track anyone can hear
+  await (await firstOpenPlay(page.getByTestId('track-play-control'), await closedTrackTitles())).control.click();
   await pause.waitFor({ timeout: 20_000 });
   timings.push(await visit(page, page.locator('a.search-field'), search, 'opening search'));
   await search.fill('plyr');
