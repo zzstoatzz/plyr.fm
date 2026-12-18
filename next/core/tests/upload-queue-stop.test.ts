@@ -108,7 +108,7 @@ function service() {
     sha256: async () => new ArrayBuffer(32),
   });
   return {
-    queue, events, published, drafts, saved: () => saved,
+    queue, events, published, drafts, saved: () => saved, pending: () => pending,
     state: (title: string) => [...sessions.entries()].find(([id]) => saved.some(item => item.uploadId === id && item.record.title === title))?.[1].state
       ?? [...sessions.values()].at(-1)?.state,
     convert: (title: string) => { converted.add(title); },
@@ -253,3 +253,32 @@ test('stopping an album while a track is writing its record leaves nothing that 
   await settle();
   assert.deepEqual(f.phases().filter(phase => phase.startsWith('next')), ['next:done']);
 });
+
+// Stopping is a race against every step a track takes (reserve, transfer, convert, write its record, settle),
+// so stop the album after each possible number of steps and check that nothing it leaves behind can block the next one.
+for (const converting of ['at once', 'later']) {
+  test(`stopping an album at any step leaves nothing behind (conversion ${converting})`, async context => {
+    context.mock.timers.enable({ apis: ['setTimeout'] });
+    const titles = ['s1', 's2', 's3'];
+    for (let steps = 0; steps <= 120; steps++) {
+      const f = service();
+      if (converting === 'at once') for (const title of titles) f.convert(title);
+      for (const title of titles) await f.queue.add({ file: flac(title), artist: 'fixture', title });
+      for (let step = 0; step < steps; step++) { await setImmediate(); if (step % 10 === 9) context.mock.timers.tick(4_000); }
+      await f.queue.stop(f.queue.snapshot().map(job => job.id));
+      for (const title of titles) f.convert(title);
+      for (let round = 0; round < 4; round++) { await settle(); context.mock.timers.tick(4_000); }
+      const at = `stopped after ${steps} steps`;
+      assert.deepEqual(f.phases().filter(phase => !phase.endsWith(':done')), [], `${at}: a stopped track is still running`);
+      assert.deepEqual(f.pending(), [], `${at}: an unsettled create is left to block the next upload`);
+      assert.deepEqual(f.saved(), [], `${at}: a saved transfer is left in upload recovery`);
+      assert.equal(f.drafts.size, 0, `${at}: a queued draft is left behind`);
+      // a track is up only if it finished as one
+      assert.deepEqual(f.phases().map(phase => phase.split(':')[0]).sort(), [...f.published].sort(), `${at}: a published track was lost from the queue`);
+      f.convert('next');
+      await f.queue.add({ file: flac('next'), artist: 'fixture', title: 'next' });
+      for (let round = 0; round < 4; round++) { await settle(); context.mock.timers.tick(4_000); }
+      assert.ok(f.phases().includes('next:done'), `${at}: the next album's first track did not finish (${f.phases().join(', ')})`);
+    }
+  });
+}

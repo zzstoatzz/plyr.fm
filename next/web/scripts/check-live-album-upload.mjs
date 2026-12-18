@@ -132,6 +132,9 @@ try {
   // the form comes straight back, ready for a fresh album, with nothing waiting in recovery
   await page.getByRole('textbox', { name: 'album name' }).waitFor({ timeout: 60_000 });
   assert.equal(await page.getByRole('button', { name: /^(cancel transfer|resume upload)$/ }).count(), 0, 'stopping left an upload in recovery');
+  // nor anything unseen: a saved transfer or an unsettled create would turn the next album's first track away
+  const kept = await savedUploads(page);
+  for (const store of ['albums', 'transfers', 'drafts', 'creates']) assert.deepEqual(kept[store], [], `stopping left ${store} behind: ${JSON.stringify(kept[store])}`);
   await shot('stop-done');
 
   stage = `starting a ${tracks}-track FLAC album`;
