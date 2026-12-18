@@ -291,6 +291,43 @@ async function accountingAndEmbeds(browser, origin) {
   } finally { await context.close(); }
 }
 
+async function embedDial(browser, origin) {
+  const { context, page, errors } = await fixture(browser, 356, 'dark');
+  try {
+    await page.setViewportSize({ width: 356, height: 220 });
+    await page.goto(origin + '/embed/radio');
+    const card = page.getByTestId('radio-embed');
+    const dial = card.getByRole('tablist', { name: 'Radio stations' });
+    await card.getByRole('link', { name: 'Heavy rotation' }).waitFor();
+    assert.equal(await dial.getByRole('tab').count(), slugs.length, 'the documented height shows the whole dial');
+    assert.equal(await card.getByRole('link', { name: 'Fixture radio artist' }).getAttribute('href'), '/u/sketches.test');
+    await dial.getByRole('tab', { name: 'deep cuts' }).click();
+    await card.getByRole('link', { name: titles[2] }).waitFor();
+    assert.equal(await page.evaluate(() => window.media.some(media => !media.paused)), false, 'switching while paused only shows the station');
+    await card.getByRole('button', { name: 'Listen live' }).click();
+    await page.waitForFunction(() => window.media.some(media => !media.paused && media.src.includes('deep-cuts-first')));
+    await dial.getByRole('tab', { name: 'slop' }).click();
+    await card.getByRole('link', { name: titles[3] }).waitFor();
+    await page.waitForFunction(() => window.media.some(media => !media.paused && media.src.includes('slop-first')), null, { timeout: 15_000 });
+    assert.equal(await dial.getByRole('tab', { name: 'slop' }).getAttribute('aria-selected'), 'true');
+    await card.getByRole('button', { name: 'Pause' }).click();
+    await page.waitForFunction(() => window.media.every(media => media.paused));
+    await page.screenshot({ path: path.join(output, 'radio-embed-dial.png') });
+
+    await page.setViewportSize({ width: 356, height: 120 });
+    await page.goto(origin + '/embed/radio?station=fresh');
+    await card.getByRole('link', { name: titles[1] }).waitFor();
+    assert.equal(await dial.isVisible(), false, 'a short frame drops the dial');
+    await card.getByText('· fresh').waitFor();
+    await card.getByRole('button', { name: 'Listen live' }).click();
+    await page.waitForFunction(() => window.media.some(media => !media.paused && media.src.includes('fresh-first')));
+    await card.getByRole('button', { name: 'Pause' }).click();
+    await page.screenshot({ path: path.join(output, 'radio-embed-short.png') });
+    assert.deepEqual(errors, []);
+    console.log('radio embed switches stations on its dial and a short pinned frame plays without it');
+  } finally { await context.close(); }
+}
+
 (async () => {
   await fs.mkdir(output, { recursive: true });
   const origin = await serve();
@@ -304,6 +341,7 @@ async function accountingAndEmbeds(browser, origin) {
         await broadcastFlow(browser, origin, 390);
         for (const width of [390, 1280]) await linkedStationFlow(browser, origin, width);
         await accountingAndEmbeds(browser, origin);
+        await embedDial(browser, origin);
       })()
     ]);
   } finally { await browser.close(); close(); }
