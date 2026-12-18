@@ -135,10 +135,8 @@
 {#snippet addForm()}
 	<form class="add" bind:this={form} onsubmit={event => { event.preventDefault(); void add(handle); }}>
 		<label for="add-account-handle">add account</label>
-		<div class="field">
-			<AccountInput prefix="add-account" bind:value={handle} disabled={busy} select={value => { void add(value); }} />
-			<button class="go" type="submit" disabled={busy || !handle.trim()}>{busy ? '…' : 'continue'}</button>
-		</div>
+		<AccountInput prefix="add-account" bind:value={handle} disabled={busy} />
+		<button class="go" type="submit" disabled={busy || !handle.trim()}>{busy ? '…' : 'continue'}</button>
 		{#if addFailure}<p class="failure" role="alert">{addFailure}</p>{/if}
 		<a class="hint" href={resolve('/(app)/login') + '?' + new URLSearchParams({ addAccount: '1', create: '1', return_to: here })} onclick={close}>new here? <strong>create an account</strong></a>
 	</form>
@@ -240,11 +238,7 @@
 	.failure { margin: 0; padding: 0 0.6rem 0.4rem; color: var(--muted); font-size: var(--t-13-6); }
 	.add { display: grid; gap: 0.45rem; padding: 0.35rem 0.6rem 0.6rem; }
 	.add label { color: var(--muted); font-size: var(--t-12-8); }
-	.field { display: flex; gap: 0.4rem; }
-	.field :global(:first-child) { flex: 1; min-width: 0; }
-	/* suggestions open upward here: below the field there is only the rest of a small menu */
-	.field :global([role='listbox']) { inset: auto 0 calc(100% + 0.25rem); max-height: 11rem; overflow-y: auto; }
-	.go { flex: none; min-height: 2.75rem; padding: 0 0.85rem; border: 0; border-radius: 0.6rem; background: var(--accent); color: var(--on-accent); font: inherit; font-size: var(--t-14); font-weight: 650; cursor: pointer; }
+	.go { min-height: 2.75rem; padding: 0 0.85rem; border: 0; border-radius: 0.6rem; background: var(--accent); color: var(--on-accent); font: inherit; font-size: var(--t-14); font-weight: 650; cursor: pointer; }
 	.go:disabled { opacity: 0.6; cursor: default; }
 	.hint { color: var(--muted); font-size: var(--t-12-8); text-decoration: none; }
 	.hint strong { color: var(--accent); }
