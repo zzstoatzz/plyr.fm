@@ -3,6 +3,7 @@
 //! may read (or write) a gated space.
 
 const std = @import("std");
+const logfire = @import("logfire");
 const Exchange = @import("exchange.zig").Exchange;
 const bearer = @import("bearer.zig");
 const response = @import("response.zig");
@@ -11,7 +12,8 @@ const managed_space = @import("../internal/space/managed_space.zig");
 const space_access = @import("../internal/space/access.zig");
 const network_module = @import("../internal/space/network.zig");
 const Network = network_module.Network;
-const IdentityCache = network_module.IdentityCache;
+const AccessIndex = @import("../internal/space/access_index.zig").PostgresAccessIndex;
+const Caches = network_module.Caches;
 
 pub fn didDocument(
     request: *Exchange,
@@ -78,8 +80,10 @@ pub fn checkAccess(
     config: managed_space.Config,
     /// null only without a database: policies alone then decide
     restrictions: ?space_access.Restrictions,
-    /// DID documents kept across checks; null resolves each one every time
-    identities: ?*IdentityCache,
+    /// what checks keep across requests; null reads everything every time
+    caches: ?*Caches,
+    /// plyr's copy of policies and receipts; null reads every repo live
+    index: ?*const AccessIndex,
     cors: response.CorsPolicy,
     request_id: []const u8,
 ) !void {
@@ -94,7 +98,7 @@ pub fn checkAccess(
 
     var network = Network.init(io, allocator, config.plc_url);
     defer network.deinit();
-    network.identities = identities;
+    network.caches = caches;
     // the asking PDS is waiting; an answer after this is no answer
     network.deadline_ns = std.Io.Clock.awake.now(io).nanoseconds + 10 * std.time.ns_per_s;
 
@@ -144,8 +148,15 @@ pub fn checkAccess(
         .evidence = network.evidence(),
         .restrictions = restrictions,
     };
-    // anything short of a definite yes is no: the PDS treats it the same
-    const read = try decide(allocator, &core, params.space, repo, .read);
+    // plyr's copy answers a yes without waiting on anyone's PDS. It can lag
+    // the repos by a moment (a purchase just made), so short of a yes the
+    // repos are read live. Anything short of a definite yes is no.
+    network.index = index;
+    var read = try decideTraced(allocator, &core, params.space, repo, if (index != null) "copy" else "live");
+    if (!read and network.index != null) {
+        network.index = null;
+        read = try decideTraced(allocator, &core, params.space, repo, "live");
+    }
     const write = try decide(allocator, &core, params.space, repo, .write);
     const body = try std.fmt.allocPrint(allocator, "{{\"read\":{},\"write\":{}}}", .{ read, write });
     try response.json(request, .ok, body, request_id, cors);
@@ -156,6 +167,12 @@ fn anonymousReadAllowed(config: managed_space.Config, params: Params) bool {
     const id = config.sync_client_id orelse return false;
     const asked = params.client_id orelse return false;
     return std.mem.eql(u8, id, asked);
+}
+
+fn decideTraced(allocator: std.mem.Allocator, core: *space_access.Core, space: managed_space.SpaceUri, repo: []const u8, source: []const u8) !bool {
+    const span = logfire.span("space.decide", .{ .source = source });
+    defer span.end();
+    return decide(allocator, core, space, repo, .read);
 }
 
 fn decide(allocator: std.mem.Allocator, core: *space_access.Core, space: managed_space.SpaceUri, repo: []const u8, access: managed_space.Access) !bool {

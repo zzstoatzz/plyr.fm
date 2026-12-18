@@ -77,8 +77,10 @@ pub const App = struct {
     moderation_log: ?*PostgresModerationLog = null,
     /// takedowns, asked by checkAccess
     space_restrictions: ?*PostgresRestrictions = null,
-    /// DID documents checkAccess keeps across requests
-    space_identities: ?*@import("../internal/space/network.zig").IdentityCache = null,
+    /// what checkAccess keeps across requests
+    space_caches: ?*@import("../internal/space/network.zig").Caches = null,
+    /// plyr's copy of policies and receipts; null reads every repo live
+    space_index: ?*const @import("../internal/space/access_index.zig").PostgresAccessIndex = null,
     radio: ?RadioService = null,
     waveform_store: ?@import("../internal/delivery/postgres_waveform_store.zig").PostgresWaveformStore = null,
     /// Signs client assertions for the confidential web client; null keeps
@@ -152,7 +154,7 @@ pub fn handle(
             try response.apiError(request, .method_not_allowed, request_id, app.cors);
             return;
         }
-        try managed_space.checkAccess(request, allocator, app.io, config, if (app.space_restrictions) |store| store.restrictions() else null, app.space_identities, app.cors, request_id);
+        try managed_space.checkAccess(request, allocator, app.io, config, if (app.space_restrictions) |store| store.restrictions() else null, app.space_caches, app.space_index, app.cors, request_id);
     } else if (catalog.match(app.track_collection, path)) |method| {
         try catalog.handle(request, allocator, app.io, method, .{
             .chart = app.track_chart_store,
