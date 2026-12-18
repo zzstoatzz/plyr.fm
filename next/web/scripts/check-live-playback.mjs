@@ -6,6 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
+import { closedTrackTitles, firstOpenPlay } from './live-open-tracks.mjs';
 
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-live-playback';
 await mkdir(output, { recursive: true });
@@ -84,19 +85,6 @@ async function dockPlay(page) {
 	return (await dock.count() ? dock : page.getByRole('button', { name: 'Play', exact: true })).first();
 }
 
-async function closedTrackTitles() {
-	const titles = new Set();
-	let cursor;
-	for (let page = 0; page < 3; page += 1) {
-		const response = await fetch('https://api.plyr.fm/xrpc/fm.plyr.unspecced.listTracks?' + new URLSearchParams({ limit: '100', ...(cursor ? { cursor } : {}) }));
-		const body = await response.json();
-		for (const track of body.data ?? []) if (track.access?.space_uri || track.access?.gate) titles.add(track.metadata.title);
-		cursor = body.has_more ? body.next_cursor : undefined;
-		if (!cursor) break;
-	}
-	return titles;
-}
-
 async function run(browser, { width, height, signIn }) {
 	const label = `${width}px ${signIn ? 'signed in' : 'signed out'}`;
 	const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 720, isMobile: width < 720, serviceWorkers: 'block' });
@@ -118,15 +106,7 @@ async function run(browser, { width, height, signIn }) {
 		await page.goto(app + '/');
 		// a shelf can lead with a track the listener can't hear (a new gated release, a closed track the account pressed before):
 		// this check is about sound, so it presses the first row anyone can hear
-		await page.locator('main').getByRole('button', { name: /^Play / }).first().waitFor();
-		const closedTitles = await closedTrackTitles();
-		let row;
-		for (const candidate of await page.locator('main').getByRole('button', { name: /^Play / }).all()) {
-			const title = (await candidate.getAttribute('aria-label'))?.replace(/^Play /, '');
-			if (title && !closedTitles.has(title) && await candidate.isVisible()) { row = candidate; break; }
-		}
-		if (!row) throw new Error(`${label}: no open track to press on home`);
-		const name = (await row.getAttribute('aria-label'))?.replace(/^Play /, '');
+		const { control: row, title: name } = await firstOpenPlay(page.locator('main').getByRole('button', { name: /^Play / }), await closedTrackTitles());
 		await row.click();
 		const first = await heard(page, `${label} row press ("${name}")`);
 		console.log(`${label}: pressing "${name}" plays ${first}`);
