@@ -92,7 +92,7 @@ const scratch = await mkdtemp(path.join(tmpdir(), 'plyr-album-'));
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined });
 const errors = [];
 let session, page, consented = false, stage = 'making the FLACs';
-const consoleErrors = [];
+const consoleErrors = [], blobsInFlight = new Set();
 
 try {
   const stopping = await flacs(scratch, 3, 'stop');
@@ -108,6 +108,9 @@ try {
   });
   await context.route('https://jams.next.plyr.fm/v1/playback/join', route => route.abort());
   page = await context.newPage();
+  // an upload cut off mid-body wedges the PDS (12-18: zds kept spinning on each closed uploadBlob), so the check never closes on one
+  page.on('request', request => { if (request.url().includes('/xrpc/com.atproto.repo.uploadBlob')) blobsInFlight.add(request); });
+  for (const settled of ['requestfinished', 'requestfailed']) page.on(settled, request => blobsInFlight.delete(request));
   page.setDefaultTimeout(20_000);
   page.on('dialog', dialog => dialog.accept());
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 300)); });
@@ -197,6 +200,13 @@ try {
   await page?.screenshot({ path: path.join(output, 'failed.png'), fullPage: true }).catch(() => {});
   errors.push(new Error(`live album upload failed at ${stage}: ${error.message.split('\n')[0]}`));
 } finally {
+  // a failed run stops its album first, so no new track starts sending while the last ones finish
+  if (errors.length && page) await (async () => {
+    await page.getByRole('button', { name: 'stop', exact: true }).click({ timeout: 5000 });
+    await page.getByRole('button', { name: 'stop the album', exact: true }).click({ timeout: 5000 });
+  })().catch(() => {});
+  for (const deadline = Date.now() + 5 * 60_000; blobsInFlight.size && Date.now() < deadline;) await new Promise(resolve => setTimeout(resolve, 1000));
+  if (blobsInFlight.size) console.warn(`::warning::closing with ${blobsInFlight.size} blob upload(s) still sending`);
   try { if (consented) await account.signOut(page, '/settings'); }
   catch (error) { console.warn(`::warning::sign-out did not finish: ${error.message.split('\n')[0]}`); }
   await browser.close().catch(() => {});
