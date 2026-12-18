@@ -13,6 +13,9 @@ const attested = @import("attested.zig");
 const providers = @import("providers.zig");
 const safe_endpoint = @import("../net/safe_endpoint.zig");
 const pinned_tls = @import("../net/pinned_tls.zig");
+const logfire = @import("logfire");
+const identity_cache = @import("identity_cache.zig");
+pub const IdentityCache = identity_cache.IdentityCache;
 
 /// listRecords pages read per payment or policy collection
 const max_pages = 5;
@@ -58,6 +61,8 @@ pub const Network = struct {
     resolver: zat.DidResolver,
     transport: zat.HttpTransport,
     deadline_ns: ?i96 = null,
+    /// DID documents shared across requests; null reads plc.directory every time
+    identities: ?*IdentityCache = null,
 
     pub fn init(io: std.Io, allocator: std.mem.Allocator, plc_url: []const u8) Network {
         var resolver = zat.DidResolver.init(io, allocator);
@@ -112,17 +117,41 @@ pub const Network = struct {
 
     fn lookupKey(context: *anyopaque, allocator: std.mem.Allocator, did_text: []const u8) anyerror![]const u8 {
         const self: *Network = @ptrCast(@alignCast(context));
+        const found = try self.identity(did_text);
+        return allocator.dupe(u8, found.key() orelse return error.InvalidSigningKey);
+    }
+
+    /// Drop a cached identity so the next lookup reads it fresh; true when
+    /// one was cached (a retry can then tell a rotated key from a bad one).
+    pub fn forget(self: *Network, did_text: []const u8) bool {
+        const cache = self.identities orelse return false;
+        return cache.forget(did_text);
+    }
+
+    /// The PDS and `#atproto` key `did_text` declares, from the shared cache
+    /// when it is fresh. A key that doesn't belong to the DID is left out.
+    fn identity(self: *Network, did_text: []const u8) !identity_cache.Identity {
         try self.checkDeadline();
         const did = zat.Did.parse(did_text) orelse return error.InvalidIdentity;
+        const now = std.Io.Timestamp.now(self.io, .real).toSeconds();
+        if (self.identities) |cache| if (cache.get(did_text, now)) |hit| return hit;
+        const span = logfire.span("space.did_resolve", .{ .did = did_text });
+        defer span.end();
         var document = try self.resolver.resolve(did);
         defer document.deinit();
         if (!std.mem.eql(u8, document.id, did_text)) return error.InvalidIdentity;
-        const method = document.signingKey() orelse return error.InvalidSigningKey;
-        if (!std.mem.eql(u8, method.controller, did_text) or
-            !std.mem.startsWith(u8, method.id, did_text) or
-            !std.mem.eql(u8, method.id[did_text.len..], "#atproto"))
-            return error.InvalidSigningKey;
-        return allocator.dupe(u8, method.public_key_multibase);
+        const key: ?[]const u8 = if (document.signingKey()) |method| blk: {
+            const owned = std.mem.eql(u8, method.controller, did_text) and
+                std.mem.startsWith(u8, method.id, did_text) and
+                std.mem.eql(u8, method.id[did_text.len..], "#atproto");
+            break :blk if (owned) method.public_key_multibase else null;
+        } else null;
+        const pds = document.pdsEndpoint();
+        // an endpoint or key too long to keep is not one anyone uses
+        const found = identity_cache.Identity.init(now + identity_cache.ttl_seconds, pds, key) orelse
+            return error.InvalidIdentity;
+        if (self.identities) |cache| cache.put(did_text, found);
+        return found;
     }
 
     /// Broker-verified payments from `payer` to `recipient`, by the given
@@ -268,18 +297,16 @@ pub const Network = struct {
     }
 
     fn pdsOf(self: *Network, allocator: std.mem.Allocator, did_text: []const u8) ![]const u8 {
-        try self.checkDeadline();
-        const did = zat.Did.parse(did_text) orelse return error.InvalidIdentity;
-        var document = try self.resolver.resolve(did);
-        defer document.deinit();
-        if (!std.mem.eql(u8, document.id, did_text)) return error.InvalidIdentity;
-        return allocator.dupe(u8, document.pdsEndpoint() orelse return error.EndpointMissing);
+        const found = try self.identity(did_text);
+        return allocator.dupe(u8, found.pds() orelse return error.EndpointMissing);
     }
 
     /// GET from a DID-declared PDS, address-pinned past SSRF checks. Null on
     /// 404; any other non-200 answer is an error, never an empty result.
     fn getJson(self: *Network, allocator: std.mem.Allocator, pds: []const u8, path: []const u8) !?[]const u8 {
         try self.checkDeadline();
+        const span = logfire.span("space.fetch", .{ .@"server.address" = pds, .@"url.path" = path[0 .. std.mem.indexOfScalar(u8, path, '?') orelse path.len] });
+        defer span.end();
         var endpoint = try safe_endpoint.resolve(self.io, allocator, pds);
         defer endpoint.deinit(allocator);
         const url = try std.fmt.allocPrint(allocator, "{s}{s}", .{ endpoint.base_url, path });
@@ -307,6 +334,26 @@ test "an expired budget rejects before any identity lookup" {
     network.deadline_ns = std.Io.Clock.awake.now(std.testing.io).nanoseconds - 1;
     try std.testing.expectError(error.AuthorizationUnavailable, network.evidence().payments(std.testing.allocator, "did:plc:viewer", "did:plc:artist", null));
     try std.testing.expectError(error.AuthorizationUnavailable, network.requestBudget());
+}
+
+test "a cached identity answers without plc.directory until it is forgotten" {
+    var cache = IdentityCache.init(std.testing.allocator, std.testing.io, 8);
+    defer cache.deinit();
+    var network = Network.init(std.testing.io, std.testing.allocator, "http://127.0.0.1:1");
+    defer network.deinit();
+    network.identities = &cache;
+    const now = std.Io.Timestamp.now(std.testing.io, .real).toSeconds();
+    cache.put("did:plc:artist", identity_cache.Identity.init(now + 60, "https://pds.example", "zArtistKey").?);
+
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("zArtistKey", try network.keys().lookup(a, "did:plc:artist"));
+    try std.testing.expectEqualStrings("https://pds.example", try network.pdsOf(a, "did:plc:artist"));
+
+    try std.testing.expect(network.forget("did:plc:artist"));
+    try std.testing.expect(!network.forget("did:plc:artist"));
+    try std.testing.expect(std.meta.isError(network.keys().lookup(a, "did:plc:artist")));
 }
 
 fn validatePage(page: std.json.Value) !void {
@@ -349,4 +396,5 @@ test "support sources default to atmosphere money" {
 
 test {
     _ = providers;
+    _ = identity_cache;
 }
