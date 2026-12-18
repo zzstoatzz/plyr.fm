@@ -581,7 +581,7 @@ export default {
     const old = oldHost(url, SITE_ORIGIN);
     if (old?.redirect) return Response.redirect(old.redirect, 301);
     if (old?.asset) return env.ASSETS.fetch(new Request(new URL(old.asset, url.origin), request));
-    const apiOrigin = API_ORIGIN.startsWith('http') ? API_ORIGIN : 'https://api.next.plyr.fm';
+    const apiOrigin = API_ORIGIN.startsWith('http') ? API_ORIGIN : 'https://api.plyr.fm';
     const api = createApi(apiOrigin);
 
     if (url.pathname === '/oembed') {

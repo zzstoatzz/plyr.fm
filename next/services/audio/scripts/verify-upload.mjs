@@ -149,7 +149,7 @@ async function verifyPrepublication(makeTransport, source, audioUrl, recordUrl) 
 /** The coordinator stores audio only for accounts that accepted the current terms; the fixture account accepts first. */
 async function acceptTerms(session, xrpc) {
   const terms = async accept => {
-    const auth = new URLSearchParams({ aud: 'did:web:jams.next.plyr.fm#jams', lxm: 'fm.plyr.next.jam.join' });
+    const auth = new URLSearchParams({ aud: 'did:web:api.plyr.fm#plyr_jams', lxm: 'fm.plyr.next.jam.join' });
     const { token } = await json(`${xrpc('com.atproto.server.getServiceAuth')}?${auth}`, { headers: { authorization: `Bearer ${session.accessJwt}` } });
     const response = await request(`${coordinator}/v1/terms`, post({ serviceToken: token, source: 'web', ...(accept ? { accept } : {}) }));
     // a coordinator from before terms acceptance has nothing to accept

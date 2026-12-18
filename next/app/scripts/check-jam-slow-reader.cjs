@@ -25,7 +25,7 @@ async function account(name) {
   return { did: data.did, token: data.accessJwt };
 }
 async function join(base, actor, host, key, initial) {
-  const { token: serviceToken } = await rpc('com.atproto.server.getServiceAuth', undefined, actor.token, { aud: 'did:web:jams.next.plyr.fm#jams', lxm: 'fm.plyr.next.jam.join' });
+  const { token: serviceToken } = await rpc('com.atproto.server.getServiceAuth', undefined, actor.token, { aud: 'did:web:api.plyr.fm#plyr_jams', lxm: 'fm.plyr.next.jam.join' });
   const { token: delegationToken } = await rpc('com.atproto.space.getDelegationToken', undefined, actor.token, { space: `at://${host}/space/fm.plyr.next.jam/${key}` });
   const response = await fetch(base + '/v1/jams/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ host, key, serviceToken, delegationToken, initial }) });
   const data = await response.json();
@@ -56,7 +56,7 @@ function remotePresent(pid, localPort) {
   return output.includes(`127.0.0.1:5312->127.0.0.1:${localPort}`);
 }
 (async () => {
-  const env = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', DOCKET_URL: process.env.PLYR_ZIG_TEST_REDIS_URL || 'redis://:jam-fixture-pass@127.0.0.1:6393/0', TRACK_COLLECTION_NSID: 'fm.plyr.track', LIST_COLLECTION_NSID: 'fm.plyr.list', PROFILE_COLLECTION_NSID: 'fm.plyr.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.like', CORS_ALLOWED_ORIGINS: 'https://next.plyr.fm', PLC_DIRECTORY_URL: 'http://127.0.0.1:5296', JAM_TEST_MODE: '1', JAM_TEST_PDS_ORIGIN: pds };
+  const env = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', DOCKET_URL: process.env.PLYR_ZIG_TEST_REDIS_URL || 'redis://:jam-fixture-pass@127.0.0.1:6393/0', TRACK_COLLECTION_NSID: 'fm.plyr.track', LIST_COLLECTION_NSID: 'fm.plyr.list', PROFILE_COLLECTION_NSID: 'fm.plyr.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.like', CORS_ALLOWED_ORIGINS: 'https://plyr.fm', PLC_DIRECTORY_URL: 'http://127.0.0.1:5296', JAM_TEST_MODE: '1', JAM_TEST_PDS_ORIGIN: pds };
   const children = ports.map(port => spawn(path.join(root, 'next/backend/zig-out/bin/plyr-backend'), [], { env: { ...env, PORT: String(port) }, stdio: ['ignore', 'ignore', 'pipe'] }));
   for (const child of children) {
     child.stderr.on('data', data => process.stderr.write(data));
@@ -77,9 +77,9 @@ function remotePresent(pid, localPort) {
     const space = `at://${host.did}/space/fm.plyr.next.jam/${key}`;
     await rpc('com.atproto.space.createSpace', { spaceType: 'fm.plyr.next.jam', skey: key, policy: { $type: 'com.atproto.memberspace.policy', publicRead: false, publicWrite: false, publishPolicy: false, publishMembers: false } }, host.token);
     await rpc('com.atproto.memberspace.putMembers', { space, members: [{ did: guest.did, read: true, write: false }] }, host.token);
-    const hits = await (await fetch('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.search?q=Sounds%20of%20the%20Drone%20Mix')).json();
+    const hits = await (await fetch('https://api.plyr.fm/xrpc/fm.plyr.unspecced.search?q=Sounds%20of%20the%20Drone%20Mix')).json();
     const found = hits.data.find(hit => hit.type === 'track' && hit.title === 'Sounds of the Drone Mix');
-    const track = await (await fetch('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getTrack?uri=' + encodeURIComponent(found.record.uri))).json();
+    const track = await (await fetch('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getTrack?uri=' + encodeURIComponent(found.record.uri))).json();
     const ref = { id: track.id, uri: track.record.uri, cid: track.record.cid, durationMs: Math.round(track.metadata.duration_seconds * 1000) };
     const queue = Array.from({ length: 200 }, () => ({ ...ref }));
     const producer = await connect(bases[0], await join(bases[0], host, host.did, key, { queue })); sockets.push(producer.ws);

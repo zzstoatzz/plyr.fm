@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
     database_url: str
-    api_origin: str = "https://api.next.plyr.fm"
+    api_origin: str = "https://api.plyr.fm"
     track_namespace: str = "fm.plyr"
     clap_embed_url: str = (
         "https://zzstoatzz--plyr-clap-clapservice-embed-audio.modal.run"

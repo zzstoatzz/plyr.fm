@@ -21,7 +21,7 @@ const unsupported = 'your account’s hosting provider doesn’t support private
         const label = `${width} ${scheme}`;
         const { context, page, errors } = await setup(browser, width, height, { phone, scheme });
         try {
-          await page.route('https://api.next.plyr.fm/**', async route => {
+          await page.route('https://api.plyr.fm/**', async route => {
             const url = new URL(route.request().url());
             if (method(url) !== 'getPlayback' || !names(url, closed.id)) return route.fallback();
             await route.fulfill({ json: { object: 'playback', track_id: closed.id, record: closed.record, availability: { status: 'gated', space: { record: space } } } });

@@ -56,7 +56,7 @@ pass on the shared `plyr-claude` device (see `next-write-ui`).
 ## 2a. OTA (JS and assets only)
 
 ```sh
-EXPO_PUBLIC_SITE_URL=https://next.plyr.fm npx eas-cli update --channel production \
+EXPO_PUBLIC_SITE_URL=https://plyr.fm npx eas-cli update --channel production \
   --environment production --platform ios --message "<what changed>" --non-interactive
 ```
 

@@ -27,7 +27,7 @@ const { NSID, AUDIO_SPACE_TYPE, CLOSE_SCOPE, JAM_SERVICE_AUDIENCE } = config;
 // settings authorize with their own method, so the consent screen says "update settings" (see the coordinator's /v1/preferences)
 const SETTINGS_METHOD = `${NSID.track.replace(/\.track$/, '')}.settings.update`;
 const SCOPE = ['atproto', `repo:${NSID.track}`, `repo:${NSID.policy}`, CLOSE_SCOPE, `rpc:${SETTINGS_METHOD}?aud=${JAM_SERVICE_AUDIENCE}`].join(' ');
-const API = (process.env.PLYR_API || 'https://api.next.plyr.fm').replace(/\/$/, '');
+const API = (process.env.PLYR_API || 'https://api.plyr.fm').replace(/\/$/, '');
 const HOME = process.env.PLYR_ARTIST_HOME || join(homedir(), '.config', 'plyr-artist');
 const DEFAULT_PORT = 53682;
 const api = createApi(API, () => 'plyr-artist');

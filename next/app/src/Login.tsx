@@ -59,7 +59,7 @@ export default function Login() {
           .catch(() => {});
       }
       if (!chosen && !identifier.startsWith('did:')) {
-        void fetch(typeahead + '?q=' + query + '&limit=5', { signal, headers: { 'X-Client': 'next.plyr.fm' } })
+        void fetch(typeahead + '?q=' + query + '&limit=5', { signal, headers: { 'X-Client': 'plyr.fm' } })
           .then(async response => {
             if (!response.ok) return;
             const result: { actors?: AccountSuggestion[] } = await response.json();

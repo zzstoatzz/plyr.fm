@@ -1,4 +1,4 @@
-// A self-contained catalog for browser checks: serves the built app from dist and answers api.next.plyr.fm, art and audio
+// A self-contained catalog for browser checks: serves the built app from dist and answers api.plyr.fm, art and audio
 // from fixtures, so a check runs with no network (CI included). Pictures come from FIXTURE_IMAGES (a folder of .jpg) when set,
 // otherwise every cover is a generated tile.
 const fs = require('node:fs');
@@ -83,7 +83,7 @@ async function setup(browser, width, height = 900, options = {}) {
   page.setDefaultTimeout(20_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.route('https://api.next.plyr.fm/**', async route => {
+  await page.route('https://api.plyr.fm/**', async route => {
     const url = new URL(route.request().url());
     const call = method(url);
     if (call === 'getAtlas') return route.fulfill({ json: atlas });

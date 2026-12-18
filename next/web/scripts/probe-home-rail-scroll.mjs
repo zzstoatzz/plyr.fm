@@ -1,6 +1,6 @@
 // Holds the mouse wheel down on the desktop home so latest keeps loading pages, and records where the rail
-// is on every frame, with a video. RAIL_SITE=live drives https://next.plyr.fm as it is; otherwise it drives
-// this build, fed by the live catalog (api.next.plyr.fm fetched from here, so the origin does not matter).
+// is on every frame, with a video. RAIL_SITE=live drives https://plyr.fm as it is; otherwise it drives
+// this build, fed by the live catalog (api.plyr.fm fetched from here, so the origin does not matter).
 // With RAIL_STRICT=1 it fails when the rail moves at all once it has pinned.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -26,7 +26,7 @@ if (!live) {
 const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark', recordVideo: { dir: output, size: { width: 1440, height: 900 } } });
-  if (!live) await context.route('https://api.next.plyr.fm/**', async route => {
+  if (!live) await context.route('https://api.plyr.fm/**', async route => {
     const response = await route.fetch();
     await route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': '*' } });
   });

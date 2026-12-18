@@ -50,7 +50,7 @@ const protocol = 'fm.plyr.embed.experimental.v1';
       }, scenario === 'no-capture');
       const counts = { corsRequests: 0, plainRequests: 0 };
       requests.set(scenario, counts);
-      await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getPlayback?**', route => route.fulfill({ json: {
+      await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getPlayback?**', route => route.fulfill({ json: {
         object: 'playback', track_id: tracks[0].id, record: tracks[0].record,
         availability: { status: 'available', delivery: { url: `${parent}/audio?scenario=${scenario}&track=${route.request().url().split('/').at(-2)}`, media_type: 'audio/wav' } }
       } }));
@@ -131,7 +131,7 @@ const protocol = 'fm.plyr.embed.experimental.v1';
         await page.waitForTimeout(900);
         assert.equal(await page.evaluate(() => window.messages.at(-1).track.uri), tracks[1].record.uri, 'cancelled load cannot replace the new track');
         counts.delayFirst = false;
-        await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getRadioState?**', route => route.fulfill({ json: {
+        await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getRadioState?**', route => route.fulfill({ json: {
           current: { id: 42, title: 'live capture radio fixture', artist: 'fixture', artist_handle: 'sketches.test', artist_did: tracks[0].artist.did,
             stream_url: `${parent}/audio?scenario=${scenario}`, duration: 16, artwork_url: null, thumbnail_url: null,
             atproto_record_uri: tracks[0].record.uri, atproto_record_cid: tracks[0].record.cid,

@@ -165,10 +165,10 @@ test "checkAccess params" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const params = try parseParams(arena, "/xrpc/x?space=at%3Aspace%2Fdid%3Aplc%3Aartist%2Ffm.plyr.next.audio%2Fsupporters&repo=did:plc:fan&clientId=https%3A%2F%2Fnext.plyr.fm");
+    const params = try parseParams(arena, "/xrpc/x?space=at%3Aspace%2Fdid%3Aplc%3Aartist%2Ffm.plyr.next.audio%2Fsupporters&repo=did:plc:fan&clientId=https%3A%2F%2Fplyr.fm");
     try std.testing.expectEqualStrings("did:plc:artist", params.space.authority);
     try std.testing.expectEqualStrings("did:plc:fan", params.repo.?);
-    try std.testing.expectEqualStrings("https://next.plyr.fm", params.client_id.?);
+    try std.testing.expectEqualStrings("https://plyr.fm", params.client_id.?);
     const anonymous = try parseParams(arena, "/xrpc/x?space=at:space/did:plc:a/fm.plyr.next.audio/s&clientId=https%3A%2F%2Fapi.next.plyr.fm%2Foauth%2Fspace-sync%2Fclient-metadata.json");
     try std.testing.expect(anonymous.repo == null);
     try std.testing.expectEqualStrings("https://api.next.plyr.fm/oauth/space-sync/client-metadata.json", anonymous.client_id.?);

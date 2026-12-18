@@ -20,7 +20,7 @@ async function verify(browser, origin, width) {
   const reads = [];
   let hold;
   let slow = false;
-  await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.listPlaylists*', async route => {
+  await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.listPlaylists*', async route => {
     const url = new URL(route.request().url());
     const index = Number(url.searchParams.get('cursor') || 0);
     reads.push(index);

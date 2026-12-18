@@ -143,8 +143,8 @@ test {
 
 fn testSigner() !Signer {
     return Signer.init(std.testing.allocator, std.testing.io, .{
-        .client_id = "https://next.plyr.fm/oauth-confidential-client-metadata.json",
-        .origin = "https://next.plyr.fm",
+        .client_id = "https://plyr.fm/oauth-confidential-client-metadata.json",
+        .origin = "https://plyr.fm",
         .keypair = try client_signer.Config.parseSecretKey("4242424242424242424242424242424242424242424242424242424242424242"),
     });
 }
@@ -154,7 +154,7 @@ fn post(arena: std.mem.Allocator, signer: *Signer, origin: ?[]const u8, ip: []co
     if (origin) |value| try headers.append(arena, .{ .name = "Origin", .value = value });
     try headers.append(arena, .{ .name = "Fly-Client-IP", .value = ip });
     var exchange = Exchange.initTest(arena, .POST, "/oauth/client-assertion", headers.items, body);
-    try clientAssertion(&exchange, arena, std.testing.io, signer, .{ .allowed_origins = "https://next.plyr.fm" }, "req_test");
+    try clientAssertion(&exchange, arena, std.testing.io, signer, .{ .allowed_origins = "https://plyr.fm" }, "req_test");
     return exchange;
 }
 
@@ -168,9 +168,9 @@ test "the signer answers only the web app's origin, and only for an https origin
     const body = "{\"aud\":\"https://bsky.social\"}";
     try std.testing.expectEqual(http.Status.forbidden, (try post(arena, &signer, null, "a", body)).response.?.status);
     try std.testing.expectEqual(http.Status.forbidden, (try post(arena, &signer, "https://evil.example", "a", body)).response.?.status);
-    try std.testing.expectEqual(http.Status.forbidden, (try post(arena, &signer, "https://next.plyr.fm.evil.example", "a", body)).response.?.status);
+    try std.testing.expectEqual(http.Status.forbidden, (try post(arena, &signer, "https://plyr.fm.evil.example", "a", body)).response.?.status);
     for ([_][]const u8{ "{\"aud\":\"https://bsky.social/oauth/token\"}", "{\"aud\":\"http://bsky.social\"}", "{}", "not json", "{\"aud\":\"https://bsky.social\",\"sub\":\"x\"}" }) |bad| {
-        try std.testing.expectEqual(http.Status.bad_request, (try post(arena, &signer, "https://next.plyr.fm", "a", bad)).response.?.status);
+        try std.testing.expectEqual(http.Status.bad_request, (try post(arena, &signer, "https://plyr.fm", "a", bad)).response.?.status);
     }
 }
 
@@ -184,7 +184,7 @@ test "a verified issuer gets a no-store assertion until the address runs out of 
     const now = std.Io.Timestamp.now(std.testing.io, .real).toSeconds();
     signer.issuers.remember(signer.allocator, std.testing.io, "https://bsky.social", true, now);
 
-    const ok = try post(arena, &signer, "https://next.plyr.fm", "203.0.113.9", "{\"aud\":\"https://bsky.social\"}");
+    const ok = try post(arena, &signer, "https://plyr.fm", "203.0.113.9", "{\"aud\":\"https://bsky.social\"}");
     const answer = ok.response.?;
     try std.testing.expectEqual(http.Status.ok, answer.status);
     try std.testing.expect(std.mem.indexOf(u8, answer.body, "\"client_assertion_type\":\"urn:ietf:params:oauth:client-assertion-type:jwt-bearer\"") != null);
@@ -196,10 +196,10 @@ test "a verified issuer gets a no-store assertion until the address runs out of 
 
     var index: u32 = 1;
     while (index < client_signer.rate_limit_per_window) : (index += 1) {
-        _ = try post(arena, &signer, "https://next.plyr.fm", "203.0.113.9", "{\"aud\":\"https://bsky.social\"}");
+        _ = try post(arena, &signer, "https://plyr.fm", "203.0.113.9", "{\"aud\":\"https://bsky.social\"}");
     }
-    try std.testing.expectEqual(http.Status.too_many_requests, (try post(arena, &signer, "https://next.plyr.fm", "203.0.113.9", "{\"aud\":\"https://bsky.social\"}")).response.?.status);
-    try std.testing.expectEqual(http.Status.ok, (try post(arena, &signer, "https://next.plyr.fm", "198.51.100.4", "{\"aud\":\"https://bsky.social\"}")).response.?.status);
+    try std.testing.expectEqual(http.Status.too_many_requests, (try post(arena, &signer, "https://plyr.fm", "203.0.113.9", "{\"aud\":\"https://bsky.social\"}")).response.?.status);
+    try std.testing.expectEqual(http.Status.ok, (try post(arena, &signer, "https://plyr.fm", "198.51.100.4", "{\"aud\":\"https://bsky.social\"}")).response.?.status);
 }
 
 test "an audience that failed verification is refused without a refetch, and a busy verifier sheds load" {
@@ -210,11 +210,11 @@ test "an audience that failed verification is refused without a refetch, and a b
     defer signer.deinit();
     const now = std.Io.Timestamp.now(std.testing.io, .real).toSeconds();
     signer.issuers.remember(signer.allocator, std.testing.io, "https://silent.example", false, now);
-    try std.testing.expectEqual(http.Status.bad_gateway, (try post(arena, &signer, "https://next.plyr.fm", "a", "{\"aud\":\"https://silent.example\"}")).response.?.status);
+    try std.testing.expectEqual(http.Status.bad_gateway, (try post(arena, &signer, "https://plyr.fm", "a", "{\"aud\":\"https://silent.example\"}")).response.?.status);
 
     var held: u32 = 0;
     while (held < client_signer.max_concurrent_verifications) : (held += 1) _ = signer.beginVerification();
-    try std.testing.expectEqual(http.Status.service_unavailable, (try post(arena, &signer, "https://next.plyr.fm", "a", "{\"aud\":\"https://unverified.example\"}")).response.?.status);
+    try std.testing.expectEqual(http.Status.service_unavailable, (try post(arena, &signer, "https://plyr.fm", "a", "{\"aud\":\"https://unverified.example\"}")).response.?.status);
 }
 
 test "the jwks is the public half of the signing key" {

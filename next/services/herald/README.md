@@ -47,4 +47,4 @@ A dry run prints instead of posting and rolls back every write. Posting needs
 `HERALD_HANDLE` and `HERALD_APP_PASSWORD` (an app password for
 moderation.plyr.fm; it refuses to post as any other DID). Optional:
 `HERALD_SITE_URL` (default `https://next.plyr.fm`), `HERALD_APPVIEW_URL`
-(default `https://api.next.plyr.fm`), `HERALD_TIMEZONE`, `HERALD_DIGEST_HOUR`.
+(default `https://api.plyr.fm`), `HERALD_TIMEZONE`, `HERALD_DIGEST_HOUR`.

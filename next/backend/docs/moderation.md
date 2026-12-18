@@ -83,7 +83,7 @@ under it. Those carry no log entry, so the herald posts nothing about them.
 
 The labeler signs as `moderation.plyr.fm` (`LABELER_DID` in
 `fly.canary.toml`). Its PLC document carries next's `#atproto_label` key and
-points its `#atproto_labeler` service at `https://api.next.plyr.fm`, which is
+points its `#atproto_labeler` service at `https://api.plyr.fm`, which is
 where Bluesky and other apps read its labels. Only the account can change that
 document: next.plyr.fm/moderation/labeler signs in as moderation.plyr.fm with
 the `identity:*` permission, has Bluesky email the account a code, and signs

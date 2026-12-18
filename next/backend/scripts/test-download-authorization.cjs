@@ -18,13 +18,13 @@ async function main() {
   await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
   const port = probe.address().port;
   await new Promise(resolve => probe.close(resolve));
-  const env = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', PORT: String(port), DOCKET_URL: process.env.DOWNLOAD_TEST_REDIS_URL || 'redis://127.0.0.1:6380/0', TRACK_COLLECTION_NSID: 'fm.plyr.dev.track', LIST_COLLECTION_NSID: 'fm.plyr.dev.list', PROFILE_COLLECTION_NSID: 'fm.plyr.dev.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.dev.like', PLC_DIRECTORY_URL: `http://127.0.0.1:${directory.address().port}`, DOWNLOAD_AUTH_BUDGET_MS: '400', CORS_ALLOWED_ORIGINS: 'https://next.plyr.fm' };
+  const env = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', PORT: String(port), DOCKET_URL: process.env.DOWNLOAD_TEST_REDIS_URL || 'redis://127.0.0.1:6380/0', TRACK_COLLECTION_NSID: 'fm.plyr.dev.track', LIST_COLLECTION_NSID: 'fm.plyr.dev.list', PROFILE_COLLECTION_NSID: 'fm.plyr.dev.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.dev.like', PLC_DIRECTORY_URL: `http://127.0.0.1:${directory.address().port}`, DOWNLOAD_AUTH_BUDGET_MS: '400', CORS_ALLOWED_ORIGINS: 'https://plyr.fm' };
   assert.equal(new URL(env.DOCKET_URL).hostname, '127.0.0.1');
   for (const key of ['DATABASE_URL', 'WORKER_DATABASE_URL', 'FLY_APP_NAME', 'FLY_PROCESS_GROUP', 'JAM_TEST_MODE', 'JAM_TEST_PDS_ORIGIN', 'UPLOAD_BASE_URL', 'UPLOAD_CAPABILITY_SECRET']) delete env[key];
   const child = spawn(path.resolve(__dirname, '../zig-out/bin/plyr-backend'), [], { env, stdio: ['ignore', 'ignore', 'inherit'] });
   const base = `http://127.0.0.1:${port}`;
   const request = { recordUri: `at://${viewer.did}/fm.plyr.dev.track/3abc`, recordCid: 'bafyreidc7zmv7lj6g63hax6koyclbsbmicrmsh6fqzgkfmg6ju7gxgvcmu', serviceToken: serviceToken(viewer, { lxm: 'fm.plyr.dev.download.authorize' }) };
-  const post = body => fetch(`${base}/v1/downloads/authorize`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://next.plyr.fm' }, body: JSON.stringify(body), signal: AbortSignal.timeout(3000) });
+  const post = body => fetch(`${base}/v1/downloads/authorize`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://plyr.fm' }, body: JSON.stringify(body), signal: AbortSignal.timeout(3000) });
   try {
     let ready = false;
     for (let n = 0; n < 100 && !ready; n++) {

@@ -8,7 +8,7 @@ const [a, b] = ports.map(port => 'http://127.0.0.1:' + port);
 async function rpc(method, body, token, query) { const r = await fetch(pds + '/xrpc/' + method + (query ? '?' + new URLSearchParams(query) : ''), { method: body === undefined ? 'GET' : 'POST', headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }); const data = await r.json(); if (!r.ok)
     throw Error(method + ' HTTP' + r.status + ' ' + JSON.stringify(data)); return data; }
 async function account(name) { const data = await rpc('com.atproto.server.createAccount', { handle: name + '.test', email: name + '@example.test', password: 'fixture-only-password' }); return { did: data.did, token: data.accessJwt }; }
-async function join(base, actor, host, key, initial) { const { token: serviceToken } = await rpc('com.atproto.server.getServiceAuth', undefined, actor.token, { aud: 'did:web:jams.next.plyr.fm#jams', lxm: 'fm.plyr.next.jam.join' }); const { token: delegationToken } = await rpc('com.atproto.space.getDelegationToken', undefined, actor.token, { space: `at://${host}/space/fm.plyr.next.jam/${key}` }); const r = await fetch(base + '/v1/jams/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ host, key, serviceToken, delegationToken, initial }) }); const data = await r.json(); return { status: r.status, ...data }; }
+async function join(base, actor, host, key, initial) { const { token: serviceToken } = await rpc('com.atproto.server.getServiceAuth', undefined, actor.token, { aud: 'did:web:api.plyr.fm#plyr_jams', lxm: 'fm.plyr.next.jam.join' }); const { token: delegationToken } = await rpc('com.atproto.space.getDelegationToken', undefined, actor.token, { space: `at://${host}/space/fm.plyr.next.jam/${key}` }); const r = await fetch(base + '/v1/jams/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ host, key, serviceToken, delegationToken, initial }) }); const data = await r.json(); return { status: r.status, ...data }; }
 async function socket(base, ticket) { const ws = new WebSocket(base.replace('http', 'ws') + '/v1/jams/socket?ticket=' + ticket); const frames = []; ws.addEventListener('message', e => frames.push(JSON.parse(e.data))); await once(ws, 'open'); const wait = async (predicate) => { const end = Date.now() + 5000; while (Date.now() < end) {
     const frame = frames.find(predicate);
     if (frame)
@@ -16,7 +16,7 @@ async function socket(base, ticket) { const ws = new WebSocket(base.replace('htt
     await new Promise(r => setTimeout(r, 5));
 } throw Error('frame timeout ' + JSON.stringify(frames)); }; await wait(f => f.type === 'state'); return { ws, frames, wait }; }
 (async () => {
-    const env = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', DOCKET_URL: process.env.PLYR_ZIG_TEST_REDIS_URL || 'redis://:jam-fixture-pass@127.0.0.1:6393/0', TRACK_COLLECTION_NSID: 'fm.plyr.track', LIST_COLLECTION_NSID: 'fm.plyr.list', PROFILE_COLLECTION_NSID: 'fm.plyr.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.like', CORS_ALLOWED_ORIGINS: 'https://next.plyr.fm', PLC_DIRECTORY_URL: 'http://127.0.0.1:5296', JAM_TEST_MODE: '1', JAM_TEST_PDS_ORIGIN: pds };
+    const env = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', DOCKET_URL: process.env.PLYR_ZIG_TEST_REDIS_URL || 'redis://:jam-fixture-pass@127.0.0.1:6393/0', TRACK_COLLECTION_NSID: 'fm.plyr.track', LIST_COLLECTION_NSID: 'fm.plyr.list', PROFILE_COLLECTION_NSID: 'fm.plyr.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.like', CORS_ALLOWED_ORIGINS: 'https://plyr.fm', PLC_DIRECTORY_URL: 'http://127.0.0.1:5296', JAM_TEST_MODE: '1', JAM_TEST_PDS_ORIGIN: pds };
     const children = ports.map(port => spawn(path.resolve(__dirname, '../../backend/zig-out/bin/plyr-backend'), [], { env: { ...env, PORT: String(port) }, stdio: ['ignore', 'ignore', 'inherit'] }));
     try {
         for (const url of [a, b]) {
@@ -32,9 +32,9 @@ async function socket(base, ticket) { const ws = new WebSocket(base.replace('htt
         const suffix = Date.now().toString(36), host = await account('jhost' + suffix), guest = await account('jguest' + suffix), key = 'room' + suffix;
         const space = `at://${host.did}/space/fm.plyr.next.jam/${key}`;
         await rpc('com.atproto.space.createSpace', { spaceType: 'fm.plyr.next.jam', skey: key, policy: { $type: 'com.atproto.memberspace.policy', publicRead: false, publicWrite: false, publishPolicy: false, publishMembers: false } }, host.token);
-        const hits = await (await fetch('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.search?q=Sounds%20of%20the%20Drone%20Mix')).json();
+        const hits = await (await fetch('https://api.plyr.fm/xrpc/fm.plyr.unspecced.search?q=Sounds%20of%20the%20Drone%20Mix')).json();
         const found = hits.data.find(t => t.type === 'track' && t.title === 'Sounds of the Drone Mix');
-        const track = await (await fetch('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getTrack?uri=' + encodeURIComponent(found.record.uri))).json();
+        const track = await (await fetch('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getTrack?uri=' + encodeURIComponent(found.record.uri))).json();
         const initial = { queue: [{ id: track.id, uri: track.record.uri, cid: track.record.cid, durationMs: Math.round(track.metadata.duration_seconds * 1000) }] };
         const denied = await join(a, guest, host.did, key);
         assert.equal(denied.status, 403);

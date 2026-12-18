@@ -11,7 +11,7 @@ const { fixtureAccounts, fixturePage, authorizeFixture } = require('./pds-browse
 const { method } = require('./xrpc-fixture.cjs');
 
 const origin = 'https://plyr.fm';
-const appView = 'https://api.next.plyr.fm';
+const appView = 'https://api.plyr.fm';
 const coordinator = 'https://jams.next.plyr.fm';
 const genreEndpoint = 'https://plyr-next-audio.n8-3e9.workers.dev/v1/genres';
 const pds = 'http://localhost:5197/xrpc/';

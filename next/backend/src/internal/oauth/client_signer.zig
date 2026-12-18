@@ -44,7 +44,7 @@ const issuer_cache_capacity = 512;
 pub const max_concurrent_verifications: u32 = 4;
 
 pub const Config = struct {
-    /// e.g. `https://next.plyr.fm/oauth-confidential-client-metadata.json`
+    /// e.g. `https://plyr.fm/oauth-confidential-client-metadata.json`
     client_id: []const u8,
     /// The one browser origin allowed to request assertions.
     origin: []const u8,
@@ -328,8 +328,8 @@ test "ipv6 clients share a bucket per /64" {
 
 test "verification slots are capped" {
     var signer = try Signer.init(std.testing.allocator, std.testing.io, .{
-        .client_id = "https://next.plyr.fm/oauth-confidential-client-metadata.json",
-        .origin = "https://next.plyr.fm",
+        .client_id = "https://plyr.fm/oauth-confidential-client-metadata.json",
+        .origin = "https://plyr.fm",
         .keypair = try Config.parseSecretKey("4242424242424242424242424242424242424242424242424242424242424242"),
     });
     defer signer.deinit();
@@ -371,8 +371,8 @@ test "a full issuer cache keeps live verified servers" {
 test "assertions carry the client id, audience and the published key id" {
     const keypair = try Config.parseSecretKey("4242424242424242424242424242424242424242424242424242424242424242");
     var signer = try Signer.init(std.testing.allocator, std.testing.io, .{
-        .client_id = "https://next.plyr.fm/oauth-confidential-client-metadata.json",
-        .origin = "https://next.plyr.fm",
+        .client_id = "https://plyr.fm/oauth-confidential-client-metadata.json",
+        .origin = "https://plyr.fm",
         .keypair = keypair,
     });
     defer signer.deinit();
@@ -391,8 +391,8 @@ test "assertions carry the client id, audience and the published key id" {
     try std.testing.expect(std.mem.indexOf(u8, header, "\"alg\":\"ES256\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, signer.jwks, kid) != null);
     try std.testing.expect(std.mem.indexOf(u8, payload, "\"aud\":\"https://bsky.social\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, payload, "\"iss\":\"https://next.plyr.fm/oauth-confidential-client-metadata.json\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, payload, "\"sub\":\"https://next.plyr.fm/oauth-confidential-client-metadata.json\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, payload, "\"iss\":\"https://plyr.fm/oauth-confidential-client-metadata.json\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, payload, "\"sub\":\"https://plyr.fm/oauth-confidential-client-metadata.json\"") != null);
 
     const second = try signer.sign(std.testing.allocator, "https://bsky.social");
     defer std.testing.allocator.free(second);

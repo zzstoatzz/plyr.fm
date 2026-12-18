@@ -12,7 +12,7 @@ net.setDefaultAutoSelectFamilyAttemptTimeout(5_000);
 
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 assert.ok(handle && password && origin, 'missing dedicated account credentials');
-const api = 'https://api.next.plyr.fm';
+const api = 'https://api.plyr.fm';
 const collection = 'fm.plyr.track';
 const privateSpace = did => `at:space/${did}/fm.plyr.privateMedia/self`;
 const testTitle = /^live .+ check \d{4}-\d{2}-\d{2}T/;

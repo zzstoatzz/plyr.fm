@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 
 const coordinator = 'https://jams.next.plyr.fm';
-const api = 'https://api.next.plyr.fm';
+const api = 'https://api.plyr.fm';
 const jamType = 'fm.plyr.next.jam';
 const track = 'Sounds of the Drone Mix';
 const artistPath = '/u/did:plc:cqqtuv75m7e5s4uj6nw4czyu';

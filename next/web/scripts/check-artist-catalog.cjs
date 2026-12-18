@@ -5,7 +5,7 @@ const { artistDid, tracks, setup, serve, close } = require('./fixture-catalog.cj
 const { method, names, trackIdFromUri, uriFromId } = require('./xrpc-fixture.cjs');
 
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-svelte-artist';
-const api = 'https://api.next.plyr.fm';
+const api = 'https://api.plyr.fm';
 const artistPath = '/u/sketches.test';
 const artistName = 'a rather long name for an artist who records at home';
 const album = {

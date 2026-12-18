@@ -97,7 +97,7 @@ async function check(browser, accounts, width, scheme) {
     return route.fallback();
   });
   await context.route('https://fixture.invalid/audio.wav', serveAudio);
-  await context.route('https://api.next.plyr.fm/**', async route => {
+  await context.route('https://api.plyr.fm/**', async route => {
     const url = new URL(route.request().url());
     if (method(url) === 'resolveTracks') {
       const ids = route.request().postDataJSON().uris.map(trackIdFromUri);
