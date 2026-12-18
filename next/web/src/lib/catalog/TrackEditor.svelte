@@ -2,6 +2,8 @@
   import { sayFailure } from '@plyr/next-core/plain-error';
   import { audioAccept } from '$lib/media/accept';
   import TagInput from '$lib/publishing/TagInput.svelte';
+  import ContentLabels from '$lib/publishing/ContentLabels.svelte';
+  import { recordSelfLabels } from '@plyr/next-core/content-labels';
   import { goto } from '$app/navigation';
   import { onMount, tick, untrack } from 'svelte';
   import { isOpen } from '@plyr/next-core/access/policy';
@@ -40,6 +42,8 @@
   let description = $state('');
   let tags = $state('');
   let tagsEdited = $state(false);
+  let explicit = $state(false);
+  let sexual = $state(false);
   let artwork = $state<File | null>();
   let artworkPreview = $state<string>();
   $effect(() => {
@@ -104,6 +108,9 @@
       title = text('title');
       album = text('album');
       description = text('description');
+      const labels = recordSelfLabels(record.value);
+      explicit = labels.includes('explicit');
+      sexual = labels.includes('sexual');
       tagsEdited = false;
       audio = artwork = undefined;
       const found = await trackChoice(item, record.value, authConfig.AUDIO_SPACE_TYPE, spacePolicies(item.artist.did));
@@ -172,7 +179,7 @@
       const listed = to === 'only-you' ? undefined : options.listed;
       let status = await pds.editTrack(track.record.uri, {
         title, album, description, artwork, tags: tagsEdited ? tags.split('\n') : undefined,
-        listed, downloads: to === 'only-you' ? undefined : choiceDownloads(access, options)
+        listed, downloads: to === 'only-you' ? undefined : choiceDownloads(access, options), explicit, sexual
       }, revision);
       if (!current()) return;
       if (moving) {
@@ -274,6 +281,7 @@
         <label class="field"><span>description</span><textarea bind:value={description} maxlength="5000" rows="5" placeholder="liner notes, credits, lyrics…" disabled={busy || confirm}></textarea></label>
         {#if description.length > 4500}<p class="subtle count">{description.length} / 5000</p>{/if}
       </div>
+      <div class="card labels"><ContentLabels bind:explicit bind:sexual disabled={busy || confirm} /></div>
     </div>
 
     {#if track}
@@ -345,6 +353,7 @@
   .chip.action:hover:not(:disabled) { background: var(--hover); }
 
   .details { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .labels { grid-column: 1 / -1; }
   .card { display: grid; gap: 1rem; align-content: start; padding: 1.1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.9rem; }
   .field { display: grid; gap: 0.4rem; }
   .field > span { font-size: var(--t-12-8); font-weight: 700; color: var(--faint); letter-spacing: 0.04em; }

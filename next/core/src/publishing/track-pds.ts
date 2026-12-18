@@ -8,6 +8,7 @@ import { normalizeTrackTags } from './track-tags.ts';
 import { sameRecord } from './create-operation.ts';
 import { pointedTrackAudio, replacedTrackAudio, TrackWriteUnconfirmed } from './track-audio.ts';
 import { PlainError } from '../plain-error.ts';
+import { withTrackSelfLabels } from '../content-labels.ts';
 
 export class TrackRevisionConflict extends PlainError {
   constructor() { super('this track changed elsewhere. reload the latest version before saving.'); }
@@ -23,6 +24,9 @@ export interface TrackEdits {
 	/** in home, latest and top tracks; undefined leaves it as it is */
 	listed?: boolean;
 	downloads?: DownloadPolicy;
+	/** the explicit and sexual self-labels; undefined leaves each as it is */
+	explicit?: boolean;
+	sexual?: boolean;
 }
 
 export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, settle, trackCollection, readPublicTrack }: {
@@ -62,6 +66,7 @@ export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, 
 		if (edits.listed === true) delete record.visibility;
 		else if (edits.listed === false) record.visibility = 'unlisted';
 		if (edits.downloads) record.downloadPolicy = edits.downloads;
+		record = withTrackSelfLabels(record, { explicit: edits.explicit, sexual: edits.sexual });
 		if (edits.artwork === null) {
 			delete record.imageBlob;
 			delete record.imageUrl;

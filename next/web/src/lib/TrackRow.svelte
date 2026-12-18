@@ -9,6 +9,8 @@
 	import { artistName, clock, trackHref } from './tracks';
 	import Artwork from './ui/Artwork.svelte';
 	import Icon from './ui/Icon.svelte';
+	import ExplicitMark from './ui/ExplicitMark.svelte';
+	import { isExplicit } from '@plyr/next-core/content-labels';
 	import PlayingWave from './ui/PlayingWave.svelte';
 	import LikeButton from './listening/LikeButton.svelte';
 	import Likers from './listening/Likers.svelte';
@@ -43,7 +45,7 @@
 		</span>
 	</button>
 	<div class="name">
-		<a class="truncate title" href={trackHref(track)}>{title}</a>
+		<span class="title-line"><a class="truncate title" href={trackHref(track)}>{title}</a>{#if isExplicit(track)}<ExplicitMark />{/if}</span>
 		<a class="truncate artist" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>{artistName(track)}</a>
 		<RowPlaybackProblem held={currentTrack} />
 	</div>
@@ -73,6 +75,7 @@
 	.numbered .artist { display: none; }
 	.name { grid-area: name; align-self: end; display: grid; justify-items: start; min-width: 0; }
 	.name a { position: relative; z-index: 2; max-width: 100%; }
+	.title-line { display: flex; align-items: center; max-width: 100%; min-width: 0; }
 	.title { font-weight: 650; }
 	.artist, .duration { color: var(--muted); font-size: var(--t-14); }
 	.metrics { grid-area: metrics; align-self: start; position: relative; z-index: 2; display: flex; align-items: center; gap: 0.8rem; color: var(--faint); font-size: var(--t-12); min-height: 1.4rem; }

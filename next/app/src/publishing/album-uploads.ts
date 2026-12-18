@@ -21,7 +21,7 @@ const busy = new Set<string>();
 const finished = new Map<string, string>();
 const listeners = new Set<() => void>();
 
-export type AlbumTrack = { key: string; file: MediaFile; title: string; explicit: boolean; features: FeaturedArtist[] };
+export type AlbumTrack = { key: string; file: MediaFile; title: string; explicit: boolean; sexual: boolean; features: FeaturedArtist[] };
 export type AlbumSettings = { tags?: string[]; autoTag: boolean; inFeeds: boolean };
 export type SlotState = 'done' | 'working' | 'waiting' | 'stopped';
 export type AlbumProgress = { plan: AlbumUploadPlan; slots: { slot: AlbumUploadSlot; state: SlotState; detail?: string }[] };
@@ -68,7 +68,7 @@ export async function startAlbumUpload(auth: Auth, artist: string, name: string,
     id: randomUUID(), reservedRkey: TID.nextStr(),
     input: {
       file: track.file, title: track.title.trim(), artist, album: title, tags: settings.tags, autoTag: settings.autoTag,
-      ...(track.features.length ? { features: track.features } : {}), ...(track.explicit ? { explicit: true } : {}), ...(settings.inFeeds ? {} : { unlisted: true })
+      ...(track.features.length ? { features: track.features } : {}), ...(track.explicit ? { explicit: true } : {}), ...(track.sexual ? { sexual: true } : {}), ...(settings.inFeeds ? {} : { unlisted: true })
     } satisfies NewTrack
   }));
   const plan: AlbumUploadPlan = {

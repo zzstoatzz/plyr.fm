@@ -577,7 +577,7 @@ max_lines = 520
 
 [[rules]]
 path = "next/core/src/pds.ts"
-max_lines = 572
+max_lines = 575
 
 [[rules]]
 path = "next/backend/README.md"
@@ -605,7 +605,7 @@ max_lines = 635
 
 [[rules]]
 path = "next/web/src/lib/publishing/AlbumUpload.svelte"
-max_lines = 715
+max_lines = 716
 
 [[rules]]
 path = "next/backend/src/internal/jams/personal.zig"

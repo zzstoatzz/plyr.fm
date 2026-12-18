@@ -8,6 +8,8 @@ import type { Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
 import { Cover, artistName } from './CatalogPieces';
 import { useAlbumId } from './use-album-id';
+import { ExplicitMark } from './ExplicitMark';
+import { isExplicit } from '@plyr/next-core/content-labels';
 
 export function TrackPresentation({ track, controls, stats, utilities, access, comments, byline, notes, related }: {
   track: Track; controls: ReactNode; stats: ReactNode; utilities: ReactNode; access?: ReactNode; comments?: ReactNode;
@@ -28,6 +30,7 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
         textAlign: 'center', fontWeight: '800', fontSize: (compact ? 28 : 32) * theme.scale,
         lineHeight: (compact ? 34 : 39) * theme.scale, letterSpacing: -0.5 }}>{track.metadata.title}</Text>
       <View style={styles.byline}>
+        {isExplicit(track) && <ExplicitMark size={16} />}
         <Link href={{ pathname: '/u/[handle]', params: { handle: track.artist.profile.handle || track.artist.did } }}
           style={{ minHeight: 44, maxWidth: '100%', textAlign: 'center', paddingVertical: 11, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale }}>
           {artistName(track)}

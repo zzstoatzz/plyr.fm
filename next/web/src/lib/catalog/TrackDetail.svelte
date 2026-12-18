@@ -31,6 +31,8 @@
 	import { offerFor, offerLabel, supportLink } from '@plyr/next-core/selling';
 	import type { Artist } from '@plyr/next-core/api';
 	import PlaybackProblem from '$lib/listening/PlaybackProblem.svelte';
+	import ExplicitMark from '$lib/ui/ExplicitMark.svelte';
+	import { isExplicit } from '@plyr/next-core/content-labels';
 	let { track, ownerActions, playTrack = player.play.bind(player) }: { track: Track; ownerActions?: Snippet; playTrack?: (track: Track) => void } = $props();
 	const context = $derived(tracksContext([track]));
 	const playState = $derived(contextState(context));
@@ -146,7 +148,7 @@
 	<article class="page-content detail" class:alone={!canDiscuss}>
 		<section class="stage">
 			<div class="cover"><Artwork src={trackArtwork(track)} eager /></div>
-			<h1>{track.metadata.title}</h1>
+			<h1>{track.metadata.title}{#if isExplicit(track)}<ExplicitMark large />{/if}</h1>
 			<div class="credits">
 				<a class="artist" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>{artistName(track)}</a>
 				{#if track.metadata.features?.length}<span>feat. {#each track.metadata.features as guest, index (guest.did)}{index ? ', ' : ''}<a href={resolve('/(app)/u/[actor]', { actor: guest.handle || guest.did })}>{guest.display_name || guest.handle}</a>{/each}</span>{/if}

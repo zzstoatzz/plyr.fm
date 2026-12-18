@@ -10,7 +10,7 @@ import { PlayerControl } from '../PlayerControl';
 import { useAppearance } from '../appearance';
 import { Text } from '../Text';
 
-export function AlbumTracks({ entries, disabled, move, remove, rename, explicit, toggleExplicit }: {
+export function AlbumTracks({ entries, disabled, move, remove, rename, explicit, toggleExplicit, sexual, toggleSexual }: {
   entries: { key: string; title: string }[];
   disabled: boolean;
   move: (index: number, target: number) => void;
@@ -18,6 +18,8 @@ export function AlbumTracks({ entries, disabled, move, remove, rename, explicit,
   rename?: (index: number, title: string) => void;
   explicit?: boolean[];
   toggleExplicit?: (index: number) => void;
+  sexual?: boolean[];
+  toggleSexual?: (index: number) => void;
 }) {
   const theme = useAppearance();
   return <View style={{ gap: 8 }}>{entries.map((entry, index) => <View key={entry.key} testID={`album-entry-${index}`}
@@ -27,12 +29,10 @@ export function AlbumTracks({ entries, disabled, move, remove, rename, explicit,
       {rename ? <TextInput value={entry.title} onChangeText={text => rename(index, text)} maxLength={256} editable={!disabled} accessibilityLabel={`Title for track ${index + 1}`}
         style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale), fontWeight: '700', paddingVertical: 2, borderBottomWidth: 1, borderColor: theme.line }} />
         : <Copy>{entry.title}</Copy>}
-      {toggleExplicit && <Pressable accessibilityRole="button" accessibilityState={{ selected: !!explicit?.[index] }} accessibilityLabel={`Explicit, track ${index + 1}`}
-        disabled={disabled} onPress={() => toggleExplicit(index)} hitSlop={6}
-        style={{ alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1,
-          borderColor: explicit?.[index] ? theme.text : theme.line, backgroundColor: explicit?.[index] ? theme.text : 'transparent' }}>
-        <Text style={{ color: explicit?.[index] ? theme.background : theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale }}>explicit</Text>
-      </Pressable>}
+      {(toggleExplicit || toggleSexual) && <View style={{ flexDirection: 'row', gap: 6 }}>
+        {toggleExplicit && <LabelChip label="explicit" a11y={`Explicit, track ${index + 1}`} on={!!explicit?.[index]} disabled={disabled} onPress={() => toggleExplicit(index)} />}
+        {toggleSexual && <LabelChip label="sexual content" a11y={`Sexual content, track ${index + 1}`} on={!!sexual?.[index]} disabled={disabled} onPress={() => toggleSexual(index)} />}
+      </View>}
     </View>
     <View>
       <PlayerControl icon={ArrowUp} label={`Move track ${index + 1} up`} disabled={disabled || index === 0} onPress={() => move(index, index - 1)} />
@@ -40,6 +40,14 @@ export function AlbumTracks({ entries, disabled, move, remove, rename, explicit,
     </View>
     <PlayerControl icon={X} label={`Remove track ${index + 1}`} disabled={disabled} onPress={() => remove(index)} />
   </View>)}</View>;
+}
+
+function LabelChip({ label, a11y, on, disabled, onPress }: { label: string; a11y: string; on: boolean; disabled?: boolean; onPress: () => void }) {
+  const theme = useAppearance();
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={a11y} disabled={disabled} onPress={onPress} hitSlop={6}
+    style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1, borderColor: on ? theme.text : theme.line, backgroundColor: on ? theme.text : 'transparent' }}>
+    <Text style={{ color: on ? theme.background : theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale }}>{label}</Text>
+  </Pressable>;
 }
 
 const noLabel = () => '';

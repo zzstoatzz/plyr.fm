@@ -13,6 +13,8 @@ import { Text } from './Text';
 import { useTrackPress } from './TrackPress';
 import { useTrackLike } from './likes';
 import { useBlocked } from './moderation/blocking';
+import { ExplicitMark } from './ExplicitMark';
+import { isExplicit } from '@plyr/next-core/content-labels';
 
 export function TrackRows({ tracks: all, onPlay }: { tracks: Track[]; onPlay: Play }) {
   // a block made on this screen hides rows already loaded; later loads leave them out at the source
@@ -28,6 +30,7 @@ function TrackRow({ track, onPlay }: { track: Track; onPlay: () => void }) {
     <GestureDetector gesture={hold}><View collapsable={false}><Row rowRef={row}
       href={{ pathname: '/track/[id]', params: { id: track.id } }}
       title={track.metadata.title}
+      explicit={isExplicit(track)}
       subtitle={artistName(track)}
       meta={trackMeta(track, count)}
       image={trackArtwork(track)}
@@ -54,7 +57,10 @@ function AlbumRow({ track, number, onPlay, last }: { track: Track; number: numbe
         <Pressable accessibilityRole="link" style={styles.rowLink}>
           <Text style={[styles.number, { color: current ? colors.accent : colors.faint, fontFamily: colors.fontFamily, fontSize: 15 * colors.scale }]}>{number}</Text>
           <View style={styles.albumText}>
-            <Text numberOfLines={2} style={[styles.rowTitle, { color: current ? colors.accent : colors.text, fontFamily: colors.fontFamily, fontSize: 16 * colors.scale }]}>{track.metadata.title}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text numberOfLines={2} style={[styles.rowTitle, { flexShrink: 1, color: current ? colors.accent : colors.text, fontFamily: colors.fontFamily, fontSize: 16 * colors.scale }]}>{track.metadata.title}</Text>
+              {isExplicit(track) && <ExplicitMark />}
+            </View>
           </View>
           <Text style={{ color: colors.faint, fontFamily: colors.fontFamily, fontSize: 14 * colors.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(track.metadata.duration_seconds)}</Text>
         </Pressable>

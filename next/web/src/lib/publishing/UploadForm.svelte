@@ -59,6 +59,7 @@
   let tags = $state('');
   let features = $state<FeaturedArtist[]>([]);
   let explicit = $state(false);
+  let sexual = $state(false);
   let options = $state<UploadOptions>({ ...DEFAULT_OPTIONS });
   let access = $state<AccessDraft>(untrack(() => startOnlyYou) ? { closed: true, ways: [] } : { closed: false, ways: [] });
   // each way's problem shows once a submit has tried, not while typing
@@ -90,7 +91,7 @@
   let pickInto: AlbumPick | undefined;
   let finished = $state<{ jobId: string; title: string; cover?: File; joined?: AlbumPick }>();
   let autoTag = $state(false);
-  let editorDraft = $derived(JSON.stringify({ title, album, albumUri: target?.uri, description, tags, autoTag, features, explicit, access, options, named: !!title && title === autoTitle }));
+  let editorDraft = $derived(JSON.stringify({ title, album, albumUri: target?.uri, description, tags, autoTag, features, explicit, sexual, access, options, named: !!title && title === autoTitle }));
   let reattach = $state(false);
   let imageBusy = $state(false);
   let imageVersion = 0;
@@ -205,6 +206,7 @@
         const saved = draft as Record<string, unknown>;
         features = Array.isArray(saved.features) ? saved.features.filter((item): item is FeaturedArtist => !!item && typeof item === 'object' && typeof item.did === 'string').slice(0, 10) : [];
         explicit = saved.explicit === true;
+        sexual = saved.sexual === true;
         options = readUploadOptions(saved.options);
         if ('access' in saved && !startOnlyYou) access = readAccessDraft(saved.access);
       }
@@ -334,7 +336,7 @@
     const input = await writeEditor(owner, () => uploadQueue.takeBack(id, input => {
       if (!current()) throw new PlainError('reopen the upload page to edit this draft.');
       const previous = localStorage.getItem(draftKey);
-      const saved = JSON.stringify({ title: input.title, album: input.album, albumUri: input.addTo, description: input.description, tags: input.tags?.join('\n'), autoTag: !!input.autoTag, features: input.features ?? [], explicit: !!input.explicit, access: accessFromRules(input.waysIn), options: optionsFromInput(input) });
+      const saved = JSON.stringify({ title: input.title, album: input.album, albumUri: input.addTo, description: input.description, tags: input.tags?.join('\n'), autoTag: !!input.autoTag, features: input.features ?? [], explicit: !!input.explicit, sexual: !!input.sexual, access: accessFromRules(input.waysIn), options: optionsFromInput(input) });
       localStorage.setItem(draftKey, saved);
       return () => {
         if (localStorage.getItem(draftKey) !== saved) return;
@@ -357,6 +359,7 @@
     autoTag = !!input.autoTag;
     features = input.features ?? [];
     explicit = !!input.explicit;
+    sexual = !!input.sexual;
     access = accessFromRules(input.waysIn);
     options = optionsFromInput(input);
     reattach = false;
@@ -374,6 +377,7 @@
     target = undefined;
     features = [];
     explicit = false;
+    sexual = false;
     options = { ...DEFAULT_OPTIONS };
     checked = false;
   }
@@ -406,7 +410,7 @@
     // everything is read before handles resolve, so typing during the lookup can't change what was sent
     const joined = target && !access.closed ? target : undefined;
     const base = { file: audio, artwork: cover, title, artist, album, ...(joined ? { addTo: joined.uri } : {}), description, tags: tags.trim() ? tags.split('\n') : undefined, autoTag,
-      ...(features.length ? { features: [...features] } : {}), ...(explicit ? { explicit: true } : {}), ...optionsInput($state.snapshot(options), access, service) };
+      ...(features.length ? { features: [...features] } : {}), ...(explicit ? { explicit: true } : {}), ...(sexual ? { sexual: true } : {}), ...optionsInput($state.snapshot(options), access, service) };
     const submittedAccess = $state.snapshot(access);
     try {
       const waysIn = await accessRules(submittedAccess, memberDid);
@@ -538,7 +542,7 @@
       <div class="fields">
         <section class="panel" aria-label="about this track">
           {#if !privateTrack}<AlbumChoice {albums} bind:target bind:album closed={access.closed} disabled={submitting} />{/if}
-          <UploadDetails bind:tags bind:description bind:autoTag bind:features bind:explicit owner={owner ?? undefined} {tagProblem} onlyYou={privateTrack} />
+          <UploadDetails bind:tags bind:description bind:autoTag bind:features bind:explicit bind:sexual owner={owner ?? undefined} {tagProblem} onlyYou={privateTrack} />
         </section>
         <AccessPicker bind:access bind:options plyrStorage={service} needsSettings={options.sell && !privateTrack && !account.accountSync ? signInAgain : undefined} {artist} {title} cover={coverPreview} disabled={submitting} {checked} needsSignIn={accessSignIn || undefined} />
       </div>

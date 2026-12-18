@@ -74,12 +74,12 @@ export function queuedUploadDraft(input: NewTrack, owner: Did, id: string, reser
 
 export function readQueuedUploadDraft(value: unknown, owner: Did, key: unknown): QueuedUploadDraft {
   if (!value || typeof value !== 'object') throw new PlainError('could not read a queued upload.');
-  const { id, title, artist, album, description, tags, autoTag, audio, coverName, reservedRkey, explicit, unlisted } = value as Record<string, unknown>;
+  const { id, title, artist, album, description, tags, autoTag, audio, coverName, reservedRkey, explicit, sexual, unlisted } = value as Record<string, unknown>;
   if (typeof id !== 'string' || key !== queuedUploadKey({ owner, id }) || !('owner' in value) || value.owner !== owner ||
     typeof title !== 'string' || typeof artist !== 'string' ||
     (album !== undefined && typeof album !== 'string') || (description !== undefined && typeof description !== 'string') ||
     (tags !== undefined && (!Array.isArray(tags) || !tags.every(tag => typeof tag === 'string'))) ||
-    (autoTag !== undefined && typeof autoTag !== 'boolean') || (explicit !== undefined && typeof explicit !== 'boolean') || (unlisted !== undefined && typeof unlisted !== 'boolean') || (coverName !== undefined && typeof coverName !== 'string') ||
+    (autoTag !== undefined && typeof autoTag !== 'boolean') || (explicit !== undefined && typeof explicit !== 'boolean') || (sexual !== undefined && typeof sexual !== 'boolean') || (unlisted !== undefined && typeof unlisted !== 'boolean') || (coverName !== undefined && typeof coverName !== 'string') ||
     (reservedRkey !== undefined && !isCreateRkey(reservedRkey)) ||
     !audio || typeof audio !== 'object' || !('name' in audio) || typeof audio.name !== 'string' ||
     !('type' in audio) || typeof audio.type !== 'string' || !('size' in audio) || typeof audio.size !== 'number') {
@@ -94,7 +94,7 @@ export function readQueuedUploadDraft(value: unknown, owner: Did, key: unknown):
   const addTo = (value as Record<string, unknown>).addTo;
   if (addTo !== undefined && !isAlbumAddress(addTo, owner)) throw new PlainError('could not read a queued upload.');
   return { owner, id, title, artist, album, description, tags, autoTag, audio: file, coverName, ...(reservedRkey ? { reservedRkey } : {}),
-    ...(features?.length ? { features } : {}), ...(explicit ? { explicit: true } : {}), ...(waysIn?.length ? { waysIn } : {}),
+    ...(features?.length ? { features } : {}), ...(explicit ? { explicit: true } : {}), ...(sexual ? { sexual: true } : {}), ...(waysIn?.length ? { waysIn } : {}),
     ...(downloadPolicy ? { downloadPolicy } : {}), ...(unlisted ? { unlisted: true } : {}), ...(buyLink ? { buyLink } : {}), ...(addTo ? { addTo } : {}) };
 }
 
@@ -103,6 +103,6 @@ export function reattachQueuedUpload(draft: QueuedUploadDraft, file: MediaFile, 
     throw new PlainError('choose the original audio file.');
   }
   if (draft.coverName && !artwork) throw new PlainError('choose the cover again.');
-  const { title, artist, album, description, tags, autoTag, features, explicit, waysIn, downloadPolicy, unlisted, buyLink, addTo } = draft;
-  return { title, artist, album, description, tags, autoTag, file, artwork, features, explicit, waysIn, downloadPolicy, unlisted, buyLink, addTo };
+  const { title, artist, album, description, tags, autoTag, features, explicit, sexual, waysIn, downloadPolicy, unlisted, buyLink, addTo } = draft;
+  return { title, artist, album, description, tags, autoTag, file, artwork, features, explicit, sexual, waysIn, downloadPolicy, unlisted, buyLink, addTo };
 }
