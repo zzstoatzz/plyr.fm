@@ -301,6 +301,10 @@ async function embedDial(browser, origin) {
     await card.getByRole('link', { name: 'Heavy rotation' }).waitFor();
     assert.equal(await dial.getByRole('tab').count(), slugs.length, 'the documented height shows the whole dial');
     assert.equal(await card.getByRole('link', { name: 'Fixture radio artist' }).getAttribute('href'), '/u/sketches.test');
+    await dial.getByRole('tab', { name: 'loved' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await card.getByRole('link', { name: titles[1] }).waitFor();
+    assert.equal(await dial.getByRole('tab', { name: 'fresh' }).evaluate(tab => tab === document.activeElement && tab.ariaSelected), 'true', 'arrows move along the dial');
     await dial.getByRole('tab', { name: 'deep cuts' }).click();
     await card.getByRole('link', { name: titles[2] }).waitFor();
     assert.equal(await page.evaluate(() => window.media.some(media => !media.paused)), false, 'switching while paused only shows the station');
@@ -323,6 +327,18 @@ async function embedDial(browser, origin) {
     await page.waitForFunction(() => window.media.some(media => !media.paused && media.src.includes('fresh-first')));
     await card.getByRole('button', { name: 'Pause' }).click();
     await page.screenshot({ path: path.join(output, 'radio-embed-short.png') });
+
+    // the zzstoatzz.io panel grows the art; the narrowest frame still fits the whole dial and the play button
+    for (const [width, height] of [[398, 360], [260, 220]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(origin + '/embed/radio');
+      await card.getByRole('link', { name: 'Heavy rotation' }).waitFor();
+      for (const control of [dial.getByRole('tab', { name: 'firehose' }), dial.getByRole('tab', { name: 'loved' }), card.getByRole('button', { name: 'Listen live' })]) {
+        const box = await control.boundingBox();
+        assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `${width}x${height} shows every control`);
+      }
+      await page.screenshot({ path: path.join(output, `radio-embed-${width}x${height}.png`) });
+    }
     assert.deepEqual(errors, []);
     console.log('radio embed switches stations on its dial and a short pinned frame plays without it');
   } finally { await context.close(); }

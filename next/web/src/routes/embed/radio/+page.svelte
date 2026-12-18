@@ -2,6 +2,7 @@
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { onMount, untrack } from 'svelte';
+  import { tabForKey } from '@plyr/next-core/catalog/tabs';
   import { radioStationBySlug, radioStationPath, radioStations, type RadioStation } from '@plyr/next-core/radio';
   import type { RadioFeedState } from '@plyr/next-core/radio-feed';
   import { feeds, tuneRadio } from '$lib/radio/station';
@@ -16,6 +17,7 @@
   let station = $state.raw<RadioStation>(radioStationBySlug(page.url.searchParams.get('station')) ?? radioStations[0]);
   let feedState = $state.raw<RadioFeedState>();
   let active = $state(false);
+  let dial: HTMLElement;
   let autoplay = page.url.searchParams.get('autoplay') === '1';
   let song = $derived(feedState?.snapshot?.currentSong);
   let playing = $derived(showsPause(contextState(stationContext(station.slug))));
@@ -56,19 +58,28 @@
     if (listening) tuneRadio(next);
     else player.stopRadio();
   }
+
+  function dialKey(event: KeyboardEvent) {
+    const next = tabForKey(radioStations, station, event.key);
+    if (!next) return;
+    event.preventDefault();
+    select(next);
+    dial.querySelector<HTMLElement>(`[data-station="${next.slug}"]`)?.focus();
+  }
 </script>
 
 <svelte:head><title>{station.label} radio · plyr.fm</title></svelte:head>
 <div class="radio-embed" data-testid="radio-embed">
   <a class="brand" href={stationHref} target="_blank" rel="noopener"><Icon name="radio" size={14} />plyr.fm radio</a>
-  <div class="dial" role="tablist" aria-label="Radio stations">
+  <div class="dial" role="tablist" aria-label="Radio stations" bind:this={dial}>
     {#each radioStations as item (item.slug)}
-      <button type="button" role="tab" class="stop" class:on={item === station} aria-selected={item === station} onclick={() => select(item)}>
+      <button type="button" role="tab" class="stop" class:on={item === station} data-station={item.slug} aria-selected={item === station} aria-controls="radio-now"
+        tabindex={item === station ? 0 : -1} onclick={() => select(item)} onkeydown={dialKey}>
         <span class="tick" aria-hidden="true"></span>{item.label}
       </button>
     {/each}
   </div>
-  <div class="now">
+  <div class="now" id="radio-now" role="tabpanel">
     <span class="cover"><Artwork src={song?.artwork ?? undefined} eager /></span>
     <div class="meta">
       <span class="label" class:listening={playing}><span class="dot"></span>{song?.live ? 'live' : playing ? 'listening now' : 'on air'}<span class="pinned"> · {station.label}</span></span>
@@ -92,13 +103,13 @@
 <style>
   .radio-embed { height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.7rem; padding: 0.75rem 0.85rem 0.85rem; background: var(--bg); color: var(--text); overflow: hidden; }
   a { color: inherit; text-decoration: none; }
-  a:hover { text-decoration: underline; }
+  a:is(:hover, :focus-visible) { text-decoration: underline; }
   .brand { display: inline-flex; align-items: center; gap: 0.35rem; align-self: start; font-size: var(--t-12-8); font-weight: 700; color: var(--muted); }
 
   .dial { position: relative; display: flex; justify-content: space-between; padding-top: 0.4rem; }
   .dial::before { content: ''; position: absolute; top: 0.55rem; inset-inline: 0.5rem; height: 2px; border-radius: 2px; background: var(--line); }
   .stop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; padding: 0 0.2rem; font: inherit; font-size: var(--t-12-8); color: var(--faint); background: none; border: 0; white-space: nowrap; cursor: pointer; }
-  .stop:hover { color: var(--muted); }
+  .stop:is(:hover, :focus-visible) { color: var(--muted); }
   .tick { width: 2px; height: 0.5rem; border-radius: 2px; background: var(--line); transition: height 0.18s ease, margin 0.18s ease, background 0.18s ease; }
   .stop.on { color: var(--accent); font-weight: 700; }
   .stop.on .tick { height: 1.15rem; margin-block: -0.32rem -0.33rem; background: var(--accent); box-shadow: 0 0 7px 1px color-mix(in srgb, var(--accent) 65%, transparent); }

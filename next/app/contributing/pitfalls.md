@@ -44,6 +44,7 @@ instead. Add one when something bites.
 
 ## web layers and space
 
+- **A Svelte effect teardown reads the state it ran with.** Checking `player.liveStation` in a teardown sees the old station, so the radio embed stopped the station just picked. Act on a switch in the handler that makes it.
 - **A hidden action menu can duplicate a track link.** When restoring focus after navigation, match visible controls, not hidden menu links with the same href.
 - **A popover inside Now Playing can inherit its dismissal gesture.** Mark the popup body `data-player-no-pull` and swipe its text in the browser check.
 - **An absent shelf can still reserve a CSS grid row.** Add its area only while the shelf renders; the desktop links menu belongs beside the brand, without a separate Home header row.
