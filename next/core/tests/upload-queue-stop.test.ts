@@ -21,7 +21,7 @@ function service() {
   let counter = 0, rkeys = 0;
   const events: string[] = [];
   const sessions = new Map<string, { state: UploadStatus['state']; convert: () => void }>();
-  const converted = new Set<string>();
+  const converted = new Set<string>(), holding = new Set<string>();
   let saved: UploadOperation[] = [];
   const drafts = new Map<string, QueuedUploadDraft>();
   const published: string[] = [];
@@ -61,6 +61,7 @@ function service() {
     openUploadReader: headReader,
     sendParts: async (operation, _reader, transport, _hash, signal) => {
       events.push(`transfer ${operation.record.title}`);
+      if (holding.has(String(operation.record.title))) await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
       signal.throwIfAborted();
       return transport.finish();
     },
@@ -112,6 +113,7 @@ function service() {
     state: (title: string) => [...sessions.entries()].find(([id]) => saved.some(item => item.uploadId === id && item.record.title === title))?.[1].state
       ?? [...sessions.values()].at(-1)?.state,
     convert: (title: string) => { converted.add(title); },
+    hold: (title: string) => { holding.add(title); },
     phases: () => queue.snapshot().map(job => `${job.title}:${job.phase}`),
   };
 }
@@ -282,3 +284,22 @@ for (const converting of ['at once', 'later']) {
     }
   });
 }
+
+test('stopping an album mid-transfer leaves nothing that blocks the next album', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.hold('sending');
+  for (const title of ['sending', 'second', 'third']) await f.queue.add({ file: flac(title), artist: 'fixture', title });
+  await settle();
+  assert.deepEqual(f.phases(), ['sending:uploading', 'second:waiting', 'third:waiting']);
+  await f.queue.stop(f.queue.snapshot().map(job => job.id));
+  await settle();
+  assert.deepEqual(f.queue.snapshot(), []);
+  assert.deepEqual(f.saved(), []);
+  assert.equal(f.drafts.size, 0);
+  f.convert('next');
+  await f.queue.add({ file: flac('next'), artist: 'fixture', title: 'next' });
+  for (let round = 0; round < 5; round++) { await settle(); context.mock.timers.tick(4_000); }
+  await settle();
+  assert.deepEqual(f.phases(), ['next:done']);
+});
