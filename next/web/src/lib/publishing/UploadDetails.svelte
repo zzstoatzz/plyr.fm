@@ -2,8 +2,9 @@
   import type { FeaturedArtist } from '@plyr/next-core/pds';
   import FeatureInput from './FeatureInput.svelte';
   import TagInput from './TagInput.svelte';
-  let { tags = $bindable(''), description = $bindable(''), autoTag = $bindable(false), features = $bindable([]), explicit = $bindable(false), owner, tagProblem, onlyYou = false }: {
-    tags: string; description: string; autoTag: boolean; features: FeaturedArtist[]; explicit: boolean; owner?: string; tagProblem: string;
+  import ContentLabels from './ContentLabels.svelte';
+  let { tags = $bindable(''), description = $bindable(''), autoTag = $bindable(false), features = $bindable([]), explicit = $bindable(false), sexual = $bindable(false), owner, tagProblem, onlyYou = false }: {
+    tags: string; description: string; autoTag: boolean; features: FeaturedArtist[]; explicit: boolean; sexual: boolean; owner?: string; tagProblem: string;
     /** an only-you track keeps title, cover, description and tags; the rest waits until others can listen */
     onlyYou?: boolean;
   } = $props();
@@ -25,12 +26,9 @@
     <label class="field"><span>description</span><textarea bind:value={description} maxlength="5000" rows="3" placeholder="liner notes, credits, lyrics…"></textarea></label>
     {#if description.length > 4500}<p class="subtle count">{description.length} / 5000</p>{/if}
   </div>
-  {#if onlyYou}<p class="row subtle note">featuring, auto-tag and explicit apply once someone else can listen.</p>{:else}
+  {#if onlyYou}<p class="row subtle note">featuring, auto-tag and content labels apply once someone else can listen.</p>{:else}
   <div class="row">
-    <label class="switch">
-      <span><b>explicit</b><small>people who hide explicit audio won’t hear it unless they choose to.</small></span>
-      <input type="checkbox" role="switch" bind:checked={explicit} />
-    </label>
+    <ContentLabels bind:explicit bind:sexual />
   </div>
   {/if}
 </div>

@@ -34,6 +34,8 @@
 	import { likes } from './listening/likes';
 	import { freshTracks } from './listening/fresh-tracks';
 	import { onMount } from 'svelte';
+	import ExplicitMark from './ui/ExplicitMark.svelte';
+	import { isExplicit } from '@plyr/next-core/content-labels';
 
 	let { close, pull }: { close?: () => void; pull?: DockPull } = $props();
 	// the queue holds the track as it was when queued, so now playing shows it as the appview has it now
@@ -167,7 +169,7 @@
 				</div>
 			</div>
 			<div class="copy">
-				<h1 data-testid="now-playing-title">{current.metadata.title}</h1>
+				<h1 data-testid="now-playing-title">{current.metadata.title}{#if isExplicit(current)}<ExplicitMark large />{/if}</h1>
 				{#if isBroadcast(current)}<p class="subtle">{artistName(current)}</p>
 				{:else}<a class="subtle" href={resolve('/(app)/u/[actor]', { actor: current.artist.profile.handle || current.artist.did })}>{artistName(current)}</a>{/if}
 				{#if current.metadata.album}<p class="subtle">{#if album.current}<a class="subtle" data-testid="now-playing-album" href={resolve('/(app)/album/[id]', { id: album.current.id })}>{current.metadata.album}</a>{:else}{current.metadata.album}{/if}</p>{/if}

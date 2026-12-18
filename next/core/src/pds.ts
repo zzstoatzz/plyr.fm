@@ -7,6 +7,7 @@ import type { Auth } from './auth-state';
 import type { AuthConfig } from './auth-config';
 import { blobUrl } from './identity';
 import { normalizeTrackTags } from './publishing/track-tags';
+import { trackSelfLabels } from './content-labels';
 import { ARTWORK_TYPES, MAX_ARTWORK_BYTES } from './publishing/artwork-model';
 import { recordCreator, CreateUnconfirmed } from './publishing/create-record';
 import { isCreateRkey, sameRecord, type CreateHandoff, type CreateOperation, type CreateReservation, type CreateStorage } from './publishing/create-operation';
@@ -60,8 +61,10 @@ export interface NewTrack {
 	artwork?: MediaFile | null;
 	/** featured artists, by did; handle and name are display snapshots */
 	features?: FeaturedArtist[];
-	/** self-labelled sexually explicit audio, hidden until a listener opts in */
+	/** explicit (parental-advisory sense: strong language, violence, sex or drug references): an `explicit` self-label, a badge that hides nothing */
 	explicit?: boolean;
+	/** sexual content: a `sexual` self-label, kept out of discovery */
+	sexual?: boolean;
 	/** closed: the audio goes into a space and these open it. absent or empty means open to everyone */
 	waysIn?: Rule[];
 	/** who can download; absent leaves the default (open, or off for a closed track) */
@@ -444,7 +447,8 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		if (input.features?.length) record.features = input.features.slice(0, 10).map(({ did, handle, displayName }) => ({ did, ...(handle ? { handle } : {}), ...(displayName ? { displayName } : {}) }));
 		if (input.downloadPolicy) record.downloadPolicy = input.downloadPolicy;
 		if (input.unlisted) record.visibility = 'unlisted';
-		if (input.explicit) record.labels = { $type: 'com.atproto.label.defs#selfLabels', values: [{ val: 'sexual' }] };
+		const labels = trackSelfLabels(input);
+		if (labels.length) record.labels = { $type: 'com.atproto.label.defs#selfLabels', values: labels.map(val => ({ val })) };
 		if (input.artwork) Object.assign(record, await uploadArtwork(input.artwork));
 		assertSession();
 

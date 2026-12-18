@@ -75,7 +75,7 @@ function albumTracks(files: MediaFile[]): AlbumTrack[] {
     key: `${file.uri ?? file.name}:${index}:${Date.now()}`,
     file: retype(file, canonicalAudioType(file)),
     title: titles[index],
-    explicit: false, features: []
+    explicit: false, sexual: false, features: []
   }));
 }
 
@@ -166,6 +166,7 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
       <AlbumTracks disabled={saving} entries={tracks.map(track => ({ key: track.key, title: track.title }))}
         rename={(index, title) => update(index, { title })}
         explicit={tracks.map(track => track.explicit)} toggleExplicit={index => update(index, { explicit: !tracks[index].explicit })}
+        sexual={tracks.map(track => track.sexual)} toggleSexual={index => update(index, { sexual: !tracks[index].sexual })}
         move={(index, target) => setTracks(value => { const next = [...value]; [next[index], next[target]] = [next[target], next[index]]; return next; })}
         remove={index => setTracks(value => value.filter((_, position) => position !== index))} />
       <Action icon={PlusCircle} label="Add more files" disabled={saving || tracks.length >= 500} onPress={addFiles} />

@@ -13,6 +13,7 @@ import { compactCount, formatDuration } from './home-state';
 import { useAppearance } from './appearance';
 import { CompactRows } from './ActionRow';
 import { artworkShadow, cardSurface } from './materials';
+import { ExplicitMark } from './ExplicitMark';
 
 export type Play = (track: Track, queue?: Track[], label?: string) => void;
 export type TrackActions = (track: Track) => ReactNode;
@@ -216,9 +217,9 @@ export function Cover({ uri, size = 48, round = false, radius = 8, instant = fal
 }
 
 export function Row({
-  title, subtitle, meta, image, href, onPress, action, round = false, onNavigate, rowRef,
+  title, subtitle, meta, image, href, onPress, action, round = false, onNavigate, rowRef, explicit = false,
 }: {
-  title: string; subtitle?: string | null; meta?: string; image?: string | null; action?: ReactNode; round?: boolean; onNavigate?: () => void;
+  title: string; explicit?: boolean; subtitle?: string | null; meta?: string; image?: string | null; action?: ReactNode; round?: boolean; onNavigate?: () => void;
   rowRef?: Ref<ViewInstance>;
 } & ({ href: Href; onPress?: never } | { href?: never; onPress: () => void })) {
   const colors = useAppearance();
@@ -226,7 +227,10 @@ export function Row({
   const body = <Pressable accessibilityRole={href ? 'link' : 'button'} onPress={href ? onNavigate : onPress} style={styles.rowLink}>
     <Cover uri={image} round={round} size={compact ? 32 : 48} />
     <View style={styles.rowText}>
-      <Text numberOfLines={1} style={[styles.rowTitle, { color: colors.text, fontFamily: colors.fontFamily, fontSize: (compact ? 14 : 16) * colors.scale }]}>{title}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Text numberOfLines={1} style={[styles.rowTitle, { flexShrink: 1, color: colors.text, fontFamily: colors.fontFamily, fontSize: (compact ? 14 : 16) * colors.scale }]}>{title}</Text>
+        {explicit && <ExplicitMark size={compact ? 12 : 14} />}
+      </View>
       {subtitle ? <Text numberOfLines={1} style={{ color: colors.muted, fontFamily: colors.fontFamily, fontSize: (compact ? 12.5 : 14) * colors.scale }}>{subtitle}</Text> : null}
       {meta ? <Text numberOfLines={1} style={{ color: colors.faint, fontFamily: colors.fontFamily, fontSize: 12 * colors.scale }}>{meta}</Text> : null}
     </View>

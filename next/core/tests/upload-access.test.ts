@@ -7,7 +7,7 @@ import type { Rule } from '../src/access/policy.ts';
 import { readRule, sameRule } from '../src/access/policy.ts';
 import { accessProblem, accessRules, accessSummary, addWay, buyLinkFor, downloadsFor, onlyYou, previewRules, readAccessDraft, sellFromLink, sellProblem, downloadChoices } from '../src/publishing/upload-access.ts';
 import { uploadRoute, needsPlyrStorage } from '../src/publishing/upload-queue-model.ts';
-import { queuedUploadDraft, queuedUploadKey, readQueuedUploadDraft, type QueuedUploadDraft } from '../src/publishing/queued-upload-draft.ts';
+import { queuedUploadDraft, queuedUploadKey, readQueuedUploadDraft, reattachQueuedUpload, type QueuedUploadDraft } from '../src/publishing/queued-upload-draft.ts';
 import { createUploadQueue } from '../src/publishing/upload-queue.ts';
 import { addBuyLink } from '../src/selling.ts';
 import { headReader } from './audio-heads.ts';
@@ -72,11 +72,13 @@ test('closed audio goes to the PDS as is, never through plyr storage', () => {
 test('a queued closed upload keeps its ways in; an unreadable rule fails the draft rather than publishing open', () => {
   const file = { name: 'demo.mp3', type: 'audio/mpeg', size: 10, arrayBuffer: async () => new ArrayBuffer(10) };
   const waysIn: Rule[] = [{ kind: 'supporter' }, { kind: 'purchase', amount: 500, currency: 'USD' }];
-  const draft = queuedUploadDraft({ file, title: 't', artist: 'a', waysIn, explicit: true, features: [{ did: 'did:plc:ann', handle: 'ann.bsky.social' }] }, owner, 'id1');
+  const draft = queuedUploadDraft({ file, title: 't', artist: 'a', waysIn, explicit: true, sexual: true, features: [{ did: 'did:plc:ann', handle: 'ann.bsky.social' }] }, owner, 'id1');
   const stored = JSON.parse(JSON.stringify(draft));
   const read = readQueuedUploadDraft(stored, owner, queuedUploadKey({ owner, id: 'id1' }));
   assert.deepEqual(read.waysIn, waysIn);
   assert.equal(read.explicit, true);
+  assert.equal(read.sexual, true);
+  assert.equal(reattachQueuedUpload(read, file).sexual, true);
   assert.deepEqual(read.features, [{ did: 'did:plc:ann', handle: 'ann.bsky.social' }]);
   assert.throws(() => readQueuedUploadDraft({ ...stored, waysIn: [{ kind: 'wizard' }] }, owner, queuedUploadKey({ owner, id: 'id1' })));
 });

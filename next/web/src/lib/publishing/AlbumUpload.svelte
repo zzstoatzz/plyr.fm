@@ -35,7 +35,7 @@
   import { uploadQueue } from '$lib/upload';
 
   type Account = ReturnType<typeof auth.getAuth>;
-  type Selected = { key: string; file: File; title: string; explicit: boolean; features: FeaturedArtist[]; open: boolean };
+  type Selected = { key: string; file: File; title: string; explicit: boolean; sexual: boolean; features: FeaturedArtist[]; open: boolean };
   type Reference = { uri: string; cid: string };
   type Song = { slot: AlbumUploadSlot; state: 'ready'; reference: Reference }
     | { slot: AlbumUploadSlot; state: 'working' | 'recover' | 'choose'; detail: string };
@@ -218,7 +218,7 @@
     const titles = albumTitles(list.map(file => file.name));
     for (const [index, file] of list.entries()) {
       try {
-        additions.push({ key: crypto.randomUUID(), file: canonicalAudioFile(file), title: titles[index], explicit: false, features: [], open: false });
+        additions.push({ key: crypto.randomUUID(), file: canonicalAudioFile(file), title: titles[index], explicit: false, sexual: false, features: [], open: false });
       } catch (failure) { rejected.push(`${file.name}: ${message(failure, 'could not open the file.')}`); }
     }
     if (selections.length + additions.length > 500) {
@@ -248,7 +248,7 @@
         id: item.key, reservedRkey: TID.nextStr(),
         input: {
           file: item.file, title: item.title.trim(), artist, album: title, tags: tags.trim() ? tags.split('\n') : undefined, autoTag,
-          ...(item.features.length ? { features: item.features } : {}), ...(item.explicit ? { explicit: true } : {}), ...(inFeeds ? {} : { unlisted: true })
+          ...(item.features.length ? { features: item.features } : {}), ...(item.explicit ? { explicit: true } : {}), ...(item.sexual ? { sexual: true } : {}), ...(inFeeds ? {} : { unlisted: true })
         }
       }));
       await albumUploads.withLock(owner, async () => {
@@ -567,6 +567,7 @@
                   <div class="extra">
                     <div class="tags">
                       <button type="button" class="mini" aria-pressed={item.explicit} onclick={() => { selections[index].explicit = !item.explicit; }}>explicit</button>
+                      <button type="button" class="mini" aria-pressed={item.sexual} onclick={() => { selections[index].sexual = !item.sexual; }}>sexual content</button>
                       <button type="button" class="mini" aria-expanded={item.open} onclick={() => { selections[index].open = !item.open; }}>
                         {item.features.length ? `featuring ${item.features.map(feature => feature.displayName || feature.handle || feature.did).join(', ')}` : 'add featuring'}
                       </button>
