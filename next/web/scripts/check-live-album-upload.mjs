@@ -47,6 +47,32 @@ async function fillAlbum(page, name, files) {
   await page.getByRole('heading', { name, exact: true }).waitFor({ timeout: 60_000 });
 }
 
+/** The album plan, saved transfers and unsettled creates in the browser, so a stuck track says which one holds it. */
+function savedUploads(page) {
+  return page.evaluate(async () => {
+    const read = (name, store) => new Promise(resolve => {
+      const request = indexedDB.open(name);
+      request.onerror = () => resolve(`unreadable: ${request.error}`);
+      request.onsuccess = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains(store)) return resolve([]);
+        const all = database.transaction(store).objectStore(store).getAll();
+        all.onsuccess = () => resolve(all.result);
+        all.onerror = () => resolve(`unreadable: ${all.error}`);
+      };
+    });
+    const brief = ({ draftId, id, rkey, reservedRkey, uploadId, archived, cid, slots }) =>
+      ({ draftId, id, rkey, reservedRkey, uploadId, archived, cid: !!cid, ...(slots ? { slots: slots.map(slot => `${slot.id}@${slot.reservedRkey}`) } : {}) });
+    const listed = async (name, store) => { const values = await read(name, store); return Array.isArray(values) ? values.map(brief) : values; };
+    return {
+      albums: await listed('plyr-next-album-uploads', 'albums'),
+      transfers: await listed('plyr-next-uploads', 'uploads'),
+      drafts: await listed('plyr-next-upload-drafts', 'drafts'),
+      creates: await listed('plyr-next-pending-creates', 'operations'),
+    };
+  });
+}
+
 /** Moves within the app by its own links, timing each; a reload would lose an upload still sending bytes. */
 async function visit(page, link, ready, label) {
   const started = Date.now();
@@ -66,6 +92,7 @@ const scratch = await mkdtemp(path.join(tmpdir(), 'plyr-album-'));
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined });
 const errors = [];
 let session, page, consented = false, stage = 'making the FLACs';
+const consoleErrors = [];
 
 try {
   const stopping = await flacs(scratch, 3, 'stop');
@@ -83,6 +110,7 @@ try {
   page = await context.newPage();
   page.setDefaultTimeout(20_000);
   page.on('dialog', dialog => dialog.accept());
+  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 300)); });
   const shot = name => page.screenshot({ path: path.join(output, `${name}.png`), fullPage: true }).catch(() => {});
 
   stage = 'signing in';
@@ -146,6 +174,8 @@ try {
   if (!await uploaded.isVisible()) {
     const rows = await page.locator('ol.tracks li').allInnerTexts();
     const jobs = await page.locator('[role=alert], .problem').allInnerTexts();
+    console.log(`what the browser kept: ${JSON.stringify(await savedUploads(page))}`);
+    if (consoleErrors.length) console.log(`console errors: ${consoleErrors.join(' | ')}`);
     assert.fail(`a track did not finish uploading: ${rows.map(row => row.replace(/\s+/g, ' ').trim()).join(' | ')}${jobs.length ? `; problems: ${jobs.join(' | ')}` : ''}`);
   }
   const converted = Date.now() - started;
