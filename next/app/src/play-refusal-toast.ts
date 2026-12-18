@@ -37,10 +37,10 @@ export function usePlayRefusalToast(error: string | null | undefined, track: Tra
   useEffect(() => {
     if (!error || !track) return;
     // the audio element's own errors aren't written for people
-    if (!listenBlock(error)) error = 'couldn’t play this track';
+    const said = listenBlock(error) ? error : 'couldn’t play this track';
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
     if (shown) return;
-    if (listenBlock(error) !== 'no-access') { show(error, track); return; }
+    if (listenBlock(said) !== 'no-access') { show(said, track); return; }
     // one toast, with the buy already in it: wait briefly for the artist's rules, then point at all the ways in
     let live = true;
     const late = new Promise<undefined>(done => setTimeout(done, 1200));
@@ -52,7 +52,7 @@ export function usePlayRefusalToast(error: string | null | undefined, track: Tra
       viewer: getAuth().did ?? undefined,
       artistName: artistName(track)
     });
-    void Promise.race([ways, late]).then(found => { if (live) show(error, track, found); });
+    void Promise.race([ways, late]).then(found => { if (live) show(said, track, found); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per failure, not per render of the same track
   }, [error, track?.id]);
