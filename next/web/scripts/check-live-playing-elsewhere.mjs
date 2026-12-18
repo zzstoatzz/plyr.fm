@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
+import { closedTrackTitles, firstOpenPlay } from './live-open-tracks.mjs';
 
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-live-playing-elsewhere';
 await mkdir(output, { recursive: true });
@@ -84,10 +85,11 @@ try {
 		});
 	console.log(`${since()} first tab joined the account queue`);
 	await first.locator('nav').getByRole('link', { name: 'home' }).first().click();
-	const row = first.locator('main').getByRole('button', { name: /^Play / }).first();
+	// home can lead with a closed track this account can't hear: press one anyone can
+	const { control: row, title } = await firstOpenPlay(first.locator('main').getByRole('button', { name: /^Play / }), await closedTrackTitles());
 	await row.click();
-	await heard(first, 'first tab row press');
-	console.log('first tab: playing');
+	await heard(first, `first tab row press ("${title}")`);
+	console.log(`first tab: playing "${title}"`);
 
 	second = await context.newPage();
 	second.setDefaultTimeout(20_000);
