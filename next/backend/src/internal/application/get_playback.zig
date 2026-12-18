@@ -39,9 +39,9 @@ pub fn execute(
     } orelse return .not_found;
 
     if (candidate.audio_space) |text| {
-        // the projection only admits a space owned by the track's author
+        // the projection only admits audio the track's author wrote, in any authority's space
         const space = managed_space.SpaceRecordUri.parse(text) orelse return .internal_error;
-        if (!std.mem.eql(u8, space.space.authority, parsed.authority())) return .internal_error;
+        if (!std.mem.eql(u8, space.repo, parsed.authority())) return .internal_error;
         return .{ .found = .{
             .track_id = id,
             .record = .{
@@ -185,7 +185,13 @@ test "gated playback points at the artist's space instead of denying" {
     try std.testing.expectEqualStrings("supporters", space.gate);
     try std.testing.expect(gated.found.availability.delivery == null);
 
-    // a space owned by someone else is a corrupt projection, never followed
+    // a space a store runs is followed when the artist wrote the audio in it
+    value.audio_space = "at://did:web:store.example/space/fm.plyr.dev.audio/3album/did:plc:artist/fm.plyr.dev.track/track";
+    fake.candidate = value;
+    const stored = execute(arena.allocator(), fake.store(), "fm.plyr.dev.track", id);
+    try std.testing.expectEqualStrings("at://did:web:store.example/space/fm.plyr.dev.audio/3album", stored.found.availability.space.?.uri);
+
+    // audio someone else wrote is a corrupt projection, never followed
     value.audio_space = "at://did:plc:mallory/space/fm.plyr.dev.audio/supporters/did:plc:mallory/fm.plyr.dev.track/track";
     fake.candidate = value;
     try std.testing.expectEqual(Result.internal_error, execute(arena.allocator(), fake.store(), "fm.plyr.dev.track", id));
