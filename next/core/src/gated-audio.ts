@@ -76,7 +76,7 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 			const failure: { error?: string } | undefined = await response.json().catch(() => undefined);
 			if (failure?.error === 'UnknownMethod') response = await transport.fetch(address + credentialMethods[1], request);
 		}
-		if (!response.ok) throw new PlainError('your account cannot access this track');
+		if (!response.ok) throw new ListenBlocked('no-access');
 		const { credential: token } = await response.json();
 		if (typeof token !== 'string') throw new Error('invalid space credential');
 		const { payload } = parseSpaceToken('credential', token);
