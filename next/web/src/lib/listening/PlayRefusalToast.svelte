@@ -45,8 +45,8 @@
 		const error = player.error;
 		const track = player.current;
 		if (!error || !track) return;
-		// now playing and the track's own page already show the reason and every way in
-		if (untrack(() => player.nowPlaying || page.url.pathname === trackHref(track))) return;
+		// now playing, the track's own page and the radio page already show the reason (and every way in)
+		if (untrack(() => player.nowPlaying || !!player.liveStation || page.url.pathname === trackHref(track))) return;
 		if (listenBlock(error) !== 'no-access') {
 			untrack(() => show(error, track));
 			return;

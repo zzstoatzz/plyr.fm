@@ -1,13 +1,19 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { player } from '$lib/player.svelte';
 
 	// a play that fails nudges the row you pressed; the reason and what to do about it are in the toast
 	let { held }: { held: boolean } = $props();
 	let mark: HTMLSpanElement;
 	const failed = $derived(held && !!player.error);
+	// only a failure that happens while the row is on screen: a row drawn later for the same refused track stays still
+	let was = untrack(() => failed);
 
 	$effect(() => {
-		if (!failed) return;
+		const now = failed;
+		const started = now && !was;
+		was = now;
+		if (!started) return;
 		const row = mark.closest<HTMLElement>('[data-track-id], li');
 		if (!row || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		const nudge = row.animate([

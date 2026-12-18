@@ -6,7 +6,7 @@ import type { WayIn } from '../src/access/ways-in.ts';
 
 const way = (kind: WayIn['kind'], url?: string): WayIn => ({ key: kind, kind, title: kind, detail: '', ...(url ? { url, action: 'buy' } : {}) });
 
-test('a refused play offers to buy, a store that opens it here before a plain link', () => {
+test('a refused play offers to buy from a store whose receipt opens it here', () => {
   const denied = new ListenBlocked('no-access').message;
   const ways = [way('buy', 'https://shop.example/link'), way('support', 'https://ko-fi.com/x'), way('receipt', 'https://bazaar.example/item/1')];
   assert.deepEqual(buyWay(ways)?.url, 'https://bazaar.example/item/1');
@@ -15,7 +15,8 @@ test('a refused play offers to buy, a store that opens it here before a plain li
   assert.deepEqual(refusal.action, { kind: 'buy', label: 'buy it', url: 'https://bazaar.example/item/1' });
   assert.equal(refusal.message, 'incognitothief shares this one with some people');
   assert.ok(refusal.message.split(' ').length <= 10);
-  assert.deepEqual(playRefusal(denied, 'x', [way('buy', 'https://shop.example/link')]).action?.kind, 'buy');
+  // a plain buy link never unlocks the track, so the toast leads to the page that says so instead
+  assert.equal(playRefusal(denied, 'x', [way('buy', 'https://shop.example/link')]).action?.kind, 'ways-in');
 });
 
 test('with nothing to buy, or before the ways in are known, it leads to them', () => {

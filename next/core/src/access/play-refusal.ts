@@ -16,9 +16,12 @@ export interface PlayRefusal {
   action?: PlayRefusalAction;
 }
 
-/** the buy a refused play offers: a store whose receipt opens the track here, then the artist's own buy link */
+/**
+ * the buy a refused play offers: only a store whose receipt opens the track here. a plain buy link never unlocks it
+ * (decisions.md, selling), so that one waits on the track page beside the note that says so.
+ */
 export function buyWay(ways: WayIn[]): WayIn | undefined {
-  return ways.find(way => way.kind === 'receipt' && way.url) ?? ways.find(way => way.kind === 'buy' && way.url);
+  return ways.find(way => way.kind === 'receipt' && way.url);
 }
 
 /**
