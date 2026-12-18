@@ -55,7 +55,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: S
     }
 }
 
-/// every plyr space a public track points into
+/// every space a public track points into that its artist runs; a store's space answers to the store
 fn listSpaces(a: std.mem.Allocator, pool: *pg.Pool, space_type: []const u8) ![]const []const u8 {
     var result = try pool.query(list_spaces_sql, .{space_type});
     defer result.deinit();
@@ -68,6 +68,7 @@ const list_spaces_sql =
     \\SELECT DISTINCT substring(audio_space from '^(at://[^/]+/space/[^/]+/[^/]+)/')
     \\FROM plyr_index.track_records
     \\WHERE NOT deleted AND audio_space IS NOT NULL AND split_part(audio_space, '/', 5) = $1
+    \\  AND split_part(audio_space, '/', 3) = owner_did
     \\  AND substring(audio_space from '^(at://[^/]+/space/[^/]+/[^/]+)/') IS NOT NULL
 ;
 

@@ -32,7 +32,7 @@ pub const Upsert = struct {
     image_url: ?[]const u8,
     support_gate_type: ?[]const u8,
     download_policy: ?[]const u8 = null,
-    /// space record URI holding gated audio, always in the owner's own space
+    /// space record URI holding gated audio, always written by the owner; any authority may run the space
     audio_space: ?[]const u8 = null,
     description: ?[]const u8,
     self_labels: []const []const u8,
@@ -105,9 +105,8 @@ pub fn fromVerifiedOperation(
     try validateDagCborCid(cid);
     const parsed = try track_record.parse(allocator, value, track_collection);
     if (parsed.audio_space) |space| {
-        // gated audio lives in the artist's own space, written by the artist
-        if (!std.mem.eql(u8, space.space.authority, repo_did) or !std.mem.eql(u8, space.repo, repo_did))
-            return error.InvalidAudioSpace;
+        // the artist wrote the audio; the space may be theirs or one a store runs
+        if (!std.mem.eql(u8, space.repo, repo_did)) return error.InvalidAudioSpace;
     }
     const audio_blob: ?Blob = if (parsed.audio_blob) |blob| .{
         .cid = try blob.cid.toString(allocator),
@@ -200,6 +199,40 @@ test "verified track operation becomes a complete source-authoritative upsert" {
     try std.testing.expectEqualStrings("One", change.title);
     try std.testing.expectEqualStrings(try blob_cid.toString(a), change.audio_blob.?.cid);
     try std.testing.expectEqual(@as(i64, 42), change.proof.indexed_at_us);
+}
+
+fn spaceFixture(a: std.mem.Allocator, audio_space: []const u8) !zat.cbor.Value {
+    const entries = try a.dupe(zat.cbor.Value.MapEntry, &.{
+        .{ .key = "$type", .value = .{ .text = "fm.plyr.dev.track" } },
+        .{ .key = "title", .value = .{ .text = "One" } },
+        .{ .key = "artist", .value = .{ .text = "Artist" } },
+        .{ .key = "fileType", .value = .{ .text = "flac" } },
+        .{ .key = "createdAt", .value = .{ .text = "2026-08-08T12:00:00Z" } },
+        .{ .key = "audioSpace", .value = .{ .text = audio_space } },
+    });
+    return .{ .map = entries };
+}
+
+test "gated audio may sit in a space a store runs, but only the artist's own record counts" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const record_cid = try zat.Cid.forDagCbor(a, "record");
+    const commit_cid = try zat.Cid.forDagCbor(a, "commit");
+    const proof: Proof = .{ .commit_cid = commit_cid, .commit_rev = "3jqfcqzm3fo2j", .indexed_at_us = 42 };
+    const op = struct {
+        fn of(cid: zat.Cid, record: zat.cbor.Value) zat.firehose.RepoOp {
+            return .{ .action = .create, .path = "fm.plyr.dev.track/3m123abc", .collection = "fm.plyr.dev.track", .rkey = "3m123abc", .cid = cid, .record = record };
+        }
+    }.of;
+
+    const store_space = "at://did:web:store.example/space/fm.plyr.dev.audio/3album/did:plc:artist/fm.plyr.dev.track/3m123abc";
+    const change = (try fromVerifiedOperation(a, "did:plc:artist", op(record_cid, try spaceFixture(a, store_space)), "fm.plyr.dev.track", proof)).?.upsert;
+    try std.testing.expectEqualStrings(store_space, change.audio_space.?);
+
+    // audio the store (or anyone else) wrote is never claimed by the artist's track
+    const store_written = "at://did:web:store.example/space/fm.plyr.dev.audio/3album/did:web:store.example/fm.plyr.dev.track/3m123abc";
+    try std.testing.expectError(error.InvalidAudioSpace, fromVerifiedOperation(a, "did:plc:artist", op(record_cid, try spaceFixture(a, store_written)), "fm.plyr.dev.track", proof));
 }
 
 test "track deletes from a jetstream need no previous record CID" {
