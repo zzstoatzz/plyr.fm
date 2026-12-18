@@ -22,43 +22,10 @@ pub const Caches = @import("caches.zig").Caches;
 
 /// listRecords pages read per payment or policy collection
 const max_pages = 5;
-/// records asked for per listRecords page (the `limit` in every path below)
-const page_limit = 100;
 
 const user_agent = "plyr.fm-zig-api/0.1 (+https://plyr.fm)";
 
-/// Which brokers' payment proofs count when a policy names none, read per
-/// check from `SUPPORT_TRUSTED_BROKERS` (comma-separated DIDs; default
-/// broker.atmosphere.money). A policy that names its own brokers uses those.
-pub const SupportSources = struct {
-    trusted_brokers: []const []const u8 = &attested.default_trusted_brokers,
-
-    pub fn fromEnv(allocator: std.mem.Allocator) !SupportSources {
-        return parse(allocator, getenv("SUPPORT_TRUSTED_BROKERS"));
-    }
-
-    pub fn parse(allocator: std.mem.Allocator, brokers: ?[]const u8) !SupportSources {
-        var sources: SupportSources = .{};
-        if (brokers) |list| {
-            var dids: std.ArrayList([]const u8) = .empty;
-            var parts = std.mem.splitScalar(u8, list, ',');
-            while (parts.next()) |part| {
-                const did = std.mem.trim(u8, part, " ");
-                if (did.len == 0) continue;
-                if (zat.Did.parse(did) == null) return error.InvalidSupportConfig;
-                try dids.append(allocator, did);
-            }
-            if (dids.items.len == 0) return error.InvalidSupportConfig;
-            sources.trusted_brokers = try dids.toOwnedSlice(allocator);
-        }
-        return sources;
-    }
-};
-
-fn getenv(name: [*:0]const u8) ?[]const u8 {
-    const value = std.c.getenv(name) orelse return null;
-    return std.mem.span(value);
-}
+pub const SupportSources = attested.SupportSources;
 
 pub const Network = struct {
     io: std.Io,
@@ -70,6 +37,8 @@ pub const Network = struct {
     caches: ?*Caches = null,
     /// plyr's copy of policies and receipts; null reads the repos
     index: ?*const access_index.PostgresAccessIndex = null,
+    /// a side read: skip what's kept and read fresh
+    refreshing: bool = false,
 
     pub fn init(io: std.Io, allocator: std.mem.Allocator, plc_url: []const u8) Network {
         var resolver = zat.DidResolver.init(io, allocator);
@@ -145,7 +114,10 @@ pub const Network = struct {
         try self.checkDeadline();
         const did = zat.Did.parse(did_text) orelse return error.InvalidIdentity;
         const now = self.clock();
-        if (self.caches) |caches| if (caches.identities.get(did_text, now)) |hit| return hit;
+        if (!self.refreshing) if (self.caches) |caches| if (caches.identities.get(did_text, now)) |hit| {
+            if (hit.stale) self.refreshAside(.identity, did_text);
+            return hit.identity;
+        };
         const span = logfire.span("space.did_resolve", .{ .did = did_text });
         defer span.end();
         var document = try self.resolver.resolve(did);
@@ -163,6 +135,43 @@ pub const Network = struct {
             return error.InvalidIdentity;
         if (self.caches) |caches| caches.identities.put(did_text, found);
         return found;
+    }
+
+    const Aside = enum { identity, document };
+
+    /// Read a stale identity or document again on its own thread, so the
+    /// check that found it stale answers now with what was kept.
+    fn refreshAside(self: *Network, kind: Aside, did_text: []const u8) void {
+        const caches = self.caches orelse return;
+        const now = self.clock();
+        const key = std.fmt.allocPrint(std.heap.smp_allocator, "{s}|{s}", .{ @tagName(kind), did_text }) catch return;
+        defer std.heap.smp_allocator.free(key);
+        if (caches.refreshing.get(std.heap.smp_allocator, key, now) catch null) |held| {
+            std.heap.smp_allocator.free(held);
+            return;
+        }
+        caches.refreshing.put(key, "", now + Caches.refresh_hold, now);
+        const owned = std.heap.smp_allocator.dupe(u8, did_text) catch return;
+        const thread = std.Thread.spawn(.{}, refreshMain, .{ self.io, caches, self.resolver.plc_url, kind, owned }) catch {
+            std.heap.smp_allocator.free(owned);
+            return;
+        };
+        thread.detach();
+    }
+
+    fn refreshMain(io: std.Io, caches: *Caches, plc_url: []const u8, kind: Aside, did_text: []const u8) void {
+        const gpa = std.heap.smp_allocator;
+        defer gpa.free(did_text);
+        var network = Network.init(io, gpa, plc_url);
+        defer network.deinit();
+        network.caches = caches;
+        network.refreshing = true;
+        var arena = std.heap.ArenaAllocator.init(gpa);
+        defer arena.deinit();
+        switch (kind) {
+            .identity => _ = network.identity(did_text) catch |err| std.log.info("side read of {s} failed: {s}", .{ did_text, @errorName(err) }),
+            .document => _ = getDocument(&network, arena.allocator(), did_text) catch |err| std.log.info("side read of {s}'s document failed: {s}", .{ did_text, @errorName(err) }),
+        }
     }
 
     /// Broker-verified payments from `payer` to `recipient`, by the given
@@ -216,7 +225,9 @@ pub const Network = struct {
         const self: *Network = @ptrCast(@alignCast(context));
         if (zat.Did.parse(repo) == null) return error.InvalidIdentity;
         if (zat.Nsid.parse(collection) == null) return error.InvalidCollection;
-        if (self.index) |index| if (index.covers(collection)) return index.list(allocator, repo, collection);
+        if (self.index) |index| if (index.covers(collection)) {
+            if (index.list(allocator, repo, collection)) |rows| return rows else |err| if (err != error.CopyUnproven) return err;
+        };
         const pds = try self.pdsOf(allocator, repo);
         var out: std.ArrayList(std.json.Value) = .empty;
         var page_cursor: ?[]const u8 = null;
@@ -260,8 +271,9 @@ pub const Network = struct {
         const self: *Network = @ptrCast(@alignCast(context));
         if (zat.Did.parse(did_text) == null) return error.InvalidIdentity;
         const now = self.clock();
-        if (self.caches) |caches| if (try caches.documents.get(allocator, did_text, now)) |kept| {
-            return try std.json.parseFromSliceLeaky(std.json.Value, allocator, kept, .{});
+        if (!self.refreshing) if (self.caches) |caches| if (try caches.documents.getStale(allocator, did_text, now, Caches.document_stale)) |kept| {
+            if (kept.stale) self.refreshAside(.document, did_text);
+            return try std.json.parseFromSliceLeaky(std.json.Value, allocator, kept.text, .{});
         };
         const web = "did:web:";
         const plc = "did:plc:";
@@ -288,8 +300,12 @@ pub const Network = struct {
         if (zat.Did.parse(authority) == null) return error.InvalidIdentity;
         if (zat.Nsid.parse(collection) == null) return error.InvalidPolicyCollection;
         var out: std.ArrayList(policy.Policy) = .empty;
-        if (self.index) |index| if (index.covers(collection)) {
-            for (try index.list(allocator, authority, collection)) |item| {
+        if (self.index) |index| if (index.covers(collection)) copy: {
+            const rows = index.list(allocator, authority, collection) catch |err| {
+                if (err == error.CopyUnproven) break :copy;
+                return err;
+            };
+            for (rows) |item| {
                 if (try policy.parse(allocator, item, collection, space_type)) |entry| try out.append(allocator, entry);
             }
             return out.toOwnedSlice(allocator);
@@ -398,27 +414,22 @@ test "a cached identity answers without plc.directory until it is forgotten" {
     try std.testing.expect(!network.forget("did:plc:artist"));
 }
 
-/// The cursor to read on from, or null once a page came back short: PDSes
-/// return a cursor with every non-empty page, so following it past a short
-/// one costs a round trip that only ever finds nothing.
+/// The cursor to read on from, or null once a page came back empty. A short
+/// page can still have more after it (a PDS may filter records out), so
+/// only an empty page or a missing cursor ends a listing; plyr's copy keeps
+/// this off the path of a play that is allowed.
 fn nextCursor(page: std.json.Value) ?[]const u8 {
-    if (page.object.get("records").?.array.items.len < page_limit) return null;
+    if (page.object.get("records").?.array.items.len == 0) return null;
     return attested.cursor(page);
 }
 
-test "a short page ends the listing even when it carries a cursor" {
+test "only an empty page or a missing cursor ends a listing" {
     var short = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, "{\"records\":[{}],\"cursor\":\"next\"}", .{});
     defer short.deinit();
-    try std.testing.expect(nextCursor(short.value) == null);
-
-    var full: std.ArrayList(u8) = .empty;
-    defer full.deinit(std.testing.allocator);
-    try full.appendSlice(std.testing.allocator, "{\"records\":[");
-    for (0..page_limit) |i| try full.appendSlice(std.testing.allocator, if (i == 0) "{}" else ",{}");
-    try full.appendSlice(std.testing.allocator, "],\"cursor\":\"next\"}");
-    var page = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, full.items, .{});
-    defer page.deinit();
-    try std.testing.expectEqualStrings("next", nextCursor(page.value).?);
+    try std.testing.expectEqualStrings("next", nextCursor(short.value).?);
+    var empty = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, "{\"records\":[],\"cursor\":\"next\"}", .{});
+    defer empty.deinit();
+    try std.testing.expect(nextCursor(empty.value) == null);
 }
 
 fn validatePage(page: std.json.Value) !void {

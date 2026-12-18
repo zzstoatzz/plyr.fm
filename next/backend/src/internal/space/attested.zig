@@ -129,6 +129,39 @@ fn contains(list: []const []const u8, item: []const u8) bool {
 
 pub const fixture_json = @embedFile("fixtures/attested.json");
 
+/// Which brokers' payment proofs count when a policy names none, read per
+/// check from `SUPPORT_TRUSTED_BROKERS` (comma-separated DIDs; default
+/// broker.atmosphere.money). A policy that names its own brokers uses those.
+pub const SupportSources = struct {
+    trusted_brokers: []const []const u8 = &default_trusted_brokers,
+
+    pub fn fromEnv(allocator: std.mem.Allocator) !SupportSources {
+        return parse(allocator, getenv("SUPPORT_TRUSTED_BROKERS"));
+    }
+
+    pub fn parse(allocator: std.mem.Allocator, brokers: ?[]const u8) !SupportSources {
+        var sources: SupportSources = .{};
+        if (brokers) |list| {
+            var dids: std.ArrayList([]const u8) = .empty;
+            var parts = std.mem.splitScalar(u8, list, ',');
+            while (parts.next()) |part| {
+                const did = std.mem.trim(u8, part, " ");
+                if (did.len == 0) continue;
+                if (zat.Did.parse(did) == null) return error.InvalidSupportConfig;
+                try dids.append(allocator, did);
+            }
+            if (dids.items.len == 0) return error.InvalidSupportConfig;
+            sources.trusted_brokers = try dids.toOwnedSlice(allocator);
+        }
+        return sources;
+    }
+};
+
+fn getenv(name: [*:0]const u8) ?[]const u8 {
+    const value = std.c.getenv(name) orelse return null;
+    return std.mem.span(value);
+}
+
 test "attested binds broker proof to the exact payer and payment" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();

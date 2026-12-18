@@ -36,21 +36,26 @@ pub const PostgresAccessIndex = struct {
     }
 
     /// `owner`'s live records in `collection`, shaped like listRecords
-    /// entries (`{uri, cid, value}`), in rkey order.
+    /// entries (`{uri, cid, value}`), in rkey order. `error.CopyUnproven`
+    /// when an event in it couldn't be proven: read the repo instead.
     pub fn list(self: *const PostgresAccessIndex, a: std.mem.Allocator, owner: []const u8, collection: []const u8) ![]const std.json.Value {
         var result = try self.pool.query(list_sql, .{ owner, collection });
         defer result.deinit();
         var out: std.ArrayList(std.json.Value) = .empty;
+        var unproven = false;
         while (try result.next()) |row| {
+            if (try row.get(bool, 3)) unproven = true;
+            if (unproven) continue;
             const rkey = try row.get([]const u8, 0);
-            const cid = try row.get([]const u8, 1);
-            const json = try row.get([]const u8, 2);
+            const cid = (try row.get(?[]const u8, 1)) orelse continue;
+            const json = (try row.get(?[]const u8, 2)) orelse continue;
             var entry: std.json.ObjectMap = .empty;
             try entry.put(a, "uri", .{ .string = try std.fmt.allocPrint(a, "at://{s}/{s}/{s}", .{ owner, collection, rkey }) });
             try entry.put(a, "cid", .{ .string = try a.dupe(u8, cid) });
             try entry.put(a, "value", try std.json.parseFromSliceLeaky(std.json.Value, a, try a.dupe(u8, json), .{}));
             try out.append(a, .{ .object = entry });
         }
+        if (unproven) return error.CopyUnproven;
         return out.toOwnedSlice(a);
     }
 
@@ -67,6 +72,12 @@ pub const PostgresAccessIndex = struct {
             copy.commit_rev,
             copy.indexed_at_us,
         });
+    }
+
+    /// An event for this record couldn't be proven: until a proven state
+    /// arrives, checks read `owner`'s `collection` from the repo.
+    pub fn distrust(self: *const PostgresAccessIndex, owner: []const u8, collection: []const u8, rkey: []const u8, indexed_at_us: i64) !void {
+        _ = try self.pool.exec(distrust_sql, .{ owner, collection, rkey, indexed_at_us });
     }
 
     /// rkey → cid of `owner`'s live copies in `collection`, so a refresh can
@@ -115,8 +126,8 @@ pub fn configured(policy_collection: ?[]const u8) ![]const []const u8 {
 }
 
 const list_sql =
-    \\SELECT rkey, record_cid, record_json FROM plyr_index.access_records
-    \\WHERE owner_did = $1 AND collection = $2 AND NOT deleted
+    \\SELECT rkey, record_cid, record_json, unproven FROM plyr_index.access_records
+    \\WHERE owner_did = $1 AND collection = $2 AND (NOT deleted OR unproven)
     \\ORDER BY rkey
 ;
 
@@ -129,18 +140,27 @@ const put_sql =
     \\  record_json = excluded.record_json,
     \\  deleted = excluded.deleted,
     \\  commit_rev = excluded.commit_rev,
-    \\  indexed_at_us = excluded.indexed_at_us
+    \\  indexed_at_us = excluded.indexed_at_us,
+    \\  unproven = false
     \\WHERE excluded.commit_rev >= kept.commit_rev
 ;
 
+// a new row is an unproven tombstone at the lowest rev, so any proven state replaces it
+const distrust_sql =
+    \\INSERT INTO plyr_index.access_records
+    \\  (owner_did, collection, rkey, record_cid, record_json, deleted, commit_rev, indexed_at_us, unproven)
+    \\VALUES ($1, $2, $3, NULL, NULL, true, '', $4, true)
+    \\ON CONFLICT (owner_did, collection, rkey) DO UPDATE SET unproven = true
+;
+
 const kept_sql =
-    \\SELECT rkey, record_cid FROM plyr_index.access_records
-    \\WHERE owner_did = $1 AND collection = $2 AND NOT deleted
+    \\SELECT rkey, CASE WHEN unproven THEN '' ELSE record_cid END FROM plyr_index.access_records
+    \\WHERE owner_did = $1 AND collection = $2 AND (NOT deleted OR unproven)
 ;
 
 const owners_sql =
     \\SELECT DISTINCT owner_did FROM plyr_index.access_records
-    \\WHERE collection = $1 AND NOT deleted ORDER BY owner_did
+    \\WHERE collection = $1 AND (NOT deleted OR unproven) ORDER BY owner_did
 ;
 
 test "copied collections: the policy collection and each enabled receipt format" {
@@ -201,5 +221,18 @@ test "the copy keeps the newest proven state and lists live records like listRec
     try std.testing.expectEqual(@as(u32, 1), cids.count());
     try std.testing.expectEqualStrings("bafyb", cids.get("3b").?);
     try std.testing.expectEqual(@as(usize, 1), (try index.owners(a, "fm.plyr.policy")).len);
+
+    // an unprovable event sends checks to the repo until a proven state lands
+    try index.distrust("did:plc:artist", "fm.plyr.policy", "3b", 6);
+    try std.testing.expectError(error.CopyUnproven, index.list(a, "did:plc:artist", "fm.plyr.policy"));
+    var rewrite = try index.kept(a, "did:plc:artist", "fm.plyr.policy");
+    try std.testing.expectEqualStrings("", rewrite.get("3b").?);
+    try index.put(.{ .owner = "did:plc:artist", .collection = "fm.plyr.policy", .rkey = "3b", .record_cid = "bafyb2", .record_json = "{\"n\":3}", .commit_rev = "3m000000000b3", .indexed_at_us = 7 });
+    try std.testing.expectEqual(@as(usize, 1), (try index.list(a, "did:plc:artist", "fm.plyr.policy")).len);
+    // a record never seen before, unprovable, also sends checks to the repo
+    try index.distrust("did:plc:artist", "fm.plyr.policy", "3new", 8);
+    try std.testing.expectError(error.CopyUnproven, index.list(a, "did:plc:artist", "fm.plyr.policy"));
+    try index.put(.{ .owner = "did:plc:artist", .collection = "fm.plyr.policy", .rkey = "3new", .record_cid = null, .record_json = null, .commit_rev = "3m000000000n1", .indexed_at_us = 9 });
+    try std.testing.expectEqual(@as(usize, 1), (try index.list(a, "did:plc:artist", "fm.plyr.policy")).len);
     try std.testing.expectError(error.InvalidCopy, index.put(.{ .owner = "did:plc:artist", .collection = "fm.plyr.policy", .rkey = "3c", .record_cid = "bafyc", .record_json = null, .commit_rev = "3m000000000c1", .indexed_at_us = 5 }));
 }

@@ -32,7 +32,7 @@ pub fn keepRecord(
     state: record_proof_verifier.RecordState,
     indexed_at_us: i64,
 ) !void {
-    const record = state.record orelse return index.put(.{
+    const tombstone: access_index.Copy = .{
         .owner = did,
         .collection = collection,
         .rkey = rkey,
@@ -40,9 +40,10 @@ pub fn keepRecord(
         .record_json = null,
         .commit_rev = state.commit_rev,
         .indexed_at_us = indexed_at_us,
-    });
+    };
+    const record = state.record orelse return index.put(tombstone);
     // a record JSON can't carry is one no check could read
-    const json = try json_record.toJson(arena, record.value) orelse return;
+    const json = try json_record.toJson(arena, record.value) orelse return index.put(tombstone);
     try index.put(.{
         .owner = did,
         .collection = collection,
@@ -71,7 +72,11 @@ pub fn keepCollections(
             const cid = try record.cid.toString(arena);
             const previous = kept.fetchRemove(record.rkey);
             if (previous) |entry| if (std.mem.eql(u8, entry.value, cid)) continue;
-            const json = try json_record.toJson(arena, record.value) orelse continue;
+            const json = try json_record.toJson(arena, record.value) orelse {
+                try index.put(.{ .owner = did, .collection = collection, .rkey = record.rkey, .record_cid = null, .record_json = null, .commit_rev = state.commit_rev, .indexed_at_us = indexed_at_us });
+                counts.deleted += 1;
+                continue;
+            };
             try index.put(.{ .owner = did, .collection = collection, .rkey = record.rkey, .record_cid = cid, .record_json = json, .commit_rev = state.commit_rev, .indexed_at_us = indexed_at_us });
             counts.changed += 1;
         }
@@ -94,7 +99,10 @@ pub const RefreshConfig = struct {
     relay: []const u8,
 };
 
-/// Refresh the copy on a side thread, once.
+/// how often the side thread proves the whole copy again
+const refresh_interval_s = 6 * 60 * 60;
+
+/// Refresh the copy on a side thread: on start, then every few hours.
 pub fn spawnRefresh(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, config: RefreshConfig) void {
     if (config.collections.len == 0) return;
     const thread = std.Thread.spawn(.{}, refreshMain, .{ io, allocator, pool, config }) catch |err| {
@@ -105,7 +113,10 @@ pub fn spawnRefresh(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, co
 }
 
 fn refreshMain(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, config: RefreshConfig) void {
-    refresh(io, allocator, pool, config) catch |err| log.err("access copy refresh stopped: {}", .{err});
+    while (true) {
+        refresh(io, allocator, pool, config) catch |err| log.err("access copy refresh failed: {}", .{err});
+        io.sleep(.fromSeconds(refresh_interval_s), .awake) catch return;
+    }
 }
 
 fn refresh(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, config: RefreshConfig) !void {

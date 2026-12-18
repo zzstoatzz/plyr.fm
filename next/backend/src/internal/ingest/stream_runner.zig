@@ -252,20 +252,24 @@ const Handler = struct {
     }
 
     /// Keep the proven state of a record space access checks read. One whose
-    /// proof can't be had stays as it was; the next event or refresh proves it.
+    /// proof can't be had is marked unproven, which sends checks on that
+    /// owner's collection to the repo until its next event or refresh.
     fn copyAccess(self: *Handler, arena: std.mem.Allocator, commit: zat.jetstream.CommitEvent, indexed_at_us: i64) !void {
         if (zat.Rkey.parse(commit.rkey) == null) return;
         const path = try std.fmt.allocPrint(arena, "{s}/{s}", .{ commit.collection, commit.rkey });
-        const proof = (self.repositories.fetchRecordProof(arena, commit.did, commit.collection, commit.rkey) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return log.warn("access record {s}/{s} not copied: {}", .{ commit.did, path, err }),
-        }) orelse return log.warn("access record {s}/{s} not copied: no proof", .{ commit.did, path });
-        const state = self.verifyProof(arena, commit.did, path, proof) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return log.warn("access record {s}/{s} not copied: {}", .{ commit.did, path, err }),
+        const state = self.proveAccess(arena, commit, path) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            log.warn("access record {s}/{s} unproven: {}", .{ commit.did, path, err });
+            return self.access.distrust(commit.did, commit.collection, commit.rkey, indexed_at_us);
         };
         try access_copy.keepRecord(self.access, arena, commit.did, commit.collection, commit.rkey, state, indexed_at_us);
         log.info("copied access record {s}/{s} at rev {s}", .{ commit.did, path, state.commit_rev });
+    }
+
+    fn proveAccess(self: *Handler, arena: std.mem.Allocator, commit: zat.jetstream.CommitEvent, path: []const u8) !record_proof_verifier.RecordState {
+        const proof = (try self.repositories.fetchRecordProof(arena, commit.did, commit.collection, commit.rkey)) orelse
+            return error.NoRecordProof;
+        return self.verifyProof(arena, commit.did, path, proof);
     }
 
     fn verifyProof(

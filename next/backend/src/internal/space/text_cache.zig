@@ -32,6 +32,16 @@ pub const TextCache = struct {
         return try a.dupe(u8, entry.text);
     }
 
+    /// a copy in `a` and whether it is past `expires`, kept usable for
+    /// `stale` seconds more; null when absent or older than that
+    pub fn getStale(self: *TextCache, a: std.mem.Allocator, key: []const u8, now: i64, stale: i64) !?struct { text: []const u8, stale: bool } {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        const entry = self.entries.get(key) orelse return null;
+        if (entry.expires + stale <= now) return null;
+        return .{ .text = try a.dupe(u8, entry.text), .stale = entry.expires <= now };
+    }
+
     /// Keep `text` until `expires`. A full cache drops what has expired, then
     /// everything; a failed copy just leaves the value uncached.
     pub fn put(self: *TextCache, key: []const u8, text: []const u8, expires: i64, now: i64) void {

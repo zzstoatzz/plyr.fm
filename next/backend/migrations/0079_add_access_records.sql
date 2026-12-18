@@ -16,6 +16,9 @@ CREATE TABLE plyr_index.access_records (
     deleted BOOLEAN NOT NULL,
     commit_rev TEXT NOT NULL,
     indexed_at_us BIGINT NOT NULL,
+    -- an event for this record whose state couldn't be proven: until it is,
+    -- checks read this owner's collection from the repo, not from here
+    unproven BOOLEAN NOT NULL DEFAULT false,
     PRIMARY KEY (owner_did, collection, rkey),
     CONSTRAINT ck_access_records_indexed_at CHECK (indexed_at_us >= 0),
     CONSTRAINT ck_access_records_live_or_tombstone CHECK (
