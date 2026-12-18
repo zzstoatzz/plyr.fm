@@ -123,7 +123,9 @@ export class UploadSessions {
     } else {
       const active = await this.storage.get<string[]>("active") ?? [];
       const sessions = await Promise.all(active.map(id => this.load(id)));
-      if (active.length >= ACTIVE_LIMIT || sessions.reduce((sum, item) => sum + (item ? reservedBytes(item) : MAX_UPLOAD_BYTES), reservedBytes(claim)) > ACTIVE_BYTES)
+      // finished bytes waiting to be published hold storage, not a slot: a week of abandoned ones must not lock the owner out
+      const moving = sessions.filter(item => item?.state !== "complete").length;
+      if (moving >= ACTIVE_LIMIT || sessions.reduce((sum, item) => sum + (item ? reservedBytes(item) : MAX_UPLOAD_BYTES), reservedBytes(claim)) > ACTIVE_BYTES)
         throw new UploadFailure(429, "active upload limit reached");
       const { expiresAt, ...reservation } = claim;
       session = { ...reservation, audioUrl, key: `uploads/${await ownerHash(claim.owner)}/${claim.uploadId}`, state: "starting", parts: {}, createdAt: this.now(), nextCheck: this.now() + DAY, starts: 0, checks: 0 };
