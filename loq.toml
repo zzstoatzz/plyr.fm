@@ -621,7 +621,7 @@ max_lines = 507
 
 [[rules]]
 path = "next/backend/src/internal/metrics/postgres_stats_people_store.zig"
-max_lines = 545
+max_lines = 548
 
 [[rules]]
 path = ".github/workflows/check-svelte-next.yml"

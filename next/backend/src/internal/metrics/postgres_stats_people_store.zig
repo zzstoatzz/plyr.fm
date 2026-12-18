@@ -197,15 +197,11 @@ const sql =
     \\  SELECT e.end_at, date_bin(e.width, e.end_at - make_interval(days => $2::int), e.origin) AS start_at, now() AS now_at
     \\  FROM (SELECT date_bin(width, now(), origin) + width AS end_at, width, origin FROM bar) AS e
     \\),
-    \\like_days AS MATERIALIZED (
-++ like_weight.dailyCounts("$4") ++ "\n" ++
-    \\),
     \\likes AS (
     \\  SELECT DISTINCT ON (k.owner_did, k.subject_uri) k.owner_did AS did, k.subject_uri AS uri,
     \\    GREATEST(to_timestamp(k.record_created_at_us / 1000000.0), l.created_at) AS at,
-++ "    " ++ like_weight.weight("like_days") ++ " AS weight\n" ++
+++ "    " ++ like_weight.datedUs("k") ++ " AS dated_us\n" ++
     \\  FROM plyr_index.like_records AS k
-++ "\n  " ++ like_weight.joinDay("like_days", "k") ++ "\n" ++
     \\  JOIN listed AS l ON l.record_uri = k.subject_uri
     \\  JOIN plyr_index.account_availability AS liker ON liker.repo_did = k.owner_did AND liker.available
     \\  WHERE k.collection = $4 AND NOT k.deleted AND k.record_created_at_us IS NOT NULL
@@ -233,6 +229,9 @@ const sql =
     \\),
     \\in_likes AS (
     \\  SELECT * FROM likes WHERE $2::int IS NULL OR at >= (SELECT start_at FROM bounds)
+    \\),
+    \\like_days AS MATERIALIZED (
+++ like_weight.dailyCounts("$4", "(SELECT min(dated_us) FROM in_likes)") ++ "\n" ++
     \\),
     \\in_adds AS (
     \\  SELECT * FROM adds WHERE $2::int IS NULL OR at >= (SELECT start_at FROM bounds)
@@ -280,7 +279,11 @@ const sql =
     \\),
     \\top_liked AS (
     \\  SELECT uri, count(*)::bigint AS likes, (array_agg(did ORDER BY at DESC, did))[1:5] AS likers, max(at) AS last_at
-    \\  FROM in_likes GROUP BY uri ORDER BY sum(weight) DESC, likes DESC, last_at DESC, uri LIMIT 10
+    \\  FROM in_likes AS k
+++ "\n  " ++ like_weight.joinDay("like_days", "k.did", "k.dated_us") ++ "\n" ++
+    \\  GROUP BY uri ORDER BY sum(
+++ like_weight.weight("like_days") ++
+    \\) DESC, likes DESC, last_at DESC, uri LIMIT 10
     \\),
     \\top_added AS (
     \\  SELECT uri, count(DISTINCT list_uri)::bigint AS lists,

@@ -96,13 +96,13 @@ const ai_artist_filter =
 // the whole catalog can't flatten the chart; ties fall to the raw counts.
 const chart_query =
     \\WITH like_days AS MATERIALIZED (
-++ like_weight.dailyCounts("$3") ++ "\n" ++
+++ like_weight.dailyCounts("$3", "$4::bigint") ++ "\n" ++
     \\),
     \\weighted_likes AS MATERIALIZED (
     \\  SELECT DISTINCT ON (likes.owner_did, likes.subject_uri) likes.owner_did, likes.subject_uri,
 ++ "    " ++ like_weight.weight("like_days") ++ " AS weight\n" ++
     \\  FROM plyr_index.like_records AS likes
-++ "\n  " ++ like_weight.joinDay("like_days", "likes") ++ "\n" ++
+++ "\n  " ++ like_weight.joinDay("like_days", "likes.owner_did", like_weight.datedUs("likes")) ++ "\n" ++
     \\  JOIN plyr_index.account_availability AS liker_account
     \\    ON liker_account.repo_did = likes.owner_did AND liker_account.available
     \\  WHERE likes.collection = $3 AND NOT likes.deleted AND likes.record_created_at_us IS NOT NULL
