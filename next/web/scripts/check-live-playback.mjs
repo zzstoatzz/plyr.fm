@@ -128,7 +128,7 @@ async function run(browser, { width, height, signIn }) {
 		if (!row) throw new Error(`${label}: no open track to press on home`);
 		const name = (await row.getAttribute('aria-label'))?.replace(/^Play /, '');
 		await row.click();
-		const first = await heard(page, `${label} row press`);
+		const first = await heard(page, `${label} row press ("${name}")`);
 		console.log(`${label}: pressing "${name}" plays ${first}`);
 
 		const next = page.getByRole('button', { name: 'Next track', exact: true }).first();
