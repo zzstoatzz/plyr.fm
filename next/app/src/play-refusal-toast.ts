@@ -36,6 +36,8 @@ function show(error: string, track: Track, found?: WayIn[]) {
 export function usePlayRefusalToast(error: string | null | undefined, track: Track | undefined, shown: boolean) {
   useEffect(() => {
     if (!error || !track) return;
+    // the audio element's own errors aren't written for people
+    if (!listenBlock(error)) error = 'couldn’t play this track';
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
     if (shown) return;
     if (listenBlock(error) !== 'no-access') { show(error, track); return; }
