@@ -9,7 +9,9 @@ const response = @import("response.zig");
 const query = @import("../internal/http/query.zig");
 const managed_space = @import("../internal/space/managed_space.zig");
 const space_access = @import("../internal/space/access.zig");
-const Network = @import("../internal/space/network.zig").Network;
+const network_module = @import("../internal/space/network.zig");
+const Network = network_module.Network;
+const IdentityCache = network_module.IdentityCache;
 
 pub fn didDocument(
     request: *Exchange,
@@ -76,6 +78,8 @@ pub fn checkAccess(
     config: managed_space.Config,
     /// null only without a database: policies alone then decide
     restrictions: ?space_access.Restrictions,
+    /// DID documents kept across checks; null resolves each one every time
+    identities: ?*IdentityCache,
     cors: response.CorsPolicy,
     request_id: []const u8,
 ) !void {
@@ -90,18 +94,19 @@ pub fn checkAccess(
 
     var network = Network.init(io, allocator, config.plc_url);
     defer network.deinit();
+    network.identities = identities;
     // the asking PDS is waiting; an answer after this is no answer
     network.deadline_ns = std.Io.Clock.awake.now(io).nanoseconds + 10 * std.time.ns_per_s;
 
     const now = std.Io.Timestamp.now(io, .real).toSeconds();
-    managed_space.verifyServiceAuth(
-        allocator,
-        now,
-        token,
-        try config.managingApp(allocator),
-        params.space.authority,
-        network.keys(),
-    ) catch |err| switch (err) {
+    const managing_app = try config.managingApp(allocator);
+    managed_space.verifyServiceAuth(allocator, now, token, managing_app, params.space.authority, network.keys()) catch |first| blk: {
+        // a cached key may have rotated: read the authority's document again once
+        if (first == error.BadSignature and network.forget(params.space.authority)) {
+            break :blk managed_space.verifyServiceAuth(allocator, now, token, managing_app, params.space.authority, network.keys());
+        }
+        break :blk first;
+    } catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.BadAudience => {
             try xrpcError(request, .unauthorized, "BadJwtAudience", "jwt audience does not match the managing app", request_id, cors);

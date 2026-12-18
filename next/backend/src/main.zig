@@ -199,6 +199,7 @@ pub fn main() !void {
     else
         null;
     var space_restrictions: ?postgres_restrictions.PostgresRestrictions = if (postgres_store) |*store| .{ .pool = store.pool } else null;
+    var space_identities = @import("internal/space/network.zig").IdentityCache.init(allocator, io, 4096);
     var platform_stats: ?postgres_platform_stats.PostgresPlatformStatsStore = if (postgres_store) |*store| .{ .pool = store.pool, .io = io, .collection = settings.track_collection } else null;
     var legacy_audio: ?@import("internal/index/postgres_legacy_audio_store.zig").PostgresLegacyAudioStore = if (postgres_store) |*store| .{ .pool = store.pool } else null;
     var stats_overview: ?@import("internal/metrics/postgres_stats_overview_store.zig").PostgresStatsOverviewStore = if (postgres_store) |*store| .{ .pool = store.pool, .io = io, .collection = settings.track_collection, .like_collection = settings.like_collection } else null;
@@ -267,6 +268,7 @@ pub fn main() !void {
                 .moderation = moderation_service,
                 .moderation_log = if (moderation_log) |*value| value else null,
                 .space_restrictions = if (space_restrictions) |*value| value else null,
+                .space_identities = &space_identities,
             });
         },
         .space_consumer => {
