@@ -52,7 +52,7 @@ test('a receipt rule missing a part, or naming something that is not a record, o
 
 test('an unsupported store reads as another store, with nothing to press', () => {
   const elsewhere: Rule = { ...sold as Extract<Rule, { kind: 'receipt' }>, format: 'com.example.receipt' };
-  assert.equal(describeRule(elsewhere), 'bought on another store');
+  assert.equal(describeRule(elsewhere), 'people who bought it on another store');
   const { ways, admitted } = waysIn({ artist: 'darkhart', rules: [{ rule: elsewhere }], viewer: 'did:plc:fan' });
   assert.equal(admitted, false);
   assert.deepEqual(ways, [{ key: 'receipt-0', kind: 'receipt', title: 'buy it on another store', detail: 'then it plays here' }]);
@@ -64,8 +64,8 @@ test('a supported store is named and links to its checkout', () => {
   assert.equal(formatProvider('com.example.receipt', [shop])?.checkoutUrl(sold as Extract<Rule, { kind: 'receipt' }>), 'https://bazaar.example/buy?product=at%3A%2F%2Fdid%3Aplc%3Alabel%2Fcom.example.product%2F3rx');
 });
 
-test('bazaar is named, so a bazaar rule reads as bought on bazaar', () => {
-  assert.equal(describeRule(sold), 'bought on bazaar');
+test('bazaar is named, so a bazaar rule reads as people who bought it on bazaar', () => {
+  assert.equal(describeRule(sold), 'people who bought it on bazaar');
 });
 
 test('reopening a queued upload keeps its store sale as a ticked product', () => {

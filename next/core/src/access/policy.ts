@@ -160,8 +160,8 @@ export function describeRule(value: Rule): string {
     case 'signedIn': return 'anyone signed in';
     case 'members': return value.members.length === 1 ? '1 listed person' : `${value.members.length} listed people`;
     case 'supporter': return 'supporters';
-    case 'purchase': return `buy for ${formatPrice(value.amount, value.currency)}`;
-    case 'receipt': return `bought on ${formatProvider(value.format)?.name ?? 'another store'}`;
+    case 'purchase': return `people who paid ${formatPrice(value.amount, value.currency)} or more`;
+    case 'receipt': return `people who bought it on ${formatProvider(value.format)?.name ?? 'another store'}`;
   }
 }
 
