@@ -3,12 +3,14 @@ import { PlainError } from './plain-error.ts';
  * Why a closed track will not play for this listener, when the listener (not a network hiccup) has to do something
  * about it, or can do nothing at all. Players keep only the message, so `listenBlock` reads the reason back from it.
  */
-export type ListenBlock = 'sign-in' | 'reconnect' | 'unsupported-host';
+export type ListenBlock = 'sign-in' | 'reconnect' | 'unsupported-host' | 'no-access';
 
 const messages: Record<ListenBlock, string> = {
 	'sign-in': 'sign in to play this track',
 	reconnect: 'sign in again to play this track',
-	'unsupported-host': 'your account’s hosting provider doesn’t support private tracks yet, so this track can’t play for you.'
+	'unsupported-host': 'your account’s hosting provider doesn’t support private tracks yet, so this track can’t play for you.',
+	// the artist's rules don't let this account in (yet): players show the ways in beside it
+	'no-access': 'your account cannot access this track'
 };
 
 export class ListenBlocked extends PlainError {

@@ -34,6 +34,8 @@ import { useTrackComments } from './track-comments';
 import { useFreshTrack } from './fresh-tracks';
 import { NowPlayingMenu } from './NowPlayingMenu';
 import { SleepTimerChip } from './sleep-timer';
+import { WaysIn, useWaysIn } from './access/WaysIn';
+import { useTrackSelling } from './selling/use-selling';
 
 const AnimatedSafeAreaView = Animated.createAnimatedComponent(SafeAreaView);
 const titleOriginFade = [0.05, 0.25] as const;
@@ -267,7 +269,8 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                 {block && (signIn ? <Pressable testID="now-playing-sign-in" accessibilityRole="link" hitSlop={8} style={styles.block}
                   onPress={() => navigate({ pathname: '/login', params: { return_to: `/track/${track.id}` } })}>
                   <Text style={[caption, styles.blockText]}><Text style={{ color: theme.accent, fontWeight: '700', textDecorationLine: 'underline' }}>{signIn}</Text>{error?.slice(signIn.length)}</Text>
-                </Pressable> : <Text accessibilityLiveRegion="polite" style={[caption, styles.block, styles.blockText]}>{error}</Text>)}
+                </Pressable> : block === 'no-access' ? <View style={styles.block}><NoAccess track={track} message={error} /></View>
+                  : <Text accessibilityLiveRegion="polite" style={[caption, styles.block, styles.blockText]}>{error}</Text>)}
               </View>
               <View style={styles.transport}>
                 {!player.live && <View><PlayerControl large icon={SkipBack} label="Previous" onPress={player.previous} /></View>}
@@ -318,6 +321,15 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
       </AnimatedSafeAreaView></PullDetector>
     </View>;
   return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot>{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}</Modal>;
+}
+
+/** the artist's rules don't let this account in: every way in, as the track page shows them, in place of the refusal */
+function NoAccess({ track, message }: { track: Track; message?: string | null }) {
+  const theme = useAppearance();
+  const { offer, support } = useTrackSelling(track);
+  const ways = useWaysIn(track, offer, support);
+  if (ways.space && !ways.admitted) return <WaysIn track={track} view={ways} />;
+  return <Text accessibilityLiveRegion="polite" style={[{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }, styles.blockText]}>{message}</Text>;
 }
 
 const styles = StyleSheet.create({

@@ -29,6 +29,8 @@
 	import { trackAlbum } from './catalog/track-album.svelte';
 	import { compactCount } from './listening/format';
 	import PlaybackProblem from './listening/PlaybackProblem.svelte';
+	import TrackWaysIn from '$lib/access/TrackWaysIn.svelte';
+	import { listenBlock } from '@plyr/next-core/listen-blocked';
 	import { likes } from './listening/likes';
 	import { freshTracks } from './listening/fresh-tracks';
 	import { onMount } from 'svelte';
@@ -187,7 +189,8 @@
 					</label>
 				{/if}
 				</div>
-				{#if player.error}<p class="state" role="status">{#if current}<PlaybackProblem message={player.error} track={current} />{:else}{player.error}{/if}</p>{:else if player.preparing}<p class="state" role="status">preparing…</p>{/if}
+				{#if player.error && current && listenBlock(player.error) === 'no-access'}<div class="ways">{#key current.id}<TrackWaysIn track={current} message={player.error} />{/key}</div>
+				{:else if player.error}<p class="state" role="status">{#if current}<PlaybackProblem message={player.error} track={current} />{:else}{player.error}{/if}</p>{:else if player.preparing}<p class="state" role="status">preparing…</p>{/if}
 				{#if player.liveStation}
 					<div class="radio-actions">
 						<button class="hero-pill" type="button" onclick={shareTrack}><Icon name="share" size={18} />{copied ? 'link copied' : 'share station'}</button>
@@ -251,6 +254,7 @@
 {/if}
 
 <style>
+	.ways { display: flex; justify-content: center; width: 100%; margin-top: 0.75rem; }
 	.now { max-width: 33rem; margin: auto; padding: 0 1rem 2rem; background: var(--bg); }
 	header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; height: 3.5rem; color: var(--muted); font-size: var(--t-14); background: var(--bg); }
 	.cover { position: relative; border-radius: 0.95rem; width: 100%; transform-origin: top left; }

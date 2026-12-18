@@ -37,3 +37,9 @@ test('a sign-in from before plyr.fm asked to read artists\' spaces asks for a ne
   }
   assert.equal(listenBlock((await delegationRefusal(answer(403, 'Forbidden'))).message), undefined);
 });
+
+test('a listener the artist\'s rules don\'t admit is told apart, with no sign-in link', () => {
+  const blocked = new ListenBlocked('no-access');
+  assert.equal(listenBlock(blocked.message), 'no-access');
+  assert.equal(signInLabel('no-access'), undefined);
+});
