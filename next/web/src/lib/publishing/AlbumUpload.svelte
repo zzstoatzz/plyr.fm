@@ -158,7 +158,7 @@
         if (job && uploadInProgress(job.phase)) {
           updated.push({ slot, state: 'working', detail: phaseWord(job) });
         } else if (transfers.some(item => item.draftId === slot.id)) {
-          updated.push({ slot, state: 'recover', detail: 'finish it in upload recovery' });
+          updated.push({ slot, state: 'recover', detail: `${job?.phase === 'failed' ? `${reasonWord(job.error)} · ` : ''}finish it in upload recovery` });
         } else {
           // a slot's record only appears when its job finishes, so re-read it then, not on every progress tick
           const prior = previous.find(song => song.slot.id === slot.id);
