@@ -4,6 +4,7 @@ import { useAppearance } from './appearance';
 import { Cover } from './CatalogPieces';
 import { Field } from './controls';
 import { matchHandles, type HandleMatch as Actor } from './account/handle-typeahead';
+import { X } from './icons';
 import { Text } from './Text';
 
 
@@ -24,10 +25,8 @@ export function AccountPicker({ label, value, change, disabled, quiet, submit, a
 
   // suggestions stay up while the next answer is on its way, so the list never flashes empty between keystrokes
   useEffect(() => {
-    if (disabled || query.length < 2 || query.startsWith('did:') || value === picked) {
-      if (query.length < 2) setActors([]);
-      return;
-    }
+    if (query.length < 2 || query.startsWith('did:')) { setActors([]); return; }
+    if (disabled || value === picked) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       void matchHandles(query, controller.signal)
@@ -46,12 +45,18 @@ export function AccountPicker({ label, value, change, disabled, quiet, submit, a
   }
 
   return <View style={{ gap: 6 }}>
-    <Field label={label} value={value} onChangeText={change} editable={!disabled} autoFocus={autoFocus}
+    <View>
+    <Field label={label} style={{ paddingRight: 44 }} value={value} onChangeText={change} editable={!disabled} autoFocus={autoFocus}
       autoCapitalize="none" autoCorrect={false} autoComplete="off" textContentType="none" keyboardType="url" returnKeyType="go"
       placeholder="you.bsky.social" accessibilityRole="combobox" aria-expanded={visible}
       onFocus={() => { clearTimeout(blur.current); setFocused(true); }}
       onBlur={() => { blur.current = setTimeout(() => setFocused(false), 150); }}
       onSubmitEditing={submit} />
+    {!!value && !disabled && <Pressable accessibilityRole="button" accessibilityLabel="clear handle" onPress={() => { setPicked(''); change(''); }}
+      style={{ position: 'absolute', right: 0, bottom: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+      <X size={16} color={theme.muted} />
+    </Pressable>}
+    </View>
     {/* the list sits in the flow under the field, so a sheet or a short screen never clips it */}
     {visible && <ScrollView accessibilityRole="list" accessibilityLabel="matching accounts" keyboardShouldPersistTaps="handled" nestedScrollEnabled
       style={{ maxHeight: 288, borderWidth: 1, borderColor: theme.hairline, borderRadius: 10, backgroundColor: theme.background }}>

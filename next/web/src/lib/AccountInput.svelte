@@ -44,6 +44,7 @@
 
 	function clear() {
 		value = '';
+		picked = '';
 		actors = [];
 		dismissed = false;
 		input?.focus();
@@ -71,7 +72,7 @@
 		if (touch !== event.pointerId) return;
 		touch = undefined;
 		const { left, right, top, bottom } = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) return;
+		if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) { focused = document.activeElement === input; return; }
 		choose(handle);
 		// the list folds away under the finger, so the click that follows the lift would land on whatever moved there
 		const swallow = (click: MouseEvent) => { click.preventDefault(); click.stopPropagation(); done(); };
@@ -98,7 +99,7 @@
 		{#each actors as actor, index (actor.did)}
 			<button role="option" type="button" tabindex="-1" id={prefix + '-match-' + index} aria-selected={active === index}
 				onpointerdown={event => { event.preventDefault(); if (event.pointerType === 'touch' && event.isPrimary) touch = event.pointerId; }}
-				onpointercancel={event => { if (touch === event.pointerId) touch = undefined; }}
+				onpointercancel={event => { if (touch === event.pointerId) { touch = undefined; focused = document.activeElement === input; } }}
 				onpointerup={event => lifted(event, actor.handle)}
 				onclick={() => choose(actor.handle)}>
 				<span class="avatar"><Artwork src={actor.avatar} fallbackIcon="user" eager /></span>
