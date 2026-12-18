@@ -6,6 +6,7 @@ const composed = @import("postgres_composed_track_store.zig");
 const track_chart = @import("../domain/track_chart.zig");
 const store_module = @import("track_chart_store.zig");
 const tag_filter = @import("../domain/tag_filter.zig");
+const like_weight = @import("like_weight_sql.zig");
 
 const TrackChartStore = store_module.TrackChartStore;
 
@@ -91,34 +92,45 @@ const ai_artist_filter =
     \\  ))
 ;
 
+// Ranked by weighted likes (see like_weight_sql.zig), so one person liking
+// the whole catalog can't flatten the chart; ties fall to the raw counts.
 const chart_query =
-    \\WITH period_likes AS MATERIALIZED (
-    \\  SELECT likes.subject_uri,
-    \\    COUNT(DISTINCT likes.owner_did)::bigint AS like_count
+    \\WITH like_days AS MATERIALIZED (
+++ like_weight.dailyCounts("$3") ++ "\n" ++
+    \\),
+    \\weighted_likes AS MATERIALIZED (
+    \\  SELECT DISTINCT ON (likes.owner_did, likes.subject_uri) likes.owner_did, likes.subject_uri,
+++ "    " ++ like_weight.weight("like_days") ++ " AS weight\n" ++
     \\  FROM plyr_index.like_records AS likes
+++ "\n  " ++ like_weight.joinDay("like_days", "likes") ++ "\n" ++
     \\  JOIN plyr_index.account_availability AS liker_account
     \\    ON liker_account.repo_did = likes.owner_did AND liker_account.available
-    \\  WHERE $4::bigint IS NOT NULL AND likes.collection = $3 AND NOT likes.deleted
-    \\    AND likes.record_created_at_us >= $4::bigint
-    \\  GROUP BY likes.subject_uri
+    \\  WHERE likes.collection = $3 AND NOT likes.deleted AND likes.record_created_at_us IS NOT NULL
+++ "\n    AND ($4::bigint IS NULL OR " ++ like_weight.datedUs("likes") ++ " >= $4::bigint)\n" ++
+    \\  ORDER BY likes.owner_did, likes.subject_uri, weight DESC
+    \\),
+    \\period_likes AS MATERIALIZED (
+    \\  SELECT subject_uri, count(*)::bigint AS like_count, sum(weight) AS score
+    \\  FROM weighted_likes GROUP BY subject_uri
     \\),
     \\ranked_likes AS MATERIALIZED (
     \\  SELECT counts.subject_uri,
     \\    CASE WHEN $4::bigint IS NULL THEN counts.like_count
     \\      ELSE COALESCE(period_likes.like_count, 0) END AS period_like_count,
-    \\    counts.like_count AS all_time_like_count
+    \\    counts.like_count AS all_time_like_count,
+    \\    COALESCE(period_likes.score, 0) AS score
     \\  FROM plyr_index.track_like_counts AS counts
     \\  LEFT JOIN period_likes
     \\    ON period_likes.subject_uri = counts.subject_uri
     \\  WHERE counts.collection = $3
     \\),
     \\page AS MATERIALIZED (
-    \\  SELECT v.record_uri, ranked_likes.period_like_count, ranked_likes.all_time_like_count
+    \\  SELECT v.record_uri, ranked_likes.score, ranked_likes.period_like_count, ranked_likes.all_time_like_count
 ++ "\n" ++ composed.page_from ++ "\n" ++
     \\JOIN ranked_likes ON ranked_likes.subject_uri = v.record_uri
     \\WHERE ranked_likes.period_like_count > 0
 ++ "\n" ++ composed.discovery_policy ++ "\n" ++ ai_artist_filter ++ "\n" ++
-    \\ORDER BY ranked_likes.period_like_count DESC,
+    \\ORDER BY ranked_likes.score DESC, ranked_likes.period_like_count DESC,
     \\  ranked_likes.all_time_like_count DESC, v.record_uri ASC
     \\LIMIT $5::bigint
     \\)
@@ -129,7 +141,7 @@ const chart_query =
     \\FROM page
     \\JOIN plyr_index.track_records AS v ON v.record_uri = page.record_uri
 ++ "\n" ++ composed.projected_joins ++ "\n" ++
-    \\ORDER BY page.period_like_count DESC, page.all_time_like_count DESC, v.record_uri ASC
+    \\ORDER BY page.score DESC, page.period_like_count DESC, page.all_time_like_count DESC, v.record_uri ASC
 ;
 
 /// Test helper for the composed PostgreSQL test, whose fixture has an artist
@@ -168,4 +180,49 @@ pub fn expectAiArtistsLeftOut(pool: *pg.Pool, a: std.mem.Allocator, artist: []co
     _ = try pool.exec("INSERT INTO plyr_index.track_tag_records SELECT * FROM plyr_index.saved_chart_tags", .{});
     _ = try pool.exec("DROP TABLE plyr_index.saved_chart_tags", .{});
     try std.testing.expect((try chart.store().list(a, filtered)).len > 0);
+}
+
+/// Test helper for the composed PostgreSQL test: `quiet` has one like from a
+/// fan; `bulked` has two, from accounts that each liked 90 things that day.
+/// Raw counts would put `bulked` first; weighted likes put `quiet` first.
+pub fn expectBulkLikesWeighed(pool: *pg.Pool, a: std.mem.Allocator, quiet: []const u8, bulked: []const u8) !void {
+    const day_us: i64 = 1_798_848_000_000_000; // 2027-01-02T00:00:00Z
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.account_availability
+        \\SELECT (jsonb_populate_record(NULL::plyr_index.account_availability, to_jsonb(known) || jsonb_build_object('repo_did', did))).*
+        \\FROM plyr_index.account_availability AS known,
+        \\  unnest(ARRAY['did:plc:fan', 'did:plc:bulkone', 'did:plc:bulktwo']) AS did
+        \\WHERE known.repo_did = 'did:plc:artist'
+    , .{});
+    const like_sql =
+        \\INSERT INTO plyr_index.like_records (record_uri, record_cid, owner_did, collection, rkey, subject_uri,
+        \\  subject_cid, record_created_at, deleted, commit_cid, commit_rev, indexed_at_us, record_created_at_us)
+        \\SELECT 'at://' || $1 || '/fm.plyr.dev.like/' || n, 'cid', $1, 'fm.plyr.dev.like', n::text,
+        \\  CASE WHEN n = 0 THEN $2 ELSE 'at://did:plc:elsewhere/fm.plyr.dev.track/' || n END,
+        \\  'cid', to_char(to_timestamp(($4::bigint + n) / 1000000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+        \\  false, 'commit', 'rev', $4::bigint + n, $4::bigint + n
+        \\FROM generate_series(0, $3::int - 1) AS n
+    ;
+    _ = try pool.exec(like_sql, .{ "did:plc:fan", quiet, @as(i32, 1), day_us });
+    _ = try pool.exec(like_sql, .{ "did:plc:bulkone", bulked, @as(i32, 90), day_us });
+    _ = try pool.exec(like_sql, .{ "did:plc:bulktwo", bulked, @as(i32, 90), day_us });
+    defer {
+        _ = pool.exec("DELETE FROM plyr_index.like_records WHERE owner_did IN ('did:plc:fan', 'did:plc:bulkone', 'did:plc:bulktwo')", .{}) catch {};
+        _ = pool.exec("DELETE FROM plyr_index.account_availability WHERE repo_did IN ('did:plc:fan', 'did:plc:bulkone', 'did:plc:bulktwo')", .{}) catch {};
+    }
+
+    var chart: PostgresTrackChartStore = .{ .pool = pool };
+    const entries = try chart.store().list(a, .{
+        .track_collection = "fm.plyr.dev.track",
+        .profile_collection = "fm.plyr.dev.actor.profile",
+        .like_collection = "fm.plyr.dev.like",
+        .since_us = day_us,
+        .limit = 10,
+        .exclude_ai_artists = false,
+    });
+    try std.testing.expectEqual(@as(usize, 2), entries.len);
+    try std.testing.expectEqualStrings(quiet, entries[0].track.record.uri);
+    try std.testing.expectEqual(@as(i64, 1), entries[0].period_like_count);
+    try std.testing.expectEqualStrings(bulked, entries[1].track.record.uri);
+    try std.testing.expectEqual(@as(i64, 2), entries[1].period_like_count);
 }
