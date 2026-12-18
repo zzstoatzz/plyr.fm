@@ -68,6 +68,8 @@ async function setup(browser, width, height = 900, options = {}) {
     if (keepPlaying !== undefined) localStorage.setItem('plyr-next:keep-playing-chosen', JSON.stringify({ chosen: true }));
   }, { theme: scheme, scale: options.scale || 1, keepPlaying: 'keepPlaying' in options ? options.keepPlaying : false });
   await context.route('**/*', route => ['GET', 'HEAD', 'OPTIONS'].includes(route.request().method()) ? route.continue() : route.abort());
+  // fixture DIDs aren't in the live PLC directory; a slow answer from it stalled a radio check (12-18), so it never gets asked
+  await context.route('https://plc.directory/**', route => route.fulfill({ status: 404, json: { message: 'DID not registered' } }));
   await context.route('https://panel-fixture.invalid/**', async route => {
     const url = new URL(route.request().url()).pathname;
     const picture = /\/art\/(\d+)\.jpg$/.exec(url);
