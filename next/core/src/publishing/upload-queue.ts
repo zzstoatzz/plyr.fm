@@ -370,16 +370,14 @@ export function createUploadQueue<Rpc extends RepoRpc>({
    */
   async function stop(job: Job) {
     if (job.stopped || !(uploadInProgress(job.phase) || job.phase === 'failed')) return;
-    // a track writing its record is up: it finishes, so its saved creation and transfer are settled, not left to block the next upload
+    // a track writing its record is up: it finishes and settles, so nothing it saved blocks the next upload
     if (job.phase === 'publishing') return void await job.work;
     job.stopped = true;
     job.abort?.abort();
     await job.work;
     // a record written while the stop landed means the track is up; it stays, with its buy link
-    const phase = job.phase as UploadPhase;
-    const landed = phase === 'publishing' || phase === 'done';
-    if (!landed) remove(job);
-    if (landed) return;
+    if (['publishing', 'done'].includes(job.phase as UploadPhase)) return;
+    remove(job);
     const operation = job.operation;
     if (operation) {
       const auth = getAuth();
