@@ -11,7 +11,7 @@ const managed_space = @import("../internal/space/managed_space.zig");
 const space_access = @import("../internal/space/access.zig");
 const network_module = @import("../internal/space/network.zig");
 const Network = network_module.Network;
-const IdentityCache = network_module.IdentityCache;
+const Caches = network_module.Caches;
 
 pub fn didDocument(
     request: *Exchange,
@@ -78,8 +78,8 @@ pub fn checkAccess(
     config: managed_space.Config,
     /// null only without a database: policies alone then decide
     restrictions: ?space_access.Restrictions,
-    /// DID documents kept across checks; null resolves each one every time
-    identities: ?*IdentityCache,
+    /// what checks keep across requests; null reads everything every time
+    caches: ?*Caches,
     cors: response.CorsPolicy,
     request_id: []const u8,
 ) !void {
@@ -94,7 +94,7 @@ pub fn checkAccess(
 
     var network = Network.init(io, allocator, config.plc_url);
     defer network.deinit();
-    network.identities = identities;
+    network.caches = caches;
     // the asking PDS is waiting; an answer after this is no answer
     network.deadline_ns = std.Io.Clock.awake.now(io).nanoseconds + 10 * std.time.ns_per_s;
 

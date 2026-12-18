@@ -17,8 +17,12 @@ const logfire = @import("logfire");
 const identity_cache = @import("identity_cache.zig");
 pub const IdentityCache = identity_cache.IdentityCache;
 
+pub const Caches = @import("caches.zig").Caches;
+
 /// listRecords pages read per payment or policy collection
 const max_pages = 5;
+/// records asked for per listRecords page (the `limit` in every path below)
+const page_limit = 100;
 
 const user_agent = "plyr.fm-zig-api/0.1 (+https://plyr.fm)";
 
@@ -61,8 +65,8 @@ pub const Network = struct {
     resolver: zat.DidResolver,
     transport: zat.HttpTransport,
     deadline_ns: ?i96 = null,
-    /// DID documents shared across requests; null reads plc.directory every time
-    identities: ?*IdentityCache = null,
+    /// shared across requests; null reads everything every time
+    caches: ?*Caches = null,
 
     pub fn init(io: std.Io, allocator: std.mem.Allocator, plc_url: []const u8) Network {
         var resolver = zat.DidResolver.init(io, allocator);
@@ -79,6 +83,10 @@ pub const Network = struct {
     pub fn deinit(self: *Network) void {
         self.transport.deinit();
         self.resolver.deinit();
+    }
+
+    fn clock(self: *Network) i64 {
+        return std.Io.Timestamp.now(self.io, .real).toSeconds();
     }
 
     pub fn checkDeadline(self: *Network) !void {
@@ -124,8 +132,8 @@ pub const Network = struct {
     /// Drop a cached identity so the next lookup reads it fresh; true when
     /// one was cached (a retry can then tell a rotated key from a bad one).
     pub fn forget(self: *Network, did_text: []const u8) bool {
-        const cache = self.identities orelse return false;
-        return cache.forget(did_text);
+        const caches = self.caches orelse return false;
+        return caches.identities.forget(did_text);
     }
 
     /// The PDS and `#atproto` key `did_text` declares, from the shared cache
@@ -133,8 +141,8 @@ pub const Network = struct {
     fn identity(self: *Network, did_text: []const u8) !identity_cache.Identity {
         try self.checkDeadline();
         const did = zat.Did.parse(did_text) orelse return error.InvalidIdentity;
-        const now = std.Io.Timestamp.now(self.io, .real).toSeconds();
-        if (self.identities) |cache| if (cache.get(did_text, now)) |hit| return hit;
+        const now = self.clock();
+        if (self.caches) |caches| if (caches.identities.get(did_text, now)) |hit| return hit;
         const span = logfire.span("space.did_resolve", .{ .did = did_text });
         defer span.end();
         var document = try self.resolver.resolve(did);
@@ -150,7 +158,7 @@ pub const Network = struct {
         // an endpoint or key too long to keep is not one anyone uses
         const found = identity_cache.Identity.init(now + identity_cache.ttl_seconds, pds, key) orelse
             return error.InvalidIdentity;
-        if (self.identities) |cache| cache.put(did_text, found);
+        if (self.caches) |caches| caches.identities.put(did_text, found);
         return found;
     }
 
@@ -182,7 +190,7 @@ pub const Network = struct {
                     try seen.put(allocator, proof.payment_uri, {});
                     try verified.append(allocator, try attested.paymentOf(allocator, proof.payment));
                 }
-                page_cursor = attested.cursor(parsed) orelse break;
+                page_cursor = nextCursor(parsed) orelse break;
             }
             if (page == max_pages and page_cursor != null) return error.SupporterCheckIncomplete;
         }
@@ -195,7 +203,16 @@ pub const Network = struct {
         const self: *Network = @ptrCast(@alignCast(context));
         if (zat.Did.parse(reader) == null or zat.Did.parse(authority) == null) return error.InvalidIdentity;
         const config = try providers.Config.fromEnv(allocator);
-        return providers.holds(allocator, &providers.builtin, config, self.records(), reader, authority, receipt);
+        const key = try std.fmt.allocPrint(allocator, "{s}|{s}|{s}|{s}|{s}", .{ reader, authority, receipt.format, receipt.issuer, receipt.good });
+        const now = self.clock();
+        if (self.caches) |caches| if (try caches.receipts.get(allocator, key, now) != null) return true;
+        const held = try providers.holds(allocator, &providers.builtin, config, self.records(), reader, authority, receipt);
+        // only a yes is kept: a purchase made a moment ago must count on the next check.
+        // a no also drops the storefront's kept document, in case its key changed since
+        if (self.caches) |caches| {
+            if (held) caches.receipts.put(key, "held", now + Caches.receipt_ttl, now) else caches.documents.forget(receipt.issuer);
+        }
+        return held;
     }
 
     fn listRecords(context: *anyopaque, allocator: std.mem.Allocator, repo: []const u8, collection: []const u8) anyerror![]const std.json.Value {
@@ -215,7 +232,7 @@ pub const Network = struct {
             const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
             try validatePage(parsed);
             try out.appendSlice(allocator, parsed.object.get("records").?.array.items);
-            page_cursor = attested.cursor(parsed) orelse break;
+            page_cursor = nextCursor(parsed) orelse break;
         }
         if (page == max_pages and page_cursor != null) return error.RecordListIncomplete;
         return out.toOwnedSlice(allocator);
@@ -244,6 +261,10 @@ pub const Network = struct {
     fn getDocument(context: *anyopaque, allocator: std.mem.Allocator, did_text: []const u8) anyerror!?std.json.Value {
         const self: *Network = @ptrCast(@alignCast(context));
         if (zat.Did.parse(did_text) == null) return error.InvalidIdentity;
+        const now = self.clock();
+        if (self.caches) |caches| if (try caches.documents.get(allocator, did_text, now)) |kept| {
+            return try std.json.parseFromSliceLeaky(std.json.Value, allocator, kept, .{});
+        };
         const web = "did:web:";
         const plc = "did:plc:";
         const body = if (std.mem.startsWith(u8, did_text, web)) blk: {
@@ -255,8 +276,10 @@ pub const Network = struct {
             try self.getJson(allocator, self.resolver.plc_url, try std.fmt.allocPrint(allocator, "/{s}", .{did_text}))
         else
             return error.InvalidIdentity;
-        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body orelse return null, .{});
+        const text = body orelse return null;
+        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, text, .{});
         if (parsed != .object) return error.InvalidDidDocument;
+        if (self.caches) |caches| if (text.len <= Caches.max_document_bytes) caches.documents.put(did_text, text, now + Caches.document_ttl, now);
         return parsed;
     }
 
@@ -281,7 +304,7 @@ pub const Network = struct {
             for (parsed.object.get("records").?.array.items) |item| {
                 if (try policy.parse(allocator, item, collection, space_type)) |entry| try out.append(allocator, entry);
             }
-            page_cursor = attested.cursor(parsed) orelse break;
+            page_cursor = nextCursor(parsed) orelse break;
         }
         if (page == max_pages and page_cursor != null) return error.PolicyListIncomplete;
         return out.toOwnedSlice(allocator);
@@ -346,11 +369,12 @@ test "an expired budget rejects before any identity lookup" {
 }
 
 test "a cached identity answers without plc.directory until it is forgotten" {
-    var cache = IdentityCache.init(std.testing.allocator, std.testing.io, 8);
-    defer cache.deinit();
+    var caches = Caches.init(std.testing.allocator, std.testing.io);
+    defer caches.deinit();
+    const cache = &caches.identities;
     var network = Network.init(std.testing.io, std.testing.allocator, "http://127.0.0.1:1");
     defer network.deinit();
-    network.identities = &cache;
+    network.caches = &caches;
     const now = std.Io.Timestamp.now(std.testing.io, .real).toSeconds();
     cache.put("did:plc:artist", identity_cache.Identity.init(now + 60, "https://pds.example", "zArtistKey").?);
 
@@ -368,6 +392,46 @@ test "a cached identity answers without plc.directory until it is forgotten" {
     cache.put("did:plc:artist", identity_cache.Identity.init(now + 60, "https://127.0.0.1:1", "zArtistKey").?);
     try std.testing.expect(std.meta.isError(network.policies().list(a, "did:plc:artist", "fm.plyr.policy", "fm.plyr.audio")));
     try std.testing.expect(!network.forget("did:plc:artist"));
+}
+
+test "a verified receipt answers again without reading the buyer's repo" {
+    var caches = Caches.init(std.testing.allocator, std.testing.io);
+    defer caches.deinit();
+    var network = Network.init(std.testing.io, std.testing.allocator, "http://127.0.0.1:1");
+    defer network.deinit();
+    network.caches = &caches;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const receipt: policy.Receipt = .{ .format = "diamonds.whereditgo.bazaar.purchase.receipt", .issuer = "did:web:shop.example", .good = "at://did:plc:artist/fm.plyr.list/album" };
+    const now = network.clock();
+    caches.receipts.put("did:plc:fan|did:plc:artist|diamonds.whereditgo.bazaar.purchase.receipt|did:web:shop.example|at://did:plc:artist/fm.plyr.list/album", "held", now + 60, now);
+    try std.testing.expect(try network.evidence().holds(a, "did:plc:fan", "did:plc:artist", receipt));
+    // someone else's purchase is not this listener's
+    try std.testing.expect(!(network.evidence().holds(a, "did:plc:other", "did:plc:artist", receipt) catch false));
+}
+
+/// The cursor to read on from, or null once a page came back short: PDSes
+/// return a cursor with every non-empty page, so following it past a short
+/// one costs a round trip that only ever finds nothing.
+fn nextCursor(page: std.json.Value) ?[]const u8 {
+    if (page.object.get("records").?.array.items.len < page_limit) return null;
+    return attested.cursor(page);
+}
+
+test "a short page ends the listing even when it carries a cursor" {
+    var short = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, "{\"records\":[{}],\"cursor\":\"next\"}", .{});
+    defer short.deinit();
+    try std.testing.expect(nextCursor(short.value) == null);
+
+    var full: std.ArrayList(u8) = .empty;
+    defer full.deinit(std.testing.allocator);
+    try full.appendSlice(std.testing.allocator, "{\"records\":[");
+    for (0..page_limit) |i| try full.appendSlice(std.testing.allocator, if (i == 0) "{}" else ",{}");
+    try full.appendSlice(std.testing.allocator, "],\"cursor\":\"next\"}");
+    var page = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, full.items, .{});
+    defer page.deinit();
+    try std.testing.expectEqualStrings("next", nextCursor(page.value).?);
 }
 
 fn validatePage(page: std.json.Value) !void {
@@ -411,4 +475,5 @@ test "support sources default to atmosphere money" {
 test {
     _ = providers;
     _ = identity_cache;
+    _ = @import("caches.zig");
 }
