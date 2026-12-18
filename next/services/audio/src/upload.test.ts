@@ -460,3 +460,18 @@ test("the alarm finishes a transfer whose parts all arrived without a client fin
   });
   expect((await f.send("POST", "/finish")).status).toBe(200);
 });
+
+test("finished uploads waiting to be published hold bytes, not slots", async () => {
+  const owner = claim().owner;
+  for (let track = 0; track < 12; track++) {
+    const f = await setup(claim(owner));
+    expect((await f.send("POST")).status).toBe(200);
+    expect((await f.send("PUT", "/parts/1", "0123456789")).status).toBe(200);
+    expect(await (await f.send("POST", "/finish")).json()).toMatchObject({ state: "complete" });
+  }
+  // a dozen abandoned albums' tracks, never published, still leave room for the next upload
+  expect((await (await setup(claim(owner))).send("POST")).status).toBe(200);
+  // the bytes they hold still count: one full-size upload fits beside them, a second tips over the cap
+  expect((await (await setup(claim(owner, MAX_UPLOAD_BYTES))).send("POST")).status).toBe(200);
+  expect((await (await setup(claim(owner, MAX_UPLOAD_BYTES))).send("POST")).status).toBe(429);
+});
