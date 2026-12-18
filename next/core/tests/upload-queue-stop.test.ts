@@ -232,3 +232,24 @@ test('tracks keep starting while an earlier one publishes', async context => {
   assert.deepEqual(f.phases().filter(phase => !phase.endsWith(':done')), []);
   assert.deepEqual([...f.published].sort(), [...titles].sort());
 });
+
+test('stopping an album while a track is writing its record leaves nothing that blocks the next album', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.convert('landing');
+  await f.queue.add({ file: flac('landing'), artist: 'fixture', title: 'landing' });
+  await f.queue.add({ file: flac('behind'), artist: 'fixture', title: 'behind' });
+  for (let tick = 0; tick < 200 && !f.phases().includes('landing:publishing'); tick++) await setImmediate();
+  const ids = f.queue.snapshot().map(job => job.id);
+  await f.queue.stop(ids);
+  await settle();
+  // the track writing its record is up: it finishes and settles, the one behind it goes
+  assert.deepEqual(f.published, ['landing']);
+  assert.deepEqual(f.phases(), ['landing:done']);
+  assert.deepEqual(f.saved(), []);
+  f.convert('next');
+  await f.queue.add({ file: flac('next'), artist: 'fixture', title: 'next' });
+  for (let round = 0; round < 5; round++) { await settle(); context.mock.timers.tick(4_000); }
+  await settle();
+  assert.deepEqual(f.phases().filter(phase => phase.startsWith('next')), ['next:done']);
+});
