@@ -147,6 +147,8 @@ jobs:
             run: bun run check:atlas
           - name: paged-lists
             run: bun run check:paged-lists && bun run check:tab-reads
+          - name: handle-typeahead
+            run: bun run check:handle-typeahead
           # holds the wheel down on home through several pages of latest and records the rail every frame
           # (with video): the live site as it is, then this build on the live catalog, which must not move
           - name: home-rail-scroll
