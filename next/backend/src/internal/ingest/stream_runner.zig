@@ -26,6 +26,8 @@ const snapshot_store = @import("../projection/postgres_verified_snapshot_store.z
 const account_schedule = @import("../account/postgres_check_schedule.zig");
 const record_proof_verifier = @import("../projection/record_proof_verifier.zig");
 const record_apply = @import("record_apply.zig");
+const access_copy = @import("access_copy.zig");
+const access_index = @import("../space/access_index.zig");
 
 const log = std.log.scoped(.ingester);
 
@@ -57,6 +59,8 @@ pub fn run(
     pool: *pg.Pool,
     stream_hosts: []const u8,
     collections: Collections,
+    /// copied for space access checks (space/access_index.zig)
+    access: access_copy.RefreshConfig,
 ) !void {
     const hosts = try parseHosts(allocator, stream_hosts);
     defer allocator.free(hosts);
@@ -79,12 +83,18 @@ pub fn run(
     var key_upstream: zat_keys.ZatSigningKeyResolver = .{ .resolver = &identity };
     var key_cache = cached_keys.CachedSigningKeyResolver.init(allocator, io, 1024, key_upstream.port());
     defer key_cache.deinit();
-    const wanted = [_][]const u8{ collections.list, collections.track, collections.profile, collections.like, collections.comment };
+    const projected = [_][]const u8{ collections.list, collections.track, collections.profile, collections.like, collections.comment };
+    var wanted_list: std.ArrayList([]const u8) = .empty;
+    defer wanted_list.deinit(allocator);
+    try wanted_list.appendSlice(allocator, &projected);
+    try wanted_list.appendSlice(allocator, access.collections);
+    const wanted = wanted_list.items;
+    access_copy.spawnRefresh(io, allocator, pool, access);
     var repositories: pds_source.ZatPdsRepositorySource = .{
         .io = io,
         .identity_resolver = &identity,
         .transport = &repository_transport,
-        .collections = &wanted,
+        .collections = &projected,
     };
     var commits: commit_store.PostgresVerifiedCommitStore = .{ .pool = pool };
     var snapshots: snapshot_store.PostgresVerifiedSnapshotStore = .{ .pool = pool };
@@ -107,6 +117,7 @@ pub fn run(
             .comment_collection = collections.comment,
         },
         .collections = collections,
+        .access = .{ .pool = pool, .collections = access.collections },
         .key_cache = &key_cache,
         .repositories = &repositories,
         .watched = &watched,
@@ -116,7 +127,7 @@ pub fn run(
     const cursor = checkpoint.persisted orelse start_us - initial_lookback_us;
     var client = zat.JetstreamClient.init(io, allocator, .{
         .hosts = hosts,
-        .wanted_collections = &wanted,
+        .wanted_collections = wanted,
         .cursor = cursor,
     });
     defer client.deinit();
@@ -134,6 +145,7 @@ const Handler = struct {
     pool: *pg.Pool,
     projector: projector_module.Projector,
     collections: Collections,
+    access: access_index.PostgresAccessIndex,
     key_cache: *cached_keys.CachedSigningKeyResolver,
     repositories: *pds_source.ZatPdsRepositorySource,
     watched: *watched_module.WatchedRepositories,
@@ -165,7 +177,9 @@ const Handler = struct {
         switch (event) {
             // The event is a hint: what gets projected is the record's state
             // proven by the repo's own PDS at a signed commit.
-            .commit => |commit| if (self.collections.contains(commit.collection)) {
+            .commit => |commit| if (self.access.covers(commit.collection)) {
+                try self.copyAccess(arena.allocator(), commit, indexed_at_us);
+            } else if (self.collections.contains(commit.collection)) {
                 if (self.watched.contains(commit.did))
                     try self.verifyLive(arena.allocator(), commit, event.timeUs(), indexed_at_us)
                 else
@@ -237,6 +251,23 @@ const Handler = struct {
         });
     }
 
+    /// Keep the proven state of a record space access checks read. One whose
+    /// proof can't be had stays as it was; the next event or refresh proves it.
+    fn copyAccess(self: *Handler, arena: std.mem.Allocator, commit: zat.jetstream.CommitEvent, indexed_at_us: i64) !void {
+        if (zat.Rkey.parse(commit.rkey) == null) return;
+        const path = try std.fmt.allocPrint(arena, "{s}/{s}", .{ commit.collection, commit.rkey });
+        const proof = (self.repositories.fetchRecordProof(arena, commit.did, commit.collection, commit.rkey) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return log.warn("access record {s}/{s} not copied: {}", .{ commit.did, path, err }),
+        }) orelse return log.warn("access record {s}/{s} not copied: no proof", .{ commit.did, path });
+        const state = self.verifyProof(arena, commit.did, path, proof) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return log.warn("access record {s}/{s} not copied: {}", .{ commit.did, path, err }),
+        };
+        try access_copy.keepRecord(self.access, arena, commit.did, commit.collection, commit.rkey, state, indexed_at_us);
+        log.info("copied access record {s}/{s} at rev {s}", .{ commit.did, path, state.commit_rev });
+    }
+
     fn verifyProof(
         self: *Handler,
         arena: std.mem.Allocator,
@@ -303,4 +334,8 @@ test "stream hosts are bare hostnames" {
     try std.testing.expectEqualStrings("jetstream1.us-east.bsky.network", hosts[1]);
     try std.testing.expectError(error.InvalidStreamHosts, parseHosts(std.testing.allocator, "wss://bsky.network"));
     try std.testing.expectError(error.InvalidStreamHosts, parseHosts(std.testing.allocator, ""));
+}
+
+test {
+    _ = @import("access_copy.zig");
 }

@@ -15,6 +15,7 @@ const safe_endpoint = @import("../net/safe_endpoint.zig");
 const pinned_tls = @import("../net/pinned_tls.zig");
 const logfire = @import("logfire");
 const identity_cache = @import("identity_cache.zig");
+const access_index = @import("access_index.zig");
 pub const IdentityCache = identity_cache.IdentityCache;
 
 pub const Caches = @import("caches.zig").Caches;
@@ -67,6 +68,8 @@ pub const Network = struct {
     deadline_ns: ?i96 = null,
     /// shared across requests; null reads everything every time
     caches: ?*Caches = null,
+    /// plyr's copy of policies and receipts; null reads the repos
+    index: ?*const access_index.PostgresAccessIndex = null,
 
     pub fn init(io: std.Io, allocator: std.mem.Allocator, plc_url: []const u8) Network {
         var resolver = zat.DidResolver.init(io, allocator);
@@ -203,15 +206,9 @@ pub const Network = struct {
         const self: *Network = @ptrCast(@alignCast(context));
         if (zat.Did.parse(reader) == null or zat.Did.parse(authority) == null) return error.InvalidIdentity;
         const config = try providers.Config.fromEnv(allocator);
-        const key = try std.fmt.allocPrint(allocator, "{s}|{s}|{s}|{s}|{s}", .{ reader, authority, receipt.format, receipt.issuer, receipt.good });
-        const now = self.clock();
-        if (self.caches) |caches| if (try caches.receipts.get(allocator, key, now) != null) return true;
         const held = try providers.holds(allocator, &providers.builtin, config, self.records(), reader, authority, receipt);
-        // only a yes is kept: a purchase made a moment ago must count on the next check.
-        // a no also drops the storefront's kept document, in case its key changed since
-        if (self.caches) |caches| {
-            if (held) caches.receipts.put(key, "held", now + Caches.receipt_ttl, now) else caches.documents.forget(receipt.issuer);
-        }
+        // a no drops the storefront's kept document, in case its key changed since
+        if (!held) if (self.caches) |caches| caches.documents.forget(receipt.issuer);
         return held;
     }
 
@@ -219,6 +216,7 @@ pub const Network = struct {
         const self: *Network = @ptrCast(@alignCast(context));
         if (zat.Did.parse(repo) == null) return error.InvalidIdentity;
         if (zat.Nsid.parse(collection) == null) return error.InvalidCollection;
+        if (self.index) |index| if (index.covers(collection)) return index.list(allocator, repo, collection);
         const pds = try self.pdsOf(allocator, repo);
         var out: std.ArrayList(std.json.Value) = .empty;
         var page_cursor: ?[]const u8 = null;
@@ -289,8 +287,14 @@ pub const Network = struct {
         const self: *Network = @ptrCast(@alignCast(context));
         if (zat.Did.parse(authority) == null) return error.InvalidIdentity;
         if (zat.Nsid.parse(collection) == null) return error.InvalidPolicyCollection;
-        const pds = try self.pdsOf(allocator, authority);
         var out: std.ArrayList(policy.Policy) = .empty;
+        if (self.index) |index| if (index.covers(collection)) {
+            for (try index.list(allocator, authority, collection)) |item| {
+                if (try policy.parse(allocator, item, collection, space_type)) |entry| try out.append(allocator, entry);
+            }
+            return out.toOwnedSlice(allocator);
+        };
+        const pds = try self.pdsOf(allocator, authority);
         var page_cursor: ?[]const u8 = null;
         var page: usize = 0;
         while (page < max_pages) : (page += 1) {
@@ -394,23 +398,6 @@ test "a cached identity answers without plc.directory until it is forgotten" {
     try std.testing.expect(!network.forget("did:plc:artist"));
 }
 
-test "a verified receipt answers again without reading the buyer's repo" {
-    var caches = Caches.init(std.testing.allocator, std.testing.io);
-    defer caches.deinit();
-    var network = Network.init(std.testing.io, std.testing.allocator, "http://127.0.0.1:1");
-    defer network.deinit();
-    network.caches = &caches;
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const receipt: policy.Receipt = .{ .format = "diamonds.whereditgo.bazaar.purchase.receipt", .issuer = "did:web:shop.example", .good = "at://did:plc:artist/fm.plyr.list/album" };
-    const now = network.clock();
-    caches.receipts.put("did:plc:fan|did:plc:artist|diamonds.whereditgo.bazaar.purchase.receipt|did:web:shop.example|at://did:plc:artist/fm.plyr.list/album", "held", now + 60, now);
-    try std.testing.expect(try network.evidence().holds(a, "did:plc:fan", "did:plc:artist", receipt));
-    // someone else's purchase is not this listener's
-    try std.testing.expect(!(network.evidence().holds(a, "did:plc:other", "did:plc:artist", receipt) catch false));
-}
-
 /// The cursor to read on from, or null once a page came back short: PDSes
 /// return a cursor with every non-empty page, so following it past a short
 /// one costs a round trip that only ever finds nothing.
@@ -476,4 +463,9 @@ test {
     _ = providers;
     _ = identity_cache;
     _ = @import("caches.zig");
+}
+
+test {
+    _ = @import("network_copy_test.zig");
+    _ = @import("access_index.zig");
 }

@@ -110,6 +110,9 @@ pub fn build(b: *std.Build) void {
     root_module.addAnonymousImport("migration_0052_drop_space_removals", .{
         .root_source_file = b.path("migrations/0052_drop_space_removals.sql"),
     });
+    root_module.addAnonymousImport("migration_0079_access_records", .{
+        .root_source_file = b.path("migrations/0079_add_access_records.sql"),
+    });
     root_module.addAnonymousImport("migration_0044_legacy_track_links", .{
         .root_source_file = b.path("migrations/0044_add_legacy_track_links.sql"),
     });

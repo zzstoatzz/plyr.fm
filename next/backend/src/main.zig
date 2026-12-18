@@ -11,6 +11,7 @@ const radio_live = @import("internal/radio/live.zig");
 const track_record_json = @import("internal/index/track_record_json_store.zig");
 const postgres_likes = @import("internal/index/postgres_like_query_store.zig");
 const postgres_comments = @import("internal/index/postgres_comment_query_store.zig");
+const access_index = @import("internal/space/access_index.zig");
 const postgres_notifications = @import("internal/notification/postgres_store.zig");
 const notification_service_config = @import("internal/notification/service.zig");
 const postgres_playback = @import("internal/index/postgres_playback_store.zig");
@@ -200,6 +201,7 @@ pub fn main() !void {
         null;
     var space_restrictions: ?postgres_restrictions.PostgresRestrictions = if (postgres_store) |*store| .{ .pool = store.pool } else null;
     var space_caches = @import("internal/space/network.zig").Caches.init(allocator, io);
+    var space_index: ?access_index.PostgresAccessIndex = if (postgres_store) |*store| .{ .pool = store.pool, .collections = try access_index.configured(if (settings.managed_space) |space| space.policy_collection else null) } else null;
     var platform_stats: ?postgres_platform_stats.PostgresPlatformStatsStore = if (postgres_store) |*store| .{ .pool = store.pool, .io = io, .collection = settings.track_collection } else null;
     var legacy_audio: ?@import("internal/index/postgres_legacy_audio_store.zig").PostgresLegacyAudioStore = if (postgres_store) |*store| .{ .pool = store.pool } else null;
     var stats_overview: ?@import("internal/metrics/postgres_stats_overview_store.zig").PostgresStatsOverviewStore = if (postgres_store) |*store| .{ .pool = store.pool, .io = io, .collection = settings.track_collection, .like_collection = settings.like_collection } else null;
@@ -269,6 +271,7 @@ pub fn main() !void {
                 .moderation_log = if (moderation_log) |*value| value else null,
                 .space_restrictions = if (space_restrictions) |*value| value else null,
                 .space_caches = &space_caches,
+                .space_index = if (space_index) |*value| value else null,
             });
         },
         .space_consumer => {
@@ -333,6 +336,10 @@ pub fn main() !void {
                 .profile = settings.profile_collection,
                 .like = settings.like_collection,
                 .comment = settings.comment_collection,
+            }, .{
+                .collections = try access_index.configured(if (settings.managed_space) |space| space.policy_collection else null),
+                .policy_collection = if (settings.managed_space) |space| space.policy_collection else null,
+                .relay = settings.discovery_relay orelse "https://relay1.us-east.bsky.network",
             });
         },
     }

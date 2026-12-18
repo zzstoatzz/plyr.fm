@@ -1,13 +1,14 @@
 //! What every access check asks of a DID document (its PDS and its
-//! `#atproto` key), kept for an hour across requests so a check does not
-//! wait on plc.directory for the same accounts each time. A key that fails a
+//! `#atproto` key), kept across requests so a check does not wait on
+//! plc.directory for the same accounts each time. A key that fails a
 //! signature, or a PDS that fails a read, is forgotten and read again (see
-//! managed_space.zig and network.zig).
+//! managed_space.zig and network.zig); age alone never sends a play back to
+//! plc.directory.
 
 const std = @import("std");
 const lru = @import("../cache/lru.zig");
 
-pub const ttl_seconds: i64 = 60 * 60;
+pub const ttl_seconds: i64 = 30 * 24 * 60 * 60;
 
 /// fixed buffers, since the LRU never frees its values
 pub const Identity = struct {
