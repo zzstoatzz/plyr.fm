@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { addAccount, forgetAccount, login, otherAccounts, signInCancelled, signOutEverywhere, signOutHere, switchAccount, SwitchError, useAuth, type OtherAccount } from '../auth';
 import { useAppearance } from '../appearance';
 import { Cover } from '../CatalogPieces';
-import { Action, Field } from '../controls';
+import { AccountPicker } from '../AccountPicker';
+import { Action } from '../controls';
 import { CaretDown, Plus, SignOut, Users, X, type Icon } from '../icons';
 import { Sheet } from '../Sheet';
 import { Text } from '../Text';
@@ -89,13 +90,8 @@ export function AccountSheet({ close }: { close: () => void }) {
   }
 
   const addForm = <View style={{ gap: 8, paddingHorizontal: 12, paddingVertical: 8 }}>
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-      <View style={{ flex: 1 }}>
-        <Field label="add account" value={handle} onChangeText={value => { setHandle(value); setAddFailure(''); }} editable={!busy} autoFocus
-          placeholder="you.bsky.social" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="go" onSubmitEditing={() => void add()} />
-      </View>
-      <Action primary label="continue" disabled={busy || !handle.trim()} onPress={() => void add()} />
-    </View>
+    <AccountPicker label="add account" value={handle} change={value => { setHandle(value); setAddFailure(''); }} disabled={busy} autoFocus submit={() => void add()} />
+    <Action primary label="continue" disabled={busy || !handle.trim()} onPress={() => void add()} />
     {!!addFailure && <Text role="alert" style={small(14, theme.danger)}>{addFailure}</Text>}
     <Pressable accessibilityRole="link" accessibilityLabel="create an account" hitSlop={8} style={{ minHeight: 44, justifyContent: 'center' }}
       onPress={() => { close(); router.push({ pathname: '/login', params: { create: '1', return_to: '/portal' } }); }}>

@@ -92,7 +92,7 @@
 		{:else}
 		{#if again}<p class="subtle hint">you're signed in{account.handle ? ` as @${account.handle}` : ''}. signing in again updates what plyr.fm is allowed to do for you. <a href={intent ?? '/'}>go back</a></p>{/if}
 		<label for="account-handle">atmosphere account</label>
-		<AccountInput bind:value={handle} disabled={busy} select={value => { void submit(value); }} />
+		<AccountInput bind:value={handle} disabled={busy} />
 		<p class="subtle hint">your handle from Bluesky, Blacksky, or another atmosphere app</p>
 		{#if failure || account.error}<p class="failure" role="alert">{failure || account.error}</p>{/if}
 		<button class="submit" type="submit" disabled={busy || !handle.trim()}>{busy ? 'redirecting…' : 'sign in'}</button>
