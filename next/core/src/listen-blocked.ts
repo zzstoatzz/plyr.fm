@@ -29,17 +29,20 @@ export function signInLabel(block: ListenBlock | undefined): string | undefined 
 	return block === 'sign-in' ? 'sign in' : block === 'reconnect' ? 'sign in again' : undefined;
 }
 
+const scopeErrors = new Set(['InsufficientScope', 'ScopeMissing']);
 const unsupportedErrors = new Set(['MethodNotImplemented', 'UnknownMethod', 'MethodNotFound', 'XRPCNotSupported']);
 
 /**
  * The listener's own account host answered a delegation request with `response`: a host that has no private-track
  * support says so (501, or an unknown-method error) and will keep saying so; an expired session needs a new sign-in.
- * Anything else may pass on its own.
+ * A session signed in before plyr.fm asked to read artists' spaces is refused for its scope (403), and only a new
+ * sign-in grants it: a refresh keeps the old scope. Anything else may pass on its own.
  */
 export async function delegationRefusal(response: Response): Promise<Error> {
 	const failure: { error?: unknown } | undefined = await response.json().catch(() => undefined);
 	const code = typeof failure?.error === 'string' ? failure.error : undefined;
 	if (response.status === 501 || code && unsupportedErrors.has(code)) return new ListenBlocked('unsupported-host');
 	if (response.status === 401 || code === 'InvalidToken' || code === 'ExpiredToken' || code === 'AuthMissing') return new ListenBlocked('reconnect');
+	if (code && scopeErrors.has(code)) return new ListenBlocked('reconnect');
 	return new Error('plyr.fm couldn’t reach your account’s hosting provider. try again in a moment.');
 }
