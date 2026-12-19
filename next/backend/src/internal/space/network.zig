@@ -39,6 +39,8 @@ pub const Network = struct {
     index: ?*const access_index.PostgresAccessIndex = null,
     /// a side read: skip what's kept and read fresh
     refreshing: bool = false,
+    /// a receipt "no" already dropped a kept storefront document this request
+    dropped_document: bool = false,
 
     pub fn init(io: std.Io, allocator: std.mem.Allocator, plc_url: []const u8) Network {
         var resolver = zat.DidResolver.init(io, allocator);
@@ -216,8 +218,12 @@ pub const Network = struct {
         if (zat.Did.parse(reader) == null or zat.Did.parse(authority) == null) return error.InvalidIdentity;
         const config = try providers.Config.fromEnv(allocator);
         const held = try providers.holds(allocator, &providers.builtin, config, self.records(), reader, authority, receipt);
-        // a no drops the storefront's kept document, in case its key changed since
-        if (!held) if (self.caches) |caches| caches.documents.forget(receipt.issuer);
+        // a no drops the storefront's kept document once, in case its key
+        // changed since; listing buyers checks many receipts in one request
+        if (!held and !self.dropped_document) if (self.caches) |caches| {
+            caches.documents.forget(receipt.issuer);
+            self.dropped_document = true;
+        };
         return held;
     }
 
