@@ -62,8 +62,23 @@ async function timePress(page, url, label) {
 	const t0 = Date.now();
 	const onRequest = request => requests.push({ request, at: Date.now() - t0 });
 	page.context().on('request', onRequest);
+	const consoleLines = [];
+	const onConsole = message => consoleLines.push(`${message.type()} ${message.text()}`.slice(0, 300));
+	page.on('console', onConsole);
+	page.on('pageerror', error => consoleLines.push('pageerror ' + error.message));
 	await play.click();
-	await page.waitForFunction(() => window.__media.some(media => !media.paused && media.currentTime > 0.2), null, { timeout: 45_000, polling: 50 });
+	try {
+		await page.waitForFunction(() => window.__media.some(media => !media.paused && media.currentTime > 0.2), null, { timeout: 30_000, polling: 50 });
+	} catch (error) {
+		const media = await page.evaluate(() => window.__media.map(m => `paused=${m.paused} t=${m.currentTime.toFixed(2)} rs=${m.readyState} ns=${m.networkState} err=${m.error?.code ?? '-'}:${m.error?.message ?? ''} src=${(m.currentSrc || '').slice(0, 80)}`).join(' | ')).catch(() => '?');
+		const statuses = await Promise.all(requests.map(async ({ request, at }) => {
+			const response = await request.response().catch(() => null);
+			const u = new URL(request.url());
+			return `    +${at}ms ${request.method()} ${u.host}${u.pathname.slice(0, 60)} range=${request.headers().range ?? '-'} -> ${response?.status() ?? request.failure()?.errorText ?? 'pending'} ${response?.headers()['content-range'] ?? ''} ${response?.headers()['content-length'] ?? ''}`;
+		}));
+		const shown = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300);
+		throw new Error(`${label}: no sound in 30s\nmedia: ${media}\npage: ${shown}\nconsole:\n${consoleLines.slice(-30).join('\n')}\nrequests:\n${statuses.join('\n')}`, { cause: error });
+	} finally { page.off('console', onConsole); }
 	const ms = Date.now() - t0;
 	page.context().off('request', onRequest);
 	await page.evaluate(() => window.__media.forEach(media => media.pause()));
@@ -107,6 +122,7 @@ try {
 			}
 		} catch (error) {
 			failures.push(`${engine.name}: ${error.message.split('\n')[0]}`);
+			console.log(error.message);
 			await session?.page.screenshot({ path: `${output}/gated-timing-${engine.name.replace(/\W+/g, '-')}.png` }).catch(() => {});
 		} finally {
 			if (session) {
