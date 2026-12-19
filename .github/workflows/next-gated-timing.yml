@@ -30,9 +30,9 @@ jobs:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
           LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
-        run: for i in 1 2 3; do node scripts/check-live-radio.mjs || echo RADIO_FAILED_$i; done
+        run: node scripts/check-live-owned.mjs || echo OWNED_FAILED; for i in 1 2 3; do node scripts/check-live-radio.mjs || echo RADIO_FAILED_$i; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: gated-timing
-          path: /tmp/plyr-live-home-rail
+          path: /tmp/plyr-live-owned
