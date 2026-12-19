@@ -19,6 +19,8 @@
 	import { compactCount } from './listening/format';
 	import { api } from './api';
 	import { offerFor, offerLabel, type Offer } from '@plyr/next-core/selling';
+	import { releaseOwned } from '$lib/ownership.svelte';
+	import OwnedLine from '$lib/access/OwnedLine.svelte';
 
 	// onlyYou: read from the owner's own space; no share, no buy link, its own editor
 	let { list: indexed, onlyYou = false, reload }: { list: ListDetail; onlyYou?: boolean; reload?: () => Promise<void> } = $props();
@@ -31,6 +33,8 @@
 	const accepted = $derived(pending?.rpc === account.rpc && pending.revision.uri === indexed.record.uri ? pending : undefined);
 	const list = $derived(accepted ? applyCollectionRevision(indexed, accepted.revision, accepted.tracks) : indexed);
 	let offer = $state.raw<Offer>();
+	// a receipt for this release (or being its artist) replaces the buy link with "you bought this"
+	const bought = releaseOwned(() => onlyYou ? undefined : { uri: indexed.record.uri, artist: indexed.owner.did, track: tracks[0]?.id });
 	onMount(() => {
 		if (onlyYou) return;
 		const controller = new AbortController();
@@ -118,7 +122,8 @@
 			</div>
 			<div class="actions">
 				<PlayButton class="hero-pill primary" text name={title} context={tracksContext(tracks)} disabled={!tracks.length} start={() => player.play(tracks[0], tracks, playLabel)} />
-				{#if offer}<a class="hero-pill buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" /> <span>buy · {offerLabel(offer)}</span></a>{/if}
+				{#if bought.current}<OwnedLine owned={bought.current} />
+				{:else if offer}<a class="hero-pill buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" /> <span>buy · {offerLabel(offer)}</span></a>{/if}
 				<button type="button" class="hero-pill" aria-label={`Add ${title} to queue`} disabled={!tracks.length || !player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={addToQueue}><Icon name="queue" /> <span class="long">Add to queue</span><span class="short">Queue</span></button>
 				{#if tracks.length > 1}<button type="button" class="hero-round" aria-label={`Shuffle ${title}`} onclick={shuffle}><Icon name="shuffle" /></button>{/if}
 				{#if !onlyYou}<button type="button" class="hero-round" aria-label={`Share ${title}`} onclick={share}><Icon name="share" /></button>{/if}

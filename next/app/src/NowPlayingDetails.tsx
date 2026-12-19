@@ -4,16 +4,17 @@ import { ArrowRight, ArrowSquareOut, CaretDown, CaretRight as ChevronRight, Care
 import { Linking, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { shortDate } from '@plyr/next-core/dates';
 import { offerLabel } from '@plyr/next-core/selling';
-import { boughtCount, boughtLine, buyerName, storeCheckout, type TrackBuyers } from '@plyr/next-core/track-buyers';
+import { boughtCount, boughtLine, buyerName, storeCheckout } from '@plyr/next-core/track-buyers';
 import { tagColors } from '@plyr/next-core/tag-colors';
 import { Pill } from './HeroPieces';
 import { toast } from './toast';
 import { useTrackSelling } from './selling/use-selling';
+import { OwnedLine, useOwnership, useTrackBuyers } from './ownership';
 import { useBuyLinks } from './selling/storefront';
 import type { Track } from '@plyr/next-core/api';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { useAppearance } from './appearance';
-import { trackBuyers, trackTags } from './track-extras';
+import { trackTags } from './track-extras';
 import { Cover, Row, artistName } from './CatalogPieces';
 import { Prose, Text } from './Text';
 import { PlayingWave } from './PlayingWave';
@@ -103,12 +104,15 @@ function Buy({ track }: { track: Track }) {
   const theme = useAppearance();
   const { offer: listed } = useTrackSelling(track);
   const buyers = useTrackBuyers(track.id);
+  // a buyer (or the artist) sees that they own it, never a link to buy it again
+  const owned = useOwnership(track);
   const [open, setOpen] = useState(false);
   const store = storeCheckout(buyers?.goods ?? []);
-  const checkout = !useBuyLinks() ? undefined : listed ? { url: listed.url, label: offerLabel(listed) } : store ? { url: store.url, label: `on ${store.store}` } : undefined;
+  const checkout = !useBuyLinks() || owned ? undefined : listed ? { url: listed.url, label: offerLabel(listed) } : store ? { url: store.url, label: `on ${store.store}` } : undefined;
   const people = buyers?.data ?? [];
-  if (!checkout && !people.length) return null;
+  if (!checkout && !people.length && owned?.kind !== 'bought') return null;
   return <View style={styles.buy}>
+    <OwnedLine owned={owned} />
     {checkout && <Pill outline role="link" icon={<ArrowSquareOut size={18 * theme.scale} color={theme.accent} />} label={`buy · ${checkout.label}`}
       accessibilityLabel={`Buy ${track.metadata.title}, ${checkout.label}, opens your browser`}
       onPress={() => void Linking.openURL(checkout.url).catch(() => toast.error('couldn’t open that link'))} />}
@@ -123,17 +127,6 @@ function Buy({ track }: { track: Track }) {
         href={{ pathname: '/u/[handle]', params: { handle: person.profile?.handle || person.did } }} onNavigate={() => setOpen(false)} />)}
     </Sheet>}
   </View>;
-}
-
-/** who bought this track, cached for the session; quiet on failure */
-function useTrackBuyers(id: string): TrackBuyers | undefined {
-  const [found, setFound] = useState<{ id: string; buyers: TrackBuyers }>();
-  useEffect(() => {
-    let live = true;
-    trackBuyers.load(id).then(buyers => { if (live) setFound({ id, buyers }); }, () => {});
-    return () => { live = false; };
-  }, [id]);
-  return found?.id === id ? found.buyers : trackBuyers.peek(id);
 }
 
 /** The album under the artist; a plain label when the artist has no album record by that name. */

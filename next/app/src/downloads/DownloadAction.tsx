@@ -6,6 +6,7 @@ import { formatAudio } from '@plyr/next-core/downloads/format';
 import { storeName } from '@plyr/next-core/selling';
 import { ArrowLeft, DownloadSimple as Download } from '../icons';
 import { api } from '../api-client';
+import { trackBuyers } from '../track-extras';
 import { ActionRow } from '../ActionRow';
 import { useAppearance } from '../appearance';
 import { Action, Copy } from '../controls';
@@ -52,6 +53,7 @@ export function DownloadAction({ track, reconnect, expanded, onExpand, done }: {
       const prepared = await prepareDownload(track.id, track.record.uri, {
         track: id => api.track(id, { fresh: true }), artist: api.artist,
         albums: did => api.albums(did, { limit: 100 }).then(page => page.data),
+        buyers: id => trackBuyers.load(id), viewer: auth.did,
         playback: id => api.playback(id, { fresh: true }).catch(failure => {
           if (failure instanceof ApiError && failure.status === 401) throw new PlainError('this track has no supported download source.');
           throw failure;

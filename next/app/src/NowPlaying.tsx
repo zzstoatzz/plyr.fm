@@ -329,7 +329,7 @@ function NoAccess({ track, message }: { track: Track; message?: string | null })
   const theme = useAppearance();
   const { offer, support } = useTrackSelling(track);
   const ways = useWaysIn(track, offer, support);
-  if (ways.space && !ways.admitted) return <WaysIn track={track} view={ways} />;
+  if (ways.space && !ways.admitted && !ways.owned) return <WaysIn track={track} view={ways} />;
   return <Text accessibilityLiveRegion="polite" style={[{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }, styles.blockText]}>{message}</Text>;
 }
 

@@ -35,6 +35,9 @@
 	import { isExplicit } from '@plyr/next-core/content-labels';
 	import LinkedText from '$lib/ui/LinkedText.svelte';
 	import { readyTrack } from '$lib/media/gated-warm';
+	import { ownership } from '$lib/ownership.svelte';
+	import type { OwnershipEvidence } from '@plyr/next-core/ownership';
+	import OwnedLine from '$lib/access/OwnedLine.svelte';
 	let { track, ownerActions, playTrack = player.play.bind(player) }: { track: Track; ownerActions?: Snippet; playTrack?: (track: Track) => void } = $props();
 	const context = $derived(tracksContext([track]));
 	const playState = $derived(contextState(context));
@@ -105,6 +108,9 @@
 	const offer = $derived(offerFor(sellerArtist, [track.record.uri, album.current?.uri]));
 	const support = $derived(supportLink(sellerArtist));
 	let waysAdmitted = $state(false);
+	let waysRules = $state.raw<OwnershipEvidence['rules']>();
+	// a buyer (or the artist) is never offered what they already have
+	const owned = ownership(() => track, () => waysRules);
 	const closedToMe = $derived(!isPrivateTrack(track) && !isOpen(track) && !!track.access.space_uri && auth.getAuth().did !== track.artist.did);
 	const chapterList = $derived(parseChapters(track.metadata.description ?? '', track.metadata.duration_seconds ?? undefined));
 
@@ -144,7 +150,8 @@
 
 {#snippet transport()}
 	<button class="primary-button play" type="button" data-play-state={playState} aria-label={pause ? 'Pause' : 'Play'} onclick={play}><Icon name={pause ? 'pause' : 'play'} size={30} /></button>
-	{#if offer && (!closedToMe || waysAdmitted)}<a class="buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${track.metadata.title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" size={16} /> <span>buy · {offerLabel(offer)}</span></a>{/if}
+	{#if owned.current}<OwnedLine owned={owned.current} />
+	{:else if offer && (!closedToMe || waysAdmitted)}<a class="buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${track.metadata.title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" size={16} /> <span>buy · {offerLabel(offer)}</span></a>{/if}
 	{#if canDiscuss}<button class="icon-button" type="button" aria-label="Add to queue" disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="queue" /></button>{/if}
 {/snippet}
 
@@ -164,7 +171,7 @@
 				{/if}
 			</div>
 			{#if canDiscuss}<TrackCollections {track} {transport} />{:else}<div class="actions">{@render transport()}</div>{/if}
-			{#if closedToMe}<WaysIn {track} {offer} {support} bind:admitted={waysAdmitted} />{/if}
+			{#if closedToMe}<WaysIn {track} {offer} {support} bind:admitted={waysAdmitted} bind:rules={waysRules} />{/if}
 			{#if track.metadata.tags?.length}
 				<nav class="tags" aria-label="Tags" data-testid="track-tags">
 					{#each track.metadata.tags as tag (tag)}

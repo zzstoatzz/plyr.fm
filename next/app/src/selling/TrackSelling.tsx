@@ -8,6 +8,7 @@ import { Pill } from '../HeroPieces';
 import { ArrowSquareOut } from '../icons';
 import { toast } from '../toast';
 import { WaysIn, useWaysIn } from '../access/WaysIn';
+import { OwnedLine } from '../ownership';
 import { useTrackSelling } from './use-selling';
 import { useBuyLinks } from './storefront';
 import { useEffect } from 'react';
@@ -22,7 +23,9 @@ export function TrackSelling({ track, viewer }: { track: Track; viewer?: string 
   useEffect(() => { warm(track); }, [track.id, viewer]); // eslint-disable-line react-hooks/exhaustive-deps
   const buyLinks = useBuyLinks();
   const closed = !isPrivateTrack(track) && !isOpen(track) && !!track.access.space_uri && viewer !== track.artist.did;
-  if (closed && (ways.granted === true || !ways.admitted)) return <WaysIn track={track} view={ways} />;
+  // a buyer (or the artist) sees that they own it, never a buy link or a way in
+  if (ways.owned) return <OwnedLine owned={ways.owned} />;
+  if (closed && !ways.admitted) return <WaysIn track={track} view={ways} />;
   if (!offer || !buyLinks) return null;
   return <View style={styles.buy}>
     <Pill outline role="link" icon={<ArrowSquareOut size={18 * theme.scale} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}
