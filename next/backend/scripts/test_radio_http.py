@@ -194,10 +194,14 @@ def exercise(database_url: str) -> None:
                 assert item["liked"] is False
                 assert "ambient" in item["tags"]
             assert UNTIMED not in [t["atproto_record_uri"] for t in rotation]
-            # no artist airs twice within three entries
+            # no artist airs twice within three entries, unless nobody else
+            # was drawable then (the sampler relaxes spacing only for that):
+            # everything after a repeat comes from the artists just aired
             dids = [t["artist_did"] for t in rotation]
             for index, did in enumerate(dids):
-                assert did not in dids[max(0, index - 3) : index], dids
+                recent = dids[max(0, index - 3) : index]
+                if did in recent:
+                    assert set(dids[index + 1 :]) <= set(recent), (index, dids)
             # the prolific artist stops near the airtime budget
             bench = [t for t in rotation if t["artist_did"] == "did:plc:bench"]
             assert sum(t["duration"] for t in bench) < 20 * 60 + 200, len(bench)
