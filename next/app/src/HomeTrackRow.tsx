@@ -32,7 +32,7 @@ export function HomeTrackRow({ track, tracks, onPlay, returnTo = '/', height }: 
       {playing && <PlayingArtworkOverlay />}
     </View>
     <View pointerEvents="box-none" style={styles.meta}>
-      <Link href={`/track/${track.id}`} asChild><Pressable accessibilityRole="link" accessibilityLabel={`Track details: ${track.metadata.title}`} style={StyleSheet.flatten([styles.link, { flexDirection: 'row', alignItems: 'center', gap: 6 }])}><Text numberOfLines={1} style={{ flexShrink: 1, color: theme.text, fontSize: 15 * theme.scale, fontWeight: '600' }}>{track.metadata.title}</Text>{isExplicit(track) && <ExplicitMark />}</Pressable></Link>
+      <Link href={`/track/${track.id}`} asChild><Pressable accessibilityRole="link" accessibilityLabel={`Track details: ${track.metadata.title}`} style={styles.titleLink}><Text numberOfLines={1} style={{ flexShrink: 1, color: theme.text, fontSize: 15 * theme.scale, fontWeight: '600' }}>{track.metadata.title}</Text>{isExplicit(track) && <ExplicitMark />}</Pressable></Link>
       <Link href={`/u/${encodeURIComponent(track.artist.profile.handle || track.artist.did)}`} asChild><Pressable accessibilityRole="link" style={styles.link}><Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13 * theme.scale }}>{artistName(track)}</Text></Pressable></Link>
       <View pointerEvents="none"><Text numberOfLines={1} style={{ color: theme.faint, fontSize: 12 * theme.scale }}>{trackMeta(track, count)}</Text></View>
     </View>
@@ -59,5 +59,6 @@ const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingLeft: 12, paddingRight: 4 },
   meta: { flex: 1, minWidth: 0 },
   link: { minHeight: 24, justifyContent: 'center', alignSelf: 'flex-start', maxWidth: '100%' },
+  titleLink: { minHeight: 24, justifyContent: 'center', alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6 },
   actions: { flexDirection: 'row', alignItems: 'center' }
 });
