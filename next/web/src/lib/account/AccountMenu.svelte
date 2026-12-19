@@ -13,6 +13,7 @@
 	import { faces, forgetFace, forgetFaces, lookUp } from './faces.svelte';
 	import { toast } from '$lib/toast.svelte';
 	import AccountInput from '$lib/AccountInput.svelte';
+	import { previewSignIn, typedAccount } from './sign-in-preview.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 
@@ -26,6 +27,8 @@
 	let leaving = $state(false);
 	let busy = $state(false);
 	let handle = $state('');
+	const lookup = previewSignIn(() => typedAccount(handle));
+	const addHost = $derived(lookup.current?.sign_in_host);
 	let failure = $state.raw<{ did: string; message: string }>();
 	let addFailure = $state('');
 	let form = $state<HTMLFormElement>();
@@ -89,7 +92,7 @@
 	}
 
 	async function add(value: string) {
-		const identifier = value.trim().replace(/^at:\/\//, '').replace(/^@/, '');
+		const identifier = typedAccount(value);
 		if (!identifier || busy) return;
 		busy = true;
 		addFailure = '';
@@ -136,9 +139,9 @@
 	<form class="add" bind:this={form} onsubmit={event => { event.preventDefault(); void add(handle); }}>
 		<label for="add-account-handle">add account</label>
 		<AccountInput prefix="add-account" bind:value={handle} disabled={busy} />
-		<button class="go" type="submit" disabled={busy || !handle.trim()}>{busy ? '…' : 'continue'}</button>
+		<button class="go" type="submit" disabled={busy || !handle.trim()}>{busy ? (addHost ? `taking you to ${addHost}…` : '…') : addHost ? `continue at ${addHost}` : 'continue'}</button>
 		{#if addFailure}<p class="failure" role="alert">{addFailure}</p>{/if}
-		<a class="hint" href={resolve('/(app)/login') + '?' + new URLSearchParams({ addAccount: '1', create: '1', return_to: here })} onclick={close}>new here? <strong>create an account</strong></a>
+		<a class="hint" href={resolve('/(app)/login') + '?' + new URLSearchParams({ addAccount: '1', create: '1', return_to: here })} onclick={close}><strong>create an account</strong></a>
 	</form>
 {/snippet}
 

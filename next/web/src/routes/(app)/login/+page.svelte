@@ -7,6 +7,8 @@
 	import { ACCOUNT_HOSTS, createAccountCopy } from '@plyr/next-core/account-hosts';
 	import { returnPath } from '@plyr/next-core/return-path';
 	import AccountInput from '$lib/AccountInput.svelte';
+	import Artwork from '$lib/ui/Artwork.svelte';
+	import { previewSignIn, typedAccount } from '$lib/account/sign-in-preview.svelte';
 
 	let account = $state.raw(auth.getAuth());
 	let handle = $state('');
@@ -41,6 +43,11 @@
 		if (!handle) handle = account.handle;
 	});
 
+	// who the handle is and where the sign-in goes, shown before leaving plyr.fm
+	const lookup = previewSignIn(() => typedAccount(handle), () => !creating);
+	const preview = $derived(lookup.current);
+	const signInHost = $derived(preview?.sign_in_host);
+
 	async function create() {
 		if (busy) return;
 		failure = '';
@@ -53,7 +60,7 @@
 	}
 
 	async function submit(value: string, deviceOnly = page.url.searchParams.get('deviceOnly') === 'true') {
-		const identifier = value.trim().replace(/^at:\/\//, '').replace(/^@/, '');
+		const identifier = typedAccount(value);
 		if (!identifier || busy) return;
 		handle = identifier;
 		failure = '';
@@ -93,9 +100,19 @@
 		{#if again}<p class="subtle hint">you're signed in{account.handle ? ` as @${account.handle}` : ''}. signing in again updates what plyr.fm is allowed to do for you. <a href={intent ?? '/'}>go back</a></p>{/if}
 		<label for="account-handle">atmosphere account</label>
 		<AccountInput bind:value={handle} disabled={busy} />
-		<p class="subtle hint">your handle from Bluesky, Blacksky, or another atmosphere app</p>
+		{#if preview}
+			<div class="preview" aria-live="polite">
+				<span class="avatar"><Artwork src={preview.avatar_url} fallbackIcon="user" eager /></span>
+				<span class="who">
+					<strong class="truncate">{preview.display_name || '@' + preview.handle}</strong>
+					{#if preview.display_name}<small class="truncate">@{preview.handle}</small>{/if}
+				</span>
+			</div>
+		{:else}
+			<p class="subtle hint">your handle from Bluesky, Blacksky, or another atmosphere app</p>
+		{/if}
 		{#if failure || account.error}<p class="failure" role="alert">{failure || account.error}</p>{/if}
-		<button class="submit" type="submit" disabled={busy || !handle.trim()}>{busy ? 'redirecting…' : 'sign in'}</button>
+		<button class="submit" type="submit" disabled={busy || !handle.trim()}>{busy ? (signInHost ? `taking you to ${signInHost}…` : 'redirecting…') : signInHost ? `continue at ${signInHost}` : 'sign in'}</button>
 		{#if account.scopeRejected}
 			<button type="button" class="text-button" disabled={busy || !handle.trim()} onclick={() => submit(handle, true)}>sign in on this device</button>
 		{/if}
@@ -123,5 +140,10 @@
 	.host span { display: grid; }
 	.host small { color: var(--muted); font-size: var(--t-14-4); }
 	.host small a { color: inherit; }
+	.preview { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+	.preview .avatar { display: block; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 50%; overflow: hidden; }
+	.who { display: grid; min-width: 0; }
+	.who strong { font-size: var(--t-14); font-weight: 650; }
+	.who small { color: var(--muted); font-size: var(--t-12-8); }
 	.submit { width: 100%; background: var(--accent); color: var(--on-accent); padding: 0.6rem; min-height: 2.75rem; border-radius: 0.55rem; border: 0; font-weight: 650; }
 </style>

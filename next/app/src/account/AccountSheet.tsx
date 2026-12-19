@@ -11,6 +11,7 @@ import { Sheet } from '../Sheet';
 import { Text } from '../Text';
 import { toast } from '../toast';
 import { forgetFace, forgetFaces, useFaces } from './faces';
+import { useSignInPreview } from '../use-sign-in-preview';
 
 /** The you page's account sheet: the other accounts on this phone, adding one, signing out. Same as the web sidebar menu. */
 export function AccountSheet({ close }: { close: () => void }) {
@@ -22,6 +23,7 @@ export function AccountSheet({ close }: { close: () => void }) {
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [handle, setHandle] = useState('');
+  const addHost = useSignInPreview(handle.trim().replace(/^at:\/\//, '').replace(/^@/, ''))?.sign_in_host;
   const [failure, setFailure] = useState<{ did: string; message: string }>();
   const [addFailure, setAddFailure] = useState('');
   useEffect(() => { setOthers(otherAccounts()); setFailure(undefined); }, [auth.did]);
@@ -91,11 +93,11 @@ export function AccountSheet({ close }: { close: () => void }) {
 
   const addForm = <View style={{ gap: 8, paddingHorizontal: 12, paddingVertical: 8 }}>
     <AccountPicker label="add account" value={handle} change={value => { setHandle(value); setAddFailure(''); }} disabled={busy} autoFocus submit={() => void add()} />
-    <Action primary label="continue" disabled={busy || !handle.trim()} onPress={() => void add()} />
+    <Action primary label={busy ? (addHost ? 'taking you to ' + addHost + '…' : 'continue') : addHost ? 'continue at ' + addHost : 'continue'} disabled={busy || !handle.trim()} onPress={() => void add()} />
     {!!addFailure && <Text role="alert" style={small(14, theme.danger)}>{addFailure}</Text>}
     <Pressable accessibilityRole="link" accessibilityLabel="create an account" hitSlop={8} style={{ minHeight: 44, justifyContent: 'center' }}
       onPress={() => { close(); router.push({ pathname: '/login', params: { create: '1', return_to: '/portal' } }); }}>
-      <Text style={small(14)}>new here? <Text style={[small(14, theme.accent), { fontWeight: '700' }]}>create an account</Text></Text>
+      <Text style={[small(14, theme.accent), { fontWeight: '700' }]}>create an account</Text>
     </Pressable>
   </View>;
   const addRow = adding ? addForm : <Row icon={Plus} label="add account" onPress={() => { setAdding(true); setAddFailure(''); }} />;

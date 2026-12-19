@@ -28,9 +28,20 @@ async function signInHost(did: string, signal: AbortSignal): Promise<string | un
   return typeof server === 'string' ? new URL(server).hostname : undefined;
 }
 
+// an account the Bluesky appview hasn't indexed still has a host: resolve its DID directly
+async function resolveDid(identifier: string, signal: AbortSignal): Promise<string | undefined> {
+  if (identifier.startsWith('did:')) return identifier;
+  const result = await json('https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=' + encodeURIComponent(identifier), signal);
+  return typeof result?.did === 'string' ? result.did : undefined;
+}
+
 export async function signInPreview(identifier: string, signal: AbortSignal): Promise<SignInPreview | undefined> {
   const profile = await json('https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=' + encodeURIComponent(identifier), signal);
-  if (typeof profile?.did !== 'string' || typeof profile.handle !== 'string') return undefined;
+  if (typeof profile?.did !== 'string' || typeof profile.handle !== 'string') {
+    const did = await resolveDid(identifier, signal);
+    const host = did ? await signInHost(did, signal).catch(() => undefined) : undefined;
+    return host ? { handle: identifier, sign_in_host: host } : undefined;
+  }
   const host = await signInHost(profile.did, signal).catch(() => undefined);
   return {
     handle: profile.handle,
