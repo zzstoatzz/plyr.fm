@@ -15,7 +15,7 @@ import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { editPrivateQueue, withoutPrivateTrack } from '@plyr/next-core/publishing/private-music';
 import { privateLibrary } from './publishing/private-config';
 import { blobUrl } from '@plyr/next-core/identity';
-import { gatedAudioUrl, releaseGatedAudioUrl } from './gated-audio';
+import { gatedAudioSource, gatedAudioUrl, releaseGatedAudioUrl } from './gated-audio';
 import { useJamPlayback } from './use-jam-playback';
 import { usePersonalQueue } from './use-personal-queue';
 import { usePlayerAccounting } from './use-player-accounting';
@@ -214,7 +214,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       }
       const previousSource = objectUrl.current;
       try {
-        player.replace(availability === 'gated' ? url : { uri: url, headers: { Referer: `${SITE_URL}/` } });
+        player.replace(availability === 'gated' ? gatedAudioSource(url) : { uri: url, headers: { Referer: `${SITE_URL}/` } });
         player.loop = !jam.active() && settings.current.repeat === 'one';
         player.volume = settings.current.volume;
       } catch (cause) {
@@ -239,7 +239,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         } else if (!settled && ((event.playing && player.currentTime > 0) || event.didJustFinish)) {
           settled = true;
           startupOver.current = request;
-          if (!privateTrack) console.info('[playback] startup settled', { request, track: track.id, position: player.currentTime, finished: event.didJustFinish });
+          if (!privateTrack) console.info('[playback] startup settled', { request, track: track.id, position: player.currentTime, finished: event.didJustFinish, elapsedMs: Date.now() - startedAt });
           recordPlayback("started", { request, elapsedMs: Date.now() - startedAt });
           setStarting((pending) => pending === request ? null : pending);
         } else if (event.playing) rolling = true;
