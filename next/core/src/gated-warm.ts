@@ -29,10 +29,17 @@ export function createGatedWarmer(ports: GatedWarmPorts, limit = 2) {
 		}
 	}
 
-	async function record(track: Track): Promise<string | undefined> {
-		if (isPrivateTrack(track)) return track.record.uri;
-		const { availability } = await ports.playback(track.id);
-		return availability.status === 'gated' ? availability.space?.record ?? undefined : undefined;
+	const records = new Map<string, Promise<string | undefined>>();
+	/** the space record a gated track's audio is read from (looked up once per track) */
+	function record(track: Track): Promise<string | undefined> {
+		if (isPrivateTrack(track)) return Promise.resolve(track.record.uri);
+		let kept = records.get(track.id);
+		if (!kept) {
+			kept = ports.playback(track.id).then(({ availability }) => availability.status === 'gated' ? availability.space?.record ?? undefined : undefined);
+			kept.catch(() => records.delete(track.id));
+			records.set(track.id, kept);
+		}
+		return kept;
 	}
 
 	/**
@@ -55,5 +62,5 @@ export function createGatedWarmer(ports: GatedWarmPorts, limit = 2) {
 
 	function forget() { known.clear(); }
 
-	return { warm, forget };
+	return { warm, record, forget };
 }

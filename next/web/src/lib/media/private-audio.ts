@@ -75,3 +75,13 @@ export function releasePrivateAudio(uri: string) {
 	if (!sources.delete(id)) return;
 	navigator.serviceWorker.controller?.postMessage({ type: 'plyr-private-audio-release', id });
 }
+
+/**
+ * Starts reading a blob through the worker before its play, so a PDS that ignores Range is already downloading
+ * (the worker keeps that download for the play that follows). A PDS that serves ranges only opens its connection.
+ */
+export async function readAheadPrivateAudio(source: GatedAudioSource): Promise<void> {
+	const url = await privateAudioUrl(source);
+	try { await (await fetch(url, { headers: { range: 'bytes=0-1' } })).arrayBuffer(); }
+	finally { releasePrivateAudio(url); }
+}
