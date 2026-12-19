@@ -3,6 +3,8 @@
 	import { sellers, trackBuyers } from '$lib/track-extras';
 	import { trackAlbum } from '$lib/catalog/track-album.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
+	import OwnedLine from '$lib/access/OwnedLine.svelte';
+	import { ownership } from '$lib/ownership.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import { placePopover } from '$lib/listening/popover';
 	import { offerFor, offerLabel } from '@plyr/next-core/selling';
@@ -32,6 +34,8 @@
 		return store ? { url: store.url, label: `on ${store.store}` } : undefined;
 	})());
 	const people = $derived(buyers?.data ?? []);
+	// a buyer (or the artist) sees that they own it, never a link to buy it again
+	const owned = ownership(() => track);
 
 	let panel = $state<HTMLDivElement>();
 	let trigger = $state<HTMLButtonElement>();
@@ -53,9 +57,10 @@
 	}
 </script>
 
-{#if checkout || people.length}
+{#if owned.current?.kind === 'bought' || !owned.current && checkout || people.length}
 	<div class="buyline">
-		{#if checkout}<a class="buy" href={checkout.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${track.metadata.title}, ${checkout.label} (opens in a new tab)`}><Icon name="external" size={16} /> <span>buy · {checkout.label}</span></a>{/if}
+		{#if owned.current}<OwnedLine owned={owned.current} />
+		{:else if checkout}<a class="buy" href={checkout.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${track.metadata.title}, ${checkout.label} (opens in a new tab)`}><Icon name="external" size={16} /> <span>buy · {checkout.label}</span></a>{/if}
 		{#if people.length}
 			<button bind:this={trigger} class="bought" type="button" data-testid="now-playing-bought" aria-expanded={open} aria-controls={id} aria-label={`${boughtLine(people.length)}: see who`} onclick={toggle}>
 				<span class="faces" aria-hidden="true">{#each people.slice(0, 3) as person (person.did)}<span class="face"><Artwork src={person.profile?.avatar_url ?? undefined} fallbackIcon="user" /></span>{/each}</span>

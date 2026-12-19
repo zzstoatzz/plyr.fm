@@ -4,18 +4,17 @@
   import type { Track } from '@plyr/next-core/api';
   import { implicitRule, trackSpace, type Policy } from '@plyr/next-core/access/policy';
   import { listPolicies } from '@plyr/next-core/access/policy-read';
-  import { waysIn, yoursLine } from '@plyr/next-core/access/ways-in';
+  import { waysIn } from '@plyr/next-core/access/ways-in';
   import type { Offer } from '@plyr/next-core/selling';
   import { auth } from '$lib/auth';
   import { authConfig } from '$lib/auth-config';
   import { artistName } from '$lib/tracks';
   import WaysInList from './WaysInList.svelte';
-  import Icon from '$lib/ui/Icon.svelte';
   import { warmTrack } from '$lib/media/gated-warm';
 
   // a closed track, seen by someone other than its artist: who can listen and how to get in
   // `admitted`: the rules already let this listener in, so there's nothing to show
-  let { track, offer, support, admitted = $bindable(false) }: { track: Track; offer?: Offer; support?: string; admitted?: boolean } = $props();
+  let { track, offer, support, admitted = $bindable(false), rules: readRules = $bindable() }: { track: Track; offer?: Offer; support?: string; admitted?: boolean; rules?: { rule: Policy['rule'] }[] } = $props();
   const space = $derived(trackSpace(track, authConfig.AUDIO_SPACE_TYPE));
   let policies = $state.raw<Policy[]>();
   // signing in, switching accounts or a session restoring after mount changes who's looking
@@ -42,17 +41,12 @@
     void warmTrack(asked).then(answer => { if (current) granted = answer; });
     return () => { current = false; };
   });
-  const yours = $derived(granted === true ? yoursLine(rules) : undefined);
   $effect(() => { admitted = result.admitted || granted === true; });
+  // the page shows "you bought this" from these (core trackOwnership), in place of its buy link
+  $effect(() => { readRules = policies ? rules : undefined; });
   const signIn = $derived(`${resolve('/(app)/login')}?${new URLSearchParams({ return_to: page.url.pathname + page.url.search })}`);
 </script>
 
-{#if space && !result.admitted && granted === true}
-  {#if yours}<p class="yours"><Icon name="check" size={16} /> {yours}</p>{/if}
-{:else if space && !result.admitted && granted !== undefined}
+{#if space && !result.admitted && (granted === false || granted === null)}
   <WaysInList artist={artistName(track)} ways={result.ways} note={result.note} empty={!!policies} {signIn} />
 {/if}
-
-<style>
-  .yours { display: flex; align-items: center; justify-content: center; gap: 0.4rem; margin-top: 0.5rem; color: var(--muted); font-size: var(--t-14-4); }
-</style>

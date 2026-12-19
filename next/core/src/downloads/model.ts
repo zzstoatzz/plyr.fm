@@ -1,4 +1,6 @@
 import { PlainError } from '../plain-error.ts';
+import { trackOwnership } from '../ownership.ts';
+import type { TrackBuyers } from '../track-buyers.ts';
 import { AUDIO_CONTAINERS, containerFromContentType, containerFromFileType } from '../audio-format.ts';
 import type { Artist, ListSummary, Playback, Track } from '../api.ts';
 import { readDownloadManifest, serviceMediaUrl, type DownloadManifest } from './manifest.ts';
@@ -62,6 +64,9 @@ export async function prepareDownload(id: string, uri: string, read: {
   track: (id: string) => Promise<Track>; playback: (id: string) => Promise<Playback>; artist: (did: string) => Promise<Artist>;
   /** the artist's albums, so a track sold as part of one gets its buy link */
   albums?: (did: string) => Promise<ListSummary[]>;
+  /** the buyers list, so someone who already bought the track isn't asked to buy it (core ownership) */
+  buyers?: (id: string) => Promise<TrackBuyers>;
+  viewer?: string | null;
   manifest?: (source: string, signal?: AbortSignal) => Promise<DownloadManifest>;
   authorize?: (record: { uri: string; cid: string }) => Promise<DownloadAdmission>;
   protected?: (track: Track, uri: string, admission?: DownloadAdmission) => Promise<Omit<ProtectedDownload, 'filename'> & { policy: 'open' | 'ask' | 'supporters' }>;
@@ -82,11 +87,13 @@ export async function prepareDownload(id: string, uri: string, read: {
   if (playback.record.uri !== uri || playback.record.cid !== track.record.cid) throw new PlainError('this track changed or is unavailable. try again.');
   const asks = async (ask: boolean) => {
     if (!ask) return { support: null, buy: null };
-    const [artist, albums] = await Promise.all([
+    const [artist, albums, buyers] = await Promise.all([
       read.artist(track.artist.did).catch(() => undefined),
       track.metadata.album && read.albums ? read.albums(track.artist.did).catch(() => []) : [],
+      read.buyers?.(track.id).catch(() => undefined),
     ]);
-    const offer = offerFor(artist, [track.record.uri, albumNamed(track.metadata.album, albums)?.record.uri]);
+    const owned = trackOwnership(track, { viewer: read.viewer, buyers });
+    const offer = owned ? undefined : offerFor(artist, [track.record.uri, albumNamed(track.metadata.album, albums)?.record.uri]);
     return { support: supportLink(artist) ?? null, buy: offer ? { url: offer.url, label: offerLabel(offer) } : null };
   };
   if (availability.status === 'gated' && availability.space && read.protected) {
