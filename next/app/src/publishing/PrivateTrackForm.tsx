@@ -112,7 +112,9 @@ export function PrivateTrackForm({ id, auth, feedback }: { id: string; auth: Aut
     if (!cover) return choose();
     Alert.alert('cover', undefined, [
       { text: 'Choose a new cover', onPress: choose },
-      { text: 'Remove cover', style: 'destructive', onPress: () => setArtwork(track?.media.artwork ? null : undefined) },
+      // a cover picked here is dropped first; only then does remove take off the saved one
+      artwork && track?.media.artwork ? { text: 'Keep current cover', onPress: () => setArtwork(undefined) }
+        : { text: 'Remove cover', style: 'destructive', onPress: () => setArtwork(artwork || !track?.media.artwork ? undefined : null) },
       { text: 'Cancel', style: 'cancel' }
     ]);
   }
@@ -122,7 +124,7 @@ export function PrivateTrackForm({ id, auth, feedback }: { id: string; auth: Aut
     : <Copy>loading track…</Copy>;
   return <>
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={cover ? 'Change cover' : 'Add a cover'} disabled={busy} onPress={changeCover}
+      <Pressable accessibilityRole="button" accessibilityLabel={cover ? 'Change cover' : 'Add a cover'} disabled={busy || !auth.privateEditing} onPress={changeCover}
         style={({ pressed }) => ({ width: 84, height: 84, borderRadius: 12, overflow: 'hidden', opacity: pressed ? 0.8 : 1,
           backgroundColor: theme.surface, borderWidth: cover ? 0 : 1, borderStyle: 'dashed', borderColor: theme.line, alignItems: 'center', justifyContent: 'center' })}>
         {cover ? <Image source={{ uri: displayUrl(cover, 84, PixelRatio.get()) }} style={{ width: '100%', height: '100%' }} /> : <ImageSquare size={28} color={theme.faint} />}
@@ -131,9 +133,11 @@ export function PrivateTrackForm({ id, auth, feedback }: { id: string; auth: Aut
         </View>
       </Pressable>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Field label="Title" value={name} onChangeText={value => { setTitle(value); setError(undefined); }} maxLength={256} editable={!busy} />
+        <Field label="Title" value={name} onChangeText={value => { setTitle(value); setError(undefined); }} maxLength={256} editable={!busy && auth.privateEditing} />
       </View>
     </View>
+    {!auth.privateEditing && <><Copy>sign in again to change the cover or title.</Copy>
+      <Action label="Sign in again" href={{ pathname: '/login', params: { return_to: `/edit-track/${encodeURIComponent(id)}` } }} /></>}
     {artwork === null && <Copy>the cover will be removed when you save.</Copy>}
     {!name.trim() && <FieldError>a track needs a title.</FieldError>}
     <AccessSection access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}

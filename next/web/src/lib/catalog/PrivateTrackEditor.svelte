@@ -1,6 +1,7 @@
 <script lang="ts">
   import { sayFailure } from '@plyr/next-core/plain-error';
   import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import { onMount, untrack } from 'svelte';
   import type { Track } from '@plyr/next-core/api';
   import { trackIdFromUri } from '@plyr/next-core/api';
@@ -48,6 +49,7 @@
   const cover = $derived(artwork === null ? undefined : artworkPreview ?? track?.media.artwork?.url ?? undefined);
   const renamed = $derived(!!track && title.trim() !== track.metadata.title);
   const detailsChanged = $derived(renamed || artwork !== undefined);
+  const editLocked = $derived(busy || imageBusy || !account.privateEditing);
   let live = false;
   const current = () => live && auth.getAuth().rpc === account.rpc;
 
@@ -124,16 +126,17 @@
       <input type="file" aria-label="cover image" hidden accept="image/*,.heic,.heif" bind:this={artworkInput} onchange={event => chooseArtwork(event.currentTarget.files?.[0])} />
       <div class="head">
         <div class="cover-slot">
-          <button type="button" class="cover" class:empty={!cover} disabled={busy || imageBusy} onclick={() => artworkInput?.click()} aria-label={cover ? 'change cover' : 'add a cover'}>
+          <button type="button" class="cover" class:empty={!cover} disabled={editLocked} onclick={() => artworkInput?.click()} aria-label={cover ? 'change cover' : 'add a cover'}>
             {#if cover}<img src={displayUrl(cover, 96, window.devicePixelRatio)} alt="" width="96" height="96" />{:else}<Icon name="image" size={26} stroke={1.6} />{/if}
             <span class="pen" aria-hidden="true"><Icon name="edit" size={13} /></span>
           </button>
           {#if cover}
-            <button type="button" class="remove" disabled={busy || imageBusy} aria-label="remove cover" onclick={() => { artwork = track?.media.artwork ? null : undefined; if (artworkInput) artworkInput.value = ''; }}><Icon name="x" size={14} /></button>
+            <button type="button" class="remove" disabled={editLocked} aria-label="remove cover" onclick={() => { artwork = artwork || !track?.media.artwork ? undefined : null; if (artworkInput) artworkInput.value = ''; }}><Icon name="x" size={14} /></button>
           {/if}
         </div>
-        <label class="field"><span>title</span><input bind:value={title} aria-label="title" maxlength="256" required disabled={busy} /></label>
+        <label class="field"><span>title</span><input bind:value={title} maxlength="256" required disabled={editLocked} /></label>
       </div>
+      {#if !account.privateEditing}<p class="subtle">to change the cover or title, <a href={resolve(`/login?${new URLSearchParams({ return_to: `/edit-track/${encodeURIComponent(`${did}|${rkey}`)}` })}`)}>sign in again</a>.</p>{/if}
       {#if imageBusy}<p class="subtle">preparing your cover…</p>{/if}
       {#if artwork === null}<p class="subtle">the cover will be removed when you save. <button type="button" class="text-button" onclick={() => { artwork = undefined; }}>keep it</button></p>{/if}
       <AccessPicker bind:access bind:options artist={artistName(track)} title={title || track.metadata.title} {cover} disabled={busy} {checked} selling={false} />
@@ -156,10 +159,8 @@
   .cover img { width: 100%; height: 100%; object-fit: cover; }
   .pen { position: absolute; right: 0.35rem; bottom: 0.35rem; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; background: rgb(0 0 0 / 0.55); color: white; }
   .remove { position: absolute; top: -0.45rem; right: -0.45rem; width: 1.7rem; height: 1.7rem; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--text); color: var(--bg); }
-  .field { flex: 1; min-width: 0; display: grid; gap: 0.4rem; }
+  .field { flex: 1; }
   .field > span { font-size: var(--t-12-8); font-weight: 700; color: var(--faint); letter-spacing: 0.04em; }
-  .field input { width: 100%; min-width: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--line); border-radius: 0.65rem; background: var(--bg); color: inherit; }
-  .field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   .subtle { color: var(--faint); font-size: var(--t-14-4); }
   .editor-actions { justify-content: flex-end; }
 </style>

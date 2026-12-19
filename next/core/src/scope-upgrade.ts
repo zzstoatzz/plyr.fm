@@ -1,4 +1,5 @@
-export type ScopeSet = { include: string; parts: readonly string[] };
+/** `added`: parts the set gained after it was first published, so sessions granted the older set lack them */
+export type ScopeSet = { include: string; parts: readonly string[]; added?: readonly string[] };
 
 /**
  * The scope to ask for when adding grants (teal.fm, reporting, the review queue) to a session.
@@ -25,7 +26,9 @@ export function upgradeScope(registered: readonly string[], granted: string, par
 	for (const set of sets) {
 		if (!registered.includes(set.include)) continue;
 		const covered = set.parts.map(part => meaning(part));
-		if (!held.has(set.include) && !covered.every(part => grantedMeanings.has(part))) continue;
+		// asking for the set again is how a session from the older set picks up what it gained
+		const required = set.parts.filter(part => !set.added?.includes(part)).map(part => meaning(part));
+		if (!held.has(set.include) && !required.every(part => grantedMeanings.has(part))) continue;
 		held.add(set.include);
 		for (const part of covered) { const match = byMeaning.get(part); if (match) held.delete(match); }
 	}

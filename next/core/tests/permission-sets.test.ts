@@ -51,6 +51,15 @@ test('upgrading a set session asks for the set again, not its parts', () => {
 	assert.ok(queue.split(' ').includes(moderate.include) && queue.split(' ').includes(full.include));
 });
 
+test('a session granted the set before it grew still asks for the set, and so picks up what it gained', () => {
+	assert.ok(full.added.length > 0);
+	const older = `atproto ${expanded(full.parts.filter(part => !full.added.includes(part)))} blob:*/* ${config.REPORT_SCOPE}`;
+	const scope = upgradeScope(registered, older, TEAL_SCOPE_PARTS, did, config.ACTIVE_SETS);
+	assert.deepEqual(scope.split(' ').sort(), ['atproto', full.include, 'blob:*/*', config.REPORT_SCOPE, ...TEAL_SCOPE_PARTS].sort());
+	assert.ok(!config.hasPrivateEditGrant(older, did));
+	assert.ok(config.hasPrivateEditGrant(signedIn, did));
+});
+
 test('a session from before the sets moves onto them at its next upgrade', () => {
 	const scope = upgradeScope(registered, config.GRANULAR_SCOPE_PARTS.join(' '), TEAL_SCOPE_PARTS, did, config.ACTIVE_SETS);
 	assert.ok(scope.split(' ').includes(full.include));

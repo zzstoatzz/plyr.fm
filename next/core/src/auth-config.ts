@@ -217,7 +217,9 @@ export function createAuthConfig(options: Options = {}) {
     title: 'plyr.fm',
     detail: 'upload and manage your tracks, albums and playlists, like and comment, join jams, and play what artists share with you',
     description: `Everything plyr.fm does as an account: write its records, publish and close tracks in the account's own audio spaces, keep only-you playlists, run jams, and read the spaces artists share with it. Request as include:${prefix}.authFull?aud=<the jams service>. Grows as plyr.fm does: a part added here reaches signed-in accounts as their hosts re-resolve the set.`,
-    parts: GRANULAR_SCOPE_PARTS.filter(part => part !== 'atproto' && !part.startsWith('blob:') && part !== REPORT_SCOPE)
+    parts: GRANULAR_SCOPE_PARTS.filter(part => part !== 'atproto' && !part.startsWith('blob:') && part !== REPORT_SCOPE),
+    // every part added after 2026-12-17's first publish goes here, or older sessions stop asking for the set
+    added: [PRIVATE_EDIT_SCOPE]
   });
   const MODERATE_SET = permissionSet({
     id: `${prefix}.authModerate`,
