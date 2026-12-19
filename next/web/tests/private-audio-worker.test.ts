@@ -105,3 +105,27 @@ test('in-flight range requests are bounded and cancellation releases capacity', 
   assert.equal(next.status, 200);
   await next.body?.cancel();
 });
+
+test('a PDS that ignores Range is downloaded once and every range is answered from that download', async () => {
+  const bytes = Uint8Array.from({ length: 100 }, (_, index) => index);
+  let finish: (() => void) | undefined;
+  const f = fixture(async () => new Response(new ReadableStream({ start(controller) {
+    controller.enqueue(bytes.slice(0, 10));
+    finish = () => { controller.enqueue(bytes.slice(10)); controller.close(); };
+  } }), { status: 200, headers: { 'content-length': '100' } }));
+  // Safari's probe: two bytes, answered as a range before the rest of the blob has arrived
+  const probe = await f.request('bytes=0-1');
+  assert.equal(probe.status, 206);
+  assert.equal(probe.headers.get('content-range'), 'bytes 0-1/100');
+  assert.deepEqual([...new Uint8Array(await probe.arrayBuffer())], [0, 1]);
+  const tail = await f.request('bytes=90-');
+  assert.equal(tail.status, 206);
+  assert.equal(tail.headers.get('content-length'), '10');
+  const reading = tail.arrayBuffer();
+  finish?.();
+  assert.deepEqual([...new Uint8Array(await reading)], [90, 91, 92, 93, 94, 95, 96, 97, 98, 99]);
+  const whole = await f.request();
+  assert.equal(whole.status, 200);
+  assert.deepEqual(new Uint8Array(await whole.arrayBuffer()), bytes);
+  assert.equal(f.calls.length, 1);
+});

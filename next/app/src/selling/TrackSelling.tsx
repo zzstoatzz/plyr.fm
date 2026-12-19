@@ -18,7 +18,7 @@ export function TrackSelling({ track, viewer }: { track: Track; viewer?: string 
   const ways = useWaysIn(track, offer, support);
   const buyLinks = useBuyLinks();
   const closed = !isPrivateTrack(track) && !isOpen(track) && !!track.access.space_uri && viewer !== track.artist.did;
-  if (closed && !ways.admitted) return <WaysIn track={track} view={ways} />;
+  if (closed && (ways.granted === true || !ways.admitted)) return <WaysIn track={track} view={ways} />;
   if (!offer || !buyLinks) return null;
   return <View style={styles.buy}>
     <Pill outline role="link" icon={<ArrowSquareOut size={18 * theme.scale} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}

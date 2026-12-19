@@ -12,6 +12,8 @@ import { useTrackPlayback } from './playback-context';
 import { Text } from './Text';
 import { useTrackPress } from './TrackPress';
 import { useTrackLike } from './likes';
+import { useGatedWarm } from './gated-warm';
+import { useAuth } from './auth';
 import { useBlocked } from './moderation/blocking';
 import { ExplicitMark } from './ExplicitMark';
 import { isExplicit } from '@plyr/next-core/content-labels';
@@ -26,6 +28,8 @@ export function TrackRows({ tracks: all, onPlay }: { tracks: Track[]; onPlay: Pl
 function TrackRow({ track, onPlay }: { track: Track; onPlay: () => void }) {
   const { row, hold, menu } = useTrackPress(track);
   const { count } = useTrackLike(track);
+  // a gated row on screen is resolved ahead, so pressing it only fetches audio
+  useGatedWarm(track, !!useAuth().agent);
   return <>
     <GestureDetector gesture={hold}><View collapsable={false}><Row rowRef={row}
       href={{ pathname: '/track/[id]', params: { id: track.id } }}

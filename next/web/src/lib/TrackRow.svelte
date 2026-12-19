@@ -19,6 +19,7 @@
 	import { blocks } from './blocks.svelte';
 	import RowPlaybackProblem from './listening/RowPlaybackProblem.svelte';
 	import { compactCount, postedAt } from './listening/format';
+	import { warmOnSight } from './media/gated-warm';
 
 	let { track, collection, label, testid, number }: {
 		track: Track; collection?: Track[]; label?: string; testid?: string;
@@ -37,7 +38,7 @@
 </script>
 
 {#if !blocks.has(track.artist.did)}
-<div class="track" class:numbered={number !== undefined} class:current={currentTrack} data-testid={testid} data-track-id={track.id} use:pressMenu={(x, y) => actions?.openAt(x, y)}>
+<div class="track" class:numbered={number !== undefined} class:current={currentTrack} data-testid={testid} data-track-id={track.id} use:warmOnSight={track} use:pressMenu={(x, y) => actions?.openAt(x, y)}>
 	<button class="playback" type="button" data-testid="track-play-control" aria-label={`${playing ? 'Pause' : 'Play'} ${title}`} onclick={toggle}>
 		<span class="cover">
 			{#if number === undefined}<Artwork src={trackArtwork(track)} />{:else}<span class="number">{number}</span>{/if}
