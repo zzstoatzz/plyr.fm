@@ -27,7 +27,10 @@ function muteAndRecord() {
 	const play = HTMLMediaElement.prototype.play;
 	HTMLMediaElement.prototype.play = function () {
 		this.muted = true;
-		if (!window.__media.includes(this)) window.__media.push(this);
+		if (!window.__media.includes(this)) {
+			window.__media.push(this);
+			for (const type of ['loadstart', 'loadedmetadata', 'canplay', 'playing']) this.addEventListener(type, () => window.__events?.push({ type, at: Date.now() - window.__t0 }));
+		}
 		return play.call(this);
 	};
 }
@@ -59,6 +62,12 @@ async function timePress(page, url, label) {
 	await play.waitFor();
 	await page.waitForTimeout(1500);
 	const requests = [];
+	await page.evaluate(() => {
+		window.__events = [];
+		const t0 = Date.now();
+		for (const media of window.__media) for (const type of ['loadstart', 'loadedmetadata', 'canplay', 'playing']) media.addEventListener(type, () => window.__events.push({ type, at: Date.now() - t0 }));
+		window.__t0 = t0;
+	});
 	const t0 = Date.now();
 	const onRequest = request => requests.push({ request, at: Date.now() - t0 });
 	page.context().on('request', onRequest);
@@ -82,10 +91,15 @@ async function timePress(page, url, label) {
 	const ms = Date.now() - t0;
 	page.context().off('request', onRequest);
 	await page.evaluate(() => window.__media.forEach(media => media.pause()));
-	const lines = requests.filter(({ at }) => at <= ms).map(({ request, at }) => {
+	const media = await page.evaluate(() => window.__events ?? []);
+	const lines = await Promise.all(requests.filter(({ at, request }) => at <= ms && !/_app\/immutable|\/images\//.test(request.url())).map(async ({ request, at }) => {
 		const u = new URL(request.url());
-		return `    +${String(at).padStart(5)}ms ${request.method()} ${u.host}${u.pathname.slice(0, 70)}`;
-	});
+		const response = await request.response().catch(() => null);
+		const timing = request.timing();
+		const ttfb = timing.responseStart >= 0 ? Math.round(timing.responseStart) : '?';
+		return `    +${String(at).padStart(5)}ms ${request.method()} ${u.host}${u.pathname.slice(0, 60)} range=${request.headers().range ?? '-'} -> ${response?.status() ?? '?'} first byte +${ttfb}ms`;
+	}));
+	lines.push(...media.filter(e => e.at <= ms + 50).map(e => `    +${String(e.at).padStart(5)}ms <audio> ${e.type}`));
 	console.log(`${label}: ${ms}ms\n${lines.join('\n')}`);
 	return ms;
 }
@@ -150,6 +164,31 @@ try {
 		await owner.browser.close().catch(() => {});
 	}
 }
+
+// how far each server is from this runner: five small requests each, after a warm-up (TLS kept alive)
+async function rtt(label, url) {
+	const times = [];
+	for (let i = 0; i < 6; i += 1) {
+		const t = performance.now();
+		await fetch(url, { signal: AbortSignal.timeout(10_000) }).then(r => r.arrayBuffer()).catch(() => {});
+		if (i) times.push(Math.round(performance.now() - t));
+	}
+	console.log(`round trip ${label.padEnd(28)} ${times.join(', ')} ms`);
+}
+async function pdsOf(did) {
+	const doc = await (await fetch(`https://plc.directory/${did}`)).json();
+	return doc.service.find(s => s.id === '#atproto_pds').serviceEndpoint;
+}
+try {
+	await rtt('api.plyr.fm', 'https://api.plyr.fm/health');
+	await rtt('media.plyr.fm (CDN)', 'https://media.plyr.fm/');
+	await rtt('pds.plyr.fm (test artist)', 'https://pds.plyr.fm/xrpc/_health');
+	for (const [label, did] of [['artist incognitothief PDS', 'did:plc:t44345nyd7jmxfs5hxs4doch']]) {
+		const pds = await pdsOf(did).catch(() => null);
+		if (pds) await rtt(`${label} ${new URL(pds).host}`, `${pds}/xrpc/_health`);
+	}
+	await rtt('listener PDS zds.zzstoatzz.io', 'https://zds.zzstoatzz.io/xrpc/_health');
+} catch (error) { console.log('round trips: ' + error.message); }
 
 const median = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 console.log('\npress -> playing (ms)');
