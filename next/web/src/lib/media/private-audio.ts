@@ -82,6 +82,7 @@ export function releasePrivateAudio(uri: string) {
  */
 export async function readAheadPrivateAudio(source: GatedAudioSource): Promise<void> {
 	const url = await privateAudioUrl(source);
-	try { await (await fetch(url, { headers: { range: 'bytes=0-1' } })).arrayBuffer(); }
+	// bytes=0- makes the worker hold the whole download; read one chunk so it has started, then let go of this request
+	try { await (await fetch(url, { headers: { range: 'bytes=0-' } })).body?.getReader().read(); }
 	finally { releasePrivateAudio(url); }
 }
