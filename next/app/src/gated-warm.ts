@@ -27,12 +27,6 @@ export async function readyTrack(track: Track): Promise<void> {
 	if (record) await preloadGatedTrack(record, getAuth()).catch(() => undefined);
 }
 
-/** readies a gated track's press while its page is open */
-export function useReadyTrack(track: Track, signedIn: boolean) {
-	const gated = isGatedTrack(track);
-	useEffect(() => { if (gated && signedIn) void readyTrack(track); }, [track.id, gated, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
-}
-
 /** warms a gated track while it's on screen; answers whether this account can play it (undefined while asking) */
 export function useGatedWarm(track: Track, signedIn: boolean): boolean | null | undefined {
 	const gated = isGatedTrack(track);

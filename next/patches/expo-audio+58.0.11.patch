@@ -13,14 +13,20 @@ index 0d63c9b..6704eb3 100644
 diff --git a/ios/AudioModule.swift b/ios/AudioModule.swift
 --- a/ios/AudioModule.swift
 +++ b/ios/AudioModule.swift
-@@ -253,7 +253,9 @@
-         if let uri = source?.uri?.absoluteString, let cachedPlayer = self.registry.removePreloadedPlayer(forKey: uri) {
-           let cachedItem = cachedPlayer.currentItem
+@@ -250,10 +250,13 @@
+       }
+ 
+       Function("replace") { (player, source: AudioSource?) in
+-        if let uri = source?.uri?.absoluteString, let cachedPlayer = self.registry.removePreloadedPlayer(forKey: uri) {
+-          let cachedItem = cachedPlayer.currentItem
++        if let uri = source?.uri?.absoluteString, let cachedPlayer = self.registry.removePreloadedPlayer(forKey: uri),
++           let cachedItem = cachedPlayer.currentItem, cachedItem.status != .failed,
++           cachedItem.asset.statusOfValue(forKey: "tracks", error: nil) != .failed {
            cachedPlayer.replaceCurrentItem(with: nil)
 -          player.replaceWithPreloadedItem(cachedItem)
 +          // an AVPlayerItem can't move between players; a new item over the same asset keeps what it loaded
-+          // (and a ProgressiveLoader's download, which belongs to the asset)
-+          player.replaceWithPreloadedItem(cachedItem.map { AVPlayerItem(asset: $0.asset, automaticallyLoadedAssetKeys: [.tracks, .duration]) })
++          // (and a ProgressiveLoader's download, which belongs to the asset). a preload that failed loads fresh.
++          player.replaceWithPreloadedItem(AVPlayerItem(asset: cachedItem.asset, automaticallyLoadedAssetKeys: [.tracks, .duration]))
          } else {
            player.replaceCurrentSource(source: source)
          }
