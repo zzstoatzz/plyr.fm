@@ -18,6 +18,9 @@ const browser = await chromium.launch();
 try {
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     const page = await browser.newPage({ viewport: { width, height }, colorScheme: 'dark' });
+    page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.log(`console ${m.type()}: ${m.text().slice(0, 300)}`); });
+    page.on('pageerror', e => console.log('pageerror ' + e.message));
+    setTimeout(() => { page.screenshot({ path: path.join(output, `radio-stuck-${width}.png`) }).catch(() => {}); page.evaluate(() => document.querySelector('[role=dialog]')?.textContent?.slice(0, 600) ?? 'no dialog').then(t => console.log('dialog text: ' + t), () => {}); }, 25_000);
     await page.goto(site + '/radio/deep-cuts');
     await page.waitForFunction(() => document.title === 'deep cuts radio · plyr.fm', null, { timeout: 20_000 });
     const now = page.getByRole('dialog', { name: 'Now playing' });
