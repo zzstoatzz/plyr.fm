@@ -1,8 +1,8 @@
 const prefix = '/__plyr_private_audio/';
 const active = new Map();
 let activeCount = 0;
-// a PDS that ignores Range sends the whole blob to every request: keep that one download per blob (per tab) and
-// answer every range from it, so a browser that probes a range (Safari) starts before the whole file arrives, and a
+// keep one whole-blob download per blob (per tab) and answer every range from it: a PDS that ignores Range sends the
+// whole blob to every request, so a browser that probes a range (Safari) starts before the whole file arrives, and a
 // play the page readied ahead (track page, next in the queue) finds its bytes already arriving
 const downloads = new Map();
 
@@ -185,7 +185,12 @@ async function serve(event, id) {
       if (upstream.status === 416) headers.set('content-range', `bytes */${source.size}`);
       return new Response(null, { status: upstream.status >= 400 ? upstream.status : 502, headers });
     }
-    if (upstream.status === 200) {
+    // a whole-blob answer (200, or a PDS that honors Range answering bytes=0-) becomes the held download, so the
+    // page's read ahead leaves the first bytes waiting for the press
+    const whole = upstream.status === 200
+      || selected.start === 0 && selected.end === source.size - 1
+        && [null, `bytes 0-${source.size - 1}/${source.size}`].includes(upstream.headers.get('content-range'));
+    if (whole) {
       const actual = upstream.headers.get('content-length');
       if (actual !== null && Number(actual) !== source.size) { await upstream.body.cancel(); return denied(502); }
       const existing = downloads.get(blob);

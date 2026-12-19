@@ -142,3 +142,18 @@ test('a blob read ahead under one URL is reused by the play that follows under a
   assert.deepEqual([...new Uint8Array(await play.arrayBuffer())], [50, 51]);
   assert.equal(calls, 1);
 });
+
+test('a PDS that honors Range answering bytes=0- is held too, so a read ahead leaves the bytes for the press', async () => {
+  let calls = 0;
+  const f = fixture(async () => { calls += 1; return new Response(Uint8Array.from({ length: 100 }, (_, i) => i), { status: 206, headers: { 'content-length': '100' } }); });
+  const ahead = await f.request('bytes=0-');
+  await ahead.body!.getReader().read();
+  f.release();
+  f.admit();
+  const play = await f.request('bytes=0-');
+  const bytes = new Uint8Array(await play.arrayBuffer());
+  assert.equal(play.status, 206);
+  assert.equal(bytes.length, 100);
+  assert.equal(bytes[99], 99);
+  assert.equal(calls, 1);
+});
