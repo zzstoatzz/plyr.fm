@@ -25,6 +25,12 @@ export function reportPlaybackProblem(track: Track, stage: PlaybackProblemReport
   });
 }
 
+/** A bought track should start as fast as a public one: a slow start reports its trail (each step's elapsedMs). */
+export function reportSlowGatedStart(track: Track, startedAt: number, audio: { url?: string | null; media?: string | null }) {
+  const ms = Date.now() - startedAt;
+  if (ms > 1200) reportPlaybackProblem(track, 'startup', `slow gated start ${ms}ms`, audio);
+}
+
 /**
  * Reports each failure the listener sees once per attempt, whichever path gave up: audio that never started, a seek,
  * or the account queue (load and player errors report where they happen). Access refusals, a track still being

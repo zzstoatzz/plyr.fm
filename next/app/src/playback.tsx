@@ -23,7 +23,7 @@ import { useRemoteTrackControls } from './use-remote-track-controls';
 import { lockScreenMetadata } from './remote-track-controls';
 import { toast } from './toast';
 import { playbackFor, useWarmUpcoming } from './playback-lookup';
-import { FailureReports, reportPlaybackProblem, STILL_PREPARING, useStallReports } from './playback-problem-report';
+import { FailureReports, reportPlaybackProblem, reportSlowGatedStart, STILL_PREPARING, useStallReports } from './playback-problem-report';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
 import { PlaybackScope, type PlaybackSource } from './playback-context';
 
@@ -226,7 +226,6 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       if (previousSource) releaseGatedAudioUrl(previousSource);
       if (!privateTrack) accounting.begin(track, availability === 'available');
       let settled = false, rolling = false, reported = false;
-      const gatedStart = availability === 'gated' && !privateTrack;
       sourceEvents.current = player.addListener('playbackStatusUpdate', (event) => {
         if (request !== sequence.current) return;
         if (event.error) {
@@ -243,8 +242,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
           startupOver.current = request;
           if (!privateTrack) console.info('[playback] startup settled', { request, track: track.id, position: player.currentTime, finished: event.didJustFinish, elapsedMs: Date.now() - startedAt });
           recordPlayback("started", { request, elapsedMs: Date.now() - startedAt });
-          // a bought track should start as fast as a public one: a slow start reports its trail (each step's elapsedMs)
-          if (gatedStart && Date.now() - startedAt > 1200) reportPlaybackProblem(track, 'startup', `slow gated start ${Date.now() - startedAt}ms`, audio);
+          if (availability === 'gated' && !privateTrack) reportSlowGatedStart(track, startedAt, audio);
           setStarting((pending) => pending === request ? null : pending);
         } else if (event.playing) rolling = true;
       });

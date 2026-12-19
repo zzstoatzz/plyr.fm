@@ -35,3 +35,14 @@ export function warmOnSight(node: Element, track: Track) {
 		destroy() { observer.disconnect(); node.removeEventListener('pointerenter', near); node.removeEventListener('pointerdown', near); }
 	};
 }
+
+/** a bought track should start as fast as a public one: a slow start is reported with how long the press took */
+export function timeGatedStart(audio: HTMLAudioElement, track: Track, started: number, signal: AbortSignal) {
+	const resolved = Math.round(performance.now() - started);
+	audio.addEventListener('playing', () => {
+		const ms = Math.round(performance.now() - started);
+		if (ms <= 1200 || signal.aborted) return;
+		void api.reportPlaybackProblem(track.record.uri, { stage: 'startup', error: `slow gated start ${ms}ms (audio resolved at ${resolved}ms)`,
+			platform: navigator.userAgent.slice(0, 160), version: 'web' }).catch(() => undefined);
+	}, { once: true, signal });
+}
