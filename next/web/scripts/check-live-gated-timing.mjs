@@ -42,7 +42,6 @@ async function publicTrackUrl() {
 async function signedInContext(browserType, options) {
 	const browser = await browserType.launch();
 	const context = await browser.newContext({ ...options, serviceWorkers: 'allow' });
-	await context.route('https://jams.next.plyr.fm/v1/playback/join', route => route.abort());
 	await context.addInitScript(muteAndRecord);
 	const page = await context.newPage();
 	page.setDefaultTimeout(30_000);
