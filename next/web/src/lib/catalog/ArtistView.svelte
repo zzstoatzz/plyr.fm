@@ -32,6 +32,7 @@
 	import { trackHref } from '$lib/tracks';
 	import { linkName, readBackdrop, readLinks } from '@plyr/next-core/artist-page';
 	import { onlyYou, spacePlaylists } from '$lib/collections/only-you';
+	import LinkedText from '$lib/ui/LinkedText.svelte';
 
 	type Metrics = ArtistMetrics | null;
 	let { artist, metrics }: { artist: Artist; metrics: Promise<Metrics> } = $props();
@@ -172,7 +173,7 @@
 			<h1>{name}</h1>
 			{#if artist.handle}<a class="handle" href={profileLink(artist.handle)} target="_blank" rel="noopener noreferrer" aria-label={`@${artist.handle} on ${profileApp()}`}>@{artist.handle}</a>{/if}
 			<ListeningNow did={artist.did} {name} />
-			{#if artist.bio}<p class="bio">{artist.bio}</p>{/if}
+			{#if artist.bio}<p class="bio"><LinkedText text={artist.bio} /></p>{/if}
 			{#if links.length}
 				<ul class="links" data-testid="artist-links" aria-label={`${name} elsewhere`}>
 					{#each links as link (link.url)}

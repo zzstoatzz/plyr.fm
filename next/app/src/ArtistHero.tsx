@@ -58,7 +58,7 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
         {({ pressed }) => <Text numberOfLines={1} style={{ color: pressed ? theme.text : theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, textAlign: 'center' }}>@{artist.handle}</Text>}
       </Pressable> : null}
       <ListeningNowStatus did={artist.did} name={name} />
-      {artist.bio ? <Prose style={{ marginTop: 12, textAlign: 'center' }}>{artist.bio}</Prose> : null}
+      {artist.bio ? <Prose links style={{ marginTop: 12, textAlign: 'center' }}>{artist.bio}</Prose> : null}
       {links.length > 0 && <View testID="artist-links" accessibilityLabel={`${name} elsewhere`} style={styles.links}>
         {links.map(link => <Pressable key={link.url} accessibilityRole="link" accessibilityLabel={`${linkName(link)}, opens your browser`}
           onPress={() => void Linking.openURL(link.url).catch(() => toast.error('couldn’t open that link'))}

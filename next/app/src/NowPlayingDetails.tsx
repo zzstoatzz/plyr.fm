@@ -51,7 +51,7 @@ export function NowPlayingDetails({ track, plays, navigate, position, playing, s
           <ChevronRight size={20} color={theme.muted} />
         </Pressable>
       </View>
-      {profile.bio ? <Prose testID="now-playing-artist-bio" numberOfLines={4} style={{ ...body, color: theme.muted }}>{profile.bio}</Prose> : null}
+      {profile.bio ? <Prose links testID="now-playing-artist-bio" numberOfLines={4} style={{ ...body, color: theme.muted }}>{profile.bio}</Prose> : null}
     </View>
     <View testID="now-playing-about" style={[styles.about, { borderColor: theme.line }]}>
       {!privateTrack && <Facts track={track} plays={plays} />}
@@ -65,7 +65,7 @@ export function NowPlayingDetails({ track, plays, navigate, position, playing, s
         <Tags track={track} navigate={navigate} />
         <Buy track={track} />
       </>}
-      {prose ? <Prose style={body}>{prose}</Prose> : null}
+      {prose ? <Prose links style={body}>{prose}</Prose> : null}
       <AccessSummary track={track} style={quiet} />
       {chapters.length > 0 && <Text accessibilityRole="header" aria-level={2} style={{ ...body, fontWeight: '700' }}>tracklist <Text style={{ ...body, color: theme.faint }}>{chapters.length}</Text></Text>}
       {chapters.length > 0 && <Chapters chapters={chapters} position={position} playing={playing} seek={seek} />}

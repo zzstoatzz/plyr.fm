@@ -40,7 +40,7 @@ export function TrackNotes({ track, onPlay }: { track: Track; onPlay: Play }) {
   const time = usePlaybackTime(here);
   if (!track.metadata.description) return null;
   return <View testID="track-notes" style={{ alignSelf: 'stretch', gap: 12, marginTop: 8 }}>
-    {prose ? <Prose>{prose}</Prose> : null}
+    {prose ? <Prose links>{prose}</Prose> : null}
     {chapters.length > 0 && <Chapters chapters={chapters} position={here ? time : -1} playing={here && player.status.playing} seek={playFrom} />}
   </View>;
 }

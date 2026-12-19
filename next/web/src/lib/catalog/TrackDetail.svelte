@@ -33,6 +33,7 @@
 	import PlaybackProblem from '$lib/listening/PlaybackProblem.svelte';
 	import ExplicitMark from '$lib/ui/ExplicitMark.svelte';
 	import { isExplicit } from '@plyr/next-core/content-labels';
+	import LinkedText from '$lib/ui/LinkedText.svelte';
 	let { track, ownerActions, playTrack = player.play.bind(player) }: { track: Track; ownerActions?: Snippet; playTrack?: (track: Track) => void } = $props();
 	const context = $derived(tracksContext([track]));
 	const playState = $derived(contextState(context));
@@ -200,7 +201,7 @@
 				{#if track.metadata.description}
 					<section class="block" aria-labelledby="track-notes" data-testid="track-notes">
 						<h2 id="track-notes">notes</h2>
-						{#if chapterList.prose}<p class="description">{chapterList.prose}</p>{/if}
+						{#if chapterList.prose}<p class="description"><LinkedText text={chapterList.prose} /></p>{/if}
 						{#if chapterList.chapters.length}
 							<ol class="chapters" aria-label="Tracklist">
 								{#each chapterList.chapters as chapter (chapter.start)}
