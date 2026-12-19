@@ -4,6 +4,7 @@ import { ArrowRight, ArrowSquareOut, CaretDown, CaretRight as ChevronRight, Care
 import { Linking, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { shortDate } from '@plyr/next-core/dates';
 import { offerLabel } from '@plyr/next-core/selling';
+import { boughtCount, boughtLine, buyerName, storeCheckout, type TrackBuyers } from '@plyr/next-core/track-buyers';
 import { tagColors } from '@plyr/next-core/tag-colors';
 import { Pill } from './HeroPieces';
 import { toast } from './toast';
@@ -12,8 +13,8 @@ import { useBuyLinks } from './selling/storefront';
 import type { Track } from '@plyr/next-core/api';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { useAppearance } from './appearance';
-import { trackTags } from './track-extras';
-import { Cover, artistName } from './CatalogPieces';
+import { trackBuyers, trackTags } from './track-extras';
+import { Cover, Row, artistName } from './CatalogPieces';
 import { Prose, Text } from './Text';
 import { PlayingWave } from './PlayingWave';
 import { AccessSummary } from './access/AccessSummary';
@@ -97,16 +98,42 @@ export function Tags({ track, navigate, centered, testID = 'now-playing-tags' }:
   </View>;
 }
 
+/** The buy link (the artist's own, else the store their receipt rule names) and, beside it, who bought the track. */
 function Buy({ track }: { track: Track }) {
   const theme = useAppearance();
   const { offer: listed } = useTrackSelling(track);
-  const offer = useBuyLinks() ? listed : undefined;
-  if (!offer) return null;
+  const buyers = useTrackBuyers(track.id);
+  const [open, setOpen] = useState(false);
+  const store = storeCheckout(buyers?.goods ?? []);
+  const checkout = !useBuyLinks() ? undefined : listed ? { url: listed.url, label: offerLabel(listed) } : store ? { url: store.url, label: `on ${store.store}` } : undefined;
+  const people = buyers?.data ?? [];
+  if (!checkout && !people.length) return null;
   return <View style={styles.buy}>
-    <Pill outline role="link" icon={<ArrowSquareOut size={18 * theme.scale} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}
-      accessibilityLabel={`Buy ${track.metadata.title}, ${offerLabel(offer)}, opens your browser`}
-      onPress={() => void Linking.openURL(offer.url).catch(() => toast.error('couldn’t open that link'))} />
+    {checkout && <Pill outline role="link" icon={<ArrowSquareOut size={18 * theme.scale} color={theme.accent} />} label={`buy · ${checkout.label}`}
+      accessibilityLabel={`Buy ${track.metadata.title}, ${checkout.label}, opens your browser`}
+      onPress={() => void Linking.openURL(checkout.url).catch(() => toast.error('couldn’t open that link'))} />}
+    {people.length > 0 && <Pressable testID="now-playing-bought" accessibilityRole="button" accessibilityLabel={`${boughtLine(people.length)}, see who`} onPress={() => setOpen(true)} style={styles.bought}>
+      <View style={styles.faces}>{people.slice(0, 3).map((person, index) =>
+        <View key={person.did} style={[styles.face, { borderRadius: 14, marginLeft: index ? -8 : 0, borderColor: theme.background }]}><Cover uri={person.profile?.avatar_url} size={24} round instant /></View>)}</View>
+      <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14.5 * theme.scale }}><Text style={{ color: theme.text, fontWeight: '700' }}>{boughtCount(people.length)}</Text> bought this</Text>
+    </Pressable>}
+    {open && <Sheet title="bought by" close={() => setOpen(false)}>
+      {people.map(person => <Row key={person.did} round image={person.profile?.avatar_url} title={buyerName(person)}
+        subtitle={person.profile?.handle ? `@${person.profile.handle}` : undefined}
+        href={{ pathname: '/u/[handle]', params: { handle: person.profile?.handle || person.did } }} onNavigate={() => setOpen(false)} />)}
+    </Sheet>}
   </View>;
+}
+
+/** who bought this track, cached for the session; quiet on failure */
+function useTrackBuyers(id: string): TrackBuyers | undefined {
+  const [found, setFound] = useState<{ id: string; buyers: TrackBuyers }>();
+  useEffect(() => {
+    let live = true;
+    trackBuyers.load(id).then(buyers => { if (live) setFound({ id, buyers }); }, () => {});
+    return () => { live = false; };
+  }, [id]);
+  return found?.id === id ? found.buyers : trackBuyers.peek(id);
 }
 
 /** The album under the artist; a plain label when the artist has no album record by that name. */
@@ -216,7 +243,8 @@ const styles = StyleSheet.create({
   centered: { justifyContent: 'center' },
   tagTarget: { minHeight: 44, maxWidth: '100%', justifyContent: 'center' },
   tag: { minHeight: 30, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, justifyContent: 'center' },
-  buy: { flexDirection: 'row', maxWidth: '100%' },
+  buy: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 6, maxWidth: '100%' },
+  bought: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   chapter: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 36, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 8 },
   stamp: { textAlign: 'right', fontVariant: ['tabular-nums'] },
 });

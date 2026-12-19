@@ -12,3 +12,6 @@ export const sellers = createKeyedCache(did => api.artist(did), { freshFor: 5 * 
 
 /** The album each track names; one lookup shared with the iOS app (core/catalog/track-album). */
 export const trackAlbums = createTrackAlbums(async did => (await api.albums(did, { limit: 100 })).data);
+
+/** Who bought each track, from store receipts. A new purchase shows within a few minutes. */
+export const trackBuyers = createKeyedCache(id => api.trackBuyers(id), { freshFor: 5 * 60_000 });

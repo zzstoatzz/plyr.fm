@@ -4,6 +4,7 @@ import { canonicalId, uriFromId } from './record-ids.ts';
 import { readableError } from './api-errors.ts';
 import { parseTrackWaveform, type TrackWaveformBody } from './track-waveform.ts';
 import { PlainError } from './plain-error.ts';
+import type { TrackBuyers } from './track-buyers.ts';
 
 export interface Page<T> {
 	object: 'list';
@@ -320,6 +321,9 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		},
 		trackLikes: (id: string, cursor?: string) =>
 			get<Page<TrackLike>>(xrpc('getTrackLikes'), { uri: uriFromId(id), limit: 30, cursor }),
+		/** who holds a store-signed receipt for the track, and what buying it means */
+		trackBuyers: (id: string, signal?: AbortSignal) =>
+			get<TrackBuyers>(xrpc('getTrackBuyers'), { uri: uriFromId(id) }, signal),
 		trackComments: (id: string, signal?: AbortSignal) =>
 			get<TrackCommentPage>(xrpc('getTrackComments'), { uri: uriFromId(id) }, signal),
 		tracks: ({ artist_did, hidden_tag, ...p }: { limit?: number; cursor?: string; artist_did?: string; tag?: string[]; hidden_tag?: string[] } = {}, signal?: AbortSignal) =>
