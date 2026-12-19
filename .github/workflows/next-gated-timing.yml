@@ -1,0 +1,38 @@
+name: next gated timing
+
+# times a press on a closed (space) track against a public one, signed in, in Chromium and WebKit (iPhone)
+on:
+  workflow_dispatch:
+  push:
+    branches: [gated-timing, 'gated-timing-*']
+
+jobs:
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: next-live-browser
+    env:
+      NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: next
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+      - run: bun run playwright install --with-deps chromium webkit
+        working-directory: next/web
+      - name: time closed vs public presses
+        working-directory: next/web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-gated-timing.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gated-timing
+          path: /tmp/plyr-live-playback
