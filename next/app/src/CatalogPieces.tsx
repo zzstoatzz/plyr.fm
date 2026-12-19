@@ -48,7 +48,9 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
     };
   }, [load, delay, attempt, keepDataOnRetry, unblocks]);
   const data = useWithoutBlocked(result.data);
-  return { ...result, data, retry: () => setAttempt((value) => value + 1) };
+  // one identity for the hook's life: screens put retry in focus-effect deps, and a fresh one re-ran them on every render
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  return { ...result, data, retry };
 }
 
 export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
