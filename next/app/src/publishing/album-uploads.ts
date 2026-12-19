@@ -59,7 +59,7 @@ const coverFolder = () => new Directory(Paths.document, 'plyr-album-upload-cover
 async function keepCover(planId: string, cover: MediaFile & { uri: string }) {
   const folder = coverFolder();
   if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
-  const extension = cover.name.split('.').pop() || 'jpg';
+  const extension = /\.([a-z0-9]+)$/i.exec(cover.name)?.[1] ?? 'jpg';
   const kept = new LocalFile(folder, `${planId}.${extension}`);
   if (kept.exists) kept.delete();
   await new LocalFile(cover.uri).copy(kept);
@@ -97,7 +97,11 @@ export async function startAlbumUpload(auth: Auth, artist: string, name: string,
   // held until every track is queued, so a queue update in between can't read the album as finished
   busy.add(owner);
   try {
-    if (cover?.uri) covers.set(plan.id, JSON.stringify({ uri: await keepCover(plan.id, { ...cover, uri: cover.uri }), name: cover.name, type: cover.type, size: cover.size }));
+    if (cover?.uri) {
+      // the picker's copy still works for an album made before the cache is cleared
+      const uri = await keepCover(plan.id, { ...cover, uri: cover.uri }).catch(() => cover.uri!);
+      covers.set(plan.id, JSON.stringify({ uri, name: cover.name, type: cover.type, size: cover.size }));
+    }
     plans.set(owner, JSON.stringify(readAlbumUploadPlan(plan, plan.owner)));
     for (const { input, id, reservedRkey } of entries) await uploadQueue.add(input, { owner: plan.owner, id, reservedRkey });
   } finally {
@@ -166,6 +170,10 @@ const finisher = albumUploadFinisher<string>({
 async function makeAlbum(auth: Auth): Promise<string | undefined> {
   const owner = auth.did;
   if (!owner || busy.has(owner)) return;
+  // read nothing while a track is still moving, so stop isn't held off by checks that can't finish the album yet
+  const saved = savedAlbumUpload(owner);
+  if (!saved || uploadQueue.snapshot().some(job => job.owner === owner && saved.slots.some(slot => slot.id === job.draftId)
+    && (uploadInProgress(job.phase) || job.phase === 'awaiting-publication'))) return;
   busy.add(owner);
   try {
     const progress = await albumProgress(auth);
