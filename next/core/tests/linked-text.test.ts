@@ -41,3 +41,8 @@ test('line breaks and surrounding text survive', () => {
   assert.equal(parts[0].text, 'line one\n');
   assert.equal(parts[2].text, '\nline three');
 });
+
+test('emphasis marks and capital schemes', () => {
+  assert.deepEqual(linkParts('**https://a.example**'), [{ text: '**' }, { text: 'https://a.example', href: 'https://a.example/' }, { text: '**' }]);
+  assert.deepEqual(linkParts('HTTPS://A.example/x'), [{ text: 'HTTPS://A.example/x', href: 'https://a.example/x' }]);
+});

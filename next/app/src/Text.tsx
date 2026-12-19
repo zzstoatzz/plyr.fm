@@ -20,12 +20,12 @@ export function Text({ style, ...props }: TextProps) {
  * Words someone wrote (descriptions, bios, comments). Full text is a read-only text view:
  * double-tap or long-press a word, then drag the handles to copy any part. Truncated text,
  * or text inside a button (`whole`), copies whole on long-press so taps still reach the button.
- * Markdown and bare web links open on tap; text with links copies whole on long-press.
+ * With `links` (descriptions, bios), markdown and bare web links open on tap; text with links copies whole.
  */
-export function Prose({ style, children, numberOfLines, whole, ...props }: TextProps & { whole?: boolean }) {
+export function Prose({ style, children, numberOfLines, whole, links, ...props }: TextProps & { whole?: boolean; links?: boolean }) {
   const theme = useAppearance();
   const styled = useTextStyle(style, { color: theme.muted, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale });
-  const parts = typeof children === 'string' && !whole ? linkParts(children) : undefined;
+  const parts = links && typeof children === 'string' ? linkParts(children) : undefined;
   if (parts && hasLinks(parts)) return <NativeText selectable numberOfLines={numberOfLines} {...props} style={styled}>
     {parts.map((part, index) => part.href
       ? <NativeText key={index} accessibilityRole="link" style={{ color: theme.accent, textDecorationLine: 'underline' }}

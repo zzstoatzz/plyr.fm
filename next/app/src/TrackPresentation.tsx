@@ -49,7 +49,7 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
     {access}
     <View style={styles.stats}>{stats}</View>
     <View style={styles.utilities}>{utilities}</View>
-    {notes ?? (track.metadata.description && <View style={styles.description}><Prose>{track.metadata.description}</Prose></View>)}
+    {notes ?? (track.metadata.description && <View style={styles.description}><Prose links>{track.metadata.description}</Prose></View>)}
     {comments}
     {related}
   </View>;

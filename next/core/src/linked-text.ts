@@ -1,8 +1,8 @@
 export type TextPart = { text: string; href?: string };
 
 const url = String.raw`https?:\/\/(?:[^\s()<>\[\]]|\([^\s()<>]*\))+`;
-const pattern = new RegExp(String.raw`\[([^\]\n]+)\]\((${url})\)|(${url})`, 'g');
-const trailing = /[.,;:!?'"’”]+$/;
+const pattern = new RegExp(String.raw`\[([^\]\n]+)\]\((${url})\)|(${url})`, 'gi');
+const trailing = /[.,;:!?'"’”*_]+$/;
 
 function web(href: string) {
   try {
