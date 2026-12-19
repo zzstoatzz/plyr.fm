@@ -43,3 +43,12 @@ test('an unknown account has no preview, and an unreachable PDS only drops the h
   serve({ [profile + 'lone.example']: { did: 'did:plc:lone', handle: 'lone.example' } });
   assert.deepEqual(await signInPreview('lone.example', new AbortController().signal), { handle: 'lone.example', display_name: undefined, avatar_url: undefined, sign_in_host: undefined });
 });
+
+test('an account the appview has not indexed still shows where it signs in', async () => {
+  serve({
+    'https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=new.example': { did: 'did:plc:new' },
+    'https://plc.directory/did:plc:new': { service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example' }] },
+    'https://pds.example/.well-known/oauth-protected-resource': { authorization_servers: ['https://pds.example'] },
+  });
+  assert.deepEqual(await signInPreview('new.example', new AbortController().signal), { handle: 'new.example', sign_in_host: 'pds.example' });
+});

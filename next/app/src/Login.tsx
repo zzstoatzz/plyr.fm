@@ -6,7 +6,7 @@ import { createAccount, login, useAuth } from './auth';
 import { Action, Copy, InlineLink, Page, row } from './controls';
 import { returnPath } from './return-path';
 import { AccountPicker } from './AccountPicker';
-import { signInPreview, type SignInPreview } from './sign-in-preview';
+import { signInPreview, type SignInPreview } from '@plyr/next-core/sign-in-preview';
 import { ACCOUNT_HOSTS, createAccountCopy } from '@plyr/next-core/account-hosts';
 
 export default function Login() {
