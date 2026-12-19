@@ -6,6 +6,11 @@ const get_track = @import("../internal/application/get_track.zig");
 const get_playback = @import("../internal/application/get_playback.zig");
 const list_track_likes = @import("../internal/application/list_track_likes.zig");
 const list_track_comments = @import("../internal/application/list_track_comments.zig");
+const list_track_buyers = @import("../internal/application/list_track_buyers.zig");
+const buyers = @import("../internal/space/buyers.zig");
+const space_network = @import("../internal/space/network.zig");
+const access_index = @import("../internal/space/access_index.zig");
+const ManagedSpaceConfig = @import("../internal/space/managed_space.zig").Config;
 const list_tags = @import("../internal/application/list_tags.zig");
 const list_tracks = @import("../internal/application/list_tracks.zig");
 const record_play = @import("../internal/application/record_play.zig");
@@ -84,6 +89,47 @@ pub fn likes(
             try response.json(request, .ok, body, request_id, cors);
         },
         .invalid_request, .invalid_id => try response.apiError(request, .invalid_request, request_id, cors),
+        .not_found => try response.apiError(request, .not_found, request_id, cors),
+        .internal_error => try response.apiError(request, .internal_error, request_id, cors),
+        .unavailable => try response.apiError(request, .service_unavailable, request_id, cors),
+    }
+}
+
+/// Who bought the track, from verified store receipts (`buyers.zig`).
+pub fn buyersOf(
+    request: *Exchange,
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    track_store: ?TrackStore,
+    track_collection: []const u8,
+    profile_collection: []const u8,
+    space: ?ManagedSpaceConfig,
+    caches: ?*space_network.Caches,
+    index: ?*const access_index.PostgresAccessIndex,
+    cors: response.CorsPolicy,
+    id: []const u8,
+    request_id: []const u8,
+) !void {
+    var network = space_network.Network.init(io, allocator, if (space) |config| config.plc_url else "https://plc.directory");
+    defer network.deinit();
+    network.caches = caches;
+    network.index = index;
+    network.deadline_ns = std.Io.Clock.awake.now(io).nanoseconds + 8 * std.time.ns_per_s;
+    // without managed spaces or plyr's receipt copy there is nobody to list
+    const sources: ?buyers.Sources = if (space != null and index != null) .{
+        .pool = index.?.pool,
+        .policies = network.policies(),
+        .evidence = network.evidence(),
+        .policy_collection = space.?.policy_collection,
+        .space_type = space.?.space_type,
+        .profile_collection = profile_collection,
+    } else null;
+    switch (list_track_buyers.execute(allocator, track_store, track_collection, id, sources)) {
+        .found => |value| {
+            const body = try std.json.Stringify.valueAlloc(allocator, value, .{});
+            try response.json(request, .ok, body, request_id, cors);
+        },
+        .invalid_id => try response.apiError(request, .invalid_request, request_id, cors),
         .not_found => try response.apiError(request, .not_found, request_id, cors),
         .internal_error => try response.apiError(request, .internal_error, request_id, cors),
         .unavailable => try response.apiError(request, .service_unavailable, request_id, cors),
