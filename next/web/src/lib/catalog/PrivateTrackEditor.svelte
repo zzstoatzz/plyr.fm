@@ -11,6 +11,9 @@
   import { auth } from '$lib/auth';
   import { authConfig } from '$lib/auth-config';
   import { privateMusic } from '$lib/private-library';
+  import { coverImage } from '$lib/media/cover-image';
+  import { displayUrl } from '@plyr/next-core/artwork';
+  import Icon from '$lib/ui/Icon.svelte';
   import { toast } from '$lib/toast.svelte';
   import { artistName } from '$lib/tracks';
   import { trackMoves } from '$lib/access/track-choice';
@@ -18,7 +21,7 @@
   import Loading from '$lib/ui/Loading.svelte';
   import EditorPanel from './EditorPanel.svelte';
 
-  // an only-you track lives in the private space, where who can listen is all there is to change here
+  // an only-you track lives in the private space: its cover and title are rewritten there, and who can listen moves it out
   let { account, rkey, returnTo }: { account: ReturnType<typeof auth.getAuth>; rkey: string; returnTo?: string } = $props();
   const pds = untrack(() => privateMusic(account));
   const did = untrack(() => account.did!);
@@ -31,26 +34,65 @@
   let access = $state<AccessDraft>({ closed: true, ways: [] });
   let options = $state<UploadOptions>({ listed: true });
   const audience = $derived(audienceOf(access));
+  let title = $state('');
+  // undefined keeps the current cover, null removes it
+  let artwork = $state<File | null>();
+  let artworkInput = $state<HTMLInputElement>();
+  let artworkPreview = $state<string>();
+  let imageBusy = $state(false);
+  $effect(() => {
+    const url = artwork ? URL.createObjectURL(artwork) : undefined;
+    artworkPreview = url;
+    if (url) return () => URL.revokeObjectURL(url);
+  });
+  const cover = $derived(artwork === null ? undefined : artworkPreview ?? track?.media.artwork?.url ?? undefined);
+  const renamed = $derived(!!track && title.trim() !== track.metadata.title);
+  const detailsChanged = $derived(renamed || artwork !== undefined);
   let live = false;
   const current = () => live && auth.getAuth().rpc === account.rpc;
 
   onMount(() => {
     live = true;
     pds.track(rkey)
-      .then(found => { if (current()) { track = found; if (!found) failure = 'couldn’t find this track.'; } })
+      .then(found => { if (current()) { track = found; title = found?.metadata.title ?? ''; if (!found) failure = 'couldn’t find this track.'; } })
       .catch(() => { if (current()) failure = 'could not load this track.'; })
       .finally(() => { if (current()) loading = false; });
     return () => { live = false; };
   });
 
+  async function chooseArtwork(file?: File) {
+    if (!file || imageBusy) return;
+    imageBusy = true;
+    try {
+      const image = await coverImage(file);
+      if (current()) { artwork = image; failure = ''; }
+    } catch (error) {
+      if (current()) {
+        if (artworkInput) artworkInput.value = '';
+        failure = sayFailure(error, 'could not open cover art.');
+      }
+    } finally { if (current()) imageBusy = false; }
+  }
+
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    if (!track || busy || audience === 'only-you') return;
+    const moving = audience !== 'only-you';
+    if (!track || busy || imageBusy || (!moving && !detailsChanged)) return;
+    if (!title.trim()) { failure = 'a track needs a title.'; return; }
     checked = true;
-    failure = moveBlocked(account, 'only-you', audience) ?? (audience === 'supporters' ? accessProblem(access) : undefined) ?? '';
+    failure = (detailsChanged && !account.privateEditing ? 'sign in again to edit this track.' : undefined)
+      ?? (moving ? moveBlocked(account, 'only-you', audience) ?? (audience === 'supporters' ? accessProblem(access) : undefined) : undefined) ?? '';
     if (failure) return;
     busy = true;
     try {
+      if (detailsChanged) {
+        const edited = await pds.edit(rkey, { ...(renamed ? { title } : {}), ...(artwork !== undefined ? { artwork } : {}) });
+        if (!current()) return;
+        track = edited;
+        artwork = undefined;
+        if (artworkInput) artworkInput.value = '';
+        if (!moving) { toast.add('saved.', 'success'); await goto(close, { replaceState: true, invalidateAll: true }); return; }
+      }
       const rules = audience === 'supporters' ? await choiceRules(access) : [];
       const downloads = choiceDownloads(access, options);
       const cid = await trackMoves(account).move(rkey, 'only-you', audience, rules, { ...(options.listed ? {} : { visibility: 'unlisted' }), ...(downloads ? { downloadPolicy: downloads } : {}) });
@@ -67,7 +109,7 @@
       toast.add(audience === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.', 'success');
       await goto(`/track/${encodeURIComponent(trackIdFromUri(uri))}`, { replaceState: true, invalidateAll: true });
     } catch (error) {
-      if (current()) failure = sayFailure(error, 'could not change who can listen. try again.');
+      if (current()) failure = sayFailure(error, moving ? 'could not change who can listen. try again.' : 'could not save your changes. try again.');
     } finally { if (current()) busy = false; }
   }
 </script>
@@ -79,23 +121,45 @@
     <p role="alert" class="editor-error">{failure}</p>
   {:else}
     <form class="private" onsubmit={save}>
+      <input type="file" aria-label="cover image" hidden accept="image/*,.heic,.heif" bind:this={artworkInput} onchange={event => chooseArtwork(event.currentTarget.files?.[0])} />
       <div class="head">
-        {#if track.media.artwork?.url}<img src={track.media.artwork.url} alt="" width="64" height="64" />{/if}
-        <b>{track.metadata.title}</b>
+        <div class="cover-slot">
+          <button type="button" class="cover" class:empty={!cover} disabled={busy || imageBusy} onclick={() => artworkInput?.click()} aria-label={cover ? 'change cover' : 'add a cover'}>
+            {#if cover}<img src={displayUrl(cover, 96, window.devicePixelRatio)} alt="" width="96" height="96" />{:else}<Icon name="image" size={26} stroke={1.6} />{/if}
+            <span class="pen" aria-hidden="true"><Icon name="edit" size={13} /></span>
+          </button>
+          {#if cover}
+            <button type="button" class="remove" disabled={busy || imageBusy} aria-label="remove cover" onclick={() => { artwork = track?.media.artwork ? null : undefined; if (artworkInput) artworkInput.value = ''; }}><Icon name="x" size={14} /></button>
+          {/if}
+        </div>
+        <label class="field"><span>title</span><input bind:value={title} aria-label="title" maxlength="256" required disabled={busy} /></label>
       </div>
-      <AccessPicker bind:access bind:options artist={artistName(track)} title={track.metadata.title} cover={track.media.artwork?.url ?? undefined} disabled={busy} {checked} selling={false} />
+      {#if imageBusy}<p class="subtle">preparing your cover…</p>{/if}
+      {#if artwork === null}<p class="subtle">the cover will be removed when you save. <button type="button" class="text-button" onclick={() => { artwork = undefined; }}>keep it</button></p>{/if}
+      <AccessPicker bind:access bind:options artist={artistName(track)} title={title || track.metadata.title} {cover} disabled={busy} {checked} selling={false} />
       {#if failure}<p role="alert" class="editor-error">{failure}</p>{/if}
       <div class="editor-actions">
         {#if !busy}<a class="text-button" href={close}>cancel</a>{/if}
-        <button class="text-button editor-save" type="submit" disabled={busy || audience === 'only-you'}>{busy ? 'saving…' : 'save'}</button>
+        <button class="text-button editor-save" type="submit" disabled={busy || imageBusy || (audience === 'only-you' && !detailsChanged)}>{busy ? 'saving…' : 'save'}</button>
       </div>
     </form>
   {/if}
 </EditorPanel>
 
 <style>
-  .head { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
-  .head img { width: 4rem; height: 4rem; border-radius: 0.6rem; object-fit: cover; flex: none; }
-  .head b { font-size: var(--t-17-6); overflow-wrap: anywhere; }
+  .head { display: flex; align-items: flex-end; gap: 0.9rem; min-width: 0; }
+  .cover-slot { position: relative; flex: none; }
+  .cover { position: relative; width: 6rem; height: 6rem; display: grid; place-items: center; padding: 0; overflow: hidden; border: 0; border-radius: 0.75rem; background: var(--raised); color: var(--faint); }
+  .cover.empty { border: 2px dashed var(--line); background: var(--surface); }
+  .cover.empty:hover:not(:disabled) { border-color: var(--accent); }
+  .cover:disabled { opacity: 1; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; }
+  .pen { position: absolute; right: 0.35rem; bottom: 0.35rem; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; background: rgb(0 0 0 / 0.55); color: white; }
+  .remove { position: absolute; top: -0.45rem; right: -0.45rem; width: 1.7rem; height: 1.7rem; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--text); color: var(--bg); }
+  .field { flex: 1; min-width: 0; display: grid; gap: 0.4rem; }
+  .field > span { font-size: var(--t-12-8); font-weight: 700; color: var(--faint); letter-spacing: 0.04em; }
+  .field input { width: 100%; min-width: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--line); border-radius: 0.65rem; background: var(--bg); color: inherit; }
+  .field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .subtle { color: var(--faint); font-size: var(--t-14-4); }
   .editor-actions { justify-content: flex-end; }
 </style>

@@ -84,6 +84,14 @@ export function createAuthConfig(options: Options = {}) {
   }
 
   const PRIVATE_PUBLISH_SCOPE = `space:${PRIVATE_SPACE_TYPE}?authority=self&skey=self&collection=${NSID.track}&action=read&action=create&manage=create`;
+  // changing an only-you track's cover or title rewrites its record in place
+  const PRIVATE_EDIT_SCOPE = `space:${PRIVATE_SPACE_TYPE}?authority=self&skey=self&collection=${NSID.track}&action=read&action=update`;
+  function hasPrivateEditGrant(scope: string, owner?: string): boolean {
+    return scope.split(' ').some(value => {
+      const [type, query] = value.split('?'), grant = new URLSearchParams(query);
+      return isOwnedPrivateGrant(type, grant, owner) && grant.getAll('action').includes('read') && grant.getAll('action').includes('update');
+    });
+  }
   function hasPrivatePublishGrant(scope: string, owner?: string): boolean {
     return scope.split(' ').some(value => {
       const [type, query] = value.split('?'), grant = new URLSearchParams(query);
@@ -201,7 +209,7 @@ export function createAuthConfig(options: Options = {}) {
     : [];
   const SYNC_SCOPE_PARTS = [...BASE_SCOPE_PARTS, SYNC_SCOPE, UPLOAD_SCOPE, DOWNLOAD_SCOPE, REPORT_SCOPE];
   // what sign-in listed part by part before the sets; still registered, so older sessions keep upgrading
-  const GRANULAR_SCOPE_PARTS = [...SYNC_SCOPE_PARTS, ...protectedAudioScope, ...JAM_SCOPE_PARTS, PRIVATE_PUBLISH_SCOPE, PRIVATE_DELETE_SCOPE, CLOSE_SCOPE, PLAYLIST_SCOPE];
+  const GRANULAR_SCOPE_PARTS = [...SYNC_SCOPE_PARTS, ...protectedAudioScope, ...JAM_SCOPE_PARTS, PRIVATE_PUBLISH_SCOPE, PRIVATE_DELETE_SCOPE, PRIVATE_EDIT_SCOPE, CLOSE_SCOPE, PLAYLIST_SCOPE];
 
   // createReport answers at the appview, not the jams service the set names, so it stays a part of its own
   const FULL_SET = permissionSet({
@@ -254,6 +262,8 @@ export function createAuthConfig(options: Options = {}) {
     hasPrivateDeleteGrant,
     PRIVATE_PUBLISH_SCOPE,
     hasPrivatePublishGrant,
+    PRIVATE_EDIT_SCOPE,
+    hasPrivateEditGrant,
     JAM_SPACE,
     JAM_COORDINATOR_URL,
     JAM_SERVICE_AUDIENCE,

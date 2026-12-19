@@ -35,7 +35,8 @@ test('private grants still match when the provider expands self to the signed-in
 	const owner = 'did:plc:fixture';
 	for (const [scope, hasGrant] of [
 		[config.PRIVATE_PUBLISH_SCOPE, config.hasPrivatePublishGrant],
-		[config.PRIVATE_DELETE_SCOPE, config.hasPrivateDeleteGrant]
+		[config.PRIVATE_DELETE_SCOPE, config.hasPrivateDeleteGrant],
+		[config.PRIVATE_EDIT_SCOPE, config.hasPrivateEditGrant]
 	] as const) {
 		assert.ok(hasGrant(scope, owner));
 		const expanded = scope.replace('authority=self', 'authority=' + owner);

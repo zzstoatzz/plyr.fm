@@ -16,6 +16,8 @@ export const {
   hasPrivateDeleteGrant,
   PRIVATE_PUBLISH_SCOPE,
   hasPrivatePublishGrant,
+  PRIVATE_EDIT_SCOPE,
+  hasPrivateEditGrant,
   JAM_SPACE,
   JAM_COORDINATOR_URL,
   JAM_SERVICE_AUDIENCE,

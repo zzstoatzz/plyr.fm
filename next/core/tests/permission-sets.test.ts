@@ -33,7 +33,7 @@ test('an expanded full set grants everything the part-by-part sign-in did', () =
 	for (const scope of [signedIn, config.GRANULAR_SCOPE_PARTS.join(' ')]) {
 		for (const check of [config.hasJamGrant, config.hasSyncGrant, config.hasUploadGrant, config.hasDownloadGrant, config.hasPolicyGrant,
 			config.hasCommentGrant, config.hasPreferencesGrant, config.hasReportGrant]) assert.ok(check(scope), check.name);
-		for (const check of [config.hasPrivatePublishGrant, config.hasPrivateDeleteGrant, config.hasCloseGrant, config.hasPlaylistGrant]) assert.ok(check(scope, did), check.name);
+		for (const check of [config.hasPrivatePublishGrant, config.hasPrivateDeleteGrant, config.hasPrivateEditGrant, config.hasCloseGrant, config.hasPlaylistGrant]) assert.ok(check(scope, did), check.name);
 	}
 	assert.ok(config.hasModeratorGrant(expanded(moderate.parts)));
 });
