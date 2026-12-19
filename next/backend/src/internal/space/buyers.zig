@@ -15,8 +15,11 @@ const lexicon_value = @import("../atproto/lexicon_value.zig");
 
 const log = std.log.scoped(.buyers);
 
-/// most candidates read and verified for one track
-pub const max_candidates = 100;
+/// most buyers listed for one track
+pub const max_buyers = 100;
+/// most candidates read per rule: more than are listed, so receipts that fail
+/// verification can't crowd real buyers out of the list
+pub const max_candidates = 300;
 
 pub const Profile = struct {
     handle: []const u8,
@@ -69,27 +72,39 @@ pub const Sources = struct {
 };
 
 /// Everyone holding a verified receipt for what opens `space` (owned by
-/// `artist`), newest purchase first, and the goods that count.
+/// `artist`), most recently seen first, and the goods that count. Stops at
+/// `max_buyers`; when the request runs out of time the list is what was
+/// verified by then.
 pub fn list(a: std.mem.Allocator, sources: Sources, artist: []const u8, space: []const u8) !Page {
     const policies = try sources.policies.list(a, artist, sources.policy_collection, sources.space_type);
     const rules = try receiptRules(a, policies, space);
     var goods: std.ArrayList(Good) = .empty;
     var buyers: std.ArrayList(Buyer) = .empty;
-    for (rules) |rule| {
+    var failed: usize = 0;
+    scan: for (rules) |rule| {
         try goods.append(a, .{ .format = rule.format, .issuer = rule.issuer, .good = rule.good });
+        if (buyers.items.len >= max_buyers) continue;
         for (try candidates(a, sources.pool, rule, sources.profile_collection)) |candidate| {
+            if (buyers.items.len >= max_buyers) continue :scan;
             const known = for (buyers.items) |kept| {
                 if (std.mem.eql(u8, kept.did, candidate.did)) break true;
             } else false;
             if (known) continue;
-            const held = sources.evidence.holds(a, candidate.did, artist, rule) catch |err| {
-                if (err == error.OutOfMemory) return err;
-                log.warn("receipt of {s} for {s} unverified: {}", .{ candidate.did, rule.good, err });
-                continue;
+            const held = sources.evidence.holds(a, candidate.did, artist, rule) catch |err| switch (err) {
+                error.OutOfMemory => return err,
+                error.AuthorizationUnavailable => {
+                    log.warn("buyers of {s} cut short at {d}: out of time", .{ space, buyers.items.len });
+                    break :scan;
+                },
+                else => {
+                    failed += 1;
+                    continue;
+                },
             };
             if (held) try buyers.append(a, candidate);
         }
     }
+    if (failed > 0) log.warn("buyers of {s}: {d} receipts could not be checked", .{ space, failed });
     return .{ .data = try buyers.toOwnedSlice(a), .goods = try goods.toOwnedSlice(a) };
 }
 
@@ -118,11 +133,13 @@ pub fn candidates(a: std.mem.Allocator, pool: *pg.Pool, rule: policy.Receipt, pr
     return out.toOwnedSlice(a);
 }
 
-// receipts a store signed for the good, whether bought outright or granted
-// with something bigger; an account known to be unavailable is left out
+// receipts claiming the good, whether bought outright or granted with
+// something bigger, newest copied first (purchasedAt is unsigned until the
+// verifier runs, so it can't order anything); copies still waiting to be
+// proven are skipped; an account known to be unavailable is left out
 const candidates_sql =
     \\WITH claimed AS (
-    \\  SELECT r.owner_did, max(r.record_json::jsonb ->> 'purchasedAt') AS bought_at
+    \\  SELECT r.owner_did, max(r.indexed_at_us) AS seen_at
     \\  FROM plyr_index.access_records AS r
     \\  WHERE r.collection = $1 AND NOT r.deleted AND NOT r.unproven
     \\    AND r.record_json::jsonb ->> 'storefrontDid' = $2
@@ -145,7 +162,7 @@ const candidates_sql =
     \\  ON profile.owner_did = claimed.owner_did AND profile.collection = $4
     \\  AND profile.rkey = 'self' AND NOT profile.deleted
     \\WHERE availability.repo_did IS NULL OR availability.available
-    \\ORDER BY claimed.bought_at DESC NULLS LAST, claimed.owner_did
+    \\ORDER BY claimed.seen_at DESC, claimed.owner_did
     \\LIMIT $5::bigint
 ;
 
@@ -174,6 +191,8 @@ const Fake = struct {
     /// buyers whose receipts verify
     verified: []const []const u8,
     checks: usize = 0,
+    /// every check past the offline account hits the request deadline
+    out_of_time: bool = false,
 
     fn source(self: *Fake) access.PolicySource {
         return .{ .context = self, .list_fn = listPolicies };
@@ -194,6 +213,7 @@ const Fake = struct {
         try std.testing.expectEqualStrings("did:plc:artist", authority);
         self.checks += 1;
         if (std.mem.eql(u8, reader, "did:plc:offline")) return error.UpstreamUnavailable;
+        if (self.out_of_time) return error.AuthorizationUnavailable;
         for (self.verified) |did| if (std.mem.eql(u8, did, reader)) return true;
         return false;
     }
@@ -239,10 +259,11 @@ test "PostgreSQL buyers: claimed receipts for the good, verified, newest first" 
         .{ .owner = "did:plc:otherthing", .rkey = "3f", .json = "{\"storefrontDid\":\"did:web:shop.example\",\"purchasedAt\":\"2026-12-14T00:00:00Z\",\"purchasedGood\":{\"uri\":\"at://did:plc:artist/diamonds.whereditgo.bazaar.catalog.item/3else\"},\"grantedItems\":\"nope\"}" },
         .{ .owner = "did:plc:suspended", .rkey = "3g", .json = "{\"storefrontDid\":\"did:web:shop.example\",\"purchasedAt\":\"2026-12-15T00:00:00Z\",\"purchasedGood\":{\"uri\":\"" ++ good ++ "\"},\"grantedItems\":[]}" },
     };
-    for (receipts) |receipt| _ = try pool.exec(
+    // copied in list order, so later entries are newer
+    for (receipts, 1..) |receipt, seen| _ = try pool.exec(
         \\INSERT INTO plyr_index.access_records (owner_did, collection, rkey, record_cid, record_json, deleted, commit_rev, indexed_at_us)
-        \\VALUES ($1, $2, $3, 'bafy', $4, false, '3m0000000001', 1)
-    , .{ receipt.owner, bazaar.receipt_collection, receipt.rkey, receipt.json });
+        \\VALUES ($1, $2, $3, 'bafy', $4, false, '3m0000000001', $5)
+    , .{ receipt.owner, bazaar.receipt_collection, receipt.rkey, receipt.json, @as(i64, @intCast(seen)) });
     _ = try pool.exec(
         \\INSERT INTO plyr_index.account_availability VALUES
         \\  ('did:plc:suspended', false, 'suspended', 'current_pds', NULL, NULL, 'https://pds.example', 1000)
@@ -287,4 +308,17 @@ test "PostgreSQL buyers: claimed receipts for the good, verified, newest first" 
     }, "did:plc:artist", other_space);
     try std.testing.expectEqual(@as(usize, 0), none.data.len);
     try std.testing.expectEqual(@as(usize, 0), fake.checks);
+    // out of time: stop checking instead of failing every remaining receipt
+    fake.checks = 0;
+    fake.out_of_time = true;
+    const cut = try list(a, .{
+        .pool = pool,
+        .policies = fake.source(),
+        .evidence = fake.evidence(),
+        .policy_collection = "fm.plyr.policy",
+        .space_type = "fm.plyr.audio",
+        .profile_collection = "fm.plyr.actor.profile",
+    }, "did:plc:artist", test_space);
+    try std.testing.expectEqual(@as(usize, 0), cut.data.len);
+    try std.testing.expectEqual(@as(usize, 2), fake.checks);
 }
