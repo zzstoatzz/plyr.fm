@@ -33,6 +33,7 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 		HTMLMediaElement.prototype.play = function () { this.muted = true; return play.call(this); };
 	});
 	await context.route('**/xrpc/fm.plyr.unspecced.getTrackBuyers*', async route => {
+		console.log('  buyers asked: ' + decodeURIComponent(route.request().url().split('uri=')[1] ?? '') + ' extra=' + extraGoods.length);
 		const response = await route.fetch();
 		const body = await response.json();
 		body.data = [{ did: me, profile: { handle, display_name: 'live check' } }, ...body.data.filter(buyer => buyer.did !== me)];
@@ -55,7 +56,7 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 
 	await check(`${name}: now playing says you bought it`, async () => {
 		await article.getByRole('button', { name: 'Play', exact: true }).click();
-		await (await page.getByTestId('player-dock').count() ? page.getByTestId('player-dock') : page).getByRole('button', { name: 'Open now playing' }).first().click();
+		await page.getByRole('button', { name: 'Open now playing' }).first().dispatchEvent('click');
 		const now = page.getByRole('dialog', { name: 'Now playing' });
 		await now.getByTestId('owned-line').filter({ hasText: 'you bought this on bazaar' }).first().waitFor();
 		assert.equal(await now.getByRole('link', { name: /^Buy utter disbelief/ }).count(), 0, 'no buy link in now playing');
@@ -73,6 +74,7 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 		await page.waitForTimeout(4000);
 		page.off('response', collect);
 		assert.ok(seen.size, 'album record uri');
+		console.log('  album uris seen: ' + [...seen].join(' '));
 		extraGoods.push(...[...seen].filter(uri => !uri.includes('fm.plyr.track/')));
 		await page.reload();
 		await page.getByTestId('owned-line').filter({ hasText: 'you bought this on bazaar' }).first().waitFor();
