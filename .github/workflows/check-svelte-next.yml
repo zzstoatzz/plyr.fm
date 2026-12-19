@@ -507,3 +507,34 @@ jobs:
           name: live-radio
           path: /tmp/plyr-live-radio
           if-no-files-found: ignore
+  verify-live-owned:
+    needs: deploy
+    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: next-live-browser
+    defaults:
+      run:
+        working-directory: next/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: next
+      - run: bun run playwright install --with-deps chromium webkit
+      - name: verify a buyer sees "you bought this" and no buy link on every surface
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-owned.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-owned
+          path: /tmp/plyr-live-owned
+          if-no-files-found: ignore
+
