@@ -55,7 +55,7 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 
 	await check(`${name}: now playing says you bought it`, async () => {
 		await article.getByRole('button', { name: 'Play', exact: true }).click();
-		await page.getByRole('button', { name: 'Open now playing' }).filter({ visible: true }).first().click();
+		await (await page.getByTestId('player-dock').count() ? page.getByTestId('player-dock') : page).getByRole('button', { name: 'Open now playing' }).first().click();
 		const now = page.getByRole('dialog', { name: 'Now playing' });
 		await now.getByTestId('owned-line').filter({ hasText: 'you bought this on bazaar' }).first().waitFor();
 		assert.equal(await now.getByRole('link', { name: /^Buy utter disbelief/ }).count(), 0, 'no buy link in now playing');
@@ -66,12 +66,14 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 	await check(`${name}: album page says you bought it when the receipt is for the album`, async () => {
 		await page.goto(trackUrl);
 		const albumLink = page.locator('article').getByRole('link', { name: 'youthful academics' }).first();
-		const albumResponse = page.waitForResponse(response => /fm\.plyr\.list\//.test(response.url()) || /getList|getAlbum/i.test(response.url()));
+		const seen = new Set();
+		const collect = async response => { try { const text = await response.text(); for (const match of text.matchAll(/at:\/\/did:plc:t44345nyd7jmxfs5hxs4doch\/fm\.plyr\.[a-z.]+\/[a-z0-9]+/g)) seen.add(match[0]); } catch {} };
+		page.on('response', collect);
 		await albumLink.click();
-		const json = await (await albumResponse).json().catch(() => ({}));
-		const uri = json?.record?.uri ?? json?.data?.record?.uri;
-		assert.ok(uri, 'album record uri');
-		extraGoods.push(uri);
+		await page.waitForTimeout(4000);
+		page.off('response', collect);
+		assert.ok(seen.size, 'album record uri');
+		extraGoods.push(...[...seen].filter(uri => !uri.includes('fm.plyr.track/')));
 		await page.reload();
 		await page.getByTestId('owned-line').filter({ hasText: 'you bought this on bazaar' }).first().waitFor();
 		assert.equal(await page.getByRole('link', { name: /^Buy youthful academics/ }).count(), 0, 'no album buy link');
