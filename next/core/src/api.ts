@@ -200,8 +200,9 @@ export class ApiError extends PlainError {
 
 /** What a failed play tells the appview: no account, no listener, and the audio host rather than its full URL. */
 export interface PlaybackProblemReport {
-	/** where the app gave up: looking up or attaching audio, the player's own error, audio that never started, a seek, or the account queue */
-	stage: 'load' | 'player' | 'startup' | 'seek' | 'queue';
+	/** where the app gave up: looking up or attaching audio, the player's own error, audio that never started, a seek, the account queue,
+	 * or the app itself stopped answering taps while this track played */
+	stage: 'load' | 'player' | 'startup' | 'seek' | 'queue' | 'stall';
 	error: string;
 	/** the device's recent playback events (`playbackTrail`), so the report says how it got there */
 	trail?: string;

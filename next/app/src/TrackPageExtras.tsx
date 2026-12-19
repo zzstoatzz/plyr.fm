@@ -6,7 +6,7 @@ import { api } from './api-client';
 import { Heading, useResource, type Play } from './CatalogPieces';
 import { Action } from './controls';
 import { Chapters } from './NowPlayingDetails';
-import { usePlayback } from './playback';
+import { usePlayback, usePlaybackTime } from './playback';
 import { shareLink } from './ShareLink';
 import { Prose } from './Text';
 import { TrackRows } from './TrackRows';
@@ -37,10 +37,11 @@ export function TrackNotes({ track, onPlay }: { track: Track; onPlay: Play }) {
   const { chapters, prose } = useMemo(() => parseChapters(track.metadata.description, duration), [track.metadata.description, duration]);
   const playFrom = usePlayFrom(track, onPlay);
   const here = player.queue[player.index]?.id === track.id;
+  const time = usePlaybackTime(here);
   if (!track.metadata.description) return null;
   return <View testID="track-notes" style={{ alignSelf: 'stretch', gap: 12, marginTop: 8 }}>
     {prose ? <Prose>{prose}</Prose> : null}
-    {chapters.length > 0 && <Chapters chapters={chapters} position={here ? player.status.currentTime : -1} playing={here && player.status.playing} seek={playFrom} />}
+    {chapters.length > 0 && <Chapters chapters={chapters} position={here ? time : -1} playing={here && player.status.playing} seek={playFrom} />}
   </View>;
 }
 
@@ -48,7 +49,7 @@ export function TrackNotes({ track, onPlay }: { track: Track; onPlay: Play }) {
 export function ShareAt({ track }: { track: Track }) {
   const player = usePlayback();
   const here = player.queue[player.index]?.id === track.id;
-  const at = Math.floor(player.status.currentTime);
+  const at = Math.floor(usePlaybackTime(here));
   if (!here || at < 1) return null;
   return <Action label={`share at ${clock(at)}`} onPress={() => void shareLink(`/track/${encodeURIComponent(track.id)}?t=${at}`)} />;
 }

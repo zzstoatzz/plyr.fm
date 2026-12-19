@@ -1,7 +1,7 @@
 import { useAudioPlayerStatus } from 'expo-audio';
 import { useOutputPlayer } from './audio-output';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PlaybackScope, usePlayback } from './playback-context';
+import { PlaybackScope, usePlayback, usePlaybackTime } from './playback-context';
 import { useAppPreferences } from './preference-context';
 import { radioPosition, type RadioSnapshot, type RadioSong, type RadioStation } from '@plyr/next-core/radio';
 import { usePlayerAccounting } from './use-player-accounting';
@@ -126,6 +126,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 export function RadioPlayback({ children }: { children: ReactNode }) {
   const radio = useRadio();
   const solo = usePlayback();
+  const soloTime = usePlaybackTime();
   const [, tick] = useState(0);
   const tuned = !!radio.station;
   useEffect(() => {
@@ -135,7 +136,7 @@ export function RadioPlayback({ children }: { children: ReactNode }) {
   }, [tuned]);
   const { station, song, snapshot, status, listening } = radio;
   // Always the same element, so tuning in or out never remounts the dock or now playing below it.
-  if (!station || !song || !snapshot) return <PlaybackScope value={solo}>{children}</PlaybackScope>;
+  if (!station || !song || !snapshot) return <PlaybackScope value={{ ...solo, status: { ...solo.status, currentTime: soloTime } }}>{children}</PlaybackScope>;
   const position = radioPosition(snapshot);
   return <PlaybackScope value={{
     ...solo,

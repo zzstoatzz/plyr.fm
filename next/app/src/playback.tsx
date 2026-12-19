@@ -23,9 +23,9 @@ import { useRemoteTrackControls } from './use-remote-track-controls';
 import { lockScreenMetadata } from './remote-track-controls';
 import { toast } from './toast';
 import { playbackFor, useWarmUpcoming } from './playback-lookup';
-import { FailureReports, reportPlaybackProblem, STILL_PREPARING } from './playback-problem-report';
+import { FailureReports, reportPlaybackProblem, STILL_PREPARING, useStallReports } from './playback-problem-report';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
-import { PlaybackScope, type Playback } from './playback-context';
+import { PlaybackScope, type PlaybackSource } from './playback-context';
 
 const viewQueue = { label: 'view queue', href: '/queue' } as const;
 
@@ -63,6 +63,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   const [pendingSeek, setPendingSeek] = useState<{ source: number; seconds: number; local: boolean; landed?: number } | null>(null);
   const objectUrl = useRef<string | null>(null);
   const current = queue[index];
+  useStallReports(current);
   // a failure the listener sees is reported once, whichever path gave up (load and player errors report in `load`)
   const failures = useRef(new FailureReports()).current, fail = (stage: 'startup' | 'seek' | 'queue', message: string) => { setError(message); if (!privateMode.current) failures.report(privateQueue.current.queue[privateQueue.current.index], stage, message, sequence.current); };
   const status = ready ? emittedStatus : { ...emittedStatus, playing: false, isLoaded: false, didJustFinish: false,
@@ -445,7 +446,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     currentTime: personal.position(), duration: personal.duration(), error: null } : status;
   useEffect(() => { if (remoteOutput) setError(null); }, [personal.remote?.personal?.output?.clientId, current?.id]);
   const accountVisible = (previousAccount.current === null || previousAccount.current === auth.did) && (!privatePlayback || previousRpc.current === auth.rpc);
-  const value: Playback = {
+  const value: PlaybackSource = {
     jam: accountVisible ? jam.jam : undefined,
     canSeek: !jam.jam || jam.jam.canSeek && jam.jam.phase === 'connected',
     seekPreview: jam.jam ? jam.jam.pendingSeekMs === undefined ? undefined : jam.jam.pendingSeekMs / 1000 : (pendingSeek?.source === sequence.current ? pendingSeek.seconds : undefined) ?? (remoteOutput || privatePlayback ? undefined : personal.restoredPosition),
@@ -529,4 +530,4 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   return <PlaybackScope value={value}>{children}</PlaybackScope>;
 }
 
-export { usePlayback, type Playback } from './playback-context';
+export { usePlayback, usePlaybackClock, usePlaybackTime, type Playback } from './playback-context';

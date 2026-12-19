@@ -1,4 +1,5 @@
-import { Platform } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import type { PlaybackProblemReport, Track } from '@plyr/next-core/api';
@@ -6,6 +7,7 @@ import { playbackEvents, playbackTrail, recordPlayback, urlHost } from '@plyr/ne
 import { api } from './api-client';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { listenBlock } from '@plyr/next-core/listen-blocked';
+import { describeStall, StallWatch } from './stall-watch';
 
 export const STILL_PREPARING = 'this track is still being prepared. try again in a moment.';
 
@@ -43,4 +45,27 @@ export class FailureReports {
     recordPlayback('failure shown', { stage, error: message });
     reportPlaybackProblem(track, stage, message, this.last.track?.id === track.id ? this.last : {});
   }
+}
+
+/** While a public track is on air, a JS thread too busy to answer taps is reported once it answers again, with the trail. */
+export function useStallReports(current: Track | undefined) {
+  const track = useRef(current);
+  track.current = current;
+  useEffect(() => {
+    const watch = new StallWatch();
+    let steady = AppState.currentState === 'active';
+    const change = AppState.addEventListener('change', () => { steady = false; });
+    const timer = setInterval(() => {
+      const active = AppState.currentState === 'active';
+      const stall = watch.tick(Date.now(), active && steady);
+      steady = active;
+      if (!stall) return;
+      const message = describeStall(stall);
+      recordPlayback('app stalled', { busyMs: stall.busyMs, longestMs: stall.longestMs });
+      console.warn('[playback] app stalled', message);
+      const on = track.current;
+      if (on && !isPrivateTrack(on)) reportPlaybackProblem(on, 'stall', message);
+    }, StallWatch.tickMs);
+    return () => { clearInterval(timer); change.remove(); };
+  }, []);
 }
