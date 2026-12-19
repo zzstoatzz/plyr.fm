@@ -70,16 +70,10 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 	await check(`${name}: album page says you bought it when the receipt is for the album`, async () => {
 		await page.goto(trackUrl);
 		const albumLink = page.locator('article').getByRole('link', { name: 'youthful academics' }).first();
-		const seen = new Set();
-		const collect = async response => { try { const text = await response.text(); for (const match of text.matchAll(/at:\/\/did:plc:t44345nyd7jmxfs5hxs4doch\/fm\.plyr\.[a-z.]+\/[a-z0-9]+/g)) seen.add(match[0]); } catch {} };
-		page.on('response', collect);
+		// alb_{did suffix}.{rkey} is the album record at://did:plc:{suffix}/fm.plyr.list/{rkey}: the receipt names it
+		const [, suffix, rkey] = /alb_([a-z0-9]+)\.([a-z0-9]+)/.exec(await albumLink.getAttribute('href'));
+		extraGoods.push(`at://did:plc:${suffix}/fm.plyr.list/${rkey}`);
 		await albumLink.click();
-		await page.waitForTimeout(4000);
-		page.off('response', collect);
-		assert.ok(seen.size, 'album record uri');
-		console.log('  album uris seen: ' + [...seen].join(' '));
-		extraGoods.push(...[...seen].filter(uri => !uri.includes('fm.plyr.track/')));
-		await page.reload();
 		await page.getByTestId('owned-line').filter({ hasText: 'you bought this on bazaar' }).first().waitFor();
 		assert.equal(await page.getByRole('link', { name: /^Buy youthful academics/ }).count(), 0, 'no album buy link');
 		await page.screenshot({ path: `${output}/album-${name.replace(' ', '-')}.png` });
