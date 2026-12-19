@@ -20,6 +20,8 @@ export interface PermissionSet {
 	include: string;
 	/** the parts a host expands `include` into */
 	parts: string[];
+	/** parts added after the set was first published, which sessions granted the older set don't hold */
+	added: string[];
 	doc: PermissionSetDoc;
 }
 
@@ -29,6 +31,8 @@ interface SetSpec {
 	detail: string;
 	description: string;
 	parts: readonly string[];
+	/** parts of `parts` added after the set was first published */
+	added?: readonly string[];
 }
 
 /** one granular scope part as a permission-set permission; rpc parts inherit the include's audience */
@@ -78,6 +82,10 @@ export function permissionSet(spec: SetSpec): PermissionSet {
 		id: spec.id,
 		include: `include:${spec.id}${aud ? `?aud=${encodeURIComponent(aud)}` : ''}`,
 		parts: permissions.map(permission => partFor(permission, aud ?? '')),
+		added: (spec.added ?? []).map(part => {
+			if (!spec.parts.includes(part)) throw new Error(`${part} is not a part of ${spec.id}`);
+			return partFor(permissionFor(part).permission, aud ?? '');
+		}),
 		doc: {
 			lexicon: 1,
 			id: spec.id,

@@ -83,3 +83,10 @@ instead. Add one when something bites.
   `storedSessionDids()` in `src/storage.ts` lists the MMKV store
   `expo-atproto-oauth-client.session`, whose keys are dids. Recheck the id and
   key layout when bumping `@atproto/oauth-client-expo`.
+- **A part added to a permission set goes in the set's `added` list.**
+  `upgradeScope` asks for `include:fm.plyr.authFull` only when a session holds
+  every part of the set, and sessions granted the set before it grew lack the
+  new part. List each later part in `added` (core `auth-config.ts`, FULL_SET),
+  or those sessions fall back to asking part by part and never pick up the
+  growth. A fresh sign-in right after the deploy that grows the set can still
+  get the old set for a few minutes, until the lexicon publish lands.

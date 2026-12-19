@@ -33,7 +33,7 @@ test('an expanded full set grants everything the part-by-part sign-in did', () =
 	for (const scope of [signedIn, config.GRANULAR_SCOPE_PARTS.join(' ')]) {
 		for (const check of [config.hasJamGrant, config.hasSyncGrant, config.hasUploadGrant, config.hasDownloadGrant, config.hasPolicyGrant,
 			config.hasCommentGrant, config.hasPreferencesGrant, config.hasReportGrant]) assert.ok(check(scope), check.name);
-		for (const check of [config.hasPrivatePublishGrant, config.hasPrivateDeleteGrant, config.hasCloseGrant, config.hasPlaylistGrant]) assert.ok(check(scope, did), check.name);
+		for (const check of [config.hasPrivatePublishGrant, config.hasPrivateDeleteGrant, config.hasPrivateEditGrant, config.hasCloseGrant, config.hasPlaylistGrant]) assert.ok(check(scope, did), check.name);
 	}
 	assert.ok(config.hasModeratorGrant(expanded(moderate.parts)));
 });
@@ -49,6 +49,15 @@ test('upgrading a set session asks for the set again, not its parts', () => {
 	assert.deepEqual(scope.split(' ').sort(), ['atproto', full.include, 'blob:*/*', config.REPORT_SCOPE, ...TEAL_SCOPE_PARTS].sort());
 	const queue = upgradeScope(registered, signedIn, config.MODERATOR_SCOPE_PARTS, did, config.ACTIVE_SETS);
 	assert.ok(queue.split(' ').includes(moderate.include) && queue.split(' ').includes(full.include));
+});
+
+test('a session granted the set before it grew still asks for the set, and so picks up what it gained', () => {
+	assert.ok(full.added.length > 0);
+	const older = `atproto ${expanded(full.parts.filter(part => !full.added.includes(part)))} blob:*/* ${config.REPORT_SCOPE}`;
+	const scope = upgradeScope(registered, older, TEAL_SCOPE_PARTS, did, config.ACTIVE_SETS);
+	assert.deepEqual(scope.split(' ').sort(), ['atproto', full.include, 'blob:*/*', config.REPORT_SCOPE, ...TEAL_SCOPE_PARTS].sort());
+	assert.ok(!config.hasPrivateEditGrant(older, did));
+	assert.ok(config.hasPrivateEditGrant(signedIn, did));
 });
 
 test('a session from before the sets moves onto them at its next upgrade', () => {

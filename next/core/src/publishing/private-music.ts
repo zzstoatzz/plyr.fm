@@ -327,12 +327,45 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
         throw error;
       }
     }
+    /**
+     * Rewrites an only-you track in place with a new title or cover, keeping every other field.
+     * `artwork: null` removes the cover; leaving it out keeps the current one.
+     */
+    async function edit(rkey: string, input: { title?: string; artwork?: MediaFile | null }): Promise<Track> {
+      const did = current();
+      if (!auth.privateEditing) throw new PlainError('sign in again to edit this track.');
+      const title = input.title?.trim();
+      if (input.title !== undefined && !title) throw new PlainError('a track needs a title.');
+      if (title && new TextEncoder().encode(title).length > 256) throw new PlainError('that text is too long. try a shorter version.');
+      const artwork = input.artwork;
+      if (artwork && (!(ARTWORK_TYPES as readonly string[]).includes(artwork.type) || !Number.isSafeInteger(artwork.size) || artwork.size <= 0 || artwork.size > MAX_ARTWORK_BYTES)) throw new PlainError('choose a PNG, JPEG, WebP, or GIF cover up to 10 MB.');
+      await policy();
+      const found = await read(rkey);
+      const uri = `${privateSpace(did)}/${did}/${NSID.track}/${rkey}`;
+      if (found === undefined) throw new PlainError('couldn’t find this track.');
+      if (!object(found) || found.uri !== uri || !object(found.value) || found.value.$type !== NSID.track) throw new PlainError('could not load this track.');
+      const record: Record<string, unknown> = { ...found.value };
+      if (title) record.title = title;
+      if (artwork === null) delete record.imageBlob;
+      else if (artwork) {
+        const image = await artwork.arrayBuffer();
+        current();
+        if (image.byteLength !== artwork.size) throw new PlainError('the selected cover changed. choose it again.');
+        const cover = await request('com.atproto.repo.uploadBlob', undefined, image, artwork.type);
+        if (!object(cover) || !object(cover.blob)) throw new PlainError('could not confirm the cover upload.');
+        record.imageBlob = cover.blob;
+      }
+      // space putRecord has no swap; only the owner writes here
+      const saved = await request('com.atproto.space.putRecord', undefined, { space: privateSpace(did), repo: did, collection: NSID.track, rkey, record });
+      if (!object(saved) || saved.uri !== uri || typeof saved.cid !== 'string') throw new PlainError('could not confirm the change. check the track before trying again.');
+      return withArtwork(privateTrack(did, rkey, saved.cid, record), record);
+    }
     const deletion = privateDeletion({ owner, current, policy, allowed: auth.privateDeleting,
       pending: () => privateCreateStorage.load(current()),
       read,
       send: rkey => request('com.atproto.space.deleteRecord', undefined, { space: privateSpace(current()), repo: current(), collection: NSID.track, rkey }),
     });
-    return { upload, recover, list, track, deletion,
+    return { upload, recover, list, track, edit, deletion,
       pending: async () => privateCreateStorage.load(current()),
       archive: async (operation: PrivateCreate, archived: boolean) => { owned(operation); await privateCreateStorage.archive(operation, archived); },
       dismiss: async (operation: PrivateCreate, keepExisting = false) => {

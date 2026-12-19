@@ -27,6 +27,12 @@ function fixture() {
       records.set(body.rkey, body.record);
       return json({ uri: `${space}/${owner}/fm.plyr.track/${body.rkey}`, cid: 'bafyrecord' });
     }
+    if (method === 'com.atproto.space.putRecord') {
+      const body = JSON.parse(String(init.body));
+      if (body.space !== `at:space/${owner}/fm.plyr.privateMedia/self`) return json({ error: 'InvalidRequest' }, 400);
+      records.set(body.rkey, body.record);
+      return json({ uri: `${space}/${owner}/fm.plyr.track/${body.rkey}`, cid: 'bafyedited' });
+    }
     if (method === 'com.atproto.space.getRecord') {
       const value = records.get(params.get('rkey') ?? '');
       return value ? json({ uri: `${space}/${owner}/fm.plyr.track/${params.get('rkey')}`, cid: 'bafyrecord', value }) : json({ error: 'RecordNotFound' }, 400);
@@ -38,7 +44,7 @@ function fixture() {
     }
     return json({ error: 'UnknownMethod' }, 404);
   } };
-  const auth = { did: owner, rpc: 'https://pds.fixture', agent, privatePublishing: true, privateDeleting: true } as never;
+  const auth = { did: owner, rpc: 'https://pds.fixture', agent, privatePublishing: true, privateDeleting: true, privateEditing: true } as never;
   const stored: PrivateCreate[] = [];
   const storage = {
     load: async () => stored, put: async (operation: PrivateCreate) => { stored.push(operation); },
@@ -122,4 +128,36 @@ test('a reload keeps covers already drawn for the same records', () => {
   const [kept, fresh] = keepPrivateCovers([track('a'), track('b')], [track('a', 'blob:a'), track('c', 'blob:c')]);
   assert.equal((kept as { media: { artwork?: { url: string } } }).media.artwork?.url, 'blob:a');
   assert.equal((fresh as { media: { artwork?: unknown } }).media.artwork, undefined);
+});
+
+test('adding a cover to an only-you track rewrites its record in place and keeps every other field', async () => {
+  const { records, blobs, auth, storage } = fixture();
+  records.set('3jzfcijpj2z2a', { $type: 'fm.plyr.track', title: 'dumbojazz', artist: 'me', description: 'from soundcloud', tags: ['jazz'], fileType: 'wav',
+    audioBlob: { $type: 'blob', ref: { $link: audioCid }, mimeType: 'audio/wav', size: 9 }, createdAt: '2026-12-16T00:00:00.000Z', duration: 61 });
+  const pds = library.privatePds(auth, () => auth, storage, () => '3jzfcijpj2z2b', async () => 'blob:cover');
+  const edited = await pds.edit('3jzfcijpj2z2a', { artwork: file('image/jpeg', 5) });
+  assert.deepEqual(blobs, ['image/jpeg']);
+  const record = records.get('3jzfcijpj2z2a') as Record<string, unknown>;
+  assert.deepEqual((record.imageBlob as { ref: unknown }).ref, { $link: imageCid });
+  assert.deepEqual({ ...record, imageBlob: undefined }, { $type: 'fm.plyr.track', title: 'dumbojazz', artist: 'me', description: 'from soundcloud', tags: ['jazz'], fileType: 'wav',
+    audioBlob: { $type: 'blob', ref: { $link: audioCid }, mimeType: 'audio/wav', size: 9 }, createdAt: '2026-12-16T00:00:00.000Z', duration: 61, imageBlob: undefined });
+  assert.equal(edited.record.cid, 'bafyedited');
+  assert.equal(edited.media.artwork?.url, 'blob:cover');
+
+  await pds.edit('3jzfcijpj2z2a', { title: ' renamed ', artwork: null });
+  const renamed = records.get('3jzfcijpj2z2a') as Record<string, unknown>;
+  assert.equal(renamed.title, 'renamed');
+  assert.equal('imageBlob' in renamed, false);
+});
+
+test('editing an only-you track needs the edit grant, a title, and a supported cover', async () => {
+  const { records, blobs, auth, storage } = fixture();
+  records.set('3jzfcijpj2z2a', { $type: 'fm.plyr.track', title: 'song', artist: 'me', createdAt: '2026-12-16T00:00:00.000Z', audioBlob: { $type: 'blob', ref: { $link: audioCid }, mimeType: 'audio/wav', size: 9 } });
+  const pds = library.privatePds(auth, () => auth, storage, () => '3jzfcijpj2z2b');
+  await assert.rejects(pds.edit('3jzfcijpj2z2a', { title: '  ' }), /title/);
+  await assert.rejects(pds.edit('3jzfcijpj2z2a', { artwork: file('image/heic', 5) }), /cover/);
+  await assert.rejects(pds.edit('3jzfcijpj2z2c', { title: 'x' }), /couldn’t find/);
+  const withoutGrant = { ...(auth as object), privateEditing: false } as never;
+  await assert.rejects(library.privatePds(withoutGrant, () => withoutGrant, storage, () => 'x').edit('3jzfcijpj2z2a', { title: 'x' }), /sign in again/);
+  assert.deepEqual(blobs, []);
 });

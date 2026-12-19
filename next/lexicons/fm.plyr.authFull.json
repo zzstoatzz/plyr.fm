@@ -175,6 +175,20 @@
         {
           "type": "permission",
           "resource": "space",
+          "spaceType": "fm.plyr.privateMedia",
+          "authority": "self",
+          "skey": "self",
+          "collection": [
+            "fm.plyr.track"
+          ],
+          "action": [
+            "read",
+            "update"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
           "spaceType": "fm.plyr.next.audio",
           "authority": "self",
           "collection": [
