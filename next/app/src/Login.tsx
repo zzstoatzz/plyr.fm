@@ -6,7 +6,7 @@ import { createAccount, login, useAuth } from './auth';
 import { Action, Copy, InlineLink, Page, row } from './controls';
 import { returnPath } from './return-path';
 import { AccountPicker } from './AccountPicker';
-import { signInPreview, type SignInPreview } from '@plyr/next-core/sign-in-preview';
+import { useSignInPreview } from './use-sign-in-preview';
 import { ACCOUNT_HOSTS, createAccountCopy } from '@plyr/next-core/account-hosts';
 
 export default function Login() {
@@ -19,13 +19,13 @@ export default function Login() {
   const [showHelp, setShowHelp] = useState(false);
   const [creating, setCreating] = useState(create === '1');
   const [handle, setHandle] = useState('');
-  const [preview, setPreview] = useState<SignInPreview>();
   const [provider, setProvider] = useState<(typeof ACCOUNT_HOSTS)[number]>(ACCOUNT_HOSTS[0]);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const pending = useRef(false);
   const identifier = handle.trim().replace(/^at:\/\//, '').replace(/^@/, '');
+  const preview = useSignInPreview(identifier, !creating);
   // signed in already, this screen is for signing in again (a permission this session doesn't have)
   const again = !!auth.did;
   const prefilled = useRef(false);
@@ -43,18 +43,6 @@ export default function Login() {
   }, [auth.ready, auth.did, intent, onYouTab]);
 
   useEffect(() => {
-    if (creating || busy || !(identifier.includes('.') || identifier.startsWith('did:'))) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const timer = setTimeout(() => {
-      void signInPreview(identifier, signal)
-        .then(account => { if (account && !signal.aborted) setPreview(account); })
-        .catch(() => {});
-    }, 300);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [identifier, creating, busy]);
-
-  useEffect(() => {
     if (!busy) return;
     const timer = setTimeout(() => setSlow(true), 4000);
     return () => clearTimeout(timer);
@@ -62,7 +50,6 @@ export default function Login() {
 
   function updateHandle(value: string) {
     setHandle(value);
-    setPreview(undefined);
     setError(undefined);
   }
 

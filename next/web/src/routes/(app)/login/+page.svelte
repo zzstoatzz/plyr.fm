@@ -8,7 +8,7 @@
 	import { returnPath } from '@plyr/next-core/return-path';
 	import AccountInput from '$lib/AccountInput.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
-	import { signInPreview, type SignInPreview } from '@plyr/next-core/sign-in-preview';
+	import { previewSignIn, typedAccount } from '$lib/account/sign-in-preview.svelte';
 
 	let account = $state.raw(auth.getAuth());
 	let handle = $state('');
@@ -44,20 +44,8 @@
 	});
 
 	// who the handle is and where the sign-in goes, shown before leaving plyr.fm
-	let preview = $state.raw<SignInPreview>();
-	const identifier = $derived(handle.trim().replace(/^at:\/\//, '').replace(/^@/, ''));
-	$effect(() => {
-		const query = identifier;
-		preview = undefined;
-		if (creating || !(query.includes('.') || query.startsWith('did:'))) return;
-		const controller = new AbortController();
-		const timer = setTimeout(() => {
-			void signInPreview(query, controller.signal)
-				.then(account => { if (account && !controller.signal.aborted) preview = account; })
-				.catch(() => {});
-		}, 300);
-		return () => { clearTimeout(timer); controller.abort(); };
-	});
+	const lookup = previewSignIn(() => typedAccount(handle), () => !creating);
+	const preview = $derived(lookup.current);
 	const signInHost = $derived(preview?.sign_in_host);
 
 	async function create() {
@@ -72,7 +60,7 @@
 	}
 
 	async function submit(value: string, deviceOnly = page.url.searchParams.get('deviceOnly') === 'true') {
-		const identifier = value.trim().replace(/^at:\/\//, '').replace(/^@/, '');
+		const identifier = typedAccount(value);
 		if (!identifier || busy) return;
 		handle = identifier;
 		failure = '';
