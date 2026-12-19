@@ -49,7 +49,7 @@ async function signedInContext(browserType, options) {
 	page.on('dialog', dialog => dialog.accept());
 	await page.goto(app + '/upload');
 	await account.signIn(page, () => {});
-	await page.waitForURL(url => url.origin === app);
+	await page.waitForURL(app + '/upload');
 	return { browser, context, page };
 }
 
@@ -85,7 +85,6 @@ let owner;
 try {
 	owner = await signedInContext(chromium, { viewport: { width: 390, height: 850 }, hasTouch: true });
 	const { page } = owner;
-	await page.goto(app + '/upload');
 	const editor = page.locator('form:visible');
 	await editor.getByLabel('audio file', { exact: true }).setInputFiles(file);
 	await editor.getByRole('textbox', { name: 'title', exact: true }).fill(title);
@@ -119,6 +118,8 @@ try {
 	}
 } catch (error) {
 	failures.push(`setup: ${error.message.split('\n')[0]}`);
+	await owner?.page.screenshot({ path: `${output}/gated-timing-setup.png`, fullPage: true }).catch(() => {});
+	console.log((await owner?.page.locator('body').innerText().catch(() => '') ?? '').replace(/\s+/g, ' ').slice(0, 600));
 } finally {
 	if (owner) {
 		const { page } = owner;
