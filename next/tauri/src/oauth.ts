@@ -8,8 +8,7 @@ declare global {
     }
 }
 
-const redirect = 'fm.plyr.next:/oauth/callback';
-if (authConfig.NATIVE_REDIRECT_URI !== redirect) throw new Error('incorrect desktop OAuth registration');
+const redirect = authConfig.NATIVE_REDIRECT_URI as `${string}.${string}:/${string}`;
 
 type Options = ConstructorParameters<typeof BrowserClient>[0];
 
