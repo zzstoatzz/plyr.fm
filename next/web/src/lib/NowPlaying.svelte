@@ -35,6 +35,7 @@
 	import { freshTracks } from './listening/fresh-tracks';
 	import { onMount } from 'svelte';
 	import ExplicitMark from './ui/ExplicitMark.svelte';
+	import LinkedText from './ui/LinkedText.svelte';
 	import { isExplicit } from '@plyr/next-core/content-labels';
 
 	let { close, pull }: { close?: () => void; pull?: DockPull } = $props();
@@ -226,7 +227,7 @@
 					<div class="avatar"><Artwork src={current.artist.profile.avatar_url ?? undefined} /></div>
 					<span><strong>{current.artist.profile.display_name || artistName(current)}</strong><small>@{current.artist.profile.handle}</small></span><Icon name="chevron" size={19} />
 				</a>
-				{#if current.artist.profile.bio}<p class="artist-bio" data-testid="now-playing-artist-bio">{current.artist.profile.bio}</p>{/if}{/if}
+				{#if current.artist.profile.bio}<p class="artist-bio" data-testid="now-playing-artist-bio"><LinkedText text={current.artist.profile.bio} /></p>{/if}{/if}
 				{#if !player.liveStation}
 					{#if tags.length}
 						<nav class="tags" aria-label="Tags" data-testid="now-playing-tags">
@@ -236,7 +237,7 @@
 					{#key current.id}<TrackBuy track={current} />{/key}
 				{/if}
 			{/if}
-			{#if chapters.prose}<p class="description">{chapters.prose}</p>{/if}
+			{#if chapters.prose}<p class="description"><LinkedText text={chapters.prose} /></p>{/if}
 			{#if !player.liveStation}{#key current.id}<AccessSummary track={current} />{/key}{/if}
 			{#if !player.liveStation && chapters.chapters.length}
 				<section class="chapters" aria-label="Tracklist">
