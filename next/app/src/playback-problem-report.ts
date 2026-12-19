@@ -48,9 +48,9 @@ export class FailureReports {
 }
 
 /** While a public track is on air, a JS thread too busy to answer taps is reported once it answers again, with the trail. */
-export function useStallReports(current: Track | undefined) {
-  const track = useRef(current);
-  track.current = current;
+export function useStallReports(current: Track | undefined, playing: boolean) {
+  const track = useRef({ current, playing });
+  track.current = { current, playing };
   useEffect(() => {
     const watch = new StallWatch();
     let steady = AppState.currentState === 'active';
@@ -63,8 +63,8 @@ export function useStallReports(current: Track | undefined) {
       const message = describeStall(stall);
       recordPlayback('app stalled', { busyMs: stall.busyMs, longestMs: stall.longestMs });
       console.warn('[playback] app stalled', message);
-      const on = track.current;
-      if (on && !isPrivateTrack(on)) reportPlaybackProblem(on, 'stall', message);
+      const { current: on, playing: audible } = track.current;
+      if (!__DEV__ && audible && on && !isPrivateTrack(on)) reportPlaybackProblem(on, 'stall', message);
     }, StallWatch.tickMs);
     return () => { clearInterval(timer); change.remove(); };
   }, []);

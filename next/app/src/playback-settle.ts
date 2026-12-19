@@ -44,13 +44,14 @@ export function createPlaybackClock(initial = 0) {
 
 export type PlaybackClock = ReturnType<typeof createPlaybackClock>;
 
-/** Wrappers that always call the newest function of that name, so actions keep one identity for the provider's life. */
+/** Wrappers that always call the newest function of that name, so actions keep one identity for the provider's life.
+ * An optional action that has since gone away does nothing. */
 export function createStableActions<T extends object>(latest: () => T) {
   const wrappers = new Map<string, (...args: unknown[]) => unknown>();
   return (key: string) => {
     let wrapper = wrappers.get(key);
     if (!wrapper) {
-      wrapper = (...args: unknown[]) => (latest() as Record<string, (...args: unknown[]) => unknown>)[key](...args);
+      wrapper = (...args: unknown[]) => (latest() as Record<string, ((...args: unknown[]) => unknown) | undefined>)[key]?.(...args);
       wrappers.set(key, wrapper);
     }
     return wrapper;

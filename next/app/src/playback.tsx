@@ -63,7 +63,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   const [pendingSeek, setPendingSeek] = useState<{ source: number; seconds: number; local: boolean; landed?: number } | null>(null);
   const objectUrl = useRef<string | null>(null);
   const current = queue[index];
-  useStallReports(current);
+  useStallReports(current, emittedStatus.playing);
   // a failure the listener sees is reported once, whichever path gave up (load and player errors report in `load`)
   const failures = useRef(new FailureReports()).current, fail = (stage: 'startup' | 'seek' | 'queue', message: string) => { setError(message); if (!privateMode.current) failures.report(privateQueue.current.queue[privateQueue.current.index], stage, message, sequence.current); };
   const status = ready ? emittedStatus : { ...emittedStatus, playing: false, isLoaded: false, didJustFinish: false,

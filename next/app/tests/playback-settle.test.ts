@@ -50,6 +50,13 @@ test('stable actions keep one identity and call the newest function', () => {
   assert.equal(seek(4), 'new 4');
 });
 
+test('a wrapper whose action went away does nothing instead of throwing', () => {
+  let latest: { pauseAtEnd?: (id: string | null) => void } = { pauseAtEnd: () => {} };
+  const pauseAtEnd = createStableActions(() => latest)('pauseAtEnd');
+  latest = {};
+  assert.doesNotThrow(() => pauseAtEnd(null));
+});
+
 test('the clock tells its listeners only when the position moves', () => {
   const clock = createPlaybackClock(0);
   let heard = 0;
