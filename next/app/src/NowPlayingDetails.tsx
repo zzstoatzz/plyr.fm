@@ -64,7 +64,7 @@ export function NowPlayingDetails({ track, plays, navigate, position, playing, s
         </Pressable>
       </View> : <>
         <Tags track={track} navigate={navigate} />
-        <Buy track={track} navigate={navigate} />
+        <Buy track={track} />
       </>}
       {prose ? <Prose links style={body}>{prose}</Prose> : null}
       <AccessSummary track={track} style={quiet} />
@@ -99,7 +99,7 @@ export function Tags({ track, navigate, centered, testID = 'now-playing-tags' }:
 }
 
 /** The buy link (the artist's own, else the store their receipt rule names) and, beside it, who bought the track. */
-function Buy({ track, navigate }: { track: Track; navigate: (target: Href) => void }) {
+function Buy({ track }: { track: Track }) {
   const theme = useAppearance();
   const { offer: listed } = useTrackSelling(track);
   const buyers = useTrackBuyers(track.id);
@@ -120,7 +120,7 @@ function Buy({ track, navigate }: { track: Track; navigate: (target: Href) => vo
     {open && <Sheet title="bought by" close={() => setOpen(false)}>
       {people.map(person => <Row key={person.did} round image={person.profile?.avatar_url} title={buyerName(person)}
         subtitle={person.profile?.handle ? `@${person.profile.handle}` : undefined}
-        onPress={() => { setOpen(false); navigate(`/u/${encodeURIComponent(person.profile?.handle || person.did)}`); }} />)}
+        href={{ pathname: '/u/[handle]', params: { handle: person.profile?.handle || person.did } }} onNavigate={() => setOpen(false)} />)}
     </Sheet>}
   </View>;
 }

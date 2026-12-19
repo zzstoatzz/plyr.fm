@@ -35,10 +35,19 @@
 
 	let panel = $state<HTMLDivElement>();
 	let trigger = $state<HTMLButtonElement>();
+	let open = $state(false);
 	const id = $props.id();
+	// the now playing pane scrolls under a fixed popover, so it follows its button
+	$effect(() => {
+		if (!open) return;
+		const position = () => { if (panel && trigger) placePopover(panel, trigger); };
+		document.addEventListener('scroll', position, true);
+		window.addEventListener('resize', position);
+		return () => { document.removeEventListener('scroll', position, true); window.removeEventListener('resize', position); };
+	});
 	function toggle() {
 		if (!panel || !trigger) return;
-		if (panel.matches(':popover-open')) { panel.hidePopover(); return; }
+		if (open) { panel.hidePopover(); return; }
 		panel.showPopover();
 		placePopover(panel, trigger);
 	}
@@ -48,12 +57,12 @@
 	<div class="buyline">
 		{#if checkout}<a class="buy" href={checkout.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${track.metadata.title}, ${checkout.label} (opens in a new tab)`}><Icon name="external" size={16} /> <span>buy · {checkout.label}</span></a>{/if}
 		{#if people.length}
-			<button bind:this={trigger} class="bought" type="button" data-testid="now-playing-bought" aria-controls={id} aria-label={`${boughtLine(people.length)}: see who`} onclick={toggle}>
+			<button bind:this={trigger} class="bought" type="button" data-testid="now-playing-bought" aria-expanded={open} aria-controls={id} aria-label={`${boughtLine(people.length)}: see who`} onclick={toggle}>
 				<span class="faces" aria-hidden="true">{#each people.slice(0, 3) as person (person.did)}<span class="face"><Artwork src={person.profile?.avatar_url ?? undefined} fallbackIcon="user" /></span>{/each}</span>
 				<span><strong>{boughtCount(people.length)}</strong> bought this</span>
 			</button>
-			<div bind:this={panel} {id} popover="auto" data-player-no-pull role="group" aria-label="People who bought this track" class="people">
-				<header><strong>bought by</strong><button class="icon-button" type="button" aria-label="Close" onclick={() => panel?.hidePopover()}><Icon name="x" size={16} /></button></header>
+			<div bind:this={panel} {id} popover="auto" data-player-no-pull role="group" aria-label="People who bought this track" class="people" ontoggle={(event: ToggleEvent) => { open = event.newState === 'open'; }}>
+				<header><strong>bought by</strong><button class="icon-button" type="button" aria-label="Close buyers" onclick={() => panel?.hidePopover()}><Icon name="x" size={16} /></button></header>
 				{#each people as person (person.did)}
 					<a href={resolve('/(app)/u/[actor]', { actor: person.profile?.handle || person.did })}><span class="avatar"><Artwork src={person.profile?.avatar_url ?? undefined} fallbackIcon="user" /></span><span class="who"><span>{buyerName(person)}</span>{#if person.profile?.handle}<small>@{person.profile.handle}</small>{/if}</span></a>
 				{/each}
