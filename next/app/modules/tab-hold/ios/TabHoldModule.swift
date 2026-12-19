@@ -1,7 +1,7 @@
 import ExpoModulesCore
 import UIKit
 
-/// Holding an item in the app's UITabBar emits `onHold` with the item's position.
+/// Holding the last item in the app's UITabBar emits `onHold` and keeps the tab from switching on lift.
 /// react-native-screens' native tabs expose taps only, so the recognizer goes on the bar itself.
 public class TabHoldModule: Module {
   private let watcher = TabHoldWatcher()
@@ -11,20 +11,22 @@ public class TabHoldModule: Module {
     Events("onHold")
 
     OnCreate {
-      self.watcher.onHold = { [weak self] index, count in
-        self?.sendEvent("onHold", ["index": index, "count": count])
-      }
+      self.watcher.onHold = { [weak self] in self?.sendEvent("onHold") }
     }
 
     /// Finds the tab bar and adds the recognizer once; safe to call again after the bar is rebuilt.
     AsyncFunction("attach") { () -> Bool in
       return self.watcher.attach()
     }.runOnQueue(.main)
+
+    AsyncFunction("detach") {
+      self.watcher.detach()
+    }.runOnQueue(.main)
   }
 }
 
 final class TabHoldWatcher: NSObject, UIGestureRecognizerDelegate {
-  var onHold: ((Int, Int) -> Void)?
+  var onHold: (() -> Void)?
 
   func attach() -> Bool {
     guard let bar = Self.findTabBar() else { return false }
@@ -36,15 +38,22 @@ final class TabHoldWatcher: NSObject, UIGestureRecognizerDelegate {
     return true
   }
 
+  func detach() {
+    guard let bar = Self.findTabBar() else { return }
+    for recognizer in bar.gestureRecognizers ?? [] where recognizer.delegate === self {
+      bar.removeGestureRecognizer(recognizer)
+    }
+  }
+
   @objc private func held(_ gesture: UILongPressGestureRecognizer) {
     guard gesture.state == .began, let bar = gesture.view as? UITabBar else { return }
     let items = bar.items ?? []
     guard !items.isEmpty else { return }
     let point = gesture.location(in: bar)
-    let index = Self.itemIndex(in: bar, items: items, at: point)
+    guard Self.itemIndex(in: bar, items: items, at: point) == items.count - 1 else { return }
     Self.cancelOtherGestures(in: bar, except: gesture)
     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-    onHold?(index, items.count)
+    onHold?()
   }
 
   func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
