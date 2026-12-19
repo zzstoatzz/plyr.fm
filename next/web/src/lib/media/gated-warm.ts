@@ -17,6 +17,13 @@ auth.subscribe(() => {
 
 /** resolves a gated track before it is pressed; true when this account can play it, null when not gated or signed out */
 export const warmTrack = (track: Track) => warmer.warm(track);
+
+/** warms a gated track and starts reading its audio: for a track about to play (its page is open, it's next) */
+export async function readyTrack(track: Track): Promise<void> {
+	if (!await warmer.warm(track)) return;
+	const record = await warmer.record(track);
+	if (record) await (await import('./gated-audio')).readAheadProtectedAudio(record).catch(() => undefined);
+}
 export { isGatedTrack };
 
 /** Svelte action: warms a gated track's audio once its row comes into view or a pointer reaches it */

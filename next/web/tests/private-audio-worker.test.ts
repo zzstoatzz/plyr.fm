@@ -27,7 +27,8 @@ function fixture(upstream: (url: string, init: RequestInit) => Promise<Response>
     request(range?: string, method = 'GET', clientId = 'owner') {
       return new Promise<Response>(resolve => fetchEvent?.({ clientId, request: new Request(url, { method, headers: range ? { range } : {} }), respondWith: response => resolve(response) }));
     },
-    release() { admitted = false; messageEvent?.({ source: { id: 'owner' }, data: { type: 'plyr-private-audio-release', id } }); }
+    release() { admitted = false; messageEvent?.({ source: { id: 'owner' }, data: { type: 'plyr-private-audio-release', id } }); },
+    admit() { admitted = true; }
   };
 }
 
@@ -68,13 +69,13 @@ test('a copied URL in another tab has no admission and released URLs stop workin
   assert.equal(f.calls.length, 0);
 });
 
-test('release aborts an active upstream fetch and cancels its body', async () => {
+test('release aborts an active ranged upstream fetch and cancels its body', async () => {
   let aborted = false;
   const f = fixture(async (_url, init) => {
     init.signal?.addEventListener('abort', () => { aborted = true; });
-    return new Response(new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array([1])); } }));
+    return new Response(new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array([1])); } }), { status: 206, headers: { 'content-length': '10' } });
   });
-  const response = await f.request();
+  const response = await f.request('bytes=0-9');
   const reader = response.body!.getReader();
   await reader.read();
   f.release();
@@ -128,4 +129,16 @@ test('a PDS that ignores Range is downloaded once and every range is answered fr
   assert.equal(whole.status, 200);
   assert.deepEqual(new Uint8Array(await whole.arrayBuffer()), bytes);
   assert.equal(f.calls.length, 1);
+});
+
+test('a blob read ahead under one URL is reused by the play that follows under another', async () => {
+  let calls = 0;
+  const f = fixture(async () => { calls += 1; return new Response(Uint8Array.from({ length: 100 }, (_, i) => i), { status: 200, headers: { 'content-length': '100' } }); });
+  const ahead = await f.request('bytes=0-1');
+  await ahead.arrayBuffer();
+  f.release();
+  f.admit();
+  const play = await f.request('bytes=50-51');
+  assert.deepEqual([...new Uint8Array(await play.arrayBuffer())], [50, 51]);
+  assert.equal(calls, 1);
 });

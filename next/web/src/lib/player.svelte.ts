@@ -23,7 +23,7 @@ import { api } from './api';
 import { auth } from './auth';
 import { authConfig } from './auth-config';
 import { playbackSource } from './media/playback-source';
-import { isGatedTrack, timeGatedStart, warmTrack } from './media/gated-warm';
+import { isGatedTrack, readyTrack, timeGatedStart } from './media/gated-warm';
 import type { AudioSource } from './media/gated-audio';
 import { joinLiveEdge, liveStream } from './media/live-stream';
 import { consumeQueueLogin, registerQueueLogin } from './storage/queue-login';
@@ -730,7 +730,7 @@ class Player {
 		if (this.privateMode && !privateLibrary.ownsPrivateTrack(track, auth.getAuth().did)) return false;
 		// a gated track next in line is resolved now, so advancing to it only fetches its audio
 		const after = tracks[index + 1];
-		if (after) void warmTrack(after);
+		if (after) void readyTrack(after);
 		return this.#loadMedia(track, signal => playbackSource(track, signal, () => { if (!signal.aborted) this.preparing = true; }), !this.privateMode);
 	}
 

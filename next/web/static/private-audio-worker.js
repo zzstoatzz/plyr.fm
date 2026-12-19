@@ -1,18 +1,17 @@
 const prefix = '/__plyr_private_audio/';
 const active = new Map();
 let activeCount = 0;
-// a PDS that ignores Range sends the whole blob to every request: keep that one download per source and answer
-// every range from it, so a browser that probes a range (Safari) can start before the whole file arrives
+// a PDS that ignores Range sends the whole blob to every request: keep that one download per blob (per tab) and
+// answer every range from it, so a browser that probes a range (Safari) starts before the whole file arrives, and a
+// play the page readied ahead (track page, next in the queue) finds its bytes already arriving
 const downloads = new Map();
 
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 self.addEventListener('message', event => {
   if (event.data?.type !== 'plyr-private-audio-release' || !event.source?.id) return;
-  const key = `${event.source.id}:${event.data.id}`;
-  const requests = active.get(key);
+  const requests = active.get(`${event.source.id}:${event.data.id}`);
   if (requests) for (const controller of requests) controller.abort();
-  drop(key);
 });
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
@@ -29,9 +28,9 @@ function drop(key) {
 }
 
 function keep(key, body, size, controller) {
-  const client = key.slice(0, key.indexOf(':'));
-  // a tab holds its current track and the one before it, never every track it has played
-  const held = [...downloads.keys()].filter(other => other.startsWith(client + ':'));
+  const client = key.slice(0, key.indexOf('|'));
+  // a tab holds two blobs (now and next), never every track it has played
+  const held = [...downloads.keys()].filter(other => other.startsWith(client + '|'));
   for (const other of held.slice(0, Math.max(0, held.length - 1))) drop(other);
   const download = { buffer: new Uint8Array(size), received: 0, done: false, error: null, waiters: new Set(), controller,
     notify() { for (const wake of download.waiters) wake(); download.waiters.clear(); },
@@ -165,7 +164,8 @@ async function serve(event, id) {
       streaming = true;
       return new Response(slice(download, selected, clean), { status: range ? 206 : 200, headers });
     };
-    const held = downloads.get(key);
+    const blob = `${event.clientId}|${source.url}`;
+    const held = downloads.get(blob);
     if (held && !held.error && held.buffer.byteLength === source.size) return sliced(held);
     // the upstream request outlives this one when its whole body becomes the held download
     const upstreamController = new AbortController();
@@ -188,10 +188,10 @@ async function serve(event, id) {
     if (upstream.status === 200) {
       const actual = upstream.headers.get('content-length');
       if (actual !== null && Number(actual) !== source.size) { await upstream.body.cancel(); return denied(502); }
-      const existing = downloads.get(key);
+      const existing = downloads.get(blob);
       if (existing && !existing.error) { await upstream.body.cancel(); return sliced(existing); }
       shared = true;
-      return sliced(keep(key, upstream.body, source.size, upstreamController));
+      return sliced(keep(blob, upstream.body, source.size, upstreamController));
     }
     const length = selected.end - selected.start + 1;
     const actualLength = upstream.headers.get('content-length');

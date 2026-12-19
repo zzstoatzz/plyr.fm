@@ -8,7 +8,7 @@ import { createGatedAudio, isSpaceCredentialRequest, type GatedAudioSource } fro
 import { auth } from '$lib/auth';
 import type { PrivateArtwork } from '@plyr/next-core/publishing/private-music';
 import { MAX_ARTWORK_BYTES } from '@plyr/next-core/publishing/artwork-model';
-import { preparePrivateAudio, privateAudioUrl, releasePrivateAudio } from './private-audio';
+import { preparePrivateAudio, privateAudioUrl, readAheadPrivateAudio, releasePrivateAudio } from './private-audio';
 
 export const { resolveGatedAudio, warmGatedAudio, openSpaceBlob } = createGatedAudio<P256Keypair, LexMap>({
 	isSpaceAtUriString, createSpaceSigHeaders, encapsulate, formatMacRequest, parseSpaceToken,
@@ -28,6 +28,14 @@ export function warmProtectedAudio(uri: string): Promise<boolean> {
 	if (!account.agent) return Promise.resolve(false);
 	void preparePrivateAudio().catch(() => undefined);
 	return warmGatedAudio(uri, account, { fetch: (url, init) => fetch(url, init), keypair: () => P256Keypair.create() });
+}
+
+/** Reads a gated track's audio ahead of its press (the track page, next in the queue) for an account that may play it. */
+export async function readAheadProtectedAudio(uri: string): Promise<void> {
+	const account = auth.getAuth();
+	if (!account.agent) return;
+	const source = await resolveGatedAudio(uri, account, { fetch: (url, init) => fetch(url, init), keypair: () => P256Keypair.create() });
+	await readAheadPrivateAudio(source);
 }
 
 /** The account once its session has been restored, so a signed-in listener is never told to sign in while it loads. */

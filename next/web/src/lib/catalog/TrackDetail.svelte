@@ -34,7 +34,7 @@
 	import ExplicitMark from '$lib/ui/ExplicitMark.svelte';
 	import { isExplicit } from '@plyr/next-core/content-labels';
 	import LinkedText from '$lib/ui/LinkedText.svelte';
-	import { warmTrack } from '$lib/media/gated-warm';
+	import { readyTrack } from '$lib/media/gated-warm';
 	let { track, ownerActions, playTrack = player.play.bind(player) }: { track: Track; ownerActions?: Snippet; playTrack?: (track: Track) => void } = $props();
 	const context = $derived(tracksContext([track]));
 	const playState = $derived(contextState(context));
@@ -44,8 +44,8 @@
 	let sharedTrack = $state<string>();
 	let account = $state.raw(auth.getAuth());
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
-	// an open gated track page readies its press (credential + record) for whoever is signed in
-	$effect(() => { if (account.agent) void warmTrack(track); });
+	// an open gated track page readies its press (credential, record, first bytes) for whoever may play it
+	$effect(() => { if (account.agent) void readyTrack(track); });
 	const reportable = $derived(!!account.agent && account.did !== track.artist.did);
 	let reporting = $state(false);
 	let reporter = $state<ReportSheet>();
