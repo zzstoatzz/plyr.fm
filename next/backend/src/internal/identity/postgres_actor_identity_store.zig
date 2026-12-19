@@ -87,6 +87,7 @@ const due_query =
     \\  UNION SELECT owner_did FROM plyr_index.list_records WHERE NOT deleted
     \\  UNION SELECT owner_did FROM plyr_index.profile_records WHERE NOT deleted
     \\  UNION SELECT owner_did FROM plyr_index.like_records WHERE NOT deleted
+    \\  UNION SELECT owner_did FROM plyr_index.access_records WHERE NOT deleted
     \\)
     \\SELECT owners.owner_did
     \\FROM owners
@@ -183,7 +184,7 @@ test "PostgreSQL identities prefer the plyr profile name and refresh on profile 
     _ = try pool.exec("CREATE SCHEMA plyr_index", .{});
     try createTestTable(pool);
     try @import("../projection/postgres_profile_store.zig").createTestTable(pool);
-    inline for (.{ "track_records", "list_records", "like_records" }) |table|
+    inline for (.{ "track_records", "list_records", "like_records", "access_records" }) |table|
         _ = try pool.exec("CREATE TABLE plyr_index." ++ table ++ " (owner_did text NOT NULL, deleted boolean NOT NULL)", .{});
     _ = try pool.exec(
         \\INSERT INTO plyr_index.profile_records (record_uri, record_cid, owner_did, collection,

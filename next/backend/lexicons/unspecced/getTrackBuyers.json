@@ -1,0 +1,26 @@
+{
+  "lexicon": 1,
+  "id": "fm.plyr.unspecced.getTrackBuyers",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Accounts holding a store-signed receipt for what the artist's receipt rule on the track names, newest purchase first, and the goods that count. The response body is the appview's own JSON shape, not yet specified here.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT-URI of the fm.plyr.track record."
+          }
+        },
+        "required": [
+          "uri"
+        ]
+      },
+      "output": {
+        "encoding": "application/json"
+      }
+    }
+  }
+}

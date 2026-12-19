@@ -41,6 +41,7 @@ pub const Method = enum {
     reportPlaybackProblem,
     getTrackLikes,
     getTrackComments,
+    getTrackBuyers,
     getTags,
     getTrackChart,
     getTrackSuggestions,
@@ -111,7 +112,7 @@ const Spec = struct {
 fn spec(method: Method) Spec {
     return switch (method) {
         .listTracks => .{ .renames = &.{ .{ .xrpc = "artistDid", .v1 = "artist_did" }, .{ .xrpc = "hiddenTag", .v1 = "hidden_tag" } } },
-        .getTrack, .getPlayback, .recordPlay, .reportPlaybackProblem, .getTrackLikes, .getTrackComments => .{ .subject = .track },
+        .getTrack, .getPlayback, .recordPlay, .reportPlaybackProblem, .getTrackLikes, .getTrackComments, .getTrackBuyers => .{ .subject = .track },
         .getAlbum => .{ .subject = .album },
         .getPlaylist => .{ .subject = .playlist },
         .getArtist, .getArtistMetrics, .getActorLikes => .{ .subject = .actor },
@@ -172,6 +173,7 @@ pub fn handle(
         .reportPlaybackProblem => try playback_problems.report(request, allocator, app.playback_store, app.track_collection, app.cors, app.io, id, request_id),
         .getTrackLikes => try tracks.likes(request, allocator, app.track_store, app.like_store, app.track_collection, app.like_collection, app.profile_collection, app.cors, id, request_id),
         .getTrackComments => try tracks.comments(request, allocator, app.track_store, app.comment_store, app.track_collection, app.comment_collection, app.profile_collection, app.cors, id, request_id),
+        .getTrackBuyers => try tracks.buyersOf(request, allocator, app.io, app.track_store, app.track_collection, app.profile_collection, app.managed_space, app.space_caches, app.space_index, app.cors, id, request_id),
         .getTags => try tracks.tags(request, allocator, app.track_store, app.track_collection, app.cors, request_id),
         .getTrackChart => try charts.tracks(request, allocator, app.track_chart_store, app.track_collection, app.profile_collection, app.like_collection, app.cors, app.io, request_id),
         .getTrackSuggestions => try suggestions.tracks(request, allocator, app.track_suggestion_store, .{ .track = app.track_collection, .profile = app.profile_collection, .like = app.like_collection }, app.cors, request_id),
