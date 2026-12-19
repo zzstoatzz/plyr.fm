@@ -23,7 +23,7 @@ import { api } from './api';
 import { auth } from './auth';
 import { authConfig } from './auth-config';
 import { playbackSource } from './media/playback-source';
-import { warmTrack } from './media/gated-warm';
+import { isGatedTrack, warmTrack } from './media/gated-warm';
 import type { AudioSource } from './media/gated-audio';
 import { joinLiveEdge, liveStream } from './media/live-stream';
 import { consumeQueueLogin, registerQueueLogin } from './storage/queue-login';
@@ -746,6 +746,7 @@ class Player {
 		this.error = undefined;
 		this.preparing = false;
 		let media: AudioSource | undefined;
+		const started = performance.now();
 		try {
 			try { media = await resolve(source.signal); }
 			finally { if (this.#audioSource === source) this.preparing = false; }
@@ -756,6 +757,7 @@ class Player {
 			else audio.src = media.url;
 			source.signal.throwIfAborted();
 			this.#mediaTrack = track;
+			if (isGatedTrack(track) && !isPrivateTrack(track)) this.#timeGatedStart(audio, track, started, source.signal);
 			if (count) this.#token = this.#listening.begin(track.id, crypto.randomUUID(), track.metadata.duration_seconds);
 			this.#describeMedia(track);
 			return true;
@@ -769,6 +771,17 @@ class Player {
 			}
 			return false;
 		}
+	}
+
+	/** a bought track should start as fast as a public one: a slow start is reported with how long the press took */
+	#timeGatedStart(audio: HTMLAudioElement, track: Track, started: number, signal: AbortSignal) {
+		const resolved = Math.round(performance.now() - started);
+		audio.addEventListener('playing', () => {
+			const ms = Math.round(performance.now() - started);
+			if (ms <= 1200 || signal.aborted) return;
+			void api.reportPlaybackProblem(track.record.uri, { stage: 'startup', error: `slow gated start ${ms}ms (audio resolved at ${resolved}ms)`,
+				platform: navigator.userAgent.slice(0, 160), version: 'web' }).catch(() => undefined);
+		}, { once: true, signal });
 	}
 
 	#ready(): Promise<void> {
