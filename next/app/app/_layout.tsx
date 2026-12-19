@@ -27,6 +27,7 @@ import { TermsHost } from '../src/TermsPrompt';
 import { LegacyGatedHost } from '../src/LegacyGated';
 import { SiriHost } from '../src/siri/SiriHost';
 import { AccountSheet } from '../src/account/AccountSheet';
+import { onLastTabHold } from '../modules/tab-hold';
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -62,8 +63,9 @@ function Shell() {
   const auth = useAuth();
   const avatar = useMyAvatar(usesLiquidTabs ? null : auth.did);
   useFinishPendingLike();
-  // holding the you tab opens your accounts, like the desktop chip on web (the iOS 26 native tab bar takes no hold)
+  // holding the you tab opens your accounts, like the desktop chip on web
   const [accounts, setAccounts] = useState(false);
+  useEffect(() => usesLiquidTabs && auth.did ? onLastTabHold(() => setAccounts(true)) : undefined, [auth.did]);
   const tabs: { label: string; href: Href; icon: Icon; active: boolean }[] = [
     { label: 'Home', href: '/(main)/(home)', icon: House, active: tab === '(home)' },
     { label: 'Search', href: '/(main)/(search)/search', icon: Search, active: tab === '(search)' },
