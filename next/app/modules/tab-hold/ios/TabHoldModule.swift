@@ -42,12 +42,23 @@ final class TabHoldWatcher: NSObject, UIGestureRecognizerDelegate {
     guard !items.isEmpty else { return }
     let point = gesture.location(in: bar)
     let index = Self.itemIndex(in: bar, items: items, at: point)
+    Self.cancelOtherGestures(in: bar, except: gesture)
     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     onHold?(index, items.count)
   }
 
   func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
     true
+  }
+
+  /// The bar selects a tab when its own press gesture ends; toggling those recognizers off cancels
+  /// the press, so letting go after a hold leaves the current tab in place.
+  private static func cancelOtherGestures(in view: UIView, except hold: UIGestureRecognizer) {
+    for recognizer in view.gestureRecognizers ?? [] where recognizer !== hold && recognizer.isEnabled {
+      recognizer.isEnabled = false
+      recognizer.isEnabled = true
+    }
+    for subview in view.subviews { cancelOtherGestures(in: subview, except: hold) }
   }
 
   /// Item views aren't public; match the held point against them when UIKit exposes them,
