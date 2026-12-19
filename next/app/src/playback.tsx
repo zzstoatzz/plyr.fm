@@ -23,7 +23,7 @@ import { useRemoteTrackControls } from './use-remote-track-controls';
 import { lockScreenMetadata } from './remote-track-controls';
 import { toast } from './toast';
 import { playbackFor, useWarmUpcoming } from './playback-lookup';
-import { FailureReports, reportPlaybackProblem, STILL_PREPARING, useStallReports } from './playback-problem-report';
+import { FailureReports, reportPlaybackProblem, reportSlowGatedStart, STILL_PREPARING, useStallReports } from './playback-problem-report';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
 import { PlaybackScope, type PlaybackSource } from './playback-context';
 
@@ -200,6 +200,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         if (!getAuth().ready) await restoreAuth();
         if (request !== sequence.current) return false;
         url = await gatedAudioUrl(space.record, getAuth());
+        recordPlayback("gated", { request, elapsedMs: Date.now() - startedAt });
       } else if (availability === 'available' && delivery?.url) {
         url = delivery.url;
       } else if (availability === 'available' && artifact?.cid && Platform.OS !== 'ios') {
@@ -241,6 +242,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
           startupOver.current = request;
           if (!privateTrack) console.info('[playback] startup settled', { request, track: track.id, position: player.currentTime, finished: event.didJustFinish, elapsedMs: Date.now() - startedAt });
           recordPlayback("started", { request, elapsedMs: Date.now() - startedAt });
+          if (availability === 'gated' && !privateTrack) reportSlowGatedStart(track, startedAt, audio);
           setStarting((pending) => pending === request ? null : pending);
         } else if (event.playing) rolling = true;
       });

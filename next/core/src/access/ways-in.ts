@@ -60,3 +60,14 @@ export function waysIn({ artist, rules, offer, support, viewer }: WaysInInput): 
   const note = linkNote ?? (bought && viewer ? 'already bought it? press play.' : bought ? 'already bought it? sign in with the account you bought it on.' : undefined);
   return { ways, ...(note ? { note } : {}), admitted: false };
 }
+
+/**
+ * what a listener the artist's PDS already let in sees instead of the ways in: the purchase it found, when the
+ * rules say a purchase is how in. Undefined when the rules name no purchase (nothing to say).
+ */
+export function yoursLine(rules: WaysInInput['rules']): string | undefined {
+  const receipt = rules.find(({ rule }) => rule.kind === 'receipt');
+  if (receipt && receipt.rule.kind === 'receipt') return `you bought this on ${formatProvider(receipt.rule.format)?.name ?? 'another store'}`;
+  if (rules.some(({ rule }) => rule.kind === 'purchase')) return 'you bought this';
+  return undefined;
+}

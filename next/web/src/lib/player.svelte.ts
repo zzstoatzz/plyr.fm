@@ -23,6 +23,7 @@ import { api } from './api';
 import { auth } from './auth';
 import { authConfig } from './auth-config';
 import { playbackSource } from './media/playback-source';
+import { isGatedTrack, timeGatedStart, warmTrack } from './media/gated-warm';
 import type { AudioSource } from './media/gated-audio';
 import { joinLiveEdge, liveStream } from './media/live-stream';
 import { consumeQueueLogin, registerQueueLogin } from './storage/queue-login';
@@ -727,6 +728,9 @@ class Player {
 		const track = tracks[index];
 		if (!track || this.liveStation || this.privateMode !== isPrivateTrack(track)) return false;
 		if (this.privateMode && !privateLibrary.ownsPrivateTrack(track, auth.getAuth().did)) return false;
+		// a gated track next in line is resolved now, so advancing to it only fetches its audio
+		const after = tracks[index + 1];
+		if (after) void warmTrack(after);
 		return this.#loadMedia(track, signal => playbackSource(track, signal, () => { if (!signal.aborted) this.preparing = true; }), !this.privateMode);
 	}
 
@@ -742,6 +746,7 @@ class Player {
 		this.error = undefined;
 		this.preparing = false;
 		let media: AudioSource | undefined;
+		const started = performance.now();
 		try {
 			try { media = await resolve(source.signal); }
 			finally { if (this.#audioSource === source) this.preparing = false; }
@@ -752,6 +757,7 @@ class Player {
 			else audio.src = media.url;
 			source.signal.throwIfAborted();
 			this.#mediaTrack = track;
+			if (isGatedTrack(track) && !isPrivateTrack(track)) timeGatedStart(audio, track, started, source.signal);
 			if (count) this.#token = this.#listening.begin(track.id, crypto.randomUUID(), track.metadata.duration_seconds);
 			this.#describeMedia(track);
 			return true;

@@ -52,12 +52,17 @@ async function prepare() {
 	});
 }
 
-export async function privateAudioUrl(source: GatedAudioSource): Promise<string> {
+/** Registers the streaming worker once; called ahead of a press so the press doesn't wait for it. */
+export function preparePrivateAudio(): Promise<void> {
 	registration ??= new Promise<void>((resolve, reject) => {
 		const timer = setTimeout(() => reject(new Error('could not start protected streaming')), 10_000);
 		void prepare().then(resolve, reject).finally(() => clearTimeout(timer));
 	}).catch(error => { registration = undefined; throw error; });
-	await registration;
+	return registration;
+}
+
+export async function privateAudioUrl(source: GatedAudioSource): Promise<string> {
+	await preparePrivateAudio();
 	const id = crypto.randomUUID();
 	sources.set(id, source);
 	return new URL(prefix + id, location.origin).href;

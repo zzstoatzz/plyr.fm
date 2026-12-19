@@ -561,7 +561,7 @@ max_lines = 634
 
 [[rules]]
 path = "next/web/src/lib/player.svelte.ts"
-max_lines = 885
+max_lines = 891
 
 [[rules]]
 path = "next/web/src/lib/atlas/renderer.ts"
@@ -585,7 +585,7 @@ max_lines = 515
 
 [[rules]]
 path = "next/app/src/playback.tsx"
-max_lines = 533
+max_lines = 535
 
 [[rules]]
 path = "next/backend/src/main.zig"
