@@ -3,7 +3,7 @@ import type { Track } from '@plyr/next-core/api';
 import { createGatedWarmer, isGatedTrack } from '@plyr/next-core/gated-warm';
 import { api } from './api-client';
 import { getAuth, subscribeAuth } from './auth-state';
-import { warmGatedTrack } from './gated-audio';
+import { preloadGatedTrack, warmGatedTrack } from './gated-audio';
 
 const warmer = createGatedWarmer({
 	signedIn: () => !!getAuth().agent,
@@ -19,6 +19,19 @@ subscribeAuth(() => {
 
 /** resolves a gated track before it is pressed; true when this account can play it, null when not gated or signed out */
 export const warmTrack = (track: Track) => warmer.warm(track);
+
+/** warms a gated track and starts its audio download, for a press that's likely (track page, next in the queue) */
+export async function readyTrack(track: Track): Promise<void> {
+	if (!await warmer.warm(track)) return;
+	const record = await warmer.record(track);
+	if (record) await preloadGatedTrack(record, getAuth()).catch(() => undefined);
+}
+
+/** readies a gated track's press while its page is open */
+export function useReadyTrack(track: Track, signedIn: boolean) {
+	const gated = isGatedTrack(track);
+	useEffect(() => { if (gated && signedIn) void readyTrack(track); }, [track.id, gated, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+}
 
 /** warms a gated track while it's on screen; answers whether this account can play it (undefined while asking) */
 export function useGatedWarm(track: Track, signedIn: boolean): boolean | null | undefined {

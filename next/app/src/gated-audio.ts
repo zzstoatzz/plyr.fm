@@ -2,6 +2,7 @@ import { PlainError } from '@plyr/next-core/plain-error';
 import { P256Keypair } from '@atproto/crypto';
 import { getRandomBytesAsync, randomUUID } from 'expo-crypto';
 import { fetch } from 'expo/fetch';
+import { clearPreloadedSource, preload } from 'expo-audio';
 import type { Auth } from './auth-state';
 import { resolveGatedAudio, warmGatedAudio, type SpaceAudioTransport } from './gated-audio-shared';
 
@@ -22,6 +23,23 @@ const transport: SpaceAudioTransport = {
 /** Resolves a gated track before its press; true when this account may play it. */
 export function warmGatedTrack(uri: string, auth: Auth): Promise<boolean> {
 	return warmGatedAudio(uri, auth, transport);
+}
+
+const preloaded: string[] = [];
+
+/**
+ * Starts a gated track's download before its press (track page, next in the queue). expo-audio keeps the item by
+ * URL and hands it to the player when the same source is played, so the press finds its bytes already arriving.
+ * At most two are held, like the web player.
+ */
+export async function preloadGatedTrack(uri: string, auth: Auth): Promise<void> {
+	const source = await resolveGatedAudio(uri, auth, transport);
+	const headers = await source.headers();
+	await preload({ uri: source.url, headers: { ...headers, [PROGRESSIVE]: source.mimeType } });
+	const at = preloaded.indexOf(source.url);
+	if (at >= 0) preloaded.splice(at, 1);
+	preloaded.push(source.url);
+	while (preloaded.length > 2) void clearPreloadedSource({ uri: preloaded.shift()! });
 }
 
 export async function gatedAudioUrl(uri: string, auth: Auth): Promise<string> {
