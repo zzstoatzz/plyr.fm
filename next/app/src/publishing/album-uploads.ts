@@ -1,14 +1,15 @@
 import { PlainError } from '@plyr/next-core/plain-error';
 import { createMMKV } from 'react-native-mmkv';
-import { File as LocalFile } from 'expo-file-system';
+import { Directory, File as LocalFile, Paths } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 import { TID } from '@atproto/common-web';
 import { albumName } from '@plyr/next-core/collections/album-membership';
 import { readAlbumUploadPlan, type AlbumUploadPlan, type AlbumUploadSlot } from '@plyr/next-core/publishing/album-upload-plan';
+import { albumUploadFinisher } from '@plyr/next-core/publishing/album-upload-finish';
 import { draftInRecovery, queuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
 import { uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
 import type { FeaturedArtist, MediaFile, NewTrack } from '@plyr/next-core/pds';
-import type { Auth } from '../auth-state';
+import { getAuth, type Auth } from '../auth-state';
 import { createPds } from '../pds';
 import { uploadQueue } from './upload-queue';
 import { queuedDrafts, uploadStorage } from './upload-storage';
@@ -52,7 +53,25 @@ export function albumUploadCover(plan: AlbumUploadPlan): MediaFile | undefined {
   return { uri, name, type, size, arrayBuffer: () => file.arrayBuffer() };
 }
 
+// the picker's copy lives in the cache, which iOS can clear before the album is made
+const coverFolder = () => new Directory(Paths.document, 'plyr-album-upload-covers');
+
+async function keepCover(planId: string, cover: MediaFile & { uri: string }) {
+  const folder = coverFolder();
+  if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
+  const extension = cover.name.split('.').pop() || 'jpg';
+  const kept = new LocalFile(folder, `${planId}.${extension}`);
+  if (kept.exists) kept.delete();
+  await new LocalFile(cover.uri).copy(kept);
+  return kept.uri;
+}
+
 function forget(plan: AlbumUploadPlan) {
+  const value = covers.getString(plan.id);
+  if (value) {
+    try { const kept = new LocalFile((JSON.parse(value) as { uri: string }).uri); if (kept.uri.startsWith(coverFolder().uri) && kept.exists) kept.delete(); }
+    catch { /* a cover that can't be removed is only a stray file */ }
+  }
   plans.remove(plan.owner);
   covers.remove(plan.id);
   changed();
@@ -78,13 +97,15 @@ export async function startAlbumUpload(auth: Auth, artist: string, name: string,
   // held until every track is queued, so a queue update in between can't read the album as finished
   busy.add(owner);
   try {
+    if (cover?.uri) covers.set(plan.id, JSON.stringify({ uri: await keepCover(plan.id, { ...cover, uri: cover.uri }), name: cover.name, type: cover.type, size: cover.size }));
     plans.set(owner, JSON.stringify(readAlbumUploadPlan(plan, plan.owner)));
-    if (cover?.uri) covers.set(plan.id, JSON.stringify({ uri: cover.uri, name: cover.name, type: cover.type, size: cover.size }));
     for (const { input, id, reservedRkey } of entries) await uploadQueue.add(input, { owner: plan.owner, id, reservedRkey });
   } finally {
     busy.delete(owner);
     changed();
   }
+  // a track that finished while the album was still being queued asked to finish it and was turned away
+  void finisher.request(owner);
   return plan;
 }
 
@@ -125,8 +146,24 @@ export async function stopAlbumUpload(auth: Auth) {
   }
 }
 
-/** Once no track is still uploading, make the album from the ones that made it; the rest stay in upload recovery. */
-export async function finishAlbumUpload(auth: Auth): Promise<string | undefined> {
+/**
+ * Asks for the album to be made once no track is still uploading. Call it on every queue change:
+ * a change during a run runs it again after, and a failed run tries again, so the last track's change is never lost.
+ */
+export function finishAlbumUpload(auth: Auth) {
+  return auth.did ? finisher.request(auth.did) : Promise.resolve();
+}
+
+const finisher = albumUploadFinisher<string>({
+  run: async owner => {
+    const auth = getAuth();
+    // while the album is starting or stopping it waits; starting asks again when it's done
+    if (auth.did === owner) await makeAlbum(auth);
+  }
+});
+
+/** Make the album from the tracks that made it; the rest stay in upload recovery. */
+async function makeAlbum(auth: Auth): Promise<string | undefined> {
   const owner = auth.did;
   if (!owner || busy.has(owner)) return;
   busy.add(owner);
