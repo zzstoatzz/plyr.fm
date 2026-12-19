@@ -10,15 +10,16 @@ import { toast } from '../toast';
 import { WaysIn, useWaysIn } from '../access/WaysIn';
 import { useTrackSelling } from './use-selling';
 import { useBuyLinks } from './storefront';
-import { useGatedWarm } from '../gated-warm';
+import { useEffect } from 'react';
+import { warm } from '../playback-lookup';
 
 /** a track page's way to buy it, or, when it's closed to this listener, every way in */
 export function TrackSelling({ track, viewer }: { track: Track; viewer?: string | null }) {
   const theme = useAppearance();
   const { offer, support } = useTrackSelling(track);
   const ways = useWaysIn(track, offer, support);
-  // an open gated track page readies its press (credential + record) for whoever is signed in
-  useGatedWarm(track, !!viewer);
+  // an open track page readies its press: the playback lookup, and for a gated track the credential, record and first bytes
+  useEffect(() => { warm(track); }, [track.id, viewer]); // eslint-disable-line react-hooks/exhaustive-deps
   const buyLinks = useBuyLinks();
   const closed = !isPrivateTrack(track) && !isOpen(track) && !!track.access.space_uri && viewer !== track.artist.did;
   if (closed && (ways.granted === true || !ways.admitted)) return <WaysIn track={track} view={ways} />;
