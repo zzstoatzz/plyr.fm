@@ -50,6 +50,18 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 	await account.signIn(page, () => {});
 	await page.waitForURL(app + '/upload');
 
+	// first, before the track page registers the audio worker: a page it controls fetches past the faked buyers list
+	await check(`${name}: album page says you bought it when the receipt is for the album`, async () => {
+		const albumHref = '/album/alb_t44345nyd7jmxfs5hxs4doch.3n4vzksn3a32v';
+		// alb_{did suffix}.{rkey} is the album record at://did:plc:{suffix}/fm.plyr.list/{rkey}: the receipt names it
+		const [, suffix, rkey] = /alb_([a-z0-9]+)\.([a-z0-9]+)/.exec(albumHref);
+		extraGoods.push(`at://did:plc:${suffix}/fm.plyr.list/${rkey}`);
+		await page.goto(app + albumHref);
+		await page.getByTestId('owned-line').filter({ hasText: 'you bought this on bazaar' }).first().waitFor();
+		assert.equal(await page.getByRole('link', { name: /^Buy youthful academics/ }).count(), 0, 'no album buy link');
+		await page.screenshot({ path: `${output}/album-${name.replace(' ', '-')}.png` });
+		extraGoods.length = 0;
+	});
 	await page.goto(trackUrl);
 	const article = page.locator('article');
 	await check(`${name}: track page says you bought it`, () => article.getByTestId('owned-line').filter({ hasText: 'you bought this on bazaar' }).first().waitFor());
@@ -67,18 +79,6 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 		await page.evaluate(() => document.querySelectorAll('audio, video').forEach(media => media.pause()));
 	});
 
-	await check(`${name}: album page says you bought it when the receipt is for the album`, async () => {
-		await page.goto(trackUrl);
-		const albumLink = page.locator('article').getByRole('link', { name: 'youthful academics' }).first();
-		// alb_{did suffix}.{rkey} is the album record at://did:plc:{suffix}/fm.plyr.list/{rkey}: the receipt names it
-		const [, suffix, rkey] = /alb_([a-z0-9]+)\.([a-z0-9]+)/.exec(await albumLink.getAttribute('href'));
-		extraGoods.push(`at://did:plc:${suffix}/fm.plyr.list/${rkey}`);
-		await albumLink.click();
-		await page.getByTestId('owned-line').filter({ hasText: 'you bought this on bazaar' }).first().waitFor();
-		assert.equal(await page.getByRole('link', { name: /^Buy youthful academics/ }).count(), 0, 'no album buy link');
-		await page.screenshot({ path: `${output}/album-${name.replace(' ', '-')}.png` });
-		extraGoods.length = 0;
-	});
 	await browser.close();
 }
 console.log(failures ? `${failures} failed` : 'every surface says you bought it');
