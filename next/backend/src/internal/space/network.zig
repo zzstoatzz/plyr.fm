@@ -485,4 +485,5 @@ test {
 test {
     _ = @import("network_copy_test.zig");
     _ = @import("access_index.zig");
+    _ = @import("buyers.zig");
 }
