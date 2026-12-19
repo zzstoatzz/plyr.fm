@@ -1,7 +1,13 @@
 name: tauri desktop preview
 on:
   pull_request:
-    paths: ["next/tauri/**", "next/web/src/lib/auth*.ts", "next/core/src/auth-config.ts", ".github/workflows/tauri-preview.yml"]
+    paths:
+      [
+        "next/tauri/**",
+        "next/web/src/lib/auth*.ts",
+        "next/core/src/auth-config.ts",
+        ".github/workflows/tauri-preview.yml",
+      ]
 permissions:
   contents: read
 jobs:
