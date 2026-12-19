@@ -21,6 +21,7 @@ async function check(label, fn) {
 	catch (error) {
 		failures++; console.log(`FAIL ${label}: ${error.message.split('\n')[0]}`);
 		await current?.screenshot({ path: `${output}/fail-${label.replace(/[^a-z0-9]+/gi, '-')}.png`, fullPage: true }).catch(() => {});
+		console.log('  url: ' + current?.url() + ' h1: ' + await current?.locator('h1').first().textContent().catch(() => '?') + ' actions: ' + await current?.locator('.actions').first().textContent().catch(() => '?'));
 		console.log('  owned lines: ' + JSON.stringify(await current?.getByTestId('owned-line').allTextContents().catch(() => [])));
 	}
 }
@@ -42,6 +43,8 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 	});
 	const page = await context.newPage();
 	current = page;
+	page.on('console', m => { if (m.type() === 'error') console.log('  console error: ' + m.text().slice(0, 200)); });
+	page.on('pageerror', e => console.log('  pageerror: ' + e.message.slice(0, 200)));
 	page.setDefaultTimeout(30_000);
 	await page.goto(app + '/upload');
 	await account.signIn(page, () => {});
