@@ -15,9 +15,14 @@ const account = await browserAccount(handle, password, origin);
 const extraGoods = [];
 let failures = 0;
 
+let current;
 async function check(label, fn) {
 	try { await fn(); console.log(`ok   ${label}`); }
-	catch (error) { failures++; console.log(`FAIL ${label}: ${error.message.split('\n')[0]}`); }
+	catch (error) {
+		failures++; console.log(`FAIL ${label}: ${error.message.split('\n')[0]}`);
+		await current?.screenshot({ path: `${output}/fail-${label.replace(/[^a-z0-9]+/gi, '-')}.png`, fullPage: true }).catch(() => {});
+		console.log('  owned lines: ' + JSON.stringify(await current?.getByTestId('owned-line').allTextContents().catch(() => [])));
+	}
 }
 
 for (const [name, type, options] of [['chromium desktop', chromium, { viewport: { width: 1440, height: 900 } }], ['webkit iphone', webkit, devices['iPhone 13']]]) {
@@ -35,6 +40,7 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 		await route.fulfill({ response, json: body });
 	});
 	const page = await context.newPage();
+	current = page;
 	page.setDefaultTimeout(30_000);
 	await page.goto(app + '/upload');
 	await account.signIn(page, () => {});
@@ -49,7 +55,7 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 
 	await check(`${name}: now playing says you bought it`, async () => {
 		await article.getByRole('button', { name: 'Play', exact: true }).click();
-		await page.getByRole('button', { name: 'Open now playing' }).first().click();
+		await page.getByRole('button', { name: 'Open now playing' }).filter({ visible: true }).first().click();
 		const now = page.getByRole('dialog', { name: 'Now playing' });
 		await now.getByTestId('owned-line').filter({ hasText: 'you bought this on bazaar' }).first().waitFor();
 		assert.equal(await now.getByRole('link', { name: /^Buy utter disbelief/ }).count(), 0, 'no buy link in now playing');
