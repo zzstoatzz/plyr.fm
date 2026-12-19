@@ -15,7 +15,7 @@ import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { editPrivateQueue, withoutPrivateTrack } from '@plyr/next-core/publishing/private-music';
 import { privateLibrary } from './publishing/private-config';
 import { blobUrl } from '@plyr/next-core/identity';
-import { gatedAudioSource, gatedAudioUrl, releaseGatedAudioUrl } from './gated-audio';
+import { gatedAudioSource, gatedAudioUrl, releaseGatedAudioUrl, tookPreload } from './gated-audio';
 import { useJamPlayback } from './use-jam-playback';
 import { usePersonalQueue } from './use-personal-queue';
 import { usePlayerAccounting } from './use-player-accounting';
@@ -183,7 +183,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     setStarting(null);
     setError(null);
     setPreparing(false);
-    let audio: { url?: string; media?: string } = {};
+    let audio: { url?: string; media?: string } = {}, preloaded = false;
     try {
       // a track published moments ago may still be copying to the streaming origin
       const lookup = () => { if (request !== sequence.current) throw new Error('superseded'); return playbackFor(track.id); };
@@ -199,7 +199,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         // a play pressed while the saved sign-in is still coming back waits for it, instead of failing as signed out
         if (!getAuth().ready) await restoreAuth();
         if (request !== sequence.current) return false;
-        url = await gatedAudioUrl(space.record, getAuth());
+        url = await gatedAudioUrl(space.record, getAuth()); preloaded = tookPreload(url);
         recordPlayback("gated", { request, elapsedMs: Date.now() - startedAt });
       } else if (availability === 'available' && delivery?.url) {
         url = delivery.url;
@@ -271,6 +271,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       }
       return true;
     } catch (cause) {
+      if (preloaded && request === sequence.current) return load(tracks, at, start); // the early download failed: start a fresh one
       if (!privateTrack) console.warn("[playback] load failed", { request, track: track.id, error: cause instanceof Error ? cause.name : "unknown", elapsedMs: Date.now() - startedAt });
       recordPlayback("load failed", { request, error: cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), elapsedMs: Date.now() - startedAt });
       if (request === sequence.current) {
