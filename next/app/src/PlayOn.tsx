@@ -4,7 +4,7 @@ import { playOnRows } from '@plyr/next-core/play-on';
 import { clock } from '@plyr/next-core/chapters';
 import { useAppearance } from './appearance';
 import { DeviceMobile, Devices, Laptop, Waveform } from './icons';
-import { usePlayback } from './playback';
+import { usePlayback, usePlaybackTime } from './playback';
 import { Sheet } from './Sheet';
 import { Text } from './Text';
 
@@ -12,9 +12,10 @@ import { Text } from './Text';
 export function PlayOnSheet({ close }: { close: () => void }) {
   const theme = useAppearance();
   const player = usePlayback();
+  const time = usePlaybackTime();
   const self = player.devices.find(device => device.clientId === player.clientId)?.label || 'phone';
   const rows = playOnRows(player.devices, { clientId: player.clientId, holder: player.holder, playing: player.playingAnywhere, self: `this ${self}` })
-    .map(row => ({ ...row, detail: row.holds ? row.playing ? 'playing' : 'paused' : row.here ? `listen here, from ${clock(player.status.currentTime)}` : 'open, not playing' }));
+    .map(row => ({ ...row, detail: row.holds ? row.playing ? 'playing' : 'paused' : row.here ? `listen here, from ${clock(time)}` : 'open, not playing' }));
   return <Sheet title="play on" close={close}>
     <View style={{ gap: 4 }}>
       {rows.map(row => {

@@ -24,7 +24,7 @@ var window_count = std.atomic.Value(u32).init(0);
 
 /// Where the app gave up: looking up or attaching audio, the player's own
 /// error, audio that never started, a seek, or the account queue.
-const Stage = enum { load, player, startup, seek, queue };
+const Stage = enum { load, player, startup, seek, queue, stall };
 
 const Report = struct {
     stage: Stage,
@@ -152,6 +152,7 @@ test "a report needs a known stage, an error and a known track" {
         .{ .body = "{\"stage\":\"player\",\"error\":\"boom\",\"extra\":1}", .status = 404 },
         .{ .body = "{\"stage\":\"startup\",\"error\":\"slow\",\"trail\":\"-1.0s load\"}", .status = 404 },
         .{ .body = "{\"stage\":\"queue\",\"error\":\"gone\"}", .status = 404 },
+        .{ .body = "{\"stage\":\"stall\",\"error\":\"app busy 6.1s of 10s\"}", .status = 404 },
     };
     for (cases) |case| {
         var exchange = Exchange.initTest(arena, .POST, "/xrpc/x", &.{}, case.body);

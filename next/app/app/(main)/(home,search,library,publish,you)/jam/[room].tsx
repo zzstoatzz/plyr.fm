@@ -9,7 +9,7 @@ import { Action, Copy, Field, Page } from '../../../../src/controls';
 import { jamSpace, joinJam, type InitialJam } from '../../../../src/jam-space';
 import { coordinatorHeaders } from '../../../../src/coordinator-origin';
 import { SITE_URL } from '../../../../src/config';
-import { usePlayback } from '../../../../src/playback';
+import { usePlayback, usePlaybackClock } from '../../../../src/playback';
 import { initialJam, jamTrack } from '@plyr/next-core/jam-playback';
 import { JamNotStarted, parseJamTrackSnapshot } from '@plyr/next-core/jam-space';
 
@@ -17,6 +17,7 @@ export default function JamRoom() {
   const { room, track: trackId } = useLocalSearchParams<{ room: string; track?: string }>();
   const auth = useAuth();
   const player = usePlayback();
+  const clock = usePlaybackClock();
   const [host, key] = (room ?? '').split('~');
   const isHost = auth.did === host;
   const joined = player.jam?.host === host && player.jam.key === key;
@@ -61,7 +62,7 @@ export default function JamRoom() {
     if (player.privatePlayback) throw new PlainError('play a public track before starting a jam.');
     const current = player.current && (!trackId || player.current.id === trackId) ? player.current : undefined;
     const capture = current && { tracks: player.queue, index: player.index, duration: player.status.duration,
-      position: player.seekPreview ?? player.status.currentTime, playing: player.status.playing };
+      position: player.seekPreview ?? clock.get(), playing: player.status.playing };
     const track = current ?? (trackId ? await api.track(trackId) : undefined);
     const seed = track && initialJam(track, capture);
     if (!seed) throw new PlainError('couldn’t start a jam with this track.');

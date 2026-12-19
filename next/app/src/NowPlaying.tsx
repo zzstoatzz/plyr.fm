@@ -16,7 +16,7 @@ import { TrackLikes } from './TrackLikes';
 import { isBroadcast, radioStationPath } from '@plyr/next-core/radio';
 import { usePlayCount } from './use-play-count';
 import { PlayerControl } from './PlayerControl';
-import { usePlayback } from './playback';
+import { usePlayback, usePlaybackTime } from './playback';
 import { usePlayerDismiss } from './use-player-dismiss';
 import { PullDetector, PullRoot, usePlayerPull } from './player-pull';
 import { PlayerFlight } from './PlayerFlight';
@@ -50,6 +50,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   track: Track; close: () => void; navigate: (target: Href) => void;
 }) {
   const player = usePlayback();
+  const heard = usePlaybackTime();
   const returnTo = usePathname();
   // the queue holds the track as it was when queued; now playing shows it as the appview has it now
   const track = useFreshTrack(queued, !player.privatePlayback && !isBroadcast(queued));
@@ -90,7 +91,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const hintSlot = 68 * theme.scale;
   const artwork = Math.max(1, Math.min(width - 40, 560));
   const duration = player.status.duration || track.metadata.duration_seconds || 0;
-  const position = Math.max(0, Math.min(duration, scrub?.id === track.id ? scrub.seconds : player.seekPreview ?? player.status.currentTime));
+  const position = Math.max(0, Math.min(duration, scrub?.id === track.id ? scrub.seconds : player.seekPreview ?? heard));
   const updateScrub = (seconds: number) => setScrub({ id: track.id, seconds });
   const playing = player.playingAnywhere;
   const [playOn, setPlayOn] = useState(false);
