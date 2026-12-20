@@ -86,9 +86,9 @@ them out: the release notes exist, and the episode is not a list.
 
 ## facts and tense
 
-- the `landed` column in `window_report.md` decides tense. "shipped", "live"
-  and "out" are only for work that reached production; work that is
-  `staging only` is "merged" or "being tested", whatever its pull request says.
+- the `landed` column in `window_report.md` decides tense. a merge to main
+  ships to production, so `live on merge` work is "shipped", "live" or "out"
+  as of its merge date; `docs only` work changed nothing people use.
 - say the date range once, in the opening ("since late September"). after
   that, refer to time only when order matters. never "this week", "last week",
   or "recently".

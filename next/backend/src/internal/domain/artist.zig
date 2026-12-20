@@ -103,7 +103,6 @@ const image_hosts = [_][]const u8{
     "https://media.plyr.fm/images/",
     "https://plyr-next-audio.n8-3e9.workers.dev/images/",
     "https://images.plyr.fm/",
-    "https://images-stg.plyr.fm/",
 };
 
 pub fn validColor(value: []const u8) bool {

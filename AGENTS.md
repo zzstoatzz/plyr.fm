@@ -8,9 +8,10 @@ Use the root and component justfiles for development commands.
 - Track work in GitHub Issues. Use review PRs; never push directly to main.
 - plyr.fm runs on `next/` since 2026-12-13. Title PRs and commits by the area
   they change (`uploads:`, `player:`, `converter:`), never a `next:` prefix.
-- Merging main deploys staging. Production uses `just release`, or
-  `just release-frontend-only` for frontend-only changes, through the
-  [environment workflow](docs/internal/deployment/environments.md). Never deploy locally.
+- There is no staging. Merging to main ships to production (plyr.fm) through
+  the deploy workflows in the
+  [environment doc](docs/internal/deployment/environments.md). Test locally
+  before merging, check the live site after, and never deploy locally.
 - For operational work, verify the required service access using
   [agent access](docs/internal/tools/agent-access.md).
 - Project skills live in `.agents/skills/`: `onboard` for setup, `change` for
@@ -21,15 +22,7 @@ Use the root and component justfiles for development commands.
 
 ## development and checks
 
-Run from the repository root:
-
-```sh
-just backend run
-just frontend run
-just backend test
-just backend lint
-just frontend check
-```
+The commands for each part of the app are in [next/README.md](next/README.md#develop).
 
 Use `just loq-relax <file>` for justified file-size limit changes; do not edit
 `loq.toml` manually or compress code to satisfy it. Migrations use

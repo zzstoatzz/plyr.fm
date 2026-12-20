@@ -18,7 +18,7 @@ export const MAX_LABEL = 64;
 export const BACKDROP_COLORS = ['#e8743b', '#e2b53e', '#3f9a6b', '#3d7be0', '#8b5cf6', '#e0568d'] as const;
 
 /** images plyr.fm already hosts (covers): a backdrop never points at another site */
-const IMAGE_HOSTS = ['https://media.plyr.fm/images/', 'https://plyr-next-audio.n8-3e9.workers.dev/images/', 'https://images.plyr.fm/', 'https://images-stg.plyr.fm/'];
+const IMAGE_HOSTS = ['https://media.plyr.fm/images/', 'https://plyr-next-audio.n8-3e9.workers.dev/images/', 'https://images.plyr.fm/'];
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 export function backdropImage(url: unknown): string | undefined {

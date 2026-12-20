@@ -9,7 +9,7 @@ metadata:
 
 `next/app` ships to one place: the `fm.plyr` app (App Store Connect app `6820399998`) in TestFlight,
 internal group "Team (Expo)", which receives every build automatically. Merged next work has
-standing approval to ship; production (`just release`) is unrelated and not touched here.
+standing approval to ship.
 
 ## the one rule about words
 

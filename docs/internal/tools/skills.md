@@ -28,7 +28,6 @@ Use the skill picker or mention a skill explicitly (`$onboard` in Codex CLI, `/o
 | `status-update` | maintaining STATUS.md and its history |
 | `toast-copy` | writing notifications that fit the product |
 | `screenshot-docs` | capturing product screenshots for documentation |
-| `deploy` | production release preflight and promotion |
 | `enable-flag` | granting feature access |
 | `resolve-flag` | reviewing copyright flags and proposing decisions |
 | `check-spans` | investigating Logfire traces |
