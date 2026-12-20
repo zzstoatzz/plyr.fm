@@ -95,7 +95,8 @@ test('upload jobs map to states, words and a share of the run', () => {
   const job = (phase: UploadJobView['phase'], extra: Partial<UploadJobView> = {}): UploadJobView => ({ id: phase, owner: 'did:plc:x', title: 'salt', phase, ...extra });
   const items = uploadPillItems([job('uploading', { progress: 0.5 }), job('processing'), job('retrying'), job('failed', { error: "plyr.fm can't be reached. check your connection and try again" }), job('done', { uri: 'at://x/fm.plyr.track/1', group: 'field recordings' })],
     true, undefined, uri => `/track/${uri.split('/').pop()}`);
-  assert.deepEqual(items.map(entry => entry.state), ['moving', 'moving', 'paused', 'problem', 'done']);
+  assert.deepEqual(items.map(entry => entry.state), ['moving', 'moving', 'moving', 'problem', 'done']);
+  assert.equal(items[2].word, 'retrying');
   const [waiting, notInAlbum] = uploadPillItems([job('awaiting-publication'), job('done', { error: 'could not add it to the album' })]);
   assert.deepEqual([waiting.state, waiting.reason, notInAlbum.state, notInAlbum.reason], ['problem', 'almost', 'problem', 'not in album']);
   assert.equal(items[0].progress, 0.375);

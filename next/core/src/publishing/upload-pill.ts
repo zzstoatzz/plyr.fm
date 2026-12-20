@@ -24,7 +24,8 @@ function progressOf(job: UploadJobView) {
 function stateOf(job: UploadJobView, online: boolean): PillState {
   switch (job.phase) {
     case 'waiting': return online ? (job.step ? 'moving' : 'waiting') : 'paused';
-    case 'retrying': return 'paused';
+    // going again on its own after a dropped connection: still moving, not stopped
+    case 'retrying': return online ? 'moving' : 'paused';
     // up, but not playable yet, or not in its album: worth a look, not a failure
     case 'awaiting-publication': return 'problem';
     case 'done': return job.error ? 'problem' : 'done';
@@ -70,7 +71,7 @@ export function phaseWord(job: Pick<UploadJobView, 'phase' | 'progress' | 'error
     case 'uploading': return job.progress !== undefined ? `${Math.min(100, Math.floor(job.progress * 100))}%` : job.step ?? 'uploading';
     case 'processing': return 'converting';
     case 'publishing': return job.step ?? 'publishing';
-    case 'retrying': return 'paused';
+    case 'retrying': return 'retrying';
     case 'awaiting-publication': return 'almost';
     case 'done': return 'up';
     case 'failed': return reasonWord(job.error);

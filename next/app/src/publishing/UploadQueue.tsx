@@ -140,7 +140,7 @@ export function UploadQueueList({ onEdit }: { onEdit?: (id: string) => void }) {
     {sections.map((section, index) => <View key={section.kind === 'album' ? `album:${section.name}` : section.item.id}
       style={index ? { borderTopWidth: 1, borderTopColor: theme.dark ? '#ffffff14' : '#0000000f', paddingTop: 6 } : undefined}>
       {section.kind === 'album' ? <>
-        <AlbumHead name={section.name} items={section.items} done={section.done} cover={section.cover ?? (plan?.name === section.name ? planCover : undefined)} />
+        <AlbumHead name={section.name} items={section.items} done={section.done} cover={section.cover ?? albumCover(section.name, plan?.name === section.name ? planCover : undefined)} />
         {section.items.map((item, number) => <JobRow key={item.id} item={item} number={number + 1} onEdit={onEdit} />)}
       </> : <JobRow item={section.item} onEdit={onEdit} />}
     </View>)}
@@ -153,4 +153,11 @@ subscribeAlbumUploads(() => { albumRevision++; });
 // re-render when the album being uploaded starts or finishes, so its cover comes and goes with it
 function useAlbumUploads() {
   return useSyncExternalStore(subscribeAlbumUploads, () => albumRevision);
+}
+
+// the album's cover stays on its group after the album is made and its upload plan is gone
+const albumCovers = new Map<string, PillCover>();
+function albumCover(name: string, current?: PillCover) {
+  if (current) albumCovers.set(name, current);
+  return albumCovers.get(name);
 }

@@ -442,9 +442,12 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       if (draft.owner !== getAuth().did) throw new PlainError('sign in to the account that queued it.');
       const previous = jobs.find(job => job.id === draft.id && job.owner === draft.owner);
       if (previous && !(draft.reservedRkey && previous.phase === 'failed' && !previous.handedOff)) return;
-      const input = reattachQueuedUpload(draft, file, artwork);
-      if (previous) remove(previous);
-      enqueueDraft(draft, input);
+      // the saved copy can have changed since the page read it (its album made meanwhile names the album)
+      void queuedDrafts.load(draft.owner).then(saved => saved.find(item => item.id === draft.id) ?? draft, () => draft).then(current => {
+        const input = reattachQueuedUpload(current, file, artwork);
+        if (previous) remove(previous);
+        enqueueDraft(current, input);
+      });
     },
     /** Pick up saved plyr-storage uploads whose bytes already arrived, e.g. after a reload. */
     async resume(owner: Did) {
