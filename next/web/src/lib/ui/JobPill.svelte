@@ -3,11 +3,12 @@
   import { trackIdFromUri } from '@plyr/next-core/api';
   import { tick, untrack } from 'svelte';
   import { ringArcs, type PillItem } from '@plyr/next-core/job-pill';
-  import { fades, springCss, springEase } from '@plyr/next-core/motion/springs';
-  import { crossfadeTiming, morphKeyframes, reducedMorph, type Box } from '@plyr/next-core/motion/morph';
+  import { springEase } from '@plyr/next-core/motion/springs';
+  import { reducedMorph, type Box } from '@plyr/next-core/motion/morph';
   import { uploadPillItems } from '@plyr/next-core/publishing/upload-pill';
   import type { MediaFile } from '@plyr/next-core/publishing/private-music';
   import { auth } from '$lib/auth';
+  import { fades, morphCrossfade, morphFrom, reducedMotion } from '$lib/motion';
   import { jobPill, pill } from '$lib/job-pill.svelte';
   import { uploadActivity } from '$lib/upload-activity.svelte';
 
@@ -38,7 +39,6 @@
   type Shape = 'pill' | 'closing' | 'grown' | 'leaving';
   let shape = $state<Shape>('pill');
   const settle = springEase('settle');
-  const ringEase = springCss('settle');
   let closing: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     const stage = view?.stage;
@@ -90,30 +90,22 @@
   function morph(from: Measured) {
     const to = measure(), shell = root?.querySelector<HTMLElement>('.pill > .shell'), ring = root?.querySelector<HTMLElement>('.pill .ring');
     if (!to || !shell || !ring) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      morphs = [root!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reducedMorph.duration })];
-      return;
-    }
-    const outline = morphKeyframes(from.shell, to.shell, 'settle');
-    const circle = morphKeyframes(from.ring, to.ring, 'settle');
-    const art = morphKeyframes(from.art, to.art, 'settle');
-    const play = (element: Element, frames: Keyframe[]) => morphs.push(element.animate(frames, { duration: outline.duration, easing: 'linear' }));
-    play(shell, outline.frames);
-    // the ring's stroke and the cover each fly from their own old box (the cover sits inset in the pill, edge to edge in the bar)
-    const motion = (frames: Keyframe[]) => frames.map(({ offset, transform, transformOrigin }) => ({ offset, transform, transformOrigin }));
-    const svg = ring.querySelector('svg'), tile = ring.querySelector('.art');
-    if (svg) play(svg, motion(circle.frames));
-    if (tile) play(tile, motion(art.frames));
-    // the cover rounds into the tile (or back) on the same curve, as a share of its own width so the ring's scale can't distort it
-    const steps = art.frames.length - 1;
+    if (reducedMotion()) { morphs = [root!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reducedMorph.duration })]; return; }
+    // the background, the ring's stroke and the cover each fly from their own old box (the cover sits inset in the pill, edge to edge in the bar)
+    morphs.push(morphFrom(shell, from.shell));
+    const svg = ring.querySelector<HTMLElement>('svg'), tile = ring.querySelector<HTMLElement>('.art');
+    if (svg) morphs.push(morphFrom(svg, from.ring));
+    if (tile) morphs.push(morphFrom(tile, from.art));
+    // the cover rounds into the tile (or back) on the same curve, as a share of its own width so the scale can't distort it
+    const steps = 30;
     for (const cover of ring.querySelectorAll<HTMLElement>('.cover')) {
       const width = cover.offsetWidth;
-      play(cover, art.frames.map((_, index) => {
+      morphs.push(cover.animate(Array.from({ length: steps + 1 }, (_, index) => {
         const p = settle.easing(index / steps);
         return { offset: index / steps, borderRadius: `${(from.cover + (to.cover - from.cover) * p) * width}px` };
-      }));
+      }), { duration: settle.duration, easing: 'linear' }));
     }
-    const { leave, arrive } = crossfadeTiming(outline.duration);
+    const { leave, arrive } = morphCrossfade();
     const fade = (selector: string, from: number, to: number, timing: { delay: number; duration: number }) => {
       for (const element of root!.querySelectorAll(selector)) morphs.push(element.animate([{ opacity: from }, { opacity: to }], { ...timing, fill: 'backwards', easing: 'ease' }));
     };
@@ -122,7 +114,7 @@
     fade('.leaving .check', 0, 1, arrive);
   }
   function gone(_node: Element) {
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = reducedMotion();
     return { duration: fades.calm, css: (t: number) => `opacity: ${t}; transform: ${reduce ? 'none' : `translateY(${(1 - t) * 10}px) scale(${0.92 + 0.08 * t})`}` };
   }
 
@@ -186,7 +178,7 @@
 {/snippet}
 
 {#if view && ring}
-  <div class="job-pill" class:wide={shape === 'grown'} data-stage={view.stage} bind:this={root} style:--ring-ms="{ringEase.duration}ms" style:--ring-ease={ringEase.easing} out:gone>
+  <div class="job-pill" class:wide={shape === 'grown'} data-stage={view.stage} bind:this={root} out:gone>
     {#if open}
       <div class="panel" role="dialog" aria-label={view.title} tabindex="-1" bind:this={panel}>
         <header>
@@ -258,7 +250,7 @@
   .pill.leaving { padding: 0 0.35rem; }
   .ring { position: relative; width: 2.4rem; height: 2.4rem; flex: none; display: grid; place-items: center; }
   .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .ring circle { fill: none; stroke-width: 3; stroke-linecap: round; transition: stroke-dasharray var(--ring-ms) var(--ring-ease); }
+  .ring circle { fill: none; stroke-width: 3; stroke-linecap: round; transition: stroke-dasharray var(--spring-settle-ms) var(--spring-settle); }
   .ring .track { stroke: color-mix(in srgb, var(--text) 16%, transparent); }
   .ring .fill { stroke: var(--accent); }
   .ring .amber, .amber { stroke: #f2c078; color: light-dark(#a35f00, #f2c078); }

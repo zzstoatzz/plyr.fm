@@ -9,6 +9,7 @@ import { useAppearance } from './appearance';
 import { glassSurface } from './materials';
 import { Text } from './Text';
 import { jobPill, usePill, type PillCover } from './job-pill';
+import { springTiming } from './motion';
 import { uploadQueue } from './publishing/upload-queue';
 
 const AMBER = '#f2c078';
@@ -162,7 +163,7 @@ function Row({ item, index, onFix }: { item: PillItem<PillCover>; index: number;
 function Fill({ filled, length, circumference, rotate, color, still }: { filled: number; length: number; circumference: number; rotate: number; color: string; still: boolean }) {
   const drawn = useRef(new Animated.Value(filled)).current;
   useEffect(() => {
-    Animated.timing(drawn, { toValue: filled, duration: still ? 0 : settle.duration, easing: settle.easing, useNativeDriver: false }).start();
+    springTiming(drawn, filled, 'settle', { reduce: still, useNativeDriver: false }).start();
   }, [drawn, filled, still]);
   const offset = drawn.interpolate({ inputRange: [0, length || 1], outputRange: [length, 0], extrapolate: 'clamp' });
   return <AnimatedCircle cx={20} cy={20} r={18} fill="none" stroke={color} strokeWidth={3} strokeLinecap="round"
