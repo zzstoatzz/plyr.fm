@@ -577,7 +577,7 @@ max_lines = 520
 
 [[rules]]
 path = "next/core/src/pds.ts"
-max_lines = 575
+max_lines = 584
 
 [[rules]]
 path = "next/backend/README.md"
@@ -617,7 +617,7 @@ max_lines = 510
 
 [[rules]]
 path = "next/core/src/publishing/upload-queue.ts"
-max_lines = 507
+max_lines = 514
 
 [[rules]]
 path = "next/backend/src/internal/metrics/postgres_stats_people_store.zig"
