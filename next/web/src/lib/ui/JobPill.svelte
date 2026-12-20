@@ -42,6 +42,8 @@
   let closing: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     const stage = view?.stage;
+    // the batch is gone: the pill leaves as it is, nothing left to morph
+    if (!stage) return;
     untrack(() => {
       if (stage === 'finished') {
         if (shape === 'pill') { shape = 'closing'; closing = setTimeout(() => { shape = 'grown'; }, settle.duration); }

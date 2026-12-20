@@ -68,28 +68,37 @@ export function JobPill() {
   const theme = useAppearance();
   const [open, setOpen] = useState(false);
   const shape = useShape(view?.stage);
-  const width = useRef(0), pillWidth = useRef(0);
+  const [width, setWidth] = useState(0);
+  const pillWidth = useRef(0);
   const [morph, setMorph] = useState<Morph>();
   const t = useRef(new Animated.Value(1)).current;
   // before paint, so the bar's first frame is drawn exactly where the pill was
   useLayoutEffect(() => {
     if (shape !== 'grown' && shape !== 'leaving') { setMorph(undefined); return; }
     setOpen(false);
-    const end = shape === 'grown' ? barLook(width.current) : pillLook(width.current, PILL);
-    const start = morph ? morph.to : shape === 'grown' ? pillLook(width.current, pillWidth.current || PILL) : end;
-    const still = theme.reduceMotion || !width.current;
+    const end = shape === 'grown' ? barLook(width) : pillLook(width, PILL);
+    const start = morph ? morph.to : shape === 'grown' ? pillLook(width, pillWidth.current || PILL) : end;
+    const still = theme.reduceMotion || !width;
     setMorph({ shape, from: still ? end : start, to: end });
     t.setValue(0);
     Animated.timing(t, { toValue: 1, duration: still ? reducedMorph.duration : settle.duration, easing: Easing.linear, useNativeDriver: false }).start();
   }, [shape]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a later width (first layout, rotation) re-lays the settled look where it now belongs
+  useLayoutEffect(() => {
+    setMorph(current => {
+      if (!current) return current;
+      const look = current.shape === 'grown' ? barLook(width) : pillLook(width, PILL);
+      return { ...current, from: look, to: look };
+    });
+  }, [width]);
   if (!view) return null;
   const label = { color: theme.text, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: '700' as const };
   const quiet = { ...label, color: theme.muted, fontWeight: '500' as const };
   const surface = [glassSurface(theme), { boxShadow: theme.dark ? '0px 8px 24px #0000004d' : '0px 8px 24px #00000024' }];
-  const measure = { onLayout: (event: { nativeEvent: { layout: { width: number } } }) => { width.current = event.nativeEvent.layout.width; } };
+  const measure = { onLayout: (event: { nativeEvent: { layout: { width: number } } }) => setWidth(event.nativeEvent.layout.width) };
 
   if (morph && morph.shape === shape) {
-    return <View {...measure} role="status" accessibilityLabel={view.announce} style={{ alignSelf: 'stretch' }}>
+    return <View {...measure} pointerEvents="box-none" role="status" accessibilityLabel={view.announce} style={{ alignSelf: 'stretch' }}>
       <Finish view={view} morph={morph} t={t} still={morph.from === morph.to} surface={surface} label={label} quiet={quiet} />
     </View>;
   }
@@ -98,7 +107,7 @@ export function JobPill() {
   // only queue jobs the queue can still stop; private saves and records being written finish
   const stoppable = view.items.filter(item => item.state !== 'done' && item.state !== 'problem' && uploadQueue.stoppable(item.id)).map(item => item.id);
   const amber = view.stage === 'problem';
-  return <View {...measure} style={{ alignSelf: 'stretch', alignItems: 'center', gap: 8 }}>
+  return <View {...measure} pointerEvents="box-none" style={{ alignSelf: 'stretch', alignItems: 'center', gap: 8 }}>
     <Pressable accessibilityRole="button" accessibilityLabel={view.announce} accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)}
       onLayout={event => { pillWidth.current = event.nativeEvent.layout.width; }}
       style={({ pressed }) => [...surface, { borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 8, height: PILL, maxWidth: '100%', paddingLeft: 4, paddingRight: 14, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
@@ -157,7 +166,7 @@ function Fill({ filled, length, circumference, rotate, color, still }: { filled:
   }, [drawn, filled, still]);
   const offset = drawn.interpolate({ inputRange: [0, length || 1], outputRange: [length, 0], extrapolate: 'clamp' });
   return <AnimatedCircle cx={20} cy={20} r={18} fill="none" stroke={color} strokeWidth={3} strokeLinecap="round"
-    strokeDasharray={`${length} ${circumference}`} strokeDashoffset={offset} rotation={rotate} origin="20, 20" />;
+    strokeDasharray={`${length} ${circumference * 2}`} strokeDashoffset={offset} rotation={rotate} origin="20, 20" />;
 }
 
 const STEPS = Array.from({ length: 31 }, (_, index) => index / 30);
@@ -179,8 +188,8 @@ function Finish({ view, morph, t, still, surface, label, quiet }: {
   // the ring hugs the cover: 38 around 27 in the pill
   const ring = (cover: Box): Box => { const pad = cover.width * 11 / 54; return { x: cover.x - pad, y: cover.y - pad, width: cover.width + pad * 2, height: cover.height + pad * 2 }; };
   const uri = coverUri(view.covers[0]);
-  return <Animated.View style={{ height: lerp(from.height, to.height), opacity: still ? t : 1 }}>
-    <Animated.View style={[...surface, box(from.shell, to.shell)]} />
+  return <Animated.View pointerEvents="box-none" style={{ height: lerp(from.height, to.height), opacity: still ? t : 1 }}>
+    <Animated.View pointerEvents={grown ? 'auto' : 'none'} style={[...surface, box(from.shell, to.shell)]} />
     <Animated.View pointerEvents="none" style={[box(ring(from.cover), ring(to.cover)), { opacity: grown ? fade(leave, 1, 0) : fade(arrive, 0, 1) }]}>
       <Svg width="100%" height="100%" viewBox="0 0 40 40"><Circle cx={20} cy={20} r={18} fill="none" stroke={theme.accent} strokeWidth={3} /></Svg>
     </Animated.View>
