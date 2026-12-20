@@ -39,6 +39,8 @@ function fixture(ordering?: ReturnType<typeof collectionOrdering>, covers: Recor
       const input = options.input as { collection: string; rkey: string; swapRecord: string; record: Record<string, unknown> };
       assert.equal(input.collection, trackCollection);
       if (input.rkey === 'edited') return { ok: false, status: 400, data: { error: 'InvalidSwap' } };
+      // the host never answers this one, the way a stalled PDS leaves a request hanging
+      if (input.rkey === 'hung') throw Object.assign(new Error('Network request failed'), { statusCode: 500, request: {} });
       trackWrites.push({ rkey: input.rkey, swap: input.swapRecord, record: input.record });
       return { ok: true, data: { uri: prefix + input.rkey, cid: 'covered-' + input.rkey } };
     }
@@ -182,4 +184,13 @@ test('album picks offer only albums, with their cover and size', async () => {
     { uri: `at://${did}/${collection}/demos`, name: 'demos', cover: 'https://cover', count: 3 },
     { uri: `at://${did}/${collection}/null`, name: 'untitled album', cover: undefined, count: 3 }
   ]);
+});
+
+test('a cover write the host never answers still makes the album, with the track as it is', async () => {
+  const f = fixture();
+  const tracks = ['3222222222222', 'hung', '3222222222223'].map(key => ({ uri: prefix + key, cid: 'current-' + key }));
+  await f.albums.createFromUploads('recordings', tracks, { name: 'cover.jpg', type: 'image/jpeg', size: 1, arrayBuffer: async () => new ArrayBuffer(1) }, f.draft);
+  assert.equal(f.published.length, 1);
+  assert.deepEqual(f.published[0].items.map(item => item.subject.cid), ['covered-3222222222222', 'current-hung', 'covered-3222222222223']);
+  assert.deepEqual(f.trackWrites.map(write => write.rkey), ['3222222222222', '3222222222223']);
 });
