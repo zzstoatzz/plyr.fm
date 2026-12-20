@@ -29,7 +29,8 @@ export function useTrackPreview() {
     for (const frame of frames) sum += frame * frame;
     // voice memos sit low: a third of full scale already reads as a loud bar
     const level = Math.min(1, Math.sqrt(sum / frames.length) * 3);
-    const bar = Math.min(previewBars - 1, Math.max(0, Math.floor(sample.timestamp / duration * previewBars)));
+    // the iOS tap always reports timestamp 0, so place the sample by the play position
+    const bar = Math.min(previewBars - 1, Math.max(0, Math.floor(player.currentTime / duration * previewBars)));
     const bars = waves.current.get(playing) ?? new Array<number>(previewBars).fill(0);
     if (level <= bars[bar]) return;
     bars[bar] = level;
