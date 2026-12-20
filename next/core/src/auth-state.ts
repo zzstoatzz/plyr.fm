@@ -93,7 +93,7 @@ const READ_TRIES = 3;
 
 /**
  * A host can leave a request hanging with no answer for minutes. A read (GET, no body) that goes
- * unanswered for READ_WAIT_MS is dropped and asked again, up to three times, then fails like a dropped
+ * unanswered for READ_WAIT_MS (headers on the web, the whole reply on iOS) is dropped and asked again, up to three times, then fails like a dropped
  * connection, so every caller's own retry sees it. Writes are left alone: sending one twice isn't safe here.
  */
 export function readsAnswerInTime(agent: Agent, waitMs = READ_WAIT_MS): Agent {
@@ -104,17 +104,18 @@ export function readsAnswerInTime(agent: Agent, waitMs = READ_WAIT_MS): Agent {
 				const outer = init?.signal, controller = new AbortController();
 				let late = false;
 				const timer = setTimeout(() => { late = true; controller.abort(); }, waitMs);
-				const forward = () => controller.abort();
-				outer?.addEventListener('abort', forward);
-				if (outer?.aborted) controller.abort();
+				// the caller's abort still reaches the body after headers arrive, so its listener stays on success
+				const forward = () => controller.abort(outer?.reason);
+				outer?.addEventListener('abort', forward, { once: true });
+				if (outer?.aborted) controller.abort(outer.reason);
 				try {
 					return await agent.handle(target, { ...init, signal: controller.signal });
 				} catch (failure) {
+					outer?.removeEventListener('abort', forward);
 					if (!late || outer?.aborted) throw failure;
 					if (attempt >= READ_TRIES) throw new TypeError('network request timed out');
 				} finally {
 					clearTimeout(timer);
-					outer?.removeEventListener('abort', forward);
 				}
 			}
 		}

@@ -4,7 +4,7 @@ import { RepoResponseError } from './publishing/repo-rpc.ts';
 export class PlainError extends Error {}
 
 const OFFLINE = "plyr.fm can't be reached. check your connection and try again.";
-const offline = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline|network request timed out/i;
+const offline = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline/i;
 
 /**
  * A request that got no answer at all. fetch throws a TypeError; an OAuth session's fetch wraps that same
@@ -35,6 +35,7 @@ function hostMessage(failure: RepoResponseError): string {
 export function plainMessage(failure: unknown): string | undefined {
   if (failure instanceof PlainError) return failure.message;
   if (failure instanceof RepoResponseError) return hostMessage(failure);
+  if (noAnswer(failure) && failure.message === 'network request timed out') return "your PDS isn't answering. try again in a moment.";
   if (noAnswer(failure) && offline.test(failure.message)) return OFFLINE;
   return undefined;
 }

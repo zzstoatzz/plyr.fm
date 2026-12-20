@@ -52,11 +52,26 @@ test('a read the host leaves hanging is asked again, and fails like a dropped co
   const failure = await stuck;
   assert.equal(calls, 3);
   assert.ok(noAnswer(failure));
-  assert.match(plainMessage(failure) ?? '', /can't be reached/);
+  assert.equal(plainMessage(failure), "your PDS isn't answering. try again in a moment.");
   // writes go once, however long they take
   calls = 0;
   const write = reads.handle('/xrpc/com.atproto.repo.createRecord', { method: 'POST', body: '{}' });
   context.mock.timers.tick(5000);
   write.catch(() => undefined);
+  assert.equal(calls, 1);
+});
+
+test('the caller\'s own abort still stops a reply after its headers arrive, and is never asked again', async () => {
+  const { readsAnswerInTime } = await import('../src/auth-state.ts');
+  let calls = 0, seen: AbortSignal | undefined;
+  const reads = readsAnswerInTime({ handle: async (_path: string, init?: RequestInit) => { calls++; seen = init?.signal ?? undefined; return new Response('{}'); } }, 1000);
+  const caller = new AbortController();
+  await reads.handle('/xrpc/com.atproto.repo.getRecord', { signal: caller.signal });
+  caller.abort();
+  assert.equal(seen?.aborted, true);
+  const early = new AbortController(); early.abort();
+  calls = 0;
+  await assert.rejects(readsAnswerInTime({ handle: (_p: string, init?: RequestInit) => { calls++; return init?.signal?.aborted ? Promise.reject(new Error('Aborted')) : Promise.resolve(new Response('{}')); } }, 1000)
+    .handle('/xrpc/com.atproto.repo.getRecord', { signal: early.signal }));
   assert.equal(calls, 1);
 });
