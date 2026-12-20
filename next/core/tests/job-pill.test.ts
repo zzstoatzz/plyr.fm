@@ -95,12 +95,13 @@ test('upload jobs map to states, words and a share of the run', () => {
   const job = (phase: UploadJobView['phase'], extra: Partial<UploadJobView> = {}): UploadJobView => ({ id: phase, owner: 'did:plc:x', title: 'salt', phase, ...extra });
   const items = uploadPillItems([job('uploading', { progress: 0.5 }), job('processing'), job('retrying'), job('failed', { error: "plyr.fm can't be reached. check your connection and try again" }), job('done', { uri: 'at://x/fm.plyr.track/1', group: 'field recordings' })],
     true, undefined, uri => `/track/${uri.split('/').pop()}`);
-  assert.deepEqual(items.map(entry => entry.state), ['moving', 'moving', 'paused', 'problem', 'done']);
+  assert.deepEqual(items.map(entry => entry.state), ['moving', 'moving', 'moving', 'problem', 'done']);
+  assert.equal(items[2].word, 'retrying');
   const [waiting, notInAlbum] = uploadPillItems([job('awaiting-publication'), job('done', { error: 'could not add it to the album' })]);
   assert.deepEqual([waiting.state, waiting.reason, notInAlbum.state, notInAlbum.reason], ['problem', 'almost', 'problem', 'not in album']);
   assert.equal(items[0].progress, 0.375);
   assert.equal(items[0].word, '50%');
-  assert.equal(items[3].reason, 'offline');
+  assert.equal(items[3].reason, 'connection dropped');
   assert.equal(items[4].href, '/track/1');
   assert.equal(items[4].group, 'field recordings');
   assert.equal(uploadPillItems([job('uploading')], false)[0].state, 'paused');
@@ -142,7 +143,7 @@ test('reasons stay a word or two', () => {
   assert.equal(reasonWord('this upload was stopped.'), 'stopped');
   assert.equal(reasonWord('audio files are limited to 1.5 GiB.'), 'too big');
   assert.equal(reasonWord('something else entirely'), 'failed');
-  for (const text of ['offline', 'won’t convert', 'too big', 'sign in', 'not audio', 'stopped', 'busy', 'your pds', 'failed']) assert.ok(text.split(' ').length <= 2);
+  for (const text of ['connection dropped', 'no answer', 'won’t convert', 'too big', 'sign in', 'not audio', 'stopped', 'busy', 'your pds', 'failed']) assert.ok(text.split(' ').length <= 2);
 });
 
 test('ring arcs leave gaps between tracks and merge when there are too many', async () => {
@@ -159,4 +160,12 @@ test('arriving part way through an album still counts the tracks already up', ()
   const store = pillStore(fakeTimers().timers);
   store.update([item('a', 'done', { group: 'x' }), item('b', 'moving', { group: 'x' }), item('old', 'done')]);
   assert.equal(store.view()!.label, '1/2');
+});
+
+test('the upload list puts an album\'s tracks under it and keeps a lone track on its own', async () => {
+  const { uploadSections } = await import('../src/publishing/upload-pill.ts');
+  const at = (id: string, state: 'done' | 'problem' | 'moving', group?: string, cover?: string) => ({ id, title: id, state, ...(group ? { group } : {}), ...(cover ? { cover } : {}) });
+  const sections = uploadSections([at('1', 'done', 'party'), at('solo', 'moving', 'other album'), at('2', 'problem', 'party', 'c.jpg'), at('3', 'moving', 'party'), at('alone', 'done')]);
+  assert.deepEqual(sections.map(section => section.kind === 'album' ? `album ${section.name} ${section.items.map(item => item.id).join(',')} ${section.done}/${section.problems} ${section.cover}` : `track ${section.item.id}`),
+    ['album party 1,2,3 1/1 c.jpg', 'track solo', 'track alone']);
 });

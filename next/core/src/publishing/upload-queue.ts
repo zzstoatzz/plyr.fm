@@ -68,8 +68,13 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   const listeners = new Set<() => void>();
 
   function publish() {
-    const finished = jobs.filter(job => job.phase === 'done' || (job.phase === 'failed' && !job.input));
-    const stale = new Set(finished.slice(0, Math.max(0, finished.length - KEEP_FINISHED)));
+    // a batch (an album's tracks, or a lone track) goes only once all of it is finished, and whole, oldest first
+    const batch = (job: Job) => job.input?.album?.trim() || job.draft?.album?.trim() || job.id;
+    const finishedJob = (job: Job) => job.phase === 'done' || (job.phase === 'failed' && !job.input);
+    const open = new Set(jobs.filter(job => !finishedJob(job)).map(batch));
+    const finished = [...new Set(jobs.filter(job => finishedJob(job) && !open.has(batch(job))).map(batch))];
+    const old = new Set(finished.slice(0, Math.max(0, finished.length - KEEP_FINISHED)));
+    const stale = new Set(jobs.filter(job => old.has(batch(job))));
     if (stale.size) jobs = jobs.filter(job => !stale.has(job));
     snapshot = jobs.map(({ id, owner, title, phase, progress, uri, error, draft, operation, kind, input, cover, step, route }) => {
       const group = input?.album ?? draft?.album, image = cover ?? input?.artwork ?? undefined;
@@ -437,9 +442,12 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       if (draft.owner !== getAuth().did) throw new PlainError('sign in to the account that queued it.');
       const previous = jobs.find(job => job.id === draft.id && job.owner === draft.owner);
       if (previous && !(draft.reservedRkey && previous.phase === 'failed' && !previous.handedOff)) return;
-      const input = reattachQueuedUpload(draft, file, artwork);
-      if (previous) remove(previous);
-      enqueueDraft(draft, input);
+      // the saved copy can have changed since the page read it (its album made meanwhile names the album)
+      void queuedDrafts.load(draft.owner).then(saved => saved.find(item => item.id === draft.id) ?? draft, () => draft).then(current => {
+        const input = reattachQueuedUpload(current, file, artwork);
+        if (previous) remove(previous);
+        enqueueDraft(current, input);
+      });
     },
     /** Pick up saved plyr-storage uploads whose bytes already arrived, e.g. after a reload. */
     async resume(owner: Did) {
@@ -494,8 +502,12 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       job.again = false;
       const saved = (await queuedDrafts.load(job.owner)).find(draft => draft.id === job.draft!.id);
       if (!saved) { remove(job); throw new PlainError('this upload has already moved to upload recovery'); }
-      remove(job);
-      enqueueDraft(saved, { ...job.input, ...(saved.addTo ? { addTo: saved.addTo } : {}) });
+      // the same place in the list, so an album keeps its numbering
+      const input = { ...job.input, ...(saved.addTo ? { addTo: saved.addTo } : {}) };
+      const next: Job = { id: saved.id, owner: saved.owner, title: saved.title.trim(), phase: 'waiting', draft: saved, input, file: input.file };
+      jobs = jobs.map(item => item === job ? next : item);
+      patch(next, {});
+      void drain();
     },
     retryable: (id: string) => jobs.some(job => job.id === id && retryable(job)),
     dismissRecovery(operation: UploadOperation, disposition: UploadRecoveryDisposition) {

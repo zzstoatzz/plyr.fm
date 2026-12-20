@@ -412,3 +412,24 @@ test('a FLAC whose transfer to plyr.fm drops part way sends again and converts',
   assert.deepEqual(f.phases(), ['big:done']);
   assert.equal(f.events.filter(event => event === 'transfer big').length, 2);
 });
+
+test('trying a failed track again keeps its place in the list', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.failures.set('two', [new Error('something odd')]);
+  for (const title of ['one', 'two', 'three']) await f.queue.add({ file: mp3(title), artist: 'fixture', title, album: 'party' });
+  await settle();
+  assert.deepEqual(f.phases(), ['one:done', 'two:failed', 'three:done']);
+  await f.queue.retry(f.queue.snapshot()[1].id);
+  await settle();
+  assert.deepEqual(f.phases(), ['one:done', 'two:done', 'three:done']);
+});
+
+test('finished singles with no album leave the list oldest first; a finished album leaves whole', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  for (const title of ['a1', 'a2', 'a3']) await f.queue.add({ file: mp3(title), artist: 'fixture', title, album: 'party' });
+  for (let n = 1; n <= 5; n++) await f.queue.add({ file: mp3(`s${n}`), artist: 'fixture', title: `s${n}`, album: '' });
+  await settle(60);
+  assert.deepEqual(f.phases(), ['s2:done', 's3:done', 's4:done', 's5:done']);
+});

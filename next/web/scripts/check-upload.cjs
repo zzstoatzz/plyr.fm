@@ -423,7 +423,7 @@ async function verify(browser, accounts, width, theme, mp3, wav, scenario = 'reg
     releasePart.resolve();
     await progress.waitFor({ state: 'detached' });
     await main.getByRole('link', { name: 'upload', exact: true }).click();
-    const jobLinks = page.getByRole('list', { name: 'Upload queue' }).getByRole('link', { name: 'open', exact: true });
+    const jobLinks = page.getByRole('list', { name: 'Upload queue' }).getByRole('link', { name: /^open / });
     if (waitForConfirmation) {
       const awaiting = page.getByRole('listitem', { name: '"for conversion" is waiting for playback confirmation' });
       await awaiting.waitFor();
