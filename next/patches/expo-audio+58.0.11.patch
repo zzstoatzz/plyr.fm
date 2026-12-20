@@ -128,7 +128,7 @@ new file mode 100644
 index 0000000..c05ff50
 --- /dev/null
 +++ b/ios/ProgressiveLoader.swift
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,196 @@
 +import AVFoundation
 +import UniformTypeIdentifiers
 +
@@ -152,6 +152,16 @@ index 0000000..c05ff50
 +  private var finished = false
 +  private var failure: Error?
 +  private var pending: [AVAssetResourceLoadingRequest] = []
++  private var layout = Layout.unread
++  private var skippedTail = false
++
++  private enum Layout {
++    /// too few bytes have arrived to tell
++    case unread
++    /// a WAV or AIFF whose samples end at this offset
++    case pcm(end: Int64)
++    case other
++  }
 +
 +  private init(url: URL, headers: [String: String], mimeType: String) {
 +    self.url = url
@@ -220,6 +230,7 @@ index 0000000..c05ff50
 +
 +  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
 +    received.append(data)
++    if case .unread = layout { layout = readLayout() }
 +    serve()
 +  }
 +
@@ -246,6 +257,10 @@ index 0000000..c05ff50
 +
 +  /// true once `request` is fully answered
 +  private func answer(_ request: AVAssetResourceLoadingRequest) -> Bool {
++    if case .unread = layout, !finished { return false }
++    // AVPlayer reads whatever follows a WAV's samples before it plays, so the file is given as ending with them
++    var length = length
++    if case .pcm(let end) = layout { length = length.map { min($0, end) } }
 +    if let info = request.contentInformationRequest {
 +      guard let length else { return false }
 +      info.contentType = contentType
@@ -256,9 +271,13 @@ index 0000000..c05ff50
 +      request.finishLoading()
 +      return true
 +    }
-+    let available = Int64(received.count)
++    let available = min(Int64(received.count), length ?? .max)
 +    let end: Int64? = data.requestsAllDataToEndOfResource ? length : data.requestedOffset + Int64(data.requestedLength)
 +    let start = data.currentOffset
++    if let length, skipsTail(from: start, available: available, length: length) {
++      request.finishLoading()
++      return true
++    }
 +    if start < available {
 +      let upTo = min(available, end ?? available)
 +      if upTo > start { data.respond(with: received.subdata(in: Int(start)..<Int(upTo))) }
@@ -269,6 +288,41 @@ index 0000000..c05ff50
 +      return true
 +    }
 +    return false
++  }
++
++  /// Before playing a WAV or AIFF, AVPlayer also reads the last block of the file, which a single download only
++  /// reaches last. Finishing that one request without data starts playback from the bytes at hand, and AVPlayer asks
++  /// for the block again as it plays. Other formats can keep what they need to play there, so they wait for it.
++  private func skipsTail(from start: Int64, available: Int64, length: Int64) -> Bool {
++    guard case .pcm = layout, !skippedTail, start > available, length - start <= 131_072 else { return false }
++    skippedTail = true
++    return true
++  }
++
++  private func readLayout() -> Layout {
++    func name(_ at: Int) -> String? {
++      received.count >= at + 4 ? String(bytes: received[at..<at + 4], encoding: .isoLatin1) : nil
++    }
++    guard let container = name(0), let kind = name(8) else { return .unread }
++    let format: String, samples: String, bigEndian: Bool
++    switch (container, kind) {
++    case ("RIFF", "WAVE"), ("RF64", "WAVE"), ("BW64", "WAVE"): (format, samples, bigEndian) = ("fmt ", "data", false)
++    case ("FORM", "AIFF"), ("FORM", "AIFC"): (format, samples, bigEndian) = ("COMM", "SSND", true)
++    default: return .other
++    }
++    var at = 12, sawFormat = false
++    while let chunk = name(at), received.count >= at + 8 {
++      let field = received[at + 4..<at + 8]
++      let size = (bigEndian ? Array(field) : field.reversed()).reduce(0) { $0 << 8 | Int($1) }
++      if chunk == samples {
++        guard sawFormat else { return .other }
++        // a file written as a stream can leave its size empty
++        return .pcm(end: size == 0 ? .max : Int64(at + 8 + size))
++      }
++      if chunk == format { sawFormat = true }
++      at += 8 + size + size % 2
++    }
++    return .unread
 +  }
 +}
 diff --git a/src/AudioModule.types.ts b/src/AudioModule.types.ts
