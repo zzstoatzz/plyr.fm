@@ -109,10 +109,12 @@ function AlbumTrackRow({ entry, index, disabled, open, playing, time, duration, 
 function Wave({ bars, progress }: { bars?: number[]; progress: number }) {
   const theme = useAppearance();
   const head = Math.floor(progress * previewBars);
+  // scaled to the file's loudest bar so a quiet recording still shows its shape
+  const loudest = Math.max(0.12, ...(bars ?? []));
   return <View aria-hidden style={{ flexDirection: 'row', alignItems: 'center', gap: 2, height: 40 }}>
     {Array.from({ length: previewBars }, (_, bar) => {
       const level = bars?.[bar] ?? 0;
-      return <View key={bar} style={{ flex: 1, height: level ? Math.max(4, Math.round(level * 40)) : 3, borderRadius: 1,
+      return <View key={bar} style={{ flex: 1, height: level ? Math.max(4, Math.round(level / loudest * 40)) : 3, borderRadius: 1,
         backgroundColor: !level ? theme.line : bar <= head ? theme.accent : theme.muted }} />;
     })}
   </View>;
