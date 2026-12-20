@@ -21,7 +21,13 @@ export function spring(name: SpringName = 'settle') {
 /** Duration + CSS easing for element.animate(); instant under reduced motion. */
 export function springAnimation(name: SpringName = 'settle'): KeyframeAnimationOptions {
 	const { duration, easing } = springCss(name);
-	return { duration: reducedMotion() ? 0 : duration, easing };
+	// element.animate() throws on an easing the browser can't parse; linear() needs Safari 17.2+.
+	return { duration: reducedMotion() ? 0 : duration, easing: supportsLinear() ? easing : 'ease-out' };
+}
+
+let linearSupport: boolean | undefined;
+function supportsLinear() {
+	return linearSupport ??= typeof CSS !== 'undefined' && CSS.supports('transition-timing-function', 'linear(0, 1)');
 }
 
 /** Svelte transitions on core timing: movement rides a spring, opacity a fade. Use them in place of svelte/transition's. */
@@ -32,10 +38,14 @@ export const fade = (node: Element, params: FadeParams & { fade?: keyof typeof f
 export const flip = (node: Element, fromTo: { from: DOMRect; to: DOMRect }, params: FlipParams & { spring?: SpringName } = {}) =>
 	svelteFlip(node, fromTo, { ...spring(params.spring), ...params });
 
+// Mid-morph, the computed radius is the scale-corrected one; the drawn radius is kept here instead.
+const drawnRadius = new WeakMap<Element, number>();
+
 export function measure(element: Element, within?: DOMRect): Box {
 	const rect = element.getBoundingClientRect();
+	const moving = element.getAnimations().some(animation => animation.playState === 'running');
 	return { x: rect.left - (within?.left ?? 0), y: rect.top - (within?.top ?? 0), width: rect.width, height: rect.height,
-		radius: parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0 };
+		radius: (moving ? drawnRadius.get(element) : undefined) ?? (parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0) };
 }
 
 /**
@@ -48,7 +58,9 @@ export function morphFrom(element: HTMLElement, from: Box, name: SpringName = 's
 	for (const running of element.getAnimations()) running.cancel();
 	const to = measure(element);
 	const { duration, frames } = morphKeyframes(from, to, name);
-	return element.animate(frames, { duration, easing: 'linear' });
+	const animation = element.animate(frames, { duration, easing: 'linear' });
+	drawnRadius.set(element, to.radius ?? 0);
+	return animation;
 }
 
 /** Fades for the parts of a morph that exist in only one of its two states. */

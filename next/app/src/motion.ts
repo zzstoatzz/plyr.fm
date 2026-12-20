@@ -38,5 +38,10 @@ export function leave(value: Animated.Value, toValue: number, duration: number =
   return Animated.timing(value, { toValue, duration: reduce ? 0 : duration, easing: Easing.in(Easing.quad), useNativeDriver, isInteraction });
 }
 
+/** A choreographed timeline (keyframes laid out over 0 → 1 with interpolate): a flat ease, never a spring, so beats land on time. */
+export function timeline(value: Animated.Value, toValue: number, duration: number, { reduce, useNativeDriver = true, isInteraction }: Options = {}) {
+  return Animated.timing(value, { toValue, duration: reduce ? 0 : duration, easing: Easing.inOut(Easing.quad), useNativeDriver, isInteraction });
+}
+
 /** The back-and-forth of a looping loader. */
 export const wave = Easing.inOut(Easing.sin);

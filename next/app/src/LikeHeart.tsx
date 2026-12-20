@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Heart } from './icons';
 import { Animated, StyleSheet, View } from 'react-native';
 import { useAppearance } from './appearance';
-import { springTiming } from './motion';
+import { timeline } from './motion';
 
 /** The like glyph. It dips, overshoots and throws a ring when a like lands, and stays still otherwise. */
 export function LikeHeart({ liked, size = 21 }: { liked: boolean | undefined; size?: number }) {
@@ -14,7 +14,7 @@ export function LikeHeart({ liked, size = 21 }: { liked: boolean | undefined; si
     previous.current = liked;
     if (!landed || theme.reduceMotion) return;
     pulse.setValue(0);
-    springTiming(pulse, 1, 'soft').start();
+    timeline(pulse, 1, 600).start();
   }, [liked, pulse, theme.reduceMotion]);
   return <View style={{ width: size, height: size }}>
     <Animated.View testID="like-ring" pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: size / 2, borderWidth: 2, borderColor: theme.accent,
