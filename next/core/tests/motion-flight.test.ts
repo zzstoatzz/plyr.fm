@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { artLeft, flightRanges, flightSteps, titleLeft, type Flight, type Range, type Rect } from '../src/player-flight-path.ts';
+import { artLeft, flightRanges, flightSteps, titleLeft, type Flight, type Range, type Rect } from '../src/motion/flight.ts';
 
 const width = 402;
 const rest = 735;

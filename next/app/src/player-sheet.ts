@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Animated } from 'react-native';
-import type { Rect } from './player-flight-path';
+import type { Rect } from '@plyr/next-core/motion/flight';
 
 export type { Rect };
 export type Measurable = { measureInWindow(callback: (x: number, y: number, width: number, height: number) => void): void };
