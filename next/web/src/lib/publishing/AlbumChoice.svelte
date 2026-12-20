@@ -1,8 +1,5 @@
-<script lang="ts" module>
-  export type AlbumPick = { uri: string; name: string; cover?: string; count: number };
-</script>
-
 <script lang="ts">
+  import type { AlbumPick } from '@plyr/next-core/publishing/album-picks';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon from '$lib/ui/Icon.svelte';
 

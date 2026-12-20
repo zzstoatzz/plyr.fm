@@ -9,7 +9,7 @@ import { useAppearance } from '../appearance';
 import { Action, Copy, Field, inputFontSize, Page, row } from '../controls';
 import { Text } from '../Text';
 import { errorMessage, Status } from '../CatalogPieces';
-import { ImageSquare as ImagePlus, PlusCircle, Waveform, X } from '../icons';
+import { Disc, ImageSquare as ImagePlus, PlusCircle, Waveform, X } from '../icons';
 import { pickAudioFiles, retype } from '../media-picker';
 import { readLocal, removeLocal, writeLocal } from '../storage';
 import { CreateRecovery, EarlierCreates, useCreateRecovery } from '../publishing/CreateRecovery';
@@ -18,10 +18,13 @@ import { useArtistName } from '../publishing/artist-name';
 import { TagsField } from '../publishing/TagsField';
 import { FieldError, FormCard, SwitchRow } from '../publishing/UploadPieces';
 import { useUploadQueue } from '../publishing/upload-queue';
-import { albumProgress, albumUploadCover, finishedAlbum, savedAlbumUpload, startAlbumUpload, stopAlbumUpload, subscribeAlbumUploads, type AlbumProgress, type AlbumTrack } from '../publishing/album-uploads';
+import { addToAlbum, albumProgress, albumUploadCover, finishedAlbum, savedAlbumUpload, startAlbumUpload, stopAlbumUpload, subscribeAlbumUploads, type AlbumProgress, type AlbumTrack } from '../publishing/album-uploads';
 import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
 import { albumTitles } from '@plyr/next-core/publishing/album-titles';
 import { AlbumTracks, OwnTrackSearch } from './AlbumTracks';
+import { AlbumPicker, useMyAlbums } from '../publishing/AlbumPicker';
+import { takeSharedAlbumFiles } from '../publishing/shared-audio';
+import type { AlbumPick } from '@plyr/next-core/publishing/album-picks';
 
 export default function CreateAlbum() {
   const auth = useAuth();
@@ -39,6 +42,9 @@ function NewAlbum({ auth, did }: { auth: Auth; did: string }) {
   const [tracks, setTracks] = useState<AlbumTrack[]>([]);
   const [problem, setProblem] = useState<string>();
   const [done, setDone] = useState<string>();
+  const [added, setAdded] = useState<AlbumPick>();
+  // recordings shared from another app (several Voice Memos at once) arrive here as the album's tracks
+  useEffect(() => takeSharedAlbumFiles(files => { setTracks(value => [...value, ...albumTracks(files)].slice(0, 500)); setDone(undefined); setAdded(undefined); setProblem(undefined); }), []);
   async function choose() {
     try {
       const picked = await pickAudioFiles();
@@ -48,13 +54,17 @@ function NewAlbum({ auth, did }: { auth: Auth; did: string }) {
   // when the album is made the saved upload goes away; link the album it became
   const was = useRef(uploading);
   useEffect(() => {
-    if (was.current && !uploading) { const uri = finishedAlbum(did); if (uri) setDone(uri); setTracks([]); }
+    if (was.current && !uploading) { const uri = finishedAlbum(did); if (uri) setDone(uri); }
     was.current = uploading;
   }, [uploading, did]);
   if (uploading) return <AlbumUploading auth={auth} />;
   if (done) return <View style={{ gap: 12 }}>
     <Copy live>your album is up.</Copy>
     <View style={row}><Action primary label="View album" href={`/album/${albumIdFromUri(done)}`} /><Action label="New album" onPress={() => setDone(undefined)} /></View>
+  </View>;
+  if (added) return <View style={{ gap: 12 }}>
+    <Copy live>adding them to {added.name}. you can leave this screen; each track joins the album when it's up.</Copy>
+    <View style={row}><Action primary label="View album" href={`/album/${albumIdFromUri(added.uri)}`} /><Action label="New album" onPress={() => setAdded(undefined)} /></View>
   </View>;
   if (posted) return <PostedAlbum auth={auth} did={did} back={() => setPosted(false)} />;
   if (!tracks.length) return <View style={{ gap: 18 }}>
@@ -64,7 +74,7 @@ function NewAlbum({ auth, did }: { auth: Auth; did: string }) {
       <PostedLink />
     </Pressable>
   </View>;
-  return <AlbumForm auth={auth} tracks={tracks} setTracks={setTracks} addFiles={() => void choose()} problem={problem} />;
+  return <AlbumForm auth={auth} tracks={tracks} setTracks={setTracks} addFiles={() => void choose()} problem={problem} onAdded={setAdded} />;
 }
 
 /** Files in name order, titled by name; a shared "01 " style prefix is dropped since the order already says it. */
@@ -104,7 +114,7 @@ function PostedLink() {
 }
 
 function AlbumHead({ cover, onCover, onRemoveCover, name, setName, artist, disabled }: {
-  cover: MediaFile | null; onCover?: () => void; onRemoveCover?: () => void; name: string; setName?: (text: string) => void; artist: string; disabled?: boolean;
+  cover: { uri?: string } | null; onCover?: () => void; onRemoveCover?: () => void; name: string; setName?: (text: string) => void; artist: string; disabled?: boolean;
 }) {
   const theme = useAppearance();
   return <View style={{ alignItems: 'center', gap: 10 }}>
@@ -114,9 +124,11 @@ function AlbumHead({ cover, onCover, onRemoveCover, name, setName, artist, disab
           ...(cover ? {} : { borderWidth: 2, borderStyle: 'dashed', borderColor: theme.line, backgroundColor: theme.surface }) })}>
         {cover?.uri ? <Image source={{ uri: cover.uri }} style={{ width: '100%', height: '100%' }} />
           : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 12 }}>
-            <ImagePlus size={28} color={theme.faint} />
-            <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '700' }}>add a cover</Text>
-            <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale }}>optional</Text>
+            {onCover ? <>
+              <ImagePlus size={28} color={theme.faint} />
+              <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '700' }}>add a cover</Text>
+              <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale }}>optional</Text>
+            </> : <Disc size={34} color={theme.faint} />}
           </View>}
       </Pressable>
       {cover && onRemoveCover && !disabled && <Pressable accessibilityRole="button" accessibilityLabel="Remove cover" onPress={onRemoveCover} hitSlop={8}
@@ -132,11 +144,14 @@ function AlbumHead({ cover, onCover, onRemoveCover, name, setName, artist, disab
   </View>;
 }
 
-function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
-  auth: Auth; tracks: AlbumTrack[]; setTracks: (update: (value: AlbumTrack[]) => AlbumTrack[]) => void; addFiles: () => void; problem?: string;
+function AlbumForm({ auth, tracks, setTracks, addFiles, problem, onAdded }: {
+  auth: Auth; tracks: AlbumTrack[]; setTracks: (update: (value: AlbumTrack[]) => AlbumTrack[]) => void; addFiles: () => void; problem?: string; onAdded: (album: AlbumPick) => void;
 }) {
   const theme = useAppearance();
   const artist = useArtistName(auth);
+  const albums = useMyAlbums(auth.did);
+  // no target: a new album with its own name and cover; a target: the tracks go on the end of that album
+  const [target, setTarget] = useState<AlbumPick>();
   const [name, setName] = useState('');
   const [cover, setCover] = useState<MediaFile | null>(null);
   const [tags, setTags] = useState('');
@@ -148,19 +163,25 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
   const tagError = useMemo(() => { try { if (tags.trim()) normalizeTrackTags(tags.split('\n')); return; } catch (failure) { return errorMessage(failure); } }, [tags]);
   const service = tracks.some(track => needsPlyrStorage(track.file));
   const soleCopy = tracks.some(track => needsPlyrStorage(track.file) && !originalOnPds(track.file));
-  const blocked = saving || !name.trim() || !artist || !!tagError || tracks.some(track => !track.title.trim()) || (service && !auth.uploadStorage);
+  const blocked = saving || (!target && !name.trim()) || !artist || !!tagError || tracks.some(track => !track.title.trim()) || (service && !auth.uploadStorage);
   const update = (index: number, change: Partial<AlbumTrack>) => setTracks(value => value.map((track, position) => position === index ? { ...track, ...change } : track));
 
   async function upload() {
     if (blocked) return;
     setSaving(true); setError(undefined);
     try {
-      await startAlbumUpload(auth, artist, name, cover, tracks, { tags: tags.trim() ? tags.split('\n') : undefined, autoTag, inFeeds });
+      const settings = { tags: tags.trim() ? tags.split('\n') : undefined, autoTag, inFeeds };
+      if (target) await addToAlbum(auth, artist, target, tracks, settings);
+      else await startAlbumUpload(auth, artist, name, cover, tracks, settings);
+      setTracks(() => []);
+      if (target) onAdded(target);
     } catch (failure) { setError(errorMessage(failure)); setSaving(false); }
   }
   return <View style={{ gap: 18 }}>
-    <AlbumHead cover={cover} name={name} setName={setName} artist={artist} disabled={saving}
-      onCover={() => void pickArtwork().then(item => { if (item) setCover(item); }, failure => setError(errorMessage(failure)))} onRemoveCover={() => setCover(null)} />
+    {albums.length > 0 && <AlbumPicker albums={albums} target={target} onChange={setTarget} noneLabel="new album" disabled={saving} />}
+    {target ? <AlbumHead cover={target.cover ? { uri: target.cover } : null} name={target.name} artist={artist} />
+      : <AlbumHead cover={cover} name={name} setName={setName} artist={artist} disabled={saving}
+        onCover={() => void pickArtwork().then(item => { if (item) setCover(item); }, failure => setError(errorMessage(failure)))} onRemoveCover={() => setCover(null)} />}
     <View style={{ gap: 8 }}>
       <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}</Text>
       <AlbumTracks disabled={saving} entries={tracks.map(track => ({ key: track.key, title: track.title }))}
@@ -188,7 +209,7 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
       <Copy>sign in again to finish this upload. you will choose the files again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/create-album' } }} />
     </FormCard>}
     {error && <FieldError>{error}</FieldError>}
-    <Action primary label={saving ? 'Starting…' : 'Upload album'} disabled={blocked} onPress={() => void upload()} />
+    <Action primary label={saving ? 'Starting…' : target ? `Add ${tracks.length === 1 ? 'it' : `all ${tracks.length}`} to the album` : 'Upload album'} disabled={blocked} onPress={() => void upload()} />
     <Copy>by uploading you confirm you have the rights to share these. you can keep browsing while it uploads.</Copy>
   </View>;
 }

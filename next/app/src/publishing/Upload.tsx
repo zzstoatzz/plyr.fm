@@ -16,7 +16,7 @@ import { LargeUploads, useLargeUploads } from './LargeUploads';
 import { canonicalAudioType, needsPlyrStorage, originalOnPds, uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
 import { uploadQueue, useUploadQueue } from './upload-queue';
 import { UploadQueueList } from './UploadQueue';
-import { useSharedAudio } from './shared-audio';
+import { shareIntoAlbum, useSharedAudio } from './shared-audio';
 import { UploadSignIn } from './UploadSignIn';
 import { TagsField } from './TagsField';
 import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
@@ -34,6 +34,8 @@ import { useArtistName } from './artist-name';
 import { QueuedUpload } from './QueuedUpload';
 import { queuedDrafts } from './upload-storage';
 import { draftInRecovery, type QueuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
+import type { AlbumPick } from '@plyr/next-core/publishing/album-picks';
+import { AlbumPicker, useMyAlbums } from './AlbumPicker';
 
 export default function Upload() {
   const auth = useAuth();
@@ -48,7 +50,7 @@ export default function Upload() {
   </Page>;
 }
 
-type Draft = { title: string; album: string; description: string; tags: string; named?: boolean; autoTag?: boolean; features: FeaturedArtist[]; explicit: boolean; sexual: boolean; access?: AccessDraft; options: UploadOptions };
+type Draft = { title: string; album: string; albumUri?: string; description: string; tags: string; named?: boolean; autoTag?: boolean; features: FeaturedArtist[]; explicit: boolean; sexual: boolean; access?: AccessDraft; options: UploadOptions };
 type Problems = { audio?: string; artwork?: string; tags?: string; form?: string };
 
 function readDraft(key: string): Draft | undefined {
@@ -61,6 +63,7 @@ function readDraft(key: string): Draft | undefined {
     const features = Array.isArray(saved.features) ? saved.features.filter((item): item is FeaturedArtist => !!item && typeof item === 'object' && typeof item.did === 'string').slice(0, 10) : [];
     return Object.values(draft).some(Boolean) || features.length ? {
       ...draft, features,
+      ...(typeof saved.albumUri === 'string' && saved.albumUri ? { albumUri: saved.albumUri } : {}),
       named: saved.named === true,
       autoTag: typeof saved.autoTag === 'boolean' ? saved.autoTag : undefined,
       explicit: saved.explicit === true,
@@ -97,7 +100,19 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
   const draftKey = `plyr-upload-draft:${auth.did}`;
   // The title the last audio file gave, so a later pick may replace it; a typed title is never replaced.
   const autoTitle = useRef<string | undefined>(restored?.named ? restored.title : undefined);
+  // album is the name written on the track; target is the album it joins, found again by uri (or name) once albums load
   const [album, setAlbum] = useState(restored?.album ?? '');
+  const albums = useMyAlbums(auth.did);
+  const [target, setTarget] = useState<AlbumPick>();
+  const wantedAlbum = useRef(restored?.albumUri);
+  useEffect(() => {
+    if (target || !albums.length) return;
+    const named = album.trim().toLowerCase();
+    const found = albums.find(pick => pick.uri === wantedAlbum.current) ?? (named ? albums.find(pick => pick.name.trim().toLowerCase() === named) : undefined);
+    if (found) { setTarget(found); setAlbum(found.name); }
+  }, [albums, target, album]);
+  const loose = !target && album.trim() ? album.trim() : undefined;
+  const chooseAlbum = (pick?: AlbumPick) => { wantedAlbum.current = pick?.uri; setTarget(pick); setAlbum(pick?.name ?? ''); };
   const autoTagKey = `plyr-auto-tag:${auth.did}`;
   const [autoTag, setAutoTag] = useState(() => restored?.autoTag ?? readLocal(autoTagKey) === 'yes');
   const [problems, setProblems] = useState<Problems>({});
@@ -137,7 +152,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
   const linkedDrafts = [...recovery.operations, ...recovery.archived, ...uploads.operations].map(operation => operation.draftId).join();
   useEffect(() => { void refreshDrafts(); }, [refreshDrafts, settled, linkedDrafts]);
   // Everything typed survives a reload, a crash or the sign-in-again round trip; files are chosen again.
-  const editorDraft = JSON.stringify({ title, album, description, tags, autoTag, features, explicit, sexual, access, options, named: !!title && title === autoTitle.current });
+  const editorDraft = JSON.stringify({ title, album, albumUri: target?.uri, description, tags, autoTag, features, explicit, sexual, access, options, named: !!title && title === autoTitle.current });
   const latestDraft = useRef({ file, artwork, editorDraft });
   latestDraft.current = { file, artwork, editorDraft };
   useEffect(() => {
@@ -181,16 +196,18 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
       if (current()) setProblems(previous => ({ ...previous, artwork: sayFailure(failure, 'could not open that image.') }));
     }
   }
-  useSharedAudio(item => {
+  useSharedAudio(files => {
     if (!current()) return;
-    try { takeAudio(item); } catch (failure) { setProblems(previous => ({ ...previous, audio: sayFailure(failure, 'could not open the shared file.') })); }
+    // several recordings at once are an album: the album screen asks where they go
+    if (files.length > 1) { shareIntoAlbum(files); router.push('/create-album'); return; }
+    try { takeAudio(files[0]); } catch (failure) { setProblems(previous => ({ ...previous, audio: sayFailure(failure, 'could not open the shared file.') })); }
   }, message => { if (current()) setProblems(previous => ({ ...previous, audio: message })); });
 
   async function editAgain(id: string) {
     const input = await uploadQueue.takeBack(id, input => {
       if (!current()) throw new PlainError('reopen the upload page to edit this draft.');
       const previous = readLocal(draftKey);
-      const saved = JSON.stringify({ title: input.title, album: input.album, description: input.description, tags: input.tags?.join('\n'), autoTag: !!input.autoTag, features: input.features ?? [], explicit: !!input.explicit, sexual: !!input.sexual, access: accessFromRules(input.waysIn), options: optionsFromInput(input) });
+      const saved = JSON.stringify({ title: input.title, album: input.album, albumUri: input.addTo, description: input.description, tags: input.tags?.join('\n'), autoTag: !!input.autoTag, features: input.features ?? [], explicit: !!input.explicit, sexual: !!input.sexual, access: accessFromRules(input.waysIn), options: optionsFromInput(input) });
       writeLocal(draftKey, saved);
       if (readLocal(draftKey) !== saved) throw new PlainError('could not save the editor draft.');
       return () => {
@@ -203,6 +220,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
     });
     if (!input || !current()) return;
     setFile(input.file); setArtwork(input.artwork ?? null); setTitle(input.title); setAlbum(input.album ?? '');
+    wantedAlbum.current = input.addTo; setTarget(undefined);
     setDescription(input.description ?? ''); setTags(input.tags?.join('\n') ?? '');
     setAutoTag(!!input.autoTag); setFeatures(input.features ?? []); setExplicit(!!input.explicit); setSexual(!!input.sexual); setAccess(accessFromRules(input.waysIn)); setOptions(optionsFromInput(input));
     setReattach(false); setChecked(false); setProblems({});
@@ -210,6 +228,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
 
   function clearEditor() {
     autoTitle.current = undefined;
+    wantedAlbum.current = undefined; setTarget(undefined);
     setFile(null); setArtwork(null); setTitle(''); setAlbum(''); setDescription(''); setTags(''); setFeatures([]); setExplicit(false); setSexual(false);
     setAccess({ ...OPEN }); setOptions({ ...DEFAULT_OPTIONS }); setChecked(false); setProblems({});
   }
@@ -248,7 +267,9 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
         return;
       }
       const waysIn = await accessRules(access, memberDid);
-      await uploadQueue.add({ file, artwork, title, artist, album, description, tags: list, autoTag,
+      // a closed track can't join an album; it keeps the name only
+      const joined = target && !access.closed ? target : undefined;
+      await uploadQueue.add({ file, artwork, title, artist, album, ...(joined ? { addTo: joined.uri } : {}), description, tags: list, autoTag,
         ...(features.length ? { features } : {}), ...(explicit ? { explicit: true } : {}), ...(sexual ? { sexual: true } : {}), ...(waysIn.length ? { waysIn } : {}), ...optionsInput(options, access, service) });
       clearSaved();
       if (unchanged()) clearEditor();
@@ -283,7 +304,9 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
       </ChooseTrack>}
       {editing && <FormCard>
         {!privateTrack && <>
-          <Field label="Album" value={album} onChangeText={setAlbum} maxLength={256} placeholder="optional" />
+          <AlbumPicker albums={albums} target={target} onChange={chooseAlbum} loose={loose} disabled={saving || access.closed} />
+          {access.closed && <Copy>closed tracks can't join an album yet. make it open to add it to one.</Copy>}
+          {!albums.length && !loose && <Copy>no albums yet. choose or share several files at once to make one.</Copy>}
           <FeatureField value={features} onChange={setFeatures} disabled={saving} owner={auth.did ?? undefined} />
         </>}
         <View style={{ gap: 8 }}>

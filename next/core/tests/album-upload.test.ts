@@ -166,3 +166,16 @@ test('a new album cover replaces the old one only on tracks wearing it', async (
   assert.deepEqual(f.trackWrites.map(write => write.rkey), ['3222222222222']);
   assert.deepEqual(writes[0].map(item => item.subject.cid), ['covered-3222222222222', 'current-3222222222223', 'current-3222222222224']);
 });
+
+test('album picks offer only albums, with their cover and size', async () => {
+  const { albumPicks } = await import('../src/publishing/album-picks.ts');
+  const list = (object: 'album' | 'playlist', name: string | null, cover?: string) => ({
+    object, id: name ?? 'x', record: { uri: `at://${did}/${collection}/${name}`, cid: 'c', collection, rkey: 'r' },
+    metadata: { name, created_at: '', updated_at: null }, owner: { did, profile: null },
+    media: cover ? { artwork: { url: cover } } : undefined, metrics: { member_count: 3, available_count: 3, total_plays: 0 }
+  });
+  assert.deepEqual(albumPicks([list('album', 'demos', 'https://cover'), list('playlist', 'mix'), list('album', null)]), [
+    { uri: `at://${did}/${collection}/demos`, name: 'demos', cover: 'https://cover', count: 3 },
+    { uri: `at://${did}/${collection}/null`, name: 'untitled album', cover: undefined, count: 3 }
+  ]);
+});

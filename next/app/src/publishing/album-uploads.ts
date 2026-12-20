@@ -6,6 +6,7 @@ import { TID } from '@atproto/common-web';
 import { albumName } from '@plyr/next-core/collections/album-membership';
 import { readAlbumUploadPlan, type AlbumUploadPlan, type AlbumUploadSlot } from '@plyr/next-core/publishing/album-upload-plan';
 import { albumUploadFinisher } from '@plyr/next-core/publishing/album-upload-finish';
+import type { AlbumPick } from '@plyr/next-core/publishing/album-picks';
 import { draftInRecovery, queuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
 import { uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
 import type { FeaturedArtist, MediaFile, NewTrack } from '@plyr/next-core/pds';
@@ -111,6 +112,21 @@ export async function startAlbumUpload(auth: Auth, artist: string, name: string,
   // a track that finished while the album was still being queued asked to finish it and was turned away
   void finisher.request(owner);
   return plan;
+}
+
+/**
+ * Adds the files to the end of one of the artist's albums, in order: each uploads as a track that joins the album
+ * when it's up (the queue's `addTo`), so no album plan is kept and several can run beside an album upload.
+ */
+export async function addToAlbum(auth: Auth, artist: string, album: AlbumPick, tracks: AlbumTrack[], settings: AlbumSettings) {
+  if (!auth.did) throw new PlainError('sign in first.');
+  if (!tracks.length || tracks.length + album.count > 500) throw new PlainError('albums hold at most 500 tracks.');
+  for (const track of tracks) {
+    await uploadQueue.add({
+      file: track.file, title: track.title.trim(), artist, album: album.name, addTo: album.uri, tags: settings.tags, autoTag: settings.autoTag,
+      ...(track.features.length ? { features: track.features } : {}), ...(track.explicit ? { explicit: true } : {}), ...(track.sexual ? { sexual: true } : {}), ...(settings.inFeeds ? {} : { unlisted: true })
+    });
+  }
 }
 
 /** Where each track stands; reads the PDS for tracks the queue no longer holds. */

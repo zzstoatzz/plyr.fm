@@ -41,7 +41,8 @@
   import Icon from '$lib/ui/Icon.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import AudioPreview from './AudioPreview.svelte';
-  import AlbumChoice, { type AlbumPick } from './AlbumChoice.svelte';
+  import AlbumChoice from './AlbumChoice.svelte';
+  import { albumPicks, type AlbumPick } from '@plyr/next-core/publishing/album-picks';
   import UploadDone from './UploadDone.svelte';
   import UploadDetails from './UploadDetails.svelte';
   import UploadJobs from './UploadJobs.svelte';
@@ -230,7 +231,7 @@
 
     if (owner) void api.albums(owner, { limit: 50 }).then(page => {
       if (!current()) return;
-      albums = page.data.map(item => ({ uri: item.record.uri, name: item.metadata.name ?? 'untitled album', cover: item.media?.artwork?.url ?? undefined, count: item.metrics.member_count }));
+      albums = albumPicks(page.data);
       target ??= albums.find(pick => pick.uri === savedTarget);
     }, () => {});
 
