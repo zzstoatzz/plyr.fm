@@ -24,8 +24,10 @@ export function useMyAlbums(did: string | null | undefined) {
  * Where an upload goes: on its own (or a new album, with `noneLabel`), or onto the end of one of the artist's albums.
  * `loose` is an album name an older draft typed that matches no album; it stays shown so nothing typed is lost.
  */
-export function AlbumPicker({ albums, target, onChange, noneLabel = 'none', loose, disabled, label = 'album' }: {
+export function AlbumPicker({ albums, target, onChange, noneLabel = 'none', loose, disabled, label = 'album', bleed = 0 }: {
   albums: readonly AlbumPick[]; target?: AlbumPick; onChange: (pick?: AlbumPick) => void; noneLabel?: string; loose?: string; disabled?: boolean; label?: string;
+  /** how far the row may scroll out past its container's padding, to the screen edge */
+  bleed?: number;
 }) {
   const theme = useAppearance();
   const fresh = noneLabel === 'new album';
@@ -33,7 +35,7 @@ export function AlbumPicker({ albums, target, onChange, noneLabel = 'none', loos
     <Pressable key={key} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected, disabled }} disabled={disabled || !onPress} onPress={onPress}
       style={({ pressed }) => ({ width: TILE, gap: 6, opacity: disabled ? 0.6 : 1, transform: [{ scale: pressed ? 0.96 : 1 }] })}>
       <View style={{ width: TILE, height: TILE, borderRadius: 12, padding: 3, borderWidth: 2, borderColor: selected ? theme.accent : 'transparent' }}>
-        <View style={{ flex: 1, borderRadius: 9, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface,
+        <View style={{ flex: 1, borderRadius: 9, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: dashed ? 'transparent' : theme.raised,
           ...(dashed ? { borderWidth: 1, borderStyle: 'dashed', borderColor: theme.border } : {}) }}>{art}</View>
         {selected && <View style={{ position: 'absolute', top: -7, right: -7, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
           backgroundColor: theme.accent, borderWidth: 2, borderColor: theme.background }}><Check size={12} color={theme.onAccent} weight="bold" /></View>}
@@ -42,8 +44,8 @@ export function AlbumPicker({ albums, target, onChange, noneLabel = 'none', loos
     </Pressable>;
   return <View style={{ gap: 10 }}>
     <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, fontWeight: '700' }}>{label}</Text>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 20, paddingTop: 8 }}>
-      {tile('none', noneLabel, !target && !loose, () => onChange(undefined), fresh ? <Plus size={24} color={theme.text} /> : <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>none</Text>, true)}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -bleed }} contentContainerStyle={{ gap: 12, paddingHorizontal: bleed, paddingTop: 8 }}>
+      {tile('none', noneLabel, !target && !loose, () => onChange(undefined), fresh ? <Plus size={24} color={theme.text} /> : null, true)}
       {!!loose && tile('loose', loose, !target, undefined, <Disc size={26} color={theme.faint} />)}
       {albums.map(pick => tile(pick.uri, pick.name, target?.uri === pick.uri, () => onChange(pick),
         pick.cover ? <Image source={{ uri: pick.cover }} style={{ width: '100%', height: '100%' }} /> : <Disc size={26} color={theme.faint} />))}

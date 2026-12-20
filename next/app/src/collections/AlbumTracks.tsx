@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { Play, PencilSimple, X } from '../icons';
 import { Pressable, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { api } from '../api-client';
@@ -9,8 +10,10 @@ import { Heading, Status } from '../CatalogPieces';
 import { useAppearance } from '../appearance';
 import { Text } from '../Text';
 import { QueueReorder } from '../QueueReorder';
+import { formatDuration } from '../home-state';
 import { ExplicitMark } from '../ExplicitMark';
 import { PlayingWave } from '../PlayingWave';
+import { PlayerControl } from '../PlayerControl';
 import { previewBars, useTrackPreview } from '../publishing/use-track-preview';
 
 export interface AlbumRow {
@@ -45,7 +48,9 @@ export function AlbumTracks({ entries, disabled, move, remove, rename, toggleExp
   // a row taken out (or the whole list gone, once the upload starts) stops its sound
   useEffect(() => { if (preview.current && !entries.some(entry => entry.key === preview.current)) stop(); }, [entries, preview.current, stop]);
   useEffect(() => { if (disabled) stop(); }, [disabled, stop]);
-  return <QueueReorder queue={entries} start={0} keyOf={entry => entry.key} labelOf={entry => entry.title}
+  // leaving the screen (another tab, the album page) ends the preview
+  useFocusEffect(useCallback(() => stop, [stop]));
+  return <QueueReorder queue={entries} start={0} keyOf={entry => entry.key} labelOf={entry => entry.title || 'untitled track'} still={entry => entry.key === renaming}
     move={(from, to) => { if (!disabled) move(from, to); }}
     remove={disabled ? undefined : index => remove(index)}
     scrollRef={page?.scrollRef ?? fallbackRef} scrollMetrics={page?.scrollMetrics ?? fallbackMetrics} onDragging={value => page?.onDragging(value)}
@@ -58,19 +63,6 @@ export function AlbumTracks({ entries, disabled, move, remove, rename, toggleExp
       toggleExplicit={toggleExplicit && (() => toggleExplicit(index))} toggleSexual={toggleSexual && (() => toggleSexual(index))} />} />;
 }
 
-/** The list with the item at `from` moved to sit at `to`. */
-export function moved<T>(list: readonly T[], from: number, to: number): T[] {
-  const next = [...list];
-  const [item] = next.splice(from, 1);
-  next.splice(to, 0, item);
-  return next;
-}
-
-export function clock(seconds: number) {
-  const whole = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-}
-
 function AlbumTrackRow({ entry, index, disabled, open, playing, time, duration, wave, onPlay, dismiss, renaming, setRenaming, rename, toggleExplicit, toggleSexual }: {
   entry: AlbumRow; index: number; disabled: boolean; open: boolean; playing: boolean; time: number; duration: number; wave?: number[];
   onPlay: () => void; dismiss: () => void; renaming: boolean; setRenaming: (value: boolean) => void;
@@ -78,6 +70,7 @@ function AlbumTrackRow({ entry, index, disabled, open, playing, time, duration, 
 }) {
   const theme = useAppearance();
   const playable = !!entry.uri;
+  const name = entry.title.trim() || `track ${index + 1}`;
   const title = <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
     {renaming && rename ? <TextInput value={entry.title} onChangeText={rename} maxLength={256} autoFocus editable={!disabled} returnKeyType="done"
       onBlur={() => setRenaming(false)} onSubmitEditing={() => setRenaming(false)} accessibilityLabel={`Title for track ${index + 1}`}
@@ -85,27 +78,28 @@ function AlbumTrackRow({ entry, index, disabled, open, playing, time, duration, 
       : <Text numberOfLines={1} style={{ color: entry.title.trim() ? theme.text : theme.faint, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, fontWeight: '600' }}>{entry.title.trim() || 'needs a title'}</Text>}
     {!!entry.detail && <Text numberOfLines={1} style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{entry.detail}</Text>}
   </View>;
-  return <View accessibilityActions={disabled ? undefined : [{ name: 'delete', label: 'Remove' }]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'delete') dismiss(); }}
-    testID={`album-entry-${index}`} style={{ paddingLeft: 8, paddingVertical: 6, borderRadius: 10, backgroundColor: open ? theme.surface : 'transparent' }}>
+  return <View testID={`album-entry-${index}`} style={{ paddingLeft: 8, paddingVertical: 6, borderRadius: 10, backgroundColor: open ? theme.surface : 'transparent' }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
-      {playable && <Pressable accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${entry.title || `track ${index + 1}`}`} onPress={onPlay} hitSlop={4}
+      {playable && <Pressable accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${name}${entry.detail ? `, ${entry.detail}` : ''}`} onPress={onPlay} hitSlop={4}
+        accessibilityActions={disabled ? undefined : [{ name: 'delete', label: 'Remove' }]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'delete') dismiss(); }}
         style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: playing ? theme.accent : theme.raised, opacity: pressed ? 0.8 : 1 })}>
         {playing ? <PlayingWave color={theme.onAccent} live={false} /> : <Play size={16} color={theme.text} fill={theme.text} />}
       </Pressable>}
-      {playable && !renaming ? <Pressable accessibilityRole="button" accessibilityHint="plays it" onPress={onPlay} style={{ flex: 1, minWidth: 0 }}>{title}</Pressable> : title}
+      {playable && !renaming ? <Pressable accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden onPress={onPlay} style={{ flex: 1, minWidth: 0 }}>{title}</Pressable> : title}
       {!!entry.explicit && <ExplicitMark />}
+      {!playable && <PlayerControl icon={X} label={`Remove ${name}`} disabled={disabled} onPress={dismiss} />}
     </View>
     {open && <View style={{ gap: 10, paddingLeft: 56, paddingRight: 4, paddingTop: 6, paddingBottom: 6 }}>
       <Wave bars={wave} progress={duration ? time / duration : 0} />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: -4 }}>
-        <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale, fontVariant: ['tabular-nums'] }}>{clock(time)}</Text>
-        <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale, fontVariant: ['tabular-nums'] }}>{duration ? clock(duration) : ''}</Text>
+        <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(time) || '0:00'}</Text>
+        <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(duration)}</Text>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {toggleExplicit && <LabelChip label="explicit" a11y={`Explicit, ${entry.title}`} on={!!entry.explicit} disabled={disabled} onPress={toggleExplicit} />}
-        {toggleSexual && <LabelChip label="sexual content" a11y={`Sexual content, ${entry.title}`} on={!!entry.sexual} disabled={disabled} onPress={toggleSexual} />}
-        {rename && <LabelChip label="rename" icon={PencilSimple} a11y={`Rename ${entry.title}`} on={renaming} disabled={disabled} onPress={() => setRenaming(!renaming)} />}
-        <LabelChip label="remove" icon={X} a11y={`Remove ${entry.title}`} on={false} disabled={disabled} onPress={dismiss} />
+        {toggleExplicit && <LabelChip label="explicit" a11y={`Explicit, ${name}`} on={!!entry.explicit} disabled={disabled} onPress={toggleExplicit} />}
+        {toggleSexual && <LabelChip label="sexual content" a11y={`Sexual content, ${name}`} on={!!entry.sexual} disabled={disabled} onPress={toggleSexual} />}
+        {rename && <LabelChip label="rename" icon={PencilSimple} a11y={`Rename ${name}`} on={renaming} disabled={disabled} onPress={() => setRenaming(!renaming)} />}
+        <LabelChip label="remove" icon={X} a11y={`Remove ${name}`} on={false} disabled={disabled} onPress={dismiss} />
       </View>
     </View>}
   </View>;

@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useAudioPlayerStatus, useAudioSampleListener } from 'expo-audio';
 import { useOutputPlayer } from '../audio-output';
 import { usePlayback } from '../playback';
@@ -50,16 +50,16 @@ export function useTrackPreview() {
     }
     if (playback.isPlaying()) playback.pauseLocal();
     key.current = id;
-    setCurrent(id);
     player.replace({ uri });
+    setCurrent(id);
     player.play();
   }
 
-  function stop() {
+  const stop = useCallback(() => {
     player.pause();
     key.current = undefined;
     setCurrent(undefined);
-  }
+  }, [player]);
 
   return {
     current,

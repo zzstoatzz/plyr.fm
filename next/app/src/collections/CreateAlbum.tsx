@@ -22,7 +22,9 @@ import { useUploadQueue } from '../publishing/upload-queue';
 import { albumProgress, albumUploadCover, finishedAlbum, savedAlbumUpload, startAlbumUpload, stopAlbumUpload, subscribeAlbumUploads, type AlbumProgress, type AlbumTrack } from '../publishing/album-uploads';
 import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
 import { albumTitles } from '@plyr/next-core/publishing/album-titles';
-import { AlbumTracks, clock, moved, OwnTrackSearch } from './AlbumTracks';
+import { AlbumTracks, OwnTrackSearch } from './AlbumTracks';
+import { moveItem } from '@plyr/next-core/behaviors/reorder';
+import { formatDuration } from '../home-state';
 import { AlbumPicker, useMyAlbums } from '../publishing/AlbumPicker';
 import { takeSharedAlbumFiles } from '../publishing/shared-audio';
 import type { AlbumPick } from '@plyr/next-core/publishing/album-picks';
@@ -179,13 +181,13 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
     } catch (failure) { setError(errorMessage(failure)); setSaving(false); }
   }
   return <View style={{ gap: 18 }}>
-    {albums.length > 0 && <AlbumPicker albums={albums} target={target} onChange={setTarget} noneLabel="new album" label="goes into" disabled={saving} />}
+    {albums.length > 0 && <AlbumPicker albums={albums} target={target} onChange={setTarget} noneLabel="new album" label="goes into" bleed={20} disabled={saving} />}
     {target ? <AlbumHead cover={target.cover ? { uri: target.cover } : null} name={target.name} artist={artist} />
       : <AlbumHead cover={cover} name={name} setName={setName} artist={artist} disabled={saving}
         onCover={() => void pickArtwork().then(item => { if (item) setCover(item); }, failure => setError(errorMessage(failure)))} onRemoveCover={() => setCover(null)} />}
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
-        <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{tracks.length} {target ? 'new ' : ''}{tracks.length === 1 ? 'track' : 'tracks'}{total ? ` · ${clock(total)}` : ''}</Text>
+        <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{tracks.length} {target ? 'new ' : ''}{tracks.length === 1 ? 'track' : 'tracks'}{total ? ` · ${formatDuration(total)}` : ''}</Text>
         <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>tap to hear · hold the grip to move</Text>
       </View>
       <AlbumTracks disabled={saving}
@@ -193,7 +195,7 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
         rename={(index, title) => update(index, { title })}
         toggleExplicit={index => update(index, { explicit: !tracks[index].explicit })}
         toggleSexual={index => update(index, { sexual: !tracks[index].sexual })}
-        move={(from, to) => setTracks(value => moved(value, from, to))}
+        move={(from, to) => setTracks(value => moveItem(value, from, to))}
         remove={index => setTracks(value => value.filter((_, position) => position !== index))} />
       <Action icon={PlusCircle} label="Add more files" disabled={saving || tracks.length >= 500} onPress={addFiles} />
       {problem && <FieldError>{problem}</FieldError>}
@@ -226,20 +228,24 @@ function useTrackLengths(tracks: AlbumTrack[]) {
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => {
-    for (const track of tracks) {
-      if (asked.current.has(track.key)) continue;
-      asked.current.add(track.key);
-      void measureAudioDuration(track.file).then(seconds => {
-        if (live.current && seconds) setLengths(value => new Map(value).set(track.key, seconds));
-      }, () => undefined);
-    }
+    const waiting = tracks.filter(track => !asked.current.has(track.key));
+    waiting.forEach(track => asked.current.add(track.key));
+    // a few players at a time: a big share would otherwise open hundreds at once
+    const next = async (): Promise<void> => {
+      const track = waiting.shift();
+      if (!track || !live.current) return;
+      const seconds = await measureAudioDuration(track.file).catch(() => undefined);
+      if (live.current && seconds) setLengths(value => new Map(value).set(track.key, seconds));
+      return next();
+    };
+    for (let lane = 0; lane < 3; lane++) void next();
   }, [tracks]);
   return lengths;
 }
 
 function trackDetail(track: AlbumTrack, seconds?: number) {
   const kind = /\.([a-z0-9]+)$/i.exec(track.file.name)?.[1]?.toLowerCase();
-  return [seconds ? clock(seconds) : undefined, kind].filter(Boolean).join(' · ') || undefined;
+  return [seconds ? formatDuration(seconds) : undefined, kind].filter(Boolean).join(' · ') || undefined;
 }
 
 function AlbumUploading({ auth }: { auth: Auth }) {
@@ -309,7 +315,7 @@ function PostedAlbum({ auth, did, back }: { auth: Auth; did: string; back: () =>
     <EarlierCreates auth={auth} recovery={recovery} kind="album" />
     <Field label="Album name" value={name} onChangeText={setName} maxLength={64} editable={!blocked} />
     <AlbumTracks entries={tracks.map(track => ({ key: track.record.uri, title: track.metadata.title }))} disabled={blocked}
-      move={(from, to) => setTracks(value => moved(value, from, to))}
+      move={(from, to) => setTracks(value => moveItem(value, from, to))}
       remove={index => setTracks(value => value.filter((_, position) => index !== position))} />
     <OwnTrackSearch did={did} selected={tracks.map(track => track.record.uri)} disabled={blocked || tracks.length >= 500} add={track => setTracks(value => [...value, track])} />
     <Status loading={busy} error={error} />
