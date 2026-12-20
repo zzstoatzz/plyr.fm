@@ -35,6 +35,7 @@ function hostMessage(failure: RepoResponseError): string {
 export function plainMessage(failure: unknown): string | undefined {
   if (failure instanceof PlainError) return failure.message;
   if (failure instanceof RepoResponseError) return hostMessage(failure);
+  if (noAnswer(failure) && failure.message === 'network request timed out') return "your PDS isn't answering. try again in a moment.";
   if (noAnswer(failure) && offline.test(failure.message)) return OFFLINE;
   return undefined;
 }
