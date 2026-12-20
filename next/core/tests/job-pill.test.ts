@@ -129,6 +129,14 @@ test('an upload names its step where nothing is measured, and the ring moves a n
   assert.deepEqual([queued.state, queued.word], ['waiting', 'up next']);
 });
 
+test('the ring never goes back when a step is retried from the top', () => {
+  const store = pillStore(fakeTimers().timers);
+  store.update([item('a', 'moving', { progress: 0.78, word: 'record' })]);
+  store.update([item('a', 'moving', { progress: 0.25, word: 'audio' })]);
+  assert.equal(store.view()!.arcs[0].fill, 0.78);
+  assert.equal(store.view()!.label, 'audio');
+});
+
 test('reasons stay a word or two', () => {
   assert.equal(reasonWord('conversion failed. the original is kept'), 'won’t convert');
   assert.equal(reasonWord('this upload was stopped.'), 'stopped');

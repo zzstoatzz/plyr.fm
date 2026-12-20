@@ -108,8 +108,21 @@ export function retryDelay(attempt: number) {
   return Math.min(30_000, 2_000 * 2 ** attempt);
 }
 
+const STEP_LINE: Record<UploadStep, (name: string) => string> = {
+  reading: name => `reading ${name}…`,
+  original: name => `sending ${name}'s original to your PDS…`,
+  cover: name => `sending ${name}'s cover…`,
+  audio: name => `sending ${name}'s audio to your PDS…`,
+  closing: name => `closing ${name}…`,
+  record: name => `writing ${name}'s record…`,
+  live: name => `checking ${name} plays…`,
+  album: name => `adding ${name} to its album…`,
+};
+
 export function jobLine(job: UploadJobView): string {
   const name = `"${job.title}"`;
+  // the step says it better than the phase wherever there's no measured number
+  if (job.step && (job.phase === 'waiting' || job.phase === 'publishing' || (job.phase === 'uploading' && job.progress === undefined))) return STEP_LINE[job.step](name);
   if (job.kind === 'replace') switch (job.phase) {
     case 'waiting': return `new audio for ${name} is next…`;
     case 'uploading': return job.progress === undefined ? `uploading new audio for ${name}…` : `uploading new audio for ${name} ${Math.min(100, Math.floor(job.progress * 100))}%`;

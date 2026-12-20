@@ -282,6 +282,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   /** New audio for a published track, routed like a new upload by what its bytes are; the track keeps its old audio until the last step. */
   async function runReplace(job: Job, uri: string, file: MediaFile) {
     const auth = session(job), pds = createPds(auth);
+    patch(job, { step: 'reading' });
     const current = await withRetries(job, () => pds.myTrack(uri));
     if (!canReplaceTrackAudio(current.value as Record<string, unknown>)) throw new PlainError('replace protected or restricted audio in the current app.');
     validateReplacementAudio(current.value as Record<string, unknown>, file);

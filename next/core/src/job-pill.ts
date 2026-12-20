@@ -109,7 +109,9 @@ export function pillStore<Cover>(timers: { set: (run: () => void, ms: number) =>
       for (const item of items) {
         // jobs are seen while they run, so a settled one the batch never met is old news
         if (!batch.has(item.id) && settled(item.state) && !(item.group && running.has(item.group))) continue;
-        batch.set(item.id, item);
+        // a step retried from the top doesn't take the ring back: it never shows less than it already has
+        const shown = batch.get(item.id)?.progress;
+        batch.set(item.id, shown !== undefined && !settled(item.state) && (item.progress ?? 0) < shown ? { ...item, progress: shown } : item);
       }
       settle();
       publish();
