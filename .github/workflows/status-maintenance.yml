@@ -74,12 +74,10 @@ jobs:
           echo "TTS_MODEL=${{ inputs.tts_model || env.STATUS_TTS_MODEL }}" >> "$GITHUB_ENV"
 
       # the report is deterministic, so it is built here where its output is
-      # in the job log and the Cloudflare secrets never enter the Claude step
+      # in the job log
       - name: Generate the window report
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -n "${{ inputs.window_since }}" ]; then
             uv run scripts/status_window.py --since "${{ inputs.window_since }}" > window_report.md
@@ -160,21 +158,19 @@ jobs:
 
             then read window_report.md in full. it is the ground truth for this run and contains:
             - the window and which maintenance PR opened it
-            - backend releases (GitHub releases, timestamp tags) published in the window and the PRs each carried to production
-            - frontend promotes — Cloudflare Pages production deployments of `production-fe`, the only record a frontend-only release leaves
-            - every PR merged in the window with a `landed` column: `prod via release <tag>`, `prod via frontend promote <time>`, `staging only`, or `docs only`
+            - every PR merged in the window with a `landed` column: `live on merge` or `docs only` (a merge to main ships to production; there is no staging)
             - public posts in the window from the plyr.fm account, and from zzstoatzz.io where they mention plyr
-            - project scope: first commit, release count, STATUS.md's line count, and the arcs already archived in .status_history/ (titles for the newest months; read the older files when you need them)
+            - project scope: first commit, STATUS.md's line count, and the arcs already archived in .status_history/ (titles for the newest months; read the older files when you need them)
 
             IMPORTANT: if the last PR was merged on Dec 2nd and today is Dec 8th, the window is Dec 2nd onwards, NOT "the last week".
 
             ## how to use the report
 
-            - **the subject is the diff.** the episode and the STATUS.md changes are about what changed in the window. the releases, promotes, posts and archived arcs are context for placing that work, never a list to recite — a recap of releases is duplicative of the release page.
-            - **the `landed` column decides tense.** "shipped", "launched", "live" and "in production" are only for rows landed in prod, and the first mention names when (the release or promote date). a row that is `staging only` is "merged" or "on staging", however confident its PR body sounds. never say "shipped" from a merge date.
+            - **the subject is the diff.** the episode and the STATUS.md changes are about what changed in the window. the posts and archived arcs are context for placing that work, never a list to recite.
+            - **the `landed` column decides tense.** `live on merge` rows reached production when they merged; `docs only` rows changed nothing people use. a PR body's claims don't override the column.
             - **the posts are what the audience was told.** when a change was announced, one clause noting it is enough; when a significant change went out unannounced, say so once. do not read posts aloud.
             - **the archived arcs are the project's memory.** use them to place the window — what this continues, what it closes, what it reverses — one phrase at a time, and only where a listener with no history would otherwise be lost.
-            - **STATUS.md must agree with the report.** if STATUS.md calls something shipped that the report shows as `staging only`, or the reverse, correct STATUS.md in this PR and say so in the PR body.
+            - **STATUS.md must agree with the report.** if STATUS.md calls something shipped that the report doesn't show merged, or the reverse, correct STATUS.md in this PR and say so in the PR body.
 
             ## task 1b: ecosystem context
 

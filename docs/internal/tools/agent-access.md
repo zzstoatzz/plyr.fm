@@ -40,47 +40,36 @@ Print HTTP status codes only. Do not copy it into `.env` or rotate it merely
 because another token is stale.
 
 Use an authorized, unlisted disposable track for upload/playback verification
-and delete it afterward. The `integration-test` tag suppresses notification and
-copyright hooks only in staging; it does not suppress production hooks.
+and delete it afterward. Live checks run as the dedicated live-check accounts and
+delete their own test tracks.
 
 ## environment and resource map
+
+There is no staging; a merge to `main` ships to production. See
+[environments](../deployment/environments.md) for which workflow deploys what.
 
 ### Neon
 
 | project | ID | purpose |
 |---|---|---|
-| `plyr-prd` | `cold-butterfly-11920742` | production application data |
-| `plyr-stg` | `frosty-math-37367092` | staging application data |
-| `plyr-dev` | `muddy-flower-98795112` | development application data |
-| `plyr-moderation` | `rough-hall-37695610` | labeler labels, context, reports, and sensitive-image state |
-
-the moderation database is separate from the production application database.
-Track metadata such as ID, AT URI, and CID comes from `plyr-prd`; signed label
-state comes from `plyr-moderation` or the public XRPC endpoint.
+| `plyr-stg` | `frosty-math-37367092` | production: next's database is its `next-zig` branch (the name predates the staging teardown) |
 
 ### Fly.io
 
 | app | purpose |
 |---|---|
-| `relay-api` | production backend and Redis-connected process groups |
-| `relay-api-staging` | staging backend |
-| `plyr-moderation` | production moderation and labeler service |
-
-use `-g app` when an SSH command must run in the production API process group;
-otherwise Fly may select the jetstream or worker machine.
+| `plyr-api-zig-canary` | production api (api.plyr.fm) and jetstream ingester |
+| `plyr-jams-next`, `plyr-redis-jams-next` | jams coordinator and its redis |
+| `plyr-next-processing` | upload processing |
+| `plyr-radio` | radio syndication |
+| `zds-plyr-fm` | pds.plyr.fm |
 
 ### Cloudflare Pages
 
 | project | production branch | domain |
 |---|---|---|
-| `plyr-fm` | `production-fe` | `plyr.fm` |
-| `plyr-fm-stg` | `main` | `stg.plyr.fm` |
-| `plyr-storybook` | `main` | Storybook |
-| `plyr-fm-docs` | workflow deployment | `docs.plyr.fm` |
-
-the Pages project is named `plyr-fm`. The `name = "plyr"` value in
-`frontend/wrangler.toml` is not the Pages project name and should not be used to
-look up deployments.
+| `plyr-fm-next` | see `check-svelte-next.yml` | `plyr.fm`, `www.plyr.fm`, `next.plyr.fm` |
+| `plyr-fm-next-svelte` | `main` | preview builds (`target=preview`) |
 
 ## moderation credential matrix
 
@@ -101,21 +90,9 @@ you supply, which is attribution rather than authentication — a claim about wh
 acted, only as trustworthy as the key. Use a name that says what you are
 (`service:copyright-scan`, a handle, `verification:...`), never a generic one.
 
-`NOTIFY_PUBLISH_MODERATION_DECISIONS` on `relay-api` makes moderation decisions
-post publicly from the moderation account. It is deliberately absent on
-`relay-api-staging`, which shares that Bluesky account — setting it there would
-post about test data.
+## production deployment
 
-## production deployment choices
-
-- backend or migration changes: `just release`
-- frontend-only changes: `just release-frontend-only`
-- docs: merge to `main`; `.github/workflows/deploy-docs.yml` publishes them
-- moderation service: merge to `main`; `.github/workflows/deploy-moderation.yml`
-  deploys changes under `services/moderation/**`
-
-`just release` intentionally rejects a frontend-only diff. That rejection is a
-direction to use the frontend-only recipe, not a failed production deployment.
+Merge to `main`. Each part's workflow deploys it; there is no release step.
 
 ## known tooling gaps
 
@@ -126,5 +103,4 @@ needs product work:
    have no first-class operator CLI or generic-label UI; the protected HTTP
    endpoint is the only write API
 track these gaps in GitHub rather than embedding fragile secret-extraction or
-container-shell workarounds in agent instructions. Moderation staging remains
-tracked separately in [#1165](https://github.com/zzstoatzz/plyr.fm/issues/1165).
+container-shell workarounds in agent instructions.

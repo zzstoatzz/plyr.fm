@@ -1,12 +1,11 @@
 name: deploy next (zig)
 
-# Deploys next/backend to the isolated next environment only:
-#   fly app  plyr-api-zig-canary  (api.next.plyr.fm)
+# Deploys next/backend to production (there is no staging):
+#   fly app  plyr-api-zig-canary  (api.plyr.fm, api.next.plyr.fm)
 #            (process groups: app = api, ingester = jetstream -> plyr_index)
-#   database the Neon branch of staging marked 'plyr-zig-next'
-# It never touches relay-api, relay-api-staging, their databases, or
-# production-fe. Deploys on every push to main that touches next/backend
-# (PRs already ran the zig tests), and by manual dispatch.
+#   database the Neon branch marked 'plyr-zig-next'
+# Deploys on every push to main that touches next/backend (PRs already ran
+# the zig tests), and by manual dispatch.
 #
 # Pull requests build the image too (nothing else), tagged by a hash of the
 # exact image source. When the merge lands with that same source, the push
@@ -140,7 +139,7 @@ jobs:
           echo "oauth client signing key created and staged"
 
       # scripts/migrate refuses any database without the 'plyr-zig-next'
-      # marker, so a mis-set secret cannot reach staging or prod.
+      # marker, so a mis-set secret cannot reach any other database.
       - name: apply next/backend migrations to the next branch
         working-directory: next/backend
         env:

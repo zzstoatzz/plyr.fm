@@ -18,9 +18,8 @@ get up to speed on the project quickly.
 
 ## how work happens here
 
-- features and fixes follow the `change` skill: branch → build with tests → real-browser verify (`ui-check` for UI) → PR → `self-review` → merge (= staging) → nate reviews → promote via `deploy`
-- merging to `main` deploys **staging**; production is a separate, nate-approved promote. "shipped" means production
-- staging runs on demand: the app scales to zero and wakes on request, but `worker` and `jetstream` stay stopped until `just staging-up` (or a test workflow) starts them, and rest again hourly. anything that ingests, processes uploads, or runs background tasks needs them up
+- features and fixes follow the `change` skill: branch → build with tests → local verify (`ui-check` for UI) → PR → `self-review` → merge (= production) → verify live
+- there is no staging. merging to `main` ships to production (plyr.fm); test locally first. "shipped" means merged, deployed and checked live
 - project skills live in `.agents/skills`; use `docs/internal/tools/skills.md` as the catalog if the session does not list them
 
 ## then
