@@ -109,6 +109,7 @@
               {:else if item.state === 'done'}
                 {#if item.href}<a class="done" href={item.href} aria-label="open {item.title}" onclick={() => close(false)}>{mark(item)}</a>{:else}<span class="done">{mark(item)}</span>{/if}
               {:else}
+                {#if item.word}<span class="word">{item.word}</span>{/if}
                 <span class="mini" class:paused={item.state === 'paused'} style:--p="{Math.round((item.progress ?? 0) * 100)}%"></span>
               {/if}
             </li>
@@ -187,6 +188,7 @@
   .done { color: var(--accent); text-decoration: none; font-weight: 700; }
   .reason { color: light-dark(#a35f00, #f2c078); white-space: nowrap; }
   .fix { color: var(--accent); font-weight: 700; text-decoration: none; }
+  .word { color: var(--muted); font-size: var(--t-12); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .mini { width: 0.85rem; height: 0.85rem; flex: none; border-radius: 50%; background: conic-gradient(var(--accent) var(--p), color-mix(in srgb, var(--text) 18%, transparent) 0); }
   .mini.paused { opacity: 0.45; }
   @media (prefers-reduced-motion: reduce) { .pill, .ring circle, .grown { transition: none; animation: none; } }

@@ -9,8 +9,18 @@ const MIB = 1_048_576;
 
 export type UploadRoute = { kind: 'pds' } | { kind: 'service'; processing?: UploadProcessing };
 export type UploadPhase = 'waiting' | 'uploading' | 'processing' | 'publishing' | 'retrying' | 'awaiting-publication' | 'done' | 'failed';
+/**
+ * What a job is doing right now, in the word a person sees, for the stretches with no measured number:
+ * reading the file, the original or cover going to the PDS, a small file's audio going there, a closed track
+ * going into its space, the record being written, plyr.fm confirming it plays, joining the album.
+ * Bytes going up to plyr.fm and converting are phases of their own.
+ */
+export type UploadStep = 'reading' | 'original' | 'cover' | 'audio' | 'closing' | 'record' | 'live' | 'album';
 /** `replace`: new audio for a track already up, rather than a new track */
 export type UploadJobView = { id: string; draftId?: string; owner: string; title: string; phase: UploadPhase; progress?: number; uri?: string; error?: string; kind?: 'replace';
+  step?: UploadStep;
+  /** where its audio goes: straight to the PDS, or through plyr.fm storage */
+  route?: UploadRoute['kind'];
   /** the album it's part of, when it is */
   group?: string;
   /** its cover: the picked image, or the published track's artwork url */

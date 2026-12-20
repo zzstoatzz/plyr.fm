@@ -7,6 +7,7 @@ import type { RepoRpc } from '../src/publishing/repo-rpc.ts';
 import { UPLOAD_PART_BYTES, type UploadOperation, type UploadStatus } from '../src/publishing/upload-model.ts';
 import { CONVERTING, createUploadQueue } from '../src/publishing/upload-queue.ts';
 import { transient } from '../src/publishing/upload-queue-model.ts';
+import { phaseWord } from '../src/publishing/upload-pill.ts';
 import { UploadRequestError, type UploadTransport } from '../src/publishing/upload-transport.ts';
 import type { QueuedUploadDraft } from '../src/publishing/queued-upload-draft.ts';
 import { headReader } from './audio-heads.ts';
@@ -43,7 +44,10 @@ function service() {
       if (pending.length) throw new Error('create unconfirmed');
       const key = rkey ?? `3${String(++rkeys).padStart(12, 'a')}`; return { owner, collection, rkey: key, uri: `at://${owner}/${collection}/${key}` };
     },
-    uploadTrack: async (input: { title: string }) => { events.push(`pds ${input.title}`); published.push(input.title); return { uri: '', status: 'indexed' }; },
+    uploadTrack: async (input: { title: string }, _reserved: unknown, _draft: unknown, onStep?: (step: string) => void) => {
+      for (const step of ['audio', 'cover', 'record', 'live']) onStep?.(step);
+      events.push(`pds ${input.title}`); published.push(input.title); return { uri: '', status: 'indexed' };
+    },
     prepareTrackRecord: async (input: { title: string }) => ({ $type: collection, title: input.title }),
     pendingCreates: async () => pending.map(uri => ({ uri })),
     uploadedTrack: async (operation: UploadOperation) => {
@@ -302,4 +306,25 @@ test('stopping an album mid-transfer leaves nothing that blocks the next album',
   for (let round = 0; round < 5; round++) { await settle(); context.mock.timers.tick(4_000); }
   await settle();
   assert.deepEqual(f.phases(), ['next:done']);
+});
+
+test('each upload says which step it is on, in order, on both routes', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  const words = new Map<string, string[]>();
+  f.queue.subscribe(() => {
+    for (const job of f.queue.snapshot()) {
+      const seen = words.get(job.title) ?? [], word = phaseWord(job);
+      if (seen.at(-1) !== word) words.set(job.title, [...seen, word]);
+    }
+  });
+  await f.queue.add({ file: mp3('small'), artist: 'fixture', title: 'small' });
+  await settle();
+  assert.deepEqual(words.get('small'), ['up next', 'reading', 'audio', 'cover', 'record', 'live', 'up']);
+  await f.queue.add({ file: flac('big'), artist: 'fixture', title: 'big' });
+  await settle();
+  f.convert('big');
+  context.mock.timers.tick(4_000);
+  await settle();
+  assert.deepEqual(words.get('big'), ['up next', 'reading', 'original', 'converting', 'record', 'live', 'up']);
 });
