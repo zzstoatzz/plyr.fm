@@ -161,11 +161,20 @@ export function finishAlbumUpload(auth: Auth) {
   return auth.did ? finisher.request(auth.did) : Promise.resolve();
 }
 
+const problems = new Map<string, unknown>();
+/** Why the album couldn't be made after every retry, until a later try works. */
+export function albumUploadProblem(owner: string) { return problems.get(owner); }
+
 const finisher = albumUploadFinisher<string>({
   run: async owner => {
     const auth = getAuth();
     // while the album is starting or stopping it waits; starting asks again when it's done
     if (auth.did === owner) await makeAlbum(auth);
+  },
+  onFailed: (owner, failure) => {
+    if (failure === undefined ? !problems.delete(owner) : problems.get(owner) === failure) return;
+    if (failure !== undefined) problems.set(owner, failure);
+    changed();
   }
 });
 

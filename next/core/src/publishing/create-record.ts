@@ -59,3 +59,17 @@ export function recordCreator(rpc: RepoRpc, storage: CreateStorage, assertSessio
     },
   };
 }
+
+/**
+ * Clears the creates the PDS already took (they are saved; indexing is best-effort) and says whether any is still
+ * unconfirmed, so a finished album or playlist doesn't hold up the next one until someone presses "done".
+ */
+export async function clearAcceptedCreates(operations: readonly CreateOperation[], creator: Pick<ReturnType<typeof recordCreator>, 'check'>, storage: Pick<CreateStorage, 'delete'>) {
+  let waiting = false;
+  for (const operation of operations) {
+    const result = await creator.check(operation).catch(() => undefined);
+    if (result?.state === 'accepted') await storage.delete(operation);
+    else waiting = true;
+  }
+  return waiting;
+}
