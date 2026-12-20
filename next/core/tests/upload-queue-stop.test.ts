@@ -69,6 +69,8 @@ function service() {
     openUploadReader: headReader,
     sendParts: async (operation, _reader, transport, _hash, signal) => {
       events.push(`transfer ${operation.record.title}`);
+      const cut = failures.get(`transfer ${operation.record.title}`)?.shift();
+      if (cut) throw cut;
       if (holding.has(String(operation.record.title))) await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
       signal.throwIfAborted();
       return transport.finish();
@@ -379,4 +381,34 @@ test('an upload already handed to recovery is not offered again from the queue',
   f.drafts.clear();
   await assert.rejects(f.queue.retry(id), /upload recovery/);
   assert.deepEqual(f.queue.snapshot(), []);
+});
+
+test('a refusal that needs a change first is not offered as try again, and a second tap queues nothing more', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  const { PlainError } = await import('../src/plain-error.ts');
+  f.failures.set('refused', [new PlainError('sign in again to allow plyr.fm storage')]);
+  f.failures.set('odd', [new Error('something odd')]);
+  const refused = await f.queue.add({ file: mp3('refused'), artist: 'fixture', title: 'refused' });
+  const odd = await f.queue.add({ file: mp3('odd'), artist: 'fixture', title: 'odd' });
+  await settle();
+  assert.equal(f.queue.retryable(refused), false);
+  assert.equal(f.queue.retryable(odd), true);
+  await Promise.all([f.queue.retry(odd), f.queue.retry(odd)]);
+  await settle();
+  assert.deepEqual(f.phases(), ['refused:failed', 'odd:done']);
+});
+
+test('a FLAC whose transfer to plyr.fm drops part way sends again and converts', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.failures.set('transfer big', [droppedConnection()]);
+  f.convert('big');
+  await f.queue.add({ file: flac('big'), artist: 'fixture', title: 'big' });
+  await settle();
+  assert.deepEqual(f.phases(), ['big:retrying']);
+  context.mock.timers.tick(2_000);
+  await settle(40);
+  assert.deepEqual(f.phases(), ['big:done']);
+  assert.equal(f.events.filter(event => event === 'transfer big').length, 2);
 });

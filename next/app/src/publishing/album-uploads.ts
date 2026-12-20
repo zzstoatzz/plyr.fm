@@ -1,4 +1,5 @@
-import { PlainError } from '@plyr/next-core/plain-error';
+import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
+import { toast } from '../toast';
 import { createMMKV } from 'react-native-mmkv';
 import { Directory, File as LocalFile, Paths } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
@@ -7,7 +8,7 @@ import { albumName } from '@plyr/next-core/collections/album-membership';
 import { readAlbumUploadPlan, type AlbumUploadPlan, type AlbumUploadSlot } from '@plyr/next-core/publishing/album-upload-plan';
 import { albumUploadFinisher } from '@plyr/next-core/publishing/album-upload-finish';
 import type { AlbumPick } from '@plyr/next-core/publishing/album-picks';
-import { draftInRecovery, queuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
+import { draftInRecovery, joinAlbumLater, queuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
 import { uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
 import type { FeaturedArtist, MediaFile, NewTrack } from '@plyr/next-core/pds';
 import { getAuth, type Auth } from '../auth-state';
@@ -185,28 +186,32 @@ const finisher = albumUploadFinisher<string>({
   }
 });
 
-/** Tracks left behind join the album once they're sent again, from the upload list or upload recovery. */
-async function joinLater(slots: readonly AlbumUploadSlot[], album: string) {
-  for (const slot of slots) {
-    await queuedDrafts.withLock(slot, async () => {
-      const saved = (await queuedDrafts.load(slot.owner)).find(draft => draft.id === slot.id);
-      if (!saved || saved.addTo === album) return;
-      await queuedDrafts.take(saved);
-      await queuedDrafts.put({ ...saved, addTo: album });
-    }).catch(() => undefined);
-  }
+// starting, stopping or making the album reads and rewrites its drafts; a person's stop or retry waits its turn
+async function idle(owner: string) {
+  while (busy.has(owner)) await new Promise(resolve => setTimeout(resolve, 200));
 }
 
+const draftOf = (id: string) => uploadQueue.snapshot().find(job => job.id === id)?.draftId ?? id;
+
 /**
- * Stops these uploads. If any is a track of the album being uploaded, the whole album stops,
+ * Stops these uploads (by job id). If any is a track of the album being uploaded, the whole album stops,
  * the same as "Stop this album": no album is made from part of it.
  */
 export async function stopUploads(auth: Auth, ids: readonly string[]) {
-  const plan = auth.did ? savedAlbumUpload(auth.did) : undefined;
-  const album = plan ? ids.filter(id => plan.slots.some(slot => slot.id === id)) : [];
+  if (!auth.did) return;
+  await idle(auth.did);
+  const plan = savedAlbumUpload(auth.did);
+  const album = plan ? ids.filter(id => plan.slots.some(slot => slot.id === draftOf(id))) : [];
   if (album.length) await stopAlbumUpload(auth);
   const rest = ids.filter(id => !album.includes(id));
   if (rest.length) await uploadQueue.stop(rest);
+}
+
+/** A failed track sent again; once the album is made, it joins it at the end. */
+export async function retryUpload(auth: Auth, id: string) {
+  if (!auth.did) return;
+  await idle(auth.did);
+  await uploadQueue.retry(id).catch(failure => { toast.error(sayFailure(failure, 'couldn’t start it again. try from the upload page.')); });
 }
 
 /** Make the album from the tracks that made it; the rest stay in upload recovery. */
@@ -239,13 +244,13 @@ async function makeAlbum(auth: Auth): Promise<string | undefined> {
     if (plan.into) {
       // each join skips a track already there, so a retry after a partial run carries on in the same order
       for (const track of ready) await organization.appendUpload(plan.into, track.uri);
-      await joinLater(left, plan.into);
+      await joinAlbumLater(queuedDrafts, left, plan.into);
       finished.set(owner, plan.into);
       forget(plan);
       return plan.into;
     }
     const result = await organization.createFromUploads(plan.name, ready, albumUploadCover(plan), {
-      id: plan.id, reservedRkey: plan.reservedRkey, handedOff: async () => { finished.set(owner, albumUri(plan)); await joinLater(left, albumUri(plan)); forget(plan); }
+      id: plan.id, reservedRkey: plan.reservedRkey, handedOff: async () => { finished.set(owner, albumUri(plan)); await joinAlbumLater(queuedDrafts, left, albumUri(plan)); forget(plan); }
     });
     finished.set(owner, result.uri);
     forget(plan);

@@ -11,7 +11,7 @@ import { Text } from './Text';
 import { jobPill, usePill, type PillCover } from './job-pill';
 import { springTiming } from './motion';
 import { uploadQueue } from './publishing/upload-queue';
-import { stopUploads } from './publishing/album-uploads';
+import { retryUpload, stopUploads } from './publishing/album-uploads';
 import { getAuth } from './auth-state';
 
 const AMBER = '#f2c078';
@@ -155,7 +155,7 @@ function Row({ item, index, onFix }: { item: PillItem<PillCover>; index: number;
     {item.state === 'problem' && <>
       <Text style={[text, { color: theme.dark ? AMBER : '#a35f00' }]}>{item.reason}</Text>
       {uploadQueue.retryable(item.id)
-        ? <Pressable accessibilityRole="button" accessibilityLabel={`try ${item.title} again`} onPress={() => void uploadQueue.retry(item.id).catch(() => undefined)} hitSlop={8}><Text style={[text, { color: theme.accent, fontWeight: '700' }]}>try again</Text></Pressable>
+        ? <Pressable accessibilityRole="button" accessibilityLabel={`try ${item.title} again`} onPress={() => void retryUpload(getAuth(), item.id)} hitSlop={8}><Text style={[text, { color: theme.accent, fontWeight: '700' }]}>try again</Text></Pressable>
         : <Pressable accessibilityRole="link" onPress={onFix} hitSlop={8}><Text style={[text, { color: theme.accent, fontWeight: '700' }]}>fix</Text></Pressable>}
     </>}
     {(item.state === 'moving' || item.state === 'paused' || item.state === 'waiting') &&

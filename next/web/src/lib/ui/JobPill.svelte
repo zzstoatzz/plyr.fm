@@ -165,12 +165,12 @@
     void import('$lib/upload').then(({ uploadQueue }) => { retryable = ids.filter(id => uploadQueue.retryable(id)); });
   });
   async function retry(id: string) {
-    const { uploadQueue } = await import('$lib/upload');
-    await uploadQueue.retry(id).catch(() => undefined);
+    const [{ uploadQueue }, { toast }, { sayFailure }] = await Promise.all([import('$lib/upload'), import('$lib/toast.svelte'), import('@plyr/next-core/plain-error')]);
+    await uploadQueue.retry(id).catch(failure => { toast.error(sayFailure(failure, 'couldn’t start it again. try from the upload page.')); });
   }
   async function stopAll() {
-    const { uploadQueue } = await import('$lib/upload');
-    await uploadQueue.stop(stoppable.filter(id => uploadQueue.stoppable(id))).catch(() => undefined);
+    const { stopUploads, uploadQueue } = await import('$lib/upload');
+    await stopUploads(stoppable.filter(id => uploadQueue.stoppable(id))).catch(() => undefined);
   }
   function outside(event: PointerEvent) {
     if (open && panel && !panel.contains(event.target as Node) && !button?.contains(event.target as Node)) close(false);

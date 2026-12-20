@@ -58,6 +58,21 @@ export interface QueuedUploadDrafts {
 
 export type QueuedUploadKey = Pick<QueuedUploadDraft, 'owner' | 'id'>;
 
+/**
+ * Album tracks that didn't make it into the album name it in their saved drafts, so sending one again
+ * (try again, upload recovery) adds it to the end once it's up. A draft already gone is left alone.
+ */
+export async function joinAlbumLater(drafts: QueuedUploadDrafts, slots: readonly QueuedUploadKey[], album: string) {
+  for (const slot of slots) {
+    await drafts.withLock(slot, async () => {
+      const saved = (await drafts.load(slot.owner)).find(draft => draft.id === slot.id);
+      if (!saved || saved.addTo === album) return;
+      await drafts.take(saved);
+      await drafts.put({ ...saved, addTo: album });
+    }).catch(() => undefined);
+  }
+}
+
 export function queuedUploadKey(draft: QueuedUploadKey) {
   return `${draft.owner}/${draft.id}`;
 }

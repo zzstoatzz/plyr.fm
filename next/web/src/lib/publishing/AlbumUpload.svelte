@@ -13,7 +13,7 @@
   import type { AlbumUploadPlan, AlbumUploadSlot } from '@plyr/next-core/publishing/album-upload-plan';
   import { albumTitles } from '@plyr/next-core/publishing/album-titles';
   import { creditName } from '@plyr/next-core/publishing/credit-name';
-  import { draftInRecovery, queuedUploadDraft, reattachQueuedUpload } from '@plyr/next-core/publishing/queued-upload-draft';
+  import { draftInRecovery, joinAlbumLater, queuedUploadDraft, reattachQueuedUpload } from '@plyr/next-core/publishing/queued-upload-draft';
   import { RepoResponseError } from '@plyr/next-core/publishing/repo-rpc';
   import { PUBLIC_AUDIO_FORMATS } from '@plyr/next-core/publishing/upload-model';
   import { phaseWord, reasonWord } from '@plyr/next-core/publishing/upload-pill';
@@ -393,7 +393,8 @@
         await keepUnfinished(saved, tracks);
         if (!current()) return;
         const result = await organization.createFromUploads(selected.name, tracks, cover, {
-          id: selected.id, reservedRkey: selected.reservedRkey, handedOff: () => albumUploads.finish(selected)
+          id: selected.id, reservedRkey: selected.reservedRkey,
+          handedOff: async () => { await joinAlbumLater(queuedDrafts, selected.slots.filter(slot => !tracks.some(track => track.uri === address(slot))), uri); await albumUploads.finish(selected); }
         });
         if (!current()) return;
         savedUri = result.uri;

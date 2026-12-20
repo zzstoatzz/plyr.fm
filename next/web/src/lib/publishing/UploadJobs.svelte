@@ -1,7 +1,9 @@
 <script lang="ts">
   import { trackIdFromUri } from '@plyr/next-core/api';
   import { phaseWord, uploadPillItems } from '@plyr/next-core/publishing/upload-pill';
+  import { sayFailure } from '@plyr/next-core/plain-error';
   import { uploadQueue } from '$lib/upload';
+  import { toast } from '$lib/toast.svelte';
 
   let { jobs, disabled, edit }: { jobs: ReturnType<typeof uploadQueue.snapshot>; disabled: boolean; edit: (id: string) => void } = $props();
   const items = $derived(uploadPillItems(jobs));
@@ -20,7 +22,7 @@
           <span class="name" class:dim={item.state === 'waiting'}>{job.title}</span>
           {#if item.state === 'problem'}<span class="reason">{item.reason}</span>{:else}<span class="quiet" class:up={item.state === 'done'}>{phaseWord(job)}</span>{/if}
           {#if job.phase === 'done' && job.uri}<a class="text-button" href={`/track/${trackIdFromUri(job.uri)}`}>open</a>{/if}
-          {#if uploadQueue.retryable(job.id)}<button class="text-button" onclick={() => void uploadQueue.retry(job.id).catch(() => {})} {disabled}>try again</button>{/if}
+          {#if uploadQueue.retryable(job.id)}<button class="text-button" onclick={() => void uploadQueue.retry(job.id).catch(failure => { toast.error(sayFailure(failure, 'couldn’t start it again. choose the file again below.')); })} {disabled}>try again</button>{/if}
           {#if job.phase === 'failed' && uploadQueue.editable(job.id)}<button class="text-button" onclick={() => edit(job.id)} {disabled}>fix</button>{/if}
           {#if uploadQueue.stoppable(job.id)}<button class="text-button" onclick={() => void uploadQueue.stop([job.id]).catch(() => {})}>stop</button>{/if}
         </li>
