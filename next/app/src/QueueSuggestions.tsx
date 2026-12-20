@@ -1,7 +1,7 @@
 import { useBlocked } from './moderation/blocking';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { starters, type Starter } from '@plyr/next-core/queue-suggestions';
@@ -12,7 +12,8 @@ import { ArrowClockwise, Check, Play, Plus } from './icons';
 import { usePlayback } from './playback';
 import { queueSuggestions, useQueueSuggestions } from './queue-suggestions-store';
 import { Text } from './Text';
-import { springTiming } from './motion';
+import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { springTo } from './motion-ui';
 
 const CARD = 118;
 const GAP = 10;
@@ -76,18 +77,19 @@ function Strip({ tracks, leaving, add, leave }: { tracks: Track[]; leaving: Set<
 function SuggestionCard({ track, leaving, add, leave }: { track: Track; leaving: boolean; add: (track: Track) => void; leave: (id: string) => void }) {
   const theme = useAppearance();
   const reduceMotion = theme.reduceMotion;
-  const life = useRef(new Animated.Value(1)).current;
+  const life = useSharedValue(1);
   const latest = useRef(leave);
   latest.current = leave;
   useEffect(() => {
     if (!leaving) return;
     if (reduceMotion) { latest.current(track.id); return; }
-    // the card shrinks away and its neighbours close the gap it leaves
-    springTiming(life, 0, 'snap', { useNativeDriver: false }).start(() => latest.current(track.id));
+    // the card shrinks away and its neighbours close the gap it leaves, on the UI thread
+    life.value = springTo(0, 'snap', () => latest.current(track.id));
   }, [leaving, reduceMotion, life, track.id]);
+  const shrink = useAnimatedStyle(() => ({ width: Math.max(0, life.value) * CARD, marginRight: (Math.min(1, life.value) - 1) * GAP,
+    opacity: Math.max(0, life.value), transform: [{ scale: 0.85 + 0.15 * life.value }] }));
   const title = track.metadata.title;
-  return <Animated.View pointerEvents={leaving ? 'none' : 'auto'} style={{ width: life.interpolate({ inputRange: [0, 1], outputRange: [0, CARD] }), marginRight: life.interpolate({ inputRange: [0, 1], outputRange: [-GAP, 0] }),
-    opacity: life, transform: [{ scale: life.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) }], overflow: 'hidden' }}>
+  return <Reanimated.View pointerEvents={leaving ? 'none' : 'auto'} style={[{ overflow: 'hidden' }, shrink]}>
     <View style={{ width: CARD, gap: 2 }}>
       <Pressable accessibilityRole="link" accessibilityLabel={`${title} by ${artistName(track)}`} onPress={() => router.push({ pathname: '/track/[id]', params: { id: track.id } })}>
         <Cover uri={trackArtwork(track)} size={CARD} radius={10} />
@@ -100,7 +102,7 @@ function SuggestionCard({ track, leaving, add, leave }: { track: Track; leaving:
       <Text numberOfLines={1} style={{ marginTop: 4, color: theme.text, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: '600' }}>{title}</Text>
       <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12.5 * theme.scale }}>{artistName(track)}</Text>
     </View>
-  </Animated.View>;
+  </Reanimated.View>;
 }
 
 /** The empty queue: ready-made stacks with real covers, added (or played) in one tap. */
