@@ -32,11 +32,13 @@ const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL 
 const errors = [], runs = {};
 let session, page, context, consented = false, stage = 'making the files';
 
-/** Watches the pill until the job is up, saving a picture each time its label changes. */
+/** Watches the pill until the job is up, saving a picture each time its label changes. The words come from
+ * the page itself, read every frame, since a step can pass quicker than a screenshot. */
 async function watch(name) {
   const pill = page.locator('.job-pill');
   const words = [];
   let frame = 0;
+  await page.evaluate(() => { window.__pillWords = []; });
   for (const deadline = Date.now() + 10 * 60_000; Date.now() < deadline;) {
     const label = await pill.locator('.label, .what strong').first().textContent({ timeout: 1000 }).catch(() => undefined);
     const grown = await pill.locator('.pill.grown').count().catch(() => 0);
@@ -50,13 +52,17 @@ async function watch(name) {
     if (name === 'wav' && word === 'converting' && !runs.panel) {
       runs.panel = true;
       await pill.locator('button.pill').click();
-      await page.waitForTimeout(400);
-      await pill.screenshot({ path: path.join(output, 'wav-panel.png') }).catch(() => {});
+      const panel = await pill.locator('.panel').boundingBox().catch(() => null), button = await pill.locator('button.pill').boundingBox().catch(() => null);
+      if (panel && button) {
+        const x = Math.min(panel.x, button.x) - 8, y = panel.y - 8;
+        await page.screenshot({ path: path.join(output, 'wav-panel.png'), clip: { x, y, width: Math.max(panel.x + panel.width, button.x + button.width) - x + 8, height: button.y + button.height - y + 8 } }).catch(() => {});
+      }
       await pill.locator('button.pill').click();
     }
     await page.waitForTimeout(120);
   }
-  return words;
+  const seen = await page.evaluate(() => window.__pillWords);
+  return { frames: words, words: seen.length ? seen : words };
 }
 
 /** Starts one upload from the form, then goes home, where the pill carries it. */
@@ -80,6 +86,14 @@ try {
 
   context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, serviceWorkers: 'block', recordVideo: { dir: output, size: { width: 1280, height: 800 } } });
   await context.addInitScript(() => {
+    window.__pillWords = [];
+    const read = () => {
+      const pill = document.querySelector('.job-pill');
+      const word = pill?.querySelector('.pill.grown') ? 'up' : pill?.querySelector('.label')?.textContent?.trim();
+      if (word && word !== window.__pillWords.at(-1)?.word) window.__pillWords.push({ word, at: Date.now() });
+      requestAnimationFrame(read);
+    };
+    requestAnimationFrame(read);
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function (...rest) { this.muted = true; this.volume = 0; return play.apply(this, rest); };
   });
@@ -104,7 +118,7 @@ try {
   await upload(await file(wav, 'audio/wav'), cover, `${marker} wav`);
   runs.wav = await watch('wav');
 
-  const said = name => runs[name].map(entry => entry.word);
+  const said = name => runs[name].words.map(entry => entry.word);
   await writeFile(path.join(output, 'steps.json'), JSON.stringify({ mp3: runs.mp3, wav: runs.wav }, null, 2));
   console.log(`mp3: ${said('mp3').join(' → ')}`);
   console.log(`wav: ${said('wav').join(' → ')}`);
