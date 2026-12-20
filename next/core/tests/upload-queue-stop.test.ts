@@ -26,6 +26,7 @@ function service() {
   let saved: UploadOperation[] = [];
   const drafts = new Map<string, QueuedUploadDraft>();
   const published: string[] = [];
+  const failures = new Map<string, unknown[]>();
   let pending: string[] = [];
   const status = (operation: UploadOperation): UploadStatus => {
     const session = sessions.get(operation.uploadId)!;
@@ -44,10 +45,13 @@ function service() {
       if (pending.length) throw new Error('create unconfirmed');
       const key = rkey ?? `3${String(++rkeys).padStart(12, 'a')}`; return { owner, collection, rkey: key, uri: `at://${owner}/${collection}/${key}` };
     },
-    uploadTrack: async (input: { title: string }, _reserved: unknown, _draft: unknown, onStep?: (step: string) => void) => {
+    uploadTrack: async (input: { title: string; addTo?: string }, _reserved: unknown, _draft: unknown, onStep?: (step: string) => void) => {
+      const failure = failures.get(input.title)?.shift();
+      if (failure) throw failure;
       for (const step of ['audio', 'cover', 'record', 'live']) onStep?.(step);
-      events.push(`pds ${input.title}`); published.push(input.title); return { uri: '', status: 'indexed' };
+      events.push(`pds ${input.title}${input.addTo ? ` into ${input.addTo}` : ''}`); published.push(input.title); return { uri: '', status: 'indexed' };
     },
+    albumOrganization: () => ({ appendUpload: async (album: string, uri: string) => { events.push(`join ${album} ${uri}`); } }),
     prepareTrackRecord: async (input: { title: string }) => ({ $type: collection, title: input.title }),
     pendingCreates: async () => pending.map(uri => ({ uri })),
     uploadedTrack: async (operation: UploadOperation) => {
@@ -65,6 +69,8 @@ function service() {
     openUploadReader: headReader,
     sendParts: async (operation, _reader, transport, _hash, signal) => {
       events.push(`transfer ${operation.record.title}`);
+      const cut = failures.get(`transfer ${operation.record.title}`)?.shift();
+      if (cut) throw cut;
       if (holding.has(String(operation.record.title))) await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
       signal.throwIfAborted();
       return transport.finish();
@@ -113,7 +119,7 @@ function service() {
     sha256: async () => new ArrayBuffer(32),
   });
   return {
-    queue, events, published, drafts, saved: () => saved, pending: () => pending,
+    queue, events, published, drafts, failures, saved: () => saved, pending: () => pending,
     state: (title: string) => [...sessions.entries()].find(([id]) => saved.some(item => item.uploadId === id && item.record.title === title))?.[1].state
       ?? [...sessions.values()].at(-1)?.state,
     convert: (title: string) => { converted.add(title); },
@@ -327,4 +333,82 @@ test('each upload says which step it is on, in order, on both routes', async con
   context.mock.timers.tick(4_000);
   await settle();
   assert.deepEqual(words.get('big'), ['up next', 'reading', 'original', 'converting', 'record', 'live', 'up']);
+});
+
+// what an OAuth session's fetch throws when the connection drops: a FetchRequestError, statusCode and request, no status
+function droppedConnection() {
+  return Object.assign(new Error('Network request failed'), { statusCode: 500, request: {} });
+}
+
+test('an upload whose connection drops part way tries again instead of failing', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.failures.set('cut', [droppedConnection()]);
+  await f.queue.add({ file: mp3('cut'), artist: 'fixture', title: 'cut' });
+  await settle();
+  assert.deepEqual(f.phases(), ['cut:retrying']);
+  context.mock.timers.tick(2_000);
+  await settle();
+  assert.deepEqual(f.phases(), ['cut:done']);
+  assert.deepEqual(f.published, ['cut']);
+});
+
+test('a failed album track goes again as it was and joins the album made while it waited', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  const album = `at://${owner}/fm.plyr.list/3albumaaaaaaa`;
+  f.failures.set('middle', [new Error('something odd')]);
+  const id = await f.queue.add({ file: mp3('middle'), artist: 'fixture', title: 'middle' }, { owner, id: 'slot-middle', reservedRkey: '3middleaaaaaa' });
+  await settle();
+  assert.deepEqual(f.phases(), ['middle:failed']);
+  assert.equal(f.queue.retryable(id), true);
+  // the album was made from the other tracks; the saved draft now names it
+  f.drafts.set('slot-middle', { ...f.drafts.get('slot-middle')!, addTo: album });
+  await f.queue.retry(id);
+  await settle();
+  assert.deepEqual(f.phases(), ['middle:done']);
+  assert.ok(f.events.includes(`pds middle into ${album}`));
+  assert.ok(f.events.includes(`join ${album} at://${owner}/${collection}/3middleaaaaaa`));
+  assert.equal(f.queue.retryable(id), false);
+});
+
+test('an upload already handed to recovery is not offered again from the queue', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.failures.set('gone', [new Error('something odd')]);
+  const id = await f.queue.add({ file: mp3('gone'), artist: 'fixture', title: 'gone' });
+  await settle();
+  f.drafts.clear();
+  await assert.rejects(f.queue.retry(id), /upload recovery/);
+  assert.deepEqual(f.queue.snapshot(), []);
+});
+
+test('a refusal that needs a change first is not offered as try again, and a second tap queues nothing more', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  const { PlainError } = await import('../src/plain-error.ts');
+  f.failures.set('refused', [new PlainError('sign in again to allow plyr.fm storage')]);
+  f.failures.set('odd', [new Error('something odd')]);
+  const refused = await f.queue.add({ file: mp3('refused'), artist: 'fixture', title: 'refused' });
+  const odd = await f.queue.add({ file: mp3('odd'), artist: 'fixture', title: 'odd' });
+  await settle();
+  assert.equal(f.queue.retryable(refused), false);
+  assert.equal(f.queue.retryable(odd), true);
+  await Promise.all([f.queue.retry(odd), f.queue.retry(odd)]);
+  await settle();
+  assert.deepEqual(f.phases(), ['refused:failed', 'odd:done']);
+});
+
+test('a FLAC whose transfer to plyr.fm drops part way sends again and converts', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.failures.set('transfer big', [droppedConnection()]);
+  f.convert('big');
+  await f.queue.add({ file: flac('big'), artist: 'fixture', title: 'big' });
+  await settle();
+  assert.deepEqual(f.phases(), ['big:retrying']);
+  context.mock.timers.tick(2_000);
+  await settle(40);
+  assert.deepEqual(f.phases(), ['big:done']);
+  assert.equal(f.events.filter(event => event === 'transfer big').length, 2);
 });

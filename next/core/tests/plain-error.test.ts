@@ -32,6 +32,8 @@ test('a dropped connection says so, on every browser and on iOS', () => {
   for (const message of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.', 'Network request failed', 'The network connection was lost.'])
     assert.equal(plainMessage(new TypeError(message)), "plyr.fm can't be reached. check your connection and try again.");
   assert.equal(plainMessage(new TypeError("Cannot read properties of undefined (reading 'x')")), undefined);
+  // the same drop through an OAuth session's fetch, which wraps it in a FetchRequestError
+  assert.equal(plainMessage(Object.assign(new Error('Network request failed'), { statusCode: 500, request: {} })), "plyr.fm can't be reached. check your connection and try again.");
 });
 
 test('the upload service’s own error text is kept for telling refusals apart, never shown', () => {

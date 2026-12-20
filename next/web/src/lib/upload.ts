@@ -10,7 +10,7 @@ import { uploadActivity } from './upload-activity.svelte';
 import { authConfig } from './auth-config';
 import { createPds } from './pds';
 import { fileDuration } from './media/file-duration';
-import { queuedDrafts, uploadStorage } from './storage/upload-storage';
+import { albumUploads, queuedDrafts, uploadStorage } from './storage/upload-storage';
 import { openUploadReader } from './storage/upload-reader';
 
 export function createUploadTransport(account: Pick<ReturnType<typeof auth.getAuth>, 'did' | 'agent' | 'uploadStorage'>,
@@ -33,3 +33,22 @@ export const uploadQueue = createUploadQueue({
 });
 
 uploadQueue.subscribe(() => { uploadActivity.jobs = uploadQueue.snapshot(); });
+
+/**
+ * Stops these uploads (by job id). If any is a track of the album uploading on this device, the whole album
+ * stops, the same as "stop the album": no album is made from part of it.
+ */
+export async function stopUploads(ids: readonly string[]) {
+  const owner = auth.getAuth().did;
+  if (!owner) return;
+  const draftOf = (id: string) => uploadQueue.snapshot().find(job => job.id === id)?.draftId ?? id;
+  const album = await albumUploads.withLock(owner, async () => {
+    const plan = await albumUploads.load(owner);
+    if (!plan || !ids.some(id => plan.slots.some(slot => slot.id === draftOf(id)))) return [];
+    await uploadQueue.stop(plan.slots.map(slot => slot.id));
+    await albumUploads.finish(plan);
+    return ids.filter(id => plan.slots.some(slot => slot.id === draftOf(id)));
+  });
+  const rest = ids.filter(id => !album.includes(id));
+  if (rest.length) await uploadQueue.stop(rest);
+}
