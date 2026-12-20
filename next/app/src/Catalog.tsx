@@ -35,7 +35,7 @@ import { PlayerControl } from './PlayerControl';
 import { usePlayback } from './playback';
 import { usePlayContext } from './playback-context';
 import { TrackLikes } from './TrackLikes';
-import { InlineLink, pageFrame, Copy } from './controls';
+import { InlineLink, pageFrame, Copy, PageScrollProvider, usePageScrollHost } from './controls';
 import { ArtistProfile } from './ArtistProfile';
 import { ShareLink, shareLink } from './ShareLink';
 import { TrackMenu } from './TrackMenu';
@@ -182,6 +182,7 @@ export function Catalog({
   const colors = useAppearance();
   const { id, handle } = useLocalSearchParams<{ id?: string; handle?: string }>();
   const scroll = useScrollEdge();
+  const host = usePageScrollHost();
   let content: ReactNode;
   if (screen === 'home') return <Home onPlay={onPlay} />;
   else if (screen === 'search') content = <Search onPlay={onPlay} />;
@@ -194,8 +195,12 @@ export function Catalog({
       : <Collection key={id} id={id} album={screen === 'album'} onPlay={onPlay} />;
   } else if (screen === 'artist' && handle) content = <ArtistProfile key={handle} handle={handle} onPlay={onPlay} />;
   else content = <Copy>this catalog link is incomplete.</Copy>;
-  return <ScrollView {...scroll.props} style={{ flex: 1, backgroundColor: colors.background }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode={screen === 'search' ? 'on-drag' : undefined} automaticallyAdjustKeyboardInsets>
-    <ScrollEdgeProvider edge={scroll.edge}><View style={styles.page}>{content}</View></ScrollEdgeProvider>
+  return <ScrollView {...scroll.props} ref={host.ref} scrollEnabled={!host.dragging}
+    onScroll={event => { host.track.onScroll(event); scroll.props.onScroll(event); }}
+    onContentSizeChange={(width, height) => { host.track.onContentSizeChange(width, height); scroll.props.onContentSizeChange(width, height); }}
+    onLayout={event => { host.track.onLayout(event); scroll.props.onLayout(event); }}
+    style={{ flex: 1, backgroundColor: colors.background }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode={screen === 'search' ? 'on-drag' : undefined} automaticallyAdjustKeyboardInsets>
+    <PageScrollProvider value={host.page}><ScrollEdgeProvider edge={scroll.edge}><View style={styles.page}>{content}</View></ScrollEdgeProvider></PageScrollProvider>
   </ScrollView>;
 }
 

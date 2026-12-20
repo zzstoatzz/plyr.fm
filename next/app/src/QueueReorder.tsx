@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { DotsSix as GripHorizontal } from './icons';
 import { Animated, PanResponder, StyleSheet, useWindowDimensions, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
-import type { Track } from '@plyr/next-core/api';
 import * as Haptics from 'expo-haptics';
 import { GestureDetector, useCompetingGestures, usePanGesture } from 'react-native-gesture-handler';
 import { useAppearance } from './appearance';
@@ -11,33 +10,40 @@ import { useReorderHandle } from './behaviors/use-reorder-handle';
 import { fades, leave, spring, springTiming } from './motion';
 
 export interface ScrollMetrics { offset: number; height: number; contentHeight: number }
-interface Drag {
-  queue: Track[]; start: number; from: number; to: number;
+interface Drag<T> {
+  queue: T[]; start: number; from: number; to: number;
   initialY: number; pointerY: number; initialScroll: number; offset: number;
   top: number; bottom: number; rows: Row[];
 }
 
-export function QueueReorder({ queue, start, end, move, remove, renderTrack, renderHeader, scrollRef, scrollMetrics, onDragging }: {
-  queue: Track[]; start: number; /** Rows past this index are left out (a collapsed list). */ end?: number; move(from: number, to: number): void; remove?(index: number): void;
+/** Rows that lift and move by their grip and swipe away to remove: the queue's, and any other list a person orders (an album's tracks). */
+export function QueueReorder<T>({ queue: items, start, end, move, remove, renderTrack, renderHeader, scrollRef, scrollMetrics, onDragging, keyOf, labelOf, still }: {
+  queue: T[]; keyOf(item: T): string; labelOf(item: T): string;
+  /** A row that ignores hold and swipe for now, such as one being renamed. */
+  still?(item: T): boolean; start: number; /** Rows past this index are left out (a collapsed list). */ end?: number; move(from: number, to: number): void; remove?(index: number): void;
   /** dismiss collapses the row out of the list before it is removed. */
-  renderTrack(track: Track, index: number, dismiss: () => void): ReactNode;
+  renderTrack(track: T, index: number, dismiss: () => void): ReactNode;
   /** Content above a row that stays put while that row is dragged, such as a section label. */
   renderHeader?(index: number): ReactNode;
   scrollRef: RefObject<ScrollViewInstance | null>; scrollMetrics: RefObject<ScrollMetrics>;
   onDragging(value: boolean): void;
 }) {
   const theme = useAppearance();
+  // the same rows in the same order count as the same list, so a parent rebuilding its array mid-drag doesn't cancel it
+  const order = useRef(items);
+  if (order.current !== items && (order.current.length !== items.length || order.current.some((item, index) => keyOf(item) !== keyOf(items[index])))) order.current = items;
+  const queue = order.current;
   const { width, height } = useWindowDimensions();
   const layouts = useRef(new Map<number, Row>());
-  const active = useRef<Drag | null>(null);
+  const active = useRef<Drag<T> | null>(null);
   const pickup = useRef(0);
   const handles = useRef(new Map<number, ViewInstance>());
   const focusTarget = useRef<number | null>(null);
   const frame = useRef<number | undefined>(undefined);
   const latest = useRef({ queue, start, move, remove, onDragging });
   latest.current = { queue, start, move, remove, onDragging };
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const [leaving, setLeaving] = useState<{ at: number; id: string; height: Animated.Value; queue: Track[] } | null>(null);
+  const [drag, setDrag] = useState<Drag<T> | null>(null);
+  const [leaving, setLeaving] = useState<{ at: number; id: string; height: Animated.Value; queue: T[] } | null>(null);
   const leavingNow = useRef(false);
 
   function cancel() {
@@ -64,7 +70,7 @@ export function QueueReorder({ queue, start, end, move, remove, renderTrack, ren
   function dismiss(offset: number) {
     const remove = latest.current.remove;
     if (!remove || leavingNow.current || active.current) return false;
-    const from = latest.current.queue, at = latest.current.start + offset, id = from[at]?.id;
+    const from = latest.current.queue, at = latest.current.start + offset, item = from[at], id = item === undefined ? undefined : keyOf(item);
     if (!id) return false;
     if (theme.reduceMotion) { remove(at); return true; }
     leavingNow.current = true;
@@ -74,7 +80,7 @@ export function QueueReorder({ queue, start, end, move, remove, renderTrack, ren
       leavingNow.current = false;
       // Find the track again: the next track starting, or another edit, may have shifted it meanwhile.
       const { queue: now, start: first } = latest.current;
-      const index = now[at]?.id === id && at >= first ? at : now.findIndex((track, position) => position >= first && track.id === id);
+      const index = now[at] !== undefined && keyOf(now[at]) === id && at >= first ? at : now.findIndex((track, position) => position >= first && keyOf(track) === id);
       if (index < 0) { setLeaving(null); return; }
       remove(index);
       // A removal the queue refuses (a live station, a rejected jam edit) must not leave the row collapsed.
@@ -140,11 +146,11 @@ export function QueueReorder({ queue, start, end, move, remove, renderTrack, ren
   const landing = drag ? landingTop(drag.rows, drag.from, drag.to) : null;
   return <View>
     {landing !== null && <View pointerEvents="none" style={{ position: 'absolute', top: landing, left: 8, right: 8, height: 2, borderRadius: 1, backgroundColor: theme.accent, zIndex: 3 }} />}
-    {queue.slice(start, end).map((track, offset) => {
+    {items.slice(start, end).map((track, offset) => {
       const lifted = drag?.from === offset;
       const shift = drag ? rowShift(drag.rows, drag.from, drag.to, offset) : 0;
-      const gone = leaving?.queue === queue && leaving.at === start + offset && leaving.id === track.id ? leaving : null;
-      return <Fragment key={`${track.id}:${start + offset}`}>{renderHeader?.(start + offset)}<Animated.View onLayout={event => {
+      const gone = leaving?.queue === queue && leaving.at === start + offset && leaving.id === keyOf(track) ? leaving : null;
+      return <Fragment key={`${keyOf(track)}:${start + offset}`}>{renderHeader?.(start + offset)}<Animated.View onLayout={event => {
         if (!gone) layouts.current.set(offset, { top: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height });
       }} pointerEvents={gone ? 'none' : 'auto'} style={[styles.row, gone && { height: gone.height, minHeight: 0, overflow: 'hidden', opacity: gone.height.interpolate({ inputRange: [0, 24], outputRange: [0, 1], extrapolate: 'clamp' }) }, {
         zIndex: lifted ? 2 : 0, backgroundColor: lifted ? theme.surface : 'transparent',
@@ -153,12 +159,12 @@ export function QueueReorder({ queue, start, end, move, remove, renderTrack, ren
         shadowColor: '#000', shadowOpacity: lifted ? (theme.dark ? 0.3 : 0.12) : 0,
         shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: lifted ? 5 : 0
       }]}>
-        <RowHold begin={pointerY => begin(offset, pointerY)} update={update} finish={finish} cancel={cancel} gone={!!gone}
+        <RowHold begin={pointerY => begin(offset, pointerY)} update={update} finish={finish} cancel={cancel} gone={!!gone} still={!!still?.(track)}
           remove={remove && !drag ? () => dismiss(offset) : undefined}>
           <View pointerEvents={drag ? 'none' : 'auto'} style={{ flex: 1, minWidth: 0 }}>{renderTrack(track, start + offset, () => dismiss(offset))}</View>
         </RowHold>
         <DragHandle register={node => { if (node) handles.current.set(offset, node); else handles.current.delete(offset); }}
-          position={offset + 1} total={queue.length - start} label={track.metadata.title} active={!!lifted}
+          position={offset + 1} total={queue.length - start} label={labelOf(track)} active={!!lifted}
           begin={pointerY => begin(offset, pointerY)} update={update} finish={finish} cancel={cancel}
           move={delta => { if (!active.current) { focusTarget.current = offset + delta; move(start + offset, start + offset + delta); } }} />
       </Animated.View></Fragment>;
@@ -167,8 +173,8 @@ export function QueueReorder({ queue, start, end, move, remove, renderTrack, ren
 }
 
 /** Hold anywhere on a row, then drag: a quick tap still plays it and a quick swipe still scrolls. */
-function RowHold({ begin, update, finish, cancel, remove, gone, children }: {
-  begin(y: number): void; update(y: number): void; finish(): void; cancel(): void; remove?: () => boolean; gone: boolean; children: ReactNode;
+function RowHold({ begin, update, finish, cancel, remove, gone, still, children }: {
+  begin(y: number): void; update(y: number): void; finish(): void; cancel(): void; remove?: () => boolean; gone: boolean; still: boolean; children: ReactNode;
 }) {
   const theme = useAppearance();
   const { width } = useWindowDimensions();
@@ -180,7 +186,7 @@ function RowHold({ begin, update, finish, cancel, remove, gone, children }: {
   // A row that stays mounted after its collapse (the next track has the same key) slides back in.
   useEffect(() => { if (!gone) slide.setValue(0); }, [gone, slide]);
   const hold = usePanGesture({
-    runOnJS: true, activateAfterLongPress: 320,
+    runOnJS: true, enabled: !still, activateAfterLongPress: 320,
     onActivate: event => {
       held.current = true;
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -194,7 +200,7 @@ function RowHold({ begin, update, finish, cancel, remove, gone, children }: {
     },
   });
   const swipe = usePanGesture({
-    runOnJS: true, enabled: !!remove, activeOffsetX: -16, failOffsetY: [-12, 12],
+    runOnJS: true, enabled: !!remove && !still, activeOffsetX: -16, failOffsetY: [-12, 12],
     onBegin: () => { swiped.current = 0; },
     onUpdate: event => { swiped.current = Math.min(0, event.translationX); slide.setValue(swiped.current); },
     onFinalize: event => {

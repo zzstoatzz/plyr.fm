@@ -39,3 +39,11 @@ export function autoscrollVelocity(pointerY: number, top: number, bottom: number
   if (pointerY > bottom - edge) return Math.min(max, (pointerY - bottom + edge) / 4);
   return 0;
 }
+
+/** The list with the item at `from` moved to sit at `to` (a drag's landing index). */
+export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
+}

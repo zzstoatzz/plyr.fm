@@ -88,7 +88,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
           <Coachmark hint="queue.reorder" />
         </View>}
         {!upcoming.length && !player.privatePlayback && !player.jam && !player.live ? <QueueStarters />
-          : upcoming.length ? <View style={styles.list}><QueueReorder queue={player.queue} start={player.index + 1} end={listEnd} move={(from, to) => { player.move(from, to); learned(); }} remove={index => { player.remove(index); learned(); }}
+          : upcoming.length ? <View style={styles.list}><QueueReorder queue={player.queue} keyOf={track => track.id} labelOf={track => track.metadata.title} start={player.index + 1} end={listEnd} move={(from, to) => { player.move(from, to); learned(); }} remove={index => { player.remove(index); learned(); }}
           scrollRef={scrollRef} scrollMetrics={scrollMetrics} onDragging={onDragging}
           renderHeader={index => player.tail && index === Math.max(player.index + 1, player.tail.from)
             ? <View style={{ paddingTop: 10, paddingBottom: 4, paddingHorizontal: 8 }}><Copy>from {player.tail.label}</Copy></View> : null}

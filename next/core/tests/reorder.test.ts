@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { autoscrollVelocity, dragTarget, landingTop, rowShift, stepForKey } from '../src/behaviors/reorder.ts';
+import { autoscrollVelocity, dragTarget, landingTop, moveItem, rowShift, stepForKey } from '../src/behaviors/reorder.ts';
 
 const rows = [0, 60, 120, 180].map(top => ({ top, height: 60 }));
 
@@ -50,4 +50,13 @@ test('the last slot is reachable without dragging to the exact edge', () => {
   assert.equal(dragTarget(gapped, 0, 70).to, 1);
   assert.equal(dragTarget(gapped, 0, 200).offset, 66);
   assert.equal(dragTarget(gapped, 1, -70).to, 0);
+});
+
+test('moveItem lands the dragged item at the drop index', () => {
+  assert.deepEqual(moveItem(['a', 'b', 'c', 'd'], 1, 3), ['a', 'c', 'd', 'b']);
+  assert.deepEqual(moveItem(['a', 'b', 'c', 'd'], 3, 0), ['d', 'a', 'b', 'c']);
+  assert.deepEqual(moveItem(['a', 'b'], 1, 1), ['a', 'b']);
+  const list = ['a', 'b'];
+  moveItem(list, 0, 1);
+  assert.deepEqual(list, ['a', 'b']);
 });
