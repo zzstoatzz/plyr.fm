@@ -39,14 +39,20 @@ test('changes during one run fold into a single rerun', async () => {
 test('a failed run tries again on its own a bounded number of times', async () => {
   const scheduled: (() => void)[] = [];
   let runs = 0;
+  const reported: unknown[] = [];
   const finisher = albumUploadFinisher<string>({
-    run: async () => { runs++; throw new Error('cover upload failed'); },
+    run: async () => { runs++; if (runs <= 3) throw new Error('cover upload failed'); },
     attempts: 3,
-    schedule: callback => { scheduled.push(callback); }
+    schedule: callback => { scheduled.push(callback); },
+    onFailed: (_owner, failure) => { reported.push(failure instanceof Error ? failure.message : failure); }
   });
   await finisher.request('did:plc:a');
   while (scheduled.length) { scheduled.shift()!(); await tick(); await tick(); }
   assert.equal(runs, 3);
+  // the last failure is reported once every attempt is spent, so the screen can say so; a later success clears it
+  assert.deepEqual(reported, ['cover upload failed']);
+  await finisher.request('did:plc:a');
+  assert.deepEqual(reported, ['cover upload failed', undefined]);
 });
 
 test('accounts finish independently', async () => {

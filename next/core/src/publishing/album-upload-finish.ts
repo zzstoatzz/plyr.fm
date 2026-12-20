@@ -4,8 +4,10 @@
  * the last track is never dropped because an earlier run was still reading the tracks before it.
  * A run that fails tries again after `retryMs`, up to `attempts` times, since no later change may come.
  */
-export function albumUploadFinisher<Owner extends string>({ run, retryMs = 15_000, attempts = 3, schedule = setTimeout }: {
+export function albumUploadFinisher<Owner extends string>({ run, retryMs = 15_000, attempts = 3, schedule = setTimeout, onFailed }: {
   run: (owner: Owner) => Promise<unknown>;
+  /** every attempt failed (with the last error), or `undefined` once a later run succeeds */
+  onFailed?: (owner: Owner, failure: unknown) => void;
   retryMs?: number;
   attempts?: number;
   schedule?: (callback: () => void, ms: number) => unknown;
@@ -24,11 +26,12 @@ export function albumUploadFinisher<Owner extends string>({ run, retryMs = 15_00
           try {
             await run(owner);
             failures.delete(owner);
-          } catch {
+            onFailed?.(owner, undefined);
+          } catch (failure) {
             const failed = (failures.get(owner) ?? 0) + 1;
             failures.set(owner, failed);
             if (failed < attempts) schedule(() => { void request(owner); }, retryMs);
-            else failures.delete(owner);
+            else { failures.delete(owner); onFailed?.(owner, failure); }
           }
         } while (again.has(owner));
       } finally {

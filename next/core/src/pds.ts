@@ -9,7 +9,7 @@ import { blobUrl } from './identity';
 import { normalizeTrackTags } from './publishing/track-tags';
 import { trackSelfLabels } from './content-labels';
 import { ARTWORK_TYPES, MAX_ARTWORK_BYTES } from './publishing/artwork-model';
-import { recordCreator, CreateUnconfirmed } from './publishing/create-record';
+import { clearAcceptedCreates, recordCreator, CreateUnconfirmed } from './publishing/create-record';
 import { isCreateRkey, sameRecord, type CreateHandoff, type CreateOperation, type CreateReservation, type CreateStorage } from './publishing/create-operation';
 import { albumPublishing } from './collections/album-pds';
 import { collectionOrdering } from './collections/collection-order-pds';
@@ -136,7 +136,9 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 	}
 	async function reserveCreate(kind: 'track' | 'playlist' | 'album', reservedRkey?: string): Promise<CreateReservation> {
 		assertSession();
-		if ((await pendingCreates(kind)).some(operation => !operation.archived)) throw new CreateUnconfirmed();
+		const pending = (await pendingCreates(kind)).filter(operation => !operation.archived);
+		// tracks keep strict order (the upload queue relies on it); lists only wait on a create the PDS hasn't confirmed
+		if (pending.length && (kind === 'track' || await clearAcceptedCreates(pending, recordCreator(session().rpc, createStorage, assertSession, NSID.list), createStorage))) throw new CreateUnconfirmed();
 		assertSession();
 		const owner = session().did, collection = kind === 'track' ? NSID.track : NSID.list, rkey = reservedRkey ?? newRkey();
 		if (!isCreateRkey(rkey)) throw new Error('invalid record address.');
