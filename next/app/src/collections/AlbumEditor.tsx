@@ -6,7 +6,7 @@ import { createPds } from '../pds';
 import { Action, Copy, row } from '../controls';
 import { errorMessage, Heading, Status } from '../CatalogPieces';
 import { resolveAlbumTracks } from './album-tracks';
-import { AlbumTracks, OwnTrackSearch } from './AlbumTracks';
+import { AlbumTracks, moved, OwnTrackSearch } from './AlbumTracks';
 import type { AlbumEntry } from '@plyr/next-core/collections/album-membership';
 import { CollectionOrderConflict, CollectionOrderUnconfirmed, type CollectionRevision } from '@plyr/next-core/collections/collection-order';
 
@@ -61,7 +61,7 @@ export function AlbumEditor({ list, close, saved }: { list: ListDetail; close: (
     {!revision && <Status loading={busy} error={error} />}
     {!revision && !busy && <Action label="Reload latest album" onPress={() => void load()} />}
     <AlbumTracks entries={rows} disabled={busy || blocked}
-      move={(index, target) => change(value => { const next = [...value]; [next[index], next[target]] = [next[target], next[index]]; return next; })}
+      move={(from, to) => change(value => moved(value, from, to))}
       remove={index => change(value => value.filter((_, position) => index !== position))} />
     {revision && <Status loading={busy} error={error} />}
     {!!message && <Copy live>{message}</Copy>}

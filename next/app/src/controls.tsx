@@ -1,6 +1,6 @@
 import { usePressIntent } from './use-press-intent';
 import { Text } from './Text';
-import { useContext, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { KeepInViewContext } from './behaviors/keep-in-view';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
 import { Link, type Href } from 'expo-router';
@@ -29,15 +29,25 @@ export function Action({ label, onPress, href, disabled, selected, primary, dest
   return href ? <Link href={href} asChild>{control}</Link> : control;
 }
 
-export function Page({ title, children, scrollRef, scrollEnabled, onScroll, onContentSizeChange, onLayout, testID }: { title: string; children: ReactNode; scrollRef?: Ref<ScrollViewInstance> } & Pick<ScrollViewProps, 'scrollEnabled' | 'onScroll' | 'onContentSizeChange' | 'onLayout' | 'testID'>) {
+/** The page's scroll view, for a list inside it that drags rows (it scrolls the page near an edge and holds it still while dragging). */
+export interface PageScroll { scrollRef: RefObject<ScrollViewInstance | null>; scrollMetrics: RefObject<{ offset: number; height: number; contentHeight: number }>; onDragging(value: boolean): void }
+const PageScrollContext = createContext<PageScroll | null>(null);
+export const usePageScroll = () => useContext(PageScrollContext);
+
+export function Page({ title, children, scrollRef, scrollEnabled = true, onScroll, onContentSizeChange, onLayout, testID }: { title: string; children: ReactNode; scrollRef?: Ref<ScrollViewInstance> } & Pick<ScrollViewProps, 'scrollEnabled' | 'onScroll' | 'onContentSizeChange' | 'onLayout' | 'testID'>) {
   const theme = useAppearance();
   const scroll = useScrollEdge();
-  return <ScrollView testID={testID} ref={scrollRef} scrollEnabled={scrollEnabled} scrollEventThrottle={16}
-    onScroll={event => { scroll.props.onScroll(event); onScroll?.(event); }}
-    onContentSizeChange={(width, height) => { scroll.props.onContentSizeChange(width, height); onContentSizeChange?.(width, height); }}
-    onLayout={event => { scroll.props.onLayout(event); onLayout?.(event); }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page}>
+  const own = useRef<ScrollViewInstance | null>(null);
+  const metrics = useRef({ offset: 0, height: 0, contentHeight: 0 });
+  const [dragging, setDragging] = useState(false);
+  const page = useMemo<PageScroll>(() => ({ scrollRef: own, scrollMetrics: metrics, onDragging: setDragging }), []);
+  return <ScrollView testID={testID} ref={node => { own.current = node; if (typeof scrollRef === 'function') scrollRef(node); else if (scrollRef) scrollRef.current = node; }}
+    scrollEnabled={scrollEnabled && !dragging} scrollEventThrottle={16}
+    onScroll={event => { metrics.current.offset = event.nativeEvent.contentOffset.y; scroll.props.onScroll(event); onScroll?.(event); }}
+    onContentSizeChange={(width, height) => { metrics.current.contentHeight = height; scroll.props.onContentSizeChange(width, height); onContentSizeChange?.(width, height); }}
+    onLayout={event => { metrics.current.height = event.nativeEvent.layout.height; scroll.props.onLayout(event); onLayout?.(event); }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page}>
     <Text accessibilityRole="header" aria-level={1} style={{ color: theme.text, fontSize: 28 * theme.scale, fontFamily: theme.fontFamily, fontWeight: '700', textTransform: 'lowercase' }}>{title}</Text>
-    <ScrollEdgeProvider edge={scroll.edge}>{children}</ScrollEdgeProvider>
+    <PageScrollContext.Provider value={page}><ScrollEdgeProvider edge={scroll.edge}>{children}</ScrollEdgeProvider></PageScrollContext.Provider>
   </ScrollView>;
 }
 
