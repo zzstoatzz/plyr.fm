@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { useAuth } from '../auth';
 import { trackIdFromUri } from '@plyr/next-core/api';
@@ -79,23 +79,35 @@ function Remedy({ item, onEdit }: { item: Item; onEdit?: (id: string) => void })
   </Pressable>;
 }
 
-/** One job. The whole row opens the track once it's up. */
+/** One job. The row opens the track once it's up; its one button (try again, fix, stop) sits beside, not inside. */
 function JobRow({ item, number, onEdit }: { item: Item; number?: number; onEdit?: (id: string) => void }) {
   const theme = useAppearance();
   const text = { fontFamily: theme.fontFamily, fontSize: 16 * theme.scale };
   const quiet = { fontFamily: theme.fontFamily, fontSize: 13 * theme.scale };
   const below = item.state === 'problem' ? item.reason : number === undefined ? item.state === 'done' ? 'up' : item.word : undefined;
-  const open = item.state === 'done' && item.href;
-  return <Pressable disabled={!open} accessibilityRole={open ? 'link' : undefined} accessibilityLabel={item.detail ?? item.title} onPress={() => open && router.navigate(item.href as never)}
-    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: number === undefined ? 12 : 10, minHeight: number === undefined ? 58 : 50, paddingHorizontal: 4, borderRadius: 12, backgroundColor: pressed ? theme.hover : 'transparent' })}>
+  // up (or up but not in its album): the track exists, so the row opens it
+  const open = item.href && (item.state === 'done' || item.state === 'problem') ? item.href : undefined;
+  const stoppable = uploadQueue.stoppable(item.id);
+  const stop = () => { if (stoppable) void uploadQueue.stop([item.id]).catch(() => undefined); };
+  const body = <>
     {number === undefined ? <Art cover={item.cover} name={item.title} size={44} />
-      : <Text style={[quiet, { color: theme.muted, width: 22, fontVariant: ['tabular-nums'] }]}>{String(number).padStart(2, '0')}</Text>}
+      : <Text style={[quiet, { color: theme.muted, minWidth: 22 * theme.scale, fontVariant: ['tabular-nums'] }]}>{String(number).padStart(2, '0')}</Text>}
     <View style={{ flex: 1 }}>
       <Text numberOfLines={1} style={[text, { color: item.state === 'waiting' ? theme.muted : theme.text }]}>{item.title}</Text>
       {!!below && <Text numberOfLines={1} style={[quiet, { color: item.state === 'problem' ? theme.dark ? AMBER : '#a35f00' : theme.muted, fontVariant: ['tabular-nums'] }]}>{below}</Text>}
     </View>
+  </>;
+  const gap = number === undefined ? 12 : 10;
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: number === undefined ? 58 : 50, paddingHorizontal: 4 }}>
+    {open
+      ? <Pressable accessibilityRole="link" accessibilityLabel={`open ${item.title}`} onPress={() => router.navigate(open as never)}
+          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap, alignSelf: 'stretch', borderRadius: 12, backgroundColor: pressed ? theme.hover : 'transparent' })}>{body}</Pressable>
+      // a moving one stops on a long press (or the stop action), never on a stray tap
+      : <Pressable accessible accessibilityLabel={item.detail ?? item.title} onLongPress={stoppable ? stop : undefined}
+          accessibilityActions={stoppable ? [{ name: 'stop', label: `stop ${item.title}` }] : undefined} onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'stop') stop(); }}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap, alignSelf: 'stretch' }}>{body}</Pressable>}
     {item.state === 'problem' ? <Remedy item={item} onEdit={onEdit} /> : <Mark item={item} />}
-  </Pressable>;
+  </View>;
 }
 
 function AlbumHead({ name, items, done, cover }: { name: string; items: Item[]; done: number; cover?: PillCover }) {
@@ -118,10 +130,11 @@ export function UploadQueueList({ onEdit }: { onEdit?: (id: string) => void }) {
   const theme = useAppearance();
   const jobs = useUploadQueue().filter(job => job.owner === did);
   useAlbumUploads();
-  if (!jobs.length) return null;
   // the album being uploaded brings its cover; its tracks have none of their own yet
   const plan = did ? savedAlbumUpload(did) : undefined;
-  const planCover = plan && albumUploadCover(plan);
+  const planId = plan?.id;
+  const planCover = useMemo(() => plan && albumUploadCover(plan), [planId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!jobs.length) return null;
   const sections = uploadSections(uploadPillItems(jobs, true, job => job.cover, uri => `/track/${trackIdFromUri(uri)}`));
   return <View style={{ gap: 6 }}>
     {sections.map((section, index) => <View key={section.kind === 'album' ? `album:${section.name}` : section.item.id}

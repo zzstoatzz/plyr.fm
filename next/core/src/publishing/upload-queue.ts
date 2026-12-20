@@ -69,7 +69,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
 
   function publish() {
     // a batch (an album's tracks, or a lone track) goes only once all of it is finished, and whole, oldest first
-    const batch = (job: Job) => job.input?.album ?? job.draft?.album ?? job.id;
+    const batch = (job: Job) => job.input?.album?.trim() || job.draft?.album?.trim() || job.id;
     const finishedJob = (job: Job) => job.phase === 'done' || (job.phase === 'failed' && !job.input);
     const open = new Set(jobs.filter(job => !finishedJob(job)).map(batch));
     const finished = [...new Set(jobs.filter(job => finishedJob(job) && !open.has(batch(job))).map(batch))];
@@ -499,8 +499,12 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       job.again = false;
       const saved = (await queuedDrafts.load(job.owner)).find(draft => draft.id === job.draft!.id);
       if (!saved) { remove(job); throw new PlainError('this upload has already moved to upload recovery'); }
-      remove(job);
-      enqueueDraft(saved, { ...job.input, ...(saved.addTo ? { addTo: saved.addTo } : {}) });
+      // the same place in the list, so an album keeps its numbering
+      const input = { ...job.input, ...(saved.addTo ? { addTo: saved.addTo } : {}) };
+      const next: Job = { id: saved.id, owner: saved.owner, title: saved.title.trim(), phase: 'waiting', draft: saved, input, file: input.file };
+      jobs = jobs.map(item => item === job ? next : item);
+      patch(next, {});
+      void drain();
     },
     retryable: (id: string) => jobs.some(job => job.id === id && retryable(job)),
     dismissRecovery(operation: UploadOperation, disposition: UploadRecoveryDisposition) {
