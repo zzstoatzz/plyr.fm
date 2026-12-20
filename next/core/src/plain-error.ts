@@ -4,7 +4,7 @@ import { RepoResponseError } from './publishing/repo-rpc.ts';
 export class PlainError extends Error {}
 
 const OFFLINE = "plyr.fm can't be reached. check your connection and try again.";
-const offline = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline/i;
+const offline = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline|network request timed out/i;
 
 /**
  * A request that got no answer at all. fetch throws a TypeError; an OAuth session's fetch wraps that same

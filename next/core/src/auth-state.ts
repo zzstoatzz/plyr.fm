@@ -54,7 +54,7 @@ export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agen
 	}
 
 	function setAuth(did: Did, granted: Agent, scope: string) {
-		const agent = signsUnderHeldNames(granted, scope, config.AUDIENCE_ALIASES);
+		const agent = readsAnswerInTime(signsUnderHeldNames(granted, scope, config.AUDIENCE_ALIASES));
 		update({ ...initial, ready: true, did, agent, rpc: createRpc(agent), jamSpace: hasJamGrant(scope), accountSync: hasSyncGrant(scope), privatePublishing: hasPrivatePublishGrant(scope, did), privateDeleting: hasPrivateDeleteGrant(scope, did), privateEditing: hasPrivateEditGrant(scope, did), uploadStorage: hasUploadGrant(scope), supporterDownloads: hasDownloadGrant(scope), policyEditing: hasPolicyGrant(scope), commenting: hasCommentGrant(scope), playlistSpaces: hasPlaylistGrant(scope, did), feedPreferences: hasPreferencesGrant(scope), closing: hasCloseGrant(scope, did), reporting: hasReportGrant(scope), moderating: hasModeratorGrant(scope) });
 		void didDocument(did).then(doc => {
 			if (state.agent !== agent) return;
@@ -85,6 +85,40 @@ function grantedAudiences(scope: string): Set<string> {
 		const at = part.indexOf('?');
 		return at < 0 ? [] : new URLSearchParams(part.slice(at + 1)).getAll('aud');
 	}));
+}
+
+/** How long a read from the account's host may go unanswered before it's asked again. */
+export const READ_WAIT_MS = 15_000;
+const READ_TRIES = 3;
+
+/**
+ * A host can leave a request hanging with no answer for minutes. A read (GET, no body) that goes
+ * unanswered for READ_WAIT_MS is dropped and asked again, up to three times, then fails like a dropped
+ * connection, so every caller's own retry sees it. Writes are left alone: sending one twice isn't safe here.
+ */
+export function readsAnswerInTime(agent: Agent, waitMs = READ_WAIT_MS): Agent {
+	return {
+		async handle(target, init) {
+			if ((init?.method ?? 'GET').toUpperCase() !== 'GET' || init?.body) return agent.handle(target, init);
+			for (let attempt = 1; ; attempt++) {
+				const outer = init?.signal, controller = new AbortController();
+				let late = false;
+				const timer = setTimeout(() => { late = true; controller.abort(); }, waitMs);
+				const forward = () => controller.abort();
+				outer?.addEventListener('abort', forward);
+				if (outer?.aborted) controller.abort();
+				try {
+					return await agent.handle(target, { ...init, signal: controller.signal });
+				} catch (failure) {
+					if (!late || outer?.aborted) throw failure;
+					if (attempt >= READ_TRIES) throw new TypeError('network request timed out');
+				} finally {
+					clearTimeout(timer);
+					outer?.removeEventListener('abort', forward);
+				}
+			}
+		}
+	};
 }
 
 /**

@@ -29,3 +29,34 @@ test('a subscriber that throws on an account switch leaves the switch whole', as
     assert.equal(thrown.length, 1, 'the error still surfaces, after every subscriber ran');
   } finally { globalThis.reportError = original; }
 });
+
+test('a read the host leaves hanging is asked again, and fails like a dropped connection after three tries', async context => {
+  const { readsAnswerInTime } = await import('../src/auth-state.ts');
+  const { noAnswer, plainMessage } = await import('../src/plain-error.ts');
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  let calls = 0, hang = 1;
+  const host = { handle: (_path: string, init?: RequestInit) => {
+    calls++;
+    if (calls > hang) return Promise.resolve(new Response('{"ok":true}'));
+    return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('Aborted'))));
+  } };
+  const reads = readsAnswerInTime(host, 1000);
+  const first = reads.handle('/xrpc/com.atproto.repo.getRecord');
+  await new Promise(resolve => setImmediate(resolve));
+  context.mock.timers.tick(1000);
+  assert.equal((await first).ok, true);
+  assert.equal(calls, 2);
+  calls = 0; hang = 9;
+  const stuck = reads.handle('/xrpc/com.atproto.repo.getRecord').catch(failure => failure);
+  for (let tick = 0; tick < 3; tick++) { await new Promise(resolve => setImmediate(resolve)); context.mock.timers.tick(1000); }
+  const failure = await stuck;
+  assert.equal(calls, 3);
+  assert.ok(noAnswer(failure));
+  assert.match(plainMessage(failure) ?? '', /can't be reached/);
+  // writes go once, however long they take
+  calls = 0;
+  const write = reads.handle('/xrpc/com.atproto.repo.createRecord', { method: 'POST', body: '{}' });
+  context.mock.timers.tick(5000);
+  write.catch(() => undefined);
+  assert.equal(calls, 1);
+});
