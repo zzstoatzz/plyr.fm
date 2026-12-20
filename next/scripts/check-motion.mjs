@@ -33,10 +33,7 @@ const rules = [
   [/matchMedia\(\s*'\(prefers-reduced-motion/, 'reduced motion: use reducedMotion() from $lib/motion'],
 ];
 // file → which rules it may break, and why.
-const allowed = new Map([
-  ['web/src/lib/ui/JobPill.svelte', [/./, 'the upload pill finish is moving onto core/motion in its own change']],
-  ['app/src/JobPill.tsx', [/./, 'the upload pill finish is moving onto core/motion in its own change']],
-]);
+const allowed = new Map([]);
 
 function filesIn(directory) {
   return readdirSync(path.join(root, directory), { withFileTypes: true }).flatMap(entry => {
