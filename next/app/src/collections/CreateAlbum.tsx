@@ -4,6 +4,7 @@ import { Image, Pressable, TextInput, View } from 'react-native';
 import { albumIdFromUri, type Track } from '@plyr/next-core/api';
 import { canonicalAudioType, needsPlyrStorage, originalOnPds } from '@plyr/next-core/publishing/upload-queue-model';
 import { sayFailure } from '@plyr/next-core/plain-error';
+import { CreateUnconfirmed } from '@plyr/next-core/publishing/create-record';
 import { useAuth } from '../auth';
 import { getAuth, type Auth } from '../auth-state';
 import { createPds, type MediaFile } from '../pds';
@@ -20,7 +21,7 @@ import { useArtistName } from '../publishing/artist-name';
 import { TagsField } from '../publishing/TagsField';
 import { FieldError, FormCard, SwitchRow } from '../publishing/UploadPieces';
 import { useUploadQueue } from '../publishing/upload-queue';
-import { albumProgress, albumUploadCover, albumUploadProblem, finishAlbumUpload, finishedAlbum, savedAlbumUpload, startAlbumUpload, stopAlbumUpload, subscribeAlbumUploads, type AlbumProgress, type AlbumTrack } from '../publishing/album-uploads';
+import { albumProgress, albumUploadCover, albumUploadProblem, finishedAlbum, retryAlbumUpload, savedAlbumUpload, startAlbumUpload, stopAlbumUpload, subscribeAlbumUploads, type AlbumProgress, type AlbumTrack } from '../publishing/album-uploads';
 import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
 import { albumTitles } from '@plyr/next-core/publishing/album-titles';
 import { AlbumTracks, OwnTrackSearch } from './AlbumTracks';
@@ -260,6 +261,8 @@ function AlbumUploading({ auth }: { auth: Auth }) {
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const stuck = useSyncExternalStore(subscribeAlbumUploads, () => auth.did ? albumUploadProblem(auth.did) : undefined);
+  // an earlier album or playlist the PDS hasn't confirmed holds this one: its recovery card is where to settle it
+  const recovery = useCreateRecovery(auth, 'album');
   const tick = queue.map(job => `${job.id}:${job.phase}:${Math.floor((job.progress ?? 0) * 20)}`).join();
   useEffect(() => { void albumProgress(auth).then(value => { if (live.current) setProgress(value); }, () => undefined); }, [tick, auth]);
   if (!progress) return <Status loading />;
@@ -278,8 +281,9 @@ function AlbumUploading({ auth }: { auth: Auth }) {
     </View>)}</View>
     {error && <FieldError>{error}</FieldError>}
     {stuck !== undefined && <FormCard>
-      <FieldError>{sayFailure(stuck, progress.plan.into ? "the tracks are up but couldn't join the album." : "the tracks are up but the album couldn't be made.")}</FieldError>
-      <Action primary label="Try again" onPress={() => void finishAlbumUpload(auth)} />
+      <FieldError>{progress.plan.into ? "the tracks are up but couldn't join the album." : "the tracks are up but the album wasn't made."} {sayFailure(stuck, '')}</FieldError>
+      {stuck instanceof CreateUnconfirmed && <CreateRecovery auth={auth} recovery={recovery} kind="album" onDismiss={() => void retryAlbumUpload(auth)} />}
+      <Action primary label="Try making the album again" onPress={() => void retryAlbumUpload(auth)} />
     </FormCard>}
     {confirming ? <FormCard>
       <Copy>tracks that finished stay in your uploads. the rest stop now, and {progress.plan.into ? "none join the album." : "the album isn't made."}</Copy>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { clearAcceptedCreates } from '../src/publishing/create-record.ts';
+import { PlainError } from '../src/plain-error.ts';
 import type { CreateOperation } from '../src/publishing/create-operation.ts';
 
 const owner = 'did:plc:fixture';
@@ -25,4 +26,9 @@ test('an unconfirmed or unreachable create still waits and stays for recovery', 
   const waiting = await clearAcceptedCreates([list('3n4a', 'bafy'), list('3n4b'), list('broken')], creator, { delete: async operation => { deleted.push(operation.rkey); } });
   assert.equal(waiting, true);
   assert.deepEqual(deleted, ['3n4a']);
+});
+
+test('an account switch during the check says so instead of reading as unconfirmed', async () => {
+  const switched = { check: async () => { throw new PlainError('account changed before publishing.'); } };
+  await assert.rejects(clearAcceptedCreates([list('3n4a')], switched, { delete: async () => {} }), /account changed/);
 });

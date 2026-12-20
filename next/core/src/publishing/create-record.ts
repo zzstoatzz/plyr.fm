@@ -67,7 +67,11 @@ export function recordCreator(rpc: RepoRpc, storage: CreateStorage, assertSessio
 export async function clearAcceptedCreates(operations: readonly CreateOperation[], creator: Pick<ReturnType<typeof recordCreator>, 'check'>, storage: Pick<CreateStorage, 'delete'>) {
   let waiting = false;
   for (const operation of operations) {
-    const result = await creator.check(operation).catch(() => undefined);
+    const result = await creator.check(operation).catch((failure: unknown) => {
+      // a read that failed leaves it waiting; an account switch mid-check is its own message
+      if (failure instanceof PlainError && !(failure instanceof CreateUnconfirmed)) throw failure;
+      return undefined;
+    });
     if (result?.state === 'accepted') await storage.delete(operation);
     else waiting = true;
   }

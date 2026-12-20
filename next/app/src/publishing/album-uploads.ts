@@ -74,6 +74,7 @@ function forget(plan: AlbumUploadPlan) {
     catch { /* a cover that can't be removed is only a stray file */ }
   }
   plans.remove(plan.owner);
+  problems.delete(plan.owner);
   covers.remove(plan.id);
   changed();
 }
@@ -159,6 +160,12 @@ export async function stopAlbumUpload(auth: Auth) {
  */
 export function finishAlbumUpload(auth: Auth) {
   return auth.did ? finisher.request(auth.did) : Promise.resolve();
+}
+
+/** A person's own "try again": the old problem clears while the retries run. */
+export function retryAlbumUpload(auth: Auth) {
+  if (auth.did && problems.delete(auth.did)) changed();
+  return finishAlbumUpload(auth);
 }
 
 const problems = new Map<string, unknown>();
