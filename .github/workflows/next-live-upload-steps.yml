@@ -7,6 +7,12 @@ name: next live upload steps
 
 on:
   workflow_dispatch:
+  # a change to the check itself runs it, since a deploy only runs it when the web changed
+  push:
+    branches: [main]
+    paths:
+      - next/web/scripts/check-live-upload-steps.mjs
+      - .github/workflows/next-live-upload-steps.yml
   workflow_run:
     workflows: ["check next svelte web"]
     types: [completed]
