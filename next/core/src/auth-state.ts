@@ -87,19 +87,29 @@ function grantedAudiences(scope: string): Set<string> {
 	}));
 }
 
+/**
+ * Requests safe to send twice: reads, and a record update pinned to the revision it replaces (`swapRecord`),
+ * which the host refuses the second time instead of applying it again.
+ */
+function resendable(target: string, init?: RequestInit) {
+	const method = (init?.method ?? 'GET').toUpperCase();
+	if (method === 'GET') return !init?.body;
+	return method === 'POST' && target.startsWith('/xrpc/com.atproto.repo.putRecord') && typeof init?.body === 'string' && /"swapRecord"\s*:\s*"/.test(init.body);
+}
+
 /** How long a read from the account's host may go unanswered before it's asked again. */
 export const READ_WAIT_MS = 15_000;
 const READ_TRIES = 3;
 
 /**
- * A host can leave a request hanging with no answer for minutes. A read (GET, no body) that goes
+ * A host can leave a request hanging with no answer for minutes. A read, or a pinned update (see resendable), that goes
  * unanswered for READ_WAIT_MS (headers on the web, the whole reply on iOS) is dropped and asked again, up to three times, then fails like a dropped
- * connection, so every caller's own retry sees it. Writes are left alone: sending one twice isn't safe here.
+ * connection, so every caller's own retry sees it. Other writes are left alone: sending one twice isn't safe.
  */
 export function readsAnswerInTime(agent: Agent, waitMs = READ_WAIT_MS): Agent {
 	return {
 		async handle(target, init) {
-			if ((init?.method ?? 'GET').toUpperCase() !== 'GET' || init?.body) return agent.handle(target, init);
+			if (!resendable(target, init)) return agent.handle(target, init);
 			for (let attempt = 1; ; attempt++) {
 				const outer = init?.signal, controller = new AbortController();
 				let late = false;

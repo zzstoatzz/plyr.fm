@@ -75,3 +75,25 @@ test('the caller\'s own abort still stops a reply after its headers arrive, and 
     .handle('/xrpc/com.atproto.repo.getRecord', { signal: early.signal }));
   assert.equal(calls, 1);
 });
+
+test('an update pinned to its revision is re-sent when the host hangs; a create never is', async context => {
+  const { readsAnswerInTime } = await import('../src/auth-state.ts');
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  let calls = 0;
+  const host = { handle: (_path: string, init?: RequestInit) => {
+    calls++;
+    if (calls > 1) return Promise.resolve(new Response('{}'));
+    return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('Aborted'))));
+  } };
+  const reads = readsAnswerInTime(host, 1000);
+  const put = reads.handle('/xrpc/com.atproto.repo.putRecord', { method: 'post', body: JSON.stringify({ rkey: 'a', record: {}, swapRecord: 'bafyold' }) });
+  await new Promise(resolve => setImmediate(resolve));
+  context.mock.timers.tick(1000);
+  assert.equal((await put).ok, true);
+  assert.equal(calls, 2);
+  calls = 0;
+  const create = reads.handle('/xrpc/com.atproto.repo.createRecord', { method: 'post', body: JSON.stringify({ record: {}, swapRecord: 'x' }) });
+  context.mock.timers.tick(5000);
+  create.catch(() => undefined);
+  assert.equal(calls, 1);
+});
