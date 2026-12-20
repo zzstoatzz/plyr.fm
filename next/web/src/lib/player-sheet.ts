@@ -1,18 +1,20 @@
 import type { DockPull, DockPullUpdate } from './dock-pull';
 import { dismissPlayerPull, pullDirection } from '@plyr/next-core/behaviors/player-pull';
+import { artLeft, flightEase, titleLeft, type Flight } from '@plyr/next-core/motion/flight';
+import { springEase } from '@plyr/next-core/motion/springs';
+import { reducedMotion } from './motion';
 
 export function playerSheet(panel: HTMLElement, close: () => void, dockPull?: DockPull) {
 	const sheet = panel.closest('dialog');
 	if (!sheet) return;
 	const dialog = sheet;
 	const phone = matchMedia('(max-width: 720px)');
-	const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 	const dock = document.querySelector<HTMLElement>('[data-testid="player-dock"]');
 	const pairs = [
 		{ expanded: panel.querySelector<HTMLElement>('[data-testid="now-playing-artwork"]'), docked: dock?.querySelector<HTMLElement>('.cover'), art: true },
 		{ expanded: panel.querySelector<HTMLElement>('[data-testid="now-playing-title"]'), docked: dock?.querySelector<HTMLElement>('.description strong'), art: false }
 	];
-	let flights: { expanded: HTMLElement; docked: HTMLElement; bounds: DOMRect; x: number; y: number; scale: number; art: boolean }[] = [];
+	let flights: { expanded: HTMLElement; docked: HTMLElement; bounds: DOMRect; path: Flight; y: number; scale: number; art: boolean }[] = [];
 	let rest = innerHeight;
 	let position = 0;
 	let target = 0;
@@ -26,13 +28,15 @@ export function playerSheet(panel: HTMLElement, close: () => void, dockPull?: Do
 
 	function measure() {
 		rest = dock?.getBoundingClientRect().top ?? innerHeight;
-		flights = dialog.scrollTop > 1 || reduced.matches ? [] : pairs.flatMap(({ expanded, docked, art }) => {
+		flights = dialog.scrollTop > 1 || reducedMotion() ? [] : pairs.flatMap(({ expanded, docked, art }) => {
 			if (!expanded || !docked?.isConnected) return [];
 			const from = expanded.getBoundingClientRect();
 			const to = docked.getBoundingClientRect();
 			if (!from.width || !to.width) return [];
 			const scale = art ? to.width / from.width : parseFloat(getComputedStyle(docked).fontSize) / parseFloat(getComputedStyle(expanded).fontSize);
-			return [{ expanded, docked, bounds: from, x: to.left - from.left, y: to.top - from.top - rest, scale, art }];
+			// The shared flight path (core/motion/flight): `from` is the docked rect, `to` the open one.
+			const path = { from: { x: to.left, y: to.top, width: to.width, height: to.height }, to: { x: from.left, y: from.top, width: from.width, height: from.height } };
+			return [{ expanded, docked, bounds: from, path, y: to.top - from.top - rest, scale, art }];
 		});
 	}
 
@@ -41,22 +45,27 @@ export function playerSheet(panel: HTMLElement, close: () => void, dockPull?: Do
 		// The whole sheet slides, scroll position and all, so a pull shows the page above it and never the sheet's own scrolled-off top.
 		dialog.style.transform = next ? `translateY(${next}px)` : '';
 		const progress = Math.min(1, next / Math.max(1, rest));
-		const phase = Math.max(0, (progress - 0.6) / 0.4);
-		const horizontal = phase * phase * (3 - 2 * phase);
 		dialog.style.setProperty('--player-backdrop', String(0.18 * Math.min(1, (1 - progress) / 0.15)));
 		const art = flights.find(flight => flight.art);
+		const open = 1 - progress;
+		// The art is centred in the width it sits in when open, and stays centred as it shrinks (same path as iOS).
+		const width = art ? 2 * art.bounds.left + art.bounds.width : innerWidth;
+		const leftOf = (flight: (typeof flights)[number]) => flight.art ? artLeft(flight.path, width, open)
+			: art ? titleLeft(flight.path, art.path, width, open)
+			: flight.path.from.x + (flight.path.to.x - flight.path.from.x) * flightEase(open);
 		for (const flight of flights) {
-			const { expanded, docked, bounds, x, y, scale } = flight;
+			const { expanded, docked, bounds, y, scale } = flight;
 			const size = 1 - (1 - scale) * progress;
+			const left = leftOf(flight);
 			let lift = 0;
 			if (art && !flight.art) {
 				const artSize = 1 - (1 - art.scale) * progress;
-				const horizontalOverlap = art.bounds.left + art.x * horizontal + art.bounds.width * artSize - (bounds.left + x * horizontal);
+				const horizontalOverlap = leftOf(art) + art.bounds.width * artSize - left;
 				const artBottom = art.bounds.top + art.y * progress + art.bounds.height * artSize;
 				lift = Math.max(0, artBottom + 8 - (bounds.top + y * progress)) * Math.min(1, Math.max(0, horizontalOverlap / 24));
 			}
 			docked.style.visibility = next ? 'hidden' : '';
-			expanded.style.transform = next ? `translate(${x * horizontal}px, ${y * progress + lift}px) scale(${size})` : '';
+			expanded.style.transform = next ? `translate(${left - bounds.left}px, ${y * progress + lift}px) scale(${size})` : '';
 		}
 	}
 
@@ -68,20 +77,20 @@ export function playerSheet(panel: HTMLElement, close: () => void, dockPull?: Do
 
 	function settle(to: number, finish?: () => void) {
 		stopFrame();
-		if (reduced.matches) { render(to); finish?.(); return; }
+		if (reducedMotion()) { render(to); finish?.(); return; }
 		const from = position;
 		const start = performance.now();
-		const duration = 330;
+		const { duration, easing } = springEase('snap');
 		const done = () => { stopFrame(); render(to); finish?.(); };
 		const animate = (now: number) => {
 			const fraction = Math.min(1, Math.max(0, (now - start) / duration));
 			if (fraction >= 1) { done(); return; }
-			const ease = 1 - (1 - fraction) ** 3;
+			const ease = easing(fraction);
 			render(from + (to - from) * ease);
 			frame = requestAnimationFrame(animate);
 		};
 		frame = requestAnimationFrame(animate);
-		finishTimeout = setTimeout(done, 900);
+		finishTimeout = setTimeout(done, duration + 400);
 	}
 
 	function dismiss() {
@@ -89,7 +98,7 @@ export function playerSheet(panel: HTMLElement, close: () => void, dockPull?: Do
 		cancelAnimationFrame(coastFrame);
 		touch = undefined;
 		closing = true;
-		if (!phone.matches || reduced.matches || !ready) { close(); return; }
+		if (!phone.matches || reducedMotion() || !ready) { close(); return; }
 		if (!position) measure();
 		settle(rest, close);
 	}
@@ -159,7 +168,7 @@ export function playerSheet(panel: HTMLElement, close: () => void, dockPull?: Do
 		if (!touch.captured || !dismissPlayerPull(target, speed, innerHeight, touch.header)) {
 			const coast = touch.captured && !touch.header && !target && dialog.scrollTop > 0;
 			reset();
-			if (coast && !reduced.matches && Math.abs(speed) >= 0.12) coastScroll(speed);
+			if (coast && !reducedMotion() && Math.abs(speed) >= 0.12) coastScroll(speed);
 			return;
 		}
 		render(target);
@@ -185,7 +194,7 @@ export function playerSheet(panel: HTMLElement, close: () => void, dockPull?: Do
 		if (!dialog.open || ready || closing) return;
 		dialogOpen.disconnect();
 		ready = true;
-		if (!phone.matches || reduced.matches) return;
+		if (!phone.matches || reducedMotion()) return;
 		measure();
 		if (pendingPull) {
 			render(rest - pendingPull.distance);

@@ -31,6 +31,6 @@
 		font-size: var(--t-14);
 		color: var(--c-600);
 		letter-spacing: 0.01em;
-		animation: wave-in 0.4s 0.3s ease-out both;
+		animation: wave-in var(--fade-slow) 0.3s ease-out both;
 	}
 </style>

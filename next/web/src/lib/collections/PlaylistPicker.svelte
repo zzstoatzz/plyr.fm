@@ -175,7 +175,4 @@
   .create input { flex: 1; min-width: 0; height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--accent); border-radius: 0.6rem; background: var(--bg); }
   .go { flex: none; height: 2.75rem; padding: 0 0.95rem; border: 0; border-radius: 0.6rem; background: var(--accent); color: var(--on-accent); font-weight: 650; white-space: nowrap; }
   .error { color: var(--text); font-size: var(--t-14); padding: 0.3rem 0; }
-  .spin { width: 1rem; height: 1rem; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
 </style>

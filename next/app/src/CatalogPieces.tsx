@@ -14,6 +14,7 @@ import { useAppearance } from './appearance';
 import { CompactRows } from './ActionRow';
 import { artworkShadow, cardSurface } from './materials';
 import { ExplicitMark } from './ExplicitMark';
+import { fade } from './motion';
 
 export type Play = (track: Track, queue?: Track[], label?: string) => void;
 export type TrackActions = (track: Track) => ReactNode;
@@ -204,7 +205,7 @@ export function Cover({ uri, size = 48, round = false, radius = 8, instant = fal
   const style = { width: size, height: size, borderRadius, backgroundColor: colors.raised, ...(size >= 100 && !round ? artworkShadow(colors) : {}) };
   const reveal = () => {
     if (source) revealed.add(source);
-    Animated.timing(opacity, { toValue: 1, duration: colors.reduceMotion ? 0 : 180, useNativeDriver: true }).start(() => onSettle?.());
+    fade(opacity, 1, 'calm', { reduce: colors.reduceMotion }).start(() => onSettle?.());
   };
   const fail = () => {
     const count = (failed.uri === uri ? failed.count : 0) + 1;

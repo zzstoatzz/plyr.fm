@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reducedMotion, springAnimation } from '$lib/motion';
 	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
@@ -196,7 +197,7 @@
 
 	function settle(node: HTMLElement, offset: number) {
 		unswipe(node);
-		if (offset && !reducedMotion()) node.animate([{ transform: `translateX(${offset}px)` }, { transform: 'translateX(0)' }], { duration: 200, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)' });
+		if (offset && !reducedMotion()) node.animate([{ transform: `translateX(${offset}px)` }, { transform: 'translateX(0)' }], springAnimation('settle'));
 	}
 
 	function swipeEnd(event: PointerEvent, index: number) {
@@ -217,9 +218,6 @@
 		settle(before.node, before.offset ?? 0);
 	}
 
-	function reducedMotion() {
-		return matchMedia('(prefers-reduced-motion: reduce)').matches;
-	}
 
 	/** Slides a swiped row the rest of the way out, collapses the gap it leaves, and only then removes it. */
 	async function dismiss(index: number, node: HTMLElement | null | undefined, offset = 0) {
@@ -242,7 +240,7 @@
 			const collapse = node.animate([
 				{ height: `${node.offsetHeight}px`, paddingBlock: style.paddingBlock, borderBlockWidth: style.borderBlockWidth, marginBottom: '0px', opacity: 1 },
 				{ height: '0px', paddingBlock: '0px', borderBlockWidth: '0px', marginBottom: `${-gap}px`, opacity: offset ? 1 : 0 }
-			], { duration: 200, easing: 'cubic-bezier(0.3, 0, 0.2, 1)', fill: 'forwards' });
+			], { ...springAnimation('snap'), fill: 'forwards' });
 			animations.push(collapse);
 			await collapse.finished;
 			// Find the track again: another removal or the next track starting may have shifted it meanwhile.
@@ -450,9 +448,8 @@
 	.upcoming:global(.leaving) { pointer-events: none; overflow: hidden; }
 	.upcoming:global(.leaving.swiping) { overflow: visible; }
 	.upcoming { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; cursor: grab; }
-	.upcoming.dragging { transition: transform 160ms ease; cursor: grabbing; }
+	.upcoming.dragging { transition: transform var(--spring-snap-ms) var(--spring-snap); cursor: grabbing; }
 	.upcoming.lifted { position: relative; z-index: 2; transition: none; border-color: var(--accent); box-shadow: 0 0.6rem 1.4rem rgb(0 0 0 / 0.25); }
-	@media (prefers-reduced-motion: reduce) { .upcoming.dragging { transition: none; } }
 	.drag-handle { display: grid; place-items: center; min-width: 2.25rem; height: 2.75rem; touch-action: none; cursor: grab; color: var(--muted); user-select: none; }
 	.drag-handle:active { cursor: grabbing; }
 	.cover { border: 0; padding: 0; width: 2.75rem; flex: none; border-radius: 0.35rem; background: none; position: relative; }

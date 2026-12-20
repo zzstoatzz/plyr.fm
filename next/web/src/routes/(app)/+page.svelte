@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reducedMotion } from '$lib/motion';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { tagColors } from '@plyr/next-core/tag-colors';
 	import { palettes } from '@plyr/next-core/colors';
@@ -190,7 +191,7 @@
 	});
 
 	function highlight(ids: string[]) {
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		if (reducedMotion()) return;
 		const tint = getComputedStyle(home).getPropertyValue('--accent').trim();
 		for (const id of ids) {
 			home.querySelector(`[data-testid="home-track-row"][data-track-id="${CSS.escape(id)}"]`)?.animate(

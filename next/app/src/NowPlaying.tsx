@@ -36,6 +36,7 @@ import { NowPlayingMenu } from './NowPlayingMenu';
 import { SleepTimerChip } from './sleep-timer';
 import { WaysIn, useWaysIn } from './access/WaysIn';
 import { useTrackSelling } from './selling/use-selling';
+import { springTiming } from './motion';
 
 const AnimatedSafeAreaView = Animated.createAnimatedComponent(SafeAreaView);
 const titleOriginFade = [0.05, 0.25] as const;
@@ -117,7 +118,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const titleEnd = useRef({ hero: 0, body: 0, meta: 0 });
   const condense = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(condense, { toValue: condensed ? 1 : 0, duration: theme.reduceMotion ? 0 : 160, useNativeDriver: true }).start();
+    springTiming(condense, condensed ? 1 : 0, 'snap', { reduce: theme.reduceMotion }).start();
   }, [condensed, condense, theme.reduceMotion]);
   useLayoutEffect(() => {
     playerSheet.modal = true;

@@ -76,9 +76,7 @@
   .why u { text-decoration-style: dotted; text-underline-offset: 3px; color: var(--muted); }
   .gap-card :global(.gaps) { margin-top: 0.75rem; }
   .end { display: flex; justify-content: flex-end; gap: 0.25rem; margin-top: 0.4rem; }
-  .spin { width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
-  @keyframes spin { to { transform: rotate(1turn); } }
-  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+  .spin { width: 1.1rem; height: 1.1rem; border-color: color-mix(in srgb, var(--accent) 30%, transparent); border-top-color: var(--accent); }
   @media (max-width: 720px) {
     .top { flex-wrap: wrap; }
     .words { flex-basis: calc(100% - 3.5rem); }

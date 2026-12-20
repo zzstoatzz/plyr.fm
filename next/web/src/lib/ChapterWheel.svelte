@@ -183,7 +183,7 @@
 	.wheel { position: absolute; z-index: 20; top: 50%; left: 50%; width: min(24rem, calc(100vw - 2rem)); height: calc(38px * 5); transform: translate(-50%, -50%);
 		background: var(--surface);
 		border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 18px 50px rgb(0 0 0 / 0.25); overflow: hidden; touch-action: none; user-select: none;
-		animation: bloom 180ms cubic-bezier(.2, .9, .3, 1.15); }
+		animation: bloom var(--spring-soft-ms) var(--spring-soft); }
 	.wheel.cancel { opacity: 0.4; }
 	@keyframes bloom { from { transform: translate(-50%, -50%) scale(0.6, 0.2); opacity: 0; } }
 	.band { position: absolute; left: 10px; right: 10px; top: 50%; height: 38px; margin-top: -19px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -195,5 +195,4 @@
 	.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0; }
 	.dot.on { opacity: 1; }
 	.hint { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; padding: 0.2rem 0; text-align: center; font-size: var(--t-12); color: var(--muted); background: var(--surface); }
-	@media (prefers-reduced-motion: reduce) { .wheel { animation: none; } }
 </style>

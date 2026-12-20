@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reducedMotion } from '$lib/motion';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -84,7 +85,7 @@
 		accountMenu?.hidePopover();
 		const next = !collapsed;
 		clearTimeout(slideEnd);
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		if (reducedMotion()) {
 			sliding = false;
 			collapsed = next;
 			setNavCollapsed(next);
@@ -425,13 +426,13 @@
 		.sidebar-toggle { margin-left: auto; width: 2.25rem; justify-content: center; padding: 0; color: var(--faint); }
 		.sidebar-toggle .label, .collapsed nav .label { position: absolute; left: calc(100% + 0.5rem); top: 50%; z-index: 1; padding: 0.3rem 0.55rem; border: 1px solid var(--line); border-radius: 0.5rem;
 			background: var(--surface); color: var(--text); box-shadow: 0 0.25rem 0.9rem rgb(0 0 0 / 0.16); font: 500 var(--t-13-6)/1.2 system-ui, sans-serif;
-			transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+			transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity var(--fade-quick); }
 		.frame:not(.collapsed) .sidebar-toggle .label { top: calc(100% + 0.35rem); left: auto; right: 0; transform: none; }
 		.sidebar-toggle .label kbd { margin-left: 0.25rem; color: var(--faint); font: inherit; }
 		nav :is(a, button):is(:hover, :focus-visible) > .label { opacity: 1; transition-delay: 0.35s; }
 		nav .sidebar-toggle { position: relative; }
 		/* sliding: words fade while the rail's width animates; the rail clips whatever is still wider than it */
-		nav :is(.brand, .search-field > .label, .search-field kbd, a > .label, .account .who, .group-label, .brand-row :global(.trigger)) { transition: opacity 0.14s ease-out; }
+		nav :is(.brand, .search-field > .label, .search-field kbd, a > .label, .account .who, .group-label, .brand-row :global(.trigger)) { transition: opacity var(--fade-quick) ease-out; }
 		.sliding nav { overflow: hidden; }
 		.sliding nav :is(.brand, .search-field > .label, .search-field kbd, a > .label, .account .who, .group-label, .brand-row :global(.trigger)) { opacity: 0; transition-duration: 0.1s; }
 		.sliding nav .sidebar-toggle .label { display: none; }

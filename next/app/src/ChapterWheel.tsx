@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { clock, type Chapter } from '@plyr/next-core/chapters';
 import { useAppearance } from './appearance';
 import { Text } from './Text';
+import { fade, spring } from './motion';
 
 const VISIBLE = 5;
 const HOLD_MS = 140;
@@ -53,7 +54,7 @@ export function ChapterWheel({ chapters, current, seek, onPreview, onActive, gua
     if (cancelRef.current === next) return;
     cancelRef.current = next;
     setCancelState(next);
-    Animated.timing(dim, { toValue: next ? 0.4 : 1, duration: 100, useNativeDriver: true }).start();
+    fade(dim, next ? 0.4 : 1, 'quick').start();
   };
 
   // Built once per tracklist: rebuilding Animated nodes on every detent re-attaches them to the native driver mid-spring.
@@ -104,7 +105,7 @@ export function ChapterWheel({ chapters, current, seek, onPreview, onActive, gua
 
   function scrollTo(value: number, animate = false) {
     at.current = Math.max(0, Math.min(max, value));
-    if (animate) Animated.spring(offset, { toValue: at.current, useNativeDriver: true, speed: 30, bounciness: 0 }).start();
+    if (animate) spring(offset, at.current, 'snap').start();
     else offset.setValue(at.current);
     const next = Math.round(at.current / row);
     if (next !== selection.current) {
@@ -123,7 +124,7 @@ export function ChapterWheel({ chapters, current, seek, onPreview, onActive, gua
     offset.setValue(at.current);
     setMode(next);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    Animated.spring(bloom, { toValue: 1, useNativeDriver: true, speed: theme.reduceMotion ? 1000 : 22, bounciness: theme.reduceMotion ? 0 : 6 }).start();
+    spring(bloom, 1, 'soft', { reduce: theme.reduceMotion }).start();
   }
   function close(commit = false) {
     const target = selection.current;
@@ -137,7 +138,7 @@ export function ChapterWheel({ chapters, current, seek, onPreview, onActive, gua
     setCancel(false);
     onActive?.(false);
     modeRef.current = 'closed';
-    Animated.timing(bloom, { toValue: 0, duration: theme.reduceMotion ? 0 : 110, useNativeDriver: true }).start(() => {
+    fade(bloom, 0, 'quick', { reduce: theme.reduceMotion }).start(() => {
       if (modeRef.current === 'closed') setModeState('closed');
     });
   }

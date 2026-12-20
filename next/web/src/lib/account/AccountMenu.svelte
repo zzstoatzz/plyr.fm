@@ -229,7 +229,7 @@
 	.stack > span + span { margin-inline-start: -0.375rem; }
 	.stack .dim, .signed-out .avatar { filter: grayscale(1); opacity: 0.55; }
 	.row.open .stack > span { box-shadow: 0 0 0 2px var(--hover); }
-	.turn { display: flex; transition: transform 0.15s ease-out; }
+	.turn { display: flex; transition: transform var(--spring-snap-ms) var(--spring-snap); }
 	.open .turn { transform: rotate(180deg); }
 	.nested { display: flex; flex-direction: column; gap: 1px; margin: 0.15rem 0 0.25rem 0.6rem; padding-inline-start: 0.2rem; border-inline-start: 2px solid var(--line); }
 	.signed-out strong { color: var(--muted); }

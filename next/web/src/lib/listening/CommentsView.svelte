@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reducedMotion } from '$lib/motion';
   import type { Track, TrackComment } from '@plyr/next-core/api';
   import { commentAuthor, commentTimeline, emojiOnly } from '@plyr/next-core/timed-comments';
   import { clock } from '$lib/tracks';
@@ -19,8 +20,7 @@
   $effect(() => {
     const row = list?.children[timeline.focus] as HTMLElement | undefined;
     if (!row || Date.now() - touchedAt < 4000) return;
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    list.scrollTo({ top: row.offsetTop - list.clientHeight / 2 + row.offsetHeight / 2, behavior: still ? 'auto' : 'smooth' });
+    list.scrollTo({ top: row.offsetTop - list.clientHeight / 2 + row.offsetHeight / 2, behavior: reducedMotion() ? 'auto' : 'smooth' });
   });
 </script>
 
@@ -57,25 +57,24 @@
   .count { margin-left: 0.35rem; color: var(--muted); font-weight: 400; }
   ol { list-style: none; margin: 0; padding: 35% 1.1rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 1.75rem), transparent); }
   ol::-webkit-scrollbar { display: none; }
-  li { padding-block: 0.55rem; transition: opacity 0.3s; }
+  li { padding-block: 0.55rem; transition: opacity var(--fade-calm); }
   li.heard { opacity: 0.5; }
   li.ahead { opacity: 0.45; }
   li > button { display: flex; gap: 0.75rem; align-items: flex-start; width: 100%; padding: 0; border: 0; background: none; color: var(--text); text-align: start; cursor: pointer; }
   li > button:disabled { cursor: default; }
   li > button:hover:not(:disabled) .say { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
-  .face { flex: none; width: 2rem; height: 2rem; margin-top: 0.1rem; border-radius: 50%; overflow: hidden; transition: width 0.3s, height 0.3s; }
+  .face { flex: none; width: 2rem; height: 2rem; margin-top: 0.1rem; border-radius: 50%; overflow: hidden; transition: width var(--spring-settle-ms) var(--spring-settle), height var(--spring-settle-ms) var(--spring-settle); }
   .now .face { width: 2.5rem; height: 2.5rem; }
   .body { display: grid; gap: 0.2rem; min-width: 0; }
   .meta { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; font-size: var(--t-12-8); color: var(--muted); font-variant-numeric: tabular-nums; }
   .meta strong { color: var(--text); font-weight: 650; }
   .now .time { color: var(--accent); font-weight: 700; }
   .soon { color: var(--faint); }
-  .say { font-size: 1.2rem; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; white-space: pre-wrap; transition: font-size 0.3s; }
+  .say { font-size: 1.2rem; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; white-space: pre-wrap; transition: font-size var(--spring-settle-ms) var(--spring-settle); }
   .now .say { font-size: 1.6rem; }
   .say.emoji { font-size: 2.2rem; line-height: 1.05; font-weight: 400; }
   .now .say.emoji { font-size: 2.75rem; }
   .empty { color: var(--muted); font-size: var(--t-16-8); padding-top: 1.5rem; }
   .composer { padding: 0 0.625rem 0.625rem; }
   .composer:not(:has(*)) { display: none; }
-  @media (prefers-reduced-motion: reduce) { li, .face, .say { transition: none; } }
 </style>
