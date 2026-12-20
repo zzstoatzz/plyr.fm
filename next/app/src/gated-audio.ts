@@ -4,6 +4,7 @@ import { getRandomBytesAsync, randomUUID } from 'expo-crypto';
 import { fetch } from 'expo/fetch';
 import { clearPreloadedSource, preload } from 'expo-audio';
 import type { Auth } from './auth-state';
+import { recordPlayback } from '@plyr/next-core/playback-diagnostics';
 import { resolveGatedAudio, warmGatedAudio, type SpaceAudioTransport } from './gated-audio-shared';
 
 /** The header the patched expo-audio reads to play a source while it downloads (ProgressiveLoader.swift). */
@@ -52,7 +53,9 @@ export async function gatedAudioUrl(uri: string, auth: Auth): Promise<string> {
 	const at = preloaded.indexOf(source.url);
 	if (at >= 0) { preloaded.splice(at, 1); handedOver.add(key); }
 	sources.set(key, { uri: source.url, headers: { ...headers, [PROGRESSIVE]: source.mimeType } });
-	console.info('[playback] gated source', { resolveMs: Date.now() - startedAt, bytes: source.size });
+	const step = { resolveMs: Date.now() - startedAt, bytes: source.size, mime: source.mimeType, preloaded: at >= 0 };
+	console.info('[playback] gated source', step);
+	recordPlayback('gated source', step);
 	return key;
 }
 
