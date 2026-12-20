@@ -99,6 +99,10 @@ test('an album plan preserves the selected order and stays with its original acc
   assert.throws(() => readAlbumUploadPlan(plan, 'did:plc:another'), /could not read/);
   assert.throws(() => readAlbumUploadPlan({ ...plan, slots: [slots[0], slots[0]] }, did), /could not read/);
   assert.throws(() => readAlbumUploadPlan({ ...plan, slots: [{ ...slots[0], reservedRkey: undefined }] }, did), /could not read/);
+  // an upload onto one of the artist's albums names it, and only theirs
+  assert.equal(readAlbumUploadPlan({ ...plan, into: `at://${did}/${collection}/3album` }, did).into, `at://${did}/${collection}/3album`);
+  assert.equal('into' in restored, false);
+  assert.throws(() => readAlbumUploadPlan({ ...plan, into: `at://did:plc:another/${collection}/3album` }, did), /could not read/);
 });
 
 test('adding a new upload to an album appends it once and retries one conflicting write', async () => {

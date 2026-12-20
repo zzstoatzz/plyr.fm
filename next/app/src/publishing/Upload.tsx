@@ -199,7 +199,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
   useSharedAudio(files => {
     if (!current()) return;
     // several recordings at once are an album: the album screen asks where they go
-    if (files.length > 1) { shareIntoAlbum(files); router.push('/create-album'); return; }
+    if (files.length > 1) { shareIntoAlbum(files); router.navigate('/create-album'); return; }
     try { takeAudio(files[0]); } catch (failure) { setProblems(previous => ({ ...previous, audio: sayFailure(failure, 'could not open the shared file.') })); }
   }, message => { if (current()) setProblems(previous => ({ ...previous, audio: message })); });
 
@@ -268,8 +268,9 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
       }
       const waysIn = await accessRules(access, memberDid);
       // a closed track can't join an album; it keeps the name only
-      const joined = target && !access.closed ? target : undefined;
-      await uploadQueue.add({ file, artwork, title, artist, album, ...(joined ? { addTo: joined.uri } : {}), description, tags: list, autoTag,
+      // a saved choice still joins when the albums haven't loaded
+      const joined = access.closed ? undefined : target?.uri ?? (album.trim() ? wantedAlbum.current : undefined);
+      await uploadQueue.add({ file, artwork, title, artist, album, ...(joined ? { addTo: joined } : {}), description, tags: list, autoTag,
         ...(features.length ? { features } : {}), ...(explicit ? { explicit: true } : {}), ...(sexual ? { sexual: true } : {}), ...(waysIn.length ? { waysIn } : {}), ...optionsInput(options, access, service) });
       clearSaved();
       if (unchanged()) clearEditor();

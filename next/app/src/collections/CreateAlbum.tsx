@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { Image, Pressable, TextInput, View } from 'react-native';
 import { albumIdFromUri, type Track } from '@plyr/next-core/api';
 import { canonicalAudioType, needsPlyrStorage, originalOnPds } from '@plyr/next-core/publishing/upload-queue-model';
@@ -18,7 +19,7 @@ import { useArtistName } from '../publishing/artist-name';
 import { TagsField } from '../publishing/TagsField';
 import { FieldError, FormCard, SwitchRow } from '../publishing/UploadPieces';
 import { useUploadQueue } from '../publishing/upload-queue';
-import { addToAlbum, albumProgress, albumUploadCover, finishedAlbum, savedAlbumUpload, startAlbumUpload, stopAlbumUpload, subscribeAlbumUploads, type AlbumProgress, type AlbumTrack } from '../publishing/album-uploads';
+import { albumProgress, albumUploadCover, finishedAlbum, savedAlbumUpload, startAlbumUpload, stopAlbumUpload, subscribeAlbumUploads, type AlbumProgress, type AlbumTrack } from '../publishing/album-uploads';
 import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
 import { albumTitles } from '@plyr/next-core/publishing/album-titles';
 import { AlbumTracks, OwnTrackSearch } from './AlbumTracks';
@@ -42,9 +43,10 @@ function NewAlbum({ auth, did }: { auth: Auth; did: string }) {
   const [tracks, setTracks] = useState<AlbumTrack[]>([]);
   const [problem, setProblem] = useState<string>();
   const [done, setDone] = useState<string>();
-  const [added, setAdded] = useState<AlbumPick>();
-  // recordings shared from another app (several Voice Memos at once) arrive here as the album's tracks
-  useEffect(() => takeSharedAlbumFiles(files => { setTracks(value => [...value, ...albumTracks(files)].slice(0, 500)); setDone(undefined); setAdded(undefined); setProblem(undefined); }), []);
+  // recordings shared from another app (several Voice Memos at once) arrive as the album's tracks, on the screen in view
+  useFocusEffect(useCallback(() => takeSharedAlbumFiles(files => {
+    setTracks(value => [...value, ...albumTracks(files)].slice(0, 500)); setDone(undefined); setPosted(false); setProblem(undefined);
+  }), []));
   async function choose() {
     try {
       const picked = await pickAudioFiles();
@@ -57,24 +59,23 @@ function NewAlbum({ auth, did }: { auth: Auth; did: string }) {
     if (was.current && !uploading) { const uri = finishedAlbum(did); if (uri) setDone(uri); }
     was.current = uploading;
   }, [uploading, did]);
-  if (uploading) return <AlbumUploading auth={auth} />;
+  if (uploading) return <View style={{ gap: 16 }}>
+    {tracks.length > 0 && <Copy live>{tracks.length} more {tracks.length === 1 ? 'recording is' : 'recordings are'} waiting. they open here once this album is up.</Copy>}
+    <AlbumUploading auth={auth} />
+  </View>;
+  if (tracks.length) return <AlbumForm auth={auth} tracks={tracks} setTracks={setTracks} addFiles={() => void choose()} problem={problem} />;
   if (done) return <View style={{ gap: 12 }}>
     <Copy live>your album is up.</Copy>
     <View style={row}><Action primary label="View album" href={`/album/${albumIdFromUri(done)}`} /><Action label="New album" onPress={() => setDone(undefined)} /></View>
   </View>;
-  if (added) return <View style={{ gap: 12 }}>
-    <Copy live>adding them to {added.name}. you can leave this screen; each track joins the album when it's up.</Copy>
-    <View style={row}><Action primary label="View album" href={`/album/${albumIdFromUri(added.uri)}`} /><Action label="New album" onPress={() => setAdded(undefined)} /></View>
-  </View>;
   if (posted) return <PostedAlbum auth={auth} did={did} back={() => setPosted(false)} />;
-  if (!tracks.length) return <View style={{ gap: 18 }}>
+  return <View style={{ gap: 18 }}>
     <ChooseFiles onPress={() => void choose()} />
     {problem && <FieldError>{problem}</FieldError>}
     <Pressable accessibilityRole="button" onPress={() => setPosted(true)} style={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center' }}>
       <PostedLink />
     </Pressable>
   </View>;
-  return <AlbumForm auth={auth} tracks={tracks} setTracks={setTracks} addFiles={() => void choose()} problem={problem} onAdded={setAdded} />;
 }
 
 /** Files in name order, titled by name; a shared "01 " style prefix is dropped since the order already says it. */
@@ -144,8 +145,8 @@ function AlbumHead({ cover, onCover, onRemoveCover, name, setName, artist, disab
   </View>;
 }
 
-function AlbumForm({ auth, tracks, setTracks, addFiles, problem, onAdded }: {
-  auth: Auth; tracks: AlbumTrack[]; setTracks: (update: (value: AlbumTrack[]) => AlbumTrack[]) => void; addFiles: () => void; problem?: string; onAdded: (album: AlbumPick) => void;
+function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
+  auth: Auth; tracks: AlbumTrack[]; setTracks: (update: (value: AlbumTrack[]) => AlbumTrack[]) => void; addFiles: () => void; problem?: string;
 }) {
   const theme = useAppearance();
   const artist = useArtistName(auth);
@@ -171,10 +172,8 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem, onAdded }: {
     setSaving(true); setError(undefined);
     try {
       const settings = { tags: tags.trim() ? tags.split('\n') : undefined, autoTag, inFeeds };
-      if (target) await addToAlbum(auth, artist, target, tracks, settings);
-      else await startAlbumUpload(auth, artist, name, cover, tracks, settings);
+      await startAlbumUpload(auth, artist, name, cover, tracks, settings, target);
       setTracks(() => []);
-      if (target) onAdded(target);
     } catch (failure) { setError(errorMessage(failure)); setSaving(false); }
   }
   return <View style={{ gap: 18 }}>
@@ -230,7 +229,7 @@ function AlbumUploading({ auth }: { auth: Auth }) {
   const finished = progress.slots.filter(item => item.state === 'done').length;
   return <View style={{ gap: 16 }}>
     <AlbumHead cover={albumUploadCover(progress.plan) ?? null} name={progress.plan.name} artist={artist} />
-    <Copy live>uploading {Math.min(finished + 1, progress.slots.length)} of {progress.slots.length}. you can leave this screen; the album is made when the last track is up.</Copy>
+    <Copy live>uploading {Math.min(finished + 1, progress.slots.length)} of {progress.slots.length}. you can leave this screen; {progress.plan.into ? 'they join the album, in this order, when the last track is up.' : 'the album is made when the last track is up.'}</Copy>
     <View style={{ gap: 6 }}>{progress.slots.map(({ slot, state, detail }, index) => <View key={slot.id}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line }}>
       <Text style={{ width: 22, color: theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, textAlign: 'right' }}>{index + 1}</Text>
@@ -242,7 +241,7 @@ function AlbumUploading({ auth }: { auth: Auth }) {
     </View>)}</View>
     {error && <FieldError>{error}</FieldError>}
     {confirming ? <FormCard>
-      <Copy>tracks that finished stay in your uploads. the rest stop now, and the album isn't made.</Copy>
+      <Copy>tracks that finished stay in your uploads. the rest stop now, and {progress.plan.into ? "none join the album." : "the album isn't made."}</Copy>
       <View style={row}>
         <Action primary label={stopping ? 'Stopping…' : 'Stop the album'} disabled={stopping} onPress={() => {
           setStopping(true); setError(undefined);
