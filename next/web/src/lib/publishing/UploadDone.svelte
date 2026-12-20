@@ -12,7 +12,7 @@
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import { uploadQueue } from '$lib/upload';
-  import type { AlbumPick } from './AlbumChoice.svelte';
+  import type { AlbumPick } from '@plyr/next-core/publishing/album-picks';
 
   // what you just sent, held on the page until you start another, with the next things people usually do
   let { account, jobId, title, cover, albums, joined, another }: {

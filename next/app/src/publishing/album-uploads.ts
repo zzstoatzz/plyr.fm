@@ -6,6 +6,7 @@ import { TID } from '@atproto/common-web';
 import { albumName } from '@plyr/next-core/collections/album-membership';
 import { readAlbumUploadPlan, type AlbumUploadPlan, type AlbumUploadSlot } from '@plyr/next-core/publishing/album-upload-plan';
 import { albumUploadFinisher } from '@plyr/next-core/publishing/album-upload-finish';
+import type { AlbumPick } from '@plyr/next-core/publishing/album-picks';
 import { draftInRecovery, queuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
 import { uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
 import type { FeaturedArtist, MediaFile, NewTrack } from '@plyr/next-core/pds';
@@ -77,12 +78,14 @@ function forget(plan: AlbumUploadPlan) {
   changed();
 }
 
-export async function startAlbumUpload(auth: Auth, artist: string, name: string, cover: MediaFile | null, tracks: AlbumTrack[], settings: AlbumSettings) {
+/** `into`: one of the artist's albums the tracks go onto the end of, in the listed order, instead of a new album. */
+export async function startAlbumUpload(auth: Auth, artist: string, name: string, cover: MediaFile | null, tracks: AlbumTrack[], settings: AlbumSettings, into?: AlbumPick) {
   const owner = auth.did;
   if (!owner) throw new PlainError('sign in first.');
   if (savedAlbumUpload(owner)) throw new PlainError('finish the album already uploading first.');
   if (!tracks.length || tracks.length > 500) throw new PlainError('an album holds between 1 and 500 tracks.');
-  const title = albumName(name);
+  if (into && (await createPds(auth).albumOrganization().read(into.uri)).value.items.length + tracks.length > 500) throw new PlainError('albums hold at most 500 tracks.');
+  const title = albumName(into ? into.name : name);
   const entries = tracks.map(track => ({
     id: randomUUID(), reservedRkey: TID.nextStr(),
     input: {
@@ -91,13 +94,13 @@ export async function startAlbumUpload(auth: Auth, artist: string, name: string,
     } satisfies NewTrack
   }));
   const plan: AlbumUploadPlan = {
-    owner: owner as AlbumUploadPlan['owner'], id: randomUUID(), reservedRkey: TID.nextStr(), name: title,
+    owner: owner as AlbumUploadPlan['owner'], id: randomUUID(), reservedRkey: TID.nextStr(), name: title, ...(into ? { into: into.uri } : {}),
     slots: entries.map(({ input, id, reservedRkey }) => ({ ...queuedUploadDraft(input, owner as AlbumUploadPlan['owner'], id, reservedRkey), reservedRkey }))
   };
   // held until every track is queued, so a queue update in between can't read the album as finished
   busy.add(owner);
   try {
-    if (cover?.uri) {
+    if (cover?.uri && !into) {
       // the picker's copy still works for an album made before the cache is cleared
       const uri = await keepCover(plan.id, { ...cover, uri: cover.uri }).catch(() => cover.uri!);
       covers.set(plan.id, JSON.stringify({ uri, name: cover.name, type: cover.type, size: cover.size }));
@@ -181,7 +184,7 @@ async function makeAlbum(auth: Auth): Promise<string | undefined> {
     const { plan } = progress;
     const pds = createPds(auth);
     const organization = pds.albumOrganization();
-    const existing = await organization.read(albumUri(plan)).catch(() => null);
+    const existing = plan.into ? null : await organization.read(albumUri(plan)).catch(() => null);
     if (existing) { finished.set(owner, existing.uri); forget(plan); return existing.uri; }
     const ready: { uri: string; cid: string }[] = [];
     for (const { slot, state } of progress.slots) {
@@ -191,6 +194,13 @@ async function makeAlbum(auth: Auth): Promise<string | undefined> {
       if (!await queuedDrafts.has(slot) && !draftInRecovery(slot, creates, transfers)) await queuedDrafts.put(slot).catch(() => undefined);
     }
     if (!ready.length) { forget(plan); return; }
+    if (plan.into) {
+      // each join skips a track already there, so a retry after a partial run carries on in the same order
+      for (const track of ready) await organization.appendUpload(plan.into, track.uri);
+      finished.set(owner, plan.into);
+      forget(plan);
+      return plan.into;
+    }
     const result = await organization.createFromUploads(plan.name, ready, albumUploadCover(plan), {
       id: plan.id, reservedRkey: plan.reservedRkey, handedOff: async () => { finished.set(owner, albumUri(plan)); forget(plan); }
     });

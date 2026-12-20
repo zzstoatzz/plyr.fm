@@ -99,6 +99,10 @@ test('an album plan preserves the selected order and stays with its original acc
   assert.throws(() => readAlbumUploadPlan(plan, 'did:plc:another'), /could not read/);
   assert.throws(() => readAlbumUploadPlan({ ...plan, slots: [slots[0], slots[0]] }, did), /could not read/);
   assert.throws(() => readAlbumUploadPlan({ ...plan, slots: [{ ...slots[0], reservedRkey: undefined }] }, did), /could not read/);
+  // an upload onto one of the artist's albums names it, and only theirs
+  assert.equal(readAlbumUploadPlan({ ...plan, into: `at://${did}/${collection}/3album` }, did).into, `at://${did}/${collection}/3album`);
+  assert.equal('into' in restored, false);
+  assert.throws(() => readAlbumUploadPlan({ ...plan, into: `at://did:plc:another/${collection}/3album` }, did), /could not read/);
 });
 
 test('adding a new upload to an album appends it once and retries one conflicting write', async () => {
@@ -165,4 +169,17 @@ test('a new album cover replaces the old one only on tracks wearing it', async (
   await f.albums.save(revision, [0, 1, 2], undefined, artwork);
   assert.deepEqual(f.trackWrites.map(write => write.rkey), ['3222222222222']);
   assert.deepEqual(writes[0].map(item => item.subject.cid), ['covered-3222222222222', 'current-3222222222223', 'current-3222222222224']);
+});
+
+test('album picks offer only albums, with their cover and size', async () => {
+  const { albumPicks } = await import('../src/publishing/album-picks.ts');
+  const list = (object: 'album' | 'playlist', name: string | null, cover?: string) => ({
+    object, id: name ?? 'x', record: { uri: `at://${did}/${collection}/${name}`, cid: 'c', collection, rkey: 'r' },
+    metadata: { name, created_at: '', updated_at: null }, owner: { did, profile: null },
+    media: cover ? { artwork: { url: cover } } : undefined, metrics: { member_count: 3, available_count: 3, total_plays: 0 }
+  });
+  assert.deepEqual(albumPicks([list('album', 'demos', 'https://cover'), list('playlist', 'mix'), list('album', null)]), [
+    { uri: `at://${did}/${collection}/demos`, name: 'demos', cover: 'https://cover', count: 3 },
+    { uri: `at://${did}/${collection}/null`, name: 'untitled album', cover: undefined, count: 3 }
+  ]);
 });
