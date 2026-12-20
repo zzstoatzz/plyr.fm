@@ -136,8 +136,9 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 	}
 	async function reserveCreate(kind: 'track' | 'playlist' | 'album', reservedRkey?: string): Promise<CreateReservation> {
 		assertSession();
-		const pending = (await pendingCreates(kind)).filter(operation => !operation.archived); // tracks keep strict order: the upload queue relies on it
-		if (kind === 'track' ? pending.length : await clearAcceptedCreates(pending, recordCreator(session().rpc, createStorage, assertSession, NSID.list), createStorage)) throw new CreateUnconfirmed();
+		const pending = (await pendingCreates(kind)).filter(operation => !operation.archived);
+		// tracks keep strict order (the upload queue relies on it); lists only wait on a create the PDS hasn't confirmed
+		if (pending.length && (kind === 'track' || await clearAcceptedCreates(pending, recordCreator(session().rpc, createStorage, assertSession, NSID.list), createStorage))) throw new CreateUnconfirmed();
 		assertSession();
 		const owner = session().did, collection = kind === 'track' ? NSID.track : NSID.list, rkey = reservedRkey ?? newRkey();
 		if (!isCreateRkey(rkey)) throw new Error('invalid record address.');
