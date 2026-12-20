@@ -19,6 +19,7 @@ import { MAX_AUDIO_BYTES } from './publishing/track-audio';
 import { trackEditor } from './publishing/track-pds';
 import { assertPublicUploadRecord } from './publishing/upload-model';
 import type { MediaFile } from './publishing/private-music';
+import type { UploadStep } from './publishing/upload-queue-model';
 import type { CatalogScope } from './catalog/changes';
 import type { DeliverAudio } from './publishing/audio-delivery';
 import type { Rule } from './access/policy';
@@ -159,10 +160,11 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		if (operation.owner !== session().did || (operation.collection !== NSID.track && operation.collection !== NSID.list)) throw new Error('not your pending creation');
 		await createStorage.archive(operation, archived);
 	}
-	async function publishCreate(reservation: CreateReservation, record: Record<string, unknown>, draft?: CreateHandoff & { autoTag?: boolean; addTo?: string }) {
+	async function publishCreate(reservation: CreateReservation, record: Record<string, unknown>, draft?: CreateHandoff & { autoTag?: boolean; addTo?: string }, onStep?: (step: UploadStep) => void) {
 		const operation = { ...reservation, record, ...(draft ? { draftId: draft.id, autoTag: draft.autoTag, ...(draft.addTo ? { addTo: draft.addTo } : {}) } : {}) };
 		const result = await recordCreator(session().rpc, createStorage, assertSession, NSID.list).create(operation, draft?.handedOff);
 		if (result.state !== 'accepted') throw new CreateUnconfirmed();
+		onStep?.('live');
 		return { uri: result.uri, status: await settle(result.uri, result.cid) };
 	}
 
@@ -400,7 +402,8 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 	// points at it. the appview never touches the bytes; players fetch them from
 	// the PDS (see identity.blobUrl).
 
-	async function uploadTrack(input: NewTrack, reserved?: CreateReservation, draft?: { id: string; handedOff: () => Promise<void> }): Promise<{ uri: string; status: AwaitStatus }> {
+	/** `onStep` hears each step as it starts, for progress that names what's happening. */
+	async function uploadTrack(input: NewTrack, reserved?: CreateReservation, draft?: { id: string; handedOff: () => Promise<void> }, onStep?: (step: UploadStep) => void): Promise<{ uri: string; status: AwaitStatus }> {
 		const { rpc, did } = session();
 		const reservation = reserved ?? await reserveCreate('track');
 		if (reservation.owner !== did || reservation.collection !== NSID.track || reservation.uri !== `at://${did}/${NSID.track}/${reservation.rkey}`) throw new Error('not your upload reservation');
@@ -409,27 +412,30 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		if (input.file.size > MAX_AUDIO_BYTES) throw new PlainError('audio files are limited to 100 MB');
 		const closed = !!input.waysIn?.length;
 		if (closed && !access) throw new PlainError('sign in again to allow closing your tracks');
+		onStep?.('audio');
 		const uploaded = await uploadBlob(rpc, input.file, assertSession, true);
 		assertSession();
 		const cid = (uploaded.blob as { ref: { $link: string } }).ref.$link;
 		// a closed track's audio never goes to the public streaming origin
 		if (!closed) await deliverAudio?.({ uri: reservation.uri, bytes: new Uint8Array(uploaded.bytes), cid });
 		assertSession();
-		const prepared = await prepareTrackRecord(input);
+		const prepared = await prepareTrackRecord(input, onStep);
 		assertSession();
 		let record: Record<string, unknown> = { ...prepared, ...(uploaded.format ? { fileType: uploaded.format.fileType } : {}), audioBlob: uploaded.blob };
 		// the audio lands in the space before the public record exists, so the track is never open, even briefly
 		// and its ways in are written before the record too: a crash after publishing can't leave it with none
 		if (closed) {
+			onStep?.('closing');
 			record = await access!.protect(record, reservation.rkey);
 			assertSession();
 			await access!.addWaysIn(reservation.uri, input.waysIn!);
 		}
 		assertSession();
-		return publishCreate(reservation, record, draft && { ...draft, autoTag: input.autoTag, addTo: input.addTo });
+		onStep?.('record');
+		return publishCreate(reservation, record, draft && { ...draft, autoTag: input.autoTag, addTo: input.addTo }, onStep);
 	}
 
-	async function prepareTrackRecord(input: NewTrack) {
+	async function prepareTrackRecord(input: NewTrack, onStep?: (step: UploadStep) => void) {
 		assertSession();
 		const tags = input.tags === undefined ? undefined : normalizeTrackTags(input.tags);
 		const ext = input.file.name.includes('.') ? input.file.name.split('.').pop()!.toLowerCase() : '';
@@ -449,7 +455,10 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		if (input.unlisted) record.visibility = 'unlisted';
 		const labels = trackSelfLabels(input);
 		if (labels.length) record.labels = { $type: 'com.atproto.label.defs#selfLabels', values: labels.map(val => ({ val })) };
-		if (input.artwork) Object.assign(record, await uploadArtwork(input.artwork));
+		if (input.artwork) {
+			onStep?.('cover');
+			Object.assign(record, await uploadArtwork(input.artwork));
+		}
 		assertSession();
 
 		return record;

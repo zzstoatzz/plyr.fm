@@ -102,6 +102,6 @@ function Row({ item, index, onFix }: { item: PillItem<PillCover>; index: number;
       <Pressable accessibilityRole="link" onPress={onFix} hitSlop={8}><Text style={[text, { color: theme.accent, fontWeight: '700' }]}>fix</Text></Pressable>
     </>}
     {(item.state === 'moving' || item.state === 'paused' || item.state === 'waiting') &&
-      <Text style={[text, { color: theme.muted, fontSize: 12 * theme.scale }]}>{item.state === 'paused' ? 'paused' : item.state === 'waiting' ? '' : `${Math.round((item.progress ?? 0) * 100)}%`}</Text>}
+      <Text style={[text, { color: theme.muted, fontSize: 12 * theme.scale, fontVariant: ['tabular-nums'] }]}>{item.state === 'paused' ? 'paused' : item.word ?? (item.state === 'waiting' ? '' : `${Math.round((item.progress ?? 0) * 100)}%`)}</Text>}
   </View>;
 }

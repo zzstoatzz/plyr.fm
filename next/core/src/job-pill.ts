@@ -10,6 +10,8 @@ export type PillItem<Cover = unknown> = {
   progress?: number;
   /** what the batch is called when its items share it, e.g. an album's name */
   group?: string;
+  /** where it is in a word: a measured percent, or the name of the step it's on */
+  word?: string;
   /** one or two words on a problem */
   reason?: string;
   /** the whole sentence, for screen readers and hover */
@@ -44,7 +46,7 @@ export function pillView<Cover>(items: readonly PillItem<Cover>[], stage: PillSt
   const label = stage === 'problem' ? (single ? single.reason ?? 'failed' : `${done}/${total}`)
     : paused ? 'paused'
     : stage !== 'going' ? 'up'
-    : single ? (single.progress === undefined ? single.title : `${Math.floor(single.progress * 100)}%`)
+    : single ? single.word ?? (single.progress === undefined ? single.title : `${Math.floor(single.progress * 100)}%`)
     : `${done}/${total}`;
   const arcs = items.map(item => ({ fill: item.state === 'done' ? 1 : item.state === 'problem' ? 1 : item.state === 'waiting' ? 0 : Math.max(0.04, Math.min(1, item.progress ?? 0)), problem: item.state === 'problem' }));
   const covers = [...new Set(items.flatMap(item => item.cover === undefined ? [] : [item.cover]))].slice(0, 2);
@@ -107,7 +109,9 @@ export function pillStore<Cover>(timers: { set: (run: () => void, ms: number) =>
       for (const item of items) {
         // jobs are seen while they run, so a settled one the batch never met is old news
         if (!batch.has(item.id) && settled(item.state) && !(item.group && running.has(item.group))) continue;
-        batch.set(item.id, item);
+        // a step retried from the top doesn't take the ring back: it never shows less than it already has
+        const shown = batch.get(item.id)?.progress;
+        batch.set(item.id, shown !== undefined && !settled(item.state) && (item.progress ?? 0) < shown ? { ...item, progress: shown } : item);
       }
       settle();
       publish();
