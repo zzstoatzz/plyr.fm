@@ -110,7 +110,7 @@
   .dial::before { content: ''; position: absolute; top: 0.55rem; inset-inline: 0.5rem; height: 2px; border-radius: 2px; background: var(--line); }
   .stop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; padding: 0 0.2rem; font: inherit; font-size: var(--t-12-8); color: var(--faint); background: none; border: 0; white-space: nowrap; cursor: pointer; }
   .stop:is(:hover, :focus-visible) { color: var(--muted); }
-  .tick { width: 2px; height: 0.5rem; border-radius: 2px; background: var(--line); transition: height 0.18s ease, margin 0.18s ease, background 0.18s ease; }
+  .tick { width: 2px; height: 0.5rem; border-radius: 2px; background: var(--line); transition: height var(--spring-snap-ms) var(--spring-snap), margin var(--spring-snap-ms) var(--spring-snap), background var(--fade-quick); }
   .stop.on { color: var(--accent); font-weight: 700; }
   .stop.on .tick { height: 1.15rem; margin-block: -0.32rem -0.33rem; background: var(--accent); box-shadow: 0 0 7px 1px color-mix(in srgb, var(--accent) 65%, transparent); }
 

@@ -10,6 +10,7 @@ import { Cover } from './CatalogPieces';
 import { CommentComposer } from './CommentComposer';
 import { X } from './icons';
 import { Prose, Text } from './Text';
+import { fade, leave, spring } from './motion';
 
 const at = (comment: TrackComment) => comment.timestamp_ms;
 const FADE_MS = 400;
@@ -29,11 +30,11 @@ function Chip({ comment, earlier, leaving, large, open }: { comment: TrackCommen
   const rise = useRef(new Animated.Value(theme.reduceMotion ? 1 : 0)).current;
   const shown = leaving ? 0 : earlier ? 0.55 : 1;
   useEffect(() => {
-    Animated.timing(rise, { toValue: 1, duration: theme.reduceMotion ? 0 : 240, useNativeDriver: true }).start();
+    spring(rise, 1, 'settle', { reduce: theme.reduceMotion }).start();
   }, [rise, theme.reduceMotion]);
   const opacity = useRef(new Animated.Value(shown)).current;
   useEffect(() => {
-    Animated.timing(opacity, { toValue: shown, duration: theme.reduceMotion ? 0 : leaving ? FADE_MS : 200, useNativeDriver: true }).start();
+    (leaving ? leave(opacity, shown, FADE_MS, { reduce: theme.reduceMotion }) : fade(opacity, shown, 'calm', { reduce: theme.reduceMotion })).start();
   }, [opacity, shown, leaving, theme.reduceMotion]);
   const emoji = emojiOnly(comment.text);
   const name = commentAuthor(comment);

@@ -96,10 +96,9 @@
 	.play:hover { filter: brightness(1.08); }
 	.wave { flex: 1; min-width: 0; height: 2.5rem; display: flex; align-items: center; gap: 2px; cursor: pointer; touch-action: none; border-radius: 0.3rem; }
 	.wave:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-	.wave i { flex: 1; min-width: 1px; border-radius: 2px; background: color-mix(in srgb, var(--text) 24%, transparent); transition: height 0.25s ease; }
+	.wave i { flex: 1; min-width: 1px; border-radius: 2px; background: color-mix(in srgb, var(--text) 24%, transparent); transition: height var(--spring-snap-ms) var(--spring-snap); }
 	.wave i.played { background: var(--accent); }
 	.wave.pending i { opacity: 0.6; }
 	.time { flex: none; font-size: var(--t-12-8); color: var(--faint); font-variant-numeric: tabular-nums; }
 	@media (max-width: 30rem) { .time { display: none; } }
-	@media (prefers-reduced-motion: reduce) { .wave i { transition: none; } }
 </style>

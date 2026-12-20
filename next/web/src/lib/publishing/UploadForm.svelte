@@ -585,7 +585,7 @@
   .shelf ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
   .album { display: grid; gap: 0.3rem; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
   .album:hover { text-decoration: none; }
-  .album .art { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 0.75rem; overflow: hidden; background: var(--raised); border: 1px solid var(--line); color: var(--faint); font-weight: 700; transition: transform 0.15s; }
+  .album .art { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 0.75rem; overflow: hidden; background: var(--raised); border: 1px solid var(--line); color: var(--faint); font-weight: 700; transition: transform var(--feedback); }
   .album .art :global(img) { width: 100%; height: 100%; object-fit: cover; }
   .album:hover .art, .album.hot .art { transform: translateY(-2px); }
   .album.hot .art { outline: 3px solid var(--accent); outline-offset: 3px; }

@@ -5,7 +5,8 @@ export interface Range { inputRange: number[]; outputRange: number[] }
 /** Flight progress samples, open (1) to docked (0); a horizontal path is interpolated between them. */
 export const flightSteps = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0];
 
-function settle(progress: number) {
+/** How far along its horizontal path a flight is at `progress` (1 open, 0 docked): it slides in the last 40% toward the dock. */
+export function flightEase(progress: number) {
   const k = Math.min(1, progress / 0.4);
   return k * k * (3 - 2 * k);
 }
@@ -14,12 +15,12 @@ function settle(progress: number) {
 export function artLeft(art: Flight, width: number, progress: number) {
   const small = art.from.height / art.to.height;
   const centered = (width - art.to.width * (small + (1 - small) * progress)) / 2;
-  return art.from.x + (centered - art.from.x) * settle(progress);
+  return art.from.x + (centered - art.from.x) * flightEase(progress);
 }
 
 /** The title keeps its open-state offset from the art while both travel. */
 export function titleLeft(title: Flight, art: Flight, width: number, progress: number) {
-  return title.from.x + (artLeft(art, width, progress) + title.to.x - art.to.x - title.from.x) * settle(progress);
+  return title.from.x + (artLeft(art, width, progress) + title.to.x - art.to.x - title.from.x) * flightEase(progress);
 }
 
 /**

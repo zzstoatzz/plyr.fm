@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { fade, fly } from 'svelte/transition';
+	import { fade, fly } from '$lib/motion';
 	import { toast, type Toast } from '$lib/toast.svelte';
 	import Icon from './Icon.svelte';
 	import JobPill from './JobPill.svelte';
@@ -14,7 +14,7 @@
 
 <div class="toasts" role="region" aria-live="polite" aria-label="notifications">
 	{#each toast.items.filter(item => !item.leaving) as item (item.id)}
-		<div class="toast" data-testid="toast" role={item.type === 'error' ? 'alert' : undefined} in:fly={{ y: 8, duration: 200 }} out:fade={{ duration: 400 }}>
+		<div class="toast" data-testid="toast" role={item.type === 'error' ? 'alert' : undefined} in:fly={{ y: 8, spring: 'snap' }} out:fade={{ fade: 'slow' }}>
 			{#if item.action}
 				<button type="button" onclick={() => run(item)}>
 					<span class="icon {item.type}"><Icon name={icons[item.type]} size={16} /></span>

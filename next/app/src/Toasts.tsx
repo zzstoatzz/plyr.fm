@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { Check, Info, Warning as TriangleAlert, X } from './icons';
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useAppearance } from './appearance';
 import { glassSurface } from './materials';
 import { Text } from './Text';
 import { toast, useToasts, type Toast } from './toast';
 import { JobPill } from './JobPill';
 import { usePill } from './job-pill';
+import { leave, spring } from './motion';
 
 const icons = { success: Check, error: X, info: Info, warning: TriangleAlert };
 
@@ -28,8 +29,7 @@ function ToastCard({ item }: { item: Toast }) {
   const shown = useRef(new Animated.Value(theme.reduceMotion ? 1 : 0)).current;
   useEffect(() => {
     if (theme.reduceMotion) { shown.setValue(item.leaving ? 0 : 1); return; }
-    Animated.timing(shown, { toValue: item.leaving ? 0 : 1, duration: item.leaving ? toast.leave : 220,
-      easing: item.leaving ? Easing.in(Easing.quad) : Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    (item.leaving ? leave(shown, 0, toast.leave) : spring(shown, 1, 'snap')).start();
   }, [item.leaving, shown, theme.reduceMotion]);
   const Icon = icons[item.type];
   const tint = item.type === 'error' || item.type === 'warning' ? theme.danger : item.type === 'success' ? theme.accent : theme.muted;

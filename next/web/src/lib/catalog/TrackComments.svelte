@@ -127,7 +127,7 @@
 	ul { display: grid; margin: 0.5rem 0 0; padding: 0; list-style: none; }
 	/* the comments-view row from now playing, quieter: face, who, the moment, when, then what they said */
 	li { display: flex; gap: 0.75rem; align-items: flex-start; padding-block: 0.5625rem; }
-	.face { flex: none; width: 2rem; height: 2rem; border-radius: 50%; overflow: hidden; transition: box-shadow 0.2s; }
+	.face { flex: none; width: 2rem; height: 2rem; border-radius: 50%; overflow: hidden; transition: box-shadow var(--fade-calm); }
 	li.passing .face, li.passing .stack span { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 	.body { flex: 1; min-width: 0; display: grid; gap: 0.125rem; }
 	.row-head { display: flex; align-items: center; gap: 0.5rem; min-width: 0; min-height: 1.25rem; font-size: var(--t-13-6); }

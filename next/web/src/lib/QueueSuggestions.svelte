@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
+	import { reducedMotion, spring } from '$lib/motion';
 	import { resolve } from '$app/paths';
 	import type { Track } from '@plyr/next-core/api';
 	import { trackArtwork } from '@plyr/next-core/artwork';
@@ -52,10 +52,10 @@
 
 	/** The added card shrinks away and its neighbours close the gap; any other card that leaves (a refresh) just goes. */
 	function leave(node: HTMLElement, id: string) {
-		if (!leaving.has(id) || matchMedia('(prefers-reduced-motion: reduce)').matches) return { duration: 0 };
+		if (!leaving.has(id) || reducedMotion()) return { duration: 0 };
 		const width = node.offsetWidth;
 		const gap = parseFloat(getComputedStyle(node.parentElement ?? node).columnGap) || 0;
-		return { duration: 240, easing: cubicOut, css: (t: number, u: number) => `overflow: hidden; width: ${t * width}px; margin-inline-end: ${-u * gap}px; opacity: ${t}; transform: scale(${0.85 + 0.15 * t});` };
+		return { ...spring('snap'), css: (t: number, u: number) => `overflow: hidden; width: ${t * width}px; margin-inline-end: ${-u * gap}px; opacity: ${t}; transform: scale(${0.85 + 0.15 * t});` };
 	}
 
 	// Starters: each stack loads its tracks up front so the tile shows real covers, and keeps them for the next time the queue empties.

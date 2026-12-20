@@ -121,7 +121,7 @@
 	.floor { stroke: var(--line); }
 	.like { fill: var(--accent); }
 	.add { fill: var(--add); }
-	g { transition: opacity 120ms; }
+	g { transition: opacity var(--fade-quick); }
 	g.dim { opacity: 0.55; }
 	.picked { fill: none; stroke: var(--text); stroke-width: 2; rx: 3; }
 	.plays { fill: none; stroke: var(--text); stroke-opacity: 0.22; stroke-width: 1.5; stroke-linejoin: round; pointer-events: none; }

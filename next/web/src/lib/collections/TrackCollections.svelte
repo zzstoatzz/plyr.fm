@@ -56,6 +56,4 @@
   .chip :global(svg) { color: var(--muted); }
   .chip:hover:not(:disabled) { background: var(--hover); text-decoration: none; }
   .chip:disabled { opacity: 1; color: var(--muted); }
-  .spin { width: 1rem; height: 1rem; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
 </style>

@@ -1,3 +1,4 @@
+import { reducedMotion } from '$lib/motion';
 export type DockPull = ReturnType<typeof createDockPull>;
 export type DockPullUpdate = { distance: number; released: boolean; open: boolean };
 
@@ -18,7 +19,6 @@ export function createDockPull(open: () => void, preload: () => void) {
 
 	function attach(button: HTMLButtonElement) {
 		const phone = matchMedia('(max-width: 720px)');
-		const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 		let start: { x: number; y: number } | undefined;
 		let rest: number | undefined;
 
@@ -43,7 +43,7 @@ export function createDockPull(open: () => void, preload: () => void) {
 			if (rest === undefined) {
 				rest = button.closest('[data-testid="player-dock"]')?.getBoundingClientRect().top ?? innerHeight;
 				publish({ distance: Math.min(rest, up), released: false, open: false });
-				if (!reduced.matches) open();
+				if (!reducedMotion()) open();
 			} else publish({ distance: Math.min(rest, Math.max(up, 0)), released: false, open: false });
 		}
 
@@ -54,7 +54,7 @@ export function createDockPull(open: () => void, preload: () => void) {
 			if (!dragging || !pull) return;
 			const shouldOpen = allowOpen && pull.distance >= Math.min(120, innerHeight * 0.16);
 			const last = { distance: pull.distance, released: true, open: shouldOpen };
-			if (reduced.matches) {
+			if (reducedMotion()) {
 				pull = undefined;
 				if (shouldOpen) open();
 			} else publish(last);

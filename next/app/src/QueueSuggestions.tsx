@@ -1,7 +1,7 @@
 import { useBlocked } from './moderation/blocking';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { starters, type Starter } from '@plyr/next-core/queue-suggestions';
@@ -12,6 +12,7 @@ import { ArrowClockwise, Check, Play, Plus } from './icons';
 import { usePlayback } from './playback';
 import { queueSuggestions, useQueueSuggestions } from './queue-suggestions-store';
 import { Text } from './Text';
+import { springTiming } from './motion';
 
 const CARD = 118;
 const GAP = 10;
@@ -82,7 +83,7 @@ function SuggestionCard({ track, leaving, add, leave }: { track: Track; leaving:
     if (!leaving) return;
     if (reduceMotion) { latest.current(track.id); return; }
     // the card shrinks away and its neighbours close the gap it leaves
-    Animated.timing(life, { toValue: 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(() => latest.current(track.id));
+    springTiming(life, 0, 'snap', { useNativeDriver: false }).start(() => latest.current(track.id));
   }, [leaving, reduceMotion, life, track.id]);
   const title = track.metadata.title;
   return <Animated.View pointerEvents={leaving ? 'none' : 'auto'} style={{ width: life.interpolate({ inputRange: [0, 1], outputRange: [0, CARD] }), marginRight: life.interpolate({ inputRange: [0, 1], outputRange: [-GAP, 0] }),

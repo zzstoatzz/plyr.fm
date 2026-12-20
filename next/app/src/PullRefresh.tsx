@@ -8,6 +8,7 @@ import {
 } from '@plyr/next-core/behaviors/pull-refresh';
 import { useAppearance } from './appearance';
 import { Text } from './Text';
+import { springTiming } from './motion';
 
 const THRESHOLD = 120;
 const HOLD = 60;
@@ -109,7 +110,7 @@ export function usePullRefresh(
   const close = useCallback(() => {
     state.phase = 'closing';
     state.closeOnRelease = false;
-    Animated.timing(holding, { toValue: 0, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true, isInteraction: false })
+    springTiming(holding, 0, 'snap', { isInteraction: false })
       .start(() => settle());
   }, [state, holding, settle]);
 

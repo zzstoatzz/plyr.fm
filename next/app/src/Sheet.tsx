@@ -10,6 +10,7 @@ import { Heading } from './CatalogPieces';
 import { useLayer } from './behaviors/use-layer';
 import { CompactRows } from './ActionRow';
 import { Text } from './Text';
+import { spring } from './motion';
 
 /** Where the control that opened a sheet sits in the window. */
 export type Anchor = { x: number; y: number; width: number; height: number };
@@ -112,7 +113,7 @@ function LiftedMenu({ title, close, lift: { anchor, preview }, notice, children 
   const shown = useRef(new Animated.Value(theme.reduceMotion ? 1 : 0)).current;
   useEffect(() => {
     if (!panel || theme.reduceMotion) return;
-    Animated.spring(shown, { toValue: 1, useNativeDriver: true, speed: 22, bounciness: 6 }).start();
+    spring(shown, 1, 'settle').start();
   }, [panel, shown, theme.reduceMotion]);
   const top = insets.top + 8, bottom = height - insets.bottom - 8;
   const gap = 8;

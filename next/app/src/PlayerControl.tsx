@@ -4,6 +4,7 @@ import { Animated, Pressable, View } from 'react-native';
 import { useAppearance } from './appearance';
 import { PlayerLoader } from './PlayerLoader';
 import type { Glyph } from './PlayerGlyph';
+import { spring } from './motion';
 
 export function PlayerControl({ icon: Icon, label, onPress, primary, large, busy, destructive, disabled, glow }: {
   icon: Glyph; label: string; onPress: () => void; primary?: boolean; large?: boolean; busy?: boolean; destructive?: boolean; disabled?: boolean; glow?: boolean;
@@ -13,7 +14,7 @@ export function PlayerControl({ icon: Icon, label, onPress, primary, large, busy
   const scale = useRef(new Animated.Value(1)).current;
   const squeeze = (toValue: number) => {
     if (theme.reduceMotion) return;
-    Animated.spring(scale, { toValue, stiffness: toValue < 1 ? 900 : 420, damping: toValue < 1 ? 40 : 16, mass: 1, useNativeDriver: true }).start();
+    spring(scale, toValue, toValue < 1 ? 'snap' : 'soft').start();
   };
   const fill = primary ? large ? theme.accent : theme.text : undefined;
   const color = destructive ? theme.danger : primary ? large ? theme.onAccent : theme.background : theme.text;

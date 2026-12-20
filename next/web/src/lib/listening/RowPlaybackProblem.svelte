@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reducedMotion } from '$lib/motion';
 	import { untrack } from 'svelte';
 	import { player } from '$lib/player.svelte';
 
@@ -15,7 +16,7 @@
 		was = now;
 		if (!started) return;
 		const row = mark.closest<HTMLElement>('[data-track-id], li');
-		if (!row || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		if (!row || reducedMotion()) return;
 		const nudge = row.animate([
 			{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(4px)' },
 			{ transform: 'translateX(-3px)' }, { transform: 'translateX(2px)' }, { transform: 'translateX(0)' }

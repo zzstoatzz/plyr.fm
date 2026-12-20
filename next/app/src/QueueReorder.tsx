@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { DotsSix as GripHorizontal } from './icons';
-import { Animated, Easing, PanResponder, StyleSheet, useWindowDimensions, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import { Animated, PanResponder, StyleSheet, useWindowDimensions, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import * as Haptics from 'expo-haptics';
 import { GestureDetector, useCompetingGestures, usePanGesture } from 'react-native-gesture-handler';
@@ -8,6 +8,7 @@ import { useAppearance } from './appearance';
 import { autoscrollVelocity, dragTarget, landingTop, rowShift, type Row } from '@plyr/next-core/behaviors/reorder';
 import { useCancelOnLeave } from './behaviors/use-cancel-on-leave';
 import { useReorderHandle } from './behaviors/use-reorder-handle';
+import { fades, leave, spring, springTiming } from './motion';
 
 export interface ScrollMetrics { offset: number; height: number; contentHeight: number }
 interface Drag {
@@ -69,7 +70,7 @@ export function QueueReorder({ queue, start, end, move, remove, renderTrack, ren
     leavingNow.current = true;
     const collapse = new Animated.Value(layouts.current.get(offset)?.height ?? 60);
     setLeaving({ at, id, height: collapse, queue: from });
-    Animated.timing(collapse, { toValue: 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(() => {
+    springTiming(collapse, 0, 'snap', { useNativeDriver: false }).start(() => {
       leavingNow.current = false;
       // Find the track again: the next track starting, or another edit, may have shifted it meanwhile.
       const { queue: now, start: first } = latest.current;
@@ -202,10 +203,10 @@ function RowHold({ begin, update, finish, cancel, remove, gone, children }: {
         const remove = latest.current.remove;
         // slide the rest of the way out, red strip filling the row, then the list collapses the gap
         if (theme.reduceMotion) { remove(); slide.setValue(0); }
-        else Animated.timing(slide, { toValue: -width, duration: 160, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(() => {
-          if (!remove()) Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start();
+        else leave(slide, -width, fades.quick + 40).start(() => {
+          if (!remove()) spring(slide, 0).start();
         });
-      } else Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start();
+      } else spring(slide, 0).start();
     },
   });
   const gesture = useCompetingGestures(hold, swipe);
