@@ -185,6 +185,30 @@ const finisher = albumUploadFinisher<string>({
   }
 });
 
+/** Tracks left behind join the album once they're sent again, from the upload list or upload recovery. */
+async function joinLater(slots: readonly AlbumUploadSlot[], album: string) {
+  for (const slot of slots) {
+    await queuedDrafts.withLock(slot, async () => {
+      const saved = (await queuedDrafts.load(slot.owner)).find(draft => draft.id === slot.id);
+      if (!saved || saved.addTo === album) return;
+      await queuedDrafts.take(saved);
+      await queuedDrafts.put({ ...saved, addTo: album });
+    }).catch(() => undefined);
+  }
+}
+
+/**
+ * Stops these uploads. If any is a track of the album being uploaded, the whole album stops,
+ * the same as "Stop this album": no album is made from part of it.
+ */
+export async function stopUploads(auth: Auth, ids: readonly string[]) {
+  const plan = auth.did ? savedAlbumUpload(auth.did) : undefined;
+  const album = plan ? ids.filter(id => plan.slots.some(slot => slot.id === id)) : [];
+  if (album.length) await stopAlbumUpload(auth);
+  const rest = ids.filter(id => !album.includes(id));
+  if (rest.length) await uploadQueue.stop(rest);
+}
+
 /** Make the album from the tracks that made it; the rest stay in upload recovery. */
 async function makeAlbum(auth: Auth): Promise<string | undefined> {
   const owner = auth.did;
@@ -202,23 +226,26 @@ async function makeAlbum(auth: Auth): Promise<string | undefined> {
     const organization = pds.albumOrganization();
     const existing = plan.into ? null : await organization.read(albumUri(plan)).catch(() => null);
     if (existing) { finished.set(owner, existing.uri); forget(plan); return existing.uri; }
-    const ready: { uri: string; cid: string }[] = [];
+    const ready: { uri: string; cid: string }[] = [], left: AlbumUploadSlot[] = [];
     for (const { slot, state } of progress.slots) {
       if (state === 'done') { const reference = await organization.readUpload(trackUri(slot)); if (reference) ready.push(reference); continue; }
       // a track that didn't finish stays in upload recovery to try again on its own
       const [creates, transfers] = await Promise.all([pds.pendingCreates('track'), uploadStorage.load(owner)]);
-      if (!await queuedDrafts.has(slot) && !draftInRecovery(slot, creates, transfers)) await queuedDrafts.put(slot).catch(() => undefined);
+      if (draftInRecovery(slot, creates, transfers)) continue;
+      if (!await queuedDrafts.has(slot)) await queuedDrafts.put(slot).catch(() => undefined);
+      left.push(slot);
     }
     if (!ready.length) { forget(plan); return; }
     if (plan.into) {
       // each join skips a track already there, so a retry after a partial run carries on in the same order
       for (const track of ready) await organization.appendUpload(plan.into, track.uri);
+      await joinLater(left, plan.into);
       finished.set(owner, plan.into);
       forget(plan);
       return plan.into;
     }
     const result = await organization.createFromUploads(plan.name, ready, albumUploadCover(plan), {
-      id: plan.id, reservedRkey: plan.reservedRkey, handedOff: async () => { finished.set(owner, albumUri(plan)); forget(plan); }
+      id: plan.id, reservedRkey: plan.reservedRkey, handedOff: async () => { finished.set(owner, albumUri(plan)); await joinLater(left, albumUri(plan)); forget(plan); }
     });
     finished.set(owner, result.uri);
     forget(plan);

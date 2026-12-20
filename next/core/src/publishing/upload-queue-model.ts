@@ -1,5 +1,5 @@
 import { UploadRequestError } from './upload-transport.ts';
-import { PlainError } from '../plain-error.ts';
+import { noAnswer, PlainError } from '../plain-error.ts';
 import type { MediaFile } from './private-music.ts';
 import { AUDIO_CONTAINERS, audioRoute, containerFromContentType, containerFromFileType, type AudioContainer, type AudioFormat } from '../audio-format.ts';
 import { MAX_AUDIO_BYTES } from './track-audio.ts';
@@ -97,7 +97,8 @@ export function genreTags(current: readonly string[], genres: readonly Genre[]) 
 
 /** Network drops and server hiccups are worth another try; refusals are not. */
 export function transient(failure: unknown) {
-  if (failure instanceof TypeError) return true;
+  // a connection that dropped part way, however the fetch in between reports it
+  if (noAnswer(failure)) return true;
   const status = failure && typeof failure === 'object' && 'status' in failure && typeof failure.status === 'number' ? failure.status : undefined;
   // the upload service takes one request per account at a time and turns away a third in line
   if (status === 409 && failure instanceof UploadRequestError && failure.code === 'upload operation in progress') return true;

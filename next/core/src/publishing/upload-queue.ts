@@ -397,6 +397,9 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     if (job.buyLinkFor) void saveBuyLink?.(() => session({ owner: job.owner }), job.buyLinkFor, undefined).catch(() => undefined);
   }
 
+  // failed before anything was handed to the PDS or plyr.fm storage, with its file still in hand
+  const retryable = (job: Job) => job.owner === getAuth().did && job.phase === 'failed' && !!job.input && !!job.draft && !job.handedOff;
+
   function enqueueDraft(draft: QueuedUploadDraft, input: NewTrack) {
     const job: Job = { id: draft.id, owner: draft.owner, title: draft.title.trim(), phase: 'waiting', draft, input, file: input.file };
     jobs = [...jobs, job];
@@ -476,6 +479,19 @@ export function createUploadQueue<Rpc extends RepoRpc>({
         return input;
       });
     },
+    /**
+     * Sends a failed upload again as it was. It reads its saved draft, so an album track keeps its address
+     * and, if the album was made while it was failed, joins it at the end.
+     */
+    async retry(id: string) {
+      const job = jobs.find(item => item.id === id && retryable(item));
+      if (!job?.draft || !job.input) return;
+      const saved = (await queuedDrafts.load(job.owner)).find(draft => draft.id === job.draft!.id);
+      if (!saved) { remove(job); throw new PlainError('this upload has already moved to upload recovery'); }
+      remove(job);
+      enqueueDraft(saved, { ...job.input, ...(saved.addTo ? { addTo: saved.addTo } : {}) });
+    },
+    retryable: (id: string) => jobs.some(job => job.id === id && retryable(job)),
     dismissRecovery(operation: UploadOperation, disposition: UploadRecoveryDisposition) {
       if (operation.owner !== getAuth().did) return;
       const job = jobs.find(item => item.phase === 'awaiting-publication' && item.owner === operation.owner &&

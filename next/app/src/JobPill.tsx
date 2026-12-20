@@ -11,6 +11,8 @@ import { Text } from './Text';
 import { jobPill, usePill, type PillCover } from './job-pill';
 import { springTiming } from './motion';
 import { uploadQueue } from './publishing/upload-queue';
+import { stopUploads } from './publishing/album-uploads';
+import { getAuth } from './auth-state';
 
 const AMBER = '#f2c078';
 const settle = springEase('settle');
@@ -127,7 +129,7 @@ export function JobPill() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 }}>
         <Art view={view} size={40} />
         <Text numberOfLines={1} style={[label, { flex: 1 }]}>{view.title}</Text>
-        {stoppable.length > 0 && <Chip label="stop" onPress={() => void uploadQueue.stop(stoppable.filter(id => uploadQueue.stoppable(id))).catch(() => undefined)} />}
+        {stoppable.length > 0 && <Chip label="stop" onPress={() => void stopUploads(getAuth(), stoppable.filter(id => uploadQueue.stoppable(id))).catch(() => undefined)} />}
         {view.stage !== 'going' && <Chip label="clear" onPress={() => { jobPill.dismiss(); setOpen(false); }} />}
       </View>
       {view.items.map((item, index) => <Row key={item.id} item={item} index={index} onFix={() => { setOpen(false); router.navigate('/upload'); }} />)}
@@ -152,7 +154,9 @@ function Row({ item, index, onFix }: { item: PillItem<PillCover>; index: number;
     {item.state === 'done' && <Text style={[text, { color: theme.accent, fontWeight: '700' }]}>✓</Text>}
     {item.state === 'problem' && <>
       <Text style={[text, { color: theme.dark ? AMBER : '#a35f00' }]}>{item.reason}</Text>
-      <Pressable accessibilityRole="link" onPress={onFix} hitSlop={8}><Text style={[text, { color: theme.accent, fontWeight: '700' }]}>fix</Text></Pressable>
+      {uploadQueue.retryable(item.id)
+        ? <Pressable accessibilityRole="button" accessibilityLabel={`try ${item.title} again`} onPress={() => void uploadQueue.retry(item.id).catch(() => undefined)} hitSlop={8}><Text style={[text, { color: theme.accent, fontWeight: '700' }]}>try again</Text></Pressable>
+        : <Pressable accessibilityRole="link" onPress={onFix} hitSlop={8}><Text style={[text, { color: theme.accent, fontWeight: '700' }]}>fix</Text></Pressable>}
     </>}
     {(item.state === 'moving' || item.state === 'paused' || item.state === 'waiting') &&
       <Text style={[text, { color: theme.muted, fontSize: 12 * theme.scale, fontVariant: ['tabular-nums'] }]}>{item.state === 'paused' ? 'paused' : item.word ?? (item.state === 'waiting' ? '' : `${Math.round((item.progress ?? 0) * 100)}%`)}</Text>}

@@ -157,6 +157,17 @@
     if (!ids.length) { stoppable = []; return; }
     void import('$lib/upload').then(({ uploadQueue }) => { stoppable = ids.filter(id => uploadQueue.stoppable(id)); });
   });
+  // a failed upload that still has its file goes again from here
+  let retryable = $state<string[]>([]);
+  $effect(() => {
+    const ids = view?.items.filter(item => item.state === 'problem').map(item => item.id) ?? [];
+    if (!ids.length) { retryable = []; return; }
+    void import('$lib/upload').then(({ uploadQueue }) => { retryable = ids.filter(id => uploadQueue.retryable(id)); });
+  });
+  async function retry(id: string) {
+    const { uploadQueue } = await import('$lib/upload');
+    await uploadQueue.retry(id).catch(() => undefined);
+  }
   async function stopAll() {
     const { uploadQueue } = await import('$lib/upload');
     await uploadQueue.stop(stoppable.filter(id => uploadQueue.stoppable(id))).catch(() => undefined);
@@ -193,7 +204,8 @@
               <span class="name" class:dim={item.state === 'waiting'}>{item.title}</span>
               {#if item.state === 'problem'}
                 <span class="reason">{item.reason}</span>
-                <a class="fix" href={resolve('/(app)/upload')} onclick={() => close(false)}>fix</a>
+                {#if retryable.includes(item.id)}<button type="button" class="fix" aria-label="try {item.title} again" onclick={() => void retry(item.id)}>try again</button>
+                {:else}<a class="fix" href={resolve('/(app)/upload')} onclick={() => close(false)}>fix</a>{/if}
               {:else if item.state === 'done'}
                 {#if item.href}<a class="done" href={item.href} aria-label="open {item.title}" onclick={() => close(false)}>{mark(item)}</a>{:else}<span class="done">{mark(item)}</span>{/if}
               {:else}
@@ -284,7 +296,7 @@
   .name.dim { color: var(--muted); }
   .done { color: var(--accent); text-decoration: none; font-weight: 700; }
   .reason { color: light-dark(#a35f00, #f2c078); white-space: nowrap; }
-  .fix { color: var(--accent); font-weight: 700; text-decoration: none; }
+  .fix { font: inherit; color: var(--accent); font-weight: 700; text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; }
   .word { color: var(--muted); font-size: var(--t-12); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .mini { width: 0.85rem; height: 0.85rem; flex: none; border-radius: 50%; background: conic-gradient(var(--accent) var(--p), color-mix(in srgb, var(--text) 18%, transparent) 0); }
   .mini.paused { opacity: 0.45; }

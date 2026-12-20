@@ -42,6 +42,7 @@ export function UploadQueueList({ onEdit }: { onEdit?: (id: string) => void }) {
         <Text numberOfLines={1} style={[text, { flex: 1, color: item.state === 'waiting' ? theme.muted : theme.text }]}>{job.title}</Text>
         {item.state === 'problem' ? <Text style={[text, { color: theme.dark ? '#f2c078' : '#a35f00' }]}>{item.reason}</Text>
           : <Text style={[text, { color: item.state === 'done' ? theme.accent : theme.muted, fontVariant: ['tabular-nums'] }]}>{phaseWord(job)}</Text>}
+        {uploadQueue.retryable(job.id) && <Action label="Try again" onPress={() => void uploadQueue.retry(job.id).catch(() => undefined)} />}
         {onEdit && uploadQueue.editable(job.id) && <Action label="Fix" onPress={() => onEdit(job.id)} />}
         {uploadQueue.stoppable(job.id) && <Action label="Stop" onPress={() => void uploadQueue.stop([job.id]).catch(() => undefined)} />}
         {job.phase === 'done' && job.uri && <Action label="Open" href={`/track/${trackIdFromUri(job.uri)}`} />}
