@@ -9,6 +9,8 @@
   type Cover = ReturnType<typeof uploadQueue.snapshot>[number]['cover'];
   let { jobs, disabled, edit }: { jobs: ReturnType<typeof uploadQueue.snapshot>; disabled: boolean; edit: (id: string) => void } = $props();
   const sections = $derived(uploadSections(uploadPillItems(jobs, true, job => job.cover, uri => `/track/${trackIdFromUri(uri)}`)));
+  // lone tracks share one list; each album is its own
+  const lone = $derived(sections.flatMap(section => section.kind === 'track' ? [section.item] : []));
 
   const urls = new WeakMap<Blob, string>();
   function coverUrl(cover: Cover | undefined) {
@@ -44,11 +46,12 @@
   {@const below = item.state === 'problem' ? item.reason : number === undefined ? (item.state === 'done' ? 'up' : item.word) : undefined}
   {@const again = item.state === 'problem' && uploadQueue.retryable(item.id)}
   {@const fix = item.state === 'problem' && !again && uploadQueue.editable(item.id)}
-  <li class="row" class:numbered={number !== undefined} title={item.detail}>
+  {@const open = item.href && (item.state === 'done' || item.state === 'problem') ? item.href : undefined}
+  <li class="row" class:numbered={number !== undefined} title={item.detail} aria-label={item.detail}>
     {#if number === undefined}<span class="art" style:background={art(item.cover, item.title)}></span>
     {:else}<span class="n">{String(number).padStart(2, '0')}</span>{/if}
     <span class="text">
-      {#if item.state === 'done' && item.href}<a class="name open" href={item.href} aria-label={item.detail ?? item.title}>{item.title}</a>
+      {#if open}<a class="name open" href={open} aria-label="open {item.title}">{item.title}</a>
       {:else}<span class="name" class:dim={item.state === 'waiting'}>{item.title}</span>{/if}
       {#if below}<span class="below" class:problem={item.state === 'problem'}>{below}</span>{/if}
     </span>
@@ -61,6 +64,7 @@
 {#if jobs.length}
   <section class="jobs" aria-live="polite">
     <h2>your uploads</h2>
+    {#if lone.length}<ul aria-label="Upload queue">{#each lone as item (item.id)}{@render row(item)}{/each}</ul>{/if}
     {#each sections as section (section.kind === 'album' ? `album:${section.name}` : section.item.id)}
       {#if section.kind === 'album'}
         <div class="album">
@@ -72,8 +76,6 @@
           </span>
         </div>
         <ol aria-label={section.name}>{#each section.items as item, index (item.id)}{@render row(item, index + 1)}{/each}</ol>
-      {:else}
-        <ul aria-label="upload">{@render row(section.item)}</ul>
       {/if}
     {/each}
   </section>
@@ -83,7 +85,7 @@
   .jobs { display: grid; gap: 0.35rem; }
   .jobs h2 { font-size: var(--t-15); color: var(--muted); }
   ol, ul { margin: 0; padding: 0; list-style: none; display: grid; }
-  ul + .album, ol + .album, ul + ul, ol + ul { border-top: 1px solid var(--line); padding-top: 0.4rem; margin-top: 0.3rem; }
+  ul + .album, ol + .album { border-top: 1px solid var(--line); padding-top: 0.4rem; margin-top: 0.3rem; }
   .album { display: flex; align-items: center; gap: 0.75rem; padding: 0.35rem 0.25rem 0.6rem; }
   .album strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .seg { display: flex; gap: 3px; margin-top: 0.3rem; }
