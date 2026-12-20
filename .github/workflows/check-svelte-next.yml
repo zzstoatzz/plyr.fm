@@ -336,6 +336,14 @@ jobs:
       - run: bun run playwright install --with-deps chrome
         if: inputs.target == 'verify-live-publish'
         working-directory: next/web
+      - name: verify a buyer sees "you bought this" and no buy link on every surface
+        if: github.event_name == 'push'
+        working-directory: next/web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: bun run playwright install --with-deps webkit && node scripts/check-live-owned.mjs
       - name: verify live OAuth and upload admission in the browser
         if: inputs.target == 'verify-live-upload-consent'
         working-directory: next/web
