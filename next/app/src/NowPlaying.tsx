@@ -26,7 +26,7 @@ import { ChapterWheel, type WheelOutside } from './ChapterWheel';
 import { Coachmark } from './Coachmark';
 import { markHintSeen, useHintPending } from './hints';
 import { measure, playerSheet, setFlying, type Rect } from './player-sheet';
-import { artLeft, flightSteps, titleLeft } from './player-flight-path';
+import { artLeft, flightSteps, titleLeft } from '@plyr/next-core/motion/flight';
 import { CommentsView, CoverComments } from './TimedComments';
 import { CommentComposer } from './CommentComposer';
 import { listenBlock, signInLabel } from '@plyr/next-core/listen-blocked';

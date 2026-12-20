@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { Animated } from 'react-native';
 import { playerSheet } from './player-sheet';
-import { flightRanges, type Flight } from './player-flight-path';
+import { flightRanges, type Flight } from '@plyr/next-core/motion/flight';
 
 type Window = readonly [number, number];
 const whole: Window = [0, 1];
