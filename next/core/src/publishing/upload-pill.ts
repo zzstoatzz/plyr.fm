@@ -36,7 +36,8 @@ function stateOf(job: UploadJobView, online: boolean): PillState {
 /** A failure in a word or two; the whole sentence stays in `detail`. */
 export function reasonWord(error: string | undefined): string {
   const text = (error ?? '').toLowerCase();
-  if (text.includes("can't be reached") || text.includes('offline')) return 'offline';
+  if (text.includes("can't be reached") || text.includes('offline')) return 'connection dropped';
+  if (text.includes("isn't answering")) return 'no answer';
   if (text.includes('conversion') || text.includes('mp3') || text.includes('needs converting')) return 'won’t convert';
   if (text.includes('too big') || text.includes('limited to') || text.includes('up to 100')) return 'too big';
   if (text.includes('sign in')) return 'sign in';
@@ -74,4 +75,26 @@ export function phaseWord(job: Pick<UploadJobView, 'phase' | 'progress' | 'error
     case 'done': return 'up';
     case 'failed': return reasonWord(job.error);
   }
+}
+
+/** The upload list in sections: an album's tracks under it (numbered, in order), a lone track on its own. */
+export type UploadSection<Cover> =
+  | { kind: 'album'; name: string; items: PillItem<Cover>[]; done: number; problems: number; cover?: Cover }
+  | { kind: 'track'; item: PillItem<Cover> };
+
+export function uploadSections<Cover>(items: readonly PillItem<Cover>[]): UploadSection<Cover>[] {
+  const counts = new Map<string, number>();
+  for (const item of items) if (item.group) counts.set(item.group, (counts.get(item.group) ?? 0) + 1);
+  const sections: UploadSection<Cover>[] = [], albums = new Map<string, Extract<UploadSection<Cover>, { kind: 'album' }>>();
+  for (const item of items) {
+    // one track going into an album is still one track
+    if (!item.group || (counts.get(item.group) ?? 0) < 2) { sections.push({ kind: 'track', item }); continue; }
+    let album = albums.get(item.group);
+    if (!album) { album = { kind: 'album', name: item.group, items: [], done: 0, problems: 0 }; albums.set(item.group, album); sections.push(album); }
+    album.items.push(item);
+    if (item.state === 'done') album.done++;
+    if (item.state === 'problem') album.problems++;
+    if (album.cover === undefined && item.cover !== undefined) album.cover = item.cover;
+  }
+  return sections;
 }

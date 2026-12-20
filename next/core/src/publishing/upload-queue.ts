@@ -68,8 +68,13 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   const listeners = new Set<() => void>();
 
   function publish() {
-    const finished = jobs.filter(job => job.phase === 'done' || (job.phase === 'failed' && !job.input));
-    const stale = new Set(finished.slice(0, Math.max(0, finished.length - KEEP_FINISHED)));
+    // a batch (an album's tracks, or a lone track) goes only once all of it is finished, and whole, oldest first
+    const batch = (job: Job) => job.input?.album ?? job.draft?.album ?? job.id;
+    const finishedJob = (job: Job) => job.phase === 'done' || (job.phase === 'failed' && !job.input);
+    const open = new Set(jobs.filter(job => !finishedJob(job)).map(batch));
+    const finished = [...new Set(jobs.filter(job => finishedJob(job) && !open.has(batch(job))).map(batch))];
+    const old = new Set(finished.slice(0, Math.max(0, finished.length - KEEP_FINISHED)));
+    const stale = new Set(jobs.filter(job => old.has(batch(job))));
     if (stale.size) jobs = jobs.filter(job => !stale.has(job));
     snapshot = jobs.map(({ id, owner, title, phase, progress, uri, error, draft, operation, kind, input, cover, step, route }) => {
       const group = input?.album ?? draft?.album, image = cover ?? input?.artwork ?? undefined;
