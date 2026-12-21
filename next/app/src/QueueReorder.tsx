@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { DotsSix as GripHorizontal } from './icons';
 import { Animated, PanResponder, StyleSheet, useWindowDimensions, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
@@ -41,15 +41,19 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
   const { width, height } = useWindowDimensions();
   const layouts = useRef(new Map<number, Row>());
   const headers = useRef(new Map<number, number>());
-  // where each row and the split label are drawn while a drag rearranges them, by row offset
-  const shifts = useRef(new Map<number, Animated.Value>());
-  const labelShift = useRef(new Animated.Value(0)).current;
+  // where each row and the split label are drawn while a drag rearranges them, by row offset. A new order gets fresh
+  // zero offsets in the same render that draws it, so the old drag offsets never show on the new rows.
+  const drawn = useRef({ queue, start, rows: new Map<number, Animated.Value>(), label: new Animated.Value(0) });
+  if (drawn.current.queue !== queue || drawn.current.start !== start) drawn.current = { queue, start, rows: new Map(), label: new Animated.Value(0) };
   const shiftOf = (offset: number) => {
-    let value = shifts.current.get(offset);
-    if (!value) shifts.current.set(offset, value = new Animated.Value(0));
+    const rows = drawn.current.rows;
+    let value = rows.get(offset);
+    if (!value) rows.set(offset, value = new Animated.Value(0));
     return value;
   };
-  const rest = () => { for (const value of shifts.current.values()) { value.stopAnimation(); value.setValue(0); } labelShift.stopAnimation(); labelShift.setValue(0); };
+  const rest = () => {
+    for (const value of [...drawn.current.rows.values(), drawn.current.label]) { value.stopAnimation(); value.setValue(0); }
+  };
   const active = useRef<Drag<T> | null>(null);
   const pickup = useRef(0);
   const handles = useRef(new Map<number, ViewInstance>());
@@ -70,8 +74,6 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
     setDrag(null);
     latest.current.onDragging(false);
   }
-  // A move the list has taken draws every row in its new place, so the drag's offsets go before that frame shows.
-  useLayoutEffect(() => { if (!active.current) rest(); }, [queue, start]);
 
   useEffect(() => {
     if (active.current && (active.current.queue !== queue || active.current.start !== start)) cancel();
@@ -124,7 +126,7 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
     void Haptics.selectionAsync().catch(() => {});
     const plan = arrange(current.rows, current.from, to, current.split);
     plan.shifts.forEach((shift, offset) => { if (offset !== current.from) spring(shiftOf(offset), shift, 'snap', { useNativeDriver: false }).start(); });
-    spring(labelShift, plan.label, 'snap', { useNativeDriver: false }).start();
+    spring(drawn.current.label, plan.label, 'snap', { useNativeDriver: false }).start();
     active.current = { ...current, pointerY, offset, to, shifts: plan.shifts, label: plan.label };
     setDrag(active.current);
   }
@@ -192,7 +194,7 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
       const gone = leaving?.queue === queue && leaving.at === start + offset && leaving.id === keyOf(track) ? leaving : null;
       return <Fragment key={`${keyOf(track)}:${start + offset}`}>{header ? <Animated.View
         onLayout={event => { headers.current.set(offset, event.nativeEvent.layout.y); }}
-        style={start + offset === splitIndex ? { transform: [{ translateY: labelShift }] } : undefined}>{header}</Animated.View> : null}<Animated.View onLayout={event => {
+        style={start + offset === splitIndex ? { transform: [{ translateY: drawn.current.label }] } : undefined}>{header}</Animated.View> : null}<Animated.View onLayout={event => {
         if (!gone) layouts.current.set(offset, { top: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height });
       }} pointerEvents={gone ? 'none' : 'auto'} style={[styles.row, gone && { height: gone.height, minHeight: 0, overflow: 'hidden', opacity: gone.height.interpolate({ inputRange: [0, 24], outputRange: [0, 1], extrapolate: 'clamp' }) }, {
         zIndex: lifted ? 2 : 0, backgroundColor: lifted ? theme.surface : 'transparent',

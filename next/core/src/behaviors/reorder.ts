@@ -19,7 +19,7 @@ function splitTop(rows: Row[], split: Split) {
 }
 
 /** Where a row dragged by `rawOffset` from its place would land, and the offset to draw it at. */
-const RUBBER = 0.25, RUBBER_MAX = 18;
+const RUBBER = 0.25, RUBBER_MAX = 12;
 
 export function dragTarget(rows: Row[], from: number, rawOffset: number, split?: Split) {
   const origin = rows[from];

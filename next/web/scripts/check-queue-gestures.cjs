@@ -176,7 +176,7 @@ async function sections(browser, origin) {
   const last = await box(1);
   await hold(0, last.y + 300, async () => {
     const lifted = await page.locator('li.upcoming.lifted').boundingBox();
-    assert.ok(lifted.y > last.y && lifted.y <= last.y + 24, `a pick gives a little past its last place, never into keep playing (${lifted.y} vs ${last.y})`);
+    assert.ok(lifted.y > last.y && lifted.y <= last.y + 16, `a pick gives a little past its last place, never into keep playing (${lifted.y} vs ${last.y})`);
   });
   assert.deepEqual(await order(), [before[1], before[0], before[2], before[3]]);
   await context.close();
