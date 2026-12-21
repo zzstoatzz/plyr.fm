@@ -102,7 +102,9 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+        working-directory: .
       - run: bun run check:boundaries && bun run check:type-scale && bun run check:play-controls && bun run check:like-state && bun run check:track-identity && bun run check:pagination && bun run check:error-copy && bun run check:parity && bun run check:motion
+        working-directory: .
       - run: bun run check && bun run test
         working-directory: core
       - run: bun run check
@@ -160,6 +162,7 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+        working-directory: .
       - id: playwright
         run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
@@ -225,6 +228,7 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+        working-directory: .
       - run: bun run build
       - name: check browser access to Next
         run: |
@@ -311,6 +315,7 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+        working-directory: .
       - id: playwright
         working-directory: web
         run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -485,6 +490,7 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+        working-directory: .
       - id: playwright
         run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
