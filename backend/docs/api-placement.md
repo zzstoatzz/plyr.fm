@@ -53,7 +53,7 @@ retirement response loss. They perform no Fly writes.
 
 Run from backend:
 
-    uv run pytest -q ../backend/scripts/test_canary_placement.py
+    uv run --project scripts pytest -q scripts/test_canary_placement.py
 
 After CI deploys, inspect actual Machine IDs/regions and collect new and duplicate
 receipt elapsed_ms logs again. A changed config or a passing fixture test is not
