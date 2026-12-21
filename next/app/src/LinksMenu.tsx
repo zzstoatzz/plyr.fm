@@ -25,7 +25,7 @@ export function LinksMenu() {
   }
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel="Open links menu" onPress={show}
-      style={{ width: 44, height: 44, marginLeft: -10, alignItems: 'center', justifyContent: 'center' }}>
+      style={{ width: 44, height: 44, marginLeft: -14, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: theme.accent, fontSize: 24 * theme.scale }}>✻</Text>
     </Pressable>
     {open && <Sheet title="links" close={close}>
