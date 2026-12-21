@@ -3,38 +3,35 @@ title: "set up with your own agent"
 description: "let an AI agent you already use set up stores, links and who can listen"
 ---
 
-if you use an AI agent (Claude, a coding agent, anything that can run
-commands), it can set up your plyr.fm account for you: connect the store you
-sell in, add your links, and choose who can listen to each track. plyr.fm
-doesn't run an agent for you; you bring your own.
+an AI agent can set up selling on plyr.fm: connect your store, add your support
+and buy links, and choose who can listen to each track. it has to be able to run
+commands, like Claude Code.
 
-## what to send your agent
+## start
+
+send your agent this:
 
 > set up my plyr.fm account using the skill at
 > https://docs.plyr.fm/agents/plyr-artist/SKILL.md
 
-the [skill](https://docs.plyr.fm/agents/plyr-artist/SKILL.md)
-tells the agent how to get a small helper program and use it. if your agent
-installs skills, it can install that file as one.
+the [skill](https://docs.plyr.fm/agents/plyr-artist/SKILL.md) has it download a
+helper program, which needs Node.js 22 or newer.
 
 ## what happens
 
-1. **you approve a sign-in.** your agent sends you a link. it opens your own
-   PDS's sign-in page, which lists exactly what the agent may do: change your
-   tracks, who can listen to them, and your plyr.fm selling settings. nothing
-   else, and plyr.fm never sees your password.
-2. **it looks first.** it reads your tracks, links and stores and tells you
-   what it found.
-3. **it asks before each change to who can listen.** for every track it shows
-   you what would change ("now: everyone. after: people who bought RX TAPES
-   on bazaar") and waits for your yes.
-4. **you sign it out.** when you're done, it revokes its sign-in. you can
-   also revoke it any time from your PDS.
+1. your agent sends you a sign-in link. open it on the computer the agent is
+   running on. your PDS shows what you're allowing: changes to your tracks, who
+   can listen to them, and your plyr.fm selling settings.
+2. the agent reads your tracks, links and stores, and tells you what it found.
+3. the skill tells it to ask before every change. when changing who can listen, it
+   shows you the change first, like "now: everyone. after: people who bought RX TAPES
+   on bazaar".
+4. when you're done, tell it to sign out. you can also end its session from
+   your PDS.
 
 ## what it can't do
 
-- take payments or refunds. those happen in your store.
-- make a track "only you", upload, or delete anything. do those on plyr.fm.
-- open a track because of a plain buy link. only a store plyr.fm can check
-  unlocks a track when someone buys it; see
+- upload or delete tracks, or make one "only you". do those on plyr.fm.
+- take payments or give refunds. your store does that.
+- open a track to buyers from a store plyr.fm doesn't support. see
   [sell through your store](/stores/).
