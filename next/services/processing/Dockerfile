@@ -5,19 +5,19 @@ FROM mwader/static-ffmpeg:7.0.2@sha256:d9b22f65c2049d73bf8ae556bb4c5c7d45e9fb859
 
 FROM --platform=$TARGETPLATFORM debian:bookworm-slim AS builder
 
-ARG ZIG_VERSION=0.17.0
+ARG ZIG_VERSION=0.17.1
 ARG TARGETARCH
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl libc6-dev python3 \
     && rm -rf /var/lib/apt/lists/*
 
-# Zig 0.17.0 from the PyPI `ziglang` wheel (the official release binaries),
+# Zig 0.17.1 from the PyPI `ziglang` wheel (the official release binaries),
 # pinned by sha256 and unpacked without pip; the same pin as next/backend.
 RUN set -eux; \
     case "${TARGETARCH}" in \
-        amd64) wheel=ziglang-${ZIG_VERSION}-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl; wheel_sha256=97079827064a7492cce5541ceb438ae8003ce1e54e399676da2d62fb7a5dc08b ;; \
-        arm64) wheel=ziglang-${ZIG_VERSION}-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl; wheel_sha256=d2804f94f54f7fcf8169f4b212a619ad688a4e2e6592e976f0cf2e58e2cd8af3 ;; \
+        amd64) wheel=ziglang-${ZIG_VERSION}-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl; wheel_sha256=ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54 ;; \
+        arm64) wheel=ziglang-${ZIG_VERSION}-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl; wheel_sha256=b7c5f02fccd40f89b999ee16a1f5ddced56e6182370f8affe494bcf8a28cf07e ;; \
         *) echo "unsupported target architecture: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     curl -fsSL "https://files.pythonhosted.org/packages/py3/z/ziglang/${wheel}" -o /tmp/zig.whl; \
