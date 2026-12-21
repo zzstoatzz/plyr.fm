@@ -11,7 +11,7 @@ think before coding. create an implementation plan and get alignment.
 ## process
 
 1. **understand the task**: $ARGUMENTS
-   - if issue number given, fetch it with `gh issue view`
+   - if issue number given, fetch it with `tangled issue view`
    - if research doc referenced, read it fully
    - read any related code
 

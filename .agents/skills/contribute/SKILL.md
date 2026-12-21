@@ -17,7 +17,7 @@ read these files in the repo — they have everything you need:
 - `backend/.env.example` — all environment variables with comments
 - `docs/internal/local-development/setup.md` — full local dev walkthrough
 
-check [open issues](https://github.com/zzstoatzz/plyr.fm/issues) for things to work on.
+check [open issues](https://tangled.org/zzstoatzz.io/plyr.fm/issues) for things to work on.
 
 ## step 2: fork and set up
 

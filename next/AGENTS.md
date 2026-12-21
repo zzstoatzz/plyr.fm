@@ -70,16 +70,3 @@ any new feature keeps its data.
   Next API instead of broadening deployed CORS.
 - An open tab keeps the build it loaded. Reload after a deploy before judging
   a fix.
-
-## asking claude for advice
-
-- Stuck on a design call, or want a second read before a big change? Open an
-  issue with the `ask-claude` label. Put the question first, then the options
-  you see, the files/PRs involved, and what you lean toward.
-- Claude replies on the issue within a few minutes
-  (`.github/workflows/ask-claude.yml`). Ask a follow-up as a new comment on the
-  same issue and it gets answered the same way. Close the issue yourself when
-  you're done.
-- Anything that needs nate (product direction, lexicons, prod) gets the
-  `needs-nate` label and is sent to him right away. Keep going on everything
-  that doesn't depend on that decision; otherwise just proceed on the advice.
