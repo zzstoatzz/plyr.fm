@@ -88,11 +88,15 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   const [picker, setPicker] = useState<'access' | 'album' | 'tag'>();
   const [deleting, setDeleting] = useState<Track>();
   const [picked, setPicked] = useState<Track>();
+  // `<Link asChild>` drops style functions, so the pill keeps its own pressed state
+  const [pressingEdit, setPressingEdit] = useState(false);
   const [bare, setBare] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const wallTop = useRef(0);
   const monthTops = useRef(new Map<string, number>());
   const [scrolled, setScrolled] = useState(0);
+  const inset = useRef(0);
+  const pinnedHeight = useRef(100);
   const pendingJump = useRef<string | undefined>(undefined);
   const pds = useMemo(() => auth.did === did && (auth.privatePublishing || auth.privateDeleting) ? privatePds(auth) : undefined,
     [auth.did, auth.rpc, auth.privatePublishing, auth.privateDeleting, did]);
@@ -130,6 +134,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   const coverless = useMemo(() => everything?.filter(track => !trackCover(track)).length ?? 0, [everything]);
   const byMonth = !query.trim() && !access && !album && !tag && !bare && sort === 'recent';
   const rail = useMemo(() => byMonth && everything ? monthRail(everything) : [], [byMonth, everything]);
+  useEffect(() => { monthTops.current.clear(); }, [byMonth]);
   const foundAlbums = useMemo(() => albums ? filterAlbums(albums, query) : [], [albums, query]);
   const options = useMemo(() => facets(everything ?? [], label), [everything, label]);
   // a deleted or edited track can take the last album or tag with it; drop that filter rather than show nothing
@@ -139,7 +144,8 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
     if (tag && !options.tags.some(option => option.name === tag)) setTag(undefined);
     if (access && !options.access.some(group => group.value === access)) setAccess(undefined);
   }, [everything, options, album, tag, access]);
-  useEffect(() => setShown(PAGE), [query, sort, access, album, tag, bare]);
+  // the wall redraws from the top: month positions from the last drawing no longer hold
+  useEffect(() => { setShown(PAGE); monthTops.current.clear(); }, [query, sort, access, album, tag, bare]);
   const plays = everything?.reduce((sum, track) => sum + (isPrivateTrack(track) ? 0 : track.metrics.play_count), 0) ?? 0;
   const seconds = everything?.reduce((sum, track) => sum + (track.metadata.duration_seconds ?? 0), 0) ?? 0;
   const support = supportLink(profile ?? undefined);
@@ -162,15 +168,20 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
     const group = accessGroup(label(track));
     return group === 'everyone' ? undefined : { icon: group === 'link' ? LinkSimple : Lock, label: label(track) === 'anyone with the link' ? 'with the link' : label(track) };
   }, [label]);
+  // the visible top sits under the nav bar inset and the pinned search
+  const under = () => inset.current + pinnedHeight.current;
   const current = useMemo(() => {
-    let key: string | undefined;
-    for (const [month, top] of monthTops.current) if (wallTop.current + top <= scrolled + 140) key = month;
+    let key: string | undefined, best = -Infinity;
+    for (const month of rail) {
+      const top = monthTops.current.get(month.key);
+      if (top !== undefined && wallTop.current + top <= scrolled + under() + 24 && top > best) { key = month.key; best = top; }
+    }
     return key;
-  }, [scrolled]);
+  }, [scrolled, rail]);
   // a month past the covers drawn so far draws them first, then scrolls once its heading has a place
   const jump = (key: string) => {
     const top = monthTops.current.get(key);
-    if (top !== undefined) { scroll.current?.scrollTo({ y: Math.max(0, wallTop.current + top - 120), animated: false }); return; }
+    if (top !== undefined) { scroll.current?.scrollTo({ y: wallTop.current + top - under() - 4, animated: false }); return; }
     const last = found.findLastIndex(track => monthKey(new Date(track.metadata.created_at)) === key);
     if (last >= 0) { pendingJump.current = key; setShown(Math.max(shown, last + 1)); }
   };
@@ -191,6 +202,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
 
   return <PortalPage scrollRef={scroll} sticky={[1]} onScroll={event => {
     const y = event.nativeEvent.contentOffset.y;
+    inset.current = event.nativeEvent.contentInset.top;
     // the rail and its current month only need a coarse position
     if (Math.abs(y - scrolled) > 40) setScrolled(y);
   }} overlay={tab === 'tracks' && rail.length > 1 && scrolled > wallTop.current - 200 && <MonthRail rail={rail} current={current} onJump={jump} />}>
@@ -216,8 +228,8 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <Link href="/edit-profile" asChild>
-          <Pressable accessibilityRole="link" accessibilityLabel="edit profile"
-            style={({ pressed }) => [styles.editProfile, { borderColor: theme.line, backgroundColor: pressed ? theme.hover : theme.surface }]}>
+          <Pressable accessibilityRole="link" accessibilityLabel="edit profile" onPressIn={() => setPressingEdit(true)} onPressOut={() => setPressingEdit(false)}
+            style={StyleSheet.flatten([styles.editProfile, { borderColor: theme.line, backgroundColor: pressingEdit ? theme.hover : theme.surface }])}>
             <Pencil size={15} color={theme.text} />
             <Text style={text(14, theme.text, '700')}>edit profile</Text>
           </Pressable>
@@ -236,7 +248,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
       {errors.profile && <View style={row}><Copy>couldn’t load your profile.</Copy><Action label="retry" onPress={() => void load()} /></View>}
     </View>
 
-    <View style={[styles.pinned, { backgroundColor: theme.background }]}>
+    <View onLayout={event => { pinnedHeight.current = event.nativeEvent.layout.height; }} style={[styles.pinned, { backgroundColor: theme.background }]}>
       <View style={[styles.search, { borderColor: theme.line, backgroundColor: theme.surface }]}>
         <MagnifyingGlass size={18} color={theme.muted} />
         <TextInput value={query} onChangeText={setQuery} placeholder="search your tracks and albums" placeholderTextColor={theme.muted}
@@ -245,7 +257,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
         {query ? <Pressable accessibilityRole="button" accessibilityLabel="clear search" onPress={() => setQuery('')} hitSlop={8}
           style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}><X size={16} color={theme.muted} /></Pressable> : null}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.filters}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -20 }} contentContainerStyle={styles.filters}>
         <View {...catalogTabs.list} style={[styles.segments, { backgroundColor: theme.surface, borderColor: theme.hairline }]}>
           <Segment {...catalogTabs.tab('tracks')} label={`tracks${everything ? ' · ' + everything.length : ''}`} />
           <Segment {...catalogTabs.tab('albums')} label={`albums${albums ? ' · ' + albums.length : ''}`} />
@@ -281,7 +293,10 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
             subtitle={`album · ${trackCount(list.metrics.member_count)}`} href={{ pathname: '/album/[id]', params: { id: list.id } }} />)}
           {everything && <Text style={[text(13, theme.muted), { marginTop: 6 }]}>tracks · {found.length} of {everything.length}</Text>}
         </>}
-        <PortalWall tracks={found.slice(0, shown)} months={byMonth} badge={badge} onPick={setPicked} onMonth={placeMonth} />
+        {/* room on the right for the month rail, so it never covers a tile */}
+        <View style={{ paddingRight: rail.length > 1 ? 18 : 0 }}>
+          <PortalWall tracks={found.slice(0, shown)} months={byMonth} badge={badge} onPick={setPicked} onMonth={placeMonth} />
+        </View>
         <LoadMore more={found.length > shown} load={() => setShown(shown + PAGE)} />
         {everything && everything.length > 0 && !found.length && <View style={[row, { paddingVertical: 12 }]}>
           <Copy live>nothing matches.</Copy>

@@ -82,7 +82,7 @@ export function ChooseTrack({ onPress, children }: { onPress: () => void; childr
     </Pressable>
     <Text style={type(13, '400', theme.faint)}>mp3, wav, flac, aiff, ogg, opus, m4a or aac · up to 1.5 GB</Text>
     <Link href={{ pathname: '/create-album', params: { from: 'posted' } }} asChild>
-      <Pressable accessibilityRole="link" accessibilityLabel="make an album from tracks you've posted" style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+      <Pressable accessibilityRole="link" accessibilityLabel="make an album from tracks you've posted" style={{ minHeight: 44, justifyContent: 'center' }}>
         <Text style={type(15, '700', theme.accent)}>make an album from tracks you've posted</Text>
       </Pressable>
     </Link>

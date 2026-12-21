@@ -23,7 +23,7 @@
   function play() {
     if (!track) return;
     const list = queue();
-    player.play(track, list.includes(track) ? list : [track], 'your uploads');
+    player.play(track, list.some(item => item.record.uri === track!.record.uri) ? list : [track], 'your uploads');
     sheet.close();
   }
   async function share() {
@@ -41,7 +41,7 @@
 <Sheet bind:this={sheet} title={track?.metadata.title ?? 'track'} subtitle={facts}>
   {#if track}
     <div class="body">
-      <a class="cover" href={trackHref(track)}><Artwork src={trackArtwork(track)} /></a>
+      <a class="cover" href={trackHref(track)} aria-hidden="true" tabindex="-1"><Artwork src={trackArtwork(track)} /></a>
       <div class="main">
         <PlayButton class="pill primary" text size={16} name={track.metadata.title} context={{ kind: 'tracks', tracks: [track] }} start={play} />
         {#if !hidden}<button type="button" class="pill" onclick={() => { player.enqueue(track!); sheet.close(); }}><Icon name="queue" size={17} />add to queue</button>{/if}
@@ -50,7 +50,7 @@
     <ul class="options">
       <li><a href={`/edit-track/${track.id}?return_to=%2Fportal`}><Icon name="edit" size={18} />edit details</a></li>
       <li><a href={trackHref(track)}><Icon name="chevron" size={18} />open the track</a></li>
-      <li><button type="button" onclick={share}><Icon name="share" size={18} />share</button></li>
+      {#if !hidden}<li><button type="button" onclick={share}><Icon name="share" size={18} />share</button></li>{/if}
       {#if !hidden}<li><button type="button" class="danger" onclick={() => { const target = track!; sheet.close(); ondelete(target); }}><Icon name="trash" size={18} />delete</button></li>{/if}
     </ul>
   {/if}

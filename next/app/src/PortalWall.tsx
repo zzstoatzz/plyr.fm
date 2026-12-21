@@ -43,7 +43,7 @@ export function PortalWall({ tracks, months, badge, onPick, onMonth }: {
   };
   return <View onLayout={onLayout} style={{ gap: 6 }}>
     {width > 0 && grouped.map(month => <View key={month.key} accessibilityLabel={months ? month.label : 'your tracks'}
-      onLayout={(event: LayoutChangeEvent) => onMonth?.(month.key, event.nativeEvent.layout.y)} style={{ gap: GAP }}>
+      onLayout={months ? (event: LayoutChangeEvent) => onMonth?.(month.key, event.nativeEvent.layout.y) : undefined} style={{ gap: GAP }}>
       {months && <View accessibilityRole="header" style={styles.heading}>
         <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, fontWeight: '700' }}>{month.label}</Text>
         <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13.5 * theme.scale }}>{month.count} {month.count === 1 ? 'upload' : 'uploads'}</Text>

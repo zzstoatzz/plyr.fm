@@ -48,7 +48,7 @@
   <div class="months" class:flat={!months} bind:this={wall}>
     {#each grouped as month (month.key)}
       {#if months}<h3 class="month" data-month={month.key}><span>{month.label}</span><small>{month.count} {month.count === 1 ? 'upload' : 'uploads'}</small></h3>{/if}
-      <ul class="grid" aria-label={months ? month.label : 'your tracks'}>
+      <ul class="grid" role="list" aria-label={months ? month.label : 'your tracks'}>
         {#each month.items as item (wallKey(item))}
           {@const key = wallKey(item)}
           <li class:big={item.kind === 'track' && item.big}>
@@ -91,7 +91,7 @@
   .months { min-width: 0; }
   .month { display: flex; justify-content: space-between; align-items: baseline; margin: 1rem 0.1rem 0.4rem; font-size: var(--t-15); scroll-margin-top: 7.5rem; }
   .month small { color: var(--muted); font-weight: 400; font-size: var(--t-13-6); }
-  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.25rem; grid-auto-flow: row dense; }
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.25rem; }
   .grid > li.big { grid-column: span 2; grid-row: span 2; }
   .album-open { grid-column: 1 / -1; display: grid; gap: 0.4rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--surface); margin: 0.15rem 0 0.3rem; }
   .album-open > div { display: grid; }

@@ -32,12 +32,18 @@ export function PortalTrackSheet({ track, who, queue, close, deleted, deletePriv
   const player = usePlayback();
   const router = useRouter();
   const [destination, setDestination] = useState<Href>();
+  const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const hidden = isPrivateTrack(track);
   const facts = [who, !hidden && `${track.metrics.play_count.toLocaleString()} ${track.metrics.play_count === 1 ? 'play' : 'plays'}`, shortDate(new Date(track.metadata.created_at))].filter(Boolean).join(' · ');
   // iOS can't push a screen while the sheet's modal is still up: go once it has closed
   const go = (href: Href) => { if (Platform.OS === 'ios') setDestination(href); else { close(); router.push(href); } };
-  const finish = () => { if (destination) { close(); router.push(destination); } };
+  const finish = () => {
+    if (destination) { close(); router.push(destination); }
+    else if (deleting) deletePrivate?.();
+  };
+  // the private delete is its own sheet, which can only open once this one has gone
+  const handOff = () => { if (Platform.OS === 'ios') setDeleting(true); else deletePrivate?.(); };
   const remove = () => confirmTrackDelete(track.metadata.title, () => {
     setBusy(true);
     createPds(auth).deleteTrack(track.record.uri).then(() => {
@@ -49,7 +55,7 @@ export function PortalTrackSheet({ track, who, queue, close, deleted, deletePriv
       toast.error(sayFailure(failure, 'could not delete this track. try again.'));
     });
   });
-  return <Sheet title={track.metadata.title} close={close} visible={!destination} onDismiss={finish}>
+  return <Sheet title={track.metadata.title} close={close} visible={!destination && !deleting} onDismiss={finish}>
     <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, marginTop: -6, marginBottom: 12 }}>{facts}</Text>
     <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center', marginBottom: 8 }}>
       <Cover uri={trackArtwork(track)} size={84} />
@@ -63,7 +69,7 @@ export function PortalTrackSheet({ track, who, queue, close, deleted, deletePriv
     <ActionRow icon={Pencil} label="edit details" onPress={() => go({ pathname: '/edit-track/[id]', params: { id: track.id } })} />
     <ActionRow icon={CaretRight} label="open the track" onPress={() => go({ pathname: '/track/[id]', params: { id: track.id } })} />
     {!hidden && <ShareLink menu path={`/track/${encodeURIComponent(track.id)}`} />}
-    {hidden ? deletePrivate && <ActionRow icon={Trash} label="delete" onPress={deletePrivate} />
+    {hidden ? deletePrivate && <ActionRow icon={Trash} label="delete" onPress={handOff} />
       : <ActionRow icon={Trash} label="delete" disabled={busy} onPress={remove} />}
   </Sheet>;
 }
