@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChatCircle, Check, LinkSimple, Palette, Headphones, UserCircle as UserRound, Warning } from '../../../src/icons';
 import { AT_CLIENTS, atClient } from '@plyr/next-core/at-clients';
+import { SOURCE_LINKS } from '@plyr/next-core/source-links';
 import { Pressable, Switch, View } from 'react-native';
 import { useAuth, signOutHere } from '../../../src/auth';
 import { AccountSheet } from '../../../src/account/AccountSheet';
@@ -71,6 +72,7 @@ export default function Settings() {
     </SettingsSection>
     <SettingsSection title="links" icon={LinkSimple}>
       <SettingsRow label="open profiles in" detail="the app you go to from an @handle on plyr.fm" value={atClient(preferences.atprotoClient).label} onPress={() => setPicker('client')} />
+      {SOURCE_LINKS.map(link => <SettingsRow key={link.href} label={link.title} value={link.host} href={link.href} />)}
     </SettingsSection>
     {auth.did && <SettingsSection title="your tracks" icon={ChatCircle}>
       <SettingsRow label="timed comments" detail={auth.accountSync ? 'let listeners leave comments on your tracks' : 'sign in again to change this for your tracks'}>

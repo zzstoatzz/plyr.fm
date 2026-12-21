@@ -3,6 +3,7 @@
 	import { api } from './api';
 	import Icon from './ui/Icon.svelte';
 	import { profileApp, profileLink } from './profile-link';
+	import { SOURCE_LINKS } from '@plyr/next-core/source-links';
 
 	let { onShortcuts }: { onShortcuts?: () => void } = $props();
 	let dialog: HTMLDialogElement;
@@ -15,11 +16,12 @@
 		void api.stats().then(value => { totals = value; }).catch(() => { requested = false; });
 	}
 
+	const [source, bug] = SOURCE_LINKS;
 	const links = [
 		{ title: 'status page', detail: '', href: 'https://status.zzstoatzz.io/@plyr.fm', icon: 'info' },
-		{ title: 'source code', detail: 'tangled.org', href: 'https://tangled.org/plyr.fm/plyr.fm', icon: 'link' },
+		{ title: source.title, detail: source.host, href: source.href, icon: 'link' },
 		{ title: 'documentation', detail: 'docs.plyr.fm', href: 'https://docs.plyr.fm', icon: 'library' },
-		{ title: 'report a bug', detail: 'tangled.org', href: 'https://tangled.org/plyr.fm/plyr.fm/issues', icon: 'info' }
+		{ title: bug.title, detail: bug.host, href: bug.href, icon: 'info' }
 	] as const;
 </script>
 
