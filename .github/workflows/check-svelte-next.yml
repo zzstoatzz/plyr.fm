@@ -28,11 +28,7 @@ on:
       - "next/package.json"
       - "next/bun.lock"
       - "next/vendor/**"
-      - "next/scripts/check-boundaries.mjs"
-      - "next/scripts/check-type-scale.mjs"
-      - "next/scripts/check-play-controls.mjs"
-      - "next/scripts/check-pagination.mjs"
-      - "next/scripts/check-error-copy.mjs"
+      - "next/scripts/check-*.mjs"
       - ".github/workflows/check-svelte-next.yml"
       - ".github/actions/next-web-source-key/**"
   # a merge to main ships next web live, like the next api; next has no users to protect
@@ -44,11 +40,7 @@ on:
       - "next/package.json"
       - "next/bun.lock"
       - "next/vendor/**"
-      - "next/scripts/check-boundaries.mjs"
-      - "next/scripts/check-type-scale.mjs"
-      - "next/scripts/check-play-controls.mjs"
-      - "next/scripts/check-pagination.mjs"
-      - "next/scripts/check-error-copy.mjs"
+      - "next/scripts/check-*.mjs"
       - ".github/workflows/check-svelte-next.yml"
       - ".github/actions/next-web-source-key/**"
 
@@ -112,7 +104,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
         working-directory: next
-      - run: bun run check:boundaries && bun run check:type-scale && bun run check:play-controls && bun run check:like-state && bun run check:track-identity && bun run check:pagination && bun run check:error-copy
+      - run: bun run check:boundaries && bun run check:type-scale && bun run check:play-controls && bun run check:like-state && bun run check:track-identity && bun run check:pagination && bun run check:error-copy && bun run check:parity && bun run check:motion
         working-directory: next
       - run: bun run check && bun run test
         working-directory: next/core
@@ -145,7 +137,7 @@ jobs:
           - name: player-transition
             run: bun run check:player-transition
           - name: player-presentation
-            run: bun run check:player-presentation && bun run check:likers && bun run check:playing-levels && node scripts/check-listen-blocked.cjs
+            run: bun run check:player-presentation && bun run check:likers && bun run check:track-row && bun run check:playing-levels && node scripts/check-listen-blocked.cjs
           # the slowest checks, one job each so none of them sets the pace for the rest
           - name: artist-catalog-phone
             run: CATALOG_WIDTHS=390 bun run check:artist-catalog
@@ -154,7 +146,9 @@ jobs:
           - name: atlas
             run: bun run check:atlas
           - name: paged-lists
-            run: bun run check:paged-lists
+            run: bun run check:paged-lists && bun run check:tab-reads
+          - name: handle-typeahead
+            run: bun run check:handle-typeahead
           # holds the wheel down on home through several pages of latest and records the rail every frame
           # (with video): the live site as it is, then this build on the live catalog, which must not move
           - name: home-rail-scroll
@@ -243,7 +237,7 @@ jobs:
             curl -fsS -D - -o /dev/null -H "Origin: $PUBLIC_SITE_URL" "$@" |
               tr -d '\r' | grep -ix "access-control-allow-origin: $PUBLIC_SITE_URL"
           }
-          check_origin https://api.next.plyr.fm/health
+          check_origin https://api.plyr.fm/health
           check_origin -X OPTIONS -H 'Access-Control-Request-Method: POST' https://jams.next.plyr.fm/v1/playback/join
           check_origin -X OPTIONS -H 'Access-Control-Request-Method: POST' https://plyr-next-audio.n8-3e9.workers.dev/v1/genres
       - name: select Next Pages deployment
@@ -314,7 +308,7 @@ jobs:
     needs: deploy
     if: always() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.deploy.result == 'success') || (github.event_name == 'workflow_dispatch' && (inputs.target == 'verify-live-upload-consent' || inputs.target == 'verify-live-jam' || inputs.target == 'verify-live-like' || inputs.target == 'verify-live-publish' || inputs.target == 'verify-live-not-found' || inputs.target == 'verify-live-images' || inputs.target == 'verify-live-playback' || inputs.target == 'verify-live-access-picker' || inputs.target == 'sweep-live-test-tracks')))
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     concurrency: next-live-browser
     env:
       # runners have no IPv6 route; node's 250ms per address failed a deploy check on a slow handshake (12-14)
@@ -342,6 +336,14 @@ jobs:
       - run: bun run playwright install --with-deps chrome
         if: inputs.target == 'verify-live-publish'
         working-directory: next/web
+      - name: verify a buyer sees "you bought this" and no buy link on every surface
+        if: github.event_name == 'push'
+        working-directory: next/web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: bun run playwright install --with-deps webkit && node scripts/check-live-owned.mjs
       - name: verify live OAuth and upload admission in the browser
         if: inputs.target == 'verify-live-upload-consent'
         working-directory: next/web
@@ -385,6 +387,14 @@ jobs:
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
           LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/check-live-playback.mjs
+      - name: verify a quiet tab names, steers and takes over the tab that plays
+        if: "!cancelled() && github.event_name == 'push'"
+        working-directory: next/web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-playing-elsewhere.mjs
       - name: verify an owner plays their own only-you track
         # every live check runs even when an earlier one fails, so one failure never hides another
         if: "!cancelled() && github.event_name == 'push'"
@@ -402,6 +412,14 @@ jobs:
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
           LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
         run: node scripts/check-live-access-picker.mjs
+      - name: verify the terms prompt, signed in
+        if: "!cancelled() && github.event_name == 'push'"
+        working-directory: next/web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-terms.mjs
       - name: delete every track the live checks uploaded
         # runs after the checks whatever they did, so a check that dies halfway never leaves its track on the test account
         if: "!cancelled()"

@@ -16,7 +16,7 @@ const accounts = { 'did:plc:loginone': 'one.test', 'did:plc:logintwo': 'two.test
       const did = new URL(route.request().url()).pathname.slice(1);
       return route.fulfill({ json: { id: did, alsoKnownAs: ['at://' + accounts[did]], service: [] }, headers: { 'access-control-allow-origin': '*' } });
     });
-    await context.route(/^https:\/\/(api\.next\.plyr\.fm|api\.plyr\.fm|jams\.next\.plyr\.fm|typeahead\.waow\.tech|images\.plyr\.fm|cdn\.bsky\.app|public\.api\.bsky\.app)\//,
+    await context.route(/^https:\/\/(api\.plyr\.fm|jams\.next\.plyr\.fm|typeahead\.waow\.tech|images\.plyr\.fm|cdn\.bsky\.app|public\.api\.bsky\.app)\//,
       route => route.fulfill({ json: { data: [], has_more: false, actors: [] }, headers: { 'access-control-allow-origin': '*' } }));
     const page = await context.newPage();
     const errors = [];

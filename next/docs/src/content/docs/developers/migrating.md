@@ -48,7 +48,7 @@ new shape, so you'll still need to update your parsing. `limit`, `cursor` and
 | `GET /health/freshness` | redirects to `getIngestStatus` |
 | `GET /radio/state`, `/radio/state.json` | same as `getRadioState` |
 | `GET /radio/stations` | same as `getRadioStations` |
-| `/tracks/{id}/play` | 410, with a pointer to `getTrack` and `getPlayback` |
+| `/tracks/{id}/play` | 410, with a pointer to `recordPlay` |
 
 audio from tracks that were limited to signed-in listeners or supporters on
 the old site isn't served this way.
@@ -84,7 +84,16 @@ to stream a track, take the audio URL from the track (or ask `getPlayback`
 for it). don't build `/audio/…` URLs yourself.
 
 to count a play, the old `POST /tracks/{id}/play` is now `recordPlay`, a
-`POST` with the track's `uri`.
+`POST` with the track's `uri` and an `occurrence` (a fresh UUID v4 per
+play, so a retry isn't counted twice). a player on another site also sends
+`listener`, a UUID v4 it keeps for that browser, and no credentials. the
+answer isn't readable from another origin, but the play is counted:
+
+```js
+fetch(`https://api.plyr.fm/xrpc/fm.plyr.unspecced.recordPlay?${new URLSearchParams({
+  uri, occurrence: crypto.randomUUID(), listener,
+})}`, { method: 'POST', keepalive: true, credentials: 'omit' });
+```
 
 ## writing
 

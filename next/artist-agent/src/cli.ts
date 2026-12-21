@@ -6,11 +6,11 @@ import { join } from 'node:path';
 import { NodeOAuthClient, buildAtprotoLoopbackClientMetadata, type NodeSavedSession, type NodeSavedState, type OAuthSession } from '@atproto/oauth-client-node';
 import { createAuthConfig } from '../../core/src/auth-config.ts';
 import { ApiError, createApi, type Track } from '../../core/src/api.ts';
-import { resolveHandle } from '../../core/src/auth-state.ts';
+import { resolveHandle, signsUnderHeldNames } from '../../core/src/auth-state.ts';
 import { preferenceTransport } from '../../core/src/preference-transport.ts';
 import { readSelling, normalizeLink, storeName, withBuyLink } from '../../core/src/selling.ts';
-import { openProviders, receiptProvider, type StoreProduct } from '../../core/src/access/providers.ts';
-import { publicRecords, shopHandle, storeProducts, withStore, withoutStore, productDetail, productLine } from '../../core/src/access/stores.ts';
+import { openProviders, receiptProvider, type ReceiptProvider, type StoreProduct } from '../../core/src/access/providers.ts';
+import { findStorefront, publicRecords, shopHandle, storeProducts, withStore, withoutStore, productDetail, productLine } from '../../core/src/access/stores.ts';
 import { listPolicies, memberDid } from '../../core/src/access/policy-read.ts';
 import { trackSpace, formatPrice, type Policy } from '../../core/src/access/policy.ts';
 import { trackAudience } from '../../core/src/access/audience.ts';
@@ -27,7 +27,7 @@ const { NSID, AUDIO_SPACE_TYPE, CLOSE_SCOPE, JAM_SERVICE_AUDIENCE } = config;
 // settings authorize with their own method, so the consent screen says "update settings" (see the coordinator's /v1/preferences)
 const SETTINGS_METHOD = `${NSID.track.replace(/\.track$/, '')}.settings.update`;
 const SCOPE = ['atproto', `repo:${NSID.track}`, `repo:${NSID.policy}`, CLOSE_SCOPE, `rpc:${SETTINGS_METHOD}?aud=${JAM_SERVICE_AUDIENCE}`].join(' ');
-const API = (process.env.PLYR_API || 'https://api.next.plyr.fm').replace(/\/$/, '');
+const API = (process.env.PLYR_API || 'https://api.plyr.fm').replace(/\/$/, '');
 const HOME = process.env.PLYR_ARTIST_HOME || join(homedir(), '.config', 'plyr-artist');
 const DEFAULT_PORT = 53682;
 const api = createApi(API, () => 'plyr-artist');
@@ -37,9 +37,10 @@ const HELP = `plyr-artist ${VERSION}: set up your plyr.fm artist account from yo
   login <handle>             sign in through your PDS (prints a link to open, then waits)
   whoami                     who is signed in, and what this helper may do
   status                     your support link, stores, and every track with who can listen
-  products [--store bazaar --shop <handle>]
+  products [--store bazaar --shop <handle> --storefront <store web address>]
                              what your connected stores sell, or what a shop sells before you connect it
-  connect-store <store> <shop handle>
+  connect-store <store> <shop handle> [--storefront <store web address>]
+                             bazaar needs --storefront: the web address of the seller's own bazaar
   disconnect-store <store>
   support-link <url | --remove>
   buy-link <track> <url | --remove>
@@ -147,7 +148,13 @@ async function signedIn(): Promise<{ did: string; session: OAuthSession }> {
   return { did: account.did, session };
 }
 
-const agentFor = (session: OAuthSession) => ({ handle: (path: string, init?: RequestInit) => session.fetchHandler(path, init) });
+// a session from before plyr's services moved to api.plyr.fm signs service tokens under the old names
+const agentFor = (session: OAuthSession) => ({
+  handle: async (path: string, init?: RequestInit) => {
+    const base = { handle: (target: string, options?: RequestInit) => session.fetchHandler(target, options) };
+    return signsUnderHeldNames(base, (await session.getTokenInfo()).scope, config.AUDIENCE_ALIASES).handle(path, init);
+  }
+});
 
 function settings(session: OAuthSession) {
   const transport = preferenceTransport(agentFor(session), { ...config, JAM_JOIN_METHOD: SETTINGS_METHOD }, AbortSignal.timeout(30_000));
@@ -191,6 +198,14 @@ const NO_PROFILE = 'plyr.fm has no artist profile for this account yet, so store
 /** the artist read, or undefined while the account has no plyr.fm profile */
 async function artistRead(did: string) {
   return api.artist(did).catch(error => { if (error instanceof ApiError && error.status === 404) return undefined; throw error; });
+}
+
+/** the storefront DID a store's receipts are signed by, for stores that ask for one, once a store answers there */
+async function storefrontDid(provider: ReceiptProvider, flags: Record<string, string[]>): Promise<string | undefined> {
+  if (!provider.storefront) return undefined;
+  const text = flags.storefront?.[0];
+  if (!text) throw new UsageError(`${provider.name} needs --storefront: ${provider.storefront.ask}, e.g. ${provider.storefront.placeholder}.`);
+  return findStorefront(provider, text, (id, did) => api.checkStorefront(id, did)).catch(error => { throw new UsageError(error instanceof Error ? error.message : String(error)); });
 }
 
 async function shopDid(text: string): Promise<string> {
@@ -237,7 +252,7 @@ async function products(flags: Record<string, string[]>) {
   if (flags.shop) {
     const provider = receiptProvider(flags.store?.[0] ?? '');
     if (!provider) throw new UsageError('say which store with --store (plyr.fm knows: bazaar).');
-    const list = await provider.products(await shopDid(flags.shop[0]), publicRecords());
+    const list = await provider.products(await shopDid(flags.shop[0]), publicRecords(), await storefrontDid(provider, flags));
     printProducts(list);
     return;
   }
@@ -264,20 +279,21 @@ async function savedSelling(session: OAuthSession, holds: (selling: ReturnType<t
   return selling;
 }
 
-async function connectStore(providerId: string | undefined, shopText: string | undefined) {
+async function connectStore(providerId: string | undefined, shopText: string | undefined, flags: Record<string, string[]>) {
   if (!providerId || !shopText) throw new UsageError('`connect-store <store> <shop handle>`, e.g. `connect-store bazaar yourshop.example`.');
   const { did, session } = await signedIn();
   const artist = await artistRead(did);
   if (!artist) throw new UsageError(NO_PROFILE);
   const provider = openProviders(artist.store_providers).find(item => item.id === providerId);
   if (!provider) throw new UsageError(receiptProvider(providerId) ? 'plyr.fm doesn’t count purchases from that store for your account yet.' : `plyr.fm doesn’t know a store called "${providerId}".`);
+  const storefront = await storefrontDid(provider, flags);
   const shop = await shopDid(shopText);
-  const list = await provider.products(shop, publicRecords());
+  const list = await provider.products(shop, publicRecords(), storefront);
   if (!list.length) throw new UsageError(`${shopText} has nothing for sale on ${provider.name}. check the shop handle.`);
   const store = settings(session);
   const { stores } = readSelling(await store.read());
-  await store.save({ stores: withStore(stores, { provider: provider.id, shop }) });
-  await savedSelling(session, saved => saved.stores.some(item => item.provider === provider.id && item.shop === shop));
+  await store.save({ stores: withStore(stores, { provider: provider.id, shop, ...(storefront ? { storefront } : {}) }) });
+  await savedSelling(session, saved => saved.stores.some(item => item.provider === provider.id && item.shop === shop && item.storefront === storefront));
   console.log(`connected ${provider.name} (${shopText}). plyr.fm now has it saved. it sells:`);
   printProducts(list);
 }
@@ -376,7 +392,7 @@ async function main() {
     case 'whoami': return whoami();
     case 'status': return status();
     case 'products': return products(flags);
-    case 'connect-store': return connectStore(positional[0], positional[1]);
+    case 'connect-store': return connectStore(positional[0], positional[1], flags);
     case 'disconnect-store': return disconnectStore(positional[0]);
     case 'support-link': return supportLink(positional[0], !!flags.remove);
     case 'buy-link': return buyLink(positional[0], positional[1], !!flags.remove);

@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { TERMS_DATE } from '@plyr/next-core/terms';
 	import LegalPage from '$lib/legal/LegalPage.svelte';
 </script>
 
-<LegalPage title="Terms of Service" updated="December 1, 2026" other={{ route: '/(app)/privacy', label: 'privacy policy' }}>
+<LegalPage title="Terms of Service" updated={TERMS_DATE} other={{ route: '/(app)/privacy', label: 'privacy policy' }}>
 	<p>
 		plyr.fm ("we", "us", or "our") is an audio streaming app built on the <a href="https://atproto.com" target="_blank" rel="noopener">AT Protocol</a>.
 		These terms apply to the instance at <a href="https://plyr.fm">plyr.fm</a> and its apps (the "service"). plyr.fm is open source under the MIT license;
@@ -86,7 +87,10 @@
 	<p>These terms are governed by United States law, without regard to conflict-of-law provisions.</p>
 
 	<h2>7. Changes</h2>
-	<p>We may update these terms. Material changes will be posted with notice. Continuing to use the service after a change means you accept it.</p>
+	<p>
+		We may update these terms. When a change matters, plyr.fm asks you to accept the new version the next time you use it signed in, and
+		the date at the top of this page changes. Until you accept, you can still listen signed out.
+	</p>
 
 	<h2>Contact</h2>
 	<p>Questions? <a href="mailto:help@plyr.fm">help@plyr.fm</a></p>

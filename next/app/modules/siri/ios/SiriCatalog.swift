@@ -87,7 +87,7 @@ enum SiriCatalog {
 
   private static func query(_ q: String, type: String?) async -> [Hit] {
     let defaults = UserDefaults.standard
-    let api = defaults.string(forKey: "fm.plyr.siri.api") ?? "https://api.next.plyr.fm"
+    let api = defaults.string(forKey: "fm.plyr.siri.api") ?? "https://api.plyr.fm"
     let blocked = Set(defaults.stringArray(forKey: "fm.plyr.siri.blocked") ?? [])
     guard var url = URLComponents(string: "\(api)/xrpc/fm.plyr.unspecced.search") else { return [] }
     url.queryItems = [URLQueryItem(name: "q", value: String(q.prefix(100))), URLQueryItem(name: "limit", value: "10")]

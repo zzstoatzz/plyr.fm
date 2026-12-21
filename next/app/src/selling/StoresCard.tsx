@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { formatPrice } from '@plyr/next-core/access/policy';
 import { openProviders, type ReceiptProvider, type StoreProduct } from '@plyr/next-core/access/providers';
-import { productLine, productNote, publicRecords, shopHandle, withoutStore, withStore } from '@plyr/next-core/access/stores';
+import { findStorefront, productLine, productNote, publicRecords, shopHandle, withoutStore, withStore, type Store } from '@plyr/next-core/access/stores';
 import type { SellingSettings } from '@plyr/next-core/selling';
 import { memberDid } from '../access/policy-pds';
 import { api } from '../api-client';
@@ -56,18 +56,22 @@ export function StoresCard({ did, handle, settings, busy, save }: {
     {!!settings.stores.length && <Text style={[small, { marginTop: 4 }]}>pick what they bought (an album or the track alone) under "people who bought it" when you choose who can listen.</Text>}
     {connecting && <ConnectSheet provider={connecting} busy={busy} close={() => { if (!busy) setConnecting(undefined); }}
       address={(() => { const current = connected(connecting.id); return current ? names[current.shop] ?? current.shop : handle ?? ''; })()}
-      connect={async shop => {
-        if (await save({ stores: withStore(settings.stores, { provider: connecting.id, shop }) }, `${connecting.name} connected`)) setConnecting(undefined);
+      storefront={connected(connecting.id)?.storefront?.replace(/^did:web:/, '') ?? ''}
+      connect={async (shop, storefront) => {
+        const store: Store = { provider: connecting.id, shop, ...(storefront ? { storefront } : {}) };
+        if (await save({ stores: withStore(settings.stores, store) }, `${connecting.name} connected`)) setConnecting(undefined);
       }} />}
   </View>;
 }
 
-function ConnectSheet({ provider, address: initial, busy, close, connect }: {
-  provider: ReceiptProvider; address: string; busy: boolean; close: () => void; connect: (shop: string) => Promise<void>;
+function ConnectSheet({ provider, address: initial, storefront: initialStorefront, busy, close, connect }: {
+  provider: ReceiptProvider; address: string; storefront: string; busy: boolean; close: () => void; connect: (shop: string, storefront?: string) => Promise<void>;
 }) {
   const theme = useAppearance();
   const [address, setAddress] = useState(initial);
-  const [found, setFound] = useState<{ shop: string; products: StoreProduct[] }>();
+  const [storefrontAddress, setStorefrontAddress] = useState(initialStorefront);
+  const [found, setFound] = useState<{ shop: string; storefront?: string; products: StoreProduct[] }>();
+  const ready = !!address.trim() && (!provider.storefront || !!storefrontAddress.trim());
   const [looking, setLooking] = useState(false);
   const [problem, setProblem] = useState('');
   const small = { color: theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, lineHeight: 18 * theme.scale };
@@ -75,19 +79,22 @@ function ConnectSheet({ provider, address: initial, busy, close, connect }: {
     setProblem(''); setFound(undefined); setLooking(true);
     try {
       const shop = await memberDid(address);
-      const products = await provider.products(shop, publicRecords());
+      const storefront = await findStorefront(provider, storefrontAddress, (id, did) => api.checkStorefront(id, did));
+      const products = await provider.products(shop, publicRecords(), storefront);
       if (!products.length) setProblem(`nothing is for sale on ${provider.name} from ${address.trim().replace(/^@/, '')} yet.`);
-      else setFound({ shop, products });
+      else setFound({ shop, storefront, products });
     } catch (failure) {
       setProblem(sayFailure(failure, 'could not read that shop.'));
     } finally { setLooking(false); }
   };
   return <Sheet title={`connect ${provider.name}`} close={close}>
     <View style={{ gap: 10, paddingTop: 8 }}>
-      <Field label="your shop's address" value={address} onChangeText={text => { setAddress(text); setFound(undefined); }} placeholder="you.bsky.social" autoFocus
-        autoCapitalize="none" autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { if (address.trim()) void look(); }} />
+      <Field label="the account your shop sells from" value={address} onChangeText={text => { setAddress(text); setFound(undefined); }} placeholder="you.bsky.social" autoFocus
+        autoCapitalize="none" autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { if (ready) void look(); }} />
+      {provider.storefront && <Field label={provider.storefront.ask} value={storefrontAddress} onChangeText={text => { setStorefrontAddress(text); setFound(undefined); }} placeholder={provider.storefront.placeholder}
+        autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="search" onSubmitEditing={() => { if (ready) void look(); }} />}
       {problem ? <Text role="alert" accessibilityLiveRegion="polite" style={{ color: theme.danger, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale }}>{problem}</Text> : null}
-      {!found && <View style={row}><Action primary label={looking ? 'looking…' : 'find'} disabled={looking || !address.trim()} onPress={() => void look()} /></View>}
+      {!found && <View style={row}><Action primary label={looking ? 'looking…' : 'find'} disabled={looking || !ready} onPress={() => void look()} /></View>}
       {found && <>
         <Text style={small}>for sale in your shop</Text>
         {found.products.map(product => <View key={product.good} style={[styles.line, { borderTopColor: theme.hairline }]}>
@@ -98,7 +105,7 @@ function ConnectSheet({ provider, address: initial, busy, close, connect }: {
           <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '800' }}>{productLine(product, formatPrice)}</Text>
         </View>)}
         <Copy>connecting changes nothing for listeners. it makes these choosable under who can listen.</Copy>
-        <View style={row}><Action primary label="connect" disabled={busy} onPress={() => void connect(found.shop)} /></View>
+        <View style={row}><Action primary label="connect" disabled={busy} onPress={() => void connect(found.shop, found.storefront)} /></View>
       </>}
     </View>
   </Sheet>;

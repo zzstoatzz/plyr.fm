@@ -4,7 +4,7 @@ import { PanResponder, StyleSheet, View, type GestureResponderHandlers, type Vie
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useAppearance } from './appearance';
 import { useAdjustable } from './behaviors/use-adjustable';
-import { usePlayback } from './playback';
+import { usePlayback, usePlaybackTime } from './playback';
 
 export type MiniScrub = { handlers: GestureResponderHandlers; dragging: number | undefined };
 
@@ -47,13 +47,14 @@ export function useMiniScrub(surface: RefObject<ViewInstance | null>, onScrub: (
 /** The mini player's progress as a soft accent wash filling it. */
 export function MiniLip({ capsule, dragging }: { capsule: boolean; dragging: number | undefined }) {
   const player = usePlayback();
+  const time = usePlaybackTime();
   const theme = useAppearance();
   const track = player.current!;
   const duration = player.status.duration || track.metadata.duration_seconds || 0;
   const enabled = player.canSeek && duration > 0 && !player.live;
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const radius = capsule ? height / 2 : 0;
-  const position = Math.max(0, Math.min(duration, dragging ?? player.seekPreview ?? player.status.currentTime));
+  const position = Math.max(0, Math.min(duration, dragging ?? player.seekPreview ?? time));
   const adjustable = useAdjustable({ label: 'Playback position', value: position, min: 0, max: duration || 1, step: 10,
     text: `${clock(position)} of ${clock(duration)}`, onChange: seconds => void player.seek(seconds), disabled: !enabled });
   const fill = duration ? position / duration : 0;

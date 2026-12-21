@@ -1,5 +1,7 @@
-import { StyleSheet, Text as NativeText, TextInput, type TextProps, type TextStyle } from 'react-native';
+import { Linking, Share, StyleSheet, Text as NativeText, TextInput, type TextProps, type TextStyle } from 'react-native';
+import { hasLinks, linkParts } from '@plyr/next-core/linked-text';
 import { useAppearance } from './appearance';
+import { toast } from './toast';
 
 function useTextStyle(style: TextProps['style'], base?: TextStyle) {
   const theme = useAppearance();
@@ -18,10 +20,19 @@ export function Text({ style, ...props }: TextProps) {
  * Words someone wrote (descriptions, bios, comments). Full text is a read-only text view:
  * double-tap or long-press a word, then drag the handles to copy any part. Truncated text,
  * or text inside a button (`whole`), copies whole on long-press so taps still reach the button.
+ * With `links` (descriptions, bios), markdown and bare web links open on tap and share on long-press; text with links copies whole.
  */
-export function Prose({ style, children, numberOfLines, whole, ...props }: TextProps & { whole?: boolean }) {
+export function Prose({ style, children, numberOfLines, whole, links, ...props }: TextProps & { whole?: boolean; links?: boolean }) {
   const theme = useAppearance();
   const styled = useTextStyle(style, { color: theme.muted, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale });
+  const parts = links && typeof children === 'string' ? linkParts(children) : undefined;
+  if (parts && hasLinks(parts)) return <NativeText selectable numberOfLines={numberOfLines} {...props} style={styled}>
+    {parts.map((part, index) => part.href
+      ? <NativeText key={index} accessibilityRole="link" style={{ color: theme.accent, textDecorationLine: 'underline' }}
+        onPress={() => void Linking.openURL(part.href!).catch(() => toast.error('couldn’t open that link'))}
+        onLongPress={() => void Share.share({ url: part.href! }).catch(() => undefined)}>{part.text}</NativeText>
+      : part.text)}
+  </NativeText>;
   if (typeof children !== 'string' || numberOfLines || whole) return <NativeText selectable numberOfLines={numberOfLines} {...props} style={styled}>{children}</NativeText>;
   return <TextInput value={children} editable={false} multiline scrollEnabled={false} accessibilityRole="text" testID={props.testID}
     style={[styled, { padding: 0, paddingTop: 0, paddingBottom: 0 }]} />;

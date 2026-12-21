@@ -30,7 +30,7 @@ class Api:
     def __init__(
         self, base: str | None = None, prefix: str | None = None, transport: httpx.AsyncBaseTransport | None = None
     ) -> None:
-        self.base = (base or os.environ.get('PLYR_API_URL', 'https://api.next.plyr.fm')).rstrip('/')
+        self.base = (base or os.environ.get('PLYR_API_URL', 'https://api.plyr.fm')).rstrip('/')
         self.prefix = prefix or os.environ.get('PLYR_NSID_PREFIX', 'fm.plyr')
         self.client = httpx.AsyncClient(
             base_url=self.base, transport=transport, timeout=20, headers={'user-agent': USER_AGENT}

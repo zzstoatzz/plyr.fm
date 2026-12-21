@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
+	import { reducedMotion, spring } from '$lib/motion';
 	import { resolve } from '$app/paths';
 	import type { Track } from '@plyr/next-core/api';
 	import { trackArtwork } from '@plyr/next-core/artwork';
@@ -23,7 +23,7 @@
 	$effect(() => {
 		const uri = player.current?.record.uri;
 		const artistDid = player.current?.artist.did;
-		if (empty || !uri) return;
+		if (!uri) return;
 		const name = untrack(() => player.current ? artistName(player.current) : '');
 		queueSuggestions.follow({ uri, artistDid, artistName: name, queue: () => ({ queue: player.queue, index: player.index }) });
 	});
@@ -52,10 +52,10 @@
 
 	/** The added card shrinks away and its neighbours close the gap; any other card that leaves (a refresh) just goes. */
 	function leave(node: HTMLElement, id: string) {
-		if (!leaving.has(id) || matchMedia('(prefers-reduced-motion: reduce)').matches) return { duration: 0 };
+		if (!leaving.has(id) || reducedMotion()) return { duration: 0 };
 		const width = node.offsetWidth;
 		const gap = parseFloat(getComputedStyle(node.parentElement ?? node).columnGap) || 0;
-		return { duration: 240, easing: cubicOut, css: (t: number, u: number) => `overflow: hidden; width: ${t * width}px; margin-inline-end: ${-u * gap}px; opacity: ${t}; transform: scale(${0.85 + 0.15 * t});` };
+		return { ...spring('snap'), css: (t: number, u: number) => `overflow: hidden; width: ${t * width}px; margin-inline-end: ${-u * gap}px; opacity: ${t}; transform: scale(${0.85 + 0.15 * t});` };
 	}
 
 	// Starters: each stack loads its tracks up front so the tile shows real covers, and keeps them for the next time the queue empties.
@@ -73,46 +73,49 @@
 		queueSuggestions.started(starter.key);
 	}
 
+	// Up to three different real covers: a stack with coverless tracks shows fewer, never blanks or the same picture twice.
 	function covers(stack: StackState | undefined) {
-		return typeof stack === 'object' ? stack.tracks.slice(0, 4) : [];
+		if (typeof stack !== 'object') return [];
+		return [...new Set(stack.tracks.map(trackArtwork).filter((src): src is string => !!src))].slice(0, 3);
 	}
 </script>
 
 {#if empty}
 	<section class="starters" aria-labelledby="queue-starters">
-		<div class="glass note">
+		<div class="lead">
 			<h2 id="queue-starters">nothing up next</h2>
-			<p>{player.current ? 'add a stack and it plays after this one.' : 'pick a stack to start listening.'}</p>
+			<p>{player.current ? 'pick something to play after this one.' : 'pick a stack to start listening.'}</p>
 		</div>
-		<div class="tiles">
-			{#each offered as starter, index (starter.key)}
+		<ul class="stacks" role="list">
+			{#each offered as starter (starter.key)}
 				{@const stack = store.stacks[starter.key]}
 				{#if stack !== 'failed' && !(typeof stack === 'object' && !stack.tracks.length)}
-					<div class="tile" class:big={index === 0}>
-						<button class="stack" type="button" tabindex="-1" aria-hidden="true" disabled={typeof stack !== 'object'} onclick={() => start(starter)}>
-							{#each { length: 4 } as _, at (at)}
-								{@const cover = covers(stack)[at]}
-								<span class="cell">{#if cover}<Artwork src={trackArtwork(cover)} eager />{/if}</span>
-							{/each}
+					{@const art = covers(stack)}
+					<li class="stack-row">
+						<button class="fan" class:one={art.length === 1} type="button" tabindex="-1" aria-hidden="true" disabled={typeof stack !== 'object'} onclick={() => start(starter)}>
+							{#each art.toReversed() as src (src)}<span><Artwork {src} eager /></span>{:else}<span class="blank"></span>{/each}
 						</button>
-						<div class="tile-row">
-							<div class="labels">
-								<strong class="truncate">{starter.key === 'playlist' && typeof stack === 'object' ? stack.label : starter.title}</strong>
-								<span class="subtle truncate">{typeof stack === 'object' ? `${stack.tracks.length} tracks · ${starter.subtitle}` : starter.subtitle}</span>
-							</div>
-							{#if starter.key === 'playlist'}
-								<button class="icon-button" type="button" aria-label="Pick another playlist" title="pick another playlist" onclick={() => queueSuggestions.reloadStack(starter.key)}><Icon name="refresh" size={16} /></button>
-							{/if}
-							<button class="plus" class:done={store.started.has(starter.key)} type="button" aria-label={`${player.current ? 'Add' : 'Play'} ${starter.title}`} disabled={typeof stack !== 'object'} onclick={() => start(starter)}>
-								<Icon name={store.started.has(starter.key) ? 'check' : player.current ? 'plus' : 'play'} size={16} />
-							</button>
+						<div class="labels">
+							<strong>{starter.key === 'playlist' && typeof stack === 'object' ? stack.label : starter.title}</strong>
+							<span class="subtle">{typeof stack === 'object' ? `${stack.tracks.length} tracks · ${starter.subtitle}` : starter.subtitle}</span>
 						</div>
-					</div>
+						{#if starter.key === 'playlist'}
+							<button class="icon-button" type="button" aria-label="Pick another playlist" title="pick another playlist" onclick={() => queueSuggestions.reloadStack(starter.key)}><Icon name="refresh" size={16} /></button>
+						{/if}
+						<button class="plus" class:done={store.started.has(starter.key)} type="button" aria-label={`${player.current ? 'Add' : 'Play'} ${starter.title}`} disabled={typeof stack !== 'object'} onclick={() => start(starter)}>
+							<Icon name={store.started.has(starter.key) ? 'check' : player.current ? 'plus' : 'play'} size={16} />
+						</button>
+					</li>
 				{/if}
 			{/each}
-		</div>
+		</ul>
 	</section>
+	{#if player.current && !player.privateMode}{@render strips()}{/if}
 {:else}
+	{@render strips()}
+{/if}
+
+{#snippet strips()}
 	{#if shownPicks.length}
 		<section aria-labelledby="queue-suggested">
 			<div class="strip-head">
@@ -128,7 +131,7 @@
 			{@render strip(shownMore)}
 		</section>
 	{/if}
-{/if}
+{/snippet}
 
 {#snippet strip(tracks: Track[])}
 	<ul class="cards" role="list">
@@ -161,23 +164,23 @@
 	.art .plus { position: absolute; z-index: 1; right: 0.35rem; bottom: 0.35rem; }
 	.plus.done { background: var(--accent); color: var(--on-accent); }
 	.plus:disabled:not(.done) { opacity: 0.5; cursor: default; }
-	.starters { display: grid; gap: 0.75rem; }
-	.glass { background: color-mix(in srgb, var(--surface) 62%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-radius: 0.9rem; }
-	.note { padding: 0.85rem 0.95rem; }
-	.note h2 { color: var(--text); font-size: var(--t-16); }
-	.note p { margin: 0.2rem 0 0; color: var(--muted); font-size: var(--t-14); }
-	.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem; }
-	.tile { display: grid; gap: 0.5rem; padding: 0.6rem; min-width: 0; border-radius: 0.9rem; border: 1px solid var(--line); background: var(--raised); }
-	.tile.big, .tile:not(.big):nth-child(2):last-child { grid-column: 1 / -1; }
-	.stack { display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; border: 0; padding: 0; border-radius: 0.6rem; background: var(--hover); cursor: pointer; aspect-ratio: 1; }
-	.big .stack { grid-template-columns: repeat(4, 1fr); aspect-ratio: auto; }
-	.cell { display: block; aspect-ratio: 1; background: var(--hover); }
-	.tile-row { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
-	.labels { flex: 1; min-width: 0; display: grid; gap: 0.05rem; }
-	.labels strong { font-size: var(--t-14-4); }
-	.labels span { font-size: var(--t-12); }
-	.tile:not(.big) .labels span { display: none; }
-	.tile .plus { box-shadow: none; border: 1.5px solid var(--line); background: transparent; }
-	.tile .plus.done { border-color: var(--accent); background: var(--accent); }
+	.starters { display: grid; gap: 0.5rem; }
+	.lead h2 { color: var(--text); font-size: var(--t-16); }
+	.lead p { margin: 0.15rem 0 0; color: var(--muted); font-size: var(--t-14); }
+	/* stacks are rows like the queue's own, pulled out by their padding so the fans line up with the hero */
+	.stacks { display: grid; gap: 0.15rem; margin: 0 -0.45rem; padding: 0; list-style: none; }
+	.stack-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem; min-width: 0; border-radius: 0.75rem; }
+	.fan { position: relative; flex: none; width: 3.9rem; height: 3.5rem; padding: 0; border: 0; background: none; cursor: pointer; }
+	.fan span { position: absolute; top: 0; left: 0; width: 3.1rem; border-radius: 0.45rem; overflow: hidden; border: 1.5px solid var(--surface); box-shadow: 0 0.2rem 0.6rem rgb(0 0 0 / 0.3); }
+	.fan span:nth-last-child(2) { left: 0.4rem; top: 0.2rem; transform: rotate(3deg); }
+	.fan span:nth-last-child(3) { left: 0.75rem; top: 0.4rem; transform: rotate(7deg); }
+	.fan.one span { left: 0.25rem; top: 0.15rem; width: 3.25rem; }
+	.fan .blank { aspect-ratio: 1; background: var(--hover); }
+	.stack-row .labels { flex: 1; min-width: 0; display: grid; gap: 0.05rem; }
+	.stack-row strong { font-size: var(--t-15-5); line-height: 1.2; overflow-wrap: anywhere; }
+	.stack-row .labels span { font-size: var(--t-12-8); color: var(--faint); line-height: 1.3; }
+	.stack-row .plus { width: 2.4rem; height: 2.4rem; box-shadow: none; border: 1.5px solid var(--line); background: transparent; }
+	.stack-row .plus.done { border-color: var(--accent); background: var(--accent); }
+	.stack-row .icon-button { color: var(--faint); }
 	.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

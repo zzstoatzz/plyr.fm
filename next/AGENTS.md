@@ -55,7 +55,8 @@ any new feature keeps its data.
 ## working here
 
 - Records are shared with production, so keep published lexicon shapes and
-  preserve fields Next does not know. Next deploys never promote production.
+  preserve fields Next does not know. A merge to main ships to production;
+  there is no staging.
 - Ship a backend change before the client change that depends on it.
 - Run affected browser checks in `next/web` and `svelte-autofixer` for
   changed Svelte files. Cover shared transitions with invariants and storage

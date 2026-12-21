@@ -8,16 +8,23 @@ import { Pill } from '../HeroPieces';
 import { ArrowSquareOut } from '../icons';
 import { toast } from '../toast';
 import { WaysIn, useWaysIn } from '../access/WaysIn';
+import { OwnedLine } from '../ownership';
 import { useTrackSelling } from './use-selling';
 import { useBuyLinks } from './storefront';
+import { useEffect } from 'react';
+import { warm } from '../playback-lookup';
 
 /** a track page's way to buy it, or, when it's closed to this listener, every way in */
 export function TrackSelling({ track, viewer }: { track: Track; viewer?: string | null }) {
   const theme = useAppearance();
   const { offer, support } = useTrackSelling(track);
   const ways = useWaysIn(track, offer, support);
+  // an open track page readies its press: the playback lookup, and for a gated track the credential, record and first bytes
+  useEffect(() => { warm(track); }, [track.id, viewer]); // eslint-disable-line react-hooks/exhaustive-deps
   const buyLinks = useBuyLinks();
   const closed = !isPrivateTrack(track) && !isOpen(track) && !!track.access.space_uri && viewer !== track.artist.did;
+  // a buyer (or the artist) sees that they own it, never a buy link or a way in
+  if (ways.owned) return <OwnedLine owned={ways.owned} />;
   if (closed && !ways.admitted) return <WaysIn track={track} view={ways} />;
   if (!offer || !buyLinks) return null;
   return <View style={styles.buy}>

@@ -2,7 +2,8 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import type { ChartEntry, ListSummary } from '@plyr/next-core/api';
-	import { api } from '$lib/api';
+	import { kept, reads } from '$lib/session-reads';
+	import { chartArtists } from '@plyr/next-core/search/explore';
 	import { artistName, trackHref } from '$lib/tracks';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
@@ -14,29 +15,27 @@
 		selectRecent: (event: MouseEvent, query: string) => void;
 		clear: () => void;
 	} = $props();
-	let charts = $state.raw<ChartEntry[]>();
-	let lists = $state.raw<ListSummary[]>();
+	let charts = $state.raw<ChartEntry[] | undefined>(reads.chart.peek('month:14'));
+	let lists = $state.raw<ListSummary[] | undefined>(reads.explorePlaylists.peek(''));
 	let chartError = $state(false);
 	let listError = $state(false);
-	let chartRequest: AbortController | undefined;
 	let live = false;
-	const artists = $derived([...new Map((charts ?? []).map(({ track }) =>
-		[track.artist.did, track])).values()].slice(0, 10));
+	const artists = $derived(chartArtists((charts ?? []).map(({ track }) => track)));
 
 	function loadChart() {
 		chartError = false;
-		chartRequest = new AbortController();
-		const { signal } = chartRequest;
-		void api.chart('month', 14, signal).then(
-			({ data }) => { if (!signal.aborted) charts = data; },
-			() => { if (!signal.aborted) chartError = true; }
+		const show = (data: ChartEntry[]) => { if (live) charts = data; };
+		void kept(reads.chart, 'month:14', show).then(
+			show,
+			() => { if (live) chartError = true; }
 		);
 	}
 
 	function loadLists() {
 		listError = false;
-		void api.playlists({ limit: 8 }).then(
-			({ data }) => { if (live) lists = data; },
+		const show = (data: ListSummary[]) => { if (live) lists = data; };
+		void kept(reads.explorePlaylists, '', show).then(
+			show,
 			() => { if (live) listError = true; }
 		);
 	}
@@ -45,13 +44,13 @@
 		live = true;
 		loadChart();
 		loadLists();
-		return () => { live = false; chartRequest?.abort(); };
+		return () => { live = false; };
 	});
 </script>
 
 <div class="explore">
 	{#if recent.length}
-		<section aria-labelledby="recent-searches">
+		<section aria-labelledby="recent-searches" data-testid="recent-searches">
 			<header><h2 id="recent-searches">recent searches</h2><button class="text-button clear" type="button" onclick={clear}>clear</button></header>
 			<ul class="recent">
 				{#each recent as query (query)}<li><a href={searchHref(query)} onclick={event => selectRecent(event, query)}><Icon name="clock" size={16} /><span>{query}</span></a></li>{/each}
@@ -78,7 +77,7 @@
 	</section>
 
 	{#if artists.length}
-		<section aria-labelledby="discover-artists">
+		<section aria-labelledby="discover-artists" data-testid="search-artists">
 			<header><h2 id="discover-artists">artists to explore</h2></header>
 			<ul class="people">
 				{#each artists as track (track.artist.did)}
@@ -94,7 +93,7 @@
 		</section>
 	{/if}
 
-	<section aria-labelledby="discover-playlists">
+	<section aria-labelledby="discover-playlists" data-testid="search-playlists">
 		<header><h2 id="discover-playlists">playlists</h2></header>
 		{#if listError}
 			<p class="subtle">could not load playlists.</p><button class="text-button" type="button" onclick={loadLists}>retry playlists</button>

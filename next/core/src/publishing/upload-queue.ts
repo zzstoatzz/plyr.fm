@@ -5,13 +5,15 @@ import type { CreateReservation } from './create-operation';
 import { audioLabel, sniffAudioSource } from '../audio-format.ts';
 import { uploadPublication, type ChunkReader, type UploadOperation, type UploadStatus, type UploadStorage, type transferParts } from './upload-model.ts';
 import { originalOnPds, processingStep, retryDelay, transient, uploadInProgress, uploadRoute, type UploadJobView, type UploadPhase } from './upload-queue-model.ts';
-import { repoOk, uploadRepoBlob, type RepoRpc } from './repo-rpc.ts';
+import { repoOk, RepoResponseError, uploadRepoBlob, type RepoRpc } from './repo-rpc.ts';
 import { canReplaceTrackAudio, validateReplacementAudio } from './track-audio.ts';
 import type { UploadTransport } from './upload-transport';
 import type { UploadRecoveryDisposition } from './upload-recovery';
 import { draftInRecovery, queuedUploadDraft, reattachQueuedUpload, type QueuedUploadDraft, type QueuedUploadDrafts } from './queued-upload-draft.ts';
 
 type Job = UploadJobView & { owner: Did; draft?: QueuedUploadDraft; input?: NewTrack; file?: MediaFile; operation?: UploadOperation; rkey?: string; uploadId?: string; handedOff?: boolean; buyLinkFor?: string;
+  /** failed in a way the same upload could get past by going again (not a refusal that needs a change first) */
+  again?: boolean;
   /** the published track getting new audio */
   replace?: { uri: string };
   /** stops this job's requests, waits and transfer when the artist stops it */
@@ -66,12 +68,18 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   const listeners = new Set<() => void>();
 
   function publish() {
-    const finished = jobs.filter(job => job.phase === 'done' || (job.phase === 'failed' && !job.input));
-    const stale = new Set(finished.slice(0, Math.max(0, finished.length - KEEP_FINISHED)));
+    // a batch (an album's tracks, or a lone track) goes only once all of it is finished, and whole, oldest first
+    const batch = (job: Job) => job.input?.album?.trim() || job.draft?.album?.trim() || job.id;
+    const finishedJob = (job: Job) => job.phase === 'done' || (job.phase === 'failed' && !job.input);
+    const open = new Set(jobs.filter(job => !finishedJob(job)).map(batch));
+    const finished = [...new Set(jobs.filter(job => finishedJob(job) && !open.has(batch(job))).map(batch))];
+    const old = new Set(finished.slice(0, Math.max(0, finished.length - KEEP_FINISHED)));
+    const stale = new Set(jobs.filter(job => old.has(batch(job))));
     if (stale.size) jobs = jobs.filter(job => !stale.has(job));
-    snapshot = jobs.map(({ id, owner, title, phase, progress, uri, error, draft, operation, kind, input, cover }) => {
+    snapshot = jobs.map(({ id, owner, title, phase, progress, uri, error, draft, operation, kind, input, cover, step, route }) => {
       const group = input?.album ?? draft?.album, image = cover ?? input?.artwork ?? undefined;
-      return { id, draftId: draft?.id ?? operation?.draftId, owner, title, phase, progress, uri, error, ...(kind ? { kind } : {}), ...(group ? { group } : {}), ...(image ? { cover: image } : {}) };
+      return { id, draftId: draft?.id ?? operation?.draftId, owner, title, phase, progress, uri, error, ...(step ? { step } : {}), ...(route ? { route } : {}),
+        ...(kind ? { kind } : {}), ...(group ? { group } : {}), ...(image ? { cover: image } : {}) };
     });
     for (const listener of listeners) listener();
   }
@@ -130,6 +138,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   async function finishCreate(job: Job, uri: string, autoTag?: boolean, operation?: UploadOperation, addTo?: string) {
     // the track is already up, so an album that can't take it is reported on the finished upload, not as a failure.
     // it joins before the stored operation goes, so a reload in between still knows which album it was for
+    if (addTo) patch(job, { step: 'album' });
     const albumProblem = addTo ? await withRetries(job, () => createPds(session(job)).albumOrganization().appendUpload(addTo, uri))
       .then(() => undefined, () => 'could not add it to the album') : undefined;
     const pds = createPds(session(job));
@@ -147,7 +156,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     };
     try {
       live(job);
-      await withRetries(job, () => createPds(session(job)).uploadTrack(input, reservation, { id: draft.id, handedOff }));
+      await withRetries(job, () => createPds(session(job)).uploadTrack(input, reservation, { id: draft.id, handedOff }, step => patch(job, { step })));
     } catch (failure) {
       // A reauthentication or lost reply can interrupt a create that still reached the PDS: settle it at the same address.
       const pds = createPds(session(job));
@@ -173,7 +182,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       if (!file) throw new PlainError('reselect the original file on the upload page');
       status = await withRetries(job, () => sendParts(operation, openUploadReader(file), transport,
         async bytes => hex(await sha256(bytes)), abort.signal,
-        (sent, checking) => patch(job, { phase: 'uploading', progress: checking ? undefined : sent / operation.sizeBytes })));
+        (sent, checking) => patch(job, { phase: 'uploading', step: undefined, progress: checking ? undefined : sent / operation.sizeBytes })));
     }
     // every byte is in: the converter and the server's own checks carry it from here
     job.transferred?.();
@@ -188,7 +197,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
         status = await withRetries(job, () => transport.retryProcessing());
         continue;
       }
-      if (job.phase !== 'processing') patch(job, { phase: 'processing', progress: undefined });
+      if (job.phase !== 'processing') patch(job, { phase: 'processing', step: undefined, progress: undefined });
       await sleep(POLL_MS, abort.signal);
       const nudge = Date.now() - nudged > NUDGE_MS;
       if (nudge) nudged = Date.now();
@@ -200,12 +209,13 @@ export function createUploadQueue<Rpc extends RepoRpc>({
 
   async function publishService(job: Job, operation: UploadOperation, transport: UploadTransport, status: UploadStatus) {
     live(job);
-    patch(job, { phase: 'publishing' });
+    patch(job, { phase: 'publishing', step: 'record' });
     if (status.state !== 'published') {
       const audioUrl = status.audioUrl!, ready = uploadPublication(operation, status);
       if (operation.replaces) await withRetries(job, () => createPds(session(job)).replaceTrackAudio(operation.uri, { audioUrl, original: operation.replaces!.original,
         fileType: String(ready.record.fileType), duration: typeof ready.record.duration === 'number' ? ready.record.duration : undefined }));
       else if ((await withRetries(job, () => createPds(session(job)).uploadedTrack(ready, audioUrl, true))).state !== 'accepted') throw new PlainError('a different record already uses this address');
+      patch(job, { step: 'live' });
       for (let check = 0; status.state !== 'published' && check < 3; check++) {
         if (check) await sleep(POLL_MS);
         status = await withRetries(job, () => transport.activate());
@@ -236,10 +246,12 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       throw new PlainError('this queued upload has already moved to upload recovery');
     }
     const auth = session(job), pds = createPds(auth);
+    patch(job, { step: 'reading' });
     const duration = input.duration ?? await measureAudioDuration(input.file).catch(() => undefined);
     const ready = { ...input, duration };
     const format = await sniffFile(input.file);
     const route = uploadRoute(input.file, format, duration, !!input.waysIn?.length);
+    patch(job, { route: route.kind });
     if (route.kind === 'service' && !auth.uploadStorage) throw new PlainError('sign in again to allow plyr.fm storage');
     if (route.kind === 'service' && input.downloadPolicy && input.downloadPolicy !== 'open') throw new PlainError('downloads stay on for tracks in plyr.fm storage');
     if (input.buyLink && !saveBuyLink) throw new PlainError('sign in again to save buy links');
@@ -252,8 +264,10 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     if (route.kind === 'pds') return oneRecordAtATime(() => runPds(job, ready, reservation, draft));
     const label = audioLabel(format!);
     // the original stays the artist's: on their PDS whenever it fits a blob, beside plyr.fm's playable copy
+    if (originalOnPds(input.file)) patch(job, { step: 'original' });
     const original = originalOnPds(input.file) ? await withRetries(job, () => uploadOriginal(session(job).rpc!, input.file, label.contentType)) : undefined;
-    const record = await pds.prepareTrackRecord(ready);
+    // it sends the cover to the PDS, so a dropped connection there tries again like every other request
+    const record = await withRetries(job, () => createPds(session(job)).prepareTrackRecord(ready, step => patch(job, { step })));
     live(job);
     const operation: UploadOperation = { ...reservation, draftId: draft.id, record: { ...record, fileType: label.fileType, ...(original ? { audioBlob: original } : {}) }, uploadId: randomUUID(),
       name: input.file.name, sizeBytes: input.file.size, ...label, ...(route.processing ? { processing: route.processing } : {}), ...(input.autoTag ? { autoTag: true } : {}), ...(input.addTo ? { addTo: input.addTo } : {}) };
@@ -276,6 +290,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   /** New audio for a published track, routed like a new upload by what its bytes are; the track keeps its old audio until the last step. */
   async function runReplace(job: Job, uri: string, file: MediaFile) {
     const auth = session(job), pds = createPds(auth);
+    patch(job, { step: 'reading' });
     const current = await withRetries(job, () => pds.myTrack(uri));
     if (!canReplaceTrackAudio(current.value as Record<string, unknown>)) throw new PlainError('replace protected or restricted audio in the current app.');
     validateReplacementAudio(current.value as Record<string, unknown>, file);
@@ -284,10 +299,10 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     const route = uploadRoute(file, format, duration);
     const label = audioLabel(format!);
     live(job);
-    patch(job, { phase: 'uploading', progress: undefined });
+    patch(job, { phase: 'uploading', progress: undefined, route: route.kind, step: route.kind === 'pds' ? 'audio' : originalOnPds(file) ? 'original' : undefined });
     if (route.kind === 'pds') {
       const blob = await withRetries(job, () => uploadOriginal(session(job).rpc!, file, label.contentType));
-      patch(job, { phase: 'publishing' });
+      patch(job, { phase: 'publishing', step: 'record' });
       await withRetries(job, () => createPds(session(job)).replaceTrackAudio(uri, { blob, file, duration, fileType: label.fileType }));
       patch(job, { phase: 'done', uri });
       return;
@@ -318,7 +333,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
   function enqueueSaved(operation: UploadOperation, file?: MediaFile) {
     if (alreadyQueued(operation)) return;
     const title = typeof operation.record.title === 'string' ? operation.record.title : operation.name;
-    const job: Job = { id: randomUUID(), owner: operation.owner, title, phase: 'waiting', operation, file, uploadId: operation.uploadId, rkey: operation.rkey };
+    const job: Job = { id: randomUUID(), owner: operation.owner, title, phase: 'waiting', operation, file, uploadId: operation.uploadId, rkey: operation.rkey, route: 'service' };
     const previous = jobs.find(item => item.owner === operation.owner && item.uploadId === operation.uploadId && item.phase === 'awaiting-publication');
     if (previous) onDismiss?.(previous);
     jobs = [...jobs.filter(item => item !== previous), job];
@@ -336,6 +351,7 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       else if (job.buyLinkFor) { const subject = job.buyLinkFor; job.buyLinkFor = undefined; void saveBuyLink?.(() => session({ owner: job.owner }), subject, undefined).catch(() => undefined); }
       // a replacement's storage copy is named by no record until its last step, so it goes rather than wait out its expiry
       if (job.replace && job.operation) void createUploadTransport(getAuth(), job.operation, () => undefined, new AbortController().signal).cancel().catch(() => undefined);
+      job.again = transient(failure) || !(failure instanceof PlainError || failure instanceof RepoResponseError);
       patch(job, { phase: 'failed', error: plainMessage(failure)?.replace(/\.$/, '') });
     } finally {
       job.transferred?.();
@@ -370,14 +386,14 @@ export function createUploadQueue<Rpc extends RepoRpc>({
    */
   async function stop(job: Job) {
     if (job.stopped || !(uploadInProgress(job.phase) || job.phase === 'failed')) return;
+    // a track writing its record is up: it finishes and settles, so nothing it saved blocks the next upload
+    if (job.phase === 'publishing') return void await job.work;
     job.stopped = true;
     job.abort?.abort();
     await job.work;
-    // a record already written means the track is up; it stays, with its buy link
-    const phase = job.phase as UploadPhase;
-    const landed = phase === 'publishing' || phase === 'done';
-    if (!landed) remove(job);
-    if (landed) return;
+    // a record written while the stop landed means the track is up; it stays, with its buy link
+    if (['publishing', 'done'].includes(job.phase as UploadPhase)) return;
+    remove(job);
     const operation = job.operation;
     if (operation) {
       const auth = getAuth();
@@ -389,6 +405,9 @@ export function createUploadQueue<Rpc extends RepoRpc>({
     if (job.draft && !job.handedOff) await queuedDrafts.take(job.draft).catch(() => undefined);
     if (job.buyLinkFor) void saveBuyLink?.(() => session({ owner: job.owner }), job.buyLinkFor, undefined).catch(() => undefined);
   }
+
+  // failed before anything was handed to the PDS or plyr.fm storage, with its file still in hand
+  const retryable = (job: Job) => job.owner === getAuth().did && job.phase === 'failed' && !!job.again && !!job.input && !!job.draft && !job.handedOff;
 
   function enqueueDraft(draft: QueuedUploadDraft, input: NewTrack) {
     const job: Job = { id: draft.id, owner: draft.owner, title: draft.title.trim(), phase: 'waiting', draft, input, file: input.file };
@@ -423,9 +442,12 @@ export function createUploadQueue<Rpc extends RepoRpc>({
       if (draft.owner !== getAuth().did) throw new PlainError('sign in to the account that queued it.');
       const previous = jobs.find(job => job.id === draft.id && job.owner === draft.owner);
       if (previous && !(draft.reservedRkey && previous.phase === 'failed' && !previous.handedOff)) return;
-      const input = reattachQueuedUpload(draft, file, artwork);
-      if (previous) remove(previous);
-      enqueueDraft(draft, input);
+      // the saved copy can have changed since the page read it (its album made meanwhile names the album)
+      void queuedDrafts.load(draft.owner).then(saved => saved.find(item => item.id === draft.id) ?? draft, () => draft).then(current => {
+        const input = reattachQueuedUpload(current, file, artwork);
+        if (previous) remove(previous);
+        enqueueDraft(current, input);
+      });
     },
     /** Pick up saved plyr-storage uploads whose bytes already arrived, e.g. after a reload. */
     async resume(owner: Did) {
@@ -469,6 +491,25 @@ export function createUploadQueue<Rpc extends RepoRpc>({
         return input;
       });
     },
+    /**
+     * Sends a failed upload again as it was. It reads its saved draft, so an album track keeps its address
+     * and, if the album was made while it was failed, joins it at the end.
+     */
+    async retry(id: string) {
+      const job = jobs.find(item => item.id === id && retryable(item));
+      if (!job?.draft || !job.input) return;
+      // a second tap while the draft is read finds nothing to retry
+      job.again = false;
+      const saved = (await queuedDrafts.load(job.owner)).find(draft => draft.id === job.draft!.id);
+      if (!saved) { remove(job); throw new PlainError('this upload has already moved to upload recovery'); }
+      // the same place in the list, so an album keeps its numbering
+      const input = { ...job.input, ...(saved.addTo ? { addTo: saved.addTo } : {}) };
+      const next: Job = { id: saved.id, owner: saved.owner, title: saved.title.trim(), phase: 'waiting', draft: saved, input, file: input.file };
+      jobs = jobs.map(item => item === job ? next : item);
+      patch(next, {});
+      void drain();
+    },
+    retryable: (id: string) => jobs.some(job => job.id === id && retryable(job)),
     dismissRecovery(operation: UploadOperation, disposition: UploadRecoveryDisposition) {
       if (operation.owner !== getAuth().did) return;
       const job = jobs.find(item => item.phase === 'awaiting-publication' && item.owner === operation.owner &&

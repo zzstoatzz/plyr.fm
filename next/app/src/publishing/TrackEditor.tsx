@@ -17,6 +17,8 @@ import { createPds, TrackRevisionConflict, type MediaFile } from '../pds';
 import { isOpen } from '@plyr/next-core/access/policy';
 import { recordTags } from '@plyr/next-core/publishing/track-tags';
 import { TagsField } from './TagsField';
+import { ContentLabels } from './ContentLabels';
+import { recordSelfLabels } from '@plyr/next-core/content-labels';
 import { Chip, clock, FieldError } from './UploadPieces';
 import { displayUrl, trackArtwork } from '@plyr/next-core/artwork';
 import { ImageSquare, PencilSimple, Waveform } from '../icons';
@@ -116,6 +118,8 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
   const [description, setDescription] = useState(text('description'));
   const [tags, setTags] = useState((data.tags ?? []).join('\n'));
   const [tagsEdited, setTagsEdited] = useState(false);
+  const [explicit, setExplicit] = useState(() => recordSelfLabels(revision.value).includes('explicit'));
+  const [sexual, setSexual] = useState(() => recordSelfLabels(revision.value).includes('sexual'));
   const [artwork, setArtwork] = useState<MediaFile | null>();
   const [audio, setAudio] = useState<MediaFile>();
   const [error, setError] = useState<string>();
@@ -165,7 +169,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
       const rules = moving && to === 'supporters' ? await choiceRules(access) : [];
       let status = await pds.editTrack(track.record.uri, {
         title, album, description, artwork, tags: tagsEdited ? tags.split('\n') : undefined,
-        listed: to === 'only-you' ? undefined : options.listed, downloads: to === 'only-you' ? undefined : choiceDownloads(access, options),
+        listed: to === 'only-you' ? undefined : options.listed, downloads: to === 'only-you' ? undefined : choiceDownloads(access, options), explicit, sexual,
       }, latestRevision.current);
       if (!current()) return;
       if (moving) {
@@ -181,11 +185,9 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
         await uploadQueue.replaceAudio(track.record.uri, audio, title || track.metadata.title, track.media?.artwork?.url ?? undefined);
       }
       setSaved(true);
-      if (to === 'only-you' || status === 'indexed' || status === 'deleted' || status === 'absent') {
-        router.replace({ pathname: '/track/[id]', params: { id: trackIdAfter(auth.did!, track.record.rkey, track.id, to) } });
-        return;
-      }
-      setError(status === 'rejected' ? 'saved to your PDS. the catalog rejected the change.' : 'saved to your PDS. the catalog is catching up.');
+      if (status === 'rejected') toast.error('saved, but plyr.fm couldn’t show the change yet');
+      else if (status === 'pending' && to !== 'only-you') toast.success('saved. it can take a moment to show everywhere');
+      router.replace({ pathname: '/track/[id]', params: { id: trackIdAfter(auth.did!, track.record.rkey, track.id, to) } });
     } catch (failure) {
       locked.current = false;
       if (current()) {
@@ -228,7 +230,6 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
   const theme = useAppearance();
   const picked = usePreviewUri(artwork ?? null);
   const cover = artwork === null ? undefined : picked ?? trackArtwork(track);
-  if (saved) return <Action label="View track" onPress={() => router.replace({ pathname: '/track/[id]', params: { id: track.id } })} />;
   const replaceable = isOpen(track) && canReplaceTrackAudio(revision.value);
   return <>
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14 }}>
@@ -255,6 +256,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
     <Field label="Album" value={album} onChangeText={setAlbum} maxLength={256} editable={!busy} placeholder="optional" />
     <TagsField value={tags} onChange={value => { setTags(value); setTagsEdited(true); }} disabled={busy} />
     <Field label="Description" value={description} onChangeText={setDescription} maxLength={5000} multiline editable={!busy} placeholder="liner notes, credits, lyrics…" style={{ minHeight: 110 }} />
+    <ContentLabels explicit={explicit} sexual={sexual} onExplicit={setExplicit} onSexual={setSexual} disabled={busy} />
     <View style={{ gap: 8, marginTop: 8 }} onLayout={event => { if (!revealed.current) { revealed.current = true; scrollTo?.(Math.max(0, event.nativeEvent.layout.y - 8)); } }}>
       <AccessSection access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}
         artist={track.metadata.artist_name || track.artist.profile.display_name || track.artist.profile.handle} title={title || track.metadata.title} artwork={artwork ?? null}

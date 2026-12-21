@@ -35,7 +35,12 @@ export async function admitUpload({ UPLOAD_AUTHORIZE_METHOD, UPLOAD_COORDINATOR_
   const admission = await fetcher(`${UPLOAD_COORDINATOR_URL}/v1/uploads/authorize`, { method: 'POST', signal, redirect: 'error', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ serviceToken: token.token, uploadId: fields.uploadId, recordUri: fields.recordUri, sizeBytes: fields.sizeBytes,
       contentType: fields.contentType, fileType: fields.fileType, visibility: 'public', downloadPolicy: 'open', processing: fields.processing }) });
-  if (!admission.ok) throw new UploadRequestError(admission.status, admission.status === 403 ? 'large uploads are not allowed for this account.' : 'large upload service is unavailable. try again.');
+  if (!admission.ok) {
+    const refusal: unknown = admission.status === 403 ? await admission.json().catch(() => undefined) : undefined;
+    const code = refusal && typeof refusal === 'object' && 'error' in refusal && typeof refusal.error === 'string' ? refusal.error : undefined;
+    if (code === 'TermsRequired') throw new UploadRequestError(403, "accept plyr.fm's updated terms to upload. reopen plyr.fm to read them.", code);
+    throw new UploadRequestError(admission.status, admission.status === 403 ? 'large uploads are not allowed for this account.' : 'large upload service is unavailable. try again.');
+  }
   const value: unknown = await admission.json();
   if (!value || typeof value !== 'object' || !('uploadUrl' in value) || !('capability' in value) || !('expiresAt' in value)
     || typeof value.uploadUrl !== 'string' || typeof value.capability !== 'string' || typeof value.expiresAt !== 'number' || value.expiresAt <= Date.now() || value.expiresAt > Date.now() + 600000 || !value.capability || value.capability.length > 4096) throw new Error('invalid upload admission.');

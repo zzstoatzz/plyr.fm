@@ -4,6 +4,8 @@ import { canonicalId, uriFromId } from './record-ids.ts';
 import { readableError } from './api-errors.ts';
 import { parseTrackWaveform, type TrackWaveformBody } from './track-waveform.ts';
 import { PlainError } from './plain-error.ts';
+import type { TrackBuyers } from './track-buyers.ts';
+import type { StorefrontCheck } from './access/stores.ts';
 
 export interface Page<T> {
 	object: 'list';
@@ -65,6 +67,8 @@ export interface Artist {
 	offers?: { subject: string; url: string; amount?: number | null; currency?: string | null }[];
 	/** links the artist shows on their page; see artist-page.ts */
 	links?: { url: string; label?: string | null }[];
+	/** the owner shows their likes to visitors of their page; missing means no */
+	show_liked_on_profile?: boolean;
 	/** what sits behind the artist's page; null or missing is their photo, blurred */
 	backdrop?: { kind: string; color?: string | null; image?: string | null } | null;
 	/** stores whose receipts would open this artist's tracks (see access/providers.ts) */
@@ -198,8 +202,9 @@ export class ApiError extends PlainError {
 
 /** What a failed play tells the appview: no account, no listener, and the audio host rather than its full URL. */
 export interface PlaybackProblemReport {
-	/** where the app gave up: looking up or attaching audio, the player's own error, audio that never started, a seek, or the account queue */
-	stage: 'load' | 'player' | 'startup' | 'seek' | 'queue';
+	/** where the app gave up: looking up or attaching audio, the player's own error, audio that never started, a seek, the account queue,
+	 * or the app itself stopped answering taps while this track played */
+	stage: 'load' | 'player' | 'startup' | 'seek' | 'queue' | 'stall';
 	error: string;
 	/** the device's recent playback events (`playbackTrail`), so the report says how it got there */
 	trail?: string;
@@ -317,6 +322,9 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		},
 		trackLikes: (id: string, cursor?: string) =>
 			get<Page<TrackLike>>(xrpc('getTrackLikes'), { uri: uriFromId(id), limit: 30, cursor }),
+		/** who holds a store-signed receipt for the track, and what buying it means */
+		trackBuyers: (id: string, signal?: AbortSignal) =>
+			get<TrackBuyers>(xrpc('getTrackBuyers'), { uri: uriFromId(id) }, signal),
 		trackComments: (id: string, signal?: AbortSignal) =>
 			get<TrackCommentPage>(xrpc('getTrackComments'), { uri: uriFromId(id) }, signal),
 		tracks: ({ artist_did, hidden_tag, ...p }: { limit?: number; cursor?: string; artist_did?: string; tag?: string[]; hidden_tag?: string[] } = {}, signal?: AbortSignal) =>
@@ -328,6 +336,9 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		playback: (id: string, options?: { fresh?: boolean }) => options?.fresh
 			? request<Playback>(`${origin}${xrpc('getPlayback')}?${new URLSearchParams({ uri: uriFromId(id) })}`, 15_000, undefined, { cache: 'no-store' })
 			: get<Playback>(xrpc('getPlayback'), { uri: uriFromId(id) }),
+		/** whether `storefront` (a DID) is a storefront that can sign `provider`'s receipts */
+		checkStorefront: (provider: string, storefront: string, signal?: AbortSignal) =>
+			get<{ result: StorefrontCheck }>(xrpc('checkStorefront'), { provider, storefront }, signal).then(body => body.result),
 		/** null until the track's public audio has been measured */
 		trackWaveform: (uri: string, signal?: AbortSignal) => get<TrackWaveformBody>(xrpc('getTrackWaveform'), { uri }, signal)
 			.then(parseTrackWaveform, error => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),

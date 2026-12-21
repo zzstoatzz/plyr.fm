@@ -24,7 +24,7 @@ single that shares a track with it. `subject` optionally names the
 | `members` | the listed DIDs (public list, max 512) |
 | `supporter` | anyone with a broker-verified `network.attested.payment` to the artist, any amount |
 | `purchase` | a verified payment to the artist at or above `amount` in `currency`, whose `entitlements` include this policy record's uri |
-| `receipt` (experimental) | a receipt from the `storefront` the artist named, for the `product` they named, checked by the verifier for `provider` |
+| `receipt` (experimental) | a receipt of record type `format`, signed by the store DID `issuer`, for the `good` (at-uri) the artist named or a bundle that grants it; checked by the verifier for that format |
 
 `supporter` and `purchase` take optional `brokers`; absent means the
 deployment's `SUPPORT_TRUSTED_BROKERS` (default: Atmosphere Money). payments are
@@ -71,7 +71,7 @@ To add a provider:
    covers. Never read a price, merchant or status from an unsigned field.
 2. Write a `Verifier` that, given the reader's DID and the rule, finds a
    receipt in the reader's repo (through `Records`) and checks it against the
-   rule's storefront and product. Cover it with fixtures from real records and
+   rule's issuer and good. Cover it with fixtures from real records and
    a fuzz target, like `attested.zig`.
 3. Add it to `providers.builtin`, add a matching `ReceiptProvider` (name and
    checkout link) to `next/core/src/access/providers.ts`, and switch it on for

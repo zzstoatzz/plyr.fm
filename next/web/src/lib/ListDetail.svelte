@@ -19,8 +19,11 @@
 	import { compactCount } from './listening/format';
 	import { api } from './api';
 	import { offerFor, offerLabel, type Offer } from '@plyr/next-core/selling';
+	import { releaseOwned } from '$lib/ownership.svelte';
+	import OwnedLine from '$lib/access/OwnedLine.svelte';
 
-	let { list: indexed }: { list: ListDetail } = $props();
+	// onlyYou: read from the owner's own space; no share, no buy link, its own editor
+	let { list: indexed, onlyYou = false, reload }: { list: ListDetail; onlyYou?: boolean; reload?: () => Promise<void> } = $props();
 	let account = $state.raw(auth.getAuth());
 	let editing = $state(false);
 	let copied = $state(false);
@@ -30,7 +33,10 @@
 	const accepted = $derived(pending?.rpc === account.rpc && pending.revision.uri === indexed.record.uri ? pending : undefined);
 	const list = $derived(accepted ? applyCollectionRevision(indexed, accepted.revision, accepted.tracks) : indexed);
 	let offer = $state.raw<Offer>();
+	// a receipt for this release (or being its artist) replaces the buy link with "you bought this"
+	const bought = releaseOwned(() => onlyYou ? undefined : { uri: indexed.record.uri, artist: indexed.owner.did, track: tracks[0]?.id });
 	onMount(() => {
+		if (onlyYou) return;
 		const controller = new AbortController();
 		api.artist(indexed.owner.did, controller.signal).then(artist => { offer = offerFor(artist, [indexed.record.uri]); }).catch(() => {});
 		return () => controller.abort();
@@ -59,6 +65,8 @@
 		if (status === 'indexed') void invalidateAll();
 	}
 	const title = $derived(list.metadata.name || (list.object === 'album' ? 'untitled album' : 'untitled playlist'));
+	// the play label goes to plyr.fm's queue service, so an only-you playlist's name never does
+	const playLabel = $derived(onlyYou ? 'playlist' : title);
 	const tracks = $derived(list.members.flatMap(member => member.track ? [member.track] : []));
 	const seconds = $derived(tracks.reduce((total, track) => total + (track.metadata.duration_seconds ?? 0), 0));
 	const year = $derived(list.object === 'album' ? new Date(list.metadata.created_at).getFullYear() : NaN);
@@ -80,7 +88,7 @@
 			const j = Math.floor(Math.random() * (i + 1));
 			[order[i], order[j]] = [order[j], order[i]];
 		}
-		if (order[0]) player.play(order[0], order, title);
+		if (order[0]) player.play(order[0], order, playLabel);
 	}
 	function addToQueue() {
 		queueRequest = list.record.uri;
@@ -104,6 +112,7 @@
 			<p class="kind">{list.object}</p>
 			<h1>{title}</h1>
 			<div class="meta">
+				{#if onlyYou}<span class="hero-chip"><Icon name="lock" size={14} /> only you</span>{/if}
 				{#if owner}<a class="owner" href={`/u/${list.owner.did}`}><Artwork src={owner.avatar_url ?? undefined} />{owner.display_name || owner.handle}</a>{/if}
 				<span class="hero-chip"><b>{tracks.length.toLocaleString()}</b> {tracks.length === 1 ? 'track' : 'tracks'}</span>
 				{#if seconds > 0}<span class="hero-chip"><b>{catalogRuntime(seconds)}</b></span>{/if}
@@ -112,11 +121,12 @@
 				{#if list.metrics.member_count > tracks.length}<span class="hero-chip">{list.metrics.member_count - tracks.length} unavailable</span>{/if}
 			</div>
 			<div class="actions">
-				<PlayButton class="hero-pill primary" text name={title} context={tracksContext(tracks)} disabled={!tracks.length} start={() => player.play(tracks[0], tracks, title)} />
-				{#if offer}<a class="hero-pill buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" /> <span>buy · {offerLabel(offer)}</span></a>{/if}
+				<PlayButton class="hero-pill primary" text name={title} context={tracksContext(tracks)} disabled={!tracks.length} start={() => player.play(tracks[0], tracks, playLabel)} />
+				{#if bought.current}<OwnedLine owned={bought.current} />
+				{:else if offer}<a class="hero-pill buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" /> <span>buy · {offerLabel(offer)}</span></a>{/if}
 				<button type="button" class="hero-pill" aria-label={`Add ${title} to queue`} disabled={!tracks.length || !player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={addToQueue}><Icon name="queue" /> <span class="long">Add to queue</span><span class="short">Queue</span></button>
 				{#if tracks.length > 1}<button type="button" class="hero-round" aria-label={`Shuffle ${title}`} onclick={shuffle}><Icon name="shuffle" /></button>{/if}
-				<button type="button" class="hero-round" aria-label={`Share ${title}`} onclick={share}><Icon name="share" /></button>
+				{#if !onlyYou}<button type="button" class="hero-round" aria-label={`Share ${title}`} onclick={share}><Icon name="share" /></button>{/if}
 			</div>
 			{#if owned && !editing}<button type="button" class="text-button edit" onclick={() => { editing = true; }}>edit {list.object}</button>{/if}
 			{#if copied}<p role="status" class="subtle">link copied</p>{/if}
@@ -127,7 +137,18 @@
 	{#if accepted}
 		<p class="state" role="status">{accepted.status === 'rejected' ? 'saved to your account. the catalog could not apply it.' : 'saved to your account. the catalog is catching up.'}</p>
 	{/if}
-	{#if editing && owned}
+	{#if editing && owned && onlyYou}
+		{#key account.rpc}
+			{#await import('./collections/OnlyYouEditor.svelte')}
+				<Loading label="loading editor" inline />
+			{:then editor}
+				<editor.default {account} {list} saved={async () => { editing = false; await reload?.(); }} close={() => { editing = false; }} />
+			{:catch}
+				<p role="alert" class="state">could not open the editor.</p>
+				<button type="button" class="text-button" onclick={() => { editing = false; }}>close editor</button>
+			{/await}
+		{/key}
+	{:else if editing && owned}
 		{#key account.rpc}
 			{#await import('./collections/CollectionEditor.svelte')}
 				<Loading label="loading editor" inline />
@@ -139,9 +160,9 @@
 			{/await}
 		{/key}
 	{:else}
-		<section class="members" aria-label={`${title} tracks`}>
+		<section class="members one-line-rows" aria-label={`${title} tracks`}>
 			{#each list.members as member, index (member.position)}
-				{#if member.track}<TrackRow track={member.track} collection={tracks} label={title} number={list.object === 'album' ? index + 1 : undefined} />
+				{#if member.track}<TrackRow track={member.track} collection={tracks} label={playLabel} number={list.object === 'album' ? index + 1 : undefined} />
 				{:else}<p class="state unavailable">{#if list.object === 'album'}<span class="number">{index + 1}</span>{/if}<span>track unavailable</span></p>{/if}
 			{:else}
 				<p class="state">no tracks yet.</p>
@@ -186,18 +207,10 @@
 		.cover { width: 100%; max-width: 16rem; }
 		/* the controls fill the column as one even row, as on phones */
 		.actions { display: grid; grid-template-columns: 1fr 1fr auto auto; width: 100%; }
-		.actions .buy { grid-column: 1 / -1; order: 1; justify-content: center; }
+		.actions .buy, .actions :global(.owned) { grid-column: 1 / -1; order: 1; justify-content: center; }
 		.long { display: none; }
 		.short { display: inline; }
 		.body { padding-top: 1rem; }
-	}
-	@media (min-width: 1240px) {
-		/* rows go to one line: plays, likes and when line up in columns, as on home */
-		.members :global(.track) { min-height: 4rem; }
-		.members :global(.name) { grid-template-columns: minmax(0, 1fr) auto; column-gap: 2rem; align-items: center; }
-		.members :global(.name > a) { grid-column: 1; }
-		.members :global(.numbered .metrics) { grid-row: 1; }
-		.members :global(.metrics) { grid-column: 2; grid-row: 1 / 3; display: grid; grid-template-columns: 3.25rem 3.25rem 4.5rem; gap: 0.5rem; font-size: var(--t-12-8); }
 	}
 	@media (max-width: 720px) {
 		header { flex-direction: column; align-items: center; text-align: center; gap: 1.1rem; padding-top: 0.5rem; }
@@ -208,7 +221,7 @@
 		.meta { justify-content: center; }
 		.owner { flex-basis: 100%; justify-content: center; margin: 0 0 0.25rem; }
 		.actions { display: grid; grid-template-columns: 1fr 1fr auto auto; width: 100%; }
-		.actions .buy { grid-column: 1 / -1; order: 1; justify-content: center; }
+		.actions .buy, .actions :global(.owned) { grid-column: 1 / -1; order: 1; justify-content: center; }
 		.long { display: none; }
 		.short { display: inline; }
 		.edit { margin-left: 0; }

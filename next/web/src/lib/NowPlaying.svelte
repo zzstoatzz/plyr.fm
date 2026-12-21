@@ -23,13 +23,21 @@
 	import CoverComments from './listening/CoverComments.svelte';
 	import CommentsView from './listening/CommentsView.svelte';
 	import { comments } from './listening/comments';
+	import AccessSummary from '$lib/access/AccessSummary.svelte';
 	import TrackBuy from './selling/TrackBuy.svelte';
+	import TrackActions from './listening/TrackActions.svelte';
 	import { trackTags } from './track-extras';
+	import { trackAlbum } from './catalog/track-album.svelte';
 	import { compactCount } from './listening/format';
 	import PlaybackProblem from './listening/PlaybackProblem.svelte';
+	import TrackWaysIn from '$lib/access/TrackWaysIn.svelte';
+	import { listenBlock } from '@plyr/next-core/listen-blocked';
 	import { likes } from './listening/likes';
 	import { freshTracks } from './listening/fresh-tracks';
 	import { onMount } from 'svelte';
+	import ExplicitMark from './ui/ExplicitMark.svelte';
+	import LinkedText from './ui/LinkedText.svelte';
+	import { isExplicit } from '@plyr/next-core/content-labels';
 
 	let { close, pull }: { close?: () => void; pull?: DockPull } = $props();
 	// the queue holds the track as it was when queued, so now playing shows it as the appview has it now
@@ -39,6 +47,7 @@
 	let motion: ReturnType<typeof playerSheet>;
 	let condensed = $state(false);
 	const moreBelow = oneTimeHint('now-playing.more-below');
+	const album = trackAlbum(() => player.liveStation || player.privateMode ? undefined : current);
 	const chapters = $derived(parseChapters(current?.metadata.description, current?.metadata.duration_seconds ?? undefined));
 	const chapter = $derived(currentChapter(chapters.chapters, player.position));
 	let fetchedTags = $state.raw<{ id: string; tags: string[] }>();
@@ -49,7 +58,7 @@
 		void trackTags.load(id).then(tags => { fetchedTags = { id, tags }; }, () => {});
 	});
 	const tags = $derived(current?.metadata.tags ?? (current && (fetchedTags?.id === current.id ? fetchedTags.tags : trackTags.peek(current.id))) ?? []);
-	const playing = $derived(player.liveStation ? player.liveListening : player.playing && !player.outputElsewhere);
+	const playing = $derived(player.liveStation ? player.liveListening : player.playingAnywhere);
 	const commentable = $derived(!!player.current && !player.privateMode && !player.liveStation);
 	let commentState = $state.raw(comments.snapshot());
 	let commentsOpen = $state(false);
@@ -144,7 +153,11 @@
 					<button type="button" class="icon-button" aria-label={playing ? 'Pause' : player.liveStation ? 'Listen live' : 'Play'} onclick={() => player.toggle()}><Icon name={playing ? 'pause' : 'play'} size={18} /></button>
 				</div>
 			{:else}<span>{player.liveStation ? `live · ${player.liveStation.label} radio` : 'now playing'}</span>{/if}
-			{#if !player.liveStation}<a href={resolve('/(app)/queue')} class="icon-button" aria-label="Queue"><Icon name="queue" /></a>{:else}<span></span>{/if}
+			<span class="end-controls">
+				<!-- like iOS, a condensed header gives the menu's room to its pause button -->
+				{#if !player.liveStation && !player.privateMode && !(close && condensed)}{#key current.id}<span data-testid="now-playing-menu"><TrackActions track={current} /></span>{/key}{/if}
+				{#if !player.liveStation}<a href={resolve('/(app)/queue')} class="icon-button queue-link" aria-label="Queue"><Icon name="queue" /></a>{/if}
+			</span>
 		</header>
 		<div class="hero" data-testid="now-playing-hero">
 			<div class="artwork-frame">
@@ -158,10 +171,10 @@
 				</div>
 			</div>
 			<div class="copy">
-				<h1 data-testid="now-playing-title"><Marquee text={current.metadata.title} /></h1>
+				<h1 data-testid="now-playing-title"><Marquee text={current.metadata.title} />{#if isExplicit(current)}<ExplicitMark large />{/if}</h1>
 				{#if isBroadcast(current)}<p class="subtle"><Marquee text={artistName(current)} /></p>
 				{:else}<a class="subtle" href={resolve('/(app)/u/[actor]', { actor: current.artist.profile.handle || current.artist.did })}><Marquee text={artistName(current)} /></a>{/if}
-				{#if current.metadata.album}<p class="subtle"><Marquee text={current.metadata.album} /></p>{/if}
+				{#if current.metadata.album}{#if album.current}<a class="subtle" data-testid="now-playing-album" href={resolve('/(app)/album/[id]', { id: album.current.id })}><Marquee text={current.metadata.album} /></a>{:else}<p class="subtle"><Marquee text={current.metadata.album} /></p>{/if}{/if}
 				{#if !player.privateMode && !player.liveStation}<p class="meta" data-testid="now-playing-meta">{compactCount(current.metrics.play_count)} {current.metrics.play_count === 1 ? 'play' : 'plays'} · added {shortDate(current.metadata.created_at)}</p>{/if}
 				<div class="position">{#if player.liveStation}<LiveProgress />{:else}<Scrub stacked chapters={chapters.chapters} {chapter} />{/if}</div>
 				<div class="commands" class:live={!!player.liveStation}>
@@ -180,7 +193,8 @@
 					</label>
 				{/if}
 				</div>
-				{#if player.error}<p class="state" role="status">{#if current}<PlaybackProblem message={player.error} track={current} />{:else}{player.error}{/if}</p>{:else if player.preparing}<p class="state" role="status">preparing…</p>{/if}
+				{#if player.error && current && listenBlock(player.error) === 'no-access'}<div class="ways">{#key current.id}<TrackWaysIn track={current} message={player.error} />{/key}</div>
+				{:else if player.error}<p class="state" role="status">{#if current}<PlaybackProblem message={player.error} track={current} />{:else}{player.error}{/if}</p>{:else if player.preparing}<p class="state" role="status">preparing…</p>{/if}
 				{#if player.liveStation}
 					<div class="radio-actions">
 						<button class="hero-pill" type="button" onclick={shareTrack}><Icon name="share" size={18} />{copied ? 'link copied' : 'share station'}</button>
@@ -213,7 +227,8 @@
 				{#if !player.liveStation}<a class="artist-card" data-testid="now-playing-artist" href={resolve('/(app)/u/[actor]', { actor: current.artist.profile.handle || current.artist.did })}>
 					<div class="avatar"><Artwork src={current.artist.profile.avatar_url ?? undefined} /></div>
 					<span><strong>{current.artist.profile.display_name || artistName(current)}</strong><small>@{current.artist.profile.handle}</small></span><Icon name="chevron" size={19} />
-				</a>{/if}
+				</a>
+				{#if current.artist.profile.bio}<p class="artist-bio" data-testid="now-playing-artist-bio"><LinkedText text={current.artist.profile.bio} /></p>{/if}{/if}
 				{#if !player.liveStation}
 					{#if tags.length}
 						<nav class="tags" aria-label="Tags" data-testid="now-playing-tags">
@@ -223,7 +238,8 @@
 					{#key current.id}<TrackBuy track={current} />{/key}
 				{/if}
 			{/if}
-			{#if chapters.prose}<p class="description">{chapters.prose}</p>{/if}
+			{#if chapters.prose}<p class="description"><LinkedText text={chapters.prose} /></p>{/if}
+			{#if !player.liveStation}{#key current.id}<AccessSummary track={current} />{/key}{/if}
 			{#if !player.liveStation && chapters.chapters.length}
 				<section class="chapters" aria-label="Tracklist">
 					<h2>tracklist</h2>
@@ -242,16 +258,19 @@
 {/if}
 
 <style>
+	.ways { display: flex; justify-content: center; width: 100%; margin-top: 0.75rem; }
 	.now { max-width: 33rem; margin: auto; padding: 0 1rem 2rem; background: var(--bg); }
 	header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; height: 3.5rem; color: var(--muted); font-size: var(--t-14); background: var(--bg); }
 	.cover { position: relative; border-radius: 0.95rem; width: 100%; transform-origin: top left; }
 	.comment-toggle { display: inline-flex; gap: 0.3rem; width: auto; padding-inline: 0.5rem; font-size: var(--t-13-6); font-variant-numeric: tabular-nums; }
 	.comment-toggle[aria-pressed='true'] { color: var(--accent); }
 	.copy { padding-top: 1.25rem; min-width: 0; }
-	h1 { font-size: clamp(1.35rem, 4vw, 2rem); line-height: 1.18; margin-bottom: 0.35rem; transform-origin: top left; }
+	h1 { font-size: clamp(1.35rem, 4vw, 2rem); line-height: 1.18; margin-bottom: 0.35rem; display: flex; align-items: center; min-width: 0; transform-origin: top left; }
+	h1 > :global(.marquee) { min-width: 0; }
 	.copy > .subtle { display: block; width: fit-content; max-width: 100%; }
 	.phone-close { display: none; }
 	.desktop-close { display: flex; }
+	.end-controls { display: flex; align-items: center; }
 	.condensed { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; align-items: center; flex: 1; gap: 0.5rem; min-width: 0; }
 	.mini { border-radius: 0.35rem; overflow: hidden; }
 	.mini-copy { display: grid; min-width: 0; }
@@ -284,6 +303,7 @@
 	.tags { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-block: 0.85rem 0.5rem; }
 	.tags a { display: grid; align-items: center; min-height: 2.75rem; padding-inline: 0.75rem; max-width: 100%; overflow-wrap: anywhere; border-radius: 0.6rem; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); font-size: var(--t-13-6); font-weight: 650; }
 	@media (hover: hover) { .tags a:hover { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); } }
+	.artist-bio { margin: 0.6rem 0 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; user-select: text; }
 	.description { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); margin-top: 1rem; }
 	.chapters { margin-top: 1.25rem; }
 	h2 { font-size: var(--t-16); }
@@ -293,13 +313,14 @@
 		.sheet { max-width: 90rem; min-height: 100dvh; padding: 5.625rem 2.5rem 2.5rem; display: grid; grid-template-columns: max(10rem, min(41.25rem, calc(48vw - 3.5rem), calc(100dvh - 9rem))) minmax(0, 27.5rem); column-gap: 3.5rem; justify-content: center; align-content: center; }
 		.sheet header { position: fixed; inset: 0 1.25rem auto; height: 3.125rem; }
 		.sheet .dismiss { order: 1; }
-		.sheet header > a { display: none; }
+		.sheet .queue-link { display: none; }
+		.sheet .end-controls { margin-left: auto; }
 		.sheet .hero { display: contents; }
 		.sheet .artwork-frame { grid-column: 1; grid-row: 1 / 3; align-self: start; }
 		.sheet .cover { box-shadow: 0 0.25rem 0.625rem rgb(0 0 0 / 0.12); }
 		.sheet .copy { grid-column: 2; min-width: 0; padding-top: 0; align-self: end; }
 		.sheet h1 { font-size: 1.5625rem; line-height: 1.2; letter-spacing: -0.4px; font-weight: 800; }
-		.sheet .artist-card { display: none; }
+		.sheet .artist-card, .sheet .artist-bio { display: none; }
 		.sheet .commands :global(.transport) { justify-content: center; gap: clamp(0.5rem, 3vw, 2.25rem); }
 		.sheet .commands :global(.toggle) { width: 4.5rem; height: 4.5rem; }
 		.sheet .details { grid-column: 2; padding-bottom: 0; align-self: start; }

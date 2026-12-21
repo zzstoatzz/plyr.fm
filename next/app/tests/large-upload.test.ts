@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { createUploadTransport, UploadRequestError } from '../src/publishing/upload-transport.ts';
 import { MAX_SERVICE_AUDIO_BYTES, UPLOAD_PART_BYTES, transferParts, uploadOperation, uploadStatus, uploadPublication, type UploadOperation } from '@plyr/next-core/publishing/upload-model';
-import { hasUploadGrant, UPLOAD_SCOPE, SYNC_SCOPE, SCOPE_PARTS, SYNC_SCOPE_PARTS } from '../src/auth-config.ts';
+import { hasUploadGrant, UPLOAD_SCOPE, SYNC_SCOPE, GRANULAR_SCOPE_PARTS, SYNC_SCOPE_PARTS } from '../src/auth-config.ts';
 
 const operation: UploadOperation = { owner: 'did:plc:fixture', collection: 'fm.plyr.track', rkey: '3jzfcijpj2z2a', uri: 'at://did:plc:fixture/fm.plyr.track/3jzfcijpj2z2a',
   record: { $type: 'fm.plyr.track', title: 'fixture', artist: 'fixture', fileType: 'mp3', createdAt: '2026-11-12T00:00:00Z' },
@@ -71,7 +71,7 @@ function reader(size: number, byte = 17) {
 
 test('dedicated upload grant is advertised and requested without borrowing Jam permission', () => {
   assert.ok(hasUploadGrant(UPLOAD_SCOPE)); assert.ok(!hasUploadGrant(SYNC_SCOPE));
-  assert.ok(SCOPE_PARTS.includes(UPLOAD_SCOPE)); assert.ok(SYNC_SCOPE_PARTS.includes(UPLOAD_SCOPE));
+  assert.ok(GRANULAR_SCOPE_PARTS.includes(UPLOAD_SCOPE)); assert.ok(SYNC_SCOPE_PARTS.includes(UPLOAD_SCOPE));
   assert.ok(!hasUploadGrant(UPLOAD_SCOPE.replace('aud=', 'other=')));
 });
 test('upload metadata validates limits and account without retaining credentials or media', () => {

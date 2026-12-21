@@ -7,6 +7,7 @@ import type { RepoRpc } from '../src/publishing/repo-rpc.ts';
 import { UPLOAD_PART_BYTES, type UploadOperation, type UploadStatus } from '../src/publishing/upload-model.ts';
 import { CONVERTING, createUploadQueue } from '../src/publishing/upload-queue.ts';
 import { transient } from '../src/publishing/upload-queue-model.ts';
+import { phaseWord } from '../src/publishing/upload-pill.ts';
 import { UploadRequestError, type UploadTransport } from '../src/publishing/upload-transport.ts';
 import type { QueuedUploadDraft } from '../src/publishing/queued-upload-draft.ts';
 import { headReader } from './audio-heads.ts';
@@ -21,10 +22,11 @@ function service() {
   let counter = 0, rkeys = 0;
   const events: string[] = [];
   const sessions = new Map<string, { state: UploadStatus['state']; convert: () => void }>();
-  const converted = new Set<string>();
+  const converted = new Set<string>(), holding = new Set<string>();
   let saved: UploadOperation[] = [];
   const drafts = new Map<string, QueuedUploadDraft>();
   const published: string[] = [];
+  const failures = new Map<string, unknown[]>();
   let pending: string[] = [];
   const status = (operation: UploadOperation): UploadStatus => {
     const session = sessions.get(operation.uploadId)!;
@@ -43,7 +45,13 @@ function service() {
       if (pending.length) throw new Error('create unconfirmed');
       const key = rkey ?? `3${String(++rkeys).padStart(12, 'a')}`; return { owner, collection, rkey: key, uri: `at://${owner}/${collection}/${key}` };
     },
-    uploadTrack: async (input: { title: string }) => { events.push(`pds ${input.title}`); published.push(input.title); return { uri: '', status: 'indexed' }; },
+    uploadTrack: async (input: { title: string; addTo?: string }, _reserved: unknown, _draft: unknown, onStep?: (step: string) => void) => {
+      const failure = failures.get(input.title)?.shift();
+      if (failure) throw failure;
+      for (const step of ['audio', 'cover', 'record', 'live']) onStep?.(step);
+      events.push(`pds ${input.title}${input.addTo ? ` into ${input.addTo}` : ''}`); published.push(input.title); return { uri: '', status: 'indexed' };
+    },
+    albumOrganization: () => ({ appendUpload: async (album: string, uri: string) => { events.push(`join ${album} ${uri}`); } }),
     prepareTrackRecord: async (input: { title: string }) => ({ $type: collection, title: input.title }),
     pendingCreates: async () => pending.map(uri => ({ uri })),
     uploadedTrack: async (operation: UploadOperation) => {
@@ -61,6 +69,9 @@ function service() {
     openUploadReader: headReader,
     sendParts: async (operation, _reader, transport, _hash, signal) => {
       events.push(`transfer ${operation.record.title}`);
+      const cut = failures.get(`transfer ${operation.record.title}`)?.shift();
+      if (cut) throw cut;
+      if (holding.has(String(operation.record.title))) await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
       signal.throwIfAborted();
       return transport.finish();
     },
@@ -108,10 +119,11 @@ function service() {
     sha256: async () => new ArrayBuffer(32),
   });
   return {
-    queue, events, published, drafts, saved: () => saved,
+    queue, events, published, drafts, failures, saved: () => saved, pending: () => pending,
     state: (title: string) => [...sessions.entries()].find(([id]) => saved.some(item => item.uploadId === id && item.record.title === title))?.[1].state
       ?? [...sessions.values()].at(-1)?.state,
     convert: (title: string) => { converted.add(title); },
+    hold: (title: string) => { holding.add(title); },
     phases: () => queue.snapshot().map(job => `${job.title}:${job.phase}`),
   };
 }
@@ -231,4 +243,193 @@ test('tracks keep starting while an earlier one publishes', async context => {
   await settle();
   assert.deepEqual(f.phases().filter(phase => !phase.endsWith(':done')), []);
   assert.deepEqual([...f.published].sort(), [...titles].sort());
+});
+
+test('stopping an album while a track is writing its record leaves nothing that blocks the next album', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.convert('landing');
+  await f.queue.add({ file: flac('landing'), artist: 'fixture', title: 'landing' });
+  await f.queue.add({ file: flac('behind'), artist: 'fixture', title: 'behind' });
+  for (let tick = 0; tick < 200 && !f.phases().includes('landing:publishing'); tick++) await setImmediate();
+  const ids = f.queue.snapshot().map(job => job.id);
+  await f.queue.stop(ids);
+  await settle();
+  // the track writing its record is up: it finishes and settles, the one behind it goes
+  assert.deepEqual(f.published, ['landing']);
+  assert.deepEqual(f.phases(), ['landing:done']);
+  assert.deepEqual(f.saved(), []);
+  f.convert('next');
+  await f.queue.add({ file: flac('next'), artist: 'fixture', title: 'next' });
+  for (let round = 0; round < 5; round++) { await settle(); context.mock.timers.tick(4_000); }
+  await settle();
+  assert.deepEqual(f.phases().filter(phase => phase.startsWith('next')), ['next:done']);
+});
+
+// Stopping is a race against every step a track takes (reserve, transfer, convert, write its record, settle),
+// so stop the album after each possible number of steps and check that nothing it leaves behind can block the next one.
+for (const converting of ['at once', 'later']) {
+  test(`stopping an album at any step leaves nothing behind (conversion ${converting})`, async context => {
+    context.mock.timers.enable({ apis: ['setTimeout'] });
+    const titles = ['s1', 's2', 's3'];
+    for (let steps = 0; steps <= 120; steps++) {
+      const f = service();
+      if (converting === 'at once') for (const title of titles) f.convert(title);
+      for (const title of titles) await f.queue.add({ file: flac(title), artist: 'fixture', title });
+      for (let step = 0; step < steps; step++) { await setImmediate(); if (step % 10 === 9) context.mock.timers.tick(4_000); }
+      await f.queue.stop(f.queue.snapshot().map(job => job.id));
+      for (const title of titles) f.convert(title);
+      for (let round = 0; round < 4; round++) { await settle(); context.mock.timers.tick(4_000); }
+      const at = `stopped after ${steps} steps`;
+      assert.deepEqual(f.phases().filter(phase => !phase.endsWith(':done')), [], `${at}: a stopped track is still running`);
+      assert.deepEqual(f.pending(), [], `${at}: an unsettled create is left to block the next upload`);
+      assert.deepEqual(f.saved(), [], `${at}: a saved transfer is left in upload recovery`);
+      assert.equal(f.drafts.size, 0, `${at}: a queued draft is left behind`);
+      // a track is up only if it finished as one
+      assert.deepEqual(f.phases().map(phase => phase.split(':')[0]).sort(), [...f.published].sort(), `${at}: a published track was lost from the queue`);
+      f.convert('next');
+      await f.queue.add({ file: flac('next'), artist: 'fixture', title: 'next' });
+      for (let round = 0; round < 4; round++) { await settle(); context.mock.timers.tick(4_000); }
+      assert.ok(f.phases().includes('next:done'), `${at}: the next album's first track did not finish (${f.phases().join(', ')})`);
+    }
+  });
+}
+
+test('stopping an album mid-transfer leaves nothing that blocks the next album', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.hold('sending');
+  for (const title of ['sending', 'second', 'third']) await f.queue.add({ file: flac(title), artist: 'fixture', title });
+  await settle();
+  assert.deepEqual(f.phases(), ['sending:uploading', 'second:waiting', 'third:waiting']);
+  await f.queue.stop(f.queue.snapshot().map(job => job.id));
+  await settle();
+  assert.deepEqual(f.queue.snapshot(), []);
+  assert.deepEqual(f.saved(), []);
+  assert.equal(f.drafts.size, 0);
+  f.convert('next');
+  await f.queue.add({ file: flac('next'), artist: 'fixture', title: 'next' });
+  for (let round = 0; round < 5; round++) { await settle(); context.mock.timers.tick(4_000); }
+  await settle();
+  assert.deepEqual(f.phases(), ['next:done']);
+});
+
+test('each upload says which step it is on, in order, on both routes', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  const words = new Map<string, string[]>();
+  f.queue.subscribe(() => {
+    for (const job of f.queue.snapshot()) {
+      const seen = words.get(job.title) ?? [], word = phaseWord(job);
+      if (seen.at(-1) !== word) words.set(job.title, [...seen, word]);
+    }
+  });
+  await f.queue.add({ file: mp3('small'), artist: 'fixture', title: 'small' });
+  await settle();
+  assert.deepEqual(words.get('small'), ['up next', 'reading', 'audio', 'cover', 'record', 'live', 'up']);
+  await f.queue.add({ file: flac('big'), artist: 'fixture', title: 'big' });
+  await settle();
+  f.convert('big');
+  context.mock.timers.tick(4_000);
+  await settle();
+  assert.deepEqual(words.get('big'), ['up next', 'reading', 'original', 'converting', 'record', 'live', 'up']);
+});
+
+// what an OAuth session's fetch throws when the connection drops: a FetchRequestError, statusCode and request, no status
+function droppedConnection() {
+  return Object.assign(new Error('Network request failed'), { statusCode: 500, request: {} });
+}
+
+test('an upload whose connection drops part way tries again instead of failing', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.failures.set('cut', [droppedConnection()]);
+  await f.queue.add({ file: mp3('cut'), artist: 'fixture', title: 'cut' });
+  await settle();
+  assert.deepEqual(f.phases(), ['cut:retrying']);
+  context.mock.timers.tick(2_000);
+  await settle();
+  assert.deepEqual(f.phases(), ['cut:done']);
+  assert.deepEqual(f.published, ['cut']);
+});
+
+test('a failed album track goes again as it was and joins the album made while it waited', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  const album = `at://${owner}/fm.plyr.list/3albumaaaaaaa`;
+  f.failures.set('middle', [new Error('something odd')]);
+  const id = await f.queue.add({ file: mp3('middle'), artist: 'fixture', title: 'middle' }, { owner, id: 'slot-middle', reservedRkey: '3middleaaaaaa' });
+  await settle();
+  assert.deepEqual(f.phases(), ['middle:failed']);
+  assert.equal(f.queue.retryable(id), true);
+  // the album was made from the other tracks; the saved draft now names it
+  f.drafts.set('slot-middle', { ...f.drafts.get('slot-middle')!, addTo: album });
+  await f.queue.retry(id);
+  await settle();
+  assert.deepEqual(f.phases(), ['middle:done']);
+  assert.ok(f.events.includes(`pds middle into ${album}`));
+  assert.ok(f.events.includes(`join ${album} at://${owner}/${collection}/3middleaaaaaa`));
+  assert.equal(f.queue.retryable(id), false);
+});
+
+test('an upload already handed to recovery is not offered again from the queue', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.failures.set('gone', [new Error('something odd')]);
+  const id = await f.queue.add({ file: mp3('gone'), artist: 'fixture', title: 'gone' });
+  await settle();
+  f.drafts.clear();
+  await assert.rejects(f.queue.retry(id), /upload recovery/);
+  assert.deepEqual(f.queue.snapshot(), []);
+});
+
+test('a refusal that needs a change first is not offered as try again, and a second tap queues nothing more', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  const { PlainError } = await import('../src/plain-error.ts');
+  f.failures.set('refused', [new PlainError('sign in again to allow plyr.fm storage')]);
+  f.failures.set('odd', [new Error('something odd')]);
+  const refused = await f.queue.add({ file: mp3('refused'), artist: 'fixture', title: 'refused' });
+  const odd = await f.queue.add({ file: mp3('odd'), artist: 'fixture', title: 'odd' });
+  await settle();
+  assert.equal(f.queue.retryable(refused), false);
+  assert.equal(f.queue.retryable(odd), true);
+  await Promise.all([f.queue.retry(odd), f.queue.retry(odd)]);
+  await settle();
+  assert.deepEqual(f.phases(), ['refused:failed', 'odd:done']);
+});
+
+test('a FLAC whose transfer to plyr.fm drops part way sends again and converts', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.failures.set('transfer big', [droppedConnection()]);
+  f.convert('big');
+  await f.queue.add({ file: flac('big'), artist: 'fixture', title: 'big' });
+  await settle();
+  assert.deepEqual(f.phases(), ['big:retrying']);
+  context.mock.timers.tick(2_000);
+  await settle(40);
+  assert.deepEqual(f.phases(), ['big:done']);
+  assert.equal(f.events.filter(event => event === 'transfer big').length, 2);
+});
+
+test('trying a failed track again keeps its place in the list', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  f.failures.set('two', [new Error('something odd')]);
+  for (const title of ['one', 'two', 'three']) await f.queue.add({ file: mp3(title), artist: 'fixture', title, album: 'party' });
+  await settle();
+  assert.deepEqual(f.phases(), ['one:done', 'two:failed', 'three:done']);
+  await f.queue.retry(f.queue.snapshot()[1].id);
+  await settle();
+  assert.deepEqual(f.phases(), ['one:done', 'two:done', 'three:done']);
+});
+
+test('finished singles with no album leave the list oldest first; a finished album leaves whole', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = service();
+  for (const title of ['a1', 'a2', 'a3']) await f.queue.add({ file: mp3(title), artist: 'fixture', title, album: 'party' });
+  for (let n = 1; n <= 5; n++) await f.queue.add({ file: mp3(`s${n}`), artist: 'fixture', title: `s${n}`, album: '' });
+  await settle(60);
+  assert.deepEqual(f.phases(), ['s2:done', 's3:done', 's4:done', 's5:done']);
 });

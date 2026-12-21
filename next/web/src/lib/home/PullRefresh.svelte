@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reducedMotionQuery } from '$lib/motion';
 	import { onMount, type Snippet } from 'svelte';
 	import { pullDirection } from '@plyr/next-core/behaviors/player-pull';
 	import {
@@ -155,7 +156,7 @@
 	}
 
 	onMount(() => {
-		const motion = matchMedia('(prefers-reduced-motion: reduce)');
+		const motion = matchMedia(reducedMotionQuery);
 		reduced = motion.matches;
 		const changed = () => { reduced = motion.matches; };
 		motion.addEventListener('change', changed);
@@ -192,8 +193,8 @@
 	.gap > * { grid-area: 1 / 1; }
 	.bars { display: flex; align-items: center; gap: 0.3rem; height: 2.4rem; filter: drop-shadow(0 0 0.4rem color-mix(in srgb, var(--accent) 35%, transparent)); }
 	.bars i { width: 0.375rem; height: 100%; border-radius: 0.375rem; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 72%, var(--c-1000, #fff)), var(--accent)); clip-path: inset(44% 0 round 0.375rem); opacity: 0.45; }
-	.message { font-weight: 650; font-size: var(--t-14); color: var(--accent); white-space: nowrap; opacity: 0; transform: scale(0.85); transition: opacity 0.18s, transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
+	.message { font-weight: 650; font-size: var(--t-14); color: var(--accent); white-space: nowrap; opacity: 0; transform: scale(0.85); transition: opacity var(--fade-quick), transform var(--spring-soft-ms) var(--spring-soft); }
 	.message.on { opacity: 1; transform: none; }
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-	@media (prefers-reduced-motion: reduce) { .message { transition: opacity 0.18s; transform: none; } }
+	@media (prefers-reduced-motion: reduce) { .message { transform: none; } }
 </style>

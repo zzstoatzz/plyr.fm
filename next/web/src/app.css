@@ -1,3 +1,4 @@
+@import './lib/motion.css';
 @font-face {
 	font-family: 'Plyr Comic';
 	src: url('/fonts/ComicNeue-Regular.ttf') format('truetype');
@@ -123,10 +124,10 @@ img { display: block; max-width: 100%; }
 input[type='range'] { --fill: 0%; --rail: color-mix(in srgb, var(--text) 22%, transparent); appearance: none; -webkit-appearance: none; height: 1.25rem; min-width: 0; width: 100%; margin: 0; background: transparent; cursor: pointer; }
 input[type='range']:disabled { cursor: default; opacity: 0.5; }
 input[type='range']::-webkit-slider-runnable-track { height: 0.25rem; border-radius: 999px; background: linear-gradient(to right, var(--accent) var(--fill), var(--rail) var(--fill)); }
-input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 0.75rem; height: 0.75rem; margin-top: -0.25rem; border: 0; border-radius: 50%; background: var(--accent); transition: transform 0.12s; }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 0.75rem; height: 0.75rem; margin-top: -0.25rem; border: 0; border-radius: 50%; background: var(--accent); transition: transform var(--feedback); }
 input[type='range']::-moz-range-track { height: 0.25rem; border-radius: 999px; background: var(--rail); }
 input[type='range']::-moz-range-progress { height: 0.25rem; border-radius: 999px; background: var(--accent); }
-input[type='range']::-moz-range-thumb { width: 0.75rem; height: 0.75rem; border: 0; border-radius: 50%; background: var(--accent); transition: transform 0.12s; }
+input[type='range']::-moz-range-thumb { width: 0.75rem; height: 0.75rem; border: 0; border-radius: 50%; background: var(--accent); transition: transform var(--feedback); }
 input[type='range']:not(:disabled):is(:hover, :active, :focus-visible)::-webkit-slider-thumb { transform: scale(1.3); }
 input[type='range']:not(:disabled):is(:hover, :active, :focus-visible)::-moz-range-thumb { transform: scale(1.3); }
 input[type='range']:focus-visible { outline: none; }
@@ -172,6 +173,10 @@ input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px colo
 
 @media (min-width: 721px) {
 	:root[data-nav='collapsed'] { --sidebar: var(--sidebar-collapsed); }
-	:root { transition: --sidebar 0.2s cubic-bezier(0.2, 0, 0, 1); }
+	:root { transition: --sidebar var(--spring-snap-ms) var(--spring-snap); }
 }
-@media (prefers-reduced-motion: reduce) { :root { transition: none; } }
+
+/* one spinner for every loading glyph */
+@keyframes spin { to { transform: rotate(1turn); } }
+.spin { display: inline-block; flex: none; width: 1rem; height: 1rem; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }

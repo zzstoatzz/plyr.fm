@@ -9,7 +9,10 @@ import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
-const title = `live closed owner check ${new Date().toISOString()}`;
+const started = new Date().toISOString();
+let title = `live closed owner check ${started}`;
+// a 16x16 opaque PNG, so the only-you editor has a cover to add
+const cover = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mN4FmBDEmIY1TCqYfhqAABeSXIQoA8OIgAAAABJRU5ErkJggg==', 'base64');
 // eight seconds of quiet 8 kHz mono WAV, which every Chromium build decodes
 const audio = Buffer.alloc(44 + 8000 * 2 * 8);
 audio.write('RIFF', 0); audio.writeUInt32LE(audio.length - 8, 4); audio.write('WAVEfmt ', 8);
@@ -60,7 +63,7 @@ try {
   await row.getByRole('link', { name: title }).click();
   await page.getByRole('heading', { name: title, exact: true }).waitFor();
   await page.locator('article').getByRole('button', { name: 'Play', exact: true }).click();
-  const refused = page.getByText(/cannot access this track|hosting provider|sign in again to play|sign in to play/);
+  const refused = page.getByText(/cannot access this track|hosting provider|sign in again to play|sign in to play|shares this one with some people|requires an account|sign-in is out of date/);
   const pause = page.getByRole('button', { name: 'Pause', exact: true }).first();
   await Promise.race([pause.waitFor({ timeout: 30_000 }), refused.first().waitFor({ timeout: 30_000 })]);
   if (await refused.count()) throw new Error(`the owner was refused: "${(await refused.first().innerText()).trim()}"`);
@@ -68,9 +71,27 @@ try {
   await pause.click();
   await mkdir('/tmp/plyr-live-playback', { recursive: true }).then(() => page.screenshot({ path: '/tmp/plyr-live-playback/closed-owner-private-page.png', fullPage: true })).catch(() => {});
 
+  // an only-you track's cover and title are rewritten in its space, and the track page shows them
+  stage = 'adding a cover and renaming it in edit track';
+  const edit = page.locator('main').getByRole('link', { name: 'edit track', exact: true });
+  await edit.click();
+  await page.getByRole('textbox', { name: 'title', exact: true }).waitFor();
+  // the set a fresh sign-in gets can trail a deploy that grew it by a few minutes (the lexicon publishes beside the deploy)
+  if (await page.getByText('to change the cover or title, sign in again', { exact: false }).count()) {
+    console.warn('skipped the only-you cover edit: this sign-in was granted the set from before it could edit');
+    await page.goBack();
+  } else {
+    await page.getByLabel('cover image', { exact: true }).setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: cover });
+    await page.getByRole('button', { name: 'change cover', exact: true }).waitFor();
+    title = `live closed owner check ${started} renamed`;
+    await page.getByRole('textbox', { name: 'title', exact: true }).fill(title);
+    await page.getByRole('button', { name: 'save', exact: true }).click();
+    await page.getByRole('heading', { name: title, exact: true }).waitFor({ timeout: 30_000 });
+    await page.locator('main img[src^="blob:"]').first().waitFor({ timeout: 20_000 });
+  }
+
   // who can listen is changed in edit track, opened from the track page: out to everyone and back to only you
   stage = 'making it public from edit track';
-  const edit = page.locator('main').getByRole('link', { name: 'edit track', exact: true });
   await edit.click();
   await page.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^everyone/ }).check();
   await page.getByRole('button', { name: 'save', exact: true }).click();
@@ -93,7 +114,7 @@ try {
   await page.getByRole('button', { name: 'delete track', exact: true }).click();
   await page.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'detached' });
   deleted = true;
-  console.log(`the owner played their only-you track "${title}" on the first try, made it public and only-you again from edit track`);
+  console.log(`the owner played their only-you track "${title}" on the first try, gave it a cover and a new name, made it public and only-you again from edit track`);
 } catch (error) {
   const shown = await page?.locator('body').innerText().catch(() => '') ?? '';
   const media = await page?.evaluate(() => window.__media.map(m => `paused=${m.paused} t=${m.currentTime.toFixed(1)} rs=${m.readyState} err=${m.error?.code ?? '-'}`).join(', ')).catch(() => '?');

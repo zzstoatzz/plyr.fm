@@ -15,7 +15,6 @@ $ARGUMENTS — what to screenshot (e.g. "feed page", "login flow", "player contr
 ## URLs
 
 - **production**: `https://plyr.fm`
-- **staging**: `https://stg.plyr.fm`
 
 default to production unless told otherwise.
 

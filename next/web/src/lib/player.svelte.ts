@@ -6,6 +6,7 @@ import type { Track } from '@plyr/next-core/api';
 import { ListeningSession } from '@plyr/next-core/listening-session';
 import { createPersonalPlayback, type PersonalPlaybackTarget } from '@plyr/next-core/personal-playback';
 import { createQueueAdmission } from '@plyr/next-core/personal-queue-join';
+import { deviceLabel } from '@plyr/next-core/device-label';
 import { keepPlayingSource } from '@plyr/next-core/keep-playing';
 import { blockedSet } from './blocked-accounts';
 import type { createJamPlayback, ActiveJam } from '@plyr/next-core/jam-playback';
@@ -22,6 +23,7 @@ import { api } from './api';
 import { auth } from './auth';
 import { authConfig } from './auth-config';
 import { playbackSource } from './media/playback-source';
+import { isGatedTrack, readyTrack, timeGatedStart } from './media/gated-warm';
 import type { AudioSource } from './media/gated-audio';
 import { joinLiveEdge, liveStream } from './media/live-stream';
 import { consumeQueueLogin, registerQueueLogin } from './storage/queue-login';
@@ -29,7 +31,7 @@ import { playOutboxStorage } from './storage/play-outbox-storage';
 import { queueStorage } from './storage/queue-storage';
 import { toast } from './toast.svelte';
 
-const admit = createQueueAdmission(authConfig);
+const admit = createQueueAdmission(authConfig, {}, typeof navigator === 'undefined' ? '' : deviceLabel(navigator.userAgent));
 
 class Player {
 	queue = $state.raw<Track[]>([]);
@@ -83,6 +85,22 @@ class Player {
 	get airingBroadcast() { return this.#liveBroadcast && this.playing; }
 	#embedded = false;
 	get outputElsewhere() { return !this.localMode && this.snapshot.outputElsewhere; }
+	/** The other open device that holds the sound, playing or paused. */
+	get elsewhere() { return this.localMode || this.#embedded ? undefined : this.snapshot.elsewhere; }
+	/** What play buttons show: sound here, or sound on the device that holds it. */
+	get playingAnywhere() { return this.elsewhere ? this.elsewhere.playing : this.playing; }
+	get devices() { return this.localMode || this.#embedded ? [] : this.snapshot.devices; }
+	get clientId() { return this.#model.clientId; }
+	/** The open device that makes the sound, this one included. */
+	get holder() { const personal = this.localMode || this.#embedded ? undefined : this.snapshot.remote?.personal; return personal && !personal.disconnected ? personal.output?.clientId : undefined; }
+	/** Bring the sound to this device. */
+	listenHere() { if (this.#model.transfer()) this.#wantsPlay = true; else toast.error('couldn’t reach your other devices. try again.'); }
+	/** Send the sound to another open device. */
+	playOn(clientId: string) {
+		if (clientId === this.holder) return;
+		if (clientId === this.clientId) this.listenHere();
+		else if (!this.#model.transfer(clientId)) toast.error('couldn’t reach your other devices. try again.');
+	}
 	#publicRepeat: PersonalPlaybackTarget['repeat'] = 'off';
 	#embedInstance = '';
 	#embedAnalysis: EmbedCaptureAnalysis | undefined;
@@ -489,6 +507,8 @@ class Player {
 		if (this.#jam?.toggle()) return;
 		if (this.liveStation) { this.setRadioListening(!this.liveListening); return; }
 		if (!this.current) return;
+		const elsewhere = this.elsewhere;
+		if (elsewhere && this.#model.steer(elsewhere.playing ? 'pause' : 'play')) return;
 		const pause = this.playing && !this.outputElsewhere || this.starting;
 		this.#wantsPlay = !pause;
 		if (this.privateMode || this.#embedded) {
@@ -708,6 +728,9 @@ class Player {
 		const track = tracks[index];
 		if (!track || this.liveStation || this.privateMode !== isPrivateTrack(track)) return false;
 		if (this.privateMode && !privateLibrary.ownsPrivateTrack(track, auth.getAuth().did)) return false;
+		// a gated track next in line is resolved now, so advancing to it only fetches its audio
+		const after = tracks[index + 1];
+		if (after) void readyTrack(after);
 		return this.#loadMedia(track, signal => playbackSource(track, signal, () => { if (!signal.aborted) this.preparing = true; }), !this.privateMode);
 	}
 
@@ -723,6 +746,7 @@ class Player {
 		this.error = undefined;
 		this.preparing = false;
 		let media: AudioSource | undefined;
+		const started = performance.now();
 		try {
 			try { media = await resolve(source.signal); }
 			finally { if (this.#audioSource === source) this.preparing = false; }
@@ -733,6 +757,7 @@ class Player {
 			else audio.src = media.url;
 			source.signal.throwIfAborted();
 			this.#mediaTrack = track;
+			if (isGatedTrack(track) && !isPrivateTrack(track)) timeGatedStart(audio, track, started, source.signal);
 			if (count) this.#token = this.#listening.begin(track.id, crypto.randomUUID(), track.metadata.duration_seconds);
 			this.#describeMedia(track);
 			return true;

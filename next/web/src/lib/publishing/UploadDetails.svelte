@@ -2,8 +2,9 @@
   import type { FeaturedArtist } from '@plyr/next-core/pds';
   import FeatureInput from './FeatureInput.svelte';
   import TagInput from './TagInput.svelte';
-  let { tags = $bindable(''), description = $bindable(''), autoTag = $bindable(false), features = $bindable([]), explicit = $bindable(false), owner, tagProblem, onlyYou = false }: {
-    tags: string; description: string; autoTag: boolean; features: FeaturedArtist[]; explicit: boolean; owner?: string; tagProblem: string;
+  import ContentLabels from './ContentLabels.svelte';
+  let { tags = $bindable(''), description = $bindable(''), autoTag = $bindable(false), features = $bindable([]), explicit = $bindable(false), sexual = $bindable(false), owner, tagProblem, onlyYou = false }: {
+    tags: string; description: string; autoTag: boolean; features: FeaturedArtist[]; explicit: boolean; sexual: boolean; owner?: string; tagProblem: string;
     /** an only-you track keeps title, cover, description and tags; the rest waits until others can listen */
     onlyYou?: boolean;
   } = $props();
@@ -25,12 +26,9 @@
     <label class="field"><span>description</span><textarea bind:value={description} maxlength="5000" rows="3" placeholder="liner notes, credits, lyrics…"></textarea></label>
     {#if description.length > 4500}<p class="subtle count">{description.length} / 5000</p>{/if}
   </div>
-  {#if onlyYou}<p class="row subtle note">featuring, auto-tag and explicit apply once someone else can listen.</p>{:else}
+  {#if onlyYou}<p class="row subtle note">featuring, auto-tag and content labels apply once someone else can listen.</p>{:else}
   <div class="row">
-    <label class="switch">
-      <span><b>explicit</b><small>people who hide explicit audio won’t hear it unless they choose to.</small></span>
-      <input type="checkbox" role="switch" bind:checked={explicit} />
-    </label>
+    <ContentLabels bind:explicit bind:sexual />
   </div>
   {/if}
 </div>
@@ -50,8 +48,8 @@
   .switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; cursor: pointer; }
   .switch span { display: grid; gap: 0.15rem; }
   .switch small { color: var(--muted); font-size: var(--t-13-6); line-height: 1.35; }
-  .switch input { appearance: none; flex: none; position: relative; width: 2.6rem; height: 1.5rem; margin: 0; border-radius: 999px; background: var(--hover); cursor: pointer; transition: background 0.15s; }
-  .switch input::after { content: ''; position: absolute; left: 0.2rem; top: 0.2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--faint); transition: transform 0.15s; }
+  .switch input { appearance: none; flex: none; position: relative; width: 2.6rem; height: 1.5rem; margin: 0; border-radius: 999px; background: var(--hover); cursor: pointer; transition: background var(--feedback); }
+  .switch input::after { content: ''; position: absolute; left: 0.2rem; top: 0.2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--faint); transition: transform var(--spring-snap-ms) var(--spring-snap); }
   .switch input:checked { background: var(--accent); }
   .switch input:checked::after { transform: translateX(1.1rem); background: var(--on-accent); }
 </style>

@@ -13,6 +13,8 @@ import { compactCount, formatDuration } from './home-state';
 import { useAppearance } from './appearance';
 import { CompactRows } from './ActionRow';
 import { artworkShadow, cardSurface } from './materials';
+import { ExplicitMark } from './ExplicitMark';
+import { fade } from './motion';
 
 export type Play = (track: Track, queue?: Track[], label?: string) => void;
 export type TrackActions = (track: Track) => ReactNode;
@@ -47,7 +49,9 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
     };
   }, [load, delay, attempt, keepDataOnRetry, unblocks]);
   const data = useWithoutBlocked(result.data);
-  return { ...result, data, retry: () => setAttempt((value) => value + 1) };
+  // one identity for the hook's life: screens put retry in focus-effect deps, and a fresh one re-ran them on every render
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  return { ...result, data, retry };
 }
 
 export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
@@ -201,7 +205,7 @@ export function Cover({ uri, size = 48, round = false, radius = 8, instant = fal
   const style = { width: size, height: size, borderRadius, backgroundColor: colors.raised, ...(size >= 100 && !round ? artworkShadow(colors) : {}) };
   const reveal = () => {
     if (source) revealed.add(source);
-    Animated.timing(opacity, { toValue: 1, duration: colors.reduceMotion ? 0 : 180, useNativeDriver: true }).start(() => onSettle?.());
+    fade(opacity, 1, 'calm', { reduce: colors.reduceMotion }).start(() => onSettle?.());
   };
   const fail = () => {
     const count = (failed.uri === uri ? failed.count : 0) + 1;
@@ -216,9 +220,9 @@ export function Cover({ uri, size = 48, round = false, radius = 8, instant = fal
 }
 
 export function Row({
-  title, subtitle, meta, image, href, onPress, action, round = false, onNavigate, rowRef,
+  title, subtitle, meta, image, href, onPress, action, round = false, onNavigate, rowRef, explicit = false,
 }: {
-  title: string; subtitle?: string | null; meta?: string; image?: string | null; action?: ReactNode; round?: boolean; onNavigate?: () => void;
+  title: string; explicit?: boolean; subtitle?: string | null; meta?: string; image?: string | null; action?: ReactNode; round?: boolean; onNavigate?: () => void;
   rowRef?: Ref<ViewInstance>;
 } & ({ href: Href; onPress?: never } | { href?: never; onPress: () => void })) {
   const colors = useAppearance();
@@ -226,7 +230,10 @@ export function Row({
   const body = <Pressable accessibilityRole={href ? 'link' : 'button'} onPress={href ? onNavigate : onPress} style={styles.rowLink}>
     <Cover uri={image} round={round} size={compact ? 32 : 48} />
     <View style={styles.rowText}>
-      <Text numberOfLines={1} style={[styles.rowTitle, { color: colors.text, fontFamily: colors.fontFamily, fontSize: (compact ? 14 : 16) * colors.scale }]}>{title}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Text numberOfLines={1} style={[styles.rowTitle, { flexShrink: 1, color: colors.text, fontFamily: colors.fontFamily, fontSize: (compact ? 14 : 16) * colors.scale }]}>{title}</Text>
+        {explicit && <ExplicitMark size={compact ? 12 : 14} />}
+      </View>
       {subtitle ? <Text numberOfLines={1} style={{ color: colors.muted, fontFamily: colors.fontFamily, fontSize: (compact ? 12.5 : 14) * colors.scale }}>{subtitle}</Text> : null}
       {meta ? <Text numberOfLines={1} style={{ color: colors.faint, fontFamily: colors.fontFamily, fontSize: 12 * colors.scale }}>{meta}</Text> : null}
     </View>
@@ -265,7 +272,7 @@ export function ListRows({ lists, includeEmpty = false }: { lists: ListSummary[]
       params: { id: list.id },
     }}
     title={list.metadata.name ?? 'untitled'}
-    subtitle={list.metrics.available_count > 0 ? trackCount(list.metrics.available_count) : 'no playable tracks'}
+    subtitle={(list.record.uri.includes('/space/') ? 'only you · ' : '') + (list.metrics.available_count > 0 ? trackCount(list.metrics.available_count) : 'no playable tracks')}
     image={collectionArtwork(list)}
   />)}</View>;
 }

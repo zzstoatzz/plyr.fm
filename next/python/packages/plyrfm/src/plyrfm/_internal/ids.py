@@ -32,6 +32,8 @@ def _opaque(prefix: str, uri: str) -> str:
 
 def id_from_uri(uri: str) -> str:
     """the id plyr.fm shows for a track or list AT URI."""
+    if "/space/" in uri or uri.startswith("at:space/"):
+        raise ValueError("private records have no public ID")
     if "/fm.plyr.track/" in uri:
         return _opaque("trk_", uri)
     return _opaque("pls_", uri)
@@ -71,6 +73,8 @@ def parse_ref(ref: str | int) -> tuple[str, str | int]:
     if value.isdigit():
         return ("legacy", int(value))
     uri = uri_from_id(value)
+    if "/space/" in uri or uri.startswith("at:space/"):
+        raise ValueError("use tracks.private() for private records")
     if not uri.startswith("at://"):
         msg = f"not a plyr.fm id, link or AT URI: {ref!r}"
         raise ValueError(msg)

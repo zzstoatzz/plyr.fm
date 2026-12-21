@@ -12,7 +12,7 @@ bun run android
 ```
 
 Use Bun and Node 22 or newer. The native OAuth redirect is
-`fm.plyr.next:/oauth/callback`. The API URL defaults to `https://api.next.plyr.fm`.
+`fm.plyr.next:/oauth/callback`. The API URL defaults to `https://api.plyr.fm`.
 
 ## Shipping
 

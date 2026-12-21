@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp } from './icons';
-import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
+import { Animated, StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import { useAppearance } from './appearance';
 import { Action } from './controls';
 import { hints, useHint, type HintId } from './hints';
 import { Text } from './Text';
+import { spring } from './motion';
 
 /**
  * A one-time hint drawn beside the thing it teaches. Place it in the target's own layout (usually absolutely
@@ -22,7 +23,7 @@ export function Coachmark({ hint, ready = true, arrow = 'down', style, touch }: 
     if (!shown) { setVisible(false); appear.setValue(0); return; }
     const timer = setTimeout(() => {
       setVisible(true);
-      Animated.timing(appear, { toValue: 1, duration: theme.reduceMotion ? 0 : 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+      spring(appear, 1, 'settle', { reduce: theme.reduceMotion }).start();
     }, 700);
     return () => clearTimeout(timer);
   }, [shown, appear, theme.reduceMotion]);

@@ -7,9 +7,14 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
 import { Cover, artistName } from './CatalogPieces';
+import { useAlbumId } from './use-album-id';
+import { ExplicitMark } from './ExplicitMark';
+import { isExplicit } from '@plyr/next-core/content-labels';
 
-export function TrackPresentation({ track, controls, stats, utilities, access, comments, byline }: {
+export function TrackPresentation({ track, controls, stats, utilities, access, comments, byline, notes, related }: {
   track: Track; controls: ReactNode; stats: ReactNode; utilities: ReactNode; access?: ReactNode; comments?: ReactNode;
+  /** the description with its tracklist; the plain description when left out */ notes?: ReactNode;
+  /** more from the artist and similar tracks, after comments */ related?: ReactNode;
   /** a few words after the artist's name, like who can listen when it isn't everyone */ byline?: string;
 }) {
   const theme = useAppearance();
@@ -25,6 +30,7 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
         textAlign: 'center', fontWeight: '800', fontSize: (compact ? 28 : 32) * theme.scale,
         lineHeight: (compact ? 34 : 39) * theme.scale, letterSpacing: -0.5 }}>{track.metadata.title}</Text>
       <View style={styles.byline}>
+        {isExplicit(track) && <ExplicitMark size={16} />}
         <Link href={{ pathname: '/u/[handle]', params: { handle: track.artist.profile.handle || track.artist.did } }}
           style={{ minHeight: 44, maxWidth: '100%', textAlign: 'center', paddingVertical: 11, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale }}>
           {artistName(track)}
@@ -36,16 +42,26 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
         </Link>)}
         {byline && <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' }}>· {byline}</Text>}
       </View>
-      {track.metadata.album && <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' }}>{track.metadata.album}</Text>}
+      {track.metadata.album && <TrackAlbumLine track={track} />}
     </View>
     <View style={styles.controls}>{controls}</View>
     <View style={styles.tags}><Tags track={track} navigate={target => router.navigate(target)} centered testID="track-tags" /></View>
     {access}
     <View style={styles.stats}>{stats}</View>
     <View style={styles.utilities}>{utilities}</View>
-    {track.metadata.description && <View style={styles.description}><Prose>{track.metadata.description}</Prose></View>}
+    {notes ?? (track.metadata.description && <View style={styles.description}><Prose links>{track.metadata.description}</Prose></View>)}
     {comments}
+    {related}
   </View>;
+}
+
+/** The album under the byline; a link once the artist's album by that name is found. */
+function TrackAlbumLine({ track }: { track: Track }) {
+  const theme = useAppearance();
+  const id = useAlbumId(track);
+  const style = { color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textAlign: 'center' } as const;
+  if (!id) return <Text style={style}>{track.metadata.album}</Text>;
+  return <Link testID="track-album" href={{ pathname: '/album/[id]', params: { id } }} accessibilityLabel={`Album: ${track.metadata.album}`} style={style}>{track.metadata.album}</Link>;
 }
 
 const styles = StyleSheet.create({

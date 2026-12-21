@@ -68,7 +68,7 @@ It needs Node.js 22 or newer (`node --version`).
 
 ```sh
 mkdir -p ~/.local/share/plyr-artist
-curl -fsSL https://sites.wisp.place/plyr.fm/docs/agents/plyr-artist/plyr-artist.mjs -o ~/.local/share/plyr-artist/plyr-artist.mjs
+curl -fsSL https://docs.plyr.fm/agents/plyr-artist/plyr-artist.mjs -o ~/.local/share/plyr-artist/plyr-artist.mjs
 alias plyr-artist='node ~/.local/share/plyr-artist/plyr-artist.mjs'
 plyr-artist --version
 ```
@@ -121,12 +121,14 @@ works.
 
 ## 4. connect a store
 
-Ask for the shop's handle (the account the shop's catalog lives on). Look
-first (this works before signing in too), then connect:
+Ask for the shop's handle (the account the shop's catalog lives on). For
+bazaar, also ask for the web address of their bazaar (each seller runs their
+own, e.g. `shop.example.com`); its receipts are signed there. Look first (this
+works before signing in too), then connect:
 
 ```sh
-plyr-artist products --store bazaar --shop <shop handle>
-plyr-artist connect-store bazaar <shop handle>
+plyr-artist products --store bazaar --shop <shop handle> --storefront <web address>
+plyr-artist connect-store bazaar <shop handle> --storefront <web address>
 plyr-artist products
 ```
 

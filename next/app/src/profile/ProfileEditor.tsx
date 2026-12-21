@@ -14,9 +14,11 @@ import { Camera } from '../icons';
 import { createPds, type MediaFile } from '../pds';
 import { FieldError } from '../publishing/UploadPieces';
 import { BarButton, Sheet } from '../Sheet';
+import { toast } from '../toast';
 import { Text } from '../Text';
 import { WaveLoading } from '../WaveLoading';
 import { pickAvatar } from './avatar';
+import { LikesOnPage } from './LikesOnPage';
 
 type Profile = Awaited<ReturnType<ReturnType<typeof createPds>['myProfile']>>;
 /** `file`: undefined keeps the saved photo, null drops the plyr.fm photo, a file replaces it. */
@@ -108,7 +110,9 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
       const status = await pds.saveProfile({ bio: draft.bio, ...(draft.file !== undefined ? { avatarFile: draft.file } : {}) }, data);
       if (!current()) return;
       setSaved({ status, previous: data });
-      profile.retry();
+      if (status === 'rejected') toast.error('saved, but plyr.fm couldn’t show your profile yet');
+      else toast.success(status === 'indexed' ? 'profile saved' : 'profile saved. it can take a moment to show everywhere');
+      close();
     } catch (failure) {
       locked.current = false;
       if (current()) setError(sayFailure(failure, 'could not save profile.'));
@@ -117,15 +121,11 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
     }
   }
 
-  const savedMessage = saved?.status === 'indexed' ? 'profile saved.'
-    : saved?.status === 'rejected' ? 'saved to your PDS. the catalog rejected the change.'
-      : 'saved to your PDS. the catalog is catching up.';
   const leave = () => { if (!busy) close(); };
   return <Sheet title="edit profile" visible={focused} close={leave} bar={{
     leading: <BarButton label="Cancel" onPress={leave} />,
     trailing: data && !saved ? <BarButton strong label={busy ? 'Saving…' : 'Save'} disabled={busy || !changed || tooLong} onPress={() => void save()} /> : null
   }}>
-    {saved && <Copy live>{savedMessage}</Copy>}
     {profile.error ? <>
       <Copy live>{saved ? 'your changes are saved, but the latest profile could not be loaded.' : 'could not load your profile.'}</Copy>
       <Copy>{profile.error}</Copy>
@@ -155,7 +155,7 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
       <View style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: draft.file !== undefined ? theme.accent + '29' : theme.raised }}>
         <Text style={{ color: draft.file !== undefined ? theme.text : theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{sourceNote}</Text>
       </View>
-      {saved && data !== saved.previous && <Action label="Edit again" onPress={() => { locked.current = false; setSaved(undefined); setError(undefined); }} />}
+      <LikesOnPage />
     </>}
     {error && <FieldError>{error}</FieldError>}
   </Sheet>;

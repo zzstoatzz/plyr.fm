@@ -13,7 +13,7 @@
   import type { AlbumUploadPlan, AlbumUploadSlot } from '@plyr/next-core/publishing/album-upload-plan';
   import { albumTitles } from '@plyr/next-core/publishing/album-titles';
   import { creditName } from '@plyr/next-core/publishing/credit-name';
-  import { draftInRecovery, queuedUploadDraft, reattachQueuedUpload } from '@plyr/next-core/publishing/queued-upload-draft';
+  import { draftInRecovery, joinAlbumLater, queuedUploadDraft, reattachQueuedUpload } from '@plyr/next-core/publishing/queued-upload-draft';
   import { RepoResponseError } from '@plyr/next-core/publishing/repo-rpc';
   import { PUBLIC_AUDIO_FORMATS } from '@plyr/next-core/publishing/upload-model';
   import { phaseWord, reasonWord } from '@plyr/next-core/publishing/upload-pill';
@@ -35,7 +35,7 @@
   import { uploadQueue } from '$lib/upload';
 
   type Account = ReturnType<typeof auth.getAuth>;
-  type Selected = { key: string; file: File; title: string; explicit: boolean; features: FeaturedArtist[]; open: boolean };
+  type Selected = { key: string; file: File; title: string; explicit: boolean; sexual: boolean; features: FeaturedArtist[]; open: boolean };
   type Reference = { uri: string; cid: string };
   type Song = { slot: AlbumUploadSlot; state: 'ready'; reference: Reference }
     | { slot: AlbumUploadSlot; state: 'working' | 'recover' | 'choose'; detail: string };
@@ -158,7 +158,7 @@
         if (job && uploadInProgress(job.phase)) {
           updated.push({ slot, state: 'working', detail: phaseWord(job) });
         } else if (transfers.some(item => item.draftId === slot.id)) {
-          updated.push({ slot, state: 'recover', detail: 'finish it in upload recovery' });
+          updated.push({ slot, state: 'recover', detail: `${job?.phase === 'failed' ? `${reasonWord(job.error)} · ` : ''}finish it in upload recovery` });
         } else {
           // a slot's record only appears when its job finishes, so re-read it then, not on every progress tick
           const prior = previous.find(song => song.slot.id === slot.id);
@@ -218,7 +218,7 @@
     const titles = albumTitles(list.map(file => file.name));
     for (const [index, file] of list.entries()) {
       try {
-        additions.push({ key: crypto.randomUUID(), file: canonicalAudioFile(file), title: titles[index], explicit: false, features: [], open: false });
+        additions.push({ key: crypto.randomUUID(), file: canonicalAudioFile(file), title: titles[index], explicit: false, sexual: false, features: [], open: false });
       } catch (failure) { rejected.push(`${file.name}: ${message(failure, 'could not open the file.')}`); }
     }
     if (selections.length + additions.length > 500) {
@@ -248,7 +248,7 @@
         id: item.key, reservedRkey: TID.nextStr(),
         input: {
           file: item.file, title: item.title.trim(), artist, album: title, tags: tags.trim() ? tags.split('\n') : undefined, autoTag,
-          ...(item.features.length ? { features: item.features } : {}), ...(item.explicit ? { explicit: true } : {}), ...(inFeeds ? {} : { unlisted: true })
+          ...(item.features.length ? { features: item.features } : {}), ...(item.explicit ? { explicit: true } : {}), ...(item.sexual ? { sexual: true } : {}), ...(inFeeds ? {} : { unlisted: true })
         }
       }));
       await albumUploads.withLock(owner, async () => {
@@ -393,7 +393,8 @@
         await keepUnfinished(saved, tracks);
         if (!current()) return;
         const result = await organization.createFromUploads(selected.name, tracks, cover, {
-          id: selected.id, reservedRkey: selected.reservedRkey, handedOff: () => albumUploads.finish(selected)
+          id: selected.id, reservedRkey: selected.reservedRkey,
+          handedOff: async () => { await joinAlbumLater(queuedDrafts, selected.slots.filter(slot => !tracks.some(track => track.uri === address(slot))), uri); await albumUploads.finish(selected); }
         });
         if (!current()) return;
         savedUri = result.uri;
@@ -567,6 +568,7 @@
                   <div class="extra">
                     <div class="tags">
                       <button type="button" class="mini" aria-pressed={item.explicit} onclick={() => { selections[index].explicit = !item.explicit; }}>explicit</button>
+                      <button type="button" class="mini" aria-pressed={item.sexual} onclick={() => { selections[index].sexual = !item.sexual; }}>sexual content</button>
                       <button type="button" class="mini" aria-expanded={item.open} onclick={() => { selections[index].open = !item.open; }}>
                         {item.features.length ? `featuring ${item.features.map(feature => feature.displayName || feature.handle || feature.did).join(', ')}` : 'add featuring'}
                       </button>
@@ -676,8 +678,8 @@
   .switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; cursor: pointer; }
   .switch span { display: grid; gap: 0.15rem; }
   .switch small { color: var(--muted); font-size: var(--t-13-6); line-height: 1.35; }
-  .switch input { appearance: none; flex: none; position: relative; width: 2.6rem; height: 1.5rem; margin: 0; border-radius: 999px; background: var(--hover); cursor: pointer; transition: background 0.15s; }
-  .switch input::after { content: ''; position: absolute; left: 0.2rem; top: 0.2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--faint); transition: transform 0.15s; }
+  .switch input { appearance: none; flex: none; position: relative; width: 2.6rem; height: 1.5rem; margin: 0; border-radius: 999px; background: var(--hover); cursor: pointer; transition: background var(--feedback); }
+  .switch input::after { content: ''; position: absolute; left: 0.2rem; top: 0.2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--faint); transition: transform var(--spring-snap-ms) var(--spring-snap); }
   .switch input:checked { background: var(--accent); }
   .switch input:checked::after { transform: translateX(1.1rem); background: var(--on-accent); }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }

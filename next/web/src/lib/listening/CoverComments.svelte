@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { flip } from 'svelte/animate';
-  import { fade, fly } from 'svelte/transition';
+  import { fade, flip, fly } from '$lib/motion';
   import type { TrackComment } from '@plyr/next-core/api';
   import { commentAuthor, emojiOnly, reachedComments } from '@plyr/next-core/timed-comments';
   import { clock } from '$lib/tracks';
@@ -9,14 +8,13 @@
   /** Comments rise over the cover as playback reaches them, then fade. Any one of them opens the comments view. */
   let { items, position, open }: { items: TrackComment[]; position: number; open: () => void } = $props();
   const reached = $derived(reachedComments(items, item => item.timestamp_ms, position * 1000));
-  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 </script>
 
 <div class="cover-comments" data-testid="cover-comments" aria-live="polite">
   {#each reached as item, index (item.record.uri)}
     <button type="button" class="chip" class:earlier={index < reached.length - 1} data-testid="cover-comment"
       aria-label={`${commentAuthor(item)} at ${clock(item.timestamp_ms / 1000)}: ${item.text}. Show all comments`}
-      onclick={open} animate:flip={{ duration: still ? 0 : 220 }} in:fly={{ y: 10, duration: still ? 0 : 240 }} out:fade={{ duration: still ? 0 : 320 }}>
+      onclick={open} animate:flip in:fly={{ y: 10 }} out:fade={{ fade: 'slow' }}>
       <span class="face"><Artwork src={item.author.avatar_url ?? undefined} fallbackIcon="user" /></span>
       <span class="body">
         <span class="who"><strong>{commentAuthor(item)}</strong><span>{clock(item.timestamp_ms / 1000)}</span></span>
@@ -29,7 +27,7 @@
 <style>
   .cover-comments { position: absolute; inset: auto 0.75rem 0.75rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; pointer-events: none; }
   .chip { pointer-events: auto; display: flex; align-items: center; gap: 0.6rem; max-width: 100%; min-height: 2.75rem; padding: 0.45rem 0.9rem 0.45rem 0.45rem; border: 1px solid rgb(255 255 255 / 0.14); border-radius: 1.15rem; color: #fff; text-align: start;
-    background: rgb(12 12 12 / 0.5); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 0.4rem 1.4rem rgb(0 0 0 / 0.25); transition: opacity 0.2s, transform 0.2s; transform-origin: left bottom; }
+    background: rgb(12 12 12 / 0.5); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 0.4rem 1.4rem rgb(0 0 0 / 0.25); transition: opacity var(--fade-calm), transform var(--spring-snap-ms) var(--spring-snap); transform-origin: left bottom; }
   .chip.earlier { opacity: 0.55; transform: scale(0.94); }
   .face { flex: none; width: 2rem; height: 2rem; border-radius: 50%; overflow: hidden; }
   .body { display: grid; min-width: 0; }

@@ -21,6 +21,8 @@ pub const Patch = struct {
     atprotoClient: ?[]const u8 = null,
     /// artist setting: let listeners leave timed comments on your tracks
     allowComments: ?bool = null,
+    /// page setting: show your likes to visitors of your page (off by default)
+    showLikes: ?bool = null,
     /// artist setting: where listeners can support you. "" clears it.
     supportUrl: ?[]const u8 = null,
     /// artist setting: where each release is sold. replaces the whole list.
@@ -59,6 +61,7 @@ pub const Patch = struct {
             if (stores.len > max_stores) return false;
             for (stores, 0..) |store, index| {
                 if (!space_policy.validProvider(store.provider) or zat.Did.parse(store.shop) == null) return false;
+                if (store.storefront) |storefront| if (zat.Did.parse(storefront) == null) return false;
                 for (stores[0..index]) |earlier| if (std.mem.eql(u8, earlier.provider, store.provider) and std.mem.eql(u8, earlier.shop, store.shop)) return false;
             }
         }
@@ -66,7 +69,7 @@ pub const Patch = struct {
     }
 
     pub fn empty(self: Patch) bool {
-        return self.theme == null and self.accent == null and self.font == null and self.keepPlaying == null and self.playThrough == null and self.tealScrobbling == null and self.scale == null and self.hiddenTags == null and self.atprotoClient == null and self.allowComments == null and self.supportUrl == null and self.buyLinks == null and self.profileLinks == null and self.backdrop == null and self.stores == null;
+        return self.theme == null and self.accent == null and self.font == null and self.keepPlaying == null and self.playThrough == null and self.tealScrobbling == null and self.scale == null and self.hiddenTags == null and self.atprotoClient == null and self.allowComments == null and self.showLikes == null and self.supportUrl == null and self.buyLinks == null and self.profileLinks == null and self.backdrop == null and self.stores == null;
     }
 };
 
@@ -75,6 +78,9 @@ pub const Patch = struct {
 pub const Store = struct {
     provider: []const u8,
     shop: []const u8,
+    /// the storefront DID that signs the shop's receipts, for stores where
+    /// that isn't the shop account (bazaar: each seller's own did:web)
+    storefront: ?[]const u8 = null,
 };
 
 pub const max_stores = 8;
@@ -140,6 +146,7 @@ test "a settings patch accepts only known values" {
     try std.testing.expect((Patch{}).empty());
     try std.testing.expect(!(Patch{ .playThrough = false }).empty());
     try std.testing.expect(!(Patch{ .tealScrobbling = false }).empty());
+    try std.testing.expect(!(Patch{ .showLikes = false }).empty());
     try std.testing.expect((Patch{ .supportUrl = "https://ko-fi.com/dawn" }).valid());
     try std.testing.expect((Patch{ .supportUrl = "" }).valid());
     try std.testing.expect(!(Patch{ .supportUrl = "javascript:alert(1)" }).valid());
@@ -162,6 +169,8 @@ test "a settings patch accepts only known values" {
     try std.testing.expect(!(Patch{ .stores = &.{ shop, shop } }).valid());
     try std.testing.expect(!(Patch{ .stores = &.{.{ .provider = "Bazaar", .shop = shop.shop }} }).valid());
     try std.testing.expect(!(Patch{ .stores = &.{.{ .provider = "bazaar", .shop = "whereditgo.diamonds" }} }).valid());
+    try std.testing.expect((Patch{ .stores = &.{.{ .provider = "bazaar", .shop = shop.shop, .storefront = "did:web:shop.example" }} }).valid());
+    try std.testing.expect(!(Patch{ .stores = &.{.{ .provider = "bazaar", .shop = shop.shop, .storefront = "shop.example" }} }).valid());
     try std.testing.expect(!(Patch{ .stores = &.{} }).empty());
 }
 
@@ -191,7 +200,7 @@ test "account settings merge per owner" {
     try std.testing.expectEqualStrings("{}", none);
     const first = try preferences.merge(allocator, owner, .{ .theme = "dark", .scale = 115, .hiddenTags = &.{ " SUNO ", "ai", "ai" } });
     defer allocator.free(first);
-    const second = try preferences.merge(allocator, owner, .{ .theme = "light", .keepPlaying = true, .tealScrobbling = true });
+    const second = try preferences.merge(allocator, owner, .{ .theme = "light", .keepPlaying = true, .tealScrobbling = true, .showLikes = true });
     defer allocator.free(second);
     const parsed = try std.json.parseFromSlice(Patch, allocator, second, .{});
     defer parsed.deinit();
@@ -205,6 +214,7 @@ test "account settings merge per owner" {
     try std.testing.expectEqual(@as(usize, 0), cleared_value.value.hiddenTags.?.len);
     try std.testing.expectEqual(@as(?u16, 115), parsed.value.scale);
     try std.testing.expectEqual(@as(?bool, true), parsed.value.keepPlaying);
+    try std.testing.expectEqual(@as(?bool, true), parsed.value.showLikes);
     try std.testing.expectEqual(@as(?bool, false), cleared_value.value.tealScrobbling);
     try std.testing.expectError(error.InvalidPreferences, preferences.merge(allocator, owner, .{ .font = "papyrus" }));
     const other = try preferences.read(allocator, "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb");

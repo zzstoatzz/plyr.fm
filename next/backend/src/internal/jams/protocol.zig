@@ -17,6 +17,10 @@ pub const Track = struct {
 pub const Repeat = enum { off, all, one };
 pub const TailKind = enum { collection, generated };
 pub const Output = struct { clientId: []const u8, connectionId: []const u8 };
+/// An open client of the account (a tab, the app), named for the "play on" list. Never saved.
+pub const Device = struct { clientId: []const u8, connectionId: []const u8, label: []const u8 = "" };
+pub const max_devices = 8;
+pub const max_label_bytes = 40;
 pub const Personal = struct {
     explicitEnd: u32,
     tailKind: ?TailKind = null,
@@ -26,12 +30,14 @@ pub const Personal = struct {
     cursor: ?[]const u8 = null,
     output: ?Output = null,
     disconnected: bool = false,
+    devices: []const Device = &.{},
 };
 pub const Client = struct {
     id: []const u8 = "",
     connection: []const u8 = "",
     internal: bool = false,
     resumePlaying: bool = false,
+    label: []const u8 = "",
 };
 
 pub const State = struct {
@@ -46,7 +52,7 @@ pub const State = struct {
     personal: ?Personal = null,
 };
 
-pub const Action = enum { play, pause, seek, replaceQueue, selectTrack, enqueue, removeEntry, moveEntry, playContext, clearPicks, shufflePicks, setRepeat, setContinuation, appendContinuation, advance, progress, connected, disconnected };
+pub const Action = enum { play, pause, seek, replaceQueue, selectTrack, enqueue, removeEntry, moveEntry, playContext, clearPicks, shufflePicks, setRepeat, setContinuation, appendContinuation, advance, progress, connected, disconnected, transfer };
 pub const Command = struct {
     id: []const u8,
     epoch: []const u8,
@@ -65,10 +71,21 @@ pub const Command = struct {
     keepPlaying: ?bool = null,
     cursor: ?[]const u8 = null,
     expectedOutput: ?[]const u8 = null,
+    /// false: play, selectTrack and advance act on the device already playing instead of moving the sound here
+    moveOutput: ?bool = null,
+    /// transfer: the client id the sound moves to; none = the sender
+    target: ?[]const u8 = null,
 };
 
 pub const Outcome = enum { applied, noop, duplicate, conflict, forbidden, invalid };
 pub const Result = struct { outcome: Outcome, state: State };
+
+/// A device name a client chose: short, valid UTF-8, no control characters.
+pub fn deviceLabel(value: []const u8) bool {
+    if (value.len > max_label_bytes or !std.unicode.utf8ValidateSlice(value)) return false;
+    for (value) |byte| if (byte < 0x20 or byte == 0x7f) return false;
+    return true;
+}
 
 pub fn boundedId(value: []const u8) bool {
     if (value.len == 0 or value.len > 64) return false;

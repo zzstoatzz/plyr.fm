@@ -4,6 +4,9 @@
 `AudioPlayer`, and holds a short background task when a track ends so a locked
 phone stays awake until the app's queue starts the next one. Install with `bun install --frozen-lockfile` from `next/`. Bun applies the patch during install. A native rebuild is required after changing the patch.
 
+It also makes `replace` with a preloaded source build a new item over the preloaded asset: upstream moves the
+preloaded `AVPlayerItem` into the app's player, which AVFoundation refuses (an item belongs to one player).
+
 Expo keeps ownership of `MPRemoteCommandCenter`, metadata, seeking and playback.
 The app handles the new events through its existing personal queue and Jam
 commands. No native playlist or second queue is introduced. Web and Android

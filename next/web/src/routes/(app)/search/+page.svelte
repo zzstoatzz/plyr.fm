@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { RECENT_SEARCHES_KEY, matchingTags as tagsMatching, readRecentSearches, rememberSearch } from '@plyr/next-core/search/explore';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import type { SearchHit } from '@plyr/next-core/api';
 	import { api } from '$lib/api';
+	import { kept, reads } from '$lib/session-reads';
 	import { trackHref } from '$lib/tracks';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
@@ -17,27 +19,24 @@
 	let input: HTMLInputElement;
 	let list = $state<HTMLUListElement>();
 	let recent = $state<string[]>([]);
-	let browseTags = $state.raw<{ name: string; track_count: number }[]>([]);
+	let browseTags = $state.raw<{ name: string; track_count: number }[]>(reads.tags.peek('100') ?? []);
 	onMount(() => {
-		const request = new AbortController();
-		void api.tags(100, request.signal).then(({ data }) => { browseTags = data; }, () => {});
-		return () => request.abort();
+		let live = true;
+		const show = (data: typeof browseTags) => { if (live) browseTags = data; };
+		void kept(reads.tags, '100', show).then(show, () => {});
+		return () => { live = false; };
 	});
-	const recentKey = 'plyr:recent-searches';
 	const filters = [[undefined, 'all'], ['track', 'tracks'], ['artist', 'artists'], ['album', 'albums'], ['playlist', 'playlists']] as const;
 	const type = $derived(data.type);
 	const resultIcons = { track: 'music', artist: 'user', album: 'library', playlist: 'queue' } as const;
 
 	onMount(() => {
-		try {
-			const saved: unknown = JSON.parse(localStorage.getItem(recentKey) ?? '[]');
-			if (Array.isArray(saved)) recent = saved.filter((value): value is string => typeof value === 'string' && value.length >= 2 && value.length <= 100).slice(0, 6);
-		} catch {}
+		try { recent = readRecentSearches(localStorage.getItem(RECENT_SEARCHES_KEY)); } catch {}
 	});
 
 	function saveRecent(entries: string[]) {
 		recent = entries;
-		try { localStorage.setItem(recentKey, JSON.stringify(entries)); } catch {}
+		try { localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(entries)); } catch {}
 	}
 
 	function clearRecent() {
@@ -47,7 +46,7 @@
 
 	function rememberQuery(query: string) {
 		if (query.length < 2) return;
-		saveRecent([query, ...recent.filter(value => value.toLowerCase() !== query.toLowerCase())].slice(0, 6));
+		saveRecent(rememberSearch(recent, query));
 	}
 
 	function searchHref(query: string, kind?: SearchHit['type']) {
@@ -57,7 +56,7 @@
 	let preview = $state.raw<Preview>();
 	const term = $derived(query.trim());
 	const length = $derived([...term].length);
-	const matchingTags = $derived(length >= 2 ? browseTags.filter(tag => tag.name.toLocaleLowerCase().includes(term.toLocaleLowerCase())).slice(0, 8) : []);
+	const matchingTags = $derived(tagsMatching(browseTags, term));
 	const matching = $derived(preview?.query === term && preview.type === type ? preview : undefined);
 	const suggestionCount = $derived(matching && 'results' in matching ? matching.results.length : 0);
 
@@ -187,7 +186,7 @@
 		<Loading label="searching" />
 	{/if}
 	{#if matchingTags.length}
-			<nav class="search-tags" aria-label="Matching tags">
+			<nav class="search-tags" aria-label="Matching tags" data-testid="search-tags">
 				<h2>tags</h2>
 				{#each matchingTags as tag (tag.name)}
 					<a class="tag-pill" href={resolve('/(app)/tag/[name]', { name: tag.name })}>{tag.name} <small>{tag.track_count}</small></a>

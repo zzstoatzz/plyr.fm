@@ -6,7 +6,7 @@ function now(): PlayerNow {
 		current: player.current,
 		station: player.liveStation?.slug,
 		inJam: !!player.jam,
-		playing: player.liveStation ? player.liveListening : player.playing && !player.outputElsewhere,
+		playing: player.liveStation ? player.liveListening : player.playingAnywhere,
 		starting: player.starting
 	};
 }

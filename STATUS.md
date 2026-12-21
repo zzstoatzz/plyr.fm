@@ -205,7 +205,7 @@ moved to moderation.plyr.fm: a page on next signs in as that account asking
 only `identity:*` and submits a PLC op that changes only the label key and the
 labeler endpoint (#3040–#3042, #3044); carried-over labels were re-signed
 (#3046) and the labeler redeclared (#3049, #3050). The DID document checked on
-November 30 names `https://api.next.plyr.fm` as the labeler, so Bluesky reads
+November 30 names `https://api.plyr.fm` as the labeler, so Bluesky reads
 next's labels now. That is live for everyone, ahead of the web flip.
 
 #### selling music: links, then receipts (#2795, #3051, #3052, November 19–30)
@@ -404,14 +404,13 @@ announced open items.
 **legacy prod** (stopped December 13; served plyr.fm / api.plyr.fm until then)
 - Python 3.11+ / FastAPI on Fly, Neon Postgres, Cloudflare R2, docket on Redis, Logfire, ATProto OAuth 2.1 with HttpOnly sessions
 - SvelteKit 5 frontend on Cloudflare Pages; `services/transcoder`; `plyr-radio` sister-radio adapter (one Fly machine)
-- ships only via `just release` / `just release-frontend-only`; see `docs/internal/deployment/environments.md`
+- shipped via `just release` / `just release-frontend-only` (both retired with it)
 
 **what's working on plyr.fm** (the legacy checklist as of October 31 is in `.status_history/2026-10.md`): browser- or app-owned OAuth with multi-account and opt-in remembered sign-in; upload (resumable, large, lossless original on the PDS, background on iOS, from Voice Memos), replace audio, who can listen, albums, playlists and covers on the PDS; player, queue with play-next and drag, personal queue sync, Jams, radio, embeds, timed comments, likes, imported play counts, stats, atlas, search, tags, suggestions; moderation (own labeler, reports and review queue, osprey, herald); support and buy links and the bazaar receipt pilot.
 
 **deployment URLs**
-- plyr.fm: https://plyr.fm, https://api.plyr.fm (also https://api.next.plyr.fm), https://jams.next.plyr.fm, https://pds.plyr.fm, https://docs.plyr.fm
+- plyr.fm: https://plyr.fm, https://api.plyr.fm (also https://api.next.plyr.fm, which stays as a DID), https://jams.next.plyr.fm, https://pds.plyr.fm, https://docs.plyr.fm
 - next.plyr.fm: 301s to plyr.fm, except the native client document installed iOS builds sign in with
-- legacy staging: https://stg.plyr.fm, https://api-stg.plyr.fm (stopped, to be deleted)
 
 ### technical decisions
 

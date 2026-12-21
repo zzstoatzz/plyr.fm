@@ -27,7 +27,7 @@ allows them.
 a track can be named by its plyr.fm id (`trk_...`), its plyr.fm link, its AT
 URI, or the number from an old plyr.fm link.
 
-## writing
+## public writes
 
 writes go straight to your own PDS; plyr.fm picks them up from the network
 within seconds. make an app password in your PDS's settings, then:
@@ -52,14 +52,56 @@ written = plyr.tracks.upload("song.mp3", "title", tags=["ambient"])
 print(written.status, written.url)  # indexed https://plyr.fm/track/trk_...
 ```
 
-- uploads are public. mp3, m4a, aac and wav, up to 100 MB; convert anything
-  else first. to choose who can listen, or to sell, use plyr.fm.
+- public uploads accept mp3, m4a, aac and wav up to 100 MiB.
 - if your PDS can't be found from your handle, set `PLYR_PDS_URL`.
 - you can only change your own tracks and playlists. albums are edited on
   plyr.fm.
+
+## private tracks
+
+Set `PLYR_HANDLE` and use the browser on the machine running the CLI.
+Each invocation opens a new OAuth session. App passwords cannot access Spaces.
+
+```bash
+plyrfm tracks my --private
+plyrfm tracks upload song.wav "demo" --private
+```
+
+For a batch, use a single session. Omit `write=True` for read-only access.
+The SDK checks the private media policy and rejects any additional members.
+
+```python
+from plyrfm import PlyrClient, new_upload_key
+
+with PlyrClient.authorize("you.example.com", write=True) as client:
+    cursor = None
+    while True:
+        page = client.tracks.private(cursor=cursor)
+        for track in page:
+            print(track.title, track.duration_seconds, track.audio_cid)
+        cursor = page.next_cursor
+        if cursor is None:
+            break
+
+    key = new_upload_key()
+    # Save this key with your input before sending to recover from a lost reply.
+    saved = client.tracks.upload("demo.wav", "demo", private=True, upload_key=key)
+    print(saved.uri)
+```
+
+Reuse the key with identical files and metadata when retrying. The CLI prints
+it before writing and accepts `--private --upload-key KEY`. A different record
+at that key raises `InvalidSpace`. A private write has status `private` and no
+public URL. Existing public copies stay public.
+
+`async with AsyncPlyrClient.authorize(handle, write=True, max_uploads=2)`
+supports concurrent tasks. Await each call. The limit covers file reads, hashing,
+and HTTP writes. An application managing its own AT Protocol OAuth client
+can pass `oauth=session` to the corresponding sync or async constructor.
+See the [protocol and test vector](https://github.com/zzstoatzz/plyr.fm/tree/main/next/python/protocol).
 
 ## what changed in 0.1
 
 plyr.fm's old API is gone, and so are developer tokens (`PLYR_TOKEN`).
 ids are strings now (`trk_...`), revisions and protected storage are gone,
-and writes need your handle and an app password.
+and public writes use your handle and an app password.

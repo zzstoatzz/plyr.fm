@@ -24,7 +24,7 @@ var window_count = std.atomic.Value(u32).init(0);
 
 /// Where the app gave up: looking up or attaching audio, the player's own
 /// error, audio that never started, a seek, or the account queue.
-const Stage = enum { load, player, startup, seek, queue };
+const Stage = enum { load, player, startup, seek, queue, stall };
 
 const Report = struct {
     stage: Stage,
@@ -60,7 +60,9 @@ pub fn report(
         else => return response.apiError(request, .service_unavailable, request_id, cors),
     }
     if (!admit(std.Io.Timestamp.now(io, .real).toMilliseconds())) return response.apiError(request, .rate_limited, request_id, cors);
-    std.log.warn("playback problem track={s} stage={s} error=\"{s}\" host=\"{s}\" media=\"{s}\" platform=\"{s}\" version=\"{s}\" build=\"{s}\" request={s} trail=\"{s}\"", .{
+    const trail = try cleanTo(allocator, parsed.trail, trail_limit);
+    const parts = trailParts(trail);
+    std.log.warn("playback problem track={s} stage={s} error=\"{s}\" host=\"{s}\" media=\"{s}\" platform=\"{s}\" version=\"{s}\" build=\"{s}\" request={s} trail_parts={d}", .{
         id,
         @tagName(parsed.stage),
         try clean(allocator, message),
@@ -70,9 +72,35 @@ pub fn report(
         try clean(allocator, parsed.version),
         try clean(allocator, parsed.build),
         request_id,
-        try cleanTo(allocator, parsed.trail, trail_limit),
+        parts,
     });
+    // Logfire cuts a record past 512 bytes out of its middle, where a slow start's step times sit, so the
+    // trail ships as its own records, each short enough to arrive whole.
+    var rest = trail;
+    var part: usize = 1;
+    while (rest.len > 0) : (part += 1) {
+        const piece = trailPiece(rest);
+        std.log.warn("playback problem trail request={s} part={d}/{d} \"{s}\"", .{ request_id, part, parts, piece });
+        rest = rest[piece.len..];
+    }
     try response.json(request, .ok, "{}", request_id, cors);
+}
+
+/// Bytes of trail per log record: with its prefix a record stays under Logfire's 512-byte message cut.
+const trail_piece = 400;
+
+fn trailPiece(rest: []const u8) []const u8 {
+    if (rest.len <= trail_piece) return rest;
+    var end: usize = trail_piece;
+    while (end > 0 and rest[end] & 0xC0 == 0x80) end -= 1;
+    return rest[0..end];
+}
+
+fn trailParts(trail: []const u8) usize {
+    var rest = trail;
+    var count: usize = 0;
+    while (rest.len > 0) : (count += 1) rest = rest[trailPiece(rest).len..];
+    return count;
 }
 
 fn admit(now_ms: i64) bool {
@@ -152,10 +180,27 @@ test "a report needs a known stage, an error and a known track" {
         .{ .body = "{\"stage\":\"player\",\"error\":\"boom\",\"extra\":1}", .status = 404 },
         .{ .body = "{\"stage\":\"startup\",\"error\":\"slow\",\"trail\":\"-1.0s load\"}", .status = 404 },
         .{ .body = "{\"stage\":\"queue\",\"error\":\"gone\"}", .status = 404 },
+        .{ .body = "{\"stage\":\"stall\",\"error\":\"app busy 6.1s of 10s\"}", .status = 404 },
     };
     for (cases) |case| {
         var exchange = Exchange.initTest(arena, .POST, "/xrpc/x", &.{}, case.body);
         try report(&exchange, arena, store, "fm.plyr.track", cors, std.testing.io, id, "req_1");
         try std.testing.expectEqual(case.status, @backingInt(exchange.response.?.status));
     }
+}
+
+test "a long trail ships whole in pieces that fit one Logfire record" {
+    var trail: [trail_limit]u8 = @splat('t');
+    @memcpy(trail[trail_piece - 1 .. trail_piece + 1], "é");
+    try std.testing.expectEqual(@as(usize, 5), trailParts(&trail));
+    var rest: []const u8 = &trail;
+    var total: usize = 0;
+    while (rest.len > 0) {
+        const piece = trailPiece(rest);
+        try std.testing.expect(piece.len <= trail_piece and std.unicode.utf8ValidateSlice(piece));
+        total += piece.len;
+        rest = rest[piece.len..];
+    }
+    try std.testing.expectEqual(trail.len, total);
+    try std.testing.expectEqual(@as(usize, 1), trailParts("-"));
 }

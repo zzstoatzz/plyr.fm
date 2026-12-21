@@ -1,4 +1,5 @@
-import { Platform } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import type { PlaybackProblemReport, Track } from '@plyr/next-core/api';
@@ -6,6 +7,7 @@ import { playbackEvents, playbackTrail, recordPlayback, urlHost } from '@plyr/ne
 import { api } from './api-client';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { listenBlock } from '@plyr/next-core/listen-blocked';
+import { describeStall, StallWatch } from './stall-watch';
 
 export const STILL_PREPARING = 'this track is still being prepared. try again in a moment.';
 
@@ -21,6 +23,12 @@ export function reportPlaybackProblem(track: Track, stage: PlaybackProblemReport
     build: Updates.updateId ?? 'embedded',
     trail: playbackTrail(playbackEvents()),
   });
+}
+
+/** A bought track should start as fast as a public one: a slow start reports its trail (each step's elapsedMs). */
+export function reportSlowGatedStart(track: Track, startedAt: number, audio: { url?: string | null; media?: string | null }) {
+  const ms = Date.now() - startedAt;
+  if (ms > 1200) reportPlaybackProblem(track, 'startup', `slow gated start ${ms}ms`, audio);
 }
 
 /**
@@ -43,4 +51,27 @@ export class FailureReports {
     recordPlayback('failure shown', { stage, error: message });
     reportPlaybackProblem(track, stage, message, this.last.track?.id === track.id ? this.last : {});
   }
+}
+
+/** While a public track is on air, a JS thread too busy to answer taps is reported once it answers again, with the trail. */
+export function useStallReports(current: Track | undefined, playing: boolean) {
+  const track = useRef({ current, playing });
+  track.current = { current, playing };
+  useEffect(() => {
+    const watch = new StallWatch();
+    let steady = AppState.currentState === 'active';
+    const change = AppState.addEventListener('change', () => { steady = false; });
+    const timer = setInterval(() => {
+      const active = AppState.currentState === 'active';
+      const stall = watch.tick(Date.now(), active && steady);
+      steady = active;
+      if (!stall) return;
+      const message = describeStall(stall);
+      recordPlayback('app stalled', { busyMs: stall.busyMs, longestMs: stall.longestMs });
+      console.warn('[playback] app stalled', message);
+      const { current: on, playing: audible } = track.current;
+      if (!__DEV__ && audible && on && !isPrivateTrack(on)) reportPlaybackProblem(on, 'stall', message);
+    }, StallWatch.tickMs);
+    return () => { clearInterval(timer); change.remove(); };
+  }, []);
 }

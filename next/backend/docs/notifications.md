@@ -63,7 +63,7 @@ unchanged, with read mode `cutoff`:
 // src/plyr.ts
 const PLYR_LIST_NOTIFICATIONS = 'fm.plyr.notification.listNotifications'
 const PLYR_UPDATE_SEEN = 'fm.plyr.notification.updateSeen'
-const service = {origin: 'https://api.next.plyr.fm', audience: 'did:web:api.next.plyr.fm', label: 'plyr'}
+const service = {origin: 'https://api.plyr.fm', audience: 'did:web:api.next.plyr.fm', label: 'plyr'}
 
 export async function listPlyrNotifications(session: AtprotoAccountSession) {
   const client = notificationService(session.agent, service)

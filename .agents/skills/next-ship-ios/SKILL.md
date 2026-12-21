@@ -9,7 +9,7 @@ metadata:
 
 `next/app` ships to one place: the `fm.plyr` app (App Store Connect app `6820399998`) in TestFlight,
 internal group "Team (Expo)", which receives every build automatically. Merged next work has
-standing approval to ship; production (`just release`) is unrelated and not touched here.
+standing approval to ship.
 
 ## the one rule about words
 
@@ -56,7 +56,7 @@ pass on the shared `plyr-claude` device (see `next-write-ui`).
 ## 2a. OTA (JS and assets only)
 
 ```sh
-EXPO_PUBLIC_SITE_URL=https://next.plyr.fm npx eas-cli update --channel production \
+EXPO_PUBLIC_SITE_URL=https://plyr.fm npx eas-cli update --channel production \
   --environment production --platform ios --message "<what changed>" --non-interactive
 ```
 

@@ -9,7 +9,7 @@ import { clock } from '@plyr/next-core/chapters';
 import { CommentComposer } from './CommentComposer';
 import { timeAgo } from './home-state';
 import { DotsThree, Trash } from './icons';
-import { usePlayback } from './playback';
+import { usePlayback, usePlaybackTime } from './playback';
 import { PREVIEW_ROWS, commentAuthor, commentRows, emojiOnly, reachedComments } from '@plyr/next-core/timed-comments';
 import { Prose, Text } from './Text';
 import { toast } from './toast';
@@ -29,7 +29,8 @@ export function TrackComments({ track, heading = true }: { track: Track; heading
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const comments = blocked.size ? { ...all, comments: all.comments.filter(comment => !blocked.has(comment.author.did)) } : all;
   const current = player.current?.id === track.id;
-  const positionMs = current ? (player.seekPreview ?? player.status.currentTime) * 1000 : 0;
+  const time = usePlaybackTime(current);
+  const positionMs = current ? (player.seekPreview ?? time) * 1000 : 0;
   const seek = current && player.status.isLoaded && player.canSeek ? player.seek : undefined;
   const passing = current && player.status.playing
     ? reachedComments(comments.comments, comment => comment.timestamp_ms, positionMs, undefined, 1)[0] : undefined;

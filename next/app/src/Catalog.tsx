@@ -18,26 +18,30 @@ import { LoadMore } from './LoadMore';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
 import { PauseGlyph as PauseIcon, PlayGlyph as PlayIcon } from './PlayerGlyph';
 import { api } from './api-client';
+import { spacePlaylists } from './collections/only-you';
+import { OnlyYouPlaylist } from './collections/OnlyYouPlaylist';
 import { type Track } from '@plyr/next-core/api';
 import {
-  Heading, ListRows, Status, trackCount, artistName,
+  Heading, ListRows, Status, trackCount,
   usePages, useResource, type Play, type TrackActions,
 } from './CatalogPieces';
 import { Search } from './Search';
 import { Home } from './Home';
 import { CollectionHero } from './CollectionHero';
 import { TrackPresentation } from './TrackPresentation';
+import { ShareAt, TrackNotes, TrackRelated } from './TrackPageExtras';
 import { TrackComments } from './TrackComments';
 import { PlayerControl } from './PlayerControl';
 import { usePlayback } from './playback';
 import { usePlayContext } from './playback-context';
 import { TrackLikes } from './TrackLikes';
-import { InlineLink, pageFrame, Copy } from './controls';
+import { InlineLink, pageFrame, Copy, PageScrollProvider, usePageScrollHost } from './controls';
 import { ArtistProfile } from './ArtistProfile';
 import { ShareLink, shareLink } from './ShareLink';
 import { TrackMenu } from './TrackMenu';
 import { usePlayCount } from './use-play-count';
-import { CollectionActions, Library } from './AccountCatalog';
+import { CollectionRows, Library } from './AccountCatalog';
+import { CollectionEditor } from './collections/CollectionEditor';
 import { useCollectionOrder } from './collections/use-collection-order';
 import { offerFor } from '@plyr/next-core/selling';
 import { useSeller } from './selling/use-selling';
@@ -76,7 +80,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
   const { state, pause: playing, press } = usePlayContext(tracksContext(result.data ? [result.data] : []));
   const loadPending = useCallback(async () => pds ? await pds.pending() : [], [pds]);
   const pending = useResource(loadPending);
-  const loadCollection = useCallback(async () => pds ? (await pds.list()).tracks : [], [pds]);
+  const loadCollection = useCallback(async () => pds ? await (await pds.list()).covered : [], [pds]);
   const collection = useResource(loadCollection);
   const navigation = useNavigation();
   const track = result.data;
@@ -105,7 +109,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
           }} /></>} />;
   }
   const mine = account.did === track.artist.did;
-  if (blocked.has(track.artist.did)) return <BlockedNotice did={track.artist.did} name={artistName(track)} />;
+  if (blocked.has(track.artist.did)) return <BlockedNotice did={track.artist.did} name={track.artist.profile.display_name || track.artist.profile.handle} />;
   return <>
     <TrackPresentation track={track}
       controls={<>
@@ -122,9 +126,12 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
         <ShareLink compact path={`/track/${encodeURIComponent(track.id)}`} />
         {mine && <EditTrackButton id={track.id} />}
         <PlayerControl icon={Ellipsis} label="More" onPress={() => setActionsOpen(true)} />
+        <ShareAt track={track} />
       </>}
       access={<TrackSelling track={track} viewer={account.did} />}
-      comments={<TrackComments track={track} />} />
+      comments={<TrackComments track={track} />}
+      notes={<TrackNotes track={track} onPlay={onPlay} />}
+      related={<TrackRelated track={track} onPlay={onPlay} />} />
     {actionsOpen && <TrackMenu track={track} close={() => setActionsOpen(false)} actions={trackActions?.(track)} />}
   </>;
 }
@@ -135,6 +142,11 @@ function Collection({ id, album, onPlay }: { id: string; album: boolean; onPlay:
   const { list, saved } = useCollectionOrder(result.data);
   const seller = useSeller(list?.owner.did);
   const player = usePlayback();
+  const auth = useAuth();
+  const [editing, setEditing] = useState(false);
+  // a new session for the same account starts the editor over
+  const [session, setSession] = useState({ rpc: auth.rpc, version: 0 });
+  if (session.rpc !== auth.rpc) setSession({ rpc: auth.rpc, version: session.version + 1 });
   const focus = useRef({ visited: false, retry: result.retry });
   focus.current.retry = result.retry;
   useFocusEffect(useCallback(() => {
@@ -145,16 +157,20 @@ function Collection({ id, album, onPlay }: { id: string; album: boolean; onPlay:
   const tracks = list.members.flatMap((member) => member.track ? [member.track] : []);
   const title = list.metadata.name ?? (album ? 'album' : 'playlist');
   const missing = list.metrics.member_count - tracks.length;
+  const mine = !!auth.did && auth.did === list.owner.did;
   return <>
     <CollectionHero list={list} tracks={tracks} title={title}
       offer={offerFor(seller, [list.record.uri])}
       onPlay={(track, queue) => onPlay(track, queue, title)}
       onEnqueue={() => player.enqueueAll(tracks, title)}
-      onShare={() => void shareLink(`/${album ? 'album' : 'playlist'}/${encodeURIComponent(id)}`)} />
+      onShare={() => void shareLink(`/${album ? 'album' : 'playlist'}/${encodeURIComponent(id)}`)}
+      onEdit={mine ? () => setEditing(true) : undefined} />
     {missing > 0 && <Copy>{!tracks.length
       ? `${missing === 1 ? 'the track in this ' : 'the tracks in this '}${album ? 'album' : 'playlist'} ${missing === 1 ? 'was' : 'were'} deleted or can't be loaded right now.`
       : `${missing} no longer available.`}</Copy>}
-    <CollectionActions list={list} refresh={result.retry} onPlay={onPlay} onOrderSaved={saved} />
+    <CollectionRows list={list} tracks={tracks} onPlay={onPlay} />
+    {editing && mine && <CollectionEditor key={`${auth.did}:${session.version}`} auth={auth} list={list} close={() => setEditing(false)} accessChanged={result.retry}
+      saved={edit => { if (!edit || getAuth().rpc !== auth.rpc) return; saved(edit.revision, edit.tracks); result.retry(); }} />}
   </>;
 }
 
@@ -176,6 +192,7 @@ export function Catalog({
   const colors = useAppearance();
   const { id, handle } = useLocalSearchParams<{ id?: string; handle?: string }>();
   const scroll = useScrollEdge();
+  const host = usePageScrollHost();
   let content: ReactNode;
   if (screen === 'home') return <Home onPlay={onPlay} />;
   else if (screen === 'search') content = <Search onPlay={onPlay} />;
@@ -183,11 +200,17 @@ export function Catalog({
   else if (screen === 'library' || screen === 'liked') content = <Library likesOnly={screen === 'liked'} onPlay={onPlay} />;
   else if (screen === 'track' && id) content = <TrackDetail key={id} id={id} onPlay={onPlay} onEnqueue={onEnqueue} trackActions={trackActions} />;
   else if ((screen === 'album' || screen === 'playlist') && id) {
-    content = <Collection key={id} id={id} album={screen === 'album'} onPlay={onPlay} />;
+    const address = screen === 'playlist' ? spacePlaylists.parseId(id) : undefined;
+    content = address ? <OnlyYouPlaylist key={id} owner={address.owner} rkey={address.rkey} onPlay={onPlay} />
+      : <Collection key={id} id={id} album={screen === 'album'} onPlay={onPlay} />;
   } else if (screen === 'artist' && handle) content = <ArtistProfile key={handle} handle={handle} onPlay={onPlay} />;
   else content = <Copy>this catalog link is incomplete.</Copy>;
-  return <ScrollView {...scroll.props} style={{ flex: 1, backgroundColor: colors.background }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode={screen === 'search' ? 'on-drag' : undefined} automaticallyAdjustKeyboardInsets>
-    <ScrollEdgeProvider edge={scroll.edge}><View style={styles.page}>{content}</View></ScrollEdgeProvider>
+  return <ScrollView {...scroll.props} ref={host.ref} scrollEnabled={!host.dragging}
+    onScroll={event => { host.track.onScroll(event); scroll.props.onScroll(event); }}
+    onContentSizeChange={(width, height) => { host.track.onContentSizeChange(width, height); scroll.props.onContentSizeChange(width, height); }}
+    onLayout={event => { host.track.onLayout(event); scroll.props.onLayout(event); }}
+    style={{ flex: 1, backgroundColor: colors.background }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode={screen === 'search' ? 'on-drag' : undefined} automaticallyAdjustKeyboardInsets>
+    <PageScrollProvider value={host.page}><ScrollEdgeProvider edge={scroll.edge}><View style={styles.page}>{content}</View></ScrollEdgeProvider></PageScrollProvider>
   </ScrollView>;
 }
 

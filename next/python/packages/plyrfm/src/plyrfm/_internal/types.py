@@ -270,6 +270,8 @@ class Written(_Model):
 
     @property
     def url(self) -> str:
+        if self.status == "private":
+            raise ValueError("private tracks have no public URL")
         kind = "track" if "/fm.plyr.track/" in self.uri else "playlist"
         return f"{WEB_URL}/{kind}/{self.id}"
 

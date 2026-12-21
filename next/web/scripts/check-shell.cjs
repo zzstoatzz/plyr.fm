@@ -23,7 +23,7 @@ async function screen(browser, phone, scheme) {
       ...tracks[2],
       artist: { ...tracks[2].artist, did: 'did:plc:otherartist', profile: { ...tracks[2].artist.profile, display_name: 'another artist' } }
     }];
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getTrackChart?**', route => {
+    await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getTrackChart?**', route => {
       if (new URL(route.request().url()).searchParams.get('period') !== 'all_time') return route.fallback();
       return route.fulfill({ json: { data: featuredTracks.map(track => ({ track })) } });
     });
@@ -31,7 +31,7 @@ async function screen(browser, phone, scheme) {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'share', { value: async ({ url }) => sessionStorage.setItem('shared-track', url) });
     });
-    await page.route(/^https:\/\/api\.next\.plyr\.fm\/xrpc\/fm\.plyr\.unspecced\.listTracks(?:\?|$)/, route => route.fulfill({
+    await page.route(/^https:\/\/api\.plyr\.fm\/xrpc\/fm\.plyr\.unspecced\.listTracks(?:\?|$)/, route => route.fulfill({
       json: { object: 'list', data: [linkedTrack, ...tracks.slice(1)], has_more: false }
     }));
     await page.route(url => url.pathname === xrpc('getTrack') && (names(url, 1667) || names(url, tracks[0].id)), route => route.fulfill({ json: linkedTrack }));
@@ -86,7 +86,7 @@ async function screen(browser, phone, scheme) {
     let releaseDelivery;
     let deliveries = 0;
     const waiting = new Promise(resolve => { releaseDelivery = resolve; });
-    const playbackUrl = url => url.hostname === 'api.next.plyr.fm' && url.pathname === xrpc('getPlayback') && names(url, tracks[0].id);
+    const playbackUrl = url => url.hostname === 'api.plyr.fm' && url.pathname === xrpc('getPlayback') && names(url, tracks[0].id);
     await page.route(playbackUrl, async route => { deliveries++; await waiting; await route.fallback(); });
     const loading = page.waitForRequest(request => playbackUrl(new URL(request.url())));
     await page.getByRole('article').getByRole('button', { name: 'Play', exact: true }).click();
@@ -201,7 +201,7 @@ async function queueGroups(browser, phone, scheme) {
     const upNext = queue.getByRole('region', { name: 'up next', exact: true });
     const continuation = queue.locator('section[aria-labelledby="queue-continuation"]');
     await upNext.getByRole('button', { name: `Remove ${tracks[3].metadata.title}` }).waitFor({ timeout: 3000 });
-    await continuation.getByRole('button', { name: `Remove ${tracks[8].metadata.title}` }).waitFor();
+    await continuation.getByRole('button', { name: /^show \d+ more/ }).click(); await continuation.getByRole('button', { name: `Remove ${tracks[8].metadata.title}` }).waitFor(); // keep playing opens on request
     assert.equal(await upNext.getByRole('listitem').count(), 4);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-queue-grouped.png`) });
@@ -209,7 +209,7 @@ async function queueGroups(browser, phone, scheme) {
     await upNext.getByRole('button', { name: `Move ${tracks[3].metadata.title} up` }).press('Enter'); // keyboard-only control
     await upNext.getByRole('listitem').nth(2).getByRole('link', { name: tracks[3].metadata.title, exact: true }).waitFor();
     await queue.getByRole('button', { name: 'clear your queued tracks' }).click();
-    await upNext.getByText('no tracks queued by you.').waitFor();
+    await upNext.waitFor({ state: 'detached' }); // nothing picked: no empty up next above keep playing
     assert.ok(await continuation.getByRole('link', { name: tracks[8].metadata.title, exact: true }).isVisible());
     const promote = continuation.getByRole('button', { name: `Move ${tracks[2].metadata.title} into up next` });
     await promote.focus();
@@ -225,10 +225,10 @@ async function statsScreen(browser, phone, scheme) {
   const { context, page, errors } = await setup(browser, width, phone ? 844 : 960, { phone, scheme });
   let overviewReads = 0, peopleReads = 0;
   try {
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getStats', route => route.fulfill({ json: { object: 'platform_stats', plays: 19081, tracks: 1422, artists: 122, duration_seconds: 532800, updated_at_ms: 1794651020000 } }));
+    await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getStats', route => route.fulfill({ json: { object: 'platform_stats', plays: 19081, tracks: 1422, artists: 122, duration_seconds: 532800, updated_at_ms: 1794651020000 } }));
     const did = tracks[0].artist.did;
     // the one mapped track is the atlas fixture's point 19
-    await page.route(/^https:\/\/api\.next\.plyr\.fm\/xrpc\/fm\.plyr\.unspecced\.listTracks(?:\?|$)/, route => route.fulfill({
+    await page.route(/^https:\/\/api\.plyr\.fm\/xrpc\/fm\.plyr\.unspecced\.listTracks(?:\?|$)/, route => route.fulfill({
       json: { object: 'list', data: [{ ...tracks[0], legacy_id: 19 }, ...tracks.slice(1)], has_more: false } }));
     const artist = { object: 'artist', did, handle: 'sketches.test', display_name: 'replyomatic', bio: null, avatar_url: null, support_url: null };
     const end = Date.UTC(2026, 10, 24);
@@ -241,25 +241,25 @@ async function statsScreen(browser, phone, scheme) {
         previous_plays: range === 'week' ? plays * 2 : Math.round(plays / 3), uploads: 9, likes: 357, series,
         tracks: [], artists: [{ did, plays: 2441, tracks: 12 }, { did: 'did:plc:other', plays: 900, tracks: 3 }] };
     };
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getStatsOverview?**', route => {
+    await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getStatsOverview?**', route => {
       const range = new URL(route.request().url()).searchParams.get('range');
       overviewReads += 1;
       return route.fulfill({ json: overview(range) });
     });
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getStatsPeople?**', route => {
+    await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getStatsPeople?**', route => {
       const params = new URL(route.request().url()).searchParams;
       if (++peopleReads === 1) return route.fulfill({ status: 503, json: {} });
       return route.fulfill({ json: statsPeople(params.get('range'), tracks, params.get('artist') || undefined) });
     });
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getTags?**', route => route.fulfill({ json: { object: 'list', has_more: false, data: [
+    await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getTags?**', route => route.fulfill({ json: { object: 'list', has_more: false, data: [
       { name: 'ambient', track_count: 56, total_plays: 1046 }, { name: 'electronic', track_count: 120, total_plays: 2263 }] } }));
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.search?**', route => {
+    await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.search?**', route => {
       const params = new URL(route.request().url()).searchParams;
       assert.equal(params.get('types'), 'artist');
       const match = { object: 'search_result', type: 'artist', id: did, title: artist.display_name, owner: artist, image_url: null };
       return route.fulfill({ json: { data: params.get('q') === 'sketch' ? [match] : [] } });
     });
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getArtist*', route => {
+    await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getArtist*', route => {
       const url = new URL(route.request().url());
       if (method(url) !== 'getArtistMetrics') return route.fulfill({ json: artist });
       return route.fulfill({ json: { object: 'artist_metrics', artist_did: did, totals: { tracks: 9, plays: 2441, duration_seconds: 53106 }, top_track: null } });
@@ -488,7 +488,7 @@ async function keyboard(browser, phone, scheme) {
     }
 
     const chartOpener = page.getByTestId('home-chart').getByRole('link', { name: tracks[0].metadata.title, exact: true });
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.listPlaylists?**', route => route.fulfill({ json: { data: [{
+    await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.listPlaylists?**', route => route.fulfill({ json: { data: [{
       object: 'playlist', id: 'fixture', metadata: { name: 'At the edge of the day' },
       owner: { did: tracks[0].artist.did, profile: tracks[0].artist.profile }, media: tracks[0].media
     }], has_more: false } }));
@@ -513,7 +513,7 @@ async function keyboard(browser, phone, scheme) {
     };
     const artistHit = { ...hit, type: 'artist', id: hit.owner.did, title: hit.owner.display_name, image_url: hit.owner.avatar_url };
     let submitted = 0;
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.search?**', route => {
+    await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.search?**', route => {
       const params = new URL(route.request().url()).searchParams;
       const term = params.get('q');
       if (term === 'q?' && params.get('limit') === '40' && ++submitted === 1) {
@@ -548,7 +548,7 @@ async function keyboard(browser, phone, scheme) {
     await page.getByText('could not search. try again.').waitFor();
     await search.press('Enter');
     await page.getByText('no results for “q?”.').waitFor();
-    await page.route('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.getTrackChart?**', async route => {
+    await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getTrackChart?**', async route => {
       if (new URL(route.request().url()).searchParams.get('period') === 'month') {
         await new Promise(resolve => setTimeout(resolve, 1800));
       }

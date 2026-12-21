@@ -7,9 +7,10 @@ import { BLEED, Chip, HeroBackdrop, Pill, PlayPill, Round, TOP, shuffled } from 
 import { Cover } from './CatalogPieces';
 import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 import { compactCount } from './home-state';
-import { ArrowSquareOut, ListPlus, ShareNetwork, Shuffle } from './icons';
+import { ArrowSquareOut, ListPlus, PencilSimple, ShareNetwork, Shuffle } from './icons';
 import { tracksContext } from '@plyr/next-core/play-context';
 import { offerLabel, type Offer } from '@plyr/next-core/selling';
+import { OwnedLine, useReleaseOwnership } from './ownership';
 import { useBuyLinks } from './selling/storefront';
 import { toast } from './toast';
 import { Text } from './Text';
@@ -23,9 +24,14 @@ function collage(list: ListDetail, tracks: Track[]) {
   return covers.length >= 4 ? covers.slice(0, 4) : null;
 }
 
-export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, onShare }: {
+export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, onShare, onEdit, onlyYou }: {
   list: ListDetail; tracks: Track[]; title: string; offer?: Offer;
-  onPlay: (track: Track, queue: Track[]) => void; onEnqueue: () => void; onShare: () => void;
+  /** absent for an only-you playlist, which has no link to share */
+  onShare?: () => void;
+  /** the owner's way into the editor */
+  onEdit?: () => void;
+  onPlay: (track: Track, queue: Track[]) => void; onEnqueue: () => void;
+  onlyYou?: boolean;
 }) {
   const buyLinks = useBuyLinks();
   const theme = useAppearance();
@@ -35,6 +41,8 @@ export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, 
   const artwork = collectionArtwork(list);
   const grid = collage(list, tracks);
   const owner = list.owner.profile;
+  // a receipt for this release (or being its artist) replaces the buy link with "you bought this"
+  const bought = useReleaseOwnership({ uri: list.record.uri, artist: list.owner.did, track: onlyYou ? undefined : tracks[0]?.id });
   const ownerName = owner ? owner.display_name || owner.handle : null;
   const seconds = tracks.reduce((total, track) => total + (track.metadata.duration_seconds ?? 0), 0);
   const plays = list.metrics.total_plays;
@@ -62,6 +70,7 @@ export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, 
     </View>
 
     <View style={styles.chips} accessibilityRole="summary">
+      {onlyYou ? <Chip value="only you" /> : null}
       <Chip value={tracks.length.toLocaleString()} label={tracks.length === 1 ? 'track' : 'tracks'} />
       {seconds > 0 ? <Chip value={catalogRuntime(seconds)} /> : null}
       {plays > 0 ? <Chip value={compactCount(plays)} label={plays === 1 ? 'play' : 'plays'} /> : null}
@@ -74,9 +83,12 @@ export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, 
       {tracks.length > 1 ? <Round label={`Shuffle ${title}`} onPress={() => { const order = shuffled(tracks); onPlay(order[0], order); }}>
         <Shuffle size={icon(20)} color={theme.text} />
       </Round> : null}
-      <Round label={`Share ${title}`} onPress={onShare}><ShareNetwork size={icon(20)} color={theme.text} /></Round>
+      {onShare ? <Round label={`Share ${title}`} onPress={onShare}><ShareNetwork size={icon(20)} color={theme.text} /></Round> : null}
+      {onEdit ? <Round label={`Edit ${title}`} onPress={onEdit}><PencilSimple size={icon(20)} color={theme.text} /></Round> : null}
+    </View> : onEdit ? <View style={styles.controls}>
+      <Pill icon={<PencilSimple size={icon(18)} color={theme.text} />} label={`Edit ${list.object}`} accessibilityLabel={`Edit ${title}`} onPress={onEdit} />
     </View> : null}
-    {offer && buyLinks ? <View style={styles.buy}>
+    {bought ? <View style={styles.buy}><OwnedLine owned={bought} /></View> : offer && buyLinks ? <View style={styles.buy}>
       <Pill outline role="link" icon={<ArrowSquareOut size={icon(18)} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}
         accessibilityLabel={`Buy ${title}, ${offerLabel(offer)}, opens your browser`}
         onPress={() => void Linking.openURL(offer.url).catch(() => toast.error('couldn’t open that link'))} />

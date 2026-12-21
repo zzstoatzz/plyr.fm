@@ -276,7 +276,7 @@ def main(argv: list[str] | None = None) -> None:
         else:
             zone = ZoneInfo(env('HERALD_TIMEZONE', 'America/Chicago'))
             now = datetime.fromisoformat(args.now) if args.now else datetime.now(UTC)
-            appview = Appview(env('HERALD_APPVIEW_URL', 'https://api.next.plyr.fm'))
+            appview = Appview(env('HERALD_APPVIEW_URL', 'https://api.plyr.fm'))
             done = publish_digest(
                 store, poster, appview, site, now, zone, int(env('HERALD_DIGEST_HOUR', '18')), force=args.dry_run
             )

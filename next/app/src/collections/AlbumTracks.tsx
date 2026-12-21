@@ -1,45 +1,133 @@
-import { useEffect, useState } from 'react';
-import { ArrowUp, ArrowDown, X } from '../icons';
-import { Pressable, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { Play, PencilSimple, X } from '../icons';
+import { Pressable, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { api } from '../api-client';
 import { type Track } from '@plyr/next-core/api';
 import { facets, filterTracks, loadAll } from '@plyr/next-core/catalog/owned';
-import { Action, Copy, inputFontSize } from '../controls';
+import { Action, Copy, inputFontSize, usePageScroll } from '../controls';
 import { Heading, Status } from '../CatalogPieces';
-import { PlayerControl } from '../PlayerControl';
 import { useAppearance } from '../appearance';
 import { Text } from '../Text';
+import { QueueReorder } from '../QueueReorder';
+import { formatDuration } from '../home-state';
+import { ExplicitMark } from '../ExplicitMark';
+import { PlayingWave } from '../PlayingWave';
+import { PlayerControl } from '../PlayerControl';
+import { previewBars, useTrackPreview } from '../publishing/use-track-preview';
 
-export function AlbumTracks({ entries, disabled, move, remove, rename, explicit, toggleExplicit }: {
-  entries: { key: string; title: string }[];
+export interface AlbumRow {
+  key: string; title: string;
+  /** a second line, such as the length */
+  detail?: string;
+  /** a file on this device: the row plays it before upload */
+  uri?: string;
+  explicit?: boolean; sexual?: boolean;
+}
+
+/**
+ * An album's tracks in order: rows move by their grip and swipe away like the queue's. Rows with a file play it on
+ * tap, drawing its waveform as it plays; the playing row also holds its labels and rename.
+ */
+export function AlbumTracks({ entries, disabled, move, remove, rename, toggleExplicit, toggleSexual }: {
+  entries: AlbumRow[];
   disabled: boolean;
-  move: (index: number, target: number) => void;
+  /** moves the row at `from` so it sits at `to` */
+  move: (from: number, to: number) => void;
   remove: (index: number) => void;
   rename?: (index: number, title: string) => void;
-  explicit?: boolean[];
   toggleExplicit?: (index: number) => void;
+  toggleSexual?: (index: number) => void;
+}) {
+  const page = usePageScroll();
+  const fallbackRef = useRef<ScrollViewInstance | null>(null);
+  const fallbackMetrics = useRef({ offset: 0, height: 0, contentHeight: 0 });
+  const preview = useTrackPreview();
+  const [renaming, setRenaming] = useState<string>();
+  const { stop } = preview;
+  // a row taken out (or the whole list gone, once the upload starts) stops its sound
+  useEffect(() => { if (preview.current && !entries.some(entry => entry.key === preview.current)) stop(); }, [entries, preview.current, stop]);
+  useEffect(() => { if (disabled) stop(); }, [disabled, stop]);
+  // leaving the screen (another tab, the album page) ends the preview
+  useFocusEffect(useCallback(() => stop, [stop]));
+  return <QueueReorder queue={entries} start={0} keyOf={entry => entry.key} labelOf={entry => entry.title || 'untitled track'} still={entry => entry.key === renaming}
+    move={(from, to) => { if (!disabled) move(from, to); }}
+    remove={disabled ? undefined : index => remove(index)}
+    scrollRef={page?.scrollRef ?? fallbackRef} scrollMetrics={page?.scrollMetrics ?? fallbackMetrics} onDragging={value => page?.onDragging(value)}
+    renderTrack={(entry, index, dismiss) => <AlbumTrackRow entry={entry} index={index} disabled={disabled}
+      open={preview.current === entry.key} playing={preview.current === entry.key && preview.playing}
+      time={preview.time} duration={preview.duration} wave={preview.wave(entry.key)}
+      onPlay={() => preview.toggle(entry.key, entry.uri)} dismiss={dismiss}
+      renaming={renaming === entry.key} setRenaming={value => setRenaming(value ? entry.key : undefined)}
+      rename={rename && (title => rename(index, title))}
+      toggleExplicit={toggleExplicit && (() => toggleExplicit(index))} toggleSexual={toggleSexual && (() => toggleSexual(index))} />} />;
+}
+
+function AlbumTrackRow({ entry, index, disabled, open, playing, time, duration, wave, onPlay, dismiss, renaming, setRenaming, rename, toggleExplicit, toggleSexual }: {
+  entry: AlbumRow; index: number; disabled: boolean; open: boolean; playing: boolean; time: number; duration: number; wave?: number[];
+  onPlay: () => void; dismiss: () => void; renaming: boolean; setRenaming: (value: boolean) => void;
+  rename?: (title: string) => void; toggleExplicit?: () => void; toggleSexual?: () => void;
 }) {
   const theme = useAppearance();
-  return <View style={{ gap: 8 }}>{entries.map((entry, index) => <View key={entry.key} testID={`album-entry-${index}`}
-    style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line }}>
-    <Text style={{ width: 22, color: theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, textAlign: 'right' }}>{index + 1}</Text>
-    <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-      {rename ? <TextInput value={entry.title} onChangeText={text => rename(index, text)} maxLength={256} editable={!disabled} accessibilityLabel={`Title for track ${index + 1}`}
-        style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale), fontWeight: '700', paddingVertical: 2, borderBottomWidth: 1, borderColor: theme.line }} />
-        : <Copy>{entry.title}</Copy>}
-      {toggleExplicit && <Pressable accessibilityRole="button" accessibilityState={{ selected: !!explicit?.[index] }} accessibilityLabel={`Explicit, track ${index + 1}`}
-        disabled={disabled} onPress={() => toggleExplicit(index)} hitSlop={6}
-        style={{ alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1,
-          borderColor: explicit?.[index] ? theme.text : theme.line, backgroundColor: explicit?.[index] ? theme.text : 'transparent' }}>
-        <Text style={{ color: explicit?.[index] ? theme.background : theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale }}>explicit</Text>
+  const playable = !!entry.uri;
+  const name = entry.title.trim() || `track ${index + 1}`;
+  const title = <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+    {renaming && rename ? <TextInput value={entry.title} onChangeText={rename} maxLength={256} autoFocus editable={!disabled} returnKeyType="done"
+      onBlur={() => setRenaming(false)} onSubmitEditing={() => setRenaming(false)} accessibilityLabel={`Title for track ${index + 1}`}
+      style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale), fontWeight: '600', paddingVertical: 2, borderBottomWidth: 1, borderColor: theme.accent }} />
+      : <Text numberOfLines={1} style={{ color: entry.title.trim() ? theme.text : theme.faint, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, fontWeight: '600' }}>{entry.title.trim() || 'needs a title'}</Text>}
+    {!!entry.detail && <Text numberOfLines={1} style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{entry.detail}</Text>}
+  </View>;
+  return <View testID={`album-entry-${index}`} style={{ paddingLeft: 8, paddingVertical: 6, borderRadius: 10, backgroundColor: open ? theme.surface : 'transparent' }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
+      {playable && <Pressable accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${name}${entry.detail ? `, ${entry.detail}` : ''}`} onPress={onPlay} hitSlop={4}
+        accessibilityActions={disabled ? undefined : [{ name: 'delete', label: 'Remove' }]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'delete') dismiss(); }}
+        style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: playing ? theme.accent : theme.raised, opacity: pressed ? 0.8 : 1 })}>
+        {playing ? <PlayingWave color={theme.onAccent} live={false} /> : <Play size={16} color={theme.text} fill={theme.text} />}
       </Pressable>}
+      {playable && !renaming ? <Pressable accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden onPress={onPlay} style={{ flex: 1, minWidth: 0 }}>{title}</Pressable> : title}
+      {!!entry.explicit && <ExplicitMark />}
+      {!playable && <PlayerControl icon={X} label={`Remove ${name}`} disabled={disabled} onPress={dismiss} />}
     </View>
-    <View>
-      <PlayerControl icon={ArrowUp} label={`Move track ${index + 1} up`} disabled={disabled || index === 0} onPress={() => move(index, index - 1)} />
-      <PlayerControl icon={ArrowDown} label={`Move track ${index + 1} down`} disabled={disabled || index === entries.length - 1} onPress={() => move(index, index + 1)} />
-    </View>
-    <PlayerControl icon={X} label={`Remove track ${index + 1}`} disabled={disabled} onPress={() => remove(index)} />
-  </View>)}</View>;
+    {open && <View style={{ gap: 10, paddingLeft: 56, paddingRight: 4, paddingTop: 6, paddingBottom: 6 }}>
+      <Wave bars={wave} progress={duration ? time / duration : 0} />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: -4 }}>
+        <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(time) || '0:00'}</Text>
+        <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(duration)}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {toggleExplicit && <LabelChip label="explicit" a11y={`Explicit, ${name}`} on={!!entry.explicit} disabled={disabled} onPress={toggleExplicit} />}
+        {toggleSexual && <LabelChip label="sexual content" a11y={`Sexual content, ${name}`} on={!!entry.sexual} disabled={disabled} onPress={toggleSexual} />}
+        {rename && <LabelChip label="rename" icon={PencilSimple} a11y={`Rename ${name}`} on={renaming} disabled={disabled} onPress={() => setRenaming(!renaming)} />}
+        <LabelChip label="remove" icon={X} a11y={`Remove ${name}`} on={false} disabled={disabled} onPress={dismiss} />
+      </View>
+    </View>}
+  </View>;
+}
+
+/** Bars heard so far stand at their loudness; the rest of the file is a flat line until it plays. */
+function Wave({ bars, progress }: { bars?: number[]; progress: number }) {
+  const theme = useAppearance();
+  const head = Math.floor(progress * previewBars);
+  // scaled to the file's loudest bar so a quiet recording still shows its shape
+  const loudest = Math.max(0.12, ...(bars ?? []));
+  return <View aria-hidden style={{ flexDirection: 'row', alignItems: 'center', gap: 2, height: 40 }}>
+    {Array.from({ length: previewBars }, (_, bar) => {
+      const level = bars?.[bar] ?? 0;
+      return <View key={bar} style={{ flex: 1, height: level ? Math.max(4, Math.round(level / loudest * 40)) : 3, borderRadius: 1,
+        backgroundColor: !level ? theme.line : bar <= head ? theme.accent : theme.muted }} />;
+    })}
+  </View>;
+}
+
+function LabelChip({ label, a11y, on, disabled, onPress, icon: Icon }: { label: string; a11y: string; on: boolean; disabled?: boolean; onPress: () => void; icon?: typeof X }) {
+  const theme = useAppearance();
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected: on, disabled }} accessibilityLabel={a11y} disabled={disabled} onPress={onPress} hitSlop={6}
+    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1,
+      borderColor: on ? theme.text : theme.line, backgroundColor: on ? theme.text : pressed ? theme.hover : 'transparent', opacity: disabled ? 0.5 : 1 })}>
+    {Icon && <Icon size={13} color={on ? theme.background : theme.muted} />}
+    <Text style={{ color: on ? theme.background : theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{label}</Text>
+  </Pressable>;
 }
 
 const noLabel = () => '';

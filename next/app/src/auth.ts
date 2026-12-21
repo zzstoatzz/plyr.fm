@@ -3,12 +3,15 @@ import { ExpoOAuthClient, TokenInvalidError, TokenRefreshError, TokenRevokedErro
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
 import { createKeptGrants } from '@plyr/next-core/kept-grants';
-import { BASE_SCOPE_PARTS, NATIVE_REDIRECT_URI, MODERATOR_SCOPE_PARTS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
+import { ACTIVE_SETS, ALIAS_SCOPE_PARTS, AUDIENCE_ALIASES, BASE_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, GRANULAR_SCOPE_PARTS, NATIVE_REDIRECT_URI, MODERATOR_SCOPE_PARTS, PERMISSION_SETS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
 import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { restoreWithin, type RestoreOutcome } from './auth-restore';
-import { clearAuth, getAuth, scopeFor, setAuth } from './auth-state';
+import { clearAuth, getAuth, scopeFor, setAuth, subscribeAuth } from './auth-state';
 import { prepareQueueLogin } from './queue-login';
-import { readLocal, removeLocal, writeLocal } from './storage';
+import { readLocal, removeLocal, storedSessionDids, writeLocal } from './storage';
+import { createKnownAccounts, type OtherAccount } from './account/known-accounts';
+
+export type { OtherAccount } from './account/known-accounts';
 
 export { useAuth } from './auth-state';
 export const authAvailable = true;
@@ -16,19 +19,29 @@ const ACTIVE_KEY = 'plyr-next:active-did';
 const RESTORE_DEADLINE_MS = 8000;
 
 // the same list the served native client metadata registers
-const REGISTERED_SCOPE = registeredScopeParts({ SCOPE_PARTS, MODERATOR_SCOPE_PARTS });
+const REGISTERED_SCOPE = registeredScopeParts({ SCOPE_PARTS, MODERATOR_SCOPE_PARTS, GRANULAR_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, PERMISSION_SETS, ALIAS_SCOPE_PARTS });
 let grantedScope = '';
 // a sign-in asks again for the grants this account had added here (teal.fm, the review queue)
-const keptGrants = createKeptGrants({ read: readLocal, write: writeLocal }, REGISTERED_SCOPE, MODERATOR_SCOPE_PARTS);
+const keptGrants = createKeptGrants({ read: readLocal, write: writeLocal }, REGISTERED_SCOPE, MODERATOR_SCOPE_PARTS, ACTIVE_SETS, AUDIENCE_ALIASES);
+// plyr.fm's own client; the reversed host is the app's URL scheme (fm.plyr)
+const CLIENT_ID = `${SITE_URL}/oauth-native-client-metadata.json`;
+// builds before the plyr.fm move signed in as next.plyr.fm (scheme fm.plyr.next). Those
+// sessions only refresh under the client that made them, so they keep it until they end;
+// every new sign-in, grant or account uses plyr.fm. next.plyr.fm keeps serving its metadata.
+const LEGACY_SITE_URL = 'https://next.plyr.fm';
+const LEGACY_CLIENT_ID = `${LEGACY_SITE_URL}/oauth-native-client-metadata.json`;
+const accounts = createKnownAccounts({ read: readLocal, write: writeLocal, remove: removeLocal }, LEGACY_CLIENT_ID);
+accounts.adoptSignedIn(readLocal(ACTIVE_KEY));
 let client: ExpoOAuthClient | undefined;
-function oauthClient() {
-	return client ??= new ExpoOAuthClient({
+let legacyClient: ExpoOAuthClient | undefined;
+function nativeClient(clientId: string, siteUrl: string, redirectUri: string) {
+	return new ExpoOAuthClient({
 		handleResolver: 'https://bsky.social',
 		clientMetadata: {
-			client_id: `${SITE_URL}/oauth-native-client-metadata.json`,
-			client_name: 'plyr.fm (next)',
-			client_uri: SITE_URL,
-			redirect_uris: [NATIVE_REDIRECT_URI],
+			client_id: clientId,
+			client_name: 'plyr.fm',
+			client_uri: siteUrl,
+			redirect_uris: [redirectUri],
 			scope: REGISTERED_SCOPE.join(' '),
 			grant_types: ['authorization_code', 'refresh_token'],
 			response_types: ['code'],
@@ -38,10 +51,25 @@ function oauthClient() {
 		}
 	});
 }
+function oauthClient() {
+	return client ??= nativeClient(CLIENT_ID, SITE_URL, NATIVE_REDIRECT_URI);
+}
+/** the client an account's stored session was made under: one signed in before these keys existed came from next.plyr.fm */
+function sessionClient(did: string) {
+	const made = accounts.clientFor(did);
+	if (made === CLIENT_ID) return oauthClient();
+	return legacyClient ??= nativeClient(LEGACY_CLIENT_ID, LEGACY_SITE_URL, 'fm.plyr.next:/oauth/callback');
+}
+async function signIn(input: string, options: Parameters<ExpoOAuthClient['signIn']>[1]) {
+	const session = await oauthClient().signIn(input, options);
+	accounts.madeBy(session.did, CLIENT_ID);
+	return session;
+}
 
 function activate(session: OAuthSession, scope: string) {
 	grantedScope = scope;
 	keptGrants.remember(session.did, null, scope);
+	accounts.pinSignedIn(session.did);
 	setAuth(session.did, { handle: session.fetchHandler.bind(session) }, scope);
 }
 
@@ -58,7 +86,7 @@ async function restoreActive() {
 	const did = readLocal(ACTIVE_KEY);
 	if (!did) return clearAuth();
 	// Restoring may refresh the token; getTokenInfo then reads the fresh set.
-	const attempt = oauthClient().restore(did).then(async (session: OAuthSession): Promise<Restored> => ({ session, scope: (await session.getTokenInfo()).scope }));
+	const attempt = sessionClient(did).restore(did).then(async (session: OAuthSession): Promise<Restored> => ({ session, scope: (await session.getTokenInfo()).scope }));
 	const result = await restoreWithin<Restored>(attempt, RESTORE_DEADLINE_MS, sessionGone);
 	if (result.kind !== 'slow') return settleRestore(result);
 	clearAuth('your account server is slow to answer. playing signed out until it does.');
@@ -84,12 +112,12 @@ function settleRestore(outcome: RestoreOutcome<Restored>) {
 
 export function takeLoginIntent(): undefined { return undefined; }
 
-export async function login(identifier: string, deviceOnly = false, intent?: string) {
+export async function login(identifier: string, deviceOnly = false, intent?: string, prompt?: 'login') {
 	const handle = identifier.trim().replace(/^@/, '');
 	await prepareQueueLogin();
-	const session = await oauthClient().signIn(handle, {
+	const session = await signIn(handle, {
 		scope: keptGrants.scopeFor(handle, deviceOnly ? BASE_SCOPE_PARTS : SCOPE_PARTS),
-		redirect_uri: NATIVE_REDIRECT_URI
+		redirect_uri: NATIVE_REDIRECT_URI, prompt
 	});
 	activate(session, (await session.getTokenInfo()).scope);
 	if (!handle.startsWith('did:')) keptGrants.rememberHandle(session.did, handle);
@@ -98,7 +126,7 @@ export async function login(identifier: string, deviceOnly = false, intent?: str
 
 export async function createAccount(provider: string, _intent?: string) {
 	await prepareQueueLogin();
-	const session = await oauthClient().signIn(provider, {
+	const session = await signIn(provider, {
 		scope: scopeFor(false), prompt: 'create', redirect_uri: NATIVE_REDIRECT_URI
 	});
 	activate(session, (await session.getTokenInfo()).scope);
@@ -123,10 +151,10 @@ export async function authorizeScrobbling() {
 	const { did, agent } = getAuth();
 	if (!did) throw new PlainError('sign in to connect teal.fm');
 	if (canScrobble()) return;
-	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, TEAL_SCOPE_PARTS, did);
+	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, TEAL_SCOPE_PARTS, did, ACTIVE_SETS, AUDIENCE_ALIASES);
 	await prepareQueueLogin();
 	if (getAuth().agent !== agent) throw new PlainError('account changed');
-	const session = await oauthClient().signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });
+	const session = await signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });
 	const token = await session.getTokenInfo();
 	if (session.did !== did || getAuth().agent !== agent) throw new PlainError('account changed');
 	activate(session, token.scope);
@@ -148,10 +176,10 @@ async function authorizeGrant(part: string, granted: (scope: string) => boolean,
 	const { did, agent } = getAuth();
 	if (!did) throw new Error(signedOut);
 	if (granted(grantedScope)) return;
-	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, [part], did);
+	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, [part], did, ACTIVE_SETS, AUDIENCE_ALIASES);
 	await prepareQueueLogin();
 	if (getAuth().agent !== agent) throw new PlainError('account changed');
-	const session = await oauthClient().signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });
+	const session = await signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });
 	const token = await session.getTokenInfo();
 	if (session.did !== did || getAuth().agent !== agent) throw new PlainError('account changed');
 	activate(session, token.scope);
@@ -159,8 +187,89 @@ async function authorizeGrant(part: string, granted: (scope: string) => boolean,
 }
 
 export async function logout() {
+	await switching?.catch(() => undefined);
 	const { did } = getAuth();
 	clearAuth();
 	removeLocal(ACTIVE_KEY);
-	if (did) await oauthClient().revoke(did);
+	if (did) await endSession(did);
+}
+
+async function endSession(did: string) {
+	const client = sessionClient(did);
+	accounts.forget(did);
+	await client.revoke(did);
+}
+
+subscribeAuth(() => {
+	const { did, handle } = getAuth();
+	if (did) accounts.remember(did, handle);
+});
+
+/**
+ * The other accounts this phone has signed in. One whose session the phone no longer holds stays listed
+ * as signed out, so it can be signed back into or removed, never offered as a switch that can't work.
+ */
+export function otherAccounts(): OtherAccount[] {
+	return accounts.others(getAuth().did, storedSessionDids());
+}
+
+/** Why a switch didn't happen: the session is gone (sign in again), or the account host couldn't be reached (try again). */
+export class SwitchError extends Error {
+	constructor(readonly reason: 'signed-out' | 'unreachable', options?: ErrorOptions) {
+		super(reason === 'signed-out' ? 'signed out' : 'unreachable', options);
+	}
+}
+
+let switching: Promise<void> | undefined;
+export function switchAccount(did: string): Promise<void> {
+	const previous = getAuth().agent;
+	return switching ??= (async () => {
+		let restored: Restored;
+		try {
+			const session = await sessionClient(did).restore(did);
+			restored = { session, scope: (await session.getTokenInfo()).scope };
+		} catch (cause) {
+			// the library drops a session it can't refresh, even over a dropped connection, so ask the store what is left
+			throw new SwitchError(sessionGone(cause) || !storedSessionDids().has(did) ? 'signed-out' : 'unreachable', { cause });
+		}
+		// a sign-in or sign-out while this ran wins
+		if (getAuth().agent !== previous) return;
+		activate(restored.session, restored.scope);
+		writeLocal(ACTIVE_KEY, did);
+	})().finally(() => { switching = undefined; });
+}
+
+/** the account host's page was closed without signing in: nothing to say */
+export const signInCancelled = (error: unknown) => error instanceof Error && String(error).includes('Authentication cancelled');
+
+/** Adds another account; cancelling at the account host leaves the current one signed in. */
+export function addAccount(identifier: string) {
+	return login(identifier, false, undefined, 'login');
+}
+
+/** Takes an account off this phone and ends its session. */
+export async function forgetAccount(did: string) {
+	if (did === getAuth().did) return logout();
+	await endSession(did).catch(() => undefined);
+}
+
+/** Signs out of the current account and carries on as another one still signed in here. Returns whether one was. */
+export async function signOutHere(): Promise<boolean> {
+	const { did } = getAuth();
+	if (!did) return false;
+	for (const other of otherAccounts().filter(item => item.signedIn)) {
+		try { await switchAccount(other.did); } catch { continue; }
+		await forgetAccount(did);
+		return true;
+	}
+	await logout();
+	return false;
+}
+
+export async function signOutEverywhere() {
+	const everyone = new Set([...accounts.list().map(item => item.did), ...storedSessionDids()]);
+	everyone.delete(getAuth().did ?? '');
+	await logout().catch(() => undefined);
+	await Promise.all([...everyone].map(did => endSession(did).catch(() => undefined)));
+	accounts.clear();
 }

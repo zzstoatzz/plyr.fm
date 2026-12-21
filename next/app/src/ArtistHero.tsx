@@ -10,7 +10,8 @@ import { Cover } from './CatalogPieces';
 import { ListeningNowStatus } from './ListeningNow';
 import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 import { compactCount } from './home-state';
-import { CaretRight, DotsThree, Heart, PencilSimple, ShareNetwork, Shuffle } from './icons';
+import { ArrowSquareOut, CaretRight, DotsThree, Heart, PencilSimple, ShareNetwork, Shuffle } from './icons';
+import { linkName, readBackdrop, readLinks } from '@plyr/next-core/artist-page';
 import { Prose, Text } from './Text';
 import { toast } from './toast';
 import { useAppPreferences } from './preference-context';
@@ -39,8 +40,12 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
   const topArt = top ? tracks.find(track => track.id === top.id) : undefined;
   const totals = metrics?.totals;
   const backdrop = Math.round(TOP + 28 + AVATAR * 1.6);
+  const backdropChoice = readBackdrop(artist.backdrop);
+  const links = readLinks(artist.links);
   return <View style={{ marginHorizontal: -BLEED, marginTop: -TOP, paddingHorizontal: BLEED, paddingTop: TOP + 28 }}>
-    {artist.avatar_url ? <HeroBackdrop uri={artist.avatar_url} height={backdrop} /> : null}
+    {backdropChoice.kind === 'image' ? <HeroBackdrop uri={backdropChoice.image} height={backdrop} />
+      : backdropChoice.kind === 'color' ? <HeroBackdrop color={backdropChoice.color} height={backdrop} />
+      : backdropChoice.kind === 'photo' && artist.avatar_url ? <HeroBackdrop uri={artist.avatar_url} height={backdrop} /> : null}
 
     <View style={styles.identity}>
       <View style={{ borderRadius: AVATAR / 2, boxShadow: theme.dark ? '0px 10px 30px #0000008c' : '0px 10px 30px #00000038' }}>
@@ -53,10 +58,18 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
         {({ pressed }) => <Text numberOfLines={1} style={{ color: pressed ? theme.text : theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, textAlign: 'center' }}>@{artist.handle}</Text>}
       </Pressable> : null}
       <ListeningNowStatus did={artist.did} name={name} />
-      {artist.bio ? <Prose style={{ marginTop: 12, textAlign: 'center' }}>{artist.bio}</Prose> : null}
+      {artist.bio ? <Prose links style={{ marginTop: 12, textAlign: 'center' }}>{artist.bio}</Prose> : null}
+      {links.length > 0 && <View testID="artist-links" accessibilityLabel={`${name} elsewhere`} style={styles.links}>
+        {links.map(link => <Pressable key={link.url} accessibilityRole="link" accessibilityLabel={`${linkName(link)}, opens your browser`}
+          onPress={() => void Linking.openURL(link.url).catch(() => toast.error('couldn’t open that link'))}
+          style={({ pressed }) => [styles.link, { borderColor: theme.border, backgroundColor: pressed ? theme.hover : 'transparent' }]}>
+          <ArrowSquareOut size={icon(14)} color={theme.muted} />
+          <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 13.5 * theme.scale, fontWeight: '600' }}>{linkName(link)}</Text>
+        </Pressable>)}
+      </View>}
     </View>
 
-    {totals ? <View style={styles.chips} accessibilityRole="summary">
+    {totals && totals.tracks > 0 ? <View style={styles.chips} accessibilityRole="summary">
       <Chip value={totals.plays.toLocaleString()} label={totals.plays === 1 ? 'play' : 'plays'} />
       <Chip value={totals.tracks.toLocaleString()} label={totals.tracks === 1 ? 'track' : 'tracks'} />
       {totals.duration_seconds > 0 ? <Chip value={catalogRuntime(totals.duration_seconds)} label="of audio" /> : null}
@@ -106,6 +119,8 @@ function InfoCard({ eyebrow, title, meta, lead, href, onPress, accessibilityLabe
 
 const styles = StyleSheet.create({
   identity: { alignItems: 'center', gap: 2 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 12 },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, maxWidth: 240, paddingHorizontal: 12, borderWidth: 1, borderRadius: 999 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18 },
   cards: { gap: 8, marginTop: 16 },

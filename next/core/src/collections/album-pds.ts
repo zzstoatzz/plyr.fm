@@ -1,4 +1,4 @@
-import { PlainError } from '../plain-error.ts';
+import { noAnswer, PlainError } from '../plain-error.ts';
 import { publicTrackReference } from '../publishing/track-reference.ts';
 import { RepoResponseError, repoOk as ok, getRecord, putRecord, type RepoRpc } from '../publishing/repo-rpc.ts';
 import type { CreateHandoff } from '../publishing/create-operation';
@@ -84,9 +84,11 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
         covered.push(result.uri === item.subject.uri && result.cid ? { ...item, subject: { uri: result.uri, cid: result.cid } } : item);
       } catch (failure) {
         assertSession();
-        // edited meanwhile: that revision wins, and plyr.fm still draws the album cover for it
-        if (!(failure instanceof RepoResponseError && failure.error === 'InvalidSwap')) throw failure;
-        covered.push(item);
+        // edited meanwhile, or the host never answered: the album still gets made. the track is read again so
+        // the album names whatever revision it ended up at; plyr.fm draws the album cover for one without it
+        if (failure instanceof RepoResponseError ? failure.error !== 'InvalidSwap' : !noAnswer(failure)) throw failure;
+        const now = await readTrack(item.subject.uri).catch(() => null);
+        covered.push(now?.cid ? { ...item, subject: { uri: item.subject.uri, cid: now.cid } } : item);
       }
     }
     return covered;

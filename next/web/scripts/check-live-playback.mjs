@@ -6,6 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
+import { closedTrackTitles, firstOpenPlay } from './live-open-tracks.mjs';
 
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-live-playback';
 await mkdir(output, { recursive: true });
@@ -103,11 +104,11 @@ async function run(browser, { width, height, signIn }) {
 			await page.waitForURL(url => url.origin === app);
 		}
 		await page.goto(app + '/');
-		const row = page.locator('main').getByRole('button', { name: /^Play / }).first();
-		await row.waitFor();
-		const name = (await row.getAttribute('aria-label'))?.replace(/^Play /, '');
+		// a shelf can lead with a track the listener can't hear (a new gated release, a closed track the account pressed before):
+		// this check is about sound, so it presses the first row anyone can hear
+		const { control: row, title: name } = await firstOpenPlay(page.locator('main').getByRole('button', { name: /^Play / }), await closedTrackTitles());
 		await row.click();
-		const first = await heard(page, `${label} row press`);
+		const first = await heard(page, `${label} row press ("${name}")`);
 		console.log(`${label}: pressing "${name}" plays ${first}`);
 
 		const next = page.getByRole('button', { name: 'Next track', exact: true }).first();
@@ -125,15 +126,16 @@ async function run(browser, { width, height, signIn }) {
 		console.log(`${label}: the restored queue plays from the dock (${restored})`);
 		await page.screenshot({ path: path.join(output, `${width}-${signIn ? 'in' : 'out'}.png`) });
 		if (!signIn) {
-			// last, since it leaves a track this listener can't hear in the queue: it must say why in the dock, not sit on play at 0:00
-			const latest = await (await fetch('https://api.next.plyr.fm/xrpc/fm.plyr.unspecced.listTracks?limit=30')).json();
+			// last, since it leaves a track this listener can't hear in the queue: it must say why in a toast with sign in, not sit on play at 0:00
+			const latest = await (await fetch('https://api.plyr.fm/xrpc/fm.plyr.unspecced.listTracks?limit=30')).json();
 			const closed = latest.data?.find(track => track.access?.space_uri || track.access?.gate);
 			const closedRow = closed && page.locator('main').getByRole('button', { name: 'Play ' + closed.metadata.title, exact: true }).first();
 			if (closedRow && await closedRow.count()) {
 				await closedRow.click();
-				const reason = page.getByTestId('player-dock').getByRole('status');
+				const reason = page.getByTestId('toast').filter({ hasText: 'this track requires an account' });
 				await reason.waitFor({ timeout: 20_000 });
-				console.log(`${label}: pressing closed "${closed.metadata.title}" says "${await reason.innerText()}"`);
+				assert.match(await reason.innerText(), /sign in ›/, `${label}: the toast offers sign in`);
+				console.log(`${label}: pressing closed "${closed.metadata.title}" says "${(await reason.innerText()).replace(/\s+/g, ' ')}"`);
 			} else console.log(`${label}: no closed track in latest right now; skipped the says-why check`);
 		}
 	} catch (error) {

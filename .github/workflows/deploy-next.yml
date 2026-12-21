@@ -1,12 +1,11 @@
 name: deploy next (zig)
 
-# Deploys next/backend to the isolated next environment only:
-#   fly app  plyr-api-zig-canary  (api.next.plyr.fm)
+# Deploys next/backend to production (there is no staging):
+#   fly app  plyr-api-zig-canary  (api.plyr.fm, api.next.plyr.fm)
 #            (process groups: app = api, ingester = jetstream -> plyr_index)
-#   database the Neon branch of staging marked 'plyr-zig-next'
-# It never touches relay-api, relay-api-staging, their databases, or
-# production-fe. Deploys on every push to main that touches next/backend
-# (PRs already ran the zig tests), and by manual dispatch.
+#   database the Neon branch marked 'plyr-zig-next'
+# Deploys on every push to main that touches next/backend (PRs already ran
+# the zig tests), and by manual dispatch.
 #
 # Pull requests build the image too (nothing else), tagged by a hash of the
 # exact image source. When the merge lands with that same source, the push
@@ -140,7 +139,7 @@ jobs:
           echo "oauth client signing key created and staged"
 
       # scripts/migrate refuses any database without the 'plyr-zig-next'
-      # marker, so a mis-set secret cannot reach staging or prod.
+      # marker, so a mis-set secret cannot reach any other database.
       - name: apply next/backend migrations to the next branch
         working-directory: next/backend
         env:
@@ -443,6 +442,15 @@ jobs:
           labels="$(curl --fail --silent --retry 5 --retry-all-errors "https://${FLY_APP}.fly.dev/xrpc/com.atproto.label.queryLabels?uriPatterns=at%3A%2F%2F*&uriPatterns=did%3A*&sources=${labeler}&limit=5")"
           echo "$labels" | jq -e --arg src "$labeler" '(.labels | length > 0) and all(.labels[]; .src == $src)' > /dev/null
           echo "labeler signing as $labeler"
+
+      # sign-in grants name plyr's services as did:web:api.plyr.fm; a PDS resolves it here
+      - name: check plyr's public service identity
+        run: |
+          public="$(sed -n 's/^ *PUBLIC_SERVICE_DID = "\(.*\)"/\1/p' next/backend/fly.canary.toml)"
+          host="${public#did:web:}"
+          doc="$(curl --fail --silent --retry 5 --retry-all-errors "https://${host}/.well-known/did.json")"
+          echo "$doc" | jq -e --arg id "$public" '.id == $id and any(.service[]; .id == "#plyr_appview") and any(.service[]; .id == "#plyr_jams")' > /dev/null
+          echo "$public resolves"
 
       # flyctl deploy leaves a stopped machine stopped, so a worker that exited
       # once stayed down through every later deploy (the ingester, 2026-11-23,

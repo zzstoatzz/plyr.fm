@@ -6,9 +6,34 @@ import { openProviders, receiptProvider, type ListRecords, type ReceiptProvider,
 // what's for sale in them. a store is connected once; its products are then
 // choosable under "people who bought it" when they choose who can listen.
 
-export interface Store { provider: string; shop: string }
+export interface Store {
+  provider: string;
+  /** the account whose repo holds the shop's catalog */
+  shop: string;
+  /** the storefront DID that signs its receipts, for stores that ask for one */
+  storefront?: string;
+}
 
 export const MAX_STORES = 8;
+
+/** what the appview found at a storefront address (fm.plyr.unspecced.checkStorefront) */
+export type StorefrontCheck = 'store' | 'not_a_store' | 'unreachable_address';
+
+/**
+ * the storefront DID for the web address an artist typed, once the appview
+ * has seen a store there; otherwise a plain error saying what's wrong, shown
+ * beside the field. stores that don't ask for a storefront need none.
+ */
+export async function findStorefront(provider: ReceiptProvider, address: string, check: (provider: string, storefront: string) => Promise<StorefrontCheck>): Promise<string | undefined> {
+  if (!provider.storefront) return undefined;
+  const did = provider.storefront.did(address);
+  if (!did) throw new PlainError(`that isn't a web address. it looks like ${provider.storefront.placeholder}.`);
+  const host = did.slice('did:web:'.length);
+  const result = await check(provider.id, did);
+  if (result === 'not_a_store') throw new PlainError(`${host} isn't a ${provider.name} store. use the address your ${provider.name} runs at.`);
+  if (result !== 'store') throw new PlainError(`couldn't reach ${host}. check the address and try again.`);
+  return did;
+}
 const DID = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
 
 /** the stores part of the account's settings */
@@ -17,8 +42,9 @@ export function readStores(preferences: unknown): Store[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap(item => {
     if (!item || typeof item !== 'object') return [];
-    const { provider, shop } = item as Record<string, unknown>;
-    return typeof provider === 'string' && typeof shop === 'string' && DID.test(shop) && receiptProvider(provider) ? [{ provider, shop }] : [];
+    const { provider, shop, storefront } = item as Record<string, unknown>;
+    if (typeof provider !== 'string' || typeof shop !== 'string' || !DID.test(shop) || !receiptProvider(provider)) return [];
+    return [{ provider, shop, ...(typeof storefront === 'string' && DID.test(storefront) ? { storefront } : {}) }];
   }).slice(0, MAX_STORES);
 }
 
@@ -47,7 +73,7 @@ export function publicRecords(signal?: AbortSignal): ListRecords {
 /** everything for sale in the artist's connected stores that count for them */
 export async function storeProducts(stores: readonly Store[], storeProviders: unknown, list: ListRecords): Promise<StoreProduct[]> {
   const open = openProviders(storeProviders);
-  const found = await Promise.all(stores.map(store => open.find(provider => provider.id === store.provider)?.products(store.shop, list) ?? []));
+  const found = await Promise.all(stores.map(store => open.find(provider => provider.id === store.provider)?.products(store.shop, list, store.storefront) ?? []));
   return found.flat();
 }
 

@@ -6,7 +6,7 @@ import { SLEEP_OFF, setSleepTimer, sleepChoices, sleepDue, sleepLabel, sleepRema
 import { ActionRow } from './ActionRow';
 import { useAppearance } from './appearance';
 import { Moon, Timer, X } from './icons';
-import { usePlayback } from './playback';
+import { usePlayback, usePlaybackTime } from './playback';
 import { Sheet, type Anchor } from './Sheet';
 import { Text } from './Text';
 
@@ -26,16 +26,17 @@ const useSleepTimer = () => useSyncExternalStore(subscribe, () => timer);
  */
 export function SleepTimerHost() {
   const player = usePlayback();
+  const time = usePlaybackTime();
   const current = useSleepTimer();
-  const latest = useRef(player);
-  latest.current = player;
+  const latest = useRef({ player, time });
+  latest.current = { player, time };
   const seen = useRef<{ trackId?: string; time: number }>({ time: 0 });
   // a jam plays for everyone in it, and a queue playing on another device isn't this phone's to pause
   const shared = !!player.jam || player.outputElsewhere;
   const check = () => {
-    const playback = latest.current;
+    const { player: playback, time: currentTime } = latest.current;
     if (playback.jam || playback.outputElsewhere) { if (timer.kind !== 'off') setTimer(SLEEP_OFF); return; }
-    const trackId = playback.current?.id, { currentTime, duration, playing } = playback.status;
+    const trackId = playback.current?.id, { duration, playing } = playback.status;
     const previousTime = seen.current.trackId === trackId ? seen.current.time : undefined;
     seen.current = { trackId, time: currentTime };
     // the queue never moves on by itself while this is set, so a new track is one the listener picked: it's now the one to end on
@@ -45,10 +46,10 @@ export function SleepTimerHost() {
     if (playing || playback.loading) playback.setPlaying(false);
     else setTimer(SLEEP_OFF);
   };
-  useEffect(check, [player.current?.id, player.status.currentTime, player.status.duration, player.status.playing, player.loading, shared]);
+  useEffect(check, [player.current?.id, time, player.status.duration, player.status.playing, player.loading, shared]);
   useEffect(() => {
     if (current.kind === 'off') return;
-    const pauseAtEnd = current.kind === 'track' ? latest.current.pauseAtEnd : undefined;
+    const pauseAtEnd = current.kind === 'track' ? latest.current.player.pauseAtEnd : undefined;
     if (current.kind === 'track') pauseAtEnd?.(current.trackId);
     const wait = current.kind === 'at' ? setTimeout(check, Math.max(0, current.deadline - Date.now()) + 50) : undefined;
     const back = AppState.addEventListener('change', state => { if (state === 'active') check(); });

@@ -19,7 +19,7 @@ const second = 'svelteswitchtwo.test';
     });
     await context.route('https://jams.next.plyr.fm/**', route => route.abort());
     await context.route('https://typeahead.waow.tech/**', route => route.fulfill({ json: { actors: [] } }));
-    await page.route('https://api.next.plyr.fm/**', route => {
+    await page.route('https://api.plyr.fm/**', route => {
       const url = new URL(route.request().url());
       const owner = url.searchParams.get('artistDid');
       if (method(url) === 'listTracks' && owner === accounts[first].did) return route.fulfill({

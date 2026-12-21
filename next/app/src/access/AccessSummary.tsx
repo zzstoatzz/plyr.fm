@@ -1,16 +1,13 @@
 import type { TextStyle } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
+import { accessLine } from '@plyr/next-core/access/summary';
 import { Text } from '../Text';
-import { describePolicy, describeRule } from './policy';
+import { useAuth } from '../auth';
 import { useTrackAccess } from './use-track-access';
 
-/** one line saying who can listen to a closed track; nothing for open ones */
+/** one line for the artist saying who can listen to their closed track; nothing for anyone else */
 export function AccessSummary({ track, style }: { track: Track; style: TextStyle }) {
-  const access = useTrackAccess(track);
-  if (access.state === 'open') return null;
-  if (access.state === 'owner-only') return <Text style={style}>only you</Text>;
-  const { policies, fallback, error, space } = access;
-  const ways = policies?.length ? policies.map(describePolicy) : fallback ? [describeRule(fallback)] : [];
-  const line = !space || error ? 'closed' : !policies ? 'closed · checking who can listen' : ways.length ? `open to ${ways.join(' · ')}` : 'closed · only the artist can listen';
-  return <Text style={style}>{line}</Text>;
+  const { did } = useAuth();
+  const line = accessLine(useTrackAccess(track), !!did && did === track.artist.did);
+  return line ? <Text testID="now-playing-access" style={style}>{line}</Text> : null;
 }

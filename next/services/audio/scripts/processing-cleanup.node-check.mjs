@@ -29,6 +29,7 @@ for (const failed of [false, true]) test(`processing fixture ${failed ? 'retains
     const body = () => JSON.parse(init.body);
     if (path.endsWith('createSession')) return Response.json({ did: owner, accessJwt: 'session' });
     if (path.endsWith('getServiceAuth')) return Response.json({ token: 'scoped-token' });
+    if (path.endsWith('/v1/terms')) return Response.json({ current: '2026-12-17', accepted: '2026-12-17' });
     if (path.endsWith('/authorize')) { admission = body(); return Response.json({ capability: 'capability', expiresAt: Date.now() + 299000, uploadUrl: url().replace('/media/', '/v1/uploads/') }); }
     if (path.endsWith('createRecord')) { record = body(); return Response.json({}); }
     if (path.endsWith('deleteRecord')) { removedRecord = body(); return Response.json({}); }

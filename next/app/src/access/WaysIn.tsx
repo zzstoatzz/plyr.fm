@@ -2,6 +2,8 @@ import { Link } from 'expo-router';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { waysIn, type WayIn } from '@plyr/next-core/access/ways-in';
+import { useGatedWarm } from '../gated-warm';
+import { useOwnership } from '../ownership';
 import type { Policy } from '@plyr/next-core/access/policy';
 import type { Offer } from '@plyr/next-core/selling';
 import { useAppearance } from '../appearance';
@@ -24,15 +26,21 @@ export function useWaysIn(track: Track, offer?: Offer, support?: string) {
   const read = useSpacePolicies(track.artist.did, space);
   const rules = read.policies?.length ? read.policies : read.fallback ? [{ rule: read.fallback }] : [];
   const view = waysIn({ artist: artistName(track), rules, offer, support, viewer: auth.did ?? undefined });
+  // the artist's PDS answers for this listener (it checks the receipt with plyr.fm): a granted credential means
+  // they're in, and the same answer readies the press. undefined while it asks, so a buyer never sees the buy card
+  const granted = useGatedWarm(track, !!space && !view.admitted && !!auth.agent);
+  const owned = useOwnership(track, read.policies ? rules : undefined);
   // outside the US App Store, ways in that mean paying somewhere else aren't shown at all
   const buyLinks = useBuyLinks();
-  return { space, policies: read.policies, ...view, ways: buyLinks ? view.ways : view.ways.filter(way => !PAID.has(way.kind)) };
+  return { space, policies: read.policies, ...view, granted, owned,
+    admitted: view.admitted || granted === true, ways: buyLinks ? view.ways : view.ways.filter(way => !PAID.has(way.kind)) };
 }
 
 /** a closed track, seen by someone the rules don't let in: who can listen and how to get in */
 export function WaysIn({ track, view }: { track: Track; view: ReturnType<typeof useWaysIn> & { policies?: Policy[] } }) {
-  const { space, ways, note, policies, admitted } = view;
-  if (!space || admitted) return null;
+  const { space, ways, note, policies, admitted, granted, owned } = view;
+  // someone who owns it sees that where the buy link would be (OwnedLine), never this panel
+  if (!space || owned || admitted || granted === undefined) return null;
   return <WaysInList artist={artistName(track)} ways={ways} note={note} empty={!!policies} signIn={`/track/${track.id}`} />;
 }
 

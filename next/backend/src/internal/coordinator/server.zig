@@ -6,6 +6,7 @@ const protocol = @import("../jams/protocol.zig");
 const room_store = @import("../jams/store.zig");
 const queue_record = @import("../jams/queue_record.zig");
 const account_preferences = @import("preferences.zig");
+const account_terms = @import("../account/terms.zig");
 const upload_admission = @import("../uploads/admission.zig");
 const download_authorization = @import("../downloads/authorization.zig");
 const PostgresRestrictions = @import("../space/postgres_restrictions.zig").PostgresRestrictions;
@@ -13,6 +14,7 @@ const upload_inspection = @import("../uploads/inspection.zig");
 const tickets = @import("../jams/tickets.zig");
 const config = @import("../../config.zig");
 const telemetry = @import("../telemetry.zig");
+const logfire = @import("logfire");
 
 const allocator = std.heap.smp_allocator;
 const max_outbox_bytes = 512 * 1024;
@@ -30,7 +32,8 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
         .store = try room_store.Store.init(a, io, url, settings.track_collection),
         .tickets = try tickets.Tickets.init(a, io, url),
         .auth_config = .{
-            .audience = env("JAM_SERVICE_AUDIENCE") orelse "did:web:jams.next.plyr.fm#jams",
+            .audience = env("JAM_SERVICE_AUDIENCE") orelse "did:web:api.plyr.fm#plyr_jams",
+            .previous_audience = env("JAM_PREVIOUS_SERVICE_AUDIENCE") orelse "did:web:jams.next.plyr.fm#jams",
             .method = env("JAM_JOIN_METHOD") orelse "fm.plyr.next.jam.join",
             .space_type = env("JAM_SPACE_TYPE") orelse "fm.plyr.next.jam",
             .plc_url = env("PLC_DIRECTORY_URL") orelse "https://plc.directory",
@@ -54,6 +57,9 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
         context.download_settings.?.restrictions = context.space_restrictions.?.restrictions();
     }
     context.upload_settings = try upload_admission.fromEnvironment(a, settings.track_collection, context.auth_config.identity());
+    if (context.records) |records| if (context.upload_settings) |*upload_settings| {
+        upload_settings.terms = .{ .pool = records.pool };
+    };
     defer context.store.deinit();
     defer context.tickets.deinit();
     defer if (context.records) |*records| records.deinit();
@@ -159,7 +165,13 @@ const Context = struct {
         const now = self.store.nowMs() catch return;
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
-        for (self.peers.items) |peer| if (now >= peer.ticket.admission.expires_ms or idle(now, peer.last_message_ms.load(.monotonic))) peer.stop();
+        for (self.peers.items) |peer| {
+            const quiet = idle(now, peer.last_message_ms.load(.monotonic));
+            if (now >= peer.ticket.admission.expires_ms or quiet) {
+                if (quiet) peer.idle.store(true, .monotonic);
+                peer.stop();
+            }
+        }
     }
     fn tail(self: *Context, start: []const u8) void {
         var cursor = allocator.dupe(u8, start) catch return;
@@ -226,6 +238,8 @@ const Peer = struct {
     window_ms: i64 = 0,
     messages: usize = 0,
     last_message_ms: std.atomic.Value(i64),
+    /// stopped for going quiet, not for closing
+    idle: std.atomic.Value(bool) = .init(false),
 
     fn enqueue(self: *Peer, body: []const u8) void {
         const io = self.context.io;
@@ -347,6 +361,7 @@ const Handler = struct {
         const command = try std.json.parseFromValueLeaky(model.Command, a, value, .{ .ignore_unknown_fields = true });
         var applied = try context.store.applyAsClient(a, peer.ticket.admission.room, peer.ticket.admission.actor, peer.ticket.admission.host, command, peer.ticket.client orelse .{});
         defer applied.deinit();
+        if (command.action == .transfer and applied.outcome == .applied) outputEvent("moved", false);
         const body = try std.json.Stringify.valueAlloc(a, .{ .type = "result", .id = command.id, .outcome = applied.outcome, .state = applied.snapshot.state, .serverTimeMs = applied.snapshot.serverTimeMs }, .{});
         peer.enqueue(body);
     }
@@ -370,9 +385,12 @@ const Handler = struct {
             if (context.store.read(allocator, peer.ticket.admission.room) catch null) |value| {
                 var snapshot = value;
                 defer snapshot.deinit();
+                const was_playing = snapshot.state.playing;
                 if (self.lifecycle(.disconnected, snapshot.state, client)) |value_applied| {
                     var applied = value_applied;
-                    applied.deinit();
+                    defer applied.deinit();
+                    if (was_playing and !applied.snapshot.state.playing and if (applied.snapshot.state.personal) |personal| personal.disconnected else false)
+                        outputEvent("disconnected", peer.idle.load(.monotonic));
                 } else |_| {}
             }
         }
@@ -397,9 +415,8 @@ const Handler = struct {
             return http(conn, a, 200, "{\"status\":\"ok\",\"role\":\"jams\"}", origin);
         }
         if (std.mem.eql(u8, url, "/.well-known/did.json")) {
-            const did = context.auth_config.audience[0 .. std.mem.indexOfScalar(u8, context.auth_config.audience, '#') orelse context.auth_config.audience.len];
-            const result = std.json.Stringify.valueAlloc(a, .{ .id = did, .service = .{.{ .id = context.auth_config.audience, .type = "PlyrJamCoordinator", .serviceEndpoint = env("JAM_PUBLIC_URL") orelse "https://jams.next.plyr.fm" }} }, .{}) catch return;
-            return http(conn, a, 200, result, origin);
+            const doc = context.auth_config.didDocument(a, headers.get("host") orelse "", env("JAM_PUBLIC_URL") orelse "https://jams.next.plyr.fm") catch return;
+            return http(conn, a, if (doc == null) 404 else 200, doc orelse "{}", origin);
         }
         if (std.mem.eql(u8, url, "/v1/downloads/authorize")) {
             if (!std.mem.eql(u8, method, "POST") or body.len > 8192) return http(conn, a, 400, "{}", origin);
@@ -433,6 +450,7 @@ const Handler = struct {
             defer _ = context.upload_admissions.fetchSub(1, .acq_rel);
             return upload(conn, a, body, origin, context, upload_settings, if (upload_inspect) .inspect else if (legacy_gated) .legacy_gated else .authorize) catch |err| {
                 traced.failed(err);
+                if (err == error.TermsRequired) return http(conn, a, 403, terms_required, origin);
                 http(conn, a, switch (err) {
                     error.InvalidUpload => 400,
                     error.InvalidIdentity, error.UploadPaused => 403,
@@ -442,12 +460,23 @@ const Handler = struct {
         }
         const personal_join = std.mem.eql(u8, url, "/v1/playback/join");
         const settings = std.mem.eql(u8, url, "/v1/preferences");
-        if (!std.mem.eql(u8, method, "POST") or (!personal_join and !settings and !std.mem.eql(u8, url, "/v1/jams/join")) or body.len > (if (personal_join) @as(usize, 63 * 1024) else 60 * 1024)) return http(conn, a, 404, "{}", origin);
+        const terms_request = std.mem.eql(u8, url, "/v1/terms");
+        if (!std.mem.eql(u8, method, "POST") or (!personal_join and !settings and !terms_request and !std.mem.eql(u8, url, "/v1/jams/join")) or body.len > (if (personal_join) @as(usize, 63 * 1024) else 60 * 1024)) return http(conn, a, 404, "{}", origin);
         if (context.admissions.fetchAdd(1, .acq_rel) >= 2) {
             _ = context.admissions.fetchSub(1, .acq_rel);
             return http(conn, a, 503, "{}", origin);
         }
         defer _ = context.admissions.fetchSub(1, .acq_rel);
+        if (terms_request) return termsStatus(conn, a, body, origin, context) catch |err| {
+            traced.failed(err);
+            std.log.warn("terms request failed: {s}", .{@errorName(err)});
+            if (err == error.StaleTerms) return http(conn, a, 409, std.json.Stringify.valueAlloc(a, .{ .@"error" = "StaleTerms", .current = account_terms.current_version }, .{}) catch return, origin);
+            http(conn, a, switch (err) {
+                error.InvalidRequest => 400,
+                error.InvalidIdentity => 403,
+                else => 503,
+            }, "{}", origin);
+        };
         if (settings) return preferences(conn, a, body, origin, context) catch |err| {
             traced.failed(err);
             std.log.warn("settings request failed: {s}", .{@errorName(err)});
@@ -486,6 +515,28 @@ fn preferences(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, or
     http(conn, a, 200, try std.fmt.allocPrint(a, "{{\"preferences\":{s}}}", .{value}), origin);
 }
 
+const terms_required =
+    \\{"error":"TermsRequired","message":"accept plyr.fm's updated terms to upload. sign in at plyr.fm to read and accept them."}
+;
+
+/// Which terms version the account accepted last, and the current one. With
+/// `accept`, first records that the account accepts that (current) version.
+fn termsStatus(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context) !void {
+    const Request = struct { serviceToken: []const u8, accept: ?[]const u8 = null, source: account_terms.Source = .web };
+    const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.InvalidRequest;
+    const records = context.records orelse return error.TermsUnavailable;
+    const owner = auth.admitOwner(a, context.io, context.settings_auth, request.serviceToken) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => try auth.admitOwner(a, context.io, context.auth_config, request.serviceToken),
+    };
+    const store: account_terms.Terms = .{ .pool = records.pool };
+    if (request.accept) |version| {
+        try store.accept(owner.actor, version, request.source);
+        std.log.info("terms {s} accepted ({s})", .{ version, @tagName(request.source) });
+    }
+    http(conn, a, 200, try std.json.Stringify.valueAlloc(a, try store.status(a, owner.actor), .{}), origin);
+}
+
 fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context, personal_join: bool) !void {
     const Initial = struct { queue: []model.Track, index: u32 = 0, playing: bool = false, positionMs: u64 = 0, personal: ?protocol.Personal = null };
     const Request = struct {
@@ -494,6 +545,8 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
         serviceToken: []const u8,
         delegationToken: []const u8 = "",
         clientId: ?[]const u8 = null,
+        /// what the "play on" list calls this client, like "Mac · Chrome"
+        device: []const u8 = "",
         resumePlaying: bool = false,
         initial: ?Initial = null,
     };
@@ -504,7 +557,7 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
     if (personal_join) {
         var bytes: [16]u8 = undefined;
         context.io.random(&bytes);
-        client = .{ .id = request.clientId.?, .connection = try std.fmt.allocPrint(a, "{x}", .{bytes}), .resumePlaying = request.resumePlaying };
+        client = .{ .id = request.clientId.?, .connection = try std.fmt.allocPrint(a, "{x}", .{bytes}), .resumePlaying = request.resumePlaying, .label = if (protocol.deviceLabel(request.device)) request.device else "" };
     }
     var snapshot = try context.store.read(a, admission.room);
     defer if (snapshot) |*value| value.deinit();
@@ -539,6 +592,7 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
             .personal = if (personal_join) blk: {
                 var value = initial.personal orelse protocol.Personal{ .explicitEnd = @intCast(initial.queue.len) };
                 value.output = if (initial.playing) .{ .clientId = client.?.id, .connectionId = client.?.connection } else null;
+                value.devices = &.{};
                 value.disconnected = false;
                 break :blk value;
             } else null,
@@ -594,6 +648,14 @@ fn upload(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin:
         .authorize => try upload_admission.authorize(a, context.io, settings, body),
         .legacy_gated => try upload_admission.authorizeLegacy(a, context.io, settings, body),
     }, origin);
+}
+
+/// Where an account's sound went: moved to another device, or stopped because the playing one dropped.
+fn outputEvent(event: []const u8, quiet: bool) void {
+    const span = logfire.span("playback.output", .{});
+    defer span.end();
+    span.setAttribute("output.event", event);
+    span.setAttribute("output.idle", quiet);
 }
 
 fn idle(now: i64, last_message_ms: i64) bool {

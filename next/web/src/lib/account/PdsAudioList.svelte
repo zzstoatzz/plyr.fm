@@ -51,5 +51,5 @@
   .state.ok { color: #3fae6a; }
   a.state { color: var(--accent); }
   .bar { width: 5rem; height: 0.25rem; border-radius: 1rem; background: var(--line); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
+  .bar i { display: block; height: 100%; background: var(--accent); transition: width var(--spring-snap-ms) var(--spring-snap); }
 </style>

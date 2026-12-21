@@ -66,11 +66,11 @@ async function verify(browser, origin, width, scheme) {
   const { context, page, errors } = await setup(browser, width, height, { phone: true, scheme, scale: phone && scheme === 'dark' ? 1.5 : 1 });
   try {
     const chaptered = { ...tracks[0], metadata: { ...tracks[0].metadata, title: 'Somewhere Beyond the Render Distance, Where the Longest Titles Live', album: 'Sketches at Dawn', description: 'A recording made at dawn on the porch. '.repeat(80) + '\n\n0:00 morning\n0:25 field\n1:00 porch' } };
-    await page.route(url => url.hostname === 'api.next.plyr.fm' && method(url) === 'listTracks', route => route.fulfill({ json: {
+    await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'listTracks', route => route.fulfill({ json: {
       object: 'list', has_more: false, data: [chaptered, ...tracks.slice(1)]
     } }));
     // now playing reads the playing track again, so the read answers with the same track
-    await page.route(url => url.hostname === 'api.next.plyr.fm' && method(url) === 'getTrack' && url.searchParams.get('uri') === chaptered.record.uri, route => route.fulfill({ json: chaptered }));
+    await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'getTrack' && url.searchParams.get('uri') === chaptered.record.uri, route => route.fulfill({ json: chaptered }));
     await page.addInitScript(() => {
       const NativeAudio = window.Audio;
       window.createdAudio = [];
@@ -115,6 +115,14 @@ async function verify(browser, origin, width, scheme) {
     };
     await open();
     await dialog.getByText('now: morning', { exact: true }).waitFor();
+    // the track's ⋯ menu sits in the header like iOS now playing's: playlist, download, artist, report all live there
+    const more = header.getByRole('button', { name: /^More actions for / });
+    assert.ok(await more.isVisible(), `${width} ${scheme}: now playing has the track's ⋯ menu in its header`);
+    await more.click();
+    await page.getByRole('group', { name: /^Actions for / }).getByText(/^(add to playlist|sign in to save)$/).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('group', { name: /^Actions for / }).waitFor({ state: 'hidden' });
+    assert.ok(await dialog.isVisible(), `${width} ${scheme}: closing the ⋯ menu leaves now playing open`);
     await dialog.getByText(/^−[0-9]+:[0-9]{2}$/).waitFor();
     // no track takes more room than another: a title or name wider than its line keeps one line and glides through it
     const lines = await dialog.evaluate(node => [...node.querySelectorAll('.copy .marquee')].map(element => ({

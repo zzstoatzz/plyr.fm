@@ -48,10 +48,18 @@ export default defineConfig({
       title: 'plyr.fm',
       favicon: '/favicon.ico',
       customCss: ['./src/styles/custom.css'],
+      head: [
+        { tag: 'meta', attrs: { property: 'og:image', content: 'https://docs.plyr.fm/og.jpg' } },
+        { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
+        { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
+        { tag: 'meta', attrs: { property: 'og:image:alt', content: 'plyr.fm home' } },
+        { tag: 'meta', attrs: { name: 'twitter:image', content: 'https://docs.plyr.fm/og.jpg' } },
+      ],
       social: [{ icon: 'github', label: 'source', href: 'https://github.com/zzstoatzz/plyr.fm' }],
       sidebar: [
         { slug: 'listeners' },
         { slug: 'artists' },
+        { slug: 'stores' },
         { slug: 'agents' },
         { slug: 'moderation' },
         { slug: 'moderating' },

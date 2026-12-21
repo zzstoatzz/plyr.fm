@@ -10,14 +10,15 @@ export type Backdrop =
   | { kind: 'plain' }
   | { kind: 'color'; color: string }
   | { kind: 'image'; image: string };
-export interface ArtistPageSettings { links: ProfileLink[]; backdrop: Backdrop }
+/** showLikes: visitors see your likes on your page (off unless you choose) */
+export interface ArtistPageSettings { links: ProfileLink[]; backdrop: Backdrop; showLikes: boolean }
 
 export const MAX_LINKS = 6;
 export const MAX_LABEL = 64;
 export const BACKDROP_COLORS = ['#e8743b', '#e2b53e', '#3f9a6b', '#3d7be0', '#8b5cf6', '#e0568d'] as const;
 
 /** images plyr.fm already hosts (covers): a backdrop never points at another site */
-const IMAGE_HOSTS = ['https://media.plyr.fm/images/', 'https://plyr-next-audio.n8-3e9.workers.dev/images/', 'https://images.plyr.fm/', 'https://images-stg.plyr.fm/'];
+const IMAGE_HOSTS = ['https://media.plyr.fm/images/', 'https://plyr-next-audio.n8-3e9.workers.dev/images/', 'https://images.plyr.fm/'];
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 export function backdropImage(url: unknown): string | undefined {
@@ -54,7 +55,7 @@ export function readLinks(value: unknown): ProfileLink[] {
 /** the artist-page part of an account's settings */
 export function readArtistPage(settings: unknown): ArtistPageSettings {
   const value = settings && typeof settings === 'object' ? settings as Record<string, unknown> : {};
-  return { links: readLinks(value.profileLinks), backdrop: readBackdrop(value.backdrop) };
+  return { links: readLinks(value.profileLinks), backdrop: readBackdrop(value.backdrop), showLikes: value.showLikes === true };
 }
 
 /** what a link reads as: the artist's label, else "Bandcamp" or the bare host */

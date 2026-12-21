@@ -97,7 +97,7 @@ async function check(browser, accounts, width, scheme) {
     return route.fallback();
   });
   await context.route('https://fixture.invalid/audio.wav', serveAudio);
-  await context.route('https://api.next.plyr.fm/**', async route => {
+  await context.route('https://api.plyr.fm/**', async route => {
     const url = new URL(route.request().url());
     if (method(url) === 'resolveTracks') {
       const ids = route.request().postDataJSON().uris.map(trackIdFromUri);
@@ -228,7 +228,7 @@ async function check(browser, accounts, width, scheme) {
     await button('Move Beta up').click();
     await capture('playlist-editor');
     deferred = new Set([playlistUri]);
-    await button('save changes').click();
+    await button('save').click();
     await main.getByRole('heading', { name: 'Their order' }).waitFor();
     const expected = tracks.slice(0, 2).reverse().map(subject);
     assert.deepEqual((await read(playlistUri)).value.items.map(item => item.subject), expected);
@@ -240,7 +240,7 @@ async function check(browser, accounts, width, scheme) {
     deferred.clear();
     await button('edit playlist').click();
     await button('delete playlist').click();
-    await button('confirm delete').click();
+    await button('delete it').click();
     await page.waitForURL(origin + '/library');
     assert.equal((await read(playlistUri)).error, 'RecordNotFound');
 
@@ -283,16 +283,16 @@ async function check(browser, accounts, width, scheme) {
     await main.getByLabel('change album cover').setInputFiles(replacementFile);
     await button('keep current cover').click();
     assert.equal(await main.getByRole('img', { name: 'selected cover preview' }).count(), 0);
-    assert.ok(await button('save changes').isDisabled());
+    assert.ok(await button('save').isDisabled());
     await main.getByLabel('change album cover').setInputFiles(replacementFile);
     await main.getByRole('img', { name: 'selected cover preview' }).waitFor();
     await capture('album-cover-editor');
     failCover = true;
-    await button('save changes').click();
+    await button('save').click();
     await main.getByText('could not upload the cover. try saving again.', { exact: true }).waitFor();
     assert.equal((await read(albumUri)).value.imageBlob.ref.$link, originalCover);
     failCover = false;
-    await button('save changes').click();
+    await button('save').click();
     await button('edit album').waitFor();
     const replacement = await readCover(96);
     assert.notEqual(replacement, originalCover);
@@ -301,10 +301,9 @@ async function check(browser, accounts, width, scheme) {
     assert.equal(await readCover(96), replacement);
     await button('edit album').click();
     await button('Remove Beta').click();
-    await button('add tracks').click();
     await main.getByRole('searchbox', { name: 'find your tracks' }).fill('gamma');
     await button('Add Gamma').click();
-    await button('save changes').click();
+    await button('save').click();
     await button('edit album').waitFor();
     assert.deepEqual((await read(albumUri)).value.items.map(item => item.subject), [tracks[0], tracks[2]].map(subject));
     await main.getByRole('link', { name: 'Gamma', exact: true }).waitFor();
@@ -321,16 +320,16 @@ async function check(browser, accounts, width, scheme) {
     }, avatar);
     await button('edit album').click();
     await button('delete album').click();
-    await main.getByText('delete this album? its tracks will stay published.', { exact: true }).waitFor();
-    await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'cancel delete');
+    await main.getByText('delete this album? its tracks stay published.', { exact: true }).waitFor();
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'keep album');
     await capture('album-delete-confirmation');
-    await button('cancel delete').click();
+    await button('keep album').click();
     await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'delete album');
     const beforeDelete = await read(albumUri);
     assert.ok(beforeDelete.cid);
     await button('delete album').click();
     const changedAlbum = await put(listCollection, albumUri.split('/').at(-1), { ...beforeDelete.value, name: 'Changed elsewhere' });
-    await button('confirm delete').click();
+    await button('delete it').click();
     await main.getByRole('alert').filter({ hasText: 'this album changed elsewhere. reload it before deleting.' }).waitFor();
     assert.equal((await read(albumUri)).cid, changedAlbum.cid);
     await button('reload latest album').click();
@@ -342,7 +341,7 @@ async function check(browser, accounts, width, scheme) {
         repo: did, collection: listCollection, rkey: albumUri.split('/').at(-1), swapRecord: changedAlbum.cid
       } });
     }
-    await button('confirm delete').click();
+    await button('delete it').click();
     await page.waitForURL(origin + '/library');
     assert.equal(loseDelete, false);
     assert.equal((await read(albumUri)).error, 'RecordNotFound');

@@ -222,7 +222,7 @@ pub const Store = struct {
         const a = arena.allocator();
         const values = try array(reply);
         if (values.len != 3) return error.InvalidRedisReply;
-        const state = try std.json.parseFromSliceLeaky(model.State, a, try string(values[0]), .{ .allocate = .alloc_always });
+        const state = try std.json.parseFromSliceLeaky(model.State, a, try string(values[0]), .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
         if (!try model.validateState(a, state, self.collection)) return error.InvalidRoomState;
         return .{ .arena = arena.*, .state = state, .serverTimeMs = try std.fmt.parseInt(i64, try string(values[1]), 10), .lastEventId = try a.dupe(u8, try string(values[2])) };
     }
@@ -246,7 +246,7 @@ pub const Store = struct {
                 if (std.mem.eql(u8, field, "room")) event_room = value;
                 if (std.mem.eql(u8, field, "time")) event_time = value;
             }
-            const state = try std.json.parseFromSliceLeaky(model.State, a, state_json orelse return error.InvalidRedisReply, .{ .allocate = .alloc_always });
+            const state = try std.json.parseFromSliceLeaky(model.State, a, state_json orelse return error.InvalidRedisReply, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
             if (!try model.validateState(a, state, self.collection)) return error.InvalidRoomState;
             last = try a.dupe(u8, try string(parts[0]));
             result[index] = .{ .id = last, .room = try a.dupe(u8, event_room orelse return error.InvalidRedisReply), .state = state, .serverTimeMs = try std.fmt.parseInt(i64, event_time orelse return error.InvalidRedisReply, 10) };
@@ -342,13 +342,27 @@ fn commandJson(a: std.mem.Allocator, command: model.Command) ![]const u8 {
             break;
         }
     };
-    if (!legacy) return std.json.Stringify.valueAlloc(a, command, .{});
+    if (!legacy) {
+        if (command.moveOutput != null or command.target != null) return std.json.Stringify.valueAlloc(a, command, .{});
+        // the fields commands had before moveOutput and target, so a resend across a deploy still dedupes
+        return std.json.Stringify.valueAlloc(a, .{ .id = command.id, .epoch = command.epoch, .expectedRevision = command.expectedRevision, .occurrence = command.occurrence, .action = command.action, .playing = command.playing, .positionMs = command.positionMs, .queue = command.queue, .index = command.index, .entry = command.entry, .entryKey = command.entryKey, .beforeKey = command.beforeKey, .label = command.label, .repeat = command.repeat, .keepPlaying = command.keepPlaying, .cursor = command.cursor, .expectedOutput = command.expectedOutput }, .{});
+    }
     const queue: ?[]LegacyTrack = if (command.queue) |entries| blk: {
         const converted = try a.alloc(LegacyTrack, entries.len);
         for (entries, converted) |entry, *out| out.* = .{ .id = entry.id, .uri = entry.uri, .cid = entry.cid, .durationMs = entry.durationMs };
         break :blk converted;
     } else null;
     return std.json.Stringify.valueAlloc(a, .{ .id = command.id, .epoch = command.epoch, .expectedRevision = command.expectedRevision, .occurrence = command.occurrence, .action = command.action, .playing = command.playing, .positionMs = command.positionMs, .queue = queue, .index = command.index }, .{});
+}
+
+test "keyed command fingerprints survive the upgrade that added moveOutput and target" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const command: model.Command = .{ .id = "keyed", .epoch = "epoch", .expectedRevision = 0, .occurrence = 1, .action = .removeEntry, .entryKey = "pick" };
+    try std.testing.expectEqualStrings(
+        "{\"id\":\"keyed\",\"epoch\":\"epoch\",\"expectedRevision\":0,\"occurrence\":1,\"action\":\"removeEntry\",\"playing\":null,\"positionMs\":null,\"queue\":null,\"index\":null,\"entry\":null,\"entryKey\":\"pick\",\"beforeKey\":null,\"label\":null,\"repeat\":null,\"keepPlaying\":null,\"cursor\":null,\"expectedOutput\":null}",
+        try commandJson(arena.allocator(), command),
+    );
 }
 
 test "legacy command fingerprints survive rolling coordinator upgrades" {
@@ -383,7 +397,8 @@ const global_read_script =
     \\local cursor=ARGV[1]; if #entries>0 then cursor=entries[1][1] end; return {'events',cursor,entries}
 ;
 
-// Redis cjson loses empty-array shape; encode the state envelope explicitly.
+// Redis cjson loses empty-array shape; encode the state envelope explicitly. An empty device
+// list is left out (it would come back as {}), so it reads as the default.
 const lua_common =
     \\local function nowms()
     \\ local t=redis.call('TIME'); return tonumber(t[1])*1000+math.floor(tonumber(t[2])/1000)
@@ -396,9 +411,14 @@ const lua_common =
     \\ for i,key in ipairs(KEYS) do local t=redis.call('TYPE',key).ok; if t~='none' and t~=expected[i] then return false end end
     \\ return true
     \\end
+    \\local function personaljson(p)
+    \\ local d=p.devices; p.devices=nil; local j=cjson.encode(p); p.devices=d
+    \\ if type(d)=='table' and #d>0 then local e={}; for i,v in ipairs(d) do e[i]=cjson.encode(v) end; j=string.sub(j,1,-2)..',"devices":['..table.concat(e,',')..']}' end
+    \\ return j
+    \\end
     \\local function encode(s)
     \\ local q={}; for i,t in ipairs(s.queue) do if type(s.personal)=='table' then q[i]=cjson.encode(t) else q[i]=cjson.encode({id=t.id,uri=t.uri,cid=t.cid,durationMs=t.durationMs}) end end
-    \\ return '{"epoch":'..cjson.encode(s.epoch)..',"revision":'..string.format('%.0f',s.revision)..',"queue":['..table.concat(q,',')..'],"index":'..s.index..',"occurrence":'..string.format('%.0f',s.occurrence)..',"playing":'..tostring(s.playing)..',"positionMs":'..string.format('%.0f',s.positionMs)..',"updatedAtMs":'..string.format('%.0f',s.updatedAtMs)..(type(s.personal)=='table' and ',"personal":'..cjson.encode(s.personal) or '')..'}'
+    \\ return '{"epoch":'..cjson.encode(s.epoch)..',"revision":'..string.format('%.0f',s.revision)..',"queue":['..table.concat(q,',')..'],"index":'..s.index..',"occurrence":'..string.format('%.0f',s.occurrence)..',"playing":'..tostring(s.playing)..',"positionMs":'..string.format('%.0f',s.positionMs)..',"updatedAtMs":'..string.format('%.0f',s.updatedAtMs)..(type(s.personal)=='table' and ',"personal":'..personaljson(s.personal) or '')..'}'
     \\end
     \\
 ;
@@ -945,4 +965,71 @@ test "personal repeat-one queue edits preserve wrapped timeline position in Redi
     defer result.deinit();
     try std.testing.expectEqual(model.Outcome.applied, result.outcome);
     try std.testing.expect(result.snapshot.state.positionMs >= 6000 and result.snapshot.state.positionMs < 10000);
+}
+
+test "personal rooms written by a newer coordinator stay readable and keep their device list shape" {
+    const url_z = std.c.getenv("PLYR_ZIG_TEST_REDIS_URL") orelse return error.SkipZigTest;
+    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var threaded = std.Io.Threaded.init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var store = try Store.init(allocator, io, std.mem.span(url_z), fixture_collection);
+    defer store.deinit();
+    var random: [16]u8 = undefined;
+    io.random(&random);
+    const room = try std.fmt.allocPrint(a, "integration:personal-newer:{x}", .{random});
+    const keys = try roomKeys(a, room);
+    defer _ = store.send(a, &.{ "DEL", keys[0], keys[1], keys[2], keys[3] }, false) catch {};
+    var current = try fixtureTrack(a, "current");
+    current.key = "current";
+    var initial = try store.createAt(allocator, room, .{ .epoch = "personal", .revision = 0, .queue = &.{current}, .index = 0, .occurrence = 1, .playing = false, .positionMs = 0, .updatedAtMs = 0, .personal = .{ .explicitEnd = 1 } });
+    defer initial.deinit();
+    // a newer coordinator's state: an empty device list and a field this one doesn't know
+    const raw = (try store.send(a, &.{ "GET", keys[0] }, false)).bulk.?;
+    const newer = try std.mem.replaceOwned(u8, a, raw, "\"explicitEnd\":1", "\"explicitEnd\":1,\"devices\":[],\"later\":true");
+    _ = try store.send(a, &.{ "SET", keys[0], newer }, false);
+    var snapshot = (try store.read(allocator, room)).?;
+    defer snapshot.deinit();
+    var applied = try store.applyAsClient(allocator, room, fixture_host, fixture_host, .{ .id = "repeat", .epoch = "personal", .expectedRevision = 0, .occurrence = 1, .action = .setRepeat, .repeat = .all }, .{ .id = "a", .connection = "a1" });
+    defer applied.deinit();
+    try std.testing.expectEqual(model.Outcome.applied, applied.outcome);
+    const stored = (try store.send(a, &.{ "GET", keys[0] }, false)).bulk.?;
+    try std.testing.expect(std.mem.indexOf(u8, stored, "\"devices\":{}") == null);
+}
+
+test "open devices survive the trip through Redis, named and then gone" {
+    const url_z = std.c.getenv("PLYR_ZIG_TEST_REDIS_URL") orelse return error.SkipZigTest;
+    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var threaded = std.Io.Threaded.init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var store = try Store.init(allocator, io, std.mem.span(url_z), fixture_collection);
+    defer store.deinit();
+    var random: [16]u8 = undefined;
+    io.random(&random);
+    const room = try std.fmt.allocPrint(a, "integration:personal-devices:{x}", .{random});
+    const keys = try roomKeys(a, room);
+    defer _ = store.send(a, &.{ "DEL", keys[0], keys[1], keys[2], keys[3] }, false) catch {};
+    var current = try fixtureTrack(a, "current");
+    current.key = "current";
+    var initial = try store.createAt(allocator, room, .{ .epoch = "personal", .revision = 0, .queue = &.{current}, .index = 0, .occurrence = 1, .playing = false, .positionMs = 0, .updatedAtMs = 0, .personal = .{ .explicitEnd = 1 } });
+    defer initial.deinit();
+    const tab: protocol.Client = .{ .id = "tab", .connection = "tab1", .internal = true, .label = "Mac \u{b7} Chrome" };
+    var opened = try store.applyAsClient(allocator, room, fixture_host, fixture_host, .{ .id = "connected-tab1", .epoch = "personal", .expectedRevision = 0, .occurrence = 1, .action = .connected }, tab);
+    defer opened.deinit();
+    var listed = (try store.read(allocator, room)).?;
+    defer listed.deinit();
+    try std.testing.expectEqual(@as(usize, 1), listed.state.personal.?.devices.len);
+    try std.testing.expectEqualStrings("Mac \u{b7} Chrome", listed.state.personal.?.devices[0].label);
+    var closed = try store.applyAsClient(allocator, room, fixture_host, fixture_host, .{ .id = "disconnected-tab1", .epoch = "personal", .expectedRevision = 1, .occurrence = 1, .action = .disconnected }, tab);
+    defer closed.deinit();
+    var empty = (try store.read(allocator, room)).?;
+    defer empty.deinit();
+    try std.testing.expectEqual(@as(usize, 0), empty.state.personal.?.devices.len);
 }

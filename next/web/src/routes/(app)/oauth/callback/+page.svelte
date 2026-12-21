@@ -9,4 +9,4 @@
 	});
 </script>
 
-<Loading label="finishing sign-in" />
+<Loading label="finishing sign-in" page />

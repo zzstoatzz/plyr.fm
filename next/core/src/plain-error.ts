@@ -6,6 +6,15 @@ export class PlainError extends Error {}
 const OFFLINE = "plyr.fm can't be reached. check your connection and try again.";
 const offline = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline/i;
 
+/**
+ * A request that got no answer at all. fetch throws a TypeError; an OAuth session's fetch wraps that same
+ * failure in a FetchRequestError (a numeric statusCode and the request, no `status`), so both count.
+ */
+export function noAnswer(failure: unknown): failure is Error {
+  if (failure instanceof TypeError) return true;
+  return failure instanceof Error && 'request' in failure && typeof (failure as { statusCode?: unknown }).statusCode === 'number';
+}
+
 /** What a PDS error means for the person, by its status and error name. */
 function hostMessage(failure: RepoResponseError): string {
   const name = failure.error;
@@ -26,7 +35,8 @@ function hostMessage(failure: RepoResponseError): string {
 export function plainMessage(failure: unknown): string | undefined {
   if (failure instanceof PlainError) return failure.message;
   if (failure instanceof RepoResponseError) return hostMessage(failure);
-  if (failure instanceof TypeError && offline.test(failure.message)) return OFFLINE;
+  if (noAnswer(failure) && failure.message === 'network request timed out') return "your PDS isn't answering. try again in a moment.";
+  if (noAnswer(failure) && offline.test(failure.message)) return OFFLINE;
   return undefined;
 }
 

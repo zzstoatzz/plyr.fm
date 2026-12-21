@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
+import { closedTrackTitles, firstOpenPlay } from './live-open-tracks.mjs';
 
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 const tracks = Number(process.env.ALBUM_TRACKS || 10);
@@ -46,6 +47,32 @@ async function fillAlbum(page, name, files) {
   await page.getByRole('heading', { name, exact: true }).waitFor({ timeout: 60_000 });
 }
 
+/** The album plan, saved transfers and unsettled creates in the browser, so a stuck track says which one holds it. */
+function savedUploads(page) {
+  return page.evaluate(async () => {
+    const read = (name, store) => new Promise(resolve => {
+      const request = indexedDB.open(name);
+      request.onerror = () => resolve(`unreadable: ${request.error}`);
+      request.onsuccess = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains(store)) return resolve([]);
+        const all = database.transaction(store).objectStore(store).getAll();
+        all.onsuccess = () => resolve(all.result);
+        all.onerror = () => resolve(`unreadable: ${all.error}`);
+      };
+    });
+    const brief = ({ draftId, id, rkey, reservedRkey, uploadId, archived, cid, slots }) =>
+      ({ draftId, id, rkey, reservedRkey, uploadId, archived, cid: !!cid, ...(slots ? { slots: slots.map(slot => `${slot.id}@${slot.reservedRkey}`) } : {}) });
+    const listed = async (name, store) => { const values = await read(name, store); return Array.isArray(values) ? values.map(brief) : values; };
+    return {
+      albums: await listed('plyr-next-album-uploads', 'albums'),
+      transfers: await listed('plyr-next-uploads', 'uploads'),
+      drafts: await listed('plyr-next-upload-drafts', 'drafts'),
+      creates: await listed('plyr-next-pending-creates', 'operations'),
+    };
+  });
+}
+
 /** Moves within the app by its own links, timing each; a reload would lose an upload still sending bytes. */
 async function visit(page, link, ready, label) {
   const started = Date.now();
@@ -65,6 +92,7 @@ const scratch = await mkdtemp(path.join(tmpdir(), 'plyr-album-'));
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined });
 const errors = [];
 let session, page, consented = false, stage = 'making the FLACs';
+const consoleErrors = [], blobsInFlight = new Set();
 
 try {
   const stopping = await flacs(scratch, 3, 'stop');
@@ -80,8 +108,12 @@ try {
   });
   await context.route('https://jams.next.plyr.fm/v1/playback/join', route => route.abort());
   page = await context.newPage();
+  // an upload cut off mid-body wedges the PDS (12-18: zds kept spinning on each closed uploadBlob), so the check never closes on one
+  page.on('request', request => { if (request.url().includes('/xrpc/com.atproto.repo.uploadBlob')) blobsInFlight.add(request); });
+  for (const settled of ['requestfinished', 'requestfailed']) page.on(settled, request => blobsInFlight.delete(request));
   page.setDefaultTimeout(20_000);
   page.on('dialog', dialog => dialog.accept());
+  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 300)); });
   const shot = name => page.screenshot({ path: path.join(output, `${name}.png`), fullPage: true }).catch(() => {});
 
   stage = 'signing in';
@@ -103,6 +135,9 @@ try {
   // the form comes straight back, ready for a fresh album, with nothing waiting in recovery
   await page.getByRole('textbox', { name: 'album name' }).waitFor({ timeout: 60_000 });
   assert.equal(await page.getByRole('button', { name: /^(cancel transfer|resume upload)$/ }).count(), 0, 'stopping left an upload in recovery');
+  // nor anything unseen: a saved transfer or an unsettled create would turn the next album's first track away
+  const kept = await savedUploads(page);
+  for (const store of ['albums', 'transfers', 'drafts', 'creates']) assert.deepEqual(kept[store], [], `stopping left ${store} behind: ${JSON.stringify(kept[store])}`);
   await shot('stop-done');
 
   stage = `starting a ${tracks}-track FLAC album`;
@@ -121,7 +156,8 @@ try {
   const pause = page.getByRole('button', { name: 'Pause', exact: true }).first();
   const search = page.getByLabel('Search tracks, artists, albums and playlists');
   timings.push(await visit(page, page.locator('a.brand'), playControl, 'going home'));
-  await playControl.click();
+  // a shelf can lead with a gated release: press a track anyone can hear
+  await (await firstOpenPlay(page.getByTestId('track-play-control'), await closedTrackTitles())).control.click();
   await pause.waitFor({ timeout: 20_000 });
   timings.push(await visit(page, page.locator('a.search-field'), search, 'opening search'));
   await search.fill('plyr');
@@ -144,6 +180,8 @@ try {
   if (!await uploaded.isVisible()) {
     const rows = await page.locator('ol.tracks li').allInnerTexts();
     const jobs = await page.locator('[role=alert], .problem').allInnerTexts();
+    console.log(`what the browser kept: ${JSON.stringify(await savedUploads(page))}`);
+    if (consoleErrors.length) console.log(`console errors: ${consoleErrors.join(' | ')}`);
     assert.fail(`a track did not finish uploading: ${rows.map(row => row.replace(/\s+/g, ' ').trim()).join(' | ')}${jobs.length ? `; problems: ${jobs.join(' | ')}` : ''}`);
   }
   const converted = Date.now() - started;
@@ -162,6 +200,13 @@ try {
   await page?.screenshot({ path: path.join(output, 'failed.png'), fullPage: true }).catch(() => {});
   errors.push(new Error(`live album upload failed at ${stage}: ${error.message.split('\n')[0]}`));
 } finally {
+  // a failed run stops its album first, so no new track starts sending while the last ones finish
+  if (errors.length && page) await (async () => {
+    await page.getByRole('button', { name: 'stop', exact: true }).click({ timeout: 5000 });
+    await page.getByRole('button', { name: 'stop the album', exact: true }).click({ timeout: 5000 });
+  })().catch(() => {});
+  for (const deadline = Date.now() + 5 * 60_000; blobsInFlight.size && Date.now() < deadline;) await new Promise(resolve => setTimeout(resolve, 1000));
+  if (blobsInFlight.size) console.warn(`::warning::closing with ${blobsInFlight.size} blob upload(s) still sending`);
   try { if (consented) await account.signOut(page, '/settings'); }
   catch (error) { console.warn(`::warning::sign-out did not finish: ${error.message.split('\n')[0]}`); }
   await browser.close().catch(() => {});

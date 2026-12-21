@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reducedMotion } from '$lib/motion';
   import { onMount, untrack } from 'svelte';
   import { resolve } from '$app/paths';
   import type { Track } from '@plyr/next-core/api';
@@ -74,7 +75,7 @@
     edges = { start: strip.scrollLeft <= 1, end: strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1 };
   }
   function page(direction: 1 | -1) {
-    strip?.scrollBy({ left: direction * strip.clientWidth * 0.8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    strip?.scrollBy({ left: direction * strip.clientWidth * 0.8, behavior: reducedMotion() ? 'auto' : 'smooth' });
   }
   $effect(() => {
     if (!strip || !tracks.length) return;
@@ -104,7 +105,7 @@
             <div class="copy">
               <a class="title truncate" href={trackHref(track)}>{track.metadata.title}</a>
               <span class="meta truncate"><a class="who" href={artist}>{artistName(track)}</a> · <time datetime={track.metadata.created_at}>{postedAt(track.metadata.created_at)}</time></span>
-              <RowPlaybackProblem {track} held={current(track)} />
+              <RowPlaybackProblem held={current(track)} />
             </div>
             <span class="duration">{clock(track.metadata.duration_seconds)}</span>
           </article>

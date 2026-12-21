@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 
 const coordinator = 'https://jams.next.plyr.fm';
-const api = 'https://api.next.plyr.fm';
+const api = 'https://api.plyr.fm';
 const jamType = 'fm.plyr.next.jam';
 const track = 'Sounds of the Drone Mix';
 const artistPath = '/u/did:plc:cqqtuv75m7e5s4uj6nw4czyu';
@@ -147,6 +147,13 @@ try {
   await hostPage.getByTestId('player-dock').getByText(track, { exact: true }).waitFor();
   const hostNext = hostQueue.locator('.upcoming-list a[href^="/track/"]');
   await hostNext.first().waitFor();
+  // a long continuation shows its first rows only; the jam shares all of it
+  const more = hostQueue.locator('.upcoming-list').getByRole('button', { name: /^show \d+ more$/ });
+  if (await more.isVisible()) {
+    const total = await hostQueue.locator('.upcoming-list .count').evaluateAll(counts => counts.reduce((sum, count) => sum + Number(count.textContent), 0));
+    await more.click();
+    await hostNext.nth(total - 1).waitFor();
+  }
   const titles = await hostNext.allTextContents();
 
   step('starting a Jam and sharing its active queue');

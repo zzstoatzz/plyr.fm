@@ -1,4 +1,4 @@
-// The appview's XRPC methods, for fixtures that stand in for api.next.plyr.fm.
+// The appview's XRPC methods, for fixtures that stand in for api.plyr.fm.
 const prefix = '/xrpc/fm.plyr.unspecced.';
 
 /** the path of an unspecced method */

@@ -5,44 +5,47 @@
 > spends, why, and a changelog of changes that moved the number. If the spend here is
 > unjustified, that's a signal to clean up — not to ignore it.
 
-> **The public `/costs` page now pulls live.** `scripts/costs/export_costs.py` was
-> rewritten (2026-06-17) to fetch infra costs from the `hub.waow.tech` aggregator
-> (line items tagged `project=="plyr.fm"`) and compute AuDD from our own DB — it no
-> longer hard-codes any dollar figures. This file is the human-readable audit behind
-> that feed. See [what the `/costs` page used to get wrong](#what-the-costs-page-used-to-get-wrong).
+> **There is no `/costs` page anymore.** plyr.fm moved to next on 2026-12-13 and `/costs`
+> redirects to `/stats`. The old `export_costs.py` feed went away with legacy. The live
+> cost feed is the `hub.waow.tech` aggregator, and this file is the human-readable record.
 
 ---
 
 ## summary
 
-For the current bounded Next inspection, see the [November 12 checkpoint](#november-12-daily-driver-cost-checkpoint).
-The June figures below remain historical.
+**As of 2026-12-20, after the legacy teardown.** Figures are monthly and come from measured
+usage × list price (Fly and Neon don't expose a per-project invoice here), so read them as
+estimates to within a few dollars.
 
-**As of 2026-06-17.** Figures are monthly. Confidence is noted per line because not
-every provider exposes a clean per-project invoice; where a number is derived from
-measured usage × public list price it's marked **est**, and where it could not be
-verified from here it's marked **unverified**.
+| provider | monthly | what it is |
+|---|---:|---|
+| **Fly.io** | **$31.26** | next api, jams + its redis, processing, radio, moderation worker |
+| **Neon** | **$19.70** | `plyr-stg`, next's live database (~22,250 CU-s/day, Dec 13–19, at $0.106/CU-h). It has 11 branches and Launch includes 10, so there may be ~$1.50 more |
+| **AuDD** | **$5** | base plan; overage not visible from here |
+| **Modal** | **$3.11** | CLAP embeddings, last 30 days |
+| **Cloudflare** | **$2.06** | R2 (audio-prod, images-prod, next's buckets) + ~$1 domain; Pages free |
+| **total** | **~$61** | |
+| pds.plyr.fm (zds on Fly) | $4.76 | plyr.fm's own PDS; **~$66** with it |
 
-| provider | monthly | source | basis |
-|---|---|---|---|
-| **Fly.io** (compute) | **~$48** | hub feed | 6 apps; inventory × list price (counts stopped machines) |
-| **Neon** (postgres) | **~$15** (feed) / compute-variable | hub feed + measured | feed splits Launch plan 4×$3.80; real driver is always-on moderation CU |
-| **Cloudflare** (R2 + Pages + domain) | **~$1.2** (measured) / not in feed | measured directly | 21 GiB R2 over 10 GiB free + domain; **not yet attributed in the feed → $0 on the page** |
-| **AuDD** (copyright) | **$5.00** | measured usage | $5 base, $0 overage (2.4k of 6k free reqs) |
-| **Modal** (CLAP) / **Replicate** (genre) | negligible | — | per owner: not worth tracking; free-tier / scales to zero |
+Not counted: turbopuffer (bill not visible), Logfire (shared $49 plan, doesn't scale with plyr).
 
-**Headline: ~$68/month** from the live feed (Fly $48 + Neon $15 + AuDD $5), plus ~$1.2
-of Cloudflare the feed doesn't yet attribute. Not the ~$20 the old hard-coded page implied.
-The gap was **Fly's true compute** (Redis omitted, stale numbers) and **Neon's always-on
-moderation CU**.
+### the legacy teardown (2026-12-13 → 2026-12-20)
 
-> **Feed gap to fix upstream:** Cloudflare (R2 + domain) isn't tagged `project=="plyr.fm"`
-> in `my-prefect-server` (`packages/mps/src/mps/costs/projects.py`), so the page shows
-> Cloudflare = $0. It's only ~$1.2/mo, but attribute it there for completeness.
+- **12-13 stopped** (cutover night): legacy cost about **$96/month** (Fly ~$35: relay-api,
+  relay-api-staging, transcoders, moderation, 2 redis; Neon ~$58: `plyr-prd` $36.90,
+  `plyr-moderation` $19.70, staging). Stopping it saved **~$93–94/month**.
+- **12-20 deleted** (nate's go): Fly apps relay-api, relay-api-staging, plyr-transcoder(+staging),
+  plyr-redis(+stg), plyr-moderation; Neon `plyr-prd` + `plyr-moderation`; R2 `audio-staging`
+  and `audio-private-staging`. That saved about $1 more (disk for stopped machines + volumes).
+- **kept**: `audio-prod` / `images-prod` (old tracks still play from them), Neon `plyr-stg` (next).
+- **final dump** of `plyr-prd` and `plyr-moderation` (restore-verified, row counts matched)
+  is in R2 `plyr-pds/legacy/plyr-prd-final-2026-12-20/` and on nate's mac.
+
+The June 2026 and November figures below are historical.
 
 ---
 
-## detail by provider
+## detail by provider (historical, 2026-06-17)
 
 ### Fly.io — compute
 
@@ -177,6 +180,7 @@ in `my-prefect-server`, not in this repo.
 - The live feed itself: `https://hub.waow.tech/api/costs.json` (filter `project=="plyr.fm"`).
 
 ## changelog
+- **2026-12-20** — legacy deleted (see summary): ~$96/mo before the 12-13 stop, ~$61 now (+$4.76 PDS). dead legacy workflows removed from `.github/workflows`.
 - **2026-10-22** — staging is on demand (#2202): the `app` scales to zero and `worker` +
   `jetstream` run only while a test or a manual wake needs them (`just staging-up` /
   `staging-down`; `.github/workflows/staging-machines.yml` rests them hourly when idle).

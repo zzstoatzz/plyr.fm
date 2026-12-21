@@ -67,7 +67,7 @@ async function fixturePage(browser,accounts,options={}) {
    await route.fulfill({status:response.status,body:Buffer.from(await response.arrayBuffer()),headers:out});
   });
   if(options.preferences) await context.addInitScript(({prefs,once})=>{if(!once||!localStorage.getItem('plyr-next:prefs'))localStorage.setItem('plyr-next:prefs',JSON.stringify(prefs));},{prefs:options.preferences,once:options.seedPreferencesOnce});
-  if(options.blockMetricWrites !== false || origin !== 'https://plyr.fm') await context.route('https://api.next.plyr.fm/**', async route => {
+  if(options.blockMetricWrites !== false || origin !== 'https://plyr.fm') await context.route('https://api.plyr.fm/**', async route => {
    const request=route.request();
    if(options.blockMetricWrites !== false && request.method()==='POST') return route.abort();
    if(origin==='https://plyr.fm') return route.fallback();

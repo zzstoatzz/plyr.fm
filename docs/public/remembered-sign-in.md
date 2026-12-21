@@ -31,7 +31,7 @@ it signs one thing: a short-lived "this is plyr.fm" statement (a [`private_key_j
 - refreshing your session
 - signing out
 
-the statement names plyr.fm's client, names your account's authorization server as the audience (often your PDS; for bluesky-hosted accounts it's bsky.social), and expires within two minutes. plyr.fm's public key is published at `https://api.next.plyr.fm/oauth/jwks.json` so your PDS can check the signature.
+the statement names plyr.fm's client, names your account's authorization server as the audience (often your PDS; for bluesky-hosted accounts it's bsky.social), and expires within two minutes. plyr.fm's public key is published at `https://api.plyr.fm/oauth/jwks.json` so your PDS can check the signature.
 
 ## what stays in your browser
 

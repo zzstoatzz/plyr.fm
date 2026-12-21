@@ -56,6 +56,9 @@ pub fn build(b: *std.Build) void {
     root_module.addAnonymousImport("migration_0036_account_preferences", .{
         .root_source_file = b.path("migrations/0036_add_account_preferences.sql"),
     });
+    root_module.addAnonymousImport("migration_0078_terms_acceptances", .{
+        .root_source_file = b.path("migrations/0078_add_terms_acceptances.sql"),
+    });
     root_module.addAnonymousImport("migration_0037_account_labels", .{
         .root_source_file = b.path("migrations/0037_add_account_label_policies.sql"),
     });
@@ -106,6 +109,9 @@ pub fn build(b: *std.Build) void {
     });
     root_module.addAnonymousImport("migration_0052_drop_space_removals", .{
         .root_source_file = b.path("migrations/0052_drop_space_removals.sql"),
+    });
+    root_module.addAnonymousImport("migration_0079_access_records", .{
+        .root_source_file = b.path("migrations/0079_add_access_records.sql"),
     });
     root_module.addAnonymousImport("migration_0044_legacy_track_links", .{
         .root_source_file = b.path("migrations/0044_add_legacy_track_links.sql"),

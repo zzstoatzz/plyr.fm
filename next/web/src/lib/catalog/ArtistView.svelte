@@ -6,6 +6,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { subscribeCatalogChanges } from '@plyr/next-core/catalog/changes';
 	import { tabForKey } from '@plyr/next-core/catalog/tabs';
+	import { PROFILE_SECTIONS, profileSections, sectionPage, type ProfileSection } from '@plyr/next-core/catalog/profile-sections';
 	import type { Artist, ArtistMetrics, ListSummary } from '@plyr/next-core/api';
 	import { api } from '$lib/api';
 	import { auth } from '$lib/auth';
@@ -23,15 +24,19 @@
 	import ReportSheet from '$lib/moderation/ReportSheet.svelte';
 	import { artistCatalogFor } from './artist-catalog';
 	import ListeningNow from './ListeningNow.svelte';
+	import ArtistMenu from '$lib/moderation/ArtistMenu.svelte';
+	import BlockedNotice from '$lib/moderation/BlockedNotice.svelte';
+	import { blocks } from '$lib/blocks.svelte';
 	import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 	import { compactCount } from '$lib/listening/format';
 	import { trackHref } from '$lib/tracks';
 	import { linkName, readBackdrop, readLinks } from '@plyr/next-core/artist-page';
+	import { onlyYou, spacePlaylists } from '$lib/collections/only-you';
+	import LinkedText from '$lib/ui/LinkedText.svelte';
 
 	type Metrics = ArtistMetrics | null;
 	let { artist, metrics }: { artist: Artist; metrics: Promise<Metrics> } = $props();
-	const tabs = ['tracks', 'albums', 'playlists', 'likes'] as const;
-	type Tab = typeof tabs[number];
+	type Tab = ProfileSection;
 	const catalog = untrack(() => artistCatalogFor(artist.did));
 	const readCatalog = () => ({
 		tracks: catalog.tracks.snapshot(),
@@ -44,6 +49,9 @@
 	let views = $state.raw(readCatalog());
 	let account = $state.raw(auth.getAuth());
 	let active = $state(false);
+	let asVisitor = $state(false);
+	// your only-you playlists, on your own page for you alone; never part of what visitors see or count
+	let hidden = $state.raw(onlyYou.snapshot(auth.getAuth().did, auth.getAuth().playlistSpaces));
 	let copied = $state(false);
 	let retriedMetrics = $state.raw<Promise<Metrics>>();
 	const name = $derived(artist.display_name?.trim() || artist.handle || artist.did);
@@ -52,7 +60,14 @@
 	let reporting = $state(false);
 	let reporter = $state<ReportSheet>();
 	let reportButton = $state<HTMLButtonElement>();
-	const tab = $derived(tabs.find(item => item === page.url.searchParams.get('tab')) ?? 'tracks');
+	const open = (entry: ListSummary) => entry.metrics.available_count > 0;
+	const shown = $derived(profileSections({
+		authReady: account.ready, owner, asVisitor, showLikes: artist.show_liked_on_profile === true,
+		pages: { tracks: sectionPage(views.tracks), albums: sectionPage(views.albums, open), playlists: sectionPage(views.playlists, open), likes: sectionPage(views.likes) },
+		requested: page.url.searchParams.get('tab')
+	}));
+	const tabs = $derived(shown.sections);
+	const tab = $derived(shown.selected);
 	const visibleMetrics = $derived(retriedMetrics ?? metrics);
 	const supportLabel = (url: string) => url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
 	const links = $derived(readLinks(artist.links));
@@ -61,36 +76,45 @@
 	const profilePath = $derived(resolve('/(app)/u/[actor]', { actor: artist.handle || artist.did }));
 
 	onMount(() => {
-		const stopAuth = auth.subscribe(() => { account = auth.getAuth(); });
-		const stopCatalog = tabs.map(item => {
+		const stopAuth = auth.subscribe(() => { account = auth.getAuth(); hidden = onlyYou.snapshot(account.did, account.playlistSpaces); });
+		const stopHidden = onlyYou.subscribe(() => { hidden = onlyYou.snapshot(auth.getAuth().did, auth.getAuth().playlistSpaces); });
+		const stopCatalog = PROFILE_SECTIONS.map(item => {
 			const section = catalog[item];
 			section.connect();
 			return section.subscribe(() => { views = readCatalog(); });
 		});
-		const stopChanges = subscribeCatalogChanges(artist.did, () => activateCatalog(tab));
+		const stopChanges = subscribeCatalogChanges(artist.did, () => activateCatalog(shown.fetch));
 		active = true;
 		return () => {
 			stopAuth();
+			stopHidden();
 			stopChanges();
 			for (const stop of stopCatalog) stop();
-			for (const item of tabs) catalog[item].disconnect();
+			for (const item of PROFILE_SECTIONS) catalog[item].disconnect();
 		};
 	});
 
-	function activateCatalog(selected: Tab) {
-		for (const item of tabs) catalog[item].activate(item === 'tracks' || item === selected);
+	$effect(() => {
+		if (owner && account.playlistSpaces && account.did) void onlyYou.open(account.did);
+	});
+
+	// first pages decide which tabs a visitor gets, so every section this viewer may see loads
+	function activateCatalog(fetch: readonly Tab[]) {
+		for (const item of PROFILE_SECTIONS) catalog[item].activate(fetch.includes(item));
 	}
 
+	// keyed by name: a fresh array on every catalog change must not re-request a failed page
+	const fetchKey = $derived(shown.fetch.join(' '));
 	$effect(() => {
 		if (!active) return;
-		const selected = tab;
-		untrack(() => activateCatalog(selected));
+		const fetch = fetchKey.split(' ') as Tab[];
+		untrack(() => activateCatalog(fetch));
 	});
 
 	function select(next: Tab) {
 		if (next === tab) return;
 		const url = new URL(page.url);
-		if (next === 'tracks') url.searchParams.delete('tab');
+		if (next === tabs[0]) url.searchParams.delete('tab');
 		else url.searchParams.set('tab', next);
 		buttons[next]?.focus({ preventScroll: true });
 		void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
@@ -132,7 +156,7 @@
 	{#each entries as entry (entry.id)}
 		<a class="collection" href={entry.object === 'album' ? resolve('/(app)/album/[id]', { id: entry.id }) : resolve('/(app)/playlist/[id]', { id: entry.id })}>
 			<div class="art"><CollectionArtwork list={entry} /></div>
-			<span><strong>{entry.metadata.name || ('untitled ' + entry.object)}</strong><small>{entry.metrics.member_count} {entry.metrics.member_count === 1 ? 'track' : 'tracks'}</small></span>
+			<span><strong>{#if spacePlaylists.isOnlyYou(entry)}<span class="lock" role="img" aria-label="only you"><Icon name="lock" size={13} /></span>{/if}{entry.metadata.name || ('untitled ' + entry.object)}</strong><small>{entry.metrics.member_count} {entry.metrics.member_count === 1 ? 'track' : 'tracks'}</small></span>
 			<Icon name="chevron" size={18} />
 		</a>
 	{/each}
@@ -149,23 +173,23 @@
 			<h1>{name}</h1>
 			{#if artist.handle}<a class="handle" href={profileLink(artist.handle)} target="_blank" rel="noopener noreferrer" aria-label={`@${artist.handle} on ${profileApp()}`}>@{artist.handle}</a>{/if}
 			<ListeningNow did={artist.did} {name} />
-			{#if artist.bio}<p class="bio">{artist.bio}</p>{/if}
+			{#if artist.bio}<p class="bio"><LinkedText text={artist.bio} /></p>{/if}
 			{#if links.length}
-				<ul class="links" aria-label={`${name} elsewhere`}>
+				<ul class="links" data-testid="artist-links" aria-label={`${name} elsewhere`}>
 					{#each links as link (link.url)}
 						<li><a class="hero-chip link" href={link.url} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} />{linkName(link)}</a></li>
 					{/each}
 				</ul>
 			{/if}
 			{#await visibleMetrics then result}
-				{#if result}
+				{#if !result}
+					<p class="subtle">couldn’t load totals. <button type="button" class="text-button" onclick={retryMetrics}>retry totals</button></p>
+				{:else if result.totals.tracks > 0}
 					<div class="chips">
 						<span class="hero-chip"><b>{result.totals.plays.toLocaleString()}</b> {result.totals.plays === 1 ? 'play' : 'plays'}</span>
 						<span class="hero-chip"><b>{result.totals.tracks.toLocaleString()}</b> {result.totals.tracks === 1 ? 'track' : 'tracks'}</span>
 						{#if result.totals.duration_seconds > 0}<span class="hero-chip"><b>{catalogRuntime(result.totals.duration_seconds)}</b> of audio</span>{/if}
 					</div>
-				{:else}
-					<p class="subtle">couldn’t load totals. <button type="button" class="text-button" onclick={retryMetrics}>retry totals</button></p>
 				{/if}
 			{/await}
 			<div class="actions">
@@ -175,15 +199,16 @@
 				{/if}
 				{#if owner}<a class="hero-round" href={resolve('/(app)/edit-profile')} aria-label="edit profile"><Icon name="edit" /></a>{/if}
 				<button class="hero-round" type="button" aria-label="Share artist" onclick={share}><Icon name="share" /></button>
-				{#if reportable}<button bind:this={reportButton} class="hero-round" type="button" aria-label={`Report ${name}`} aria-haspopup="dialog" onclick={async () => { reporting = true; await tick(); reporter?.show(); }}><Icon name="ph_flag" /></button>{/if}
+				{#if reportable}<ArtistMenu did={artist.did} {name} report={async trigger => { reportButton = trigger; reporting = true; await tick(); reporter?.show(); }} />{/if}
 			</div>
 			{#if reporting}<ReportSheet bind:this={reporter} subject={artist.did} kind="artist" {name} owner={name} returnTo={profilePath} onclose={() => { reporting = false; reportButton?.focus(); }} />{/if}
 			{#if copied}<p role="status" class="subtle">link copied</p>{/if}
 		</div>
 	</header>
 	{#await visibleMetrics then result}
-		{#if support || result?.top_track}
-			<div class="cards" class:pair={support && result?.top_track}>
+		{@const topTrack = blocks.has(artist.did) ? undefined : result?.top_track}
+		{#if support || topTrack}
+			<div class="cards" class:pair={support && topTrack}>
 				{#if support}
 					<a class="card" href={support} target="_blank" rel="noopener noreferrer" aria-label={`Support ${name} at ${supportLabel(support)}`}>
 						<span class="lead heart"><Icon name="heart" size={20} /></span>
@@ -191,8 +216,8 @@
 						<Icon name="chevron" size={16} />
 					</a>
 				{/if}
-				{#if result?.top_track}
-					{@const top = result.top_track}
+				{#if topTrack}
+					{@const top = topTrack}
 					{@const art = views.tracks.data.find(track => track.id === top.id)}
 					<a class="card" href={trackHref({ id: top.id })} aria-label={`Most played: ${top.title}`}>
 						<span class="lead"><Artwork src={art ? trackArtwork(art) : undefined} /></span>
@@ -205,7 +230,26 @@
 		{/if}
 	{/await}
 	</div>
+	{#if blocks.has(artist.did)}<BlockedNotice did={artist.did} {name} />{:else}
 	<div class="catalog">
+	{#if owner && account.ready}
+		<div class="viewing" role="group" aria-label="see your page as">
+			<button type="button" aria-pressed={!asVisitor} onclick={() => { asVisitor = false; }}>you</button>
+			<button type="button" aria-pressed={asVisitor} onclick={() => { asVisitor = true; }}>visitors</button>
+		</div>
+	{/if}
+	{#if shown.invite}
+		<a class="card invite" href={resolve('/(app)/edit-profile')}>
+			<span class="card-copy">
+				<strong>{shown.invite.kind === 'nothing' ? 'visitors see your profile, nothing else yet.' : 'only you see your likes here.'}</strong>
+				<small class="plain">{shown.invite.hasLikes ? 'show your likes on your page' : 'choose what your page shows'}</small>
+			</span>
+			<Icon name="chevron" size={16} />
+		</a>
+	{/if}
+	{#if !shown.ready}
+		<Loading label="loading catalog" inline />
+	{:else if tab}
 	<div class="tabs" role="tablist" aria-label="Artist catalog">
 		{#each tabs as item (item)}
 			<button type="button" id={`${id}-tab-${item}`} role="tab" bind:this={buttons[item]} aria-controls={`${id}-panel-${item}`}
@@ -213,12 +257,14 @@
 		{/each}
 	</div>
 	{#each tabs as item (item)}
-		<div class="panel" class:own={item === 'tracks'} id={`${id}-panel-${item}`} role="tabpanel" aria-labelledby={`${id}-tab-${item}`} hidden={item !== tab} tabindex="0">
+		<div class="panel one-line-rows" class:own={item === 'tracks'} id={`${id}-panel-${item}`} role="tabpanel" aria-labelledby={`${id}-tab-${item}`} hidden={item !== tab} tabindex="0">
 			{#if item === tab}
 				{@const view = views[item]}
-				{@const collections = item === 'albums' || item === 'playlists' ? views[item].data.filter(entry => owner || entry.metrics.available_count > 0) : []}
+				{@const ownerView = owner && !asVisitor}
+				{@const listed = item === 'albums' || item === 'playlists' ? views[item].data.filter(entry => ownerView || open(entry)) : []}
+				{@const collections = item === 'playlists' && ownerView ? [...hidden.data, ...listed] : listed}
 				{@const tracks = item === 'tracks' || item === 'likes' ? views[item].data : []}
-				{#if item === 'albums' && owner}<a class="text-button" href={resolve('/(app)/create-album')}>new album</a>{/if}
+				{#if item === 'albums' && ownerView}<a class="text-button" href={resolve('/(app)/create-album')}>new album</a>{/if}
 				{#each tracks as track (track.id)}
 					<TrackRow {track} collection={tracks} label={item === 'likes' ? `liked by ${name}` : name} />
 				{/each}
@@ -231,13 +277,15 @@
 					<button type="button" class="text-button" onclick={catalog[item].retry}>retry</button>
 				{:else if view.loading}
 					<Loading label={`loading ${item}`} inline />
-				{:else}
+				{:else if !collections.length}
 					<p class="state">no {item} yet.</p>
 				{/if}
 			{/if}
 		</div>
 	{/each}
+	{/if}
 	</div>
+	{/if}
 </article>
 
 <style>
@@ -269,6 +317,10 @@
 	.card-copy strong { font-weight: 600; }
 	.card .meta { color: var(--muted); font-size: var(--t-13-6); font-variant-numeric: tabular-nums; white-space: nowrap; }
 	.catalog { display: grid; gap: 0.75rem; min-width: 0; }
+	.viewing { justify-self: start; display: inline-flex; gap: 0.15rem; padding: 0.2rem; border: 1px solid var(--line); border-radius: 999px; }
+	.viewing button { min-height: 2.25rem; padding-inline: 0.9rem; border: 0; border-radius: 999px; background: none; color: var(--muted); }
+	.viewing [aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 700; }
+	.invite .plain { text-transform: none; letter-spacing: 0; font-size: var(--t-13-6); color: var(--muted); }
 	.tabs { display: flex; flex-wrap: wrap; gap: clamp(0.3rem, 2.5vw, 1.25rem); border-bottom: 1px solid var(--line); }
 	.tabs button { min-height: 2.75rem; border: 0; border-bottom: 2px solid transparent; padding-inline: 0.55rem; background: none; color: var(--muted); }
 	.tabs [aria-selected="true"] { color: var(--text); font-weight: 700; border-bottom-color: var(--accent); }
@@ -277,6 +329,7 @@
 	.panel[hidden] { display: none; }
 	/* every row on the tracks tab is this artist's, so the name under each title says nothing */
 	.panel.own :global(.name > .artist) { display: none; }
+	.lock { display: inline-flex; vertical-align: -0.1em; margin-right: 0.3rem; color: var(--faint); }
 	.collection { display: grid; grid-template-columns: min(3.25rem, 16vw) minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; min-height: 4.65rem; padding-inline: 0.75rem; margin-inline: -0.75rem; border-radius: 0.6rem; color: var(--text); overflow-wrap: anywhere; }
 	.collection:hover { background: var(--hover); text-decoration: none; }
 	.collection > :global(svg) { color: var(--faint); }
@@ -289,14 +342,6 @@
 		.avatar { width: 100%; max-width: 16rem; }
 		.cards { grid-template-columns: minmax(0, 1fr); }
 		.catalog { padding-top: 1rem; }
-	}
-	@media (min-width: 1240px) {
-		/* rows go to one line: plays, likes and when line up in columns, as on home */
-		.panel :global(.track) { min-height: 4rem; }
-		.panel :global(.name) { grid-template-columns: minmax(0, 1fr) auto; column-gap: 2rem; align-items: center; }
-		.panel :global(.name > a) { grid-column: 1; }
-		.panel.own :global(.metrics) { grid-row: 1; }
-		.panel :global(.metrics) { grid-column: 2; grid-row: 1 / 3; display: grid; grid-template-columns: 3.25rem 3.25rem 4.5rem; gap: 0.5rem; font-size: var(--t-12-8); }
 	}
 	@media (max-width: 720px) {
 		header { flex-direction: column; text-align: center; gap: 1rem; padding-top: 0.5rem; }

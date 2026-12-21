@@ -503,7 +503,7 @@ max_lines = 668
 
 [[rules]]
 path = "next/backend/src/internal/index/postgres_composed_track_store.zig"
-max_lines = 1907
+max_lines = 1908
 
 [[rules]]
 path = "next/backend/src/internal/ingest/projector.zig"
@@ -536,11 +536,11 @@ max_lines = 2100
 
 [[rules]]
 path = "next/backend/src/internal/jams/store.zig"
-max_lines = 948
+max_lines = 1035
 
 [[rules]]
 path = "next/backend/src/internal/coordinator/server.zig"
-max_lines = 607
+max_lines = 669
 
 [[rules]]
 path = "next/backend/src/internal/projection/postgres_track_store.zig"
@@ -557,11 +557,11 @@ max_lines = 501
 
 [[rules]]
 path = "next/core/src/personal-playback.ts"
-max_lines = 581
+max_lines = 634
 
 [[rules]]
 path = "next/web/src/lib/player.svelte.ts"
-max_lines = 866
+max_lines = 891
 
 [[rules]]
 path = "next/web/src/lib/atlas/renderer.ts"
@@ -577,7 +577,7 @@ max_lines = 520
 
 [[rules]]
 path = "next/core/src/pds.ts"
-max_lines = 572
+max_lines = 586
 
 [[rules]]
 path = "next/backend/README.md"
@@ -585,11 +585,11 @@ max_lines = 515
 
 [[rules]]
 path = "next/app/src/playback.tsx"
-max_lines = 519
+max_lines = 536
 
 [[rules]]
 path = "next/backend/src/main.zig"
-max_lines = 535
+max_lines = 545
 
 [[rules]]
 path = "next/web/src/lib/publishing/UploadForm.svelte"
@@ -605,11 +605,11 @@ max_lines = 635
 
 [[rules]]
 path = "next/web/src/lib/publishing/AlbumUpload.svelte"
-max_lines = 715
+max_lines = 717
 
 [[rules]]
 path = "next/backend/src/internal/jams/personal.zig"
-max_lines = 501
+max_lines = 683
 
 [[rules]]
 path = "next/backend/src/internal/space/policy.zig"
@@ -617,8 +617,20 @@ max_lines = 510
 
 [[rules]]
 path = "next/core/src/publishing/upload-queue.ts"
-max_lines = 507
+max_lines = 548
 
 [[rules]]
 path = "next/backend/src/internal/metrics/postgres_stats_people_store.zig"
-max_lines = 538
+max_lines = 548
+
+[[rules]]
+path = ".github/workflows/check-svelte-next.yml"
+max_lines = 517
+
+[[rules]]
+path = ".github/workflows/deploy-next.yml"
+max_lines = 509
+
+[[rules]]
+path = "next/web/src/lib/catalog/CreatorPortal.svelte"
+max_lines = 502

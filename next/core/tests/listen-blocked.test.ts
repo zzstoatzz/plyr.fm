@@ -27,3 +27,19 @@ test('an expired session asks for a new sign-in, with a link label', async () =>
   assert.equal(signInLabel('unsupported-host'), undefined);
   assert.equal(listenBlock('could not load this audio'), undefined);
 });
+
+test('a sign-in from before plyr.fm asked to read artists\' spaces asks for a new sign-in', async () => {
+  for (const response of [answer(403, 'InsufficientScope'), answer(403, 'ScopeMissing')]) {
+    const refusal = await delegationRefusal(response);
+    assert.ok(refusal instanceof ListenBlocked);
+    assert.equal(refusal.block, 'reconnect');
+    assert.equal(signInLabel(listenBlock(refusal.message)), 'sign in again');
+  }
+  assert.equal(listenBlock((await delegationRefusal(answer(403, 'Forbidden'))).message), undefined);
+});
+
+test('a listener the artist\'s rules don\'t admit is told apart, with no sign-in link', () => {
+  const blocked = new ListenBlocked('no-access');
+  assert.equal(listenBlock(blocked.message), 'no-access');
+  assert.equal(signInLabel('no-access'), undefined);
+});

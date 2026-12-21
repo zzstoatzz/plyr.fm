@@ -5,7 +5,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 const site = 'https://plyr.fm';
-const api = 'https://api.next.plyr.fm';
+const api = 'https://api.plyr.fm';
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-live-home-rail';
 await mkdir(output, { recursive: true });
 

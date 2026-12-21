@@ -31,7 +31,7 @@
 		<a class="truncate title" href={trackHref(track)}>{title}</a>
 		{#if showArtist}<a class="truncate sub" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>{artistName(track)}</a>{/if}
 		{#if sound}<span class="truncate sub">{sound}</span>{/if}
-		<RowPlaybackProblem {track} held={playState !== 'idle'} />
+		<RowPlaybackProblem held={playState !== 'idle'} />
 		<span class="bar" aria-hidden="true"><i style:width="{max ? (100 * plays) / max : 0}%"></i></span>
 	</div>
 	<span class="count"><b>{plays.toLocaleString()}</b><small>{plays === 1 ? 'play' : 'plays'}</small></span>

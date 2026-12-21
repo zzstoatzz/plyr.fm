@@ -5,32 +5,27 @@ import { Image, View } from 'react-native';
 import { createAccount, login, useAuth } from './auth';
 import { Action, Copy, InlineLink, Page, row } from './controls';
 import { returnPath } from './return-path';
-import { AccountPicker, type AccountSuggestion } from './AccountPicker';
-import { signInPreview, type SignInPreview } from './sign-in-preview';
+import { AccountPicker } from './AccountPicker';
+import { useSignInPreview } from './use-sign-in-preview';
 import { ACCOUNT_HOSTS, createAccountCopy } from '@plyr/next-core/account-hosts';
-
-const typeahead = 'https://typeahead.waow.tech/xrpc/app.bsky.actor.searchActorsTypeahead';
-
 
 export default function Login() {
   const auth = useAuth();
-  const { deviceOnly, return_to } = useLocalSearchParams<{ deviceOnly?: string; return_to?: string }>();
+  const { deviceOnly, return_to, create } = useLocalSearchParams<{ deviceOnly?: string; return_to?: string; create?: string }>();
   const intent = returnPath(return_to);
   // on the you tab this screen is the tab itself: signing in turns it into the you page where it stands
   const onYouTab = usePathname() === '/portal';
   const finish = () => { if (!onYouTab) router.replace(intent ?? '/portal'); };
   const [showHelp, setShowHelp] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(create === '1');
   const [handle, setHandle] = useState('');
-  const [actors, setActors] = useState<AccountSuggestion[]>([]);
-  const [chosen, setChosen] = useState<AccountSuggestion>();
-  const [preview, setPreview] = useState<SignInPreview>();
   const [provider, setProvider] = useState<(typeof ACCOUNT_HOSTS)[number]>(ACCOUNT_HOSTS[0]);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const pending = useRef(false);
   const identifier = handle.trim().replace(/^at:\/\//, '').replace(/^@/, '');
+  const preview = useSignInPreview(identifier, !creating);
   // signed in already, this screen is for signing in again (a permission this session doesn't have)
   const again = !!auth.did;
   const prefilled = useRef(false);
@@ -48,29 +43,6 @@ export default function Login() {
   }, [auth.ready, auth.did, intent, onYouTab]);
 
   useEffect(() => {
-    if (creating || busy || identifier.length < 2) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const query = encodeURIComponent(identifier);
-    const timer = setTimeout(() => {
-      if (identifier.includes('.') || identifier.startsWith('did:')) {
-        void signInPreview(identifier, signal)
-          .then(account => { if (account && !signal.aborted) { setPreview(account); setActors([]); } })
-          .catch(() => {});
-      }
-      if (!chosen && !identifier.startsWith('did:')) {
-        void fetch(typeahead + '?q=' + query + '&limit=5', { signal, headers: { 'X-Client': 'next.plyr.fm' } })
-          .then(async response => {
-            if (!response.ok) return;
-            const result: { actors?: AccountSuggestion[] } = await response.json();
-            if (!signal.aborted) setActors(result.actors ?? []);
-          }).catch(() => {});
-      }
-    }, 300);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [identifier, creating, busy, chosen]);
-
-  useEffect(() => {
     if (!busy) return;
     const timer = setTimeout(() => setSlow(true), 4000);
     return () => clearTimeout(timer);
@@ -78,9 +50,6 @@ export default function Login() {
 
   function updateHandle(value: string) {
     setHandle(value);
-    setChosen(undefined);
-    setPreview(undefined);
-    setActors([]);
     setError(undefined);
   }
 
@@ -119,8 +88,7 @@ export default function Login() {
       </View>)}
       <Copy>{createAccountCopy.hint}</Copy>
     </> : <>
-      <AccountPicker value={handle} actors={preview ? [] : actors} disabled={busy} change={updateHandle}
-        choose={actor => { updateHandle(actor.handle); setChosen(actor); }} submit={() => void submit()} />
+      <AccountPicker label="atmosphere account" value={handle} disabled={busy} quiet={!!preview} change={updateHandle} submit={() => void submit()} />
       {preview && <View style={row}>
         {preview.avatar_url && <Image source={{ uri: preview.avatar_url }} style={{ width: 36, height: 36, borderRadius: 18 }} />}
         <Copy>{preview.display_name ? preview.display_name + ' · ' : ''}@{preview.handle}</Copy>

@@ -1,5 +1,5 @@
 import { UploadRequestError } from './upload-transport.ts';
-import { PlainError } from '../plain-error.ts';
+import { noAnswer, PlainError } from '../plain-error.ts';
 import type { MediaFile } from './private-music.ts';
 import { AUDIO_CONTAINERS, audioRoute, containerFromContentType, containerFromFileType, type AudioContainer, type AudioFormat } from '../audio-format.ts';
 import { MAX_AUDIO_BYTES } from './track-audio.ts';
@@ -9,8 +9,18 @@ const MIB = 1_048_576;
 
 export type UploadRoute = { kind: 'pds' } | { kind: 'service'; processing?: UploadProcessing };
 export type UploadPhase = 'waiting' | 'uploading' | 'processing' | 'publishing' | 'retrying' | 'awaiting-publication' | 'done' | 'failed';
+/**
+ * What a job is doing right now, in the word a person sees, for the stretches with no measured number:
+ * reading the file, the original or cover going to the PDS, a small file's audio going there, a closed track
+ * going into its space, the record being written, plyr.fm confirming it plays, joining the album.
+ * Bytes going up to plyr.fm and converting are phases of their own.
+ */
+export type UploadStep = 'reading' | 'original' | 'cover' | 'audio' | 'closing' | 'record' | 'live' | 'album';
 /** `replace`: new audio for a track already up, rather than a new track */
 export type UploadJobView = { id: string; draftId?: string; owner: string; title: string; phase: UploadPhase; progress?: number; uri?: string; error?: string; kind?: 'replace';
+  step?: UploadStep;
+  /** where its audio goes: straight to the PDS, or through plyr.fm storage */
+  route?: UploadRoute['kind'];
   /** the album it's part of, when it is */
   group?: string;
   /** its cover: the picked image, or the published track's artwork url */
@@ -87,7 +97,8 @@ export function genreTags(current: readonly string[], genres: readonly Genre[]) 
 
 /** Network drops and server hiccups are worth another try; refusals are not. */
 export function transient(failure: unknown) {
-  if (failure instanceof TypeError) return true;
+  // a connection that dropped part way, however the fetch in between reports it
+  if (noAnswer(failure)) return true;
   const status = failure && typeof failure === 'object' && 'status' in failure && typeof failure.status === 'number' ? failure.status : undefined;
   // the upload service takes one request per account at a time and turns away a third in line
   if (status === 409 && failure instanceof UploadRequestError && failure.code === 'upload operation in progress') return true;
@@ -98,8 +109,21 @@ export function retryDelay(attempt: number) {
   return Math.min(30_000, 2_000 * 2 ** attempt);
 }
 
+const STEP_LINE: Record<UploadStep, (name: string) => string> = {
+  reading: name => `reading ${name}…`,
+  original: name => `sending ${name}'s original to your PDS…`,
+  cover: name => `sending ${name}'s cover…`,
+  audio: name => `sending ${name}'s audio to your PDS…`,
+  closing: name => `closing ${name}…`,
+  record: name => `writing ${name}'s record…`,
+  live: name => `checking ${name} plays…`,
+  album: name => `adding ${name} to its album…`,
+};
+
 export function jobLine(job: UploadJobView): string {
   const name = `"${job.title}"`;
+  // the step says it better than the phase wherever there's no measured number
+  if (job.step && (job.phase === 'waiting' || job.phase === 'publishing' || (job.phase === 'uploading' && job.progress === undefined))) return STEP_LINE[job.step](name);
   if (job.kind === 'replace') switch (job.phase) {
     case 'waiting': return `new audio for ${name} is next…`;
     case 'uploading': return job.progress === undefined ? `uploading new audio for ${name}…` : `uploading new audio for ${name} ${Math.min(100, Math.floor(job.progress * 100))}%`;

@@ -3,6 +3,9 @@
   import type { ListSummary, Track } from '@plyr/next-core/api';
   import { tracksContext } from '@plyr/next-core/play-context';
   import { api } from '$lib/api';
+  import { auth } from '$lib/auth';
+  import Icon from '$lib/ui/Icon.svelte';
+  import { onlyYouDetail, spacePlaylists } from './only-you';
   import { player } from '$lib/player.svelte';
   import { toast } from '$lib/toast.svelte';
   import PlayButton from '$lib/ui/PlayButton.svelte';
@@ -16,10 +19,13 @@
   const name = (list: ListSummary) => list.metadata.name || 'untitled playlist';
   async function start(list: ListSummary) {
     try {
-      const detail = await api.playlist(list.id);
+      const hidden = spacePlaylists.isOnlyYou(list);
+      const detail = hidden ? await onlyYouDetail(auth.getAuth(), list.record.rkey) : await api.playlist(list.id);
+      if (!detail) { toast.add(`${name(list)} is gone.`, 'error'); return; }
       const tracks = detail.members.flatMap(member => member.track ? [member.track] : []);
       members[list.id] = tracks;
-      if (tracks[0]) player.play(tracks[0], tracks, name(list));
+      // the play label goes to plyr.fm's queue service, so an only-you playlist's name never does
+      if (tracks[0]) player.play(tracks[0], tracks, hidden ? 'playlist' : name(list));
       else toast.add(`nothing in ${name(list)} can play right now.`, 'error');
     } catch {
       toast.add(`could not load ${name(list)}. try again.`, 'error');
@@ -31,9 +37,9 @@
   {#if first}<li class="first">{@render first()}</li>{/if}
   {#each lists as list (list.record.uri)}
     <li>
-      <a href={`/playlist/${list.id}`}>
+      <a href={`/playlist/${encodeURIComponent(list.id)}`}>
         <span class="art"><CollectionArtwork {list} /></span>
-        <strong class="truncate">{name(list)}</strong>
+        <strong class="truncate">{#if spacePlaylists.isOnlyYou(list)}<span class="lock" role="img" aria-label="only you"><Icon name="lock" size={14} /></span>{/if}{name(list)}</strong>
         <span class="subtle">{list.metrics.member_count} {list.metrics.member_count === 1 ? 'track' : 'tracks'}</span>
       </a>
       {#if list.metrics.member_count}
@@ -44,6 +50,7 @@
 </ul>
 
 <style>
+  .lock { display: inline-flex; vertical-align: -0.1em; margin-right: 0.3rem; color: var(--faint); }
   .shelf { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 1.4rem 1.1rem; }
   li { position: relative; min-width: 0; }
   a { display: grid; gap: 0.3rem; min-width: 0; color: inherit; }

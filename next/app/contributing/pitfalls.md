@@ -44,6 +44,7 @@ instead. Add one when something bites.
 
 ## web layers and space
 
+- **A Svelte effect teardown reads the state it ran with.** Checking `player.liveStation` in a teardown sees the old station, so the radio embed stopped the station just picked. Act on a switch in the handler that makes it.
 - **A hidden action menu can duplicate a track link.** When restoring focus after navigation, match visible controls, not hidden menu links with the same href.
 - **A popover inside Now Playing can inherit its dismissal gesture.** Mark the popup body `data-player-no-pull` and swipe its text in the browser check.
 - **An absent shelf can still reserve a CSS grid row.** Add its area only while the shelf renders; the desktop links menu belongs beside the brand, without a separate Home header row.
@@ -59,6 +60,9 @@ instead. Add one when something bites.
   feature may depend on a capability only some PDSes offer.
 - **Records are shared with production.** Keep published lexicon shapes and
   preserve fields Next doesn't know.
+- **A new scope part breaks fresh sign-ins on zds for up to 10 minutes.** zds
+  caches client metadata and refuses any part it doesn't list. Register a part
+  (or a permission set's include) one deploy before sign-in asks for it.
 
 ## checks
 
@@ -75,3 +79,14 @@ instead. Add one when something bites.
 - **A queue started from a list keeps your picks above the collection.** A
   pick can't be moved below the "from …" line, so a drag or key that would
   cross it does nothing. Exercise long drags with collection tracks.
+- **The account list reads the OAuth library's own session store.**
+  `storedSessionDids()` in `src/storage.ts` lists the MMKV store
+  `expo-atproto-oauth-client.session`, whose keys are dids. Recheck the id and
+  key layout when bumping `@atproto/oauth-client-expo`.
+- **A part added to a permission set goes in the set's `added` list.**
+  `upgradeScope` asks for `include:fm.plyr.authFull` only when a session holds
+  every part of the set, and sessions granted the set before it grew lack the
+  new part. List each later part in `added` (core `auth-config.ts`, FULL_SET),
+  or those sessions fall back to asking part by part and never pick up the
+  growth. A fresh sign-in right after the deploy that grows the set can still
+  get the old set for a few minutes, until the lexicon publish lands.

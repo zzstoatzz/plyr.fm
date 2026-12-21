@@ -161,6 +161,54 @@ pub fn verifyRecord(
     };
 }
 
+/// A record in a collection proof.
+pub const ProvenRecord = struct {
+    collection: []const u8,
+    rkey: []const u8,
+    cid: zat.Cid,
+    value: zat.cbor.Value,
+};
+
+/// Every record in some collections at one signed commit.
+pub const CollectionState = struct {
+    commit_rev: []const u8,
+    records: []const ProvenRecord,
+};
+
+/// Authenticate a collection proof (`collection_repository.fetch`) for
+/// `collections`: the commit is signed by the repo key and every selected
+/// range is present, so a record it doesn't hold is deleted. A record block
+/// that isn't DAG-CBOR is left out, as nothing can read it.
+pub fn verifyCollections(
+    allocator: std.mem.Allocator,
+    proof: []const u8,
+    expected_did: []const u8,
+    public_key: zat.multicodec.PublicKey,
+    collections: []const []const u8,
+) !CollectionState {
+    if (zat.Did.parse(expected_did) == null) return error.InvalidSnapshot;
+    const cars = try allocator.alloc(zat.car.Car, 1);
+    cars[0] = zat.car.readWithOptions(allocator, proof, .{
+        .max_size = snapshot_verifier.max_repo_bytes,
+        .max_blocks = snapshot_verifier.max_repo_blocks,
+    }) catch return error.InvalidSnapshot;
+    if (cars[0].roots.len != 1) return error.InvalidSnapshot;
+    const commit = try signedCommit(allocator, cars, proof, expected_did, public_key);
+    var blocks: CarBlocks = .{ .cars = cars };
+    const selected = try coverage.inspect(allocator, commit.data, blocks.reader(), collections);
+    if (selected.missing.len != 0) return error.IncompleteRepo;
+    var records: std.ArrayList(ProvenRecord) = .empty;
+    for (selected.entries) |entry| {
+        const separator = std.mem.indexOfScalar(u8, entry.key, '/') orelse return error.InvalidRepoPath;
+        const rkey = entry.key[separator + 1 ..];
+        if (zat.Rkey.parse(rkey) == null) return error.InvalidRepoPath;
+        const bytes = zat.car.findBlock(cars[0], entry.value.raw) orelse return error.IncompleteRepo;
+        const value = zat.cbor.decodeAll(allocator, bytes) catch continue;
+        try records.append(allocator, .{ .collection = entry.key[0..separator], .rkey = rkey, .cid = entry.value, .value = value });
+    }
+    return .{ .commit_rev = commit.rev, .records = try records.toOwnedSlice(allocator) };
+}
+
 const CarBlocks = struct {
     cars: []const zat.car.Car,
 
@@ -223,4 +271,20 @@ test "a proof bundle with an omitted record cannot become a complete snapshot" {
     const a = arena.allocator();
     const fixture = try snapshot_verifier.buildFixture(a, false, false);
     try std.testing.expectError(error.IncompleteRepo, verifyProofs(a, &.{fixture.car_bytes}, fixture.did, fixture.public_key, "fm.plyr.dev.list", "fm.plyr.dev.track", "fm.plyr.dev.actor.profile", "fm.plyr.dev.like", "fm.plyr.dev.comment", 42));
+}
+
+test "a collection proof yields every record of the asked collections at the signed commit" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const fixture = try snapshot_verifier.buildFixture(a, true, false);
+    const full = try snapshot_verifier.verify(a, fixture.car_bytes, fixture.did, fixture.public_key, "fm.plyr.dev.list", "fm.plyr.dev.track", "fm.plyr.dev.actor.profile", "fm.plyr.dev.like", "fm.plyr.dev.comment", 42);
+    const state = try verifyCollections(a, fixture.car_bytes, fixture.did, fixture.public_key, &.{ "fm.plyr.dev.track", "fm.plyr.dev.policy" });
+    try std.testing.expectEqualStrings(full.commit_rev, state.commit_rev);
+    try std.testing.expectEqual(@as(usize, 1), state.records.len);
+    try std.testing.expectEqualStrings("fm.plyr.dev.track", state.records[0].collection);
+    try std.testing.expectEqualStrings(full.track_changes[0].upsert.rkey, state.records[0].rkey);
+    const other = try zat.Keypair.fromSecretKey(.p256, @as([32]u8, @splat(99)));
+    const other_key = try other.publicKey();
+    try std.testing.expectError(error.SignatureVerificationFailed, verifyCollections(a, fixture.car_bytes, fixture.did, .{ .key_type = .p256, .raw = &other_key }, &.{"fm.plyr.dev.track"}));
 }

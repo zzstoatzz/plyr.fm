@@ -1,17 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { useAudioPlayerStatus } from 'expo-audio';
 import type { Track } from '@plyr/next-core/api';
 import { playState, pressPlay, showsPause, tracksContext, type PlayContext } from '@plyr/next-core/play-context';
-import type { JamIntent } from '@plyr/next-core/jam-connection';
+import type { JamIntent, PersonalDevice } from '@plyr/next-core/jam-connection';
 import type { RadioStation } from '@plyr/next-core/radio';
 import type { ActiveJam } from '@plyr/next-core/jam-playback';
-import { listenBlock } from '@plyr/next-core/listen-blocked';
 import { feedPlayingLevels } from './playing-levels';
+import { createPlaybackClock, createSettler, createStableActions, type PlaybackClock } from './playback-settle';
 
-/** What a failed play says, wherever it shows: the reason when a sign-in or access rule explains it. */
-export function playbackProblem(error: string | null | undefined) {
-  return error ? listenBlock(error) ? error : 'couldn’t play this track' : null;
-}
+type AudioStatus = ReturnType<typeof useAudioPlayerStatus>;
 
 export interface Playback {
   /** Set while a radio station is the output: there is nothing to seek, skip or queue. */
@@ -27,6 +24,19 @@ export interface Playback {
   play(track: Track, collection?: Track[], label?: string): void;
   tail?: import('@plyr/next-core/queue-state').QueueTail;
   outputElsewhere: boolean;
+  /** The other open device that holds the sound, playing or paused. */
+  elsewhere?: { clientId: string; label: string; playing: boolean };
+  /** Every open plyr.fm on this account, this one included, for "play on". */
+  devices: PersonalDevice[];
+  clientId: string;
+  /** The open device that makes the sound, this one included. */
+  holder?: string;
+  /** What play buttons show: sound here, or sound on the device that holds it. */
+  playingAnywhere: boolean;
+  /** Bring the sound to this device. */
+  listenHere(): void;
+  /** Send the sound to another open device. */
+  playOn(clientId: string): void;
   deviceQueue: boolean;
   queueError?: string;
   keepPlaying: boolean;
@@ -38,7 +48,8 @@ export interface Playback {
   /** the track's audio is still being copied to the streaming origin */
   preparing: boolean;
   error: string | null;
-  status: ReturnType<typeof useAudioPlayerStatus>;
+  /** The play position ticks in `usePlaybackTime`, so a status update doesn't re-render every screen. */
+  status: Omit<AudioStatus, 'currentTime'>;
   repeat: 'off' | 'all' | 'one';
   setRepeat(value: Playback['repeat']): void;
   toggle(): void;
@@ -64,31 +75,57 @@ export interface Playback {
   shuffle(): void;
 }
 
+/** What a player hands its scope: the full status, position included. */
+export type PlaybackSource = Omit<Playback, 'status'> & { status: AudioStatus };
+
 const PlaybackContext = createContext<Playback | null>(null);
+const ClockContext = createContext<PlaybackClock | null>(null);
 const TrackPlaybackContext = createContext<{
   current: Track | undefined;
   playing: boolean;
   starting: boolean;
   station: string | undefined;
   inJam: boolean;
-  problem: string | null;
   setPlaying: Playback['setPlaying'];
 } | null>(null);
 
-export function PlaybackScope({ value, children }: { value: Playback; children: ReactNode }) {
-  const { current, status: { playing }, loading: starting } = value;
-  const station = value.live?.station.slug;
-  const inJam = !!value.jam;
-  const problem = playbackProblem(value.error ?? value.status.error);
-  const latestSetPlaying = useRef(value.setPlaying);
-  useLayoutEffect(() => { latestSetPlaying.current = value.setPlaying; }, [value.setPlaying]);
-  const setPlaying = useCallback((playing: boolean) => latestSetPlaying.current(playing), []);
-  const trackPlayback = useMemo(() => ({ current, playing, starting, station, inJam, problem, setPlaying }), [current, playing, starting, station, inJam, problem, setPlaying]);
-  const audible = !!playing && !station && !value.outputElsewhere;
-  useEffect(() => feedPlayingLevels(current?.record.uri, value.status.currentTime, audible), [current, value.status.currentTime, audible]);
-  return <PlaybackContext.Provider value={value}>
-    <TrackPlaybackContext.Provider value={trackPlayback}>{children}</TrackPlaybackContext.Provider>
+export function PlaybackScope({ value, children }: { value: PlaybackSource; children: ReactNode }) {
+  const { status: { currentTime, ...status }, ...rest } = value;
+  const latest = useRef(value);
+  latest.current = value;
+  const [held] = useState(() => ({ settle: createSettler<Playback>(), action: createStableActions(() => latest.current), clock: createPlaybackClock(currentTime) }));
+  const settled = held.settle({ ...rest, status });
+  const playback = useMemo(() => Object.fromEntries(Object.entries(settled).map(([key, field]) =>
+    [key, typeof field === 'function' ? held.action(key) : field])) as unknown as Playback, [settled, held]);
+  useLayoutEffect(() => held.clock.set(currentTime), [held, currentTime]);
+  const { current, playingAnywhere: playing, loading: starting, setPlaying } = playback;
+  const station = playback.live?.station.slug;
+  const inJam = !!playback.jam;
+  const trackPlayback = useMemo(() => ({ current, playing, starting, station, inJam, setPlaying }), [current, playing, starting, station, inJam, setPlaying]);
+  const audible = !!playing && !station && !playback.outputElsewhere;
+  useEffect(() => feedPlayingLevels(current?.record.uri, currentTime, audible), [current, currentTime, audible]);
+  return <PlaybackContext.Provider value={playback}>
+    <ClockContext.Provider value={held.clock}>
+      <TrackPlaybackContext.Provider value={trackPlayback}>{children}</TrackPlaybackContext.Provider>
+    </ClockContext.Provider>
   </PlaybackContext.Provider>;
+}
+
+/** The position store itself, for reading the time once when something happens rather than re-rendering with it. */
+export function usePlaybackClock() {
+  const clock = useContext(ClockContext);
+  if (!clock) throw new Error('playback provider is missing');
+  return clock;
+}
+
+const still = () => () => {};
+const zero = () => 0;
+
+/** The play position in seconds. Read it in the component that shows it: it updates four times a second. Pass `false` while
+ * the component isn't showing the track on air, and it holds at 0 without re-rendering. */
+export function usePlaybackTime(follow = true) {
+  const clock = usePlaybackClock();
+  return useSyncExternalStore(follow ? clock.subscribe : still, follow ? clock.get : zero);
 }
 
 export function useTrackPlaybackState() {
@@ -112,9 +149,7 @@ export function usePlayContext(context: PlayContext) {
 
 export function useTrackPlayback(track: Track) {
   const { state, pause, press } = usePlayContext(tracksContext([track]));
-  const { problem } = useTrackPlaybackState();
-  // a failed play shows its reason on the row that was pressed, not only in the player bar
-  return { current: state !== 'idle', playing: pause, toggle: press, problem: state !== 'idle' ? problem : null };
+  return { current: state !== 'idle', playing: pause, toggle: press };
 }
 
 export function usePlayback(): Playback {

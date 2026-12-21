@@ -1,4 +1,4 @@
-// A self-contained catalog for browser checks: serves the built app from dist and answers api.next.plyr.fm, art and audio
+// A self-contained catalog for browser checks: serves the built app from dist and answers api.plyr.fm, art and audio
 // from fixtures, so a check runs with no network (CI included). Pictures come from FIXTURE_IMAGES (a folder of .jpg) when set,
 // otherwise every cover is a generated tile.
 const fs = require('node:fs');
@@ -68,6 +68,8 @@ async function setup(browser, width, height = 900, options = {}) {
     if (keepPlaying !== undefined) localStorage.setItem('plyr-next:keep-playing-chosen', JSON.stringify({ chosen: true }));
   }, { theme: scheme, scale: options.scale || 1, keepPlaying: 'keepPlaying' in options ? options.keepPlaying : false });
   await context.route('**/*', route => ['GET', 'HEAD', 'OPTIONS'].includes(route.request().method()) ? route.continue() : route.abort());
+  // fixture DIDs aren't in the live PLC directory; a slow answer from it stalled a radio check (12-18), so it never gets asked
+  await context.route('https://plc.directory/**', route => route.fulfill({ status: 404, json: { message: 'DID not registered' } }));
   await context.route('https://panel-fixture.invalid/**', async route => {
     const url = new URL(route.request().url()).pathname;
     const picture = /\/art\/(\d+)\.jpg$/.exec(url);
@@ -83,7 +85,7 @@ async function setup(browser, width, height = 900, options = {}) {
   page.setDefaultTimeout(20_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.route('https://api.next.plyr.fm/**', async route => {
+  await page.route('https://api.plyr.fm/**', async route => {
     const url = new URL(route.request().url());
     const call = method(url);
     if (call === 'getAtlas') return route.fulfill({ json: atlas });

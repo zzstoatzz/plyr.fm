@@ -11,9 +11,9 @@ doesn't run an agent for you; you bring your own.
 ## what to send your agent
 
 > set up my plyr.fm account using the skill at
-> https://sites.wisp.place/plyr.fm/docs/agents/plyr-artist/SKILL.md
+> https://docs.plyr.fm/agents/plyr-artist/SKILL.md
 
-the [skill](https://sites.wisp.place/plyr.fm/docs/agents/plyr-artist/SKILL.md)
+the [skill](https://docs.plyr.fm/agents/plyr-artist/SKILL.md)
 tells the agent how to get a small helper program and use it. if your agent
 installs skills, it can install that file as one.
 
@@ -36,5 +36,5 @@ installs skills, it can install that file as one.
 - take payments or refunds. those happen in your store.
 - make a track "only you", upload, or delete anything. do those on plyr.fm.
 - open a track because of a plain buy link. only a store plyr.fm can check
-  (bazaar, for now, with a small number of artists) unlocks a track when
-  someone buys it.
+  unlocks a track when someone buys it; see
+  [sell through your store](/stores/).

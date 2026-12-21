@@ -58,6 +58,21 @@ export interface QueuedUploadDrafts {
 
 export type QueuedUploadKey = Pick<QueuedUploadDraft, 'owner' | 'id'>;
 
+/**
+ * Album tracks that didn't make it into the album name it in their saved drafts, so sending one again
+ * (try again, upload recovery) adds it to the end once it's up. A draft already gone is left alone.
+ */
+export async function joinAlbumLater(drafts: QueuedUploadDrafts, slots: readonly QueuedUploadKey[], album: string) {
+  for (const slot of slots) {
+    await drafts.withLock(slot, async () => {
+      const saved = (await drafts.load(slot.owner)).find(draft => draft.id === slot.id);
+      if (!saved || saved.addTo === album) return;
+      await drafts.take(saved);
+      await drafts.put({ ...saved, addTo: album });
+    }).catch(() => undefined);
+  }
+}
+
 export function queuedUploadKey(draft: QueuedUploadKey) {
   return `${draft.owner}/${draft.id}`;
 }
@@ -74,12 +89,12 @@ export function queuedUploadDraft(input: NewTrack, owner: Did, id: string, reser
 
 export function readQueuedUploadDraft(value: unknown, owner: Did, key: unknown): QueuedUploadDraft {
   if (!value || typeof value !== 'object') throw new PlainError('could not read a queued upload.');
-  const { id, title, artist, album, description, tags, autoTag, audio, coverName, reservedRkey, explicit, unlisted } = value as Record<string, unknown>;
+  const { id, title, artist, album, description, tags, autoTag, audio, coverName, reservedRkey, explicit, sexual, unlisted } = value as Record<string, unknown>;
   if (typeof id !== 'string' || key !== queuedUploadKey({ owner, id }) || !('owner' in value) || value.owner !== owner ||
     typeof title !== 'string' || typeof artist !== 'string' ||
     (album !== undefined && typeof album !== 'string') || (description !== undefined && typeof description !== 'string') ||
     (tags !== undefined && (!Array.isArray(tags) || !tags.every(tag => typeof tag === 'string'))) ||
-    (autoTag !== undefined && typeof autoTag !== 'boolean') || (explicit !== undefined && typeof explicit !== 'boolean') || (unlisted !== undefined && typeof unlisted !== 'boolean') || (coverName !== undefined && typeof coverName !== 'string') ||
+    (autoTag !== undefined && typeof autoTag !== 'boolean') || (explicit !== undefined && typeof explicit !== 'boolean') || (sexual !== undefined && typeof sexual !== 'boolean') || (unlisted !== undefined && typeof unlisted !== 'boolean') || (coverName !== undefined && typeof coverName !== 'string') ||
     (reservedRkey !== undefined && !isCreateRkey(reservedRkey)) ||
     !audio || typeof audio !== 'object' || !('name' in audio) || typeof audio.name !== 'string' ||
     !('type' in audio) || typeof audio.type !== 'string' || !('size' in audio) || typeof audio.size !== 'number') {
@@ -94,7 +109,7 @@ export function readQueuedUploadDraft(value: unknown, owner: Did, key: unknown):
   const addTo = (value as Record<string, unknown>).addTo;
   if (addTo !== undefined && !isAlbumAddress(addTo, owner)) throw new PlainError('could not read a queued upload.');
   return { owner, id, title, artist, album, description, tags, autoTag, audio: file, coverName, ...(reservedRkey ? { reservedRkey } : {}),
-    ...(features?.length ? { features } : {}), ...(explicit ? { explicit: true } : {}), ...(waysIn?.length ? { waysIn } : {}),
+    ...(features?.length ? { features } : {}), ...(explicit ? { explicit: true } : {}), ...(sexual ? { sexual: true } : {}), ...(waysIn?.length ? { waysIn } : {}),
     ...(downloadPolicy ? { downloadPolicy } : {}), ...(unlisted ? { unlisted: true } : {}), ...(buyLink ? { buyLink } : {}), ...(addTo ? { addTo } : {}) };
 }
 
@@ -103,6 +118,6 @@ export function reattachQueuedUpload(draft: QueuedUploadDraft, file: MediaFile, 
     throw new PlainError('choose the original audio file.');
   }
   if (draft.coverName && !artwork) throw new PlainError('choose the cover again.');
-  const { title, artist, album, description, tags, autoTag, features, explicit, waysIn, downloadPolicy, unlisted, buyLink, addTo } = draft;
-  return { title, artist, album, description, tags, autoTag, file, artwork, features, explicit, waysIn, downloadPolicy, unlisted, buyLink, addTo };
+  const { title, artist, album, description, tags, autoTag, features, explicit, sexual, waysIn, downloadPolicy, unlisted, buyLink, addTo } = draft;
+  return { title, artist, album, description, tags, autoTag, file, artwork, features, explicit, sexual, waysIn, downloadPolicy, unlisted, buyLink, addTo };
 }

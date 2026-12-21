@@ -1,6 +1,10 @@
 const prefix = '/__plyr_private_audio/';
 const active = new Map();
 let activeCount = 0;
+// keep one whole-blob download per blob (per tab) and answer every range from it: a PDS that ignores Range sends the
+// whole blob to every request, so a browser that probes a range (Safari) starts before the whole file arrives, and a
+// play the page readied ahead (track page, next in the queue) finds its bytes already arriving
+const downloads = new Map();
 
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
@@ -14,6 +18,65 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin || !url.pathname.startsWith(prefix)) return;
   event.respondWith(serve(event, url.pathname.slice(prefix.length)));
 });
+
+function drop(key) {
+  const download = downloads.get(key);
+  if (!download) return;
+  downloads.delete(key);
+  download.controller.abort();
+  download.fail(new Error('released'));
+}
+
+function keep(key, body, size, controller) {
+  const client = key.slice(0, key.indexOf('|'));
+  // a tab holds two blobs (now and next), never every track it has played
+  const held = [...downloads.keys()].filter(other => other.startsWith(client + '|'));
+  for (const other of held.slice(0, Math.max(0, held.length - 1))) drop(other);
+  const download = { buffer: new Uint8Array(size), received: 0, done: false, error: null, waiters: new Set(), controller,
+    notify() { for (const wake of download.waiters) wake(); download.waiters.clear(); },
+    fail(error) { if (!download.error && !download.done) { download.error = error; download.notify(); } },
+    until(bytes) {
+      if (download.received >= bytes || download.done || download.error) return Promise.resolve();
+      return new Promise(resolve => download.waiters.add(resolve));
+    } };
+  downloads.set(key, download);
+  const reader = body.getReader();
+  (async () => {
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (download.received + value.byteLength > size) throw new Error('invalid audio length');
+        download.buffer.set(value, download.received);
+        download.received += value.byteLength;
+        download.notify();
+      }
+      if (download.received !== size) throw new Error('incomplete audio');
+      download.done = true;
+      download.notify();
+    } catch (error) {
+      download.fail(error);
+      if (downloads.get(key) === download) downloads.delete(key);
+      await reader.cancel().catch(() => undefined);
+    }
+  })();
+  return download;
+}
+
+function slice(download, selected, onEnd) {
+  let position = selected.start;
+  return new ReadableStream({
+    async pull(output) {
+      await download.until(position + 1);
+      if (download.error) { onEnd(); output.error(download.error); return; }
+      const available = Math.min(download.received, selected.end + 1);
+      output.enqueue(download.buffer.slice(position, available));
+      position = available;
+      if (position > selected.end) { onEnd(); output.close(); }
+    },
+    cancel() { onEnd(); }
+  });
+}
 
 function denied(status) {
   return new Response(null, { status, headers: { 'cache-control': 'no-store' } });
@@ -94,19 +157,48 @@ async function serve(event, id) {
       headers.set('content-length', String(source.size));
       return new Response(null, { headers });
     }
+    const sliced = download => {
+      const length = selected.end - selected.start + 1;
+      headers.set('content-length', String(length));
+      if (range) headers.set('content-range', `bytes ${selected.start}-${selected.end}/${source.size}`);
+      streaming = true;
+      return new Response(slice(download, selected, clean), { status: range ? 206 : 200, headers });
+    };
+    const blob = `${event.clientId}|${source.url}`;
+    const held = downloads.get(blob);
+    if (held && !held.error && held.buffer.byteLength === source.size) return sliced(held);
+    // the upstream request outlives this one when its whole body becomes the held download
+    const upstreamController = new AbortController();
+    let shared = false;
+    const unlink = () => { if (!shared) upstreamController.abort(); };
+    controller.signal.addEventListener('abort', unlink, { once: true });
+    if (controller.signal.aborted) unlink();
     const timer = setTimeout(abort, 15_000);
     let upstream;
     try {
       const outgoing = new Headers(source.headers);
       if (range) outgoing.set('range', range);
-      upstream = await fetch(source.url, { method: 'GET', headers: outgoing, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal });
+      upstream = await fetch(source.url, { method: 'GET', headers: outgoing, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: upstreamController.signal });
     } finally { clearTimeout(timer); }
     if (![200, 206].includes(upstream.status) || !upstream.body) {
       await upstream.body?.cancel();
       if (upstream.status === 416) headers.set('content-range', `bytes */${source.size}`);
       return new Response(null, { status: upstream.status >= 400 ? upstream.status : 502, headers });
     }
-    const length = upstream.status === 206 ? selected.end - selected.start + 1 : source.size;
+    // a whole-blob answer (200, or a PDS that honors Range answering bytes=0-) becomes the held download, so the
+    // page's read ahead leaves the first bytes waiting for the press
+    const whole = upstream.status === 200
+      || selected.start === 0 && selected.end === source.size - 1
+        && [null, `bytes 0-${source.size - 1}/${source.size}`].includes(upstream.headers.get('content-range'));
+    if (whole) {
+      const actual = upstream.headers.get('content-length');
+      if (actual !== null && Number(actual) !== source.size) { await upstream.body.cancel(); return denied(502); }
+      const existing = downloads.get(blob);
+      if (existing && !existing.error) { await upstream.body.cancel(); return sliced(existing); }
+      shared = true;
+      return sliced(keep(blob, upstream.body, source.size, upstreamController));
+    }
+    const length = selected.end - selected.start + 1;
     const actualLength = upstream.headers.get('content-length');
     const actualRange = upstream.headers.get('content-range');
     const contentRange = `bytes ${selected.start}-${selected.end}/${source.size}`;

@@ -118,6 +118,30 @@ nate first. Add an entry when a PR settles something.
   per item. Like play counts, a replay cannot bring them back; it dates every
   member by its list's createdAt.
 
+- **A quiet device steers the one that plays (nate, 2026-12-16, "do what
+  spotify does").** When another open plyr.fm on the account holds the sound,
+  this device shows that device's play state and a running clock, names it
+  ("playing on iPhone") in a bar under the web dock and in iOS now playing,
+  and play, pause, next and track picks act on that device
+  (`moveOutput: false`). Only "listen here" (the bar), a "play on" pick, or
+  playing something new brings the sound over. Devices name themselves at join
+  (`core/src/device-label.ts`); the list rows come from `core/src/play-on.ts`
+  on both clients.
+- **Sign-in asks for permission sets, not a list of parts** (nate, 2026-12-17).
+  One `fm.plyr.authFull` (aud = the jams service) for everyone and
+  `fm.plyr.authModerate` (aud = the appview) from the queue page, following
+  grain rather than splitting by app area. `blob`, `createReport` and teal
+  stay separate parts. The sets are built in `core/src/permission-sets.ts`;
+  `bun run lexicons` writes `next/lexicons`, which publish on merge.
+- **plyr's services are named `did:web:api.plyr.fm` in sign-in grants** (nate, 2026-12-17).
+  The appview is `#plyr_appview` and the jams coordinator `#plyr_jams`, so a
+  consent screen never shows a next.plyr.fm name. The old names
+  (`did:web:api.next.plyr.fm`, `did:web:jams.next.plyr.fm`) stay accepted and
+  registered for sessions granted under them; `signsUnderHeldNames` mints
+  service tokens under whichever name a session holds. The managed-space app
+  (`did:web:api.next.plyr.fm#plyr_space`) and the `fm.plyr.next.*` space
+  types stay, because artists' records name them.
+
 ## known and open
 
 - The account picker's combobox (the only one, and it passes the APG combobox

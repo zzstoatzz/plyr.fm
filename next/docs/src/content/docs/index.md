@@ -1,6 +1,6 @@
 ---
 title: "plyr.fm"
-description: "an audio app where you host your own data"
+description: "how to listen, share your audio and build on plyr.fm"
 ---
 
 <!-- welcome copy: nate writes this one -->

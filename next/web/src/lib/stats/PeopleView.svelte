@@ -189,7 +189,7 @@
 {/snippet}
 
 <style>
-	.view { transition: opacity 160ms; }
+	.view { transition: opacity var(--fade-quick); }
 	.busy { opacity: 0.55; pointer-events: none; }
 	.hero { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 3.5rem; }
 	.fig { display: flex; align-items: baseline; gap: 0.9rem; }

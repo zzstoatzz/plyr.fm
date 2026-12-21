@@ -52,12 +52,17 @@ async function prepare() {
 	});
 }
 
-export async function privateAudioUrl(source: GatedAudioSource): Promise<string> {
+/** Registers the streaming worker once; called ahead of a press so the press doesn't wait for it. */
+export function preparePrivateAudio(): Promise<void> {
 	registration ??= new Promise<void>((resolve, reject) => {
 		const timer = setTimeout(() => reject(new Error('could not start protected streaming')), 10_000);
 		void prepare().then(resolve, reject).finally(() => clearTimeout(timer));
 	}).catch(error => { registration = undefined; throw error; });
-	await registration;
+	return registration;
+}
+
+export async function privateAudioUrl(source: GatedAudioSource): Promise<string> {
+	await preparePrivateAudio();
 	const id = crypto.randomUUID();
 	sources.set(id, source);
 	return new URL(prefix + id, location.origin).href;
@@ -69,4 +74,15 @@ export function releasePrivateAudio(uri: string) {
 	const id = url.pathname.slice(prefix.length);
 	if (!sources.delete(id)) return;
 	navigator.serviceWorker.controller?.postMessage({ type: 'plyr-private-audio-release', id });
+}
+
+/**
+ * Starts reading a blob through the worker before its play, so a PDS that ignores Range is already downloading
+ * (the worker keeps that download for the play that follows). A PDS that serves ranges only opens its connection.
+ */
+export async function readAheadPrivateAudio(source: GatedAudioSource): Promise<void> {
+	const url = await privateAudioUrl(source);
+	// bytes=0- makes the worker hold the whole download; read one chunk so it has started, then let go of this request
+	try { await (await fetch(url, { headers: { range: 'bytes=0-' } })).body?.getReader().read(); }
+	finally { releasePrivateAudio(url); }
 }

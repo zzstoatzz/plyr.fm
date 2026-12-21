@@ -7,30 +7,23 @@
 
 prints markdown for the window since the last merged status-maintenance PR:
 
-  1. backend releases (GitHub releases, timestamp tags) and the PRs each carried
-  2. frontend promotes — Cloudflare Pages production deployments of `production-fe`,
-     the only record a `just release-frontend-only` leaves
-  3. every PR merged in the window with where it landed: a release tag, a promote
-     time, or "staging only"
-  4. public posts from the plyr.fm account, and from zzstoatzz.io where they
+  1. every PR merged in the window with where it landed: a merge to main ships
+     to production (there is no staging), so runtime changes are "live on merge"
+     and the rest are "docs only"
+  2. public posts from the plyr.fm account, and from zzstoatzz.io where they
      mention plyr, via the public AppView (no auth)
-  5. project scope: first commit, release count, the arcs in `.status_history/`,
-     and STATUS.md's line count and archivable months
+  3. project scope: first commit, the arcs in `.status_history/`, and
+     STATUS.md's line count and archivable months
 
 usage:
     uv run scripts/status_window.py                # window since the last maintenance merge
     uv run scripts/status_window.py --since 2026-08-26T00:00:00Z
-
-credentials (optional; the promote section is skipped without them):
-    CLOUDFLARE_API_TOKEN or SCRIPT_CF_API_TOKEN — Pages read on the account
-    CLOUDFLARE_ACCOUNT_ID                        — defaults to the plyr.fm account
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -40,14 +33,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 REPO = "zzstoatzz/plyr.fm"
-PAGES_PROJECT = "plyr-fm"
-PAGES_ACCOUNT = "3e9ba01cd687b3c4d29033908177072e"
-PAGES_MAX_PAGES = 8
 PUBLIC_APPVIEW = "https://public.api.bsky.app/xrpc"
 POST_ACCOUNTS = {"plyr.fm": None, "zzstoatzz.io": "plyr"}
 
-BACKEND_PREFIXES = ("backend/", "scripts/", "services/", "pyproject.toml", "uv.lock")
-FRONTEND_PREFIXES = ("frontend/",)
+DOCS_PREFIXES = ("docs/", ".agents/", ".claude/", ".status_history/", "STATUS.md")
 PR_REF = re.compile(r"\(#(\d+)\)")
 ARC_HEADING = re.compile(r"^#{3,4} (.+)$", re.MULTILINE)
 MONTH_ONLY = re.compile(
@@ -122,118 +111,11 @@ def merged_prs(since: datetime) -> list[dict]:
     return sorted(rows, key=lambda r: r["mergedAt"])
 
 
-def classify(files: list[str]) -> str:
-    if any(f.startswith(BACKEND_PREFIXES) for f in files):
-        return "backend"
-    if any(f.startswith(FRONTEND_PREFIXES) for f in files):
-        return "frontend"
-    return "docs"
-
-
-def releases(since: datetime) -> list[dict]:
-    rows = json.loads(
-        gh("release", "list", "--limit", "40", "--json", "tagName,publishedAt")
-    )
-    rows = sorted(rows, key=lambda r: r["publishedAt"])
-    out = []
-    for previous, current in zip([None, *rows[:-1]], rows, strict=True):
-        published = parse_time(current["publishedAt"])
-        if published < since:
-            continue
-        span = (
-            f"{previous['tagName']}..{current['tagName']}"
-            if previous
-            else current["tagName"]
-        )
-        subjects = sh("git", "log", "--format=%s", span).splitlines()
-        prs = sorted({int(found[-1]) for s in subjects if (found := PR_REF.findall(s))})
-        out.append({"tag": current["tagName"], "at": published, "prs": prs})
-    return out
-
-
-def first_tag_containing(sha: str) -> tuple[str, datetime] | None:
-    tags = sh(
-        "git",
-        "tag",
-        "--contains",
-        sha,
-        "--sort=creatordate",
-        "--format=%(refname:short) %(creatordate:iso-strict)",
-    ).splitlines()
-    if not tags:
-        return None
-    tag, when = tags[0].split()
-    return tag, parse_time(when)
-
-
-def promotes(since: datetime) -> list[dict] | str:
-    """production-fe deployments in the window, or the reason they are unknown."""
-    token = os.environ.get("CLOUDFLARE_API_TOKEN") or os.environ.get(
-        "SCRIPT_CF_API_TOKEN"
-    )
-    if not token:
-        return "no CLOUDFLARE_API_TOKEN (or SCRIPT_CF_API_TOKEN) in the environment"
-    account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", PAGES_ACCOUNT)
-    base = f"https://api.cloudflare.com/client/v4/accounts/{account}/pages/projects/{PAGES_PROJECT}/deployments"
-    out = []
-    for page in range(1, PAGES_MAX_PAGES + 1):
-        # the endpoint caps per_page at 25 and answers 400 above it
-        query = urllib.parse.urlencode(
-            {"env": "production", "per_page": 25, "page": page}
-        )
-        try:
-            body = fetch_json(f"{base}?{query}", {"Authorization": f"Bearer {token}"})
-        except Exception as exc:
-            return f"Pages API failed: {exc} (does the token have Pages read on project `{PAGES_PROJECT}`?)"
-        rows = body.get("result", [])
-        for d in rows:
-            meta = d.get("deployment_trigger", {}).get("metadata", {})
-            created = parse_time(d["created_on"])
-            if created < since:
-                return sorted(out, key=lambda p: p["at"])
-            if meta.get("branch") != "production-fe":
-                continue
-            out.append(
-                {
-                    "at": created,
-                    "sha": meta.get("commit_hash", ""),
-                    "status": d.get("latest_stage", {}).get("status"),
-                }
-            )
-        if len(rows) < 25:
-            break
-    return sorted(out, key=lambda p: p["at"])
-
-
-def is_ancestor(sha: str, of: str) -> bool:
-    result = subprocess.run(
-        ["git", "merge-base", "--is-ancestor", sha, of], capture_output=True
-    )
-    return result.returncode == 0
-
-
-def landed(pr: dict, promoted: list[dict] | str) -> str:
-    sha = (pr.get("mergeCommit") or {}).get("oid")
-    kind = classify([f["path"] for f in pr.get("files", [])])
-    if kind == "docs":
+def landed(pr: dict) -> str:
+    files = [f["path"] for f in pr.get("files", [])]
+    if files and all(f.startswith(DOCS_PREFIXES) or f.endswith(".md") for f in files):
         return "docs only"
-    if not sha:
-        return "unknown (no merge commit)"
-    candidates: list[tuple[datetime, str]] = []
-    if tagged := first_tag_containing(sha):
-        candidates.append((tagged[1], f"prod via release {tagged[0]}"))
-    if kind == "frontend" and isinstance(promoted, list):
-        for p in promoted:
-            if p["sha"] and is_ancestor(sha, p["sha"]):
-                candidates.append(
-                    (p["at"], f"prod via frontend promote {fmt(p['at'])}")
-                )
-                break
-    if candidates:
-        return min(candidates)[1]
-    if kind == "frontend" and isinstance(promoted, str):
-        return "no release; frontend promote unknown (Pages unavailable)"
-    return "staging only"
+    return "live on merge"
 
 
 def posts(since: datetime) -> list[dict]:
@@ -278,8 +160,7 @@ def project_scope(now: datetime) -> list[str]:
     first = sh("git", "log", "--reverse", "--format=%ad", "--date=short").splitlines()[
         0
     ]
-    release_count = len(sh("git", "tag").splitlines())
-    lines.append(f"- first commit {first}; {release_count} production releases to date")
+    lines.append(f"- first commit {first}")
     status = Path("STATUS.md").read_text()
     line_count = status.count("\n")
     current_month = now.strftime("%B %Y")
@@ -329,24 +210,6 @@ def main() -> int:
     print("# status window report")
     print(f"window: {fmt(since)} → {fmt(now)} ({source})")
 
-    print("\n## backend releases in the window (production)")
-    rel = releases(since)
-    for r in rel:
-        prs = ", ".join(f"#{n}" for n in r["prs"]) or "no PR-tagged commits"
-        print(f"- `{r['tag']}` at {fmt(r['at'])} — {prs}")
-    if not rel:
-        print("- none")
-
-    print("\n## frontend promotes in the window (`production-fe` on Cloudflare Pages)")
-    promoted = promotes(since)
-    if isinstance(promoted, str):
-        print(f"- unavailable: {promoted}")
-    elif not promoted:
-        print("- none")
-    else:
-        for p in promoted:
-            print(f"- {fmt(p['at'])} — `{p['sha'][:8]}` ({p['status']})")
-
     print("\n## PRs merged in the window and where they landed")
     prs = merged_prs(since)
     print("| PR | merged | title | landed |")
@@ -354,7 +217,7 @@ def main() -> int:
     for pr in prs:
         title = pr["title"].replace("|", "\\|")[:90]
         print(
-            f"| [#{pr['number']}]({pr['url']}) | {fmt(parse_time(pr['mergedAt']))} | {title} | {landed(pr, promoted)} |"
+            f"| [#{pr['number']}]({pr['url']}) | {fmt(parse_time(pr['mergedAt']))} | {title} | {landed(pr)} |"
         )
     if not prs:
         print("| — | — | none | — |")

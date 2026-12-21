@@ -9,7 +9,8 @@
 	import { isPrivateTrack } from '@plyr/next-core/track-access';
 	import { showsPause, tracksContext } from '@plyr/next-core/play-context';
 	import { trackArtwork } from '@plyr/next-core/artwork';
-	import { albums, sellers } from '$lib/track-extras';
+	import { sellers } from '$lib/track-extras';
+	import { trackAlbum } from './track-album.svelte';
 	import { comments as trackComments } from '$lib/listening/comments';
 	import { parseChapters, clock } from '@plyr/next-core/chapters';
 	import { player } from '$lib/player.svelte';
@@ -30,6 +31,13 @@
 	import { offerFor, offerLabel, supportLink } from '@plyr/next-core/selling';
 	import type { Artist } from '@plyr/next-core/api';
 	import PlaybackProblem from '$lib/listening/PlaybackProblem.svelte';
+	import ExplicitMark from '$lib/ui/ExplicitMark.svelte';
+	import { isExplicit } from '@plyr/next-core/content-labels';
+	import LinkedText from '$lib/ui/LinkedText.svelte';
+	import { readyTrack } from '$lib/media/gated-warm';
+	import { ownership } from '$lib/ownership.svelte';
+	import type { OwnershipEvidence } from '@plyr/next-core/ownership';
+	import OwnedLine from '$lib/access/OwnedLine.svelte';
 	let { track, ownerActions, playTrack = player.play.bind(player) }: { track: Track; ownerActions?: Snippet; playTrack?: (track: Track) => void } = $props();
 	const context = $derived(tracksContext([track]));
 	const playState = $derived(contextState(context));
@@ -39,6 +47,8 @@
 	let sharedTrack = $state<string>();
 	let account = $state.raw(auth.getAuth());
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
+	// an open gated track page readies its press (credential, record, first bytes) for whoever may play it
+	$effect(() => { if (account.agent) void readyTrack(track); });
 	const reportable = $derived(!!account.agent && account.did !== track.artist.did);
 	let reporting = $state(false);
 	let reporter = $state<ReportSheet>();
@@ -86,7 +96,7 @@
 	});
 	const shown = $derived(related?.id === track.id ? related : undefined);
 	let openedAt: string | undefined;
-	let album = $state.raw<{ trackId: string; id: string; uri: string }>();
+	const album = trackAlbum(() => canDiscuss ? track : undefined);
 	let seller = $state.raw<{ did: string; artist: Artist }>();
 	$effect(() => {
 		const did = track.artist.did;
@@ -95,19 +105,14 @@
 		return () => { live = false; };
 	});
 	const sellerArtist = $derived(seller?.did === track.artist.did ? seller.artist : sellers.peek(track.artist.did));
-	const offer = $derived(offerFor(sellerArtist, [track.record.uri, album?.trackId === track.id ? album.uri : undefined]));
+	const offer = $derived(offerFor(sellerArtist, [track.record.uri, album.current?.uri]));
 	const support = $derived(supportLink(sellerArtist));
 	let waysAdmitted = $state(false);
+	let waysRules = $state.raw<OwnershipEvidence['rules']>();
+	// a buyer (or the artist) is never offered what they already have
+	const owned = ownership(() => track, () => waysRules);
 	const closedToMe = $derived(!isPrivateTrack(track) && !isOpen(track) && !!track.access.space_uri && auth.getAuth().did !== track.artist.did);
 	const chapterList = $derived(parseChapters(track.metadata.description ?? '', track.metadata.duration_seconds ?? undefined));
-	$effect(() => {
-		const title = track.metadata.album;
-		if (!title || !canDiscuss) return;
-		const { id, artist } = track;
-		let live = true;
-		void albums.load(`${artist.did} ${title}`).then(found => { if (live) album = found ? { trackId: id, ...found } : undefined; }, () => {});
-		return () => { live = false; };
-	});
 
 	function play() {
 		const timestamp = page.url.searchParams.get('t');
@@ -145,29 +150,30 @@
 
 {#snippet transport()}
 	<button class="primary-button play" type="button" data-play-state={playState} aria-label={pause ? 'Pause' : 'Play'} onclick={play}><Icon name={pause ? 'pause' : 'play'} size={30} /></button>
-	{#if offer && (!closedToMe || waysAdmitted)}<a class="buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${track.metadata.title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" size={16} /> <span>buy · {offerLabel(offer)}</span></a>{/if}
+	{#if owned.current}<OwnedLine owned={owned.current} />
+	{:else if offer && (!closedToMe || waysAdmitted)}<a class="buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${track.metadata.title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" size={16} /> <span>buy · {offerLabel(offer)}</span></a>{/if}
 	{#if canDiscuss}<button class="icon-button" type="button" aria-label="Add to queue" disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="queue" /></button>{/if}
 {/snippet}
 
 {#key track.id}
-	<article class="page-content detail">
+	<article class="page-content detail" class:alone={!canDiscuss}>
 		<section class="stage">
 			<div class="cover"><Artwork src={trackArtwork(track)} eager /></div>
-			<h1>{track.metadata.title}</h1>
+			<h1>{track.metadata.title}{#if isExplicit(track)}<ExplicitMark large />{/if}</h1>
 			<div class="credits">
 				<a class="artist" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>{artistName(track)}</a>
 				{#if track.metadata.features?.length}<span>feat. {#each track.metadata.features as guest, index (guest.did)}{index ? ', ' : ''}<a href={resolve('/(app)/u/[actor]', { actor: guest.handle || guest.did })}>{guest.display_name || guest.handle}</a>{/each}</span>{/if}
 				{#if account.did === track.artist.did && canDiscuss && !isOpen(track)}<span aria-hidden="true">·</span><span>{accessLabel(track, authConfig.AUDIO_SPACE_TYPE)}</span>{/if}
 				{#if track.metadata.album}
 					<span aria-hidden="true">·</span>
-					{#if album?.trackId === track.id}<a href={resolve('/(app)/album/[id]', { id: album.id })}>{track.metadata.album}</a>
+					{#if album.current}<a data-testid="track-album" href={resolve('/(app)/album/[id]', { id: album.current.id })}>{track.metadata.album}</a>
 					{:else}<span>{track.metadata.album}</span>{/if}
 				{/if}
 			</div>
 			{#if canDiscuss}<TrackCollections {track} {transport} />{:else}<div class="actions">{@render transport()}</div>{/if}
-			{#if closedToMe}<WaysIn {track} {offer} {support} bind:admitted={waysAdmitted} />{/if}
+			{#if closedToMe}<WaysIn {track} {offer} {support} bind:admitted={waysAdmitted} bind:rules={waysRules} />{/if}
 			{#if track.metadata.tags?.length}
-				<nav class="tags" aria-label="Tags">
+				<nav class="tags" aria-label="Tags" data-testid="track-tags">
 					{#each track.metadata.tags as tag (tag)}
 						<a class="tag-pill" href={resolve(`/?${new URLSearchParams({ tag })}`)}>{tag}</a>
 					{/each}
@@ -203,9 +209,9 @@
 					</p>
 				{/if}
 				{#if track.metadata.description}
-					<section class="block" aria-labelledby="track-notes">
+					<section class="block" aria-labelledby="track-notes" data-testid="track-notes">
 						<h2 id="track-notes">notes</h2>
-						{#if chapterList.prose}<p class="description">{chapterList.prose}</p>{/if}
+						{#if chapterList.prose}<p class="description"><LinkedText text={chapterList.prose} /></p>{/if}
 						{#if chapterList.chapters.length}
 							<ol class="chapters" aria-label="Tracklist">
 								{#each chapterList.chapters as chapter (chapter.start)}
@@ -234,7 +240,7 @@
 		{/if}
 
 		{#if shown && (shown.more.length || shown.similar.length)}
-			<div class="related">
+			<div class="related" data-testid="track-related">
 				{#if shown.more.length}
 					<section class="block" aria-labelledby="track-more">
 						<header><h2 id="track-more">more from {artistName(track)}</h2><a href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>all</a></header>
@@ -289,6 +295,8 @@
 	.chapters { list-style: none; margin: 0; padding: 0; }
 	.chapters button, .chapter { display: flex; gap: 0.75rem; width: 100%; min-height: 2.5rem; align-items: center; padding-inline: 0.5rem; margin-inline: -0.5rem; text-align: start; border-radius: 0.5rem; }
 	.chapters button span, .chapter span { color: var(--accent); font-variant-numeric: tabular-nums; min-width: 2.6rem; }
+	/* only-you and people-you-choose tracks never grow shelves below, so the stage sits mid-screen where their loader was */
+	@media (min-width: 721px) { .detail.alone { min-height: calc(100dvh - var(--chrome-bottom, 0px)); align-content: center; } }
 	@media (max-width: 720px) {
 		.detail { gap: 2rem; padding-top: 1rem; }
 		.cover { width: min(16rem, 64vw); }

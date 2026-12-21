@@ -67,7 +67,7 @@ export function route(pathname) {
   if (kind === 'track' && a && parts.length === 2) return { kind: 'track', id: a };
   if (kind === 'album' && a && parts.length === 2) return { kind: 'album', id: a };
   if (kind === 'playlist' && a && UUID.test(a) && parts.length === 2) return { kind: 'legacy-playlist', id: a };
-  if (kind === 'playlist' && a && parts.length === 2) return { kind: 'playlist', id: a };
+  if (kind === 'playlist' && a && parts.length === 2) return a.includes('|') ? null : { kind: 'playlist', id: a }; // did|rkey = only you
   if (kind === 'tag' && a && parts.length === 2) return { kind: 'tag', name: a };
   if (kind === 'jam' && a && parts.length === 2) return { kind: 'jam', room: a };
   if (kind === 'u' && a && parts.length === 2) return { kind: 'artist', actor: a };
@@ -581,7 +581,7 @@ export default {
     const old = oldHost(url, SITE_ORIGIN);
     if (old?.redirect) return Response.redirect(old.redirect, 301);
     if (old?.asset) return env.ASSETS.fetch(new Request(new URL(old.asset, url.origin), request));
-    const apiOrigin = API_ORIGIN.startsWith('http') ? API_ORIGIN : 'https://api.next.plyr.fm';
+    const apiOrigin = API_ORIGIN.startsWith('http') ? API_ORIGIN : 'https://api.plyr.fm';
     const api = createApi(apiOrigin);
 
     if (url.pathname === '/oembed') {

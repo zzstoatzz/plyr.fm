@@ -36,13 +36,21 @@ async function createAccount(name) {
       if (url.pathname.endsWith('resolveHandle')) return route.fulfill({ json: { did: dids[url.searchParams.get('handle')] }, headers: { 'access-control-allow-origin': '*' } });
       return route.fulfill({ status: 404, json: {}, headers: { 'access-control-allow-origin': '*' } });
     });
-    await context.route(/^https:\/\/(api\.next\.plyr\.fm|api\.plyr\.fm|jams\.next\.plyr\.fm|typeahead\.waow\.tech|images\.plyr\.fm|cdn\.bsky\.app)\//,
+    await context.route(/^https:\/\/(api\.plyr\.fm|jams\.next\.plyr\.fm|typeahead\.waow\.tech|images\.plyr\.fm|cdn\.bsky\.app)\//,
       route => route.fulfill({ json: { data: [], has_more: false, actors: [] }, headers: { 'access-control-allow-origin': '*' } }));
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const menu = page.getByRole('group', { name: 'your accounts' });
-    const current = () => page.evaluate(async () => (await import('/src/lib/auth.ts')).auth.getAuth().did);
+    const current = () => page.evaluate(async () => (await import('/src/lib/auth.ts')).auth.getAuth().did ?? null);
+    // waitForFunction takes an async predicate's promise as already true, so poll the account instead
+    async function until(did) {
+      for (let tries = 0; tries < 150; tries++) {
+        if (await current() === did) return;
+        await page.waitForTimeout(100);
+      }
+      throw new Error(`the account in use never became ${did}`);
+    }
     async function signIn(handle) {
       await page.getByLabel('atmosphere account').fill(handle);
       await page.getByRole('button', { name: /^(sign in|continue at .+)$/i }).last().click();
@@ -50,8 +58,9 @@ async function createAccount(name) {
       await page.locator('input[type=password]').fill(password);
       await page.getByRole('button', { name: /sign in|next|continue/i }).last().click();
       await page.getByRole('button', { name: /authorize|accept|allow/i }).first().click();
-      await page.waitForURL(app + '/**');
-      await page.waitForFunction(async did => (await import('/src/lib/auth.ts')).auth.getAuth().did === did, dids[handle]);
+      // the callback page finishes the sign-in before it moves on; leaving it early would drop that sign-in
+      await page.waitForURL(url => url.origin === app && !url.pathname.startsWith('/oauth/callback'));
+      await until(dids[handle]);
     }
     // the SDK refreshes a session whose access token has run out, as an account left idle in the background has
     const expire = did => page.evaluate(did => new Promise((resolve, reject) => {
@@ -74,11 +83,44 @@ async function createAccount(name) {
       await expire(target.did);
       if (!page.url().endsWith('/settings')) await page.goto(app + '/settings');
       await menu.getByRole('button', { name: new RegExp('^switch to .*' + target.handle.replace(/\./g, '\\.')) }).first().click();
-      await page.waitForFunction(async did => (await import('/src/lib/auth.ts')).auth.getAuth().did === did, target.did);
+      await until(target.did);
       assert.equal(await current(), target.did);
       assert.doesNotMatch(await menu.innerText(), /did:plc:|signed out/, 'the list names the account and lists no one as signed out');
     }
+
+    // the sidebar's account menu on a wide window: switch from it, then sign out of one account and keep going as the other
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(app + '/');
+    const chip = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: /^you\b/ });
+    const quick = page.locator('#account-menu').getByRole('group', { name: 'your accounts' });
+    await chip.click();
+    await quick.getByRole('link', { name: /your page/ }).waitFor();
+    await quick.getByRole('button', { name: 'switch account' }).click();
+    await quick.getByRole('button', { name: new RegExp('^switch to .*' + first.handle.replace(/\./g, '\\.')) }).click();
+    await until(first.did);
+    await page.locator('#account-menu:popover-open').waitFor({ state: 'detached' });
+
+    // every tab lists the same accounts, not only the one that signed them in
+    const tab = await context.newPage();
+    await tab.goto(app + '/settings');
+    await tab.getByRole('group', { name: 'your accounts' }).getByRole('button', { name: new RegExp('^switch to .*' + second.handle.replace(/\./g, '\\.')) }).waitFor();
+    await tab.close();
+
+    await chip.click();
+    await quick.getByRole('button', { name: 'sign out' }).click();
+    await quick.getByRole('button', { name: /^sign out of every account/ }).waitFor();
+    await quick.getByRole('button', { name: new RegExp('^sign out of .*' + first.handle.replace(/\./g, '\\.')) }).click();
+    await until(second.did);
+    await page.reload();
+    await until(second.did);
+
+    // the last account: no one to switch to, and sign out is one click
+    await chip.click();
+    await quick.getByRole('button', { name: 'add account' }).waitFor();
+    assert.equal(await quick.getByRole('button', { name: 'switch account' }).count(), 0);
+    await quick.getByRole('button', { name: 'sign out' }).click();
+    await until(null);
     assert.deepEqual(errors, []);
-    console.log('Two accounts signed in, four switches with a track playing and expired tokens, no sign-outs');
+    console.log('Two accounts signed in, four switches with a track playing and expired tokens, then the sidebar menu switched, signed out of one and kept going as the other, then signed out');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

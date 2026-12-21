@@ -5,7 +5,7 @@ const { artistDid, tracks, setup, serve, close } = require('./fixture-catalog.cj
 const { method, names, trackIdFromUri, uriFromId } = require('./xrpc-fixture.cjs');
 
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-svelte-artist';
-const api = 'https://api.next.plyr.fm';
+const api = 'https://api.plyr.fm';
 const artistPath = '/u/sketches.test';
 const artistName = 'a rather long name for an artist who records at home';
 const album = {
@@ -30,7 +30,7 @@ const fail = (route, message) => route.fulfill({ status: 503, json: { error: { m
 async function verify(browser, origin, width, scheme) {
   const phone = width === 390;
   const { context, page, errors } = await setup(browser, width, phone ? 844 : 960, { phone, scheme, scale: phone && scheme === 'dark' ? 2 : 1 });
-  const reads = { tracks: 0, albums: 0, metrics: 0, playback: 0 };
+  const reads = { tracks: 0, albums: 0, metrics: 0, playback: 0, likes: 0 };
   let whitespace = false;
   let listening = true;
   try {
@@ -42,7 +42,9 @@ async function verify(browser, origin, width, scheme) {
       };
     });
     page.on('request', request => {
-      if (method(new URL(request.url())) === 'getPlayback') reads.playback++;
+      const call = method(new URL(request.url()));
+      if (call === 'getPlayback') reads.playback++;
+      if (call === 'getActorLikes') reads.likes++;
     });
     await page.route(url => url.origin === api && method(url) === 'getArtist' && url.searchParams.get('actor') === 'sketches.test', route => route.fulfill({ json: {
       object: 'artist', did: artistDid, handle: 'sketches.test', display_name: whitespace ? ' \t ' : artistName,
@@ -81,7 +83,8 @@ async function verify(browser, origin, width, scheme) {
       } } });
     });
 
-    await page.goto(origin + artistPath);
+    // a visitor asking for likes the artist hasn't shown gets the first tab, and likes are never read
+    await page.goto(origin + artistPath + '?tab=likes');
     await page.getByRole('heading', { name: artistName, exact: true }).waitFor();
     const nowListening = page.getByRole('link', { name: `${artistName} is listening to Morning drone by Field Band`, exact: true });
     await nowListening.waitFor();
@@ -98,9 +101,12 @@ async function verify(browser, origin, width, scheme) {
     const tab = name => tabs.getByRole('tab', { name, exact: true });
     const panel = name => page.getByRole('tabpanel', { name, exact: true });
     assert.equal(await tab('tracks').getAttribute('aria-selected'), 'true');
+    // a visitor sees only sections with something in them: no playlists, and no likes unless shown
+    assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['tracks', 'albums']);
+    assert.equal(await page.getByRole('group', { name: 'see your page as' }).count(), 0);
     const firstTrack = panel('tracks').getByRole('link', { name: tracks[0].metadata.title, exact: true });
     await firstTrack.waitFor();
-    assert.equal(reads.albums, 0, 'the albums endpoint stays lazy');
+    assert.equal(reads.albums, 1, 'a visitor reads the first album page once, to know whether albums exist');
 
     // the next page loads as the end of the list comes into view; there is no "more" button
     assert.equal(await page.getByRole('button', { name: 'more tracks', exact: true }).count(), 0);
@@ -133,14 +139,10 @@ async function verify(browser, origin, width, scheme) {
     await panel('albums').getByTestId('load-more').scrollIntoViewIfNeeded().catch(() => {});
     await panel('albums').getByRole('link', { name: /A second album/ }).waitFor();
     assert.equal(await panel('albums').getByRole('link', { name: /A private draft|new album/ }).count(), 0);
-    await tab('playlists').click();
-    await panel('playlists').getByText('no playlists yet.').waitFor();
-    await tab('likes').click();
-    await panel('likes').getByText('no likes yet.').waitFor();
-    await tab('likes').press('Home');
+    await tab('albums').press('Home');
     await secondTrack.waitFor();
     assert.equal(await tab('tracks').getAttribute('tabindex'), '0');
-    assert.equal(await tab('likes').getAttribute('tabindex'), '-1');
+    assert.equal(await tab('albums').getAttribute('tabindex'), '-1');
     await page.keyboard.press('ArrowRight');
     await panel('albums').getByRole('link', { name: /A second album/ }).waitFor();
     assert.equal(await tab('albums').evaluate(node => document.activeElement === node), true);
@@ -168,6 +170,7 @@ async function verify(browser, origin, width, scheme) {
     assert.equal(await support.count(), 0, 'only a web URL renders as a support link');
     assert.equal(await page.getByText('listening to').count(), 0, 'an expired status shows nothing');
     await panel('albums').getByRole('link', { name: /Porch recordings/ }).waitFor();
+    assert.equal(reads.likes, 0, 'hidden likes are never fetched for a visitor');
     assert.deepEqual(errors, []);
     console.log(`${width}px ${scheme}: artist paging, retries, keyboard tabs, Back and playback continuity passed`);
   } finally {

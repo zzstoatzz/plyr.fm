@@ -3,12 +3,14 @@
 //! builds the JSON; everyone's view of each range is cached for a minute.
 //!
 //! Likes are dated by their own createdAt, never later than now nor earlier
-//! than the track, and count once per person per track. Playlist adds are dated by
+//! than the track, and count once per person per track. Most liked ranks by
+//! weighted likes (index/like_weight_sql.zig). Playlist adds are dated by
 //! `list_member_adds`, which stamps when each track first showed up in each
 //! playlist; a track taken out of a playlist stops counting.
 
 const std = @import("std");
 const check_accounts = @import("../index/check_accounts.zig");
+const like_weight = @import("../index/like_weight_sql.zig");
 const pg = @import("pg");
 const query_pairs = @import("../http/query.zig");
 const public_media = @import("../delivery/public_media.zig");
@@ -197,7 +199,8 @@ const sql =
     \\),
     \\likes AS (
     \\  SELECT DISTINCT ON (k.owner_did, k.subject_uri) k.owner_did AS did, k.subject_uri AS uri,
-    \\    GREATEST(to_timestamp(k.record_created_at_us / 1000000.0), l.created_at) AS at
+    \\    GREATEST(to_timestamp(k.record_created_at_us / 1000000.0), l.created_at) AS at,
+++ "    " ++ like_weight.datedUs("k") ++ " AS dated_us\n" ++
     \\  FROM plyr_index.like_records AS k
     \\  JOIN listed AS l ON l.record_uri = k.subject_uri
     \\  JOIN plyr_index.account_availability AS liker ON liker.repo_did = k.owner_did AND liker.available
@@ -226,6 +229,9 @@ const sql =
     \\),
     \\in_likes AS (
     \\  SELECT * FROM likes WHERE $2::int IS NULL OR at >= (SELECT start_at FROM bounds)
+    \\),
+    \\like_days AS MATERIALIZED (
+++ like_weight.dailyCounts("$4", "(SELECT min(dated_us) FROM in_likes)") ++ "\n" ++
     \\),
     \\in_adds AS (
     \\  SELECT * FROM adds WHERE $2::int IS NULL OR at >= (SELECT start_at FROM bounds)
@@ -273,7 +279,11 @@ const sql =
     \\),
     \\top_liked AS (
     \\  SELECT uri, count(*)::bigint AS likes, (array_agg(did ORDER BY at DESC, did))[1:5] AS likers, max(at) AS last_at
-    \\  FROM in_likes GROUP BY uri ORDER BY likes DESC, last_at DESC, uri LIMIT 10
+    \\  FROM in_likes AS k
+++ "\n  " ++ like_weight.joinDay("like_days", "k.did", "k.dated_us") ++ "\n" ++
+    \\  GROUP BY uri ORDER BY sum(
+++ like_weight.weight("like_days") ++
+    \\) DESC, likes DESC, last_at DESC, uri LIMIT 10
     \\),
     \\top_added AS (
     \\  SELECT uri, count(DISTINCT list_uri)::bigint AS lists,
@@ -400,7 +410,7 @@ test "stats people dates likes and playlist adds and names who did them" {
     _ = try pool.exec("CREATE TABLE plyr_index.account_availability (repo_did text PRIMARY KEY, available boolean)", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.track_records (record_uri text PRIMARY KEY, owner_did text, collection text, title text, artist_name text, image_url text, support_gate_type text, deleted boolean DEFAULT false, self_labels text[] DEFAULT '{}', record_created_at_us bigint DEFAULT (extract(epoch FROM now() - interval '100 days') * 1000000)::bigint)", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.track_policies (record_uri text PRIMARY KEY, visibility text, moderation_decision text, operator_labels jsonb DEFAULT '[]')", .{});
-    _ = try pool.exec("CREATE TABLE plyr_index.like_records (record_uri text PRIMARY KEY, owner_did text, collection text, subject_uri text, deleted boolean DEFAULT false, record_created_at_us bigint)", .{});
+    _ = try pool.exec("CREATE TABLE plyr_index.like_records (record_uri text PRIMARY KEY, owner_did text, collection text, subject_uri text, deleted boolean DEFAULT false, record_created_at_us bigint, indexed_at_us bigint)", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.list_records (record_uri text PRIMARY KEY, owner_did text, collection text, list_type text, name text, deleted boolean DEFAULT false, record_created_at_us bigint, indexed_at_us bigint DEFAULT 0)", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.list_members (list_uri text REFERENCES plyr_index.list_records ON DELETE CASCADE, position smallint, track_uri text, track_cid text DEFAULT 'c', PRIMARY KEY (list_uri, position))", .{});
     _ = try pool.exec("CREATE TABLE plyr_index.list_policies (record_uri text PRIMARY KEY, moderation_decision text)", .{});

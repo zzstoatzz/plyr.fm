@@ -4,7 +4,7 @@
   import { formatPrice } from '@plyr/next-core/access/policy';
   import { memberDid } from '@plyr/next-core/access/policy-read';
   import { openProviders, type ReceiptProvider, type StoreProduct } from '@plyr/next-core/access/providers';
-  import { productLine, productNote, publicRecords, shopHandle, withoutStore, withStore, type Store } from '@plyr/next-core/access/stores';
+  import { findStorefront, productLine, productNote, publicRecords, shopHandle, withoutStore, withStore, type Store } from '@plyr/next-core/access/stores';
   import type { SellingSettings } from '@plyr/next-core/selling';
   import { api } from '$lib/api';
   import Sheet from '$lib/ui/Sheet.svelte';
@@ -22,7 +22,8 @@
   let sheet: Sheet;
   let connecting = $state.raw<ReceiptProvider>();
   let address = $state('');
-  let found = $state.raw<{ shop: string; products: StoreProduct[] }>();
+  let storefrontAddress = $state('');
+  let found = $state.raw<{ shop: string; storefront?: string; products: StoreProduct[] }>();
   let looking = $state(false);
   let problem = $state('');
   let input = $state<HTMLInputElement>();
@@ -47,6 +48,7 @@
     connecting = provider;
     const current = connected(provider.id);
     address = current ? names[current.shop] ?? current.shop : handle ?? '';
+    storefrontAddress = current?.storefront?.replace(/^did:web:/, '') ?? '';
     found = undefined; problem = '';
     sheet.show();
     await tick();
@@ -59,9 +61,10 @@
     problem = ''; found = undefined; looking = true;
     try {
       const shop = await memberDid(address);
-      const products = await connecting.products(shop, publicRecords(controller?.signal));
+      const storefront = await findStorefront(connecting, storefrontAddress, (provider, did) => api.checkStorefront(provider, did, controller?.signal));
+      const products = await connecting.products(shop, publicRecords(controller?.signal), storefront);
       if (!products.length) problem = `nothing is for sale on ${connecting.name} from ${address.trim().replace(/^@/, '')} yet.`;
-      else found = { shop, products };
+      else found = { shop, storefront, products };
     } catch (failure) {
       problem = sayFailure(failure, 'could not read that shop.');
     } finally { looking = false; }
@@ -69,7 +72,7 @@
 
   async function confirm() {
     if (!connecting || !found) return;
-    const store: Store = { provider: connecting.id, shop: found.shop };
+    const store: Store = { provider: connecting.id, shop: found.shop, ...(found.storefront ? { storefront: found.storefront } : {}) };
     if (await save({ stores: withStore(settings.stores, store) }, `${connecting.name} connected`)) sheet.close();
   }
 
@@ -101,12 +104,23 @@
 
 <Sheet bind:this={sheet} title={connecting ? `connect ${connecting.name}` : 'connect a store'} busy={busy || looking}>
   <form class="connect" novalidate onsubmit={look}>
-    <label><small>your shop's address</small>
+    <label><small>the account your shop sells from</small>
       <span class="line">
         <input bind:this={input} autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="you.bsky.social" bind:value={address} aria-invalid={!!problem} aria-describedby={problem ? 'shop-problem' : undefined} oninput={() => { found = undefined; }} />
-        <button class="text-button strong" type="submit" disabled={looking || !address.trim()}>{looking ? 'looking…' : 'find'}</button>
+        {#if !connecting?.storefront}{@render find()}{/if}
       </span>
     </label>
+    {#if connecting?.storefront}
+      <label><small>{connecting.storefront.ask}</small>
+        <span class="line">
+          <input autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder={connecting.storefront.placeholder} bind:value={storefrontAddress} aria-invalid={!!problem} aria-describedby={problem ? 'shop-problem' : undefined} oninput={() => { found = undefined; }} />
+          {@render find()}
+        </span>
+      </label>
+    {/if}
+    {#snippet find()}
+      <button class="text-button strong" type="submit" disabled={looking || !address.trim() || (!!connecting?.storefront && !storefrontAddress.trim())}>{looking ? 'looking…' : 'find'}</button>
+    {/snippet}
     {#if problem}<p id="shop-problem" class="error" role="alert">{problem}</p>{/if}
     {#if found}
       <p class="hint">for sale in your shop</p>

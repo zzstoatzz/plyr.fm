@@ -11,3 +11,10 @@ export function writeLocal(key: string, value: string) {
 export function removeLocal(key: string) {
 	storage.remove(key);
 }
+
+// the OAuth library's own session store (expo-atproto-oauth-client's SessionStore), keyed by did
+const sessions = createMMKV({ id: 'expo-atproto-oauth-client.session' });
+/** dids this phone still holds a session for, read without refreshing anything */
+export function storedSessionDids(): Set<string> {
+	return new Set(sessions.getAllKeys());
+}

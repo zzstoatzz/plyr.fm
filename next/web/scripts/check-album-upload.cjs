@@ -8,7 +8,7 @@ const { method } = require('./xrpc-fixture.cjs');
 
 const origin = process.env.NEXT_WEB_URL || 'https://plyr.fm';
 const upload = origin + '/upload?mode=album';
-const appView = 'https://api.next.plyr.fm';
+const appView = 'https://api.plyr.fm';
 const pds = 'http://127.0.0.1:5197/xrpc/';
 const trackCollection = 'fm.plyr.track';
 const listCollection = 'fm.plyr.list';

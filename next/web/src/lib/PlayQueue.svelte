@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reducedMotion, springAnimation } from '$lib/motion';
 	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
@@ -29,6 +30,10 @@
 	const nothingNext = $derived(!picks.length && !(tail && continuation.length));
 	const wash = $derived(player.current && !player.liveStation ? trackArtwork(player.current) : undefined);
 	let pickList: HTMLOListElement | undefined = $state();
+	// keep playing can run to dozens of tracks: show a few so the suggestions stay in reach, the rest on request
+	const continuationPreview = 5;
+	let continuationOpen = $state(false);
+	const shownContinuation = $derived(continuationOpen || continuation.length <= continuationPreview + 1 ? continuation : continuation.slice(0, continuationPreview));
 	let pendingPromotion: { key: string; opener: HTMLButtonElement } | undefined;
 
 	function openJam() {
@@ -192,7 +197,7 @@
 
 	function settle(node: HTMLElement, offset: number) {
 		unswipe(node);
-		if (offset && !reducedMotion()) node.animate([{ transform: `translateX(${offset}px)` }, { transform: 'translateX(0)' }], { duration: 200, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)' });
+		if (offset && !reducedMotion()) node.animate([{ transform: `translateX(${offset}px)` }, { transform: 'translateX(0)' }], springAnimation('settle'));
 	}
 
 	function swipeEnd(event: PointerEvent, index: number) {
@@ -213,9 +218,6 @@
 		settle(before.node, before.offset ?? 0);
 	}
 
-	function reducedMotion() {
-		return matchMedia('(prefers-reduced-motion: reduce)').matches;
-	}
 
 	/** Slides a swiped row the rest of the way out, collapses the gap it leaves, and only then removes it. */
 	async function dismiss(index: number, node: HTMLElement | null | undefined, offset = 0) {
@@ -238,7 +240,7 @@
 			const collapse = node.animate([
 				{ height: `${node.offsetHeight}px`, paddingBlock: style.paddingBlock, borderBlockWidth: style.borderBlockWidth, marginBottom: '0px', opacity: 1 },
 				{ height: '0px', paddingBlock: '0px', borderBlockWidth: '0px', marginBottom: `${-gap}px`, opacity: offset ? 1 : 0 }
-			], { duration: 200, easing: 'cubic-bezier(0.3, 0, 0.2, 1)', fill: 'forwards' });
+			], { ...springAnimation('snap'), fill: 'forwards' });
 			animations.push(collapse);
 			await collapse.finished;
 			// Find the track again: another removal or the next track starting may have shifted it meanwhile.
@@ -294,7 +296,7 @@
 				<button class="icon-button" type="button" aria-label={player.jam ? 'Open Jam' : 'Start a Jam'} title={player.jam ? 'Open Jam' : 'Start a Jam'} onclick={openJam}><Icon name="users" size={18} /></button>
 			{/if}
 			{#if player.current && !player.liveStation}
-				<button class="icon-button" type="button" aria-label="shuffle up next" title="shuffle up next" disabled={picks.length < 2} onclick={() => player.shuffle()}><Icon name="shuffle" size={18} /></button>
+				{#if picks.length > 1}<button class="icon-button" type="button" aria-label="shuffle up next" title="shuffle up next" onclick={() => player.shuffle()}><Icon name="shuffle" size={18} /></button>{/if}
 				{#if picks.length}
 					<button class="icon-button" type="button" aria-label="clear your queued tracks" title="clear your queued tracks" onclick={() => player.clear()}><Icon name="trash" size={18} /></button>
 				{/if}
@@ -307,7 +309,7 @@
 		<button class="text-button" onclick={() => player.stopRadio()}>leave radio</button>
 	{:else if player.current}
 		{@const now = player.current}
-		{@const nowPlaying = player.playing && !player.outputElsewhere}
+		{@const nowPlaying = player.playingAnywhere}
 		<section class="hero" aria-labelledby="queue-current">
 			<button class="hero-cover" class:playing={nowPlaying} type="button" aria-label={`${nowPlaying ? 'Pause' : 'Play'} ${now.metadata.title}`} onclick={() => player.toggle()}>
 				<Artwork src={trackArtwork(now)} eager />
@@ -325,32 +327,36 @@
 			<p class="empty">add a track to hear it next.</p>
 		{:else}
 		<div class="upcoming-list">
-		<section aria-labelledby="queue-picks">
-			<div class="queue-head">
-				<h2 id="queue-picks">up next</h2>
-				<span class="count">{picks.length}</span>
-			</div>
-			{#if !reorderHint.seen && picks.length + continuation.length > 1}
-				<div class="hint"><Coachmark dismiss={reorderHint.dismiss} testid="queue-hint"><span class="touch">hold a track to move it, or swipe it away</span><span class="mouse">drag a track to move it</span></Coachmark></div>
-			{/if}
-			{#if picks.length}
+		{#if !reorderHint.seen && picks.length + continuation.length > 1}
+			<div class="hint"><Coachmark dismiss={reorderHint.dismiss} testid="queue-hint"><span class="touch">hold a track to move it, or swipe it away</span><span class="mouse">drag a track to move it</span></Coachmark></div>
+		{/if}
+		{#if picks.length}
+			<section aria-labelledby="queue-picks">
+				<div class="queue-head">
+					<h2 id="queue-picks">up next</h2>
+					<span class="count">{picks.length}</span>
+				</div>
 				<ol role="list" bind:this={pickList} use:holdScroll>
 					{#each picks as track, offset (key(start + offset))}
 						{@render upcoming(track, start + offset)}
 					{/each}
 				</ol>
-			{:else}
-				<p class="empty">no tracks queued by you.</p>
-			{/if}
-		</section>
+			</section>
+		{/if}
 		{#if tail && continuation.length}
 			<section aria-labelledby="queue-continuation">
-				<h2 id="queue-continuation">{tail.label}</h2>
+				<div class="queue-head">
+					<h2 id="queue-continuation">{tail.label}</h2>
+					<span class="count">{continuation.length}</span>
+				</div>
 				<ol role="list" use:holdScroll>
-					{#each continuation as track, offset (key(end + offset))}
+					{#each shownContinuation as track, offset (key(end + offset))}
 						{@render upcoming(track, end + offset)}
 					{/each}
 				</ol>
+				{#if shownContinuation.length < continuation.length}
+					<button class="more" type="button" onclick={() => { continuationOpen = true; }}>show {continuation.length - shownContinuation.length} more <Icon name="down" size={15} /></button>
+				{/if}
 			</section>
 		{/if}
 		</div>
@@ -399,7 +405,10 @@
 <style>
 	.queue { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; container-type: inline-size; }
 	.wash { position: absolute; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
-	.wash::before { content: ''; position: absolute; inset: -15%; background: var(--wash) center / cover; filter: blur(64px) saturate(1.1); opacity: 0.32; }
+	.wash::before { content: ''; position: absolute; inset: -15%; background: var(--wash) center / cover; filter: blur(64px) saturate(1.1); opacity: 0.32;
+		-webkit-mask-image: linear-gradient(#000 25%, transparent 65%); mask-image: linear-gradient(#000 25%, transparent 65%); }
+	/* the glow covers the top of the page, where the hero is, and fades before the lists so pale covers can't grey them */
+	.wash { max-height: 60rem; }
 	/* opacity is a number, so light-dark() can't pick it (that left the wash at full strength) */
 	:global(:root[data-theme='light']) .wash::before { opacity: 0.2; }
 	@media (prefers-color-scheme: light) { :global(:root:not([data-theme='dark'])) .wash::before { opacity: 0.2; } }
@@ -421,7 +430,7 @@
 	.upcoming-list .row { border-color: transparent; background: none; }
 	.upcoming-list .upcoming.lifted { background: var(--raised); }
 	.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.rail { padding: 1rem; }
+	.rail { padding: 1rem; min-height: 100%; align-content: start; }
 	header, .queue-head { display: flex; justify-content: space-between; align-items: center; }
 	.actions { display: flex; align-items: center; }
 	h1 { font-size: 1.45rem; letter-spacing: -0.03em; }
@@ -439,9 +448,8 @@
 	.upcoming:global(.leaving) { pointer-events: none; overflow: hidden; }
 	.upcoming:global(.leaving.swiping) { overflow: visible; }
 	.upcoming { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; cursor: grab; }
-	.upcoming.dragging { transition: transform 160ms ease; cursor: grabbing; }
+	.upcoming.dragging { transition: transform var(--spring-snap-ms) var(--spring-snap); cursor: grabbing; }
 	.upcoming.lifted { position: relative; z-index: 2; transition: none; border-color: var(--accent); box-shadow: 0 0.6rem 1.4rem rgb(0 0 0 / 0.25); }
-	@media (prefers-reduced-motion: reduce) { .upcoming.dragging { transition: none; } }
 	.drag-handle { display: grid; place-items: center; min-width: 2.25rem; height: 2.75rem; touch-action: none; cursor: grab; color: var(--muted); user-select: none; }
 	.drag-handle:active { cursor: grabbing; }
 	.cover { border: 0; padding: 0; width: 2.75rem; flex: none; border-radius: 0.35rem; background: none; position: relative; }
@@ -459,4 +467,6 @@
 	.hint .touch { display: none; }
 	@media (pointer: coarse) { .hint .touch { display: inline; } .hint .mouse { display: none; } }
 	.empty { color: var(--muted); margin: 0; font-size: var(--t-14); }
+	.more { justify-self: start; display: inline-flex; align-items: center; gap: 0.35rem; margin-top: 0.4rem; padding: 0.45rem 0.8rem; border: 0; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: var(--t-13-6); font-weight: 650; cursor: pointer; }
+	section[aria-labelledby='queue-continuation'] { display: grid; }
 </style>

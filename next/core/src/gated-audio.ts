@@ -22,6 +22,8 @@ export interface SpaceAudioTransport<Key extends SpaceKey> {
 
 export interface GatedAudioSource {
 	url: string;
+	/** when the credential it was resolved with runs out (ms); headers() mints a new one after that */
+	expires: number;
 	size: number;
 	mimeType: string;
 	headers(): Promise<Record<string, string>>;
@@ -55,6 +57,9 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 	}
 
 	const credentials = new WeakMap<Agent, Map<string, Promise<Credential>>>();
+	// a resolved source (credential + verified record) per track, kept while its credential lasts, so a press on a
+	// track that was resolved ahead (on screen, next in the queue) only has to fetch the audio
+	const resolved = new WeakMap<Agent, Map<string, { pending: Promise<GatedAudioSource>; until: number; refused: boolean }>>();
 
 	async function mint(agent: Agent, space: string, authorityPds: string, transport: SpaceAudioTransport<Key>): Promise<Credential> {
 		const delegation = await agent.handle(spaceXrpcPath('com.atproto.space.getDelegationToken', { space }), { method: 'GET' });
@@ -76,7 +81,7 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 			const failure: { error?: string } | undefined = await response.json().catch(() => undefined);
 			if (failure?.error === 'UnknownMethod') response = await transport.fetch(address + credentialMethods[1], request);
 		}
-		if (!response.ok) throw new PlainError('your account cannot access this track');
+		if (!response.ok) throw new ListenBlocked('no-access');
 		const { credential: token } = await response.json();
 		if (typeof token !== 'string') throw new Error('invalid space credential');
 		const { payload } = parseSpaceToken('credential', token);
@@ -114,7 +119,43 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 		return /^did:(plc|web):[^/?#]+$/.test(value);
 	}
 
-	async function resolveGatedAudio(address: string, auth: Pick<Auth<unknown>, 'agent'>, transport: SpaceAudioTransport<Key>, validate?: (record: RecordValue) => void): Promise<GatedAudioSource> {
+	function remembered(address: string, auth: Pick<Auth<unknown>, 'agent'>, transport: SpaceAudioTransport<Key>, press: boolean): Promise<GatedAudioSource> {
+		const agent = auth.agent;
+		if (!agent) return resolveFresh(address, auth, transport);
+		let cache = resolved.get(agent);
+		if (!cache) {
+			cache = new Map();
+			resolved.set(agent, cache);
+		}
+		const kept = cache.get(address);
+		// a press asks again after a refusal: the listener may have just bought it
+		if (kept && kept.until > Date.now() && !(press && kept.refused)) return kept.pending;
+		const entry = { pending: resolveFresh(address, auth, transport), until: Date.now() + 60_000, refused: false };
+		cache.set(address, entry);
+		entry.pending.then(source => { entry.until = source.expires - 60_000; }, error => {
+			if (cache.get(address) !== entry) return;
+			// an aborted press or a network failure is tried again next time; a refusal holds off warming for ten minutes
+			if (error instanceof ListenBlocked) Object.assign(entry, { refused: true, until: Date.now() + 600_000 });
+			else cache.delete(address);
+		});
+		return entry.pending;
+	}
+
+	/**
+	 * The audio of a gated track for a press: credential, verified record and where to fetch the blob. Without
+	 * `validate` it is kept per account until its credential is near expiry, so a track warmed ahead of the press
+	 * (on screen, next in the queue) starts with one blob request.
+	 */
+	function resolveGatedAudio(address: string, auth: Pick<Auth<unknown>, 'agent'>, transport: SpaceAudioTransport<Key>, validate?: (record: RecordValue) => void): Promise<GatedAudioSource> {
+		return validate ? resolveFresh(address, auth, transport, validate) : remembered(address, auth, transport, true);
+	}
+
+	/** Resolves a gated track ahead of a press; quiet on failure. Whether it resolved says whether this account can play it. */
+	function warmGatedAudio(address: string, auth: Pick<Auth<unknown>, 'agent'>, transport: SpaceAudioTransport<Key>): Promise<boolean> {
+		return remembered(address, auth, transport, false).then(() => true, () => false);
+	}
+
+	async function resolveFresh(address: string, auth: Pick<Auth<unknown>, 'agent'>, transport: SpaceAudioTransport<Key>, validate?: (record: RecordValue) => void): Promise<GatedAudioSource> {
 		if (!auth.agent) throw new ListenBlocked('sign-in');
 		const uri = fromSpaceWire(address);
 		const agent = auth.agent;
@@ -162,6 +203,7 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 		const blobParams = new URLSearchParams({ space: wire, repo, cid: blob.ref.toString() });
 		return {
 			url: `${repoPds}/xrpc/com.atproto.space.getBlob?${blobParams}`,
+			expires: credential.expires,
 			size: blob.size,
 			mimeType: blob.mimeType,
 			async headers() {
@@ -195,7 +237,7 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 		return response;
 	}
 
-	return { credentialFor, signedFetch, resolveGatedAudio, openGatedAudio, openSpaceBlob };
+	return { credentialFor, signedFetch, resolveGatedAudio, warmGatedAudio, openGatedAudio, openSpaceBlob };
 }
 
 /** A PDS that sniffs uploads labels most iPhone .m4a files video/mp4 (an isom/mp42 brand); the audio inside still plays. */

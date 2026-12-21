@@ -8,9 +8,9 @@ import { createGatedAudio, isSpaceCredentialRequest, type GatedAudioSource } fro
 import { auth } from '$lib/auth';
 import type { PrivateArtwork } from '@plyr/next-core/publishing/private-music';
 import { MAX_ARTWORK_BYTES } from '@plyr/next-core/publishing/artwork-model';
-import { privateAudioUrl, releasePrivateAudio } from './private-audio';
+import { preparePrivateAudio, privateAudioUrl, readAheadPrivateAudio, releasePrivateAudio } from './private-audio';
 
-export const { resolveGatedAudio, openSpaceBlob } = createGatedAudio<P256Keypair, LexMap>({
+export const { resolveGatedAudio, warmGatedAudio, openSpaceBlob } = createGatedAudio<P256Keypair, LexMap>({
 	isSpaceAtUriString, createSpaceSigHeaders, encapsulate, formatMacRequest, parseSpaceToken,
 	RECORD_MAC_PROFILE, verifyRecord, isCid, isLexMap, lexParse
 });
@@ -20,6 +20,22 @@ export interface AudioSource {
 	/** Drives the element itself, for sources a plain `src` cannot play (HLS through hls.js). */
 	attach?(audio: HTMLAudioElement): void;
 	release?(): void;
+}
+
+/** Resolves a gated track before its press (and starts the streaming worker); true when this account may play it. */
+export function warmProtectedAudio(uri: string): Promise<boolean> {
+	const account = auth.getAuth();
+	if (!account.agent) return Promise.resolve(false);
+	void preparePrivateAudio().catch(() => undefined);
+	return warmGatedAudio(uri, account, { fetch: (url, init) => fetch(url, init), keypair: () => P256Keypair.create() });
+}
+
+/** Reads a gated track's audio ahead of its press (the track page, next in the queue) for an account that may play it. */
+export async function readAheadProtectedAudio(uri: string): Promise<void> {
+	const account = auth.getAuth();
+	if (!account.agent) return;
+	const source = await resolveGatedAudio(uri, account, { fetch: (url, init) => fetch(url, init), keypair: () => P256Keypair.create() });
+	await readAheadPrivateAudio(source);
 }
 
 /** The account once its session has been restored, so a signed-in listener is never told to sign in while it loads. */

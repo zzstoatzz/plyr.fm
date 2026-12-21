@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reducedMotion } from '$lib/motion';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -7,11 +8,17 @@
 	import { player } from '$lib/player.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Toasts from '$lib/ui/Toasts.svelte';
+	import PlayRefusalToast from '$lib/listening/PlayRefusalToast.svelte';
 	import LinksMenu from '$lib/LinksMenu.svelte';
-	import { accountIdentity } from '$lib/api';
 	import { mountPrefs, restorePrefs } from '$lib/prefs.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import PdsAudioSheet from '$lib/account/PdsAudioSheet.svelte';
+	import TermsPrompt from '$lib/account/TermsPrompt.svelte';
+	import AccountMenu from '$lib/account/AccountMenu.svelte';
+	import Sheet from '$lib/ui/Sheet.svelte';
+	import { pressMenu } from '$lib/listening/press-menu';
+	import { oneTimeHint } from '$lib/hints.svelte';
+	import { faces, lookUp } from '$lib/account/faces.svelte';
 	import { pdsAudio } from '$lib/account/pds-audio.svelte';
 	import { createDockPull } from '$lib/dock-pull';
 	import { navCollapsed, setNavCollapsed } from '$lib/nav';
@@ -38,17 +45,23 @@
 	}
 	const pull = createDockPull(() => player.openNowPlaying(), preloadNowPlaying);
 	let account = $state.raw(auth.getAuth());
-	let identity = $state.raw<{ did: string; avatar?: string; name?: string }>();
 	const did = $derived(account.did);
-	$effect(() => {
-		if (!did) return;
-		const owner = did;
-		const controller = new AbortController();
-		void accountIdentity(owner, controller.signal).catch(() => undefined).then(found => {
-			if (!controller.signal.aborted) identity = found ? { did: owner, ...found } : undefined;
-		});
-		return () => controller.abort();
-	});
+	const identity = $derived(did ? faces[did] : undefined);
+	$effect(() => { if (did) lookUp(did); });
+	// the desktop account chip opens the account menu above itself (beside it when the sidebar is collapsed)
+	let accountButton = $state<HTMLButtonElement>();
+	let accountMenu = $state<HTMLDivElement>();
+	let accountMenuOpen = $state(false);
+	$effect(() => { if (!did) accountMenuOpen = false; });
+	function placeAccountMenu(event: ToggleEvent) {
+		if (event.newState !== 'open' || !accountButton || !accountMenu) return;
+		const at = accountButton.getBoundingClientRect();
+		accountMenu.style.left = `${collapsed ? at.right + 8 : at.left}px`;
+		accountMenu.style.bottom = `${innerHeight - (collapsed ? at.bottom : at.top - 8)}px`;
+	}
+	// on phones, holding the you tab opens the same menu as a sheet
+	let accountSheet = $state<Sheet>();
+	const holdHint = oneTimeHint('you-tab.hold');
 	const links = [
 		{ path: '/', label: 'home', icon: 'ph_home', filled: 'ph_home_f' },
 		{ path: '/search', label: 'search', icon: 'ph_search', filled: 'ph_search_f' },
@@ -69,9 +82,10 @@
 	let slideEnd: ReturnType<typeof setTimeout> | undefined;
 	function toggleSidebar() {
 		if (matchMedia('(max-width: 720px)').matches) return;
+		accountMenu?.hidePopover();
 		const next = !collapsed;
 		clearTimeout(slideEnd);
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		if (reducedMotion()) {
 			sliding = false;
 			collapsed = next;
 			setNavCollapsed(next);
@@ -274,7 +288,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={shortcuts} />
+<svelte:window onkeydown={shortcuts} onresize={() => { if (accountMenuOpen) accountMenu?.hidePopover(); }} />
 <a class="skip" href="#main">skip to content</a>
 <input bind:this={keyboardProxy} class="keyboard-proxy" type="search" tabindex="-1" aria-hidden="true" autocomplete="off" />
 
@@ -309,15 +323,25 @@
 		{/each}
 		<div class="nav-spacer" aria-hidden="true"></div>
 		{#if account.did}
-			<a href={resolve('/(app)/portal')} class="account" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>
-				<span class="profile-avatar"><Artwork src={identity?.did === did ? identity?.avatar : undefined} fallbackIcon="user" eager /></span>
+			{#snippet chip()}
+				<span class="profile-avatar"><Artwork src={identity?.avatar} fallbackIcon="user" eager /></span>
 				<span class="tab-label label">you</span>
-				<span class="who"><strong>{(identity?.did === did && identity?.name) || (account.handle ? '@' + account.handle : 'your account')}</strong>{#if account.handle && identity?.did === did && identity?.name}<small>@{account.handle}</small>{/if}</span>
-			</a>
+				<span class="who"><strong>{identity?.name || (account.handle ? '@' + account.handle : 'your account')}</strong>{#if account.handle && identity?.name}<small>@{account.handle}</small>{/if}</span>
+			{/snippet}
+			<a href={resolve('/(app)/portal')} class="account phone-only" use:pressMenu={() => { holdHint.dismiss(); accountSheet?.show(); }} oncontextmenu={event => event.preventDefault()} draggable="false" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>{@render chip()}</a>
+			<button bind:this={accountButton} type="button" class="account desktop-only" class:open={accountMenuOpen} class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined} popovertarget="account-menu" aria-expanded={accountMenuOpen}>
+				{@render chip()}<span class="updown"><Icon name="ph_updown" size={14} /></span>
+			</button>
 		{:else}
 			<a class="sign-in" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: page.url.pathname + page.url.search })} class:active={page.url.pathname === '/login'}><Icon name="ph_user" size={22} /><span class="label">sign in</span></a>
 		{/if}
 	</nav>
+	{#if account.did}
+		<div bind:this={accountMenu} id="account-menu" class="account-menu" popover="auto" onbeforetoggle={placeAccountMenu} ontoggle={event => { accountMenuOpen = event.newState === 'open'; }}>
+			{#if accountMenuOpen}<AccountMenu close={() => accountMenu?.hidePopover()} />{/if}
+		</div>
+		<Sheet bind:this={accountSheet} title="your accounts"><div class="account-sheet"><AccountMenu close={() => accountSheet?.close()} /></div></Sheet>
+	{/if}
 	<main id="main" tabindex="-1">{@render children()}</main>
 	{#if queuePanelOpen}
 		<aside data-testid="queue-panel">
@@ -330,9 +354,11 @@
 
 {#if account.did}
 	<PdsAudioSheet />
+	<TermsPrompt />
 {/if}
 
 <Toasts />
+<PlayRefusalToast />
 {#if player.current}
 	{#await import('$lib/PlayerDock.svelte') then { default: Dock }}<Dock onQueue={toggleQueue} {queuePage} {pull} />{/await}
 {/if}
@@ -388,7 +414,9 @@
 		nav .search-field.active { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); font-weight: 500; }
 		.nav-spacer { flex: 1; min-height: 1.5rem; }
 		nav .account { gap: 0.625rem; min-height: 3.25rem; padding: 0.5rem 0.625rem; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 0.875rem; background: var(--surface); }
-		nav .account.active { background: var(--raised); }
+		nav .account.active, nav .account.open { background: var(--raised); }
+		nav button.account { width: 100%; color: var(--text); text-align: start; cursor: pointer; }
+		nav .account .updown { display: flex; color: var(--muted); }
 		nav .account .profile-avatar, nav .account .profile-avatar :global(svg) { width: 2.125rem; height: 2.125rem; }
 		nav .account .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 		.who { display: grid; min-width: 0; flex: 1; line-height: 1.2; }
@@ -398,20 +426,20 @@
 		.sidebar-toggle { margin-left: auto; width: 2.25rem; justify-content: center; padding: 0; color: var(--faint); }
 		.sidebar-toggle .label, .collapsed nav .label { position: absolute; left: calc(100% + 0.5rem); top: 50%; z-index: 1; padding: 0.3rem 0.55rem; border: 1px solid var(--line); border-radius: 0.5rem;
 			background: var(--surface); color: var(--text); box-shadow: 0 0.25rem 0.9rem rgb(0 0 0 / 0.16); font: 500 var(--t-13-6)/1.2 system-ui, sans-serif;
-			transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+			transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity var(--fade-quick); }
 		.frame:not(.collapsed) .sidebar-toggle .label { top: calc(100% + 0.35rem); left: auto; right: 0; transform: none; }
 		.sidebar-toggle .label kbd { margin-left: 0.25rem; color: var(--faint); font: inherit; }
 		nav :is(a, button):is(:hover, :focus-visible) > .label { opacity: 1; transition-delay: 0.35s; }
 		nav .sidebar-toggle { position: relative; }
 		/* sliding: words fade while the rail's width animates; the rail clips whatever is still wider than it */
-		nav :is(.brand, .search-field > .label, .search-field kbd, a > .label, .account .who, .group-label, .brand-row :global(.trigger)) { transition: opacity 0.14s ease-out; }
+		nav :is(.brand, .search-field > .label, .search-field kbd, a > .label, .account .who, .group-label, .brand-row :global(.trigger)) { transition: opacity var(--fade-quick) ease-out; }
 		.sliding nav { overflow: hidden; }
 		.sliding nav :is(.brand, .search-field > .label, .search-field kbd, a > .label, .account .who, .group-label, .brand-row :global(.trigger)) { opacity: 0; transition-duration: 0.1s; }
 		.sliding nav .sidebar-toggle .label { display: none; }
 		/* the open sidebar names its toggle only on hover; collapsed, every item does */
 		.collapsed nav { overflow: visible; z-index: 7; }
 		.collapsed nav :is(a, button) { position: relative; }
-		.collapsed .brand-row :global(.trigger), .collapsed nav .brand, .collapsed nav .search-field kbd, .collapsed .who { display: none; }
+		.collapsed .brand-row :global(.trigger), .collapsed nav .brand, .collapsed nav .search-field kbd, .collapsed .who, .collapsed .updown { display: none; }
 		.collapsed .sidebar-toggle { margin-left: 0; width: 100%; height: 2.5rem; }
 		.collapsed nav .search-field { justify-content: center; padding: 0; background: none; border-color: transparent; }
 		.collapsed nav .search-field:hover { background: var(--raised); }
@@ -421,6 +449,8 @@
 		.collapsed nav .account .tab-label { width: auto; height: auto; overflow: visible; clip-path: none; }
 		.collapsed .group-label { height: 1px; margin: 0.9rem 0.6rem; padding: 0; overflow: hidden; color: transparent; background: var(--line); }
 	}
+	.account-sheet { padding: 0 0.6rem; }
+	.account-menu { position: fixed; inset: auto auto 0 0; width: 17.5rem; overflow: visible; margin: 0; padding: 0.3rem; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 0.875rem; box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.3); }
 	.shortcuts { width: min(30rem, calc(100% - 2rem)); height: fit-content; max-height: calc(100dvh - 2rem); margin: auto; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
 	.shortcuts header, .shortcuts dl div { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 	.shortcuts h2 { font-size: 1.2rem; }
@@ -444,6 +474,7 @@
 		nav :is(a, button).active, nav :is(a, button).active:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 700; }
 		nav :is(a, button):focus-visible { outline-offset: -3px; }
 		nav .account .profile-avatar, nav .account .profile-avatar :global(svg) { width: 1.5rem; height: 1.5rem; }
+		nav a.account { -webkit-touch-callout: none; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
 		dialog:not(.shortcuts) { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
 		dialog.now-sheet { overscroll-behavior: contain; }
 		.now-sheet::backdrop { background: rgb(0 0 0 / var(--player-backdrop, 0.18)); }

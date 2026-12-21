@@ -15,6 +15,7 @@
   import Icon from '$lib/ui/Icon.svelte';
   import CollectionJournal from './CollectionJournal.svelte';
   import { collectionJournal } from './CollectionJournal.svelte.ts';
+  import { onlyYou, playlistSpace, spacePlaylists } from './only-you';
 
   let { account, track, done, busy = $bindable(false) }: { account: ReturnType<typeof auth.getAuth>; track: Track; done: () => void; busy?: boolean } = $props();
   const pds = untrack(() => createPds(account));
@@ -30,13 +31,20 @@
   // The account's playlists live for the session: the picker opens on them, and its own adds and creates update them in place.
   const did = untrack(() => account.did);
   let lists = $state.raw(ownPlaylists.snapshot(did));
+  // only-you playlists first; an only-you track can only go into one of those
+  const allowed = untrack(() => account.playlistSpaces);
+  let hidden = $state.raw(onlyYou.snapshot(did, allowed));
+  const closedTrack = untrack(() => track.record.uri.includes('/space/'));
+  const shown = $derived([...hidden.data, ...(closedTrack ? [] : lists.data)]);
   onMount(() => {
     live = true;
     void journal.refresh();
     const stop = ownPlaylists.subscribe(() => { lists = ownPlaylists.snapshot(did); });
+    const stopHidden = onlyYou.subscribe(() => { hidden = onlyYou.snapshot(did, allowed); });
     if (did) ownPlaylists.open(did);
+    if (did && allowed) void onlyYou.open(did);
     lists = ownPlaylists.snapshot(did);
-    return () => { live = false; stop(); };
+    return () => { live = false; stop(); stopHidden(); };
   });
 
   function announce(label: string, status: PlaylistAddStatus, id: string, created = false) {
@@ -52,6 +60,12 @@
     adding = list.id;
     error = '';
     try {
+      if (spacePlaylists.isOnlyYou(list)) {
+        const added = await playlistSpace(account).add(list.record.rkey, track);
+        if (did && added === 'saved') void onlyYou.open(did, true);
+        if (current()) announce(playlistName(list), added === 'present' ? 'present' : 'indexed', list.id);
+        return;
+      }
       const status = await pds.addToPlaylist(list.record.uri, track);
       if (did && (status === 'indexed' || status === 'pending')) ownPlaylists.added(did, list.record.uri, track);
       if (current()) announce(playlistName(list), status, list.id);
@@ -113,20 +127,23 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <hr>
   <div class="lists">
-    {#if lists.data.length}
+    {#if shown.length}
       <ul aria-label="your playlists">
-        {#each lists.data as list (list.id)}
+        {#each shown as list (list.id)}
           <li>
             <button type="button" class="row" disabled={busy} aria-busy={adding === list.id} aria-label={`${playlistName(list)}, ${playlistTrackCount(list)}`} onclick={() => add(list)}>
               <span class="thumb"><Artwork src={list.media?.artwork?.url} fallbackIcon="music" /></span>
-              <span class="name"><span class="truncate">{playlistName(list)}</span><small>{playlistTrackCount(list)}</small></span>
+              <span class="name"><span class="truncate">{#if spacePlaylists.isOnlyYou(list)}<span class="lock" role="img" aria-label="only you"><Icon name="lock" size={13} /></span>{/if}{playlistName(list)}</span><small>{playlistTrackCount(list)}</small></span>
               {#if adding === list.id}<span class="spin" aria-hidden="true"></span>{:else}<Icon name="plus" size={18} />{/if}
             </button>
           </li>
         {/each}
       </ul>
     {/if}
-    {#if lists.data.length}
+    {#if closedTrack}
+      {#if !allowed}<p class="state">only-you tracks go in playlists only you can see. sign in again to make one.</p>
+      {:else if !hidden.data.length && !hidden.loading}<p class="state">only-you tracks go in playlists only you can see. make one from your library.</p>{/if}
+    {:else if lists.data.length}
       <LoadMore cursor={lists.cursor} loading={lists.loading} error={lists.error} label="playlists" load={() => did && ownPlaylists.more(did)} retry={() => did && ownPlaylists.retry(did)} />
     {:else if lists.error}
       <p class="state" role="alert">{lists.error}</p>
@@ -140,6 +157,7 @@
 </div>
 
 <style>
+  .lock { display: inline-flex; vertical-align: -0.1em; margin-right: 0.3rem; color: var(--faint); }
   .picker { display: flex; flex-direction: column; min-height: 0; flex: 1; }
   .lists { overflow-y: auto; min-height: 0; flex: 1; overscroll-behavior: contain; }
   .lists :global(.state), .lists :global(.text-button), .lists :global(.more), .journal, .error { margin-inline: 1.25rem; }
@@ -157,7 +175,4 @@
   .create input { flex: 1; min-width: 0; height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--accent); border-radius: 0.6rem; background: var(--bg); }
   .go { flex: none; height: 2.75rem; padding: 0 0.95rem; border: 0; border-radius: 0.6rem; background: var(--accent); color: var(--on-accent); font-weight: 650; white-space: nowrap; }
   .error { color: var(--text); font-size: var(--t-14); padding: 0.3rem 0; }
-  .spin { width: 1rem; height: 1rem; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
 </style>

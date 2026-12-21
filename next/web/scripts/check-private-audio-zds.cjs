@@ -75,7 +75,7 @@ async function checkOwnerTrack(page, audio, previousSource, origin, appView, coo
       const filename = path.join(dist, new URL(request.url()).pathname);
       await route.fulfill({ path: filename }).catch(() => route.abort());
     });
-    await anonymous.route('https://api.next.plyr.fm/**', route => route.abort());
+    await anonymous.route('https://api.plyr.fm/**', route => route.abort());
     const guest = await anonymous.newPage();
     await guest.goto(page.url());
     await guest.getByRole('heading', { name: 'track not found' }).waitFor();
@@ -164,7 +164,7 @@ async function checkOwnerTrack(page, audio, previousSource, origin, appView, coo
       });
     });
     await context.route('https://typeahead.waow.tech/**', route => route.fulfill({ json: { actors: [] } }));
-    await context.route('https://api.next.plyr.fm/**', route => {
+    await context.route('https://api.plyr.fm/**', route => {
       requestsToAppView.push(route.request().url() + (route.request().postData() ?? ''));
       const url = new URL(route.request().url());
       if (route.request().method() !== 'GET') return route.abort();

@@ -38,7 +38,7 @@ radioAudio.writeUInt32LE(radioAudio.length - 8, 4); radioAudio.writeUInt32LE(rad
       const body = request.postDataJSON();
       if (body.collection === collection) scrobbles.push(body);
     });
-    await page.route('https://api.next.plyr.fm/**', route => {
+    await page.route('https://api.plyr.fm/**', route => {
       const url = new URL(route.request().url());
       if (method(url) === 'getPlayback' && names(url, track.id)) return route.fulfill({ json: {
         availability: { status: 'available', delivery: { url: audioUrl } }

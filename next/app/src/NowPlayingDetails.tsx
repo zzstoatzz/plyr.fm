@@ -4,16 +4,18 @@ import { ArrowRight, ArrowSquareOut, CaretDown, CaretRight as ChevronRight, Care
 import { Linking, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { shortDate } from '@plyr/next-core/dates';
 import { offerLabel } from '@plyr/next-core/selling';
+import { boughtCount, boughtLine, buyerName, storeCheckout } from '@plyr/next-core/track-buyers';
 import { tagColors } from '@plyr/next-core/tag-colors';
 import { Pill } from './HeroPieces';
 import { toast } from './toast';
 import { useTrackSelling } from './selling/use-selling';
+import { OwnedLine, useOwnership, useTrackBuyers } from './ownership';
 import { useBuyLinks } from './selling/storefront';
 import type { Track } from '@plyr/next-core/api';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { useAppearance } from './appearance';
 import { trackTags } from './track-extras';
-import { Cover, artistName } from './CatalogPieces';
+import { Cover, Row, artistName } from './CatalogPieces';
 import { Marquee } from './Marquee';
 import { Prose, Text } from './Text';
 import { PlayingWave } from './PlayingWave';
@@ -52,7 +54,7 @@ export function NowPlayingDetails({ track, plays, navigate, position, playing, s
           <ChevronRight size={20} color={theme.muted} />
         </Pressable>
       </View>
-      {profile.bio ? <Prose numberOfLines={4} style={{ ...body, color: theme.muted }}>{profile.bio}</Prose> : null}
+      {profile.bio ? <Prose links testID="now-playing-artist-bio" numberOfLines={4} style={{ ...body, color: theme.muted }}>{profile.bio}</Prose> : null}
     </View>
     <View testID="now-playing-about" style={[styles.about, { borderColor: theme.line }]}>
       {!privateTrack && <Facts track={track} plays={plays} />}
@@ -66,7 +68,7 @@ export function NowPlayingDetails({ track, plays, navigate, position, playing, s
         <Tags track={track} navigate={navigate} />
         <Buy track={track} />
       </>}
-      {prose ? <Prose style={body}>{prose}</Prose> : null}
+      {prose ? <Prose links style={body}>{prose}</Prose> : null}
       <AccessSummary track={track} style={quiet} />
       {chapters.length > 0 && <Text accessibilityRole="header" aria-level={2} style={{ ...body, fontWeight: '700' }}>tracklist <Text style={{ ...body, color: theme.faint }}>{chapters.length}</Text></Text>}
       {chapters.length > 0 && <Chapters chapters={chapters} position={position} playing={playing} seek={seek} />}
@@ -98,15 +100,33 @@ export function Tags({ track, navigate, centered, testID = 'now-playing-tags' }:
   </View>;
 }
 
+/** The buy link (the artist's own, else the store their receipt rule names) and, beside it, who bought the track. */
 function Buy({ track }: { track: Track }) {
   const theme = useAppearance();
   const { offer: listed } = useTrackSelling(track);
-  const offer = useBuyLinks() ? listed : undefined;
-  if (!offer) return null;
+  const buyers = useTrackBuyers(track.id);
+  // a buyer (or the artist) sees that they own it, never a link to buy it again
+  const owned = useOwnership(track);
+  const [open, setOpen] = useState(false);
+  const store = storeCheckout(buyers?.goods ?? []);
+  const checkout = !useBuyLinks() || owned ? undefined : listed ? { url: listed.url, label: offerLabel(listed) } : store ? { url: store.url, label: `on ${store.store}` } : undefined;
+  const people = buyers?.data ?? [];
+  if (!checkout && !people.length && owned?.kind !== 'bought') return null;
   return <View style={styles.buy}>
-    <Pill outline role="link" icon={<ArrowSquareOut size={18 * theme.scale} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}
-      accessibilityLabel={`Buy ${track.metadata.title}, ${offerLabel(offer)}, opens your browser`}
-      onPress={() => void Linking.openURL(offer.url).catch(() => toast.error('couldn’t open that link'))} />
+    <OwnedLine owned={owned} />
+    {checkout && <Pill outline role="link" icon={<ArrowSquareOut size={18 * theme.scale} color={theme.accent} />} label={`buy · ${checkout.label}`}
+      accessibilityLabel={`Buy ${track.metadata.title}, ${checkout.label}, opens your browser`}
+      onPress={() => void Linking.openURL(checkout.url).catch(() => toast.error('couldn’t open that link'))} />}
+    {people.length > 0 && <Pressable testID="now-playing-bought" accessibilityRole="button" accessibilityLabel={`${boughtLine(people.length)}, see who`} onPress={() => setOpen(true)} style={styles.bought}>
+      <View style={styles.faces}>{people.slice(0, 3).map((person, index) =>
+        <View key={person.did} style={[styles.face, { borderRadius: 14, marginLeft: index ? -8 : 0, borderColor: theme.background }]}><Cover uri={person.profile?.avatar_url} size={24} round instant /></View>)}</View>
+      <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14.5 * theme.scale }}><Text style={{ color: theme.text, fontWeight: '700' }}>{boughtCount(people.length)}</Text> bought this</Text>
+    </Pressable>}
+    {open && <Sheet title="bought by" close={() => setOpen(false)}>
+      {people.map(person => <Row key={person.did} round image={person.profile?.avatar_url} title={buyerName(person)}
+        subtitle={person.profile?.handle ? `@${person.profile.handle}` : undefined}
+        href={{ pathname: '/u/[handle]', params: { handle: person.profile?.handle || person.did } }} onNavigate={() => setOpen(false)} />)}
+    </Sheet>}
   </View>;
 }
 
@@ -121,7 +141,7 @@ export function AlbumLink({ track, navigate }: { track: Track; navigate: (target
     <Marquee text={name ?? ''} style={text(hovered)} />
   </>;
   if (!id) return <View style={styles.album}>{content()}</View>;
-  return <Pressable accessibilityRole="link" accessibilityLabel={`Album: ${name}`} onPress={() => navigate({ pathname: '/album/[id]', params: { id } })} style={styles.album}>
+  return <Pressable testID="now-playing-album" accessibilityRole="link" accessibilityLabel={`Album: ${name}`} onPress={() => navigate({ pathname: '/album/[id]', params: { id } })} style={styles.album}>
     {({ hovered }: { pressed: boolean; hovered?: boolean }) => content(hovered)}
   </Pressable>;
 }
@@ -168,7 +188,7 @@ function Likers({ track, count, style }: { track: Track; count: number; style: o
 }
 
 /** A tracklist read from the description. Each line jumps there; the playing one is marked. */
-function Chapters({ chapters, position, playing, seek }: { chapters: Chapter[]; position: number; playing: boolean; seek?: (seconds: number) => void }) {
+export function Chapters({ chapters, position, playing, seek }: { chapters: Chapter[]; position: number; playing: boolean; seek?: (seconds: number) => void }) {
   const theme = useAppearance();
   const [all, setAll] = useState(false);
   const now = currentChapter(chapters, position);
@@ -217,7 +237,8 @@ const styles = StyleSheet.create({
   centered: { justifyContent: 'center' },
   tagTarget: { minHeight: 44, maxWidth: '100%', justifyContent: 'center' },
   tag: { minHeight: 30, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, justifyContent: 'center' },
-  buy: { flexDirection: 'row', maxWidth: '100%' },
+  buy: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 6, maxWidth: '100%' },
+  bought: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   chapter: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 36, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 8 },
   stamp: { textAlign: 'right', fontVariant: ['tabular-nums'] },
 });

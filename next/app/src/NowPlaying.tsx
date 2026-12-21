@@ -1,5 +1,6 @@
 import { trackArtwork } from '@plyr/next-core/artwork';
-import { ChatCircle, CaretDown as ChevronDown, Playlist as ListMusic, Radio as RadioTower } from './icons';
+import { ChatCircle, CaretDown as ChevronDown, Devices, Playlist as ListMusic, Radio as RadioTower } from './icons';
+import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
 import { Text } from './Text';
 import { Marquee } from './Marquee';
 import Slider from './Slider';
@@ -16,7 +17,7 @@ import { TrackLikes } from './TrackLikes';
 import { isBroadcast, radioStationPath } from '@plyr/next-core/radio';
 import { usePlayCount } from './use-play-count';
 import { PlayerControl } from './PlayerControl';
-import { usePlayback } from './playback';
+import { usePlayback, usePlaybackTime } from './playback';
 import { usePlayerDismiss } from './use-player-dismiss';
 import { PullDetector, PullRoot, usePlayerPull } from './player-pull';
 import { PlayerFlight } from './PlayerFlight';
@@ -26,7 +27,7 @@ import { ChapterWheel, type WheelOutside } from './ChapterWheel';
 import { Coachmark } from './Coachmark';
 import { markHintSeen, useHintPending } from './hints';
 import { measure, playerSheet, setFlying, type Rect } from './player-sheet';
-import { artLeft, flightSteps, titleLeft } from './player-flight-path';
+import { artLeft, flightSteps, titleLeft } from '@plyr/next-core/motion/flight';
 import { CommentsView, CoverComments } from './TimedComments';
 import { CommentComposer } from './CommentComposer';
 import { listenBlock, signInLabel } from '@plyr/next-core/listen-blocked';
@@ -34,6 +35,9 @@ import { useTrackComments } from './track-comments';
 import { useFreshTrack } from './fresh-tracks';
 import { NowPlayingMenu } from './NowPlayingMenu';
 import { SleepTimerChip } from './sleep-timer';
+import { WaysIn, useWaysIn } from './access/WaysIn';
+import { useTrackSelling } from './selling/use-selling';
+import { springTiming } from './motion';
 
 const AnimatedSafeAreaView = Animated.createAnimatedComponent(SafeAreaView);
 const titleOriginFade = [0.05, 0.25] as const;
@@ -48,6 +52,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   track: Track; close: () => void; navigate: (target: Href) => void;
 }) {
   const player = usePlayback();
+  const heard = usePlaybackTime();
   const returnTo = usePathname();
   // the queue holds the track as it was when queued; now playing shows it as the appview has it now
   const track = useFreshTrack(queued, !player.privatePlayback && !isBroadcast(queued));
@@ -88,9 +93,10 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const hintSlot = 68 * theme.scale;
   const artwork = Math.max(1, Math.min(width - 40, 560));
   const duration = player.status.duration || track.metadata.duration_seconds || 0;
-  const position = Math.max(0, Math.min(duration, scrub?.id === track.id ? scrub.seconds : player.seekPreview ?? player.status.currentTime));
+  const position = Math.max(0, Math.min(duration, scrub?.id === track.id ? scrub.seconds : player.seekPreview ?? heard));
   const updateScrub = (seconds: number) => setScrub({ id: track.id, seconds });
-  const playing = player.status.playing;
+  const playing = player.playingAnywhere;
+  const [playOn, setPlayOn] = useState(false);
   useEffect(() => {
     if (!morph) { setRects(undefined); setMeasured(true); return; }
     if (!shown) return;
@@ -113,7 +119,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const titleEnd = useRef({ hero: 0, body: 0, meta: 0 });
   const condense = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(condense, { toValue: condensed ? 1 : 0, duration: theme.reduceMotion ? 0 : 160, useNativeDriver: true }).start();
+    springTiming(condense, condensed ? 1 : 0, 'snap', { reduce: theme.reduceMotion }).start();
   }, [condensed, condense, theme.reduceMotion]);
   useLayoutEffect(() => {
     playerSheet.modal = true;
@@ -264,7 +270,8 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                 {block && (signIn ? <Pressable testID="now-playing-sign-in" accessibilityRole="link" hitSlop={8} style={styles.block}
                   onPress={() => navigate({ pathname: '/login', params: { return_to: `/track/${track.id}` } })}>
                   <Text style={[caption, styles.blockText]}><Text style={{ color: theme.accent, fontWeight: '700', textDecorationLine: 'underline' }}>{signIn}</Text>{error?.slice(signIn.length)}</Text>
-                </Pressable> : <Text accessibilityLiveRegion="polite" style={[caption, styles.block, styles.blockText]}>{error}</Text>)}
+                </Pressable> : block === 'no-access' ? <View style={styles.block}><NoAccess track={track} message={error} /></View>
+                  : <Text accessibilityLiveRegion="polite" style={[caption, styles.block, styles.blockText]}>{error}</Text>)}
               </View>
               <View style={styles.transport}>
                 {!player.live && <View><PlayerControl large icon={SkipBack} label="Previous" onPress={player.previous} /></View>}
@@ -272,6 +279,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                   onPress={() => player.setPlaying(!playing)} primary large busy={player.loading} /></View>
                 {!player.live && <View><PlayerControl large icon={SkipForward} label="Next" onPress={() => void player.next()} /></View>}
               </View>
+              {!player.live && <PlayingElsewhereBar openList={() => setPlayOn(true)} />}
               <View style={styles.utilities}>
                 {!player.privatePlayback && !isBroadcast(track) && <View><TrackLikes key={track.id} track={track} iconOnly returnTo={returnTo} /></View>}
                 {!player.privatePlayback && <View><ShareLink compact path={player.live ? radioStationPath(player.live.station) : `/track/${encodeURIComponent(track.id)}`} /></View>}
@@ -285,6 +293,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                     </>;
                   }}
                 </Pressable></View>}
+                {!player.live && !player.elsewhere && player.devices.length > 1 && <View><PlayerControl icon={Devices} label="Play on another device" onPress={() => setPlayOn(true)} /></View>}
                 <View>{player.live ? <PlayerControl icon={RadioTower} label="Stations" onPress={() => navigate('/radio')} />
                   : <PlayerControl icon={ListMusic} label="Queue" onPress={() => navigate('/queue')} />}</View>
               </View>
@@ -312,7 +321,16 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
         </View>
       </AnimatedSafeAreaView></PullDetector>
     </View>;
-  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot></Modal>;
+  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot>{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}</Modal>;
+}
+
+/** the artist's rules don't let this account in: every way in, as the track page shows them, in place of the refusal */
+function NoAccess({ track, message }: { track: Track; message?: string | null }) {
+  const theme = useAppearance();
+  const { offer, support } = useTrackSelling(track);
+  const ways = useWaysIn(track, offer, support);
+  if (ways.space && !ways.admitted && !ways.owned) return <WaysIn track={track} view={ways} />;
+  return <Text accessibilityLiveRegion="polite" style={[{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }, styles.blockText]}>{message}</Text>;
 }
 
 const styles = StyleSheet.create({

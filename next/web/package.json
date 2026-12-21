@@ -29,7 +29,10 @@
     "check:outbox": "node scripts/check-play-outbox-storage.cjs",
     "check:likers": "node scripts/check-likers.cjs",
     "check:playing-levels": "node scripts/check-playing-levels.cjs",
-    "check:paged-lists": "node scripts/check-paged-lists.cjs"
+    "check:paged-lists": "node scripts/check-paged-lists.cjs",
+    "check:tab-reads": "node scripts/check-tab-reads.cjs",
+    "check:track-row": "node scripts/check-track-row.cjs",
+    "check:handle-typeahead": "node scripts/check-handle-typeahead.cjs"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0.10",

@@ -40,9 +40,7 @@ class _CookieHandler(_Handler):
 
 
 def test_parse_target_applies_scheme_default_ports() -> None:
-    assert parse_target("https://next.plyr.fm") == HttpTarget(
-        "https", "next.plyr.fm", 443
-    )
+    assert parse_target("https://plyr.fm") == HttpTarget("https", "plyr.fm", 443)
     assert parse_target("http://127.0.0.1:8000/") == HttpTarget(
         "http", "127.0.0.1", 8000
     )
@@ -52,11 +50,11 @@ def test_parse_target_applies_scheme_default_ports() -> None:
     "value",
     [
         "next.plyr.fm",
-        "ftp://next.plyr.fm",
+        "ftp://plyr.fm",
         "https://user@next.plyr.fm",
-        "https://next.plyr.fm/v1/tracks",
-        "https://next.plyr.fm?limit=1",
-        "https://next.plyr.fm:invalid",
+        "https://plyr.fm/v1/tracks",
+        "https://plyr.fm?limit=1",
+        "https://plyr.fm:invalid",
     ],
 )
 def test_parse_target_rejects_ambiguous_base_urls(value: str) -> None:

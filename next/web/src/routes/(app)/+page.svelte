@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { reducedMotion } from '$lib/motion';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { tagColors } from '@plyr/next-core/tag-colors';
 	import { palettes } from '@plyr/next-core/colors';
 	import { resolve } from '$app/paths';
@@ -7,6 +8,7 @@
 	import type { Snapshot } from '@sveltejs/kit';
 	import type { Track } from '@plyr/next-core/api';
 	import { api } from '$lib/api';
+	import { homeKey, reads } from '$lib/session-reads';
 	import { player } from '$lib/player.svelte';
 	import { artistContext } from '@plyr/next-core/play-context';
 	import PlayButton from '$lib/ui/PlayButton.svelte';
@@ -160,25 +162,36 @@
 		}
 	}
 
-	async function refresh(): Promise<RefreshResult> {
+	async function refresh(quiet = false): Promise<RefreshResult> {
 		const source = data.latest;
 		const before = await latest.then(page => page.data, () => []);
 		chartRequest?.abort();
+		const key = homeKey({ tags: data.tags, hidden: data.hidden });
+		reads.latest.forget(key);
+		reads.chart.forget(`${period}:10`);
 		const [page, entries] = await Promise.all([
-			api.tracks({ limit: 24, tag: data.tags, hidden_tag: data.hidden }),
-			data.tags.length ? Promise.resolve(null) : api.chart(period, 10).then(result => result.data, () => undefined),
-			following?.reload()
+			reads.latest.load(key),
+			data.tags.length ? Promise.resolve(null) : reads.chart.load(`${period}:10`).catch(() => undefined),
+			quiet ? undefined : following?.reload()
 		]);
 		if (source !== data.latest) return { ok: false };
-		refreshed = { source, value: Promise.resolve(page) };
+		// a quiet check that found the same tracks leaves the list (and any pages loaded under it) alone
+		const same = before.length === page.data.length && before.every((track, index) => track.id === page.data[index].id);
+		if (!(quiet && same)) refreshed = { source, value: Promise.resolve(page) };
 		if (entries !== undefined && entries !== null) selectedChart = Promise.resolve(entries);
 		const fresh = newAtTop(before, page.data);
 		if (fresh) void tick().then(() => highlight(page.data.slice(0, fresh).map(track => track.id)));
 		return { ok: true, fresh };
 	}
 
+	// home came back from the session's copy after it got old: fetch behind it and swap in place
+	$effect(() => {
+		if (!data.stale) return;
+		untrack(() => void refresh(true).catch(() => {}));
+	});
+
 	function highlight(ids: string[]) {
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		if (reducedMotion()) return;
 		const tint = getComputedStyle(home).getPropertyValue('--accent').trim();
 		for (const id of ids) {
 			home.querySelector(`[data-testid="home-track-row"][data-track-id="${CSS.escape(id)}"]`)?.animate(
@@ -265,13 +278,13 @@
 		{/if}
 	{/await}
 	{#if !data.tags.length}<FollowingLatest bind:this={following} />{/if}
-	<section class="latest" aria-labelledby="home-latest">
+	<section class="latest one-line-rows" aria-labelledby="home-latest">
 		<header><h2 id="home-latest" tabindex="-1">{data.tags.length ? data.tags.join(' + ') : 'latest'}</h2>{#if data.tags.length}<a href={resolve('/')}>all tracks</a>{:else}<span>newest first</span>{/if}</header>
 		{#await data.discovery then tags}
 			{@const picked = data.tags.map(name => tags.find(tag => tag.name === name) ?? { name, track_count: undefined })}
 			{@const rest = tags.filter(tag => !data.tags.includes(tag.name) && !prefs.hiddenTags.includes(tag.name))}
 			{#if picked.length || rest.length}
-				<nav class="tag-shelf" aria-label="Browse by tag">
+				<nav class="tag-shelf" aria-label="Browse by tag" data-testid="home-tags">
 					{#each [...picked, ...rest] as tag (tag.name)}
 						{@const selected = data.tags.includes(tag.name)}
 						{@const light = tagColors(tag.name, palettes.light.background, selected)}
@@ -389,11 +402,6 @@
 	@media (min-width: 1240px) {
 		.home { grid-template-columns: minmax(0, 1fr) clamp(19rem, 25%, 25rem); column-gap: 2.75rem; }
 		.rail > :global(.tile) { min-height: 9.5rem; }
-		/* rows go to one line: plays, likes and when line up in columns before the hover actions */
-		.latest :global(.track) { min-height: 4rem; }
-		.latest :global(.name) { grid-template-columns: minmax(0, 1fr) auto; column-gap: 2rem; align-items: center; }
-		.latest :global(.name > a) { grid-column: 1; }
-		.latest :global(.metrics) { grid-column: 2; grid-row: 1 / 3; display: grid; grid-template-columns: 3.25rem 3.25rem 4.5rem; gap: 0.5rem; font-size: var(--t-12-8); }
 	}
 	@media (max-width: 900px) {
 		.main, .rail { display: contents; }

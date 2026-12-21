@@ -1,5 +1,5 @@
 # workflows
 
-Use the [environment workflow](../../docs/internal/deployment/environments.md)
-for staging and production release behavior. Preserve that separation when
-changing workflow triggers or dependencies.
+A merge to main deploys production; there is no staging. See the
+[environment doc](../../docs/internal/deployment/environments.md) for which
+workflow deploys what.
