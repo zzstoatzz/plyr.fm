@@ -74,8 +74,8 @@ To add a provider:
    rule's issuer and good. Cover it with fixtures from real records and
    a fuzz target, like `attested.zig`.
 3. Add it to `providers.builtin`, add a matching `ReceiptProvider` (name and
-   checkout link) to `next/core/src/access/providers.ts`, and switch it on for
-   the pilot artists in `RECEIPT_PROVIDERS` / `RECEIPT_ARTISTS`.
+   checkout link) to `next/core/src/access/providers.ts`, and switch it on in
+   `RECEIPT_PROVIDERS` (and, while piloting it, limit it with `RECEIPT_ARTISTS`).
 
 Atmosphere Money is not a receipt provider: it attests payments, which the
 `supporter` and `purchase` rules already read. A store that takes payments
