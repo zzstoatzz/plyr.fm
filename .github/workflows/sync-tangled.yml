@@ -8,6 +8,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/sync-tangled.yml]
 
 permissions:
   contents: read
@@ -44,6 +46,10 @@ jobs:
           # by DID: resolving the handle has flaked in the docs deploy
           [[ "$TANGLED_PASSWORD" =~ [[:space:]] ]] && echo "has whitespace"
           [[ "$TANGLED_PASSWORD" =~ ^[a-z2-7]{4}(-[a-z2-7]{4}){3}$ ]] && echo "app password shape" || echo "other shape"
+          for id in plyr.fm did:plc:vs3hnzq2daqbszxlysywzy54; do
+            jq -n --arg id "$id" --arg pw "$TANGLED_PASSWORD" '{identifier: $id, password: $pw}' |
+              curl -s -o /dev/null -w "$id %{http_code}\n" https://pds.plyr.fm/xrpc/com.atproto.server.createSession -H 'content-type: application/json' -d @-
+          done
           TANGLED_PASSWORD="${TANGLED_PASSWORD//[[:space:]]/}"
           tangled auth login did:plc:vs3hnzq2daqbszxlysywzy54
           # the first run makes the repo
