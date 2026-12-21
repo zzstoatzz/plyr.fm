@@ -5,6 +5,7 @@ import { readableError } from './api-errors.ts';
 import { parseTrackWaveform, type TrackWaveformBody } from './track-waveform.ts';
 import { PlainError } from './plain-error.ts';
 import type { TrackBuyers } from './track-buyers.ts';
+import type { StorefrontCheck } from './access/stores.ts';
 
 export interface Page<T> {
 	object: 'list';
@@ -335,6 +336,9 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		playback: (id: string, options?: { fresh?: boolean }) => options?.fresh
 			? request<Playback>(`${origin}${xrpc('getPlayback')}?${new URLSearchParams({ uri: uriFromId(id) })}`, 15_000, undefined, { cache: 'no-store' })
 			: get<Playback>(xrpc('getPlayback'), { uri: uriFromId(id) }),
+		/** whether `storefront` (a DID) is a storefront that can sign `provider`'s receipts */
+		checkStorefront: (provider: string, storefront: string, signal?: AbortSignal) =>
+			get<{ result: StorefrontCheck }>(xrpc('checkStorefront'), { provider, storefront }, signal).then(body => body.result),
 		/** null until the track's public audio has been measured */
 		trackWaveform: (uri: string, signal?: AbortSignal) => get<TrackWaveformBody>(xrpc('getTrackWaveform'), { uri }, signal)
 			.then(parseTrackWaveform, error => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { CHOICES, audienceOf, chosen, lastChoice, withAudience } from '../src/access/audience.ts';
 import { formatPrice } from '../src/access/policy.ts';
 import { BAZAAR_RECEIPT, BAZAAR_STOREFRONT, bazaarItemUrl, bazaarProducts, openProviders, receiptProvider, webStorefront } from '../src/access/providers.ts';
-import { titleKey, productDetail, productLine, productsFor, readStores, singleInstead, singleInsteadLine, storeProducts, withStore, withoutStore } from '../src/access/stores.ts';
+import { findStorefront, titleKey, productDetail, productLine, productsFor, readStores, singleInstead, singleInsteadLine, storeProducts, withStore, withoutStore } from '../src/access/stores.ts';
 import { accessFromRules, accessProblem, accessRules, accessSummary, onlyYou, readAccessDraft, setBuying, setReceipt, setWay, type AccessDraft } from '../src/publishing/upload-access.ts';
 
 const SHOP = 'did:plc:t44345nyd7jmxfs5hxs4doch';
@@ -98,6 +98,20 @@ test("a self-hosted bazaar shop's products are signed for by its own storefront,
   // saved before stores carried a storefront: whereditgo.diamonds' own shop
   const saved = await storeProducts([{ provider: 'bazaar', shop: SHOP }], ['bazaar'], list);
   assert.ok(saved.every(p => p.issuer === BAZAAR_STOREFRONT));
+});
+
+test('a bazaar address is checked when it is entered, and a wrong one says what is wrong', async () => {
+  const bazaar = receiptProvider('bazaar')!;
+  const asked: string[] = [];
+  const answer = (result: 'store' | 'not_a_store' | 'unreachable_address') => async (provider: string, did: string) => { asked.push(`${provider} ${did}`); return result; };
+  assert.equal(await findStorefront(bazaar, 'https://Shop.Example.com/', answer('store')), 'did:web:shop.example.com');
+  assert.deepEqual(asked, ['bazaar did:web:shop.example.com']);
+  await assert.rejects(findStorefront(bazaar, 'shop.exmaple.com', answer('not_a_store')), /shop\.exmaple\.com isn't a bazaar store/);
+  await assert.rejects(findStorefront(bazaar, 'shop.example.com', answer('unreachable_address')), /couldn't reach shop\.example\.com/);
+  await assert.rejects(findStorefront(bazaar, 'not an address', answer('store')), /isn't a web address/);
+  assert.equal(asked.length, 3);
+  // a store with no storefront of its own asks nothing
+  assert.equal(await findStorefront({ ...bazaar, storefront: undefined }, '', answer('not_a_store')), undefined);
 });
 
 test('a storefront web address becomes its did:web however it is typed', () => {
