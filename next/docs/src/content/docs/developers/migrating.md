@@ -23,7 +23,8 @@ actually calling in the weeks before the move.
   repo. plyr.fm sees the new record within seconds.
 - **developer tokens are gone.** there's nothing to replace them with on
   plyr.fm's side: sign in with atproto OAuth, or for your own scripts, an app
-  password from your PDS.
+  password from your PDS. uploading tracks is in
+  [uploading from your own app](/developers/uploads/).
 
 ## still answering
 
