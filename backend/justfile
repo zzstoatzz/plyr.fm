@@ -1,60 +1,200 @@
-# backend/justfile
+# Zig backend development commands.
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
-default := "run"
+set positional-arguments := true
 
-# docker compose derives its project name from the compose file's directory,
-# which is `tests` for every checkout of this repo — so a worktree and the main
-# checkout share one `tests-test-db-1` and silently recreate each other's
-# schemas. Key the project on this checkout's path instead.
-compose := "docker compose -p plyr-tests-" + replace_regex(sha256(justfile_directory()), '^(.{8}).*$', '$1') + " -f tests/docker-compose.yml"
+default: check
 
-# tests run against the compose services, never whatever DATABASE_URL a
-# developer's backend/.env happens to point at — a contributor should need
-# docker and nothing else. Mirrors .github/workflows/test-backend.yml.
-db_port := env('TEST_DB_PORT', '5433')
-redis_port := env('TEST_REDIS_PORT', '6380')
-test_env := 'DATABASE_URL=postgresql+asyncpg://relay_test:relay_test@localhost:' + db_port + '/relay_test DOCKET_URL=redis://localhost:' + redis_port + '/0'
+build:
+    zig build
 
-alias r := run
+image:
+    docker build --tag plyr-backend-zig:canary .
 
-# run backend server (hot reloads)
+image-check: image
+    scripts/check_canary_image plyr-backend-zig:canary
+
 run:
-    uv run uvicorn backend.main:app --reload --host 0.0.0.0 --port ${PORT:-8001}
+    MODE=api TRACK_COLLECTION_NSID=${TRACK_COLLECTION_NSID:?set TRACK_COLLECTION_NSID} LIST_COLLECTION_NSID=${LIST_COLLECTION_NSID:?set LIST_COLLECTION_NSID} PROFILE_COLLECTION_NSID=${PROFILE_COLLECTION_NSID:?set PROFILE_COLLECTION_NSID} LIKE_COLLECTION_NSID=${LIKE_COLLECTION_NSID:?set LIKE_COLLECTION_NSID} zig build run
 
-# run tests with docker-compose (parallel, the way CI runs them)
-test *ARGS='tests/':
-    trap '{{ compose }} down' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; {{ compose }} up -d --wait && {{ test_env }} uv run pytest -n auto {{ ARGS }}
+# Authenticates and atomically reconciles one repository into the configured DB.
+repair-repo DID:
+    MODE=repair INDEX_MODE=required INGEST_REPAIR_DID={{ DID }} TRACK_COLLECTION_NSID=${TRACK_COLLECTION_NSID:?set TRACK_COLLECTION_NSID} LIST_COLLECTION_NSID=${LIST_COLLECTION_NSID:?set LIST_COLLECTION_NSID} PROFILE_COLLECTION_NSID=${PROFILE_COLLECTION_NSID:?set PROFILE_COLLECTION_NSID} LIKE_COLLECTION_NSID=${LIKE_COLLECTION_NSID:?set LIKE_COLLECTION_NSID} DATABASE_URL=${DATABASE_URL:?set DATABASE_URL} zig build run
 
-# run tests in one process — for pdb, -s, or iterating on a single test.
-# NOT what CI runs: the serial path skips the template database, the advisory
-# lock, and the per-worker redis db entirely. Verify with `just test` before
-# pushing. (-n0, not -p no:xdist: conftest needs xdist's `worker_id` fixture.)
-test-serial *ARGS='tests/':
-    trap '{{ compose }} down' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; {{ compose }} up -d --wait && {{ test_env }} uv run pytest -n0 {{ ARGS }}
+# Runs the separately supervised continuous signed-relay consumer.
+ingest:
+    MODE=ingester INDEX_MODE=required TRACK_COLLECTION_NSID=${TRACK_COLLECTION_NSID:?set TRACK_COLLECTION_NSID} LIST_COLLECTION_NSID=${LIST_COLLECTION_NSID:?set LIST_COLLECTION_NSID} PROFILE_COLLECTION_NSID=${PROFILE_COLLECTION_NSID:?set PROFILE_COLLECTION_NSID} LIKE_COLLECTION_NSID=${LIKE_COLLECTION_NSID:?set LIKE_COLLECTION_NSID} DATABASE_URL=${DATABASE_URL:?set DATABASE_URL} zig build run
 
-# run staging integration tests (PLYR_TEST_TOKEN_1 required; tokens 2 and 3 enable multi-user cases)
-integration:
-    trap '{{ compose }} down' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; if [ -f .env ]; then set -a; source .env; set +a; fi; {{ compose }} up -d --wait && {{ test_env }} uv run pytest tests/integration -m integration -v -s
+# Reconciles canonical account availability without blocking relay ingestion.
+reconcile-accounts:
+    MODE=account_reconciler INDEX_MODE=required TRACK_COLLECTION_NSID=${TRACK_COLLECTION_NSID:?set TRACK_COLLECTION_NSID} LIST_COLLECTION_NSID=${LIST_COLLECTION_NSID:?set LIST_COLLECTION_NSID} PROFILE_COLLECTION_NSID=${PROFILE_COLLECTION_NSID:?set PROFILE_COLLECTION_NSID} LIKE_COLLECTION_NSID=${LIKE_COLLECTION_NSID:?set LIKE_COLLECTION_NSID} DATABASE_URL=${DATABASE_URL:?set DATABASE_URL} zig build run
 
-# run type checking and linting
-lint:
-    uv run ty check
-    uv run ruff check .
+# Reconcile current repositories discovered from canonical-looking legacy rows.
+reconcile-catalog:
+    MODE=catalog_reconciler INDEX_MODE=required TRACK_COLLECTION_NSID=${TRACK_COLLECTION_NSID:?set TRACK_COLLECTION_NSID} LIST_COLLECTION_NSID=${LIST_COLLECTION_NSID:?set LIST_COLLECTION_NSID} PROFILE_COLLECTION_NSID=${PROFILE_COLLECTION_NSID:?set PROFILE_COLLECTION_NSID} LIKE_COLLECTION_NSID=${LIKE_COLLECTION_NSID:?set LIKE_COLLECTION_NSID} DATABASE_URL=${DATABASE_URL:?set DATABASE_URL} zig build run
 
-# create a new database migration
-migrate MESSAGE:
-    uv run alembic revision --autogenerate -m "{{ MESSAGE }}"
+test:
+    zig build test
 
-# upgrade database to latest migration
-migrate-up:
-    uv run alembic upgrade head
+test-download-http: build
+    docker compose -f compose.yaml up -d test-redis
+    node scripts/test-download-authorization.cjs
 
-# create the schema on an EMPTY database and stamp it at alembic head.
-# needed for fresh local databases: the migration chain predates alembic
-# adoption, so `alembic upgrade head` cannot bootstrap from zero.
-db-init:
-    uv run scripts/init_db.py
+test-upload-http: build
+    docker compose -f compose.yaml up -d test-redis
+    node scripts/test-upload-admission.cjs
 
-# show current migration status
-migrate-status:
-    uv run alembic current
+# Applies backend/migrations to a database marked 'plyr-zig-next' or
+# 'plyr-zig-test' (see scripts/migrate). Never run against a shared database.
+migrate:
+    scripts/migrate
+
+check:
+    zig fmt --check build.zig src
+    zig build
+    zig build test
+    uv run --project scripts python scripts/test_http.py
+    uv run --project scripts ruff check scripts
+    uv run --project scripts pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_report.py scripts/test_canary_smoke.py
+
+# Destructive only to the dedicated Zig test database on port 5435.
+test-postgres:
+    docker compose -f compose.yaml up -d zig-db
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T zig-db pg_isready -U zig_test -d zig_test >/dev/null && exit 0; sleep 0.1; done; echo 'test Postgres did not become ready' >&2; exit 1
+    PLYR_ZIG_TEST_DATABASE_URL=postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test zig build test
+
+# Uses only random, namespaced keys in the dedicated local test Redis.
+test-redis:
+    docker compose -f compose.yaml up -d test-redis
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T test-redis redis-cli ping >/dev/null && exit 0; sleep 0.1; done; echo 'test Redis did not become ready' >&2; exit 1
+    PLYR_ZIG_TEST_REDIS_URL=redis://127.0.0.1:6380/0 zig build test
+
+# Full HTTP -> application -> Redis/Postgres contract on disposable services.
+test-play-http: build
+    docker compose -f compose.yaml up -d zig-db test-redis
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T zig-db pg_isready -U zig_test -d zig_test >/dev/null && break; sleep 0.1; done
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T test-redis redis-cli ping >/dev/null && exit 0; sleep 0.1; done; echo 'integration services did not become ready' >&2; exit 1
+    uv run --project scripts python scripts/test_play_http.py
+
+test-http: build
+    uv run --project scripts python scripts/test_http.py
+
+smoke-canary URL="https://plyr-api-zig-canary.fly.dev":
+    uv run --project scripts python scripts/canary_smoke.py "{{ URL }}"
+
+# Verify v1 through next's dedicated API hostname.
+smoke-next URL="https://api.plyr.fm":
+    uv run --project scripts python scripts/canary_smoke.py --product-only "{{ URL }}"
+
+bench-http *ARGS:
+    zig build -Doptimize=ReleaseFast
+    uv run --project scripts python scripts/bench_http.py "$@"
+
+
+bench-canary URL="https://plyr-api-zig-canary.fly.dev" *ARGS:
+    uv run --project scripts python scripts/bench_http.py --url "{{ URL }}" "$@"
+
+# Destructive only to the dedicated benchmark database on port 5434.
+bench-album-detail:
+    docker compose -f compose.yaml --profile bench up -d bench-db
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
+    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
+    zig build -Doptimize=ReleaseFast
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/albums/alb_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2Lmxpc3QvYWxidW0'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/albums/alb_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2Lmxpc3QvYWxidW0'
+
+# Destructive only to the dedicated benchmark database on port 5434.
+bench-album-collection:
+    docker compose -f compose.yaml --profile bench up -d bench-db
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
+    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
+    zig build -Doptimize=ReleaseFast
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/albums?artist_did=did%3Aplc%3Abench&limit=20'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/albums?artist_did=did%3Aplc%3Abench&limit=20'
+
+# Destructive only to the dedicated benchmark database on port 5434.
+bench-artist-detail:
+    docker compose -f compose.yaml --profile bench up -d bench-db
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
+    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
+    zig build -Doptimize=ReleaseFast
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/artists/benchmark.test'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/artists/benchmark.test'
+
+# Destructive only to the dedicated benchmark database on port 5434.
+bench-artist-metrics:
+    docker compose -f compose.yaml --profile bench up -d bench-db
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
+    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
+    zig build -Doptimize=ReleaseFast
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/artists/did%3Aplc%3Abench/metrics'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/artists/did%3Aplc%3Abench/metrics'
+
+# Destructive only to the dedicated benchmark database on port 5434.
+bench-track-chart:
+    docker compose -f compose.yaml --profile bench up -d bench-db
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
+    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
+    zig build -Doptimize=ReleaseFast
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/check_track_chart.py
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/charts/tracks?period=all_time&limit=10'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/charts/tracks?period=all_time&limit=10'
+
+# Like reads against the same disposable fixture.
+bench-track-likes:
+    docker compose -f compose.yaml --profile bench up -d bench-db
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
+    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
+    zig build -Doptimize=ReleaseFast
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/check_track_likes.py
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA/likes?limit=20'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA/likes?limit=20'
+
+# Destructive only to the dedicated benchmark database on port 5434.
+bench-composed-tracks:
+    docker compose -f compose.yaml --profile bench up -d bench-db
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
+    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
+    zig build -Doptimize=ReleaseFast
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/tracks?limit=50'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/tracks?limit=50'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA/playback'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA/playback'
+
+# Destructive only to the dedicated benchmark database on port 5434.
+bench-playlists:
+    docker compose -f compose.yaml --profile bench up -d bench-db
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
+    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
+    zig build -Doptimize=ReleaseFast
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/playlists?limit=20'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/playlists?limit=20'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/playlists/pls_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2Lmxpc3QvcGxheWxpc3Q'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/playlists/pls_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2Lmxpc3QvcGxheWxpc3Q'
+
+# Destructive only to the dedicated benchmark database on port 5434.
+bench-search:
+    docker compose -f compose.yaml --profile bench up -d bench-db
+    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
+    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
+    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/search_bench.sql
+    zig build -Doptimize=ReleaseFast
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/search?q=Distinctive%20Search%20Needle&types=track&limit=10'
+    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/search?q=Distinctive%20Search%20Needle&types=track&limit=10'
+
+bench-snapshot:
+    zig build bench-snapshot -Doptimize=ReleaseFast
+
+# Reads public PDS proofs only; never opens a database or writes records.
+bench-collection DID:
+    PROOF_BENCH_DID={{ DID }} zig build bench-collection -Doptimize=ReleaseFast
+
+# Uses a unique database and read-only login on the dedicated local test Postgres.
+test-read-http: build
+    docker compose -f compose.yaml up -d --wait zig-db
+    uv run --project scripts python scripts/test_read_http.py
+
+test-discovery-http: build
+    docker compose -f compose.yaml up -d --wait zig-db
+    uv run --project scripts python scripts/test_discovery_http.py

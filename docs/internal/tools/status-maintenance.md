@@ -38,21 +38,8 @@ before Claude starts, and prints it to the job log (also runnable locally: `uv r
 
 - **window**: from the merge time of the most recently merged PR whose branch
   starts with `status-maintenance-` until now
-- **backend releases**: GitHub releases (timestamp tags) published in the
-  window, each with the PRs it carried to production (from the squash subjects
-  between consecutive tags)
-- **frontend promotes**: Cloudflare Pages production deployments of
-  `production-fe` in the window — a `just release-frontend-only` is a bare
-  branch push that triggers no GitHub workflow, so Pages is its only record.
-  needs `CLOUDFLARE_API_TOKEN` (or `SCRIPT_CF_API_TOKEN` with Pages read)
-  and `CLOUDFLARE_ACCOUNT_ID`; without them the section says so and the
-  frontend rows below fall back to "promote unknown"
-- **PRs merged in the window** with a `landed` column: `prod via release
-  <tag>`, `prod via frontend promote <time>`, `staging only`, or `docs only`.
-  a PR is classified by its files (`backend/`, `scripts/`, `services/` →
-  needs a release; `frontend/` only → a promote or a release, whichever came
-  first); landing is decided by `git tag --contains` and
-  `git merge-base --is-ancestor` against the promoted commits
+- **PRs merged in the window** with a `landed` column: `live on merge`, or
+  `docs only` when nothing that runs changed
 - **public posts** in the window from the plyr.fm account, and from
   zzstoatzz.io where the post mentions plyr, read from the public AppView
   without auth

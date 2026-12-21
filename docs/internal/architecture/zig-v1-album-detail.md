@@ -94,7 +94,7 @@ ordered members and 20 complete hydrated track resources:
 The 44,229-byte response used the shared composed-track representation. The Zig
 process held 3,440 KiB RSS at concurrency one and 6,320 KiB at concurrency 16.
 
-Run `just zig bench-album-detail` to recreate the fixture and both measurements.
+Run `just backend bench-album-detail` to recreate the fixture and both measurements.
 The command refuses destructive setup outside the database named `zig_bench`.
 This is a local regression baseline, not a Neon or Fly capacity claim. It
 supersedes the faster simplified album-only adapter baseline, which did not run

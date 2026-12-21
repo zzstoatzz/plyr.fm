@@ -49,7 +49,7 @@ in 44,245 bytes:
 | detail | 1 | 287.7 | 3.105 ms | 5.668 ms | 6.868 ms | 3,504 KiB | 0 |
 | detail | 16 | 3,042.1 | 4.621 ms | 10.141 ms | 16.117 ms | 6,400 KiB | 0 |
 
-Run `just zig bench-playlists` to recreate the fixture and all four
+Run `just backend bench-playlists` to recreate the fixture and all four
 measurements. The command refuses destructive setup outside `zig_bench`. These
 are local regression baselines, not Neon or Fly capacity claims.
 

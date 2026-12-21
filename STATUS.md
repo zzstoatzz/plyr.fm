@@ -1,17 +1,14 @@
 # plyr.fm - status
 
-Start here for the next agent: [next cutover handoff](docs/research/2026-11-24-next-cutover/README.md).
-The project's focus is **next** (`next/backend` zig appview, `next/web` SvelteKit,
-`next/app` Expo iOS, `next/core` shared TypeScript), which **is plyr.fm since
-December 13** (#3087): plyr.fm and www.plyr.fm are the next web app, api.plyr.fm
-is next's api. next.plyr.fm pages 301 to plyr.fm; api.next.plyr.fm and
-jams.next.plyr.fm keep serving because they are DIDs. Legacy prod (`backend/`,
-`frontend/`, `services/transcoder`) is stopped (machines stopped, databases
-suspended, data kept) and gets torn down after a week.
+plyr.fm is `web` (SvelteKit), `app` (Expo, iOS and Android), `core` (the
+TypeScript both share) and `backend` (the Zig api, api.plyr.fm). It replaced the
+Python and SvelteKit app on December 13 (#3087). That app's services and
+databases were deleted on December 20, and its code left the repository on
+December 21, when everything under `next/` moved to the root.
 
-Older: the [November 12 daily-driver checkpoint](docs/research/2026-11-12-next-daily-driver-checkpoint.md)
-and the November 4–12 checkpoint sections as STATUS.md carried them, now in
-`.status_history/2026-11.md`.
+Entries below written before December 21 use the old paths: `next/backend` is
+now `backend`, `next/web` is `web`, and so on; `backend/` and `frontend/` there
+mean the retired app, which is in git history up to `9ca19ef6`.
 
 ## long-term vision
 
@@ -341,10 +338,8 @@ refuses app passwords on every space method (zds `ae856bb`, November 29), and
 OAuth client's published JWKS, so plyr reads as itself, not through a user's
 sign-in (#3071, replacing
 the user credentials in #3061 and #3068). "People you pick" per track needs a per-track memberspace and a new
-scope (deferred in #3026). Legacy's member-private and playback Spaces stay as
-documented in [private media](docs/internal/architecture/permissioned-private-media.md)
-and [protected public audio](docs/internal/architecture/protected-pds-audio.md)
-until the flip.
+scope (deferred in #3026). Who can read what is in
+[space access](backend/docs/space-access.md).
 
 **selling and support**: the bazaar pilot needs an artist setup UI (mockup
 first) and the listener's "buy on bazaar" button once bazaar's product page
@@ -393,18 +388,12 @@ announced open items.
 
 ### architecture
 
-**next** (the focus; see `next/AGENTS.md` and the cutover handoff)
-- `next/backend`: zig appview on Fly (`plyr-api-zig-canary`, sjc, near Neon), Postgres (Neon project `plyr`, branch `next-zig`), Redis for queues and Jams, verified PDS projections from jetstreams, XRPC read methods under `fm.plyr.unspecced.*`, labels, policies, receipts, Logfire traces
-- `next/web`: SvelteKit static build on Cloudflare Pages (plyr.fm), deploys on merge to main; an edge worker for link previews and oembed; browser-owned OAuth, DPoP and PDS writes; optional confidential-client assertions from the api
-- `next/app`: Expo / React Native, iOS and Android only, native OAuth, expo-audio, Voice Memos share extension, background uploads, OTA JS updates from CI, TestFlight builds from nate's mac
-- `next/core`: plain TypeScript shared by both clients (api client, PDS writes, queue and sync, Jams, play accounting, upload queue, access rules, space addresses, notes); no UI framework, no platform code
-- `next/services`: jams coordinator (jams.next.plyr.fm), the space-stream consumer, osprey (copyright and image rules), herald (moderation.plyr.fm posts); audio and image workers on Cloudflare with R2
+- `backend`: zig appview on Fly (`plyr-api-zig-canary`, sjc, near Neon), Postgres (Neon project `plyr`, branch `next-zig`), Redis for queues and Jams, verified PDS projections from jetstreams, XRPC read methods under `fm.plyr.unspecced.*`, labels, policies, receipts, Logfire traces
+- `web`: SvelteKit static build on Cloudflare Pages (plyr.fm), deploys on merge to main; an edge worker for link previews and oembed; browser-owned OAuth, DPoP and PDS writes; optional confidential-client assertions from the api
+- `app`: Expo / React Native, iOS and Android only, native OAuth, expo-audio, Voice Memos share extension, background uploads, OTA JS updates from CI, TestFlight builds from nate's mac
+- `core`: plain TypeScript shared by both clients (api client, PDS writes, queue and sync, Jams, play accounting, upload queue, access rules, space addresses, notes); no UI framework, no platform code
+- `services`: jams coordinator (jams.next.plyr.fm), the space-stream consumer, osprey (copyright and image rules), herald (moderation.plyr.fm posts); audio and image workers on Cloudflare with R2
 - `infrastructure/pds`: plyr's own zds PDS at pds.plyr.fm (Fly, ord, 3 GB volume, R2 backups), home of the plyr.fm account and, next, moderation.plyr.fm
-
-**legacy prod** (stopped December 13; served plyr.fm / api.plyr.fm until then)
-- Python 3.11+ / FastAPI on Fly, Neon Postgres, Cloudflare R2, docket on Redis, Logfire, ATProto OAuth 2.1 with HttpOnly sessions
-- SvelteKit 5 frontend on Cloudflare Pages; `services/transcoder`; `plyr-radio` sister-radio adapter (one Fly machine)
-- shipped via `just release` / `just release-frontend-only` (both retired with it)
 
 **what's working on plyr.fm** (the legacy checklist as of October 31 is in `.status_history/2026-10.md`): browser- or app-owned OAuth with multi-account and opt-in remembered sign-in; upload (resumable, large, lossless original on the PDS, background on iOS, from Voice Memos), replace audio, who can listen, albums, playlists and covers on the PDS; player, queue with play-next and drag, personal queue sync, Jams, radio, embeds, timed comments, likes, imported play counts, stats, atlas, search, tags, suggestions; moderation (own labeler, reports and review queue, osprey, herald); support and buy links and the bazaar receipt pilot.
 

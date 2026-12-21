@@ -1,0 +1,18 @@
+[project]
+name = "plyr-backend-scripts"
+version = "0"
+requires-python = ">=3.12"
+dependencies = [
+    "libipld",
+    "psycopg[binary]",
+    "pytest",
+    "ruff==0.14.14",
+    "websockets",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff.lint]
+ignore = ["COM812", "PLR0913", "SIM102"]
+extend-select = ["B", "C4", "I", "PIE", "RUF", "SIM", "UP"]

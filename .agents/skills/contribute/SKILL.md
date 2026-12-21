@@ -10,12 +10,9 @@ metadata:
 
 ## step 1: orient yourself
 
-read these files in the repo — they have everything you need:
-
+- `AGENTS.md` — layout, project rules, conventions
 - `STATUS.md` — active tasks and known issues
-- `AGENTS.md` — project rules, stack, structure, conventions
-- `backend/.env.example` — all environment variables with comments
-- `docs/internal/local-development/setup.md` — full local dev walkthrough
+- `README.md` — what to install and the commands for each part
 
 check [open issues](https://tangled.org/plyr.fm/plyr.fm/issues) for things to work on.
 
@@ -24,25 +21,24 @@ check [open issues](https://tangled.org/plyr.fm/plyr.fm/issues) for things to wo
 ```bash
 gh repo fork zzstoatzz/plyr.fm --clone
 cd plyr.fm
-uv sync --directory backend && cd frontend && bun install && cd ..
-cp backend/.env.example backend/.env
-# edit backend/.env — DATABASE_URL is required, see the file for details
+just dev
 ```
 
-if you need to run the full stack locally, read `docs/internal/local-development/setup.md`. for frontend-only changes you may not need the backend running at all.
+the site opens at http://127.0.0.1:5174 and reads the live api, so a change to the site needs no backend and no keys.
 
 ## step 3: make your change
 
 - branch from `main`
 - for bug fixes, add a regression test
-- run `just --list` to see available commands (linting, tests, etc.)
 
 ## step 4: validate
 
+run the ones your change reaches:
+
 ```bash
-just backend lint       # python: type check + ruff
-just frontend check     # svelte: type check
-just backend test       # runs tests with isolated docker postgres + redis
+just check        # the site and the code it shares with the iOS app
+just check-app    # the iOS app
+just check-api    # the api (needs zig)
 ```
 
 ## step 5: open a PR

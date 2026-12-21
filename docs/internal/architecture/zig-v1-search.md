@@ -85,7 +85,7 @@ HTTP test covers strict errors and unavailable-index behavior. The deployment
 smoke test searches for a real listed track and requires the same ID, record
 identity, verified provenance, and absence of public numeric scores.
 
-`just zig bench-search` recreates a guarded 20,000-track PostgreSQL 14 fixture,
+`just backend bench-search` recreates a guarded 20,000-track PostgreSQL 14 fixture,
 builds the native ReleaseFast binary, and searches one exact authored title.
 Recorded 2026-08-09 on the Apple M5 Pro host:
 

@@ -50,6 +50,6 @@ execute a plan systematically, phase by phase.
   found: [actual situation]
   how should I proceed?
   ```
-- run `just backend test` and `just backend lint` frequently
+- run the checks the change reaches frequently (`just check`, `just check-app`, `just check-api`)
 - commit after each phase if changes are substantial
 - update the plan file checkboxes as you complete items

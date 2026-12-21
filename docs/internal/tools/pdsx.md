@@ -330,7 +330,7 @@ this usually means you're querying the wrong PDS for the user's DID.
 
 **root cause**: each user's ATProto identity (DID) is hosted on a specific PDS. trying to read records from the wrong PDS results in signature errors.
 
-**solution**: use the --help flag, and if it doesn't explain that pdsx can resolve the users PDS from their DID, then open an upstream issue but you can resolve the user's PDS URL from their DID using the [PLC directory](/backend/atproto-identity/).
+**solution**: use the --help flag, and if it doesn't explain that pdsx can resolve the users PDS from their DID, then open an upstream issue but you can resolve the user's PDS URL from their DID using the [PLC directory](https://web.plc.directory).
 
 ```bash
 # resolve PDS for a DID
@@ -364,4 +364,4 @@ check:
 
 - pdsx releases: https://github.com/zzstoatzz/pdsx/releases
 - ATProto specs: https://atproto.com
-- plyr.fm track schema: `src/backend/_internal/atproto/records.py:build_track_record`
+- plyr.fm track schema: [`lexicons/track.json`](../../../lexicons/track.json)

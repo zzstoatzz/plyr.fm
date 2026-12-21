@@ -1,19 +1,19 @@
 name: check next native
 
-# Keep this filename registered for manual Expo hotfix dispatches on next-expo.
+# Checks and bundles the iOS and Android app. The filename predates that job.
 on:
   pull_request:
     paths:
-      - "next/app/**"
-      - "next/core/**"
-      - "next/scripts/check-boundaries.mjs"
-      - "next/scripts/check-play-controls.mjs"
-      - "next/scripts/check-parity.mjs"
-      - "next/scripts/check-pagination.mjs"
-      - "next/package.json"
-      - "next/bun.lock"
-      - "next/vendor/**"
-      - "next/patches/**"
+      - "app/**"
+      - "core/**"
+      - "scripts/check-boundaries.mjs"
+      - "scripts/check-play-controls.mjs"
+      - "scripts/check-parity.mjs"
+      - "scripts/check-pagination.mjs"
+      - "package.json"
+      - "bun.lock"
+      - "vendor/**"
+      - "patches/**"
       - ".github/workflows/deploy-web-next.yml"
 
 permissions:
@@ -31,15 +31,13 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-        working-directory: next
       - run: bun run check:boundaries && bun run check:play-controls && bun run check:pagination && bun run check:parity
-        working-directory: next
       - name: check native app
-        working-directory: next/app
+        working-directory: app
         run: |
           bun run lint
           bun run check
           bun run test
       - name: bundle iOS and Android
-        working-directory: next/app
+        working-directory: app
         run: bun run expo export --platform ios --platform android --output-dir "$RUNNER_TEMP/next-native"

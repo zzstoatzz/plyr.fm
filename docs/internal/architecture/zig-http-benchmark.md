@@ -15,7 +15,7 @@ serialization while the server foundation changes.
 Run from the repository root:
 
 ```sh
-just zig bench-http --duration 3 --concurrency 8
+just backend bench-http --duration 3 --concurrency 8
 ```
 
 The recipe builds `ReleaseFast`, starts an isolated API process on an ephemeral
@@ -58,7 +58,7 @@ add a database-backed benchmark before optimizing the PostgreSQL adapter.
 `GET /auth/me` exercises the browser-session boundary through a real HTTP
 connection, hashes the opaque `__Host-plyr_session` cookie, performs the narrow
 Postgres identity projection, and serializes the authenticated principal. The
-fixture uses the disposable Postgres instance created by `just zig
+fixture uses the disposable Postgres instance created by `just backend
 test-postgres`; it does not contain production credentials or data.
 
 The benchmark reads the complete Cookie header from an environment variable so
@@ -66,7 +66,7 @@ the credential is absent from the command line and result JSON:
 
 ```sh
 PLYR_BENCH_COOKIE='__Host-plyr_session=<disposable token>' \
-  just zig bench-http --with-index --path /auth/me --expect-status 200 \
+  just backend bench-http --with-index --path /auth/me --expect-status 200 \
   --cookie-env PLYR_BENCH_COOKIE --duration 5 --concurrency 1
 ```
 
@@ -128,7 +128,7 @@ default.
 
 ## equivalent database-backed catalogue comparison — 2026-08-10
 
-`just zig bench-api-parity` replaces the health-only comparison with useful
+`just backend bench-api-parity` replaces the health-only comparison with useful
 application work. It creates a uniquely named, disposable Compose project on
 random host ports; bootstraps the complete Python, Zig projection, and Zig auth
 schemas; and seeds one Postgres database with 100 equivalent public tracks for
@@ -164,7 +164,7 @@ gate.
 ## database-backed artist baseline — 2026-08-08
 
 The first artist slice was measured against the disposable Postgres 14
-projection used by `just zig test-postgres`. Each response includes the complete
+projection used by `just backend test-postgres`. Each response includes the complete
 artist JSON representation and performs a pooled database query. These numbers
 are a local regression baseline; the database is on localhost and the fixture
 is deliberately small, so they are not a Neon or production capacity claim.
@@ -198,14 +198,14 @@ concurrency 16 (4.799 ms p99), with zero unexpected responses. This path adds
 pooled aggregate SQL plus strict record URI and DAG-CBOR CID validation.
 
 The verified album-detail route has its own guarded, reproducible fixture via
-`just zig bench-album-detail`. It returns 20 ordered strong references and 20
+`just backend bench-album-detail`. It returns 20 ordered strong references and 20
 complete composed-track resources from one query while validating every URI and
 CID. The common verified-list adapter recorded 341.9 responses/s at concurrency
 one (5.690 ms p99) and 1,905.9 at concurrency 16 (21.020 ms p99), with zero
 unexpected responses and 3,440–6,320 KiB RSS. This supersedes the simplified
 album-only adapter measurement, which did not share standalone track policy.
 
-`just zig bench-playlists` exercises the same adapter for global collection and
+`just backend bench-playlists` exercises the same adapter for global collection and
 detail. The one-summary collection recorded 264.9 responses/s at concurrency
 one and 2,595.4 at concurrency 16; the 20-track detail recorded 287.7 and
 3,042.1 responses/s respectively. All four scenarios completed without errors

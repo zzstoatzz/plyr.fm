@@ -46,9 +46,8 @@ if you're using claude code, cursor, codex, or similar, the [`contribute` skill]
 ## code conventions
 
 - **type hints** required (python and typescript)
-- **async everywhere** in the backend — never block the event loop
 - **writing**: concise, conversational, and usually lowercase — preserve proper names and technical identifiers
 - **svelte 5 runes** (`$state`, `$derived`, `$effect`), not legacy stores
-- `uv` for python, `bun` for the frontend, `just` as the task runner
+- `bun` for typescript, `zig` for the api, `uv` for python, `just` as the task runner
 
 when in doubt, the existing code is the source of truth. [`AGENTS.md`](AGENTS.md) at the repo root spells out the full set of project rules.

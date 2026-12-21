@@ -12,20 +12,18 @@ Apply it with:
 
 ```sh
 export CLOUDFLARE_ACCOUNT_ID=...   # personal account; see docs/internal/tools/agent-access.md
-bunx wrangler r2 bucket cors set audio-staging  --file infrastructure/r2/cors.json
-bunx wrangler r2 bucket cors set images-staging --file infrastructure/r2/cors.json
 bunx wrangler r2 bucket cors set audio-prod     --file infrastructure/r2/cors.json
 bunx wrangler r2 bucket cors set images-prod    --file infrastructure/r2/cors.json
 ```
 
 ## which buckets
 
-Only the four buckets above — the ones already public via a custom domain and
+Only the two buckets above — the ones already public via a custom domain and
 an enabled `r2.dev` URL. `*` there grants reads to origins that could already
 read the object with `curl`; CORS is a browser policy, not authentication.
 
-**Never apply this to `audio-private-{staging,prod}`.** Those hold gated audio,
-have no custom domain, have `r2.dev` public access disabled, and are reachable
+**Never apply this to `audio-private-prod`.** It holds gated audio,
+has no custom domain, has `r2.dev` public access disabled, and is reachable
 only by presigned URL. `*` there would be an actual access-control change.
 
 ## after applying

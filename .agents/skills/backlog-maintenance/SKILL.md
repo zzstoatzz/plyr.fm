@@ -43,7 +43,7 @@ most of the size is usually the first three, not the fourth. reaching only for "
 
    ```bash
    # the issue says the album page discards the rest of the album — is that still true?
-   grep -n "playNow\|playCollectionFrom" "frontend/src/routes/u/[handle]/album/[slug]/+page.svelte"
+   grep -n "playNow\|playCollectionFrom" -r web/src/routes
    ```
 
    in a single recent pass this turned up two issues already fixed by later work

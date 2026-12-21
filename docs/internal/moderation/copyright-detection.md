@@ -6,36 +6,15 @@ technical documentation for the copyright scanning system.
 
 ## how it works
 
-```
-upload completes
-       │
-       ▼
-┌──────────────┐     ┌─────────────────┐     ┌──────────────┐
-│   backend    │────▶│   moderation    │────▶│  AuDD API    │
-│ (docket task,│     │   service       │     │ (enterprise, │
-│  retried)    │◀────│   (Rust)        │◀────│  accurate    │
-└──────────────┘     └─────────────────┘     │  offsets)    │
-       │                                     └──────────────┘
-       ├──decide what the matches are evidence of
-       ├──store in copyright_scans
-       └──if someone else's recording is present:
-            open a review item + DM the operator
-```
+[osprey](../../../services/osprey/README.md) scans uploads with AuDD and turns
+the matches into evidence
+([`evidence.py`](../../../services/osprey/src/plyr_osprey/evidence.py)). When
+evidence of someone else's recording remains it opens a review; a person
+decides, and labels are never emitted automatically. The log, the queue and the
+labeler are in [moderation](../../../backend/docs/moderation.md).
 
-1. track upload completes, file stored in R2
-2. backend schedules `scan_copyright` (docket, up to 4 attempts)
-3. the task calls the moderation service `POST /scan` with the R2 URL
-4. the service calls AuDD with `accurate_offsets=1` and returns the matches
-5. the backend derives **evidence** from the matches
-   (`utilities/copyright_evidence.py`) and drops recordings that are the
-   uploader's own
-6. the scan is stored; `is_flagged` is true when evidence of someone else's
-   recording remains
-7. if flagged, the backend opens a `flagged_by_scan` review item and DMs the
-   operator with the recordings found and where in the upload they sit
-
-the service fingerprints; the backend decides. Labels are never emitted
-automatically — see [overview](overview.md).
+The rules below were worked out on the retired Python backend's scans, and the
+measurements are dated.
 
 ## AuDD API
 
@@ -84,8 +63,7 @@ with `accurate_offsets=1`, AuDD scans the audio in segments and returns groups o
 
 ### pricing
 
-see `COSTS.md` and `scripts/costs/export_costs.py` for the plan constants; one
-request is 12 seconds of audio.
+see `COSTS.md`; one request is 12 seconds of audio.
 
 ## what counts as evidence
 
@@ -141,8 +119,7 @@ looked the way they did:
   redeployed afterwards, so production still carried the old, unread name.
 - every flag raised before 2026-06-29 was cleared within five minutes by the
   resolution sync (#1602). Only the 13 listed in the July worklist were
-  restored. `scripts/rescore_copyright_scans.py` re-derives `is_flagged` from
-  stored matches.
+  restored.
 
 ### self-matches
 
@@ -155,7 +132,7 @@ not hide the others.
 it misses a stage name that shares nothing with the handle or display name.
 Those arrive in the queue once: on next, allowing one of them clears those
 artists for the rest of the account (`allowed_before` in
-`next/services/moderation/src/plyr_moderation/rules.toml`).
+`services/moderation/src/plyr_moderation/rules.toml`).
 
 ### what evidence is not
 
@@ -170,116 +147,3 @@ minutes). If the last attempt fails, a row is stored with
 `raw_response.status = "scan_failed"` and a `copyright scan failed` error is
 logged. Previously a failure was stored as a clear scan on the first error and
 never retried.
-
-## database schema
-
-### backend: copyright_scans table (Neon postgres)
-
-```sql
-CREATE TABLE copyright_scans (
-    id SERIAL PRIMARY KEY,
-    track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-
-    is_flagged BOOLEAN NOT NULL DEFAULT FALSE,
-    highest_score INTEGER NOT NULL DEFAULT 0,  -- always 0 with accurate_offsets
-    matches JSONB NOT NULL DEFAULT '[]',       -- [{artist, title, isrc, ...}]
-    raw_response JSONB NOT NULL DEFAULT '{}',  -- full AuDD response + evidence
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-
-    UNIQUE(track_id)
-);
-```
-
-### scan result states
-
-| is_flagged | raw_response contains | meaning |
-|------------|----------------------|---------|
-| `false` | `evidence: []` | no recording plays through |
-| `false` | `evidence: [...]` | the only recordings found are the uploader's own |
-| `false` | `status: "scan_failed"` | every attempt failed; the track is unscanned |
-| `true` | `evidence: [...]` | someone else's recording is present; review opened |
-
-scans stored before October 2026 have no `evidence` key until rescored.
-`highest_score` is always 0 and should be ignored.
-
-## configuration
-
-### backend environment variables
-
-```bash
-MODERATION_SERVICE_URL=https://moderation.plyr.fm
-MODERATION_AUTH_TOKEN=shared_secret_token
-MODERATION_TIMEOUT_SECONDS=300
-MODERATION_ENABLED=true
-```
-
-### moderation service environment variables
-
-```bash
-# AuDD API
-MODERATION_AUDD_API_TOKEN=your_audd_token
-MODERATION_AUDD_API_URL=https://enterprise.audd.io/  # default
-
-# auth
-MODERATION_AUTH_TOKEN=shared_secret_token
-
-# image moderation
-ANTHROPIC_API_KEY=your_key  # for Claude image scanning
-MODERATION_CLAUDE_MODEL=claude-sonnet-4-5-20250929  # default
-```
-
-## admin queries (Neon)
-
-### list all flagged tracks
-
-```sql
-SELECT t.id, t.title, a.handle,
-       cs.raw_response->'evidence'->0->>'artist' as artist,
-       cs.raw_response->'evidence'->0->>'title' as recording,
-       cs.raw_response->'evidence'->0->>'in_step_segments' as in_step
-FROM copyright_scans cs
-JOIN tracks t ON t.id = cs.track_id
-JOIN artists a ON a.did = t.artist_did
-WHERE cs.is_flagged = true
-ORDER BY cs.scanned_at DESC;
-```
-
-### scan statistics
-
-```sql
-SELECT
-    is_flagged,
-    COUNT(*) as count
-FROM copyright_scans
-GROUP BY is_flagged;
-```
-
-### tracks pending scan
-
-```sql
-SELECT t.id, t.title, t.created_at
-FROM tracks t
-LEFT JOIN copyright_scans cs ON cs.track_id = t.id
-WHERE cs.id IS NULL
-ORDER BY t.created_at DESC;
-```
-
-## code locations
-
-| what | where |
-|------|-------|
-| scan task + retry | `backend/src/backend/_internal/tasks/copyright.py` |
-| evidence + self-match | `backend/src/backend/utilities/copyright_evidence.py` |
-| result storage, review item, DM | `backend/src/backend/_internal/moderation.py` |
-| moderation client (httpx wrapper) | `backend/src/backend/_internal/clients/moderation.py` |
-| DM text | `backend/src/backend/_internal/notifications.py` |
-| AuDD call | `services/moderation/src/audd.rs` |
-| rescore stored scans | `scripts/rescore_copyright_scans.py` |
-| tests | `backend/tests/_internal/test_copyright_evidence.py`, `test_copyright_self_match.py`, `backend/tests/test_moderation.py` |
-
-## related documentation
-
-- [overview](overview.md) — architecture and philosophy
-- [ATProto labeler](atproto-labeler.md) — label signing, admin dashboard, XRPC endpoints
-- [sensitive content](sensitive-content.md) — image moderation

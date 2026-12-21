@@ -41,8 +41,8 @@ account availability, verified profile records, and optional legacy profile
 presentation. A replacement schema can implement the same ports without
 changing HTTP or domain semantics.
 
-Run `just zig test-postgres` for the adapter contract and
-`just zig bench-track-likes` for full HTTP verification plus native
+Run `just backend test-postgres` for the adapter contract and
+`just backend bench-track-likes` for full HTTP verification plus native
 `ReleaseFast` measurements. On the August 10 fixture (20 records per response),
 the latest native run produced 617.9 requests/s at concurrency 1 and 4,216.6
 requests/s at concurrency 16, with zero errors; RSS was 4.8 MiB and 23.3 MiB,

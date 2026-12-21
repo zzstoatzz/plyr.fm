@@ -1,4 +1,4 @@
-# publishes next/lexicons (plyr.fm's permission sets) as com.atproto.lexicon.schema records
+# publishes lexicons/permission-sets (plyr.fm's permission sets) as com.atproto.lexicon.schema records
 # in plyr.fm's repo, where account hosts resolve `include:fm.plyr.*` from at sign-in.
 #
 # secrets:
@@ -9,7 +9,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "next/lexicons/**"
+      - "lexicons/permission-sets/**"
   workflow_dispatch:
 
 concurrency:
@@ -43,7 +43,7 @@ jobs:
           if [ "$txt" != "did=$did" ]; then
             echo "::error::_lexicon.plyr.fm is '$txt', expected did=$did"; exit 1
           fi
-          for file in next/lexicons/*.json; do
+          for file in lexicons/permission-sets/*.json; do
             id=$(jq -r .id "$file")
             jq --arg did "$did" --arg id "$id" '{repo: $did, collection: "com.atproto.lexicon.schema", rkey: $id, record: ({"$type": "com.atproto.lexicon.schema"} + .)}' "$file" |
               curl -fsS "$PDS/xrpc/com.atproto.repo.putRecord" -H 'content-type: application/json' -H "authorization: Bearer $token" -d @- |

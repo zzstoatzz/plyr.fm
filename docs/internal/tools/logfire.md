@@ -177,7 +177,6 @@ ORDER BY start_timestamp DESC
 - The `/audio/{file_id}` endpoint redirects to Cloudflare R2 CDN URLs when using R2 storage
 - 307 preserves the GET method during redirect (unlike 302)
 - This offloads bandwidth to R2's CDN instead of proxying through the app
-- See `backend/src/backend/api/audio.py` for implementation
 
 ## Database Query Spans
 

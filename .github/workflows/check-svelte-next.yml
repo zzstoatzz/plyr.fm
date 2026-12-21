@@ -22,24 +22,24 @@ on:
         default: live
   pull_request:
     paths:
-      - "next/web/**"
-      - "next/core/**"
-      - "next/package.json"
-      - "next/bun.lock"
-      - "next/vendor/**"
-      - "next/scripts/check-*.mjs"
+      - "web/**"
+      - "core/**"
+      - "package.json"
+      - "bun.lock"
+      - "vendor/**"
+      - "scripts/check-*.mjs"
       - ".github/workflows/check-svelte-next.yml"
       - ".github/actions/next-web-source-key/**"
   # a merge to main ships next web live, like the next api; next has no users to protect
   push:
     branches: [main]
     paths:
-      - "next/web/**"
-      - "next/core/**"
-      - "next/package.json"
-      - "next/bun.lock"
-      - "next/vendor/**"
-      - "next/scripts/check-*.mjs"
+      - "web/**"
+      - "core/**"
+      - "package.json"
+      - "bun.lock"
+      - "vendor/**"
+      - "scripts/check-*.mjs"
       - ".github/workflows/check-svelte-next.yml"
       - ".github/actions/next-web-source-key/**"
 
@@ -94,7 +94,7 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: next/web
+        working-directory: web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -102,11 +102,11 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-        working-directory: next
+        working-directory: .
       - run: bun run check:boundaries && bun run check:type-scale && bun run check:play-controls && bun run check:like-state && bun run check:track-identity && bun run check:pagination && bun run check:error-copy && bun run check:parity && bun run check:motion
-        working-directory: next
+        working-directory: .
       - run: bun run check && bun run test
-        working-directory: next/core
+        working-directory: core
       - run: bun run check
       - run: bun run build
       - run: bun run test
@@ -154,7 +154,7 @@ jobs:
             run: RAIL_SITE=live node scripts/probe-home-rail-scroll.mjs; RAIL_STRICT=1 node scripts/probe-home-rail-scroll.mjs && node scripts/check-live-home-rail.mjs
     defaults:
       run:
-        working-directory: next/web
+        working-directory: web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -162,7 +162,7 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-        working-directory: next
+        working-directory: .
       - id: playwright
         run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
@@ -220,7 +220,7 @@ jobs:
       PUBLIC_SITE_URL: https://plyr.fm
     defaults:
       run:
-        working-directory: next/web
+        working-directory: web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -228,7 +228,7 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-        working-directory: next
+        working-directory: .
       - run: bun run build
       - name: check browser access to Next
         run: |
@@ -263,7 +263,7 @@ jobs:
           wranglerVersion: "4.158.0"
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy next/web/build --project-name ${{ steps.pages.outputs.project }} --branch ${{ steps.pages.outputs.branch }} --commit-hash ${{ github.sha }}
+          command: pages deploy web/build --project-name ${{ steps.pages.outputs.project }} --branch ${{ steps.pages.outputs.branch }} --commit-hash ${{ github.sha }}
       - name: verify deployed clients and callback
         run: |
           for attempt in {1..12}; do
@@ -315,9 +315,9 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-        working-directory: next
+        working-directory: .
       - id: playwright
-        working-directory: next/web
+        working-directory: web
         run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: browsers
@@ -326,14 +326,14 @@ jobs:
           key: playwright-shell-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: bun run playwright install --with-deps --only-shell chromium
         if: steps.browsers.outputs.cache-hit != 'true'
-        working-directory: next/web
+        working-directory: web
       # the publish check plays AAC, which only branded Chrome decodes
       - run: bun run playwright install --with-deps chrome
         if: inputs.target == 'verify-live-publish'
-        working-directory: next/web
+        working-directory: web
       - name: verify a buyer sees "you bought this" and no buy link on every surface
         if: github.event_name == 'push'
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -341,7 +341,7 @@ jobs:
         run: bun run playwright install --with-deps webkit && node scripts/check-live-owned.mjs
       - name: verify live OAuth and upload admission in the browser
         if: inputs.target == 'verify-live-upload-consent'
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -349,7 +349,7 @@ jobs:
         run: node scripts/check-live-upload-consent.mjs
       - name: verify live Jam host and signed-out guest
         if: inputs.target == 'verify-live-jam'
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -359,7 +359,7 @@ jobs:
         run: node scripts/check-live-jam.mjs
       - name: verify live Like and Unlike
         if: inputs.target == 'verify-live-like'
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -367,7 +367,7 @@ jobs:
         run: node scripts/check-live-like.mjs
       - name: verify a fresh public upload plays the moment it is published
         if: inputs.target == 'verify-live-publish'
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -376,7 +376,7 @@ jobs:
         run: node scripts/check-live-publish.mjs
       - name: verify a press makes sound, signed out and signed in, phone and desktop
         if: github.event_name == 'push' || inputs.target == 'verify-live-playback'
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -384,7 +384,7 @@ jobs:
         run: node scripts/check-live-playback.mjs
       - name: verify a quiet tab names, steers and takes over the tab that plays
         if: "!cancelled() && github.event_name == 'push'"
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -393,7 +393,7 @@ jobs:
       - name: verify an owner plays their own only-you track
         # every live check runs even when an earlier one fails, so one failure never hides another
         if: "!cancelled() && github.event_name == 'push'"
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -401,7 +401,7 @@ jobs:
         run: node scripts/check-live-closed-owner.mjs
       - name: verify who can listen and get paid, signed in
         if: "!cancelled() && (github.event_name == 'push' || inputs.target == 'verify-live-access-picker')"
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -409,7 +409,7 @@ jobs:
         run: node scripts/check-live-access-picker.mjs
       - name: verify the terms prompt, signed in
         if: "!cancelled() && github.event_name == 'push'"
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -418,7 +418,7 @@ jobs:
       - name: delete every track the live checks uploaded
         # runs after the checks whatever they did, so a check that dies halfway never leaves its track on the test account
         if: "!cancelled()"
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -433,27 +433,27 @@ jobs:
       - name: verify missing pages show the not-found page
         # every live check runs even when an earlier one fails, so one failure never hides another
         if: "!cancelled() && (github.event_name == 'push' || inputs.target == 'verify-live-not-found')"
-        working-directory: next/web
+        working-directory: web
         run: node scripts/check-live-not-found.mjs
       - name: verify track pages open at short links and old long links move there
         if: "!cancelled() && github.event_name == 'push'"
-        working-directory: next/web
+        working-directory: web
         run: node scripts/check-live-short-links.mjs
       - name: verify the home rail ends with radio and stays on screen
         if: "!cancelled() && github.event_name == 'push'"
-        working-directory: next/web
+        working-directory: web
         run: node scripts/check-live-home-rail.mjs
       - name: verify artist pages carry links and background
         if: "!cancelled() && github.event_name == 'push'"
-        working-directory: next/web
+        working-directory: web
         run: node scripts/check-live-artist-page.mjs
       - name: verify covers and avatars load at their drawn size from the edge cache
         if: "!cancelled() && (github.event_name == 'push' || inputs.target == 'verify-live-images')"
-        working-directory: next/web
+        working-directory: web
         run: node scripts/check-live-images.mjs
       - name: verify the upload page opens its track and album forms signed in
         if: "!cancelled() && github.event_name == 'push'"
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -482,7 +482,7 @@ jobs:
     concurrency: next-live-radio
     defaults:
       run:
-        working-directory: next/web
+        working-directory: web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -490,7 +490,7 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-        working-directory: next
+        working-directory: .
       - id: playwright
         run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
