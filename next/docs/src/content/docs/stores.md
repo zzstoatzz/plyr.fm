@@ -17,8 +17,6 @@ store gives the buyer.
 | --- | --- |
 | [bazaar](https://bazaaar.leaflet.pub/3n36rkw7n322i) | your bazaar's web address, and the account it sells from |
 
-this is being tried with a small number of artists for now.
-
 a plain buy link (bandcamp, ko-fi, your own site) still shows a buy button on
 your tracks, but buying there can't open a track here, because those stores
 don't give the buyer a receipt plyr.fm can check. if your store isn't listed,
