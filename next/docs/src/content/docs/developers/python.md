@@ -42,7 +42,7 @@ for track in plyr.tracks.list(limit=5):
 ```
 
 `AsyncPlyrClient` is the same, awaited. see the
-[package readme](https://github.com/zzstoatzz/plyr.fm/tree/main/next/python/packages/plyrfm).
+[package readme](https://tangled.org/zzstoatzz.io/plyr.fm/tree/main/next/python/packages/plyrfm).
 
 ## MCP
 
@@ -55,4 +55,4 @@ claude mcp add --transport http plyr-fm https://plyrfm.fastmcp.app/mcp
 
 or run it yourself with `uvx plyrfm-mcp`.
 
-source for all three: [next/python](https://github.com/zzstoatzz/plyr.fm/tree/main/next/python).
+source for all three: [next/python](https://tangled.org/zzstoatzz.io/plyr.fm/tree/main/next/python).

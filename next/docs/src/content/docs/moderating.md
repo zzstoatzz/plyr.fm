@@ -52,7 +52,7 @@ something needs one.
 
 ## what gets closed for you
 
-every ten minutes, [written rules](https://github.com/zzstoatzz/plyr.fm/blob/main/next/services/moderation/src/plyr_moderation/rules.toml)
+every ten minutes, [written rules](https://tangled.org/zzstoatzz.io/plyr.fm/blob/main/next/services/moderation/src/plyr_moderation/rules.toml)
 close routine items, such as a scan that matched the uploader's own recording.
 Claude reads what's left and closes an item only when it's sure nothing is
 wrong. everything else stays in **waiting**, sometimes with a suggestion.

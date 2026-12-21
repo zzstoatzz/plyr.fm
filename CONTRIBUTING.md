@@ -2,7 +2,7 @@
 
 thanks for considering it. plyr.fm is a small project maintained in spare time, so a few notes up front will save us both effort.
 
-development is canonical on [github](https://github.com/zzstoatzz/plyr.fm); the [tangled mirror](https://tangled.org/zzstoatzz.io/plyr.fm) is read-only for code — issues and PRs land on github.
+source and [issues](https://tangled.org/zzstoatzz.io/plyr.fm/issues) are on [tangled](https://tangled.org/zzstoatzz.io/plyr.fm). pull requests still land on [github](https://github.com/zzstoatzz/plyr.fm); the tangled copy is read-only for code.
 
 setup, prerequisites, and `just` commands live in the **[public contributing guide](https://docs.plyr.fm/contributing/)** — this file is just the social/process side.
 
@@ -14,11 +14,11 @@ open a PR. small, focused PRs are the easiest thing to merge.
 
 ### ...add a feature or make a larger change
 
-[open an issue](https://github.com/zzstoatzz/plyr.fm/issues) first to scope it. unsolicited large PRs tend to stall while we figure out whether the change fits the project's direction. [`STATUS.md`](STATUS.md) lists current priorities and known issues — start there.
+[open an issue](https://tangled.org/zzstoatzz.io/plyr.fm/issues) first to scope it. unsolicited large PRs tend to stall while we figure out whether the change fits the project's direction. [`STATUS.md`](STATUS.md) lists current priorities and known issues — start there.
 
 ### ...report a bug
 
-[file an issue](https://github.com/zzstoatzz/plyr.fm/issues/new) with steps to reproduce, what you expected, what happened, and your environment. screenshots, console errors, and network logs help. search closed issues first — it might already be fixed.
+[file an issue](https://tangled.org/zzstoatzz.io/plyr.fm/issues) with steps to reproduce, what you expected, what happened, and your environment. screenshots, console errors, and network logs help. search closed issues first — it might already be fixed.
 
 ### ...ask a question
 

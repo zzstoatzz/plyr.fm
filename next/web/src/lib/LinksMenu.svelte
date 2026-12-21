@@ -17,9 +17,9 @@
 
 	const links = [
 		{ title: 'status page', detail: '', href: 'https://status.zzstoatzz.io/@plyr.fm', icon: 'info' },
-		{ title: 'source code', detail: 'tangled.org', href: 'https://tangled.org/@zzstoatzz.io/plyr.fm', icon: 'link' },
+		{ title: 'source code', detail: 'tangled.org', href: 'https://tangled.org/zzstoatzz.io/plyr.fm', icon: 'link' },
 		{ title: 'documentation', detail: 'docs.plyr.fm', href: 'https://docs.plyr.fm', icon: 'library' },
-		{ title: 'report a bug', detail: 'GitHub issues', href: 'https://github.com/zzstoatzz/plyr.fm/issues/new/choose', icon: 'info' }
+		{ title: 'report a bug', detail: 'tangled.org', href: 'https://tangled.org/zzstoatzz.io/plyr.fm/issues', icon: 'info' }
 	] as const;
 </script>
 
