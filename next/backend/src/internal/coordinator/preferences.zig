@@ -61,6 +61,7 @@ pub const Patch = struct {
             if (stores.len > max_stores) return false;
             for (stores, 0..) |store, index| {
                 if (!space_policy.validProvider(store.provider) or zat.Did.parse(store.shop) == null) return false;
+                if (store.storefront) |storefront| if (zat.Did.parse(storefront) == null) return false;
                 for (stores[0..index]) |earlier| if (std.mem.eql(u8, earlier.provider, store.provider) and std.mem.eql(u8, earlier.shop, store.shop)) return false;
             }
         }
@@ -77,6 +78,9 @@ pub const Patch = struct {
 pub const Store = struct {
     provider: []const u8,
     shop: []const u8,
+    /// the storefront DID that signs the shop's receipts, for stores where
+    /// that isn't the shop account (bazaar: each seller's own did:web)
+    storefront: ?[]const u8 = null,
 };
 
 pub const max_stores = 8;
@@ -165,6 +169,8 @@ test "a settings patch accepts only known values" {
     try std.testing.expect(!(Patch{ .stores = &.{ shop, shop } }).valid());
     try std.testing.expect(!(Patch{ .stores = &.{.{ .provider = "Bazaar", .shop = shop.shop }} }).valid());
     try std.testing.expect(!(Patch{ .stores = &.{.{ .provider = "bazaar", .shop = "whereditgo.diamonds" }} }).valid());
+    try std.testing.expect((Patch{ .stores = &.{.{ .provider = "bazaar", .shop = shop.shop, .storefront = "did:web:shop.example" }} }).valid());
+    try std.testing.expect(!(Patch{ .stores = &.{.{ .provider = "bazaar", .shop = shop.shop, .storefront = "shop.example" }} }).valid());
     try std.testing.expect(!(Patch{ .stores = &.{} }).empty());
 }
 

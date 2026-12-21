@@ -9,7 +9,7 @@ import { ApiError, createApi, type Track } from '../../core/src/api.ts';
 import { resolveHandle, signsUnderHeldNames } from '../../core/src/auth-state.ts';
 import { preferenceTransport } from '../../core/src/preference-transport.ts';
 import { readSelling, normalizeLink, storeName, withBuyLink } from '../../core/src/selling.ts';
-import { openProviders, receiptProvider, type StoreProduct } from '../../core/src/access/providers.ts';
+import { openProviders, receiptProvider, type ReceiptProvider, type StoreProduct } from '../../core/src/access/providers.ts';
 import { publicRecords, shopHandle, storeProducts, withStore, withoutStore, productDetail, productLine } from '../../core/src/access/stores.ts';
 import { listPolicies, memberDid } from '../../core/src/access/policy-read.ts';
 import { trackSpace, formatPrice, type Policy } from '../../core/src/access/policy.ts';
@@ -37,9 +37,10 @@ const HELP = `plyr-artist ${VERSION}: set up your plyr.fm artist account from yo
   login <handle>             sign in through your PDS (prints a link to open, then waits)
   whoami                     who is signed in, and what this helper may do
   status                     your support link, stores, and every track with who can listen
-  products [--store bazaar --shop <handle>]
+  products [--store bazaar --shop <handle> --storefront <store web address>]
                              what your connected stores sell, or what a shop sells before you connect it
-  connect-store <store> <shop handle>
+  connect-store <store> <shop handle> [--storefront <store web address>]
+                             bazaar needs --storefront: the web address of the seller's own bazaar
   disconnect-store <store>
   support-link <url | --remove>
   buy-link <track> <url | --remove>
@@ -199,6 +200,16 @@ async function artistRead(did: string) {
   return api.artist(did).catch(error => { if (error instanceof ApiError && error.status === 404) return undefined; throw error; });
 }
 
+/** the storefront DID a store's receipts are signed by, for stores that ask for one */
+function storefrontDid(provider: ReceiptProvider, flags: Record<string, string[]>): string | undefined {
+  if (!provider.storefront) return undefined;
+  const text = flags.storefront?.[0];
+  if (!text) throw new UsageError(`${provider.name} needs --storefront: ${provider.storefront.ask}, e.g. ${provider.storefront.placeholder}.`);
+  const did = provider.storefront.did(text);
+  if (!did) throw new UsageError(`"${text}" isn't a web address. it looks like ${provider.storefront.placeholder}.`);
+  return did;
+}
+
 async function shopDid(text: string): Promise<string> {
   const value = text.trim().replace(/^@/, '');
   if (/^did:[a-z]+:[a-zA-Z0-9._:%-]+$/.test(value)) return value;
@@ -243,7 +254,7 @@ async function products(flags: Record<string, string[]>) {
   if (flags.shop) {
     const provider = receiptProvider(flags.store?.[0] ?? '');
     if (!provider) throw new UsageError('say which store with --store (plyr.fm knows: bazaar).');
-    const list = await provider.products(await shopDid(flags.shop[0]), publicRecords());
+    const list = await provider.products(await shopDid(flags.shop[0]), publicRecords(), storefrontDid(provider, flags));
     printProducts(list);
     return;
   }
@@ -270,20 +281,21 @@ async function savedSelling(session: OAuthSession, holds: (selling: ReturnType<t
   return selling;
 }
 
-async function connectStore(providerId: string | undefined, shopText: string | undefined) {
+async function connectStore(providerId: string | undefined, shopText: string | undefined, flags: Record<string, string[]>) {
   if (!providerId || !shopText) throw new UsageError('`connect-store <store> <shop handle>`, e.g. `connect-store bazaar yourshop.example`.');
   const { did, session } = await signedIn();
   const artist = await artistRead(did);
   if (!artist) throw new UsageError(NO_PROFILE);
   const provider = openProviders(artist.store_providers).find(item => item.id === providerId);
   if (!provider) throw new UsageError(receiptProvider(providerId) ? 'plyr.fm doesn’t count purchases from that store for your account yet.' : `plyr.fm doesn’t know a store called "${providerId}".`);
+  const storefront = storefrontDid(provider, flags);
   const shop = await shopDid(shopText);
-  const list = await provider.products(shop, publicRecords());
+  const list = await provider.products(shop, publicRecords(), storefront);
   if (!list.length) throw new UsageError(`${shopText} has nothing for sale on ${provider.name}. check the shop handle.`);
   const store = settings(session);
   const { stores } = readSelling(await store.read());
-  await store.save({ stores: withStore(stores, { provider: provider.id, shop }) });
-  await savedSelling(session, saved => saved.stores.some(item => item.provider === provider.id && item.shop === shop));
+  await store.save({ stores: withStore(stores, { provider: provider.id, shop, ...(storefront ? { storefront } : {}) }) });
+  await savedSelling(session, saved => saved.stores.some(item => item.provider === provider.id && item.shop === shop && item.storefront === storefront));
   console.log(`connected ${provider.name} (${shopText}). plyr.fm now has it saved. it sells:`);
   printProducts(list);
 }
@@ -382,7 +394,7 @@ async function main() {
     case 'whoami': return whoami();
     case 'status': return status();
     case 'products': return products(flags);
-    case 'connect-store': return connectStore(positional[0], positional[1]);
+    case 'connect-store': return connectStore(positional[0], positional[1], flags);
     case 'disconnect-store': return disconnectStore(positional[0]);
     case 'support-link': return supportLink(positional[0], !!flags.remove);
     case 'buy-link': return buyLink(positional[0], positional[1], !!flags.remove);
