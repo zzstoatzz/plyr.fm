@@ -20,5 +20,5 @@ upload page says why.
 
 ## still stuck
 
-[open an issue](https://tangled.org/zzstoatzz.io/plyr.fm/issues) and tell us what
+[open an issue](https://tangled.org/plyr.fm/plyr.fm/issues) and tell us what
 you saw.

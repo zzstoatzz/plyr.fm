@@ -33,6 +33,6 @@ is in the [terms](/legal/terms/).
 some checks run on new uploads and flag things for review. a few cases that
 always end the same way, like a scan matching the uploader's own recording,
 are closed by short
-[written rules](https://tangled.org/zzstoatzz.io/plyr.fm/blob/main/next/services/moderation/src/plyr_moderation/rules.toml).
+[written rules](https://tangled.org/plyr.fm/plyr.fm/blob/main/next/services/moderation/src/plyr_moderation/rules.toml).
 everything else waits for a person. rules never apply labels, and any decision
 can be undone.
