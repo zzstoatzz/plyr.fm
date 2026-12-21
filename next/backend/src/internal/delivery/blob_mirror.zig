@@ -210,7 +210,8 @@ const Worker = struct {
     /// worker only stores bytes that hash to the key's CID, so presence is proof.
     /// Asked twice on a transport failure: the first ask after the worker sat idle
     /// can land on a pooled connection the bucket already closed (WriteFailed),
-    /// and a miss here costs a full PDS fetch and holds a moved track's copy.
+    /// and a miss here costs a full PDS fetch and holds a moved track's copy. The
+    /// second ask dials afresh (`dropPooled`).
     fn storedHead(self: *Worker, key: []const u8) !?[]u8 {
         if (self.storedHeadOnce(key)) |head| return head else |err| switch (err) {
             error.BucketUnavailable => {},
@@ -240,6 +241,7 @@ const Worker = struct {
             else => {
                 // copied again from the PDS when asking twice fails; the reason shows why the bucket was unreachable
                 log.warn("bucket HEAD {s}: {s}", .{ key, @errorName(err) });
+                try self.dropPooled();
                 return error.BucketUnavailable;
             },
         };
@@ -248,6 +250,16 @@ const Worker = struct {
             return null;
         }
         return result.body;
+    }
+
+    /// Closes the bucket's idle connections. std returns a connection whose write
+    /// failed to the pool as reusable, so without this one closed connection is
+    /// picked again by every later request until the process restarts.
+    fn dropPooled(self: *Worker) !void {
+        const pool = &self.bucket_transport.http_client.connection_pool;
+        const size = pool.free_size;
+        try pool.resize(self.io, 0);
+        try pool.resize(self.io, size);
     }
 
     fn fetchBlob(self: *Worker, candidate: store_module.Candidate) ![]u8 {
@@ -319,6 +331,7 @@ const Worker = struct {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 log.warn("bucket PUT {s}: {s}", .{ key, @errorName(err) });
+                try self.dropPooled();
                 return error.BucketUnavailable;
             },
         };
@@ -416,4 +429,67 @@ test "a wake from ingest ends the mirror's idle wait at once" {
     try idle(io, 60_000);
     try std.testing.expect(std.Io.Timestamp.now(io, .awake).nanoseconds - started < std.time.ns_per_s);
     try std.testing.expect(!woken.load(.acquire));
+}
+
+test "a bucket connection closed while idle doesn't fail the next read" {
+    const allocator = std.testing.allocator;
+    var threaded = std.Io.Threaded.init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    const Bucket = struct {
+        listener: std.Io.net.Server,
+        closed: std.Io.Event = .unset,
+
+        /// Answers one request on each of two connections, promising to keep
+        /// the connection open and then resetting it.
+        fn serve(self: *@This(), server_io: std.Io) !void {
+            for (0..2) |_| {
+                const stream = try self.listener.accept(server_io);
+                var read_buffer: [4096]u8 = undefined;
+                var reader = stream.reader(server_io, &read_buffer);
+                while (true) {
+                    const line = try reader.interface.takeDelimiterInclusive('\n');
+                    if (std.mem.eql(u8, line, "\r\n")) break;
+                }
+                var write_buffer: [256]u8 = undefined;
+                var writer = stream.writer(server_io, &write_buffer);
+                try writer.interface.writeAll("HTTP/1.1 206 Partial Content\r\nContent-Length: 4\r\nConnection: keep-alive\r\n\r\nfLaC");
+                try writer.interface.flush();
+                // a reset, not a plain close: only a failed write leaves the
+                // connection in std's pool
+                try std.posix.setsockopt(stream.socket.handle, std.posix.SOL.SOCKET, std.posix.SO.LINGER, std.mem.asBytes(&std.c.linger{ .onoff = 1, .linger = 0 }));
+                stream.close(server_io);
+                self.closed.set(server_io);
+            }
+        }
+    };
+    var address = try std.Io.net.IpAddress.parse("127.0.0.1", 0);
+    var bucket: Bucket = .{ .listener = try address.listen(io, .{ .reuse_address = true }) };
+    defer bucket.listener.deinit(io);
+    var serving = try io.concurrent(Bucket.serve, .{ &bucket, io });
+    defer serving.cancel(io) catch {};
+
+    const base_url = try std.fmt.allocPrint(allocator, "http://127.0.0.1:{d}", .{bucket.listener.socket.address.getPort()});
+    defer allocator.free(base_url);
+    var transport = zat.HttpTransport.initWithUserAgent(io, allocator, user_agent);
+    defer transport.deinit();
+    var worker: Worker = .{
+        .io = io,
+        .allocator = allocator,
+        .settings = .{ .base_url = base_url, .upload_token = "0123456789abcdef0123456789abcdef" },
+        .store = undefined,
+        .identity = undefined,
+        .pds_transport = undefined,
+        .bucket_transport = &transport,
+    };
+
+    const first = (try worker.storedHead("audio/a")).?;
+    defer allocator.free(first);
+    try std.testing.expectEqualStrings("fLaC", first);
+    try bucket.closed.wait(io);
+
+    const second = (try worker.storedHead("audio/a")) orelse return error.PooledConnectionReused;
+    defer allocator.free(second);
+    try std.testing.expectEqualStrings("fLaC", second);
 }
