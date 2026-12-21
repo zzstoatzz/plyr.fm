@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { setup, tracks, serve, close } = require('./fixture-catalog.cjs');
 
+const settled = page => page.waitForFunction(() => !document.getAnimations().some(animation => animation.playState === 'running' && animation.effect?.target?.closest?.('.upcoming-list')));
 const titles = locator => locator.evaluateAll(rows => rows.map(row => row.querySelector('.labels a')?.textContent));
 
 async function phone(browser, origin) {
@@ -33,6 +34,8 @@ async function phone(browser, origin) {
   await hint.waitFor({ state: 'detached' });
   assert.equal(await page.getByText('drag a track to move it').count(), 0, 'no reorder copy is left on the page once the hint is learned');
 
+  // the dropped row glides into place before it is measured again
+  await settled(page);
   // hold anywhere on the row, then drag it below the next one
   const touch=await context.newCDPSession(page);
   const held=await queued.nth(0).locator('.labels .subtle').boundingBox();
@@ -117,12 +120,74 @@ async function desktop(browser, origin) {
   await context.close();
 }
 
+// up next and keep playing share one drag: rows cross the keep playing label by moving it, never by covering it
+async function sections(browser, origin) {
+  const { context, page } = await setup(browser, 390, 844, { phone: true, scheme: 'dark', keepPlaying: true });
+  await page.goto(origin);
+  const rows = page.getByTestId('home-track-row');
+  await rows.nth(0).getByTestId('track-play-control').click();
+  const queued = page.locator('li.upcoming');
+  const label = page.locator('section[aria-labelledby="queue-continuation"] .queue-head');
+  await page.goto(origin + '/queue');
+  await label.waitFor();
+  await page.goBack();
+  await rows.nth(8).getByRole('button', { name: /add .* to queue/i }).click();
+  await page.goto(origin + '/queue');
+  await queued.nth(4).waitFor();
+  await page.getByTestId('queue-hint').getByRole('button', { name: 'got it' }).click();
+  const touch = await context.newCDPSession(page);
+  const box = async at => queued.nth(at).boundingBox();
+  async function hold(at, toY, check) {
+    const row = await box(at);
+    const x = row.x + row.width / 2, y = row.y + row.height / 2;
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await page.waitForTimeout(450);
+    for (let step = 1; step <= 10; step++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + (toY - y) * step / 10 }] });
+    await page.waitForTimeout(400);
+    await check?.();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(100);
+    await settled(page);
+  }
+  const order = async () => (await titles(queued)).slice(0, 4);
+  const overlaps = async () => page.evaluate(() => {
+    const head = document.querySelector('section[aria-labelledby="queue-continuation"] .queue-head').getBoundingClientRect();
+    return [...document.querySelectorAll('li.upcoming')].filter(row => { const box = row.getBoundingClientRect(); return box.bottom > head.top + 1 && box.top < head.bottom - 1; }).map(row => row.querySelector('.labels a').textContent);
+  });
+
+  // a keep playing row dragged over the label joins up next as its last pick; the label steps down beneath it
+  const start = await order();
+  const pick = await box(0);
+  await hold(2, pick.y + pick.height * 0.9, async () => assert.deepEqual(await overlaps(), [], 'no row covers the keep playing label mid-drag'));
+  assert.deepEqual(await order(), [start[0], start[2], start[1], start[3]]);
+  assert.equal(await page.locator('section[aria-labelledby="queue-picks"] .count').innerText(), '2');
+  assert.deepEqual(await overlaps(), []);
+
+  // one place up inside keep playing, still under the label, stays in keep playing
+  const before = await order();
+  const first = await box(2);
+  await hold(3, first.y + first.height * 0.6, async () => assert.deepEqual(await overlaps(), []));
+  assert.deepEqual(await order(), before, 'a row short of the label does not jump into up next');
+  assert.equal(await page.locator('section[aria-labelledby="queue-picks"] .count').innerText(), '2');
+
+  // a pick dragged down stays a pick, drawn no lower than the last pick's place
+  const last = await box(1);
+  await hold(0, last.y + 300, async () => {
+    const lifted = await page.locator('li.upcoming.lifted').boundingBox();
+    assert.ok(lifted.y <= last.y + 2, `a pick never floats into keep playing (${lifted.y} vs ${last.y})`);
+  });
+  assert.deepEqual(await order(), [before[1], before[0], before[2], before[3]]);
+  await context.close();
+}
+
 (async()=>{
  const browser = await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});
  try {
   const origin = await serve();
   await phone(browser, origin);
   console.log('phone: queued toast opens the queue, handle drag, hold-and-drag and swipe removal passed');
+  await sections(browser, origin);
+  console.log('phone: rows cross the keep playing label without covering it and land where the drag showed');
   await desktop(browser, origin);
   console.log('desktop: right-click menu, play next, toast opens the panel, row drag passed');
  } finally {await close();await browser.close();}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { autoscrollVelocity, dragTarget, landingTop, moveItem, rowShift, stepForKey } from '../src/behaviors/reorder.ts';
+import { arrange, autoscrollVelocity, dragTarget, moveItem, stepForKey } from '../src/behaviors/reorder.ts';
 
 const rows = [0, 60, 120, 180].map(top => ({ top, height: 60 }));
 
@@ -31,11 +31,43 @@ test('a drag is clamped to the list', () => {
 });
 
 test('rows between the origin and target make room for the lifted row', () => {
-  assert.deepEqual([0, 1, 2, 3].map(index => rowShift(rows, 0, 2, index)), [0, -60, -60, 0]);
-  assert.deepEqual([0, 1, 2, 3].map(index => rowShift(rows, 3, 1, index)), [0, 60, 60, 0]);
-  assert.equal(landingTop(rows, 0, 2), 120);
-  assert.equal(landingTop(rows, 3, 1), 60);
-  assert.equal(landingTop(rows, 2, 2), null);
+  assert.deepEqual(arrange(rows, 0, 2), { shifts: [120, -60, -60, 0], label: 0, landing: 120 });
+  assert.deepEqual(arrange(rows, 3, 1), { shifts: [0, 60, 60, -120], label: 0, landing: 60 });
+  assert.deepEqual(arrange(rows, 2, 2).shifts, [0, 0, 0, 0]);
+});
+
+// up next: rows 0 and 1; a 40px "keep playing" label; keep playing: rows 2, 3 and 4
+const sectioned = [0, 60, 160, 220, 280].map(top => ({ top, height: 60 }));
+const split = { at: 2 };
+
+test('a row from up next stays in up next, drawn no lower than its last place', () => {
+  assert.deepEqual(dragTarget(sectioned, 0, 400, split), { offset: 60, to: 1 });
+});
+
+test('a keep playing row joins up next only once it passes the label', () => {
+  // over the first keep playing row but still under the label: second in keep playing
+  assert.equal(dragTarget(sectioned, 4, -110, split).to, 3);
+  assert.equal(dragTarget(sectioned, 4, -150, split).to, 3);
+  // past the middle of the label: last in up next
+  assert.equal(dragTarget(sectioned, 4, -175, split).to, 2);
+  assert.equal(dragTarget(sectioned, 4, -260, split).to, 1);
+});
+
+test('a keep playing row that joins up next moves the label down with the rows it passes', () => {
+  // lands as the last of up next: where the label was, and the label moves down one row
+  assert.deepEqual(arrange(sectioned, 4, 2, split), { shifts: [0, 0, 60, 60, -160], label: 60, landing: 120 });
+  // the first keep playing row moved to the top of up next
+  assert.deepEqual(arrange(sectioned, 2, 0, split), { shifts: [60, 60, -160, 0, 0], label: 60, landing: 0 });
+});
+
+test('a move inside one section leaves the label alone', () => {
+  assert.deepEqual(arrange(sectioned, 4, 3, split), { shifts: [0, 0, 0, 60, -60], label: 0, landing: 220 });
+  assert.deepEqual(arrange(sectioned, 0, 1, split), { shifts: [60, -60, 0, 0, 0], label: 0, landing: 60 });
+});
+
+test('with nothing in up next, the label sits above the first row', () => {
+  const tail = [40, 100, 160].map(top => ({ top, height: 60 }));
+  assert.deepEqual(arrange(tail, 2, 0, { at: 0, top: 0 }), { shifts: [60, 60, -160], label: 60, landing: 0 });
 });
 
 test('autoscroll speeds up toward the edges and caps', () => {
