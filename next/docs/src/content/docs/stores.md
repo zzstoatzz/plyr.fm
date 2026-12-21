@@ -54,5 +54,5 @@ format. to have one added, your store needs to:
 - have a page for each item, for plyr.fm's buy button to link to.
 - delete or cancel the receipt if a refund should end access.
 
-then [open an issue](https://tangled.org/zzstoatzz.io/plyr.fm/issues) with the
+then [open an issue](https://tangled.org/plyr.fm/plyr.fm/issues) with the
 format and a real receipt. your store doesn't need to call plyr.fm.

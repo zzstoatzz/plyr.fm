@@ -58,6 +58,16 @@ export function readArtistPage(settings: unknown): ArtistPageSettings {
   return { links: readLinks(value.profileLinks), backdrop: readBackdrop(value.backdrop), showLikes: value.showLikes === true };
 }
 
+/** the settings patch that saves an edited page: only what changed, or undefined when nothing did */
+export function pagePatch(saved: ArtistPageSettings, draft: Partial<ArtistPageSettings>): Record<string, unknown> | undefined {
+  const patch = {
+    ...(draft.links && !sameLinks(draft.links, saved.links) ? { profileLinks: draft.links } : {}),
+    ...(draft.backdrop && !sameBackdrop(draft.backdrop, saved.backdrop) ? { backdrop: draft.backdrop } : {}),
+    ...(draft.showLikes !== undefined && draft.showLikes !== saved.showLikes ? { showLikes: draft.showLikes } : {}),
+  };
+  return Object.keys(patch).length ? patch : undefined;
+}
+
 /** what a link reads as: the artist's label, else "Bandcamp" or the bare host */
 export function linkName(link: ProfileLink): string {
   return link.label || storeName(link.url);

@@ -55,7 +55,7 @@ export default defineConfig({
         { tag: 'meta', attrs: { property: 'og:image:alt', content: 'plyr.fm home' } },
         { tag: 'meta', attrs: { name: 'twitter:image', content: 'https://docs.plyr.fm/og.jpg' } },
       ],
-      social: [{ icon: 'seti:git', label: 'source', href: 'https://tangled.org/zzstoatzz.io/plyr.fm' }],
+      social: [{ icon: 'seti:git', label: 'source', href: 'https://tangled.org/plyr.fm/plyr.fm' }],
       sidebar: [
         { slug: 'listeners' },
         { slug: 'artists' },

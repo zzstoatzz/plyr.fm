@@ -10,7 +10,7 @@ audio to plyr.fm storage first. there are no plyr.fm API keys or developer
 tokens.
 
 the plyr.fm app's own upload code is the reference:
-[`next/core/src/publishing`](https://tangled.org/zzstoatzz.io/plyr.fm/tree/main/next/core/src/publishing)
+[`next/core/src/publishing`](https://tangled.org/plyr.fm/plyr.fm/tree/main/next/core/src/publishing)
 (`upload-queue.ts` runs the steps below, `upload-transport.ts` talks to storage).
 
 ## sign in
@@ -24,7 +24,7 @@ atproto include:fm.plyr.authFull?aud=did:web:api.plyr.fm%23plyr_jams blob:*/*
 - `include:fm.plyr.authFull` covers writing `fm.plyr.*` records and asking
   plyr.fm storage to take an upload (`rpc:fm.plyr.upload.authorize`). its
   definition is published at
-  [`next/lexicons/fm.plyr.authFull.json`](https://tangled.org/zzstoatzz.io/plyr.fm/blob/main/next/lexicons/fm.plyr.authFull.json).
+  [`next/lexicons/fm.plyr.authFull.json`](https://tangled.org/plyr.fm/plyr.fm/blob/main/next/lexicons/fm.plyr.authFull.json).
 - `aud` names plyr.fm's coordinator service, `did:web:api.plyr.fm#plyr_jams`
   (`#` written as `%23`). it is listed in
   [api.plyr.fm's DID document](https://api.plyr.fm/.well-known/did.json).

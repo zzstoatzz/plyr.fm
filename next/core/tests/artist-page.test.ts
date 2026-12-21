@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { linkName, readArtistPage, readBackdrop, readLinks, sameLinks } from '../src/artist-page.ts';
+import { linkName, pagePatch, readArtistPage, readBackdrop, readLinks, sameLinks } from '../src/artist-page.ts';
 
 test('links keep https urls and short labels, at most six', () => {
   const links = readLinks([
@@ -37,4 +37,14 @@ test('settings read with defaults and compare by value', () => {
   assert.equal(readArtistPage({ showLikes: 'yes' }).showLikes, false);
   assert.ok(sameLinks([{ url: 'https://a.example' }], [{ url: 'https://a.example', label: '' }]));
   assert.ok(!sameLinks([{ url: 'https://a.example' }], [{ url: 'https://b.example' }]));
+});
+
+test('any page setting changed on its own is something to save, and only it is sent', () => {
+  const saved = readArtistPage({ profileLinks: [{ url: 'https://dawn.example' }], backdrop: { kind: 'plain' } });
+  assert.equal(pagePatch(saved, {}), undefined);
+  assert.equal(pagePatch(saved, { links: saved.links, backdrop: { kind: 'plain' }, showLikes: false }), undefined);
+  assert.deepEqual(pagePatch(saved, { showLikes: true }), { showLikes: true });
+  assert.deepEqual(pagePatch({ ...saved, showLikes: true }, { showLikes: false }), { showLikes: false });
+  assert.deepEqual(pagePatch(saved, { links: [] }), { profileLinks: [] });
+  assert.deepEqual(pagePatch(saved, { backdrop: { kind: 'photo' } }), { backdrop: { kind: 'photo' } });
 });
