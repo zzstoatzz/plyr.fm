@@ -31,7 +31,7 @@ export function oauthMetadata(config: AuthConfig, applicationType: 'web' | 'nati
 }
 
 /**
- * The opt-in confidential web client ("remember me for faster sign-ins"). Same
+ * The opt-in confidential web client ("remember me longer"). Same
  * app, same scopes and redirect; it authenticates to authorization servers with
  * a private_key_jwt the api signs (client-assertion.ts). The browser still holds
  * the DPoP key and tokens and writes to the PDS itself.

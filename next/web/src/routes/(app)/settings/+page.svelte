@@ -182,10 +182,10 @@
 			<h2 id="sign-in">sign-in</h2>
 			<div class="card">
 				<label class="toggle">
-					<span><strong>remember me for faster sign-ins</strong><small id="remember-detail">{rememberChanged && account.did
+					<span><strong>remember me longer</strong><small id="remember-detail">{rememberChanged && account.did
 						? 'takes effect the next time you sign in on this device.'
-						: 'lets your account host remember that you approved plyr.fm, so signing in again can skip the approval screen. your session stays in this browser either way.'}</small></span>
-					<input type="checkbox" role="switch" aria-label="remember me for faster sign-ins" aria-describedby="remember-detail" checked={rememberedSignIn.on} onchange={event => { setRememberedSignIn(event.currentTarget.checked); rememberChanged = true; }} />
+						: 'keeps you signed in longer, and your account host can skip the approval screen when you sign in again. your session stays in this browser either way.'}</small></span>
+					<input type="checkbox" role="switch" aria-label="remember me longer" aria-describedby="remember-detail" checked={rememberedSignIn.on} onchange={event => { setRememberedSignIn(event.currentTarget.checked); rememberChanged = true; }} />
 				</label>
 				<p class="remember-docs"><a href="https://docs.plyr.fm/remembered-sign-in/" target="_blank" rel="noopener">how remembered sign-in works</a></p>
 			</div>

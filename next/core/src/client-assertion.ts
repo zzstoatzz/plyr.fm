@@ -27,7 +27,7 @@ export function apiSigner(url: string, baseFetch: typeof fetch = fetch): Asserti
 		});
 		if (!response.ok) throw new PlainError(response.status === 429
 			? 'too many sign-in tries. try again in a minute.'
-			: 'plyr.fm couldn’t vouch for this sign-in. try again, or turn off “remember me for faster sign-ins” in settings.');
+			: 'plyr.fm couldn’t vouch for this sign-in. try again, or turn off “remember me longer” in settings.');
 		const body = await response.json();
 		if (typeof body?.client_assertion !== 'string' || typeof body?.client_assertion_type !== 'string') throw new Error('Unexpected client assertion response');
 		return body;

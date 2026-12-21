@@ -1,5 +1,5 @@
 /**
- * "remember me for faster sign-ins": a per-device choice to sign in with the
+ * "remember me longer": a per-device choice to sign in with the
  * confidential web client (docs: remembered-sign-in). Off by default. It applies
  * at the next sign-in; a session keeps the client it was made with, because its
  * tokens are bound to that client id (and, when confidential, to its key).
