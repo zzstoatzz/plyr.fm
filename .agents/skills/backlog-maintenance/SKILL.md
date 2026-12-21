@@ -5,7 +5,7 @@ description: Triage open issues — merge duplicate clusters, sharpen partly-shi
 
 # backlog maintenance
 
-a triage pass over open issues. you propose, the user decides. you never apply labels or close anything without explicit approval — these are public-facing actions on a public repo.
+a triage pass over the open issues on Tangled (`tangled issue`, after `export TANGLED_REPO=plyr.fm/plyr.fm`, since an older checkout may point at the retired repo; it needs a signed-in Tangled CLI to write). you propose, the user decides. you never apply labels or close anything without explicit approval — these are public-facing actions on a public repo.
 
 **a backlog gets big in four different ways, and each needs a different move:**
 
@@ -22,25 +22,20 @@ most of the size is usually the first three, not the fourth. reaching only for "
 
 1. **check what labels already exist** before suggesting any:
    ```bash
-   gh label list --repo zzstoatzz/plyr.fm --limit 50
+   tangled label list
    ```
    use existing labels, don't invent new ones.
 
 2. **pull the open issues** with metadata only (no comment bodies — they explode the output):
    ```bash
-   gh issue list --repo zzstoatzz/plyr.fm --state open --limit 200 \
-     --json number,title,createdAt,updatedAt,labels \
-     --jq '.[] | "\(.number)\t\(.createdAt[:10])\t\(.updatedAt[:10])\t[\(.labels | map(.name) | join(","))]\t\(.title)"' \
-     | sort -t$'\t' -k2 > /tmp/plyr-issues.txt
+   tangled issue list --limit 200 --no-pager > /tmp/plyr-issues.txt
    ```
 
 3. **batch-read bodies** of candidate issues. don't read all 50 — pick from titles first, then read:
    ```bash
    for n in 1352 1351 334; do
      echo "=== #$n ==="
-     gh issue view $n --repo zzstoatzz/plyr.fm \
-       --json title,body,comments \
-       --jq '"TITLE: \(.title)\nCOMMENTS: \(.comments | length)\nBODY:\n\(.body[:600])\n"'
+     tangled issue view $n --no-pager
    done
    ```
 
@@ -63,18 +58,19 @@ most of the size is usually the first three, not the fourth. reaching only for "
 7. **execute approved actions**:
    ```bash
    # add label
-   gh issue edit NNN --repo zzstoatzz/plyr.fm --add-label "good first issue"
+   tangled issue label good-first-issue NNN
 
    # close with comment + reason
-   gh issue close NNN --repo zzstoatzz/plyr.fm \
-     --comment "closing — [reason]" --reason completed
+   tangled comment create NNN --body "closing — [reason]"
+   tangled issue close NNN
 
    # merge: fold the loser's body into the survivor FIRST, then close
-   gh issue view LOSER --json body --jq .body > /tmp/loser.md
-   gh issue view SURVIVOR --json body --jq .body > /tmp/survivor.md
+   tangled issue view LOSER -T markdown > /tmp/loser.md
+   tangled issue view SURVIVOR -T markdown > /tmp/survivor.md
    # assemble /tmp/merged.md = survivor + "## <second failure mode> (was #LOSER)" + loser
-   gh issue edit SURVIVOR --title "..." --body-file /tmp/merged.md
-   gh issue close LOSER --reason "not planned" --comment "Merging into #SURVIVOR. [why they are one thing]. Full body preserved in #SURVIVOR."
+   tangled issue edit SURVIVOR --title "..." --body - < /tmp/merged.md
+   tangled comment create LOSER --body "Merging into #SURVIVOR. [why they are one thing]. Full body preserved in #SURVIVOR."
+   tangled issue close LOSER
    ```
 
 ## merging duplicate clusters

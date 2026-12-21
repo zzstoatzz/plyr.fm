@@ -13,7 +13,7 @@ get up to speed on the project quickly.
 2. **AGENTS.md** — rules, stack, structure (auto-loaded, but honor it)
 3. **memory, when available** — read the session memory index for context the repo does not hold; do not assume every assistant has one
 4. `git log --oneline -15` and `git status` — what's moving and any work in progress
-5. `gh issue list` — open priorities
+5. `tangled issue list -R plyr.fm/plyr.fm` — open priorities
 6. `docs/internal/` — the organized knowledge base, when a subsystem comes up
 
 ## how work happens here
