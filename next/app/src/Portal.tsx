@@ -1,11 +1,12 @@
 import { sayFailure } from '@plyr/next-core/plain-error';
-import { trackArtwork, collectionArtwork } from '@plyr/next-core/artwork';
-import { ArrowsDownUp, CaretDown, CaretRight as ChevronRight, Check, CurrencyCircleDollar, Disc, Globe, LinkSimple, Lock, MagnifyingGlass, PencilSimple as Pencil, ShareNetwork, Tag, Trash, UploadSimple, X, type Icon as IconGlyph } from './icons';
+import { collectionArtwork, trackCover } from '@plyr/next-core/artwork';
+import { ArrowsDownUp, CaretDown, CaretRight as ChevronRight, Check, CurrencyCircleDollar, Disc, Globe, ImageSquare, LinkSimple, Lock, MagnifyingGlass, PencilSimple as Pencil, ShareNetwork, Tag, UploadSimple, X, type Icon as IconGlyph } from './icons';
 import { Link, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { LoadMore } from './LoadMore';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
 import { Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewProps, type ScrollViewInstance } from 'react-native';
+import { monthKey, monthRail } from '@plyr/next-core/catalog/wall';
 import { api } from './api-client';
 import { ApiError, type Artist, type ListSummary, type Track } from '@plyr/next-core/api';
 import { accessLabel } from '@plyr/next-core/access/label';
@@ -18,7 +19,9 @@ import { useAuth } from './auth';
 import { useAppearance } from './appearance';
 import { AUDIO_SPACE_TYPE } from './auth-config';
 import { Action, Copy, inputFontSize, pageFrame, row } from './controls';
-import { Cover, Row, trackCount, trackMeta } from './CatalogPieces';
+import { Cover, Row, trackCount } from './CatalogPieces';
+import { MonthRail, PortalWall, type Badge } from './PortalWall';
+import { PortalTrackSheet } from './PortalTrackSheet';
 import { privatePds } from './publishing/private-pds';
 import { Text } from './Text';
 import { WaveLoading } from './WaveLoading';
@@ -26,7 +29,6 @@ import { useTabs } from './behaviors/use-tabs';
 import { shareLink } from './ShareLink';
 import { createPds } from './pds';
 import { toast } from './toast';
-import { confirmTrackDelete } from './publishing/confirm-delete';
 import { PrivateTrackDelete } from './publishing/PrivateTrackDelete';
 import { Sheet } from './Sheet';
 import { usePlayback } from './playback';
@@ -34,7 +36,7 @@ import { PdsAudioCard } from './PdsAudio';
 import { AccountSheet } from './account/AccountSheet';
 
 const portalTabs = ['tracks', 'albums'] as const;
-/** rows rendered at once; a big catalog grows on request instead of mounting hundreds of rows */
+/** covers drawn at once; a big catalog grows as it scrolls instead of mounting hundreds of images */
 const PAGE = 60;
 type PortalTab = typeof portalTabs[number];
 
@@ -48,17 +50,22 @@ export function Portal() {
   return <AccountPortal key={auth.did} did={auth.did} handle={auth.handle} />;
 }
 
-function PortalPage({ children, scrollRef, onScroll, onContentSizeChange }: {
-  children: ReactNode; scrollRef?: Ref<ScrollViewInstance>;
+/** `sticky`: indexes of direct children that pin to the top as the page scrolls; `overlay` floats above it. */
+function PortalPage({ children, scrollRef, onScroll, onContentSizeChange, sticky, overlay }: {
+  children: ReactNode; scrollRef?: Ref<ScrollViewInstance>; sticky?: number[]; overlay?: ReactNode;
 } & Pick<ScrollViewProps, 'onScroll' | 'onContentSizeChange'>) {
   const theme = useAppearance();
   const edge = useScrollEdge();
-  return <ScrollView ref={scrollRef} {...edge.props} onScroll={event => { edge.props.onScroll(event); onScroll?.(event); }}
-    onContentSizeChange={(width, height) => { edge.props.onContentSizeChange(width, height); onContentSizeChange?.(width, height); }}
-    contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
-    style={{ backgroundColor: theme.background }} contentContainerStyle={{ ...pageFrame, gap: 16, paddingTop: 16, paddingBottom: 32 }}>
-    <ScrollEdgeProvider edge={edge.edge}>{children}</ScrollEdgeProvider>
-  </ScrollView>;
+  // the provider sits outside the scroll view so its children stay direct children, which sticky headers count
+  return <ScrollEdgeProvider edge={edge.edge}><View style={{ flex: 1, backgroundColor: theme.background }}>
+    <ScrollView ref={scrollRef} {...edge.props} onScroll={event => { edge.props.onScroll(event); onScroll?.(event); }}
+      onContentSizeChange={(width, height) => { edge.props.onContentSizeChange(width, height); onContentSizeChange?.(width, height); }}
+      stickyHeaderIndices={sticky} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+      style={{ backgroundColor: theme.background }} contentContainerStyle={{ ...pageFrame, gap: 16, paddingTop: 16, paddingBottom: 32 }}>
+      {children}
+    </ScrollView>
+    {overlay}
+  </View></ScrollEdgeProvider>;
 }
 
 function AccountPortal({ did, handle }: { did: string; handle: string | null }) {
@@ -80,6 +87,13 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   const [tag, setTag] = useState<string>();
   const [picker, setPicker] = useState<'access' | 'album' | 'tag'>();
   const [deleting, setDeleting] = useState<Track>();
+  const [picked, setPicked] = useState<Track>();
+  const [bare, setBare] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const wallTop = useRef(0);
+  const monthTops = useRef(new Map<string, number>());
+  const [scrolled, setScrolled] = useState(0);
+  const pendingJump = useRef<string | undefined>(undefined);
   const pds = useMemo(() => auth.did === did && (auth.privatePublishing || auth.privateDeleting) ? privatePds(auth) : undefined,
     [auth.did, auth.rpc, auth.privatePublishing, auth.privateDeleting, did]);
   const generation = useRef(0);
@@ -112,7 +126,10 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
 
   const label = useCallback((track: Track) => accessLabel(track, AUDIO_SPACE_TYPE), []);
   const everything = useMemo(() => tracks && privateSettled ? [...tracks, ...privateTracks] : undefined, [tracks, privateTracks, privateSettled]);
-  const found = useMemo(() => everything ? filterTracks(everything, { query, sort, access, album, tag }, label) : [], [everything, query, sort, access, album, tag, label]);
+  const found = useMemo(() => everything ? filterTracks(everything, { query, sort, access, album, tag }, label).filter(track => !bare || !trackCover(track)) : [], [everything, query, sort, access, album, tag, label, bare]);
+  const coverless = useMemo(() => everything?.filter(track => !trackCover(track)).length ?? 0, [everything]);
+  const byMonth = !query.trim() && !access && !album && !tag && !bare && sort === 'recent';
+  const rail = useMemo(() => byMonth && everything ? monthRail(everything) : [], [byMonth, everything]);
   const foundAlbums = useMemo(() => albums ? filterAlbums(albums, query) : [], [albums, query]);
   const options = useMemo(() => facets(everything ?? [], label), [everything, label]);
   // a deleted or edited track can take the last album or tag with it; drop that filter rather than show nothing
@@ -122,7 +139,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
     if (tag && !options.tags.some(option => option.name === tag)) setTag(undefined);
     if (access && !options.access.some(group => group.value === access)) setAccess(undefined);
   }, [everything, options, album, tag, access]);
-  useEffect(() => setShown(PAGE), [query, sort, access, album, tag]);
+  useEffect(() => setShown(PAGE), [query, sort, access, album, tag, bare]);
   const plays = everything?.reduce((sum, track) => sum + (isPrivateTrack(track) ? 0 : track.metrics.play_count), 0) ?? 0;
   const seconds = everything?.reduce((sum, track) => sum + (track.metadata.duration_seconds ?? 0), 0) ?? 0;
   const support = supportLink(profile ?? undefined);
@@ -140,128 +157,156 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   const sorts: OwnedSort[] = ['recent', 'title', 'plays'];
   const catalogTabs = useTabs({ label: 'your catalog', value: tab, onChange: setTab });
   const sortLabel = { recent: 'recent', title: 'title', plays: 'most played' } as const;
+  const shortLabel = (track: Track) => label(track) === 'anyone with the link' ? 'with the link' : label(track);
+  const badge = useCallback((track: Track): Badge | undefined => {
+    const group = accessGroup(label(track));
+    return group === 'everyone' ? undefined : { icon: group === 'link' ? LinkSimple : Lock, label: label(track) === 'anyone with the link' ? 'with the link' : label(track) };
+  }, [label]);
+  const current = useMemo(() => {
+    let key: string | undefined;
+    for (const [month, top] of monthTops.current) if (wallTop.current + top <= scrolled + 140) key = month;
+    return key;
+  }, [scrolled]);
+  // a month past the covers drawn so far draws them first, then scrolls once its heading has a place
+  const jump = (key: string) => {
+    const top = monthTops.current.get(key);
+    if (top !== undefined) { scroll.current?.scrollTo({ y: Math.max(0, wallTop.current + top - 120), animated: false }); return; }
+    const last = found.findLastIndex(track => monthKey(new Date(track.metadata.created_at)) === key);
+    if (last >= 0) { pendingJump.current = key; setShown(Math.max(shown, last + 1)); }
+  };
+  const placeMonth = (key: string, y: number) => {
+    monthTops.current.set(key, y);
+    if (pendingJump.current === key) { pendingJump.current = undefined; jump(key); }
+  };
 
-  return <PortalPage>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 4 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, your accounts`} onPress={() => setAccounts(true)}
-        style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14, opacity: pressed ? 0.7 : 1 })}>
-        <Cover uri={profile?.avatar_url} size={60} round />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text numberOfLines={2} style={[text(22, theme.text, '800'), { flexShrink: 1 }]}>{name}</Text>
-            <CaretDown size={18} color={theme.muted} strokeWidth={2.4} />
+  const filterChips = tab === 'tracks' && <>
+    <Chip icon={ArrowsDownUp} label={sortLabel[sort]} accessibilityLabel={`sort: ${sortLabel[sort]}`} onPress={() => setSort(sorts[(sorts.indexOf(sort) + 1) % sorts.length])} />
+    {options.access.length > 1 && <Chip menu icon={access === 'everyone' || !access ? Globe : access === 'link' ? LinkSimple : Lock}
+      label={access ? accessGroups.find(group => group.value === access)!.label : 'who can listen'} accessibilityLabel={`who can listen: ${access ? accessGroups.find(group => group.value === access)!.label : 'anyone'}`}
+      selected={!!access} onPress={() => setPicker('access')} />}
+    {options.albums.length > 0 && <Chip menu icon={Disc} label={album ?? 'album'} accessibilityLabel={`album: ${album ?? 'any'}`} selected={!!album} onPress={() => setPicker('album')} />}
+    {options.tags.length > 0 && <Chip menu icon={Tag} label={tag ?? 'tag'} accessibilityLabel={`tag: ${tag ?? 'any'}`} selected={!!tag} onPress={() => setPicker('tag')} />}
+    {coverless > 0 && <Chip icon={ImageSquare} label={`no cover · ${coverless}`} accessibilityLabel={`only tracks with no cover, ${coverless}`} selected={bare} onPress={() => setBare(!bare)} />}
+  </>;
+
+  return <PortalPage scrollRef={scroll} sticky={[1]} onScroll={event => {
+    const y = event.nativeEvent.contentOffset.y;
+    // the rail and its current month only need a coarse position
+    if (Math.abs(y - scrolled) > 40) setScrolled(y);
+  }} overlay={tab === 'tracks' && rail.length > 1 && scrolled > wallTop.current - 200 && <MonthRail rail={rail} current={current} onJump={jump} />}>
+    <View style={{ gap: 16 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 4 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${name}, your accounts`} onPress={() => setAccounts(true)}
+          style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14, opacity: pressed ? 0.7 : 1 })}>
+          <Cover uri={profile?.avatar_url} size={60} round />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text numberOfLines={2} style={[text(22, theme.text, '800'), { flexShrink: 1 }]}>{name}</Text>
+              <CaretDown size={18} color={theme.muted} strokeWidth={2.4} />
+            </View>
+            {handle && <Text numberOfLines={1} style={text(14, theme.muted)}>@{handle}</Text>}
           </View>
-          {handle && <Text numberOfLines={1} style={text(14, theme.muted)}>@{handle}</Text>}
-        </View>
-      </Pressable>
-      <Link href={{ pathname: '/u/[handle]', params: { handle: handle || did } }} asChild>
-        <Pressable accessibilityRole="link" accessibilityLabel="view your page" hitSlop={4}
-          style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
-          <ChevronRight size={20} color={theme.muted} />
         </Pressable>
-      </Link>
-    </View>
-    {accounts && <AccountSheet close={() => setAccounts(false)} />}
-    {everything && <View accessible accessibilityLabel={`${plays} plays, ${everything.length} tracks, ${catalogDuration(seconds)} of audio`}
-      style={[styles.numbers, { borderColor: theme.hairline, backgroundColor: theme.surface }]}>
-      {[[plays.toLocaleString(), 'plays'], [everything.length.toLocaleString(), everything.length === 1 ? 'track' : 'tracks'], [catalogDuration(seconds), 'of audio']].map(([value, caption], index) =>
-        <View key={caption} style={[styles.number, index < 2 && { borderRightWidth: StyleSheet.hairlineWidth, borderColor: theme.hairline }]}>
-          <Text numberOfLines={1} style={text(19, theme.text, '700')}>{value}</Text>
-          <Text numberOfLines={1} style={text(12, theme.faint)}>{caption}</Text>
-        </View>)}
-    </View>}
-    <View style={styles.tools}>
-      <Tool primary icon={UploadSimple} label="upload" href="/(main)/(publish)/upload" />
-      <Tool icon={Disc} label="album" accessibilityLabel="new album" href="/create-album" />
-      <Tool icon={CurrencyCircleDollar} label="get paid" accessibilityLabel={`get paid, ${paidStatus || 'not set up yet'}`} href="/get-paid" dot={!!paidStatus} />
-      <Tool icon={Pencil} label="edit" accessibilityLabel="edit profile" href="/edit-profile" />
-      <Tool icon={ShareNetwork} label="share" accessibilityLabel="share your page" onPress={() => void shareLink(publicPath)} />
-    </View>
-    <PdsAudioCard />
-    {errors.profile && <View style={row}><Copy>couldn’t load your profile.</Copy><Action label="retry" onPress={() => void load()} /></View>}
-
-    <View style={[styles.search, { borderColor: theme.line, backgroundColor: theme.surface }]}>
-      <MagnifyingGlass size={18} color={theme.muted} />
-      <TextInput value={query} onChangeText={setQuery} placeholder="search your tracks and albums" placeholderTextColor={theme.muted}
-        accessibilityLabel="search your tracks and albums" autoCapitalize="none" autoCorrect={false} returnKeyType="search" clearButtonMode="never"
-        style={{ flex: 1, minHeight: 44, color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale) }} />
-      {query ? <Pressable accessibilityRole="button" accessibilityLabel="clear search" onPress={() => setQuery('')} hitSlop={8}
-        style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}><X size={16} color={theme.muted} /></Pressable> : null}
-    </View>
-    <View style={styles.filters}>
-      <View {...catalogTabs.list} style={[styles.segments, { backgroundColor: theme.surface, borderColor: theme.hairline }]}>
-        <Segment {...catalogTabs.tab('tracks')} label={`tracks${everything ? ' · ' + everything.length : ''}`} />
-        <Segment {...catalogTabs.tab('albums')} label={`albums${albums ? ' · ' + albums.length : ''}`} />
+        <Link href={{ pathname: '/u/[handle]', params: { handle: handle || did } }} asChild>
+          <Pressable accessibilityRole="link" accessibilityLabel="view your page" hitSlop={4}
+            style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+            <ChevronRight size={20} color={theme.muted} />
+          </Pressable>
+        </Link>
       </View>
-      {tab === 'tracks' && <>
-        <Chip icon={ArrowsDownUp} label={sortLabel[sort]} accessibilityLabel={`sort: ${sortLabel[sort]}`} onPress={() => setSort(sorts[(sorts.indexOf(sort) + 1) % sorts.length])} />
-        {options.access.length > 1 && <Chip menu icon={access === 'everyone' || !access ? Globe : access === 'link' ? LinkSimple : Lock}
-          label={access ? accessGroups.find(group => group.value === access)!.label : 'who can listen'} accessibilityLabel={`who can listen: ${access ? accessGroups.find(group => group.value === access)!.label : 'anyone'}`}
-          selected={!!access} onPress={() => setPicker('access')} />}
-        {options.albums.length > 0 && <Chip menu icon={Disc} label={album ?? 'album'} accessibilityLabel={`album: ${album ?? 'any'}`} selected={!!album} onPress={() => setPicker('album')} />}
-        {options.tags.length > 0 && <Chip menu icon={Tag} label={tag ?? 'tag'} accessibilityLabel={`tag: ${tag ?? 'any'}`} selected={!!tag} onPress={() => setPicker('tag')} />}
-      </>}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <Link href="/edit-profile" asChild>
+          <Pressable accessibilityRole="link" accessibilityLabel="edit profile"
+            style={({ pressed }) => [styles.editProfile, { borderColor: theme.line, backgroundColor: pressed ? theme.hover : theme.surface }]}>
+            <Pencil size={15} color={theme.text} />
+            <Text style={text(14, theme.text, '700')}>edit profile</Text>
+          </Pressable>
+        </Link>
+        {everything && <Text accessibilityLabel={`${plays} plays, ${everything.length} tracks, ${catalogDuration(seconds)} of audio`} style={[text(14, theme.muted), { flexShrink: 1 }]}>
+          <Text style={text(14, theme.text, '700')}>{plays.toLocaleString()}</Text> plays · <Text style={text(14, theme.text, '700')}>{everything.length.toLocaleString()}</Text> {everything.length === 1 ? 'track' : 'tracks'} · <Text style={text(14, theme.text, '700')}>{catalogDuration(seconds)}</Text>
+        </Text>}
+      </View>
+      {accounts && <AccountSheet close={() => setAccounts(false)} />}
+      <View style={styles.tools}>
+        <Tool primary icon={UploadSimple} label="upload" href="/(main)/(publish)/upload" />
+        <Tool icon={CurrencyCircleDollar} label="get paid" accessibilityLabel={`get paid, ${paidStatus || 'not set up yet'}`} href="/get-paid" dot={!!paidStatus} />
+        <Tool icon={ShareNetwork} label="share" accessibilityLabel="share your page" onPress={() => void shareLink(publicPath)} />
+      </View>
+      <PdsAudioCard />
+      {errors.profile && <View style={row}><Copy>couldn’t load your profile.</Copy><Action label="retry" onPress={() => void load()} /></View>}
     </View>
-    {picker && <Sheet title={picker === 'access' ? 'who can listen' : picker} close={() => setPicker(undefined)}>
-      {[{ value: undefined as string | undefined, name: picker === 'access' ? 'anyone' : picker === 'album' ? 'any album' : 'any tag', count: everything?.length ?? 0 },
-        ...(picker === 'access' ? options.access.map(group => ({ value: group.value as string | undefined, name: group.label, count: (everything ?? []).filter(track => accessGroup(label(track)) === group.value).length }))
-          : (picker === 'album' ? options.albums : options.tags).map(option => ({ value: option.name as string | undefined, name: option.name, count: option.count })))
-      ].map(option => {
-        const current = picker === 'access' ? access : picker === 'album' ? album : tag;
-        return <Option key={option.name} label={option.name} count={option.count} selected={current === option.value} onPress={() => {
-          if (picker === 'access') setAccess(option.value as AccessGroup | undefined);
-          else if (picker === 'album') setAlbum(option.value); else setTag(option.value);
-          setPicker(undefined);
-        }} />;
-      })}
-    </Sheet>}
-    {deleting && pds && <Sheet title={`delete ${deleting.metadata.title}`} close={() => setDeleting(undefined)}>
-      <PrivateTrackDelete open track={deleting} auth={auth} deletion={pds.deletion} cancel={() => setDeleting(undefined)} deleted={() => { player.forgetPrivateTrack(deleting.record.uri); remove(deleting); setDeleting(undefined); toast.success(`deleted "${deleting.metadata.title}"`); }} />
-    </Sheet>}
 
-    {tab === 'tracks' ? <View {...catalogTabs.panel('tracks')} style={{ gap: 8 }}>
-      {query.trim() && foundAlbums.length > 0 && <>
-        <Text style={text(13, theme.muted)}>albums</Text>
-        {foundAlbums.slice(0, 3).map(list => <Row key={list.record.uri} title={list.metadata.name || 'untitled album'} image={collectionArtwork(list)}
-          subtitle={`album · ${trackCount(list.metrics.member_count)}`} href={{ pathname: '/album/[id]', params: { id: list.id } }} />)}
-        {everything && <Text style={[text(13, theme.muted), { marginTop: 6 }]}>tracks · {found.length} of {everything.length}</Text>}
-      </>}
-      {found.slice(0, shown).map(track => {
-        const hidden = isPrivateTrack(track);
-        const subtitle = [label(track) === 'anyone with the link' ? 'with the link' : label(track), !hidden && trackMeta(track), track.metadata.album].filter(Boolean).join(' · ');
-        return <Row key={track.record.uri} title={track.metadata.title} image={trackArtwork(track)} subtitle={subtitle}
-          href={{ pathname: '/track/[id]', params: { id: track.id } }}
-          action={hidden ? pds && <Pressable accessibilityRole="button" accessibilityLabel={`delete ${track.metadata.title}`} onPress={() => setDeleting(track)}
-            style={({ pressed }) => ({ width: 44, height: 44, marginRight: -6, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Trash color={theme.muted} size={18} /></Pressable>
-            : <View style={{ flexDirection: 'row', marginRight: -6 }}>
-            <Edit label={`edit ${track.metadata.title}`} href={{ pathname: '/edit-track/[id]', params: { id: track.id } }} />
-            <DeleteTrack track={track} deleted={() => remove(track)} />
-          </View>} />;
-      })}
-      <LoadMore more={found.length > shown} load={() => setShown(shown + PAGE)} />
-      {everything && everything.length > 0 && !found.length && <View style={[row, { paddingVertical: 12 }]}>
-        <Copy live>nothing matches.</Copy>
-        <Action label="clear search and filters" onPress={() => { setQuery(''); setAccess(undefined); setAlbum(undefined); setTag(undefined); }} />
+    <View style={[styles.pinned, { backgroundColor: theme.background }]}>
+      <View style={[styles.search, { borderColor: theme.line, backgroundColor: theme.surface }]}>
+        <MagnifyingGlass size={18} color={theme.muted} />
+        <TextInput value={query} onChangeText={setQuery} placeholder="search your tracks and albums" placeholderTextColor={theme.muted}
+          accessibilityLabel="search your tracks and albums" autoCapitalize="none" autoCorrect={false} returnKeyType="search" clearButtonMode="never"
+          style={{ flex: 1, minHeight: 44, color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale) }} />
+        {query ? <Pressable accessibilityRole="button" accessibilityLabel="clear search" onPress={() => setQuery('')} hitSlop={8}
+          style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}><X size={16} color={theme.muted} /></Pressable> : null}
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.filters}>
+        <View {...catalogTabs.list} style={[styles.segments, { backgroundColor: theme.surface, borderColor: theme.hairline }]}>
+          <Segment {...catalogTabs.tab('tracks')} label={`tracks${everything ? ' · ' + everything.length : ''}`} />
+          <Segment {...catalogTabs.tab('albums')} label={`albums${albums ? ' · ' + albums.length : ''}`} />
+        </View>
+        {filterChips}
+      </ScrollView>
+    </View>
+
+    <View style={{ gap: 8 }} onLayout={event => { wallTop.current = event.nativeEvent.layout.y; }}>
+      {picker && <Sheet title={picker === 'access' ? 'who can listen' : picker} close={() => setPicker(undefined)}>
+        {[{ value: undefined as string | undefined, name: picker === 'access' ? 'anyone' : picker === 'album' ? 'any album' : 'any tag', count: everything?.length ?? 0 },
+          ...(picker === 'access' ? options.access.map(group => ({ value: group.value as string | undefined, name: group.label, count: (everything ?? []).filter(track => accessGroup(label(track)) === group.value).length }))
+            : (picker === 'album' ? options.albums : options.tags).map(option => ({ value: option.name as string | undefined, name: option.name, count: option.count })))
+        ].map(option => {
+          const selected = picker === 'access' ? access : picker === 'album' ? album : tag;
+          return <Option key={option.name} label={option.name} count={option.count} selected={selected === option.value} onPress={() => {
+            if (picker === 'access') setAccess(option.value as AccessGroup | undefined);
+            else if (picker === 'album') setAlbum(option.value); else setTag(option.value);
+            setPicker(undefined);
+          }} />;
+        })}
+      </Sheet>}
+      {picked && <PortalTrackSheet track={picked} who={shortLabel(picked)} queue={found} close={() => setPicked(undefined)} deleted={() => remove(picked)}
+        deletePrivate={pds ? () => { setDeleting(picked); setPicked(undefined); } : undefined} />}
+      {deleting && pds && <Sheet title={`delete ${deleting.metadata.title}`} close={() => setDeleting(undefined)}>
+        <PrivateTrackDelete open track={deleting} auth={auth} deletion={pds.deletion} cancel={() => setDeleting(undefined)} deleted={() => { player.forgetPrivateTrack(deleting.record.uri); remove(deleting); setDeleting(undefined); toast.success(`deleted "${deleting.metadata.title}"`); }} />
+      </Sheet>}
+
+      {tab === 'tracks' ? <View {...catalogTabs.panel('tracks')} style={{ gap: 8 }}>
+        {query.trim() && foundAlbums.length > 0 && <>
+          <Text style={text(13, theme.muted)}>albums</Text>
+          {foundAlbums.slice(0, 3).map(list => <Row key={list.record.uri} title={list.metadata.name || 'untitled album'} image={collectionArtwork(list)}
+            subtitle={`album · ${trackCount(list.metrics.member_count)}`} href={{ pathname: '/album/[id]', params: { id: list.id } }} />)}
+          {everything && <Text style={[text(13, theme.muted), { marginTop: 6 }]}>tracks · {found.length} of {everything.length}</Text>}
+        </>}
+        <PortalWall tracks={found.slice(0, shown)} months={byMonth} badge={badge} onPick={setPicked} onMonth={placeMonth} />
+        <LoadMore more={found.length > shown} load={() => setShown(shown + PAGE)} />
+        {everything && everything.length > 0 && !found.length && <View style={[row, { paddingVertical: 12 }]}>
+          <Copy live>nothing matches.</Copy>
+          <Action label="clear search and filters" onPress={() => { setQuery(''); setAccess(undefined); setAlbum(undefined); setTag(undefined); setBare(false); }} />
+        </View>}
+        {errors.private && <View style={row}><Copy>couldn’t load your private tracks.</Copy><Action label="try again" onPress={() => void load()} /></View>}
+        {everything && !everything.length && !errors.catalog && <View style={{ gap: 12, paddingVertical: 16 }}>
+          <Copy>nothing uploaded yet.</Copy>
+          <View style={row}><Action primary label="upload your first track" href="/(main)/(publish)/upload" /></View>
+        </View>}
+      </View> : <View {...catalogTabs.panel('albums')} style={{ gap: 8 }}>
+        {foundAlbums.map(list => <Row key={list.record.uri} title={list.metadata.name || 'untitled album'} image={collectionArtwork(list)}
+          subtitle={trackCount(list.metrics.member_count) + (list.metrics.total_plays ? ` · ${list.metrics.total_plays} ${list.metrics.total_plays === 1 ? 'play' : 'plays'}` : '')}
+          href={{ pathname: '/album/[id]', params: { id: list.id } }} />)}
+        {albums && !albums.length && <View style={{ gap: 12, paddingVertical: 16 }}>
+          <Copy>no albums yet. make one from what you've uploaded.</Copy>
+          <View style={row}><Action label="new album" href="/create-album" /></View>
+        </View>}
+        {albums && albums.length > 0 && !foundAlbums.length && <Copy live>no albums match “{query.trim()}”.</Copy>}
+        {errors.albums && <View style={row}><Copy live>couldn’t load your albums.</Copy><Action label="retry" onPress={() => void load()} /></View>}
+        {!albums && !errors.albums && <WaveLoading label="Loading your albums" />}
       </View>}
-      {errors.private && <View style={row}><Copy>couldn’t load your private tracks.</Copy><Action label="try again" onPress={() => void load()} /></View>}
-      {everything && !everything.length && !errors.catalog && <View style={{ gap: 12, paddingVertical: 16 }}>
-        <Copy>nothing uploaded yet.</Copy>
-        <View style={row}><Action primary label="upload your first track" href="/(main)/(publish)/upload" /></View>
-      </View>}
-    </View> : <View {...catalogTabs.panel('albums')} style={{ gap: 8 }}>
-      {foundAlbums.map(list => <Row key={list.record.uri} title={list.metadata.name || 'untitled album'} image={collectionArtwork(list)}
-        subtitle={trackCount(list.metrics.member_count) + (list.metrics.total_plays ? ` · ${list.metrics.total_plays} ${list.metrics.total_plays === 1 ? 'play' : 'plays'}` : '')}
-        href={{ pathname: '/album/[id]', params: { id: list.id } }} />)}
-      {albums && !albums.length && <View style={{ gap: 12, paddingVertical: 16 }}>
-        <Copy>no albums yet. make one from what you've uploaded.</Copy>
-        <View style={row}><Action label="new album" href="/create-album" /></View>
-      </View>}
-      {albums && albums.length > 0 && !foundAlbums.length && <Copy live>no albums match “{query.trim()}”.</Copy>}
-      {errors.albums && <View style={row}><Copy live>couldn’t load your albums.</Copy><Action label="retry" onPress={() => void load()} /></View>}
-      {!albums && !errors.albums && <WaveLoading label="Loading your albums" />}
-    </View>}
-    {errors.catalog ? <View style={{ gap: 10 }}><Copy live>couldn’t load your uploads.</Copy><View style={row}><Action label="retry" onPress={() => void load()} /></View></View>
-      : tab === 'tracks' && !everything ? <WaveLoading label="Loading your uploads" /> : null}
+      {errors.catalog ? <View style={{ gap: 10 }}><Copy live>couldn’t load your uploads.</Copy><View style={row}><Action label="retry" onPress={() => void load()} /></View></View>
+        : tab === 'tracks' && !everything ? <WaveLoading label="Loading your uploads" /> : null}
+    </View>
   </PortalPage>;
 }
 
@@ -317,42 +362,12 @@ function Option({ label, count, selected, onPress }: { label: string; count: num
 }
 
 const styles = StyleSheet.create({
-  numbers: { flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, overflow: 'hidden' },
-  number: { flex: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 12 },
   tools: { flexDirection: 'row', gap: 6 },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  filters: { flexDirection: 'row', gap: 8, alignItems: 'center', paddingHorizontal: 20 },
+  pinned: { gap: 10, marginHorizontal: -20, paddingHorizontal: 20, paddingVertical: 8 },
+  editProfile: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1 },
   segments: { flexDirection: 'row', padding: 2, borderRadius: 11, borderWidth: StyleSheet.hairlineWidth },
   tool: { flex: 1, minWidth: 0, height: 66, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center', gap: 5 },
   dot: { position: 'absolute', top: 8, right: 9, width: 7, height: 7, borderRadius: 4, backgroundColor: '#4fc37a' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 6, borderRadius: 12, borderWidth: 1 },
 });
-
-function DeleteTrack({ track, deleted }: { track: Track; deleted: () => void }) {
-  const theme = useAppearance();
-  const auth = useAuth();
-  const [busy, setBusy] = useState(false);
-  const confirm = () => confirmTrackDelete(track.metadata.title, () => {
-    setBusy(true);
-    createPds(auth).deleteTrack(track.record.uri).then(() => {
-      toast.success(`deleted "${track.metadata.title}"`);
-      deleted();
-    }, failure => {
-      setBusy(false);
-      toast.error(sayFailure(failure, 'could not delete this track. try again.'));
-    });
-  });
-  return <Pressable accessibilityRole="button" accessibilityLabel={`delete ${track.metadata.title}`} accessibilityState={{ disabled: busy }} disabled={busy} onPress={confirm}
-    style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.4 : pressed ? 0.6 : 1 })}>
-    <Trash color={theme.muted} size={18} />
-  </Pressable>;
-}
-
-function Edit({ label, href }: { label: string; href: Href }) {
-  const theme = useAppearance();
-  return <Link href={href} asChild>
-    <Pressable accessibilityRole="link" accessibilityLabel={label} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-      <Pencil color={theme.muted} size={18} />
-    </Pressable>
-  </Link>;
-}
-

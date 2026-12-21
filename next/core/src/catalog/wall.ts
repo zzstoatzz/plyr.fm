@@ -14,7 +14,8 @@ const NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', '
 /** months with at least this many tiles give their most played track a big tile */
 const BIG_FROM = 4;
 
-const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+/** a track's month on the wall, in local time: `2026-12` */
+export const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 export const monthLabel = (key: string) => `${NAMES[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`;
 export const wallKey = (item: WallItem) => item.kind === 'track' ? item.track.record.uri : `album:${item.name}:${item.tracks[0]!.record.uri}`;
 
