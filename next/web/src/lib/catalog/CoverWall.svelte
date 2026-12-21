@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Track } from '@plyr/next-core/api';
-  import { monthRail, wallKey, wallMonths, type WallItem } from '@plyr/next-core/catalog/wall';
+  import { monthRail, wallKey, wallMonths, wallTiles, type WallItem } from '@plyr/next-core/catalog/wall';
   import type { IconName } from '$lib/ui/Icon.svelte';
   import WallTile from './WallTile.svelte';
 
@@ -13,6 +13,8 @@
   const grouped = $derived(months ? wallMonths(tracks) : [{ key: 'all', label: '', count: tracks.length, items: tracks.map(track => ({ kind: 'track', track, big: false }) as WallItem) }]);
   const rail = $derived(months ? monthRail(everything) : []);
   let opened = $state<string>();
+  // months opened past their first three rows
+  let full = $state<string[]>([]);
   let current = $state<string>();
   let dragging = $state(false);
   let wall: HTMLElement;
@@ -49,18 +51,23 @@
     {#each grouped as month (month.key)}
       {#if months}<h3 class="month" data-month={month.key}><span>{month.label}</span><small>{month.count} {month.count === 1 ? 'upload' : 'uploads'}</small></h3>{/if}
       <ul class="grid" role="list" aria-label={months ? month.label : 'your tracks'}>
-        {#each month.items as item (wallKey(item))}
+        {#each months ? wallTiles(month, full.includes(month.key)) : month.items as item (wallKey(item))}
           {@const key = wallKey(item)}
           <li class:big={item.kind === 'track' && item.big}>
             <WallTile {item} big={item.kind === 'track' && item.big} open={opened === key} {badge}
-              onselect={() => { if (item.kind === 'track') onpick(item.track); else opened = opened === key ? undefined : key; }} />
+              onselect={() => {
+                if (item.kind === 'track') onpick(item.track);
+                else if (item.kind === 'more') full = [...full, item.month];
+                else opened = opened === key ? undefined : key;
+              }} />
           </li>
-          {#if item.kind === 'album' && opened === key}
+          {#if (item.kind === 'album' || item.kind === 'batch') && opened === key}
             <li class="album-open">
-              <div><b>{item.name}</b><small>album · {item.tracks.length} tracks this month</small></div>
+              {#if item.kind === 'album'}<div><b>{item.name}</b><small>album · {item.tracks.length} tracks this month</small></div>
+              {:else}<div><b>uploaded {item.label}</b><small>{item.tracks.length} tracks at once</small></div>{/if}
               <ol>
-                {#each item.tracks as track (track.record.uri)}
-                  <li><button type="button" onclick={() => onpick(track)}><span>{track.metadata.title}</span><small>{fmt(track.metadata.duration_seconds)}</small></button></li>
+                {#each item.tracks as track, index (track.record.uri)}
+                  <li><button type="button" onclick={() => onpick(track)}><i aria-hidden="true">{index + 1}</i><span>{track.metadata.title}</span><small>{fmt(track.metadata.duration_seconds)}</small></button></li>
                 {/each}
               </ol>
             </li>
@@ -91,23 +98,25 @@
   .months { min-width: 0; }
   .month { display: flex; justify-content: space-between; align-items: baseline; margin: 1rem 0.1rem 0.4rem; font-size: var(--t-15); scroll-margin-top: 7.5rem; }
   .month small { color: var(--muted); font-weight: 400; font-size: var(--t-13-6); }
-  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.25rem; }
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 0.4rem; align-items: start; }
   .grid > li.big { grid-column: span 2; grid-row: span 2; }
   .album-open { grid-column: 1 / -1; display: grid; gap: 0.4rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--surface); margin: 0.15rem 0 0.3rem; }
   .album-open > div { display: grid; }
   .album-open small { color: var(--muted); font-size: var(--t-12-8); }
-  .album-open ol { list-style: decimal inside; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); column-gap: 1rem; }
+  .album-open ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); column-gap: 1rem; }
   .album-open ol li { border-bottom: 1px solid var(--line); color: var(--muted); }
-  .album-open ol button { display: inline-flex; justify-content: space-between; gap: 0.5rem; width: calc(100% - 1.5rem); min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--text); font-weight: 650; text-align: start; }
+  .album-open ol i { width: 1.6rem; flex: none; color: var(--muted); font-style: normal; font-variant-numeric: tabular-nums; }
+  .album-open ol span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .album-open ol button { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--text); font-weight: 650; text-align: start; }
   .album-open ol small { font-weight: 400; }
   /* wide: months flow on without row breaks, each starting with a label tile */
   @container wall (min-width: 42rem) {
-    .months:not(.flat) { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.4rem; }
+    .months:not(.flat) { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.75rem 0.4rem; align-items: start; }
     .months:not(.flat) .grid { display: contents; }
     .months:not(.flat) .grid > li.big { grid-column: auto; grid-row: auto; }
     .months:not(.flat) .month { aspect-ratio: 1; margin: 0; flex-direction: column; justify-content: flex-end; padding: 0.65rem; border: 1px dashed var(--line); border-radius: 0.5rem; }
     .months:not(.flat) .month span { font-size: var(--t-18-4); line-height: 1.1; }
-    .flat .grid { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.4rem; }
+    .flat .grid { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.75rem 0.4rem; }
   }
   .rail { position: sticky; top: 7rem; height: calc(100dvh - 13rem); max-height: 34rem; width: 1.9rem; display: flex; flex-direction: column; justify-content: space-between; touch-action: none; user-select: none; }
   .notch { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 0.3rem; min-height: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--t-10-5); cursor: pointer; }

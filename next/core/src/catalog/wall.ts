@@ -1,9 +1,14 @@
 import type { Track } from '../api.ts';
 
-/** One tile on the you page's cover wall: a track, or an album's tracks uploaded in the same month folded into one stack. */
+/**
+ * One tile on the you page's cover wall: a track; an album's tracks from the same month folded into one stack; a day's
+ * burst of uploads (a bulk import) folded the same way; or, at the end of a month shown short, how many more it holds.
+ */
 export type WallItem =
   | { kind: 'track'; track: Track; big: boolean }
-  | { kind: 'album'; name: string; tracks: Track[] };
+  | { kind: 'album'; name: string; tracks: Track[] }
+  | { kind: 'batch'; day: string; label: string; tracks: Track[] }
+  | { kind: 'more'; month: string; count: number };
 
 export interface WallMonth { key: string; label: string; count: number; items: WallItem[] }
 export interface RailMonth { key: string; label: string; short: string; year: number; count: number; weight: number }
@@ -11,13 +16,22 @@ export interface RailMonth { key: string; label: string; short: string; year: nu
 export type WallBlock = { kind: 'row'; items: WallItem[] } | { kind: 'feature'; big: WallItem; side: WallItem[] };
 
 const NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-/** months with at least this many tiles give their most played track a big tile */
-const BIG_FROM = 4;
+/** this many uploads outside an album on one day fold into one stack */
+const BURST = 5;
+/** a month shows at most three rows of tiles until it's opened */
+const SHORT = 9;
 
 /** a track's month on the wall, in local time: `2026-12` */
 export const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 export const monthLabel = (key: string) => `${NAMES[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`;
-export const wallKey = (item: WallItem) => item.kind === 'track' ? item.track.record.uri : `album:${item.name}:${item.tracks[0]!.record.uri}`;
+export function wallKey(item: WallItem): string {
+  if (item.kind === 'track') return item.track.record.uri;
+  if (item.kind === 'album') return `album:${item.name}:${item.tracks[0]!.record.uri}`;
+  return item.kind === 'batch' ? `batch:${item.day}` : `more:${item.month}`;
+}
+/** the tracks a tile stands for */
+export const wallTracks = (item: WallItem): Track[] => item.kind === 'track' ? [item.track] : item.kind === 'more' ? [] : item.tracks;
+const dayKey = (date: Date) => `${monthKey(date)}-${String(date.getDate()).padStart(2, '0')}`;
 
 /** Months newest first, in the order the tracks are given (the you page passes them newest first). */
 export function wallMonths(tracks: Track[]): WallMonth[] {
@@ -32,27 +46,46 @@ export function wallMonths(tracks: Track[]): WallMonth[] {
 
 function monthItems(tracks: Track[]): WallItem[] {
   const byAlbum = new Map<string, Track[]>();
+  const byDay = new Map<string, Track[]>();
   for (const track of tracks) {
     const album = track.metadata.album?.trim();
     if (album) byAlbum.set(album, [...byAlbum.get(album) ?? [], track]);
+    else {
+      const day = dayKey(new Date(track.metadata.created_at));
+      byDay.set(day, [...byDay.get(day) ?? [], track]);
+    }
   }
   const items: WallItem[] = [];
   const placed = new Set<string>();
   for (const track of tracks) {
     const album = track.metadata.album?.trim();
-    const group = album ? byAlbum.get(album)! : undefined;
-    if (group && group.length > 1) {
-      if (!placed.has(album!)) items.push({ kind: 'album', name: album!, tracks: group });
-      placed.add(album!);
+    const day = dayKey(new Date(track.metadata.created_at));
+    const group = album ? byAlbum.get(album)! : byDay.get(day)!;
+    if (album ? group.length > 1 : group.length >= BURST) {
+      const key = album ? `album:${album}` : `day:${day}`;
+      if (!placed.has(key)) items.push(album ? { kind: 'album', name: album, tracks: group }
+        : { kind: 'batch', day, label: `${NAMES[Number(day.slice(5, 7)) - 1]!.slice(0, 3)} ${Number(day.slice(8))}`, tracks: group });
+      placed.add(key);
     } else items.push({ kind: 'track', track, big: false });
   }
-  if (items.length >= BIG_FROM) {
-    const top = items.reduce<Extract<WallItem, { kind: 'track' }> | undefined>((best, item) =>
-      item.kind === 'track' && item.track.metrics.play_count > 0 && (!best || item.track.metrics.play_count > best.track.metrics.play_count) ? item : best, undefined);
-    // the big tile leads its month, so a phone's grid draws it first with the next two beside it
-    if (top) { top.big = true; items.splice(items.indexOf(top), 1); items.unshift(top); }
-  }
   return items;
+}
+
+/**
+ * The tiles a month draws. A long month shows three rows and a "more" tile until it's opened. Its most played track
+ * leads on a big tile only where that still fills every row, so a phone's grid never ends a month on a gap.
+ */
+export function wallTiles(month: WallMonth, opened = false): WallItem[] {
+  const items = month.items.map(item => item.kind === 'track' ? { ...item, big: false } : item);
+  const top = items.reduce<Extract<WallItem, { kind: 'track' }> | undefined>((best, item) =>
+    item.kind === 'track' && item.track.metrics.play_count > 0 && (!best || item.track.metrics.play_count > best.track.metrics.play_count) ? item : best, undefined);
+  const lead = (shown: WallItem[]) => top ? [{ ...top, big: true }, ...shown.filter(item => item !== top)] : shown;
+  if (!opened && items.length > SHORT) {
+    // a big tile takes four cells: with it, three rows hold five more tiles
+    const shown = top ? lead([top, ...items.filter(item => item !== top).slice(0, 4)]) : items.slice(0, SHORT - 1);
+    return [...shown, { kind: 'more', month: month.key, count: items.length - shown.length }];
+  }
+  return top && items.length > 3 && items.length % 3 === 0 ? lead(items) : items;
 }
 
 /** Every month from the first upload to now, newest first, with how busy each was (0–1), for the rail beside the wall. */
