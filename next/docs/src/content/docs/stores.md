@@ -15,7 +15,7 @@ store gives the buyer.
 
 | store | what you need |
 | --- | --- |
-| [bazaar](https://bazaaar.leaflet.pub/3n36rkw7n322i) | a bazaar shop |
+| [bazaar](https://bazaaar.leaflet.pub/3n36rkw7n322i) | your bazaar's web address, and the account it sells from |
 
 this is being tried with a small number of artists for now.
 
@@ -27,8 +27,9 @@ send its makers [what a store needs](#what-a-store-needs).
 ## set it up
 
 1. **connect your store.** in **get paid → stores**, pick your store and
-   enter your shop's address (the account your shop sells from). plyr.fm shows
-   what's for sale there. connecting changes nothing for listeners yet.
+   enter the account your shop sells from (and for bazaar, your bazaar's web
+   address). plyr.fm shows what's for sale there. connecting changes nothing
+   for listeners yet.
 2. **choose who can listen.** on a track or album, choose **people you
    choose → people who bought it**, then pick what they have to buy: the
    album, or the track on its own.

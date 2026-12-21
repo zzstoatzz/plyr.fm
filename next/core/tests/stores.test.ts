@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CHOICES, audienceOf, chosen, lastChoice, withAudience } from '../src/access/audience.ts';
 import { formatPrice } from '../src/access/policy.ts';
-import { BAZAAR_RECEIPT, BAZAAR_STOREFRONT, bazaarItemUrl, bazaarProducts, openProviders, receiptProvider } from '../src/access/providers.ts';
+import { BAZAAR_RECEIPT, BAZAAR_STOREFRONT, bazaarItemUrl, bazaarProducts, openProviders, receiptProvider, webStorefront } from '../src/access/providers.ts';
 import { titleKey, productDetail, productLine, productsFor, readStores, singleInstead, singleInsteadLine, storeProducts, withStore, withoutStore } from '../src/access/stores.ts';
 import { accessFromRules, accessProblem, accessRules, accessSummary, onlyYou, readAccessDraft, setBuying, setReceipt, setWay, type AccessDraft } from '../src/publishing/upload-access.ts';
 
@@ -90,9 +90,26 @@ test('products come only from stores the server says count for this artist', asy
   assert.ok(receiptProvider('bazaar'));
 });
 
+test("a self-hosted bazaar shop's products are signed for by its own storefront, not whereditgo.diamonds'", async () => {
+  const list = async (_repo: string, collection: string) => ({ records: collection.endsWith('.product') ? products : listings });
+  const own = await storeProducts([{ provider: 'bazaar', shop: SHOP, storefront: 'did:web:shop.example' }], ['bazaar'], list);
+  assert.ok(own.length && own.every(p => p.issuer === 'did:web:shop.example'));
+  assert.equal(receiptProvider('bazaar')?.checkoutUrl({ kind: 'receipt', format: BAZAAR_RECEIPT, issuer: own[0].issuer, good: own[0].good }), `https://shop.example/item/${own[0].good.split('/').pop()}`);
+  // saved before stores carried a storefront: whereditgo.diamonds' own shop
+  const saved = await storeProducts([{ provider: 'bazaar', shop: SHOP }], ['bazaar'], list);
+  assert.ok(saved.every(p => p.issuer === BAZAAR_STOREFRONT));
+});
+
+test('a storefront web address becomes its did:web however it is typed', () => {
+  for (const typed of ['shop.example.com', ' https://Shop.Example.com/ ', 'did:web:shop.example.com']) assert.equal(webStorefront(typed), 'did:web:shop.example.com');
+  for (const typed of ['', 'localhost', 'shop example.com', 'https://shop.example.com/item/3x', '-bad.example']) assert.equal(webStorefront(typed), undefined);
+});
+
 test('the stores setting keeps only known stores and real accounts, one shop per store', () => {
   assert.deepEqual(readStores({ stores: [{ provider: 'bazaar', shop: SHOP }, { provider: 'nope', shop: SHOP }, { provider: 'bazaar', shop: 'whereditgo.diamonds' }] }), [{ provider: 'bazaar', shop: SHOP }]);
   assert.deepEqual(readStores({}), []);
+  assert.deepEqual(readStores({ stores: [{ provider: 'bazaar', shop: SHOP, storefront: 'did:web:shop.example' }] }), [{ provider: 'bazaar', shop: SHOP, storefront: 'did:web:shop.example' }]);
+  assert.deepEqual(readStores({ stores: [{ provider: 'bazaar', shop: SHOP, storefront: 'shop.example' }] }), [{ provider: 'bazaar', shop: SHOP }]);
   const one = withStore([], { provider: 'bazaar', shop: SHOP });
   assert.deepEqual(withStore(one, { provider: 'bazaar', shop: 'did:plc:label' }), [{ provider: 'bazaar', shop: 'did:plc:label' }]);
   assert.deepEqual(withoutStore(one, 'bazaar'), []);

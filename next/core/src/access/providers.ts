@@ -50,8 +50,14 @@ export interface ReceiptProvider {
   name: string;
   /** where a listener goes to buy what a rule names, when the store has a page for it */
   checkoutUrl(rule: ReceiptRule): string | undefined;
-  /** everything `shop` (the DID whose repo holds the catalog) sells */
-  products(shop: string, list: ListRecords): Promise<StoreProduct[]>;
+  /**
+   * stores whose receipts are signed by a storefront of the seller's own (a
+   * did:web on their domain), not by the shop account, ask for it when
+   * connecting: the storefront DID is the issuer of every rule for the shop
+   */
+  storefront?: { ask: string; placeholder: string; did(address: string): string | undefined };
+  /** everything `shop` (the DID whose repo holds the catalog) sells, signed for by `storefront` */
+  products(shop: string, list: ListRecords, storefront?: string): Promise<StoreProduct[]>;
 }
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -70,8 +76,14 @@ async function every(list: ListRecords, repo: string, collection: string): Promi
 }
 
 // bazaar (whereditgo.diamonds): products and their listings live in the
-// merchant's repo; receipts are signed by the hosted storefront.
+// merchant's repo; receipts are signed by the merchant's own storefront, one
+// self-hosted instance per seller, as did:web:{its domain}. nothing in the
+// merchant's repo names that domain, so the artist gives it when connecting.
 const BAZAAR = 'diamonds.whereditgo.bazaar';
+/**
+ * whereditgo.diamonds' own storefront: the issuer for a bazaar store saved
+ * before stores carried a storefront (only that shop was connected then)
+ */
 export const BAZAAR_STOREFRONT = 'did:web:bazaar.whereditgo.diamonds';
 export const BAZAAR_RECEIPT = `${BAZAAR}.purchase.receipt`;
 
@@ -84,7 +96,7 @@ const text = (value: unknown): string | undefined => typeof value === 'string' &
  * (catalog.item), each priced from its newest active listing. a bundle's
  * listing is top-level; a single's may sit under a bundle's listing.
  */
-export function bazaarProducts(shop: string, products: Row[], listings: Row[], items: Row[] = []): StoreProduct[] {
+export function bazaarProducts(shop: string, products: Row[], listings: Row[], items: Row[] = [], issuer: string = BAZAAR_STOREFRONT): StoreProduct[] {
   const productPrefix = `at://${shop}/${BAZAAR}.catalog.product/`;
   const itemPrefix = `at://${shop}/${BAZAAR}.catalog.item/`;
   const listed = new Map<string, Listed>();
@@ -113,7 +125,7 @@ export function bazaarProducts(shop: string, products: Row[], listings: Row[], i
     const inside = Array.isArray(value.items) ? value.items.flatMap(item => object(item) && typeof item.uri === 'string' ? [item.uri] : []) : [];
     const forSale = !!listed.get(uri)?.active;
     const bundle: StoreProduct = {
-      provider: 'bazaar', format: BAZAAR_RECEIPT, issuer: BAZAAR_STOREFRONT, good: uri, kind: 'bundle', title, files: Array.isArray(value.items) ? value.items.length : 0,
+      provider: 'bazaar', format: BAZAAR_RECEIPT, issuer, good: uri, kind: 'bundle', title, files: Array.isArray(value.items) ? value.items.length : 0,
       contents: inside.flatMap(item => titles.get(item) ?? []), ...priced(uri), forSale, soldAlone: forSale,
     };
     for (const item of inside) bundlesOf.set(item, [...bundlesOf.get(item) ?? [], bundle]);
@@ -125,11 +137,21 @@ export function bazaarProducts(shop: string, products: Row[], listings: Row[], i
     if (!parents.length && !listed.has(uri)) return [];
     const soldAlone = !!listed.get(uri)?.active;
     return [{
-      provider: 'bazaar', format: BAZAAR_RECEIPT, issuer: BAZAAR_STOREFRONT, good: uri, kind: 'single', title, files: 1,
+      provider: 'bazaar', format: BAZAAR_RECEIPT, issuer, good: uri, kind: 'single', title, files: 1,
       partOf: parents.map(bundle => bundle.title), ...priced(uri), soldAlone, forSale: soldAlone || parents.some(bundle => bundle.forSale),
     }];
   });
   return [...bundles, ...singles].sort((a, b) => Number(b.forSale) - Number(a.forSale) || Number(a.kind === 'single') - Number(b.kind === 'single') || a.title.localeCompare(b.title));
+}
+
+/**
+ * a storefront's did:web from its web address, as a seller types it:
+ * "shop.example.com", "https://shop.example.com/", or the DID itself
+ */
+export function webStorefront(address: string): string | undefined {
+  const text = address.trim().toLowerCase();
+  const host = text.startsWith('did:web:') ? text.slice('did:web:'.length) : text.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  return /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host) && !/(^|\.)-|-($|\.)/.test(host) ? `did:web:${host}` : undefined;
 }
 
 /** the storefront's own page for a product or single, where a buyer buys it: https://{storefront host}/item/{rkey} */
@@ -144,9 +166,10 @@ const bazaar: ReceiptProvider = {
   format: BAZAAR_RECEIPT,
   name: 'bazaar',
   checkoutUrl: rule => bazaarItemUrl(rule.issuer, rule.good),
-  async products(shop, list) {
+  storefront: { ask: "your store's web address", placeholder: 'shop.example.com', did: webStorefront },
+  async products(shop, list, storefront) {
     const [products, listings, items] = await Promise.all(['product', 'listing', 'item'].map(name => every(list, shop, `${BAZAAR}.catalog.${name}`)));
-    return bazaarProducts(shop, products, listings, items);
+    return bazaarProducts(shop, products, listings, items, storefront);
   },
 };
 
