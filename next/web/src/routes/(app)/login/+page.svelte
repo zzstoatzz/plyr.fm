@@ -107,13 +107,13 @@
 					<button class="submit" type="submit" disabled={busy}>{busy ? `taking you to ${hostName}…` : `continue at ${hostName}`}<Icon name="external" size={15} /></button>
 					<p class="hint">{signInCopy.comeBack}</p>
 				</div>
-				<p class="switch">{signInCopy.haveOne[0]} <button type="button" class="link" disabled={busy} onclick={() => { creating = false; failure = ''; }}>{signInCopy.haveOne[1]}</button></p>
+				<p class="switch">{signInCopy.haveOne[0]} <button type="button" class="link" disabled={busy} onclick={() => { creating = false; typing = false; failure = ''; }}>{signInCopy.haveOne[1]}</button></p>
 			{:else}
 				{#if again}<p class="hint">you're signed in{account.handle ? ` as @${account.handle}` : ''}. signing in again updates what plyr.fm is allowed to do for you. <a href={intent ?? '/'}>go back</a></p>{/if}
-				<div class="field" onfocusin={event => { if (event.target instanceof HTMLInputElement) typing = true; }} onfocusout={event => { if (event.target instanceof HTMLInputElement) typing = false; }}>
-					<label for="account-handle">{signInCopy.field}</label>
+				<div class="field" onfocusin={event => { if (event.target instanceof HTMLInputElement) typing = true; }} onfocusout={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) typing = false; }}>
+					<label id="account-handle-label" for="account-handle">{signInCopy.field}</label>
 					{#if preview && !typing}
-						<div class="preview" aria-live="polite">
+						<div class="preview" role="group" aria-labelledby="account-handle-label" aria-live="polite">
 							<span class="avatar"><Artwork src={preview.avatar_url} fallbackIcon="user" eager /></span>
 							<span class="who">
 								<strong class="truncate">{preview.display_name || '@' + preview.handle}</strong>
@@ -135,12 +135,12 @@
 						<button type="button" class="link" disabled={busy || !handle.trim()} onclick={() => submit(handle, true)}>sign in on this device</button>
 					{/if}
 				</div>
-				{#if !again && !adding}
-					<p class="switch">{signInCopy.newHere[0]} <button type="button" class="link" disabled={busy} onclick={() => { creating = true; failure = ''; }}>{signInCopy.newHere[1]}</button></p>
+				{#if !again}
+					<p class="switch">{signInCopy.newHere[0]} <button type="button" class="link" disabled={busy} onclick={() => { creating = true; typing = false; failure = ''; }}>{signInCopy.newHere[1]}</button></p>
 				{/if}
 			{/if}
 		</form>
-		<p class="terms">by {creating ? 'joining' : 'signing in'} you agree to the <a href={resolve('/(app)/terms')}>terms</a> and <a href={resolve('/(app)/privacy')}>privacy policy</a></p>
+		<p class="terms">by {creating ? 'joining' : 'signing in'} you agree to the <a href={resolve('/(app)/terms')}>terms</a> and <a class="keep" href={resolve('/(app)/privacy')}>privacy policy</a></p>
 	</div>
 </section>
 
@@ -176,11 +176,12 @@
 	.who strong { font-size: var(--t-15); font-weight: 650; }
 	.who small { color: var(--faint); font-size: var(--t-12-8); }
 	.submit { display: flex; align-items: center; justify-content: center; gap: 0.45rem; width: 100%; background: var(--accent); color: var(--on-accent); padding: 0.6rem; min-height: 2.9rem; border-radius: 0.65rem; border: 0; font-weight: 700; font-size: var(--t-16); }
-	.submit:disabled { background: var(--hover); color: var(--faint); }
+	.submit:disabled { background: var(--hover); color: var(--faint); opacity: 1; }
 	.link { border: 0; background: none; padding: 0.5rem 0.4rem; min-height: 2.75rem; color: var(--accent); font: inherit; font-weight: 700; }
 	.switch { margin: 0 calc(-1 * clamp(1.25rem, 5vw, 1.75rem)) calc(-1 * clamp(1.25rem, 5vw, 1.75rem)); padding: 0.35rem 1rem; border-top: 1px solid var(--line); text-align: center; font-size: var(--t-14); color: var(--faint); }
-	.terms { margin: 0; text-align: center; font-size: var(--t-12-8); color: var(--faint); white-space: nowrap; }
+	.terms { margin: 0; text-align: center; font-size: var(--t-12-8); color: var(--faint); text-wrap: balance; }
+	.terms .keep { white-space: nowrap; }
 	.terms a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 	.preview .link { font-size: var(--t-14); }
-	@media (max-width: 22rem) { .terms, .works { white-space: normal; text-wrap: balance; } }
+	@media (max-width: 22rem) { .works { white-space: normal; text-wrap: balance; } }
 </style>

@@ -45,6 +45,10 @@ const accounts = { 'did:plc:loginone': 'one.test', 'did:plc:logintwo': 'two.test
     const submit = card.locator('button.submit');
     const buttonY = (await submit.boundingBox()).y;
     await field.fill('three.test');
+    await card.locator('button.submit', { hasText: 'auth.three.test' }).waitFor();
+    // tabbing on from the field keeps focus in the page, never dropped as the chip swaps in
+    await field.press('Tab');
+    assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), 'BODY');
     await page.locator('body').click({ position: { x: 5, y: 5 } });
     await card.getByText('three', { exact: true }).waitFor();
     assert.equal(await submit.innerText(), 'continue at auth.three.test');
@@ -56,6 +60,12 @@ const accounts = { 'did:plc:loginone': 'one.test', 'did:plc:logintwo': 'two.test
     assert.match(await terms.innerText(), /^by joining/);
     await card.getByRole('button', { name: 'sign in', exact: true }).click();
     await heading.filter({ hasText: 'sign in to plyr.fm' }).waitFor();
+    // a wide font preference on a narrow phone wraps the terms evenly instead of pushing the page sideways
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.evaluate(() => { document.documentElement.dataset.font = 'mono'; });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll at 360px in mono');
+    await page.evaluate(() => { delete document.documentElement.dataset.font; });
+    await page.setViewportSize({ width: 390, height: 844 });
     // a session that turns up after the page settled (restored late, or switched to) moves on
     await signInAs('did:plc:loginone');
     await page.waitForURL(url => url.pathname === '/settings');

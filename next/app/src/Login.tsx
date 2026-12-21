@@ -21,6 +21,7 @@ export default function Login() {
   const finish = () => { if (!onYouTab) router.replace(intent ?? '/portal'); };
   const theme = useAppearance();
   const [typing, setTyping] = useState(false);
+  const [refocus, setRefocus] = useState(false);
   const [creating, setCreating] = useState(create === '1');
   const [handle, setHandle] = useState('');
   const [provider, setProvider] = useState<(typeof ACCOUNT_HOSTS)[number]>(ACCOUNT_HOSTS[0]);
@@ -79,8 +80,9 @@ export default function Login() {
   const host = creating ? provider.name : preview?.sign_in_host;
   const small = { color: theme.faint, fontSize: 13 * theme.scale, lineHeight: 18 * theme.scale, fontFamily: theme.fontFamily } as const;
   const link = { color: theme.accent, fontWeight: '700', fontFamily: theme.fontFamily } as const;
-  const label = { color: theme.muted, fontSize: 14 * theme.scale, fontWeight: '600', fontFamily: theme.fontFamily } as const;
-  const switchTo = (next: boolean) => { setCreating(next); setError(undefined); };
+  // the field's own label style, so the chip and the field swap without anything moving
+  const label = { color: theme.text, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, fontFamily: theme.fontFamily } as const;
+  const switchTo = (next: boolean) => { setCreating(next); setTyping(false); setError(undefined); };
   const foot = (words: readonly [string, string], next: boolean) => <View style={{ borderTopWidth: 1, borderColor: theme.hairline, marginHorizontal: -22, marginBottom: -22, paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' }}>
     <Text style={small}>{words[0]} </Text>
     <Pressable accessibilityRole="button" disabled={busy} onPress={() => switchTo(next)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}>
@@ -106,14 +108,14 @@ export default function Login() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={{ color: theme.text, fontWeight: '700', fontSize: 15 * theme.scale, fontFamily: theme.fontFamily }}>{item.name}</Text>
-              {item.description && <Text style={small}>{item.description}</Text>}
+              {item.description && <Text style={small}>{item.info_url ? <Link href={item.info_url} style={{ color: theme.faint, textDecorationLine: 'underline' }}>{item.description}</Link> : item.description}</Text>}
             </View>
           </Pressable>;
         })}
         <Text style={small}>{createAccountCopy.hint}</Text>
       </View> : <View style={{ gap: 8 }}>
         {preview && !typing
-          ? <>
+          ? <View style={{ gap: 6 }}>
             <Text style={label}>{signInCopy.field}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingLeft: 8, borderRadius: 8, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.background }}>
               <Cover round uri={preview.avatar_url} size={32} />
@@ -121,12 +123,12 @@ export default function Login() {
                 <Text numberOfLines={1} style={{ color: theme.text, fontWeight: '700', fontSize: 15 * theme.scale, fontFamily: theme.fontFamily }}>{preview.display_name || '@' + preview.handle}</Text>
                 {!!preview.display_name && <Text numberOfLines={1} style={small}>@{preview.handle}</Text>}
               </View>
-              {!busy && <Pressable accessibilityRole="button" accessibilityLabel="not you? use another handle" onPress={() => updateHandle('')} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 }}>
+              {!busy && <Pressable accessibilityRole="button" accessibilityLabel="not you? use another handle" onPress={() => { setRefocus(true); updateHandle(''); }} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 }}>
                 <Text style={{ ...small, ...link, fontSize: 14 * theme.scale }}>not you?</Text>
               </Pressable>}
             </View>
-          </>
-          : <AccountPicker label={signInCopy.field} value={handle} disabled={busy} quiet={!!preview} change={updateHandle} onFocusChange={setTyping} submit={() => void submit()} />}
+          </View>
+          : <AccountPicker label={signInCopy.field} value={handle} disabled={busy} quiet={!!preview} change={updateHandle} onFocusChange={setTyping} autoFocus={refocus} submit={() => void submit()} />}
         {!again && <Text style={small}>works with Bluesky, Blacksky, and more</Text>}
         {deviceOnly === 'true' && <Copy>preferences will stay on this device for this sign-in.</Copy>}
       </View>}
@@ -141,7 +143,8 @@ export default function Login() {
         disabled={busy || !identifier} />}
       {creating ? foot(signInCopy.haveOne, false) : !again && foot(signInCopy.newHere, true)}
     </View>
-    <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...small, fontSize: 12.5 * theme.scale, textAlign: 'center' }}>
+    {/* one line at the default size; larger text wraps rather than shrinking legal words below the rest */}
+    <Text numberOfLines={theme.scale > 1 ? undefined : 1} adjustsFontSizeToFit={theme.scale <= 1} minimumFontScale={0.85} lineBreakStrategyIOS="push-out" style={{ ...small, fontSize: 12.5 * theme.scale, textAlign: 'center' }}>
       by {creating ? 'joining' : 'signing in'} you agree to the <Link href="https://plyr.fm/terms" style={{ color: theme.muted, textDecorationLine: 'underline' }}>terms</Link> and <Link href="https://plyr.fm/privacy" style={{ color: theme.muted, textDecorationLine: 'underline' }}>privacy policy</Link>
     </Text>
   </Page>;
