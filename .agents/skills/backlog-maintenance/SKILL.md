@@ -5,7 +5,7 @@ description: Triage open issues — merge duplicate clusters, sharpen partly-shi
 
 # backlog maintenance
 
-a triage pass over the open issues on Tangled (`tangled issue`, run inside the checkout or with `-R zzstoatzz.io/plyr.fm`; it needs a signed-in Tangled CLI to write). you propose, the user decides. you never apply labels or close anything without explicit approval — these are public-facing actions on a public repo.
+a triage pass over the open issues on Tangled (`tangled issue`, after `export TANGLED_REPO=plyr.fm/plyr.fm`, since an older checkout may point at the retired repo; it needs a signed-in Tangled CLI to write). you propose, the user decides. you never apply labels or close anything without explicit approval — these are public-facing actions on a public repo.
 
 **a backlog gets big in four different ways, and each needs a different move:**
 

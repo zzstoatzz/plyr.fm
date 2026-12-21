@@ -5,7 +5,7 @@ Use the root and component justfiles for development commands.
 
 ## workflow
 
-- Track work in [Tangled issues](https://tangled.org/zzstoatzz.io/plyr.fm/issues) (`tangled issue`), titled
+- Track work in [Tangled issues](https://tangled.org/plyr.fm/plyr.fm/issues) (`tangled issue -R plyr.fm/plyr.fm`), titled
   `area[/component]: short summary` in lowercase. Pull requests are on GitHub;
   never push directly to main.
 - plyr.fm runs on `next/` since 2026-12-13. Title PRs and commits by the area
