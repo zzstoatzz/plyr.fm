@@ -120,8 +120,7 @@ fn followOnce(io: std.Io, allocator: std.mem.Allocator, account: *Account, proje
 
     var handler: Handler = .{ .allocator = allocator, .projector = projector, .space = space, .held = held };
     try client.readLoop(&handler);
-    if (handler.deleted) return .deleted;
-    return .expired;
+    return handler.outcome();
 }
 
 const Handler = struct {
@@ -130,6 +129,15 @@ const Handler = struct {
     space: []const u8,
     held: ?u64,
     deleted: bool = false,
+    closed: bool = false,
+
+    /// how a finished read loop ended. The loop also returns when the
+    /// connection is reset; only a close frame is the stream ending it.
+    fn outcome(self: *const Handler) !Connection {
+        if (self.deleted) return .deleted;
+        if (!self.closed) return error.ConnectionLost;
+        return .expired;
+    }
 
     pub fn serverMessage(self: *Handler, data: []u8) !void {
         var arena = std.heap.ArenaAllocator.init(self.allocator);
@@ -149,6 +157,7 @@ const Handler = struct {
     }
 
     pub fn serverClose(self: *Handler, data: []u8) !void {
+        self.closed = true;
         if (data.len >= 2 and std.mem.readInt(u16, data[0..2], .big) == close_deleted) {
             // the feed keeps nothing about a deleted space; drop ours even if its event was missed
             if (!self.deleted) try self.projector.store.dropSpace(self.space);
@@ -215,11 +224,13 @@ test "a deleted-space close drops the copy once" {
     try handler.serverMessage(&event);
     var close = [_]u8{ 0x11, 0x34 } ++ "space deleted".*;
     try handler.serverClose(&close);
-    try std.testing.expect(handler.deleted);
+    try std.testing.expectEqual(Connection.deleted, try handler.outcome());
     try std.testing.expectEqual(@as(usize, 1), fake.drops);
     // a close for expiry (4401) is a reconnect, not a deletion
     var other: Handler = .{ .allocator = std.testing.allocator, .projector = .{ .store = fake.store() }, .space = space, .held = 3 };
     var expired = [_]u8{ 0x11, 0x31 };
+    // a read loop that ends without a close frame lost its connection, and backs off
+    try std.testing.expectError(error.ConnectionLost, other.outcome());
     try other.serverClose(&expired);
-    try std.testing.expect(!other.deleted);
+    try std.testing.expectEqual(Connection.expired, try other.outcome());
 }
