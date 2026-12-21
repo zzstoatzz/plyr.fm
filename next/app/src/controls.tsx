@@ -49,7 +49,7 @@ export function usePageScrollHost() {
   return { ref, page, dragging, track };
 }
 
-export function Page({ title, children, scrollRef, scrollEnabled = true, onScroll, onContentSizeChange, onLayout, testID }: { title: string; children: ReactNode; scrollRef?: Ref<ScrollViewInstance> } & Pick<ScrollViewProps, 'scrollEnabled' | 'onScroll' | 'onContentSizeChange' | 'onLayout' | 'testID'>) {
+export function Page({ title, children, scrollRef, scrollEnabled = true, onScroll, onContentSizeChange, onLayout, testID }: { title?: string; children: ReactNode; scrollRef?: Ref<ScrollViewInstance> } & Pick<ScrollViewProps, 'scrollEnabled' | 'onScroll' | 'onContentSizeChange' | 'onLayout' | 'testID'>) {
   const theme = useAppearance();
   const scroll = useScrollEdge();
   const host = usePageScrollHost();
@@ -58,7 +58,7 @@ export function Page({ title, children, scrollRef, scrollEnabled = true, onScrol
     onScroll={event => { host.track.onScroll(event); scroll.props.onScroll(event); onScroll?.(event); }}
     onContentSizeChange={(width, height) => { host.track.onContentSizeChange(width, height); scroll.props.onContentSizeChange(width, height); onContentSizeChange?.(width, height); }}
     onLayout={event => { host.track.onLayout(event); scroll.props.onLayout(event); onLayout?.(event); }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page}>
-    <Text accessibilityRole="header" aria-level={1} style={{ color: theme.text, fontSize: 28 * theme.scale, fontFamily: theme.fontFamily, fontWeight: '700', textTransform: 'lowercase' }}>{title}</Text>
+    {title ? <Text accessibilityRole="header" aria-level={1} style={{ color: theme.text, fontSize: 28 * theme.scale, fontFamily: theme.fontFamily, fontWeight: '700', textTransform: 'lowercase' }}>{title}</Text> : null}
     <PageScrollProvider value={host.page}><ScrollEdgeProvider edge={scroll.edge}>{children}</ScrollEdgeProvider></PageScrollProvider>
   </ScrollView>;
 }

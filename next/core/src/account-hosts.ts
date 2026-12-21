@@ -7,5 +7,14 @@ export type AccountHost = (typeof ACCOUNT_HOSTS)[number];
 
 export const createAccountCopy = {
   label: 'where your account lives',
-  hint: 'you can move it somewhere else later. Bluesky and Blacksky also make accounts, and they work here too.',
+  hint: 'you can move it somewhere else anytime',
+} as const;
+
+/** the sign-in card's words, the same on web and iOS */
+export const signInCopy = {
+  field: 'your handle',
+  newHere: ['new to the atmosphere?', 'create an account'],
+  haveOne: ['already have an account?', 'sign in'],
+  password: 'plyr.fm never sees your password',
+  comeBack: 'you’ll come right back here after',
 } as const;
