@@ -176,7 +176,8 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
       const top = monthTops.current.get(month.key);
       if (top !== undefined && wallTop.current + top <= scrolled + under() + 24 && top > best) { key = month.key; best = top; }
     }
-    return key;
+    // before the first heading reaches the top, the newest month is the one on screen
+    return key ?? rail.find(month => month.count)?.key;
   }, [scrolled, rail]);
   // a month past the covers drawn so far draws them first, then scrolls once its heading has a place
   const jump = (key: string) => {
@@ -257,7 +258,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
         {query ? <Pressable accessibilityRole="button" accessibilityLabel="clear search" onPress={() => setQuery('')} hitSlop={8}
           style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}><X size={16} color={theme.muted} /></Pressable> : null}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -20 }} contentContainerStyle={styles.filters}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -20, marginTop: 10 }} contentContainerStyle={styles.filters}>
         <View {...catalogTabs.list} style={[styles.segments, { backgroundColor: theme.surface, borderColor: theme.hairline }]}>
           <Segment {...catalogTabs.tab('tracks')} label={`tracks${everything ? ' · ' + everything.length : ''}`} />
           <Segment {...catalogTabs.tab('albums')} label={`albums${albums ? ' · ' + albums.length : ''}`} />
@@ -379,7 +380,8 @@ function Option({ label, count, selected, onPress }: { label: string; count: num
 const styles = StyleSheet.create({
   tools: { flexDirection: 'row', gap: 6 },
   filters: { flexDirection: 'row', gap: 8, alignItems: 'center', paddingHorizontal: 20 },
-  pinned: { gap: 10, marginHorizontal: -20, paddingHorizontal: 20, paddingVertical: 8 },
+  // a sticky header's style moves to react native's wrapper, so a gap here never reaches its children
+  pinned: { marginHorizontal: -20, paddingHorizontal: 20, paddingVertical: 8 },
   editProfile: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1 },
   segments: { flexDirection: 'row', padding: 2, borderRadius: 11, borderWidth: StyleSheet.hairlineWidth },
   tool: { flex: 1, minWidth: 0, height: 66, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center', gap: 5 },
