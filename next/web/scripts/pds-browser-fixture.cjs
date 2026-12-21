@@ -90,7 +90,7 @@ async function fixturePage(browser,accounts,options={}) {
  return {page,context};
 }
 async function authorizeFixture(page,accounts,handle) {
-  await page.getByLabel('atmosphere account').fill(handle);
+  await page.getByLabel('your handle').fill(handle);
   await page.getByRole('button',{name:/^(sign in|continue at .+)$/i}).last().click();
   await page.waitForURL('https://pds.fixture.test/**').catch(async error => { console.log(await page.locator('body').innerText()); throw error; });
   const password = page.locator('input[name=password]');

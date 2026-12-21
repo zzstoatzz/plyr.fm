@@ -52,7 +52,7 @@ async function createAccount(name) {
       throw new Error(`the account in use never became ${did}`);
     }
     async function signIn(handle) {
-      await page.getByLabel('atmosphere account').fill(handle);
+      await page.getByLabel('your handle').fill(handle);
       await page.getByRole('button', { name: /^(sign in|continue at .+)$/i }).last().click();
       await page.waitForURL(pds + '/**');
       await page.locator('input[type=password]').fill(password);

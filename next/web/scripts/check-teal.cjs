@@ -115,7 +115,7 @@ radioAudio.writeUInt32LE(radioAudio.length - 8, 4); radioAudio.writeUInt32LE(rad
     await page.getByRole('button', { name: 'sign out' }).click();
     await page.goto(origin + '/login?deviceOnly=true&return_to=%2Fsettings');
     const again = page.waitForRequest(request => new URL(request.url()).pathname === '/oauth/par');
-    await page.getByLabel('atmosphere account').fill(handle);
+    await page.getByLabel('your handle').fill(handle);
     await page.getByRole('button', { name: /^(sign in|continue at .+)$/i }).last().click();
     const signInScope = new URLSearchParams((await again).postData()).get('scope');
     assert.match(signInScope, /(?:^| )repo:fm\.teal\.feed\.play\?action=create(?: |$)/, 'sign-in again asks for teal.fm plays');
