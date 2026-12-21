@@ -25,3 +25,6 @@ service auth token in the `Authorization: Bearer` header.
 
 Request only the collections your app writes. Every `space:` scope must name
 a collection.
+
+to publish tracks from your own app, see
+[uploading from your own app](/developers/uploads/).
