@@ -3,76 +3,56 @@ title: "sell through your store"
 description: "people who buy your audio in your store can play it on plyr.fm"
 ---
 
-sell a track or an album in the store you already use, and whoever buys it can
-play it on plyr.fm too, signed in with the same account. everyone else sees
-your track and a link to buy it.
+if you sell a track or album in a store plyr.fm supports, the people who buy it
+can play it here too. everyone else sees the track and a link to buy it.
 
-plyr.fm doesn't take payments and doesn't handle refunds. the sale, the price
-and any refund all happen in your store. plyr.fm only checks the receipt your
-store gives the buyer.
+the store handles the sale, the price and any refund. plyr.fm takes no
+payments. it only checks the buyer's receipt. a track that only buyers can play
+is kept in a [permissioned space](/glossary/#permissioned-space) on your PDS, and
+plyr.fm doesn't send your store a copy.
 
-## stores plyr.fm can check
+## supported stores
 
 | store | what you need |
 | --- | --- |
 | [bazaar](https://bazaaar.leaflet.pub/3n36rkw7n322i) | your bazaar's web address, and the account it sells from |
 
-a plain buy link (bandcamp, ko-fi, your own site) still shows a buy button on
-your tracks, but buying there can't open a track here, because those stores
-don't give the buyer a receipt plyr.fm can check. if your store isn't listed,
-send its makers [what a store needs](#what-a-store-needs).
+you can still add a buy link to bandcamp, ko-fi or your own site, but buying
+there won't unlock the track on plyr.fm.
 
 ## set it up
 
-1. **connect your store.** in **get paid → stores**, pick your store and
-   enter the account your shop sells from (and for bazaar, your bazaar's web
-   address). plyr.fm shows what's for sale there. connecting changes nothing
-   for listeners yet.
-2. **choose who can listen.** on a track or album, choose **people you
-   choose → people who bought it**, then pick what they have to buy: the
-   album, or the track on its own.
-3. **that's it.** a buyer signs in to plyr.fm with the account they bought
-   with, and it plays.
+1. in [get paid](https://plyr.fm/get-paid), under **stores**, connect your store. this
+   doesn't change who can listen.
+2. on a track or album, set who can listen to **people you choose → people who
+   bought it**.
+3. pick what they have to buy. if a track is sold alone and on an album, pick
+   the track so that buying either one unlocks it. if you pick the album, people who
+   bought only the track can't play it.
 
-if a track is sold on its own and inside an album, pick the track: buying
-either one then opens it. picking the album shuts out people who bought only
-the track.
+[your own agent](/agents/) can do this for you.
 
-you can also have [your own agent](/agents/) do all of this.
+## buying and refunds
 
-## good to know
-
-- buyers need to check out in your store signed in with their atmosphere
-  account, so the receipt is theirs. a guest checkout has no account to open.
-- refunds are up to your store. if it can't cancel a receipt after a refund,
-  that buyer keeps listening here.
-- the audio stays in a [permissioned space](/glossary/#permissioned-space) on
-  your PDS. your store never gets a copy from plyr.fm.
+- buyers have to be signed in to your store with their atmosphere account when
+  they check out, then sign in to plyr.fm with the same account. a guest
+  checkout won't work.
+- after a refund, the buyer can keep listening unless your store cancels the
+  receipt.
 
 ## what a store needs
 
-for people who build stores. plyr.fm checks receipts with a small checker for
-each store's receipt format, reviewed and added in the
-[plyr.fm repo](https://github.com/zzstoatzz/plyr.fm). to get one added, a
-store needs:
+for people who build stores: plyr.fm needs a checker for each store's receipt
+format. to have one added, your store needs to:
 
-1. **a receipt in the buyer's account.** a public record, one record type,
-   written to the buyer's repo when they buy.
-2. **signed by the store.** the store has its own DID, its signing key is in
-   that DID's document, and the signature covers at least the buyer's DID,
-   what was bought, and when. plyr.fm never trusts a field the signature
-   doesn't cover, like a price.
-3. **things for sale have their own address.** each album or track for sale is
-   a record in a public catalog (an at-uri), so an artist can pick it and the
-   receipt can name it. a receipt for an album also lists, under the
-   signature, the tracks that come with it.
-4. **a page to buy each thing.** a web address plyr.fm can link to from the
-   buy button.
-5. **refunds show up in the records.** if a refund should end access, the
-   store deletes or cancels the receipt in a way anyone can read. plyr.fm
-   honors what the records say and makes nothing up.
+- write a public receipt record to the buyer's repo when they buy.
+- sign the receipt with a key in the store's DID document. the signature must
+  cover the buyer's DID, what they bought and when. plyr.fm ignores unsigned
+  fields.
+- publish each album or track for sale as a public record, and name its at-uri
+  in the receipt. an album's receipt also lists its tracks, under the signature.
+- have a page for each item, for plyr.fm's buy button to link to.
+- delete or cancel the receipt if a refund should end access.
 
 then [open an issue](https://github.com/zzstoatzz/plyr.fm/issues) with the
-receipt format and a real receipt. the artist's own choice of store and of
-what to buy is what makes a receipt count, so the store never needs to talk to
-plyr.fm or hold anything for it.
+format and a real receipt. your store doesn't need to call plyr.fm.
