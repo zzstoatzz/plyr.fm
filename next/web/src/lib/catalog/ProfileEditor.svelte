@@ -16,7 +16,7 @@
   import { authConfig } from '$lib/auth-config';
   import { preferenceTransport } from '@plyr/next-core/preference-transport';
   import { normalizeLink } from '@plyr/next-core/selling';
-  import { BACKDROP_COLORS, MAX_LINKS, backdropImage, linkName, readArtistPage, sameBackdrop, sameLinks, type ArtistPageSettings, type Backdrop, type ProfileLink } from '@plyr/next-core/artist-page';
+  import { BACKDROP_COLORS, MAX_LINKS, backdropImage, linkName, pagePatch, readArtistPage, type ArtistPageSettings, type Backdrop } from '@plyr/next-core/artist-page';
 
   let { account }: { account: ReturnType<typeof auth.getAuth> } = $props();
   const pds = untrack(() => createPds(account));
@@ -59,8 +59,8 @@
   const name = $derived((typeof profile?.value?.displayName === 'string' && profile.value.displayName.trim()) || face.name || account.handle || '');
   const profileChanged = $derived(file !== undefined || bio.trim() !== (profile?.value?.bio ?? ''));
   const draftLinks = $derived(linkDrafts.filter(draft => draft.url.trim()).map(draft => ({ url: normalizeLink(draft.url) ?? draft.url.trim(), ...(draft.label.trim() ? { label: draft.label.trim() } : {}) })));
-  const pageChanged = $derived(!!page && (!sameLinks(draftLinks, page.links) || !sameBackdrop(backdrop, page.backdrop) || showLikes !== page.showLikes));
-  const changed = $derived(profileChanged || pageChanged);
+  const pageEdits = $derived(page && pagePatch(page, { links: draftLinks, backdrop, showLikes }));
+  const changed = $derived(profileChanged || !!pageEdits);
   const shownBackdrop = $derived(backdrop.kind === 'image' ? backdrop.image : backdrop.kind === 'photo' ? shown.url : undefined);
   const used = $derived(graphemes(bio));
   const tooLong = $derived(used > BIO_GRAPHEMES);
@@ -150,13 +150,13 @@
     if (linkDrafts.length < MAX_LINKS) linkDrafts.push({ url: '', label: '' });
   }
 
-  function checkLinks(): ProfileLink[] | undefined {
+  function linksOk() {
     let ok = true;
     for (const draft of linkDrafts) {
       draft.error = draft.url.trim() && !normalizeLink(draft.url) ? 'use a web address, like bandcamp.com/you' : undefined;
       if (draft.error) ok = false;
     }
-    return ok ? draftLinks : undefined;
+    return ok;
   }
 
   function pickPhoto() {
@@ -210,13 +210,13 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (!current() || busy || pending || saved || !profile || !changed || tooLong) return;
-    const links = pageChanged ? checkLinks() : [];
-    if (!links) return;
+    const patch = pageEdits;
+    if (patch && !linksOk()) return;
     busy = true;
     writeError = '';
     try {
-      if (pageChanged) {
-        const value = readArtistPage(await settings()({ profileLinks: links, backdrop, showLikes }));
+      if (patch) {
+        const value = readArtistPage(await settings()(patch));
         if (!current()) return;
         showPage(value);
       }

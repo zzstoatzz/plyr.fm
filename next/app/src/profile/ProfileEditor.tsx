@@ -5,6 +5,7 @@ import { Alert, Image, Pressable, View } from 'react-native';
 import { useAuth } from '../auth';
 import { getAuth, type Auth } from '../auth-state';
 import type { AwaitStatus } from '@plyr/next-core/api';
+import { pagePatch } from '@plyr/next-core/artist-page';
 import { BIO_GRAPHEMES, blueskyFace, graphemes, shownAvatar, type BlueskyFace } from '@plyr/next-core/profile-avatar';
 import { useAppearance } from '../appearance';
 import { Cover, useResource } from '../CatalogPieces';
@@ -18,11 +19,11 @@ import { toast } from '../toast';
 import { Text } from '../Text';
 import { WaveLoading } from '../WaveLoading';
 import { pickAvatar } from './avatar';
-import { LikesOnPage } from './LikesOnPage';
+import { LikesOnPage, usePageSettings } from './LikesOnPage';
 
 type Profile = Awaited<ReturnType<ReturnType<typeof createPds>['myProfile']>>;
 /** `file`: undefined keeps the saved photo, null drops the plyr.fm photo, a file replaces it. */
-type Draft = { cid: string; bio: string; file?: MediaFile | null };
+type Draft = { cid: string; bio: string; file?: MediaFile | null; showLikes?: boolean };
 
 const AVATAR = 132;
 
@@ -50,6 +51,7 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
   const focused = useIsFocused();
   const load = useCallback(() => pds.myProfile(), [pds]);
   const profile = useResource(load);
+  const page = usePageSettings();
   const live = useRef(true);
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -77,7 +79,9 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
   const name = (typeof data?.value?.displayName === 'string' && data.value.displayName.trim()) || face.name || handle || '';
   const used = graphemes(draft.bio);
   const tooLong = used > BIO_GRAPHEMES;
-  const changed = draft.file !== undefined || draft.bio.trim() !== savedBio;
+  const profileChanged = draft.file !== undefined || draft.bio.trim() !== savedBio;
+  const pageEdits = page.saved && pagePatch(page.saved, { showLikes: draft.showLikes });
+  const changed = profileChanged || !!pageEdits;
   const disabled = busy || !!saved;
   const fallback = shown.source === 'new' || shown.source === 'plyr' ? face.avatar ? 'Use my Bluesky photo' : 'Remove photo' : undefined;
   const sourceNote = shown.source === 'new' ? 'new photo, not saved yet'
@@ -107,7 +111,9 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
     setBusy(true);
     setError(undefined);
     try {
-      const status = await pds.saveProfile({ bio: draft.bio, ...(draft.file !== undefined ? { avatarFile: draft.file } : {}) }, data);
+      if (pageEdits) await page.save(pageEdits);
+      if (!current()) return;
+      const status = profileChanged ? await pds.saveProfile({ bio: draft.bio, ...(draft.file !== undefined ? { avatarFile: draft.file } : {}) }, data) : 'indexed';
       if (!current()) return;
       setSaved({ status, previous: data });
       if (status === 'rejected') toast.error('saved, but plyr.fm couldn’t show your profile yet');
@@ -155,7 +161,7 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
       <View style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: draft.file !== undefined ? theme.accent + '29' : theme.raised }}>
         <Text style={{ color: draft.file !== undefined ? theme.text : theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{sourceNote}</Text>
       </View>
-      <LikesOnPage />
+      <LikesOnPage page={page} shown={draft.showLikes} disabled={disabled} change={showLikes => update({ showLikes })} />
     </>}
     {error && <FieldError>{error}</FieldError>}
   </Sheet>;
