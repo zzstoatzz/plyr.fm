@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Track } from '../src/api.ts';
-import { monthRail, packMonth, tileHue, wallMonths, type WallItem } from '../src/catalog/wall.ts';
+import { monthRail, packMonth, tileHue, wallMonths, wallTiles, type WallItem } from '../src/catalog/wall.ts';
 
 const track = (title: string, at: string, extra: { album?: string; plays?: number } = {}) => ({
   object: 'track', id: title, record: { uri: `at://did:plc:a/fm.plyr.track/${title}`, cid: null, revision: null, collection: 'fm.plyr.track', rkey: title },
@@ -10,7 +10,9 @@ const track = (title: string, at: string, extra: { album?: string; plays?: numbe
   media: {}, access: { visibility: 'public' }, metrics: { play_count: extra.plays ?? 0, like_count: 0 }
 }) as unknown as Track;
 
-const names = (items: WallItem[]) => items.map(item => item.kind === 'track' ? `${item.track.metadata.title}${item.big ? '*' : ''}` : `[${item.name} ×${item.tracks.length}]`);
+const names = (items: WallItem[]) => items.map(item => item.kind === 'track' ? `${item.track.metadata.title}${item.big ? '*' : ''}`
+  : item.kind === 'album' ? `[${item.name} ×${item.tracks.length}]` : item.kind === 'batch' ? `{${item.label} ×${item.tracks.length}}` : `+${item.count}`);
+const days = (count: number, day = '2026-12-19') => Array.from({ length: count }, (_, index) => track(`t${index}`, `${day}T${String(23 - index % 24).padStart(2, '0')}:00:00`));
 
 test('groups by month, newest first, keeping the given order inside a month', () => {
   const months = wallMonths([
@@ -40,13 +42,27 @@ test('the same album in two months makes two stacks, not one', () => {
   assert.deepEqual(months.map(month => names(month.items)), [['[covers ×2]'], ['[covers ×2]']]);
 });
 
-test('busy months lead with their most played track on a big tile; quiet ones and unplayed ones never do', () => {
-  const [busy] = wallMonths(['a', 'b', 'c', 'd'].map((title, index) => track(title, `2026-05-0${index + 1}T12:00:00`, { plays: [3, 63, 20, 0][index] })));
-  assert.deepEqual(names(busy!.items), ['b*', 'a', 'c', 'd']);
-  const [quiet] = wallMonths(['a', 'b', 'c'].map((title, index) => track(title, `2026-05-0${index + 1}T12:00:00`, { plays: 9 })));
-  assert.ok(names(quiet!.items).every(name => !name.endsWith('*')));
-  const [silent] = wallMonths(['a', 'b', 'c', 'd'].map((title, index) => track(title, `2026-05-0${index + 1}T12:00:00`)));
-  assert.ok(names(silent!.items).every(name => !name.endsWith('*')));
+test('a month leads with its most played track on a big tile only where the rows still come out full', () => {
+  const titles = (count: number, plays: number[]) => wallMonths(Array.from({ length: count }, (_, index) => track(`t${index}`, `2026-05-${String(index + 1).padStart(2, '0')}T12:00:00`, { plays: plays[index] ?? 1 })))[0]!;
+  assert.deepEqual(names(wallTiles(titles(6, [3, 63]))), ['t1*', 't0', 't2', 't3', 't4', 't5']);
+  // five tiles with a big one would leave a gap: no big tile
+  assert.deepEqual(names(wallTiles(titles(5, [3, 63]))), ['t0', 't1', 't2', 't3', 't4']);
+  assert.ok(names(wallTiles(titles(3, [9, 9, 9]))).every(name => !name.endsWith('*')));
+  assert.ok(names(wallTiles(titles(6, [0, 0, 0, 0, 0, 0]))).every(name => !name.endsWith('*')));
+});
+
+test('a long month shows three rows and a tile for the rest until it is opened', () => {
+  const month = wallMonths(Array.from({ length: 30 }, (_, index) => track(`t${index}`, `2026-05-${String(index + 1).padStart(2, '0')}T12:00:00`, { plays: index === 7 ? 90 : 1 })))[0]!;
+  assert.deepEqual(names(wallTiles(month)), ['t7*', 't0', 't1', 't2', 't3', '+25']);
+  assert.equal(wallTiles(month, true).length, 30);
+  const unplayed = wallMonths(Array.from({ length: 12 }, (_, index) => track(`t${index}`, `2026-05-${String(index + 1).padStart(2, '0')}T12:00:00`)))[0]!;
+  assert.deepEqual(names(wallTiles(unplayed)), ['t0', 't1', 't2', 't3', 't4', 't5', 't6', 't7', '+4']);
+});
+
+test("a day's burst of uploads outside an album folds into one stack; a few on one day stay apart", () => {
+  const [month] = wallMonths([track('before', '2026-12-20T12:00:00'), ...days(40), track('after', '2026-12-02T12:00:00'), ...days(4, '2026-12-01')]);
+  assert.deepEqual(names(month!.items), ['before', '{dec 19 ×40}', 'after', 't0', 't1', 't2', 't3']);
+  assert.equal(month!.count, 46);
 });
 
 test('the rail covers every month from the first upload to now, empty ones included', () => {
@@ -62,7 +78,7 @@ test('the rail crosses years', () => {
 
 test('packing puts the big tile first with two beside it, then rows of three', () => {
   const [month] = wallMonths(['a', 'b', 'c', 'd', 'e', 'f'].map((title, index) => track(title, `2026-05-0${index + 1}T12:00:00`, { plays: title === 'd' ? 50 : 1 })));
-  const blocks = packMonth(month!.items);
+  const blocks = packMonth(wallTiles(month!));
   assert.deepEqual(blocks.map(block => block.kind === 'feature' ? ['feature', ...names([block.big]), ...names(block.side)] : ['row', ...names(block.items)]),
     [['feature', 'd*', 'a', 'b'], ['row', 'c', 'e', 'f']]);
 });
