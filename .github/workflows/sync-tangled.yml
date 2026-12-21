@@ -26,7 +26,7 @@ jobs:
     env:
       PDS: https://pds.plyr.fm
       KNOT: knot1.tangled.sh
-      REPO: plyr.fm/plyr.fm
+      REPO: did:plc:57rt2keveaeka644peo7xulb # tangled.org/plyr.fm/plyr.fm
     steps:
       - uses: actions/checkout@v4
         with:
