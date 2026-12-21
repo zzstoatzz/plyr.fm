@@ -92,6 +92,16 @@ pub const PostgresAccessIndex = struct {
         return out;
     }
 
+    /// The storefront DIDs live receipt policies in `policy_collection` name
+    /// (`issuer`, or `storefront` in the older shape policy.zig still reads).
+    pub fn storefronts(self: *const PostgresAccessIndex, a: std.mem.Allocator, policy_collection: []const u8, limit: usize) ![]const []const u8 {
+        var result = try self.pool.query(storefronts_sql, .{ policy_collection, @as(i64, @intCast(limit)) });
+        defer result.deinit();
+        var out: std.ArrayList([]const u8) = .empty;
+        while (try result.next()) |row| try out.append(a, try a.dupe(u8, try row.get([]const u8, 0)));
+        return out.toOwnedSlice(a);
+    }
+
     /// Every account with a live copy in `collection`.
     pub fn owners(self: *const PostgresAccessIndex, a: std.mem.Allocator, collection: []const u8) ![]const []const u8 {
         var result = try self.pool.query(owners_sql, .{collection});
@@ -124,6 +134,17 @@ pub fn configured(policy_collection: ?[]const u8) ![]const []const u8 {
     const a = std.heap.page_allocator;
     return collections(a, policy_collection, try providers.Config.fromEnv(a));
 }
+
+const storefronts_sql =
+    \\SELECT DISTINCT named FROM (
+    \\  SELECT COALESCE(record_json::jsonb #>> '{rule,issuer}', record_json::jsonb #>> '{rule,storefront}') AS named
+    \\  FROM plyr_index.access_records
+    \\  WHERE collection = $1 AND NOT deleted
+    \\) policies
+    \\WHERE named LIKE 'did:%'
+    \\ORDER BY named
+    \\LIMIT $2
+;
 
 const list_sql =
     \\SELECT rkey, record_cid, record_json, unproven FROM plyr_index.access_records
@@ -235,4 +256,47 @@ test "the copy keeps the newest proven state and lists live records like listRec
     try index.put(.{ .owner = "did:plc:artist", .collection = "fm.plyr.policy", .rkey = "3new", .record_cid = null, .record_json = null, .commit_rev = "3m000000000n1", .indexed_at_us = 9 });
     try std.testing.expectEqual(@as(usize, 1), (try index.list(a, "did:plc:artist", "fm.plyr.policy")).len);
     try std.testing.expectError(error.InvalidCopy, index.put(.{ .owner = "did:plc:artist", .collection = "fm.plyr.policy", .rkey = "3c", .record_cid = "bafyc", .record_json = null, .commit_rev = "3m000000000c1", .indexed_at_us = 5 }));
+}
+
+test "storefronts: every DID a live receipt policy names, once" {
+    const url_z = std.c.getenv("PLYR_ZIG_TEST_DATABASE_URL") orelse return error.SkipZigTest;
+    const allocator = std.testing.allocator;
+    var threaded = std.Io.Threaded.init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    postgres_test_lock.lock(io);
+    defer postgres_test_lock.unlock(io);
+    var pool = try pg.Pool.initUri(io, allocator, try std.Uri.parse(std.mem.span(url_z)), .{ .size = 1 });
+    defer pool.deinit();
+    {
+        var row = try pool.row("SELECT current_database()", .{}) orelse return error.MissingDatabase;
+        defer row.deinit() catch {};
+        if (!std.mem.eql(u8, try row.get([]const u8, 0), "zig_test")) return error.UnsafeTestDatabase;
+    }
+    _ = try pool.exec("DROP SCHEMA IF EXISTS plyr_index CASCADE", .{});
+    defer _ = pool.exec("DROP SCHEMA IF EXISTS plyr_index CASCADE", .{}) catch null;
+    _ = try pool.exec("CREATE SCHEMA plyr_index", .{});
+    _ = try pool.exec(@embedFile("migration_0079_access_records"), .{});
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const index: PostgresAccessIndex = .{ .pool = pool, .collections = &.{"fm.plyr.policy"} };
+    const policies = [_]struct { owner: []const u8, rkey: []const u8, json: ?[]const u8 }{
+        .{ .owner = "did:plc:a", .rkey = "3a", .json = "{\"rule\":{\"format\":\"x.receipt\",\"issuer\":\"did:web:shop.example\",\"good\":\"at://did:plc:a/x/1\"}}" },
+        .{ .owner = "did:plc:b", .rkey = "3b", .json = "{\"rule\":{\"format\":\"x.receipt\",\"issuer\":\"did:web:shop.example\",\"good\":\"at://did:plc:b/x/1\"}}" },
+        // the older shape
+        .{ .owner = "did:plc:c", .rkey = "3c", .json = "{\"rule\":{\"provider\":\"bazaar\",\"storefront\":\"did:web:bazaar.example\",\"product\":\"at://did:plc:c/x/1\"}}" },
+        .{ .owner = "did:plc:d", .rkey = "3d", .json = "{\"rule\":{\"$type\":\"fm.plyr.policy#signedIn\"}}" },
+        .{ .owner = "did:plc:e", .rkey = "3e", .json = "{\"rule\":{\"issuer\":\"https://not-a-did.example\"}}" },
+        // deleted
+        .{ .owner = "did:plc:f", .rkey = "3f", .json = null },
+    };
+    for (policies) |p| try index.put(.{ .owner = p.owner, .collection = "fm.plyr.policy", .rkey = p.rkey, .record_cid = if (p.json != null) "bafy" else null, .record_json = p.json, .commit_rev = "3m000000000a1", .indexed_at_us = 1 });
+    try index.put(.{ .owner = "did:plc:buyer", .collection = "x.receipt", .rkey = "3r", .record_cid = "bafy", .record_json = "{\"rule\":{\"issuer\":\"did:web:elsewhere.example\"}}", .commit_rev = "3m000000000a1", .indexed_at_us = 1 });
+    const named = try index.storefronts(a, "fm.plyr.policy", 64);
+    try std.testing.expectEqual(@as(usize, 2), named.len);
+    try std.testing.expectEqualStrings("did:web:bazaar.example", named[0]);
+    try std.testing.expectEqualStrings("did:web:shop.example", named[1]);
+    try std.testing.expectEqual(@as(usize, 1), (try index.storefronts(a, "fm.plyr.policy", 1)).len);
 }

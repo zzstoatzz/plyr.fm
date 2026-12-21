@@ -219,6 +219,7 @@ pub fn main() !void {
             });
         },
         .api => {
+            if (space_index) |*index| if (settings.managed_space) |space| @import("internal/space/storefront_warmer.zig").spawnBeside(io, &space_caches, space.plc_url, index, space.policy_collection);
             try server.run(io, settings.port, .{
                 .max_connections = settings.max_connections,
                 .handler_threads = settings.handler_threads,

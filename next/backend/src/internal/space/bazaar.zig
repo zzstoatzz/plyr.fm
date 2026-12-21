@@ -50,6 +50,7 @@ fn isStorefront(a: std.mem.Allocator, document: std.json.Value, did: []const u8)
 
 fn holds(a: std.mem.Allocator, records: providers.Records, reader: []const u8, receipt: policy.Receipt) anyerror!bool {
     var document: ?std.json.Value = null;
+    var candidates: std.ArrayList(std.json.Value) = .empty;
     for (try records.list(a, reader, receipt_collection)) |item| {
         const value = field(item, "value") orelse continue;
         // unsigned, so only a filter: the storefront's own key decides below
@@ -57,7 +58,16 @@ fn holds(a: std.mem.Allocator, records: providers.Records, reader: []const u8, r
         if (!buys(value, receipt.good)) continue;
         if (document == null) document = (try records.document(a, receipt.issuer)) orelse return false;
         if (try signed(a, document.?, receipt.issuer, value, reader)) return true;
+        try candidates.append(a, value);
     }
+    if (candidates.items.len == 0) return false;
+    // a kept document may predate a key change: read it again once, for this check only
+    // a receipt the store's key doesn't vouch for stays a no, even when the store can't be reached
+    const fresh = (records.fresh(a, receipt.issuer) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return false,
+    }) orelse return false;
+    for (candidates.items) |value| if (try signed(a, fresh, receipt.issuer, value, reader)) return true;
     return false;
 }
 
@@ -256,9 +266,18 @@ const FixtureRecords = struct {
     fixture: Fixture,
     lists: usize = 0,
     documents: usize = 0,
+    fresh_reads: usize = 0,
+    /// what the storefront publishes now, when its kept document is older
+    rotated: ?std.json.Value = null,
+    kept: ?std.json.Value = null,
 
     fn port(self: *FixtureRecords) providers.Records {
-        return .{ .context = self, .list_fn = list, .get_fn = get, .document_fn = document };
+        return .{ .context = self, .list_fn = list, .get_fn = get, .document_fn = document, .fresh_fn = fresh };
+    }
+    fn fresh(context: *anyopaque, a: std.mem.Allocator, did: []const u8) anyerror!?std.json.Value {
+        const self: *FixtureRecords = @ptrCast(@alignCast(context));
+        self.fresh_reads += 1;
+        return if (self.rotated) |now| now else document(context, a, did);
     }
     fn list(context: *anyopaque, a: std.mem.Allocator, repo: []const u8, collection: []const u8) anyerror![]const std.json.Value {
         const self: *FixtureRecords = @ptrCast(@alignCast(context));
@@ -273,7 +292,8 @@ const FixtureRecords = struct {
     fn document(context: *anyopaque, _: std.mem.Allocator, did: []const u8) anyerror!?std.json.Value {
         const self: *FixtureRecords = @ptrCast(@alignCast(context));
         self.documents += 1;
-        return if (std.mem.eql(u8, did, shop)) self.fixture.document else null;
+        if (!std.mem.eql(u8, did, shop)) return null;
+        return self.kept orelse self.fixture.document;
     }
 };
 
@@ -335,4 +355,23 @@ test "a bazaar storefront is a DID document with a live key it controls" {
         \\{"id":"did:web:shop.example","verificationMethod":[{"id":"did:web:shop.example#k","controller":"did:web:shop.example","revoked":true,"publicKeyMultibase":"zDnaexqVcfUB2KLhf1htc8KKKiYjZLtLdjXEevW8unvAVDvKp"}]}
     , .{});
     try std.testing.expect(!isStorefront(arena.allocator(), revoked, "did:web:shop.example"));
+}
+
+test "a kept storefront document that predates a key change is read again once, for the receipt that failed it" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var records: FixtureRecords = .{ .fixture = try Fixture.load(a) };
+    // the kept copy names a key the storefront has since replaced
+    const old = try std.json.parseFromSliceLeaky(std.json.Value, a, try std.json.Stringify.valueAlloc(a, records.fixture.document, .{}), .{});
+    try field(old, "verificationMethod").?.array.items[0].object.put(a, "publicKeyMultibase", .{ .string = "zDnaerDaTF5BXEavCrfRZEk316dpbLsfPDZ3WJ5hRTPFU2169" });
+    records.kept = old;
+    records.rotated = records.fixture.document;
+    const named: policy.Receipt = .{ .format = receipt_collection, .issuer = shop, .good = rx_tapes };
+    try std.testing.expect(try verifier.holds_fn(a, records.port(), records.fixture.buyer, named));
+    try std.testing.expectEqual(@as(usize, 1), records.fresh_reads);
+    // someone without a receipt for it costs no read of the storefront at all
+    try std.testing.expect(!try verifier.holds_fn(a, records.port(), "did:plc:stranger", named));
+    try std.testing.expectEqual(@as(usize, 1), records.fresh_reads);
+    try std.testing.expectEqual(@as(usize, 1), records.documents);
 }

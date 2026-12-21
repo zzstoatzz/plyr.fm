@@ -39,8 +39,8 @@ pub const Network = struct {
     index: ?*const access_index.PostgresAccessIndex = null,
     /// a side read: skip what's kept and read fresh
     refreshing: bool = false,
-    /// a receipt "no" already dropped a kept storefront document this request
-    dropped_document: bool = false,
+    /// a storefront document was already read past its kept copy this request
+    read_fresh: bool = false,
 
     pub fn init(io: std.Io, allocator: std.mem.Allocator, plc_url: []const u8) Network {
         var resolver = zat.DidResolver.init(io, allocator);
@@ -90,7 +90,7 @@ pub const Network = struct {
 
     /// public records from any repo, for receipt verifiers
     pub fn records(self: *Network) providers.Records {
-        return .{ .context = self, .list_fn = listRecords, .get_fn = getRecord, .document_fn = getDocument };
+        return .{ .context = self, .list_fn = listRecords, .get_fn = getRecord, .document_fn = getDocument, .fresh_fn = getFreshDocument };
     }
 
     pub fn policies(self: *Network) access.PolicySource {
@@ -217,14 +217,10 @@ pub const Network = struct {
         const self: *Network = @ptrCast(@alignCast(context));
         if (zat.Did.parse(reader) == null or zat.Did.parse(authority) == null) return error.InvalidIdentity;
         const config = try providers.Config.fromEnv(allocator);
-        const held = try providers.holds(allocator, &providers.builtin, config, self.records(), reader, authority, receipt);
-        // a no drops the storefront's kept document once, in case its key
-        // changed since; listing buyers checks many receipts in one request
-        if (!held and !self.dropped_document) if (self.caches) |caches| {
-            caches.documents.forget(receipt.issuer);
-            self.dropped_document = true;
-        };
-        return held;
+        // a "no" keeps the storefront's document: most are listeners without
+        // a receipt, and dropping it made the next buyer wait on the store's
+        // host. A receipt the kept copy fails is checked again fresh (bazaar.zig).
+        return providers.holds(allocator, &providers.builtin, config, self.records(), reader, authority, receipt);
     }
 
     fn listRecords(context: *anyopaque, allocator: std.mem.Allocator, repo: []const u8, collection: []const u8) anyerror![]const std.json.Value {
@@ -297,6 +293,17 @@ pub const Network = struct {
         if (parsed != .object) return error.InvalidDidDocument;
         if (self.caches) |caches| if (text.len <= Caches.max_document_bytes) caches.documents.put(did_text, text, now + Caches.document_ttl, now);
         return parsed;
+    }
+
+    /// `getDocument` past the kept copy, which it replaces; once a request,
+    /// since listing buyers checks many receipts in one.
+    fn getFreshDocument(context: *anyopaque, allocator: std.mem.Allocator, did_text: []const u8) anyerror!?std.json.Value {
+        const self: *Network = @ptrCast(@alignCast(context));
+        if (self.caches == null or self.refreshing or self.read_fresh) return null;
+        self.read_fresh = true;
+        self.refreshing = true;
+        defer self.refreshing = false;
+        return getDocument(context, allocator, did_text);
     }
 
     /// The policies `authority` publishes for spaces of `space_type`. A

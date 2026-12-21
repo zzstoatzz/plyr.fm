@@ -19,6 +19,9 @@ pub const Records = struct {
     list_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8, []const u8) anyerror![]const std.json.Value,
     get_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8) anyerror!?std.json.Value,
     document_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8) anyerror!?std.json.Value,
+    /// the document read again from its owner, past any kept copy; null
+    /// when `document_fn` keeps nothing
+    fresh_fn: ?*const fn (*anyopaque, std.mem.Allocator, []const u8) anyerror!?std.json.Value = null,
 
     /// every `{uri, cid, value}` in `repo`'s `collection`, within the read budget
     pub fn list(self: Records, a: std.mem.Allocator, repo: []const u8, collection: []const u8) ![]const std.json.Value {
@@ -34,6 +37,13 @@ pub const Records = struct {
     /// copy for did:plc), with fields atproto doesn't use, or null when none
     pub fn document(self: Records, a: std.mem.Allocator, did: []const u8) !?std.json.Value {
         return self.document_fn(self.context, a, did);
+    }
+
+    /// `document` read again past what's kept, after a kept one failed a
+    /// signature; null when nothing is kept, so there is nothing fresher
+    pub fn fresh(self: Records, a: std.mem.Allocator, did: []const u8) !?std.json.Value {
+        const read = self.fresh_fn orelse return null;
+        return read(self.context, a, did);
     }
 };
 

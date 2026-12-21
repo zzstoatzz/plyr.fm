@@ -589,7 +589,7 @@ max_lines = 536
 
 [[rules]]
 path = "next/backend/src/main.zig"
-max_lines = 545
+max_lines = 546
 
 [[rules]]
 path = "next/web/src/lib/publishing/UploadForm.svelte"

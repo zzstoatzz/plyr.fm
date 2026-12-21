@@ -7,6 +7,7 @@
 //! no full URL (signed URLs carry secrets), no listener ID.
 
 const std = @import("std");
+const logfire = @import("logfire");
 const Exchange = @import("exchange.zig").Exchange;
 const response = @import("response.zig");
 const get_playback = @import("../internal/application/get_playback.zig");
@@ -62,17 +63,21 @@ pub fn report(
     if (!admit(std.Io.Timestamp.now(io, .real).toMilliseconds())) return response.apiError(request, .rate_limited, request_id, cors);
     const trail = try cleanTo(allocator, parsed.trail, trail_limit);
     const parts = trailParts(trail);
+    const fields = .{
+        .track = id,
+        .stage = @tagName(parsed.stage),
+        .@"error" = try clean(allocator, message),
+        .host = try clean(allocator, parsed.host),
+        .media = try clean(allocator, parsed.media),
+        .platform = try clean(allocator, parsed.platform),
+        .version = try clean(allocator, parsed.version),
+        .build = try clean(allocator, parsed.build),
+        .trail = trail,
+    };
+    // the report also rides a span: spans reached Logfire when these warnings didn't (2026-12-21)
+    logfire.span("playback problem report", fields).end();
     std.log.warn("playback problem track={s} stage={s} error=\"{s}\" host=\"{s}\" media=\"{s}\" platform=\"{s}\" version=\"{s}\" build=\"{s}\" request={s} trail_parts={d}", .{
-        id,
-        @tagName(parsed.stage),
-        try clean(allocator, message),
-        try clean(allocator, parsed.host),
-        try clean(allocator, parsed.media),
-        try clean(allocator, parsed.platform),
-        try clean(allocator, parsed.version),
-        try clean(allocator, parsed.build),
-        request_id,
-        parts,
+        fields.track, fields.stage, fields.@"error", fields.host, fields.media, fields.platform, fields.version, fields.build, request_id, parts,
     });
     // Logfire cuts a record past 512 bytes out of its middle, where a slow start's step times sit, so the
     // trail ships as its own records, each short enough to arrive whole.
