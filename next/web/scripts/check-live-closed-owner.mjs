@@ -23,6 +23,11 @@ audio.writeUInt16LE(16, 34); audio.write('data', 36); audio.writeUInt32LE(audio.
 const account = await browserAccount(handle, password, origin);
 const browser = await chromium.launch();
 const errors = [];
+// a you page tile is named by its title, then who can listen; its sheet opens the track page
+async function openFromWall(name) {
+  await page.getByRole('button', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(,|$)`) }).first().click();
+  await page.getByRole('dialog').getByRole('link', { name: 'open the track' }).click();
+}
 let page, consented = false, uploaded = false, deleted = false, publicNow = '', stage = 'signing in to the test account';
 
 try {
@@ -56,11 +61,11 @@ try {
   await page.getByRole('button', { name: 'upload', exact: true }).click();
   await page.waitForURL('**/portal', { timeout: 90_000 });
   uploaded = true;
-  const row = page.getByRole('list', { name: 'Your tracks' }).getByRole('listitem').filter({ hasText: title });
-  await row.getByText('only you', { exact: true }).first().waitFor({ timeout: 30_000 });
+  // the you page wall names each tile with its title and who can listen
+  await page.getByRole('button', { name: `${title}, only you` }).waitFor({ timeout: 30_000 });
 
   stage = 'playing it as its owner';
-  await row.getByRole('link', { name: title }).click();
+  await openFromWall(title);
   await page.getByRole('heading', { name: title, exact: true }).waitFor();
   await page.locator('article').getByRole('button', { name: 'Play', exact: true }).click();
   const refused = page.getByText(/cannot access this track|hosting provider|sign in again to play|sign in to play|shares this one with some people|requires an account|sign-in is out of date/);
@@ -130,8 +135,7 @@ finally {
       await page.waitForURL('**/portal', { timeout: 30_000 });
     } else if (uploaded && !deleted) {
       await page.goto(app + '/portal');
-      const row = page.getByRole('list', { name: 'Your tracks' }).getByRole('listitem').filter({ hasText: title });
-      await row.getByRole('link', { name: title }).click();
+      await openFromWall(title);
       await page.getByRole('button', { name: 'delete track', exact: true }).click();
       await page.getByRole('button', { name: 'delete track', exact: true }).click();
       await page.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'detached' });

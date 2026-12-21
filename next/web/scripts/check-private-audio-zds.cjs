@@ -39,9 +39,9 @@ async function checkOwnerTrack(page, audio, previousSource, origin, appView, coo
   assert.equal((await editor.locator('.tag-input .chip').allInnerTexts()).map(text => text.replace(/×$/, '').trim()).join('\n'), 'field\nambient');
   await page.getByRole('button', { name: 'upload', exact: true }).click();
   await page.waitForURL('**/portal');
-  const row = page.getByRole('list', { name: 'Your tracks' }).getByRole('listitem').filter({ hasText: ownerTitle });
-  await row.getByText('only you', { exact: true }).waitFor();
-  await row.getByRole('link', { name: ownerTitle }).click();
+  // the you page wall names each tile with its title and who can listen; its sheet opens the track
+  await page.getByRole('button', { name: `${ownerTitle}, only you` }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'open the track' }).click();
   await page.getByRole('heading', { name: ownerTitle, exact: true }).waitFor();
   const ownerId = decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1));
   const play = page.locator('article').getByRole('button', { name: 'Play', exact: true });

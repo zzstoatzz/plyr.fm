@@ -32,8 +32,9 @@ async function spaceSync() {
 // delete lives in edit track: open the track from the portal, then its edit page
 async function deleteTrack() {
   await page.goto(app + '/portal');
-  const row = page.getByRole('list', { name: 'Your tracks' }).getByRole('listitem').filter({ hasText: title });
-  await row.getByRole('link', { name: title }).first().click();
+  // each you page tile is named by its title (then who can listen and plays); its sheet opens the track
+  await page.getByRole('button', { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(,|$)`) }).first().click();
+  await page.getByRole('dialog').getByRole('link', { name: 'open the track' }).click();
   await page.waitForURL(/\/track\//);
   await page.goto(page.url().replace('/track/', '/edit-track/'));
   await page.getByRole('button', { name: 'delete', exact: true }).click();

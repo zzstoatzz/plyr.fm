@@ -152,6 +152,12 @@ async function run(browser, accounts, width, theme, mp3) {
   });
 
   const main = page.locator('main');
+  // a you page tile is named by its title first, then who can listen and plays
+  const tile = name => main.getByRole('button', { name: new RegExp(`^${name}(,|$)`) });
+  const fromSheet = async (name, action) => {
+    await tile(name).click();
+    await page.getByRole('dialog').getByRole('link', { name: action }).click();
+  };
   const capture = async name => {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' fits the window');
     await page.screenshot({ path: path.join(output, `${width}-${theme}-${name}.png`) });
@@ -167,8 +173,8 @@ async function run(browser, accounts, width, theme, mp3) {
     // the portal loads every page so search covers the whole catalog; a failed page fails the load until retried
     await main.getByRole('button', { name: 'retry', exact: true }).click();
     await main.getByRole('button', { name: 'retry', exact: true }).click();
-    await main.getByRole('link', { name: 'edit late recording' }).waitFor();
-    assert.equal(await main.getByRole('link', { name: 'edit recording 24' }).count(), 1);
+    await tile('late recording').waitFor();
+    assert.equal(await tile('recording 24').count(), 1);
     const gatedCard = main.getByRole('region', { name: 'tracks that didn’t come over' });
     await gatedCard.getByText('old gated take').first().waitFor();
     assert.match(await gatedCard.innerText(), /upload the file again to choose who can listen/);
@@ -186,8 +192,8 @@ async function run(browser, accounts, width, theme, mp3) {
 
     const search = main.getByRole('searchbox', { name: 'search your tracks and albums' });
     await search.fill('LATE');
-    await main.getByRole('link', { name: 'edit late recording' }).waitFor();
-    assert.equal(await main.getByRole('link', { name: 'edit recording 24' }).count(), 0);
+    await tile('late recording').waitFor();
+    assert.equal(await tile('recording 24').count(), 0);
     await search.fill('');
 
     const tracksTab = main.getByRole('tab', { name: 'tracks' });
@@ -198,10 +204,10 @@ async function run(browser, accounts, width, theme, mp3) {
     assert.equal(await albumsTab.getAttribute('aria-selected'), 'true');
     await albumsTab.press('ArrowLeft');
 
-    const editTrack = main.getByRole('link', { name: 'edit late recording' });
-    await editTrack.scrollIntoViewIfNeeded();
+    // each track is a tile on the wall; its sheet holds edit details and open the track
+    await tile('late recording').scrollIntoViewIfNeeded();
     const previousScroll = await page.evaluate(() => scrollY);
-    await editTrack.click();
+    await fromSheet('late recording', 'edit details');
     const retryTrack = main.getByRole('button', { name: 'retry loading track', exact: true });
     await retryTrack.waitFor();
     assert.equal(await main.getByRole('alert').innerText(), 'could not load this track.');
@@ -210,15 +216,15 @@ async function run(browser, accounts, width, theme, mp3) {
     await title.waitFor();
     assert.equal(await title.inputValue(), 'late recording');
     await main.getByRole('link', { name: 'Close', exact: true }).click();
-    await main.getByRole('link', { name: 'edit late recording' }).waitFor();
+    await tile('late recording').waitFor();
     await page.waitForFunction(previous => Math.abs(scrollY - previous) < 30, previousScroll);
 
-    await main.getByRole('link', { name: 'late recording', exact: true }).click();
+    await fromSheet('late recording', 'open the track');
     await main.getByRole('button', { name: 'Play', exact: true }).click();
     await page.waitForFunction(url => window.jamAudio.some(audio => audio.currentSrc === url && audio.currentTime > 0.2), seed.audioUrl);
     await main.getByRole('button', { name: 'Pause', exact: true }).click();
     await page.goBack();
-    await editTrack.click();
+    await fromSheet('late recording', 'edit details');
     await title.waitFor();
     await pdsWrite(collection, rkey, { ...seed, description: 'edited elsewhere' }, projected.cid);
     await title.fill('draft survives conflict');
@@ -265,7 +271,7 @@ async function run(browser, accounts, width, theme, mp3) {
     assert.ok(await delivery, 'playing from the edited page fetches the replacement audio without a reload');
     await page.waitForFunction(cid => window.jamAudio.some(audio => audio.currentSrc.includes(cid) && audio.currentTime > 0.15), audioCid);
     await page.goBack();
-    await main.getByRole('link', { name: 'edit recording after edit' }).waitFor();
+    await tile('recording after edit').waitFor();
     await main.getByRole('link', { name: 'edit profile' }).click();
     const bio = main.getByRole('textbox', { name: 'bio', exact: true });
     await bio.fill('bio saved in Svelte');
@@ -321,7 +327,7 @@ async function run(browser, accounts, width, theme, mp3) {
     await main.getByRole('tabpanel', { name: 'likes' }).getByRole('link', { name: 'recording after edit', exact: true }).waitFor();
     await page.goBack();
     await page.waitForURL(origin + '/portal');
-    await main.getByRole('link', { name: 'edit recording after edit' }).click();
+    await fromSheet('recording after edit', 'edit details');
     await main.getByRole('button', { name: 'delete', exact: true }).click();
     await main.getByRole('button', { name: 'keep it' }).click();
     assert.equal((await pdsRecord(collection, rkey)).uri, uri);
@@ -329,7 +335,7 @@ async function run(browser, accounts, width, theme, mp3) {
     await main.getByRole('button', { name: 'delete track', exact: true }).click();
     await page.waitForURL(origin + '/portal');
     await page.getByText('deleted "recording after edit"', { exact: true }).waitFor();
-    await main.getByRole('link', { name: 'edit recording after edit' }).waitFor({ state: 'detached' });
+    await tile('recording after edit').waitFor({ state: 'detached' });
     assert.equal((await pdsRecord(collection, rkey)).error, 'RecordNotFound');
     assert.deepEqual(errors, []);
     console.log(`creator portal, paging, track/profile edits and deletion passed at ${width}px (${theme})`);
