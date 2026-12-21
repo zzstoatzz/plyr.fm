@@ -19,4 +19,4 @@ everything under `fm.plyr.unspecced.*` can change without notice.
 lists take `limit` and `cursor`, and return a `cursor` while there's more.
 
 the full set of method schemas is in
-[`next/backend/lexicons`](https://github.com/zzstoatzz/plyr.fm/tree/main/next/backend/lexicons).
+[`next/backend/lexicons`](https://tangled.org/zzstoatzz.io/plyr.fm/tree/main/next/backend/lexicons).

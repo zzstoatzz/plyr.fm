@@ -59,6 +59,6 @@ merges to `main` deploy plyr.fm's api; the site deploys from the `check next sve
 
 ## keeping it running
 
-[COSTS.md](COSTS.md) tracks the infrastructure bill and its attribution gaps. some features may eventually be paid to keep the project sustainable; [join the discussion](https://github.com/zzstoatzz/plyr.fm/discussions).
+[COSTS.md](COSTS.md) tracks the infrastructure bill and its attribution gaps. some features may eventually be paid to keep the project sustainable; [open an issue](https://tangled.org/zzstoatzz.io/plyr.fm/issues) if you have thoughts.
 
-development happens on [GitHub](https://github.com/zzstoatzz/plyr.fm), with a [Tangled mirror](https://tangled.org/zzstoatzz.io/plyr.fm). public guides live at [docs.plyr.fm](https://docs.plyr.fm); architecture and runbooks live in [docs/internal](docs/internal/).
+source and [issues](https://tangled.org/zzstoatzz.io/plyr.fm/issues) are on [Tangled](https://tangled.org/zzstoatzz.io/plyr.fm); pull requests still land on [GitHub](https://github.com/zzstoatzz/plyr.fm). public guides live at [docs.plyr.fm](https://docs.plyr.fm); architecture and runbooks live in [docs/internal](docs/internal/).

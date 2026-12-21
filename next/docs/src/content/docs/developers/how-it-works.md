@@ -85,4 +85,4 @@ flowchart LR
 - **moderation**: reports, review and labels. see [moderation](/moderation/).
 
 the index can be rebuilt from the records at any time. the source is in
-[`next/backend`](https://github.com/zzstoatzz/plyr.fm/tree/main/next/backend).
+[`next/backend`](https://tangled.org/zzstoatzz.io/plyr.fm/tree/main/next/backend).

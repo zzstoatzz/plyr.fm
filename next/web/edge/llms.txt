@@ -54,9 +54,9 @@ The appview does not write. To publish a track, like, comment or list, write the
 
 ## Docs and source
 
-- [XRPC reference](https://github.com/zzstoatzz/plyr.fm/blob/main/next/docs/developers/xrpc.md)
-- [Lexicons](https://github.com/zzstoatzz/plyr.fm/blob/main/next/docs/lexicons.md)
-- [Authentication](https://github.com/zzstoatzz/plyr.fm/blob/main/next/docs/developers/auth.md)
-- [Method lexicons (JSON)](https://github.com/zzstoatzz/plyr.fm/tree/main/next/backend/lexicons)
-- [Record lexicons (JSON)](https://github.com/zzstoatzz/plyr.fm/tree/main/lexicons); `release`, `policy` and `fm.plyr.next.*` are in [next/app/lexicons](https://github.com/zzstoatzz/plyr.fm/tree/main/next/app/lexicons)
-- [Source](https://github.com/zzstoatzz/plyr.fm)
+- [XRPC reference](https://docs.plyr.fm/developers/xrpc/)
+- [Lexicons](https://docs.plyr.fm/lexicons/)
+- [Authentication](https://docs.plyr.fm/developers/auth/)
+- [Method lexicons (JSON)](https://tangled.org/zzstoatzz.io/plyr.fm/tree/main/next/backend/lexicons)
+- [Record lexicons (JSON)](https://tangled.org/zzstoatzz.io/plyr.fm/tree/main/lexicons); `release`, `policy` and `fm.plyr.next.*` are in [next/app/lexicons](https://tangled.org/zzstoatzz.io/plyr.fm/tree/main/next/app/lexicons)
+- [Source](https://tangled.org/zzstoatzz.io/plyr.fm)
