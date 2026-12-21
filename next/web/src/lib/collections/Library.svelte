@@ -8,6 +8,7 @@
   import PagedListing from '$lib/catalog/PagedListing.svelte';
   import TrackRow from '$lib/TrackRow.svelte';
   import Icon from '$lib/ui/Icon.svelte';
+  import EveryonesPlaylists from './EveryonesPlaylists.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import { reads } from '$lib/session-reads';
   import PinnedCollection from './PinnedCollection.svelte';
@@ -88,7 +89,6 @@
     <h1>{heading}</h1>
     {#if !likesOnly}
       <span class="links">
-        {#if account.did}<a class="text-button" href="/playlists">browse playlists</a>{/if}
         <a class="icon-button queue-link" href={resolve('/(app)/queue')} aria-label="open queue"><Icon name="queue" /></a>
       </span>
     {/if}
@@ -115,6 +115,7 @@
       {#if uploads.did === did && uploads.items?.length}
         <PinnedCollection title="your uploads" href="/portal" tracks={uploads.items} />
       {/if}
+      <EveryonesPlaylists />
     </div>
     <h2>playlists {#if lists.did === did && lists.items}<span class="count">{shelf.length}</span>{/if}</h2>
     {#if lists.did === did && lists.failed && !lists.items}<p class="state" role="alert">could not load your playlists.</p>{/if}
