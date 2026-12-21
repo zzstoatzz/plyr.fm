@@ -194,8 +194,7 @@ is the source for sender/origin checks and bounded request handling.
 ## verification
 
 `bun run check:embed` in `next/web` runs against the local build. Set
-`EMBED_SITE_ORIGIN=https://plyr-fm-next-svelte.pages.dev` (or the live Next
-origin) to exercise deployed JavaScript. Catalog/audio requests in the embed
+`EMBED_SITE_ORIGIN=https://plyr.fm` to exercise deployed JavaScript. Catalog/audio requests in the embed
 case use synthetic browser fixtures; no account or catalog writes are made.
 The experiment case loads the deployed public fixture directly.
 

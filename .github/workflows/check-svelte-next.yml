@@ -8,7 +8,6 @@ on:
         type: choice
         options:
           [
-            preview,
             live,
             verify-live-upload-consent,
             verify-live-jam,
@@ -20,7 +19,7 @@ on:
             verify-live-access-picker,
             sweep-live-test-tracks,
           ]
-        default: preview
+        default: live
   pull_request:
     paths:
       - "next/web/**"
@@ -90,7 +89,7 @@ jobs:
     needs: gate
     if: >-
       !cancelled() && needs.gate.outputs.verified != 'true' &&
-      (github.event_name != 'workflow_dispatch' || inputs.target == 'preview' || inputs.target == 'live')
+      (github.event_name != 'workflow_dispatch' || inputs.target == 'live')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -117,7 +116,7 @@ jobs:
     needs: gate
     if: >-
       !cancelled() && needs.gate.outputs.verified != 'true' &&
-      (github.event_name != 'workflow_dispatch' || inputs.target == 'preview' || inputs.target == 'live')
+      (github.event_name != 'workflow_dispatch' || inputs.target == 'live')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -212,13 +211,13 @@ jobs:
     needs: [gate, check, browser]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || inputs.target == 'preview' || inputs.target == 'live') &&
+      (github.event_name == 'push' || inputs.target == 'live') &&
       (needs.gate.outputs.verified == 'true' || (needs.check.result == 'success' && needs.browser.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: next-svelte-web-pages-${{ inputs.target || 'live' }}
     env:
-      PUBLIC_SITE_URL: ${{ inputs.target == 'preview' && 'https://plyr-fm-next-svelte.pages.dev' || 'https://plyr.fm' }}
+      PUBLIC_SITE_URL: https://plyr.fm
     defaults:
       run:
         working-directory: next/web
@@ -247,10 +246,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          if [ "$TARGET" = preview ]; then
-            printf 'project=plyr-fm-next-svelte\nbranch=main\n' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           test "$TARGET" = live
           project=plyr-fm-next
           details=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
