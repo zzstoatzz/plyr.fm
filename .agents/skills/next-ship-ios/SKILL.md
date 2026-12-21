@@ -1,13 +1,13 @@
 ---
 name: next-ship-ios
-description: Ship next/app to nate's iPhone — an over-the-air update for JS-only changes, or a local build on nate's mac uploaded straight to TestFlight — and say "it's on your phone" only after App Store Connect shows the build available to testers. Use whenever a next/app change should reach TestFlight or installed builds.
+description: Ship app to nate's iPhone — an over-the-air update for JS-only changes, or a local build on nate's mac uploaded straight to TestFlight — and say "it's on your phone" only after App Store Connect shows the build available to testers. Use whenever a app change should reach TestFlight or installed builds.
 metadata:
   author: zzstoatzz
 ---
 
 # next-ship-ios
 
-`next/app` ships to one place: the `fm.plyr` app (App Store Connect app `6820399998`) in TestFlight,
+`app` ships to one place: the `fm.plyr` app (App Store Connect app `6820399998`) in TestFlight,
 internal group "Team (Expo)", which receives every build automatically. Merged next work has
 standing approval to ship.
 

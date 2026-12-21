@@ -1,17 +1,9 @@
-FROM rust:1.85-slim as builder
-
+FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 WORKDIR /app
-COPY Cargo.toml Cargo.lock* ./
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_NO_DEV=1
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-install-project
 COPY src ./src
-
-RUN cargo build --release
-
-FROM debian:bookworm-slim
-
-RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /app
-COPY --from=builder /app/target/release/moderation /usr/local/bin/moderation
-COPY static ./static
-
-CMD ["moderation"]
+RUN uv sync --locked
+ENV PATH="/app/.venv/bin:$PATH" PORT=8080
+CMD ["python", "-m", "plyr_moderation", "serve"]

@@ -3,12 +3,12 @@ name: next space stream
 on:
   pull_request:
     paths:
-      - "next/services/space-stream/**"
+      - "services/space-stream/**"
       - ".github/workflows/next-space-stream.yml"
   push:
     branches: [main]
     paths:
-      - "next/services/space-stream/**"
+      - "services/space-stream/**"
       - ".github/workflows/next-space-stream.yml"
 
 permissions:
@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: next/services/space-stream
+        working-directory: services/space-stream
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2

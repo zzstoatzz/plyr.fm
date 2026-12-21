@@ -1,6 +1,6 @@
 name: deploy next docs
 
-# builds next/docs and publishes it with wisp.place as plyr.fm's own account: the files go to
+# builds docs/site and publishes it with wisp.place as plyr.fm's own account: the files go to
 # pds.plyr.fm as blobs under a place.wisp.fs record. main deploys the "docs" site and keeps its
 # domains claimed; a PR deploys "docs-preview" to prove the deploy still works.
 on:
@@ -8,15 +8,15 @@ on:
   push:
     branches: [main]
     paths:
-      - "next/docs/**"
-      - "next/artist-agent/**"
-      - "next/core/src/**"
+      - "docs/site/**"
+      - "artist-agent/**"
+      - "core/src/**"
       - ".github/workflows/deploy-next-docs.yml"
   pull_request:
     paths:
-      - "next/docs/**"
-      - "next/artist-agent/**"
-      - "next/core/src/**"
+      - "docs/site/**"
+      - "artist-agent/**"
+      - "core/src/**"
       - ".github/workflows/deploy-next-docs.yml"
 
 permissions:
@@ -43,18 +43,18 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       # the artist setup helper ships beside its skill at /agents/plyr-artist/
       - name: build artist helper
-        working-directory: next/artist-agent
+        working-directory: artist-agent
         run: |
           bun install --frozen-lockfile
           bun run check
           bun run test
           bun run build
-          mkdir -p ../docs/public/agents/plyr-artist
-          cp dist/plyr-artist.mjs skill/SKILL.md ../docs/public/agents/plyr-artist/
+          mkdir -p ../docs/site/public/agents/plyr-artist
+          cp dist/plyr-artist.mjs skill/SKILL.md ../docs/site/public/agents/plyr-artist/
       - run: bun install --frozen-lockfile
-        working-directory: next/docs
+        working-directory: docs/site
       - run: bun run build
-        working-directory: next/docs
+        working-directory: docs/site
       - name: fetch wispctl
         run: |
           curl -fsSL "$WISPCTL_URL" | tar -xzO package/bin/wispctl > wispctl
@@ -69,7 +69,7 @@ jobs:
         env:
           PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
           SITE: ${{ github.event_name == 'pull_request' && 'docs-preview' || 'docs' }}
-        run: ./wispctl deploy "$HANDLE" --path next/docs/dist --site "$SITE" --password "$PASSWORD" --yes --quiet
+        run: ./wispctl deploy "$HANDLE" --path docs/site/dist --site "$SITE" --password "$PASSWORD" --yes --quiet
       # claiming is idempotent; only main maps the domains onto the docs site
       - name: claim and map domains
         env:

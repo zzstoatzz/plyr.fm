@@ -1,24 +1,22 @@
 name: zig backend tests
 
-# Builds and tests next/backend only. Runs against disposable service
+# Builds and tests backend only. Runs against disposable service
 # containers; it has no deploy step and no credentials.
 on:
   pull_request:
     paths:
-      - "next/backend/**"
-      - "next/scripts/check-track-identity.mjs"
-      - "next/core/src/audio-format.gen.ts"
-      - "next/core/tests/fixtures/audio/**"
-      - "backend/src/backend/upload_contract.json"
+      - "backend/**"
+      - "scripts/check-track-identity.mjs"
+      - "core/src/audio-format.gen.ts"
+      - "core/tests/fixtures/audio/**"
       - ".github/workflows/test-zig.yml"
   push:
     branches: [main]
     paths:
-      - "next/backend/**"
-      - "next/scripts/check-track-identity.mjs"
-      - "next/core/src/audio-format.gen.ts"
-      - "next/core/tests/fixtures/audio/**"
-      - "backend/src/backend/upload_contract.json"
+      - "backend/**"
+      - "scripts/check-track-identity.mjs"
+      - "core/src/audio-format.gen.ts"
+      - "core/tests/fixtures/audio/**"
       - ".github/workflows/test-zig.yml"
   # nightly: the calibration campaign proves the property harnesses still
   # catch every planted bug in src/fuzz/mutants.zon
@@ -59,7 +57,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: next/backend
+        working-directory: backend
 
     steps:
       - uses: actions/checkout@v4
@@ -77,14 +75,14 @@ jobs:
       # "hit" for a binary it no longer holds
       - name: forget stale project manifests in the restored zig cache
         working-directory: .
-        run: next/backend/scripts/trim-zig-cache .zig-cache
+        run: backend/scripts/trim-zig-cache .zig-cache
 
       # every dependency is a tangled.org archive; keep the fetched packages
       # so a tangled outage cannot fail a build whose deps have not changed
       - uses: actions/cache@v4
         with:
-          path: next/backend/zig-pkg
-          key: zig-pkg-${{ hashFiles('next/backend/build.zig.zon') }}
+          path: backend/zig-pkg
+          key: zig-pkg-${{ hashFiles('backend/build.zig.zon') }}
           # a pin bump still restores every unchanged package
           restore-keys: zig-pkg-
 
@@ -116,17 +114,17 @@ jobs:
       - name: http contract smoke
         run: uv run --no-project python scripts/test_http.py
 
-      # the zig schema sits on top of the python backend's public schema, so
-      # build that first on a separate marked database, then apply ours twice
-      # (the second run must be a no-op).
-      - name: migrations apply on top of the python schema
+      # the first migrations read tables the retired python backend left in the
+      # public schema, so create those empty on a separate marked database, then
+      # apply ours twice (the second run must be a no-op).
+      - name: migrations apply on top of the legacy schema
         env:
           PGPASSWORD: zig_test
           DATABASE_URL: postgresql://zig_test:zig_test@127.0.0.1:5435/next_ci
         run: |
           psql -h 127.0.0.1 -p 5435 -U zig_test -d zig_test -c "CREATE DATABASE next_ci"
           psql -h 127.0.0.1 -p 5435 -U zig_test -d zig_test -c "COMMENT ON DATABASE next_ci IS 'plyr-zig-test'"
-          (cd ../../backend && uv sync --locked && DATABASE_URL=postgresql+psycopg://zig_test:zig_test@127.0.0.1:5435/next_ci uv run python scripts/init_db.py)
+          psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f scripts/legacy_schema.sql
           scripts/migrate
           scripts/migrate | grep -q "applied 0 migration"
 
@@ -137,8 +135,7 @@ jobs:
           if scripts/migrate; then echo "migrate ran against an unmarked database" >&2; exit 1; fi
 
       - name: durable play HTTP contract
-        working-directory: backend
-        run: uv run python ../next/backend/scripts/test_play_http.py
+        run: uv run --project scripts --locked python scripts/test_play_http.py
 
       - name: supporter download authorization HTTP contract
         run: node scripts/test-download-authorization.cjs
@@ -147,37 +144,31 @@ jobs:
         run: node scripts/test-upload-admission.cjs
 
       - name: stale connection read HTTP contract
-        working-directory: backend
-        run: uv run python ../next/backend/scripts/test_read_http.py
+        run: uv run --project scripts --locked python scripts/test_read_http.py
 
       - name: discovery label and preference HTTP contract
-        working-directory: backend
-        run: uv run python ../next/backend/scripts/test_discovery_http.py
+        run: uv run --project scripts --locked python scripts/test_discovery_http.py
 
       - name: label stream (subscribeLabels) HTTP contract
-        working-directory: backend
-        run: uv run python ../next/backend/scripts/test_label_stream_http.py
+        run: uv run --project scripts --locked python scripts/test_label_stream_http.py
 
       - name: queue suggestions HTTP contract
-        working-directory: backend
-        run: uv run python ../next/backend/scripts/test_suggestions_http.py
+        run: uv run --project scripts --locked python scripts/test_suggestions_http.py
 
       - name: radio HTTP contract
-        working-directory: backend
-        run: uv run python ../next/backend/scripts/test_radio_http.py
+        run: uv run --project scripts --locked python scripts/test_radio_http.py
 
       - name: Python canary and benchmark contract checks
-        working-directory: backend
         run: |
-          uv run ruff check ../next/backend/scripts
-          uv run pytest -q ../next/backend/scripts/test_bench_http.py ../next/backend/scripts/test_bench_api_parity.py ../next/backend/scripts/test_canary_placement.py ../next/backend/scripts/test_canary_reconcile.py ../next/backend/scripts/test_canary_report.py ../next/backend/scripts/test_canary_smoke.py
+          uv run --project scripts --locked ruff check scripts
+          uv run --project scripts --locked pytest -q scripts/test_bench_http.py ../backend/scripts/../backend/scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_report.py scripts/test_canary_smoke.py
 
       # keep compiled tools and dependencies, drop our own binaries and the
       # manifests that name them (see the script for why both)
       - name: drop this build's own binaries from the zig cache
         if: always()
         working-directory: .
-        run: next/backend/scripts/trim-zig-cache .zig-cache
+        run: backend/scripts/trim-zig-cache .zig-cache
 
   fuzz:
     name: zig property harnesses
@@ -200,7 +191,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: next/backend
+        working-directory: backend
 
     steps:
       - uses: actions/checkout@v4
@@ -215,7 +206,7 @@ jobs:
       # "hit" for a binary it no longer holds
       - name: forget stale project manifests in the restored zig cache
         working-directory: .
-        run: next/backend/scripts/trim-zig-cache .zig-cache
+        run: backend/scripts/trim-zig-cache .zig-cache
 
       - name: install openssl headers
         # the runner image already ships libssl-dev; apt-get update alone took 6-42s
@@ -225,8 +216,8 @@ jobs:
       # so a tangled outage cannot fail a build whose deps have not changed
       - uses: actions/cache@v4
         with:
-          path: next/backend/zig-pkg
-          key: zig-pkg-${{ hashFiles('next/backend/build.zig.zon') }}
+          path: backend/zig-pkg
+          key: zig-pkg-${{ hashFiles('backend/build.zig.zon') }}
           # a pin bump still restores every unchanged package
           restore-keys: zig-pkg-
 
@@ -241,7 +232,7 @@ jobs:
       - name: drop this build's own binaries from the zig cache
         if: always()
         working-directory: .
-        run: next/backend/scripts/trim-zig-cache .zig-cache
+        run: backend/scripts/trim-zig-cache .zig-cache
 
   mutants:
     name: zig property harnesses catch every mutant
@@ -264,7 +255,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: next/backend
+        working-directory: backend
 
     steps:
       - uses: actions/checkout@v4
@@ -279,7 +270,7 @@ jobs:
       # "hit" for a binary it no longer holds
       - name: forget stale project manifests in the restored zig cache
         working-directory: .
-        run: next/backend/scripts/trim-zig-cache .zig-cache
+        run: backend/scripts/trim-zig-cache .zig-cache
 
       - name: install openssl headers
         # the runner image already ships libssl-dev; apt-get update alone took 6-42s
@@ -289,8 +280,8 @@ jobs:
       # so a tangled outage cannot fail a build whose deps have not changed
       - uses: actions/cache@v4
         with:
-          path: next/backend/zig-pkg
-          key: zig-pkg-${{ hashFiles('next/backend/build.zig.zon') }}
+          path: backend/zig-pkg
+          key: zig-pkg-${{ hashFiles('backend/build.zig.zon') }}
           # a pin bump still restores every unchanged package
           restore-keys: zig-pkg-
 
@@ -304,4 +295,4 @@ jobs:
       - name: drop this build's own binaries from the zig cache
         if: always()
         working-directory: .
-        run: next/backend/scripts/trim-zig-cache .zig-cache
+        run: backend/scripts/trim-zig-cache .zig-cache

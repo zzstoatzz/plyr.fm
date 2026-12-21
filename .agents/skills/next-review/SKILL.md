@@ -7,12 +7,12 @@ metadata:
 
 # next-review
 
-Use a fresh reviewer session with the issue and PR diff. Read the diff cold: `gh pr diff NNN` or `git diff origin/main...HEAD`, plus the PR body. Read `next/app/contributing/decisions.md` first. **Never raise a settled decision as a finding**; if the change contradicts one, say that once and stop.
+Use a fresh reviewer session with the issue and PR diff. Read the diff cold: `gh pr diff NNN` or `git diff origin/main...HEAD`, plus the PR body. Read `app/contributing/decisions.md` first. **Never raise a settled decision as a finding**; if the change contradicts one, say that once and stop.
 
 Check, in order:
 
 1. **The ask.** The user's words against the diff. Scope quietly narrowed or widened is a finding.
-2. **Isolation.** Nothing under `frontend/`, `backend/`, `services/transcoder` or their workflows changed. Published lexicon shapes are untouched and unknown record fields are preserved.
+2. **Isolation.** Nothing outside the ask changed. Published lexicon shapes are untouched and unknown record fields are preserved.
 3. **Phone and native.** Would it hold at 390px with a long title, at large text scale, in light and dark? Does shared code now touch a browser API, or a web-only surface assume native has it? Did anyone look at a render, and say which?
 4. **Ownership.** Route files compose; transport stays in `api.ts` / `pds.ts`; playback and queue state stay with their owners; credentials stay in the auth adapters.
 5. **Interaction.** Every control has a unique spoken name. Keyboard works where a person expects it (Escape closes, focus returns, arrows move within tabs or lists). A role from `hand-rolled-roles` belongs in `src/behaviors/`, not inline.

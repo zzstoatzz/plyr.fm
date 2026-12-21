@@ -108,7 +108,7 @@ unverified fallbacks.
 
 ## measured verifier cost
 
-`just zig bench-snapshot` now builds one deterministic signed CAR containing
+`just backend bench-snapshot` now builds one deterministic signed CAR containing
 100 lists, 100 tracks, and one authored profile. Each measured pass verifies the signature, every
 block hash and MST layer, walks the complete tree, strictly decodes both record
 types, and constructs 201 projection commands.

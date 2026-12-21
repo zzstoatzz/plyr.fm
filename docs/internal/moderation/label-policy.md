@@ -62,8 +62,8 @@ plyr never writes to their records or invents tags in the index.
   `tracks.operator_labels`; a value from one family never lands in the other.
 - **environment-free:** one labeler serves staging and production, and a DID
   is the same identity in both. Test with a throwaway DID.
-- **applied by an operator:** `scripts/label_account.py` emits the label and
-  records the event. Transparency posts say "labeled an account" and never
+- **applied by a moderator:** the label is signed and the decision
+  recorded in the moderation log. Transparency posts say "labeled an account" and never
   name it.
 
 ## why neither gates the bytes

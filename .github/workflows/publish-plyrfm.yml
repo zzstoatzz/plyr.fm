@@ -1,7 +1,7 @@
 name: publish plyrfm
 
 # push a tag like plyrfm-v0.1.0 to publish plyrfm and plyrfm-mcp to PyPI at
-# that version (uv-dynamic-versioning reads the tag; see next/python).
+# that version (uv-dynamic-versioning reads the tag; see python).
 # PyPI trusts this workflow file in zzstoatzz/plyr.fm (trusted publishing).
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
       id-token: write
     defaults:
       run:
-        working-directory: next/python
+        working-directory: python
     steps:
       - uses: actions/checkout@v5
         with:

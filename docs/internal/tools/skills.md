@@ -27,13 +27,14 @@ Use the skill picker or mention a skill explicitly (`$onboard` in Codex CLI, `/o
 | `digest` | extracting useful actions from an external resource |
 | `status-update` | maintaining STATUS.md and its history |
 | `toast-copy` | writing notifications that fit the product |
-| `screenshot-docs` | capturing product screenshots for documentation |
-| `enable-flag` | granting feature access |
-| `resolve-flag` | reviewing copyright flags and proposing decisions |
+| `next-write-ui` | writing UI in the iOS and Android app |
+| `next-unslop` | cleaning up a client or core diff before review |
+| `next-review` | reviewing a client or core change |
+| `next-ship-ios` | shipping the app over the air or to TestFlight |
 | `check-spans` | investigating Logfire traces |
 | `traffic-overview` | reporting traffic and performance across time windows |
 
-Discovery is not authorization: moderation writes and production promotion still require the user's authorization under the project instructions. Some workflows use Claude-specific tools or session memory; use available equivalents where appropriate and report unavailable dependencies.
+Discovery is not authorization: moderation writes still require the user's authorization under the project instructions. Some workflows use Claude-specific tools or session memory; use available equivalents where appropriate and report unavailable dependencies.
 
 ## adding a skill
 

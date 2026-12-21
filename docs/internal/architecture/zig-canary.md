@@ -247,10 +247,10 @@ The deployed `https://next.plyr.fm` verification proved:
   the Zig-backed track catalog, and emits no browser console errors;
 - the final DNS set contains one proxied CNAME to `plyr-fm-next.pages.dev`.
 
-After the API hostname cutover, `just zig smoke-next` repeats the public product
+After the API hostname cutover, `just backend smoke-next` repeats the public product
 contract through `api.next.plyr.fm`. Until then, the deployed checkpoint remains
 available through the historical Pages transport. Infrastructure readiness is a
-separate direct-Fly gate through `just zig smoke-canary`.
+separate direct-Fly gate through `just backend smoke-canary`.
 
 ## deployed search and play checkpoint
 

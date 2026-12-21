@@ -3,17 +3,17 @@ name: next audio service
 on:
   pull_request:
     paths:
-      - "next/services/audio/**"
-      - "next/core/src/audio-format.ts"
-      - "next/core/src/audio-format.gen.ts"
+      - "services/audio/**"
+      - "core/src/audio-format.ts"
+      - "core/src/audio-format.gen.ts"
       - ".github/workflows/deploy-next-audio.yml"
   push:
     branches: [main]
     paths:
-      - "next/services/audio/**"
-      - "next/core/src/audio-format.ts"
-      - "next/core/src/audio-format.gen.ts"
-      - "!next/services/audio/scripts/**"
+      - "services/audio/**"
+      - "core/src/audio-format.ts"
+      - "core/src/audio-format.gen.ts"
+      - "!services/audio/scripts/**"
   workflow_dispatch:
     inputs:
       verify_prepublication:
@@ -56,19 +56,19 @@ jobs:
     timeout-minutes: 55
     defaults:
       run:
-        working-directory: next/services/audio
+        working-directory: services/audio
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: next/services/audio/package-lock.json
+          cache-dependency-path: services/audio/package-lock.json
       - run: npm ci
       - run: npm run check && npm test
       - uses: oven-sh/setup-bun@v2
       - name: install fixture SDK
-        working-directory: next
+        working-directory: .
         run: bun install --frozen-lockfile
       - name: install media verification tools
         run: |
@@ -137,7 +137,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: full-size-upload-acceptance
-          path: next/services/audio/upload-acceptance
+          path: services/audio/upload-acceptance
           retention-days: 3
           if-no-files-found: error
       - name: retain bounded public proof
@@ -145,6 +145,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: upload-public-proof
-          path: next/services/audio/upload-diagnostic
+          path: services/audio/upload-diagnostic
           retention-days: 3
           if-no-files-found: error

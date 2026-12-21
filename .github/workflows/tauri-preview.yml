@@ -3,9 +3,9 @@ on:
   pull_request:
     paths:
       [
-        "next/tauri/**",
-        "next/web/src/lib/auth*.ts",
-        "next/core/src/auth-config.ts",
+        "tauri/**",
+        "web/src/lib/auth*.ts",
+        "core/src/auth-config.ts",
         ".github/workflows/tauri-preview.yml",
       ]
 permissions:
@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        working-directory: next/tauri
+        working-directory: tauri
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -31,7 +31,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: next/tauri
+          workspaces: tauri
           cache-on-failure: true
       - run: |
           node --test desktop.test.mjs packaging.test.mjs
@@ -43,4 +43,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos-signing-input
-          path: next/tauri/build-input.zip
+          path: tauri/build-input.zip

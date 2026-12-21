@@ -167,7 +167,7 @@ regression measurement rather than a Neon capacity claim.
 
 ## composed-read baseline
 
-`just zig bench-composed-tracks` rebuilds a guarded `relay_test` fixture with
+`just backend bench-composed-tracks` rebuilds a guarded `relay_test` fixture with
 100 authenticated track records, authored profile state, account evidence, and
 the transitional policy/delivery rows. Recorded 2026-08-08 on the Apple M5 Pro
 host with the ReleaseFast binary and local PostgreSQL:

@@ -67,7 +67,7 @@ covers invalid identifiers, unavailable projection behavior, and methods. The
 post-deploy canary traversal requires a real artist aggregate whose admitted
 catalog contains at least one track.
 
-Run `just zig bench-artist-metrics` to rebuild the dedicated `zig_bench` fixture
+Run `just backend bench-artist-metrics` to rebuild the dedicated `zig_bench` fixture
 and measure the complete HTTP → artist resolution → aggregate path at
 concurrency 1 and 16.
 

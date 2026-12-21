@@ -61,11 +61,11 @@ think before coding. create an implementation plan and get alignment.
 ### phase 1: [name]
 
 **changes**:
-- `path/to/file.py` - [what to change]
+- `path/to/file.zig` - [what to change]
 - `another/file.ts` - [what to change]
 
 **success criteria**:
-- [ ] tests pass: `just backend test`
+- [ ] checks pass: `just check`, `just check-app` or `just check-api`
 - [ ] [specific behavior to verify]
 
 ### phase 2: [name]

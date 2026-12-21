@@ -1,6 +1,6 @@
 name: next osprey
 
-# Next's moderation rules worker (next/services/osprey): ROOST's Osprey engine
+# Next's moderation rules worker (services/osprey): ROOST's Osprey engine
 # running plyr's SML rules over tracks the next appview indexes, writing review
 # flags to next's moderation log. It runs on a schedule and stops once it has
 # caught up; its cursor lives in next's database. Audio goes to AuDD and covers
@@ -9,20 +9,20 @@ name: next osprey
 on:
   pull_request:
     paths:
-      - "next/services/osprey/**"
-      - "next/backend/migrations/0048_add_moderation_log.sql"
-      - "next/backend/migrations/0050_add_moderation_rules_state.sql"
-      - "next/backend/migrations/0056_add_image_scans.sql"
-      - "next/backend/migrations/0058_backfill_cover_checks.sql"
-      - "next/backend/migrations/0064_add_quota.sql"
-      - "next/backend/migrations/0065_add_scan_holds.sql"
-      - "next/backend/migrations/0076_count_uploads_once.sql"
+      - "services/osprey/**"
+      - "backend/migrations/0048_add_moderation_log.sql"
+      - "backend/migrations/0050_add_moderation_rules_state.sql"
+      - "backend/migrations/0056_add_image_scans.sql"
+      - "backend/migrations/0058_backfill_cover_checks.sql"
+      - "backend/migrations/0064_add_quota.sql"
+      - "backend/migrations/0065_add_scan_holds.sql"
+      - "backend/migrations/0076_count_uploads_once.sql"
       - ".github/workflows/next-osprey.yml"
   push:
     branches: [main]
     paths:
-      - "next/services/osprey/**"
-      - "next/backend/migrations/0058_backfill_cover_checks.sql"
+      - "services/osprey/**"
+      - "backend/migrations/0058_backfill_cover_checks.sql"
       - ".github/workflows/next-osprey.yml"
   schedule:
     - cron: "*/10 * * * *"
@@ -54,7 +54,7 @@ jobs:
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
-        working-directory: next/services/osprey
+        working-directory: services/osprey
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
@@ -84,7 +84,7 @@ jobs:
       cancel-in-progress: false
     defaults:
       run:
-        working-directory: next/services/osprey
+        working-directory: services/osprey
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
@@ -135,7 +135,7 @@ jobs:
       cancel-in-progress: false
     defaults:
       run:
-        working-directory: next/services/osprey
+        working-directory: services/osprey
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7

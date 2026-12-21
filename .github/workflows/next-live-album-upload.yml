@@ -42,9 +42,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: bun install --frozen-lockfile
-        working-directory: next
       - id: playwright
-        working-directory: next/web
+        working-directory: web
         run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: browsers
@@ -53,9 +52,9 @@ jobs:
           key: playwright-shell-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: bun run playwright install --with-deps --only-shell chromium
         if: steps.browsers.outputs.cache-hit != 'true'
-        working-directory: next/web
+        working-directory: web
       - name: upload an album of FLACs while browsing and playing
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
@@ -64,7 +63,7 @@ jobs:
         run: node scripts/check-live-album-upload.mjs
       - name: sweep anything the check left behind
         if: always()
-        working-directory: next/web
+        working-directory: web
         env:
           LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}

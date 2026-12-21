@@ -7,7 +7,7 @@ metadata:
 
 # next-unslop
 
-Scope is `git diff origin/main...HEAD -- next/app next/web next/core` unless you're given files. Behavior never changes: the same checks pass before and after.
+Scope is `git diff origin/main...HEAD -- app web core` unless you're given files. Behavior never changes: the same checks pass before and after.
 
 ## what goes
 
@@ -26,4 +26,4 @@ Scope is `git diff origin/main...HEAD -- next/app next/web next/core` unless you
 - Explicit handling of partial failure in PDS writes and uploads, even when it looks verbose.
 - Native iOS and Android seams that own a real platform difference.
 
-Run svelte-autofixer on changed Svelte files. Show failures for user actions and preserve drafts. Run the workspace check, test and lint commands in next/AGENTS.md.
+Run svelte-autofixer on changed Svelte files. Show failures for user actions and preserve drafts. Run the workspace check, test and lint commands in the root README.

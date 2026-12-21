@@ -1,80 +1,44 @@
-# Python-generated files
-__pycache__/
-*.py[oc]
+# Dependencies and builds
+node_modules/
 build/
 dist/
 wheels/
 *.egg-info
-
-# Virtual environments
-.venv
-venv/
-ENV/
-
-# Python tools
-.ruff_cache/
-.pytest_cache/
-.mypy_cache/
-.coverage
-htmlcov/
-
-# Local data
-data/
-.env
-.env.local
-test-audio/
-plyr_test_tokens.env
-
-# Development/sandbox
-sandbox/
-python_modules/
-
-# Wrangler (Cloudflare)
+target/
+.astro/
 .wrangler/
 
-# IDE
+# Python
+__pycache__/
+*.py[oc]
+.venv/
+.ruff_cache/
+.pytest_cache/
+
+# Local data and secrets
+.env
+.env.local
+sandbox/
+
+# Editors and OS
 .vscode/
 .idea/
-*.swp
-*.swo
+*.sw[po]
 *~
-
-# OS
 .DS_Store
 Thumbs.db
 
-# Frontend
-node_modules/
-frontend/node_modules/
-frontend/.svelte-kit/
-frontend/build/
-
-# Docs site
-.astro/
-
-# Rust build artifacts
-**/target/
-
-# docker profiling logs
-docker-build-profile-*.log
-*-build-profile.log
-simple-build.log
-
-# gemini
-.gemini/
-.gemini-clipboard/
-.loq_cache
-
-# claude code local runtime state
+# Claude Code local runtime state
 .claude/scheduled_tasks.lock
 
-# status-maintenance audio + transcript (carried between workflow phases as artifacts, never committed)
-update.wav
-podcast_script.txt
-frontend/static/atlas.json
-atlas.json
-window_report.md
-ecosystem_context.md
-claude-execution.json
-claude-research-execution.json
-next/docs/public/agents/plyr-artist/
+# status-maintenance output (carried between workflow phases as artifacts, never committed)
+/update.wav
+/podcast_script.txt
+/atlas.json
+/window_report.md
+/ecosystem_context.md
+/claude-execution.json
+/claude-research-execution.json
+
+# Copied in by the docs deploy
+/docs/site/public/agents/plyr-artist/

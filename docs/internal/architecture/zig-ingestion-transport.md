@@ -27,10 +27,10 @@ DATABASE_URL=... \
 TRACK_COLLECTION_NSID=fm.plyr.dev.track \
 LIKE_COLLECTION_NSID=fm.plyr.dev.like \
 LIST_COLLECTION_NSID=fm.plyr.dev.list \
-just zig repair-repo did:plc:example
+just backend repair-repo did:plc:example
 ```
 
-Run the continuous role with `just zig ingest`. `INGEST_RELAY_HOSTS` is a
+Run the continuous role with `just backend ingest`. `INGEST_RELAY_HOSTS` is a
 comma-separated ordered set of `wss://` endpoints and defaults to
 `wss://bsky.network`. `INGEST_RELAY_NAME` is the durable identity of their
 shared sequence space; it defaults to `bsky.network` and deliberately does not
@@ -158,7 +158,7 @@ set it used 14.2 MiB RSS on the Apple M5 Pro host. This is 32.8 times smaller
 than the 466.1 MiB complete local FastAPI process, but the roles do different
 work and the comparison is a resource guardrail rather than functional parity.
 
-`just zig bench-ingest-dispatch` measures raw commit-frame decode plus
+`just backend bench-ingest-dispatch` measures raw commit-frame decode plus
 collection discovery. The one-million-frame ReleaseFast run processed a
 240-byte irrelevant commit in 219 ns, or 4.57 million frames/second. It excludes
 the network, cryptographic verification, PDS repair, and Postgres persistence;

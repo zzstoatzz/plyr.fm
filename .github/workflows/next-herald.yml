@@ -1,6 +1,6 @@
 name: next herald
 
-# Posts from @moderation.plyr.fm (next/services/herald): every public moderation
+# Posts from @moderation.plyr.fm (services/herald): every public moderation
 # action from next's log as it happens, and once a day, after 6pm in Chicago,
 # the new uploads, on days there are some. New reports and scan flags go to the
 # moderators as direct messages. Its cursor and the posts it made live
@@ -10,14 +10,14 @@ name: next herald
 on:
   pull_request:
     paths:
-      - "next/services/herald/**"
-      - "next/backend/migrations/0066_add_herald_posts.sql"
+      - "services/herald/**"
+      - "backend/migrations/0066_add_herald_posts.sql"
       - ".github/workflows/next-herald.yml"
   push:
     branches: [main]
     paths:
-      - "next/services/herald/**"
-      - "next/backend/migrations/0066_add_herald_posts.sql"
+      - "services/herald/**"
+      - "backend/migrations/0066_add_herald_posts.sql"
       - ".github/workflows/next-herald.yml"
   schedule:
     - cron: "*/10 * * * *"
@@ -51,7 +51,7 @@ jobs:
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
-        working-directory: next/services/herald
+        working-directory: services/herald
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
@@ -71,7 +71,7 @@ jobs:
       cancel-in-progress: false
     defaults:
       run:
-        working-directory: next/services/herald
+        working-directory: services/herald
     env:
       DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
       # the app password of @moderation.plyr.fm; the herald refuses any other account
@@ -108,12 +108,12 @@ jobs:
         run: uv run python -m plyr_herald digest
       # reports and scan flags are never posted; the moderators get a direct
       # message instead. last, so a chat outage never holds up the posts
-      # next/services/moderation: the written rules close the obvious cases
+      # services/moderation: the written rules close the obvious cases
       # first, so the message below only names what a person has to decide.
       # A failure here must not keep the moderators from hearing about the rest.
       - name: the written rules
         continue-on-error: true
-        working-directory: next/services/moderation
+        working-directory: services/moderation
         env:
           # triage: Claude reads what no rule fits (rules.toml [triage])
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

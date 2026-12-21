@@ -1,290 +1,66 @@
-/* match plyr.fm dark-first aesthetic */
+/* plyr.fm's own look: comic neue, the default periwinkle accent, next's grays */
+@font-face { font-family: 'Plyr Comic'; src: url('/fonts/ComicNeue-Regular.ttf') format('truetype'); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: 'Plyr Comic'; src: url('/fonts/ComicNeue-Bold.ttf') format('truetype'); font-weight: 600 900; font-display: swap; }
 
-/* dark mode (default) */
 :root {
-  /* accent: plyr.fm periwinkle blue #6a9fff */
-  --sl-color-accent-low: hsl(218, 50%, 15%);
+  --sl-font: 'Plyr Comic', system-ui, sans-serif;
+  --sl-color-accent-low: #18233a;
   --sl-color-accent: #6a9fff;
   --sl-color-accent-high: #c0d8ff;
-  --sl-color-text-accent: #6a9fff;
-
-  /* grays matched to plyr.fm bg/border/text tokens */
+  --sl-color-text-accent: #9cbfff;
   --sl-color-white: #e8e8e8;
-  --sl-color-gray-1: #b0b0b0;
-  --sl-color-gray-2: #808080;
-  --sl-color-gray-3: #666666;
-  --sl-color-gray-4: #444444;
-  --sl-color-gray-5: #1a1a1a;
+  --sl-color-gray-1: #d0d0d0;
+  --sl-color-gray-2: #b0b0b0;
+  --sl-color-gray-3: #8f8f8f;
+  --sl-color-gray-4: #444;
+  --sl-color-gray-5: #282828;
   --sl-color-gray-6: #141414;
   --sl-color-black: #0a0a0a;
-
-  /* body font stack from plyr.fm — code blocks keep monospace via --sl-font-system-mono */
-  --sl-font: 'Georgia', 'Times New Roman', serif;
-  --sl-font-system-mono: 'SF Mono', 'Monaco', 'Inconsolata', 'Fira Code',
-    'Consolas', monospace;
 }
-
-/* light mode */
 :root[data-theme='light'] {
-  --sl-color-accent-low: hsl(218, 60%, 92%);
-  --sl-color-accent: #4a7ddd;
-  --sl-color-accent-high: #1a3a6a;
-  --sl-color-text-accent: #4a7ddd;
-
+  --sl-color-accent-low: #e3ecff;
+  --sl-color-accent: #33507f;
+  --sl-color-accent-high: #1a2a45;
+  --sl-color-text-accent: #33507f;
   --sl-color-white: #171717;
-  --sl-color-gray-1: #171717;
+  --sl-color-gray-1: #262626;
   --sl-color-gray-2: #525252;
   --sl-color-gray-3: #737373;
   --sl-color-gray-4: #a3a3a3;
-  --sl-color-gray-5: #e5e5e5;
+  --sl-color-gray-5: #e1e1e1;
   --sl-color-gray-6: #f5f5f5;
-  --sl-color-black: #ffffff;
+  --sl-color-black: #fafafa;
 }
 
-/* landing page sections */
-.landing-section {
-  max-width: 48rem;
-  margin: 3rem auto;
-  padding: 0 1rem;
+/* screenshots and clips: rounded, never wider than the column */
+.sl-markdown-content img, .sl-markdown-content video {
+  display: block; max-width: 100%; height: auto; border-radius: 12px;
+  border: 1px solid var(--sl-color-gray-5);
 }
+/* a phone shot and a desktop shot side by side */
+.shots { display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
+.shots > * { margin: 0 !important; }
+.shots .phone { width: min(14rem, 100%); }
+.shots .desktop { flex: 1 1 22rem; min-width: 0; }
+.sl-markdown-content .mermaid { margin: 1.5rem 0; }
 
-.landing-section h2 {
-  font-size: 1.1rem;
-  color: var(--sl-color-gray-2);
-  text-transform: lowercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 1rem;
+/* diagrams in plyr.fm colors, whichever mermaid theme is active */
+pre.mermaid { background: transparent !important; border: 0 !important; }
+.mermaid svg { font-family: 'Plyr Comic', system-ui, sans-serif !important; }
+.mermaid .node rect, .mermaid .node polygon, .mermaid .node circle, .mermaid .node path,
+.mermaid .actor, .mermaid rect.actor {
+  fill: var(--sl-color-accent-low) !important; stroke: var(--sl-color-accent) !important; stroke-width: 1.5px !important;
 }
-
-/* audience cards */
-.audience-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1rem;
-}
-
-@media (max-width: 480px) {
-  .audience-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.audience-card {
-  display: flex;
-  flex-direction: column;
-  padding: 1.25rem;
-  border: 1px solid var(--sl-color-gray-4);
-  border-radius: 0.5rem;
-  background: var(--sl-color-gray-6);
-  text-decoration: none;
-  transition: border-color 0.2s ease, background 0.2s ease;
-}
-
-.audience-card:hover {
-  border-color: var(--sl-color-accent);
-  background: var(--sl-color-gray-5);
-}
-
-.audience-icon {
-  font-size: 1.5rem;
-  margin-bottom: 0.5rem;
-  color: var(--sl-color-accent);
-}
-
-.audience-card h3 {
-  font-size: 1rem;
-  color: var(--sl-color-white);
-  margin: 0 0 0.25rem;
-}
-
-.audience-card p {
-  font-size: 0.8rem;
-  color: var(--sl-color-gray-2);
-  margin: 0;
-}
-
-/* trending tracks */
-.trending-section {
-}
-
-.trending-container {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.trending-track iframe {
-  border-radius: 0.5rem;
-  border: 1px solid var(--sl-color-gray-4);
-}
-
-.embed-loading {
-  color: var(--sl-color-gray-3);
-  font-size: 0.85rem;
-  padding: 1rem 0;
-}
-
-.embed-fallback {
-  display: inline-block;
-  color: var(--sl-color-accent);
-  font-size: 0.9rem;
-  text-decoration: none;
-  padding: 0.75rem 0;
-}
-
-.embed-fallback:hover {
-  text-decoration: underline;
-}
-
-/* stats cards */
-.stats-grid {
-  display: flex;
-  gap: 1rem;
-}
-
-.stat-card {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 1.25rem 0.5rem;
-  border: 1px solid var(--sl-color-gray-4);
-  border-radius: 0.5rem;
-  background: var(--sl-color-gray-6);
-  min-width: 0;
-}
-
-.stat-value {
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: var(--sl-color-accent);
-}
-
-.stat-label {
-  font-size: 0.8rem;
-  color: var(--sl-color-gray-2);
-  margin-top: 0.25rem;
-  white-space: nowrap;
-}
-
-/* track search */
-.search-section {
-}
-
-#track-search-input {
-  width: 100%;
-  padding: 0.6rem 0.8rem;
-  font-family: var(--sl-font);
-  font-size: 0.9rem;
-  color: var(--sl-color-white);
-  background: var(--sl-color-gray-6);
-  border: 1px solid var(--sl-color-gray-4);
-  border-radius: 0.375rem;
-  outline: none;
-  transition: border-color 0.2s ease;
-}
-
-#track-search-input:focus {
-  border-color: var(--sl-color-accent);
-}
-
-#track-search-input::placeholder {
-  color: var(--sl-color-gray-3);
-}
-
-.search-results {
-  margin-top: 0.5rem;
-}
-
-.search-result {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.8rem;
-  border-bottom: 1px solid var(--sl-color-gray-5);
-  text-decoration: none;
-  transition: background 0.15s ease;
-}
-
-.search-result:hover {
-  background: var(--sl-color-gray-5);
-}
-
-.search-result:last-child {
-  border-bottom: none;
-}
-
-.search-thumb {
-  width: 2rem;
-  height: 2rem;
-  border-radius: 0.25rem;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-.search-thumb-empty {
-  background: var(--sl-color-gray-4);
-}
-
-.search-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-
-.search-title {
-  color: var(--sl-color-white);
-  font-size: 0.9rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.search-artist {
-  color: var(--sl-color-gray-2);
-  font-size: 0.8rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.search-play {
-  color: var(--sl-color-gray-3);
-  font-size: 1.25rem;
-  flex-shrink: 0;
-}
-
-.search-empty {
-  color: var(--sl-color-gray-3);
-  font-size: 0.85rem;
-  padding: 0.5rem 0.8rem;
-}
-
-/* ATProto record block */
-.record-example pre {
-  border: 1px solid var(--sl-color-gray-4);
-  border-radius: 0.5rem;
-}
-
-/* mobile responsiveness */
-@media (max-width: 768px) {
-  .landing-section {
-    margin: 2rem auto;
-    padding: 0 0.75rem;
-  }
-
-  .stats-grid {
-    flex-wrap: wrap;
-    gap: 0.75rem;
-  }
-
-  .stat-card {
-    flex: 1 1 calc(50% - 0.75rem);
-    padding: 1rem 0.5rem;
-  }
-
-  .stat-value {
-    font-size: 1.5rem;
-  }
-}
+.mermaid .node rect { rx: 10px; ry: 10px; }
+.mermaid .cluster rect { fill: transparent !important; stroke: var(--sl-color-gray-4) !important; stroke-dasharray: 4 4; rx: 14px; ry: 14px; }
+.mermaid .nodeLabel, .mermaid .cluster-label, .mermaid text.actor > tspan, .mermaid .messageText, .mermaid .cluster-label span { color: var(--sl-color-white) !important; fill: var(--sl-color-white) !important; }
+.mermaid .edgeLabel, .mermaid .edgeLabel p, .mermaid .labelBkg { background: var(--sl-color-black) !important; color: var(--sl-color-gray-2) !important; }
+.mermaid .flowchart-link, .mermaid .messageLine0, .mermaid .messageLine1, .mermaid .actor-line { stroke: var(--sl-color-gray-3) !important; }
+.mermaid .arrowheadPath, .mermaid marker path { fill: var(--sl-color-gray-3) !important; stroke: var(--sl-color-gray-3) !important; }
+.mermaid .sequenceNumber { fill: var(--sl-color-black) !important; }
+.mermaid circle[class*="sequenceNumber"], .mermaid #sequencenumber { fill: var(--sl-color-accent) !important; }
+/* phone-sized media stays phone-sized */
+.sl-markdown-content .phone { width: min(18rem, 100%); }
+/* on a phone, wide diagrams scroll sideways instead of shrinking past reading */
+pre.mermaid { overflow-x: auto; }
+@media (max-width: 600px) { pre.mermaid svg { min-width: 34rem; } }

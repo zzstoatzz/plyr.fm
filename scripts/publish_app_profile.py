@@ -1,4 +1,8 @@
-#!/usr/bin/env python
+#!/usr/bin/env -S uv run --script --quiet
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["atproto", "pydantic-settings"]
+# ///
 """publish the community.lexicon.app.profile record for plyr.fm.
 
 this is the community lexicon's app record: a self-published description of the
@@ -9,8 +13,8 @@ the icon is uploaded as an atproto blob so the record does not depend on a URL
 we might later reshuffle.
 
 usage:
-    uv run --project backend scripts/publish_app_profile.py --dry-run
-    uv run --project backend scripts/publish_app_profile.py
+    uv run scripts/publish_app_profile.py --dry-run
+    uv run scripts/publish_app_profile.py
 
 verify afterwards:
     https://brand.waow.tech/xrpc/tech.waow.brand.getBrand?namespace=fm.plyr.track
@@ -29,7 +33,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).parent.parent
-ICON = ROOT / "frontend" / "static" / "icons" / "icon-512.png"
+ICON = ROOT / "web" / "static" / "icons" / "icon-512.png"
 COLLECTION = "community.lexicon.app.profile"
 DEFS = "community.lexicon.app.defs"
 MAX_IMAGE_BYTES = 2_000_000

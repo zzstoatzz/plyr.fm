@@ -1,18 +1,18 @@
 name: next python
 
-# the plyrfm SDK/CLI and plyrfm-mcp (next/python). offline tests on every
+# the plyrfm SDK/CLI and plyrfm-mcp (python). offline tests on every
 # change; the live job reads the real api.plyr.fm so appview JSON drift
 # shows up here before it reaches people's installs.
 on:
   pull_request:
     paths:
-      - "next/python/**"
+      - "python/**"
       - ".github/workflows/next-python.yml"
       - ".github/workflows/publish-plyrfm.yml"
   push:
     branches: [main]
     paths:
-      - "next/python/**"
+      - "python/**"
   schedule:
     - cron: "17 13 * * *"
   workflow_dispatch:
@@ -22,7 +22,7 @@ permissions:
 
 defaults:
   run:
-    working-directory: next/python
+    working-directory: python
 
 jobs:
   check:
@@ -39,7 +39,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           enable-cache: true
-          cache-dependency-glob: next/python/uv.lock
+          cache-dependency-glob: python/uv.lock
       - run: uv lock --check
       - run: uv sync --all-packages
       - run: uv run ruff check
@@ -56,7 +56,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-          cache-dependency-glob: next/python/uv.lock
+          cache-dependency-glob: python/uv.lock
       - run: uv sync --all-packages
       - run: uv run pytest -q tests/test_live.py
         env:

@@ -1,17 +1,17 @@
 name: deploy next processing
 
-# Next's upload processing executor (next/services/processing). It is a
+# Next's upload processing executor (services/processing). It is a
 # Next-owned Fly app; nothing here touches the legacy transcoder or production.
 
 on:
   pull_request:
     paths:
-      - "next/services/processing/**"
+      - "services/processing/**"
       - ".github/workflows/deploy-next-processing.yml"
   push:
     branches: [main]
     paths:
-      - "next/services/processing/**"
+      - "services/processing/**"
       - ".github/workflows/deploy-next-processing.yml"
   workflow_dispatch:
 
@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: next/services/processing
+        working-directory: services/processing
     steps:
       - uses: actions/checkout@v4
       - uses: mlugg/setup-zig@v2
@@ -36,8 +36,8 @@ jobs:
       # so a tangled outage cannot fail a build whose deps have not changed
       - uses: actions/cache@v4
         with:
-          path: next/services/processing/zig-pkg
-          key: processing-zig-pkg-${{ hashFiles('next/services/processing/build.zig.zon') }}
+          path: services/processing/zig-pkg
+          key: processing-zig-pkg-${{ hashFiles('services/processing/build.zig.zon') }}
           restore-keys: processing-zig-pkg-
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: zig fmt --check build.zig src
@@ -56,7 +56,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: superfly/flyctl-actions/setup-flyctl@master
       - name: deploy
-        working-directory: next/services/processing
+        working-directory: services/processing
         run: |
           test -n "$FLY_API_TOKEN"
           test -n "$PROCESSING_TOKEN"
@@ -81,18 +81,18 @@ jobs:
     concurrency: next-processing-acceptance
     defaults:
       run:
-        working-directory: next/services/audio
+        working-directory: services/audio
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: next/services/audio/package-lock.json
+          cache-dependency-path: services/audio/package-lock.json
       - run: npm ci
       - uses: oven-sh/setup-bun@v2
       - name: install fixture SDK
-        working-directory: next
+        working-directory: .
         run: bun install --frozen-lockfile
       - name: install media verification tools
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y ffmpeg
@@ -110,6 +110,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: processing-acceptance
-          path: next/services/audio/upload-acceptance
+          path: services/audio/upload-acceptance
           retention-days: 3
           if-no-files-found: ignore

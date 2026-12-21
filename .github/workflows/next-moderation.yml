@@ -1,6 +1,6 @@
 name: next moderation
 
-# next/services/moderation: the written rules (run from next-herald.yml, just
+# services/moderation: the written rules (run from next-herald.yml, just
 # before the moderators are messaged) and the MCP server moderators connect
 # their agents to, deployed to Fly as plyr-next-moderation-mcp. The server
 # holds no credential; each request carries the caller's agent key.
@@ -8,15 +8,15 @@ name: next moderation
 on:
   pull_request:
     paths:
-      - "next/services/moderation/**"
-      - "next/backend/migrations/0048_add_moderation_log.sql"
-      - "next/backend/migrations/0049_add_moderation_labels.sql"
-      - "next/backend/migrations/0075_add_moderation_agents_and_rules.sql"
+      - "services/moderation/**"
+      - "backend/migrations/0048_add_moderation_log.sql"
+      - "backend/migrations/0049_add_moderation_labels.sql"
+      - "backend/migrations/0075_add_moderation_agents_and_rules.sql"
       - ".github/workflows/next-moderation.yml"
   push:
     branches: [main]
     paths:
-      - "next/services/moderation/**"
+      - "services/moderation/**"
       - ".github/workflows/next-moderation.yml"
   workflow_dispatch:
 
@@ -38,7 +38,7 @@ jobs:
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
-        working-directory: next/services/moderation
+        working-directory: services/moderation
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
@@ -59,7 +59,7 @@ jobs:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_MODERATION_MCP }}
     defaults:
       run:
-        working-directory: next/services/moderation
+        working-directory: services/moderation
     steps:
       - uses: actions/checkout@v4
       - uses: superfly/flyctl-actions/setup-flyctl@master

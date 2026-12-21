@@ -1,6 +1,6 @@
 name: next ios testflight
 
-# Runs next/app/scripts/testflight.mjs from GitHub, so outside-tester steps
+# Runs app/scripts/testflight.mjs from GitHub, so outside-tester steps
 # don't wait on nate's mac. `external` puts a build in every external group
 # (Friends, Public), fills the beta review details, submits it for beta review
 # and turns on the Public group's link once Apple allows it (run it again after
@@ -38,5 +38,5 @@ jobs:
         with:
           node-version: 22
       - name: testflight ${{ inputs.command }}
-        working-directory: next/app
+        working-directory: app
         run: node scripts/testflight.mjs "${{ inputs.command }}" ${{ inputs.build }}

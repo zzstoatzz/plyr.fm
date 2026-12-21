@@ -1,4 +1,0 @@
-migrations:
-  - "backend/alembic/versions/**"
-  - "backend/alembic/env.py"
-  - "backend/alembic.ini"
