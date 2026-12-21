@@ -161,7 +161,7 @@ jobs:
       - name: Python canary and benchmark contract checks
         run: |
           uv run --project scripts --locked ruff check scripts
-          uv run --project scripts --locked pytest -q scripts/test_bench_http.py ../backend/scripts/../backend/scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_report.py scripts/test_canary_smoke.py
+          uv run --project scripts --locked pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_report.py scripts/test_canary_smoke.py
 
       # keep compiled tools and dependencies, drop our own binaries and the
       # manifests that name them (see the script for why both)
