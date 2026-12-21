@@ -99,16 +99,22 @@ function WallTile({ item, size, open, badge, onPress }: { item: WallItem; size: 
           <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 20 * theme.scale, fontWeight: '800' }}>+{item.count}</Text>
         </View>
         : <View style={[StyleSheet.absoluteFill, styles.face, { backgroundColor: cover ? theme.raised : `hsl(${hue}, ${theme.dark ? '26%, 20%' : '42%, 86%'})` }]}>
-          {cover ? <Cover uri={cover} size={size} radius={0} /> : <View style={styles.bare}>
+          {cover ? <Cover uri={cover} size={size} radius={0} /> : stack ? <View style={styles.bare}>
+            <View>
+              <Text style={{ color: ink, fontFamily: theme.fontFamily, fontSize: 30 * theme.scale, lineHeight: 32 * theme.scale, fontWeight: '800' }}>{tracks.length}</Text>
+              <Text style={[small, { color: ink }]}>tracks</Text>
+            </View>
+            <Text style={[small, { color: ink, opacity: 0.8 }]}>{item.kind === 'album' ? 'album' : 'uploaded together'}</Text>
+          </View> : <View style={styles.bare}>
             <Text numberOfLines={4} style={{ color: ink, fontFamily: theme.fontFamily, fontSize: (big ? 22 : 15) * theme.scale, fontWeight: '700' }}>
-              {item.kind === 'track' ? title : item.kind === 'album' ? item.name : 'uploaded together'}
+              {title}
             </Text>
             {item.kind === 'track' && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, opacity: 0.8 }}>
               <Plus size={11} color={ink} />
               <Text style={[small, { color: ink }]}>add cover</Text>
             </View>}
           </View>}
-          {stack && <View style={[styles.count, { backgroundColor: theme.accent }]}><Text style={[small, { color: theme.onAccent }]}>{tracks.length}</Text></View>}
+          {stack && cover && <View style={[styles.count, { backgroundColor: theme.accent }]}><Text style={[small, { color: theme.onAccent }]}>{tracks.length}</Text></View>}
           {mark && <View style={[styles.badge, { backgroundColor: theme.background }]}><mark.icon size={13} color={theme.text} /></View>}
         </View>}
     </View>

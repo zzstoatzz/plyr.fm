@@ -29,8 +29,9 @@
   <span class="face">
     {#if item.kind === 'more'}<b class="plus">+{item.count}</b>
     {:else if cover}<Artwork src={cover} />
-    {:else}<b class="words">{item.kind === 'track' ? title : item.kind === 'album' ? item.name : 'uploaded together'}</b>{#if item.kind === 'track'}<small class="add"><Icon name="plus" size={11} />add cover</small>{/if}{/if}
-    {#if stack}<span class="count">{tracks.length}</span>{/if}
+    {:else if stack}<span class="tally"><b>{tracks.length}</b>tracks</span><small class="kind">{item.kind === 'album' ? 'album' : 'uploaded together'}</small>
+    {:else}<b class="words">{title}</b>{#if item.kind === 'track'}<small class="add"><Icon name="plus" size={11} />add cover</small>{/if}{/if}
+    {#if stack && cover}<span class="count">{tracks.length}</span>{/if}
     {#if mark}<span class="badge"><Icon name={mark.icon} size={13} /></span>{/if}
   </span>
   <span class="name">{item.kind === 'more' ? 'show all' : title}</span>
@@ -50,7 +51,9 @@
   .stack .face :global(.artwork) { border-radius: inherit; overflow: hidden; }
   .bare .face { display: flex; flex-direction: column; justify-content: space-between; padding: 0.55rem;
     background: light-dark(hsl(var(--hue) 42% 86%), hsl(var(--hue) 26% 20%)); color: light-dark(hsl(var(--hue) 45% 26%), hsl(var(--hue) 55% 80%)); }
-  .stack.bare .face { padding-top: 2rem; }
+  .tally { display: grid; font-size: var(--t-12); font-weight: 700; }
+  .tally b { font-size: 1.9rem; line-height: 1; font-weight: 800; }
+  .kind { font-size: var(--t-12); font-weight: 700; opacity: 0.8; }
   .more .face { display: grid; place-items: center; border: 1px dashed var(--line); background: none; color: var(--muted); }
   .plus { font-size: var(--t-18-4); font-weight: 800; color: var(--text); }
   .words { font-size: var(--t-15); line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; }
