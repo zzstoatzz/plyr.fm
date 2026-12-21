@@ -185,11 +185,9 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
         await uploadQueue.replaceAudio(track.record.uri, audio, title || track.metadata.title, track.media?.artwork?.url ?? undefined);
       }
       setSaved(true);
-      if (to === 'only-you' || status === 'indexed' || status === 'deleted' || status === 'absent') {
-        router.replace({ pathname: '/track/[id]', params: { id: trackIdAfter(auth.did!, track.record.rkey, track.id, to) } });
-        return;
-      }
-      setError(status === 'rejected' ? 'saved to your PDS. the catalog rejected the change.' : 'saved to your PDS. the catalog is catching up.');
+      if (status === 'rejected') toast.error('saved, but plyr.fm couldn’t show the change yet');
+      else if (status === 'pending' && to !== 'only-you') toast.success('saved. it can take a moment to show everywhere');
+      router.replace({ pathname: '/track/[id]', params: { id: trackIdAfter(auth.did!, track.record.rkey, track.id, to) } });
     } catch (failure) {
       locked.current = false;
       if (current()) {
@@ -232,7 +230,6 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
   const theme = useAppearance();
   const picked = usePreviewUri(artwork ?? null);
   const cover = artwork === null ? undefined : picked ?? trackArtwork(track);
-  if (saved) return <Action label="View track" onPress={() => router.replace({ pathname: '/track/[id]', params: { id: track.id } })} />;
   const replaceable = isOpen(track) && canReplaceTrackAudio(revision.value);
   return <>
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14 }}>

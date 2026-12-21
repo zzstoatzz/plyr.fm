@@ -26,9 +26,9 @@ function usePds() {
   return useMemo(() => createPds({ did, rpc }), [did, rpc]);
 }
 
-function messageFor(status: AwaitStatus, saved = 'saved to your PDS.') {
-  if (status === 'rejected') return 'saved to your PDS, but the catalog rejected the change.';
-  if (status === 'pending') return 'saved to your PDS. the catalog is catching up.';
+function messageFor(status: AwaitStatus, saved = 'saved.') {
+  if (status === 'rejected') return 'saved, but plyr.fm couldn’t show it yet.';
+  if (status === 'pending') return 'saved. it can take a moment to show everywhere.';
   return saved;
 }
 

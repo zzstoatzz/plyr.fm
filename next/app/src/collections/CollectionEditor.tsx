@@ -57,7 +57,6 @@ export function CollectionEditor({ auth, list, onlyYouList = false, close, saved
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [conflict, setConflict] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [access, setAccess] = useState(false);
   const live = useRef(true);
   const reader = useRef<AbortController | undefined>(undefined);
@@ -76,7 +75,7 @@ export function CollectionEditor({ auth, list, onlyYouList = false, close, saved
       if (!current() || reader.current !== request) return;
       setKnown(tracks); setRevision(latest); setEntries(latest.value.items.map((_, index) => index));
       setName(typeof latest.value.name === 'string' ? latest.value.name : list.metadata.name ?? '');
-      setArtwork(undefined); setConflict(false); setConfirming(false);
+      setArtwork(undefined); setConflict(false);
     } catch (failure) {
       if (current() && reader.current === request) setError(sayFailure(failure, `could not load this ${noun}.`));
     } finally { if (current() && reader.current === request) setLoading(false); }
@@ -95,7 +94,7 @@ export function CollectionEditor({ auth, list, onlyYouList = false, close, saved
   const baseName = onlyYouList ? list.metadata.name ?? '' : typeof revision?.value.name === 'string' ? revision.value.name : list.metadata.name ?? '';
   const ready = onlyYouList || !!revision;
   const changed = ready && draftChanged({ name, entries, cover: !!artwork }, { name: baseName, count: baseCount });
-  const locked = busy || conflict || confirming;
+  const locked = busy || conflict;
 
   function change(update: (value: AlbumEntry[]) => AlbumEntry[]) { setEntries(update); setError(undefined); }
 
@@ -147,10 +146,16 @@ export function CollectionEditor({ auth, list, onlyYouList = false, close, saved
       if (status === 'deleted' || status === 'absent') router.replace('/library');
     } catch (failure) {
       if (!current()) return;
-      setConfirming(false);
       setConflict(failure instanceof CollectionOrderConflict);
       setError(sayFailure(failure, `could not delete this ${noun}. try again.`));
     } finally { if (live.current) setBusy(false); }
+  }
+
+  function confirmDelete() {
+    Alert.alert(`delete "${list.metadata.name ?? noun}"?`, album ? 'its tracks stay published.' : 'the tracks in it stay where they are.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void remove() },
+    ]);
   }
 
   function leave() {
@@ -172,7 +177,7 @@ export function CollectionEditor({ auth, list, onlyYouList = false, close, saved
 
   return <Sheet title={`edit ${noun}`} close={leave} bar={{
     leading: <BarButton label="Cancel" onPress={leave} />,
-    trailing: <BarButton strong label={busy && !confirming ? 'Saving…' : 'Save'} disabled={!changed || locked || !name.trim()} onPress={() => void save()} />,
+    trailing: <BarButton strong label={busy ? 'Saving…' : 'Save'} disabled={!changed || locked || !name.trim()} onPress={() => void save()} />,
   }} notice={error ? <>
     <Copy live>{error}</Copy>
     {conflict && <Action label={`Reload the latest ${noun}`} disabled={busy} onPress={() => void load()} />}
@@ -203,15 +208,9 @@ export function CollectionEditor({ auth, list, onlyYouList = false, close, saved
       {album && auth.did && <OwnTrackSearch did={auth.did} selected={selected} disabled={locked || entries.length >= 500}
         add={track => { setKnown(value => [...value, track]); change(value => [...value, track]); }} />}
       {!onlyYouList && <ActionRow icon={Lock} label="who can listen" disabled={busy} onPress={() => setAccess(true)} />}
-      {confirming ? <View style={{ gap: 8, marginTop: 8 }}>
-        <Copy live>{album ? 'delete this album? its tracks stay published.' : 'delete this playlist? the tracks in it stay where they are.'}</Copy>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Action primary destructive label={busy ? 'Deleting…' : 'Delete it'} disabled={busy} onPress={() => void remove()} />
-          <Action label={`Keep ${noun}`} disabled={busy} onPress={() => setConfirming(false)} />
-        </View>
-      </View> : <View style={{ alignItems: 'center', marginTop: 8 }}>
-        <Action destructive label={`Delete ${noun}`} disabled={busy} onPress={() => setConfirming(true)} />
-      </View>}
+      <View style={{ alignItems: 'center', marginTop: 8 }}>
+        <Action destructive label={busy ? 'Working…' : `Delete ${noun}`} disabled={busy} onPress={confirmDelete} />
+      </View>
     </>}
     {access && <AccessSheet close={() => { setAccess(false); accessChanged?.(); if (!changed) void load(); }} leave={close} subject={{ noun, tracks: known, skey: list.record.rkey,
       returnTo: `/${noun}/${list.id}` }} />}
