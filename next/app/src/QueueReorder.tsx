@@ -14,7 +14,7 @@ interface Drag<T> {
   queue: T[]; start: number; from: number; to: number;
   initialY: number; pointerY: number; initialScroll: number; offset: number;
   top: number; bottom: number; rows: Row[];
-  split?: Split; shifts: number[]; label: number; landing: number | null;
+  split?: Split; shifts: number[]; label: number;
   /** Let go: the lifted row is gliding into its place before the list takes the move. */
   settling?: boolean;
 }
@@ -125,7 +125,7 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
     const plan = arrange(current.rows, current.from, to, current.split);
     plan.shifts.forEach((shift, offset) => { if (offset !== current.from) spring(shiftOf(offset), shift, 'snap', { useNativeDriver: false }).start(); });
     spring(labelShift, plan.label, 'snap', { useNativeDriver: false }).start();
-    active.current = { ...current, pointerY, offset, to, shifts: plan.shifts, label: plan.label, landing: to === current.from ? null : plan.landing };
+    active.current = { ...current, pointerY, offset, to, shifts: plan.shifts, label: plan.label };
     setDrag(active.current);
   }
 
@@ -155,7 +155,7 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
       if (request !== pickup.current || latest.current.queue !== queue || latest.current.start !== start) return;
       active.current = { queue, start, from: index, to: index, initialY: pointerY, pointerY,
         initialScroll: scrollMetrics.current.offset, offset: 0, rows: measured, top, bottom: top + height,
-        split, shifts: measured.map(() => 0), label: 0, landing: null };
+        split, shifts: measured.map(() => 0), label: 0 };
       setDrag(active.current);
       latest.current.onDragging(true);
       frame.current = requestAnimationFrame(autoscroll);
@@ -170,7 +170,7 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
     active.current = null;
     if (frame.current !== undefined) cancelAnimationFrame(frame.current);
     frame.current = undefined;
-    setDrag({ ...current, settling: true, landing: null });
+    setDrag({ ...current, settling: true });
     const moved = current.from !== current.to;
     const land = () => {
       if (moved && current.queue === latest.current.queue && current.start === latest.current.start) {
@@ -182,12 +182,10 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
       latest.current.onDragging(false);
     };
     if (theme.reduceMotion) { land(); return; }
-    spring(shiftOf(current.from), current.shifts[current.from], 'snap', { useNativeDriver: false }).start(land);
+    springTiming(shiftOf(current.from), current.shifts[current.from], 'snap', { useNativeDriver: false }).start(land);
   }
 
-  const landing = drag?.landing ?? null;
   return <View>
-    {landing !== null && <View pointerEvents="none" style={{ position: 'absolute', top: landing, left: 8, right: 8, height: 2, borderRadius: 1, backgroundColor: theme.accent, zIndex: 3 }} />}
     {items.slice(start, end).map((track, offset) => {
       const lifted = drag?.from === offset;
       const header = renderHeader?.(start + offset);

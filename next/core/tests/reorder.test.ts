@@ -26,8 +26,10 @@ test('a drag lands once the lifted row passes a neighbour’s middle', () => {
 });
 
 test('a drag is clamped to the list', () => {
-  assert.deepEqual(dragTarget(rows, 1, -500), { offset: -60, to: 0 });
-  assert.deepEqual(dragTarget(rows, 1, 500), { offset: 120, to: 3 });
+  assert.deepEqual(dragTarget(rows, 1, -500), { offset: -78, to: 0 });
+  assert.deepEqual(dragTarget(rows, 1, 500), { offset: 138, to: 3 });
+  // a little give past the end, growing with the pull
+  assert.equal(dragTarget(rows, 1, 140).offset, 125);
 });
 
 test('rows between the origin and target make room for the lifted row', () => {
@@ -41,7 +43,7 @@ const sectioned = [0, 60, 160, 220, 280].map(top => ({ top, height: 60 }));
 const split = { at: 2 };
 
 test('a row from up next stays in up next, drawn no lower than its last place', () => {
-  assert.deepEqual(dragTarget(sectioned, 0, 400, split), { offset: 60, to: 1 });
+  assert.deepEqual(dragTarget(sectioned, 0, 400, split), { offset: 78, to: 1 });
 });
 
 test('a keep playing row joins up next only once it passes the label', () => {
@@ -80,7 +82,7 @@ test('autoscroll speeds up toward the edges and caps', () => {
 test('the last slot is reachable without dragging to the exact edge', () => {
   const gapped = [0, 66].map(top => ({ top, height: 66 }));
   assert.equal(dragTarget(gapped, 0, 70).to, 1);
-  assert.equal(dragTarget(gapped, 0, 200).offset, 66);
+  assert.equal(dragTarget(gapped, 0, 200).offset, 84);
   assert.equal(dragTarget(gapped, 1, -70).to, 0);
 });
 

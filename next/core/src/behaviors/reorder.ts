@@ -19,11 +19,16 @@ function splitTop(rows: Row[], split: Split) {
 }
 
 /** Where a row dragged by `rawOffset` from its place would land, and the offset to draw it at. */
+const RUBBER = 0.25, RUBBER_MAX = 18;
+
 export function dragTarget(rows: Row[], from: number, rawOffset: number, split?: Split) {
   const origin = rows[from];
   const before = !!split && from < split.at;
   const lastRow = before ? rows[split.at - 1] : rows[rows.length - 1];
-  const offset = Math.max(rows[0].top - origin.top, Math.min(lastRow.top + lastRow.height - origin.top - origin.height, rawOffset));
+  const min = rows[0].top - origin.top, max = lastRow.top + lastRow.height - origin.top - origin.height;
+  // past the last place it can take, the row gives a little under the finger instead of freezing
+  const give = (excess: number) => Math.min(RUBBER_MAX, excess * RUBBER);
+  const offset = rawOffset > max ? max + give(rawOffset - max) : rawOffset < min ? min - give(min - rawOffset) : rawOffset;
   const center = origin.top + origin.height / 2 + rawOffset;
   const last = before ? split.at - 1 : rows.length - 1;
   let to = from;
