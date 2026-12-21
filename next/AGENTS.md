@@ -1,9 +1,8 @@
 # next
 
-The rewrite of plyr.fm that runs beside the legacy app. The root `AGENTS.md`
-applies; this adds what is specific to `next/`. Commands and deploys are in the
-[readme](README.md); current state and the order of work are in the latest
-handoff under [docs/research](../docs/research).
+The code plyr.fm runs on. The root `AGENTS.md` applies; this adds what is
+specific to `next/`. Commands are in the [readme](../README.md#develop) and
+deploys in the [environment doc](../docs/internal/deployment/environments.md).
 
 ## where state lives
 

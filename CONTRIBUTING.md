@@ -4,7 +4,7 @@ thanks for considering it. plyr.fm is a small project maintained in spare time, 
 
 source and [issues](https://tangled.org/plyr.fm/plyr.fm/issues) are on [tangled](https://tangled.org/plyr.fm/plyr.fm). pull requests still land on [github](https://github.com/zzstoatzz/plyr.fm); the tangled copy is read-only for code.
 
-setup, prerequisites, and `just` commands live in the **[public contributing guide](https://docs.plyr.fm/contributing/)** — this file is just the social/process side.
+setup and checks are in the [README](README.md#develop). this file is just the social/process side.
 
 ## i want to...
 
@@ -29,7 +29,7 @@ open an issue or comment on a related one.
 - branch from `main`; the main branch is protected, so PRs are the only way changes land
 - one logical change per PR — split unrelated work
 - include a regression test when fixing a bug
-- run `just backend lint` and `just frontend check` before opening
+- run the checks for the part you changed before opening; they are in the [README](README.md#develop)
 - explain *why* in the description, not just *what* — the diff already shows the what
 - mark drafts as drafts; only flip to ready when you've tested it
 

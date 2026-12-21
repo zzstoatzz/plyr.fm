@@ -8,7 +8,7 @@ merge: a merge to `main` ships to production.
 
 ## local
 
-The commands for each part are in [next/README.md](../../../next/README.md#develop).
+The commands for each part are in [the README](../../../README.md#develop).
 The web client runs at `http://127.0.0.1:5174` against the production API,
 which allows that origin. Signed-in behaviour is testable without a PDS
 account through the queue fixture, which runs local coordinators against the
