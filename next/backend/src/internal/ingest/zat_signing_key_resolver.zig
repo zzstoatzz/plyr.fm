@@ -22,6 +22,7 @@ pub const ZatSigningKeyResolver = struct {
         const did = zat.Did.parse(did_text) orelse return error.InvalidIdentity;
         var document = self.resolver.resolve(did) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
+            error.DidDocumentIdMismatch => return error.InvalidIdentity,
             else => return error.IdentityUnavailable,
         };
         defer document.deinit();
