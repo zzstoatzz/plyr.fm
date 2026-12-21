@@ -1,6 +1,6 @@
 import { AlbumRows, TrackRows } from './TrackRows';
 import { AccountSection } from './AccountPieces';
-import { PinnedCollection, PlaylistGrid } from './LibraryPieces';
+import { EveryonesPlaylists, PinnedCollection, PlaylistGrid } from './LibraryPieces';
 import { reads } from './session-reads';
 import type { ListSummary } from '@plyr/next-core/api';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -146,10 +146,10 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
   if (likesOnly) return <><Heading main>liked tracks</Heading>{likedTracks}</>;
   const newBlocked = recovery.loading || !!recovery.error || !!recovery.operations.length;
   return <>
-    <View style={styles.links}><InlineLink href="/playlists">browse playlists</InlineLink></View>
     <View style={styles.pinned}>
       <PinnedCollection liked title="liked tracks" href="/liked" tracks={allLikes.items} failed={allLikes.failed && !allLikes.items} onPlay={onPlay} />
       {uploads.items?.length ? <PinnedCollection title="your uploads" href="/portal" tracks={uploads.items} onPlay={onPlay} /> : null}
+      <EveryonesPlaylists />
     </View>
     <CreateRecovery auth={auth} recovery={recovery} kind="playlist" onDismiss={() => { setCreated(undefined); mutation.clear(); }} />
     <EarlierCreates auth={auth} recovery={recovery} kind="playlist" />
@@ -183,7 +183,6 @@ const styles = StyleSheet.create({
   group: { gap: 8 },
   wide: { flexBasis: '100%', gap: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-  links: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: -4 },
   pinned: { gap: 10 },
   input: { padding: 13, minHeight: 46, borderRadius: 9 },
 });
