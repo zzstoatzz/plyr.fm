@@ -9,7 +9,7 @@ import { useAppearance } from '../appearance';
 import { Action, Copy, Field, Page } from '../controls';
 import { Text } from '../Text';
 import { Globe, Tag, UserCircle } from '../icons';
-import { pickMedia, retype } from '../media-picker';
+import { pickAudioFiles, pickMedia, retype } from '../media-picker';
 import type { MediaFile } from '../pds';
 import { readLocal, removeLocal, writeLocal } from '../storage';
 import { LargeUploads, useLargeUploads } from './LargeUploads';
@@ -178,10 +178,13 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
     const named = item.name.replace(/\.[^.]+$/, '').slice(0, 256);
     if (!title.trim() || title === autoTitle.current) { setTitle(named); autoTitle.current = named; }
   }
-  async function chooseAudio() {
+  // the empty page is one door: one file makes a track, several make an album
+  async function chooseAudio(several = false) {
     try {
-      const item = await pickMedia('audio/*');
-      if (item && current()) takeAudio(item);
+      const picked = several ? await pickAudioFiles() : [await pickMedia('audio/*')].filter((item): item is MediaFile => !!item);
+      if (!current() || !picked.length) return;
+      if (picked.length > 1) { shareIntoAlbum(picked); router.navigate('/create-album'); return; }
+      takeAudio(picked[0]!);
     } catch (failure) {
       if (current()) setProblems(previous => ({ ...previous, audio: sayFailure(failure, 'could not open that file.') }));
     }
@@ -300,7 +303,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
         {service && !auth.uploadStorage && <View style={{ alignSelf: 'stretch', gap: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.hairline, backgroundColor: theme.surface }}>
           <Copy>sign in again to finish this upload. what you typed stays here; you will choose the file again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/upload' } }} />
         </View>}
-      </TrackHero> : <ChooseTrack onPress={() => void chooseAudio()}>
+      </TrackHero> : <ChooseTrack onPress={() => void chooseAudio(!privateTrack)}>
         {problems.audio && <FieldError>{problems.audio}</FieldError>}
       </ChooseTrack>}
       {editing && <FormCard>

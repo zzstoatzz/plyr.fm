@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Image, Pressable, TextInput, View } from 'react-native';
 import { albumIdFromUri, type Track } from '@plyr/next-core/api';
 import { canonicalAudioType, needsPlyrStorage, originalOnPds } from '@plyr/next-core/publishing/upload-queue-model';
@@ -43,7 +43,9 @@ export default function CreateAlbum() {
 
 function NewAlbum({ auth, did }: { auth: Auth; did: string }) {
   const uploading = useSyncExternalStore(subscribeAlbumUploads, () => savedAlbumUpload(did)?.id);
-  const [posted, setPosted] = useState(false);
+  // the upload page's "make an album from tracks you've posted" opens straight on those tracks
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const [posted, setPosted] = useState(from === 'posted');
   const [tracks, setTracks] = useState<AlbumTrack[]>([]);
   const [problem, setProblem] = useState<string>();
   const [done, setDone] = useState<string>();

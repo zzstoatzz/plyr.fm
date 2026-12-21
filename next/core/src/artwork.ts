@@ -5,6 +5,11 @@ export function trackArtwork(track: Track): string | undefined {
   return track.media.artwork?.url || track.artist.profile.avatar_url || undefined;
 }
 
+/** The track's own cover, never the artist's avatar standing in: what "no cover" on the you page means. */
+export function trackCover(track: Track): string | undefined {
+  return track.media.artwork?.url || undefined;
+}
+
 export function collectionArtwork(list: ListSummary): string | undefined {
   return list.media?.artwork?.url || list.owner.profile?.avatar_url || undefined;
 }

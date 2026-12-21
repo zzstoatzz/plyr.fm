@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { FileAudio, Globe, ImageSquare as ImagePlus, Lock, PencilSimple, PlusCircle, Waveform, X } from '../icons';
 import { measureAudioDuration } from '../media-picker';
 import { Image, Pressable, Switch, TextInput, View } from 'react-native';
+import { Link } from 'expo-router';
 import { useAppearance } from '../appearance';
 import { inputFontSize } from '../controls';
 import { Text } from '../Text';
@@ -64,7 +65,7 @@ export function Chip({ label, strong, icon: Glyph, onPress }: { label: string; s
     : <View style={style}>{body}</View>;
 }
 
-/** Before a file is picked, the page is one invitation to choose a track. */
+/** Before a file is picked, the page is one door: a track, or several files for an album. */
 export function ChooseTrack({ onPress, children }: { onPress: () => void; children?: ReactNode }) {
   const theme = useAppearance();
   const type = (size: number, weight: '400' | '700' = '400', color = theme.muted) => ({ color, fontFamily: theme.fontFamily, fontSize: size * theme.scale, fontWeight: weight, textAlign: 'center' } as const);
@@ -72,14 +73,19 @@ export function ChooseTrack({ onPress, children }: { onPress: () => void; childr
     <View style={{ width: 72, height: 72, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.accent + '29' }}>
       <Waveform size={34} color={theme.accent} />
     </View>
-    <Text accessibilityRole="header" style={type(24, '700', theme.text)}>choose a track</Text>
-    <Text style={type(15)}>from files, voice memos or the share sheet. the title comes from the file name; everything else is optional.</Text>
+    <Text accessibilityRole="header" style={type(24, '700', theme.text)}>add audio</Text>
+    <Text style={type(15)}>from files, voice memos or the share sheet. one file makes a track; several make an album.</Text>
     <Pressable accessibilityRole="button" accessibilityLabel="Choose audio" onPress={onPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 24, borderRadius: 24, backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1 })}>
       <PlusCircle size={20} color={theme.onAccent} />
       <Text style={type(16, '700', theme.onAccent)}>choose audio</Text>
     </Pressable>
     <Text style={type(13, '400', theme.faint)}>mp3, wav, flac, aiff, ogg, opus, m4a or aac · up to 1.5 GB</Text>
+    <Link href={{ pathname: '/create-album', params: { from: 'posted' } }} asChild>
+      <Pressable accessibilityRole="link" accessibilityLabel="make an album from tracks you've posted" style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Text style={type(15, '700', theme.accent)}>make an album from tracks you've posted</Text>
+      </Pressable>
+    </Link>
     {children}
   </View>;
 }
