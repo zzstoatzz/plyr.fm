@@ -1,6 +1,6 @@
 // Signs in to live Next as the dedicated test account and walks who can listen on /upload:
 // "people you choose" shows its four ticks, "people who bought it" opens "bought where?" with
-// plyr.fm checkout, and get paid hides the stores card from an artist no store counts for.
+// plyr.fm checkout, and get paid offers every artist the stores card (open to all since #3376).
 // A file is picked to open the form but never uploaded, so nothing needs deleting.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -59,10 +59,10 @@ try {
   stage = 'opening get paid';
   await page.goto(app + '/get-paid');
   await page.getByText('support link', { exact: false }).first().waitFor({ timeout: 30_000 });
-  // no store counts for the test account, so it is never offered one
-  assert.equal(await page.getByText('connect a store you sell through', { exact: false }).count(), 0, 'stores card shown to an artist no store counts for');
+  // stores are open to every artist (RECEIPT_ARTISTS = "*"), the test account included
+  await page.getByText('connect a store you sell through', { exact: false }).waitFor({ timeout: 30_000 });
   await shot('get-paid');
-  console.log('people you choose shows its four ticks, bought where? opens with plyr.fm checkout, and get paid hides stores from the test account');
+  console.log('people you choose shows its four ticks, bought where? opens with plyr.fm checkout, and get paid offers stores to the test account');
 } catch (error) {
   const shown = await page?.locator('body').innerText().catch(() => '') ?? '';
   errors.push(new Error(`live access picker check failed at ${stage}: ${error.message.split('\n')[0]} (page reads: ${shown.replace(/\s+/g, ' ').slice(0, 400)})`));
