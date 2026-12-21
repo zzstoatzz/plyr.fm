@@ -77,7 +77,10 @@ pub fn admit(allocator: std.mem.Allocator, io: std.Io, config: Config, host: []c
     delegated.verify(member.public_key) catch return error.InvalidDelegation;
     const claims = try tokenClaims(allocator, delegation);
     if (!std.mem.eql(u8, string(claims, "sub") orelse "", space)) return error.InvalidDelegation;
-    var host_document = try resolver.resolve(zat.Did.parse(host).?);
+    var host_document = resolver.resolve(zat.Did.parse(host).?) catch |err| return switch (err) {
+        error.DidDocumentIdMismatch => error.InvalidIdentity,
+        else => err,
+    };
     defer host_document.deinit();
     if (!std.mem.eql(u8, host_document.id, host)) return error.InvalidIdentity;
     const pds = config.test_pds_origin orelse host_document.pdsEndpoint() orelse return error.MissingPds;

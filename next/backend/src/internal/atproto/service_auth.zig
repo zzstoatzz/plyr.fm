@@ -129,7 +129,7 @@ const DocumentKeys = struct {
         const self: *DocumentKeys = @ptrCast(@alignCast(context));
         const did = zat.Did.parse(did_text) orelse return error.InvalidIdentity;
         var document = self.resolver.resolve(did) catch |err| {
-            self.unresolved = true;
+            self.unresolved = err != error.DidDocumentIdMismatch;
             return err;
         };
         defer document.deinit();
@@ -236,6 +236,58 @@ test "service JWTs bind audience, method, lifetime and the issuer's key" {
     try std.testing.expectError(error.BadSignature, verify(arena, now, forged, expectation, keys.keys()));
 
     try std.testing.expectError(error.MalformedToken, verify(arena, now, "not.a.jwt", expectation, keys.keys()));
+}
+
+test "a DID document naming another DID is an invalid identity, not an unavailable one" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var threaded = std.Io.Threaded.init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    const Directory = struct {
+        fn serve(listener: *std.Io.net.Server, server_io: std.Io) !void {
+            const replies = [_]struct { status: []const u8, body: []const u8 }{
+                .{ .status = "200 OK", .body = "{\"id\":\"did:plc:zzzzzzzzzzzzzzzzzzzzzzzz\"}" },
+                .{ .status = "500 Internal Server Error", .body = "" },
+            };
+            for (replies) |reply| {
+                const stream = try listener.accept(server_io);
+                defer stream.close(server_io);
+                var read_buffer: [4096]u8 = undefined;
+                var reader = stream.reader(server_io, &read_buffer);
+                while (true) {
+                    const line = try reader.interface.takeDelimiterInclusive('\n');
+                    if (std.mem.eql(u8, line, "\r\n")) break;
+                }
+                var write_buffer: [512]u8 = undefined;
+                var writer = stream.writer(server_io, &write_buffer);
+                try writer.interface.print("HTTP/1.1 {s}\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}", .{ reply.status, reply.body.len, reply.body });
+                try writer.interface.flush();
+            }
+        }
+    };
+    var address = try std.Io.net.IpAddress.parse("127.0.0.1", 0);
+    var listener = try address.listen(io, .{ .reuse_address = true });
+    defer listener.deinit(io);
+    var serving = try io.concurrent(Directory.serve, .{ &listener, io });
+    defer serving.cancel(io) catch {};
+
+    const keypair = try zat.Keypair.fromSecretKey(.secp256k1, @splat(7));
+    const config: Resolved = .{
+        .audience = "did:web:api.example",
+        .method = "fm.plyr.upload",
+        .plc_url = try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}", .{listener.socket.address.getPort()}),
+    };
+    const token = try signTestToken(arena, keypair, .{
+        .iss = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",
+        .aud = config.audience,
+        .exp = std.Io.Timestamp.now(io, .real).toSeconds() + 60,
+        .lxm = config.method,
+    });
+    try std.testing.expectError(error.InvalidIdentity, verifyResolved(arena, io, token, config));
+    try std.testing.expectError(error.IdentityUnavailable, verifyResolved(arena, io, token, config));
 }
 
 test "resolved service auth only accepts tokens typed as JWT" {

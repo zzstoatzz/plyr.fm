@@ -122,7 +122,10 @@ pub const Network = struct {
         };
         const span = logfire.span("space.did_resolve", .{ .did = did_text });
         defer span.end();
-        var document = try self.resolver.resolve(did);
+        var document = self.resolver.resolve(did) catch |err| return switch (err) {
+            error.DidDocumentIdMismatch => error.InvalidIdentity,
+            else => err,
+        };
         defer document.deinit();
         if (!std.mem.eql(u8, document.id, did_text)) return error.InvalidIdentity;
         const key: ?[]const u8 = if (document.signingKey()) |method| blk: {
