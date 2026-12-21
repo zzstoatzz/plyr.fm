@@ -71,19 +71,18 @@ export function EveryonesPlaylists() {
   const preview = everyonesPreview(lists.data?.data ?? []);
   const summary = lists.error || (lists.data && !preview.newest.length) ? 'made by people on plyr.fm'
     : !lists.data ? 'loading…' : `new: ${preview.newest.join(', ')}`;
-  return <Link href="/playlists" asChild>
-    <Pressable accessibilityRole="link" accessibilityLabel="open everyone's playlists"
-      style={({ pressed }) => [styles.tile, { backgroundColor: pressed ? theme.raised : theme.surface, borderColor: theme.line }]}>
-      <View style={styles.open}>
+  return <View style={[styles.tile, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+    <Link href="/playlists" asChild>
+      <Pressable accessibilityRole="link" accessibilityLabel="open everyone's playlists" style={styles.open}>
         <Mosaic covers={preview.covers} glyph={false} />
         <View style={styles.text}>
           <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 18 * theme.scale, fontWeight: '700' }}>everyone's playlists</Text>
           <Text numberOfLines={1} style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale }}>{summary}</Text>
         </View>
-      </View>
-      <View aria-hidden style={[styles.round, { backgroundColor: theme.raised }]}><CaretRight size={20} color={theme.text} /></View>
-    </Pressable>
-  </Link>;
+        <View aria-hidden style={[styles.round, { backgroundColor: theme.raised }]}><CaretRight size={20} color={theme.text} /></View>
+      </Pressable>
+    </Link>
+  </View>;
 }
 
 const loadNewest = () => api.playlists({ limit: 16 });
@@ -101,8 +100,7 @@ function PlaylistCard({ list, width, owners }: { list: ListSummary; width: numbe
       </View>
       {owners ? <View style={styles.by}>
         <Cover uri={list.owner.profile?.avatar_url} size={16} round />
-        <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12.5 * theme.scale }}>{ownerName(list)}</Text>
-        <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12.5 * theme.scale }}>· {list.metrics.member_count}</Text>
+        <Text numberOfLines={1} ellipsizeMode="middle" style={{ flexShrink: 1, color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12.5 * theme.scale }}>{ownerName(list)} · {list.metrics.member_count}</Text>
       </View>
         : <Text numberOfLines={1} style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12.5 * theme.scale }}>{trackCount(list.metrics.member_count)}</Text>}
     </Pressable>
