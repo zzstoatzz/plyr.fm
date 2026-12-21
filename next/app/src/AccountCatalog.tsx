@@ -1,14 +1,11 @@
 import { AlbumRows, TrackRows } from './TrackRows';
-import { trackArtwork } from '@plyr/next-core/artwork';
-import { X } from './icons';
-import { PlayerControl } from './PlayerControl';
 import { AccountSection } from './AccountPieces';
 import { PinnedCollection, PlaylistGrid } from './LibraryPieces';
 import { reads } from './session-reads';
 import type { ListSummary } from '@plyr/next-core/api';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { api } from './api-client';
 import { onlyYou, playlistSpace, useOnlyYou } from './collections/only-you';
 import { OnlyYouSwitch } from './collections/OnlyYouSwitch';
@@ -16,16 +13,12 @@ import { playlistIdFromUri, type AwaitStatus, type ListDetail, type Track } from
 import { useAuth } from './auth';
 import { getAuth } from './auth-state';
 import {
-  Button, Heading, Row, Status, artistName, errorMessage, usePages, useResource, type Play,
+  Heading, Status, errorMessage, usePages, type Play,
 } from './CatalogPieces';
 import { Action, Field, InlineLink, Copy } from './controls';
 import { Sheet } from './Sheet';
 import { createPds } from './pds';
 import { CreateRecovery, EarlierCreates, useCreateRecovery } from './publishing/CreateRecovery';
-import { AlbumEditor } from './collections/AlbumEditor';
-import { CollectionOrderEditor } from './collections/CollectionOrderEditor';
-import { AccessSheet } from './access/AccessSheet';
-import type { CollectionRevision } from '@plyr/next-core/collections/collection-order';
 import { LoadMore } from './LoadMore';
 
 function usePds() {
@@ -58,10 +51,6 @@ function useMutation() {
     }
   }
   return { busy, message, run, clear: () => setMessage(undefined) };
-}
-
-function NameInput({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
-  return <Field label={label} value={value} onChangeText={onChange} maxLength={64} />;
 }
 
 export function Library({ likesOnly, onPlay }: { likesOnly: boolean; onPlay: Play }) {
@@ -185,112 +174,9 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
   </>;
 }
 
-interface CollectionControlsProps {
-  list: ListDetail;
-  refresh: () => void;
-  onPlay: Play;
-  onOrderSaved: (revision: CollectionRevision, tracks?: Track[]) => void;
-}
-
-function CollectionBar({ children }: { children: ReactNode }) {
-  const { width } = useWindowDimensions();
-  return <View style={[styles.actions, { justifyContent: 'center' }]}>{children}</View>;
-}
-
-export function CollectionActions(props: CollectionControlsProps) {
-  const { did, rpc } = useAuth();
-  const [session, setSession] = useState({ rpc, version: 0 });
-  if (session.rpc !== rpc) setSession({ rpc, version: session.version + 1 });
-  if (did && did === props.list.owner.did) return <EditCollection key={`${did}:${session.version}:${props.list.record.uri}`} {...props} />;
-  const tracks = props.list.members.flatMap(({ track }) => track ? [track] : []);
-  return <CollectionRows list={props.list} tracks={tracks} onPlay={props.onPlay} />;
-}
-
-function CollectionRows({ list, tracks, onPlay }: { list: ListDetail; tracks: Track[]; onPlay: Play }) {
+export function CollectionRows({ list, tracks, onPlay }: { list: ListDetail; tracks: Track[]; onPlay: Play }) {
   const play: Play = (track, queue) => onPlay(track, queue, list.metadata.name ?? 'collection');
   return list.object === 'album' ? <AlbumRows tracks={tracks} onPlay={play} /> : <TrackRows tracks={tracks} onPlay={play} />;
-}
-
-function EditCollection({ list, refresh, onPlay, onOrderSaved }: CollectionControlsProps) {
-  const auth = useAuth();
-  const pds = usePds();
-  const router = useRouter();
-  const [editing, setEditing] = useState(false);
-  const [reordering, setReordering] = useState(false);
-  const ordering = useMemo(() => pds.collectionOrder(list.object), [pds, list.object]);
-  const album = list.object === 'album';
-  const [name, setName] = useState(list.metadata.name ?? '');
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [access, setAccess] = useState(false);
-  const mutation = useMutation();
-  const focused = useRef(false);
-  useFocusEffect(useCallback(() => {
-    focused.current = true;
-    return () => { focused.current = false; };
-  }, []));
-  const current = () => focused.current && getAuth().did === auth.did && getAuth().rpc === auth.rpc;
-  function rename() {
-    void mutation.run(async () => {
-      const status = await pds.renameCollection(list.record.uri, name, list.object);
-      if (status === 'indexed' && current()) refresh();
-      return messageFor(status, album ? 'album renamed.' : 'playlist renamed.');
-    });
-  }
-  function remove(uri: string) {
-    void mutation.run(async () => {
-      const status = await pds.removeFromPlaylist(list.record.uri, uri);
-      if (status === 'indexed' && current()) refresh();
-      return messageFor(status, 'track removed.');
-    });
-  }
-  function deletePlaylist() {
-    void mutation.run(async () => {
-      const status = await pds.deletePlaylist(list.record.uri);
-      if ((status === 'deleted' || status === 'absent') && current()) router.replace('/library');
-      if (current()) setConfirmDelete(false);
-      return messageFor(status, 'playlist deleted.');
-    });
-  }
-  const tracks = list.members.flatMap(({ track }) => track ? [track] : []);
-  if (reordering && album) return <AlbumEditor list={list} close={() => setReordering(false)}
-    saved={(revision, tracks) => { if (getAuth().did === auth.did && getAuth().rpc === auth.rpc) onOrderSaved(revision, tracks); }} />;
-  if (reordering) return <CollectionOrderEditor list={list} ordering={ordering} close={() => setReordering(false)}
-    saved={revision => { if (getAuth().did === auth.did && getAuth().rpc === auth.rpc) onOrderSaved(revision); }} />;
-  return <>
-    <CollectionBar>
-      <Button label={editing ? 'Done editing' : album ? 'Edit album' : 'Edit playlist'}
-        onPress={() => {
-          if (mutation.busy) return;
-          setName(list.metadata.name ?? '');
-          setEditing(!editing);
-          setConfirmDelete(false);
-        }} />
-      <Button label="Who can listen" onPress={() => setAccess(true)} />
-    </CollectionBar>
-    {access && <AccessSheet close={() => { setAccess(false); refresh(); }} subject={{ noun: album ? 'album' : 'playlist',
-      tracks: list.members.flatMap(({ track }) => track ? [track] : []), skey: list.record.rkey,
-      returnTo: `/${album ? 'album' : 'playlist'}/${list.id}` }} />}
-    {editing && <View style={styles.group}>
-      <NameInput label={album ? 'Album name' : 'Playlist name'} value={name} onChange={setName} />
-      <Status loading={mutation.busy} empty={mutation.message} />
-      {!mutation.busy && name.trim() && name.trim() !== list.metadata.name &&
-        <Button label="Save name" onPress={rename} />}
-      {!mutation.busy && <Action label={album ? "Organize tracks" : "Reorder tracks"} onPress={() => setReordering(true)} />}
-    </View>}
-    {editing && !album ? list.members.map(({ track, position, subject }) => {
-      const removeAction = !mutation.busy && <PlayerControl icon={X} destructive
-        label={'Remove ' + (track?.metadata.title ?? 'unavailable track')}
-        onPress={() => remove(subject.uri)} />;
-      return track ? <Row key={position} href={{ pathname: '/track/[id]', params: { id: track.id } }}
-        title={track.metadata.title} subtitle={artistName(track)} image={trackArtwork(track)} action={removeAction} />
-        : <View key={position} style={styles.actions}><Copy>unavailable track</Copy>{removeAction}</View>;
-    }) : <CollectionRows list={list} tracks={tracks} onPlay={onPlay} />}
-    {editing && !album && !mutation.busy && <View style={styles.actions}>
-      <Button destructive label={confirmDelete ? 'Confirm delete playlist' : 'Delete playlist'}
-        onPress={confirmDelete ? deletePlaylist : () => setConfirmDelete(true)} />
-      {confirmDelete && <Button label="Cancel deletion" onPress={() => setConfirmDelete(false)} />}
-    </View>}
-  </>;
 }
 
 const styles = StyleSheet.create({

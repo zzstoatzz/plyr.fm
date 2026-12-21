@@ -7,7 +7,7 @@ import { BLEED, Chip, HeroBackdrop, Pill, PlayPill, Round, TOP, shuffled } from 
 import { Cover } from './CatalogPieces';
 import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 import { compactCount } from './home-state';
-import { ArrowSquareOut, ListPlus, ShareNetwork, Shuffle } from './icons';
+import { ArrowSquareOut, ListPlus, PencilSimple, ShareNetwork, Shuffle } from './icons';
 import { tracksContext } from '@plyr/next-core/play-context';
 import { offerLabel, type Offer } from '@plyr/next-core/selling';
 import { OwnedLine, useReleaseOwnership } from './ownership';
@@ -24,10 +24,12 @@ function collage(list: ListDetail, tracks: Track[]) {
   return covers.length >= 4 ? covers.slice(0, 4) : null;
 }
 
-export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, onShare, onlyYou }: {
+export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, onShare, onEdit, onlyYou }: {
   list: ListDetail; tracks: Track[]; title: string; offer?: Offer;
   /** absent for an only-you playlist, which has no link to share */
   onShare?: () => void;
+  /** the owner's way into the editor */
+  onEdit?: () => void;
   onPlay: (track: Track, queue: Track[]) => void; onEnqueue: () => void;
   onlyYou?: boolean;
 }) {
@@ -82,6 +84,9 @@ export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, 
         <Shuffle size={icon(20)} color={theme.text} />
       </Round> : null}
       {onShare ? <Round label={`Share ${title}`} onPress={onShare}><ShareNetwork size={icon(20)} color={theme.text} /></Round> : null}
+      {onEdit ? <Round label={`Edit ${title}`} onPress={onEdit}><PencilSimple size={icon(20)} color={theme.text} /></Round> : null}
+    </View> : onEdit ? <View style={styles.controls}>
+      <Pill icon={<PencilSimple size={icon(18)} color={theme.text} />} label={`Edit ${list.object}`} accessibilityLabel={`Edit ${title}`} onPress={onEdit} />
     </View> : null}
     {bought ? <View style={styles.buy}><OwnedLine owned={bought} /></View> : offer && buyLinks ? <View style={styles.buy}>
       <Pill outline role="link" icon={<ArrowSquareOut size={icon(18)} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}
