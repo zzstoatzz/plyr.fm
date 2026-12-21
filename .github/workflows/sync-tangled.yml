@@ -42,9 +42,10 @@ jobs:
             curl -fsS "$PDS/xrpc/com.atproto.server.createSession" -H 'content-type: application/json' -d @-)
           access=$(jq -r .accessJwt <<<"$session")
           echo "::add-mask::$access"
+          # the knot refuses tokens that last over 5 minutes
           TOKEN=$(curl -fsS -G "$PDS/xrpc/com.atproto.server.getServiceAuth" -H "authorization: Bearer $access" \
             --data-urlencode "aud=did:web:$KNOT" --data-urlencode "lxm=org.tangled.git.receivePack" \
-            --data-urlencode "exp=$(($(date +%s) + 900))" | jq -r .token)
+            --data-urlencode "exp=$(($(date +%s) + 240))" | jq -r .token)
           echo "::add-mask::$TOKEN"
           export TOKEN
           git config --local "credential.https://$KNOT.helper" '!f() { echo username=x-tangled-token; echo "password=$TOKEN"; }; f'
