@@ -210,8 +210,7 @@ const Worker = struct {
     /// worker only stores bytes that hash to the key's CID, so presence is proof.
     /// Asked twice on a transport failure: the first ask after the worker sat idle
     /// can land on a pooled connection the bucket already closed (WriteFailed),
-    /// and a miss here costs a full PDS fetch and holds a moved track's copy. The
-    /// second ask dials afresh (`dropPooled`).
+    /// and a miss here costs a full PDS fetch and holds a moved track's copy.
     fn storedHead(self: *Worker, key: []const u8) !?[]u8 {
         if (self.storedHeadOnce(key)) |head| return head else |err| switch (err) {
             error.BucketUnavailable => {},
@@ -241,7 +240,6 @@ const Worker = struct {
             else => {
                 // copied again from the PDS when asking twice fails; the reason shows why the bucket was unreachable
                 log.warn("bucket HEAD {s}: {s}", .{ key, @errorName(err) });
-                try self.dropPooled();
                 return error.BucketUnavailable;
             },
         };
@@ -250,16 +248,6 @@ const Worker = struct {
             return null;
         }
         return result.body;
-    }
-
-    /// Closes the bucket's idle connections. std returns a connection whose write
-    /// failed to the pool as reusable, so without this one closed connection is
-    /// picked again by every later request until the process restarts.
-    fn dropPooled(self: *Worker) !void {
-        const pool = &self.bucket_transport.http_client.connection_pool;
-        const size = pool.free_size;
-        try pool.resize(self.io, 0);
-        try pool.resize(self.io, size);
     }
 
     fn fetchBlob(self: *Worker, candidate: store_module.Candidate) ![]u8 {
@@ -331,7 +319,6 @@ const Worker = struct {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 log.warn("bucket PUT {s}: {s}", .{ key, @errorName(err) });
-                try self.dropPooled();
                 return error.BucketUnavailable;
             },
         };
