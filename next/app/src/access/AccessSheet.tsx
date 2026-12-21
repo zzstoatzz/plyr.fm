@@ -27,7 +27,7 @@ function sharedSpace(tracks: Track[]): string | undefined {
 }
 
 /** the artist's view of who can listen to something, and how to change it */
-export function AccessSheet({ subject, close }: { subject: AccessSubject; close: () => void }) {
+export function AccessSheet({ subject, close, leave }: { subject: AccessSubject; close: () => void; /** closes whatever opened this sheet, before going to sign in */ leave?: () => void }) {
   const auth = useAuth();
   const router = useRouter();
   const owned = subject.tracks.filter(track => track.artist.did === auth.did);
@@ -68,7 +68,7 @@ export function AccessSheet({ subject, close }: { subject: AccessSubject; close:
     await trackAccess(auth).reopen(owned.filter(track => !isOpen(track) || closedInto).map(track => track.record.uri));
     setReopened(true); setClosedInto(undefined);
   }, `this ${subject.noun} is open to everyone again.`);
-  function reconnect() { close(); router.push({ pathname: '/login', params: { return_to: typeof subject.returnTo === 'string' ? subject.returnTo : '/' } }); }
+  function reconnect() { close(); leave?.(); router.push({ pathname: '/login', params: { return_to: typeof subject.returnTo === 'string' ? subject.returnTo : '/' } }); }
 
   const openCount = reopened ? owned.length : closedInto ? 0 : owned.filter(isOpen).length;
   const elsewhere = closedInto || reopened ? 0 : owned.filter(track => !isOpen(track) && trackSpace(track) !== space).length;

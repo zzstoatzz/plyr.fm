@@ -11,6 +11,7 @@ import { useLayer } from './behaviors/use-layer';
 import { CompactRows } from './ActionRow';
 import { Text } from './Text';
 import { spring } from './motion';
+import { PageScrollProvider, usePageScrollHost } from './controls';
 
 /** Where the control that opened a sheet sits in the window. */
 export type Anchor = { x: number; y: number; width: number; height: number };
@@ -49,6 +50,8 @@ function SheetBody({ title, close, children, notice, anchor, lift, bar }: SheetP
   const [panel, setPanel] = useState(0);
   const keeper = useKeepInView();
   const edge = useScrollEdge();
+  // rows that drag (an album's tracks) scroll the sheet near its edges and hold it still while moving
+  const host = usePageScrollHost();
   const wide = width >= 800;
   const form = !!bar && !wide;
   // iOS form sheets leave the keyboard to their scroll view's native inset, which Android doesn't have.
@@ -93,10 +96,13 @@ function SheetBody({ title, close, children, notice, anchor, lift, bar }: SheetP
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={{ padding: 12 }}><X size={22} color={theme.text} /></Pressable>
       </View>}
       {notice && <View style={{ paddingHorizontal: 20, paddingTop: bar ? 12 : 0, paddingBottom: 12, gap: 12, borderBottomWidth: bar ? StyleSheet.hairlineWidth : 0, borderColor: theme.hairline }}>{notice}</View>}
-      <ScrollView ref={keeper.scroll} {...edge.props} onScroll={event => { keeper.onScroll(event); edge.props.onScroll(event); }} style={form ? { flex: 1 } : undefined}
+      <ScrollView ref={node => { keeper.scroll.current = node; host.ref.current = node; }} {...edge.props} scrollEnabled={!host.dragging} scrollEventThrottle={16}
+        onScroll={event => { keeper.onScroll(event); host.track.onScroll(event); edge.props.onScroll(event); }}
+        onContentSizeChange={(width, height) => { host.track.onContentSizeChange(width, height); edge.props.onContentSizeChange(width, height); }}
+        onLayout={event => { host.track.onLayout(event); edge.props.onLayout(event); }} style={form ? { flex: 1 } : undefined}
         keyboardShouldPersistTaps="handled" keyboardDismissMode={form ? 'interactive' : 'none'} automaticallyAdjustKeyboardInsets={form}
         contentContainerStyle={{ padding: 20, paddingTop: bar ? 16 : 4, paddingBottom: form ? 20 + insets.bottom : 20, gap: 12 }}>
-        <KeepInViewContext.Provider value={form ? keeper.keep : undefined}><RevealContext.Provider value={form ? keeper.reveal : undefined}><ScrollEdgeProvider edge={edge.edge}>{children}</ScrollEdgeProvider></RevealContext.Provider></KeepInViewContext.Provider>
+        <KeepInViewContext.Provider value={form ? keeper.keep : undefined}><RevealContext.Provider value={form ? keeper.reveal : undefined}><PageScrollProvider value={host.page}><ScrollEdgeProvider edge={edge.edge}>{children}</ScrollEdgeProvider></PageScrollProvider></RevealContext.Provider></KeepInViewContext.Provider>
       </ScrollView>
     </View>
   </View>;
