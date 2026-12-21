@@ -12,7 +12,9 @@ export function applyCollectionRevision(indexed: ListDetail, revision: Collectio
     tracks.set(uri, versions);
   }
   const members = revision.value.items.map(({ subject }, position): ListDetail['members'][number] => {
-    const track = tracks.get(subject.uri)?.get(subject.cid) ?? null;
+    // a new album cover rewrites its tracks, so until the catalog catches up the version we hold is the older one
+    const versions = tracks.get(subject.uri);
+    const track = versions?.get(subject.cid) ?? (versions ? [...versions.values()].at(-1) : undefined) ?? null;
     return { position, subject, track, availability: track ? 'available' : 'unavailable' };
   });
   const available = members.flatMap(member => member.track ? [member.track] : []);

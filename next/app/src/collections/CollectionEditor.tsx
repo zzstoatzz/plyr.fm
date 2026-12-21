@@ -32,18 +32,21 @@ export type EditedCollection = { revision: CollectionRevision; tracks: Track[] }
  * Everything about an album or playlist in one sheet: cover and name, tracks that move by their grip and swipe away,
  * tracks to add (albums), who can listen, delete. One Save writes it all.
  */
-export function CollectionEditor({ auth, list, onlyYouList = false, close, saved }: {
+export function CollectionEditor({ auth, list, onlyYouList = false, close, saved, accessChanged }: {
   auth: Auth; list: ListDetail;
   /** a playlist kept in the owner's only-you space: no cover, no audience, saved there */
   onlyYouList?: boolean;
   close: () => void;
   /** after a save; only-you playlists pass nothing and reload */
   saved: (edit?: EditedCollection) => void;
+  /** who can listen may have changed */
+  accessChanged?: () => void;
 }) {
   const theme = useAppearance();
   const album = list.object === 'album';
   const noun = album ? 'album' : 'playlist';
-  const pds = useMemo(() => createPds(auth), [auth]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pds = useMemo(() => createPds(auth), [auth.did, auth.rpc]);
   const ordering = useMemo(() => album ? pds.albumOrganization() : pds.collectionOrder('playlist'), [pds, album]);
   const [revision, setRevision] = useState<CollectionRevision>();
   const [known, setKnown] = useState<Track[]>(() => list.members.flatMap(member => member.track ? [member.track] : []));
@@ -123,7 +126,7 @@ export function CollectionEditor({ auth, list, onlyYouList = false, close, saved
       if (!current()) return;
       setConflict(failure instanceof CollectionOrderConflict || failure instanceof CollectionOrderUnconfirmed);
       setError(sayFailure(failure, `could not save this ${noun}. try again.`));
-    } finally { if (current()) setBusy(false); }
+    } finally { if (live.current) setBusy(false); }
   }
 
   async function remove() {
@@ -147,7 +150,7 @@ export function CollectionEditor({ auth, list, onlyYouList = false, close, saved
       setConfirming(false);
       setConflict(failure instanceof CollectionOrderConflict);
       setError(sayFailure(failure, `could not delete this ${noun}. try again.`));
-    } finally { if (current()) setBusy(false); }
+    } finally { if (live.current) setBusy(false); }
   }
 
   function leave() {
@@ -210,7 +213,7 @@ export function CollectionEditor({ auth, list, onlyYouList = false, close, saved
         <Action destructive label={`Delete ${noun}`} disabled={busy} onPress={() => setConfirming(true)} />
       </View>}
     </>}
-    {access && <AccessSheet close={() => setAccess(false)} subject={{ noun, tracks: known, skey: list.record.rkey,
+    {access && <AccessSheet close={() => { setAccess(false); accessChanged?.(); if (!changed) void load(); }} leave={close} subject={{ noun, tracks: known, skey: list.record.rkey,
       returnTo: `/${noun}/${list.id}` }} />}
   </Sheet>;
 }

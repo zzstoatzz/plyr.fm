@@ -144,6 +144,9 @@ function Collection({ id, album, onPlay }: { id: string; album: boolean; onPlay:
   const player = usePlayback();
   const auth = useAuth();
   const [editing, setEditing] = useState(false);
+  // a new session for the same account starts the editor over
+  const [session, setSession] = useState({ rpc: auth.rpc, version: 0 });
+  if (session.rpc !== auth.rpc) setSession({ rpc: auth.rpc, version: session.version + 1 });
   const focus = useRef({ visited: false, retry: result.retry });
   focus.current.retry = result.retry;
   useFocusEffect(useCallback(() => {
@@ -166,7 +169,7 @@ function Collection({ id, album, onPlay }: { id: string; album: boolean; onPlay:
       ? `${missing === 1 ? 'the track in this ' : 'the tracks in this '}${album ? 'album' : 'playlist'} ${missing === 1 ? 'was' : 'were'} deleted or can't be loaded right now.`
       : `${missing} no longer available.`}</Copy>}
     <CollectionRows list={list} tracks={tracks} onPlay={onPlay} />
-    {editing && mine && <CollectionEditor key={auth.did} auth={auth} list={list} close={() => setEditing(false)}
+    {editing && mine && <CollectionEditor key={`${auth.did}:${session.version}`} auth={auth} list={list} close={() => setEditing(false)} accessChanged={result.retry}
       saved={edit => { if (!edit || getAuth().rpc !== auth.rpc) return; saved(edit.revision, edit.tracks); result.retry(); }} />}
   </>;
 }
