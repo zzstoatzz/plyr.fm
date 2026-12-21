@@ -9,7 +9,7 @@
 	import { artistName, clock, trackHref } from './tracks';
 	import { trackArtwork } from '@plyr/next-core/artwork';
 	import { explicitEnd } from '@plyr/next-core/queue-state';
-	import { autoscrollVelocity, dragTarget, rowShift, type Row } from '@plyr/next-core/behaviors/reorder';
+	import { arrange, autoscrollVelocity, dragTarget, type Row, type Split } from '@plyr/next-core/behaviors/reorder';
 	import Artwork from './ui/Artwork.svelte';
 	import Icon from './ui/Icon.svelte';
 	import PlayingWave from './ui/PlayingWave.svelte';
@@ -30,6 +30,7 @@
 	const nothingNext = $derived(!picks.length && !(tail && continuation.length));
 	const wash = $derived(player.current && !player.liveStation ? trackArtwork(player.current) : undefined);
 	let pickList: HTMLOListElement | undefined = $state();
+	let continuationHead: HTMLDivElement | undefined = $state();
 	// keep playing can run to dozens of tracks: show a few so the suggestions stay in reach, the rest on request
 	const continuationPreview = 5;
 	let continuationOpen = $state(false);
@@ -52,7 +53,7 @@
 		return !!tail && index > start && (index === end || index === end + 1);
 	}
 
-	interface Drag { last: number; index: number; pointer: number; queue: typeof player.queue; y: number; scroll: number; offset: number; to: number; rows: Row[]; nodes: HTMLElement[]; from: number; scroller: HTMLElement; frame?: number; clientY: number }
+	interface Drag { index: number; pointer: number; queue: typeof player.queue; y: number; scroll: number; offset: number; to: number; rows: Row[]; split?: Split; shifts: number[]; label: number; nodes: HTMLElement[]; from: number; scroller: HTMLElement; frame?: number; clientY: number }
 	interface Press { index: number; pointer: number; x: number; y: number; touch: boolean; node: HTMLElement; timer?: ReturnType<typeof setTimeout> }
 	let drag = $state.raw<Drag>();
 	let press: Press | undefined;
@@ -79,6 +80,8 @@
 		const current = press;
 		if (!current) return;
 		clearTimeout(current.timer);
+		// a row still gliding from the last drop is measured where it ends up
+		for (const node of movable()) for (const animation of node.getAnimations()) animation.finish();
 		const nodes = [...document.querySelectorAll<HTMLElement>('li.upcoming')];
 		const from = nodes.findIndex(node => node === current.node);
 		if (from < 0) return;
@@ -87,11 +90,12 @@
 		const gap = rects.length > 1 ? Math.max(0, rects[1].top - rects[0].bottom) : 0;
 		try { current.node.setPointerCapture(current.pointer); } catch { /* the pointer already ended */ }
 		swipe = undefined;
-		// A pick stays among the picks; the queue would put it at the end of them anyway.
-		const picksEnd = nodes.findLastIndex(node => Number(node.dataset.queueIndex) < end);
-		const last = current.index < end && picksEnd >= 0 ? picksEnd : nodes.length - 1;
-		drag = { last, index: current.index, from, to: from, pointer: current.pointer, queue: player.queue, y: current.y, clientY: event.clientY, scroll: scroller.scrollTop, offset: 0,
-			rows: rects.map(rect => ({ top: rect.top, height: rect.height + gap })), nodes, scroller };
+		// The keep playing label splits the list: picks stay picks, and a keep playing row that passes the label joins them.
+		const at = nodes.findIndex(node => Number(node.dataset.queueIndex) >= end);
+		const label = continuationHead?.getBoundingClientRect();
+		const split = at >= 0 && label && (at > 0 || nodes.length > 1) ? { at, top: at === 0 ? label.top : undefined } : undefined;
+		drag = { index: current.index, from, to: from, pointer: current.pointer, queue: player.queue, y: current.y, clientY: event.clientY, scroll: scroller.scrollTop, offset: 0,
+			rows: rects.map(rect => ({ top: rect.top, height: rect.height + gap })), split, shifts: nodes.map(() => 0), label: 0, nodes, scroller };
 		press = undefined;
 		drag.frame = requestAnimationFrame(autoscroll);
 		track(event.clientY);
@@ -111,11 +115,10 @@
 		if (!current) return;
 		if (current.queue !== player.queue) { endDrag(false); return; }
 		const raw = clientY - current.y + current.scroller.scrollTop - current.scroll;
-		const target = dragTarget(current.rows, current.from, raw);
-		const offset = target.offset;
-		const to = Math.min(target.to, current.last);
-		if (to !== current.to) navigator.vibrate?.(5);
-		drag = { ...current, offset, to, clientY };
+		const { offset, to } = dragTarget(current.rows, current.from, raw, current.split);
+		if (to === current.to) { drag = { ...current, offset, clientY }; return; }
+		navigator.vibrate?.(5);
+		drag = { ...current, offset, to, clientY, ...arrange(current.rows, current.from, to, current.split) };
 	}
 
 	function autoscroll() {
@@ -138,18 +141,35 @@
 		if (!current) return;
 		if (current.frame !== undefined) cancelAnimationFrame(current.frame);
 		suppressClickUntil = performance.now() + 350;
+		const lifted = current.nodes[current.from];
+		const { boxShadow, borderColor, backgroundColor } = getComputedStyle(lifted);
+		const before = new Map([...movable()].map(node => [name(node), node.getBoundingClientRect().top]));
 		if (apply && current.to !== current.from && player.queue === current.queue) {
 			const target = Number(current.nodes[current.to]?.dataset.queueIndex);
 			if (Number.isInteger(target)) { player.move(current.index, target); reorderHint.dismiss(); }
 		}
+		// rows and labels glide from where the drag drew them to where the list put them, the lifted row easing back down
+		void tick().then(() => {
+			if (reducedMotion()) return;
+			for (const node of movable()) {
+				const was = before.get(name(node));
+				const dy = was === undefined ? 0 : was - node.getBoundingClientRect().top;
+				if (name(node) === name(lifted)) node.animate([{ transform: `translateY(${dy}px) scale(1.02)`, boxShadow, borderColor, backgroundColor, zIndex: 2 },
+					{ transform: 'none', boxShadow: '0 0 0 transparent', borderColor: 'transparent', backgroundColor: 'transparent', zIndex: 2 }], springAnimation('snap'));
+				else if (Math.abs(dy) > 0.5) node.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], springAnimation('snap'));
+			}
+		});
 	}
+
+	const movable = () => document.querySelectorAll<HTMLElement>('li.upcoming, .upcoming-list .queue-head');
+	const name = (node: HTMLElement) => node.dataset.queueKey ?? node.id;
 
 	function shift(index: number) {
 		const current = drag;
 		if (!current) return '';
 		const at = current.nodes.findIndex(node => Number(node.dataset.queueIndex) === index);
 		if (at < 0) return '';
-		const y = at === current.from ? current.offset : rowShift(current.rows, current.from, current.to, at);
+		const y = at === current.from ? current.offset : current.shifts[at];
 		return y ? `transform: translateY(${y}px)${at === current.from ? ' scale(1.02)' : ''}` : at === current.from ? 'transform: scale(1.02)' : '';
 	}
 
@@ -176,6 +196,7 @@
 			if (dx > -10 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
 			if (press) { clearTimeout(press.timer); press = undefined; }
 			try { current.node.setPointerCapture(current.pointer); } catch { /* the pointer already ended */ }
+			for (const animation of current.node.getAnimations()) animation.finish();
 			current.node.classList.add('swiping');
 			current.node.parentElement?.classList.add('swiping');
 		}
@@ -332,7 +353,7 @@
 		{/if}
 		{#if picks.length}
 			<section aria-labelledby="queue-picks">
-				<div class="queue-head">
+				<div class="queue-head" id="queue-picks-head">
 					<h2 id="queue-picks">up next</h2>
 					<span class="count">{picks.length}</span>
 				</div>
@@ -345,7 +366,7 @@
 		{/if}
 		{#if tail && continuation.length}
 			<section aria-labelledby="queue-continuation">
-				<div class="queue-head">
+				<div class="queue-head" id="queue-continuation-head" bind:this={continuationHead} class:dragging={!!drag} style={drag?.label ? `transform: translateY(${drag.label}px)` : ''}>
 					<h2 id="queue-continuation">{tail.label}</h2>
 					<span class="count">{continuation.length}</span>
 				</div>
@@ -448,7 +469,8 @@
 	.upcoming:global(.leaving) { pointer-events: none; overflow: hidden; }
 	.upcoming:global(.leaving.swiping) { overflow: visible; }
 	.upcoming { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; cursor: grab; }
-	.upcoming.dragging { transition: transform var(--spring-snap-ms) var(--spring-snap); cursor: grabbing; }
+	.upcoming.dragging, .queue-head.dragging { transition: transform var(--spring-snap-ms) var(--spring-snap); }
+	.upcoming.dragging { cursor: grabbing; }
 	.upcoming.lifted { position: relative; z-index: 2; transition: none; border-color: var(--accent); box-shadow: 0 0.6rem 1.4rem rgb(0 0 0 / 0.25); }
 	.drag-handle { display: grid; place-items: center; min-width: 2.25rem; height: 2.75rem; touch-action: none; cursor: grab; color: var(--muted); user-select: none; }
 	.drag-handle:active { cursor: grabbing; }
