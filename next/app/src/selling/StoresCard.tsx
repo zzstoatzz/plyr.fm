@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { formatPrice } from '@plyr/next-core/access/policy';
 import { openProviders, type ReceiptProvider, type StoreProduct } from '@plyr/next-core/access/providers';
-import { productLine, productNote, publicRecords, shopHandle, withoutStore, withStore, type Store } from '@plyr/next-core/access/stores';
+import { findStorefront, productLine, productNote, publicRecords, shopHandle, withoutStore, withStore, type Store } from '@plyr/next-core/access/stores';
 import type { SellingSettings } from '@plyr/next-core/selling';
 import { memberDid } from '../access/policy-pds';
 import { api } from '../api-client';
@@ -78,9 +78,8 @@ function ConnectSheet({ provider, address: initial, storefront: initialStorefron
   const look = async () => {
     setProblem(''); setFound(undefined); setLooking(true);
     try {
-      const storefront = provider.storefront ? provider.storefront.did(storefrontAddress) : undefined;
-      if (provider.storefront && !storefront) { setProblem(`that isn't a web address. it looks like ${provider.storefront.placeholder}.`); return; }
       const shop = await memberDid(address);
+      const storefront = await findStorefront(provider, storefrontAddress, (id, did) => api.checkStorefront(id, did));
       const products = await provider.products(shop, publicRecords(), storefront);
       if (!products.length) setProblem(`nothing is for sale on ${provider.name} from ${address.trim().replace(/^@/, '')} yet.`);
       else setFound({ shop, storefront, products });

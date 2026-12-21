@@ -25,6 +25,7 @@ const stats = @import("stats.zig");
 const tracks = @import("tracks.zig");
 const waveforms = @import("waveforms.zig");
 const playback_problems = @import("playback_problems.zig");
+const stores = @import("stores.zig");
 const get_artist = @import("../internal/application/get_artist.zig");
 const query = @import("../internal/http/query.zig");
 const track_id = @import("../internal/identity/track_id.zig");
@@ -62,6 +63,7 @@ pub const Method = enum {
     getActorLikes,
     getIngestStatus,
     getTrackWaveform,
+    checkStorefront,
 
     fn isProcedure(self: Method) bool {
         return switch (self) {
@@ -209,6 +211,7 @@ pub fn handle(
         },
         .getIngestStatus => try health.ingest(request, allocator, app.io, app.ingest_status_store, app.cors, request_id),
         .getTrackWaveform => try waveforms.get(request, allocator, app.waveform_store, app.cors, request_id),
+        .checkStorefront => try stores.checkStorefront(request, allocator, app.io, app.managed_space, app.space_caches, app.cors, request_id),
     }
 }
 

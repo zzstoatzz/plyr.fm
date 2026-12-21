@@ -45,7 +45,30 @@ pub const Verifier = struct {
     /// the receipt record type it reads, which rules name as their `format`
     format: []const u8,
     holds_fn: *const fn (std.mem.Allocator, Records, []const u8, policy.Receipt) anyerror!bool,
+    /// for formats signed by a seller's own storefront DID: is this DID
+    /// document one that can sign them? Lets an artist's typo show up when
+    /// they connect, not as receipts that never count.
+    storefront_fn: ?*const fn (std.mem.Allocator, std.json.Value, []const u8) bool = null,
 };
+
+pub const StorefrontCheck = enum { store, not_a_store, unreachable_address, unknown_provider };
+
+/// Is `did` a storefront that can sign `provider`'s receipts?
+pub fn checkStorefront(a: std.mem.Allocator, verifiers: []const Verifier, records: Records, provider: []const u8, did: []const u8) !StorefrontCheck {
+    for (verifiers) |verifier| {
+        if (!std.mem.eql(u8, verifier.id, provider)) continue;
+        const check = verifier.storefront_fn orelse return .unknown_provider;
+        const document = records.document(a, did) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            // HTML or anything else that isn't a DID document is not a store
+            error.InvalidDidDocument, error.SyntaxError, error.UnexpectedToken, error.UnexpectedEndOfInput => return .not_a_store,
+            error.InvalidIdentity => return .not_a_store,
+            else => return .unreachable_address,
+        } orelse return .not_a_store;
+        return if (check(a, document, did)) .store else .not_a_store;
+    }
+    return .unknown_provider;
+}
 
 /// The verifiers plyr ships. Each still needs `RECEIPT_PROVIDERS` to run.
 pub const builtin = [_]Verifier{bazaar.verifier};

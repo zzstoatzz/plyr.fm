@@ -31,7 +31,22 @@ const providers = @import("providers.zig");
 pub const id = "bazaar";
 pub const receipt_collection = "diamonds.whereditgo.bazaar.purchase.receipt";
 
-pub const verifier: providers.Verifier = .{ .id = id, .format = receipt_collection, .holds_fn = holds };
+pub const verifier: providers.Verifier = .{ .id = id, .format = receipt_collection, .holds_fn = holds, .storefront_fn = isStorefront };
+
+/// Can `document` sign bazaar receipts as `did`: its own document, with a
+/// live key it controls? What a seller's bazaar web address must lead to.
+fn isStorefront(a: std.mem.Allocator, document: std.json.Value, did: []const u8) bool {
+    if (!eql(string(document, "id"), did)) return false;
+    const methods = field(document, "verificationMethod") orelse return false;
+    if (methods != .array) return false;
+    for (methods.array.items) |method| {
+        if (!eql(string(method, "controller"), did)) continue;
+        const revoked = field(method, "revoked");
+        if (revoked != null and !(revoked.? == .bool and !revoked.?.bool)) continue;
+        if (publicKey(a, string(method, "publicKeyMultibase") orelse continue) != null) return true;
+    }
+    return false;
+}
 
 fn holds(a: std.mem.Allocator, records: providers.Records, reader: []const u8, receipt: policy.Receipt) anyerror!bool {
     var document: ?std.json.Value = null;
@@ -302,4 +317,22 @@ test "a track sold alone opens for buyers of its album too: an item counts when 
         break :blk item;
     } });
     try std.testing.expect(!try signed(a, records.fixture.document, shop, forged, records.fixture.buyer));
+}
+
+test "a bazaar storefront is a DID document with a live key it controls" {
+    const a = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const fixture = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), fixture_json, .{});
+    const document = fixture.object.get("document").?;
+    try std.testing.expect(isStorefront(arena.allocator(), document, shop));
+    // the address must be the document's own DID
+    try std.testing.expect(!isStorefront(arena.allocator(), document, "did:web:shop.example"));
+    // a page that isn't a store: a DID document with no keys
+    const bare = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), "{\"id\":\"did:web:shop.example\"}", .{});
+    try std.testing.expect(!isStorefront(arena.allocator(), bare, "did:web:shop.example"));
+    const revoked = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(),
+        \\{"id":"did:web:shop.example","verificationMethod":[{"id":"did:web:shop.example#k","controller":"did:web:shop.example","revoked":true,"publicKeyMultibase":"zDnaexqVcfUB2KLhf1htc8KKKiYjZLtLdjXEevW8unvAVDvKp"}]}
+    , .{});
+    try std.testing.expect(!isStorefront(arena.allocator(), revoked, "did:web:shop.example"));
 }

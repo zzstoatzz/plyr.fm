@@ -10,7 +10,7 @@ import { resolveHandle, signsUnderHeldNames } from '../../core/src/auth-state.ts
 import { preferenceTransport } from '../../core/src/preference-transport.ts';
 import { readSelling, normalizeLink, storeName, withBuyLink } from '../../core/src/selling.ts';
 import { openProviders, receiptProvider, type ReceiptProvider, type StoreProduct } from '../../core/src/access/providers.ts';
-import { publicRecords, shopHandle, storeProducts, withStore, withoutStore, productDetail, productLine } from '../../core/src/access/stores.ts';
+import { findStorefront, publicRecords, shopHandle, storeProducts, withStore, withoutStore, productDetail, productLine } from '../../core/src/access/stores.ts';
 import { listPolicies, memberDid } from '../../core/src/access/policy-read.ts';
 import { trackSpace, formatPrice, type Policy } from '../../core/src/access/policy.ts';
 import { trackAudience } from '../../core/src/access/audience.ts';
@@ -200,14 +200,12 @@ async function artistRead(did: string) {
   return api.artist(did).catch(error => { if (error instanceof ApiError && error.status === 404) return undefined; throw error; });
 }
 
-/** the storefront DID a store's receipts are signed by, for stores that ask for one */
-function storefrontDid(provider: ReceiptProvider, flags: Record<string, string[]>): string | undefined {
+/** the storefront DID a store's receipts are signed by, for stores that ask for one, once a store answers there */
+async function storefrontDid(provider: ReceiptProvider, flags: Record<string, string[]>): Promise<string | undefined> {
   if (!provider.storefront) return undefined;
   const text = flags.storefront?.[0];
   if (!text) throw new UsageError(`${provider.name} needs --storefront: ${provider.storefront.ask}, e.g. ${provider.storefront.placeholder}.`);
-  const did = provider.storefront.did(text);
-  if (!did) throw new UsageError(`"${text}" isn't a web address. it looks like ${provider.storefront.placeholder}.`);
-  return did;
+  return findStorefront(provider, text, (id, did) => api.checkStorefront(id, did)).catch(error => { throw new UsageError(error instanceof Error ? error.message : String(error)); });
 }
 
 async function shopDid(text: string): Promise<string> {
@@ -254,7 +252,7 @@ async function products(flags: Record<string, string[]>) {
   if (flags.shop) {
     const provider = receiptProvider(flags.store?.[0] ?? '');
     if (!provider) throw new UsageError('say which store with --store (plyr.fm knows: bazaar).');
-    const list = await provider.products(await shopDid(flags.shop[0]), publicRecords(), storefrontDid(provider, flags));
+    const list = await provider.products(await shopDid(flags.shop[0]), publicRecords(), await storefrontDid(provider, flags));
     printProducts(list);
     return;
   }
@@ -288,7 +286,7 @@ async function connectStore(providerId: string | undefined, shopText: string | u
   if (!artist) throw new UsageError(NO_PROFILE);
   const provider = openProviders(artist.store_providers).find(item => item.id === providerId);
   if (!provider) throw new UsageError(receiptProvider(providerId) ? 'plyr.fm doesn’t count purchases from that store for your account yet.' : `plyr.fm doesn’t know a store called "${providerId}".`);
-  const storefront = storefrontDid(provider, flags);
+  const storefront = await storefrontDid(provider, flags);
   const shop = await shopDid(shopText);
   const list = await provider.products(shop, publicRecords(), storefront);
   if (!list.length) throw new UsageError(`${shopText} has nothing for sale on ${provider.name}. check the shop handle.`);

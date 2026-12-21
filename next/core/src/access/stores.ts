@@ -15,6 +15,25 @@ export interface Store {
 }
 
 export const MAX_STORES = 8;
+
+/** what the appview found at a storefront address (fm.plyr.unspecced.checkStorefront) */
+export type StorefrontCheck = 'store' | 'not_a_store' | 'unreachable_address';
+
+/**
+ * the storefront DID for the web address an artist typed, once the appview
+ * has seen a store there; otherwise a plain error saying what's wrong, shown
+ * beside the field. stores that don't ask for a storefront need none.
+ */
+export async function findStorefront(provider: ReceiptProvider, address: string, check: (provider: string, storefront: string) => Promise<StorefrontCheck>): Promise<string | undefined> {
+  if (!provider.storefront) return undefined;
+  const did = provider.storefront.did(address);
+  if (!did) throw new PlainError(`that isn't a web address. it looks like ${provider.storefront.placeholder}.`);
+  const host = did.slice('did:web:'.length);
+  const result = await check(provider.id, did);
+  if (result === 'not_a_store') throw new PlainError(`${host} isn't a ${provider.name} store. use the address your ${provider.name} runs at.`);
+  if (result !== 'store') throw new PlainError(`couldn't reach ${host}. check the address and try again.`);
+  return did;
+}
 const DID = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
 
 /** the stores part of the account's settings */

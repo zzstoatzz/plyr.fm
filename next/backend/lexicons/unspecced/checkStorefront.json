@@ -1,0 +1,28 @@
+{
+  "lexicon": 1,
+  "id": "fm.plyr.unspecced.checkStorefront",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Whether a DID is a storefront that can sign a store's receipts, for stores whose receipts are signed by each seller's own storefront (bazaar). Checked when an artist connects a store, so a mistyped address shows then. store: its DID document has a live key it controls. not_a_store: no DID document there, or one that can't sign. unreachable_address: the address didn't answer.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "provider": { "type": "string", "description": "The store's id, e.g. bazaar." },
+          "storefront": { "type": "string", "format": "did", "description": "The storefront's DID, e.g. did:web:shop.example.com." }
+        },
+        "required": ["provider", "storefront"]
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["result"],
+          "properties": {
+            "result": { "type": "string", "knownValues": ["store", "not_a_store", "unreachable_address"] }
+          }
+        }
+      }
+    }
+  }
+}

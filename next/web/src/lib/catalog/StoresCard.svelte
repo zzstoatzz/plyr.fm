@@ -4,7 +4,7 @@
   import { formatPrice } from '@plyr/next-core/access/policy';
   import { memberDid } from '@plyr/next-core/access/policy-read';
   import { openProviders, type ReceiptProvider, type StoreProduct } from '@plyr/next-core/access/providers';
-  import { productLine, productNote, publicRecords, shopHandle, withoutStore, withStore, type Store } from '@plyr/next-core/access/stores';
+  import { findStorefront, productLine, productNote, publicRecords, shopHandle, withoutStore, withStore, type Store } from '@plyr/next-core/access/stores';
   import type { SellingSettings } from '@plyr/next-core/selling';
   import { api } from '$lib/api';
   import Sheet from '$lib/ui/Sheet.svelte';
@@ -60,9 +60,8 @@
     if (!connecting) return;
     problem = ''; found = undefined; looking = true;
     try {
-      const storefront = connecting.storefront ? connecting.storefront.did(storefrontAddress) : undefined;
-      if (connecting.storefront && !storefront) { problem = `that isn't a web address. it looks like ${connecting.storefront.placeholder}.`; return; }
       const shop = await memberDid(address);
+      const storefront = await findStorefront(connecting, storefrontAddress, (provider, did) => api.checkStorefront(provider, did, controller?.signal));
       const products = await connecting.products(shop, publicRecords(controller?.signal), storefront);
       if (!products.length) problem = `nothing is for sale on ${connecting.name} from ${address.trim().replace(/^@/, '')} yet.`;
       else found = { shop, storefront, products };
