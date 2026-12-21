@@ -9,10 +9,12 @@
   import { player } from '$lib/player.svelte';
   import { toast } from '$lib/toast.svelte';
   import PlayButton from '$lib/ui/PlayButton.svelte';
+  import { ownerName } from '@plyr/next-core/collections/everyones-playlists';
   import CollectionArtwork from './CollectionArtwork.svelte';
+  import Artwork from '$lib/ui/Artwork.svelte';
 
   /** the library's playlists as a cover grid; each cover plays its playlist without opening it. */
-  let { lists, first }: { lists: ListSummary[]; first?: Snippet } = $props();
+  let { lists, first, owners = false }: { lists: ListSummary[]; first?: Snippet; /** say whose each playlist is (everyone's playlists, not your own) */ owners?: boolean } = $props();
   // members read on the first press, so the button can tell when its playlist is the one on air
   let members = $state<Record<string, Track[]>>({});
 
@@ -40,7 +42,11 @@
       <a href={`/playlist/${encodeURIComponent(list.id)}`}>
         <span class="art"><CollectionArtwork {list} /></span>
         <strong class="truncate">{#if spacePlaylists.isOnlyYou(list)}<span class="lock" role="img" aria-label="only you"><Icon name="lock" size={14} /></span>{/if}{name(list)}</strong>
-        <span class="subtle">{list.metrics.member_count} {list.metrics.member_count === 1 ? 'track' : 'tracks'}</span>
+        {#if owners && list.owner.profile}
+          <span class="by"><span class="face"><Artwork src={list.owner.profile.avatar_url ?? undefined} fallbackIcon="user" /></span><span class="truncate">{ownerName(list)}</span><span class="n">· {list.metrics.member_count}</span></span>
+        {:else}
+          <span class="subtle">{list.metrics.member_count} {list.metrics.member_count === 1 ? 'track' : 'tracks'}</span>
+        {/if}
       </a>
       {#if list.metrics.member_count}
         <PlayButton class="cover-play" name={name(list)} context={tracksContext(members[list.id] ?? [])} start={() => void start(list)} />
@@ -56,6 +62,9 @@
   a { display: grid; gap: 0.3rem; min-width: 0; color: inherit; }
   .art { display: block; border-radius: 0.6rem; overflow: hidden; margin-bottom: 0.35rem; }
   .subtle { color: var(--faint); }
+  .by { display: flex; align-items: center; gap: 0.4rem; min-width: 0; color: var(--faint); }
+  .by .n { flex: none; }
+  .face { flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%; overflow: hidden; }
   /* sits on the cover's bottom-right corner: the cover is square, so its edge is the li's width down */
   li :global(.cover-play) { position: absolute; right: 0.6rem; top: calc(100cqw - 3.35rem); width: 2.75rem; height: 2.75rem; border: 0; border-radius: 999px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 16px rgb(0 0 0 / 0.35); transition: opacity 0.15s, transform 0.15s; }
   li { container-type: inline-size; }

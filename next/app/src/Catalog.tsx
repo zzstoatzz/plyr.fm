@@ -14,7 +14,6 @@ import { tracksContext } from '@plyr/next-core/play-context';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { LoadMore } from './LoadMore';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
 import { PauseGlyph as PauseIcon, PlayGlyph as PlayIcon } from './PlayerGlyph';
 import { api } from './api-client';
@@ -22,10 +21,11 @@ import { spacePlaylists } from './collections/only-you';
 import { OnlyYouPlaylist } from './collections/OnlyYouPlaylist';
 import { type Track } from '@plyr/next-core/api';
 import {
-  Heading, ListRows, Status, trackCount,
-  usePages, useResource, type Play, type TrackActions,
+  Heading, Status, trackCount,
+  useResource, type Play, type TrackActions,
 } from './CatalogPieces';
 import { Search } from './Search';
+import { PlaylistsBrowse } from './PlaylistsBrowse';
 import { Home } from './Home';
 import { CollectionHero } from './CollectionHero';
 import { TrackPresentation } from './TrackPresentation';
@@ -49,7 +49,6 @@ import { TrackSelling } from './selling/TrackSelling';
 import { BlockedNotice } from './moderation/BlockedNotice';
 import { useBlocked } from './moderation/blocking';
 
-const loadPlaylists = (cursor?: string) => api.playlists({ limit: 30, cursor });
 
 function TrackPlayCount({ track }: { track: Track }) {
   const count = usePlayCount(track.id, track.metrics.play_count);
@@ -174,16 +173,6 @@ function Collection({ id, album, onPlay }: { id: string; album: boolean; onPlay:
   </>;
 }
 
-function Playlists() {
-  const lists = usePages(loadPlaylists);
-  return <>
-    <Heading main>playlists</Heading>
-    <ListRows lists={lists.data} />
-    <Status loading={lists.loading} error={lists.error} retry={lists.more} empty={!lists.data.length ? 'no playlists yet.' : undefined} />
-    <LoadMore more={lists.cursor} loading={lists.loading} error={lists.error} load={lists.more} />
-  </>;
-}
-
 export type CatalogScreen = 'home' | 'search' | 'playlists' | 'track' | 'album' | 'playlist' | 'artist' | 'library' | 'liked';
 
 export function Catalog({
@@ -196,7 +185,7 @@ export function Catalog({
   let content: ReactNode;
   if (screen === 'home') return <Home onPlay={onPlay} />;
   else if (screen === 'search') content = <Search onPlay={onPlay} />;
-  else if (screen === 'playlists') content = <Playlists />;
+  else if (screen === 'playlists') content = <PlaylistsBrowse />;
   else if (screen === 'library' || screen === 'liked') content = <Library likesOnly={screen === 'liked'} onPlay={onPlay} />;
   else if (screen === 'track' && id) content = <TrackDetail key={id} id={id} onPlay={onPlay} onEnqueue={onEnqueue} trackActions={trackActions} />;
   else if ((screen === 'album' || screen === 'playlist') && id) {
