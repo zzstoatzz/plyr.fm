@@ -42,6 +42,9 @@ jobs:
         run: |
           set -euo pipefail
           # by DID: resolving the handle has flaked in the docs deploy
+          [[ "$TANGLED_PASSWORD" =~ [[:space:]] ]] && echo "has whitespace"
+          [[ "$TANGLED_PASSWORD" =~ ^[a-z2-7]{4}(-[a-z2-7]{4}){3}$ ]] && echo "app password shape" || echo "other shape"
+          TANGLED_PASSWORD="${TANGLED_PASSWORD//[[:space:]]/}"
           tangled auth login did:plc:vs3hnzq2daqbszxlysywzy54
           # the first run makes the repo
           tangled repo view -R "$REPO" > /dev/null || tangled repo create plyr.fm --knot knot1.tangled.sh \
