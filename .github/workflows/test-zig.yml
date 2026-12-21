@@ -71,7 +71,7 @@ jobs:
       # unchanged dependencies are not recompiled
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       # a cache saved before trim-zig-cache forgot manifests can still answer
       # "hit" for a binary it no longer holds
@@ -209,7 +209,7 @@ jobs:
       # unchanged dependencies are not recompiled
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       # a cache saved before trim-zig-cache forgot manifests can still answer
       # "hit" for a binary it no longer holds
@@ -273,7 +273,7 @@ jobs:
       # unchanged dependencies are not recompiled
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       # a cache saved before trim-zig-cache forgot manifests can still answer
       # "hit" for a binary it no longer holds

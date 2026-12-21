@@ -122,7 +122,7 @@ does not enable them. [FFmpeg documents these defaults](https://ffmpeg.org/ffmpe
 The regression verifies an HTTP-referencing manifest makes zero requests and a
 local concat manifest cannot read another file. These restrictions are specific
 to this new execution path; legacy transcoding is unchanged.
-The Docker build runs the executor tests with its pinned Zig 0.17.0 and static
+The Docker build runs the executor tests with its pinned Zig 0.17.1 and static
 ffmpeg 7.0.2, so host-toolchain results alone cannot satisfy the release check.
 
 ## runtime constraints
