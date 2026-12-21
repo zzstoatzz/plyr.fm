@@ -23,7 +23,7 @@ part, or by manual dispatch. Never deploy from a laptop.
 | part | workflow | where it runs |
 |---|---|---|
 | api + jetstream ingester (`next/backend`) | `deploy-next.yml` | Fly `plyr-api-zig-canary` → api.plyr.fm (and api.next.plyr.fm, kept as a DID) |
-| web (`next/web`, `next/core`) | `check-svelte-next.yml` | Cloudflare Pages `plyr-fm-next` → plyr.fm (`target=preview` dispatch builds to `plyr-fm-next-svelte` first) |
+| web (`next/web`, `next/core`) | `check-svelte-next.yml` | Cloudflare Pages `plyr-fm-next` → plyr.fm |
 | iOS app JS | `next-ota.yml` | Expo over-the-air update |
 | iOS app builds | `next-testflight.yml` / nate's mac | TestFlight |
 | audio + image workers | `deploy-next-audio.yml` | Cloudflare Workers + R2 |
@@ -36,11 +36,12 @@ part, or by manual dispatch. Never deploy from a laptop.
 | lexicons + permission sets | `publish-lexicons.yml` | plyr.fm's PDS |
 | radio | `deploy-radio.yml` (dispatch) | Fly `plyr-radio` |
 
-The database is the Neon branch marked `plyr-zig-next` (project `plyr-stg`,
-named before staging was retired; it is production). `scripts/migrate` in
+The database is the Neon branch marked `plyr-zig-next` (Neon project `plyr`,
+named `plyr-stg` until 2026-12-21). `scripts/migrate` in
 `next/backend` refuses any database without that marker.
 
 After a deploy, the post-deploy live checks run as the dedicated live-check
 accounts on pds.plyr.fm and delete the test tracks they upload. A bad deploy is
 fixed forward or reverted with another merge; the web deploy records the
-previous Pages deployment ID for a rollback.
+previous Pages deployment ID for a rollback. There is no preview site either:
+check web changes locally.

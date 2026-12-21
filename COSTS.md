@@ -20,7 +20,7 @@ estimates to within a few dollars.
 | provider | monthly | what it is |
 |---|---:|---|
 | **Fly.io** | **$31.26** | next api, jams + its redis, processing, radio, moderation worker |
-| **Neon** | **$19.70** | `plyr-stg`, next's live database (~22,250 CU-s/day, Dec 13–19, at $0.106/CU-h). It has 11 branches and Launch includes 10, so there may be ~$1.50 more |
+| **Neon** | **$19.70** | `plyr` (was `plyr-stg`), next's live database (~22,250 CU-s/day, Dec 13–19, at $0.106/CU-h). 2 branches since 2026-12-21 |
 | **AuDD** | **$5** | base plan; overage not visible from here |
 | **Modal** | **$3.11** | CLAP embeddings, last 30 days |
 | **Cloudflare** | **$2.06** | R2 (audio-prod, images-prod, next's buckets) + ~$1 domain; Pages free |
@@ -37,7 +37,7 @@ Not counted: turbopuffer (bill not visible), Logfire (shared $49 plan, doesn't s
 - **12-20 deleted** (nate's go): Fly apps relay-api, relay-api-staging, plyr-transcoder(+staging),
   plyr-redis(+stg), plyr-moderation; Neon `plyr-prd` + `plyr-moderation`; R2 `audio-staging`
   and `audio-private-staging`. That saved about $1 more (disk for stopped machines + volumes).
-- **kept**: `audio-prod` / `images-prod` (old tracks still play from them), Neon `plyr-stg` (next).
+- **kept**: `audio-prod` / `images-prod` (old tracks still play from them), Neon `plyr-stg` (next; renamed `plyr` 12-21).
 - **final dump** of `plyr-prd` and `plyr-moderation` (restore-verified, row counts matched)
   is in R2 `plyr-pds/legacy/plyr-prd-final-2026-12-20/` and on nate's mac.
 
@@ -180,6 +180,7 @@ in `my-prefect-server`, not in this repo.
 - The live feed itself: `https://hub.waow.tech/api/costs.json` (filter `project=="plyr.fm"`).
 
 ## changelog
+- **2026-12-21** — staging + dev leftovers deleted (no staging from now on; merge = production): Pages `plyr-fm-stg`, `plyr-fm`, `plyr-fm-next-svelte`; R2 `images-staging`, `audio-dev`, `audio-private-dev`, `images-dev`; Neon `plyr-dev` + 9 archived branches (back under Launch's 10); Fly `plyr-radio-preview`. Neon `plyr-stg` renamed `plyr`. Backups on nate's mac (`~/tangled.org/_backups/`).
 - **2026-12-20** — legacy deleted (see summary): ~$96/mo before the 12-13 stop, ~$61 now (+$4.76 PDS). dead legacy workflows removed from `.github/workflows`.
 - **2026-10-22** — staging is on demand (#2202): the `app` scales to zero and `worker` +
   `jetstream` run only while a test or a manual wake needs them (`just staging-up` /

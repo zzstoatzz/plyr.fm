@@ -52,7 +52,7 @@ There is no staging; a merge to `main` ships to production. See
 
 | project | ID | purpose |
 |---|---|---|
-| `plyr-stg` | `frosty-math-37367092` | production: next's database is its `next-zig` branch (the name predates the staging teardown) |
+| `plyr` | `frosty-math-37367092` | production: next's database is its `next-zig` branch (project was named `plyr-stg` until 2026-12-21) |
 
 ### Fly.io
 
@@ -69,7 +69,6 @@ There is no staging; a merge to `main` ships to production. See
 | project | production branch | domain |
 |---|---|---|
 | `plyr-fm-next` | see `check-svelte-next.yml` | `plyr.fm`, `www.plyr.fm`, `next.plyr.fm` |
-| `plyr-fm-next-svelte` | `main` | preview builds (`target=preview`) |
 
 ## moderation credential matrix
 
