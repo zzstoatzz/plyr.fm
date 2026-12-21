@@ -117,7 +117,8 @@ async function verify(browser, origin, width, scheme) {
     await dialog.getByText('now: morning', { exact: true }).waitFor();
     // the track's ⋯ menu sits in the header like iOS now playing's: playlist, download, artist, report all live there
     const more = header.getByRole('button', { name: /^More actions for / });
-    assert.ok(await more.isVisible(), `${width} ${scheme}: now playing has the track's ⋯ menu in its header`);
+    // waits rather than snapshots: the header can settle a frame after the chapter line paints (it failed that way in CI once)
+    await more.waitFor({ state: 'visible', timeout: 5000 }).catch(() => assert.fail(`${width} ${scheme}: now playing has the track's ⋯ menu in its header`));
     await more.click();
     await page.getByRole('group', { name: /^Actions for / }).getByText(/^(add to playlist|sign in to save)$/).waitFor();
     await page.keyboard.press('Escape');
