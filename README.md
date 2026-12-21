@@ -24,23 +24,14 @@ agents can start at [llms.txt](https://plyr.fm/llms.txt).
 
 ## develop
 
-needs [Bun](https://bun.sh) and [Node.js](https://nodejs.org) 22. the API also needs [Zig](https://ziglang.org), [uv](https://docs.astral.sh/uv/) and [just](https://just.systems).
+needs [just](https://just.systems) and [Bun](https://bun.sh).
 
 ```sh
-cd next
-bun install --frozen-lockfile
-(cd web && bun run dev)                     # the site at http://127.0.0.1:5174
-(cd app && bun run ios)                     # the iOS app, on a Mac with Xcode
-```
-
-check the parts you changed:
-
-```sh
-bun run check:boundaries                    # workspace imports
-(cd core && bun run check && bun run test)  # shared TypeScript
-(cd web && bun run check && bun run test)   # the site
-(cd app && bun run check && bun run test)   # the iOS app
-(cd backend && just check)                  # the API
+just dev        # the site at http://127.0.0.1:5174
+just check      # check and test the site
+just ios        # the iOS app, needs Xcode and Node.js
+just check-app  # check and test the iOS app
+just check-api  # check and test the API, needs Zig and uv
 ```
 
 the local site talks to the live API, so anything you do while signed in is real.
