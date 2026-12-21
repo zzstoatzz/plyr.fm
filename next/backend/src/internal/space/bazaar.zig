@@ -62,7 +62,11 @@ fn holds(a: std.mem.Allocator, records: providers.Records, reader: []const u8, r
     }
     if (candidates.items.len == 0) return false;
     // a kept document may predate a key change: read it again once, for this check only
-    const fresh = (try records.fresh(a, receipt.issuer)) orelse return false;
+    // a receipt the store's key doesn't vouch for stays a no, even when the store can't be reached
+    const fresh = (records.fresh(a, receipt.issuer) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return false,
+    }) orelse return false;
     for (candidates.items) |value| if (try signed(a, fresh, receipt.issuer, value, reader)) return true;
     return false;
 }
