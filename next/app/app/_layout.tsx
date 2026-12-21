@@ -27,6 +27,7 @@ import { TermsHost } from '../src/TermsPrompt';
 import { LegacyGatedHost } from '../src/LegacyGated';
 import { SiriHost } from '../src/siri/SiriHost';
 import { AccountSheet } from '../src/account/AccountSheet';
+import { LinksMenu } from '../src/LinksMenu';
 import { onLastTabHold } from '../modules/tab-hold';
 
 export default function RootLayout() {
@@ -109,6 +110,7 @@ function Shell() {
           {showBack && <Pressable accessibilityRole="button" accessibilityLabel="Back"
             onPress={() => router.canGoBack() ? router.back() : router.replace('/')}
             style={{ width: 44, minHeight: 44, justifyContent: 'center' }}><ArrowLeft color={theme.text} size={22} /></Pressable>}
+          {path === '/' && <LinksMenu />}
           {tabTitle ? <Text accessibilityRole="header" aria-level={1} numberOfLines={1}
             style={{ flex: 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 26 * theme.scale, fontWeight: '800', letterSpacing: -0.8, textTransform: 'lowercase' }}>{tabTitle}</Text>
             : detail ? <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', color: theme.muted, fontSize: 14 * theme.scale, fontWeight: '600', textTransform: 'lowercase' }}>{detailTitle}</Text>
