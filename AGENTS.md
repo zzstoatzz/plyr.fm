@@ -24,7 +24,7 @@ Use the root and component justfiles for development commands.
 
 ## development and checks
 
-The commands for each part of the app are in [next/README.md](next/README.md#develop).
+The commands for each part of the app are in [README.md](README.md#develop).
 
 Use `just loq-relax <file>` for justified file-size limit changes; do not edit
 `loq.toml` manually or compress code to satisfy it. Migrations use
