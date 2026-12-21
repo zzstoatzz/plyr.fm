@@ -38,8 +38,8 @@ nate once, in plain words, to reply with a yes, and keep the rest (build, valida
 From a fresh worktree of `origin/main` (never the shared checkout; another thread may be building):
 
 ```sh
-git -C ~/tangled.org/plyr.fm/plyr.fm fetch origin main
-git -C ~/tangled.org/plyr.fm/plyr.fm worktree add --detach ~/tangled.org/plyr-ship-$(date +%s) origin/main
+git -C ~/tangled.org/zzstoatzz.io/plyr.fm fetch origin main
+git -C ~/tangled.org/zzstoatzz.io/plyr.fm worktree add --detach ~/tangled.org/plyr-ship-$(date +%s) origin/main
 cd <worktree>/next && bun install --frozen-lockfile && cd app
 npx --no-install expo-updates fingerprint:generate --platform ios | jq -r .hash   # ~3 s
 git tag -l 'next-ios/*' --sort=-v:refname | head -1                   # last shipped build
