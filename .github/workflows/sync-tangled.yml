@@ -1,0 +1,49 @@
+name: sync tangled
+
+# plyr.fm's links point at the code on tangled.org, so every merge copies main
+# there. fast-forward only: if tangled's main has commits this one lacks, it fails
+# instead of overwriting them. plyr.fm is a collaborator on the tangled repo.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-tangled
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REPO: zzstoatzz.io/plyr.fm
+      CLI_SHA256: 944590f226f60447f89186feb1c06287eb1460843dacec5753e415081a0edb73
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: install the tangled cli
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o tangled.tar.gz https://tangled.org/tangled.org/core/tags/cli-v0.1.0/download/tangled-v0.1.0-x86_64-linux.tar.gz
+          echo "$CLI_SHA256  tangled.tar.gz" | sha256sum -c -
+          tar -xzf tangled.tar.gz
+          echo "$RUNNER_TEMP/tangled-v0.1.0-x86_64-linux/bin" >> "$GITHUB_PATH"
+      - name: push main
+        env:
+          TANGLED_PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # by DID: resolving the handle has flaked in the docs deploy
+          tangled auth login did:plc:vs3hnzq2daqbszxlysywzy54
+          git remote add tangled "https://tangled.org/$REPO"
+          tangled auth setup-git -R "$REPO"
+          git push tangled HEAD:refs/heads/main
+          test "$(git ls-remote tangled refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
