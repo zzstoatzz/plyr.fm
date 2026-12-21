@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { marqueePlan } from '@plyr/next-core/marquee';
+	import { reducedMotion, reducedMotionQuery } from '$lib/motion';
 
 	/** One line that never wraps: text wider than its line glides through it on a loop, or ends in an ellipsis with reduced motion. */
 	let { text }: { text: string } = $props();
@@ -15,8 +16,8 @@
 		if (!box || !line) return;
 		void text;
 		const measure = () => { boxWidth = box!.clientWidth; textWidth = line!.getBoundingClientRect().width; };
-		const motion = matchMedia('(prefers-reduced-motion: reduce)');
-		const motionChanged = () => { reduced = motion.matches; };
+		const motion = matchMedia(reducedMotionQuery);
+		const motionChanged = () => { reduced = reducedMotion(); };
 		const resized = new ResizeObserver(measure);
 		resized.observe(box);
 		resized.observe(line);
