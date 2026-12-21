@@ -176,7 +176,8 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
       const top = monthTops.current.get(month.key);
       if (top !== undefined && wallTop.current + top <= scrolled + under() + 24 && top > best) { key = month.key; best = top; }
     }
-    return key;
+    // before the first heading reaches the top, the newest month is the one on screen
+    return key ?? rail.find(month => month.count)?.key;
   }, [scrolled, rail]);
   // a month past the covers drawn so far draws them first, then scrolls once its heading has a place
   const jump = (key: string) => {
