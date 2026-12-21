@@ -132,7 +132,9 @@ async function sections(browser, origin) {
   await label.waitFor();
   await page.goBack();
   await rows.nth(8).getByRole('button', { name: /add .* to queue/i }).click();
-  await page.goto(origin + '/queue');
+  await page.getByTestId('toast').filter({ hasText: tracks[8].metadata.title }).getByRole('button', { name: /view queue/ }).click();
+  await page.waitForURL(url => url.pathname === '/queue');
+  await page.locator('section[aria-labelledby="queue-picks"] .count').filter({ hasText: '1' }).waitFor();
   await queued.nth(4).waitFor();
   await page.getByTestId('queue-hint').getByRole('button', { name: 'got it' }).click();
   const touch = await context.newCDPSession(page);
