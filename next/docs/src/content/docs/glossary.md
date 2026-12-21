@@ -11,7 +11,7 @@ move to a different one and take it all with you.
 
 **record**: one thing saved in your account, like a track, a like or a playlist.
 
-**permissioned space**: a place on your PDS for things only some people can
+<strong id="permissioned-space">permissioned space</strong>: a place on your PDS for things only some people can
 open. closed tracks live in one, and your PDS asks plyr.fm who may read it.
 
 **label**: a moderation note attached to a track or account.
