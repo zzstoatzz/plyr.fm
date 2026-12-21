@@ -73,6 +73,7 @@ pub fn Server(comptime Context: type) type {
         origin_buffer: [64]u8 = undefined,
         origin_len: usize = 0,
         open: std.atomic.Value(usize) = .init(0),
+        stopping: std.atomic.Value(bool) = .init(false),
 
         pub fn start(self: *Self, io: Io, gpa: std.mem.Allocator, context: *Context) !void {
             const address = try Io.net.IpAddress.parse("127.0.0.1", 0);
@@ -87,7 +88,9 @@ pub fn Server(comptime Context: type) type {
         }
 
         pub fn stop(self: *Self) void {
-            _ = std.os.linux.shutdown(self.listener.socket.handle, std.os.linux.SHUT.RDWR);
+            // a last connection wakes the accept loop on every OS
+            self.stopping.store(true, .release);
+            if (self.listener.socket.address.connect(self.io, .{ .mode = .stream })) |last| last.close(self.io) else |_| {}
             self.thread.join();
             self.listener.deinit(self.io);
             while (self.open.load(.acquire) != 0) self.io.sleep(.fromMilliseconds(2), .awake) catch {};
@@ -96,6 +99,7 @@ pub fn Server(comptime Context: type) type {
         fn acceptLoop(self: *Self) void {
             while (true) {
                 const stream = self.listener.accept(self.io) catch return;
+                if (self.stopping.load(.acquire)) return stream.close(self.io);
                 _ = self.open.fetchAdd(1, .acq_rel);
                 const thread = std.Thread.spawn(.{}, serve, .{ self, stream }) catch {
                     stream.close(self.io);
