@@ -59,6 +59,7 @@ export default defineConfig({
       sidebar: [
         { slug: 'listeners' },
         { slug: 'artists' },
+        { slug: 'stores' },
         { slug: 'agents' },
         { slug: 'moderation' },
         { slug: 'moderating' },

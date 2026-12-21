@@ -36,5 +36,5 @@ installs skills, it can install that file as one.
 - take payments or refunds. those happen in your store.
 - make a track "only you", upload, or delete anything. do those on plyr.fm.
 - open a track because of a plain buy link. only a store plyr.fm can check
-  (bazaar, for now, with a small number of artists) unlocks a track when
-  someone buys it.
+  unlocks a track when someone buys it; see
+  [sell through your store](/stores/).

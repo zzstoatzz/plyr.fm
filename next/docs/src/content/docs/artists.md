@@ -32,6 +32,6 @@ releases. they show on your profile and on what you've released.
 ![get paid](/media/get-paid-desktop.jpg)
 
 plyr.fm doesn't take payments, and doesn't handle refunds. if you sell through
-a store, the sale and any refund happen there. a few stores can also tell
-plyr.fm that someone bought a track, so it plays for them here; that's being
-tried with a small number of artists for now.
+a store, the sale and any refund happen there. some stores give buyers a
+receipt plyr.fm can check, so what they bought plays for them here too: see
+[sell through your store](/stores/).
