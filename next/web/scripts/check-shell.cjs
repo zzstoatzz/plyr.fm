@@ -416,7 +416,7 @@ async function loginScreen(browser) {
     await page.goto(origin + '/oauth/callback?error=access_denied');
     await page.waitForURL(origin + '/login');
     await page.getByRole('alert').getByText('sign-in was cancelled.').waitFor();
-    const input = page.getByRole('combobox', { name: 'atmosphere account' });
+    const input = page.getByRole('combobox', { name: 'your handle' });
     await input.fill('exa');
     await page.getByRole('option', { name: /example.test/ }).waitFor();
     await input.press('ArrowDown');

@@ -101,8 +101,10 @@
 		const watchTitle = () => {
 			titleShown?.disconnect();
 			if (!dialog || !title || !(header instanceof HTMLElement)) return;
-			titleShown = new IntersectionObserver(([entry]) => {
-				condensed = !entry.isIntersecting && !!entry.rootBounds && entry.boundingClientRect.top < entry.rootBounds.top;
+			// The observer only says when to look. Its own rects disagree while the sheet slides in (rootBounds ignores the
+			// transform the title moves with), which left the compact header stuck on at rest, so measure both live.
+			titleShown = new IntersectionObserver(() => {
+				condensed = title.getBoundingClientRect().bottom <= dialog.getBoundingClientRect().top + header.offsetHeight;
 			}, { root: dialog, rootMargin: `-${header.offsetHeight}px 0px 0px 0px` });
 			titleShown.observe(title);
 		};

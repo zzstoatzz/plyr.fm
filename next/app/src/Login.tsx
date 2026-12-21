@@ -1,13 +1,16 @@
 import { sayFailure } from '@plyr/next-core/plain-error';
-import { router, useLocalSearchParams, usePathname } from 'expo-router';
+import { Link, router, useLocalSearchParams, usePathname } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Image, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { useAppearance } from './appearance';
+import { Cover } from './CatalogPieces';
+import { Text } from './Text';
 import { createAccount, login, useAuth } from './auth';
-import { Action, Copy, InlineLink, Page, row } from './controls';
+import { Action, Copy, Page } from './controls';
 import { returnPath } from './return-path';
 import { AccountPicker } from './AccountPicker';
 import { useSignInPreview } from './use-sign-in-preview';
-import { ACCOUNT_HOSTS, createAccountCopy } from '@plyr/next-core/account-hosts';
+import { ACCOUNT_HOSTS, createAccountCopy, signInCopy } from '@plyr/next-core/account-hosts';
 
 export default function Login() {
   const auth = useAuth();
@@ -16,7 +19,9 @@ export default function Login() {
   // on the you tab this screen is the tab itself: signing in turns it into the you page where it stands
   const onYouTab = usePathname() === '/portal';
   const finish = () => { if (!onYouTab) router.replace(intent ?? '/portal'); };
-  const [showHelp, setShowHelp] = useState(false);
+  const theme = useAppearance();
+  const [typing, setTyping] = useState(false);
+  const [refocus, setRefocus] = useState(false);
   const [creating, setCreating] = useState(create === '1');
   const [handle, setHandle] = useState('');
   const [provider, setProvider] = useState<(typeof ACCOUNT_HOSTS)[number]>(ACCOUNT_HOSTS[0]);
@@ -73,42 +78,74 @@ export default function Login() {
   }
 
   const host = creating ? provider.name : preview?.sign_in_host;
-  return <Page title={creating ? 'create account' : again ? 'sign in again' : 'sign in to plyr.fm'}>
-    {again && !creating && <Copy>you're signed in{auth.handle ? ` as @${auth.handle}` : ''}. signing in again updates what plyr.fm is allowed to do for you.</Copy>}
-    <View style={row}>
-      <Action label="sign in" selected={!creating} disabled={busy} onPress={() => { setCreating(false); setShowHelp(false); setError(undefined); }} />
-      <Action label="create account" selected={creating} disabled={busy} onPress={() => { setCreating(true); setShowHelp(false); setError(undefined); }} />
-    </View>
-    {creating ? <>
-      <Copy>{createAccountCopy.label}</Copy>
-      {ACCOUNT_HOSTS.map(item => <View key={item.url} style={{ gap: 6 }}>
-        <Action label={item.name} selected={item.url === provider.url}
-          disabled={busy} onPress={() => setProvider(item)} />
-        {item.description && <Copy>{item.info_url ? <InlineLink href={item.info_url}>{item.description}</InlineLink> : item.description}</Copy>}
-      </View>)}
-      <Copy>{createAccountCopy.hint}</Copy>
-    </> : <>
-      <AccountPicker label="atmosphere account" value={handle} disabled={busy} quiet={!!preview} change={updateHandle} submit={() => void submit()} />
-      {preview && <View style={row}>
-        {preview.avatar_url && <Image source={{ uri: preview.avatar_url }} style={{ width: 36, height: 36, borderRadius: 18 }} />}
-        <Copy>{preview.display_name ? preview.display_name + ' · ' : ''}@{preview.handle}</Copy>
-        {!busy && <Action label="not you?" onPress={() => updateHandle('')} />}
+  const small = { color: theme.faint, fontSize: 13 * theme.scale, lineHeight: 18 * theme.scale, fontFamily: theme.fontFamily } as const;
+  const link = { color: theme.accent, fontWeight: '700', fontFamily: theme.fontFamily } as const;
+  // the field's own label style, so the chip and the field swap without anything moving
+  const label = { color: theme.text, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, fontFamily: theme.fontFamily } as const;
+  const switchTo = (next: boolean) => { setCreating(next); setTyping(false); setError(undefined); };
+  const foot = (words: readonly [string, string], next: boolean) => <View style={{ borderTopWidth: 1, borderColor: theme.hairline, marginHorizontal: -22, marginBottom: -22, paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' }}>
+    <Text style={small}>{words[0]} </Text>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={() => switchTo(next)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}>
+      <Text style={{ ...small, ...link }}>{words[1]}</Text>
+    </Pressable>
+  </View>;
+  return <Page>
+    <View style={{ backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.hairline, borderRadius: 16, padding: 22, gap: 18, marginTop: 8 }}>
+      <View style={{ alignItems: 'center', gap: 4 }}>
+        <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: theme.accent, fontSize: 30 * theme.scale, lineHeight: 34 * theme.scale }}>✻</Text>
+        <Text accessibilityRole="header" aria-level={1} style={{ color: theme.text, fontSize: 26 * theme.scale, fontFamily: theme.fontFamily, fontWeight: '700', textAlign: 'center' }}>
+          {creating ? 'join plyr.fm' : again ? 'sign in again' : 'sign in to plyr.fm'}</Text>
+      </View>
+      {again && !creating && <Copy>you're signed in{auth.handle ? ` as @${auth.handle}` : ''}. signing in again updates what plyr.fm is allowed to do for you.</Copy>}
+      {creating ? <View style={{ gap: 8 }}>
+        <Text style={label}>{createAccountCopy.label}</Text>
+        {ACCOUNT_HOSTS.map(item => {
+          const chosen = item.url === provider.url;
+          return <Pressable key={item.url} accessibilityRole="radio" accessibilityState={{ checked: chosen, disabled: busy }} disabled={busy} onPress={() => setProvider(item)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, borderRadius: 12, borderWidth: chosen ? 1.5 : 1, borderColor: chosen ? theme.accent : theme.hairline }}>
+            <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: chosen ? theme.accent : theme.border, alignItems: 'center', justifyContent: 'center' }}>
+              {chosen && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.accent }} />}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: theme.text, fontWeight: '700', fontSize: 15 * theme.scale, fontFamily: theme.fontFamily }}>{item.name}</Text>
+              {item.description && <Text style={small}>{item.info_url ? <Link href={item.info_url} style={{ color: theme.faint, textDecorationLine: 'underline' }}>{item.description}</Link> : item.description}</Text>}
+            </View>
+          </Pressable>;
+        })}
+        <Text style={small}>{createAccountCopy.hint}</Text>
+      </View> : <View style={{ gap: 8 }}>
+        {preview && !typing
+          ? <View style={{ gap: 6 }}>
+            <Text style={label}>{signInCopy.field}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingLeft: 8, borderRadius: 8, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.background }}>
+              <Cover round uri={preview.avatar_url} size={32} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={{ color: theme.text, fontWeight: '700', fontSize: 15 * theme.scale, fontFamily: theme.fontFamily }}>{preview.display_name || '@' + preview.handle}</Text>
+                {!!preview.display_name && <Text numberOfLines={1} style={small}>@{preview.handle}</Text>}
+              </View>
+              {!busy && <Pressable accessibilityRole="button" accessibilityLabel="not you? use another handle" onPress={() => { setRefocus(true); updateHandle(''); }} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 }}>
+                <Text style={{ ...small, ...link, fontSize: 14 * theme.scale }}>not you?</Text>
+              </Pressable>}
+            </View>
+          </View>
+          : <AccountPicker label={signInCopy.field} value={handle} disabled={busy} quiet={!!preview} change={updateHandle} onFocusChange={setTyping} autoFocus={refocus} submit={() => void submit()} />}
+        {!again && <Text style={small}>works with Bluesky, Blacksky, and more</Text>}
+        {deviceOnly === 'true' && <Copy>preferences will stay on this device for this sign-in.</Copy>}
       </View>}
-      <Copy>your @handle from <InlineLink href="https://bsky.app">Bluesky</InlineLink> or <InlineLink href="https://blackskyweb.xyz">Blacksky</InlineLink></Copy>
-      {deviceOnly === 'true' && <Copy>preferences will stay on this device for this sign-in.</Copy>}
-    </>}
-    <Action primary label={busy ? (host ? 'taking you to ' + host + '…' : 'redirecting…') : creating ? 'create account' : host ? 'continue at ' + host : 'sign in'}
-      onPress={() => void submit()} disabled={busy || (!creating && !identifier)} />
-    <Copy>{busy && slow ? 'still connecting. some servers take a few seconds.' : 'you’ll come straight back here after. plyr.fm never sees your password.'}</Copy>
-    <Copy>by continuing you agree to the <InlineLink href="https://plyr.fm/terms">terms</InlineLink> and <InlineLink href="https://plyr.fm/privacy">privacy policy</InlineLink>.</Copy>
-    {!creating && <Action label="new to the atmosphere?" selected={showHelp} onPress={() => setShowHelp(!showHelp)} />}
-    {showHelp && !creating && <>
-      <Copy>hey, welcome in! you'll need an account.</Copy>
-      <Action label="create one here" disabled={busy} onPress={() => { setCreating(true); setShowHelp(false); }} />
-      <Copy>or sign up with <InlineLink href="https://bsky.app">Bluesky</InlineLink> or <InlineLink href="https://blackskyweb.xyz">Blacksky</InlineLink> and come back.</Copy>
-    </>}
-    {(error || (!creating && auth.error)) && <Copy>{error || auth.error}</Copy>}
-    {!creating && (error || auth.scopeRejected) && <Action label="keep settings on this device" onPress={() => void submit(true)}
-      disabled={busy || !identifier} />}
+      <View style={{ gap: 8 }}>
+        <Action primary label={busy ? (host ? 'taking you to ' + host + '…' : 'redirecting…') : host ? 'continue at ' + host : 'sign in'}
+          onPress={() => void submit()} disabled={busy || (!creating && !identifier)} />
+        {(busy && slow || creating || !!host) && <Text style={{ ...small, textAlign: 'center' }}>
+          {busy && slow ? 'still connecting. some servers take a few seconds.' : creating ? signInCopy.comeBack : signInCopy.password}</Text>}
+      </View>
+      {(error || (!creating && auth.error)) && <Copy live>{error || auth.error}</Copy>}
+      {!creating && (error || auth.scopeRejected) && <Action label="keep settings on this device" onPress={() => void submit(true)}
+        disabled={busy || !identifier} />}
+      {creating ? foot(signInCopy.haveOne, false) : !again && foot(signInCopy.newHere, true)}
+    </View>
+    {/* one line at the default size; larger text wraps rather than shrinking legal words below the rest */}
+    <Text numberOfLines={theme.scale > 1 ? undefined : 1} adjustsFontSizeToFit={theme.scale <= 1} minimumFontScale={0.85} lineBreakStrategyIOS="push-out" style={{ ...small, fontSize: 12.5 * theme.scale, textAlign: 'center' }}>
+      by {creating ? 'joining' : 'signing in'} you agree to the <Link href="https://plyr.fm/terms" style={{ color: theme.muted, textDecorationLine: 'underline' }}>terms</Link> and <Link href="https://plyr.fm/privacy" style={{ color: theme.muted, textDecorationLine: 'underline' }}>privacy policy</Link>
+    </Text>
   </Page>;
 }

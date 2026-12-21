@@ -9,10 +9,11 @@ import { Text } from './Text';
 
 
 /** A handle field with matching accounts under it. Picking one fills the field; only the screen's own button starts sign-in. */
-export function AccountPicker({ label, value, change, disabled, quiet, submit, autoFocus }: {
+export function AccountPicker({ label, value, change, disabled, quiet, submit, autoFocus, onFocusChange }: {
   label: string; value: string; disabled: boolean; change(value: string): void; submit(): void;
   /** the screen already knows who this is (a sign-in preview), so the list stays shut */
   quiet?: boolean; autoFocus?: TextInputProps['autoFocus'];
+  onFocusChange?(focused: boolean): void;
 }) {
   const theme = useAppearance();
   const [focused, setFocused] = useState(false);
@@ -49,8 +50,8 @@ export function AccountPicker({ label, value, change, disabled, quiet, submit, a
     <Field label={label} style={{ paddingRight: 44 }} value={value} onChangeText={change} editable={!disabled} autoFocus={autoFocus}
       autoCapitalize="none" autoCorrect={false} autoComplete="off" textContentType="none" keyboardType="url" returnKeyType="go"
       placeholder="you.bsky.social" accessibilityRole="combobox" aria-expanded={visible}
-      onFocus={() => { clearTimeout(blur.current); setFocused(true); }}
-      onBlur={() => { blur.current = setTimeout(() => setFocused(false), 150); }}
+      onFocus={() => { clearTimeout(blur.current); setFocused(true); onFocusChange?.(true); }}
+      onBlur={() => { blur.current = setTimeout(() => { setFocused(false); onFocusChange?.(false); }, 150); }}
       onSubmitEditing={submit} />
     {!!value && !disabled && <Pressable accessibilityRole="button" accessibilityLabel="clear handle" onPress={() => { setPicked(''); change(''); }}
       style={{ position: 'absolute', right: 0, bottom: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
