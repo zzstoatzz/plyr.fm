@@ -1,11 +1,11 @@
 ---
 title: "remembered sign-in"
-description: "what \"remember me for faster sign-ins\" changes, and what plyr.fm's server can see"
+description: "what \"remember me longer\" changes, and what plyr.fm's server can see"
 ---
 
-**remember me for faster sign-ins** is in [settings](https://plyr.fm/settings), under **sign-in**. it's off by default.
+**remember me longer** is in [settings](https://plyr.fm/settings), under **sign-in**. it's off by default.
 
-turn it on and you can usually skip the "allow plyr.fm?" screen when you sign in again. you can also stay signed in for longer.
+turn it on and you can stay signed in for longer. you can also usually skip the "allow plyr.fm?" screen when you sign in again.
 
 it applies to one browser, from the next time you sign in there.
 
