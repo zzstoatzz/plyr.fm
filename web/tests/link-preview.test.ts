@@ -368,3 +368,11 @@ test('an old album link still matches a name next shortened to 64 characters', (
   assert.ok(!edge.albumSlugMatches('Cloudy', 'cloudy-week'));
   assert.ok(!edge.albumSlugMatches(undefined, 'cloudy-week'));
 });
+
+test('the tag scraper is turned away, everyone else gets the page', async () => {
+  const env = { ASSETS: { fetch: async () => new Response('shell') } };
+  const status = async (path: string, ua?: string) => (await worker.fetch(new Request(`https://plyr.fm${path}`, { headers: ua ? { 'user-agent': ua, 'sec-fetch-mode': 'navigate' } : {} }), env)).status;
+  for (const path of ['/', '/?tag=jazz&tag=idm', '/atlas', '/sitemap.xml']) assert.equal(await status(path, 'Lightpanda/1.0'), 403);
+  assert.equal(await status('/robots.txt', 'Lightpanda/1.0'), 200);
+  for (const ua of ['Mozilla/5.0 Chrome/140.0', 'Mozilla/5.0 (compatible; Googlebot/2.1)', 'Twitterbot/1.0', 'Slackbot-LinkExpanding 1.0', 'Bluesky Cardyb/1.1', undefined]) assert.equal(await status('/', ua), 200);
+});
