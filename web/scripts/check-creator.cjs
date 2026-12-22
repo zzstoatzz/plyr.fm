@@ -276,6 +276,12 @@ async function run(browser, accounts, width, theme, mp3) {
     const bio = main.getByRole('textbox', { name: 'bio', exact: true });
     await bio.fill('bio saved in Svelte');
     assert.ok(await bio.evaluate(node => parseFloat(getComputedStyle(node).fontSize)) >= 16, 'the bio field must not zoom iOS Safari');
+    const artistName = main.getByRole('textbox', { name: 'artist name', exact: true });
+    await page.waitForFunction(expected => document.querySelector('textarea[aria-label="artist name"]')?.value === expected, author);
+    await artistName.fill('x'.repeat(65));
+    await main.getByText('1 over the 64 character limit').waitFor();
+    assert.ok(await main.getByRole('button', { name: 'save profile' }).isDisabled(), 'a name past the limit cannot be saved');
+    await artistName.fill('named in Svelte');
     await main.getByRole('link', { name: 'Close' }).click();
     await main.getByText('discard your unsaved profile changes?').waitFor();
     await main.getByRole('button', { name: 'keep editing' }).click();
@@ -291,6 +297,8 @@ async function run(browser, accounts, width, theme, mp3) {
     assert.equal(await bio.inputValue(), 'bio saved in Svelte');
     const savedProfile = (await pdsRecord(profileCollection, 'self')).value;
     assert.equal(savedProfile.favoriteTrack, uri);
+    assert.equal(savedProfile.displayName, 'named in Svelte');
+    assert.equal(await artistName.inputValue(), 'named in Svelte');
     assert.equal(savedProfile.avatarBlob?.mimeType, 'image/png');
     assert.ok(savedProfile.avatar.includes('com.atproto.sync.getBlob') && savedProfile.avatar.includes(savedProfile.avatarBlob.ref.$link), 'avatar is the getBlob url of avatarBlob');
     await main.getByRole('button', { name: 'change avatar' }).waitFor();

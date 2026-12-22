@@ -14,6 +14,8 @@ export interface ProfileRecord {
 
 export interface ProfileEdits {
 	bio: string;
+	/** the artist name on plyr.fm; '' drops it, leaving it out keeps the saved one */
+	displayName?: string;
 	/** an avatar URL; ignored when `image` is given */
 	avatar?: string;
 	/** an uploaded avatar, or null to remove the avatar */
@@ -26,6 +28,11 @@ export function editedProfile(current: ProfileRecord | null, edits: ProfileEdits
 	const bio = edits.bio.trim();
 	if (bio) record.bio = bio;
 	else delete record.bio;
+	if (edits.displayName !== undefined) {
+		const name = edits.displayName.trim();
+		if (name) record.displayName = name;
+		else delete record.displayName;
+	}
 	if (edits.image) {
 		record.avatar = edits.image.url;
 		record.avatarBlob = edits.image.blob;

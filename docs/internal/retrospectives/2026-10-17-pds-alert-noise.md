@@ -1,7 +1,3 @@
----
-title: "PDS mirroring alert repetition"
----
-
 # PDS mirroring alert repetition
 
 Investigated October 17, 2026 (through October 18 00:13:30 UTC).

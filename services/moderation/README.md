@@ -1,7 +1,7 @@
-# moderation (next's written rules and the moderators' MCP server)
+# moderation: written rules and the moderators' MCP server
 
 Two things that keep moderation on plyr.fm to the decisions that need a
-person, modeled on fastmcp's triage: routine cases are handled by rules that
+person: routine cases are handled by rules that
 are written down, and a person sees what needs judgment, each with one line
 on what to decide.
 
@@ -29,13 +29,11 @@ To add a rule, add its check to `CHECKS` in `rules.py` with a test.
 
 ## triage: Claude reads what no rule fits
 
-What no rule fits used to go straight to a person. Now
-[`triage.py`](src/plyr_moderation/triage.py) has Claude read it first (once
+[`triage.py`](src/plyr_moderation/triage.py) has Claude read what no rule fits (once
 per review, at most `per_run` a run), beside the uploader's other tracks and
 up to 30 decisions people made on items like it: the uploader's own, items
 flagged for the same artists, and the latest. A decision a person undid after
-triage closed it is marked as such, so the next read learns from it. It continues
-the loop from #672 and #683.
+triage closed it is marked as such, so the next read learns from it.
 
 - a **sure "nothing wrong"** closes the item, recorded as `rule:triage` with
   Claude's reason, undoable like any rule's.

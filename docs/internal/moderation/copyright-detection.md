@@ -1,6 +1,4 @@
----
-title: "copyright detection"
----
+# copyright detection
 
 technical documentation for the copyright scanning system.
 
@@ -13,8 +11,7 @@ evidence of someone else's recording remains it opens a review; a person
 decides, and labels are never emitted automatically. The log, the queue and the
 labeler are in [moderation](../../../backend/docs/moderation.md).
 
-The rules below were worked out on the retired Python backend's scans, and the
-measurements are dated.
+The measurements below are from October 2026.
 
 ## AuDD API
 
@@ -59,7 +56,7 @@ with `accurate_offsets=1`, AuDD scans the audio in segments and returns groups o
 }
 ```
 
-**`accurate_offsets=1` does NOT return per-match confidence scores.** the `score` field is absent or unreliable. `highest_score` in our scan response is always 0.
+**`accurate_offsets=1` does NOT return per-match confidence scores.** the `score` field is absent or unreliable.
 
 ### pricing
 
@@ -102,25 +99,6 @@ recording matched at 6 or more samples that are at least 80% of all matched
 samples is also evidence. Two scans met only this rule on 2026-10-01; it is
 tuned on far less data than the in-step rule.
 
-### what the previous rule did
-
-until October 2026 the Rust service flagged when one song was at least N% of
-the *matches* (`dominant_match_pct`), or when three songs each matched at
-three positions. The denominator was the match count, not the audio, so one
-stray match was 1 of 1 = 100%. Of 27 flagged scans, 18 had no recording
-playing through at all — several were ten-second test uploads — while 61
-tracks that did have one were not flagged.
-
-two other things were wrong at the same time, and are why the numbers above
-looked the way they did:
-
-- the deployed threshold was 30%, not the intended 70%. `fly.toml` was
-  corrected to `MODERATION_COPYRIGHT_SCORE_THRESHOLD` but the service was not
-  redeployed afterwards, so production still carried the old, unread name.
-- every flag raised before 2026-06-29 was cleared within five minutes by the
-  resolution sync (#1602). Only the 13 listed in the July worklist were
-  restored.
-
 ### self-matches
 
 an artist's own distributed catalogue matches itself. `is_self_match()`
@@ -130,7 +108,7 @@ applied per recording, so one of the uploader's own tracks inside a mix does
 not hide the others.
 
 it misses a stage name that shares nothing with the handle or display name.
-Those arrive in the queue once: on next, allowing one of them clears those
+Those arrive in the queue once: allowing one of them clears those
 artists for the rest of the account (`allowed_before` in
 `services/moderation/src/plyr_moderation/rules.toml`).
 
@@ -142,8 +120,5 @@ front of a person; [label policy](label-policy.md) covers what happens next.
 
 ### failed scans
 
-a scan that errors is retried by docket (4 attempts, 30 seconds to 10
-minutes). If the last attempt fails, a row is stored with
-`raw_response.status = "scan_failed"` and a `copyright scan failed` error is
-logged. Previously a failure was stored as a clear scan on the first error and
-never retried.
+a scan that errors is never recorded as clean. the run stops, the next one tries
+that track again, and after three failures it moves past it.

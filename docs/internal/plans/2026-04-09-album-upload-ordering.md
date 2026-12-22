@@ -1,9 +1,6 @@
----
-title: "plan: fix album upload ordering"
-date: 2026-04-09
----
-
 # plan: fix album upload ordering
+
+date: 2026-04-09
 
 ## goal
 

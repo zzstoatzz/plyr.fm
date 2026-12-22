@@ -14,11 +14,11 @@ open a PR. small, focused PRs are the easiest thing to merge.
 
 ### ...add a feature or make a larger change
 
-[open an issue](https://tangled.org/plyr.fm/plyr.fm/issues) first to scope it. unsolicited large PRs tend to stall while we figure out whether the change fits the project's direction. [`STATUS.md`](STATUS.md) lists current priorities and known issues — start there.
+[open an issue](https://tangled.org/plyr.fm/plyr.fm/issues) first to scope it. unsolicited large PRs tend to stall while we figure out whether the change fits the project's direction. [`STATUS.md`](STATUS.md) lists current priorities and known issues, so start there.
 
 ### ...report a bug
 
-[file an issue](https://tangled.org/plyr.fm/plyr.fm/issues) with steps to reproduce, what you expected, what happened, and your environment. screenshots, console errors, and network logs help. search closed issues first — it might already be fixed.
+[file an issue](https://tangled.org/plyr.fm/plyr.fm/issues) with steps to reproduce, what you expected, what happened, and your environment. screenshots, console errors, and network logs help. search closed issues first, since it might already be fixed.
 
 ### ...ask a question
 
@@ -27,10 +27,10 @@ open an issue or comment on a related one.
 ## pull request rules
 
 - branch from `main`; the main branch is protected, so PRs are the only way changes land
-- one logical change per PR — split unrelated work
+- one logical change per PR; split unrelated work
 - include a regression test when fixing a bug
 - run the checks for the part you changed before opening; they are in the [README](README.md#develop)
-- explain *why* in the description, not just *what* — the diff already shows the what
+- explain *why* in the description, not just *what*; the diff already shows the what
 - mark drafts as drafts; only flip to ready when you've tested it
 
 ## ai-assisted contributions
@@ -38,16 +38,16 @@ open an issue or comment on a related one.
 generated code is welcome, but you have to be able to explain what your change does and why it works. specifically:
 
 - don't ask maintainers to review what you don't understand
-- test it manually — for UI work, attach a screenshot or recording
+- test it manually, and for UI work attach a screenshot or recording
 - note in the PR description that the change was AI-assisted and which tool you used (the auto-attribution is fine)
 
-if you're using claude code, cursor, codex, or similar, the [`contribute` skill](.agents/skills/contribute/SKILL.md) gets your agent oriented quickly. Skills are checked into `.agents/skills` for automatic Codex discovery; `.claude/skills` contains symlinks to the same sources. See the [skill catalog](docs/internal/tools/skills.md).
+if you're using claude code, cursor, codex, or similar, the [`contribute` skill](.agents/skills/contribute/SKILL.md) gets your agent oriented quickly. the rest are in the [skill catalog](docs/internal/tools/skills.md).
 
 ## code conventions
 
 - **type hints** required (python and typescript)
-- **writing**: concise, conversational, and usually lowercase — preserve proper names and technical identifiers
-- **svelte 5 runes** (`$state`, `$derived`, `$effect`), not legacy stores
+- **writing**: concise, conversational, and usually lowercase; preserve proper names and technical identifiers
+- **svelte 5 runes** (`$state`, `$derived`, `$effect`), not stores
 - `bun` for typescript, `zig` for the api, `uv` for python, `just` as the task runner
 
 when in doubt, the existing code is the source of truth. [`AGENTS.md`](AGENTS.md) at the repo root spells out the full set of project rules.

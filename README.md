@@ -4,6 +4,13 @@ an audio app on [AT Protocol](https://atproto.com). play tracks, albums and play
 
 [**listen**](https://plyr.fm) · [get the iPhone app](https://testflight.apple.com/join/bkfHsqJn) · [docs](https://docs.plyr.fm) · [issues](https://tangled.org/plyr.fm/plyr.fm/issues)
 
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="docs/readme/phone-light.webp" />
+  <source media="(max-width: 600px)" srcset="docs/readme/phone-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/desktop-light.webp" />
+  <img src="docs/readme/desktop-dark.webp" alt="plyr.fm: the atlas, a map of tracks by sound, and a track playing on a phone" />
+</picture>
+
 ## use
 
 listening needs no account. from a terminal:

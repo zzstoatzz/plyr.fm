@@ -7,6 +7,8 @@ import { getAuth, type Auth } from '../auth-state';
 import type { AwaitStatus } from '@plyr/next-core/api';
 import { pagePatch } from '@plyr/next-core/artist-page';
 import { BIO_GRAPHEMES, blueskyFace, graphemes, shownAvatar, type BlueskyFace } from '@plyr/next-core/profile-avatar';
+import { nameField, NAME_GRAPHEMES } from '@plyr/next-core/profile-name';
+import { api } from '../api-client';
 import { useAppearance } from '../appearance';
 import { Cover, useResource } from '../CatalogPieces';
 import { Action, Copy, Field } from '../controls';
@@ -23,7 +25,7 @@ import { LikesOnPage, usePageSettings } from './LikesOnPage';
 
 type Profile = Awaited<ReturnType<ReturnType<typeof createPds>['myProfile']>>;
 /** `file`: undefined keeps the saved photo, null drops the plyr.fm photo, a file replaces it. */
-type Draft = { cid: string; bio: string; file?: MediaFile | null; showLikes?: boolean };
+type Draft = { cid: string; name?: string; bio: string; file?: MediaFile | null; showLikes?: boolean };
 
 const AVATAR = 132;
 
@@ -59,11 +61,13 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
   const [imageError, setImageError] = useState<string>();
   const [saved, setSaved] = useState<{ status: AwaitStatus; previous: Profile }>();
   const [face, setFace] = useState<BlueskyFace>({});
+  const [shownName, setShownName] = useState<string>();
   const [edits, setEdits] = useState<Draft>();
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => {
     const controller = new AbortController();
     blueskyFace(did, controller.signal).then(setFace, () => undefined);
+    api.artist(did, controller.signal).then(artist => { if (!controller.signal.aborted) setShownName(artist.display_name); }, () => undefined);
     return () => controller.abort();
   }, [did]);
   const current = () => live.current && getAuth().did === did && getAuth().rpc === rpc;
@@ -76,10 +80,10 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
   const update = (change: Partial<Draft>) => setEdits(previous => ({ ...(previous?.cid === cid ? previous : { cid, bio: savedBio }), ...change }));
   const stored = typeof data?.value?.avatar === 'string' && data.value.avatar ? data.value.avatar : undefined;
   const shown = shownAvatar({ picked: draft.file?.uri, cleared: draft.file === null, stored, bluesky: face.avatar });
-  const name = (typeof data?.value?.displayName === 'string' && data.value.displayName.trim()) || face.name || handle || '';
+  const name = nameField({ typed: draft.name, stored: data?.value?.displayName, shown: shownName, bluesky: face.name, handle });
   const used = graphemes(draft.bio);
-  const tooLong = used > BIO_GRAPHEMES;
-  const profileChanged = draft.file !== undefined || draft.bio.trim() !== savedBio;
+  const tooLong = used > BIO_GRAPHEMES || name.over > 0;
+  const profileChanged = draft.file !== undefined || name.edit !== undefined || draft.bio.trim() !== savedBio;
   const pageEdits = page.saved && pagePatch(page.saved, { showLikes: draft.showLikes });
   const changed = profileChanged || !!pageEdits;
   const disabled = busy || !!saved;
@@ -113,7 +117,7 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
     try {
       if (pageEdits) await page.save(pageEdits);
       if (!current()) return;
-      const status = profileChanged ? await pds.saveProfile({ bio: draft.bio, ...(draft.file !== undefined ? { avatarFile: draft.file } : {}) }, data) : 'indexed';
+      const status = profileChanged ? await pds.saveProfile({ bio: draft.bio, displayName: name.edit, ...(draft.file !== undefined ? { avatarFile: draft.file } : {}) }, data) : 'indexed';
       if (!current()) return;
       setSaved({ status, previous: data });
       if (status === 'rejected') toast.error('saved, but plyr.fm couldn’t show your profile yet');
@@ -150,11 +154,15 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
           </View>}
         </Pressable>
         {imageError && <FieldError>{imageError}</FieldError>}
-        <Text numberOfLines={2} style={{ marginTop: 12, color: theme.text, fontFamily: theme.fontFamily, fontSize: 28 * theme.scale, lineHeight: 34 * theme.scale, fontWeight: '800', textAlign: 'center' }}>{name}</Text>
-        {handle && name !== handle ? <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale }}>@{handle}</Text> : null}
+        <View style={{ alignSelf: 'stretch', marginTop: 12, gap: 4 }}>
+          <Field label="Artist name" value={name.value} onChangeText={typed => update({ name: typed })} editable={!disabled} placeholder={name.fallback} autoCorrect={false} returnKeyType="done"
+            style={{ fontSize: 22 * theme.scale, fontWeight: '800' }} />
+          {name.over ? <FieldError>{`${name.over} over the ${NAME_GRAPHEMES} character limit`}</FieldError>
+            : handle ? <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>@{handle}</Text> : null}
+        </View>
         <View style={{ alignSelf: 'stretch', marginTop: 12, gap: 4 }}>
           <Field label="Bio" value={draft.bio} onChangeText={bio => update({ bio })} multiline editable={!disabled} placeholder="what you make, where you play" />
-          {tooLong ? <FieldError>{`${used - BIO_GRAPHEMES} over the ${BIO_GRAPHEMES} character limit`}</FieldError>
+          {used > BIO_GRAPHEMES ? <FieldError>{`${used - BIO_GRAPHEMES} over the ${BIO_GRAPHEMES} character limit`}</FieldError>
             : <Text style={{ alignSelf: 'flex-end', color: theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, fontVariant: ['tabular-nums'] }}>{`${used} / ${BIO_GRAPHEMES}`}</Text>}
         </View>
       </View>

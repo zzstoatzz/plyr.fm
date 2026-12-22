@@ -7,7 +7,7 @@ description: "the plyrfm SDK and CLI, and the hosted MCP server"
 
 ```bash
 uvx plyrfm tracks list
-uvx plyrfm search "field recordings"
+uvx plyrfm search ambient
 uvx plyrfm tracks top --period month
 ```
 

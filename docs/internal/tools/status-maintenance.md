@@ -1,6 +1,4 @@
----
-title: "status maintenance workflow"
----
+# status maintenance workflow
 
 automated workflow that archives old STATUS.md content and generates audio updates.
 
@@ -70,16 +68,8 @@ topics — because telling the writer what to ignore plants it. the writer uses 
 clause where a change responds to something written, never a segment. the
 file is posted into the PR body so the reviewer can judge what was found.
 
-it was first built as a Task subagent inside the writer's run; the agent ran
-in the background, the writer ended its turn "waiting" for it, and the
-session closed with nothing written (run 33936254221). the separate step is
-the fix.
-
-the writer then did the same thing to itself (run 36900364635, October 1): its
-prompt still said "use subagents liberally", it started two investigators, and
-ended its turn waiting on them, so no script was written and the audio step
-failed. the writer's step no longer has `Task` in its allowed tools, and its
-first rule says the run ends when its turn does.
+neither step may start subagents: a run ends when its turn does, and background
+work it waits on is lost.
 
 ## run outputs
 
@@ -93,12 +83,12 @@ needed" can still be read: `gh run download <run id> --name status-run-outputs-<
 ## models
 
 the writing model is set once, as the workflow-level `STATUS_MODEL` env
-(`claude-fable-5-2` since December 1, 2026; `claude-fable-5-1` from September 5, 2026; `claude-opus-5` before), resolved with the optional `model` dispatch input
+, resolved with the optional `model` dispatch input
 into `MODEL`, passed to `--model` for both Claude steps, and printed into the
 PR body ("written by …") so every maintenance PR says which model wrote it.
 
 the audio model is set independently as `STATUS_TTS_MODEL`
-(`gemini-3.8-flash-tts` since September 23, 2026), resolved with the optional
+and resolved with the optional
 `tts_model` dispatch input into `TTS_MODEL`, and passed explicitly to
 `scripts/generate_tts.py`. Gemini 3.8 receives each `Host:` and `Cohost:` turn
 as verbatim text with structured speaker metadata and returns a complete WAV.
@@ -109,9 +99,9 @@ present in an agent tool environment or execution transcript.
 ### what the prompt does with it
 
 the subject of the episode and of the STATUS.md edits is the diff — what
-changed in the window. the releases, promotes, posts and archived arcs are
+changed in the window. the releases, posts and archived arcs are
 context: "shipped" is reserved for rows landed in production and names the
-date; merged-but-not-promoted work is "on staging"; an announcement gets one
+date; an announcement gets one
 clause, an unannounced significant change gets one sentence; the archive
 places the window in the project's history in a phrase, not a recap. if
 STATUS.md disagrees with the report about what is in production, the run
@@ -187,9 +177,9 @@ dry, matter-of-fact, slightly sardonic. avoid:
 |--------|---------|
 | `ANTHROPIC_API_KEY` | claude code |
 | `GOOGLE_API_KEY` | gemini TTS |
-| `PLYR_BOT_TOKEN` | plyr.fm upload |
+| `PLYR_FM_APP_PASSWORD` | publishing the episode as plyr.fm |
 | — | pub-search needs no secret; its MCP endpoint is public |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Pages deployment history for the frontend promotes in the window report |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Pages deployment history for the window report |
 
 ## manual run
 

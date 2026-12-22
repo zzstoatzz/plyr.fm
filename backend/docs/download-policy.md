@@ -21,8 +21,8 @@ original-file delivery remain separate requirements.
 `{serviceToken, recordUri, recordCid}`. The PDS-issued service JWT must name the
 coordinator's configured audience and the environment's
 `<track namespace>.download.authorize` method. Its verified issuer is the viewer;
-a supplied viewer DID is not accepted. The eventual client requires a dedicated
-OAuth RPC grant for this method, rather than reusing Jam or upload consent.
+a supplied viewer DID is not accepted. The client asks for this method's own OAuth
+grant; jam or upload consent doesn't cover it.
 
 The coordinator fetches and verifies the current canonical public record proof,
 requires the exact requested CID and explicit `supporters` download policy, then
@@ -31,7 +31,6 @@ author always passes. Audio in a space downloads for whoever that space's
 policies let read it; public audio downloads for any supporter of the artist.
 Copyright self-labels, private record shapes, and protected references outside
 the configured `SPACE_TYPE_NSID` remain denied. Space-only records without a canonical public proof remain unsupported.
-This is intentionally stricter than legacy owner-only download handling.
 
 A successful response contains `viewer`, `recordUri`, `recordCid`,
 `downloadPolicy: "supporters"` and a 30-second `expiresAt` in Unix milliseconds.
@@ -46,10 +45,7 @@ checks or busy admission are 503. No negative decision is cached. One independen
 admission slot protects existing playback/settings/upload admission. A total
 15-second task budget covers identity, canonical proof and supporter checks;
 timeout cancels and joins the task before freeing its arena. The operator can
-shorten it with `DOWNLOAD_AUTH_BUDGET_MS` (1–15000), not extend it. The HTTP fixture
-holds an actual identity response and verifies timeout, slot release and ready
-responsiveness. This backend contract does not enable client supporter downloads
-or close real-account OAuth consent acceptance.
+shorten it with `DOWNLOAD_AUTH_BUDGET_MS` (1–15000), not extend it.
 
 ## supporter sources
 
@@ -59,5 +55,4 @@ artist's policies let read that space. Audio outside a space downloads for
 any reader holding a broker-verified attested.network payment to the artist.
 `SUPPORT_TRUSTED_BROKERS` (comma-separated DIDs, default broker.atmosphere.money
 `did:plc:7srqsetux75b6flzbbyag2ro`) names the brokers whose proofs count when
-a policy names none. atprotofans.com is no longer consulted, and the authored
-`supportGate` no longer decides anything.
+a policy names none. The record's `supportGate` field decides nothing.

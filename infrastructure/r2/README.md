@@ -46,8 +46,8 @@ curl -sI -H 'Origin: https://example.com' https://audio.plyr.fm/audio/<key>
 
 ## Public audio cache hits
 
-The production EQ smoke on October 16 reproduced missing CORS headers even
-after a host-scoped purge. A response-header transform now sets
+Cached copies can lack CORS headers even after a purge, so a response-header
+transform sets
 `Access-Control-Allow-Origin: *` on every response from `audio.plyr.fm`, including
 cache hits and requests without an Origin header. This host contains only public
 media; private buckets and the authenticated API are outside the rule.
@@ -61,8 +61,8 @@ disabling this exact rule, not by changing the private bucket policy.
 
 Verify a range GET with no Origin, with `Origin: https://plyr.fm`, and with
 `Origin: null`: all should return 206, the requested byte count, and exactly one
-wildcard ACAO header, including cache HIT responses. Then run the production EQ
-browser smoke, which enables EQ during playback and checks gated playback too.
+wildcard ACAO header, including cache HIT responses. Then play a
+track on plyr.fm with the equalizer on.
 
 Cloudflare documents this approach in its [CORS cache guidance](https://developers.cloudflare.com/cache/cache-security/cors/)
 and [wildcard response-header example](https://developers.cloudflare.com/rules/transform/examples/add-cors-header/).

@@ -39,3 +39,9 @@ test('a first profile has no updatedAt', () => {
 	const record = editedProfile(null, { bio: 'hi', image: { blob, url: 'https://pds.example/blob' } }, TYPE, NOW);
 	assert.deepEqual(record, { $type: TYPE, createdAt: NOW, bio: 'hi', avatar: 'https://pds.example/blob', avatarBlob: blob });
 });
+
+test('an artist name is saved, dropped when emptied, and kept when not edited', () => {
+	assert.equal(editedProfile(null, { bio: '', displayName: ' Blue Cat ' }, TYPE, NOW).displayName, 'Blue Cat');
+	assert.ok(!('displayName' in editedProfile(stored, { bio: 'old', displayName: '' }, TYPE, NOW)));
+	assert.equal(editedProfile(stored, { bio: 'new' }, TYPE, NOW).displayName, 'nate');
+});

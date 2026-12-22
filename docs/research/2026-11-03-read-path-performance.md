@@ -1,3 +1,5 @@
+> Dated measurements from November 2026. Paths, sizes and routes are of that day.
+
 # read-path performance
 
 Measured on 2026-11-03 against a local Postgres 16 container with the
