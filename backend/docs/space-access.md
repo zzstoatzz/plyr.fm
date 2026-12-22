@@ -91,11 +91,13 @@ through it still issues its own receipts.
 2. the space authority (the artist): open, read or write.
 3. anyone else writing: closed.
 4. plyr's sync account reading: open (its copy is read through this same check).
-5. a space holding audio moderation took down: closed to everyone else. that is
-   any of the artist's own tracks (deleted ones too) whose `audioSpace` points
-   into the space, with an `exclude` decision or the `copyright-violation`
-   label and no `allow`. the whole space closes, since a reader who opens it
-   gets everything in it.
+5. a space where moderation took down everything still in it: closed to everyone
+   else. a track is down when it carries the `copyright-violation` label and no
+   `allow`; `exclude` only keeps it off feeds. while another of the artist's
+   tracks in the space is up, the space stays open and plyr refuses just the
+   taken-down one: no page, no playback, no download. a space opens whole, so
+   someone let in can still fetch that file from the artist's PDS with their own
+   tools, as anyone can for a public track.
 6. otherwise the artist's policies naming this exact space uri decide.
 7. a space with no policy records falls back to its legacy skey: `signed-in`
    reads as `signedIn`, `supporters` as `supporter`. anything else stays closed.

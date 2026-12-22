@@ -1,11 +1,14 @@
-//! PostgreSQL adapter for access.Restrictions: moderation's hold on a space.
+//! PostgreSQL adapter for access.Restrictions: moderation's hold on audio in
+//! a space.
 //!
-//! A space is closed when moderation took down a track whose audio lives in
-//! it: an `exclude` decision, or the copyright label without an `allow`, the
-//! same reading feeds use. Only the space authority's own tracks count, so a
-//! stranger's record pointing into someone else's space cannot close it, and
-//! a deleted track still counts, so deleting the public record does not undo
-//! a takedown.
+//! A track is taken down by the copyright label without an `allow`, the same
+//! reading its page and playback use; `exclude` only keeps it off feeds. Its
+//! own playback and downloads are refused either way. The space closes once
+//! nothing in it is still up, so one takedown doesn't cost an album's buyers
+//! the rest of it. Only the space authority's own tracks count, so a
+//! stranger's record pointing into someone else's space can neither close nor
+//! open it, and a deleted track still counts as taken down, so deleting the
+//! public record does not undo a takedown.
 
 const std = @import("std");
 const pg = @import("pg");
@@ -16,7 +19,7 @@ pub const PostgresRestrictions = struct {
     pool: *pg.Pool,
 
     pub fn restrictions(self: *PostgresRestrictions) access.Restrictions {
-        return .{ .context = self, .closed_fn = closedFn };
+        return .{ .context = self, .closed_fn = closedFn, .taken_down_fn = takenDownFn };
     }
 
     fn of(context: *anyopaque) *PostgresRestrictions {
@@ -28,24 +31,38 @@ pub const PostgresRestrictions = struct {
         defer row.deinit() catch {};
         return row.get(bool, 0);
     }
+
+    fn takenDownFn(context: *anyopaque, _: std.mem.Allocator, record_uri: []const u8) anyerror!bool {
+        var row = (try of(context).pool.row(taken_down_sql, .{record_uri})) orelse return error.Unavailable;
+        defer row.deinit() catch {};
+        return row.get(bool, 0);
+    }
 };
 
+/// a track policy aliased `p` that takes its track down
+const down =
+    \\(p.moderation_decision IS DISTINCT FROM 'allow'
+    \\  AND COALESCE(p.operator_labels, '[]'::jsonb) ?| ARRAY['copyright-violation'])
+;
+
 const closed_sql =
-    \\SELECT EXISTS (
-    \\  SELECT 1 FROM plyr_index.track_records t
-    \\  JOIN plyr_index.track_policies p ON p.record_uri = t.record_uri
+    \\SELECT COALESCE(bool_or(held.down), false)
+    \\  AND NOT COALESCE(bool_or(NOT held.down AND NOT held.deleted), false)
+    \\FROM (
+    \\  SELECT t.deleted,
+++ " " ++ down ++
+    \\ AS down
+    \\  FROM plyr_index.track_records t
+    \\  LEFT JOIN plyr_index.track_policies p ON p.record_uri = t.record_uri
     \\  WHERE t.owner_did = $1
     \\    AND t.audio_space IS NOT NULL
     \\    AND left(t.audio_space, length($2) + 1) = $2 || '/'
-    \\    AND (
-    \\      p.moderation_decision = 'exclude'
-    \\      OR (p.moderation_decision IS DISTINCT FROM 'allow'
-    \\          AND COALESCE(p.operator_labels, '[]'::jsonb) ?| ARRAY['copyright-violation'])
-    \\    )
-    \\)
+    \\) held
 ;
 
-test "takedowns close the space their audio lives in" {
+const taken_down_sql = "SELECT EXISTS (SELECT 1 FROM plyr_index.track_policies p WHERE p.record_uri = $1 AND " ++ down ++ ")";
+
+test "a takedown refuses its track, and closes a space once nothing in it is up" {
     const url_z = std.c.getenv("PLYR_ZIG_TEST_DATABASE_URL") orelse return error.SkipZigTest;
     const allocator = std.testing.allocator;
     var threaded = std.Io.Threaded.init(allocator, .{});
@@ -87,22 +104,37 @@ test "takedowns close the space their audio lives in" {
     , .{ album, single, album2 });
     try std.testing.expect(!try port.closed(a, artist, album));
 
-    _ = try pool.exec("INSERT INTO plyr_index.track_policies (record_uri, moderation_decision) VALUES ('at://did:plc:artist/fm.plyr.track/1', 'exclude')", .{});
+    const first = "at://did:plc:artist/fm.plyr.track/1";
+    const second = "at://did:plc:artist/fm.plyr.track/4";
+    const label = "INSERT INTO plyr_index.track_policies (record_uri, operator_labels) VALUES ($1, '[\"copyright-violation\"]')";
+    _ = try pool.exec("INSERT INTO plyr_index.track_records (record_uri, owner_did, audio_space) VALUES ($1, 'did:plc:artist', $2 || '/did:plc:artist/fm.plyr.track/4')", .{ second, album });
+
+    // kept off feeds: it still plays, so nothing closes
+    _ = try pool.exec("INSERT INTO plyr_index.track_policies (record_uri, moderation_decision) VALUES ('at://did:plc:artist/fm.plyr.track/3', 'exclude')", .{});
+    try std.testing.expect(!try port.closed(a, artist, album2));
+    try std.testing.expect(!try port.takenDown(a, "at://did:plc:artist/fm.plyr.track/3"));
+
+    // one track down: refused itself, while the rest of the album stays open
+    _ = try pool.exec(label, .{first});
+    try std.testing.expect(try port.takenDown(a, first));
+    try std.testing.expect(!try port.takenDown(a, second));
+    try std.testing.expect(!try port.closed(a, artist, album));
+
+    // nothing left up closes the space, and only that space
+    _ = try pool.exec(label, .{second});
     try std.testing.expect(try port.closed(a, artist, album));
     try std.testing.expect(!try port.closed(a, artist, album2));
     try std.testing.expect(!try port.closed(a, artist, single));
-    // deleting the public record does not reopen it
-    _ = try pool.exec("UPDATE plyr_index.track_records SET deleted = true WHERE record_uri = 'at://did:plc:artist/fm.plyr.track/1'", .{});
+    // deleting the public records does not reopen it
+    _ = try pool.exec("UPDATE plyr_index.track_records SET deleted = true WHERE record_uri = $1", .{first});
     try std.testing.expect(try port.closed(a, artist, album));
-
-    // a copyright label closes it unless a moderator allowed the track
-    _ = try pool.exec("INSERT INTO plyr_index.track_policies (record_uri, operator_labels) VALUES ('at://did:plc:artist/fm.plyr.track/3', '[\"copyright-violation\"]')", .{});
-    try std.testing.expect(try port.closed(a, artist, album2));
-    _ = try pool.exec("UPDATE plyr_index.track_policies SET moderation_decision = 'allow' WHERE record_uri = 'at://did:plc:artist/fm.plyr.track/3'", .{});
-    try std.testing.expect(!try port.closed(a, artist, album2));
+    // a moderator's allow does
+    _ = try pool.exec("UPDATE plyr_index.track_policies SET moderation_decision = 'allow' WHERE record_uri = $1", .{second});
+    try std.testing.expect(!try port.takenDown(a, second));
+    try std.testing.expect(!try port.closed(a, artist, album));
 
     // someone else's track pointing into the artist's space cannot close it
-    _ = try pool.exec("INSERT INTO plyr_index.track_policies (record_uri, moderation_decision) VALUES ('at://did:plc:troll/fm.plyr.track/9', 'exclude')", .{});
+    _ = try pool.exec(label, .{"at://did:plc:troll/fm.plyr.track/9"});
     try std.testing.expect(!try port.closed(a, artist, single));
 }
 
