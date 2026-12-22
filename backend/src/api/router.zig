@@ -85,6 +85,8 @@ pub const App = struct {
     space_index: ?*const @import("../internal/space/access_index.zig").PostgresAccessIndex = null,
     /// what other apps' records point at a track, kept per track
     track_mentions: ?*@import("../internal/application/track_mentions.zig").Mentions = null,
+    /// short-lived answers to listTracks and getTags
+    list_copies: ?*@import("public_lists.zig").Copies = null,
     radio: ?RadioService = null,
     waveform_store: ?@import("../internal/delivery/postgres_waveform_store.zig").PostgresWaveformStore = null,
     /// Signs client assertions for the confidential web client; null keeps

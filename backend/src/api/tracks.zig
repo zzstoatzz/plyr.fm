@@ -11,8 +11,6 @@ const buyers = @import("../internal/space/buyers.zig");
 const space_network = @import("../internal/space/network.zig");
 const access_index = @import("../internal/space/access_index.zig");
 const ManagedSpaceConfig = @import("../internal/space/managed_space.zig").Config;
-const list_tags = @import("../internal/application/list_tags.zig");
-const list_tracks = @import("../internal/application/list_tracks.zig");
 const record_play = @import("../internal/application/record_play.zig");
 const PlaybackStore = @import("../internal/index/playback_store.zig").PlaybackStore;
 const LikeQueryStore = @import("../internal/index/like_query_store.zig").LikeQueryStore;
@@ -21,25 +19,6 @@ const TrackStore = @import("../internal/index/track_store.zig").TrackStore;
 const PlayMetricStore = @import("../internal/metrics/play_metric_store.zig").PlayMetricStore;
 const query = @import("../internal/http/query.zig");
 const response = @import("response.zig");
-
-pub fn list(
-    request: *Exchange,
-    allocator: std.mem.Allocator,
-    store: ?TrackStore,
-    collection: []const u8,
-    cors: response.CorsPolicy,
-    request_id: []const u8,
-) !void {
-    switch (list_tracks.execute(allocator, store, collection, request.target)) {
-        .found => |value| {
-            const body = try std.json.Stringify.valueAlloc(allocator, value, .{});
-            try response.json(request, .ok, body, request_id, cors);
-        },
-        .invalid_request => try response.apiError(request, .invalid_request, request_id, cors),
-        .internal_error => try response.apiError(request, .internal_error, request_id, cors),
-        .unavailable => try response.apiError(request, .service_unavailable, request_id, cors),
-    }
-}
 
 pub fn get(
     request: *Exchange,
@@ -450,15 +429,6 @@ test "v1 playback JSON exposes authorization availability and integrity" {
     );
     try std.testing.expect(root.get("file_id") == null);
     try std.testing.expect(root.get("r2_url") == null);
-}
-
-pub fn tags(request: *Exchange, allocator: std.mem.Allocator, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !void {
-    switch (list_tags.execute(allocator, store, collection, request.target)) {
-        .found => |value| try response.json(request, .ok, try std.json.Stringify.valueAlloc(allocator, value, .{}), request_id, cors),
-        .invalid_request => try response.apiError(request, .invalid_request, request_id, cors),
-        .unavailable => try response.apiError(request, .service_unavailable, request_id, cors),
-        .internal_error => try response.apiError(request, .internal_error, request_id, cors),
-    }
 }
 
 pub fn latestByArtists(request: *Exchange, allocator: std.mem.Allocator, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !void {
