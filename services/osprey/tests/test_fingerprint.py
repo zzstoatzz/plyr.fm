@@ -108,7 +108,8 @@ def test_ffprobe_measures_the_file_not_the_record(tmp_path) -> None:
         out.setsampwidth(2)
         out.setframerate(8000)
         out.writeframes(b'\0\0' * 8000 * 25)
-    assert FfprobeProber().seconds(str(path)) == 25
+    assert FfprobeProber(protocols='file').seconds(str(path)) == 25
+    assert FfprobeProber().seconds(str(path)) is None
     junk = tmp_path / 'junk.mp3'
     junk.write_bytes(b'not audio')
-    assert FfprobeProber().seconds(str(junk)) is None
+    assert FfprobeProber(protocols='file').seconds(str(junk)) is None

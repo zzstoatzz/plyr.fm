@@ -40,6 +40,11 @@ VolumeStep: int = ResolveOptional(optional_value=StepFlagged, default_value=0)
 HeldBefore: Optional[bool] = JsonData(path='$.held', required=False)
 Held: bool = ResolveOptional(optional_value=HeldBefore, default_value=False)
 
+# the record's blob is still to be copied into plyr.fm's store, so AudioUrl isn't
+# what will play
+CopyPending: Optional[bool] = JsonData(path='$.awaiting_copy', required=False)
+AwaitingCopy: bool = ResolveOptional(optional_value=CopyPending, default_value=False)
+
 # where next shows the record's cover (a `cover` action), if it's next's to scan
 CoverUrl: Optional[str] = JsonData(path='$.cover_url', required=False)
 

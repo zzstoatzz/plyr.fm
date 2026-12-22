@@ -16,7 +16,8 @@ holds:
 
 the flags for a record, its scan and the cursor move in one transaction, so a
 crash re-runs a record rather than skipping it. a record that keeps failing is
-passed over after MAX_ATTEMPTS runs, so one bad file can't stall the queue.
+passed over after MAX_ATTEMPTS runs, so one bad file can't stall the queue. audio
+on someone else's server gets one: a dead link there must not make others wait.
 """
 
 import time
@@ -34,6 +35,18 @@ MAX_ATTEMPTS = 3
 
 # prod's image bucket: only prod's upload API puts covers there, and it scans them
 PROD_IMAGES = ('https://images.plyr.fm/', 'https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/')
+
+# where the rules expect plyr.fm's own audio (InStore in rules/rules/index.sml)
+STORE_AUDIO = 'https://plyr-next-audio.n8-3e9.workers.dev/'
+
+# audio plyr.fm already stores, whose blob is never copied (the backend's
+# public_media.held_audio_prefixes)
+HELD_AUDIO = [
+    'https://audio.plyr.fm/%',
+    'https://pub-d4ed8a1e39d44dac85263d86ad5676fd.r2.dev/%',
+    f'{STORE_AUDIO}%',
+    'https://media.plyr.fm/%',
+]
 
 SELECT_CURSOR = 'SELECT indexed_at_us, record_uri FROM plyr_moderation.rule_cursors WHERE name = %s'
 
@@ -55,6 +68,8 @@ WITH ready AS (
            coalesce(d.origin_url, t.audio_url) AS audio_url,
            greatest(t.indexed_at_us, coalesce(d.observed_at_us, 0)) AS ready_at_us,
            t.indexed_at_us,
+           t.audio_blob_cid IS NOT NULL AND d.origin_url IS NULL
+             AND NOT coalesce(t.audio_url LIKE ANY(%(held_audio)s), false) AS awaiting_copy,
            coalesce(t.duration_seconds, (SELECT m.duration_seconds FROM plyr_index.track_measured_durations m
                                          WHERE m.record_uri = t.record_uri AND m.record_cid = t.record_cid)) AS duration
     FROM plyr_index.track_records t
@@ -70,7 +85,8 @@ SELECT r.record_uri, r.record_cid, r.owner_did, r.title, r.audio_url, r.ready_at
        least(greatest(coalesce(r.duration, 0), 0), 86400)::int,
        0,
        coalesce(r.artist_name, ''),
-       r.record_created_at_us
+       r.record_created_at_us,
+       r.awaiting_copy
 FROM ready r
 LEFT JOIN plyr_index.actor_identities a ON a.did = r.owner_did
 """
@@ -220,6 +236,8 @@ class IndexedTrack:
     artist_name: str = ''
     # the record's createdAt; None for a closed track, whose record lives in a space
     created_at_us: int | None = None
+    # the record's blob hasn't been copied yet, so audio_url isn't what will play
+    awaiting_copy: bool = False
     # the highest volume step already flagged on the account in the day
     volume_step: int = 0
     # how this track counts toward its account's uploads, once weighed:
@@ -245,6 +263,7 @@ class IndexedTrack:
             'volume_step': self.volume_step,
             'artist_name': self.artist_name,
             'held': self.held,
+            'awaiting_copy': self.awaiting_copy,
         }
 
 
@@ -367,7 +386,14 @@ class Store:
         conn = self._connection()
         with conn, conn.cursor() as cur:
             cur.execute(
-                SELECT_TRACKS, {'collection': self._collection, 'at': position[0], 'uri': position[1], 'limit': limit}
+                SELECT_TRACKS,
+                {
+                    'collection': self._collection,
+                    'held_audio': HELD_AUDIO,
+                    'at': position[0],
+                    'uri': position[1],
+                    'limit': limit,
+                },
             )
             rows = cur.fetchall()
         return [IndexedTrack(*row) for row in rows]
@@ -376,7 +402,15 @@ class Store:
         conn = self._connection()
         with conn, conn.cursor() as cur:
             cur.execute(DROP_GONE_HOLDS, {'collection': self._collection})
-            cur.execute(SELECT_HELD, {'collection': self._collection, 'now': time.time_ns() // 1000, 'limit': limit})
+            cur.execute(
+                SELECT_HELD,
+                {
+                    'collection': self._collection,
+                    'held_audio': HELD_AUDIO,
+                    'now': time.time_ns() // 1000,
+                    'limit': limit,
+                },
+            )
             rows = cur.fetchall()
         return [HeldTrack(*row) for row in rows]
 
@@ -474,7 +508,8 @@ class Store:
             cur.execute(COUNT_ATTEMPT, (item.cursor,))
             row = cur.fetchone()
             attempts = int(row[0]) if row else 0
-            if attempts < MAX_ATTEMPTS:
+            elsewhere = isinstance(item, IndexedTrack) and not (item.audio_url or STORE_AUDIO).startswith(STORE_AUDIO)
+            if attempts < (1 if elsewhere else MAX_ATTEMPTS):
                 return False
             cur.execute(ADVANCE, (item.ready_at_us, item.uri, item.cursor))
         return True

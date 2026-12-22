@@ -83,7 +83,7 @@ class TrackInputStream(BaseInputStream[BaseAckingContext[Action]]):
                         log.warning(
                             '%s %s failed%s', item.action_name, item.uri, ', passed over' if passed_over else ''
                         )
-                        interrupted = True
+                        interrupted = not passed_over
                         break
                 if self._walk.stop:
                     return
