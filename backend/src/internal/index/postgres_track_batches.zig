@@ -59,7 +59,7 @@ fn latestByArtistsOnce(context: *anyopaque, allocator: std.mem.Allocator, collec
 const resolve_query = composed.joined_projection ++ "\n" ++
     \\WHERE v.record_uri = ANY($1::text[])
     \\  AND COALESCE(pol.visibility, 'public') <> 'private'
-++ composed.common_policy;
+++ "\n" ++ composed.link_policy;
 
 const artists_policy = composed.common_policy ++ composed.published_policy ++
     \\  AND v.collection = $1
