@@ -614,7 +614,7 @@
           </label>
         </section>
         {#if tooBig}<p class="problem" role="alert">{tooBig}</p>{/if}
-        <AccessPicker bind:access bind:options bind:stores {artist} title={name} cover={coverPreview} plyrStorage={usesStorage} disabled={saving} {checked} selling={false}
+        <AccessPicker bind:access bind:options bind:stores title={name} plyrStorage={usesStorage} disabled={saving} {checked} selling={false}
           album={selections.map(item => item.title)} />
       </div>
     </div>
