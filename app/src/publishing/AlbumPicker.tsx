@@ -44,7 +44,7 @@ export function AlbumPicker({ albums, target, onChange, noneLabel = 'none', loos
     </Pressable>;
   return <View style={{ gap: 10 }}>
     <Text style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, fontWeight: '700' }}>{label}</Text>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -bleed }} contentContainerStyle={{ gap: 12, paddingHorizontal: bleed, paddingTop: 8 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -bleed }} contentContainerStyle={{ gap: 12, paddingHorizontal: bleed, paddingTop: 8 }}>
       {tile('none', noneLabel, !target && !loose, () => onChange(undefined), fresh ? <Plus size={24} color={theme.text} /> : null, true)}
       {!!loose && tile('loose', loose, !target, undefined, <Disc size={26} color={theme.faint} />)}
       {albums.map(pick => tile(pick.uri, pick.name, target?.uri === pick.uri, () => onChange(pick),
