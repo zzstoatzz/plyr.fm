@@ -7,9 +7,12 @@ an item no rule fits is handed to a person with one line on what to decide.
 import tomllib
 from dataclasses import dataclass, field
 from importlib import resources
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from .evidence import Heard, credited_to, recordings
+
+if TYPE_CHECKING:
+    from .aliases import Link
 
 Mode = Literal['off', 'dry_run', 'on']
 # what each rule's `do` records in the moderation log
@@ -89,6 +92,13 @@ class Item:
     cleared_artists: frozenset[str] = field(default_factory=frozenset)
     # the account carries plyr's ai label (accounts only)
     labelled_ai: bool = False
+    # what ties an artist the check heard to the uploader's account, by
+    # casefolded name (aliases.py); empty until it is looked up
+    links: dict[str, 'Link'] = field(default_factory=dict)
+
+    @property
+    def owner(self) -> str:
+        return self.subject.removeprefix('at://').split('/', 1)[0]
 
     @property
     def newest(self) -> Opening:
@@ -136,6 +146,15 @@ def _allowed_before(item: Item) -> bool:
     return item.only('flagged_by_scan', SCAN) and bool(item.heard) and not item.others()
 
 
+def _known_alias(item: Item) -> bool:
+    others = item.others()
+    return (
+        item.only('flagged_by_scan', SCAN)
+        and bool(others)
+        and all((link := item.links.get(h.artist.casefold())) and link.sure for h in others)
+    )
+
+
 def _labelled_ai(item: Item) -> bool:
     return item.kind == 'account' and item.labelled_ai and item.only('flagged_by_rule', 'rule:volume')
 
@@ -166,6 +185,7 @@ CHECKS = {
     'gone': _gone,
     'own_work': _own_work,
     'allowed_before': _allowed_before,
+    'known_alias': _known_alias,
     'labelled_ai': _labelled_ai,
     'already_decided': _already_decided,
     'full_copy': _full_copy,
@@ -212,6 +232,15 @@ def judge(item: Item, rules: list[Rule]) -> Verdict:
     # a person asked to look again; no rule second-guesses that
     if item.newest.action != 'reopened':
         for rule in rules:
-            if rule.mode != 'off' and CHECKS[rule.name](item):
+            if rule.mode == 'off':
+                continue
+            fits = CHECKS[rule.name](item)
+            if rule.name == 'known_alias' and item.links:
+                found = '; '.join(link.evidence for link in item.links.values())
+                if not fits:
+                    # it may be theirs: a person decides, and no later rule calls it a copy
+                    return Verdict(rule.name, 'hand_off', 'on', f'{what_to_decide(item)}. {found}'[:500])
+                return Verdict(rule.name, rule.action, rule.mode, f'{rule.note}: {found}'[:500])
+            if fits:
                 return Verdict(rule.name, rule.action, rule.mode, rule.note)
     return Verdict('none', 'hand_off', 'on', what_to_decide(item)[:500])

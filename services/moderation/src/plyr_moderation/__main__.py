@@ -21,7 +21,7 @@ def main() -> None:
         serve()
         return
 
-    from . import rules, runner, triage
+    from . import aliases, rules, runner, triage
     from .store import Store
 
     url = os.environ.get('DATABASE_URL')
@@ -40,7 +40,7 @@ def main() -> None:
         else:
             print('ANTHROPIC_API_KEY is not set: triage skipped')
     with psycopg.connect(url) as conn:
-        tally = runner.run(Store(conn, dry_run=args.dry_run), loaded, reader, config)
+        tally = runner.run(Store(conn, dry_run=args.dry_run), loaded, reader, config, aliases.MusicBrainz())
     print(', '.join(f'{k} {v}' for k, v in sorted(tally.items())) or 'nothing waiting without a verdict')
 
 

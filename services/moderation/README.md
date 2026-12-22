@@ -50,6 +50,22 @@ the stage-name gap `docs/internal/moderation/copyright-detection.md` names),
 and an account already carrying the `ai` label isn't asked about again for
 upload volume (`labelled_ai`).
 
+## other names: MusicBrainz before a person
+
+Artists release under more than one name, and the recording check only knows
+the name on the release. Before a scan match is called a copy,
+[`aliases.py`](src/plyr_moderation/aliases.py) looks the matched artist up on
+MusicBrainz, once per review:
+
+- `known_alias` fits when MusicBrainz ties every matched artist to the
+  uploader's own account: the domain that is their verified handle, or their
+  Bluesky profile, listed on the artist or on the person behind it.
+- a listing that only shares the uploader's name, an artist whose name others
+  share, or one with 1,000 or more ListenBrainz listeners (MusicBrainz can be
+  edited by anyone) waits for a person, with the link in the verdict. No later
+  rule calls it a copy.
+- when MusicBrainz doesn't answer, the item waits and the next run asks again.
+
 ## the MCP server
 
 `python -m plyr_moderation serve` (Fly app `plyr-next-moderation-mcp`,

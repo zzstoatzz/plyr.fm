@@ -1,12 +1,14 @@
 """The runner against Postgres with next's real moderation migrations. Needs TEST_DATABASE_URL."""
 
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import psycopg
 import pytest
 
 from plyr_moderation import rules, triage
+from plyr_moderation.aliases import Deferred, Link
 from plyr_moderation.runner import run
 from plyr_moderation.store import Pending, Store
 
@@ -361,3 +363,71 @@ def test_triage_sees_the_uploaders_other_waiting_items(conn):
     assert 'Run: Vibrafox - Run (0:00-2:12)' in triage.describe(
         Store(conn).item(Store(conn).waiting()[-1]), reader.contexts[0]
     )
+
+
+class Lookup:
+    """stands in for MusicBrainz, counting what it is asked"""
+
+    def __init__(self, answer: dict[str, Link] | Exception) -> None:
+        self.answer = answer
+        self.asked: list[str] = []
+
+    def links(self, item):
+        self.asked.append(item.subject)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+THEIRS = {'liana flores': Link(True, 'MusicBrainz lists it with their site')}
+MAYBE = {'liana flores': Link(False, 'MusicBrainz lists it, but nothing there names this account')}
+
+
+def with_modes(**modes: str) -> list[rules.Rule]:
+    return [replace(rule, mode=modes.get(rule.name, rule.mode)) for rule in rules.load()]
+
+
+def test_a_known_alias_is_looked_up_once_and_closes_when_the_rule_is_switched_on(conn):
+    flag(conn, COPY, 'liana flores - rises the moon (0:00-2:48)')
+    lookup = Lookup(THEIRS)
+    assert run(Store(conn), rules.load(), aliases=lookup) == {'known_alias:dry_run': 1}
+    assert verdict(conn, COPY) == ('known_alias', 'acknowledged', 'dry_run', False)
+    # what it found stands, and full_copy never gets to call it a copy
+    assert run(Store(conn), with_modes(full_copy='on'), aliases=lookup) == {}
+    assert run(Store(conn), rules.load()) == {}
+    assert len(lookup.asked) == 1
+    assert run(Store(conn), with_modes(known_alias='on'), aliases=lookup) == {'known_alias:on': 1}
+    assert events(conn, COPY)[-1][:2] == ('acknowledged', 'rule:known_alias')
+    assert len(lookup.asked) == 2
+
+
+def test_a_possible_alias_waits_for_a_person_not_for_claude(conn):
+    flag(conn, COPY, 'liana flores - rises the moon (0:00-2:48)')
+    reader = FakeReader({})
+    config = triage.Config(mode='on')
+    on = with_modes(known_alias='on', full_copy='on')
+    assert run(Store(conn), on, reader, config, Lookup(MAYBE)) == {'handed_off': 1}
+    assert run(Store(conn), on, reader, config, Lookup(MAYBE)) == {}
+    assert verdict(conn, COPY)[:2] == ('known_alias', 'hand_off')
+    assert reader.read_items == []
+
+
+@pytest.mark.parametrize(('error', 'name'), [(Deferred(), 'alias_deferred'), (OSError('down'), 'alias_failed')])
+def test_an_unanswered_lookup_leaves_the_item_for_the_next_run(conn, error, name):
+    flag(conn, COPY, 'liana flores - rises the moon (0:00-2:48)')
+    on = with_modes(full_copy='on')
+    assert run(Store(conn), on, aliases=Lookup(error)) == {name: 1}
+    assert verdict(conn, COPY) is None
+    assert run(Store(conn), on, aliases=Lookup({})) == {'full_copy:on': 1}
+
+
+def test_only_scans_no_other_rule_settles_are_looked_up(conn):
+    seed(conn)
+    conn.execute(
+        "INSERT INTO plyr_moderation.events (subject_uri, action, actor, reason_type) VALUES (%s,'reported','did:plc:r','copyright')",
+        (PART,),
+    )
+    conn.commit()
+    lookup = Lookup({})
+    run(Store(conn), rules.load(), aliases=lookup)
+    assert lookup.asked == [COPY]

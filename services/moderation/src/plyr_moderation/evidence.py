@@ -41,7 +41,7 @@ def recordings(reason: str | None) -> list[Heard]:
     return found
 
 
-def _slug(name: str) -> str:
+def slug(name: str) -> str:
     return ''.join(c for c in name.lower() if c.isalnum())
 
 
@@ -49,11 +49,11 @@ def credited_to(artist: str, *names: str | None) -> bool:
     """Whether a recording's artist is one of the uploader's names, the way
     Osprey's self-match check compares them: letters and digits only, either
     containing the other, and long enough not to match by accident."""
-    m = _slug(artist)
+    m = slug(artist)
     if len(m) < _SELF_MATCH_MIN_SLUG_LEN:
         return False
     for name in names:
-        c = _slug(name or '')
+        c = slug(name or '')
         if len(c) >= _SELF_MATCH_MIN_SLUG_LEN and (c in m or m in c):
             return True
     return False
