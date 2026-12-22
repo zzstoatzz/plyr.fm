@@ -1,6 +1,6 @@
-import { Link } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { Link, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
+import { Keyboard, Pressable, StyleSheet, TextInput, View, type ViewInstance } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { api } from '../api-client';
 import { useAppearance } from '../appearance';
@@ -34,24 +34,42 @@ export function PlaylistAdd({ did, tracks, name, onlyYou, id = 'new', add }: {
   const held = useMemo(() => new Set(tracks.map(track => track.record.uri)), [tracks]);
   const heading = headings[view.basis];
 
-  // the list above grows by a row; once it's scrolled, the page moves with it so the next tap lands where it was aimed
+  // the list above grows by a row: the page moves with it, so the next tap lands where it was aimed.
+  // the first track may move things, since that's the playlist appearing
   const page = usePageScroll();
-  const top = useRef<number>(undefined);
-  const put = useRef(false);
-  function onLayout(event: LayoutChangeEvent) {
-    const { y } = event.nativeEvent.layout;
-    const moved = y - (top.current ?? y);
-    top.current = y;
-    const offset = page?.scrollMetrics.current.offset ?? 0;
-    if (put.current && moved && offset > 0) page?.scrollRef.current?.scrollTo({ y: offset + moved, animated: false });
-    if (moved) put.current = false;
+  const section = useRef<ViewInstance>(null);
+  const aimed = useRef<number>(undefined);
+  function choose(track: Track) {
+    if (tracks.length) section.current?.measureInWindow((_x, y) => { aimed.current = y; });
+    add(track);
   }
-  function choose(track: Track) { put.current = true; add(track); }
+  useLayoutEffect(() => {
+    const before = aimed.current;
+    aimed.current = undefined;
+    if (before === undefined || !page) return;
+    section.current?.measureInWindow((_x, y) => {
+      if (y !== before) page.scrollRef.current?.scrollTo({ y: page.scrollMetrics.current.offset + y - before, animated: false });
+    });
+  }, [tracks, page]);
 
-  return <View onLayout={onLayout} style={styles.section}>
+  // looking for a track puts the field at the top, leaving the space over the keyboard to what it finds
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (!focused || !page) return;
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      const scroll = page.scrollRef.current;
+      (scroll?.getNativeScrollRef() as ViewInstance | null)?.measureInWindow((_x, top) => section.current?.measureInWindow((_left, y) => {
+        scroll?.scrollTo({ y: page.scrollMetrics.current.offset + y - top - 8, animated: true });
+      }));
+    });
+    return () => shown.remove();
+  }, [focused, page]);
+  useFocusEffect(useCallback(() => () => { input.current?.blur(); }, []));
+
+  return <View ref={section} collapsable={false} style={[styles.section, focused || looking ? { minHeight: page?.scrollMetrics.current.height } : null]}>
     <View style={[styles.find, { backgroundColor: theme.raised, borderColor: focused ? theme.accent : 'transparent' }]}>
       <MagnifyingGlass size={18} color={theme.faint} />
-      <TextInput accessibilityLabel="find a track to add" placeholder={tracks.length ? 'add a track' : 'find a track'} placeholderTextColor={theme.muted} value={search} onChangeText={setSearch}
+      <TextInput ref={input} accessibilityLabel="find a track to add" placeholder={tracks.length ? 'add a track' : 'find a track'} placeholderTextColor={theme.muted} value={search} onChangeText={setSearch}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} autoCapitalize="none" autoCorrect={false} returnKeyType="search" maxLength={100}
         style={{ flex: 1, minWidth: 0, paddingVertical: 12, color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale) }} />
       {search ? <Pressable accessibilityRole="button" accessibilityLabel="clear" onPress={() => setSearch('')} style={styles.clear}><X size={16} color={theme.muted} /></Pressable> : null}

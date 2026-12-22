@@ -62,7 +62,7 @@ function Making({ auth, did, onPlay }: { auth: Auth; did: string; onPlay: Play }
 
   return <>
     <View style={styles.hero}>
-      {covers[0] ? <HeroBackdrop uri={covers[0]} height={TOP + COVER * 2.4} /> : null}
+      {covers[0] ? <HeroBackdrop uri={covers[0]} height={Math.round(TOP + COVER * 2.4)} /> : null}
       <View style={styles.identity}>
         {covers.length === 4 ? <View style={styles.collage}>{covers.map(uri => <Cover key={uri} uri={uri} size={COVER / 2} radius={0} />)}</View>
           : covers[0] ? <Cover uri={covers[0]} size={COVER} radius={12} />
@@ -89,15 +89,15 @@ function Making({ auth, did, onPlay }: { auth: Auth; did: string; onPlay: Play }
         <PlayPill context={tracksContext(queue)} name={title} iconSize={18} start={() => onPlay(queue[0], queue, playLabel)} />
         {tracks.length > 1 ? <Round label={`Shuffle ${title}`} onPress={() => { const order = shuffled(queue); onPlay(order[0], order, playLabel); }}><Shuffle size={20} color={theme.text} /></Round> : null}
         {made && !list.onlyYou ? <Round label={`Share ${title}`} onPress={() => void shareLink(`/playlist/${encodeURIComponent(made.id)}`)}><ShareNetwork size={20} color={theme.text} /></Round> : null}
-        {made && !saving ? <Round label={`Edit ${title}`} onPress={() => router.replace({ pathname: '/playlist/[id]', params: { id: made.id, edit: '1' } })}><PencilSimple size={20} color={theme.text} /></Round> : null}
+        {made ? <Round label={`Edit ${title}`} disabled={saving} onPress={() => router.replace({ pathname: '/playlist/[id]', params: { id: made.id, edit: '1' } })}><PencilSimple size={20} color={theme.text} /></Round> : null}
       </View> : null}
     </View>
     {tracks.length ? <TrackRows tracks={queue} onPlay={(track, from) => onPlay(track, from, playLabel)} /> : null}
     {unconfirmed.length || recovery.error ? <CreateRecovery auth={auth} recovery={{ ...recovery, operations: unconfirmed, loading: false }} kind="playlist" onDismiss={() => {}} />
       : <PlaylistAdd did={did} tracks={tracks} name={list.name} onlyYou={list.onlyYou} id={made?.id} add={maker.add} />}
     {choosing ? <Sheet title="who can see it" close={() => setChoosing(false)}>
-      <ActionRow icon={Globe} label="everyone" onPress={() => choose(false)} />
-      <ActionRow icon={Lock} label="only you" disabled={!auth.playlistSpaces} onPress={() => choose(true)} />
+      <ActionRow icon={Globe} label="everyone" selected={!list.onlyYou} onPress={() => choose(false)} />
+      <ActionRow icon={Lock} label="only you" selected={list.onlyYou} disabled={!auth.playlistSpaces} onPress={() => choose(true)} />
       {!auth.playlistSpaces ? <Copy>sign in again to make one only you can see.</Copy> : null}
     </Sheet> : null}
   </>;

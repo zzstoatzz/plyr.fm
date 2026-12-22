@@ -47,7 +47,7 @@ function Owned({ auth, rkey, edit, onPlay }: { auth: Auth; rkey: string; edit: b
   return <>
     <CollectionHero list={list} tracks={tracks} title={title} onlyYou
       onPlay={(track, queue) => onPlay(track, queue, PLAY_LABEL)}
-      onEnqueue={() => player.enqueueAll(tracks, PLAY_LABEL)} onEdit={saving ? undefined : () => setEditing(true)} />
+      onEnqueue={() => player.enqueueAll(tracks, PLAY_LABEL)} onEdit={() => setEditing(true)} editDisabled={saving} />
     {missing > 0 && <Copy>{missing} no longer available.</Copy>}
     <TrackRows tracks={tracks} onPlay={(track, queue) => onPlay(track, queue, PLAY_LABEL)} />
     {maker && !editing && <PlaylistAdd key={list.record.uri} did={list.owner.did} tracks={tracks} name={title} onlyYou id={list.id} add={maker.add} />}

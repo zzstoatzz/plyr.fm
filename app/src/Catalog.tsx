@@ -168,7 +168,7 @@ function Collection({ id, album, edit, onPlay }: { id: string; album: boolean; e
       onPlay={(track, queue) => onPlay(track, queue, title)}
       onEnqueue={() => player.enqueueAll(tracks, title)}
       onShare={() => void shareLink(`/${album ? 'album' : 'playlist'}/${encodeURIComponent(id)}`)}
-      onEdit={mine && !saving ? () => setEditing(true) : undefined} />
+      onEdit={mine ? () => setEditing(true) : undefined} editDisabled={saving} />
     {missing > 0 && <Copy>{!tracks.length
       ? `${missing === 1 ? 'the track in this ' : 'the tracks in this '}${album ? 'album' : 'playlist'} ${missing === 1 ? 'was' : 'were'} deleted or can't be loaded right now.`
       : `${missing} no longer available.`}</Copy>}
@@ -205,7 +205,7 @@ export function Catalog({
     onScroll={event => { host.track.onScroll(event); scroll.props.onScroll(event); }}
     onContentSizeChange={(width, height) => { host.track.onContentSizeChange(width, height); scroll.props.onContentSizeChange(width, height); }}
     onLayout={event => { host.track.onLayout(event); scroll.props.onLayout(event); }}
-    style={{ flex: 1, backgroundColor: colors.background }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode={screen === 'search' ? 'on-drag' : undefined} automaticallyAdjustKeyboardInsets>
+    style={{ flex: 1, backgroundColor: colors.background }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode={screen === 'search' || screen.endsWith('playlist') ? 'on-drag' : undefined} scrollToOverflowEnabled={screen.endsWith('playlist')} automaticallyAdjustKeyboardInsets>
     <PageScrollProvider value={host.page}><ScrollEdgeProvider edge={scroll.edge}><View style={styles.page}>{content}</View></ScrollEdgeProvider></PageScrollProvider>
   </ScrollView>;
 }

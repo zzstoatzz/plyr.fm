@@ -25,13 +25,13 @@ export function AtlasSelection({ point, maker, onClose }: { point: AtlasPoint; /
   const uri = track.data?.record.uri;
   const inside = !!usePlaylistMaker(maker)?.tracks.some(item => item.record.uri === uri);
   const Glyph = pause ? PauseGlyph : PlayGlyph;
-  const detail = track.error ? 'couldn’t find this track on plyr.fm.' : `${point.artist} · ${point.plays.toLocaleString()} ${point.plays === 1 ? 'play' : 'plays'}`;
+  const detail = track.error ? 'couldn’t find this track on plyr.fm.' : maker ? point.artist : `${point.artist} · ${point.plays.toLocaleString()} ${point.plays === 1 ? 'play' : 'plays'}`;
   return <View style={[styles.card, glassSurface(theme)]}>
     <Pressable accessibilityRole="link" accessibilityLabel={`Open ${point.title}`} disabled={!track.data} style={styles.open}
       onPress={() => track.data && router.push({ pathname: '/track/[id]', params: { id: track.data.id } })}>
       <Cover uri={point.thumb} size={44} />
       <View style={styles.words}>
-        <Text numberOfLines={1} style={{ color: theme.text, fontSize: 15 * theme.scale, fontWeight: '700' }}>{point.title}</Text>
+        <Text numberOfLines={maker ? 2 : 1} style={{ color: theme.text, fontSize: 15 * theme.scale, fontWeight: '700' }}>{point.title}</Text>
         <Text numberOfLines={1} style={{ color: track.error ? theme.danger : theme.muted, fontSize: 13 * theme.scale }}>{detail}</Text>
       </View>
     </Pressable>
