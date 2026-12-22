@@ -47,8 +47,11 @@
 		}))] } : known;
 	});
 	const saving = $derived(!!adding?.current.saving);
+	let reread: readonly Track[] | undefined;
 	$effect(() => {
-		if (saving || list === known) return;
+		// once per change: a catalog that is slow to catch up isn't asked over and over
+		if (saving || list === known || reread === adding?.current.tracks) return;
+		reread = adding?.current.tracks;
 		untrack(() => { void (onlyYou ? reload?.() : invalidateAll()); });
 	});
 	let offer = $state.raw<Offer>();
