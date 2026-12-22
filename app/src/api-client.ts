@@ -17,4 +17,5 @@ function filtered<T extends Record<string, unknown>>(client: T): T {
       }])) as T;
 }
 
-export const api = filtered(createApi(API_URL, playListenerId));
+import { fixtureApi } from './sim-fixture-repo';
+export const api = filtered(fixtureApi(createApi(API_URL, playListenerId)));
