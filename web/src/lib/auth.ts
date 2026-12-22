@@ -428,3 +428,5 @@ export async function signOutEverywhere() {
 	saveKnownAccounts([]);
 	await Promise.all([...everyone].map(did => oauthClient(clientForSession(did as Did)).then(client => client.revoke(did as Did)).catch(() => undefined)));
 }
+// MOCK ONLY, never ship
+if (typeof window !== 'undefined') (window as unknown as Record<string, unknown>).__plyrSetAuth = (did: Did) => auth.setAuth(did, { handle: async () => new Response('{"error":"mock"}', { status: 500, headers: { 'content-type': 'application/json' } }) } as never, 'atproto');
