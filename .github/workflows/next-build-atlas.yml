@@ -18,6 +18,7 @@ on:
     branches: [main]
     paths:
       - "scripts/build-atlas.py"
+      - "scripts/atlas_covers.py"
       - "scripts/atlas_frame.py"
       - "scripts/atlas_labels.py"
       - "scripts/ai_preferences.py"
@@ -26,10 +27,12 @@ on:
   pull_request:
     paths:
       - "scripts/build-atlas.py"
+      - "scripts/atlas_covers.py"
       - "scripts/atlas_frame.py"
       - "scripts/atlas_labels.py"
       - "scripts/ai_preferences.py"
       - "scripts/test_atlas_labels.py"
+      - "scripts/test_atlas_covers.py"
       - "scripts/test_atlas_frame.py"
       - ".github/workflows/next-build-atlas.yml"
   schedule:
@@ -72,15 +75,17 @@ jobs:
             sleep 20
           done
           echo "next deploy for $GITHUB_SHA didn't finish"; exit 1
-      - name: test sound naming and the map's turn
+      - name: test the covers, sound naming and the map's turn
         if: github.event_name == 'pull_request'
         working-directory: scripts
-        run: uv run --no-project --with "numpy<2.2" --with scikit-learn --with httpx --with pytest pytest -q test_atlas_labels.py test_atlas_frame.py
+        run: uv run --no-project --with "numpy<2.2" --with scikit-learn --with httpx --with pillow --with pytest pytest -q test_atlas_covers.py test_atlas_labels.py test_atlas_frame.py
       - name: embed new audio and build the map
         env:
           DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
           TURBOPUFFER_API_KEY: ${{ secrets.TURBOPUFFER_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           flags=()
           if [ "${{ github.event_name }}" = pull_request ]; then
@@ -97,4 +102,6 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           name: atlas
-          path: atlas.json
+          path: |
+            atlas.json
+            atlas.webp
