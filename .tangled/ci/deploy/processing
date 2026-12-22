@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# The upload processing executor.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source .tangled/ci/lib.sh
+ship processing.yml services/processing
+export FLY_API_TOKEN="${FLY_API_TOKEN_PROCESSING_NEXT:?}"
+app=plyr-next-processing
+printf 'NEXT_PROCESSING_AUTH_TOKEN=%s\n' "${PLYR_NEXT_PROCESSING_AUTH_TOKEN:?}" | flyctl secrets import --stage --app "$app"
+cd services/processing
+flyctl deploy --remote-only --ha=false --app "$app" .
+flyctl scale count 1 --app "$app" --region iad --yes
+curl -fsS "https://$app.fly.dev/health"
+status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "https://$app.fly.dev/v1/processing")"
+echo "unauthenticated dispatch: $status"
+[[ "$status" =~ ^(400|401|422)$ ]]

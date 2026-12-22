@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# One real processed upload through the deployed executor, as the live-check
+# account. The fixture removes its own objects and record.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source .tangled/ci/lib.sh
+on_main || { echo "not main; nothing was deployed"; exit 0; }
+bun install --frozen-lockfile
+cd services/audio && npm ci
+status=0
+VERIFY_UPLOAD_PROCESSING=true node --experimental-strip-types scripts/verify-upload.mjs || status=$?
+tail -n +1 upload-acceptance/*.json 2> /dev/null || true
+exit "$status"

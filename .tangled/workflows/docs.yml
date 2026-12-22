@@ -1,0 +1,39 @@
+# docs.plyr.fm and the artist helper it serves.
+when:
+  - event: pull_request
+    branch: main
+    paths:
+      - "docs/site/**"
+      - "artist-agent/**"
+      - "core/src/**"
+      - ".tangled/workflows/docs.yml"
+  - event: push
+    branch: main
+    paths:
+      - "docs/site/**"
+      - "artist-agent/**"
+      - "core/src/**"
+      - ".tangled/workflows/docs.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up
+  - name: build
+    command: |
+      .tangled/ci/box run '
+        (cd artist-agent && bun install --frozen-lockfile && bun run check && bun run test && bun run build)
+        mkdir -p docs/site/public/agents/plyr-artist
+        cp artist-agent/dist/plyr-artist.mjs artist-agent/skill/SKILL.md docs/site/public/agents/plyr-artist/
+        cd docs/site && bun install --frozen-lockfile && bun run build
+      '

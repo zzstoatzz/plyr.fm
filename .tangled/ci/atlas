@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# The map of sounds: embeds new audio and rebuilds the snapshot.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source .tangled/ci/lib.sh
+on_main || { echo "not main; nothing to build"; exit 0; }
+[[ -z "$(ahead atlas.yml deploy-api.yml)" ]] || { echo "an older build or an api deploy is running; try again after it" >&2; exit 1; }
+export DATABASE_URL="${ZIG_NEXT_WRITER_DATABASE_URL:?}"
+uv run scripts/build-atlas.py ${TURBOPUFFER_API_KEY:+--seed-turbopuffer}

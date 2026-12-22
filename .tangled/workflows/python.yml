@@ -1,0 +1,47 @@
+# The plyrfm SDK, CLI and MCP server.
+when:
+  - event: pull_request
+    branch: main
+    paths:
+      - "python/**"
+      - ".tangled/workflows/python.yml"
+  - event: push
+    branch: main
+    paths:
+      - "python/**"
+      - ".tangled/workflows/python.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up
+  - name: check
+    command: |
+      .tangled/ci/box run '
+        cd python && uv lock --check
+        for version in 3.11 3.13; do
+          export UV_PYTHON=$version UV_PROJECT_ENVIRONMENT=/tmp/venv-$version
+          uv sync --all-packages && uv run ruff check && uv run ruff format --check && uv run ty check && uv run pytest -q
+        done
+        PLYR_LIVE=1 uv run pytest -q tests/test_live.py
+      '
+  - name: wheels install outside the workspace
+    command: |
+      .tangled/ci/box run '
+        git fetch -q --unshallow --tags origin || true
+        cd python
+        uv build --wheel --package plyrfm --out-dir /tmp/wheels && uv build --wheel --package plyrfm-mcp --out-dir /tmp/wheels
+        cd /tmp
+        uv run --no-project --find-links wheels --with plyrfm --with plyrfm-mcp python -c "from plyrfm import PlyrClient; from plyrfm_mcp.server import mcp; assert mcp.name == \"plyr.fm\""
+        uv run --no-project --find-links wheels --with plyrfm plyrfm --help
+      '

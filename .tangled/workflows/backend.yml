@@ -1,0 +1,81 @@
+# The api and the ingester: build, tests against postgres and redis, property harnesses.
+when:
+  - event: pull_request
+    branch: main
+    paths:
+      - "backend/**"
+      - "scripts/check-track-identity.mjs"
+      - "core/src/audio-format.gen.ts"
+      - "core/tests/fixtures/audio/**"
+      - ".tangled/workflows/backend.yml"
+  - event: push
+    branch: main
+    paths:
+      - "backend/**"
+      - "scripts/check-track-identity.mjs"
+      - "core/src/audio-format.gen.ts"
+      - "core/tests/fixtures/audio/**"
+      - ".tangled/workflows/backend.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up
+  - name: postgres and redis
+    command: .tangled/ci/box postgres 5435 zig_test && .tangled/ci/box redis 6380
+  - name: build
+    command: |
+      .tangled/ci/box run '
+        node scripts/check-track-identity.mjs
+        cd backend && zig fmt --check build.zig src
+        scripts/fetch-interop-fixtures && scripts/fetch-deps && zig build
+      '
+  - name: test
+    command: |
+      .tangled/ci/box run '
+        cd backend
+        export PLYR_ZIG_TEST_DATABASE_URL=postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test PLYR_ZIG_TEST_REDIS_URL=redis://127.0.0.1:6380/0
+        zig build test
+      '
+  - name: migrations apply on the legacy schema, once
+    command: |
+      .tangled/ci/box run '
+        cd backend
+        admin=postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test
+        export DATABASE_URL=postgresql://zig_test:zig_test@127.0.0.1:5435/next_ci
+        psql "$admin" -c "CREATE DATABASE next_ci"
+        psql "$admin" -c "COMMENT ON DATABASE next_ci IS \$\$plyr-zig-test\$\$"
+        psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f scripts/legacy_schema.sql
+        scripts/migrate
+        scripts/migrate | grep -q "applied 0 migration"
+        if DATABASE_URL="$admin" scripts/migrate; then echo "migrate ran against an unmarked database" >&2; exit 1; fi
+      '
+  - name: http contracts
+    command: |
+      .tangled/ci/box run '
+        cd backend
+        uv run --no-project python scripts/test_http.py
+        node scripts/test-download-authorization.cjs
+        node scripts/test-upload-admission.cjs
+        for contract in play read discovery label_stream suggestions radio; do
+          uv run --project scripts --locked python scripts/test_${contract}_http.py
+        done
+        uv run --project scripts --locked ruff check scripts
+        uv run --project scripts --locked pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_report.py scripts/test_canary_smoke.py
+      '
+  - name: property harnesses
+    command: |
+      .tangled/ci/box run '
+        cd backend
+        scripts/campaign run properties --out /tmp/properties || { tail -n 40 /tmp/properties/*.stderr.log; exit 1; }
+      '
