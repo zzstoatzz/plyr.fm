@@ -1,20 +1,47 @@
-# One-off, approved by nate 2026-12-22: points tangled.org/plyr.fm/plyr.fm at his
-# own spindle and gives his account push. Delete this branch afterwards.
+# One-off, approved by nate 2026-12-22: copies plyr.fm's CI secrets into the
+# secret store of his own spindle. Values go over stdin and are never printed.
+# Delete this branch afterwards.
 name: tangled setup
 on:
   push:
     branches: [claude/tangled-setup]
 permissions: {}
 jobs:
-  setup:
+  secrets:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       REPO: plyr.fm/plyr.fm
+      NAMES: ANTHROPIC_API_KEY AUDD_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN EXPO_TOKEN FLY_API_TOKEN_JAMS_NEXT FLY_API_TOKEN_MODERATION_MCP FLY_API_TOKEN_PROCESSING_NEXT FLY_API_TOKEN_RADIO FLY_API_TOKEN_REDIS_JAMS_NEXT FLY_API_TOKEN_ZIG_NEXT GOOGLE_API_KEY LIVE_CHECK_GUEST_HANDLE LIVE_CHECK_GUEST_PASSWORD LIVE_CHECK_HANDLE LIVE_CHECK_PASSWORD LIVE_CHECK_PDS NOTIFY_BOT_HANDLE NOTIFY_BOT_PASSWORD PLYR_FM_APP_PASSWORD PLYR_NEXT_PROCESSING_AUTH_TOKEN PLYR_NEXT_REPLICATE_API_TOKEN PLYR_NEXT_UPLOAD_CAPABILITY_SECRET TURBOPUFFER_API_KEY ZIG_NEXT_MIGRATOR_DATABASE_URL ZIG_NEXT_WRITER_DATABASE_URL
     steps:
-      - name: sign in and set up the repo
+      - name: copy the secrets
         env:
-          TANGLED_PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AUDD_API_TOKEN: ${{ secrets.AUDD_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          FLY_API_TOKEN_JAMS_NEXT: ${{ secrets.FLY_API_TOKEN_JAMS_NEXT }}
+          FLY_API_TOKEN_MODERATION_MCP: ${{ secrets.FLY_API_TOKEN_MODERATION_MCP }}
+          FLY_API_TOKEN_PROCESSING_NEXT: ${{ secrets.FLY_API_TOKEN_PROCESSING_NEXT }}
+          FLY_API_TOKEN_RADIO: ${{ secrets.FLY_API_TOKEN_RADIO }}
+          FLY_API_TOKEN_REDIS_JAMS_NEXT: ${{ secrets.FLY_API_TOKEN_REDIS_JAMS_NEXT }}
+          FLY_API_TOKEN_ZIG_NEXT: ${{ secrets.FLY_API_TOKEN_ZIG_NEXT }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          LIVE_CHECK_GUEST_HANDLE: ${{ secrets.LIVE_CHECK_GUEST_HANDLE }}
+          LIVE_CHECK_GUEST_PASSWORD: ${{ secrets.LIVE_CHECK_GUEST_PASSWORD }}
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+          NOTIFY_BOT_HANDLE: ${{ secrets.NOTIFY_BOT_HANDLE }}
+          NOTIFY_BOT_PASSWORD: ${{ secrets.NOTIFY_BOT_PASSWORD }}
+          PLYR_FM_APP_PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
+          PLYR_NEXT_PROCESSING_AUTH_TOKEN: ${{ secrets.PLYR_NEXT_PROCESSING_AUTH_TOKEN }}
+          PLYR_NEXT_REPLICATE_API_TOKEN: ${{ secrets.PLYR_NEXT_REPLICATE_API_TOKEN }}
+          PLYR_NEXT_UPLOAD_CAPABILITY_SECRET: ${{ secrets.PLYR_NEXT_UPLOAD_CAPABILITY_SECRET }}
+          TURBOPUFFER_API_KEY: ${{ secrets.TURBOPUFFER_API_KEY }}
+          ZIG_NEXT_MIGRATOR_DATABASE_URL: ${{ secrets.ZIG_NEXT_MIGRATOR_DATABASE_URL }}
+          ZIG_NEXT_WRITER_DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
         run: |
           set -euo pipefail
           # the cli posts the password to whatever host this names
@@ -22,10 +49,12 @@ jobs:
           [[ "${pds%/}" == https://pds.plyr.fm ]] || { echo "plyr.fm resolves to $pds"; exit 1; }
           curl -fsSL https://cli.tangled.org/install.sh | sh > /dev/null
           export PATH="$HOME/.local/bin:$PATH"
-          tangled auth login plyr.fm
-          tangled repo view -R "$REPO" | head -20
-          tangled repo edit -R "$REPO" --spindle https://spindle.zzstoatzz.io
-          tangled repo collaborator list -R "$REPO" | grep -q zzstoatzz.io || tangled repo collaborator add -R "$REPO" zzstoatzz.io
-          tangled repo collaborator list -R "$REPO"
-          tangled repo view -R "$REPO" | head -20
-          tangled auth logout plyr.fm || true
+          TANGLED_PASSWORD="$PLYR_FM_APP_PASSWORD" tangled auth login plyr.fm
+          tangled repo view -R "$REPO" | grep -x 'spindle  did:web:spindle.zzstoatzz.io'
+          have=$(tangled secret list -R "$REPO")
+          for name in $NAMES; do
+            if [[ -z "${!name}" ]]; then echo "$name: not set on GitHub"; continue; fi
+            if grep -qw "$name" <<< "$have"; then echo "$name: already there"; continue; fi
+            printf '%s' "${!name}" | tangled secret add "$name" -R "$REPO"
+          done
+          tangled secret list -R "$REPO"
