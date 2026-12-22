@@ -1,5 +1,6 @@
-//! `listTracks` and `getTags`, answered from a short-lived copy. Both read the
-//! same for everyone, and on 2026-12-22 a crawler opening every combination of
+//! `listTracks` and `getTags`, answered from a short-lived copy: the tag list
+//! as text, and tracks for any mix of tags from the catalog held in memory
+//! (catalog.zig). Both read the same for everyone, and on 2026-12-22 a crawler opening every combination of
 //! tags on the site, about thirty reads a second, took every database
 //! connection and stopped the api.
 
@@ -9,6 +10,7 @@ const response = @import("response.zig");
 const list_tracks = @import("../internal/application/list_tracks.zig");
 const list_tags = @import("../internal/application/list_tags.zig");
 const TrackStore = @import("../internal/index/track_store.zig").TrackStore;
+const catalog_module = @import("../internal/index/catalog.zig");
 const TextCache = @import("../internal/space/text_cache.zig").TextCache;
 
 /// the api machine has 256 MB; a full page of tracks is around 100 KB
@@ -23,6 +25,7 @@ const max_reading = 16;
 
 pub const Copies = struct {
     cache: TextCache,
+    catalog: catalog_module.Catalog,
     /// 0 keeps nothing, as local runs and tests expect to list what they just wrote
     ttl_seconds: i64,
     reading: std.atomic.Value(u32) = .init(0),
@@ -38,11 +41,12 @@ pub const Copies = struct {
     }
 
     pub fn init(allocator: std.mem.Allocator, io: std.Io, ttl_seconds: i64) Copies {
-        return .{ .cache = .init(allocator, io, capacity), .ttl_seconds = ttl_seconds };
+        return .{ .cache = .init(allocator, io, capacity), .catalog = .init(allocator, io), .ttl_seconds = ttl_seconds };
     }
 
     pub fn deinit(self: *Copies) void {
         self.cache.deinit();
+        self.catalog.deinit();
     }
 };
 
@@ -51,7 +55,24 @@ const List = enum { tracks, tags };
 pub fn tracks(request: *Exchange, allocator: std.mem.Allocator, io: std.Io, copies: ?*Copies, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !void {
     // an artist who just published reads their own list back, so that one is never a copy
     const own = std.mem.indexOf(u8, request.target, "artist_did=") != null;
+    if (!own) if (copies) |shared| if (try fromCatalog(request, allocator, io, shared, store, collection, cors, request_id)) return;
     return answer(.tracks, request, allocator, io, if (own) null else copies, store, collection, cors, request_id);
+}
+
+/// false when the catalog can't answer this one and the database has to
+fn fromCatalog(request: *Exchange, allocator: std.mem.Allocator, io: std.Io, shared: *Copies, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !bool {
+    if (shared.ttl_seconds == 0) return false;
+    const options = list_tracks.parseOptions(allocator, request.target) catch return false;
+    if (!catalog_module.understands(options.tags) or !catalog_module.understands(options.hidden_tags)) return false;
+    const source = store orelse return false;
+    if (source.catalog_fn == null) return false;
+    const snapshot = shared.catalog.acquire(source, collection, std.Io.Clock.real.now(io).toSeconds(), shared.ttl_seconds) orelse return false;
+    defer shared.catalog.release(snapshot);
+    switch (list_tracks.executeOptions(allocator, snapshot.store(), collection, options)) {
+        .found => |value| try response.json(request, .ok, try std.json.Stringify.valueAlloc(allocator, value, .{}), request_id, cors),
+        else => return false,
+    }
+    return true;
 }
 
 pub fn tags(request: *Exchange, allocator: std.mem.Allocator, io: std.Io, copies: ?*Copies, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !void {
@@ -177,4 +198,29 @@ test "past the limit a list answers from its old copy or not at all, and an arti
     copies.doneReading();
     try std.testing.expectEqual(.ok, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=6"));
     try std.testing.expectEqual(max_reading - 1, copies.reading.load(.monotonic));
+}
+
+test "any mix of tags is answered from one read of the catalog" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var copies: Copies = .init(std.testing.allocator, std.testing.io, 60);
+    defer copies.deinit();
+    const Source = struct {
+        fn read(context: *anyopaque, _: std.mem.Allocator, _: []const u8, _: usize) TrackStore.Error![]track_store.CatalogEntry {
+            try FakeStore.count(context);
+            return &.{};
+        }
+    };
+    var fake: FakeStore = .{};
+    var store = fake.store();
+    store.catalog_fn = Source.read;
+    // even with every database place taken
+    for (0..max_reading) |_| _ = copies.startReading();
+    for ([_][]const u8{ "", "?tag=a", "?tag=a&tag=b", "?tag=b&tag=c&limit=3" }) |query| {
+        var request: Exchange = .{ .method = .GET, .target = try std.mem.concat(arena, u8, &.{ "/xrpc", query }), .headers = &.{}, .body = "", .arena = arena };
+        try tracks(&request, arena, std.testing.io, &copies, store, "fm.plyr.track", .{ .allowed_origins = "" }, "req_test");
+        try std.testing.expectEqual(.ok, request.response.?.status);
+    }
+    try std.testing.expectEqual(1, fake.reads);
 }

@@ -50,6 +50,7 @@ pub const PostgresComposedTrackStore = struct {
             .list_public_fn = listPublicOpaque,
             .ready_fn = readyOpaque,
             .tags_fn = tagsOpaque,
+            .catalog_fn = catalogOpaque,
             .resolve_fn = batches.resolve,
             .latest_by_artists_fn = batches.latestByArtists,
         };
@@ -57,6 +58,31 @@ pub const PostgresComposedTrackStore = struct {
 
     pub fn likedStore(self: *PostgresComposedTrackStore) liked_track_store.Store {
         return .{ .context = self, .list_fn = listLikedOpaque };
+    }
+
+    fn catalogOpaque(context: *anyopaque, allocator: std.mem.Allocator, collection: []const u8, limit: usize) TrackStore.Error![]store_module.CatalogEntry {
+        return postgres_read.run(TrackStore.Error![]store_module.CatalogEntry, catalogOnce, .{ context, allocator, collection, limit });
+    }
+
+    fn catalogOnce(context: *anyopaque, allocator: std.mem.Allocator, collection: []const u8, limit: usize) postgres_read.Error![]store_module.CatalogEntry {
+        const self: *PostgresComposedTrackStore = @ptrCast(@alignCast(context));
+        const conn = self.pool.acquire() catch return error.IndexUnavailable;
+        defer self.pool.release(conn);
+        var result = conn.queryOpts(catalog_query, .{ collection, self.profile_collection, self.like_collection, @as(i64, @intCast(limit)) }, .{ .cache_name = "plyr_catalog_query" }) catch |err| {
+            logQueryError(conn, "catalog query failed", err);
+            return postgres_read.failure(conn, err);
+        };
+        defer result.deinit();
+        var entries: std.ArrayList(store_module.CatalogEntry) = .empty;
+        while (result.next() catch |err| return postgres_read.failure(conn, err)) |row| {
+            const value = decodeRow(allocator, row) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.CorruptProjection;
+            const raw_tags = row.get([]const u8, projected_column_count) catch return error.CorruptProjection;
+            try entries.append(allocator, .{
+                .item = .{ .value = value, .created_at_us = row.get(i64, 36) catch return error.CorruptProjection },
+                .tags = parseLabels(allocator, raw_tags) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.CorruptProjection,
+            });
+        }
+        return entries.toOwnedSlice(allocator);
     }
 
     fn tagsOpaque(context: *anyopaque, allocator: std.mem.Allocator, collection: []const u8, limit: usize, after: ?tag_cursor.Cursor) TrackStore.Error![]const store_module.Tag {
@@ -701,6 +727,8 @@ fn afterCursor(comptime at: []const u8, comptime uri: []const u8) []const u8 {
     return "\n  AND (v.record_created_at_us, v.record_uri) < (" ++ at ++ "::bigint, " ++ uri ++ ")";
 }
 
+const catalog_query = "SELECT\n" ++ projected_columns ++ ",\n" ++ track_tag_sql.catalog_tags ++ "\n" ++ projected_from ++
+    "\nWHERE v.record_created_at_us IS NOT NULL\n" ++ discovery_policy ++ "\nLIMIT $4::bigint";
 const discovery_query = pagedQuery(discovery_policy ++ track_tag_sql.filter ++ track_tag_sql.hidden_filter, "$6::bigint");
 const discovery_after_query = pagedQuery(discovery_policy ++ track_tag_sql.filter ++ track_tag_sql.hidden_filter ++ afterCursor("$6", "$7"), "$8::bigint");
 const artist_query = pagedQuery(artist_policy ++ track_tag_sql.filter, "$6::bigint");
@@ -1586,6 +1614,10 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try std.testing.expectEqual(@as(usize, 1), ranked_rest.len);
     try std.testing.expectEqualStrings(pds_only_uri, ranked_rest[0].value.record.uri);
     try std.testing.expectEqualStrings("ambient", ranked_rest[0].value.metadata.tags.?[0]);
+    const expectSamePages = @import("catalog.zig").expectSamePages;
+    for ([_][]const []const u8{ &.{}, &.{"ambient"}, &.{ "ambient", "zeta" }, &.{ "drone", "zeta" }, &.{"nothing"} }) |mix| {
+        for ([_][]const []const u8{ &.{}, &.{"drone"}, &.{ "ai", "zeta" } }) |hidden| try expectSamePages(a, implementation.store(), "fm.plyr.dev.track", mix, hidden);
+    }
     _ = try pool.exec("DELETE FROM plyr_index.track_records WHERE record_uri=$1", .{quiet.upsert.record_uri});
 
     const label_sync = @import("../moderation/label_sync.zig");
@@ -1598,6 +1630,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     const shown = list_api.execute(a, implementation.store(), "fm.plyr.dev.track", "/v1/tracks?hidden_tag=").found;
     try std.testing.expect(shown.data.len > 0);
     try std.testing.expectEqualStrings("ai", shown.data[0].moderation.account_labels[0]);
+    for ([_][]const []const u8{ &.{}, &.{"ai"} }) |hidden| try expectSamePages(a, implementation.store(), "fm.plyr.dev.track", &.{}, hidden);
     try std.testing.expectEqual(track.Source.moderation_service, shown.data[0].sources.account_labels);
     try std.testing.expect(list_api.execute(a, implementation.store(), "fm.plyr.dev.track", "/v1/tracks?artist_did=did:plc:artist").found.data.len > 0);
     const negative = try label_sync.parsePage(a, "{\"labels\":[{\"uri\":\"did:plc:artist\",\"val\":\"ai\",\"neg\":true}]}", "fm.plyr.dev.track", 0);
@@ -1652,6 +1685,8 @@ test "composed PostgreSQL reads use verified records and authoritative account s
         .tags = &.{"legacy-only"},
     })).len);
     _ = try pool.exec("UPDATE plyr_index.track_tag_records SET tags_present=false WHERE record_uri=$1", .{pds_only_uri});
+    try expectSamePages(a, implementation.store(), "fm.plyr.dev.track", &.{ "drone", "legacy-only" }, &.{});
+    try expectSamePages(a, implementation.store(), "fm.plyr.dev.track", &.{}, &.{"legacy-only"});
     // imported for an earlier version: an edit that still names no tags keeps them
     _ = try pool.exec("UPDATE plyr_index.legacy_track_tags SET observed_record_cid=$2 WHERE record_uri=$1", .{ pds_only_uri, stale_subject_cid });
     try std.testing.expectEqual(@as(usize, 2), (try implementation.store().getDetail(a, pds_only_uri)).?.metadata.tags.?.len);
