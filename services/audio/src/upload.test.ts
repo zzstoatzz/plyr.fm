@@ -462,6 +462,7 @@ test("the alarm finishes a transfer whose parts all arrived without a client fin
 });
 
 test("an owner's next upload is turned away only for uploads still moving, however many sit finished", async () => {
+  // around 130 uploads, so it gets more than the default 5s
   // finished-but-unpublished uploads linger for days (a closed tab, a failed album); only uploads in flight may fill the slots
   for (const [finished, moving] of [[0, 11], [12, 0], [12, 11], [20, 11], [12, 12], [0, 12]]) {
     const owner = claim().owner;
@@ -474,7 +475,7 @@ test("an owner's next upload is turned away only for uploads still moving, howev
     for (let track = 0; track < moving; track++) expect((await (await setup(claim(owner))).send("POST")).status).toBe(200);
     expect((await (await setup(claim(owner))).send("POST")).status, `${finished} finished, ${moving} moving`).toBe(moving < 12 ? 200 : 429);
   }
-});
+}, 30_000);
 
 test("finished uploads waiting to be published still count toward the byte cap", async () => {
   const owner = claim().owner;

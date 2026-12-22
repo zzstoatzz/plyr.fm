@@ -1,0 +1,55 @@
+# The site (web + core): types, unit tests, build and the browser checks.
+when:
+  - event: pull_request
+    branch: main
+    paths:
+      - "web/**"
+      - "core/**"
+      - "package.json"
+      - "bun.lock"
+      - "vendor/**"
+      - "scripts/check-*.mjs"
+      - ".tangled/ci/**"
+      - ".tangled/workflows/web.yml"
+  - event: push
+    branch: main
+    paths:
+      - "web/**"
+      - "core/**"
+      - "package.json"
+      - "bun.lock"
+      - "vendor/**"
+      - "scripts/check-*.mjs"
+      - ".tangled/ci/**"
+      - ".tangled/workflows/web.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up browser
+  - name: install
+    command: .tangled/ci/box run 'bun install --frozen-lockfile'
+  - name: check
+    command: |
+      .tangled/ci/box run '
+        for check in boundaries type-scale play-controls like-state track-identity pagination error-copy parity motion; do bun run check:$check; done
+        (cd core && bun run check && bun run test)
+        cd web && bun run check && bun run build && bun run test
+      '
+  - name: browser
+    command: |
+      .tangled/ci/box run '
+        # a merge of exactly what its pull request already checked ships without checking it again
+        if on_main && checked_on_pr web.yml web core package.json bun.lock vendor scripts .tangled; then exit 0; fi
+        .tangled/ci/browser-checks
+      '

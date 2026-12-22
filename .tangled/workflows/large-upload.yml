@@ -1,0 +1,29 @@
+# Sends a synthetic 1.5 GiB upload through the app's uploader, losing one acknowledgement.
+when:
+  - event: pull_request
+    branch: main
+    paths:
+      - "app/src/publishing/upload-*.ts"
+      - "app/scripts/check-large-upload-stream.mts"
+      - "package.json"
+      - "bun.lock"
+      - "vendor/**"
+      - "core/src/publishing/upload-model.ts"
+      - ".tangled/workflows/large-upload.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up
+  - name: transfer
+    command: .tangled/ci/box run 'bun install --frozen-lockfile && cd app && LARGE_FULLSIZE=1 node --experimental-strip-types scripts/check-large-upload-stream.mts'

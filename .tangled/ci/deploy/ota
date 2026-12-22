@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# An over-the-air update for the iOS app, when the newest shipped build can take it.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source .tangled/ci/lib.sh
+[[ -n "${TANGLED_INPUT_BUILD:-}" ]] || ship ota.yml app core
+: "${EXPO_TOKEN:?}"
+export EXPO_PUBLIC_SITE_URL=https://plyr.fm
+tmp="$(mktemp -d)"
+git fetch -q --tags origin
+fingerprint() { npx --no-install expo-updates fingerprint:generate --platform ios | jq -er .hash; }
+head="$(cd app && fingerprint)"
+# TANGLED_INPUT_BUILD patches an older build, from a branch cut from its tag
+tag="${TANGLED_INPUT_BUILD:+next-ios/$TANGLED_INPUT_BUILD}"
+tag="${tag:-$(git tag -l 'next-ios/*' --sort=-v:refname | sed -n 1p)}"
+[[ -n "$tag" ]]
+git worktree add --detach "$tmp/shipped" "$tag"
+# builds up to 69 were tagged when the workspace still lived in next/
+workspace="$tmp/shipped"
+[[ -d "$workspace/app" ]] || workspace="$workspace/next"
+(cd "$workspace" && bun install --frozen-lockfile > /dev/null)
+shipped="$(cd "$workspace/app" && fingerprint)"
+echo "runtime $head; $tag runtime $shipped"
+if [[ "$head" != "$shipped" ]]; then
+  echo "native code changed since $tag, so no installed build could take this. It needs a TestFlight build."
+  exit 0
+fi
+cd app
+message="$(git log -1 --format='%H %s' | cut -c1-200)"
+npx --yes eas-cli@27.11.0 update --channel production --environment production --platform ios \
+  --message "$message" --non-interactive --json > "$tmp/update.json"
+jq -er '.[0] | "update group \(.group) (runtime \(.runtimeVersion))"' "$tmp/update.json"

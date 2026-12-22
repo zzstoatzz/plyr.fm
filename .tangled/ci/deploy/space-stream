@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The space stream worker.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source .tangled/ci/lib.sh
+ship space-stream.yml services/space-stream
+: "${CLOUDFLARE_ACCOUNT_ID:?}" "${CLOUDFLARE_API_TOKEN:?}"
+cd services/space-stream && bunx wrangler deploy
