@@ -17,6 +17,15 @@ cd web
 # owned looks at every surface, WebKit included; publish plays AAC, which only branded Chrome decodes
 [[ " ${checks[*]} " != *" owned "* ]] || bun run playwright install --with-deps webkit
 [[ " ${checks[*]} " != *" publish "* ]] || bun run playwright install --with-deps chrome
+# when a check times out, this says which of these stood still at the time
+(while sleep 5; do
+  for url in https://plyr.fm/robots.txt https://api.plyr.fm/health https://pds.plyr.fm/xrpc/_health https://one.one.one.one/cdn-cgi/trace; do
+    took="$(curl -s -o /dev/null -m 20 -w '%{time_total}s, http %{http_code}' "$url")" || true
+    [[ "${took%%.*}" -lt 3 ]] || echo "slow at $(date -u +%T): $url took $took" >&2
+  done
+done) &
+watcher=$!
+trap 'kill "$watcher" 2> /dev/null || true' EXIT
 failed=()
 for check in "${checks[@]}"; do
   echo "== $check"

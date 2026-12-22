@@ -2,7 +2,7 @@
 when:
   - event: schedule
     schedule:
-      - cron: "35 * * * *"
+      - cron: "*/10 * * * *"
   - event: manual
 
 engine: microvm
@@ -17,7 +17,7 @@ cache:
 
 steps:
   - name: box
-    command: .tangled/ci/box up moderate.yml
+    command: .tangled/ci/box up moderate.yml python
   - name: scan and post
     command: |
       # a failed scan doesn't hold the posts back

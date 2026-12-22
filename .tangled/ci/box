@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Ubuntu container the workflows run in (see Dockerfile).
 #
-#   box up <workflow> [browser]  build and start it, with the repo at /repo. When a newer
+#   box up <workflow> [target]   build and start it, with the repo at /repo. When a newer
 #                                commit on main has queued the same workflow, or a scheduled
 #                                run waited while another one ran, the work is done elsewhere
 #                                and every later box command here does nothing
