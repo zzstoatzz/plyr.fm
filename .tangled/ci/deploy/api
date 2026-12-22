@@ -44,7 +44,7 @@ uv run --no-project python scripts/canary_smoke.py "https://$app.fly.dev"
   flyctl scale count 2 --app plyr-jams-next --yes
 )
 curl -fsS --retry 8 --retry-delay 2 --retry-all-errors https://jams.next.plyr.fm/ready
-cd ..
+cd ../..
 services/api/scripts/deploy_verify
 
 # Records a parser rejected are not offered again by the firehose, so when what
