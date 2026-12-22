@@ -1,0 +1,44 @@
+{
+  "lexicon": 1,
+  "id": "fm.plyr.unspecced.getTrackMentions",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "How many records in other apps point at the track (by its AT-URI or its plyr.fm link), per collection, most first. Counts come from constellation (https://constellation.microcosm.blue), are kept for an hour, and are an empty list when it can't be read. plyr.fm's own collections are left out.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT-URI of the fm.plyr.track record."
+          }
+        },
+        "required": [
+          "uri"
+        ]
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["mentions"],
+          "properties": {
+            "mentions": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "#mention" }
+            }
+          }
+        }
+      }
+    },
+    "mention": {
+      "type": "object",
+      "required": ["collection", "count"],
+      "properties": {
+        "collection": { "type": "string", "format": "nsid" },
+        "count": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

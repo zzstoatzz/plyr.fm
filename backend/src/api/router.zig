@@ -81,6 +81,8 @@ pub const App = struct {
     space_caches: ?*@import("../internal/space/network.zig").Caches = null,
     /// plyr's copy of policies and receipts; null reads every repo live
     space_index: ?*const @import("../internal/space/access_index.zig").PostgresAccessIndex = null,
+    /// what other apps' records point at a track, kept per track
+    track_mentions: ?*@import("../internal/application/track_mentions.zig").Mentions = null,
     radio: ?RadioService = null,
     waveform_store: ?@import("../internal/delivery/postgres_waveform_store.zig").PostgresWaveformStore = null,
     /// Signs client assertions for the confidential web client; null keeps
