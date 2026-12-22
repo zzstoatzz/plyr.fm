@@ -5,6 +5,7 @@
   import { resolve } from '$app/paths';
   import type { AwaitStatus } from '@plyr/next-core/api';
   import { BIO_GRAPHEMES, blueskyFace, graphemes, shownAvatar, type BlueskyFace } from '@plyr/next-core/profile-avatar';
+  import { nameField, NAME_GRAPHEMES } from '@plyr/next-core/profile-name';
   import { auth } from '$lib/auth';
   import { createPds } from '$lib/pds';
   import { avatarImage } from '$lib/media/avatar-image';
@@ -25,6 +26,8 @@
 
   let profile = $state.raw<Profile>();
   let face = $state.raw<BlueskyFace>({});
+  let shownName = $state<string>();
+  let typedName = $state<string>();
   let bio = $state('');
   let file = $state<File | null>();
   let preview = $state<string>();
@@ -56,14 +59,14 @@
   const current = () => live && auth.getAuth().rpc === account.rpc;
   const stored = $derived(typeof profile?.value?.avatar === 'string' && profile.value.avatar ? profile.value.avatar : undefined);
   const shown = $derived(shownAvatar({ picked: preview, cleared: file === null, stored, bluesky: face.avatar }));
-  const name = $derived((typeof profile?.value?.displayName === 'string' && profile.value.displayName.trim()) || face.name || account.handle || '');
-  const profileChanged = $derived(file !== undefined || bio.trim() !== (profile?.value?.bio ?? ''));
+  const name = $derived(nameField({ typed: typedName, stored: profile?.value?.displayName, shown: shownName, bluesky: face.name, handle: account.handle }));
+  const profileChanged = $derived(file !== undefined || name.edit !== undefined || bio.trim() !== (profile?.value?.bio ?? ''));
   const draftLinks = $derived(linkDrafts.filter(draft => draft.url.trim()).map(draft => ({ url: normalizeLink(draft.url) ?? draft.url.trim(), ...(draft.label.trim() ? { label: draft.label.trim() } : {}) })));
   const pageEdits = $derived(page && pagePatch(page, { links: draftLinks, backdrop, showLikes }));
   const changed = $derived(profileChanged || !!pageEdits);
   const shownBackdrop = $derived(backdrop.kind === 'image' ? backdrop.image : backdrop.kind === 'photo' ? shown.url : undefined);
   const used = $derived(graphemes(bio));
-  const tooLong = $derived(used > BIO_GRAPHEMES);
+  const tooLong = $derived(used > BIO_GRAPHEMES || name.over > 0);
   const locked = $derived(busy || !!saved);
   // besides uploading: keep the saved photo after picking another, and go back to bluesky (or drop the photo when there is no bluesky one)
   const keepable = $derived(shown.source === 'new' && !!stored);
@@ -86,6 +89,7 @@
     void load();
     const controller = new AbortController();
     if (account.did) blueskyFace(account.did, controller.signal).then(result => { if (current()) face = result; }, () => undefined);
+    if (account.did) api.artist(account.did, controller.signal).then(artist => { if (current()) shownName = artist.display_name; }, () => undefined);
     void loadPage();
     return () => { live = false; generation += 1; controller.abort(); settingsRequest?.abort(); };
   });
@@ -105,6 +109,7 @@
       if (!current()) return;
       profile = result;
       bio = typeof result.value?.bio === 'string' ? result.value.bio : '';
+      typedName = undefined;
       file = undefined;
       latestRead = true;
     } catch (failure) {
@@ -220,9 +225,10 @@
         if (!current()) return;
         showPage(value);
       }
-      const status = profileChanged ? await pds.saveProfile({ bio, ...(file !== undefined ? { avatarFile: file } : {}) }, profile) : 'indexed';
+      const status = profileChanged ? await pds.saveProfile({ bio, displayName: name.edit, ...(file !== undefined ? { avatarFile: file } : {}) }, profile) : 'indexed';
       if (!current()) return;
       saved = status;
+      if (name.edit === '') shownName = undefined;
       if (profileChanged) await load();
     } catch (failure) {
       if (current()) writeError = sayFailure(failure, 'could not save profile.');
@@ -233,6 +239,7 @@
     const to = leaving;
     leaving = undefined;
     file = undefined;
+    typedName = undefined;
     bio = typeof profile?.value?.bio === 'string' ? profile.value.bio : '';
     if (page) showPage(page);
     if (to) void goto(to);
@@ -286,13 +293,18 @@
           <input type="file" accept="image/*,.heic,.heif" aria-label="choose avatar image" bind:this={input} onchange={choose} hidden />
         </div>
         <div class="identity">
-          <p class="name">{name}</p>
-          {#if account.handle && name !== account.handle}<p class="handle">@{account.handle}</p>{/if}
+          <!-- a textarea so a long name wraps like the heading it is; the hidden copy sizes it -->
+          <div class="name" data-value={name.value || name.fallback}>
+            <textarea rows="1" aria-label="artist name" autocomplete="off" spellcheck="false" value={name.value} placeholder={name.fallback} disabled={locked}
+              aria-invalid={name.over > 0} aria-describedby="name-note" oninput={event => { typedName = event.currentTarget.value.replace(/\s*\n\s*/g, ' '); event.currentTarget.value = typedName; }}
+              onkeydown={event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}></textarea>
+          </div>
+          <p id="name-note" class="handle" class:over={name.over > 0}>{name.over ? `${name.over} over the ${NAME_GRAPHEMES} character limit` : account.handle ? `@${account.handle}` : 'your artist name'}</p>
           <label class="bio">
             <textarea rows="3" aria-label="bio" bind:value={bio} disabled={locked} placeholder="what you make, where you play"
-              aria-invalid={tooLong} aria-describedby="bio-count"></textarea>
+              aria-invalid={used > BIO_GRAPHEMES} aria-describedby="bio-count"></textarea>
           </label>
-          <p id="bio-count" class="count" class:over={tooLong}>{tooLong ? `${used - BIO_GRAPHEMES} over the ${BIO_GRAPHEMES} character limit` : `${used} / ${BIO_GRAPHEMES}`}</p>
+          <p id="bio-count" class="count" class:over={used > BIO_GRAPHEMES}>{used > BIO_GRAPHEMES ? `${used - BIO_GRAPHEMES} over the ${BIO_GRAPHEMES} character limit` : `${used} / ${BIO_GRAPHEMES}`}</p>
         </div>
       </div>
       {#if imageError}<p role="alert" class="error">{imageError}</p>{/if}
@@ -455,7 +467,12 @@
   .menu .danger { color: var(--danger); }
   .identity { flex: 1; min-width: 0; display: grid; gap: 0.35rem; padding-top: 0.5rem; }
   .name { font-size: clamp(1.75rem, 5vw, 3.25rem); font-weight: 800; line-height: 1.08; letter-spacing: -0.035em; overflow-wrap: anywhere; }
+  div.name { display: grid; width: 100%; max-width: 44rem; }
+  div.name::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; }
+  div.name::after, .name textarea { grid-area: 1 / 1; min-width: 0; min-height: 0; padding: 0.15em 0.25em; border: 1px dashed color-mix(in srgb, var(--text) 35%, transparent); font: inherit; letter-spacing: inherit; overflow-wrap: anywhere; }
+  .name textarea { overflow: hidden; text-align: inherit; resize: none; }
   .handle { color: var(--muted); }
+  .handle.over { color: var(--danger); }
   label.bio { display: block; margin-top: 0.6rem; max-width: 44rem; }
   textarea { width: 100%; min-height: 6rem; padding: 0.7rem 0.8rem; border: 1px dashed color-mix(in srgb, var(--text) 35%, transparent); border-radius: 0.75rem; background: color-mix(in srgb, var(--bg) 55%, transparent); color: var(--text); font-size: var(--t-16); line-height: 1.4; resize: vertical; }
   textarea:focus { outline: none; border-style: solid; border-color: var(--accent); }
