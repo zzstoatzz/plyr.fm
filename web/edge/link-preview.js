@@ -124,6 +124,8 @@ export function robots(origin) {
     'User-agent: *',
     'Allow: /',
     ...PRIVATE_PAGES.map(path => `Disallow: ${path}`),
+    // every combination of tags is one more page; one tag at a time is enough to find everything
+    'Disallow: /*tag=*&tag=',
     '',
     `Sitemap: ${origin}/sitemap.xml`,
     ''
