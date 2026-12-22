@@ -11,8 +11,6 @@ primary_region = "sjc"
 [processes]
   app = "serve"
   ingester = "ingester"
-  # follows every plyr space on the space-stream as the plyr.fm account
-  space_consumer = "space_consumer"
 
 [env]
   CORS_ALLOWED_ORIGINS = "https://plyr.fm,https://next.plyr.fm,https://plyr-fm-next.pages.dev,http://127.0.0.1:5174"
@@ -50,12 +48,6 @@ primary_region = "sjc"
   # labels are signed as moderation.plyr.fm; its DID document points its label
   # key and atproto_labeler service here (set from next.plyr.fm/moderation/labeler)
   LABELER_DID = "did:plc:xnk7t5cvnnvzkmbf7wpss527"
-  # plyr's syncer reads plyr spaces as itself through plyr's space-stream
-  # (services/space-stream), with client attestations signed by
-  # OAUTH_CLIENT_SIGNING_KEY; its client metadata is served from this origin
-  # (sync_client.zig). no account, no sign-in.
-  SPACE_SYNC_CLIENT_ORIGIN = "https://api.next.plyr.fm"
-  SPACE_STREAM_HOST = "plyr-space-stream.n8-3e9.workers.dev"
   # catalog bootstrap: every repo the relay has seen write fm.plyr.*
   CATALOG_DISCOVERY_RELAY = "https://relay1.us-east.bsky.network"
 
@@ -81,7 +73,7 @@ primary_region = "sjc"
 
 [[restart]]
   policy = "always"
-  processes = ["ingester", "space_consumer"]
+  processes = ["ingester"]
 
 [[vm]]
   processes = ["app"]
@@ -94,9 +86,3 @@ primary_region = "sjc"
   cpu_kind = "shared"
   cpus = 2
   memory = "1gb"
-
-[[vm]]
-  processes = ["space_consumer"]
-  cpu_kind = "shared"
-  cpus = 1
-  memory = "256mb"

@@ -40,7 +40,7 @@ secrets are set on the Fly apps.
 | `SPACE_TYPE_NSID` | the space type plyr.fm manages |
 | `SUPPORT_TRUSTED_BROKERS` | brokers whose payment proofs count when a policy names none |
 | `RECEIPT_PROVIDERS`, `RECEIPT_ARTISTS` | which stores' receipts are checked, and for whom (`*` for everyone) |
-| `SPACE_STREAM_HOST`, `SPACE_SYNC_CLIENT_ORIGIN` | where `space_consumer` reads, and the client it reads as |
+| `SPACE_STREAM_HOST`, `SPACE_SYNC_CLIENT_ORIGIN` | where `space_consumer` reads, and the client it reads as. Unset in production: [the sync is off](space-access.md#syncing-space-records) |
 | `PLC_DIRECTORY_URL` | default `https://plc.directory` |
 
 ## ingester

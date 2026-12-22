@@ -449,11 +449,11 @@ jobs:
       # once stayed down through every later deploy (the ingester, 2026-11-23,
       # silently for hours). Start any stopped worker, show what it logs, and
       # fail the deploy if it won't stay up.
-      - name: the ingester and space consumer are running
+      - name: the ingester is running
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_ZIG_NEXT }}
         run: |
-          workers() { flyctl machines list --app "$FLY_APP" --json | jq -r '.[] | select(.config.metadata.fly_process_group == "ingester" or .config.metadata.fly_process_group == "space_consumer") | "\(.id) \(.config.metadata.fly_process_group) \(.state)"'; }
+          workers() { flyctl machines list --app "$FLY_APP" --json | jq -r '.[] | select(.config.metadata.fly_process_group == "ingester") | "\(.id) \(.config.metadata.fly_process_group) \(.state)"'; }
           workers | while read -r id group state; do
             if [ "$state" != "started" ]; then
               echo "::warning::$group machine $id was $state; starting it"
