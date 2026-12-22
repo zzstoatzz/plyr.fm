@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useExclusiveGestures, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect as Fill, Stop } from 'react-native-svg';
 import { atlasSummary, loadAtlas } from '@plyr/next-core/atlas/load';
 import { api } from '../api-client';
 import { flight } from '@plyr/next-core/atlas/flight';
@@ -16,12 +17,12 @@ import { playlistFor, usePlaylistMaker } from '../collections/playlist-making';
 import { CornersOut, Minus, Plus } from '../icons';
 import { glassSurface } from '../materials';
 import { Text } from '../Text';
-import { AtlasLayers } from './AtlasLayers';
+import { AtlasLayers, createCamera, pointCamera, prefetch } from './AtlasLayers';
 import { AtlasSelection } from './AtlasSelection';
-import { between, headTo, keepOnMap, panBy, pinchBy, settle, still, strayed, type Live } from './camera';
+import { between, keepOnMap, panBy, pinchBy, strayed } from './camera';
 import { buildScene, hitTest, prepareAtlas, type PreparedAtlas, type Rect } from './scene';
 
-const OVERSCAN = 0.2;
+const OVERSCAN = 0.25;
 const ZOOM_STEP = 1.8;
 const fetchAtlas = () => loadAtlas(api.atlas);
 
@@ -58,6 +59,16 @@ export default function Atlas() {
   return <View style={[styles.fill, { backgroundColor: theme.background }]} onLayout={onLayout}>
     {atlas && size && clear ? <AtlasMap key={`${size.width}x${size.height}`} atlas={atlas} width={size.width} height={size.height} clear={clear} maker={maker} />
       : <View style={styles.notice}><Status loading={!result.error} error={result.error && 'could not load the atlas.'} retry={result.retry} /></View>}
+    {/* the map fades out under the navigation bar instead of stopping at it */}
+    <View pointerEvents="none" style={styles.edge}>
+      <Svg width="100%" height="100%">
+        <Defs><LinearGradient id="atlas-edge" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={theme.background} stopOpacity={1} />
+          <Stop offset="1" stopColor={theme.background} stopOpacity={0} />
+        </LinearGradient></Defs>
+        <Fill width="100%" height="100%" fill="url(#atlas-edge)" />
+      </Svg>
+    </View>
     {/* the space the tab bar and player leave free, measured so overlays and the opening view keep clear of them */}
     <SafeAreaView edges={['bottom']} pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View style={styles.fill} onLayout={event => {
@@ -80,71 +91,71 @@ export default function Atlas() {
 
 function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas; width: number; height: number; clear: { top: number; bottom: number; header: Rect }; maker?: PlaylistMaker }) {
   const theme = useAppearance();
-  const [view, setView] = useState<AtlasView>(() => fitView(atlas.xs, atlas.ys, width, height, { top: clear.top, bottom: clear.bottom + 64 }));
+  const opening = () => fitView(atlas.xs, atlas.ys, width, height, { top: clear.top, bottom: clear.bottom + 64 });
+  /** the view the map is laid out for; the camera runs ahead of it and it catches up */
+  const [drawn, setDrawn] = useState<AtlasView>(opening);
+  const [camera] = useState(() => createCamera(drawn, width, height));
+  const [selected, setSelected] = useState(-1);
+  const state = useRef<{ view: AtlasView; drawn: AtlasView; drawnAt: number; frame: number; glide: number; aim?: AtlasView }>({ view: drawn, drawn, drawnAt: 0, frame: 0, glide: 0 }).current;
+
+  const draw = useCallback(() => {
+    if (state.drawn === state.view) return;
+    state.drawn = state.view;
+    state.drawnAt = Date.now();
+    setDrawn(state.view);
+  }, [state]);
+
+  /** look at `view`: the camera goes there now, and the map is laid out again once that shows something new */
+  const show = useCallback((view: AtlasView) => {
+    state.view = keepOnMap(view, atlas.bounds);
+    pointCamera(camera, state.view, width, height);
+    if (strayed(state.drawn, state.view, width, height, OVERSCAN) && Date.now() - state.drawnAt > 80) draw();
+  }, [atlas, camera, width, height, state, draw]);
+
   const moved = useRef(false);
   // the tab bar's inset can land a layout pass late: keep the opening view clear of it until the person moves the map
   useEffect(() => {
-    if (!moved.current) setView(fitView(atlas.xs, atlas.ys, width, height, { top: clear.top, bottom: clear.bottom + 64 }));
+    if (moved.current) return;
+    show(opening());
+    draw();
   }, [atlas, width, height, clear.top, clear.bottom]);
-  const [live, setLive] = useState<Live>(still);
-  const [selected, setSelected] = useState(-1);
-  const state = useRef<{ view: AtlasView; live: Live; frame: number; glide: number; drawn: number; aim?: Live }>({ view, live, frame: 0, glide: 0, drawn: 0 });
-  state.current.view = view;
 
   const [pill, setPill] = useState({ w: 0, h: 0 });
   // labels keep out from under the title chip and the zoom pill
   const keepOut = useMemo(() => [clear.header, { x: width - 12 - pill.w, y: height - clear.bottom - 12 - pill.h, w: pill.w, h: pill.h }], [clear, width, height, pill]);
-  const scene = useMemo(() => buildScene(atlas, { width, height, view, overscan: OVERSCAN, selected, keepOut }), [atlas, width, height, view, selected, keepOut]);
+  const scene = useMemo(() => buildScene(atlas, { width, height, view: drawn, overscan: OVERSCAN, selected, keepOut }), [atlas, width, height, drawn, selected, keepOut]);
 
-  /** draw the moved map again at rest, in the same render that drops the move */
-  const commit = useCallback(() => {
-    const s = state.current;
-    if (s.live === still) return;
+  /** follow a finger, at most once a frame */
+  const move = useCallback((view: AtlasView) => {
     moved.current = true;
-    s.drawn = Date.now();
-    s.view = keepOnMap(settle(s.view, s.live, width, height), atlas.bounds);
-    s.live = still;
-    setView(s.view);
-    setLive(still);
-  }, [atlas, width, height]);
+    state.view = view;
+    if (!state.frame) state.frame = requestAnimationFrame(() => { state.frame = 0; show(state.view); });
+  }, [state, show]);
 
-  const move = useCallback((next: Live) => {
+  const stop = useCallback(() => {
+    cancelAnimationFrame(state.glide);
+    state.glide = 0;
+    state.aim = undefined;
+  }, [state]);
+
+  /** run `at` from 0 to 1 over `ms`, then lay the map out where it landed */
+  const animate = useCallback((ms: number, at: (t: number) => AtlasView) => {
+    stop();
     moved.current = true;
-    const s = state.current;
-    s.live = next;
-    // zooming out strays on nearly every update, so mid-gesture redraws wait a beat; an edge may show for that long
-    if (strayed(next, width, height, OVERSCAN) && Date.now() - s.drawn > 120) return commit();
-    if (s.frame) return;
-    s.frame = requestAnimationFrame(() => { s.frame = 0; setLive(s.live); });
-  }, [width, height, commit]);
-
-  const stopGlide = useCallback(() => {
-    if (state.current.glide) cancelAnimationFrame(state.current.glide);
-    state.current.glide = 0;
-    state.current.aim = undefined;
-  }, []);
-
-  /** ease the camera to `to`, then draw it at rest */
-  const animateTo = useCallback((to: Live) => {
-    stopGlide();
-    const from = state.current.live;
-    state.current.aim = to;
-    if (theme.reduceMotion) { state.current.aim = undefined; state.current.live = to; commit(); return; }
     const start = Date.now();
     const step = () => {
-      const t = Math.min(1, (Date.now() - start) / 260);
-      state.current.live = between(from, to, t);
-      setLive(state.current.live);
-      if (t < 1) state.current.glide = requestAnimationFrame(step);
-      else { state.current.glide = 0; state.current.aim = undefined; commit(); }
+      const t = theme.reduceMotion ? 1 : Math.min(1, (Date.now() - start) / ms);
+      show(at(t));
+      if (t < 1) state.glide = requestAnimationFrame(step);
+      else { stop(); draw(); }
     };
-    state.current.glide = requestAnimationFrame(step);
-  }, [theme.reduceMotion, commit, stopGlide]);
+    step();
+  }, [theme.reduceMotion, state, show, draw, stop]);
 
   /** a flung pan keeps going and slows, like a native scroll view */
   const glide = useCallback((vx: number, vy: number) => {
-    stopGlide();
-    if (theme.reduceMotion || Math.hypot(vx, vy) < 120) return commit();
+    stop();
+    if (theme.reduceMotion || Math.hypot(vx, vy) < 120) return draw();
     let last = Date.now();
     const step = () => {
       const now = Date.now();
@@ -153,46 +164,29 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
       const decay = Math.exp(-dt / 0.33);
       vx *= decay;
       vy *= decay;
-      move(panBy(state.current.live, vx * dt, vy * dt));
-      const at = settle(state.current.view, state.current.live, width, height);
-      if (keepOnMap(at, atlas.bounds) !== at) vx = vy = 0;
-      if (Math.hypot(vx, vy) > 20) state.current.glide = requestAnimationFrame(step);
-      else { state.current.glide = 0; commit(); }
+      const next = panBy(state.view, vx * dt, vy * dt, width, height);
+      show(next);
+      // the edge of the catalog stops it
+      if (state.view === next && Math.hypot(vx, vy) > 20) state.glide = requestAnimationFrame(step);
+      else { stop(); draw(); }
     };
-    state.current.glide = requestAnimationFrame(step);
-  }, [atlas, width, height, theme.reduceMotion, move, commit, stopGlide]);
+    state.glide = requestAnimationFrame(step);
+  }, [width, height, theme.reduceMotion, state, show, draw, stop]);
 
   /** zoom by `factor` about (x, y); a press while one is easing builds on where that one was heading */
   const zoomAt = useCallback((factor: number, x = width / 2, y = height / 2) => {
-    const s = state.current;
-    animateTo(pinchBy(s.aim ?? s.live, factor, x, y, s.view.zoom));
-  }, [width, height, animateTo]);
+    const from = state.view;
+    const to = pinchBy(state.aim ?? from, factor, x, y, width, height);
+    animate(260, t => between(from, to, t));
+    if (state.glide) state.aim = to;
+  }, [width, height, state, animate]);
 
-  /** travel to `to` along a path that pulls back on the way, redrawing whenever the picture runs out */
+  /** travel to `to` along a path that pulls back on the way */
   const flyTo = useCallback((to: AtlasView) => {
-    stopGlide();
-    commit();
-    moved.current = true;
-    const s = state.current;
-    const land = () => {
-      s.glide = 0;
-      s.view = to;
-      s.live = still;
-      setView(to);
-      setLive(still);
-    };
-    if (theme.reduceMotion) return land();
-    const path = flight(s.view, to);
-    const ms = Math.min(1100, 300 + path.length * 260);
-    const start = Date.now();
-    const step = () => {
-      const t = (Date.now() - start) / ms;
-      if (t >= 1) return land();
-      move(headTo(s.view, path.at(t * t * (3 - 2 * t)), width, height));
-      s.glide = requestAnimationFrame(step);
-    };
-    s.glide = requestAnimationFrame(step);
-  }, [width, height, theme.reduceMotion, commit, move, stopGlide]);
+    prefetch(atlas, buildScene(atlas, { width, height, view: to, overscan: 0, selected: -1 }));
+    const path = flight(state.view, to);
+    animate(Math.min(1100, 300 + path.length * 260), t => t < 1 ? path.at(t * t * (3 - 2 * t)) : to);
+  }, [atlas, width, height, state, animate]);
 
   /** every track, far-off islands included */
   const showWhole = useCallback(() => {
@@ -200,11 +194,11 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
   }, [atlas, width, height, clear.top, clear.bottom, flyTo]);
 
   const tapAt = useCallback((x: number, y: number) => {
-    stopGlide();
-    commit();
+    stop();
+    draw();
     // a touch that stopped a glide only stops it, like a scroll view
     if (caught.current) { caught.current = false; return; }
-    const at = state.current.view;
+    const at = state.view;
     const hit = hitTest(atlas, buildScene(atlas, { width, height, view: at, overscan: 0, selected: -1, keepOut }), x, y);
     if (hit && 'artist' in hit) return router.push({ pathname: '/u/[handle]', params: { handle: hit.artist.handle || hit.artist.did } });
     setSelected(hit && 'point' in hit ? hit.point : -1);
@@ -216,7 +210,7 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
       // too small to make out: go and see it
       flyTo({ zoom: clampZoom(Math.max(at.zoom * 2.4, 1600 / base)), panX: -atlas.xs[hit.near], panY: -atlas.ys[hit.near] });
     }
-  }, [atlas, width, height, keepOut, clear.top, clear.bottom, commit, flyTo, stopGlide]);
+  }, [atlas, width, height, keepOut, clear.top, clear.bottom, state, draw, flyTo, stop]);
 
   const caught = useRef(false);
   const pan = useRef({ x: 0, y: 0, at: 0 });
@@ -224,12 +218,12 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
   const pinching = useRef(false);
   const panGesture = usePanGesture({
     runOnJS: true, maxPointers: 2,
-    onBegin: () => { caught.current = !!state.current.glide; stopGlide(); pan.current = { x: 0, y: 0, at: 0 }; },
+    onBegin: () => { caught.current = !!state.glide; stop(); pan.current = { x: 0, y: 0, at: 0 }; },
     onUpdate: event => {
       const dx = event.translationX - pan.current.x;
       const dy = event.translationY - pan.current.y;
       pan.current = { x: event.translationX, y: event.translationY, at: Date.now() };
-      move(panBy(state.current.live, dx, dy));
+      move(panBy(state.view, dx, dy, width, height));
     },
     // a finger held still before lifting reports a stale velocity; it shouldn't fling
     onDeactivate: event => {
@@ -240,13 +234,13 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
   });
   const pinchGesture = usePinchGesture({
     runOnJS: true,
-    onActivate: () => { stopGlide(); pinching.current = true; pinch.current = 1; },
+    onActivate: () => { stop(); pinching.current = true; pinch.current = 1; },
     onUpdate: event => {
       const ds = event.scale / pinch.current;
       pinch.current = event.scale;
-      move(pinchBy(state.current.live, ds, event.focalX, event.focalY, state.current.view.zoom));
+      move(pinchBy(state.view, ds, event.focalX, event.focalY, width, height));
     },
-    onDeactivate: () => { pinching.current = false; commit(); }
+    onDeactivate: () => { pinching.current = false; show(state.view); draw(); }
   });
   const doubleTap = useTapGesture({ runOnJS: true, numberOfTaps: 2, maxDistance: 10, onActivate: event => zoomAt(2.6, event.x, event.y) });
   const tap = useTapGesture({ runOnJS: true, maxDistance: 10, onActivate: event => tapAt(event.x, event.y) });
@@ -254,7 +248,7 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
   // taps wait for a drag or pinch to fail, so a quick flick never lands as a tap
   const gestures = useExclusiveGestures(useSimultaneousGestures(panGesture, pinchGesture), taps);
 
-  useEffect(() => () => { stopGlide(); cancelAnimationFrame(state.current.frame); }, [stopGlide]);
+  useEffect(() => () => { stop(); cancelAnimationFrame(state.frame); }, [state, stop]);
   useEffect(() => {
     if (selected >= 0) AccessibilityInfo.announceForAccessibility(`${atlas.data.points[selected].title}, by ${atlas.data.points[selected].artist}`);
   }, [atlas, selected]);
@@ -263,9 +257,7 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
     <GestureDetector gesture={gestures}>
       <View collapsable={false} style={styles.fill} accessible accessibilityLabel="Catalog atlas"
         accessibilityHint="pinch to zoom, drag to move around, and tap a cover to select it">
-        <View style={[StyleSheet.absoluteFill, { transformOrigin: 'left top', transform: [{ translateX: live.tx }, { translateY: live.ty }, { scale: live.s }] }]}>
-          <AtlasLayers atlas={atlas} scene={scene} dark={theme.dark} fontFamily={theme.fontFamily} background={theme.background} />
-        </View>
+        <AtlasLayers atlas={atlas} scene={scene} camera={camera} dark={theme.dark} fontFamily={theme.fontFamily} background={theme.background} still={theme.reduceMotion} />
       </View>
     </GestureDetector>
     <View pointerEvents="box-none" style={[styles.controls, { bottom: clear.bottom + 12 }]}>
@@ -287,6 +279,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1, overflow: 'hidden' },
   flex: { flex: 1 },
   notice: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  edge: { position: 'absolute', left: 0, right: 0, top: 0, height: 36 },
   header: { position: 'absolute', top: 8, left: 12, alignSelf: 'flex-start', maxWidth: '80%', gap: 2, paddingHorizontal: 12, paddingVertical: 8 },
   chip: { borderRadius: 16, opacity: 0.88 },
   title: { fontWeight: '800', letterSpacing: -0.8, textShadowRadius: 10 },

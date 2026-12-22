@@ -1,54 +1,34 @@
-import { MAX_ZOOM, MIN_ZOOM, viewScale, type AtlasView } from '@plyr/next-core/atlas/view';
+import { clampZoom, viewScale, type AtlasView } from '@plyr/next-core/atlas/view';
 
-/**
- * How far a gesture has moved the drawn map since it was last drawn: a point drawn at p shows at
- * t + s·p. The map is drawn again, crisp, when the gesture settles or strays too far.
- */
-export interface Live { s: number; tx: number; ty: number }
-
-export const still: Live = { s: 1, tx: 0, ty: 0 };
-
-/** scale by `ds` about the focal point (fx, fy), within the zoom limits */
-export function pinchBy(live: Live, ds: number, fx: number, fy: number, zoom: number): Live {
-  const s = Math.max(MIN_ZOOM / zoom, Math.min(MAX_ZOOM / zoom, live.s * ds));
-  const k = s / live.s;
-  return { s, tx: fx + k * (live.tx - fx), ty: fy + k * (live.ty - fy) };
+/** zoom by `factor` with the spot under (fx, fy) staying put, within the zoom limits */
+export function pinchBy(view: AtlasView, factor: number, fx: number, fy: number, width: number, height: number): AtlasView {
+  const next = { ...view, zoom: clampZoom(view.zoom * factor) };
+  const drift = 1 / viewScale(next, width, height) - 1 / viewScale(view, width, height);
+  return { zoom: next.zoom, panX: view.panX + (fx - width / 2) * drift, panY: view.panY + (fy - height / 2) * drift };
 }
 
-export function panBy(live: Live, dx: number, dy: number): Live {
-  return { s: live.s, tx: live.tx + dx, ty: live.ty + dy };
-}
-
-/** the view the moved map now shows, to draw it again at rest */
-export function settle(view: AtlasView, live: Live, width: number, height: number): AtlasView {
-  if (live === still) return view;
+export function panBy(view: AtlasView, dx: number, dy: number, width: number, height: number): AtlasView {
   const scale = viewScale(view, width, height);
-  const cx = live.tx + live.s * (width / 2 + view.panX * scale);
-  const cy = live.ty + live.s * (height / 2 + view.panY * scale);
-  const next = scale * live.s;
-  return { zoom: view.zoom * live.s, panX: (cx - width / 2) / next, panY: (cy - height / 2) / next };
+  return { ...view, panX: view.panX + dx / scale, panY: view.panY + dy / scale };
 }
 
-/** how far to move the map drawn at `view` for it to show `to`; `settle` undoes this */
-export function headTo(view: AtlasView, to: AtlasView, width: number, height: number): Live {
-  const s = to.zoom / view.zoom;
-  const scale = viewScale(to, width, height);
-  return { s, tx: (1 - s) * width / 2 + (to.panX - view.panX) * scale, ty: (1 - s) * height / 2 + (to.panY - view.panY) * scale };
+/** true once the screen would show past what was put on the map for `drawn`, or the zoom has moved on from its detail */
+export function strayed(drawn: AtlasView, view: AtlasView, width: number, height: number, overscan: number): boolean {
+  const s = view.zoom / drawn.zoom;
+  if (s < 0.77 || s > 1.3) return true;
+  // how much of the drawn area each screen edge still has to spare, as shares of the screen
+  const scale = viewScale(drawn, width, height);
+  const reach = 0.5 + overscan * 0.85;
+  return Math.abs((view.panX - drawn.panX) * scale) / width + 0.5 / s > reach
+    || Math.abs((view.panY - drawn.panY) * scale) / height + 0.5 / s > reach;
 }
 
-/** true once the moved drawing would show an edge past its overscan, or has been scaled enough to blur */
-export function strayed(live: Live, width: number, height: number, overscan: number): boolean {
-  if (live.s < 0.6 || live.s > 1.6) return true;
-  const ox = width * overscan * 0.9;
-  const oy = height * overscan * 0.9;
-  return -live.tx / live.s < -ox || (width - live.tx) / live.s > width + ox
-    || -live.ty / live.s < -oy || (height - live.ty) / live.s > height + oy;
-}
-
-/** the camera between `from` and `to`, eased, for a double tap or the zoom buttons */
-export function between(from: Live, to: Live, t: number): Live {
+/** the camera between `from` and `to`, eased, for a double tap or the zoom buttons: whatever spot stays put does so all the way */
+export function between(from: AtlasView, to: AtlasView, t: number): AtlasView {
   const e = 1 - (1 - t) ** 3;
-  return { s: from.s + (to.s - from.s) * e, tx: from.tx + (to.tx - from.tx) * e, ty: from.ty + (to.ty - from.ty) * e };
+  const mix = (a: number, b: number) => a + (b - a) * e;
+  const zoom = mix(from.zoom, to.zoom);
+  return { zoom, panX: mix(from.panX * from.zoom, to.panX * to.zoom) / zoom, panY: mix(from.panY * from.zoom, to.panY * to.zoom) / zoom };
 }
 
 /** the view, moved so the middle of the screen stays over the catalog; the same object when it already does */
