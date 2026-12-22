@@ -108,18 +108,17 @@ function PlaylistCard({ list, width, owners }: { list: ListSummary; width: numbe
 }
 
 /** Playlists as a cover grid: yours, led by a card that starts a new one, or everyone's, each saying whose it is. */
-export function PlaylistGrid({ lists, onNew, newDisabled = false, owners = false }: { lists: ListSummary[]; onNew?: () => void; newDisabled?: boolean; owners?: boolean }) {
+export function PlaylistGrid({ lists, newHref, owners = false }: { lists: ListSummary[]; newHref?: Href; owners?: boolean }) {
   const theme = useAppearance();
   const { width: window } = useWindowDimensions();
   const room = Math.min(window, 1100) - 40;
   const columns = Math.max(2, Math.floor((room + 14) / (176 + 14)));
   const width = Math.floor((room - 14 * (columns - 1)) / columns);
   return <View style={styles.grid}>
-    {onNew ? <Pressable accessibilityRole="button" accessibilityLabel="new playlist" disabled={newDisabled} onPress={onNew}
-      style={({ pressed }) => [{ width, opacity: newDisabled ? 0.5 : pressed ? 0.8 : 1 }]}>
+    {newHref ? <Link href={newHref} asChild><Pressable accessibilityRole="link" accessibilityLabel="new playlist" style={StyleSheet.flatten([styles.card, { width }])}>
       <View style={[styles.plus, { width, height: width, borderColor: theme.line }]}><Plus size={34} color={theme.faint} /></View>
       <Text numberOfLines={1} style={{ marginTop: 6, color: theme.text, fontFamily: theme.fontFamily, fontSize: 14.5 * theme.scale, fontWeight: '600' }}>new playlist</Text>
-    </Pressable> : null}
+    </Pressable></Link> : null}
     {lists.map(list => <PlaylistCard key={list.record.uri} list={list} width={width} owners={owners} />)}
   </View>;
 }

@@ -40,12 +40,12 @@
 	const heading = $derived(view.current.basis === 'tracks' ? 'goes with these' : view.current.basis === 'name' ? 'goes with that name' : 'start with one of these');
 
 	let section: HTMLElement;
-	/** The list above grows by a row; once it's scrolled, the page moves with it so the next tap lands where it was aimed. */
+	/** The list above grows by a row: the page moves with it, so the next tap lands where it was aimed. The first track may move things. */
 	async function put(track: Track) {
-		const before = section.getBoundingClientRect().top;
+		const before = tracks.length ? section.getBoundingClientRect().top : undefined;
 		add(track);
 		await tick();
-		if (window.scrollY > 0) window.scrollBy({ top: section.getBoundingClientRect().top - before, behavior: 'instant' });
+		if (before !== undefined) window.scrollBy({ top: section.getBoundingClientRect().top - before, behavior: 'instant' });
 	}
 </script>
 
