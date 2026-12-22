@@ -1,3 +1,4 @@
+import { thumbnailUrl } from '@plyr/next-core/artwork';
 import { ArtistFaces } from './faces';
 import { neighborhoods, neighborLinks, type Neighborhood } from '@plyr/next-core/atlas/neighborhoods';
 import { clamp01, faceTint, fadeIn, fadeOut, hash01, hashText, hueColors, hueStepOf, rgba, TUNE, type HueColors } from '@plyr/next-core/atlas/palette';
@@ -349,7 +350,14 @@ export class AtlasRenderer {
       this.coverLoadCount--;
       this.markDirty();
     };
+    // an old upload's original can be gone while its thumbnail is still there
+    let small: string | undefined = thumbnailUrl(url);
     img.onerror = () => {
+      if (small && small !== url) {
+        img.src = small;
+        small = undefined;
+        return;
+      }
       this.coverFailed.add(i);
       this.coverLoading.delete(i);
       this.coverLoadCount--;

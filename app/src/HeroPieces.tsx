@@ -2,7 +2,7 @@ import { Link, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Image, PixelRatio, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { displayUrl } from '@plyr/next-core/artwork';
+import { artworkSources } from '@plyr/next-core/artwork';
 import type { PlayContext } from '@plyr/next-core/play-context';
 import { useAppearance } from './appearance';
 import { Pause as PauseIcon, Play as PlayIcon } from './icons';
@@ -46,7 +46,7 @@ export function HeroBackdrop({ uri, color, height }: { uri?: string; height: num
 function Backdrop({ uri, opacity }: { uri: string; opacity: number }) {
   // iOS can't blur bsky's transparent WebP avatars (the blur fails silently), so ask its CDN for a JPEG.
   const opaque = /^https:\/\/cdn\.bsky\.app\//.test(uri) ? uri.replace(/@(webp|png|jpeg)$/i, '') + '@jpeg' : null;
-  const sources = [...new Set([opaque ?? displayUrl(uri, 160, PixelRatio.get()), uri])];
+  const sources = opaque ? [opaque, uri] : artworkSources(uri, 160, PixelRatio.get());
   const [index, setIndex] = useState(0);
   if (index >= sources.length) return null;
   return <Image aria-hidden source={{ uri: sources[index] }} blurRadius={40} resizeMode="cover" onError={() => setIndex(index + 1)}
