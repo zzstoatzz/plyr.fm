@@ -188,11 +188,13 @@ function placeLabels(atlas: PreparedAtlas, frame: Frame, { scale, cx, cy }: { sc
   const free = (box: Box, over: Box[]) => !over.some(o => Math.abs(o.x - box.x) < o.hw + box.hw && Math.abs(o.y - box.y) < o.hh + box.hh);
   const labels: Label[] = [];
   const names: Scene['names'] = [];
+  // a region and a group inside it can share a name, which only needs saying once
+  const seen = new Set<string>();
   const place = (list: Neighborhood[], alpha: number, sizes: [number, number]) => {
     if (alpha < 0.02) return;
-    const seen = new Set<string>();
+    let count = 0;
     for (const n of list) {
-      if (seen.size >= 6) break;
+      if (count >= 6) break;
       if (seen.has(n.label)) continue;
       const size = Math.round((sizes[0] + (sizes[1] - sizes[0]) * Math.sqrt(n.count / list[0].count)) * 2) / 2;
       const hw = textWidth(n.label, size) / 2 + 6;
@@ -209,6 +211,7 @@ function placeLabels(atlas: PreparedAtlas, frame: Frame, { scale, cx, cy }: { sc
       names.push({ ...spot.box, place: n });
       labels.push({ key: `p${n.id}:${list === atlas.regions}`, text: n.label, x: n.x, y: spot.v, dy: spot.dy, size, weight: '700', alpha, hue: n.step });
       seen.add(n.label);
+      count++;
     }
   };
   place(atlas.regions, fadeOut(scale, NAMES.regionsOut[0], NAMES.regionsOut[1]), [12, 15]);
