@@ -1,46 +1,34 @@
-<a href="https://plyr.fm"><img src="docs/logo.svg" width="96" height="96" alt="plyr.fm" /></a>
+<h1><a href="https://plyr.fm"><img src="docs/readme/logo.svg" width="32" height="32" align="center" alt="" /></a> <a href="https://plyr.fm">plyr.fm</a></h1>
 
-# [plyr.fm](https://plyr.fm)
+an audio app on [AT Protocol](https://atproto.com). play tracks, albums and playlists, put up your own, tune in to radio, or listen with friends in a jam.
 
-an audio app on [AT Protocol](https://atproto.com). play and share tracks, albums and playlists, tune in to radio, or listen together in a jam. sign in with the account you use for [Bluesky](https://bsky.app), or just press play.
-
-[listen](https://plyr.fm) · [share your audio](https://docs.plyr.fm/artists/) · [build on it](https://docs.plyr.fm/developers/) · [hear the dev notes](https://plyr.fm/u/plyr.fm)
+[**listen**](https://plyr.fm) · [get the iPhone app](https://testflight.apple.com/join/bkfHsqJn) · [docs](https://docs.plyr.fm) · [issues](https://tangled.org/plyr.fm/plyr.fm/issues)
 
 ## use
 
-the public API needs no key:
+listening needs no account. from a terminal:
 
 ```sh
-curl 'https://api.plyr.fm/xrpc/fm.plyr.unspecced.getTopTracks?period=week&limit=5'
+uvx plyrfm tracks top
 ```
 
-there is also a [CLI and Python SDK](https://docs.plyr.fm/developers/python/):
-
-```sh
-uvx plyrfm tracks top --period month
-```
-
-agents can start at [llms.txt](https://plyr.fm/llms.txt).
+to build on it, start with the [developer docs](https://docs.plyr.fm/developers/). agents can read [llms.txt](https://plyr.fm/llms.txt).
 
 ## develop
 
 needs [just](https://just.systems) and [Bun](https://bun.sh).
 
 ```sh
-just dev        # the site at http://127.0.0.1:5174
-just check      # check and test the site
-just ios        # the iOS app, needs Xcode and Node.js
-just check-app  # check and test the iOS app
-just check-api  # check and test the API, needs Zig and uv
+just dev        # run the site
+just check      # check the site
+just ios        # run the iOS app
+just check-app  # check the iOS app
+just check-api  # check the API
 ```
 
-the local site talks to the live API, so anything you do while signed in is real.
+the iOS app also needs Xcode and Node.js. the API needs Zig.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers pull requests. [issues](https://tangled.org/plyr.fm/plyr.fm/issues) are on Tangled.
-
-## docs
-
-[docs.plyr.fm](https://docs.plyr.fm) is for people using plyr.fm and building on it. [docs/internal](docs/internal/) is for working on it.
+the local site uses the live API, so what you do signed in is real. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
 ## license
 
