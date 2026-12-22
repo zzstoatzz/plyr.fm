@@ -23,8 +23,8 @@ the rest on GitHub Actions. Never deploy from a laptop.
 |---|---|---|
 | api + jetstream ingester (`backend`) | `.tangled/workflows/deploy-api.yml` | Fly `plyr-api-zig-canary` → api.plyr.fm (and api.next.plyr.fm, kept as a DID) |
 | web (`web`, `core`) | `.tangled/workflows/web.yml` | Cloudflare Pages `plyr-fm-next` → plyr.fm |
-| iOS app JS | `next-ota.yml` | Expo over-the-air update |
-| iOS app builds | `next-testflight.yml` / nate's mac | TestFlight |
+| iOS app JS | `.tangled/workflows/ota.yml` | Expo over-the-air update |
+| iOS app builds | `.tangled/workflows/testflight.yml` / nate's mac | TestFlight |
 | audio + image workers | `.tangled/workflows/audio.yml` | Cloudflare Workers + R2 |
 | upload processing | `.tangled/workflows/processing.yml` | Fly `plyr-next-processing` |
 | jams state | `.tangled/workflows/jams-redis.yml` | Fly `plyr-redis-jams-next` (jams coordinator: `plyr-jams-next`, jams.next.plyr.fm) |

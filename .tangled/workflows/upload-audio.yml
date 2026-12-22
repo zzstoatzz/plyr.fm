@@ -1,0 +1,19 @@
+# Publishes update.wav as a plyr.fm track. Inputs: TITLE, and optionally ALBUM, TAGS, DELETE_TRACK_ID.
+when:
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up upload-audio.yml
+  - name: upload
+    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD .tangled/ci/upload-audio

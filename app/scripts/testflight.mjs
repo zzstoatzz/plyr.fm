@@ -8,7 +8,7 @@
 //                                                every external group, submit it for beta review, make sure
 //                                                the "Public" group exists with its public link on, print state.
 //                                                fills beta review contact/demo account (password from
-//                                                LIVE_CHECK_PASSWORD) and test notes first. CI: next-testflight.yml
+//                                                LIVE_CHECK_PASSWORD) and test notes first. CI: .tangled/workflows/testflight.yml
 //   node scripts/testflight.mjs invite <email>   add an outside tester to the external "Friends" group (this app
 //                                                only, never an internal group) and send the invite if a build
 //                                                is installable
