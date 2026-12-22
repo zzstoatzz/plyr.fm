@@ -38,3 +38,7 @@ steps:
         node --experimental-strip-types --test scripts/*node-check.mjs
         npx --no-install wrangler deploy --dry-run
       '
+  - name: deploy
+    command: .tangled/ci/box run -e CLOUDFLARE_ACCOUNT_ID -e CLOUDFLARE_API_TOKEN -e PLYR_NEXT_UPLOAD_CAPABILITY_SECRET -e PLYR_NEXT_PROCESSING_AUTH_TOKEN -e PLYR_NEXT_REPLICATE_API_TOKEN .tangled/ci/deploy/audio
+  - name: check it live
+    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD '.tangled/ci/run-next live.yml CHECKS=audio'

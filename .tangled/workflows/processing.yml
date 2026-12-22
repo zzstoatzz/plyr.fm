@@ -28,3 +28,9 @@ steps:
     command: .tangled/ci/box up processing.yml
   - name: test
     command: .tangled/ci/box run 'cd services/processing && zig fmt --check build.zig src && zig build test --summary all && zig build fuzz -Dhegel -Dfuzz-cases=500'
+  - name: deploy
+    command: .tangled/ci/box run -e FLY_API_TOKEN_PROCESSING_NEXT -e PLYR_NEXT_PROCESSING_AUTH_TOKEN .tangled/ci/deploy/processing
+  - name: process one real upload
+    command: .tangled/ci/box run -e LIVE_CHECK_PDS -e LIVE_CHECK_HANDLE -e LIVE_CHECK_PASSWORD -e CLOUDFLARE_ACCOUNT_ID -e CLOUDFLARE_API_TOKEN .tangled/ci/verify-processing
+  - name: check it live
+    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD '.tangled/ci/run-next live.yml CHECKS=processing'

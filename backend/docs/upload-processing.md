@@ -140,7 +140,7 @@ and `zig build fuzz -Dhegel` runs property harnesses over the start request,
 the callback origin and ffprobe output.
 
 The executor is `services/processing`, deployed as the Fly app
-`plyr-next-processing` by `deploy-next-processing.yml`.
+`plyr-next-processing` by `.tangled/workflows/processing.yml`.
 
 It refuses to start unless `FLY_APP_NAME=plyr-next-processing` and both
 `NEXT_PROCESSING_ORIGIN` (the audio Worker's HTTPS origin) and

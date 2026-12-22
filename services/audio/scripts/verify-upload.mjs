@@ -171,12 +171,13 @@ export async function main({ deleteObject = deleteFixtureObject, verifyProcessin
   const fullSize = process.env.VERIFY_UPLOAD_FULLSIZE === 'true';
   const processing = process.env.VERIFY_UPLOAD_PROCESSING === 'true';
   // a processing executor deploy from main runs the small processing fixture once
-  const executorDeploy = processing && !fullSize && process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_WORKFLOW === 'deploy next processing';
-  assert.ok(process.env.GITHUB_REF === 'refs/heads/main' && (process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' || executorDeploy), 'manual main-only fixture');
+  const { TANGLED_PIPELINE_KIND: kind, TANGLED_REF: ref } = process.env;
+  const executorDeploy = processing && !fullSize && kind === 'push';
+  assert.ok(ref === 'refs/heads/main' && (kind === 'manual' || executorDeploy), 'manual main-only fixture');
   assert.ok(!prepublication || !(fullSize || processing || process.env.DIAGNOSE_UPLOAD === 'true' || process.env.RESUME_UPLOAD_ID || process.env.RESUME_RECORD_RKEY),
     'prepublication requires a fresh small fixture');
-  if (fullSize) assert.ok(process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_OS === 'Linux', 'full-size fixture is cloud-only');
-  if (processing) assert.ok(process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_OS === 'Linux', 'processing fixture is cloud-only');
+  if (fullSize) assert.ok(process.env.CI === 'true' && process.env.TANGLED_PIPELINE_ID, 'full-size fixture is cloud-only');
+  if (processing) assert.ok(process.env.CI === 'true' && process.env.TANGLED_PIPELINE_ID, 'processing fixture is cloud-only');
   const identity = fixtureIdentity();
   assert.ok(!processing || !identity.resume, 'processing recovery needs its own diagnosed reservation');
   const pds = new URL(process.env.LIVE_CHECK_PDS);
