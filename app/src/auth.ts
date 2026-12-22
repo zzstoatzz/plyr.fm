@@ -11,6 +11,7 @@ import { prepareQueueLogin } from './queue-login';
 import { readLocal, removeLocal, storedSessionDids, writeLocal } from './storage';
 import { createKnownAccounts, type OtherAccount } from './account/known-accounts';
 
+import { activateFixture } from './sim-fixture';
 export type { OtherAccount } from './account/known-accounts';
 
 export { useAuth } from './auth-state';
@@ -83,6 +84,8 @@ export function restoreAuth(): Promise<void> {
 }
 
 async function restoreActive() {
+	activateFixture();
+	if (getAuth().did) return;
 	const did = readLocal(ACTIVE_KEY);
 	if (!did) return clearAuth();
 	// Restoring may refresh the token; getTokenInfo then reads the fresh set.
