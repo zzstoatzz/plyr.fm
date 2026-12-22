@@ -205,6 +205,7 @@ test "PostgreSQL stream commits project, replay, reject and delete profile recor
     _ = try pool.exec("CREATE SCHEMA plyr_index", .{});
     try postgres_profile.createTestTable(pool);
     try postgres_rejections.createTestTable(pool);
+    try @import("../identity/postgres_actor_identity_store.zig").createTestTable(pool);
 
     var arena_state = std.heap.ArenaAllocator.init(allocator);
     defer arena_state.deinit();

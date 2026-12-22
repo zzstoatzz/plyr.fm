@@ -5,10 +5,14 @@ title: "Zig verified authored-profile projection boundary"
 ## decision
 
 The signed `fm.plyr.actor.profile/self` repository record is authoritative only
-for the music-specific profile claims it contains: avatar URI, bio, and authored
-timestamps. It is not the authority for current handle, PDS location, account
-availability, local display name, preferences, or the separate
+for the music-specific profile claims it contains: artist name (`displayName`),
+avatar URI, bio, and authored timestamps. It is not the authority for current
+handle, PDS location, account availability, preferences, or the separate
 `app.bsky.actor.profile` record.
+
+The name plyr.fm shows is the record's `displayName`, then the artist name typed
+on the old plyr.fm (`plyr_index.restored_artist_names`, seeded whole by
+migration 0080), then the bsky name, then the handle.
 
 The live and complete-repository verifiers authenticate the commit, MST path,
 record CID, and DAG-CBOR block before `profile_record.zig` decodes it.
