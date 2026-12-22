@@ -44,7 +44,9 @@ case "$1" in
       docker build --progress plain --target "${3:-base}" -t box .tangled/ci
       mkdir -p "${saved%/*}" && docker save box -o "$saved"
     fi
-    args=(-e CI=true)
+    # what uv downloads, for a workflow that saves /var/tmp/cache
+    mkdir -p /var/tmp/cache
+    args=(-e CI=true -e UV_CACHE_DIR=/cache/uv -e UV_PYTHON_INSTALL_DIR=/cache/python -v /var/tmp/cache:/cache)
     while IFS= read -r name; do args+=(-e "$name"); done < <(compgen -e TANGLED_ | grep -v TANGLED_ID_TOKEN)
     docker run -d --name box --init --network host --ipc host -v "$PWD:/repo" -w /repo "${args[@]}" box sleep infinity > /dev/null
     ;;

@@ -16,6 +16,11 @@ cache:
     hash: [.tangled/ci/Dockerfile]
     paths: [/var/tmp/box]
     compression-level: 1
+  - key: python
+    hash: [services/osprey/scripts/setup, services/osprey/uv.lock, services/herald/uv.lock, services/moderation/uv.lock]
+    fallback: true
+    paths: [/var/tmp/cache]
+    compression-level: 3
 
 steps:
   - name: box
@@ -26,4 +31,5 @@ steps:
       failed=0
       .tangled/ci/box run -e ZIG_NEXT_WRITER_DATABASE_URL -e AUDD_API_TOKEN -e ANTHROPIC_API_KEY -e LIVE_CHECK_HANDLE -e LIVE_CHECK_PASSWORD .tangled/ci/osprey-run || failed=1
       .tangled/ci/box run -e ZIG_NEXT_WRITER_DATABASE_URL -e NOTIFY_BOT_HANDLE -e NOTIFY_BOT_PASSWORD -e ANTHROPIC_API_KEY .tangled/ci/herald-post || failed=1
+      .tangled/ci/box run 'chmod -R a+rX /cache'
       exit $failed
