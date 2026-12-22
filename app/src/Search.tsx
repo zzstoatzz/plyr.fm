@@ -104,7 +104,7 @@ export function Search({ onPlay }: { onPlay: Play }) {
       {query.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clear} onPress={() => { change(''); input.current?.focus(); }}><X size={18} color={theme.muted} /></Pressable>}
     </View>
     {Array.from(term).length < 2 ? <Suggestions onPlay={onPlay} recent={recent} pick={value => { change(value); input.current?.focus(); }} clear={() => saveRecent([])} /> : <>
-      <ScrollView horizontal accessibilityLabel="Result types" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4 }}>
+      <ScrollView horizontal accessibilityLabel="Result types" showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 4 }}>
         {filters.map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={label} aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => { request.current++; setLoadingTrack(undefined); setFailure(undefined); setExpanded(undefined); setFilter(value); }}
           style={({ pressed }) => ({ minWidth: 44, minHeight: 44, paddingHorizontal: 12, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: filter === value || pressed ? theme.surface : 'transparent' })}><Text style={{ color: filter === value ? theme.text : theme.muted, fontSize: 13 * theme.scale, fontWeight: filter === value ? '700' : '400' }}>{label}</Text></Pressable>)}
       </ScrollView>
@@ -170,7 +170,7 @@ function Suggestions({ onPlay, recent, pick, clear }: { onPlay: Play; recent: st
     <Status loading={!chart.data && !chart.error} error={chart.error} retry={chart.retry} empty={chart.data?.length === 0 ? 'nothing liked this month yet' : undefined} />
     {artists.length > 0 && <View testID="search-artists" style={{ gap: 8 }}>
       <Heading>artists to explore</Heading>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 14 }}>
         {artists.map(({ artist }) => <Link key={artist.did} href={{ pathname: '/u/[handle]', params: { handle: artist.profile.handle || artist.did } }} asChild>
           <Pressable accessibilityRole="link" accessibilityLabel={artist.profile.display_name || artist.profile.handle} style={styles.artist}>
             <Cover uri={artist.profile.avatar_url} size={72} round />
