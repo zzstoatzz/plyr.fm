@@ -58,17 +58,15 @@ class ReconcileProcessTests(unittest.TestCase):
             os.environ,
             PATH=f"{root}:{os.environ['PATH']}",
             FAKE_STATE=str(self.state),
-            GITHUB_ACTIONS="true",
-            GITHUB_REPOSITORY="zzstoatzz/plyr.fm",
-            GITHUB_REF="refs/heads/main",
-            GITHUB_RUN_ID="123",
-            GITHUB_RUN_ATTEMPT="1",
-            GITHUB_SHA="a" * 40,
+            CI="true",
+            TANGLED_REPO_REPO_DID="did:plc:57rt2keveaeka644peo7xulb",
+            TANGLED_REF="refs/heads/main",
+            TANGLED_PIPELINE_ID="3n5a2profeo22",
+            TANGLED_SHA="a" * 40,
             FLY_API_TOKEN="fixture-token",
             WORKER_DATABASE_URL="fixture-database",
             RECONCILE_TIMEOUT_SECONDS="1",
             RECONCILE_POLL_SECONDS="1",
-            RUNNER_TEMP=str(root),
         )
 
     def configure(self, **values: object) -> None:
@@ -154,7 +152,7 @@ class ReconcileProcessTests(unittest.TestCase):
     def test_cleanup_only_does_not_touch_unrelated_machine(self) -> None:
         owned = {
             "id": "abc123",
-            "name": "next-reconcile-123-1",
+            "name": "next-reconcile-3n5a2profeo22",
             "config": {"metadata": {"purpose": "zig-catalog-reconciliation"}},
         }
         unrelated = {"id": "def456", "name": "other", "config": {"metadata": {}}}
@@ -171,7 +169,7 @@ class ReconcileProcessTests(unittest.TestCase):
         self.assertIn("cleanup failed", result.stderr)
 
     def test_outside_ci_does_not_create_machine(self) -> None:
-        self.env["GITHUB_REF"] = "refs/heads/other"
+        self.env["TANGLED_REF"] = "refs/heads/other"
         self.assertEqual(self.run_script().returncode, 64)
         self.assertEqual(json.loads(self.state.read_text())["machines"], [])
 

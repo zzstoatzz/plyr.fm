@@ -21,7 +21,7 @@ the rest on GitHub Actions. Never deploy from a laptop.
 
 | part | workflow | where it runs |
 |---|---|---|
-| api + jetstream ingester (`backend`) | `deploy-next.yml` | Fly `plyr-api-zig-canary` → api.plyr.fm (and api.next.plyr.fm, kept as a DID) |
+| api + jetstream ingester (`backend`) | `.tangled/workflows/deploy-api.yml` | Fly `plyr-api-zig-canary` → api.plyr.fm (and api.next.plyr.fm, kept as a DID) |
 | web (`web`, `core`) | `.tangled/workflows/web.yml` | Cloudflare Pages `plyr-fm-next` → plyr.fm |
 | iOS app JS | `next-ota.yml` | Expo over-the-air update |
 | iOS app builds | `next-testflight.yml` / nate's mac | TestFlight |

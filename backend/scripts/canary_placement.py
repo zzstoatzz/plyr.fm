@@ -15,6 +15,7 @@ from typing import Any
 
 APP = "plyr-api-zig-canary"
 REGION = "sjc"
+REPO_DID = "did:plc:57rt2keveaeka644peo7xulb"  # tangled.org/plyr.fm/plyr.fm
 CONFIG = Path(__file__).resolve().parents[1] / "fly.canary.toml"
 Runner = Callable[[list[str]], str]
 
@@ -213,7 +214,7 @@ def ensure_next_api(
     sleep: Callable[[float], None] = time.sleep,
     health_timeout: float = 90,
 ) -> None:
-    if not re.fullmatch(r"next-api-sjc-[0-9]+-[0-9]+", name):
+    if not re.fullmatch(r"next-api-sjc-[a-z0-9]+", name):
         raise PlacementError("replacement name must identify the CI run")
     machines = _api_machines(runner)
     if len(machines) != 1:
@@ -275,16 +276,14 @@ def ensure_next_api(
 
 def main() -> None:
     if (
-        os.environ.get("GITHUB_ACTIONS") != "true"
-        or os.environ.get("GITHUB_REPOSITORY") != "zzstoatzz/plyr.fm"
-        or os.environ.get("GITHUB_REF") != "refs/heads/main"
+        os.environ.get("CI") != "true"
+        or os.environ.get("TANGLED_REPO_REPO_DID") != REPO_DID
+        or os.environ.get("TANGLED_REF") != "refs/heads/main"
     ):
         raise PlacementError(
             "API relocation runs only in this repository's main-branch CI"
         )
-    ensure_next_api(
-        f"next-api-sjc-{os.environ.get('GITHUB_RUN_ID', '')}-{os.environ.get('GITHUB_RUN_ATTEMPT', '')}"
-    )
+    ensure_next_api(f"next-api-sjc-{os.environ.get('TANGLED_PIPELINE_ID', '')}")
 
 
 if __name__ == "__main__":

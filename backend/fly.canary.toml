@@ -28,7 +28,7 @@ primary_region = "sjc"
   LIST_TTL_SECONDS = "20"
   MAX_CONNECTIONS = "128"
   MODE = "api"
-  # the confidential web client; the signing key is a secret (deploy-next.yml)
+  # the confidential web client; the signing key exists only as a Fly secret
   OAUTH_CONFIDENTIAL_CLIENT_ID = "https://plyr.fm/oauth-confidential-client-metadata.json"
   OAUTH_SIGNER_ORIGIN = "https://plyr.fm"
   PORT = "8000"

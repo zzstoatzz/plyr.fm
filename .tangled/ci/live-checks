@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# live-checks <after>: check plyr.fm itself in a browser, signed in as the live-check account, after web, audio, processing or api shipped, or nightly.
+# live-checks <after>: check plyr.fm itself in a browser, signed in as the live-check account, after web, audio or processing shipped, or nightly.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source .tangled/ci/lib.sh
@@ -9,7 +9,6 @@ case "${1:?}" in
   web) checks=(owned playback playing-elsewhere closed-owner access-picker terms not-found short-links home-rail
     artist-page images upload-page radio upload-steps album-upload) ;;
   audio | processing) checks=(album-upload) ;;
-  api) echo "nothing to check in a browser after the api alone"; exit 0 ;;
   nightly) checks=(upload-consent playlist-making jam like publish album-upload) ;;
   *) read -ra checks <<< "$1" ;; # any of web/scripts/check-live-<name>.mjs
 esac

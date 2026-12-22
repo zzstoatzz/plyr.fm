@@ -32,8 +32,6 @@ on:
 
 permissions:
   contents: read
-  # a push waits for that commit's next deploy (migration, grants) to land
-  actions: read
 
 jobs:
   test:
@@ -64,8 +62,7 @@ jobs:
     needs: test
     if: always() && github.ref == 'refs/heads/main' && (needs.test.result == 'success' || needs.test.result == 'skipped')
     runs-on: ubuntu-latest
-    # the deploy wait below allows up to 30 minutes
-    timeout-minutes: 40
+    timeout-minutes: 15
     concurrency:
       group: next-herald-post
       cancel-in-progress: false
@@ -80,22 +77,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
-      - name: wait for this commit's next deploy
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for i in $(seq 1 90); do
-            state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-next.yml/runs?head_sha=$GITHUB_SHA" \
-              --jq '.workflow_runs[0] | select(.) | .status + " " + (.conclusion // "")')"
-            case "$state" in
-              "completed success") exit 0 ;;
-              completed*) echo "next deploy for $GITHUB_SHA: $state"; exit 1 ;;
-              "") if [ "$i" -gt 6 ]; then echo "no next deploy for this commit"; exit 0; fi ;;
-            esac
-            sleep 20
-          done
-          echo "next deploy for $GITHUB_SHA didn't finish"; exit 1
       - name: profile and label wording
         if: github.event_name == 'push'
         run: uv run python -m plyr_herald profile

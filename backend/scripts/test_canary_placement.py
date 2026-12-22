@@ -16,7 +16,7 @@ from canary_placement import (
     main,
 )
 
-NAME = "next-api-sjc-123-1"
+NAME = "next-api-sjc-3n5a2profeo22"
 
 
 def _machine(
@@ -190,18 +190,18 @@ def test_changed_clone_image_is_never_allowed_to_retire_original() -> None:
 @pytest.mark.parametrize(
     "changed",
     [
-        {"GITHUB_ACTIONS": "false"},
-        {"GITHUB_REPOSITORY": "another/repo"},
-        {"GITHUB_REF": "refs/heads/feature"},
+        {"CI": "false"},
+        {"TANGLED_REPO_REPO_DID": "did:plc:another"},
+        {"TANGLED_REF": "refs/heads/feature"},
     ],
 )
 def test_main_refuses_local_or_wrong_repository_execution(
     changed: dict[str, str],
 ) -> None:
     environment = {
-        "GITHUB_ACTIONS": "true",
-        "GITHUB_REPOSITORY": "zzstoatzz/plyr.fm",
-        "GITHUB_REF": "refs/heads/main",
+        "CI": "true",
+        "TANGLED_REPO_REPO_DID": "did:plc:57rt2keveaeka644peo7xulb",
+        "TANGLED_REF": "refs/heads/main",
         **changed,
     }
     with (
