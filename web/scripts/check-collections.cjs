@@ -85,6 +85,7 @@ async function check(browser, accounts, width, scheme) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await context.route('https://typeahead.waow.tech/**', route => route.fulfill({ json: { actors: [] } }));
+  await context.route('https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?*', route => route.fulfill({ json: { follows: [] }, headers: { 'access-control-allow-origin': '*' } }));
   await context.route('https://jams.next.plyr.fm/**', route => route.fulfill({ status: 403, json: {} }));
   await context.route('https://pds.fixture.test/xrpc/com.atproto.repo.createRecord', route => {
     createBody = route.request().postDataJSON();
@@ -129,6 +130,17 @@ async function check(browser, accounts, width, scheme) {
       return route.fulfill({ json: listPage(tracks.filter(track => likes.some(({ value }) => value.subject.uri === track.record.uri))) });
     }
     if (method(url) === 'getPlayback') return route.fulfill({ json: { availability: { status: 'available', delivery: { url: 'https://fixture.invalid/audio.wav' } } } });
+    if (method(url) === 'getTrackChart') return route.fulfill({ json: { period: 'month', data: tracks.map((track, index) => ({ rank: index + 1, track })) } });
+    if (method(url) === 'getPlaylistSuggestions') {
+      const seeds = url.searchParams.getAll('seed');
+      const via = tracks.find(track => track.record.uri === seeds.at(-1));
+      const data = tracks.filter(track => !seeds.includes(track.record.uri)).map(track => ({ track, liked_by: [], reason: { kind: 'sound', list: null, track: { uri: via?.record.uri, title: via?.metadata.title }, tag: null } }));
+      return route.fulfill({ json: { object: 'playlist_suggestions', data: via ? data : [] } });
+    }
+    if (method(url) === 'search') {
+      const q = url.searchParams.get('q');
+      return route.fulfill({ json: listPage(tracks.filter(track => track.metadata.title.toLowerCase().includes(q)).map(track => ({ object: 'search_result', type: 'track', id: track.id, record: track.record, title: track.metadata.title, owner: { did, ...identity }, image_url: null }))) });
+    }
     if (method(url) === 'listTracks') return route.fulfill({ json: listPage(tracks) });
     const track = method(url) === 'getTrack' ? tracks.find(item => names(url, item.id)) : undefined;
     if (track) return route.fulfill({ json: track });
@@ -172,10 +184,16 @@ async function check(browser, accounts, width, scheme) {
       img.complete && img.naturalWidth === width && new URL(img.currentSrc).searchParams.get('cid') === cid), { cid: ref, width });
     return ref;
   }
+  const until = async (check) => {
+    for (let tries = 0; !await check(); tries++) {
+      assert.ok(tries < 50, 'timed out waiting for the write');
+      await page.waitForTimeout(100);
+    }
+  };
   const button = name => main.getByRole('button', { name, exact: true });
   const capture = async label => {
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), label + ' fits');
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-${label}.png`) });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), label + ' fits');
   };
   try {
     await page.goto(origin + '/library');
@@ -184,18 +202,51 @@ async function check(browser, accounts, width, scheme) {
     await main.getByRole('link', { name: 'sign in', exact: true }).click();
     await authorizeFixture(page, accounts, handle);
     await page.waitForURL(origin + '/library');
-    await main.getByRole('link', { name: /Unavailable recordings/ }).click();
+    await main.locator('a[href^="/playlist/pls_"]').click();
     await main.getByText('track unavailable').waitFor();
     assert.ok(await button('Play Unavailable recordings').isDisabled(), 'a superseded CID cannot play another version');
     await page.goBack();
 
-    await button('new playlist').click();
+    await main.getByRole('link', { name: 'new playlist', exact: true }).click();
     await main.getByRole('textbox', { name: 'playlist name' }).fill('Ordered playlist');
-    await button('create playlist').click();
-    await main.getByRole('heading', { name: 'Ordered playlist' }).waitFor();
+    await main.getByRole('heading', { name: 'start with one of these' }).waitFor();
+    await capture('new-playlist');
+    assert.equal(creates, 0, 'a name alone saves nothing');
+    const picks = main.getByRole('list', { name: 'start with one of these' });
+    await picks.getByText('popular this month').waitFor();
+    // the first track makes the playlist
+    await button('Add Alpha').click();
+    await page.waitForURL(url => url.pathname.startsWith('/playlist/pls_'));
     assert.equal(creates, 1, 'recovering a lost create response uses the same record address');
     assert.equal(loseCreate, false);
-    assert.deepEqual((await read(playlistUri)).value.items, []);
+    await main.getByRole('list', { name: 'goes with these' }).getByText('sounds like Alpha').first().waitFor();
+    await button('Add Beta').click();
+    await main.getByRole('searchbox', { name: 'find a track to add' }).fill('gam');
+    await button('Add Gamma').click();
+    await button('Gamma is in this playlist').waitFor();
+    await capture('new-playlist-filled');
+    const madeOf = async () => (await read(playlistUri)).value.items.map(item => item.subject);
+    await until(async () => (await madeOf()).length === 3);
+    assert.deepEqual(await madeOf(), tracks.map(subject), 'tracks are saved in the order they were added');
+    await main.getByRole('textbox', { name: 'playlist name' }).fill('Named later');
+    await page.keyboard.press('Enter');
+    await until(async () => (await read(playlistUri)).value.name === 'Named later');
+
+    // its own page adds to it too
+    await page.reload();
+    await main.getByRole('heading', { name: 'Named later' }).waitFor();
+    await button('edit playlist').click();
+    for (const title of ['Alpha', 'Beta', 'Gamma']) await button('Remove ' + title).click();
+    await main.getByRole('textbox', { name: 'playlist name' }).fill('Ordered playlist');
+    await button('save').click();
+    await main.getByRole('heading', { name: 'Ordered playlist' }).waitFor();
+    await main.getByRole('searchbox', { name: 'find a track to add' }).fill('alp');
+    await button('Add Alpha').click();
+    await main.getByRole('region', { name: 'Ordered playlist tracks' }).getByText('Alpha').waitFor();
+    await until(async () => (await madeOf()).length === 1);
+    await capture('playlist-adding');
+    await xrpc('com.atproto.repo.putRecord', { token, input: { repo: did, collection: listCollection, rkey: playlistUri.split('/').at(-1), record: { ...(await read(playlistUri)).value, items: [] } } });
+    projection.set(playlistUri, await read(playlistUri));
     for (const [at, track] of tracks.slice(0, 2).entries()) {
       await page.goto(origin + '/track/' + track.id);
       const sheet = page.getByRole('dialog', { name: 'add to playlist' });
@@ -215,12 +266,12 @@ async function check(browser, accounts, width, scheme) {
     await page.goto(origin + '/track/' + tracks[0].id);
     await button('Like track').click();
     await button('Unlike track').waitFor();
-    assert.equal((await list(likeCollection)).records.length, 1);
+    await until(async () => (await list(likeCollection)).records.length === 1);
     await page.goto(origin + '/liked');
     await main.getByRole('link', { name: 'Alpha', exact: true }).click();
     await button('Unlike track').click();
     await button('Like track').waitFor();
-    assert.equal((await list(likeCollection)).records.length, 0);
+    await until(async () => (await list(likeCollection)).records.length === 0);
 
     await page.goto(origin + '/playlist/' + itemId('playlist', playlistUri));
     await button('edit playlist').click();

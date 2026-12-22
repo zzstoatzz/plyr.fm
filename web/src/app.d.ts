@@ -3,6 +3,7 @@ declare global {
 		interface PageState {
 			shortcutSearch?: boolean;
 			toggledQueue?: boolean;
+			editPlaylist?: boolean;
 		}
 	}
 }

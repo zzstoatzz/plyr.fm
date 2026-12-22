@@ -184,6 +184,19 @@ export interface SearchHit {
 	image_url: string | null;
 }
 
+/** A track to add to a playlist and why: the strongest way it was found, and who liked it. */
+export interface PlaylistSuggestion {
+	track: Track;
+	reason: {
+		kind: 'list' | 'sound' | 'liked' | 'tag' | 'title';
+		list: { uri: string; name: string; owner: { did: string; handle: string; display_name: string | null; avatar_url: string | null } } | null;
+		/** the track already in the playlist that led here */
+		track: { uri: string; title: string } | null;
+		tag: string | null;
+	};
+	liked_by: string[];
+}
+
 export interface ChartEntry {
 	rank: number;
 	period_like_count: number;
@@ -364,6 +377,18 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		/** tracks that go with the seeds (record URIs), best first; never returns a seed or an excluded URI */
 		suggestions: (seeds: string[], options: { exclude?: string[]; limit?: number; signal?: AbortSignal } = {}) =>
 			get<{ object: 'track_suggestions'; data: Track[] }>(xrpc('getTrackSuggestions'), { seed: seeds, exclude: options.exclude, limit: options.limit }, options.signal),
+		/** tracks to add to a playlist, by what's in it (record URIs, oldest first) and what it's called */
+		playlistSuggestions: ({ seeds, ...options }: { seeds: string[]; name?: string; exclude?: string[]; viewer?: string; limit?: number }, signal?: AbortSignal) =>
+			get<{ object: 'playlist_suggestions'; data: PlaylistSuggestion[] }>(xrpc('getPlaylistSuggestions'), { seed: seeds, ...options }, signal),
+		/** the tracks a search finds, whole */
+		findTracks: async (q: string, limit: number, signal?: AbortSignal): Promise<Page<Track>> => {
+			const hits = await get<Page<SearchHit>>(xrpc('search'), { q, limit, types: 'track' }, signal);
+			if (!hits.data.length) return { ...hits, data: [] };
+			const uris = hits.data.map(hit => hit.record.uri);
+			const { data } = await request<{ data: Track[] }>(origin + xrpc('resolveTracks'), 15_000, signal,
+				{ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ uris }) });
+			return { ...hits, data: data.sort((a, b) => uris.indexOf(a.record.uri) - uris.indexOf(b.record.uri)) };
+		},
 		/** block (≤ timeout) until the appview has projected a write the client made on its PDS. */
 		awaitRecord: (uri: string, cid?: string, timeout_ms = 8000) =>
 			get<{ uri: string; status: AwaitStatus; cid?: string; reason?: string }>(xrpc('awaitRecord'), {

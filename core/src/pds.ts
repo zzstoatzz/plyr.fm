@@ -346,13 +346,14 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		return publishCreate(reservation, { $type: NSID.list, name: name.trim().slice(0, 64), listType: 'playlist', items, createdAt: new Date().toISOString() });
 	}
 
-	/** 'present' when the playlist already holds this track; nothing is written then. */
-	async function addToPlaylist(playlistUri: string, track: Track): Promise<PlaylistAddStatus> {
-		const subject = publicTrackReference(track);
+	/** 'present' when the playlist already holds every one of these; nothing is written then. */
+	async function addToPlaylist(playlistUri: string, ...tracks: Track[]): Promise<PlaylistAddStatus> {
+		const subjects = tracks.map(publicTrackReference);
 		const { value, cid } = await readList(playlistUri);
-		if (value.items.some((i) => i.subject.uri === track.record.uri)) return 'present';
-		if (value.items.length >= MAX_ITEMS) throw new PlainError(`playlists hold at most ${MAX_ITEMS} tracks`);
-		value.items = [...value.items, { subject }];
+		const added = subjects.filter(subject => !value.items.some((i) => i.subject.uri === subject.uri));
+		if (!added.length) return 'present';
+		if (value.items.length + added.length > MAX_ITEMS) throw new PlainError(`playlists hold at most ${MAX_ITEMS} tracks`);
+		value.items = [...value.items, ...added.map(subject => ({ subject }))];
 		return writeList(playlistUri, value, cid);
 	}
 
