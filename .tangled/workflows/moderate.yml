@@ -19,7 +19,7 @@ cache:
 
 steps:
   - name: box
-    command: .tangled/ci/box up moderate.yml python
+    command: .tangled/ci/box up moderate.yml
   - name: scan and post
     command: |
       # a failed scan doesn't hold the posts back
