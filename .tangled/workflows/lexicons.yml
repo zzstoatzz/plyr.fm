@@ -1,0 +1,24 @@
+# Publishes plyr.fm's permission sets.
+when:
+  - event: push
+    branch: main
+    paths:
+      - "lexicons/permission-sets/**"
+      - ".tangled/workflows/lexicons.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up lexicons.yml
+  - name: deploy
+    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD .tangled/ci/deploy/lexicons

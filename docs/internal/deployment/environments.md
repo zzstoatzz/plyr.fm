@@ -27,13 +27,13 @@ the rest on GitHub Actions. Never deploy from a laptop.
 | iOS app builds | `next-testflight.yml` / nate's mac | TestFlight |
 | audio + image workers | `deploy-next-audio.yml` | Cloudflare Workers + R2 |
 | upload processing | `deploy-next-processing.yml` | Fly `plyr-next-processing` |
-| jams state | `deploy-next-jams.yml` | Fly `plyr-redis-jams-next` (jams coordinator: `plyr-jams-next`, jams.next.plyr.fm) |
-| moderation MCP | `next-moderation.yml` | Fly `plyr-next-moderation-mcp` |
+| jams state | `.tangled/workflows/jams-redis.yml` | Fly `plyr-redis-jams-next` (jams coordinator: `plyr-jams-next`, jams.next.plyr.fm) |
+| moderation MCP | `.tangled/workflows/moderation.yml` | Fly `plyr-next-moderation-mcp` |
 | osprey, herald | `next-osprey.yml`, `next-herald.yml` | GitHub Actions jobs (osprey every 10 minutes) |
 | space stream | `.tangled/workflows/space-stream.yml` | Cloudflare Worker |
-| docs | `deploy-next-docs.yml` | docs.plyr.fm (wisp.place on pds.plyr.fm) |
-| lexicons + permission sets | `publish-lexicons.yml` | plyr.fm's PDS |
-| radio | `deploy-radio.yml` (dispatch) | Fly `plyr-radio` |
+| docs | `.tangled/workflows/docs.yml` | docs.plyr.fm (wisp.place on pds.plyr.fm) |
+| lexicons + permission sets | `.tangled/workflows/lexicons.yml` | plyr.fm's PDS |
+| radio | `.tangled/workflows/radio.yml` (by hand) | Fly `plyr-radio` |
 
 The database is the Neon branch marked `plyr-zig-next` (Neon project `plyr`,
 named `plyr-stg` until 2026-12-21). `scripts/migrate` in

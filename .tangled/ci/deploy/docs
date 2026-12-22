@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
-ship docs.yml docs/site artist-agent core/src
+ship docs.yml
 : "${PLYR_FM_APP_PASSWORD:?}"
 # wisp's statically linked linux build from its versioned npm package (wisp.place's own
 # download link is overwritten on every release); bump both lines together

@@ -40,13 +40,13 @@ my_turn() {
   done
 }
 
-# superseded <path>...: true when main already has a newer commit touching
-# these paths. Its own run deploys, so an older one must not land after it.
+# superseded <workflow>: true when a newer push to main started this workflow too.
+# That run has everything this one does, so this one has nothing left to do.
 superseded() {
   on_main && [[ "$TANGLED_PIPELINE_KIND" == push ]] || return 1
-  git fetch -q --deepen=50 origin main
-  git fetch -q origin main
-  [[ -n "$(git log --format=%h "$TANGLED_SHA..FETCH_HEAD" -- "$@")" ]]
+  _pipelines | jq -e --arg me "$TANGLED_PIPELINE_ID" --arg name "$1" '
+    any(.pipelines[]; .id > $me and .trigger["$type"] == "org.tangled.event.push" and .trigger.ref == "refs/heads/main"
+      and any(.workflows[]; .name == $name and (.status | IN("pending", "running", "success"))))' > /dev/null
 }
 
 # checked_on_pr <workflow> <path>...: true when a pull request pipeline already
@@ -64,12 +64,10 @@ checked_on_pr() {
   return 1
 }
 
-# ship <workflow> <path>...: the start of every deploy. Only main ships, one
-# deploy at a time, and only when no newer commit is about to ship the same thing.
+# ship <workflow>: the start of every deploy. Only main ships, one deploy at a
+# time, and only when no newer commit is about to ship the same thing.
 ship() {
-  local name="$1"
-  shift
   on_main || { echo "not main; nothing to deploy"; exit 0; }
-  my_turn "$name"
-  if superseded "$@"; then echo "a newer commit on main ships this"; exit 0; fi
+  my_turn "$1"
+  if superseded "$1"; then echo "a newer commit on main ships this"; exit 0; fi
 }

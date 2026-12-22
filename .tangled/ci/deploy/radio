@@ -3,6 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
-ship radio.yml services/radio
+ship radio.yml
 export FLY_API_TOKEN="${FLY_API_TOKEN_RADIO:?}"
 cd services/radio && flyctl deploy --config fly.toml --remote-only --ha=false

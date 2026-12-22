@@ -5,6 +5,6 @@
 an append-only file synced on every write, on a 1 GB volume, and no eviction.
 It has no public address.
 
-`deploy-next-jams.yml` deploys it; never deploy it from a laptop. The password
+`.tangled/workflows/jams-redis.yml` deploys it; never deploy it from a laptop. The password
 is the `REDIS_PASSWORD` Fly secret and has to match the one in the
 coordinator's connection string, so change both together.

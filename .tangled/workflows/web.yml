@@ -36,7 +36,7 @@ cache:
 
 steps:
   - name: box
-    command: .tangled/ci/box up browser
+    command: .tangled/ci/box up web.yml browser
   - name: install
     command: .tangled/ci/box run 'bun install --frozen-lockfile'
   - name: check

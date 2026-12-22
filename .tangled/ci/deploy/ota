@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
-[[ -n "${TANGLED_INPUT_BUILD:-}" ]] || ship ota.yml app core
+[[ -n "${TANGLED_INPUT_BUILD:-}" ]] || ship ota.yml
 : "${EXPO_TOKEN:?}"
 export EXPO_PUBLIC_SITE_URL=https://plyr.fm
 tmp="$(mktemp -d)"

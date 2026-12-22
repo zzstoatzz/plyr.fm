@@ -1,0 +1,19 @@
+# The sister-radio gateway. Only by hand: tangled pipeline trigger -w radio.yml
+when:
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up radio.yml
+  - name: deploy
+    command: .tangled/ci/box run -e FLY_API_TOKEN_RADIO .tangled/ci/deploy/radio

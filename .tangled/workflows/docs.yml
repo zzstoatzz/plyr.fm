@@ -28,7 +28,7 @@ cache:
 
 steps:
   - name: box
-    command: .tangled/ci/box up
+    command: .tangled/ci/box up docs.yml
   - name: build
     command: |
       .tangled/ci/box run '
@@ -37,3 +37,5 @@ steps:
         cp artist-agent/dist/plyr-artist.mjs artist-agent/skill/SKILL.md docs/site/public/agents/plyr-artist/
         cd docs/site && bun install --frozen-lockfile && bun run build
       '
+  - name: deploy
+    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD .tangled/ci/deploy/docs
