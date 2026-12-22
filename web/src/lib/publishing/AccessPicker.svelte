@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { waysIn } from '@plyr/next-core/access/ways-in';
-  import { AUDIENCES, CHOICES, audienceOf, chosen, lastChoice, withAudience, type Audience, type Choice } from '@plyr/next-core/access/audience';
+  import { ALBUM_AUDIENCES, AUDIENCES, CHOICES, audienceOf, chosen, lastChoice, withAudience, type Audience, type Choice } from '@plyr/next-core/access/audience';
   import { formatPrice } from '@plyr/next-core/access/policy';
   import { formatProvider, providerName, type StoreProduct } from '@plyr/next-core/access/providers';
-  import { productLine, productNote, productsFor, singleInstead, singleInsteadLine } from '@plyr/next-core/access/stores';
+  import { productLine, productNote, productsFor, singleInstead, singleInsteadLine, type MyStores } from '@plyr/next-core/access/stores';
+  import { soldAloneLine } from '@plyr/next-core/publishing/album-access';
   import { accessProblem, buyLinkFor, downloadChoices, downloadsFor, onlyYou, previewRules, sameProduct, sellProblem, setBuying, setReceipt, setWay, wayProblem, type AccessDraft, type UploadOptions, type WayDraft } from '@plyr/next-core/publishing/upload-access';
   import WaysInList from '$lib/access/WaysInList.svelte';
   import { myStores, NO_STORES } from '$lib/access/stores';
@@ -12,8 +13,8 @@
   import { resolve } from '$app/paths';
 
   // who can listen: everyone, people you choose (a public listing with ways in), or only you.
-  // the same section in upload and edit track. the preview is the panel listeners get.
-  let { access = $bindable(), options = $bindable(), artist, title, cover, disabled = false, checked = false, needsSignIn, plyrStorage = false, needsSettings, selling = true, warning, locked }: {
+  // the same section in upload, album upload and edit track. the preview is the panel listeners get.
+  let { access = $bindable(), options = $bindable(), artist, title, cover, disabled = false, checked = false, needsSignIn, plyrStorage = false, needsSettings, selling = true, warning, locked, album, shared = !!album, stores = $bindable(NO_STORES) }: {
     access: AccessDraft; options: UploadOptions; artist: string; title: string; cover?: string; disabled?: boolean;
     /** plyr.fm storage serves the file publicly, so downloads stay on */
     plyrStorage?: boolean;
@@ -29,15 +30,21 @@
     warning?: string;
     /** why who can listen can't change for this track */
     locked?: string;
+    /** its tracks' titles, when the choice is for a whole new album; `title` is then the album's name */
+    album?: string[];
+    /** this choice opens other tracks too, so a single isn't offered as a way into all of them */
+    shared?: boolean;
+    /** what the artist sells, once read */
+    stores?: MyStores;
   } = $props();
 
   const id = $props.id();
-  let stores = $state.raw(NO_STORES);
   onMount(() => {
     const controller = new AbortController();
     myStores(controller.signal).then(found => { stores = found; }, () => {});
     return () => controller.abort();
   });
+  const audiences = $derived(album ? ALBUM_AUDIENCES : AUDIENCES);
   const audience = $derived(audienceOf(access));
   const purchase = $derived(access.ways.find((way): way is Extract<WayDraft, { kind: 'purchase' }> => way.kind === 'purchase'));
   const members = $derived(access.ways.find((way): way is Extract<WayDraft, { kind: 'members' }> => way.kind === 'members'));
@@ -49,9 +56,10 @@
     return [...listed, ...missing];
   });
   const ticked = (product: StoreProduct) => access.ways.some(way => sameProduct(way, product));
-  const offered = $derived(productsFor(products, title, ticked));
+  const offered = $derived(productsFor(products, title, ticked, shared));
   // a bundle picked for a track that's also sold alone shuts out people who bought just the track
-  const instead = $derived(singleInstead(products, products.filter(ticked), title));
+  const instead = $derived(shared ? undefined : singleInstead(products, products.filter(ticked), title));
+  const alone = $derived(album && soldAloneLine(products, previewRules(access).map(way => way.rule), album));
   function pickSingle() {
     if (!instead) return;
     access = instead.bundles.reduce((next, bundle) => setReceipt(next, bundle, false), setReceipt(access, instead.single, true));
@@ -85,8 +93,8 @@
     <div class="card">
       <div class="top">
       <h2 id="{id}-heading">who can listen</h2>
-      <div class="seg" role="radiogroup" aria-label="who can listen">
-        {#each AUDIENCES as item (item.value)}
+      <div class="seg" class:two={audiences.length === 2} role="radiogroup" aria-label="who can listen">
+        {#each audiences as item (item.value)}
           <label class:on={audience === item.value}>
             <input type="radio" name="{id}-audience" checked={audience === item.value} disabled={disabled || !!locked} onchange={() => pick(item.value)} />
             <Icon name={item.value === 'everyone' ? 'globe' : item.value === 'supporters' ? 'tag' : 'user'} size={16} />{item.title}
@@ -115,6 +123,7 @@
                     </label>
                   {/each}
                   {#if instead}<p class="note">{singleInsteadLine(instead, formatPrice)} <button type="button" class="link" {disabled} onclick={pickSingle}>pick it</button></p>{/if}
+                  {#if alone}<p class="note">{alone}</p>{/if}
                   <div class="check row" class:on={!!purchase}>
                     <input type="checkbox" id="{id}-checkout" checked={!!purchase} {disabled} onchange={event => checkout(event.currentTarget.checked)} />
                     <span class="copy">
@@ -193,7 +202,7 @@
         <div class="locked">
           <div class="head">
             <span class="art">{#if cover}<img src={cover} alt="" />{:else}<Icon name="music" size={20} />{/if}</span>
-            <span><b>{title || 'your track'}</b><small>{artist}</small></span>
+            <span><b>{title || (album ? 'your album' : 'your track')}</b><small>{artist}</small></span>
           </div>
           <WaysInList {artist} ways={preview.ways} empty preview />
         </div>
@@ -207,6 +216,7 @@
   h2 { font-size: var(--t-12-8); font-weight: 700; color: var(--faint); letter-spacing: 0.04em; }
   .top { display: grid; gap: 0.7rem; padding: 1rem 1.1rem; }
   .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.25rem; padding: 0.25rem; border-radius: 999px; background: color-mix(in srgb, var(--raised) 85%, transparent); }
+  .seg.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .seg label { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.5rem; padding: 0 0.6rem; border-radius: 999px; color: var(--muted); font-weight: 700; font-size: var(--t-14-4); white-space: nowrap; cursor: pointer; }
   .seg label.on { background: var(--text); color: var(--bg); }
   .seg label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

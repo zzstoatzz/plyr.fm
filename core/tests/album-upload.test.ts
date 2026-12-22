@@ -31,6 +31,7 @@ function fixture(ordering?: ReturnType<typeof collectionOrdering>, covers: Recor
       if (rkey === missing) return { ok: false, status: 400, data: { error: 'RecordNotFound' } };
       return { ok: true, data: { uri: prefix + rkey, cid: 'current-' + rkey,
         value: { $type: trackCollection, title: rkey, ...(rkey === 'private' ? { visibility: 'private' } : rkey === 'unlisted' ? { visibility: 'unlisted' } : {}),
+          ...(rkey === 'closed' ? { audioSpace: `at://${did}/space/fm.plyr.next.audio/3album/${did}/${trackCollection}/closed` } : rkey === 'borrowed' ? { audioSpace: `at://did:plc:another/space/fm.plyr.next.audio/3album/${did}/${trackCollection}/borrowed` } : {}),
           ...(covers[rkey] ? { imageBlob: blob(covers[rkey]) } : {}) } } };
     },
     async post(method, options) {
@@ -78,6 +79,9 @@ test('an album draft distinguishes a missing upload and rejects foreign and prot
   await assert.rejects(f.albums.readUpload(`at://did:plc:another/${trackCollection}/3222222222222`), /your published tracks/);
   await assert.rejects(f.albums.readUpload(`at://${did}/space/private/${trackCollection}/3222222222222`), /your published tracks/);
   await assert.rejects(f.albums.readUpload(prefix + 'private'), /your published tracks/);
+  await assert.rejects(f.albums.readUpload(prefix + 'borrowed'), /your published tracks/);
+  // closed in the artist's own space, it's still a published track
+  assert.deepEqual(await f.albums.readUpload(prefix + 'closed'), { uri: prefix + 'closed', cid: 'current-closed' });
   await assert.rejects(f.albums.createFromUploads('recordings', [{ uri: prefix + missing, cid: 'old' }], undefined, f.draft), /a song is gone/);
   assert.deepEqual(f.published, []);
   assert.equal(f.handoffs(), 0);
