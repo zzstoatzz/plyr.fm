@@ -181,8 +181,16 @@ def _verify_real_product_reads(base_url: str) -> dict[str, Any]:
         isinstance(guest, dict) and set(guest) == {"did", "handle", "display_name"}
         for guest in features
     ), detail.body
+    # a list may be a copy up to LIST_TTL_SECONDS old, so someone can play or
+    # like the track between it and this read
+    detail_metrics = detail.body["metrics"]
+    assert set(detail_metrics) == set(listed_track["metrics"]), detail.body
+    assert all(
+        isinstance(count, int) and count >= 0 for count in detail_metrics.values()
+    ), detail.body
     expected_detail = {
         **listed_track,
+        "metrics": detail_metrics,
         "metadata": {**listed_metadata, "tags": tags, "features": features},
     }
     assert detail.body == expected_detail, (detail.body, expected_detail)
