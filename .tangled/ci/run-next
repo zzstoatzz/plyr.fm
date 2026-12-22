@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# run-next <workflow.yml> [KEY=value]: start another workflow on this commit, as plyr.fm. Spindle has no workflow_run.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source .tangled/ci/lib.sh
+on_main || exit 0
+pds=https://pds.plyr.fm
+token="$(jq -n '{identifier: "plyr.fm", password: env.PLYR_FM_APP_PASSWORD}' |
+  curl -fsS "$pds/xrpc/com.atproto.server.createSession" -H 'content-type: application/json' -d @- | jq -r .accessJwt)"
+method=org.tangled.event.notifyEvent
+auth="$(curl -fsS -G "$pds/xrpc/com.atproto.server.getServiceAuth" -H "authorization: Bearer $token" \
+  --data-urlencode "aud=did:web:${SPINDLE#https://}" --data-urlencode "lxm=$method" | jq -r .token)"
+jq -n --arg workflow "$1" --arg input "${2:-}" '{repo: env.TANGLED_REPO_REPO_DID, event: {
+    "$type": "org.tangled.ci.trigger.manual", repo: env.TANGLED_REPO_REPO_DID, commit: env.TANGLED_SHA, ref: env.TANGLED_REF,
+    workflows: [$workflow], inputs: [$input | select(. != "") | capture("^(?<key>[^=]+)=(?<value>.*)$")]}}' |
+  curl -fsS "$SPINDLE/xrpc/$method" -H 'content-type: application/json' -H "authorization: Bearer $auth" -d @-

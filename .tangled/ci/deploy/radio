@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The sister-radio gateway, which serves the catalog only.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source .tangled/ci/lib.sh
+ship radio.yml services/radio
+export FLY_API_TOKEN="${FLY_API_TOKEN_RADIO:?}"
+cd services/radio && flyctl deploy --config fly.toml --remote-only --ha=false

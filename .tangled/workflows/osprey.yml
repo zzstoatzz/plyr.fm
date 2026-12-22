@@ -1,0 +1,49 @@
+# The moderation rules worker.
+when:
+  - event: pull_request
+    branch: main
+    paths:
+      - "services/osprey/**"
+      - "backend/migrations/0048_add_moderation_log.sql"
+      - "backend/migrations/0050_add_moderation_rules_state.sql"
+      - "backend/migrations/0056_add_image_scans.sql"
+      - "backend/migrations/0058_backfill_cover_checks.sql"
+      - "backend/migrations/0064_add_quota.sql"
+      - "backend/migrations/0065_add_scan_holds.sql"
+      - "backend/migrations/0076_count_uploads_once.sql"
+      - ".tangled/workflows/osprey.yml"
+  - event: push
+    branch: main
+    paths:
+      - "services/osprey/**"
+      - "backend/migrations/0048_add_moderation_log.sql"
+      - "backend/migrations/0050_add_moderation_rules_state.sql"
+      - "backend/migrations/0056_add_image_scans.sql"
+      - "backend/migrations/0058_backfill_cover_checks.sql"
+      - "backend/migrations/0064_add_quota.sql"
+      - "backend/migrations/0065_add_scan_holds.sql"
+      - "backend/migrations/0076_count_uploads_once.sql"
+      - ".tangled/workflows/osprey.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up
+  - name: postgres
+    command: .tangled/ci/box postgres 5432 osprey_test
+  - name: test
+    command: |
+      .tangled/ci/box run '
+        cd services/osprey && uvx ruff check src tests && uvx ruff format --check src tests
+        TEST_DATABASE_URL=postgresql://osprey_test:osprey_test@127.0.0.1:5432/osprey_test scripts/test
+      '
