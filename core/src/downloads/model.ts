@@ -1,4 +1,5 @@
 import { PlainError } from '../plain-error.ts';
+import { artistName } from '../artist-name.ts';
 import { trackOwnership } from '../ownership.ts';
 import type { TrackBuyers } from '../track-buyers.ts';
 import { AUDIO_CONTAINERS, containerFromContentType, containerFromFileType } from '../audio-format.ts';
@@ -48,8 +49,7 @@ export function attachmentUrl(source: string): string | undefined {
 
 export function downloadFilename(track: Track, mime: string): string {
   const container = containerFromContentType(mime);
-  const artist = track.metadata.artist_name || track.artist.profile.display_name || track.artist.profile.handle;
-  const clean = `${artist} - ${track.metadata.title}`.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '').trim();
+  const clean = `${artistName(track)} - ${track.metadata.title}`.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '').trim();
   const encoder = new TextEncoder();
   let stem = '';
   for (const character of clean) {

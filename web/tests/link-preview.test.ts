@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { artistName } from '@plyr/next-core/artist-name';
 import * as edge from '../edge/link-preview.js';
 
 // the worker is plain JS for Cloudflare; its inferred types are too narrow to assert against
@@ -16,8 +17,8 @@ const track = (overrides: Record<string, unknown> = {}) => ({
   id: trackId,
   legacy_id: 1667,
   record: { uri },
-  metadata: { title: 'bolloré <est> ton "ennemi"', artist_name: 'Warklo', album: 'edits', duration_seconds: 109 },
-  artist: { did: 'did:plc:artist', profile: { handle: 'warklo.test', display_name: 'Nick', avatar_url: 'https://cdn.bsky.app/img/avatar/plain/did:plc:artist/x' } },
+  metadata: { title: 'bolloré <est> ton "ennemi"', artist_name: 'Old Name', album: 'edits', duration_seconds: 109 },
+  artist: { did: 'did:plc:artist', profile: { handle: 'warklo.test', display_name: 'Warklo', avatar_url: 'https://cdn.bsky.app/img/avatar/plain/did:plc:artist/x' } },
   media: { artwork: { url: 'https://images.plyr.fm/images/9029ce64709a5717.png' }, origins: [{ url: 'https://audio.plyr.fm/audio/d49.flac', media_type: 'flac' }] },
   access: { visibility: 'public' },
   moderation: { self_labels: [], operator_labels: [] },
@@ -43,6 +44,13 @@ const api = (over: Record<string, unknown> = {}) => ({
   album: async (id: string) => (id === albumId ? album : null),
   playlist: async () => null,
   ...over
+});
+
+test('a card names the artist the way the site does', () => {
+  for (const display_name of ['Jonesy', '', ' ', 'warklo.test', 'Warklo.test', 'did:plc:artist']) for (const artist_name of ['Old Name', '', null]) {
+    const value = track({ metadata: { artist_name }, artist: { did: 'did:plc:artist', profile: { handle: 'warklo.test', display_name } } });
+    assert.equal(edge.artistName(value), artistName(value as never));
+  }
 });
 
 test('routes cover the shareable pages and production album links', () => {

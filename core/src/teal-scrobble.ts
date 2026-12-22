@@ -1,4 +1,5 @@
 import type { Track } from './api.ts';
+import { artistName } from './artist-name.ts';
 import type { Did } from './auth-state.ts';
 import type { QualifiedPlay } from './listening-session.ts';
 import { createRecord, getRecord, putRecord, repoOk, type RepoRpc } from './publishing/repo-rpc.ts';
@@ -44,11 +45,10 @@ function tealLabel(value: string) {
 const shareable = (track: Track) => track.access.visibility === 'public' && !track.access.gate && !track.access.space_uri && !isBroadcast(track);
 
 function playView(track: Track, playedAt: number, origin: string) {
-	const { title, album, duration_seconds, artist_name } = track.metadata;
-	const { display_name, handle } = track.artist.profile;
+	const { title, album, duration_seconds } = track.metadata;
 	return {
 		trackName: tealLabel(title),
-		artists: [{ artistName: tealLabel(artist_name || display_name || handle || track.artist.did) }],
+		artists: [{ artistName: tealLabel(artistName(track)) }],
 		musicServiceUri: 'https://plyr.fm',
 		submissionClientAgent: 'plyr.fm/next',
 		playedTime: new Date(playedAt).toISOString(),

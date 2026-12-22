@@ -13,6 +13,7 @@ import type { createJamPlayback, ActiveJam } from '@plyr/next-core/jam-playback'
 import type { JamIntent } from '@plyr/next-core/jam-connection';
 import { PlayOutbox } from '@plyr/next-core/play-outbox';
 import { playMetrics } from '@plyr/next-core/play-metrics';
+import { artistName } from '@plyr/next-core/artist-name';
 import { nowPlayingArtwork, trackArtwork } from '@plyr/next-core/artwork';
 import { editPrivateQueue, withoutPrivateTrack } from '@plyr/next-core/publishing/private-music';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
@@ -833,7 +834,7 @@ class Player {
 		if (!navigator.mediaSession || typeof MediaMetadata === 'undefined') return;
 		navigator.mediaSession.metadata = new MediaMetadata({
 			title: track.metadata.title,
-			artist: track.metadata.artist_name || track.artist.profile.display_name,
+			artist: artistName(track),
 			album: this.liveStation ? `${this.liveStation.label} radio` : track.metadata.album ?? '',
 			artwork: nowPlayingArtwork(trackArtwork(track))
 		});

@@ -168,17 +168,28 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
     };
   }
 
-  function privatePds(auth: Auth<unknown>, getAuth: () => Auth<unknown>, privateCreateStorage: PrivateCreateStorage, nextRecordKey: () => string, artworkUrl?: PrivateArtworkUrl) {
+  function privatePds(auth: Auth<unknown>, getAuth: () => Auth<unknown>, privateCreateStorage: PrivateCreateStorage, nextRecordKey: () => string, artworkUrl?: PrivateArtworkUrl,
+    /** the account's name today, for tracks saved under an older one */
+    accountName?: (did: string) => Promise<string | undefined>) {
     const owner = auth.did;
+    async function within<T>(work: Promise<T>): Promise<T> {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timed out')), 5_000); });
+      try { return await Promise.race([work, late]); }
+      finally { clearTimeout(timer); }
+    }
+    /** The track with its cover and the account's current name; whichever can't be read is left as the record has it. */
+    async function dressed(track: Track, value: unknown): Promise<Track> {
+      const [covered, name] = await Promise.all([withArtwork(track, value),
+        accountName ? within(accountName(track.artist.did)).catch(() => undefined) : undefined]);
+      return name ? { ...covered, artist: { ...covered.artist, profile: { ...covered.artist.profile, display_name: name } } } : covered;
+    }
     // a cover that can't be read leaves the track without art rather than hiding the track
     async function withArtwork(track: Track, value: unknown): Promise<Track> {
       const artwork = artworkUrl && privateArtwork(track.artist.did, value);
       if (!artwork) return track;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('cover timed out')), 5_000); });
-      try { return { ...track, media: { ...track.media, artwork: { url: await Promise.race([artworkUrl(artwork), late]) } } }; }
+      try { return { ...track, media: { ...track.media, artwork: { url: await within(artworkUrl(artwork)) } } }; }
       catch { return track; }
-      finally { clearTimeout(timer); }
     }
     function current() {
       if (!owner || !auth.agent || getAuth().did !== owner || getAuth().rpc !== auth.rpc) throw new PlainError('account changed. return to the original account.');
@@ -298,7 +309,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
           return { track: privateTrack(did, item.rkey, item.cid, item.value), value: item.value };
         });
         const tracks = page.map(item => item.track);
-        return { tracks, cursor: result.cursor, covered: Promise.all(page.map(item => withArtwork(item.track, item.value))) };
+        return { tracks, cursor: result.cursor, covered: Promise.all(page.map(item => dressed(item.track, item.value))) };
       } catch (error) {
         if (error instanceof PrivateRequestError && ['SpaceNotFound', 'RepoNotFound'].includes(error.code)) return { tracks: [], cursor: undefined, covered: Promise.resolve([]) };
         throw error;
@@ -321,7 +332,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
         const record = await read(rkey);
         if (record === undefined) return;
         if (!object(record) || record.uri !== uri || typeof record.cid !== 'string') throw new PlainError('could not load this track.');
-        return await withArtwork(privateTrack(did, rkey, record.cid, record.value), record.value);
+        return await dressed(privateTrack(did, rkey, record.cid, record.value), record.value);
       } catch (error) {
         if (error instanceof PrivateRequestError && ['SpaceNotFound', 'RepoNotFound'].includes(error.code)) return;
         throw error;
@@ -358,7 +369,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
       // space putRecord has no swap; only the owner writes here
       const saved = await request('com.atproto.space.putRecord', undefined, { space: privateSpace(did), repo: did, collection: NSID.track, rkey, record });
       if (!object(saved) || saved.uri !== uri || typeof saved.cid !== 'string') throw new PlainError('could not confirm the change. check the track before trying again.');
-      return withArtwork(privateTrack(did, rkey, saved.cid, record), record);
+      return dressed(privateTrack(did, rkey, saved.cid, record), record);
     }
     const deletion = privateDeletion({ owner, current, policy, allowed: auth.privateDeleting,
       pending: () => privateCreateStorage.load(current()),

@@ -2,6 +2,7 @@ import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { useBlockedQueue } from './moderation/blocked-queue';
 import { recordPlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
 import { LoadingWatchdog } from './loading-watchdog';
+import { artistName } from '@plyr/next-core/artist-name';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
@@ -249,7 +250,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       if (Platform.OS === 'android') {
         player.setActiveForLockScreen(true, lockScreenMetadata({
           title: track.metadata.title,
-          artist: track.artist.profile.display_name,
+          artist: artistName(track),
           artworkUrl: trackArtwork(track)
         }), { showSeekForward: true, showSeekBackward: true });
       }
@@ -526,7 +527,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   useWarmUpcoming(value.queue[value.index + 1], status.duration - status.currentTime);
   const shown = value.current;
   useRemoteTrackControls(player, lockScreenSuspended ? 'yielded' : shown && ready && !remoteOutput ? {
-    metadata: { title: shown.metadata.title, artist: shown.metadata.artist_name || shown.artist.profile.display_name || shown.artist.profile.handle, artworkUrl: trackArtwork(shown) },
+    metadata: { title: shown.metadata.title, artist: artistName(shown), artworkUrl: trackArtwork(shown) },
     previous: value.canSeek ? value.previous : undefined,
     next: value.canSeek && (value.index + 1 < value.queue.length || !value.jam && (value.keepPlaying || value.repeat === 'all')) ? () => void value.next() : undefined,
   } : null);

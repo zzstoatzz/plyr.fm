@@ -42,7 +42,7 @@ test('scrobbles only the matching public track at one stable address', () => {
 		playedTime: '2026-11-15T12:00:00.000Z', originUri: url, releaseName: 'A release', duration: 120
 	});
 	const credit = '歌'.repeat(200);
-	const credited = tealPlay({ ...track, metadata: { ...track.metadata, artist_name: credit } }, play, time, url);
+	const credited = tealPlay({ ...track, artist: { ...track.artist, profile: { ...track.artist.profile, display_name: credit } } }, play, time, url);
 	assert.equal(credited?.record.artists[0].artistName, '歌'.repeat(85));
 	for (const visibility of ['unlisted', 'supporters', 'private'] as const) {
 		assert.equal(tealPlay({ ...track, access: { visibility } }, play, time, url), undefined);

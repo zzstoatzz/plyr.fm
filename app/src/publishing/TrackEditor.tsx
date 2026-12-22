@@ -8,7 +8,7 @@ import { Alert, Image, PixelRatio, Pressable, View } from 'react-native';
 import { api } from '../api-client';
 import { useAuth } from '../auth';
 import { getAuth, type Auth } from '../auth-state';
-import { useResource } from '../CatalogPieces';
+import { artistName, useResource } from '../CatalogPieces';
 import { BarButton, Sheet } from '../Sheet';
 import { Action, Copy, Field } from '../controls';
 import { pickMedia } from '../media-picker';
@@ -259,7 +259,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
     <ContentLabels explicit={explicit} sexual={sexual} onExplicit={setExplicit} onSexual={setSexual} disabled={busy} />
     <View style={{ gap: 8, marginTop: 8 }} onLayout={event => { if (!revealed.current) { revealed.current = true; scrollTo?.(Math.max(0, event.nativeEvent.layout.y - 8)); } }}>
       <AccessSection access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}
-        artist={track.metadata.artist_name || track.artist.profile.display_name || track.artist.profile.handle} title={title || track.metadata.title} artwork={artwork ?? null}
+        artist={artistName(track)} title={title || track.metadata.title} artwork={artwork ?? null}
         disabled={busy || conflict} checked={checked} plyrStorage={plyrStorage} selling={false} warning={warning}
         locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
       {choice.shared && audience === 'supporters' && <Copy>this track shares its ways in with others it was closed with, so changing them changes those too.</Copy>}

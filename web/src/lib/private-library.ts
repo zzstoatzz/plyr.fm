@@ -1,7 +1,9 @@
 import { TID } from '@atproto/common-web';
+import { accountName } from '@plyr/next-core/artist-name';
 import { createPrivateLibrary, type PrivateArtwork } from '@plyr/next-core/publishing/private-music';
 import { auth } from './auth';
 import { authConfig } from './auth-config';
+import { reads } from './session-reads';
 import { createPrivateCreateStorage } from './storage/private-create-storage';
 
 export const privateLibrary = createPrivateLibrary(authConfig);
@@ -21,5 +23,6 @@ function coverUrl(artwork: PrivateArtwork) {
 }
 
 export function privateMusic(account: ReturnType<typeof auth.getAuth>) {
-	return privateLibrary.privatePds(account, auth.getAuth, storage, () => TID.nextStr(), coverUrl);
+	return privateLibrary.privatePds(account, auth.getAuth, storage, () => TID.nextStr(), coverUrl,
+		did => reads.profile.load(did).then(artist => artist ? accountName(artist) : undefined));
 }

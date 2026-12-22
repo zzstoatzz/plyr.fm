@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAuthConfig } from '../src/auth-config.ts';
+import { artistName } from '../src/artist-name.ts';
 import { createPrivateLibrary, keepPrivateCovers, loadPrivateTracks, type PrivateCreate } from '../src/publishing/private-music.ts';
 
 const library = createPrivateLibrary(createAuthConfig());
@@ -67,6 +68,18 @@ test('a private upload keeps its cover as a blob in the private record, never as
   assert.equal(covered.media.artwork?.url, 'blob:cover');
   assert.deepEqual(seen[0], { space, repo: owner, cid: imageCid, mimeType: 'image/jpeg' });
   assert.equal((await pds.track('3jzfcijpj2z2a'))?.media.artwork?.url, 'blob:cover');
+});
+
+test('an only-you track saved under an old name shows the current one, and the saved one when that cannot be read', async () => {
+  const { records, auth, storage } = fixture();
+  const named = (accountName?: () => Promise<string | undefined>) => library.privatePds(auth, () => auth, storage, () => '3jzfcijpj2z2a', undefined, accountName);
+  const pds = named(async () => 'new me');
+  await pds.upload({ file: file('audio/mpeg', 10), artwork: null, title: 'song', artist: 'me', description: '', tags: [] }, () => {});
+  assert.equal(artistName((await (await pds.list()).covered)[0]), 'new me');
+  assert.equal(artistName((await pds.track('3jzfcijpj2z2a'))!), 'new me');
+  assert.equal((records.get('3jzfcijpj2z2a') as { artist: string }).artist, 'me');
+  for (const other of [named(), named(async () => undefined), named(async () => { throw new Error('offline'); })])
+    assert.equal(artistName((await other.track('3jzfcijpj2z2a'))!), 'me');
 });
 
 test('a cover that cannot be read leaves the private track listed without art', async () => {
