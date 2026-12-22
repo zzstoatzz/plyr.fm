@@ -409,11 +409,13 @@ def main() -> None:
     X_pca = pca.fit_transform(X)
     log(f"  variance explained: {pca.explained_variance_ratio_.sum():.2%}")
 
+    # how far apart separate sounds land is mostly the layout's doing, not the audio's:
+    # a wider view and looser packing keep the same neighbours with less empty space between
     log("UMAP 50 → 2 (display)...")
     import umap
 
     X_2d = umap.UMAP(
-        n_components=2, metric="cosine", n_neighbors=15, min_dist=0.1, random_state=42
+        n_components=2, metric="cosine", n_neighbors=30, min_dist=0.3, random_state=42
     ).fit_transform(X_pca)
     for dim in range(2):
         lo, hi = X_2d[:, dim].min(), X_2d[:, dim].max()
