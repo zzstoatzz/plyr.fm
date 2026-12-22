@@ -1,5 +1,6 @@
 import { thumbnailUrl } from '@plyr/next-core/artwork';
 import { ArtistFaces } from './faces';
+import { reducedMotion } from '$lib/motion';
 import { neighborhoods, neighborLinks, type Neighborhood } from '@plyr/next-core/atlas/neighborhoods';
 import { clamp01, faceTint, fadeIn, fadeOut, hash01, hashText, hueColors, hueStepOf, rgba, TUNE, type HueColors } from '@plyr/next-core/atlas/palette';
 import { artistRadius, fitView, popularity, type FitOptions } from '@plyr/next-core/atlas/view';
@@ -152,7 +153,7 @@ export class AtlasRenderer {
   }
 
   flyTo(x: number, y: number, zoom: number): void {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (reducedMotion()) {
       Object.assign(this.view, { zoom, panX: -x, panY: -y });
       this.markDirty();
       return;
