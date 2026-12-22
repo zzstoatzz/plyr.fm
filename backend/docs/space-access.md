@@ -105,6 +105,13 @@ edits the `members` list in their policy record.
 
 ## syncing space records
 
+**off in production since 2026-12-22**: nothing read the copy, and the syncer's
+own checks were most of `checkAccess`. the code and tables stay. to turn it back
+on, give `fly.canary.toml` a `space_consumer` process group with
+`SPACE_STREAM_HOST` and `SPACE_SYNC_CLIENT_ORIGIN`, and add the group to the
+deploy's "is running" step. `getIngestStatus`'s `spaces` numbers stand still
+until then.
+
 closed tracks keep their metadata on the public record, so the firehose
 ingester indexes them and nothing needs syncing. once metadata itself lives
 only in a space (a members-only release, a private playlist), plyr keeps a
