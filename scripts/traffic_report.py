@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script --quiet
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx", "rich", "plotext", "pydantic-settings", "typer"]
+# dependencies = ["httpx", "rich", "plotext<6", "pydantic-settings", "typer"]
 # ///
 """coupled traffic report — Cloudflare edge + Logfire app-server, side by side.
 
