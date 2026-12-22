@@ -5,7 +5,7 @@
 //! `Core` answers from the space authority's policy records (see policy.zig)
 //! and attested payment evidence. The authority always passes; nobody else
 //! writes; a space of another type, or one with no policy, stays closed. Before any policy,
-//! `Restrictions` can close a space whose audio moderation took down.
+//! `Restrictions` can close a space when moderation took down all it holds.
 //! Nothing else private to plyr decides access: the rest follows from the
 //! authority's public policies and attested payments.
 
@@ -49,8 +49,14 @@ pub const PolicySource = struct {
 pub const Restrictions = struct {
     context: *anyopaque,
     closed_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8, []const u8) anyerror!bool,
+    taken_down_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8) anyerror!bool,
 
-    /// moderation took down audio that lives in `space_uri` (owned by
+    /// moderation took down this one track
+    pub fn takenDown(self: Restrictions, a: std.mem.Allocator, record_uri: []const u8) !bool {
+        return self.taken_down_fn(self.context, a, record_uri);
+    }
+
+    /// moderation took down everything still in `space_uri` (owned by
     /// `authority`), so the space opens to nobody but its authority
     pub fn closed(self: Restrictions, a: std.mem.Allocator, authority: []const u8, space_uri: []const u8) !bool {
         return self.closed_fn(self.context, a, authority, space_uri);
@@ -114,7 +120,10 @@ const Fixture = struct {
     restrictions_fail: bool = false,
 
     fn restrictions(self: *Fixture) Restrictions {
-        return .{ .context = self, .closed_fn = isClosed };
+        return .{ .context = self, .closed_fn = isClosed, .taken_down_fn = isTakenDown };
+    }
+    fn isTakenDown(_: *anyopaque, _: std.mem.Allocator, _: []const u8) anyerror!bool {
+        return error.Unavailable; // access is asked per space, never per track
     }
     fn isClosed(context: *anyopaque, _: std.mem.Allocator, authority: []const u8, space_uri: []const u8) anyerror!bool {
         const self: *Fixture = @ptrCast(@alignCast(context));
