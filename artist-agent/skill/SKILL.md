@@ -22,17 +22,13 @@ What you can set up:
 
 Know the limits before you start, and tell the artist up front if they hit one:
 
-- plyr.fm checks purchases only from stores it supports (today: bazaar), and
-  only for accounts it has turned this on for. `status` says which.
+- plyr.fm checks purchases only from stores it supports (today: bazaar).
 - A store sells **releases** (an album, a tape: buying one gets every track in
   it) and **tracks** (sold alone, or only inside a release). Either can gate a
   track. For a track, its own entry is usually right: people who bought it
   alone **or** inside any release it comes in both get in. `--bought-track`
   picks it.
 - Moving a track to "only you" happens on plyr.fm itself, not here.
-- These choices show on **next.plyr.fm**, the new plyr.fm, which becomes
-  plyr.fm at launch. Until then, the current plyr.fm site doesn't show stores
-  or who-can-listen choices, so check results on next.plyr.fm.
 
 ## rules
 
@@ -51,7 +47,7 @@ Know the limits before you start, and tell the artist up front if they hit one:
 4. Every change goes through the helper. Never write records, call write
    APIs, or edit files in `~/.config/plyr-artist` yourself. Reading public
    data to answer a question is fine (a shop's public catalog, a store page,
-   a track page on next.plyr.fm), but prefer the helper's `status` and
+   a track page on plyr.fm), but prefer the helper's `status` and
    `products` when they already answer it.
 5. Trust the helper's output. If it says something is missing or failed,
    tell the artist what it says; don't invent an explanation. If a command

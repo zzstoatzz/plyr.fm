@@ -3,7 +3,7 @@
 Posts from plyr.fm's labeler account. It has three jobs, run every 10 minutes
 from `.github/workflows/next-herald.yml`:
 
-- **decisions**: every public moderation action in next's log
+- **decisions**: every public moderation action in the log
   (`plyr_moderation.events`) becomes a post within about ten minutes: labels,
   withdrawn labels and removals from discovery. Reports, scan flags and
   reviews that ended with no action are never posted (the reasons are in
@@ -13,15 +13,14 @@ from `.github/workflows/next-herald.yml`:
 - **digest**: once a day, on the first run after 6pm in Chicago, the day's new
   uploads, when there are any: a post with a cover card, then replies that
   list each track with its link, and new albums and playlists last. A track is
-  listed when next's latest feed shows it and anyone can play it (no closed or
+  listed when the latest feed shows it and anyone can play it (no closed or
   supporter-only tracks, nothing from an account labeled ai). Each track is
   listed once.
 - **queue**: reports and scan or rule flags that came in since the last run go
   to each moderator (`HERALD_MODERATOR_DIDS`, default nate; keep it in step
   with `MODERATION_OPERATOR_DIDS` in `backend/fly.canary.toml`) as one
   bluesky direct message, with what came in and a link to the queue. These
-  are never posted in public. The app password needs direct-message access,
-  as prod's notification bot (same account) already has.
+  are never posted in public. The app password needs direct-message access.
 
 A push to main also runs **profile**, which brings the account's name, bio,
 avatar, banner, pinned post and label wording in line with
@@ -46,5 +45,5 @@ uv run python -m plyr_herald profile --dry-run      # writes avatar.png and bann
 A dry run prints instead of posting and rolls back every write. Posting needs
 `HERALD_HANDLE` and `HERALD_APP_PASSWORD` (an app password for
 moderation.plyr.fm; it refuses to post as any other DID). Optional:
-`HERALD_SITE_URL` (default `https://next.plyr.fm`), `HERALD_APPVIEW_URL`
+`HERALD_SITE_URL` (default `https://plyr.fm`), `HERALD_APPVIEW_URL`
 (default `https://api.plyr.fm`), `HERALD_TIMEZONE`, `HERALD_DIGEST_HOUR`.

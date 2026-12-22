@@ -44,16 +44,15 @@ to `plyr-radio.fly.dev`; Fly terminates TLS for each hostname.
 
 ## Deploy and verify
 
-Merge the Dockerfile revision/configuration PR, then explicitly deploy:
+Merge the Dockerfile change, then deploy by hand:
 
 ```sh
 just --justfile services/radio/justfile deploy
 just --justfile services/radio/justfile status
 ```
 
-The workflow builds and runs the fork's Rust tests before deploying. It is manual;
-merging this service configuration alone does not promote it. Do not run local
-`fly deploy`. This service release does not require a plyr backend/frontend release.
+The workflow builds and runs the fork's Rust tests before deploying. Merging
+alone does not deploy it, and neither the api nor the site has to ship with it.
 
 From a checkout of the pinned fork, run `node scripts/smoke-syndication.mjs` with
 Node 22+. It checks actual directory discovery, all four signed repository exports,
@@ -67,12 +66,9 @@ Fly logs and retry each host with `POST` to the directory's
 `/xrpc/com.atproto.sync.requestCrawl`, JSON `{"hostname":"radio.plyr.fm"}` (and the
 other three hosts). Directory inclusion alone is insufficient: test playback too.
 
-## Rollback and consolidation
+## Rollback
 
 Revert the pinned revision/configuration through a PR and rerun the workflow.
 To withdraw the service, stop its Machine and let the directory's health checks
 remove it. Preserve the volume and identities. Native radio remains independent
 of this adapter and keeps playing if the adapter is down.
-
-[Issue #2102](https://github.com/zzstoatzz/plyr.fm/issues/2102) tracks moving the
-protocol surface into plyr's backend and retiring this separate runtime.

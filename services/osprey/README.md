@@ -1,13 +1,12 @@
-# osprey (next's moderation rules)
+# osprey: rules that flag uploads
 
 [Osprey](https://github.com/roostorg/osprey), ROOST's rules engine, running
-plyr's rules over the tracks next indexes. Matches become review flags in next's
+plyr's rules over the tracks plyr.fm indexes. Matches become review flags in the
 moderation log (`plyr_moderation.events`), where they show up in the queue at
-next.plyr.fm/moderation. A rule only flags; a person decides.
+plyr.fm/moderation. A rule only flags; a person decides.
 
-This is option B from the moderation plan: Osprey's real worker and SML, with
-plyr's plugin for input, UDFs and output, and without Osprey's Kafka, Druid and
-UI stack.
+It is Osprey's own worker and SML, with a plugin here for input, UDFs and
+output, and without its Kafka, Druid and UI stack.
 
 ## how it fits
 
@@ -19,28 +18,28 @@ plyr_index.track_records ──▶ TrackInputStream ──▶ Osprey RulesSink �
 
 - **input** (`src/plyr_osprey/tracks.py`): walks indexed tracks in
   `(ready_at_us, record_uri)` order, so edits come round again. A track's audio
-  is the address next plays: its verified copy of the record's blob, else the
+  is the address plyr.fm plays: its verified copy of the record's blob, else the
   record's `audioUrl`. A record written straight to a PDS (blob only) is ready
   when that copy lands, so it comes round then. A first run starts from now,
   not the whole catalog.
 - **covers** (same file): a second walk, with its own cursor, over the cover
   art of tracks (`imageUrl`) and albums/playlists (`imageBlob`), however the
-  record was written. A cover is checked where next shows it: a PDS blob at
-  next's cover worker, which checks it against its CID.
+  record was written. A cover is checked where plyr.fm shows it: a PDS blob at
+  the cover worker, which checks it against its CID.
 - **holds** (same file): tracks held for scan budget come round again, before
   anything new, once their day has turned over.
-- **rules** (`rules/`): `rules/index.sml` decides what applies to a record;
-  `rules/copyright.sml` pays for a scan from the uploader's budget, or holds
-  the track; `rules/fingerprint.sml` is prod's "plays through" copyright rule;
-  `rules/volume.sml` flags an account (once at 20, 100 and 500 new tracks in
+- **rules** (`rules/`): `rules/main.sml` includes the rest, and `rules/rules/index.sml` decides what applies to a record;
+  `copyright.sml` pays for a scan from the uploader's budget, or holds
+  the track; `fingerprint.sml` is the "plays through" copyright rule;
+  `volume.sml` flags an account (once at 20, 100 and 500 new tracks in
   a day, not per track; a track counts once, when the worker first sees it,
   and only if its record was made in the day before, so a reconcile,
-  reprojection or backfill isn't a burst: `plyr_moderation.uploads`); `rules/cover.sml` flags a cover that breaks plyr's
+  reprojection or backfill isn't a burst: `plyr_moderation.uploads`); `cover.sml` flags a cover that breaks plyr's
   image policy.
 - **UDFs** (`src/plyr_osprey/udfs.py`): `RecordingsPlayingThrough` fingerprints
   audio with AuDD and applies
-  the evidence bar from prod (`evidence.py`); `ImagePolicyViolations` asks
-  Claude about a cover with prod's image policy prompt (`image_scan.py`); `FlagForReview` is the effect a
+  the evidence bar (`evidence.py`); `ImagePolicyViolations` asks
+  Claude about a cover with the image policy prompt (`image_scan.py`); `FlagForReview` is the effect a
   matched rule leaves; `UrlHost` is a helper.
 - **output**: the flags for a track, its scan record and the cursor are written
   in one transaction. A failed scan isn't recorded as clean: the run stops and
@@ -81,7 +80,7 @@ for the Postgres round trip). `scripts/run` runs the worker:
 
 | env | |
 | --- | --- |
-| `DATABASE_URL` | next's Postgres (the writer login) |
+| `DATABASE_URL` | Postgres (the writer login) |
 | `AUDD_API_TOKEN` | AuDD, for fingerprinting |
 | `ANTHROPIC_API_KEY` | the cover check |
 | `OSPREY_DRAIN_ONCE` | `true` stops once caught up |
@@ -93,9 +92,8 @@ for the Postgres round trip). `scripts/run` runs the worker:
 In production it runs every 10 minutes from `.github/workflows/next-osprey.yml`
 with `OSPREY_DRAIN_ONCE=true`.
 
-## scope until cutover
+## what gets scanned
 
-`rules/index.sml` scans audio next holds (`plyr-next-audio`): uploads made on
-next.plyr.fm and next's copies of blobs from records written straight to a PDS.
-Prod's own uploads are left to prod's scan, which next reads through the
-labeler; scans cost money. At cutover, drop that condition.
+`rules/rules/index.sml` scans audio in plyr.fm's own store (`plyr-next-audio`):
+uploads, and its copies of blobs from records written straight to a PDS. A track
+whose audio is anywhere else isn't fingerprinted.

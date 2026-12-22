@@ -5,8 +5,8 @@ description: "how to listen, share your audio and build on plyr.fm"
 
 <!-- welcome copy: nate writes this one -->
 
-plyr.fm is an audio app. what you upload, like and make stays in your own
-account, and plyr.fm plays it.
+plyr.fm is an audio app. play tracks, albums and playlists, put up your own, tune
+in to radio, or listen with friends in a jam.
 
 ![plyr.fm home](/media/home-desktop.jpg)
 

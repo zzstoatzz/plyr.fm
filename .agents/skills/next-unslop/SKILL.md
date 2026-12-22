@@ -1,6 +1,6 @@
 ---
 name: next-unslop
-description: Remove generated-looking code from a Next client or core diff without changing behavior — comments that restate code, defensive checks the types rule out, one-caller helpers, vague names, duplicated controls. Use as the last step before review of any next client change, or when asked to clean up a diff.
+description: Remove generated-looking code from an app, web or core diff without changing behavior — comments that restate code, defensive checks the types rule out, one-caller helpers, vague names, duplicated controls. Use as the last step before review of any change there, or when asked to clean up a diff.
 metadata:
   author: zzstoatzz
 ---
@@ -26,4 +26,4 @@ Scope is `git diff origin/main...HEAD -- app web core` unless you're given files
 - Explicit handling of partial failure in PDS writes and uploads, even when it looks verbose.
 - Native iOS and Android seams that own a real platform difference.
 
-Run svelte-autofixer on changed Svelte files. Show failures for user actions and preserve drafts. Run the workspace check, test and lint commands in the root README.
+Run svelte-autofixer on changed Svelte files. Show failures for user actions and preserve drafts. Run the checks in the root README.

@@ -1,6 +1,6 @@
 ---
 name: next-review
-description: Review a change to the Next workspace as an independent reviewer — does it do the ask, does it hold on a phone and on native, does it follow next's settled decisions and lint rules, do the checks prove it. Use after opening a Next client or core PR or when asked to review one. For legacy frontend/ or backend/ PRs use self-review instead.
+description: Review a change to app, web or core as an independent reviewer — does it do the ask, does it hold on a phone and on native, does it follow the settled decisions and lint rules, do the checks prove it. Use after opening a PR in app, web or core, or when asked to review one. For backend or services PRs use self-review instead.
 metadata:
   author: zzstoatzz
 ---

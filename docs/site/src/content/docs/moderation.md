@@ -5,7 +5,8 @@ description: "reports and labels on plyr.fm"
 
 ## reporting
 
-report a track with the flag on its page. a person reads every report.
+report a track with the flag on its page. a person reads every
+report, unless it repeats one already decided.
 
 ## labels
 
@@ -34,5 +35,6 @@ some checks run on new uploads and flag things for review. a few cases that
 always end the same way, like a scan matching the uploader's own recording,
 are closed by short
 [written rules](https://tangled.org/plyr.fm/plyr.fm/blob/main/services/moderation/src/plyr_moderation/rules.toml).
-everything else waits for a person. rules never apply labels, and any decision
-can be undone.
+Claude reads what's left, and closes a flag only when it's sure nothing is wrong.
+everything else waits for a person. neither ever applies a label, and any
+decision can be undone.
