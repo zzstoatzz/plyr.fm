@@ -16,11 +16,26 @@ pub const capacity = 128;
 const max_kept_bytes = 256 * 1024;
 /// an expired copy still answers for this long while the database can't
 const stale_seconds = 5 * 60;
+/// of the 64 request handlers, how many may wait on the database for these
+/// lists at once. Without a limit they all end up waiting for one of its four
+/// connections and nothing else is answered, /health included
+const max_reading = 16;
 
 pub const Copies = struct {
     cache: TextCache,
     /// 0 keeps nothing, as local runs and tests expect to list what they just wrote
     ttl_seconds: i64,
+    reading: std.atomic.Value(u32) = .init(0),
+
+    fn startReading(self: *Copies) bool {
+        if (self.reading.fetchAdd(1, .monotonic) < max_reading) return true;
+        self.doneReading();
+        return false;
+    }
+
+    fn doneReading(self: *Copies) void {
+        _ = self.reading.fetchSub(1, .monotonic);
+    }
 
     pub fn init(allocator: std.mem.Allocator, io: std.Io, ttl_seconds: i64) Copies {
         return .{ .cache = .init(allocator, io, capacity), .ttl_seconds = ttl_seconds };
@@ -51,6 +66,9 @@ fn answer(comptime which: List, request: *Exchange, allocator: std.mem.Allocator
     const old = if (kept) |shared| try shared.cache.getStale(allocator, key, now, stale_seconds) else null;
     if (old) |copy| if (!copy.stale) return response.json(request, .ok, copy.text, request_id, cors);
 
+    if (kept) |shared| if (!shared.startReading()) return unavailable(request, old, cors, request_id);
+    defer if (kept) |shared| shared.doneReading();
+
     const result = switch (which) {
         .tracks => list_tracks.execute(allocator, store, collection, request.target),
         .tags => list_tags.execute(allocator, store, collection, request.target),
@@ -63,11 +81,13 @@ fn answer(comptime which: List, request: *Exchange, allocator: std.mem.Allocator
         },
         .invalid_request => try response.apiError(request, .invalid_request, request_id, cors),
         .internal_error => try response.apiError(request, .internal_error, request_id, cors),
-        .unavailable => {
-            if (old) |copy| return response.json(request, .ok, copy.text, request_id, cors);
-            try response.apiError(request, .service_unavailable, request_id, cors);
-        },
+        .unavailable => try unavailable(request, old, cors, request_id),
     }
+}
+
+fn unavailable(request: *Exchange, old: ?TextCache.Found, cors: response.CorsPolicy, request_id: []const u8) !void {
+    if (old) |copy| return response.json(request, .ok, copy.text, request_id, cors);
+    try response.apiError(request, .service_unavailable, request_id, cors);
 }
 
 const track_store = @import("../internal/index/track_store.zig");
@@ -138,4 +158,23 @@ test "an expired copy answers while the database can't" {
     try std.testing.expectEqual(.ok, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=5"));
     try std.testing.expectEqual(1, fake.reads);
     try std.testing.expectEqual(.service_unavailable, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=6"));
+}
+
+test "past the limit a list answers from its old copy or not at all, and an artist's own list still reads" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var copies: Copies = .init(std.testing.allocator, std.testing.io, 60);
+    defer copies.deinit();
+    const now = std.Io.Clock.real.now(std.testing.io).toSeconds();
+    copies.cache.put("tags?limit=5", "{}", now - 1, now - 61);
+    var fake: FakeStore = .{};
+    for (0..max_reading) |_| try std.testing.expect(copies.startReading());
+    try std.testing.expectEqual(.ok, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=5"));
+    try std.testing.expectEqual(.service_unavailable, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=6"));
+    try std.testing.expectEqual(0, fake.reads);
+    try std.testing.expectEqual(.ok, try ask(arena, .tracks, &copies, &fake, "/xrpc?artist_did=did:plc:vs3hnzq2daqbszxlysywzy54"));
+    copies.doneReading();
+    try std.testing.expectEqual(.ok, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=6"));
+    try std.testing.expectEqual(max_reading - 1, copies.reading.load(.monotonic));
 }
