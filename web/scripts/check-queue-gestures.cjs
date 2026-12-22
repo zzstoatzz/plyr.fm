@@ -128,6 +128,8 @@ async function sections(browser, origin) {
   await rows.nth(0).getByTestId('track-play-control').click();
   const queued = page.locator('li.upcoming');
   const label = page.locator('section[aria-labelledby="queue-continuation"] .queue-head');
+  // leaving before the click has started anything would leave with no queue to restore
+  await page.getByTestId('player-dock').getByRole('button', { name: 'Open now playing' }).waitFor();
   await page.goto(origin + '/queue');
   await label.waitFor();
   await page.goBack();
