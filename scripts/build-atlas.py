@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import ai_preferences
+import atlas_frame
 import atlas_labels
 import httpx
 import numpy as np
@@ -59,6 +60,7 @@ import psycopg
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sklearn.decomposition import PCA
+from sklearn.manifold import trustworthiness
 
 EXCLUDED_LABELS = {"sexual", "porn", "copyright-violation"}
 EMBED_MODEL = "laion/clap-htsat-unfused"
@@ -349,6 +351,11 @@ def main() -> None:
     parser.add_argument(
         "--no-compare", action="store_true", help="skip the before/after name table"
     )
+    parser.add_argument(
+        "--relayout",
+        action="store_true",
+        help="lay the map out from scratch; every track moves",
+    )
     args = parser.parse_args()
 
     try:
@@ -409,18 +416,28 @@ def main() -> None:
     X_pca = pca.fit_transform(X)
     log(f"  variance explained: {pca.explained_variance_ratio_.sum():.2%}")
 
-    # how far apart separate sounds land is mostly the layout's doing, not the audio's:
-    # a wider view and looser packing keep the same neighbours with less empty space between
-    log("UMAP 50 → 2 (display)...")
     import umap
 
-    X_2d = umap.UMAP(
-        n_components=2, metric="cosine", n_neighbors=30, min_dist=0.3, random_state=42
-    ).fit_transform(X_pca)
-    for dim in range(2):
-        lo, hi = X_2d[:, dim].min(), X_2d[:, dim].max()
-        if hi > lo:
-            X_2d[:, dim] = 2 * (X_2d[:, dim] - lo) / (hi - lo) - 1
+    snapshot = load_snapshot(conn)
+    before = atlas_frame.placed_before(snapshot, [m["id"] for m in meta])
+    X_2d = None if args.relayout else atlas_frame.keep_places(before, X_pca)
+    if X_2d is not None:
+        log(f"keeping the served layout, {np.isnan(before[:, 0]).sum()} new tracks")
+    else:
+        # how far apart separate sounds land is mostly the layout's doing, not the
+        # audio's: a wider view and looser packing keep the same neighbours with less
+        # empty space between
+        log("UMAP 50 → 2 (display)...")
+        X_2d = umap.UMAP(
+            n_components=2,
+            metric="cosine",
+            n_neighbors=30,
+            min_dist=0.3,
+            random_state=42,
+        ).fit_transform(X_pca)
+    close = trustworthiness(X_pca, X_2d, n_neighbors=15, metric="cosine")
+    log(f"  neighbours kept: {close:.3f} (relayout if this sinks well below 0.96)")
+    X_2d = atlas_frame.steady(X_2d, before)
 
     # cluster in a dedicated 10D UMAP, not the 2D display coords — clustering
     # the display projection turns its own artifacts into cluster boundaries
@@ -470,7 +487,7 @@ def main() -> None:
         sys.exit(1)
     lean = atlas_labels.track_leanings(X, vocab_vecs)
     tags_per_track = [m["tags"] or [] for m in meta]
-    previous = None if args.no_compare else load_snapshot(conn)
+    previous = None if args.no_compare else snapshot
     summary = []
     tier_names = {}
     titles = [m["title"] or "" for m in meta]

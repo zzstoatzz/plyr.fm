@@ -20,6 +20,7 @@
 	import Icon from '$lib/ui/Icon.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import TrackRow from '$lib/TrackRow.svelte';
+	import TrackMentions from './TrackMentions.svelte';
 	import { api } from '$lib/api';
 	import { likes } from '$lib/listening/likes';
 	import { compactCount, postedAt } from '$lib/listening/format';
@@ -184,6 +185,7 @@
 				{#if track.metadata.duration_seconds}<span aria-hidden="true">·</span><span>{clock(track.metadata.duration_seconds)}</span>{/if}
 				<span aria-hidden="true">·</span><time datetime={track.metadata.created_at}>{postedAt(track.metadata.created_at)}</time>
 			</p>
+			{#if canDiscuss}<TrackMentions id={track.id} />{/if}
 			{#if canDiscuss}
 				<div class="actions utilities">
 					<button class="icon-button" type="button" aria-label="Share track" onclick={() => share()}><Icon name="share" size={20} /></button>
