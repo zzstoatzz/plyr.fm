@@ -9,6 +9,9 @@ import { readAlbumUploadPlan, type AlbumUploadPlan, type AlbumUploadSlot } from 
 import { albumUploadFinisher } from '@plyr/next-core/publishing/album-upload-finish';
 import type { AlbumPick } from '@plyr/next-core/publishing/album-picks';
 import { draftInRecovery, joinAlbumLater, queuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
+import { albumTrackAccess } from '@plyr/next-core/publishing/album-access';
+import type { Rule } from '@plyr/next-core/access/policy';
+import type { StoreProduct } from '@plyr/next-core/access/providers';
 import { uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
 import type { FeaturedArtist, MediaFile, NewTrack } from '@plyr/next-core/pds';
 import { getAuth, type Auth } from '../auth-state';
@@ -25,7 +28,10 @@ const finished = new Map<string, string>();
 const listeners = new Set<() => void>();
 
 export type AlbumTrack = { key: string; file: MediaFile; title: string; explicit: boolean; sexual: boolean; features: FeaturedArtist[] };
-export type AlbumSettings = { tags?: string[]; autoTag: boolean; inFeeds: boolean };
+export type AlbumSettings = { tags?: string[]; autoTag: boolean } & Pick<NewTrack, 'downloadPolicy' | 'unlisted'> & {
+  /** a closed album's ways in, shared by its tracks; none leaves it open */ rules?: Rule[];
+  /** what the artist sells, so a track that's also sold alone keeps its own space */ products?: readonly StoreProduct[];
+};
 export type SlotState = 'done' | 'working' | 'waiting' | 'stopped';
 export type AlbumProgress = { plan: AlbumUploadPlan; slots: { slot: AlbumUploadSlot; state: SlotState; detail?: string }[] };
 
@@ -88,15 +94,18 @@ export async function startAlbumUpload(auth: Auth, artist: string, name: string,
   if (!tracks.length || tracks.length > 500) throw new PlainError('an album holds between 1 and 500 tracks.');
   if (into && (await createPds(auth).albumOrganization().read(into.uri)).value.items.length + tracks.length > 500) throw new PlainError('albums hold at most 500 tracks.');
   const title = albumName(into ? into.name : name);
+  if (into && settings.rules?.length) throw new PlainError('tracks added to an album are open to everyone.');
+  const albumKey = TID.nextStr();
   const entries = tracks.map(track => ({
     id: randomUUID(), reservedRkey: TID.nextStr(),
     input: {
       file: track.file, title: track.title.trim(), artist, album: title, tags: settings.tags, autoTag: settings.autoTag,
-      ...(track.features.length ? { features: track.features } : {}), ...(track.explicit ? { explicit: true } : {}), ...(track.sexual ? { sexual: true } : {}), ...(settings.inFeeds ? {} : { unlisted: true })
+      ...(track.features.length ? { features: track.features } : {}), ...(track.explicit ? { explicit: true } : {}), ...(track.sexual ? { sexual: true } : {}), ...(settings.downloadPolicy ? { downloadPolicy: settings.downloadPolicy } : {}), ...(settings.unlisted ? { unlisted: true } : {}),
+      ...albumTrackAccess(settings.rules ?? [], settings.products ?? [], albumKey, track.title.trim())
     } satisfies NewTrack
   }));
   const plan: AlbumUploadPlan = {
-    owner: owner as AlbumUploadPlan['owner'], id: randomUUID(), reservedRkey: TID.nextStr(), name: title, ...(into ? { into: into.uri } : {}),
+    owner: owner as AlbumUploadPlan['owner'], id: randomUUID(), reservedRkey: albumKey, name: title, ...(into ? { into: into.uri } : {}),
     slots: entries.map(({ input, id, reservedRkey }) => ({ ...queuedUploadDraft(input, owner as AlbumUploadPlan['owner'], id, reservedRkey), reservedRkey }))
   };
   // held until every track is queued, so a queue update in between can't read the album as finished

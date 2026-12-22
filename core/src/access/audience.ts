@@ -15,6 +15,9 @@ export const AUDIENCES: readonly { value: Audience; title: string; detail: strin
   { value: 'only-you', title: 'only you', detail: 'hidden from everyone else', say: 'only you can see it or play it. it’s off your profile, feeds and search.' },
 ];
 
+/** an album's tracks are public listings, so it can't be only you */
+export const ALBUM_AUDIENCES = AUDIENCES.filter(item => item.value !== 'only-you');
+
 /** the ticks inside "people you choose", in order, in the same words on every client */
 export type Choice = 'bought' | 'supporter' | 'signedIn' | 'members';
 export const CHOICES: readonly { value: Choice; title: string; detail: string }[] = [

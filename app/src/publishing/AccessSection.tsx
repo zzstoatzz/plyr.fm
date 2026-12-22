@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 import { waysIn } from '@plyr/next-core/access/ways-in';
-import { AUDIENCES, CHOICES, audienceOf, chosen, lastChoice, withAudience, type Audience, type Choice } from '@plyr/next-core/access/audience';
+import { ALBUM_AUDIENCES, AUDIENCES, CHOICES, audienceOf, chosen, lastChoice, withAudience, type Audience, type Choice } from '@plyr/next-core/access/audience';
 import { formatPrice } from '@plyr/next-core/access/policy';
 import { formatProvider, providerName, type StoreProduct } from '@plyr/next-core/access/providers';
-import { NO_STORES, productLine, productNote, productsFor, singleInstead, singleInsteadLine } from '@plyr/next-core/access/stores';
+import { NO_STORES, productLine, productNote, productsFor, singleInstead, singleInsteadLine, type MyStores } from '@plyr/next-core/access/stores';
+import { soldAloneLine } from '@plyr/next-core/publishing/album-access';
 import { accessProblem, buyLinkFor, downloadChoices, downloadsFor, onlyYou, previewRules, sameProduct, sellProblem, setBuying, setReceipt, setWay, wayProblem, type AccessDraft, type UploadOptions, type WayDraft } from '@plyr/next-core/publishing/upload-access';
 import { useAppearance } from '../appearance';
 import { Action, InlineLink, inputFontSize } from '../controls';
@@ -19,8 +20,8 @@ import { FieldError, SwitchRow } from './UploadPieces';
 
 const AUDIENCE_ICONS: Record<Audience, Icon> = { everyone: Globe, supporters: Tag, 'only-you': UserCircle };
 
-/** who can listen: everyone, people you choose (a public listing with ways in), or only you. the same section in upload and edit track. */
-export function AccessSection({ access, onChange, options, onOptions, plyrStorage, needsSettings, artist, title, artwork, disabled, checked, needsSignIn, selling = true, warning, locked, returnTo = '/upload' }: {
+/** who can listen: everyone, people you choose (a public listing with ways in), or only you. the same section in upload, album upload and edit track. */
+export function AccessSection({ access, onChange, options, onOptions, plyrStorage, needsSettings, artist, title, artwork, disabled, checked, needsSignIn, selling = true, warning, locked, returnTo = '/upload', album, shared = !!album, onStores }: {
   access: AccessDraft; onChange: (access: AccessDraft) => void; artist: string; title: string; artwork: MediaFile | null;
   options: UploadOptions; onOptions: (options: UploadOptions) => void;
   /** plyr.fm storage serves the file openly, so downloads stay on */ plyrStorage?: boolean; /** sign in again before buy links can save */ needsSettings?: boolean;
@@ -28,6 +29,9 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
   /** offer "where else you sell it"; edit track leaves it to the selling settings */ selling?: boolean;
   /** what saving this choice does to people who could listen before */ warning?: string; /** why who can listen can't change for this track */ locked?: string;
   /** where sign in again comes back to */ returnTo?: string;
+  /** its tracks' titles, when the choice is for a whole new album; `title` is then the album's name */ album?: string[];
+  /** this choice opens other tracks too, so a single isn't offered as a way into all of them */ shared?: boolean;
+  /** what the artist sells, once read */ onStores?: (stores: MyStores) => void;
 }) {
   const theme = useAppearance();
   const cover = usePreviewUri(artwork);
@@ -37,7 +41,7 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
   const [stores, setStores] = useState(NO_STORES);
   useEffect(() => {
     const controller = new AbortController();
-    myStores(controller.signal).then(setStores, () => {});
+    myStores(controller.signal).then(found => { setStores(found); onStores?.(found); }, () => {});
     return () => controller.abort();
   }, []);
   const purchase = access.ways.find((way): way is Extract<WayDraft, { kind: 'purchase' }> => way.kind === 'purchase');
@@ -47,7 +51,8 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
     ? [{ provider: formatProvider(way.format)?.id ?? '', format: way.format, issuer: way.issuer, good: way.good, kind: 'bundle', title: 'a product no longer in your store', files: 0, forSale: false }] : [])];
   const ticked = (product: StoreProduct) => access.ways.some(way => sameProduct(way, product));
   // a bundle picked for a track that's also sold alone shuts out people who bought just the track
-  const instead = singleInstead(products, products.filter(ticked), title);
+  const instead = shared ? undefined : singleInstead(products, products.filter(ticked), title);
+  const alone = album && soldAloneLine(products, previewRules(access).map(way => way.rule), album);
   const pickSingle = () => instead && onChange(instead.bundles.reduce((next, bundle) => setReceipt(next, bundle, false), setReceipt(access, instead.single, true)));
   const priceProblem = checked && purchase ? wayProblem(purchase) : undefined;
   const membersProblem = checked && members ? wayProblem(members) : undefined;
@@ -90,7 +95,7 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
   return <View style={{ gap: 12 }}>
     <Text accessibilityRole="header" style={type(18, theme.text, '700')}>who can listen</Text>
     <View style={[styles.card, { borderColor: theme.hairline, backgroundColor: theme.surface }]}>
-      <View {...radio.group} style={styles.tiles}>{AUDIENCES.map(tile)}</View>
+      <View {...radio.group} style={styles.tiles}>{(album ? ALBUM_AUDIENCES : AUDIENCES).map(tile)}</View>
       <Text style={type(14, locked ? theme.muted : theme.text)}>{locked ?? AUDIENCES.find(item => item.value === audience)!.say}</Text>
       {audience === 'supporters' && <>
         <View accessibilityLabel="who can play it" style={{ gap: 8 }}>
@@ -101,12 +106,13 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
                 disabled={disabled || lastChoice(access, item.value)} onChange={next => choose(item.value, next)} />
               {on && item.value === 'bought' && <View accessibilityLabel="bought where?" style={[styles.nested, { borderTopColor: theme.line }]}>
                 <Text style={type(13, theme.muted)}><Text style={type(13, theme.text, '700')}>bought where? </Text>people who buy it in any of these can play it here.</Text>
-                {productsFor(products, title, ticked).map(product => <Tick key={product.issuer + product.good} on={ticked(product)}
+                {productsFor(products, title, ticked, shared).map(product => <Tick key={product.issuer + product.good} on={ticked(product)}
                   label={`${providerName(product.provider)} · ${product.title}`}
                   detail={productNote(product) || undefined}
                   aside={product.forSale && product.price ? productLine(product, formatPrice) : undefined}
                   disabled={disabled} onChange={next => onChange(setReceipt(access, product, next))} />)}
                 {instead && <Text style={type(13, theme.muted)}>{singleInsteadLine(instead, formatPrice)} <Text accessibilityRole="button" disabled={disabled} onPress={pickSingle} style={{ color: theme.accent, textDecorationLine: 'underline' }}>pick it</Text></Text>}
+                {!!alone && <Text style={type(13, theme.muted)}>{alone}</Text>}
                 <Tick on={!!purchase} label="plyr.fm checkout" detail={purchase ? undefined : 'you set the price'} aside="coming soon" disabled={disabled} onChange={checkout}>
                   {purchase && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                     <Text style={type(15, theme.muted)}>$</Text>
@@ -186,7 +192,7 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={[styles.art, { backgroundColor: theme.raised }]}>{cover ? <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} /> : <MusicNote size={20} color={theme.faint} />}</View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={type(15, theme.text, '700')}>{title.trim() || 'your track'}</Text>
+            <Text numberOfLines={1} style={type(15, theme.text, '700')}>{title.trim() || (album ? 'your album' : 'your track')}</Text>
             <Text numberOfLines={1} style={type(13, theme.muted)}>{artist}</Text>
           </View>
         </View>

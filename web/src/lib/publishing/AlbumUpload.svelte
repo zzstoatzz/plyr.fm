@@ -10,6 +10,10 @@
   import { ARTWORK_EDGE } from '@plyr/next-core/publishing/artwork-model';
   import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
   import { albumName } from '@plyr/next-core/collections/album-membership';
+  import { memberDid } from '@plyr/next-core/access/policy-read';
+  import { NO_STORES, type MyStores } from '@plyr/next-core/access/stores';
+  import { albumTrackAccess, closedAlbumProblem } from '@plyr/next-core/publishing/album-access';
+  import { accessProblem, accessRules, DEFAULT_OPTIONS, OPEN, optionsInput, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
   import type { AlbumUploadPlan, AlbumUploadSlot } from '@plyr/next-core/publishing/album-upload-plan';
   import { albumTitles } from '@plyr/next-core/publishing/album-titles';
   import { creditName } from '@plyr/next-core/publishing/credit-name';
@@ -30,6 +34,7 @@
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import Loading from '$lib/ui/Loading.svelte';
+  import AccessPicker from './AccessPicker.svelte';
   import FeatureInput from './FeatureInput.svelte';
   import TagInput from './TagInput.svelte';
   import { uploadQueue } from '$lib/upload';
@@ -61,7 +66,12 @@
   let coverAttempt = 0;
   let tags = $state('');
   let autoTag = $state(false);
-  let inFeeds = $state(true);
+  // one choice for the whole album: its tracks share a space and its ways in
+  let access = $state<AccessDraft>({ ...OPEN });
+  let options = $state<UploadOptions>({ ...DEFAULT_OPTIONS });
+  let stores = $state.raw<MyStores>(NO_STORES);
+  // each way's problem shows once a submit has tried, not while typing
+  let checked = $state(false);
   let avatar = $state<string>();
   const tagProblem = $derived.by(() => {
     try { if (tags.trim()) normalizeTrackTags(tags.split('\n')); return ''; }
@@ -71,9 +81,12 @@
   let albums = $state<string[]>([]);
   let artistName = $state<string>();
   let artist = $derived(artistName || account.handle || owner);
-  let usesStorage = $derived(selections.some(item => needsPlyrStorage(item.file)));
+  let usesStorage = $derived(selections.some(item => needsPlyrStorage(item.file, access.closed)));
   // agreeing is only asked when plyr.fm would hold a file's sole copy; smaller originals stay on the artist's PDS
-  let soleCopies = $derived(selections.some(item => !originalOnPds(item.file)));
+  let soleCopies = $derived(!access.closed && selections.some(item => !originalOnPds(item.file)));
+  const canClose = $derived(account.closing && account.policyEditing);
+  const tooBig = $derived(access.closed ? closedAlbumProblem(selections.map(item => item.file)) : undefined);
+  const needsSignIn = $derived((usesStorage && !account.uploadStorage) || (access.closed && !canClose));
   let plan = $state.raw<AlbumUploadPlan>();
   let songs = $state.raw<Song[]>([]);
   let loading = $state(true);
@@ -237,18 +250,22 @@
 
   async function start(event: SubmitEvent) {
     event.preventDefault();
-    if (!current() || loading || saving || statusProblem || plan || blocked || coverPending || tagProblem || !selections.length
+    if (!current() || loading || saving || statusProblem || plan || blocked || coverPending || tagProblem || tooBig || !selections.length
       || selections.some(item => !item.title.trim())) return;
+    const unfinished = accessProblem(access);
+    if (unfinished) { checked = true; problem = unfinished; document.getElementById('who-can-listen')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     saving = true;
     problem = '';
     try {
       const title = albumName(name);
-      const signIn = usesStorage && !account.uploadStorage;
+      const signIn = needsSignIn, albumKey = TID.nextStr(), sold = stores.products;
+      const settings = optionsInput($state.snapshot(options), access, usesStorage);
+      const rules = await accessRules($state.snapshot(access), memberDid);
       const entries = selections.map(item => ({
         id: item.key, reservedRkey: TID.nextStr(),
         input: {
           file: item.file, title: item.title.trim(), artist, album: title, tags: tags.trim() ? tags.split('\n') : undefined, autoTag,
-          ...(item.features.length ? { features: item.features } : {}), ...(item.explicit ? { explicit: true } : {}), ...(item.sexual ? { sexual: true } : {}), ...(inFeeds ? {} : { unlisted: true })
+          ...(item.features.length ? { features: item.features } : {}), ...(item.explicit ? { explicit: true } : {}), ...(item.sexual ? { sexual: true } : {}), ...settings, ...albumTrackAccess(rules, sold, albumKey, item.title)
         }
       }));
       await albumUploads.withLock(owner, async () => {
@@ -257,7 +274,7 @@
         const slots = entries.map(({ input, id, reservedRkey }) => ({
           ...queuedUploadDraft(input, owner, id, reservedRkey), reservedRkey
         }));
-        const saved: AlbumUploadPlan = { owner, id: crypto.randomUUID(), reservedRkey: TID.nextStr(), name: title, coverName: cover?.name, slots };
+        const saved: AlbumUploadPlan = { owner, id: crypto.randomUUID(), reservedRkey: albumKey, name: title, coverName: cover?.name, slots };
         if (!current()) return;
         await albumUploads.add(saved);
         if (signIn) return;
@@ -282,7 +299,8 @@
     try {
       const audio = canonicalAudioFile(file);
       const input = reattachQueuedUpload(slot, audio);
-      if (needsPlyrStorage(audio) && !account.uploadStorage) throw new PlainError('sign in again to allow plyr.fm storage.');
+      if (needsPlyrStorage(audio, !!slot.waysIn) && !account.uploadStorage) throw new PlainError('sign in again to allow plyr.fm storage.');
+      if (slot.waysIn && !canClose) throw new PlainError('sign in again to allow closing your tracks.');
       await albumUploads.withLock(owner, async () => {
         if ((await albumUploads.load(owner))?.id !== planId) throw new PlainError('this album upload has already changed. refresh and try again.');
         const [reference, drafts, creates, transfers] = await Promise.all([
@@ -321,7 +339,9 @@
     name = '';
     tags = '';
     autoTag = false;
-    inFeeds = true;
+    access = { ...OPEN };
+    options = { ...DEFAULT_OPTIONS };
+    checked = false;
     omitCover = false;
     confirming = false;
     stopping = false;
@@ -480,7 +500,7 @@
                     void reattach(song.slot, file);
                   }} />
                 </label>
-                {#if needsPlyrStorage(song.slot.audio) && !account.uploadStorage}<a href={signInPath}>sign in again</a>{/if}
+                {#if song.slot.waysIn ? !canClose : needsPlyrStorage(song.slot.audio) && !account.uploadStorage}<a href={signInPath}>sign in again</a>{/if}
               {:else if song.state === 'recover'}
                 <a href={resolve('/(app)/upload')}>open upload recovery</a>
               {/if}
@@ -592,19 +612,17 @@
             <span><b>auto-tag genres</b><small>adds a few genre tags to each track after upload.</small></span>
             <input type="checkbox" role="switch" bind:checked={autoTag} />
           </label>
-          <label class="switch">
-            <span><b>show in feeds</b><small>off keeps the tracks out of latest and top. they stay on your profile and in search.</small></span>
-            <input type="checkbox" role="switch" bind:checked={inFeeds} />
-          </label>
-          <p class="subtle small">albums are open to everyone, and anyone can download the tracks.</p>
         </section>
+        {#if tooBig}<p class="problem" role="alert">{tooBig}</p>{/if}
+        <AccessPicker bind:access bind:options bind:stores {artist} title={name} cover={coverPreview} plyrStorage={usesStorage} disabled={saving} {checked} selling={false}
+          album={selections.map(item => item.title)} />
       </div>
     </div>
     <div class="bar">
       <span class="hint rights">by uploading you confirm you have the rights to share these.</span>
       <button class="pill primary submit" type="submit"
-        disabled={!!statusProblem || blocked || coverPending || !!tagProblem || !name.trim() || !selections.length || selections.some(item => !item.title.trim())}>
-        <Icon name="upload" size={18} />{saving ? 'starting…' : usesStorage && !account.uploadStorage ? 'save and sign in' : 'upload album'}
+        disabled={!!statusProblem || blocked || coverPending || !!tagProblem || !!tooBig || !name.trim() || !selections.length || selections.some(item => !item.title.trim())}>
+        <Icon name="upload" size={18} />{saving ? 'starting…' : needsSignIn ? 'save and sign in' : 'upload album'}
       </button>
     </div>
   </form>

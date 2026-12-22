@@ -38,7 +38,8 @@ export function albumPublishing({ rpc, did, trackCollection, assertSession, orde
     if (!result) return null;
     const { value, cid } = result;
     if (value.$type !== trackCollection || (value.visibility !== undefined && value.visibility !== 'public' && value.visibility !== 'unlisted')
-      || value.audioSpace || value.supportGate) {
+      // a closed track belongs in an album as long as its audio is in the artist's own space
+      || (value.audioSpace !== undefined && !(typeof value.audioSpace === 'string' && value.audioSpace.startsWith(`at://${did}/space/`))) || value.supportGate) {
       throw new PlainError('choose one of your published tracks.');
     }
     return { uri, cid };

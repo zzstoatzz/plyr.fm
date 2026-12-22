@@ -22,6 +22,11 @@ import { TagsField } from '../publishing/TagsField';
 import { FieldError, FormCard, SwitchRow } from '../publishing/UploadPieces';
 import { useUploadQueue } from '../publishing/upload-queue';
 import { albumProgress, albumUploadCover, albumUploadProblem, finishedAlbum, retryAlbumUpload, savedAlbumUpload, startAlbumUpload, stopAlbumUpload, subscribeAlbumUploads, type AlbumProgress, type AlbumTrack } from '../publishing/album-uploads';
+import { memberDid } from '@plyr/next-core/access/policy-read';
+import type { StoreProduct } from '@plyr/next-core/access/providers';
+import { closedAlbumProblem } from '@plyr/next-core/publishing/album-access';
+import { accessProblem, accessRules, DEFAULT_OPTIONS, OPEN, optionsInput, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
+import { AccessSection } from '../publishing/AccessSection';
 import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
 import { albumTitles } from '@plyr/next-core/publishing/album-titles';
 import { AlbumTracks, OwnTrackSearch } from './AlbumTracks';
@@ -164,22 +169,32 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
   const [tags, setTags] = useState('');
   const autoTagKey = `plyr-auto-tag:${auth.did}`;
   const [autoTag, setAutoTag] = useState(() => readLocal(autoTagKey) === 'yes');
-  const [inFeeds, setInFeeds] = useState(true);
+  // one choice for the whole album: its tracks share a space and its ways in
+  const [chosenAccess, setAccess] = useState<AccessDraft>(OPEN);
+  const [options, setOptions] = useState<UploadOptions>(DEFAULT_OPTIONS);
+  const [products, setProducts] = useState<StoreProduct[]>([]);
+  const [checked, setChecked] = useState(false);
+  // tracks going onto an album already up are open, whatever was picked for a new one
+  const access = target ? OPEN : chosenAccess;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const tagError = useMemo(() => { try { if (tags.trim()) normalizeTrackTags(tags.split('\n')); return; } catch (failure) { return errorMessage(failure); } }, [tags]);
-  const service = tracks.some(track => needsPlyrStorage(track.file));
-  const soleCopy = tracks.some(track => needsPlyrStorage(track.file) && !originalOnPds(track.file));
-  const blocked = saving || (!target && !name.trim()) || !artist || !!tagError || tracks.some(track => !track.title.trim()) || (service && !auth.uploadStorage);
+  const service = tracks.some(track => needsPlyrStorage(track.file, access.closed));
+  const soleCopy = !access.closed && tracks.some(track => !originalOnPds(track.file));
+  const tooBig = access.closed ? closedAlbumProblem(tracks.map(track => track.file)) : undefined;
+  const accessSignIn = access.closed && !(auth.closing && auth.policyEditing);
+  const blocked = saving || (!target && !name.trim()) || !artist || !!tagError || tracks.some(track => !track.title.trim()) || (service && !auth.uploadStorage) || !!tooBig || accessSignIn;
   const lengths = useTrackLengths(tracks);
   const total = tracks.every(track => lengths.has(track.key)) ? tracks.reduce((sum, track) => sum + (lengths.get(track.key) ?? 0), 0) : 0;
   const update = (index: number, change: Partial<AlbumTrack>) => setTracks(value => value.map((track, position) => position === index ? { ...track, ...change } : track));
 
   async function upload() {
     if (blocked) return;
+    const unfinished = accessProblem(access);
+    if (unfinished) { setChecked(true); setError(unfinished); return; }
     setSaving(true); setError(undefined);
     try {
-      const settings = { tags: tags.trim() ? tags.split('\n') : undefined, autoTag, inFeeds };
+      const settings = { tags: tags.trim() ? tags.split('\n') : undefined, autoTag, ...optionsInput(target ? { listed: options.listed } : options, access, service), rules: await accessRules(access, memberDid), products };
       await startAlbumUpload(auth, artist, name, cover, tracks, settings, target);
       setTracks(() => []);
     } catch (failure) { setError(errorMessage(failure)); setSaving(false); }
@@ -212,9 +227,13 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
       </View>
       <SwitchRow label="auto-tag genres" detail="adds a few genre tags to each track after upload." value={autoTag} disabled={saving}
         onChange={value => { setAutoTag(value); if (value) writeLocal(autoTagKey, 'yes'); else removeLocal(autoTagKey); }} />
-      <SwitchRow label="show in feeds" detail="off keeps the tracks out of latest and top. they stay on your profile and in search." value={inFeeds} onChange={setInFeeds} disabled={saving} />
-      <Copy>albums are open to everyone, and anyone can download the tracks.</Copy>
+      {target && <SwitchRow label="show in feeds" detail="off keeps the tracks out of latest and top. they stay on your profile and in search." value={options.listed} onChange={listed => setOptions({ ...options, listed })} disabled={saving} />}
+      {target && <Copy>tracks added to an album are open to everyone, and anyone can download them.</Copy>}
     </FormCard>
+    {!target && <AccessSection access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}
+      artist={artist ?? ''} title={name} artwork={cover} album={tracks.map(track => track.title)} onStores={found => setProducts(found.products)}
+      plyrStorage={service} selling={false} disabled={saving} checked={checked} needsSignIn={accessSignIn} returnTo="/create-album" />}
+    {tooBig && <FieldError>{tooBig}</FieldError>}
     {soleCopy && <Copy>files over 100 MB are too big for your account, so plyr.fm will hold those for you.</Copy>}
     {service && !auth.uploadStorage && <FormCard>
       <Copy>sign in again to finish this upload. you will choose the files again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/create-album' } }} />
