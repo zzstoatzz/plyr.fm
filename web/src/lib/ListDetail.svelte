@@ -21,6 +21,7 @@
 	import { offerFor, offerLabel, type Offer } from '@plyr/next-core/selling';
 	import { releaseOwned } from '$lib/ownership.svelte';
 	import { page } from '$app/state';
+	import { withAdded } from '@plyr/next-core/collections/playlist-making';
 	import PlaylistAdd from './collections/PlaylistAdd.svelte';
 	import { addingTo, doneAdding, live } from './collections/playlist-making';
 	import OwnedLine from '$lib/access/OwnedLine.svelte';
@@ -39,13 +40,7 @@
 	// what the owner adds here (or on the atlas) shows at once, and stays until the catalog has it too
 	const maker = $derived.by(() => { void edits; return owned && indexed.object === 'playlist' ? addingTo(indexed, onlyYou) : undefined; });
 	const adding = $derived(maker && live(maker));
-	const list = $derived.by(() => {
-		const held = new Set(known.members.map(member => member.subject.uri));
-		const added = adding?.current.tracks.filter(track => !held.has(track.record.uri)) ?? [];
-		return added.length ? { ...known, members: [...known.members, ...added.map((track, at) => ({
-			position: known.members.length + at, subject: { uri: track.record.uri, cid: track.record.cid ?? '' }, availability: 'available' as const, track
-		}))] } : known;
-	});
+	const list = $derived(withAdded(known, adding?.current.tracks ?? []));
 	const saving = $derived(!!adding?.current.saving);
 	let reread: readonly Track[] | undefined;
 	$effect(() => {
