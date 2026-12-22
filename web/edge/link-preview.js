@@ -239,7 +239,13 @@ const isOpen = (track) => track.access?.visibility === 'public' && !track.access
 
 const embeddable = (track) => isOpen(track) && !isAdult(track);
 
-const artistName = (track) => track.metadata.artist_name?.trim() || track.artist.profile.display_name || track.artist.profile.handle;
+// the same rule as core/src/artist-name.ts, which this unbundled file can't import
+export function artistName(track) {
+  const { did, profile } = track.artist;
+  const name = profile.display_name?.trim();
+  if (name && name.toLowerCase() !== profile.handle?.toLowerCase() && name !== did) return name;
+  return track.metadata.artist_name?.trim() || profile.handle || did;
+}
 
 const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 

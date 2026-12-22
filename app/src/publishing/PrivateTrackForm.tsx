@@ -11,7 +11,7 @@ import { displayUrl, trackArtwork } from '@plyr/next-core/artwork';
 import { api } from '../api-client';
 import { NSID } from '../auth-config';
 import { getAuth, type Auth } from '../auth-state';
-import { useResource } from '../CatalogPieces';
+import { artistName, useResource } from '../CatalogPieces';
 import { Action, Copy, Field } from '../controls';
 import { ImageSquare, PencilSimple } from '../icons';
 import type { MediaFile } from '../pds';
@@ -141,7 +141,7 @@ export function PrivateTrackForm({ id, auth, feedback }: { id: string; auth: Aut
     {artwork === null && <Copy>the cover will be removed when you save.</Copy>}
     {!name.trim() && <FieldError>a track needs a title.</FieldError>}
     <AccessSection access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}
-      artist={track.metadata.artist_name || track.artist.profile.display_name || track.artist.profile.handle} title={name || track.metadata.title} artwork={artwork ?? null}
+      artist={artistName(track)} title={name || track.metadata.title} artwork={artwork ?? null}
       disabled={busy} checked={checked} selling={false} />
     {blocked && <><FieldError>{blocked}</FieldError>
       <Action label="Sign in again" href={{ pathname: '/login', params: { return_to: `/edit-track/${encodeURIComponent(id)}` } }} /></>}

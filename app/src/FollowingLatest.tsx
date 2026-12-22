@@ -13,7 +13,7 @@ import { useTrackPlayback, useTrackPlaybackState } from './playback-context';
 import { holdsCurrent, tracksContext } from '@plyr/next-core/play-context';
 import { shuffled } from '@plyr/next-core/queue-state';
 import { followingShelfSize } from '@plyr/next-core/following-latest';
-import { Cover, type Play } from './CatalogPieces';
+import { artistName, Cover, type Play } from './CatalogPieces';
 import type { NetworkArtist } from './home-api';
 import { formatDuration, timeAgo } from './home-state';
 import { Shuffle } from './icons';
@@ -57,7 +57,6 @@ export function useFollowingLatest(artists: NetworkArtist[]) {
   return { tracks: shown, loading: !!key && tracks.key !== key };
 }
 
-const name = (track: Track) => track.artist.profile.display_name || track.artist.profile.handle;
 export const followingLabel = 'new from people you know';
 
 /** Plays every person's newest track in a row; an icon on phones so the heading never wraps. */
@@ -81,7 +80,7 @@ export function FollowingTrack({ track, tracks, onPlay, now, width }: { track: T
   const theme = useAppearance();
   const { current, playing, toggle } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track);
-  const who = name(track);
+  const who = artistName(track);
   const lines = [14, 12, 11].map(size => Math.ceil(size * theme.scale * 1.3));
   return <GestureDetector gesture={hold}><View ref={row} testID="following-track" style={[cardSurface(theme), styles.card, { width }]}>
     <Pressable testID="track-play-control" accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${track.metadata.title} by ${who}`}

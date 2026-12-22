@@ -5,7 +5,9 @@ import { getRandomBytesAsync, randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
 import { MAX_ARTWORK_BYTES } from '@plyr/next-core/publishing/artwork-model';
+import { accountName } from '@plyr/next-core/artist-name';
 import type { PrivateArtwork } from '@plyr/next-core/publishing/private-music';
+import { reads } from '../session-reads';
 import { getAuth, type Auth } from '../auth-state';
 import { openSpaceBlob } from '../gated-audio-shared';
 import { privateLibrary } from './private-config';
@@ -53,5 +55,6 @@ export function privatePds(auth: Auth) {
     }
     return url;
   };
-  return privateLibrary.privatePds(auth, getAuth, privateCreateStorage, () => TID.nextStr(), coverUrl);
+  return privateLibrary.privatePds(auth, getAuth, privateCreateStorage, () => TID.nextStr(), coverUrl,
+    did => reads.profile.load(did).then(accountName));
 }

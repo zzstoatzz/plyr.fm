@@ -228,7 +228,7 @@
 			{:else if !player.liveStation || current.id.startsWith('trk_')}
 				{#if !player.liveStation}<a class="artist-card" data-testid="now-playing-artist" href={resolve('/(app)/u/[actor]', { actor: current.artist.profile.handle || current.artist.did })}>
 					<div class="avatar"><Artwork src={current.artist.profile.avatar_url ?? undefined} /></div>
-					<span><strong>{current.artist.profile.display_name || artistName(current)}</strong><small>@{current.artist.profile.handle}</small></span><Icon name="chevron" size={19} />
+					<span><strong>{artistName(current)}</strong><small>@{current.artist.profile.handle}</small></span><Icon name="chevron" size={19} />
 				</a>
 				{#if current.artist.profile.bio}<p class="artist-bio" data-testid="now-playing-artist-bio"><LinkedText text={current.artist.profile.bio} /></p>{/if}{/if}
 				{#if !player.liveStation}

@@ -48,7 +48,7 @@ export function NowPlayingDetails({ track, plays, navigate, position, playing, s
           style={({ pressed }) => [styles.artist, { backgroundColor: pressed ? theme.hover : 'transparent' }]}>
           <Cover uri={profile.avatar_url} size={56} round />
           <View style={styles.text}>
-            <Text numberOfLines={1} style={{ ...body, fontSize: 17 * theme.scale, fontWeight: '700' }}>{profile.display_name || profile.handle}</Text>
+            <Text numberOfLines={1} style={{ ...body, fontSize: 17 * theme.scale, fontWeight: '700' }}>{artistName(track)}</Text>
             {!!profile.handle && <Text numberOfLines={1} style={quiet}>@{profile.handle}</Text>}
           </View>
           <ChevronRight size={20} color={theme.muted} />

@@ -14,7 +14,8 @@ const own = (scope: CatalogScope) => (did: string) => catalogRevision(did, scope
 export const reads = {
   likes: createKeyedCache(did => loadAll(cursor => api.actorLikes(did, { limit: 100, cursor })), { freshFor: FRESH, max: 4, revision: own('likes') }),
   uploads: createKeyedCache(did => loadAll(cursor => api.tracks({ artist_did: did, limit: 100, cursor })), { freshFor: FRESH, max: 4, revision: own('tracks') }),
-  playlists: createKeyedCache(did => loadAll(cursor => api.playlists({ owner_did: did, limit: 100, cursor })), { freshFor: FRESH, max: 4, revision: own('collections') })
+  playlists: createKeyedCache(did => loadAll(cursor => api.playlists({ owner_did: did, limit: 100, cursor })), { freshFor: FRESH, max: 4, revision: own('collections') }),
+  profile: createKeyedCache(did => api.artist(did), { freshFor: FRESH, max: 4, revision: own('profile') })
 };
 
 let signedIn = getAuth().did;

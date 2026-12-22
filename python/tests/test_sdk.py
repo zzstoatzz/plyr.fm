@@ -14,6 +14,7 @@ from plyrfm import (
     uri_from_id,
 )
 from plyrfm._internal.ids import parse_ref
+from plyrfm._internal.types import Track
 
 from tests.fakes import API, DID, OTHER, Fake, track
 
@@ -143,6 +144,17 @@ def test_albums_are_not_edited_as_playlists(fake: Fake) -> None:
     fake.records[("fm.plyr.list", "lp")] = {"listType": "album", "items": []}
     with pytest.raises(ValueError, match="album"):
         client(fake).playlists.rename(f"at://{DID}/fm.plyr.list/lp", "x")
+
+
+@pytest.mark.parametrize(
+    ("display_name", "expected"),
+    [("new name", "new name"), ("", "old name"), ("me.test", "old name"), (DID, "old name")],
+)
+def test_a_track_is_by_the_accounts_current_name(display_name: str, expected: str) -> None:
+    data = track("a")
+    data["metadata"]["artist_name"] = "old name"
+    data["artist"] = {"did": DID, "profile": {"handle": "me.test", "display_name": display_name}}
+    assert Track.model_validate(data).artist_name == expected
 
 
 def test_download_respects_the_artist(fake: Fake, tmp_path: Path) -> None:

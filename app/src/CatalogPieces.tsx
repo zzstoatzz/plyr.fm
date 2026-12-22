@@ -244,9 +244,7 @@ export function Row({
   </View>;
 }
 
-export function artistName(track: Track) {
-  return track.metadata.artist_name || track.artist.profile.display_name || track.artist.profile.handle;
-}
+export { artistName } from '@plyr/next-core/artist-name';
 
 /** Plays and likes for a row; pass the shared like count (useTrackLike) so a like shows here the moment it is made. */
 export function trackMeta(track: Track, likes = track.metrics.like_count) {

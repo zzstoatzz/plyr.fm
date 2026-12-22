@@ -103,13 +103,13 @@ class Track(_Model):
 
     @property
     def artist_name(self) -> str:
+        """the account's name today; the record's saved copy only when it has none."""
         profile = self.artist.profile
-        return (
-            self.metadata.artist_name
-            or (profile.display_name if profile else "")
-            or (profile.handle if profile else "")
-            or self.artist.did
-        )
+        name = profile.display_name.strip() if profile else ""
+        handle = profile.handle if profile else ""
+        if name and name.lower() != handle.lower() and name != self.artist.did:
+            return name
+        return self.metadata.artist_name or handle or self.artist.did
 
     @property
     def handle(self) -> str:
