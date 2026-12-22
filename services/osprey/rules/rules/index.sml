@@ -1,13 +1,17 @@
 Import(rules=['models/track.sml'])
 
-# Audio next holds is scanned however the record got there: an upload on
-# next.plyr.fm, or a record written straight to its PDS, whose blob next copies
-# (and checks against its CID) before playing it; AudioUrl is then that copy.
-# Prod's own uploads (audio.plyr.fm) are left to prod's scan, whose verdicts
-# next reads through the labeler, until cutover: scans cost money.
-NextUpload = AudioHost == 'plyr-next-audio.n8-3e9.workers.dev'
+# Audio in plyr.fm's own store is scanned however the record got there: an
+# upload, or a record written straight to its PDS, whose blob is copied (and
+# checked against its CID) before it plays; AudioUrl is then that copy.
+InStore = AudioHost == 'plyr-next-audio.n8-3e9.workers.dev'
 
-Require(rule='rules/copyright.sml', require_if=ActionName == 'track' and NextUpload and not ScannedBefore)
+# Audio anywhere else is scanned where it is, once, when the track is new.
+# Older tracks come round again whenever they're edited or indexed again, and
+# the first plyr.fm scanned its own uploads, so they aren't paid for here. With
+# a copy on its way, the track comes round again when the copy lands.
+NewElsewhere = AudioHost != '' and (RecentUploads > 0 or Held) and not AwaitingCopy
+
+Require(rule='rules/copyright.sml', require_if=ActionName == 'track' and (InStore or NewElsewhere) and not ScannedBefore)
 
 # Every new track counts toward its account's uploads for the day, whoever
 # holds the audio; a track coming back from a scan hold was counted already.

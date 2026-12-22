@@ -95,5 +95,8 @@ with `OSPREY_DRAIN_ONCE=true`.
 ## what gets scanned
 
 `rules/rules/index.sml` scans audio in plyr.fm's own store (`plyr-next-audio`):
-uploads, and its copies of blobs from records written straight to a PDS. A track
-whose audio is anywhere else isn't fingerprinted.
+uploads, and its copies of blobs from records written straight to a PDS. Audio
+hosted anywhere else is scanned where it is, once, when the track is new (its
+record made in the day before the worker first sees it). Older tracks aren't,
+even when they are edited or indexed again. A link that can't be scanned is
+passed over at once, so it can't hold up other tracks.

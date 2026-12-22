@@ -80,7 +80,8 @@ def test_new_tracks_are_scanned_once_and_flags_open_reviews(db, engine, fingerpr
         cur.execute("INSERT INTO plyr_index.actor_identities VALUES ('did:plc:uploader', 'uploader.bsky.social', 'Up')")
     flagged = add_track(db, 1, NEXT_AUDIO, 10)
     clean = add_track(db, 2, OTHER_AUDIO, 20)
-    add_track(db, 3, 'https://audio.plyr.fm/x.mp3', 30)
+    # the first plyr.fm's upload, indexed again
+    add_track(db, 3, 'https://audio.plyr.fm/x.mp3', 30, created_at_us=1)
     add_track(db, 4, NEXT_AUDIO.replace('abc', 'gone'), 40, deleted=True)
     fingerprinter.by_url[NEXT_AUDIO] = played_through('Beartooth', 5)
 
@@ -168,6 +169,29 @@ def test_a_track_written_straight_to_its_pds_is_scanned_once_next_holds_its_audi
     add_track(db, 1, None, 50, blob_cid='bafkreiblob3')
     drain(engine)
     assert len(fingerprinter.scanned) == 2
+
+
+def test_a_new_track_hosted_elsewhere_is_scanned_and_an_old_one_never_is(db, engine, fingerprinter) -> None:
+    new, old = 'https://songs.example/new.mp3', 'https://songs.example/old.mp3'
+    fingerprinter.by_url[new] = fingerprinter.by_url[old] = played_through('Beartooth', 5)
+    uri = add_track(db, 1, new, 10)
+    add_track(db, 2, old, 20, created_at_us=1)
+    drain(engine)
+    # both come round again
+    add_track(db, 1, new, 30)
+    add_track(db, 2, old, 40, created_at_us=1)
+    drain(engine)
+    assert fingerprinter.scanned == [new]
+    assert rows(db, 'SELECT subject_uri, actor FROM plyr_moderation.events') == [(uri, 'scan:audd')]
+
+
+def test_a_dead_link_elsewhere_does_not_make_other_tracks_wait(db, engine, fingerprinter) -> None:
+    dead = 'https://songs.example/gone.mp3'
+    fingerprinter.failing.add(dead)
+    add_track(db, 1, dead, 10)
+    add_track(db, 2, NEXT_AUDIO, 20)
+    drain(engine)
+    assert fingerprinter.scanned == [dead, NEXT_AUDIO]
 
 
 def add_cover(db, n: int, image_url: str | None, at_us: int) -> str:
@@ -301,7 +325,7 @@ def test_a_held_track_that_keeps_failing_loses_its_hold(db, engine, fingerprinte
 
 def test_an_upload_burst_opens_one_review_of_the_account(db, engine, fingerprinter) -> None:
     for n in range(1, 26):
-        add_track(db, n, 'https://audio.plyr.fm/x.mp3', n * 1_000_000)
+        add_track(db, n, None, n * 1_000_000)
     drain(engine)
     assert rows(db, 'SELECT subject_uri, actor, reason FROM plyr_moderation.events') == [
         ('did:plc:uploader', 'rule:volume', '20 tracks in a day')

@@ -69,13 +69,27 @@ class FfprobeProber:
     """the file's length, read by ffprobe from its header over HTTP (range requests,
     not a download). None when it can't tell."""
 
-    def __init__(self, timeout_seconds: float = 60.0) -> None:
+    def __init__(self, timeout_seconds: float = 60.0, protocols: str = 'https,tls,tcp') -> None:
+        # https only: the file may be on anyone's server, and a playlist or a
+        # redirect in it must not send ffprobe to a local file or plain http
         self._timeout = timeout_seconds
+        self._protocols = protocols
 
     def seconds(self, audio_url: str) -> int | None:
         try:
             done = subprocess.run(
-                ['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', audio_url],
+                [
+                    'ffprobe',
+                    '-v',
+                    'error',
+                    '-protocol_whitelist',
+                    self._protocols,
+                    '-show_entries',
+                    'format=duration',
+                    '-of',
+                    'csv=p=0',
+                    audio_url,
+                ],
                 capture_output=True,
                 text=True,
                 timeout=self._timeout,

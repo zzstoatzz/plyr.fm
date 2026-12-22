@@ -8,6 +8,7 @@ from osprey.engine.executor.execution_context import Action, ExecutionResult
 from plyr_osprey.udfs import FlagEffect, HoldEffect
 
 NEXT_AUDIO = 'https://plyr-next-audio.n8-3e9.workers.dev/audio/abc.mp3'
+ELSEWHERE = 'https://songs.example/abc.mp3'
 URI = 'at://did:plc:uploader/fm.plyr.track/3k'
 
 
@@ -26,6 +27,7 @@ def run(
     recent_uploads: int = 1,
     held: bool = False,
     volume_step: int = 0,
+    awaiting_copy: bool = False,
 ) -> ExecutionResult:
     osprey, helpers = engine
     data = {
@@ -41,6 +43,7 @@ def run(
         'recent_uploads': recent_uploads,
         'volume_step': volume_step,
         'held': held,
+        'awaiting_copy': awaiting_copy,
     }
     action = Action(action_id=1, action_name='track', data=data, timestamp=datetime.now(UTC))
     return osprey.execute(helpers, action)
@@ -67,11 +70,23 @@ def test_a_stray_match_or_the_uploaders_own_catalog_is_not(engine, fingerprinter
     assert result.extracted_features['Recordings'] == []
 
 
-def test_only_audio_next_stored_is_scanned(engine, fingerprinter) -> None:
-    for url in ('https://audio.plyr.fm/abc.mp3', 'http://plyr-next-audio.n8-3e9.workers.dev/abc.mp3', None):
-        result = run(engine, url)
-        assert flags(result) == []
-        assert 'Recordings' not in result.extracted_features
+def test_audio_hosted_elsewhere_is_scanned_only_when_the_track_is_new(engine, fingerprinter) -> None:
+    fingerprinter.by_url[ELSEWHERE] = played_through('Beartooth', 5)
+    for old in (run(engine, ELSEWHERE, recent_uploads=0), run(engine, None), run(engine, 'http://songs.example/a.mp3')):
+        assert old.error_infos == []
+        assert flags(old) == []
+        assert 'Recordings' not in old.extracted_features
+    assert fingerprinter.scanned == []
+
+    [flag] = flags(run(engine, ELSEWHERE))
+    assert flag.actor == 'scan:audd'
+    # held for budget when it was new, and its day has come
+    assert flags(run(engine, ELSEWHERE, recent_uploads=0, held=True))
+    assert fingerprinter.scanned == [ELSEWHERE, ELSEWHERE]
+
+
+def test_audio_elsewhere_waits_for_the_copy_that_will_play(engine, fingerprinter) -> None:
+    assert flags(run(engine, ELSEWHERE, awaiting_copy=True)) == []
     assert fingerprinter.scanned == []
 
 
