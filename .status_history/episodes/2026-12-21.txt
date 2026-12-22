@@ -1,0 +1,26 @@
+Host: Welcome to the player FM update. Player FM is a place to put your music and listen to other people's: upload a track, make playlists, put on the radio, listen along with friends. And what you publish lives in your own account on the open network underneath, so it comes with you.
+Cohost: This one covers December first through the twenty-first. What's the headline?
+Host: The site got swapped out from under everyone. Since early November, nate, who builds player FM, had been rebuilding the whole thing next door. On December thirteenth, the rebuild became player FM.
+Cohost: So if I opened it that morning, what did I notice?
+Host: You had to sign in once more. After that, it's faster, the iPhone app signs in as player FM, and the sign-in screen asks one plain question instead of about twenty.
+Cohost [amused]: And the old one?
+Host: Deleted a week later, with a backup kept. Running costs went from roughly a hundred dollars a month to about sixty. No announcement post went out for the switch itself. And the App Store release was still waiting on Apple, last it was written down.
+Cohost: Okay. Did anything break?
+Host: Yes, and an artist found it. Kye Fox uploaded an album of lossless files straight out of Bandcamp, and it sat on "converting" forever. Kye filed the report under the title "album upload stuck like Mariah Carey in the Christmas dimension."
+Cohost [laughing]: That's a good bug report. Why was it stuck?
+Host: A clock, basically. The part that converts big audio files had checked a security certificate once, when it started up. The certificate got renewed, and the converter kept trusting its old memory. So for three days, every lossless upload just hung.
+Cohost: So that got fixed. But Kye also couldn't start over, right?
+Host: Right, and that was the real lesson. A slow upload shouldn't be a trap. Now you can stop an upload or a whole album from anywhere, a dropped connection retries, and a failed track gets a "try again." The progress pill names the step it's on instead of inventing a percentage.
+Cohost: Is album upload done, then?
+Host: Not quite. Someone else's first album upload failed days later, and that thread is still open.
+Cohost: What's the third thing?
+Host: Selling music. An artist can connect their own store, and when someone buys a track there, it plays on player FM. The store leaves a signed receipt in the buyer's account, and player FM checks the signature.
+Cohost: Like a ticket stub the venue can verify.
+Host: Exactly. It started as a trial with one artist, Alex. On December twenty-first it opened to every artist. Buyers see "you bought this" instead of a buy button. The honest edge: it works with one kind of store so far, called bazaar.
+Cohost: Anything smaller?
+Host: Two. You can make a playlist only you can see. And if music is playing on your phone, your laptop says so and can pause it.
+Cohost: And Siri?
+Host [dry]: Siri works on iPhone, but when asked for player FM, it went looking for a podcast app with the same name. So that spoken name is gone.
+Cohost: What should people try?
+Host: If you make music, upload an album and tell us where it gets stuck. If you sell it, connect your store.
+Cohost: Thanks for listening. See you next time.
