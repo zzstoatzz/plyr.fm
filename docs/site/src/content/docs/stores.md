@@ -30,6 +30,9 @@ there won't unlock the track on plyr.fm.
    the track so that buying either one unlocks it. if you pick the album, people who
    bought only the track can't play it.
 
+uploading a whole album? set it once, for the album. a track you also sell alone
+opens for people who bought just that track too.
+
 [your own agent](/agents/) can do this for you.
 
 ## buying and refunds

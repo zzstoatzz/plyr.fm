@@ -252,8 +252,8 @@
     event.preventDefault();
     if (!current() || loading || saving || statusProblem || plan || blocked || coverPending || tagProblem || tooBig || !selections.length
       || selections.some(item => !item.title.trim())) return;
-    const unfinished = accessProblem(access);
-    if (unfinished) { checked = true; problem = unfinished; document.getElementById('who-can-listen')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    // the section says what's missing, right where it's missing
+    if (accessProblem(access)) { checked = true; document.getElementById('who-can-listen')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     saving = true;
     problem = '';
     try {
