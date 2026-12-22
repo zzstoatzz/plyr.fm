@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AtlasData } from '@plyr/next-core/atlas/types';
 import { fitView, viewScale } from '@plyr/next-core/atlas/view';
-import { between, keepOnMap, panBy, pinchBy, settle, still, strayed } from '../src/atlas/camera.ts';
+import { between, headTo, keepOnMap, panBy, pinchBy, settle, still, strayed } from '../src/atlas/camera.ts';
 import { buildScene, hitTest, prepareAtlas, project } from '../src/atlas/scene.ts';
 
 function fixture(): AtlasData {
@@ -43,6 +43,13 @@ test('an eased zoom holds its focal point at every step', () => {
     const at = between(still, to, t);
     assert.ok(Math.abs(at.tx + at.s * 100 - 100) < 1e-9 && Math.abs(at.ty + at.s * 200 - 200) < 1e-9);
   }
+});
+
+test('showing the whole map lands on the view it was fitted to', () => {
+  const view = { zoom: 2, panX: 0.3, panY: -0.2 };
+  const whole = fitView(atlas.xs, atlas.ys, size.width, size.height, { top: 90, bottom: 120, whole: true });
+  const landed = settle(view, headTo(view, whole, size.width, size.height), size.width, size.height);
+  for (const key of ['zoom', 'panX', 'panY'] as const) assert.ok(Math.abs(landed[key] - whole[key]) < 1e-9);
 });
 
 test('the map redraws before a pan or pinch shows past what was drawn', () => {

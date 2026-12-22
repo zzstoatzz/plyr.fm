@@ -9,12 +9,12 @@ import { fitView, type AtlasView } from '@plyr/next-core/atlas/view';
 import { useAppearance } from '../appearance';
 import { Status, useResource } from '../CatalogPieces';
 import { Round } from '../HeroPieces';
-import { Minus, Plus } from '../icons';
+import { CornersOut, Minus, Plus } from '../icons';
 import { glassSurface } from '../materials';
 import { Text } from '../Text';
 import { AtlasLayers } from './AtlasLayers';
 import { AtlasSelection } from './AtlasSelection';
-import { between, keepOnMap, panBy, pinchBy, settle, still, strayed, type Live } from './camera';
+import { between, headTo, keepOnMap, panBy, pinchBy, settle, still, strayed, type Live } from './camera';
 import { buildScene, hitTest, prepareAtlas, type PreparedAtlas, type Rect } from './scene';
 
 const OVERSCAN = 0.3;
@@ -57,11 +57,11 @@ export default function Atlas() {
 
 function AtlasMap({ atlas, width, height, clear }: { atlas: PreparedAtlas; width: number; height: number; clear: { top: number; bottom: number; header: Rect } }) {
   const theme = useAppearance();
-  const [view, setView] = useState<AtlasView>(() => fitView(atlas.xs, atlas.ys, width, height, clear.top, clear.bottom + 64));
+  const [view, setView] = useState<AtlasView>(() => fitView(atlas.xs, atlas.ys, width, height, { top: clear.top, bottom: clear.bottom + 64 }));
   const moved = useRef(false);
   // the tab bar's inset can land a layout pass late: keep the opening view clear of it until the person moves the map
   useEffect(() => {
-    if (!moved.current) setView(fitView(atlas.xs, atlas.ys, width, height, clear.top, clear.bottom + 64));
+    if (!moved.current) setView(fitView(atlas.xs, atlas.ys, width, height, { top: clear.top, bottom: clear.bottom + 64 }));
   }, [atlas, width, height, clear.top, clear.bottom]);
   const [live, setLive] = useState<Live>(still);
   const [selected, setSelected] = useState(-1);
@@ -145,6 +145,12 @@ function AtlasMap({ atlas, width, height, clear }: { atlas: PreparedAtlas; width
     animateTo(pinchBy(s.aim ?? s.live, factor, x, y, s.view.zoom));
   }, [width, height, animateTo]);
 
+  /** ease out to every track, far-off islands included */
+  const showWhole = useCallback(() => {
+    const whole = fitView(atlas.xs, atlas.ys, width, height, { top: clear.top, bottom: clear.bottom + 64, whole: true });
+    animateTo(headTo(state.current.view, whole, width, height));
+  }, [atlas, width, height, clear.top, clear.bottom, animateTo]);
+
   const tapAt = useCallback((x: number, y: number) => {
     stopGlide();
     commit();
@@ -216,6 +222,7 @@ function AtlasMap({ atlas, width, height, clear }: { atlas: PreparedAtlas; width
       }}>
         <Round label="Zoom in" onPress={() => zoomAt(1.5)}><Plus size={20} color={theme.text} /></Round>
         <Round label="Zoom out" onPress={() => zoomAt(1 / 1.5)}><Minus size={20} color={theme.text} /></Round>
+        <Round label="Show the whole map" onPress={showWhole}><CornersOut size={20} color={theme.text} /></Round>
       </View>
     </View>
   </>;

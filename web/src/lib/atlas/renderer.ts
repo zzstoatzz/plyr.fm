@@ -2,7 +2,7 @@ import { thumbnailUrl } from '@plyr/next-core/artwork';
 import { ArtistFaces } from './faces';
 import { neighborhoods, neighborLinks, type Neighborhood } from '@plyr/next-core/atlas/neighborhoods';
 import { clamp01, faceTint, fadeIn, fadeOut, hash01, hashText, hueColors, hueStepOf, rgba, TUNE, type HueColors } from '@plyr/next-core/atlas/palette';
-import { artistRadius, fitView, popularity } from '@plyr/next-core/atlas/view';
+import { artistRadius, fitView, popularity, type FitOptions } from '@plyr/next-core/atlas/view';
 import type { AtlasArtist, AtlasCallbacks, AtlasData, AtlasOptions, AtlasPoint } from '@plyr/next-core/atlas/types';
 
 interface HaloSprite {
@@ -152,6 +152,11 @@ export class AtlasRenderer {
   }
 
   flyTo(x: number, y: number, zoom: number): void {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      Object.assign(this.view, { zoom, panX: -x, panY: -y });
+      this.markDirty();
+      return;
+    }
     this.animFrom = { zoom: this.view.zoom, panX: this.view.panX, panY: this.view.panY };
     this.animTo = { zoom, panX: -x, panY: -y };
     this.animStart = performance.now();
@@ -162,17 +167,32 @@ export class AtlasRenderer {
   // --- geometry ---
 
   private interacted = false;
-  private insets = [0, 0];
+  private overlays: FitOptions = {};
 
-  /** Keeps the initial fit clear of overlays along the top and bottom edges. */
-  setInsets(top: number, bottom: number): void {
-    this.insets = [top, bottom];
+  /** Tells the map what floats over it, so tracks and labels keep clear. */
+  setOverlays(overlays: FitOptions): void {
+    this.overlays = overlays;
     if (this.data && !this.interacted) this.fitToData();
+    this.markDirty();
   }
 
   private fitToData(): void {
     if (!this.px.length || !this.W || !this.H) return;
-    Object.assign(this.view, fitView(this.px, this.py, this.W, this.H, ...this.insets));
+    Object.assign(this.view, fitView(this.px, this.py, this.W, this.H, this.overlays));
+  }
+
+  /** Brings every track into view, far-off islands included. */
+  showWhole(): void {
+    if (!this.px.length || !this.W || !this.H) return;
+    this.takeOver();
+    const { zoom, panX, panY } = fitView(this.px, this.py, this.W, this.H, { ...this.overlays, whole: true });
+    this.flyTo(-panX, -panY, zoom);
+  }
+
+  /** the person is moving the map: it stops framing itself, and any flight ends where it is */
+  private takeOver(): void {
+    this.interacted = true;
+    this.animating = false;
   }
 
   // --- theme / colors ---
@@ -184,13 +204,13 @@ export class AtlasRenderer {
   }
 
   zoomBy(factor: number): void {
-    this.interacted = true;
+    this.takeOver();
     this.view.zoom = Math.max(this.view.minZoom, Math.min(this.view.maxZoom, this.view.zoom * factor));
     this.markDirty();
   }
 
   panBy(dx: number, dy: number): void {
-    this.interacted = true;
+    this.takeOver();
     this.cacheTransform();
     this.view.panX += dx / this.scale;
     this.view.panY += dy / this.scale;
@@ -649,6 +669,7 @@ export class AtlasRenderer {
       lx - halfW >= MARGIN && lx + halfW <= W - MARGIN;
     // labels step around artist faces
     for (const f of faces) placed.push({ x: f.x, y: f.y, hw: f.r + 2, hh: f.r + 2 });
+    for (const o of this.overlays.keepOut ?? []) placed.push({ x: o.x + o.w / 2, y: o.y + o.h / 2, hw: o.w / 2, hh: o.h / 2 });
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -810,7 +831,7 @@ export class AtlasRenderer {
 
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault();
-      this.interacted = true;
+      this.takeOver();
       const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
       const factor = Math.pow(0.995, dy);
       const rect = canvas.getBoundingClientRect();
@@ -829,6 +850,7 @@ export class AtlasRenderer {
 
     const onMouseDown = (e: MouseEvent): void => {
       if (e.button !== 0) return;
+      this.animating = false;
       this.dragging = true;
       this.dragStartX = e.clientX;
       this.dragStartY = e.clientY;
@@ -841,7 +863,7 @@ export class AtlasRenderer {
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
       if (this.dragging) {
-        this.interacted = true;
+        this.takeOver();
         this.cacheTransform();
         this.view.panX = this.dragStartPanX + (e.clientX - this.dragStartX) / this.scale;
         this.view.panY = this.dragStartPanY + (e.clientY - this.dragStartY) / this.scale;
@@ -900,6 +922,7 @@ export class AtlasRenderer {
 
     const onTouchStart = (e: TouchEvent): void => {
       e.preventDefault();
+      this.animating = false;
       for (const t of Array.from(e.changedTouches)) {
         this.touches.set(t.identifier, { x: t.clientX, y: t.clientY });
       }
@@ -927,7 +950,7 @@ export class AtlasRenderer {
         this.touches.set(t.identifier, { x: t.clientX, y: t.clientY });
       }
       this.touchMoved = true;
-      this.interacted = true;
+      this.takeOver();
       if (this.touches.size === 1 && this.dragging) {
         const t = this.touches.values().next().value!;
         this.cacheTransform();
