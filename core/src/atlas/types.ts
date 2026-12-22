@@ -11,7 +11,11 @@ export interface AtlasCluster {
 
 export interface AtlasArtist { did: string; handle: string; name: string; avatar: string; cx: number; cy: number; count: number }
 
+/** every cover on the map in one picture, in `urls` order, row by row */
+export interface AtlasSheet { src: string; cell: number; cols: number; urls: string[] }
+
 export interface AtlasData {
+  sheet?: AtlasSheet;
   points: AtlasPoint[];
   clusters: { coarse: AtlasCluster[]; fine: AtlasCluster[] };
   artists: AtlasArtist[];
@@ -23,6 +27,8 @@ export interface AtlasCallbacks {
   onHoverArtist: (artist: AtlasArtist | null, sx: number, sy: number) => void;
   onActivate: (point: AtlasPoint) => void;
   onActivateArtist: (artist: AtlasArtist) => void;
+  /** the first time someone moves the map */
+  onMove?: () => void;
 }
 
 /** `preview` leaves plain wheel and one-finger drags to the page, for the map embedded on home. */
