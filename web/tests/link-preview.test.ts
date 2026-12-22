@@ -303,6 +303,7 @@ test('only plyr.fm itself is open to search engines', () => {
 	const live = edge.robots('https://plyr.fm');
 	assert.match(live, /User-agent: GPTBot\nDisallow: \//);
 	assert.match(live, /Disallow: \/settings/);
+	assert.ok(live.includes('Disallow: /*tag=*&tag='));
 	assert.match(live, /Sitemap: https:\/\/plyr\.fm\/sitemap\.xml/);
 });
 
