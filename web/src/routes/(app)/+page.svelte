@@ -4,7 +4,7 @@
 	import { tagColors } from '@plyr/next-core/tag-colors';
 	import { palettes } from '@plyr/next-core/colors';
 	import { resolve } from '$app/paths';
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import type { Snapshot } from '@sveltejs/kit';
 	import type { Track } from '@plyr/next-core/api';
 	import { api } from '$lib/api';
@@ -30,8 +30,8 @@
 	let { data }: PageProps = $props();
 	// a pill adds its tag to the ones picked, or takes it away; the list then shows tracks with any of them
 	const maxTags = 10;
-	function tagHref(name: string) {
-		const picked = data.tags.includes(name) ? data.tags.filter(tag => tag !== name) : [...data.tags, name];
+	const picks = (name: string) => data.tags.includes(name) ? data.tags.filter(tag => tag !== name) : [...data.tags, name];
+	function tagHref(picked: string[]) {
 		return picked.length ? `/?${new URLSearchParams(picked.map(tag => ['tag', tag]))}` : '/';
 	}
 	// with several tags the api lists tracks carrying more of them first: the ones with every tag sit in a card,
@@ -290,7 +290,9 @@
 						{@const light = tagColors(tag.name, palettes.light.background, selected)}
 						{@const dark = tagColors(tag.name, palettes.dark.background, selected)}
 						{#if selected || data.tags.length < maxTags}
-							<a style:color="light-dark({light.color}, {dark.color})" style:background-color="light-dark({light.backgroundColor}, {dark.backgroundColor})" style:border-color="light-dark({light.borderColor}, {dark.borderColor})" class="tag-pill" href={tagHref(tag.name)} aria-current={selected ? 'page' : undefined}>{#if selected}<Icon name="check" size={14} />{/if}{tag.name}{#if tag.track_count !== undefined} <small>{tag.track_count}</small>{/if}</a>
+							{@const target = picks(tag.name)}
+							<!-- several tags are a button: as links, every combination is one more page for a crawler to open -->
+							<svelte:element this={target.length > 1 ? 'button' : 'a'} style:color="light-dark({light.color}, {dark.color})" style:background-color="light-dark({light.backgroundColor}, {dark.backgroundColor})" style:border-color="light-dark({light.borderColor}, {dark.borderColor})" class="tag-pill" {...target.length > 1 ? { type: 'button', 'aria-pressed': selected, onclick: () => goto(tagHref(target)) } : { href: tagHref(target), 'aria-current': selected ? 'page' : undefined }}>{#if selected}<Icon name="check" size={14} />{/if}{tag.name}{#if tag.track_count !== undefined} <small>{tag.track_count}</small>{/if}</svelte:element>
 						{/if}
 					{/each}
 				</nav>
@@ -358,17 +360,17 @@
 	.feature-content :global(.primary-button) { position: relative; z-index: 1; }
 	.latest { min-width: 0; }
 	.tag-shelf { display: flex; gap: 0.45rem; overflow-x: auto; padding: 0.2rem 0.15rem 0.75rem; scrollbar-width: none; }
-	.tag-shelf a { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.75rem; padding-inline: 0.65rem; border: 1px solid var(--line); border-radius: 1.5rem; white-space: nowrap; color: var(--muted); }
-	.tag-shelf a[aria-current=page] { border-color: var(--accent); color: var(--accent); }
+	.tag-shelf .tag-pill { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.75rem; padding-inline: 0.65rem; border: 1px solid var(--line); border-radius: 1.5rem; white-space: nowrap; color: var(--muted); }
+	.tag-shelf .tag-pill:is([aria-current=page], [aria-pressed=true]) { border-color: var(--accent); color: var(--accent); }
 	.tag-shelf small { font-variant-numeric: tabular-nums; }
-	.tag-shelf a :global(svg) { margin-left: -0.15rem; }
+	.tag-shelf .tag-pill :global(svg) { margin-left: -0.15rem; }
 	/* tracks with every picked tag share one tinted card; the rest follow as plain rows under quieter headers */
 	.match { padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 1rem; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 	.match h3, .group { font-size: var(--t-17-6); font-weight: 700; }
 	.match h3 { margin: 0.35rem 0 0.4rem; }
 	.group { margin: 2.2rem 0 0.6rem; color: var(--muted); }
 	.group.lead { margin-top: 0.2rem; }
-	@media (hover: hover) { .tag-shelf a:hover { filter: brightness(1.12); } }
+	@media (hover: hover) { .tag-shelf .tag-pill:hover { filter: brightness(1.12); } }
 	.chart, .tags { min-width: 0; }
 	.chart-loading, .chart-empty { display: grid; align-items: center; min-height: 4.75rem; color: var(--muted); }
 	.chart-empty button { justify-self: start; }
