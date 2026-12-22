@@ -4,19 +4,12 @@ import { Covers } from './covers';
 import { reducedMotion } from '$lib/motion';
 import { flight } from '@plyr/next-core/atlas/flight';
 import { neighborhoods, type Neighborhood } from '@plyr/next-core/atlas/neighborhoods';
-import { NODE, nodeField, nodeSizes, spread, weights, type NodeField } from '@plyr/next-core/atlas/nodes';
+import { NAMES, nearest, NODE, nodeField, nodeSizes, spread, TOO_SMALL, weights, type NodeField } from '@plyr/next-core/atlas/nodes';
 import { clamp01, fadeIn, fadeOut, rgba } from '@plyr/next-core/atlas/palette';
-import { fog, hueAt, oklch } from '@plyr/next-core/atlas/sky';
-import { fitView, type AtlasView, type FitOptions } from '@plyr/next-core/atlas/view';
+import { fog, hueStep, HUES, oklch } from '@plyr/next-core/atlas/sky';
+import { clampZoom, fitView, type AtlasView, type FitOptions } from '@plyr/next-core/atlas/view';
 import type { AtlasArtist, AtlasCallbacks, AtlasData, AtlasOptions } from '@plyr/next-core/atlas/types';
 
-const MIN_ZOOM = 0.5;
-const MAX_ZOOM = 26;
-const HUES = 36;
-/** smaller than this on screen, a tap means "take me there" rather than "play this" */
-const TOO_SMALL = 7;
-/** px per map unit where names hand over: regions, then the smaller groups inside them, then tracks */
-const NAMES = { regionsOut: [1000, 500], groupsIn: [900, 500], groupsOut: [3600, 1600] };
 
 interface Box { x: number; y: number; hw: number; hh: number }
 
@@ -41,7 +34,6 @@ export class AtlasRenderer {
   private half = new Float32Array(0);
   private hue = new Uint8Array(0);
   private lift = new Map<number, number>();
-  private links: Uint16Array[] = [];
   private regions: Neighborhood[] = [];
   private groups: Neighborhood[] = [];
   private names: (Box & { place: Neighborhood })[] = [];
@@ -93,11 +85,10 @@ export class AtlasRenderer {
       ...people.map(a => ({ x: a.cx, y: a.cy, weight: Math.sqrt(a.count / most), round: true }))
     ]);
     this.half = new Float32Array(this.tracks + people.length);
-    this.hue = Uint8Array.from(x, (_, i) => Math.round((hueAt(x[i], y[i]) / 360) * HUES) % HUES);
+    this.hue = Uint8Array.from(x, (_, i) => hueStep(x[i], y[i]));
     const core = points.map(p => p.core);
     this.regions = neighborhoods(data.clusters.coarse, x, y, points.map(p => p.clusterCoarse), core, this.hue);
     this.groups = neighborhoods(data.clusters.fine, x, y, points.map(p => p.clusterFine), core, this.hue);
-    this.links = nearest(x, y, 5);
     this.font = getComputedStyle(this.canvas).fontFamily || this.font;
     if (data.sheet) void this.covers.load(data.sheet).catch(() => {});
     this.opened = reducedMotion() || this.options.preview ? -1e6 : performance.now();
@@ -399,7 +390,7 @@ export class AtlasRenderer {
       const face = this.faces.face(a, h, h * 2 * dpr);
       if (face) ctx.drawImage(face, x - h, y - h, h * 2, h * 2);
       else {
-        ctx.drawImage(this.beads[Math.round((hueAt(field!.x[i], field!.y[i]) / 360) * HUES) % HUES], x - h, y - h, h * 2, h * 2);
+        ctx.drawImage(this.beads[hueStep(field!.x[i], field!.y[i])], x - h, y - h, h * 2, h * 2);
         ctx.font = `600 ${Math.round(h * 0.95)}px ${this.font}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -442,7 +433,7 @@ export class AtlasRenderer {
     ctx.globalAlpha = 0.55 * (this.lift.get(focus) ?? 0);
     ctx.strokeStyle = rgba(this.color(this.hue[focus]), 1);
     ctx.beginPath();
-    for (const j of this.links[focus]) {
+    for (const j of nearest(field!.x.subarray(0, this.tracks), field!.y.subarray(0, this.tracks), focus, 5)) {
       ctx.moveTo(x, y);
       ctx.lineTo(this.cx + field!.x[j] * this.scale, this.cy + field!.y[j] * this.scale);
     }
@@ -661,15 +652,4 @@ export class AtlasRenderer {
     // a finger lifting also counts as leaving, and must not drop what it just picked
     on('pointerleave', e => { if (e.pointerType === 'mouse' && !down.size) this.look(-1, 0, 0); });
   }
-}
-
-function clampZoom(zoom: number): number {
-  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
-}
-
-function nearest(xs: Float32Array, ys: Float32Array, count: number): Uint16Array[] {
-  return Array.from(xs, (x, i) => {
-    const d = Array.from(xs, (other, j) => ({ j, d: (other - x) ** 2 + (ys[j] - ys[i]) ** 2 }));
-    return Uint16Array.from(d.sort((a, b) => a.d - b.d).slice(1, count + 1), n => n.j);
-  });
 }

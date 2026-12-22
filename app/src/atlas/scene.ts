@@ -1,84 +1,108 @@
-import { neighborhoods, neighborLinks, type Neighborhood } from '@plyr/next-core/atlas/neighborhoods';
-import { clamp01, fadeIn, fadeOut, hash01, hueStepOf, TUNE } from '@plyr/next-core/atlas/palette';
-import type { AtlasData } from '@plyr/next-core/atlas/types';
-import { artistRadius, PointGrid, popularity, viewScale, type AtlasView } from '@plyr/next-core/atlas/view';
+import { neighborhoods, type Neighborhood } from '@plyr/next-core/atlas/neighborhoods';
+import { NAMES, nearest, NODE, nodeField, nodeSizes, spread, TOO_SMALL, weights, type NodeField } from '@plyr/next-core/atlas/nodes';
+import { clamp01, fadeIn, fadeOut } from '@plyr/next-core/atlas/palette';
+import { fog, hueStep, type Fog } from '@plyr/next-core/atlas/sky';
+import type { AtlasArtist, AtlasData } from '@plyr/next-core/atlas/types';
+import { viewScale, type AtlasView } from '@plyr/next-core/atlas/view';
 
 /** what the map derives from the data once, before any frame */
 export interface PreparedAtlas {
   data: AtlasData;
+  /** where each track sits, once near-identical ones are parted */
   xs: Float32Array;
   ys: Float32Array;
-  steps: Uint8Array;
-  byPopularity: Int32Array;
+  /** the tracks, then the people */
+  field: NodeField;
+  /** each node's half-width in map units at every one of STOPS, tracks then people; see `halfAt` */
+  sizes: Float32Array[];
+  hues: Uint8Array;
+  people: AtlasArtist[];
   regions: Neighborhood[];
-  clusters: Neighborhood[];
-  links: Uint32Array;
-  grid: PointGrid;
+  groups: Neighborhood[];
   /** the catalog's extent, which the middle of the screen stays over */
   bounds: { x0: number; x1: number; y0: number; y1: number };
 }
 
+/** the scales (px per map unit) sizes are worked out for: the whole zoom range of a phone or a tablet, a quarter apart */
+export const STOPS = Array.from({ length: 24 }, (_, k) => 56 * 1.25 ** k);
+
+/**
+ * How big a node is, as half its width in map units. It runs straight between stops, which is what lets the native
+ * side size every cover as the map zooms; two nodes that don't touch at the stops don't touch in between either.
+ */
+export function halfAt(sizes: Float32Array[], i: number, scale: number): number {
+  const at = Math.max(0, Math.min(STOPS.length - 1, Math.log(scale / STOPS[0]) / Math.log(1.25)));
+  const k = Math.min(STOPS.length - 2, Math.floor(at));
+  const t = clamp01((scale - STOPS[k]) / (STOPS[k + 1] - STOPS[k]));
+  return sizes[k][i] + (sizes[k + 1][i] - sizes[k][i]) * t;
+}
+
+/** the picked track stands up out of the map, however small it was */
+export const raised = (half: number) => half + Math.max(Math.min(6, half * 0.16), 11 - half);
+
 export function prepareAtlas(data: AtlasData): PreparedAtlas {
-  const n = data.points.length;
-  const xs = new Float32Array(n);
-  const ys = new Float32Array(n);
-  const steps = new Uint8Array(n);
-  const fine = new Uint16Array(n);
-  data.points.forEach((p, i) => {
-    xs[i] = p.x;
-    ys[i] = p.y;
-    fine[i] = p.clusterFine;
-    steps[i] = hueStepOf(p.clusterFine);
-  });
-  const pop = data.points.map(popularity);
-  const byPopularity = Int32Array.from(data.points.keys()).sort((a, b) => pop[b] - pop[a]);
-  const core = data.points.map(p => p.core);
+  const { points, artists } = data;
+  const { x: xs, y: ys } = spread(points.map(p => p.x), points.map(p => p.y));
+  const loud = weights(points);
+  const most = Math.max(1, ...artists.map(a => a.count));
+  // a face for everyone with a few tracks here; a single track is already its own cover
+  const people = artists.filter(a => a.count >= 5);
+  const hues = Uint8Array.from(xs, (x, i) => hueStep(x, ys[i]));
+  const core = points.map(p => p.core);
+  const field = nodeField([
+    ...points.map((_, i) => ({ x: xs[i], y: ys[i], weight: loud[i], round: false })),
+    ...people.map(a => ({ x: a.cx, y: a.cy, weight: Math.sqrt(a.count / most), round: true }))
+  ]);
   return {
-    data, xs, ys, steps, byPopularity,
-    regions: neighborhoods(data.clusters.coarse, xs, ys, data.points.map(p => p.clusterCoarse), core, steps),
-    clusters: neighborhoods(data.clusters.fine, xs, ys, fine, core, steps),
-    links: neighborLinks(xs, ys, fine),
-    grid: new PointGrid(xs, ys),
+    data, xs, ys, hues, people, field,
+    sizes: STOPS.map(scale => nodeSizes(field, scale, new Float32Array(field.x.length)).map(half => half / scale)),
+    regions: neighborhoods(data.clusters.coarse, xs, ys, points.map(p => p.clusterCoarse), core, hues),
+    groups: neighborhoods(data.clusters.fine, xs, ys, points.map(p => p.clusterFine), core, hues),
     bounds: { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }
   };
 }
 
-/** One frame of the map, in screen pixels. Shapes reach `overscan` of a screen past each edge so a pan has something to reveal. */
-export interface Rect { x: number; y: number; w: number; h: number }
-export interface Frame { width: number; height: number; view: AtlasView; dark: boolean; overscan: number; selected: number; keepOut?: Rect[] }
+/** soft light where tracks gather, small enough to hand over as one picture */
+export const atlasFog = (atlas: PreparedAtlas, dark: boolean): Fog => fog(atlas.xs, atlas.ys, dark, 128);
 
-export interface Glow { key: number; x: number; y: number; r: number; step: number; opacity: number }
-export interface Label { key: string; text: string; x: number; y: number; size: number; weight: '500' | '600' | '700'; alpha: number }
+/** One frame of the map, in screen pixels. It reaches `overscan` of a screen past each edge so a pan has something to reveal. */
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Frame { width: number; height: number; view: AtlasView; overscan: number; selected: number; keepOut?: Rect[] }
+
+/** Words `dy` px from a spot on the map; a title's spot is the bottom edge of its cover, node `under`, as that grows. */
+export interface Label { key: string; text: string; x: number; y: number; dy: number; under?: number; size: number; weight: '500' | '600' | '700'; alpha: number; /** a place name's hue */ hue?: number }
 export interface Scene {
   frame: Frame;
-  regionGlows: Glow[];
-  regionAlpha: number;
-  clusterGlows: Glow[];
-  clusterAlpha: number;
-  /** neighbour lines, one path per hue */
-  links: { step: number; d: string }[];
-  linkAlpha: number;
-  linkWidth: number;
-  /** each hue's dots as one path, stroked `dotWidth` wide; dark mode strokes it again `haloWidth` wide and faint underneath */
-  dots: { step: number; d: string }[];
-  dotWidth: number;
-  haloWidth: number;
-  covers: { i: number; x: number; y: number; size: number }[];
-  coverAlpha: number;
-  faces: { i: number; x: number; y: number; r: number }[];
+  scale: number;
+  cx: number;
+  cy: number;
+  /** quiet tracks as specks: one path per hue and size, stroked `width` wide with round caps */
+  beads: { key: string; hue: number; width: number; d: string; shine: string }[];
+  /** tracks big enough to show as a cover, and people, both as node numbers in a steady order */
+  tiles: number[];
+  faces: number[];
   labels: Label[];
-  /** where the selected track sits, for its ring */
-  selection?: { x: number; y: number };
+  names: { x: number; y: number; hw: number; hh: number; place: Neighborhood }[];
+  /** every node's half-width in px: tracks, then people */
+  half: Float32Array;
+  /** lines from the picked track to the five it sounds most like */
+  links?: { d: string; hue: number };
 }
 
 const fixed = (v: number) => Math.round(v * 10) / 10;
-/** a dot as a near-zero stroke: drawn with a round cap as wide as the dot, so one short path serves every size */
+/** a dot as a near-zero stroke: drawn with a round cap as wide as the dot */
 const dot = (x: number, y: number) => `M${fixed(x)} ${fixed(y)}h.01`;
+/** above this half-width a track is its cover, below it a speck */
+const COVER = (NODE.bead + NODE.tile) / 2;
 
 /** rough rendered width, for keeping labels apart; the app has no text measuring off screen */
 const textWidth = (text: string, size: number) => text.length * size * 0.56;
+const fitText = (text: string, room: number, size: number) => {
+  const most = Math.max(3, Math.floor(room / (size * 0.56)));
+  return text.length > most ? text.slice(0, most - 1).trimEnd() + '…' : text;
+};
 
-export function project(atlas: PreparedAtlas, frame: Pick<Frame, 'width' | 'height' | 'view'>) {
+export function project(frame: Pick<Frame, 'width' | 'height' | 'view'>) {
   const scale = viewScale(frame.view, frame.width, frame.height);
   const cx = frame.width / 2 + frame.view.panX * scale;
   const cy = frame.height / 2 + frame.view.panY * scale;
@@ -89,200 +113,126 @@ export function project(atlas: PreparedAtlas, frame: Pick<Frame, 'width' | 'heig
   };
 }
 
-/** what a tap at (sx, sy) lands on: an artist's face first, then the nearest track within reach */
-export function hitTest(atlas: PreparedAtlas, frame: Pick<Frame, 'width' | 'height' | 'view'>, sx: number, sy: number): { artist: number } | { point: number } | null {
-  const { toScreen, toData, scale } = project(atlas, frame);
-  const artists = atlas.data.artists;
-  // faces draw in array order, so the last one is on top
-  for (let i = artists.length - 1; i >= 0; i--) {
-    const r = artistRadius(artists[i], frame.view.zoom);
-    if (r < 7) continue;
-    const [ax, ay] = toScreen(artists[i].cx, artists[i].cy);
-    if ((sx - ax) ** 2 + (sy - ay) ** 2 <= r * r) return { artist: i };
+export type Hit = { artist: AtlasArtist } | { point: number } | { place: Neighborhood } | { near: number };
+
+/** what a tap at (sx, sy) lands on: a cover or face, a place's name, or the closest speck, which is somewhere to go rather than something to pick */
+export function hitTest(atlas: PreparedAtlas, scene: Scene, sx: number, sy: number): Hit | null {
+  const { field } = atlas;
+  let best = -1;
+  let score = 14;
+  for (let i = 0; i < scene.half.length; i++) {
+    const h = scene.half[i];
+    if (h <= 0) continue;
+    const d = Math.max(Math.abs(scene.cx + field.x[i] * scene.scale - sx), Math.abs(scene.cy + field.y[i] * scene.scale - sy)) - h;
+    if (d < score) { score = d; best = i; }
   }
-  const [x, y] = toData(sx, sy);
-  const point = atlas.grid.nearest(x, y, 36 / scale);
-  return point >= 0 ? { point } : null;
+  const readable = best >= 0 && scene.half[best] >= TOO_SMALL;
+  const name = scene.names.find(n => Math.abs(n.x - sx) < n.hw + 6 && Math.abs(n.y - sy) < n.hh + 10);
+  if (name && !(readable && score < 0)) return { place: name.place };
+  if (best < 0) return null;
+  if (best >= atlas.data.points.length) return { artist: atlas.people[best - atlas.data.points.length] };
+  return readable ? { point: best } : { near: best };
 }
 
 export function buildScene(atlas: PreparedAtlas, frame: Frame): Scene {
-  const { width: W, height: H, view: { zoom }, dark } = frame;
-  const { scale, cx, cy } = project(atlas, frame);
+  const { width: W, height: H } = frame;
+  const { scale, cx, cy } = project(frame);
   const ox = W * frame.overscan;
   const oy = H * frame.overscan;
-  const inBounds = (sx: number, sy: number, pad: number) => sx >= -ox - pad && sx <= W + ox + pad && sy >= -oy - pad && sy <= H + oy + pad;
-  const { xs, ys, steps } = atlas;
-  const n = xs.length;
-  const theme = dark ? 'dark' : 'light';
+  const { field, hues, data } = atlas;
+  const tracks = data.points.length;
+  const half = Float32Array.from(field.x, (_, i) => halfAt(atlas.sizes, i, scale) * scale);
+  if (frame.selected >= 0) half[frame.selected] = raised(half[frame.selected]);
 
-  const glows = (list: Neighborhood[], spread: number, minPx: number, maxPx: number) => list.flatMap(nb => {
-    const r = Math.min(maxPx, Math.max(minPx, nb.r * spread * scale));
-    const x = cx + nb.x * scale;
-    const y = cy + nb.y * scale;
-    return inBounds(x, y, r) ? [{ key: nb.id, x, y, r, step: nb.step, opacity: 0.75 + hash01(nb.id) * 0.25 }] : [];
-  });
-  const R = TUNE.regions;
-  const C = TUNE.clusters;
-  const regionAlpha = R.layer[theme] * fadeOut(zoom, R.outStart, R.outRange);
-  const clusterAlpha = C.layer[theme] * fadeIn(zoom, C.inStart, C.inRange) * fadeOut(zoom, C.outStart, C.outRange);
-
-  const L = TUNE.links;
-  const linkAlpha = L.alpha[theme] * clamp01((zoom - L.inStart) / L.inRange);
-  const linkPaths = new Map<number, string[]>();
-  if (linkAlpha > 0.01) {
-    for (let k = 0; k < atlas.links.length; k += 2) {
-      const i = atlas.links[k];
-      const j = atlas.links[k + 1];
-      const [ax, ay, bx, by] = [cx + xs[i] * scale, cy + ys[i] * scale, cx + xs[j] * scale, cy + ys[j] * scale];
-      if (!inBounds(ax, ay, 0) && !inBounds(bx, by, 0)) continue;
-      if (Math.hypot(bx - ax, by - ay) > L.maxPx) continue;
-      let parts = linkPaths.get(steps[i]);
-      if (!parts) linkPaths.set(steps[i], (parts = []));
-      parts.push(`M${fixed(ax)} ${fixed(ay)}L${fixed(bx)} ${fixed(by)}`);
+  const beads = new Map<string, { hue: number; width: number; d: string[]; shine: string[] }>();
+  const tiles: number[] = [];
+  const faces: number[] = [];
+  const at = (i: number) => `${fixed(cx + field.x[i] * scale)} ${fixed(cy + field.y[i] * scale)}`;
+  for (let i = 0; i < half.length; i++) {
+    const h = half[i];
+    const x = cx + field.x[i] * scale;
+    const y = cy + field.y[i] * scale;
+    if (h <= 0 || x + h < -ox || x - h > W + ox || y + h < -oy || y - h > H + oy) continue;
+    if (i >= tracks) faces.push(i);
+    else if (h >= COVER) tiles.push(i);
+    else {
+      // two hues share a path, and sizes round to half a pixel, so a whole map is a few dozen paths
+      const hue = hues[i] - (hues[i] % 2);
+      const width = Math.round(h * 4) / 2;
+      const key = `${hue}:${width}`;
+      let bead = beads.get(key);
+      if (!bead) beads.set(key, (bead = { hue, width, d: [], shine: [] }));
+      bead.d.push(dot(x, y));
+      if (h > 1.5) bead.shine.push(dot(x - h * 0.22, y - h * 0.28));
     }
   }
-
-  // dark mode: a bright centre in a soft halo, like the web's star sprites; light mode: solid ink dots
-  const starR = zoom >= 2 ? Math.min(8, 1.8 + zoom * 0.22) : 2.3;
-  const inkR = Math.min(5, 1.5 + zoom * 0.25);
-  const dotParts = new Map<number, string[]>();
-  for (let i = 0; i < n; i++) {
-    const sx = cx + xs[i] * scale;
-    const sy = cy + ys[i] * scale;
-    if (!inBounds(sx, sy, 8)) continue;
-    let parts = dotParts.get(steps[i]);
-    if (!parts) dotParts.set(steps[i], (parts = []));
-    parts.push(dot(sx, sy));
-  }
-
-  // covers: the tracks nearest the middle resolve into their artwork, sized to the local spacing
-  const coverAlpha = fadeIn(zoom, TUNE.covers.start, TUNE.covers.range);
-  const covers: Scene['covers'] = [];
-  if (coverAlpha > 0.01) {
-    const cands: { i: number; x: number; y: number; d: number }[] = [];
-    for (let i = 0; i < n; i++) {
-      const x = cx + xs[i] * scale;
-      const y = cy + ys[i] * scale;
-      if (x < 0 || x > W || y < 0 || y > H) continue;
-      cands.push({ i, x, y, d: (x - W / 2) ** 2 + (y - H / 2) ** 2 });
-    }
-    cands.sort((a, b) => a.d - b.d);
-    cands.length = Math.min(cands.length, TUNE.covers.budget.s);
-    const maxPx = Math.min(TUNE.covers.maxPx, 10 + (zoom - TUNE.covers.start) * 2.2);
-    for (const c of cands) {
-      let best = Infinity;
-      for (const o of cands) if (o !== c) best = Math.min(best, (c.x - o.x) ** 2 + (c.y - o.y) ** 2);
-      covers.push({ i: c.i, x: c.x, y: c.y, size: best === Infinity ? maxPx : Math.max(TUNE.covers.minPx, Math.min(maxPx, Math.sqrt(best) * 0.9)) });
-    }
-  }
-
-  // faces: every artist big enough to read, never an empty ring
-  const faces: Scene['faces'] = [];
-  const artistNames: { name: string; x: number; y: number }[] = [];
-  atlas.data.artists.forEach((a, i) => {
-    const r = artistRadius(a, zoom);
-    if (r < 7) return;
-    const x = cx + a.cx * scale;
-    const y = cy + a.cy * scale;
-    if (x < -40 || x > W + 40 || y < -40 || y > H + 40) return;
-    faces.push({ i, x, y, r });
-    if (zoom >= 2 && r >= 9 && artistNames.length < 30) artistNames.push({ name: a.handle, x, y: y + r + 9 });
-  });
-
+  const { labels, names } = placeLabels(atlas, frame, { scale, cx, cy }, half, [...tiles, ...faces]);
   return {
-    frame,
-    regionGlows: regionAlpha > 0.01 ? glows(atlas.regions, R.spread, R.minPx, R.maxPx * 0.8) : [],
-    regionAlpha,
-    clusterGlows: clusterAlpha > 0.01 ? glows(atlas.clusters, C.spread, C.minPx * Math.sqrt(Math.max(1, zoom / 2)), C.maxPx) : [],
-    clusterAlpha,
-    links: [...linkPaths].map(([step, parts]) => ({ step, d: parts.join('') })),
-    linkAlpha,
-    linkWidth: Math.min(1.4, 0.7 + zoom * 0.08),
-    dots: [...dotParts].map(([step, parts]) => ({ step, d: parts.join('') })),
-    dotWidth: dark ? starR * 0.9 : inkR * 2,
-    haloWidth: dark ? starR * 2.4 : 0,
-    covers,
-    coverAlpha,
-    faces,
-    labels: placeLabels(atlas, frame, { scale, cx, cy }, faces, covers, artistNames, coverAlpha),
-    selection: frame.selected >= 0 ? { x: cx + xs[frame.selected] * scale, y: cy + ys[frame.selected] * scale } : undefined
+    frame, scale, cx, cy, half, tiles, faces, labels, names,
+    links: frame.selected < 0 ? undefined : {
+      hue: hues[frame.selected],
+      d: nearest(atlas.xs, atlas.ys, frame.selected, 5).map(j => `M${at(frame.selected)}L${at(j)}`).join('')
+    },
+    beads: [...beads].map(([key, b]) => ({ key, hue: b.hue, width: b.width, d: b.d.join(''), shine: b.shine.join('') }))
   };
 }
 
-/** the label economy: one collision pass in priority order, labels stepping around faces and covers and never pushed off their subject */
-function placeLabels(atlas: PreparedAtlas, frame: Frame, at: { scale: number; cx: number; cy: number }, faces: Scene['faces'], covers: Scene['covers'],
-  artistNames: { name: string; x: number; y: number }[], coverAlpha: number): Label[] {
-  const { width: W, height: H, view: { zoom } } = frame;
-  const { scale, cx, cy } = at;
-  const PAD = 2;
-  const MARGIN = 8;
-  const placed = [...faces.map(f => ({ x: f.x, y: f.y, hw: f.r + 2, hh: f.r + 2 })),
-    ...covers.map(c => ({ x: c.x, y: c.y, hw: c.size / 2 + 2, hh: c.size / 2 + 2 })),
-    ...(frame.keepOut ?? []).map(r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2, hw: r.w / 2, hh: r.h / 2 }))];
+/** one pass over every word on the map, biggest places first, so nothing lands on anything else */
+function placeLabels(atlas: PreparedAtlas, frame: Frame, { scale, cx, cy }: { scale: number; cx: number; cy: number }, half: Float32Array, drawn: number[]): Pick<Scene, 'labels' | 'names'> {
+  const { width: W, height: H } = frame;
+  const { field, data } = atlas;
+  type Box = { x: number; y: number; hw: number; hh: number };
+  const taken: Box[] = (frame.keepOut ?? []).map(r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2, hw: r.w / 2, hh: r.h / 2 }));
+  const covers: Box[] = drawn.map(i => ({ x: cx + field.x[i] * scale, y: cy + field.y[i] * scale, hw: half[i], hh: half[i] }));
+  const solid = covers.filter(c => c.hw > 8);
+  const free = (box: Box, over: Box[]) => !over.some(o => Math.abs(o.x - box.x) < o.hw + box.hw && Math.abs(o.y - box.y) < o.hh + box.hh);
   const labels: Label[] = [];
-  const fits = (x: number, halfW: number) => x - halfW >= MARGIN && x + halfW <= W - MARGIN;
-  const place = (x: number, y: number, w: number, h: number) => {
-    const hw = w / 2 + PAD;
-    const hh = h / 2 + PAD;
-    if (placed.some(p => Math.abs(x - p.x) < hw + p.hw && Math.abs(y - p.y) < hh + p.hh)) return false;
-    placed.push({ x, y, hw, hh });
-    return true;
-  };
-
-  const name = (list: Neighborhood[], alpha: number, max: number, size: number, weight: Label['weight'], kind: string) => {
-    if (alpha < 0.01) return;
-    let shown = 0;
-    for (const nb of list) {
-      if (shown >= max) break;
-      const x = cx + nb.x * scale;
-      const w = textWidth(nb.label, size);
-      if (!fits(x, w / 2)) continue;
-      for (const dy of [nb.top * scale - size, nb.y * scale, nb.bottom * scale + size + 6]) {
-        const y = cy + dy;
-        if (y < MARGIN + size || y > H - 40) continue;
-        if (place(x, y, w, size)) {
-          labels.push({ key: `${kind}${nb.id}`, text: nb.label, x, y, size, weight, alpha });
-          shown++;
-          break;
-        }
-      }
+  const names: Scene['names'] = [];
+  // a region and a group inside it can share a name, which only needs saying once
+  const seen = new Set<string>();
+  const place = (list: Neighborhood[], alpha: number, sizes: [number, number]) => {
+    // a name too faint to read is only clutter
+    if (alpha < 0.3) return;
+    let count = 0;
+    for (const n of list) {
+      if (count >= 6) break;
+      if (seen.has(n.label)) continue;
+      const size = Math.round((sizes[0] + (sizes[1] - sizes[0]) * Math.sqrt(n.count / list[0].count)) * 2) / 2;
+      const hw = textWidth(n.label, size) / 2 + 6;
+      const hh = size / 2 + 4;
+      const x = cx + n.x * scale;
+      if (x - hw < 8 || x + hw > W - 8) continue;
+      const spots = [[n.top, -size], [n.bottom, size], [n.top, -size * 2.2], [n.bottom, size * 2.2], [n.y, 0]].map(([v, dy]) => ({ v, dy, box: { x, y: cy + v * scale + dy, hw, hh } }))
+        .filter(({ box }) => box.y >= hh + 6 && box.y <= H - hh - 40 && free(box, taken));
+      const words = (box: Box) => ({ ...box, hw: hw - 6, hh: hh - 4 });
+      // clear of every cover if there's a spot for that, or else only of the ones too big to read a name across
+      const spot = spots.find(({ box }) => free(words(box), covers)) ?? spots.find(({ box }) => free(words(box), solid));
+      if (!spot) continue;
+      taken.push(spot.box);
+      names.push({ ...spot.box, place: n });
+      labels.push({ key: `p${n.id}:${list === atlas.regions}`, text: n.label, x: n.x, y: spot.v, dy: spot.dy, size, weight: '700', alpha, hue: n.step });
+      seen.add(n.label);
+      count++;
     }
   };
-  const C = TUNE.clusters;
-  name(atlas.regions, fadeOut(zoom, 1.7, 0.6), TUNE.labels.coarse.s, 13, '700', 'r');
-  name(atlas.clusters, fadeIn(zoom, 1.7, 0.6) * fadeOut(zoom, C.outStart, C.outRange), TUNE.labels.fine.s, 12, '600', 'c');
+  place(atlas.regions, fadeOut(scale, NAMES.regionsOut[0], NAMES.regionsOut[1]), [12, 15]);
+  place(atlas.groups, fadeIn(scale, NAMES.groupsIn[0], NAMES.groupsIn[1]) * fadeOut(scale, NAMES.groupsOut[0], NAMES.groupsOut[1]), [11.5, 13]);
 
-  const coverSize = new Map(covers.map(c => [c.i, c.size]));
-  const titleAlpha = 0.9 * fadeIn(zoom, 4.5, 1);
-  if (titleAlpha > 0.01) {
-    let shown = 0;
-    for (let k = 0; k < atlas.byPopularity.length && shown < TUNE.labels.titles.s; k++) {
-      const i = atlas.byPopularity[k];
-      const x = cx + atlas.xs[i] * scale;
-      const y = cy + atlas.ys[i] * scale - (coverAlpha > 0.5 ? (coverSize.get(i) ?? 0) / 2 + 9 : 10);
-      if (x < 0 || x > W || y < MARGIN || y > H - 40) continue;
-      let text = atlas.data.points[i].title;
-      if (!text) continue;
-      if (text.length > 22) text = text.slice(0, 21) + '…';
-      const w = textWidth(text, 11);
-      if (fits(x, w / 2) && place(x, y, w, 11)) {
-        labels.push({ key: `t${i}`, text, x, y, size: 11, weight: '600', alpha: titleAlpha });
-        shown++;
-      }
-    }
+  if (scale > 1000) for (const i of field.order) {
+    const h = half[i];
+    if (i >= data.points.length || h < 18) continue;
+    const x = cx + field.x[i] * scale;
+    const y = cy + field.y[i] * scale;
+    if (x < 0 || x > W || y < 0 || y > H) continue;
+    const both = h > 34;
+    const room = 2 * h + 14;
+    const box = { x, y: y + h + (both ? 17 : 10), hw: room / 2 - 2, hh: both ? 14 : 7 };
+    if (!free(box, taken) || !free({ ...box, hh: box.hh - 3 }, solid.filter(o => o.y > y + 1))) continue;
+    taken.push(box);
+    const alpha = clamp01((h - 18) / 5);
+    labels.push({ key: `t${i}`, text: fitText(data.points[i].title, room, 10.5), x: field.x[i], y: field.y[i], under: i, dy: 10, size: 10.5, weight: '600', alpha });
+    if (both) labels.push({ key: `a${i}`, text: fitText(data.points[i].artist, room, 10), x: field.x[i], y: field.y[i], under: i, dy: 23, size: 10, weight: '500', alpha: alpha * 0.62 });
   }
-
-  const artistAlpha = Math.min(0.8, fadeIn(zoom, 2, 1));
-  let shown = 0;
-  for (const a of artistNames) {
-    if (shown >= TUNE.labels.artists.s) break;
-    if (a.y < MARGIN || a.y > H - 40) continue;
-    const text = a.name.length > 24 ? a.name.slice(0, 22) + '…' : a.name;
-    const w = textWidth(text, 10);
-    if (fits(a.x, w / 2) && place(a.x, a.y, w, 10)) {
-      labels.push({ key: `a${a.name}`, text, x: a.x, y: a.y, size: 10, weight: '500', alpha: artistAlpha });
-      shown++;
-    }
-  }
-  return labels;
+  return { labels, names };
 }
+

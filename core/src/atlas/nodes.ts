@@ -9,30 +9,38 @@ export function spread(xs: ArrayLike<number>, ys: ArrayLike<number>, gap = GAP, 
   const n = xs.length;
   const x = Float32Array.from(xs);
   const y = Float32Array.from(ys);
+  let pairs: number[] = [];
   for (let round = 0; round < rounds; round++) {
-    const grid = cells(x, y, gap);
-    let moved = 0;
-    for (let i = 0; i < n; i++) {
-      eachNear(grid, x[i], y[i], gap, j => {
-        if (j <= i) return;
-        let dx = x[j] - x[i];
-        let dy = y[j] - y[i];
-        let d = Math.hypot(dx, dy);
-        if (d >= gap) return;
-        if (d < 1e-6) {
-          // the same spot: part them in a direction that depends only on which tracks they are
-          const angle = (i * 2.399963 + j) % (Math.PI * 2);
-          dx = Math.cos(angle);
-          dy = Math.sin(angle);
-          d = 1;
-          const push = gap / 2;
-          x[i] -= dx * push; y[i] -= dy * push; x[j] += dx * push; y[j] += dy * push;
-        } else {
-          const push = (gap - d) / 2 / d;
-          x[i] -= dx * push; y[i] -= dy * push; x[j] += dx * push; y[j] += dy * push;
-        }
-        moved++;
-      });
+    // tracks move a little each round, so who's close enough to matter only needs a look now and then
+    if (round % 8 === 0) {
+      pairs = [];
+      const grid = cells(x, y, gap);
+      for (let i = 0; i < n; i++) eachNear(grid, x[i], y[i], gap, j => { if (j > i) pairs.push(i, j); });
+    }
+    let moved = false;
+    for (let k = 0; k < pairs.length; k += 2) {
+      const i = pairs[k];
+      const j = pairs[k + 1];
+      let dx = x[j] - x[i];
+      let dy = y[j] - y[i];
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= gap * gap) continue;
+      let push: number;
+      if (d2 < 1e-12) {
+        // the same spot: part them in a direction that depends only on which tracks they are
+        const angle = (i * 2.399963 + j) % (Math.PI * 2);
+        dx = Math.cos(angle);
+        dy = Math.sin(angle);
+        push = gap / 2;
+      } else {
+        const d = Math.sqrt(d2);
+        push = (gap - d) / 2 / d;
+      }
+      x[i] -= dx * push;
+      y[i] -= dy * push;
+      x[j] += dx * push;
+      y[j] += dy * push;
+      moved = true;
     }
     if (!moved) break;
   }
@@ -93,6 +101,11 @@ export function nodeField(nodes: NodeSpec[]): NodeField {
 const REFERENCE = 500;
 export const NODE = { quiet: 2.7, loud: 19, maxTile: 60, face: [7, 19], maxFace: 28, gap: 1.5, bead: 3.9, tile: 5.2 };
 
+/** drawn smaller than this, a tap means "take me there" rather than "this track" */
+export const TOO_SMALL = 7;
+/** px per map unit where names hand over: regions, then the smaller groups inside them, then tracks */
+export const NAMES = { regionsOut: [1000, 500], groupsIn: [900, 500], groupsOut: [3600, 1600] };
+
 /** how big a node wants to be, as half its width in px. quiet tracks catch up with loud ones on the way in */
 export function wantedHalf(weight: number, round: boolean, scale: number): number {
   const r = scale / REFERENCE;
@@ -132,4 +145,17 @@ export function weights(points: { plays: number; likes: number }[]): Float32Arra
   const raw = points.map(p => Math.log1p(p.plays + 4 * p.likes));
   const top = Math.max(1, ...raw);
   return Float32Array.from(raw, v => Math.pow(v / top, 1.8));
+}
+
+/** the few tracks number `i` sits closest to: what it sounds most like */
+export function nearest(xs: ArrayLike<number>, ys: ArrayLike<number>, i: number, count: number): number[] {
+  const apart = (j: number) => (xs[j] - xs[i]) ** 2 + (ys[j] - ys[i]) ** 2;
+  const found: number[] = [];
+  for (let j = 0; j < xs.length; j++) {
+    if (j === i || (found.length === count && apart(j) >= apart(found[count - 1]))) continue;
+    found.push(j);
+    found.sort((a, b) => apart(a) - apart(b));
+    found.length = Math.min(found.length, count);
+  }
+  return found;
 }

@@ -8,6 +8,10 @@ export function hueAt(x: number, y: number): number {
   return (255 + 150 * x + 55 * y + 720) % 360;
 }
 
+/** clients draw the drift in this many colours */
+export const HUES = 36;
+export const hueStep = (x: number, y: number) => Math.round((hueAt(x, y) / 360) * HUES) % HUES;
+
 export function oklch(l: number, c: number, h: number): Rgb {
   const a = c * Math.cos((h * Math.PI) / 180);
   const b = c * Math.sin((h * Math.PI) / 180);

@@ -1,96 +1,199 @@
-import { memo, useState } from 'react';
-import { Image, StyleSheet, View, type ImageStyle } from 'react-native';
-import Svg, { Circle, Defs, G, Path, RadialGradient, Stop, Text as SvgText } from 'react-native-svg';
-import { thumbnailUrl } from '@plyr/next-core/artwork';
-import { faceTint, hueColors, inkOf, lighten, rgba, type HueColors } from '@plyr/next-core/atlas/palette';
-import type { AtlasArtist } from '@plyr/next-core/atlas/types';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Image, StyleSheet, View } from 'react-native';
+import Svg, { G, Path, Text as SvgText } from 'react-native-svg';
+import { artworkSources } from '@plyr/next-core/artwork';
+import { rgba } from '@plyr/next-core/atlas/palette';
+import { pngUrl } from '@plyr/next-core/atlas/png';
+import { hueStep, HUES, oklch } from '@plyr/next-core/atlas/sky';
+import type { AtlasView } from '@plyr/next-core/atlas/view';
 import { Text } from '../Text';
-import type { PreparedAtlas, Scene } from './scene';
+import { atlasFog, project, raised, STOPS, type Label, type PreparedAtlas, type Scene } from './scene';
 
-const GLOW_STOPS = [0, 0.2, 0.4, 0.6, 0.8, 1];
-const FLOOR = Math.exp(-3);
+const note = require('../../assets/atlas-note.png');
+/** points per map unit in the world everything on the map is laid out in; the camera scales that world to the screen */
+const UNIT = 400;
+/** every cover is laid out this wide, the widest one is ever drawn, and scaled down from there */
+const BOX = 120;
+/** widths a cover's picture is decoded at, so a small one is sharp without costing what a big one does */
+const PICTURES = [18, 36, 68, BOX];
+const FOG = 256;
+const zooms = STOPS.map(scale => scale / UNIT);
 
-/** a glow's gaussian falloff, drifting core -> mid -> edge as it fades, as on the web */
-function glowStops(c: HueColors) {
-  return GLOW_STOPS.map(t => {
-    const [from, to, f] = t < 0.5 ? [c.core, c.mid, t * 2] : [c.mid, c.edge, (t - 0.5) * 2];
-    const color = rgba([0, 1, 2].map(k => Math.round(from[k] + (to[k] - from[k]) * f)) as HueColors['core'], 1);
-    return { t, color, opacity: (Math.exp(-3 * t * t) - FLOOR) / (1 - FLOOR) };
-  });
+/** `scale` would scale depth too, and iOS then draws the whole map at its small size and stretches it */
+const flat = <T,>(by: T) => [{ scaleX: by }, { scaleY: by }] as const;
+
+const degrees = (step: number) => (step / HUES) * 360;
+const beadColor = (step: number, dark: boolean) => rgba(dark ? oklch(0.74, 0.11, degrees(step)) : oklch(0.6, 0.15, degrees(step)), 1);
+const shineColor = (step: number) => rgba(oklch(0.88, 0.07, degrees(step)), 1);
+const tileColor = (step: number, dark: boolean) => rgba(dark ? oklch(0.44, 0.105, degrees(step)) : oklch(0.78, 0.105, degrees(step)), 1);
+
+/** Where the camera is, on the native side: moving it moves the map without drawing anything again. */
+export interface Camera { x: Animated.Value; y: Animated.Value; s: Animated.Value; /** what `s` was last set to */ at: number; /** keeps words one size as the world scales */ upright: ReturnType<typeof Animated.divide> }
+
+const placed = (view: AtlasView, width: number, height: number) => {
+  const { cx, cy, scale } = project({ width, height, view });
+  return { x: cx, y: cy, s: scale / UNIT };
+};
+export function createCamera(view: AtlasView, width: number, height: number): Camera {
+  const at = placed(view, width, height);
+  const s = new Animated.Value(at.s, { useNativeDriver: true });
+  return { x: new Animated.Value(at.x, { useNativeDriver: true }), y: new Animated.Value(at.y, { useNativeDriver: true }), s, at: at.s, upright: Animated.divide(1, s) };
+}
+export function pointCamera(camera: Camera, view: AtlasView, width: number, height: number) {
+  const at = placed(view, width, height);
+  camera.x.setValue(at.x);
+  camera.y.setValue(at.y);
+  // every cover's size follows the zoom, so a pan leaves it alone
+  if (at.s === camera.at) return;
+  camera.at = at.s;
+  camera.s.setValue(at.s);
 }
 
-/** bsky serves a small avatar rendition beside the full one */
-const smallAvatar = (url: string) => url.replace('/img/avatar/plain/', '/img/avatar_thumbnail/plain/');
+/** which of PICTURES covers a node this big */
+const sharpness = (half: number) => PICTURES.findIndex(width => width >= Math.min(BOX, half * 2));
+const picture = (uri: string, sharp: number) => artworkSources(uri, PICTURES[sharp], 3);
 
-/** The drawn map for one committed view. Pinches and pans move it whole; it is drawn again when they settle. */
-export const AtlasLayers = memo(function AtlasLayers({ atlas, scene, fontFamily, background, accent }: { atlas: PreparedAtlas; scene: Scene; fontFamily?: string; background: string; accent: string }) {
-  const { width: W, height: H, dark, overscan } = scene.frame;
+/** start loading the covers a scene will show, while the map is still on its way there */
+export function prefetch(atlas: PreparedAtlas, scene: Scene) {
+  for (const i of scene.tiles) {
+    const { thumb } = atlas.data.points[i];
+    if (thumb) void Image.prefetch(picture(thumb, sharpness(scene.half[i]))[0]).catch(() => {});
+  }
+}
+
+/** The map, laid out once per track in a world the camera moves. A new `scene` only changes what's out there. */
+export const AtlasLayers = memo(function AtlasLayers({ atlas, scene, camera, dark, fontFamily, background, sliding, still }: { atlas: PreparedAtlas; scene: Scene; camera: Camera; dark: boolean; fontFamily?: string; background: string; /** the map is being dragged, not zoomed */ sliding: boolean; /** no fading, for reduced motion */ still: boolean }) {
+  const { width: W, height: H, overscan, selected } = scene.frame;
   const ox = W * overscan;
   const oy = H * overscan;
-  const hues = new Map<number, HueColors>();
-  const hue = (step: number) => {
-    let c = hues.get(step);
-    if (!c) hues.set(step, (c = hueColors(step, dark)));
-    return c;
-  };
-  const glowSteps = [...new Set([...scene.regionGlows, ...scene.clusterGlows].map(g => g.step))];
-  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-    <Svg width={W + 2 * ox} height={H + 2 * oy} viewBox={`${-ox} ${-oy} ${W + 2 * ox} ${H + 2 * oy}`} style={{ position: 'absolute', left: -ox, top: -oy }}>
-      <Defs>
-        {glowSteps.map(step => <RadialGradient key={step} id={`glow${step}`} cx="50%" cy="50%" r="50%">
-          {glowStops(hue(step)).map(s => <Stop key={s.t} offset={s.t} stopColor={s.color} stopOpacity={s.opacity} />)}
-        </RadialGradient>)}
-      </Defs>
-      {scene.regionGlows.length > 0 && <G opacity={scene.regionAlpha}>
-        {scene.regionGlows.map(g => <Circle key={g.key} cx={g.x} cy={g.y} r={g.r} fill={`url(#glow${g.step})`} opacity={g.opacity} />)}
-      </G>}
-      {scene.clusterGlows.length > 0 && <G opacity={scene.clusterAlpha}>
-        {scene.clusterGlows.map(g => <Circle key={g.key} cx={g.x} cy={g.y} r={g.r} fill={`url(#glow${g.step})`} opacity={g.opacity} />)}
-      </G>}
-      {scene.links.map(l => <Path key={l.step} d={l.d} stroke={rgba(hue(l.step).mid, 1)} strokeOpacity={scene.linkAlpha} strokeWidth={scene.linkWidth} fill="none" />)}
-      {scene.dots.map(dot => dark
-        ? <G key={dot.step} fill="none" strokeLinecap="round">
-          <Path d={dot.d} stroke={rgba(hue(dot.step).core, 1)} strokeOpacity={0.28} strokeWidth={scene.haloWidth} />
-          <Path d={dot.d} stroke={rgba(lighten(hue(dot.step).core, 0.42), 1)} strokeOpacity={0.9} strokeWidth={scene.dotWidth} />
-        </G>
-        : <Path key={dot.step} d={dot.d} fill="none" strokeLinecap="round" stroke={rgba(inkOf(hue(dot.step)), 1)} strokeOpacity={0.8} strokeWidth={scene.dotWidth} />)}
-    </Svg>
-    {scene.covers.map(c => <PointCover key={c.i} uri={atlas.data.points[c.i].thumb}
-      style={{ position: 'absolute', left: c.x - c.size / 2, top: c.y - c.size / 2, width: c.size, height: c.size, borderRadius: Math.max(2, c.size * 0.08), opacity: scene.coverAlpha }} />)}
-    {scene.faces.map(f => <Face key={atlas.data.artists[f.i].did} artist={atlas.data.artists[f.i]} x={f.x} y={f.y} r={f.r} dark={dark} fontFamily={fontFamily} />)}
-    <Svg width={W} height={H} style={StyleSheet.absoluteFill}>
-      {scene.selection && <Circle cx={scene.selection.x} cy={scene.selection.y} r={10} fill="none" stroke={accent} strokeWidth={3} />}
-      {scene.labels.map(l => <G key={l.key} opacity={l.alpha}>
-        <SvgText x={l.x} y={l.y} fontSize={l.size} fontWeight={l.weight} fontFamily={fontFamily} textAnchor="middle" alignmentBaseline="middle"
-          stroke={background} strokeWidth={4} strokeLinejoin="round" strokeOpacity={0.85} fill={background}>{l.text}</SvgText>
-        <SvgText x={l.x} y={l.y} fontSize={l.size} fontWeight={l.weight} fontFamily={fontFamily} textAnchor="middle" alignmentBaseline="middle"
-          fill={dark ? '#f2f2f2' : '#171717'}>{l.text}</SvgText>
-      </G>)}
-    </Svg>
-  </View>;
+  const light = useMemo(() => {
+    const { x, y, size, pixels, rgba: values } = atlasFog(atlas, dark);
+    return { x, y, size, uri: pngUrl(values, pixels, pixels) };
+  }, [atlas, dark]);
+  const fogAlpha = useMemo(() => {
+    const full = dark ? 0.44 : 0.62;
+    return camera.s.interpolate({ inputRange: [800 / UNIT, 3400 / UNIT], outputRange: [full, full * 0.3], extrapolate: 'clamp' });
+  }, [camera, dark]);
+  const points = atlas.data.points;
+  // While the map only slides, iOS moves one flattened picture of it rather than every cover. That picture has to stay under
+  // 2.5 screens, so it's cut to the area laid out, which lines up for as long as the zoom doesn't change.
+  const cut = sliding && { left: -scene.cx - ox, top: -scene.cy - oy, width: W + 2 * ox, height: H + 2 * oy, overflow: 'hidden' as const };
+  const origin = sliding && { left: scene.cx + ox, top: scene.cy + oy };
+  const zoomed = { transform: [...flat(camera.s)] };
+  return <Animated.View pointerEvents="none" style={[styles.origin, { transform: [{ translateX: camera.x }, { translateY: camera.y }] }]}>
+    <Animated.View style={[styles.origin, zoomed]}>
+      <Animated.Image source={{ uri: light.uri }} fadeDuration={0} style={[styles.fog, {
+        opacity: fogAlpha, transform: [{ translateX: light.x * UNIT }, { translateY: light.y * UNIT }, ...flat(light.size * UNIT / FOG)]
+      }]} />
+    </Animated.View>
+    <View collapsable={false} shouldRasterizeIOS={sliding} style={[styles.origin, cut]}>
+      <Animated.View style={[styles.origin, zoomed, origin]}>
+        {/* specks are too many to size one by one, so they're one drawing, made again as the zoom moves on */}
+        <View style={[styles.drawing, { transform: [...flat(UNIT / scene.scale), { translateX: -scene.cx - ox }, { translateY: -scene.cy - oy }] }]}>
+          <Svg width={W + 2 * ox} height={H + 2 * oy} viewBox={`${-ox} ${-oy} ${W + 2 * ox} ${H + 2 * oy}`}>
+            {scene.beads.map(b => <G key={b.key} fill="none" strokeLinecap="round">
+              <Path d={b.d} stroke={beadColor(b.hue, dark)} strokeOpacity={0.86} strokeWidth={b.width} />
+              {dark && !!b.shine && <Path d={b.shine} stroke={shineColor(b.hue)} strokeOpacity={0.55} strokeWidth={b.width * 0.42} />}
+            </G>)}
+            {scene.links && <Path d={scene.links.d} stroke={beadColor(scene.links.hue, dark)} strokeOpacity={0.55} strokeWidth={1.25} fill="none" />}
+          </Svg>
+        </View>
+        {scene.tiles.map(i => <Tile key={i} atlas={atlas} i={i} camera={camera} sharp={sharpness(scene.half[i])} dark={dark} picked={i === selected} />)}
+        {scene.faces.map(i => <Face key={i} atlas={atlas} i={i} camera={camera} dark={dark} fontFamily={fontFamily} />)}
+        {scene.labels.map(l => <Words key={l.key} label={l} title={l.under === undefined ? undefined : points[l.under].title} atlas={atlas} camera={camera} picked={l.under === selected} dark={dark} fontFamily={fontFamily} background={background} still={still} />)}
+      </Animated.View>
+    </View>
+  </Animated.View>;
 });
 
-/** a track's cover, or its stored thumbnail when an old upload's original is gone */
-function PointCover({ uri, style }: { uri: string; style: ImageStyle }) {
-  const [missing, setMissing] = useState(false);
-  return <Image source={{ uri: missing ? thumbnailUrl(uri) : uri }} accessibilityIgnoresInvertColors onError={() => setMissing(!!uri)} style={style} />;
+/** a node's half-width in world points, wherever the camera is */
+function useHalf(atlas: PreparedAtlas, i: number, camera: Camera, picked = false) {
+  return useMemo(() => camera.s.interpolate({
+    inputRange: zooms, extrapolate: 'clamp',
+    outputRange: STOPS.map((scale, k) => UNIT * (picked ? raised(atlas.sizes[k][i] * scale) / scale : atlas.sizes[k][i]))
+  }), [atlas, i, camera, picked]);
 }
 
-/** an artist's face, or a tinted disk with their initial while it loads or when they have none */
-function Face({ artist, x, y, r, dark, fontFamily }: { artist: AtlasArtist; x: number; y: number; r: number; dark: boolean; fontFamily?: string }) {
-  const [shown, setShown] = useState(false);
+function useNode(atlas: PreparedAtlas, i: number, camera: Camera, picked = false) {
+  const half = useHalf(atlas, i, camera, picked);
+  return useMemo(() => ({
+    left: atlas.field.x[i] * UNIT - BOX / 2, top: atlas.field.y[i] * UNIT - BOX / 2, zIndex: picked ? 1 : 0,
+    transform: [...flat(Animated.multiply(half, 2 / BOX))]
+  }), [atlas, i, half, picked]);
+}
+
+/** A track: its cover over the colour of its place, or a note on that colour when it has no art. */
+const Tile = memo(function Tile({ atlas, i, camera, sharp, dark, picked }: { atlas: PreparedAtlas; i: number; camera: Camera; sharp: number; dark: boolean; picked: boolean }) {
+  const node = useNode(atlas, i, camera, picked);
+  const { thumb } = atlas.data.points[i];
   const [failed, setFailed] = useState(false);
-  const [red, green, blue] = faceTint(artist.did, dark);
-  const box = { position: 'absolute' as const, left: x - r, top: y - r, width: 2 * r, height: 2 * r, borderRadius: r };
-  return <>
-    {!shown && <View style={[box, styles.disk, { backgroundColor: `rgb(${red},${green},${blue})` }]}>
-      {r >= 8 && <Text style={{ color: dark ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.7)', fontSize: Math.round(r * 0.9), fontWeight: '600', fontFamily }}>
-        {(artist.name || artist.handle || '?').charAt(0).toLowerCase()}
-      </Text>}
-    </View>}
-    {artist.avatar && !failed && <Image source={{ uri: smallAvatar(artist.avatar) }} style={box} accessibilityIgnoresInvertColors
-      onLoad={() => setShown(true)} onError={() => setFailed(true)} />}
-  </>;
+  return <Animated.View style={[styles.tile, { backgroundColor: tileColor(atlas.hues[i], dark) }, node]}>
+    {picked && <View style={[styles.ring, { borderColor: dark ? '#fff' : '#111' }]} />}
+    {thumb && !failed ? <Picture uri={thumb} sharp={sharp} onFail={() => setFailed(true)} />
+      : <Image source={note} fadeDuration={0} tintColor={dark ? '#fff' : '#000'} style={[styles.whole, { opacity: dark ? 0.5 : 0.4 }]} />}
+  </Animated.View>;
+});
+
+/** a cover at the sharpness it's drawn at; the last one stays up until the next has loaded */
+function Picture({ uri, sharp, onFail }: { uri: string; sharp: number; onFail: () => void }) {
+  const [shown, setShown] = useState(sharp);
+  const [misses, setMisses] = useState(0);
+  const missed = () => {
+    if (misses + 1 < picture(uri, sharp).length) setMisses(misses + 1);
+    else onFail();
+  };
+  return <>{(shown === sharp ? [sharp] : [shown, sharp]).map(step => {
+    const width = PICTURES[step];
+    const sources = picture(uri, step);
+    return <Image key={step} source={{ uri: sources[Math.min(misses, sources.length - 1)] }} fadeDuration={0} accessibilityIgnoresInvertColors
+      onLoad={step === sharp ? () => setShown(step) : undefined} onError={step === sharp ? missed : undefined}
+      style={[styles.picture, { width, height: width, borderRadius: width * 0.2, transform: [...flat(BOX / width)] }]} />;
+  })}</>;
 }
 
-const styles = StyleSheet.create({ disk: { alignItems: 'center', justifyContent: 'center' } });
+/** an artist's face, or a disk with their initial while it loads or when they have none */
+const Face = memo(function Face({ atlas, i, camera, dark, fontFamily }: { atlas: PreparedAtlas; i: number; camera: Camera; dark: boolean; fontFamily?: string }) {
+  const node = useNode(atlas, i, camera);
+  const artist = atlas.people[i - atlas.data.points.length];
+  const [failed, setFailed] = useState(0);
+  const source = artist.avatar ? artworkSources(artist.avatar, 32, 3)[failed] : undefined;
+  return <Animated.View style={[styles.face, { backgroundColor: beadColor(hueStep(artist.cx, artist.cy), dark) }, node]}>
+    <Text style={{ color: dark ? '#0a0a0a' : '#fff', fontSize: BOX * 0.47, fontWeight: '600', fontFamily }}>{(artist.name || artist.handle || '?').charAt(0).toLowerCase()}</Text>
+    {source && <Image source={{ uri: source }} fadeDuration={0} accessibilityIgnoresInvertColors onError={() => setFailed(count => count + 1)} style={[styles.whole, styles.round]} />}
+  </Animated.View>;
+});
+
+/** a place's name, or a title under its cover: always upright size, fading in rather than popping up */
+function Words({ label: l, title, atlas, camera, picked, dark, fontFamily, background, still }: { label: Label; title?: string; atlas: PreparedAtlas; camera: Camera; picked: boolean; dark: boolean; fontFamily?: string; background: string; still: boolean }) {
+  const half = useHalf(atlas, l.under ?? 0, camera, picked);
+  const shown = useRef(new Animated.Value(still ? l.alpha : 0)).current;
+  useEffect(() => {
+    Animated.timing(shown, { toValue: l.alpha, duration: still ? 0 : 160, useNativeDriver: true, isInteraction: false }).start();
+  }, [shown, l.alpha, still]);
+  const width = Math.ceil(l.text.length * l.size * 0.8) + 16;
+  const height = Math.ceil(l.size * 1.6) + 6;
+  const words = { x: width / 2, y: height / 2, fontSize: l.size, fontWeight: l.weight, fontFamily, textAnchor: 'middle', alignmentBaseline: 'middle' } as const;
+  const ink = l.hue === undefined ? (dark ? '#fff' : '#111') : rgba(dark ? oklch(0.95, 0.035, degrees(l.hue)) : oklch(0.3, 0.07, degrees(l.hue)), 1);
+  return <Animated.View accessibilityLabel={title} style={[styles.spot, { left: l.x * UNIT, top: l.y * UNIT, opacity: shown }, {
+    transform: l.under === undefined ? [...flat(camera.upright)] : [{ translateY: half }, ...flat(camera.upright)]
+  }]}>
+    <Svg width={width} height={height} style={{ position: 'absolute', left: -width / 2, top: l.dy - height / 2 }}>
+      <SvgText {...words} stroke={background} strokeWidth={3.5} strokeLinejoin="round" strokeOpacity={0.75} fill={background}>{l.text}</SvgText>
+      <SvgText {...words} fill={ink}>{l.text}</SvgText>
+    </Svg>
+  </Animated.View>;
+}
+
+const styles = StyleSheet.create({
+  // no size of its own: everything on it hangs off the map's origin
+  origin: { position: 'absolute', left: 0, top: 0, width: 0, height: 0 },
+  drawing: { position: 'absolute', left: 0, top: 0, transformOrigin: 'left top' },
+  fog: { position: 'absolute', left: 0, top: 0, width: FOG, height: FOG, transformOrigin: 'left top' },
+  spot: { position: 'absolute', width: 0, height: 0, zIndex: 2 },
+  tile: { position: 'absolute', width: BOX, height: BOX, borderRadius: BOX * 0.2 },
+  ring: { position: 'absolute', left: -5, top: -5, right: -5, bottom: -5, borderWidth: 5, borderRadius: BOX * 0.2 + 5 },
+  face: { position: 'absolute', width: BOX, height: BOX, borderRadius: BOX / 2, alignItems: 'center', justifyContent: 'center' },
+  whole: { position: 'absolute', left: 0, top: 0, width: BOX, height: BOX },
+  picture: { position: 'absolute', left: 0, top: 0, transformOrigin: 'left top' },
+  round: { borderRadius: BOX / 2 }
+});
