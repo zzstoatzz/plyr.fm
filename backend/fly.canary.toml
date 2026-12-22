@@ -24,6 +24,8 @@ primary_region = "sjc"
   LIKE_COLLECTION_NSID = "fm.plyr.like"
   COMMENT_COLLECTION_NSID = "fm.plyr.comment"
   PROFILE_COLLECTION_NSID = "fm.plyr.actor.profile"
+  # listTracks and getTags read the same for everyone; a copy this old may answer
+  LIST_TTL_SECONDS = "20"
   MAX_CONNECTIONS = "128"
   MODE = "api"
   # the confidential web client; the signing key is a secret (deploy-next.yml)
@@ -69,7 +71,9 @@ primary_region = "sjc"
     timeout = "2s"
     grace_period = "5s"
     method = "GET"
-    path = "/ready"
+    # not /ready: that waits for a database connection, and failing it takes the
+    # only machine out of service, so busy reads would lock out every request
+    path = "/health"
 
 [[restart]]
   policy = "always"

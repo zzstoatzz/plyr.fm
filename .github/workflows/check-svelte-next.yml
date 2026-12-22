@@ -1,7 +1,25 @@
 name: check next svelte web
 
-# Checks a pull request. Tangled ships the site (.tangled/workflows/web.yml).
 on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deploy Next web or verify the live browser
+        type: choice
+        options:
+          [
+            live,
+            verify-live-upload-consent,
+            verify-live-jam,
+            verify-live-like,
+            verify-live-publish,
+            verify-live-not-found,
+            verify-live-images,
+            verify-live-playback,
+            verify-live-access-picker,
+            sweep-live-test-tracks,
+          ]
+        default: live
   pull_request:
     paths:
       - "web/**"
@@ -11,18 +29,67 @@ on:
       - "vendor/**"
       - "scripts/check-*.mjs"
       - ".github/workflows/check-svelte-next.yml"
+      - ".github/actions/next-web-source-key/**"
+  # a merge to main ships next web live, like the next api; next has no users to protect
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "core/**"
+      - "package.json"
+      - "bun.lock"
+      - "vendor/**"
+      - "scripts/check-*.mjs"
+      - ".github/workflows/check-svelte-next.yml"
+      - ".github/actions/next-web-source-key/**"
 
 permissions:
   contents: read
 
 # A newer push to a PR replaces the run for the older one.
 concurrency:
-  group: next-svelte-web-${{ github.ref }}
-  cancel-in-progress: true
+  group: next-svelte-web-${{ github.event_name == 'workflow_dispatch' && inputs.target || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A merge whose next web source already passed every check on its PR skips
+  # straight to the deploy (nate's call, 2026-11-23). The PR proves it with an
+  # artifact named after a hash of everything this workflow watches, this file
+  # included, so a PR that edits the checks can't vouch for the ones main runs.
+  # Any lookup failure means "run the checks".
+  gate:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      verified: ${{ steps.lookup.outputs.verified }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: source
+        uses: ./.github/actions/next-web-source-key
+      - id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.source.outputs.key }}
+        run: |
+          found="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=next-web-verified-$KEY&per_page=20" \
+            --jq '[.artifacts[] | select(.expired | not)] | length' 2> /dev/null || echo 0)"
+          if [ "${found:-0}" -gt 0 ]; then
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+            echo "next web source $KEY already passed check + browser on its PR; deploying without re-running them" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # The gate: types, boundaries, unit tests and the build. Fast, so a PR knows within about 30s.
   check:
+    needs: gate
+    if: >-
+      !cancelled() && needs.gate.outputs.verified != 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.target == 'live')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -46,6 +113,10 @@ jobs:
 
   # The browser checks, side by side instead of one after another.
   browser:
+    needs: gate
+    if: >-
+      !cancelled() && needs.gate.outputs.verified != 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.target == 'live')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -110,4 +181,332 @@ jobs:
         with:
           name: next-svelte-screens-${{ matrix.name }}
           path: ${{ runner.temp }}/next-svelte-screens/${{ matrix.name }}
+          if-no-files-found: ignore
+
+  # a PR that passed everything vouches for its exact source (see gate)
+  mark-verified:
+    # gate is skipped on PRs, which would skip this too without the explicit results
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      needs.check.result == 'success' && needs.browser.result == 'success'
+    needs: [check, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - id: source
+        uses: ./.github/actions/next-web-source-key
+      - env:
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/verified"
+          printf 'pr=%s\nsha=%s\nrun=%s\n' "$PR" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/verified/source.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: next-web-verified-${{ steps.source.outputs.key }}
+          path: ${{ runner.temp }}/verified
+          retention-days: 14
+
+  deploy:
+    needs: [gate, check, browser]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || inputs.target == 'live') &&
+      (needs.gate.outputs.verified == 'true' || (needs.check.result == 'success' && needs.browser.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: next-svelte-web-pages-${{ inputs.target || 'live' }}
+    env:
+      PUBLIC_SITE_URL: https://plyr.fm
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - run: bun run build
+      - name: check browser access to Next
+        run: |
+          check_origin() {
+            curl -fsS -D - -o /dev/null -H "Origin: $PUBLIC_SITE_URL" "$@" |
+              tr -d '\r' | grep -ix "access-control-allow-origin: $PUBLIC_SITE_URL"
+          }
+          check_origin https://api.plyr.fm/health
+          check_origin -X OPTIONS -H 'Access-Control-Request-Method: POST' https://jams.next.plyr.fm/v1/playback/join
+          check_origin -X OPTIONS -H 'Access-Control-Request-Method: POST' https://plyr-next-audio.n8-3e9.workers.dev/v1/genres
+      - name: select Next Pages deployment
+        id: pages
+        env:
+          TARGET: ${{ inputs.target || 'live' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test "$TARGET" = live
+          project=plyr-fm-next
+          details=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$project")
+          branch=$(jq -er '.result
+            | select(.name == "plyr-fm-next" and (.domains | index("plyr.fm")) and (.domains | index("next.plyr.fm")))
+            | select(.domains | all(. != "api.plyr.fm"))
+            | .production_branch | select(test("^[A-Za-z0-9._/-]+$"))' <<< "$details")
+          rollback=$(jq -er '.result.canonical_deployment | select(.environment == "production") | .id | select(length > 0)' <<< "$details")
+          printf 'project=%s\nbranch=%s\n' "$project" "$branch" >> "$GITHUB_OUTPUT"
+          printf 'Previous Next Pages deployment: `%s`\n' "$rollback" >> "$GITHUB_STEP_SUMMARY"
+      - name: deploy Svelte to Next Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          wranglerVersion: "4.158.0"
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy web/build --project-name ${{ steps.pages.outputs.project }} --branch ${{ steps.pages.outputs.branch }} --commit-hash ${{ github.sha }}
+      - name: verify deployed clients and callback
+        run: |
+          for attempt in {1..12}; do
+            if curl -fsS "$PUBLIC_SITE_URL/oauth/callback?commit=$GITHUB_SHA" -o "$RUNNER_TEMP/next-callback.html" &&
+              cmp -s build/index.html "$RUNNER_TEMP/next-callback.html"; then break; fi
+            sleep 5
+          done
+          cmp build/index.html "$RUNNER_TEMP/next-callback.html"
+          # the new page can reach an edge before its chunks do; the live checks start right after this
+          for attempt in {1..12}; do
+            missing=0
+            for chunk in build/_app/immutable/entry/*.js build/_app/immutable/nodes/*.js; do
+              type=$(curl -fsS -o /dev/null -w '%{content_type}' "$PUBLIC_SITE_URL/${chunk#build/}") || type=
+              [[ $type == *javascript* ]] || { missing=1; break; }
+            done
+            [[ $missing == 0 ]] && break
+            sleep 5
+          done
+          [[ $missing == 0 ]] || { echo "chunks of this build are not served yet"; exit 1; }
+          for client in oauth-client-metadata.json oauth-confidential-client-metadata.json oauth-native-client-metadata.json; do
+            curl -fsS "$PUBLIC_SITE_URL/$client?commit=$GITHUB_SHA" |
+              jq -S . > "$RUNNER_TEMP/$client"
+            jq -S . "build/$client" | diff - "$RUNNER_TEMP/$client"
+          done
+      - name: recheck plyr.fm and next.plyr.fm
+        if: always() && (inputs.target || 'live') == 'live' && steps.pages.outcome == 'success'
+        run: |
+          curl -fsS https://plyr.fm/ -o /dev/null
+          curl -fsS https://api.plyr.fm/health -o /dev/null
+          # next.plyr.fm keeps the native client installed iOS builds signed in with
+          curl -fsS https://next.plyr.fm/oauth-native-client-metadata.json |
+            jq -e '.client_id == "https://next.plyr.fm/oauth-native-client-metadata.json"'
+          test "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' https://next.plyr.fm/radio)" = "301 https://plyr.fm/radio"
+
+  # dispatched targets run alone; every deploy from main also runs the signed-out not-found check
+  verify-live-browser:
+    needs: deploy
+    if: always() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.deploy.result == 'success') || (github.event_name == 'workflow_dispatch' && (inputs.target == 'verify-live-upload-consent' || inputs.target == 'verify-live-jam' || inputs.target == 'verify-live-like' || inputs.target == 'verify-live-publish' || inputs.target == 'verify-live-not-found' || inputs.target == 'verify-live-images' || inputs.target == 'verify-live-playback' || inputs.target == 'verify-live-access-picker' || inputs.target == 'sweep-live-test-tracks')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: next-live-browser
+    env:
+      # runners have no IPv6 route; node's 250ms per address failed a deploy check on a slow handshake (12-14)
+      NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - id: playwright
+        working-directory: web
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: bun run playwright install --with-deps --only-shell chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        working-directory: web
+      # the publish check plays AAC, which only branded Chrome decodes
+      - run: bun run playwright install --with-deps chrome
+        if: inputs.target == 'verify-live-publish'
+        working-directory: web
+      - name: verify a buyer sees "you bought this" and no buy link on every surface
+        if: github.event_name == 'push'
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: bun run playwright install --with-deps webkit && node scripts/check-live-owned.mjs
+      - name: verify live OAuth and upload admission in the browser
+        if: inputs.target == 'verify-live-upload-consent'
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-upload-consent.mjs
+      - name: verify live Jam host and signed-out guest
+        if: inputs.target == 'verify-live-jam'
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+          LIVE_CHECK_GUEST_HANDLE: ${{ secrets.LIVE_CHECK_GUEST_HANDLE }}
+          LIVE_CHECK_GUEST_PASSWORD: ${{ secrets.LIVE_CHECK_GUEST_PASSWORD }}
+        run: node scripts/check-live-jam.mjs
+      - name: verify live Like and Unlike
+        if: inputs.target == 'verify-live-like'
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-like.mjs
+      - name: verify a fresh public upload plays the moment it is published
+        if: inputs.target == 'verify-live-publish'
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+          PLAYWRIGHT_CHANNEL: chrome
+        run: node scripts/check-live-publish.mjs
+      - name: verify a press makes sound, signed out and signed in, phone and desktop
+        if: github.event_name == 'push' || inputs.target == 'verify-live-playback'
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-playback.mjs
+      - name: verify a quiet tab names, steers and takes over the tab that plays
+        if: "!cancelled() && github.event_name == 'push'"
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-playing-elsewhere.mjs
+      - name: verify an owner plays their own only-you track
+        # every live check runs even when an earlier one fails, so one failure never hides another
+        if: "!cancelled() && github.event_name == 'push'"
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-closed-owner.mjs
+      - name: verify who can listen and get paid, signed in
+        if: "!cancelled() && (github.event_name == 'push' || inputs.target == 'verify-live-access-picker')"
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-access-picker.mjs
+      - name: verify the terms prompt, signed in
+        if: "!cancelled() && github.event_name == 'push'"
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-terms.mjs
+      - name: delete every track the live checks uploaded
+        # runs after the checks whatever they did, so a check that dies halfway never leaves its track on the test account
+        if: "!cancelled()"
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/sweep-live-test-tracks.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && (github.event_name == 'push' || inputs.target == 'verify-live-playback')
+        with:
+          name: live-playback
+          path: /tmp/plyr-live-playback
+          if-no-files-found: ignore
+      - name: verify missing pages show the not-found page
+        # every live check runs even when an earlier one fails, so one failure never hides another
+        if: "!cancelled() && (github.event_name == 'push' || inputs.target == 'verify-live-not-found')"
+        working-directory: web
+        run: node scripts/check-live-not-found.mjs
+      - name: verify track pages open at short links and old long links move there
+        if: "!cancelled() && github.event_name == 'push'"
+        working-directory: web
+        run: node scripts/check-live-short-links.mjs
+      - name: verify the home rail ends with radio and stays on screen
+        if: "!cancelled() && github.event_name == 'push'"
+        working-directory: web
+        run: node scripts/check-live-home-rail.mjs
+      - name: verify artist pages carry links and background
+        if: "!cancelled() && github.event_name == 'push'"
+        working-directory: web
+        run: node scripts/check-live-artist-page.mjs
+      - name: verify covers and avatars load at their drawn size from the edge cache
+        if: "!cancelled() && (github.event_name == 'push' || inputs.target == 'verify-live-images')"
+        working-directory: web
+        run: node scripts/check-live-images.mjs
+      - name: verify the upload page opens its track and album forms signed in
+        if: "!cancelled() && github.event_name == 'push'"
+        working-directory: web
+        env:
+          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
+        run: node scripts/check-live-upload-page.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'push'
+        with:
+          name: live-upload-page
+          path: /tmp/plyr-live-upload-page
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'push'
+        with:
+          name: live-home-rail
+          path: /tmp/plyr-live-home-rail
+          if-no-files-found: ignore
+
+  # the firehose soak listens for two minutes, so it runs beside the other live
+  # checks instead of after them; it is signed out and shares no account with them
+  verify-live-radio:
+    needs: deploy
+    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency: next-live-radio
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - id: playwright
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: bun run playwright install --with-deps --only-shell chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+      - name: verify radio station links and that the firehose stays on air
+        env:
+          SCREENS_OUTPUT: /tmp/plyr-live-radio
+        run: node scripts/check-live-radio.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-radio
+          path: /tmp/plyr-live-radio
           if-no-files-found: ignore
