@@ -109,7 +109,7 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
         {on && item.value === 'members' && members && <Under label="people you name">
           <TextInput ref={node => { fields.current.members = node; }} accessibilityLabel="people you name" value={members.people}
             placeholder="their handles. anyone can see this list" placeholderTextColor={theme.faint} autoCapitalize="none" autoCorrect={false} editable={!disabled}
-            onChangeText={people => update({ kind: 'members', people })} style={line(!!membersProblem)} />
+            onChangeText={people => update({ kind: 'members', people })} style={[line(!!membersProblem), { minWidth: '100%' }]} />
           {membersProblem && <FieldError>{membersProblem}</FieldError>}
         </Under>}
       </View>;
@@ -131,7 +131,7 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
         <View style={styles.setting}>
           <TextInput ref={node => { fields.current.sell = node; }} accessibilityLabel="where else you sell it, a link" value={options.sell.url} placeholder="https://you.bandcamp.com/track/…"
             placeholderTextColor={theme.faint} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!disabled}
-            onChangeText={url => onOptions({ ...options, sell: { ...options.sell!, url } })} style={[line(!!sellIssue), { flex: 1 }]} />
+            onChangeText={url => onOptions({ ...options, sell: { ...options.sell!, url } })} style={[line(!!sellIssue), { flexBasis: 0, minWidth: 0 }]} />
           <Pressable accessibilityRole="button" accessibilityLabel="remove where else you sell it" disabled={disabled} hitSlop={13} onPress={() => onOptions({ ...options, sell: undefined })}><X size={18} color={theme.muted} /></Pressable>
         </View>
         {sellIssue && <FieldError>{sellIssue}</FieldError>}
@@ -142,7 +142,7 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
       </Pressable>)}
     </View>}
     <Sheet title="downloads" visible={choosingDownloads} close={() => setChoosingDownloads(false)}>
-      <View {...downloadRadio.group} style={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+      <View {...downloadRadio.group} style={{ paddingBottom: 12 }}>
         {downloadChoices(access).map(choice => <Pressable key={choice.value} {...downloadRadio.option(choice.value)} style={({ pressed }) => [styles.setting, { minHeight: 52, opacity: pressed ? 0.7 : 1 }]}>
           <Text style={[type(16, theme.text, '600'), { flex: 1 }]}>{choice.title}</Text>{downloads === choice.value && <Check size={20} color={theme.accent} />}
         </Pressable>)}
@@ -160,9 +160,10 @@ const styles = StyleSheet.create({
   card: { padding: 16, borderRadius: 14, borderWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54 },
   dot: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  under: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingLeft: 54, paddingTop: 2, paddingBottom: 10 },
+  // a margin, not padding: children's 100% widths count padding as room
+  under: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginLeft: 54, paddingTop: 2, paddingBottom: 10 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, maxWidth: '100%', paddingHorizontal: 16, borderRadius: 22 },
-  line: { flexGrow: 1, minWidth: '100%', minHeight: 44, borderBottomWidth: 1 },
+  line: { flexGrow: 1, flexShrink: 1, minHeight: 44, borderBottomWidth: 1 },
   warning: { marginTop: 8, padding: 12, borderRadius: 12 },
   more: { marginTop: 8, paddingTop: 8, borderTopWidth: 1 },
   setting: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48 },
