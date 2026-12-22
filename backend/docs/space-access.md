@@ -8,6 +8,10 @@ knows how the answer is reached.
 
 anything gated (a track, an album's tracks, a playlist) lives in a space,
 `at://{artist}/space/{SPACE_TYPE_NSID}/{skey}`. the skey is just a name.
+the clients use one space per thing sold: a track's own space is named by its
+rkey, and an album closed when it's uploaded puts its tracks in one space named by
+the album's rkey, so its policies are written once. a track the store also sells
+alone keeps its own.
 
 the artist opens a space by writing `fm.plyr.policy` records (lexicon in
 `app/lexicons/policy.json`, collection `<track namespace>.policy`) in their
