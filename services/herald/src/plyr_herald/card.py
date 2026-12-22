@@ -15,7 +15,7 @@ BG = (13, 17, 23)
 INK = (238, 242, 251)
 SOFT = (143, 178, 255)
 RING = (79, 134, 255)
-FONTS = Path(os.environ.get('HERALD_FONTS', Path(__file__).resolve().parents[4] / 'web' / 'static' / 'fonts'))
+FONTS = Path(os.environ.get('HERALD_FONTS', Path(__file__).resolve().parents[4] / 'apps' / 'web' / 'static' / 'fonts'))
 PAD = 56
 GAP = 10
 

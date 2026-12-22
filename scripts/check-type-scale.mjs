@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Text below heading size uses the --t-* steps in web/src/app.css, so neighbours always match.
+// Text below heading size uses the --t-* steps in apps/web/src/app.css, so neighbours always match.
 // Allowed raw: the root's 100%, headings from 1.2rem up, clamp() display titles starting there,
 // and the 16px field floor.
-const root = fileURLToPath(new URL('../web/src/', import.meta.url));
+const root = fileURLToPath(new URL('../apps/web/src/', import.meta.url));
 const steps = new Set([...readFileSync(path.join(root, 'app.css'), 'utf8').matchAll(/^\s*(--t-[\d-]+):/gm)].map(match => match[1]));
 const floor = new Set(['100%', '16px', 'max(16px, 1rem)', 'max(1rem, 16px)', 'inherit']);
 const failures = [];

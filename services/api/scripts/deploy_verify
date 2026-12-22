@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# After an api deploy: the labeler signs, plyr's service identity resolves and
+# the ingester is up. Run from the repo root.
+set -euo pipefail
+FLY_APP=plyr-api-zig-canary
+
+# the labeler key is set, so queryLabels answers with labels signed as LABELER_DID
+# (fly.canary.toml). Signing as the service DID, its DID doc advertises the key;
+# signing as moderation.plyr.fm, the key is on that account's PLC doc and the
+# service DID doc leaves it out (services/api/docs/moderation.md "labels")
+labeler="$(sed -n 's/^ *LABELER_DID = "\(.*\)"/\1/p' services/api/fly.canary.toml)"
+service="$(sed -n 's/^ *SPACE_SERVICE_DID = "\(.*\)"/\1/p' services/api/fly.canary.toml)"
+labeler="${labeler:-$service}"
+doc="$(curl --fail --silent --retry 5 --retry-all-errors "https://${FLY_APP}.fly.dev/.well-known/did.json")"
+if [ "$labeler" = "$service" ]; then
+  echo "$doc" | jq -e 'any(.service[]?; .id == "#atproto_labeler")' > /dev/null
+  echo "$doc" | jq -e 'any(.verificationMethod[]?; .id | endswith("#atproto_label"))' > /dev/null
+else
+  echo "$doc" | jq -e 'all(.verificationMethod[]?; .id | endswith("#atproto_label") | not)' > /dev/null
+fi
+labels="$(curl --fail --silent --retry 5 --retry-all-errors "https://${FLY_APP}.fly.dev/xrpc/com.atproto.label.queryLabels?uriPatterns=at%3A%2F%2F*&uriPatterns=did%3A*&sources=${labeler}&limit=5")"
+echo "$labels" | jq -e --arg src "$labeler" '(.labels | length > 0) and all(.labels[]; .src == $src)' > /dev/null
+echo "labeler signing as $labeler"
+
+# sign-in grants name plyr's services as did:web:api.plyr.fm; a PDS resolves it here
+public="$(sed -n 's/^ *PUBLIC_SERVICE_DID = "\(.*\)"/\1/p' services/api/fly.canary.toml)"
+host="${public#did:web:}"
+doc="$(curl --fail --silent --retry 5 --retry-all-errors "https://${host}/.well-known/did.json")"
+echo "$doc" | jq -e --arg id "$public" '.id == $id and any(.service[]; .id == "#plyr_appview") and any(.service[]; .id == "#plyr_jams")' > /dev/null
+echo "$public resolves"
+
+# flyctl deploy leaves a stopped machine stopped, so a worker that exited once
+# stayed down through every later deploy (the ingester, 2026-11-23, silently for
+# hours). Start any stopped worker, show what it logs, and fail if it won't stay up.
+workers() { flyctl machines list --app "$FLY_APP" --json | jq -r '.[] | select(.config.metadata.fly_process_group == "ingester") | "\(.id) \(.config.metadata.fly_process_group) \(.state)"'; }
+workers | while read -r id group state; do
+  if [ "$state" != "started" ]; then
+    echo "$group machine $id was $state; starting it"
+    flyctl machine start "$id" --app "$FLY_APP"
+  fi
+done
+sleep 45
+flyctl status --app "$FLY_APP"
+down=0
+while read -r id group state; do
+  echo "--- $group $id: $state"
+  flyctl logs --app "$FLY_APP" --machine "$id" --no-tail | tail -40 || true
+  [ "$state" = "started" ] || down=1
+done < <(workers)
+[ "$down" = 0 ] || { echo "a worker machine is not running"; exit 1; }

@@ -45,7 +45,7 @@ the issue numbers in the examples below are from the old GitHub tracker.
 
    ```bash
    # the issue says the album page discards the rest of the album — is that still true?
-   grep -n "playNow\|playCollectionFrom" -r web/src/routes
+   grep -n "playNow\|playCollectionFrom" -r apps/web/src/routes
    ```
 
    in a single recent pass this turned up two issues already fixed by later work

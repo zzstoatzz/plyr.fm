@@ -17,20 +17,20 @@ missing="$(flyctl secrets list --app "$app" --json | jq -r '
 # what is live now, to see below whether the catalog has to be read again
 live="$(flyctl machines list --app "$app" --json | jq -r 'first(.[] | select(.config.metadata.fly_process_group == "app") | .image_ref.tag) // ""')"
 
-(cd backend && flyctl deploy --config fly.canary.toml --remote-only --app "$app" --build-only --push --image-label "$TANGLED_SHA") &
+(cd services/api && flyctl deploy --config fly.canary.toml --remote-only --app "$app" --build-only --push --image-label "$TANGLED_SHA") &
 build=$!
-backend/scripts/deploy_database || { kill "$build"; exit 1; }
+services/api/scripts/deploy_database || { kill "$build"; exit 1; }
 wait "$build"
 
 # the ingester writes plyr_index as the branch owner; only non-api roles read this one
 flyctl secrets set --stage --app "$app" WORKER_DATABASE_URL="$ZIG_NEXT_MIGRATOR_DATABASE_URL" > /dev/null
-(cd backend && flyctl deploy --config fly.canary.toml --app "$app" --ha=false --image "$image")
-cd backend
+(cd services/api && flyctl deploy --config fly.canary.toml --app "$app" --ha=false --image "$image")
+cd services/api
 uv run --no-project python scripts/canary_smoke.py "https://$app.fly.dev"
 timeout 480 uv run --no-project python scripts/canary_placement.py
 uv run --no-project python scripts/canary_smoke.py "https://$app.fly.dev"
 
-# the coordinator reads WORKER_DATABASE_URL before DATABASE_URL (backend/src/config.zig):
+# the coordinator reads WORKER_DATABASE_URL before DATABASE_URL (services/api/src/config.zig):
 # stage the writer login under both, so no older secret on the app can shadow it
 (
   export FLY_API_TOKEN="$FLY_API_TOKEN_JAMS_NEXT"
@@ -45,13 +45,13 @@ uv run --no-project python scripts/canary_smoke.py "https://$app.fly.dev"
 )
 curl -fsS --retry 8 --retry-delay 2 --retry-all-errors https://jams.next.plyr.fm/ready
 cd ..
-backend/scripts/deploy_verify
+services/api/scripts/deploy_verify
 
 # Records a parser rejected are not offered again by the firehose, so when what
 # next accepts changes, the catalog is re-read to pick them up. A repository at an
 # unchanged revision is only re-projected when projection_version in this file went
 # up, so a decoder change bumps it, and that bump is what starts the reconcile.
-store=backend/src/internal/projection/postgres_verified_snapshot_store.zig
+store=services/api/src/internal/projection/postgres_verified_snapshot_store.zig
 reconcile="${TANGLED_INPUT_RECONCILE:-false}"
 if [[ "$live" =~ ^[a-f0-9]{40}$ ]]; then
   git cat-file -e "$live^{commit}" 2> /dev/null || git fetch -q --depth=1 origin "$live"
@@ -59,4 +59,4 @@ if [[ "$live" =~ ^[a-f0-9]{40}$ ]]; then
 else
   echo "the live image has no commit tag ('$live'); not comparing $store"
 fi
-if [[ "$reconcile" == true ]]; then WORKER_DATABASE_URL="$ZIG_NEXT_MIGRATOR_DATABASE_URL" backend/scripts/canary_reconcile; fi
+if [[ "$reconcile" == true ]]; then WORKER_DATABASE_URL="$ZIG_NEXT_MIGRATOR_DATABASE_URL" services/api/scripts/canary_reconcile; fi

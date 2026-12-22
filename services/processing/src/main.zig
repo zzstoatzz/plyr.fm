@@ -3,7 +3,7 @@
 //! The audio Worker's owner Durable Object dispatches one attempt at a time;
 //! this service pulls the retained source, encodes the playback rendition and
 //! uploads it back through per-attempt callbacks. See
-//! `backend/docs/upload-processing.md` for the protocol. It owns no PDS
+//! `services/api/docs/upload-processing.md` for the protocol. It owns no PDS
 //! credentials, knows no user identity, and shares nothing with the legacy
 //! transcoder.
 

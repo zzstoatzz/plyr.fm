@@ -14,7 +14,7 @@ from plyr_osprey.fingerprint import ScanPlan
 from plyr_osprey.image_scan import Verdict
 
 HERE = Path(__file__).parent
-MIGRATIONS = HERE.parents[2] / 'backend' / 'migrations'
+MIGRATIONS = HERE.parents[2] / 'services' / 'api' / 'migrations'
 TEST_DATABASE_URL = os.environ.get('TEST_DATABASE_URL')
 
 # the plugin reads these when the worker boots; tests use the same path

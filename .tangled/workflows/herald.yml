@@ -5,13 +5,13 @@ when:
     branch: main
     paths:
       - "services/herald/**/*[!d]"
-      - "backend/migrations/0066_add_herald_posts.sql"
+      - "services/api/migrations/0066_add_herald_posts.sql"
       - ".tangled/workflows/herald.yml"
   - event: push
     branch: main
     paths:
       - "services/herald/**/*[!d]"
-      - "backend/migrations/0066_add_herald_posts.sql"
+      - "services/api/migrations/0066_add_herald_posts.sql"
       - ".tangled/workflows/herald.yml"
   - event: manual
 

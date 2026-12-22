@@ -4,16 +4,16 @@ when:
   - event: pull_request
     branch: main
     paths:
-      - "app/**/*[!d]"
-      - "core/**"
+      - "apps/ios/**/*[!d]"
+      - "packages/core/**"
       - "scripts/check-boundaries.mjs"
       - "scripts/check-play-controls.mjs"
       - "scripts/check-parity.mjs"
       - "scripts/check-pagination.mjs"
       - "package.json"
       - "bun.lock"
-      - "vendor/**"
-      - "patches/**"
+      - "packages/vendor/**"
+      - "packages/patches/**"
       - ".tangled/workflows/app.yml"
   - event: manual
 
@@ -36,7 +36,7 @@ steps:
     command: |
       .tangled/ci/box run '
         for check in boundaries play-controls pagination parity; do bun run check:$check; done
-        cd app && bun run lint && bun run check && bun run test
+        cd apps/ios && bun run lint && bun run check && bun run test
       '
   - name: bundle iOS and Android
-    command: .tangled/ci/box run 'cd app && bun run expo export --platform ios --platform android --output-dir /tmp/native'
+    command: .tangled/ci/box run 'cd apps/ios && bun run expo export --platform ios --platform android --output-dir /tmp/native'

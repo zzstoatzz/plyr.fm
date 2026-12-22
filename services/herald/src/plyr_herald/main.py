@@ -26,7 +26,7 @@ from .text import Segment
 
 MODERATION_DID = 'did:plc:xnk7t5cvnnvzkmbf7wpss527'
 # who hears about new queue entries; keep in step with MODERATION_OPERATOR_DIDS
-# in backend/fly.canary.toml
+# in services/api/fly.canary.toml
 MODERATOR_DIDS = 'did:plc:xbtmt2zjwlrfegqvch7fboei'
 QUEUE_CURSOR = 'queue'
 RULES_CURSOR = 'rules_told'

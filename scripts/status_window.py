@@ -13,7 +13,7 @@ prints markdown for the window since the last status-maintenance merge:
   2. public posts from the plyr.fm account, and from zzstoatzz.io where they
      mention plyr, via the public AppView (no auth)
   3. project scope: first commit, the arcs in `.status_history/`, and
-     STATUS.md's line count and archivable months
+     docs/STATUS.md's line count and archivable months
 
 usage:
     uv run scripts/status_window.py                # window since the last maintenance merge
@@ -36,7 +36,7 @@ REPO_URL = "https://tangled.org/plyr.fm/plyr.fm"
 PUBLIC_APPVIEW = "https://public.api.bsky.app/xrpc"
 POST_ACCOUNTS = {"plyr.fm": None, "zzstoatzz.io": "plyr"}
 
-DOCS_PREFIXES = ("docs/", ".agents/", ".claude/", ".status_history/", "STATUS.md")
+DOCS_PREFIXES = ("docs/", ".agents/", ".claude/", ".status_history/")
 ARC_HEADING = re.compile(r"^#{3,4} (.+)$", re.MULTILINE)
 MONTH_ONLY = re.compile(
     r"^(early |late |mid[- ])?[A-Z][a-z]+ \d{4}( work)?( \(.*\))?$", re.IGNORECASE
@@ -148,7 +148,7 @@ def project_scope(now: datetime) -> list[str]:
         0
     ]
     lines.append(f"- first commit {first}")
-    status = Path("STATUS.md").read_text()
+    status = Path("docs/STATUS.md").read_text()
     line_count = status.count("\n")
     current_month = now.strftime("%B %Y")
     archivable = [m for m in MONTH_HEADING.findall(status) if m != current_month]
@@ -158,7 +158,7 @@ def project_scope(now: datetime) -> list[str]:
         if "See `.status_history/" not in status.split(f"### {m}")[1].split("### ")[0]
     ]
     lines.append(
-        f"- STATUS.md is {line_count} lines (ceiling 500); month sections still carrying detail: "
+        f"- docs/STATUS.md is {line_count} lines (ceiling 500); month sections still carrying detail: "
         + (", ".join(detailed) if detailed else "none")
     )
     lines.append(

@@ -1,5 +1,5 @@
 // A caught error's own message is written for developers: a PDS's error name, a service's log line, a browser's
-// "Failed to fetch". Screens show sayFailure()/plainMessage() from core/src/plain-error.ts, which pass only
+// "Failed to fetch". Screens show sayFailure()/plainMessage() from packages/core/src/plain-error.ts, which pass only
 // PlainError messages (copy written for people) and give plain words for PDS, storage and network failures.
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -9,10 +9,10 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 
 // Lines that read a raw message for telemetry or to recognize one, never to show it.
 const allowed = new Map([
-  ['web/src/hooks.client.ts', 'recognizes a stale-chunk import failure to reload'],
-  ['app/src/playback.tsx', 'playback trail and problem reports, not shown'],
-  ['core/src/personal-queue.ts', 'playback trail, not shown'],
-  ['core/src/plain-error.ts', 'the one place that decides what is shown'],
+  ['apps/web/src/hooks.client.ts', 'recognizes a stale-chunk import failure to reload'],
+  ['apps/ios/src/playback.tsx', 'playback trail and problem reports, not shown'],
+  ['packages/core/src/personal-queue.ts', 'playback trail, not shown'],
+  ['packages/core/src/plain-error.ts', 'the one place that decides what is shown'],
 ]);
 
 function filesIn(directory) {
@@ -24,7 +24,7 @@ function filesIn(directory) {
 }
 
 const failures = [];
-for (const file of ['web/src', 'app/src', 'app/app', 'core/src'].flatMap(filesIn)) {
+for (const file of ['apps/web/src', 'apps/ios/src', 'apps/ios/app', 'packages/core/src'].flatMap(filesIn)) {
   if (allowed.has(file)) continue;
   readFileSync(path.join(root, file), 'utf8').split('\n').forEach((line, index) => {
     if (!/instanceof Error\b/.test(line) || !/\.message\b/.test(line)) return;

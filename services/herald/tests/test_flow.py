@@ -14,7 +14,7 @@ from plyr_herald import main
 from plyr_herald.store import Ref, Store
 from plyr_herald.text import plain
 
-MIGRATION = Path(__file__).parents[3] / 'backend' / 'migrations' / '0066_add_herald_posts.sql'
+MIGRATION = Path(__file__).parents[3] / 'services' / 'api' / 'migrations' / '0066_add_herald_posts.sql'
 URL = os.environ.get('TEST_DATABASE_URL')
 pytestmark = pytest.mark.skipif(not URL, reason='TEST_DATABASE_URL not set')
 SITE = 'https://next.plyr.fm'

@@ -11,21 +11,21 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 const sqlAllowed = new Map([
-  ['backend/src/internal/index/track_tag_sql.zig', 'a track\'s own tags row, checked against the record it was read from'],
-  ['backend/src/internal/index/postgres_track_chart_store.zig', 'a track\'s own tags row, checked against the record it was read from'],
-  ['backend/src/internal/radio/postgres_store.zig', 'a track\'s own tags row, checked against the record it was read from'],
-  ['backend/src/internal/delivery/postgres_mirror_store.zig', 'retry bookkeeping for copying one version\'s audio'],
-  ['backend/src/internal/index/postgres_playback_store.zig', 'retry bookkeeping for copying one version\'s audio'],
-  ['backend/src/internal/index/postgres_ingest_status_store.zig', 'retry bookkeeping for copying one version\'s audio'],
+  ['services/api/src/internal/index/track_tag_sql.zig', 'a track\'s own tags row, checked against the record it was read from'],
+  ['services/api/src/internal/index/postgres_track_chart_store.zig', 'a track\'s own tags row, checked against the record it was read from'],
+  ['services/api/src/internal/radio/postgres_store.zig', 'a track\'s own tags row, checked against the record it was read from'],
+  ['services/api/src/internal/delivery/postgres_mirror_store.zig', 'retry bookkeeping for copying one version\'s audio'],
+  ['services/api/src/internal/index/postgres_playback_store.zig', 'retry bookkeeping for copying one version\'s audio'],
+  ['services/api/src/internal/index/postgres_ingest_status_store.zig', 'retry bookkeeping for copying one version\'s audio'],
 ]);
 const clientAllowed = new Map([
-  ['core/src/jam-connection.ts', 'notices any change to a queued entry, to resend it'],
-  ['core/src/downloads/model.ts', 'refuses a download when the track changed while it was being prepared'],
-  ['core/src/collections/collection-order-pds.ts', 'a write\'s conflict check on the list being written'],
-  ['core/src/publishing/track-pds.ts', 'a write\'s conflict check on the track being written'],
-  ['web/src/lib/ListDetail.svelte', 'waits for the list you just wrote to be indexed'],
-  ['app/src/collections/use-collection-order.ts', 'waits for the list you just wrote to be indexed'],
-  ['app/src/profile/ProfileEditor.tsx', 'a profile draft, reset when your own profile record changes'],
+  ['packages/core/src/jam-connection.ts', 'notices any change to a queued entry, to resend it'],
+  ['packages/core/src/downloads/model.ts', 'refuses a download when the track changed while it was being prepared'],
+  ['packages/core/src/collections/collection-order-pds.ts', 'a write\'s conflict check on the list being written'],
+  ['packages/core/src/publishing/track-pds.ts', 'a write\'s conflict check on the track being written'],
+  ['apps/web/src/lib/ListDetail.svelte', 'waits for the list you just wrote to be indexed'],
+  ['apps/ios/src/collections/use-collection-order.ts', 'waits for the list you just wrote to be indexed'],
+  ['apps/ios/src/profile/ProfileEditor.tsx', 'a profile draft, reset when your own profile record changes'],
 ]);
 
 // one table's version column against another's, in SQL text
@@ -42,14 +42,14 @@ function filesIn(directory, pattern) {
 }
 
 const failures = [];
-for (const file of filesIn('backend/src', /\.zig$/)) {
+for (const file of filesIn('services/api/src', /\.zig$/)) {
   if (sqlAllowed.has(file)) continue;
   const lines = readFileSync(path.join(root, file), 'utf8').split('\n');
   lines.forEach((line, index) => {
     if (versionJoin.test(line)) failures.push(`${file}:${index + 1}: matches a track by version; match by uri (the cid is a snapshot of one edit)`);
   });
 }
-for (const file of [...filesIn('core/src', /\.ts$/), ...filesIn('web/src', /\.(svelte|ts)$/), ...filesIn('app/src', /\.tsx?$/)]) {
+for (const file of [...filesIn('packages/core/src', /\.ts$/), ...filesIn('apps/web/src', /\.(svelte|ts)$/), ...filesIn('apps/ios/src', /\.tsx?$/)]) {
   if (clientAllowed.has(file)) continue;
   const lines = readFileSync(path.join(root, file), 'utf8').split('\n');
   lines.forEach((line, index) => {

@@ -93,7 +93,7 @@ them out: the release notes exist, and the episode is not a list.
   that, refer to time only when order matters. never "this week", "last week",
   or "recently".
 - don't claim anything you did not read in the window report, the pull
-  requests, STATUS.md, or the archives. it's fine to say something is unknown.
+  requests, docs/STATUS.md, or the archives. it's fine to say something is unknown.
 
 ## pronunciation
 

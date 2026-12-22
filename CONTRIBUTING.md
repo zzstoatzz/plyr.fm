@@ -14,7 +14,7 @@ open a PR. small, focused PRs are the easiest thing to merge.
 
 ### ...add a feature or make a larger change
 
-[open an issue](https://tangled.org/plyr.fm/plyr.fm/issues) first to scope it. unsolicited large PRs tend to stall while we figure out whether the change fits the project's direction. [`STATUS.md`](STATUS.md) lists current priorities and known issues, so start there.
+[open an issue](https://tangled.org/plyr.fm/plyr.fm/issues) first to scope it. unsolicited large PRs tend to stall while we figure out whether the change fits the project's direction. [`docs/STATUS.md`](docs/STATUS.md) lists current priorities and known issues, so start there.
 
 ### ...report a bug
 

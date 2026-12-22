@@ -19,7 +19,7 @@ MIX_SECONDS = 20 * 60
 FULL_SHARE = 0.9
 MIX_SHARE = 0.25
 
-# core/src/moderation.ts REPORT_REASONS
+# packages/core/src/moderation.ts REPORT_REASONS
 REASONS = {
     'copyright': "someone else's music",
     'sexual': "sexual content that isn't marked",

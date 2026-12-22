@@ -73,9 +73,9 @@ function ids(directories, pattern, expression) {
   return found;
 }
 
-const web = ids(['web/src'], /\.(svelte|ts)$/, /data-testid="([a-z0-9-]+)"/g);
+const web = ids(['apps/web/src'], /\.(svelte|ts)$/, /data-testid="([a-z0-9-]+)"/g);
 // testID="x", testID={'x'}, a `testID = 'x'` default, or `testID: 'x'`
-const ios = ids(['app/src', 'app/app'], /\.tsx?$/, /testID(?:=\{?|\s*[=:]\s*)["']([a-z0-9-]+)["']/g);
+const ios = ids(['apps/ios/src', 'apps/ios/app'], /\.tsx?$/, /testID(?:=\{?|\s*[=:]\s*)["']([a-z0-9-]+)["']/g);
 
 const failures = [];
 const aliasedWeb = new Set(aliases.map(([w]) => w));

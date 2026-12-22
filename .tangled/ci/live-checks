@@ -10,10 +10,10 @@ case "${1:?}" in
     artist-page images upload-page radio upload-steps album-upload) ;;
   audio | processing) checks=(album-upload) ;;
   nightly) checks=(upload-consent playlist-making jam like publish album-upload) ;;
-  *) read -ra checks <<< "$1" ;; # any of web/scripts/check-live-<name>.mjs
+  *) read -ra checks <<< "$1" ;; # any of apps/web/scripts/check-live-<name>.mjs
 esac
 bun install --frozen-lockfile
-cd web
+cd apps/web
 # owned looks at every surface, WebKit included; publish plays AAC, which only branded Chrome decodes
 [[ " ${checks[*]} " != *" owned "* ]] || bun run playwright install --with-deps webkit
 [[ " ${checks[*]} " != *" publish "* ]] || bun run playwright install --with-deps chrome

@@ -53,6 +53,6 @@ own records.
 - Automatic checks may flag. They never label.
 - Filter in SQL, before the page limit, so cursors stay right. The one shared
   filter for track reads is in
-  `backend/src/internal/index/postgres_composed_track_store.zig`.
+  `services/api/src/internal/index/postgres_composed_track_store.zig`.
 - When testing, look as someone who isn't the owner: owners see more.
 - Any notice to uploaders goes out for new events only, never for a backlog.

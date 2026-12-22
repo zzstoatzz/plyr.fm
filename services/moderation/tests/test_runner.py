@@ -10,7 +10,7 @@ from plyr_moderation import rules, triage
 from plyr_moderation.runner import run
 from plyr_moderation.store import Pending, Store
 
-MIGRATIONS = Path(__file__).parents[3] / 'backend' / 'migrations'
+MIGRATIONS = Path(__file__).parents[3] / 'services' / 'api' / 'migrations'
 URL = os.environ.get('TEST_DATABASE_URL')
 pytestmark = pytest.mark.skipif(not URL, reason='TEST_DATABASE_URL not set')
 

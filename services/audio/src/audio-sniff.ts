@@ -5,7 +5,7 @@
 // as audio/mp4, and Safari and iOS believe the content type over the bytes, so they
 // refuse to play it while Chrome sniffs and plays. Whatever is served is what the
 // bytes say. Undefined means the claim stands.
-import { AUDIO_HEAD_BYTES, audioLabel, audioRoute, sniffAudio, type AudioFormat } from "../../../core/src/audio-format.ts";
+import { AUDIO_HEAD_BYTES, audioLabel, audioRoute, sniffAudio, type AudioFormat } from "../../../packages/core/src/audio-format.ts";
 
 /** How many leading bytes `sniffHead` reads. */
 export const SNIFF_BYTES = AUDIO_HEAD_BYTES;

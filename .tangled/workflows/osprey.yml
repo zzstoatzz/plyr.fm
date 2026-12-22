@@ -5,25 +5,25 @@ when:
     branch: main
     paths:
       - "services/osprey/**/*[!d]"
-      - "backend/migrations/0048_add_moderation_log.sql"
-      - "backend/migrations/0050_add_moderation_rules_state.sql"
-      - "backend/migrations/0056_add_image_scans.sql"
-      - "backend/migrations/0058_backfill_cover_checks.sql"
-      - "backend/migrations/0064_add_quota.sql"
-      - "backend/migrations/0065_add_scan_holds.sql"
-      - "backend/migrations/0076_count_uploads_once.sql"
+      - "services/api/migrations/0048_add_moderation_log.sql"
+      - "services/api/migrations/0050_add_moderation_rules_state.sql"
+      - "services/api/migrations/0056_add_image_scans.sql"
+      - "services/api/migrations/0058_backfill_cover_checks.sql"
+      - "services/api/migrations/0064_add_quota.sql"
+      - "services/api/migrations/0065_add_scan_holds.sql"
+      - "services/api/migrations/0076_count_uploads_once.sql"
       - ".tangled/workflows/osprey.yml"
   - event: push
     branch: main
     paths:
       - "services/osprey/**/*[!d]"
-      - "backend/migrations/0048_add_moderation_log.sql"
-      - "backend/migrations/0050_add_moderation_rules_state.sql"
-      - "backend/migrations/0056_add_image_scans.sql"
-      - "backend/migrations/0058_backfill_cover_checks.sql"
-      - "backend/migrations/0064_add_quota.sql"
-      - "backend/migrations/0065_add_scan_holds.sql"
-      - "backend/migrations/0076_count_uploads_once.sql"
+      - "services/api/migrations/0048_add_moderation_log.sql"
+      - "services/api/migrations/0050_add_moderation_rules_state.sql"
+      - "services/api/migrations/0056_add_image_scans.sql"
+      - "services/api/migrations/0058_backfill_cover_checks.sql"
+      - "services/api/migrations/0064_add_quota.sql"
+      - "services/api/migrations/0065_add_scan_holds.sql"
+      - "services/api/migrations/0076_count_uploads_once.sql"
       - ".tangled/workflows/osprey.yml"
   - event: manual
 

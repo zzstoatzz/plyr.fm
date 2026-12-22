@@ -16,4 +16,4 @@ steps:
   - name: box
     command: .tangled/ci/box up testflight.yml
   - name: testflight
-    command: .tangled/ci/box run -e EXPO_TOKEN -e LIVE_CHECK_PASSWORD 'cd app && node scripts/testflight.mjs "${TANGLED_INPUT_COMMAND:-external}" ${TANGLED_INPUT_BUILD:-}'
+    command: .tangled/ci/box run -e EXPO_TOKEN -e LIVE_CHECK_PASSWORD 'cd apps/ios && node scripts/testflight.mjs "${TANGLED_INPUT_COMMAND:-external}" ${TANGLED_INPUT_BUILD:-}'

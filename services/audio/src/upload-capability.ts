@@ -1,4 +1,4 @@
-import { AUDIO_CONTAINERS, containerFromFileType } from "../../../core/src/audio-format.ts";
+import { AUDIO_CONTAINERS, containerFromFileType } from "../../../packages/core/src/audio-format.ts";
 
 export type ProcessingRecipe = { recipe: "mp3-320k-44100-v1"; outputBudget: number };
 export type UploadClaim = { version: number; owner: string; uploadId: string; recordUri: string; sizeBytes: number; contentType: string; fileType: string; visibility: string; downloadPolicy: string; expiresAt: number; processing?: ProcessingRecipe | null };

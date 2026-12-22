@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
   { echo "not a plyrfm-v* tag of plyr.fm's own repo" >&2; exit 1; }
 : "${PYPI_TOKEN:?}"
 git fetch -q --unshallow --tags origin 2> /dev/null || true
-cd python
+cd packages/python
 uv sync --all-packages && uv run pytest -q
 uv build --package plyrfm --out-dir dist
 uv build --package plyrfm-mcp --out-dir dist

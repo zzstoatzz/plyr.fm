@@ -1,6 +1,6 @@
 # status maintenance
 
-Every Monday at 14:00 UTC `.tangled/workflows/status.yml` archives old STATUS.md
+Every Monday at 14:00 UTC `.tangled/workflows/status.yml` archives old docs/STATUS.md
 sections, writes a podcast script about what changed, and opens a pull request.
 Merging it is the go-ahead to voice the script: `status-episode.yml` turns the
 transcript into audio and publishes it as plyr.fm.
@@ -28,7 +28,7 @@ Inputs (`-i KEY=value`): `SINCE=<ISO time>` for another window, `MODEL=<model>`,
    finishes before the writer starts, and it lists only what it found: telling
    the writer what to ignore plants it.
 3. **writer** (`status-write.md`, with `status-podcast.md` for the episode): edits
-   STATUS.md and `.status_history/`, and writes the script.
+   docs/STATUS.md and `.status_history/`, and writes the script.
 4. **pull request**: the transcript is committed under `.status_history/episodes/`;
    the report and the context go in the body, so a reviewer can check every claim.
 
@@ -48,8 +48,8 @@ What they did is in the run's log.
 - if today is January 2026, December 2025 sections move to `.status_history/2025-12.md`
 
 **how archival works**:
-1. CUT the full section from STATUS.md (headers, bullets, everything)
+1. CUT the full section from docs/STATUS.md (headers, bullets, everything)
 2. APPEND to the appropriate `.status_history/YYYY-MM.md` file
-3. REPLACE in STATUS.md with a brief cross-reference
+3. REPLACE in docs/STATUS.md with a brief cross-reference
 
 archival means MOVING content, not summarizing. the detailed write-ups are preserved in the archive.

@@ -1,6 +1,6 @@
 """Links into next's site.
 
-Ids mirror core/src/record-ids.ts (and the zig and edge copies): a record
+Ids mirror packages/core/src/record-ids.ts (and the zig and edge copies): a record
 from a did:plc account is `<prefix><plc id>.<rkey>`, anything else is base64url
 of the whole AT-URI.
 """

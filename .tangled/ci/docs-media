@@ -11,7 +11,7 @@ case "$1" in
   take)
     my_turn live.yml
     bun install --frozen-lockfile
-    cd web && node scripts/docs-media.mjs
+    cd apps/web && node scripts/docs-media.mjs
     ;;
   open)
     git add docs/site/public/media

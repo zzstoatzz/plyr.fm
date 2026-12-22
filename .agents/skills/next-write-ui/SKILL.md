@@ -7,11 +7,11 @@ metadata:
 
 # next-write-ui
 
-For `app` only. A change that also needs `core` or `backend` follows the `change` skill, and the backend part ships first.
+For `apps/ios` only. A change that also needs `packages/core` or `services/api` follows the `change` skill, and the backend part ships first.
 
 ## before you write
 
-1. Read `app/contributing/pitfalls.md`, `decisions.md` and `design.md`. A settled decision is not yours to change in passing: the look matches the site, phone first, Expo for iOS and Android. A visible change starts with rendered mockups nate picks from, per `design.md`.
+1. Read `apps/ios/contributing/pitfalls.md`, `decisions.md` and `design.md`. A settled decision is not yours to change in passing: the look matches the site, phone first, Expo for iOS and Android. A visible change starts with rendered mockups nate picks from, per `design.md`.
 2. Find the file that already does the same job and copy its shape: a screen in `app/` composes; behavior and UI live in `src/`. Search `src/` for the control before writing one. `controls.tsx` (`Action`, `Field`, `Page`, `Copy`, `InlineLink`), `Text`, `ActionRow`, `Sheet`, `CatalogPieces`, `useAppearance` and `onAccent` cover most needs.
 3. Share accessibility behavior in src/behaviors/ and test the platform interaction.
 

@@ -1,5 +1,5 @@
 # plyr.fm dev workflows
-mod backend
+mod backend 'services/api'
 
 # show available commands
 default:
@@ -11,19 +11,19 @@ install:
 
 # run the site at http://127.0.0.1:5174
 dev: install
-    cd web && bun run --bun dev
+    cd apps/web && bun run --bun dev
 
 # build the iOS app and open it in the simulator
 ios: install
-    cd app && bun run ios
+    cd apps/ios && bun run ios
 
 # check and test the site and the code it shares with the iOS app
 check: check-shared
-    cd web && bun run --bun check && bun test ./tests
+    cd apps/web && bun run --bun check && bun test ./tests
 
 # check and test the iOS app
 check-app: check-shared
-    cd app && bun run check && bun run lint && bun run test
+    cd apps/ios && bun run check && bun run lint && bun run test
 
 # check and test the api
 check-api: backend::check
@@ -31,7 +31,7 @@ check-api: backend::check
 [private]
 check-shared: install
     for name in boundaries type-scale play-controls like-state track-identity pagination error-copy parity motion; do bun run --bun "check:$name" || exit 1; done
-    cd core && bun run --bun check && bun test ./tests
+    cd packages/core && bun run --bun check && bun test ./tests
 
 # verify shared agent entrypoints (skill symlinks are checked into git)
 setup:

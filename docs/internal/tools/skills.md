@@ -23,7 +23,7 @@ Use the skill picker or mention a skill explicitly (`$onboard` in Codex CLI, `/o
 | `investigate-report` | triaging a user report and fixing a confirmed bug |
 | `backlog-maintenance` | issue triage and proposed backlog cleanup |
 | `digest` | extracting useful actions from an external resource |
-| `status-update` | maintaining STATUS.md and its history |
+| `status-update` | maintaining docs/STATUS.md and its history |
 | `toast-copy` | writing notifications that fit the product |
 | `next-write-ui` | writing UI in the iOS and Android app |
 | `next-unslop` | cleaning up an app, web or core diff before review |

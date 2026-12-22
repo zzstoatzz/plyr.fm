@@ -1,4 +1,4 @@
-// A like has one state: core/src/track-likes.ts holds whether you like a track, its count and who liked it, and
+// A like has one state: packages/core/src/track-likes.ts holds whether you like a track, its count and who liked it, and
 // each client keeps one instance of it. A surface that reads the count off the track, fetches likers or reads your
 // likes itself keeps its own copy, which goes stale the moment you like from somewhere else. This keeps them out.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -6,14 +6,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const stores = new Set(['web/src/lib/listening/likes.ts', 'app/src/likes.ts']);
+const stores = new Set(['apps/web/src/lib/listening/likes.ts', 'apps/ios/src/likes.ts']);
 // Counts that are not the live like: an owner's catalog stats, a ranking score, a row helper whose callers pass the shared count.
 const allowed = new Map([
-  ['web/src/lib/catalog/CreatorPortal.svelte', 'the owner\'s catalog stats, read as a report'],
-  ['web/src/lib/stats/ArtistStats.svelte', 'an artist\'s total likes on the stats page, read as a report'],
-  ['app/src/Portal.tsx', 'the owner\'s catalog stats, read as a report'],
-  ['app/src/home-state.ts', 'a ranking score for whose tracks you like'],
-  ['app/src/CatalogPieces.tsx', 'trackMeta, whose callers pass useTrackLike().count'],
+  ['apps/web/src/lib/catalog/CreatorPortal.svelte', 'the owner\'s catalog stats, read as a report'],
+  ['apps/web/src/lib/stats/ArtistStats.svelte', 'an artist\'s total likes on the stats page, read as a report'],
+  ['apps/ios/src/Portal.tsx', 'the owner\'s catalog stats, read as a report'],
+  ['apps/ios/src/home-state.ts', 'a ranking score for whose tracks you like'],
+  ['apps/ios/src/CatalogPieces.tsx', 'trackMeta, whose callers pass useTrackLike().count'],
 ]);
 
 function filesIn(directory, pattern) {
@@ -25,7 +25,7 @@ function filesIn(directory, pattern) {
 }
 
 const failures = [];
-for (const file of [...filesIn('web/src', /\.(svelte|ts)$/), ...filesIn('app/src', /\.tsx?$/)]) {
+for (const file of [...filesIn('apps/web/src', /\.(svelte|ts)$/), ...filesIn('apps/ios/src', /\.tsx?$/)]) {
   if (stores.has(file)) continue;
   const source = readFileSync(path.join(root, file), 'utf8');
   if (/\.trackLikes\(/.test(source)) failures.push(`${file}: fetches who liked a track itself; read likers(track) from the shared like state`);

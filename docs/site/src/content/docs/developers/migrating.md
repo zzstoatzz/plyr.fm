@@ -144,7 +144,7 @@ form.
   `/tracks/me` and the rest of the signed-in-only routes. sign in with OAuth
   and read the account's own records instead.
 - the OpenAPI schema (`/openapi.json`, `/docs`). the method schemas live in
-  [`backend/lexicons`](https://tangled.org/plyr.fm/plyr.fm/tree/main/backend/lexicons).
+  [`services/api/lexicons`](https://tangled.org/plyr.fm/plyr.fm/tree/main/services/api/lexicons).
 
 the Subsonic API (`/rest/…`) is back, signed out: see
 [Subsonic apps](/developers/subsonic/). old developer-token passwords aren't

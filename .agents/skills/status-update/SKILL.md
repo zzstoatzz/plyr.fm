@@ -1,17 +1,17 @@
 ---
 name: status-update
-description: update STATUS.md to reflect recent work
+description: update docs/STATUS.md to reflect recent work
 ---
 
 # status update
 
-update STATUS.md to reflect recent work.
+update docs/STATUS.md to reflect recent work.
 
 ## workflow
 
 ### 1. understand current state
 
-read STATUS.md to understand:
+read docs/STATUS.md to understand:
 - what's already documented in `## recent work`
 - the last update date (noted at the bottom)
 - current priorities and known issues
@@ -19,8 +19,8 @@ read STATUS.md to understand:
 ### 2. find undocumented work
 
 ```bash
-# find the last STATUS.md update
-git log --oneline -1 -- STATUS.md
+# find the last docs/STATUS.md update
+git log --oneline -1 -- docs/STATUS.md
 
 # get all commits since then
 git log --oneline <last-status-commit>..HEAD
@@ -80,4 +80,4 @@ be direct and technical. avoid marketing language.
 
 ## after updating
 
-commit the STATUS.md changes and open a PR for review.
+commit the docs/STATUS.md changes and open a PR for review.

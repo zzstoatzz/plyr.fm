@@ -18,7 +18,7 @@ from `.tangled/workflows/moderate.yml`:
   listed once.
 - **queue**: reports and scan or rule flags that came in since the last run go
   to each moderator (`HERALD_MODERATOR_DIDS`, default nate; keep it in step
-  with `MODERATION_OPERATOR_DIDS` in `backend/fly.canary.toml`) as one
+  with `MODERATION_OPERATOR_DIDS` in `services/api/fly.canary.toml`) as one
   bluesky direct message, with what came in and a link to the queue. These
   are never posted in public. The app password needs direct-message access.
 

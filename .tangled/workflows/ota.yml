@@ -4,8 +4,8 @@ when:
   - event: push
     branch: main
     paths:
-      - "app/**/*[!d]"
-      - "core/**"
+      - "apps/ios/**/*[!d]"
+      - "packages/core/**"
       - ".tangled/workflows/ota.yml"
   - event: manual
 

@@ -4,15 +4,15 @@ when:
     branch: main
     paths:
       - "docs/site/**"
-      - "artist-agent/**"
-      - "core/src/**"
+      - "packages/artist-agent/**"
+      - "packages/core/src/**"
       - ".tangled/workflows/docs.yml"
   - event: push
     branch: main
     paths:
       - "docs/site/**"
-      - "artist-agent/**"
-      - "core/src/**"
+      - "packages/artist-agent/**"
+      - "packages/core/src/**"
       - ".tangled/workflows/docs.yml"
   - event: manual
 
@@ -32,9 +32,9 @@ steps:
   - name: build
     command: |
       .tangled/ci/box run '
-        (cd artist-agent && bun install --frozen-lockfile && bun run check && bun run test && bun run build)
+        (cd packages/artist-agent && bun install --frozen-lockfile && bun run check && bun run test && bun run build)
         mkdir -p docs/site/public/agents/plyr-artist
-        cp artist-agent/dist/plyr-artist.mjs artist-agent/skill/SKILL.md docs/site/public/agents/plyr-artist/
+        cp packages/artist-agent/dist/plyr-artist.mjs packages/artist-agent/skill/SKILL.md docs/site/public/agents/plyr-artist/
         cd docs/site && bun install --frozen-lockfile && bun run build
       '
   - name: deploy

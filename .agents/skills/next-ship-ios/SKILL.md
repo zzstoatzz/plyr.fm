@@ -7,7 +7,7 @@ metadata:
 
 # next-ship-ios
 
-`app` ships to one place: the `fm.plyr` app (App Store Connect app `6820399998`) in TestFlight,
+`apps/ios` ships to one place: the `fm.plyr` app (App Store Connect app `6820399998`) in TestFlight,
 internal group "Team (Expo)", which receives every build automatically. Merged work has
 standing approval to ship.
 
@@ -40,14 +40,14 @@ From a fresh worktree of `origin/main` (never the shared checkout; another threa
 ```sh
 git -C ~/tangled.org/zzstoatzz.io/plyr.fm fetch origin main
 git -C ~/tangled.org/zzstoatzz.io/plyr.fm worktree add --detach ~/tangled.org/plyr-ship-$(date +%s) origin/main
-cd <worktree> && bun install --frozen-lockfile && cd app
+cd <worktree> && bun install --frozen-lockfile && cd apps/ios
 npx --no-install expo-updates fingerprint:generate --platform ios | jq -r .hash   # ~3 s
 git tag -l 'next-ios/*' --sort=-v:refname | head -1                   # last shipped build
 ```
 
 Compare with the fingerprint at that tag (generate it in the same way from a worktree of the
 tag). Same hash → **OTA**. Different, or a new native module / config plugin / `app.json` /
-`patches/` change → **build**. When unsure, build: an OTA for a runtime no installed build has
+`packages/patches/` change → **build**. When unsure, build: an OTA for a runtime no installed build has
 reaches nobody.
 
 Before either: the change is merged and green, and native gesture/UI work has had its simulator

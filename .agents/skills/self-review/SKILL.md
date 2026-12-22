@@ -21,10 +21,10 @@ Read the whole diff as someone who didn't write it: `tangled pull view NNN -R pl
 ## 3. the tests actually test it
 - a regression test must exercise the **real path** (drive the endpoint / mount the real component, mock only the network boundary) and must **fail on the pre-fix code** — stash the fix and run it once to prove that.
 - no tests of what the type system already enforces.
-- pure logic is tested in `core/tests`, `web/tests` or `app/tests`; anything that needs a browser or a real PDS is a script in `web/scripts` or `app/scripts`.
+- pure logic is tested in `packages/core/tests`, `apps/web/tests` or `apps/ios/tests`; anything that needs a browser or a real PDS is a script in `apps/web/scripts` or `apps/ios/scripts`.
 
 ## 4. the repo's rules (the ones that get missed)
-- no paragraph comments; one short line only when genuinely non-obvious. rationale goes in the PR body / STATUS.md / docs.
+- no paragraph comments; one short line only when genuinely non-obvious. rationale goes in the PR body / docs/STATUS.md / docs.
 - no deferred imports except for circular-import breaks.
 - never revert formatter output.
 - copy: lowercase voice, outcome not mechanism, no protocol vocabulary in user-facing strings, no promises the system doesn't keep (times, guarantees). toasts ≤10 words (`toast-copy` skill).

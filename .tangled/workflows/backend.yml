@@ -4,18 +4,18 @@ when:
   - event: pull_request
     branch: main
     paths:
-      - "backend/**/*[!d]"
+      - "services/api/**/*[!d]"
       - "scripts/check-track-identity.mjs"
-      - "core/src/audio-format.gen.ts"
-      - "core/tests/fixtures/audio/**"
+      - "packages/core/src/audio-format.gen.ts"
+      - "packages/core/tests/fixtures/audio/**"
       - ".tangled/workflows/backend.yml"
   - event: push
     branch: main
     paths:
-      - "backend/**/*[!d]"
+      - "services/api/**/*[!d]"
       - "scripts/check-track-identity.mjs"
-      - "core/src/audio-format.gen.ts"
-      - "core/tests/fixtures/audio/**"
+      - "packages/core/src/audio-format.gen.ts"
+      - "packages/core/tests/fixtures/audio/**"
       - ".tangled/workflows/backend.yml"
   - event: manual
 
@@ -38,20 +38,20 @@ steps:
     command: |
       .tangled/ci/box run '
         node scripts/check-track-identity.mjs
-        cd backend && zig fmt --check build.zig src
+        cd services/api && zig fmt --check build.zig src
         scripts/fetch-interop-fixtures && scripts/fetch-deps && zig build
       '
   - name: test
     command: |
       .tangled/ci/box run '
-        cd backend
+        cd services/api
         export PLYR_ZIG_TEST_DATABASE_URL=postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test PLYR_ZIG_TEST_REDIS_URL=redis://127.0.0.1:6380/0
         zig build test
       '
   - name: migrations apply on the legacy schema, once
     command: |
       .tangled/ci/box run '
-        cd backend
+        cd services/api
         admin=postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test
         export DATABASE_URL=postgresql://zig_test:zig_test@127.0.0.1:5435/next_ci
         psql "$admin" -c "CREATE DATABASE next_ci"
@@ -64,7 +64,7 @@ steps:
   - name: http contracts
     command: |
       .tangled/ci/box run '
-        cd backend
+        cd services/api
         uv run --no-project python scripts/test_http.py
         node scripts/test-download-authorization.cjs
         node scripts/test-upload-admission.cjs
@@ -77,6 +77,6 @@ steps:
   - name: property harnesses
     command: |
       .tangled/ci/box run '
-        cd backend
+        cd services/api
         scripts/campaign run properties --out /tmp/properties || { tail -n 40 /tmp/properties/*.stderr.log; exit 1; }
       '

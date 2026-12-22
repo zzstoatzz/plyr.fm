@@ -26,4 +26,4 @@ uvx pdsx --handle you.example.com --password "$ATPROTO_PASSWORD" \
 ```
 
 Record types and their fields are in [lexicons](https://docs.plyr.fm/lexicons/).
-For uploads, playlists and likes, [plyrfm](../../../python/README.md) is easier.
+For uploads, playlists and likes, [plyrfm](../../../packages/python/README.md) is easier.

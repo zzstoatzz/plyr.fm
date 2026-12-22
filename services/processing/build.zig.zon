@@ -3,7 +3,7 @@
     .version = "0.1.0",
     .fingerprint = 0x37fb40e8a81d1f2a,
     .dependencies = .{
-        // the backend's pin (backend/build.zig.zon)
+        // the backend's pin (services/api/build.zig.zon)
         .httpz = .{
             .url = "https://tangled.org/zzstoatzz.io/http.zig/archive/32df781d1a28743436ab5f2620d294d3287a5b0f.tar.gz",
             .hash = "httpz-0.0.0-PNVzrIybCQDv1ZMj9sPAWoQYDc7d_peS_kGV-LaBP69N",

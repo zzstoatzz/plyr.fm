@@ -3,12 +3,12 @@ when:
   - event: pull_request
     branch: main
     paths:
-      - "python/**"
+      - "packages/python/**"
       - ".tangled/workflows/python.yml"
   - event: push
     branch: main
     paths:
-      - "python/**"
+      - "packages/python/**"
       - ".tangled/workflows/python.yml"
   - event: schedule
     schedule:
@@ -31,7 +31,7 @@ steps:
   - name: check
     command: |
       .tangled/ci/box run '
-        cd python && uv lock --check
+        cd packages/python && uv lock --check
         for version in 3.11 3.13; do
           export UV_PYTHON=$version UV_PROJECT_ENVIRONMENT=/tmp/venv-$version
           uv sync --all-packages && uv run ruff check && uv run ruff format --check && uv run ty check && uv run pytest -q
@@ -42,7 +42,7 @@ steps:
     command: |
       .tangled/ci/box run '
         git fetch -q --unshallow --tags origin || true
-        cd python
+        cd packages/python
         uv build --wheel --package plyrfm --out-dir /tmp/wheels && uv build --wheel --package plyrfm-mcp --out-dir /tmp/wheels
         cd /tmp
         uv run --no-project --find-links wheels --with plyrfm --with plyrfm-mcp python -c "from plyrfm import PlyrClient; from plyrfm_mcp.server import mcp; assert mcp.name == \"plyr.fm\""

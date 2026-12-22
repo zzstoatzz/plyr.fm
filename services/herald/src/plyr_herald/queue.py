@@ -22,7 +22,7 @@ NAME_CHARS = 80
 # bluesky chat takes 1000 graphemes; a message over it fails every run
 MAX_CHARS = 950
 
-# core/src/moderation.ts REPORT_REASONS
+# packages/core/src/moderation.ts REPORT_REASONS
 REASONS = {
     'copyright': "someone else's music",
     'sexual': "sexual content that isn't marked",

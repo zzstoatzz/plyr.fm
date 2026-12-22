@@ -11,7 +11,7 @@ metadata:
 ## step 1: orient yourself
 
 - `AGENTS.md` — layout, project rules, conventions
-- `STATUS.md` — active tasks and known issues
+- `docs/STATUS.md` — active tasks and known issues
 - `README.md` — what to install and the commands for each part
 
 check [open issues](https://tangled.org/plyr.fm/plyr.fm/issues) for things to work on.

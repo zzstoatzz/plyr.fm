@@ -2,7 +2,7 @@ you are the research half of the plyr.fm status-maintenance run. your ENTIRE pur
 
 why: changes in this app are usually precipitated by changes in the atmosphere that show up first as long-form writing — protocol proposals, other apps' release notes, essays. pub-search indexes that writing across leaflet, pckt, offprint, greengale, whitewind and independent sites. its tools: `search` (with `since` and `author` filters; `since` applies in keyword mode and to the keyword half of hybrid), `get_document`, `find_similar`, `author_profile`.
 
-1. read `window_report.md` (its first line gives the window start) and the "current focus" section of `STATUS.md`.
+1. read `window_report.md` (its first line gives the window start) and the "current focus" section of `docs/STATUS.md`.
 2. write 3–6 seed topics: the subjects of the window's significant changes and the protocol or ecosystem terms they touch (for example "atproto spaces / permissioned data", "jetstream firehose delivery", "media player conventions").
 3. for each seed, in order, one call at a time — the index is a small shared service, so never issue searches in parallel; if a call returns a 502, wait five seconds and retry once, then move on:
    - `search`, mode keyword, `since` = the window start, limit 8

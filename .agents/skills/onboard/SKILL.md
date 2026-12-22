@@ -9,7 +9,7 @@ get up to speed on the project quickly.
 
 ## read, in this order
 
-1. **STATUS.md** — vision, recent work, current focus, known issues. deep history lives in `.status_history/`
+1. **docs/STATUS.md** — vision, recent work, current focus, known issues. deep history lives in `.status_history/`
 2. **AGENTS.md** — rules, stack, structure (auto-loaded, but honor it)
 3. **memory, when available** — read the session memory index for context the repo does not hold; do not assume every assistant has one
 4. `git log --oneline -15` and `git status` — what's moving and any work in progress

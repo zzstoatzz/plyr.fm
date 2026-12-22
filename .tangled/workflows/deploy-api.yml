@@ -3,14 +3,14 @@ when:
   - event: push
     branch: main
     paths:
-      - "backend/src/**"
-      - "backend/scripts/**"
-      - "backend/migrations/**"
-      - "backend/lexicons/**"
-      - "backend/Dockerfile"
-      - "backend/build.zig*"
-      - "backend/fly.*.toml"
-      - "backend/upload_contract.json"
+      - "services/api/src/**"
+      - "services/api/scripts/**"
+      - "services/api/migrations/**"
+      - "services/api/lexicons/**"
+      - "services/api/Dockerfile"
+      - "services/api/build.zig*"
+      - "services/api/fly.*.toml"
+      - "services/api/upload_contract.json"
       - ".tangled/ci/deploy/api"
       - ".tangled/workflows/deploy-api.yml"
   - event: manual

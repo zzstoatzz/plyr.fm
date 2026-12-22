@@ -33,7 +33,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).parent.parent
-ICON = ROOT / "web" / "static" / "icons" / "icon-512.png"
+ICON = ROOT / "apps" / "web" / "static" / "icons" / "icon-512.png"
 COLLECTION = "community.lexicon.app.profile"
 DEFS = "community.lexicon.app.defs"
 MAX_IMAGE_BYTES = 2_000_000

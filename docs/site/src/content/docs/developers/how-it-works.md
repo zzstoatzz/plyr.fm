@@ -75,4 +75,4 @@ flowchart TD
 - **moderation**: reports, review and labels. see [moderation](/moderation/).
 
 the index can be rebuilt from the records at any time. the source is in
-[`backend`](https://tangled.org/plyr.fm/plyr.fm/tree/main/backend).
+[`services/api`](https://tangled.org/plyr.fm/plyr.fm/tree/main/services/api).

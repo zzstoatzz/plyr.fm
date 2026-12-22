@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# plyr.fm on Cloudflare Pages, from the build in web/build.
+# plyr.fm on Cloudflare Pages, from the build in apps/web/build.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
 ship web.yml
 : "${CLOUDFLARE_ACCOUNT_ID:?}" "${CLOUDFLARE_API_TOKEN:?}"
 site=https://plyr.fm
-cd web
+cd apps/web
 allows_site() {
   curl -fsS -D - -o /dev/null -H "Origin: $site" "$@" | tr -d '\r' | grep -ix "access-control-allow-origin: $site"
 }

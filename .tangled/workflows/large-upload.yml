@@ -3,12 +3,12 @@ when:
   - event: pull_request
     branch: main
     paths:
-      - "app/src/publishing/upload-*.ts"
-      - "app/scripts/check-large-upload-stream.mts"
+      - "apps/ios/src/publishing/upload-*.ts"
+      - "apps/ios/scripts/check-large-upload-stream.mts"
       - "package.json"
       - "bun.lock"
-      - "vendor/**"
-      - "core/src/publishing/upload-model.ts"
+      - "packages/vendor/**"
+      - "packages/core/src/publishing/upload-model.ts"
       - ".tangled/workflows/large-upload.yml"
   - event: manual
 
@@ -26,4 +26,4 @@ steps:
   - name: box
     command: .tangled/ci/box up large-upload.yml
   - name: transfer
-    command: .tangled/ci/box run 'bun install --frozen-lockfile && cd app && LARGE_FULLSIZE=1 node --experimental-strip-types scripts/check-large-upload-stream.mts'
+    command: .tangled/ci/box run 'bun install --frozen-lockfile && cd apps/ios && LARGE_FULLSIZE=1 node --experimental-strip-types scripts/check-large-upload-stream.mts'

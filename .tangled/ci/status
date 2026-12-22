@@ -37,7 +37,7 @@ case "$1" in
     cp podcast_script.txt ".status_history/episodes/$(date +%F).txt"
     title="$(head -1 pr_title.txt 2> /dev/null || true)"
     title="${title:-chore: status maintenance}"
-    git switch -qc "$branch" && git add STATUS.md .status_history
+    git switch -qc "$branch" && git add docs/STATUS.md .status_history
     section() { [[ ! -s "$2" ]] || printf '\n<details>\n<summary>%s</summary>\n\n%s\n\n</details>\n' "$1" "$(cat "$2")"; }
     {
       echo "The weekly status update. Merging it publishes the episode below on plyr.fm."

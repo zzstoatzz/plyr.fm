@@ -21,8 +21,8 @@ hand: `.tangled/workflows/*` on
 
 | part | workflow | where it runs |
 |---|---|---|
-| api + jetstream ingester (`backend`) | `.tangled/workflows/deploy-api.yml` | Fly `plyr-api-zig-canary` → api.plyr.fm (and api.next.plyr.fm, kept as a DID) |
-| web (`web`, `core`) | `.tangled/workflows/web.yml` | Cloudflare Pages `plyr-fm-next` → plyr.fm |
+| api + jetstream ingester (`services/api`) | `.tangled/workflows/deploy-api.yml` | Fly `plyr-api-zig-canary` → api.plyr.fm (and api.next.plyr.fm, kept as a DID) |
+| web (`apps/web`, `packages/core`) | `.tangled/workflows/web.yml` | Cloudflare Pages `plyr-fm-next` → plyr.fm |
 | iOS app JS | `.tangled/workflows/ota.yml` | Expo over-the-air update |
 | iOS app builds | `.tangled/workflows/testflight.yml` / nate's mac | TestFlight |
 | audio + image workers | `.tangled/workflows/audio.yml` | Cloudflare Workers + R2 |
@@ -37,11 +37,11 @@ hand: `.tangled/workflows/*` on
 
 The database is the Neon branch marked `plyr-zig-next` (Neon project `plyr`,
 named `plyr-stg` until 2026-12-21). `scripts/migrate` in
-`backend` refuses any database without that marker.
+`services/api` refuses any database without that marker.
 
 After a deploy, `.tangled/workflows/live.yml` checks plyr.fm as the dedicated
 live-check accounts on pds.plyr.fm and deletes the test tracks it uploads. Run
-any of `web/scripts/check-live-*.mjs` by name with
+any of `apps/web/scripts/check-live-*.mjs` by name with
 `tangled pipeline trigger -R plyr.fm/plyr.fm -r "$(git rev-parse origin/main)" --ref refs/heads/main -w live.yml -i CHECKS="jam like"`. A bad deploy is
 fixed forward or reverted with another merge; the web deploy logs the
 previous Pages deployment ID for a rollback. There is no preview site either:

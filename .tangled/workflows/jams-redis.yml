@@ -3,7 +3,7 @@ when:
   - event: push
     branch: main
     paths:
-      - "infrastructure/redis/fly.jams-next.toml"
+      - "services/infrastructure/redis/fly.jams-next.toml"
       - ".tangled/workflows/jams-redis.yml"
   - event: manual
 

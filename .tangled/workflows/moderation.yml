@@ -5,17 +5,17 @@ when:
     branch: main
     paths:
       - "services/moderation/**/*[!d]"
-      - "backend/migrations/0048_add_moderation_log.sql"
-      - "backend/migrations/0049_add_moderation_labels.sql"
-      - "backend/migrations/0075_add_moderation_agents_and_rules.sql"
+      - "services/api/migrations/0048_add_moderation_log.sql"
+      - "services/api/migrations/0049_add_moderation_labels.sql"
+      - "services/api/migrations/0075_add_moderation_agents_and_rules.sql"
       - ".tangled/workflows/moderation.yml"
   - event: push
     branch: main
     paths:
       - "services/moderation/**/*[!d]"
-      - "backend/migrations/0048_add_moderation_log.sql"
-      - "backend/migrations/0049_add_moderation_labels.sql"
-      - "backend/migrations/0075_add_moderation_agents_and_rules.sql"
+      - "services/api/migrations/0048_add_moderation_log.sql"
+      - "services/api/migrations/0049_add_moderation_labels.sql"
+      - "services/api/migrations/0075_add_moderation_agents_and_rules.sql"
       - ".tangled/workflows/moderation.yml"
   - event: manual
 

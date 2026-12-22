@@ -9,7 +9,7 @@ the matches into evidence
 ([`evidence.py`](../../../services/osprey/src/plyr_osprey/evidence.py)). When
 evidence of someone else's recording remains it opens a review; a person
 decides, and labels are never emitted automatically. The log, the queue and the
-labeler are in [moderation](../../../backend/docs/moderation.md).
+labeler are in [moderation](../../../services/api/docs/moderation.md).
 
 The measurements below are from October 2026.
 
@@ -60,7 +60,7 @@ with `accurate_offsets=1`, AuDD scans the audio in segments and returns groups o
 
 ### pricing
 
-see `COSTS.md`; one request is 12 seconds of audio.
+see `docs/COSTS.md`; one request is 12 seconds of audio.
 
 ## what counts as evidence
 

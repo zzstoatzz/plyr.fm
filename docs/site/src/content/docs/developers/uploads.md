@@ -10,7 +10,7 @@ audio to plyr.fm storage first. there are no plyr.fm API keys or developer
 tokens.
 
 the plyr.fm app's own upload code is the reference:
-[`core/src/publishing`](https://tangled.org/plyr.fm/plyr.fm/tree/main/core/src/publishing)
+[`packages/core/src/publishing`](https://tangled.org/plyr.fm/plyr.fm/tree/main/packages/core/src/publishing)
 (`upload-queue.ts` runs the steps below, `upload-transport.ts` talks to storage).
 
 ## sign in

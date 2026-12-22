@@ -32,7 +32,7 @@ The player may still be starting when the frame loads, so retry every 500 ms
 until `ready`, with a limit. To stop, post `{ protocol, type: 'unsubscribe',
 subscription }`.
 
-`core/src/embed-events.ts` has the types, `parseEmbedEvent` and
+`packages/core/src/embed-events.ts` has the types, `parseEmbedEvent` and
 `embedPosition`. A frame has one subscriber, its direct parent; a new
 subscription replaces the old one, and opaque origins are refused. `hz` is held
 between 1 and 10.
@@ -83,6 +83,6 @@ output, so stopping the measurement can never stop the sound; keep it that way.
 ## try and check it
 
 [plyr.fm/experiments/embed](https://plyr.fm/experiments/embed) draws a waveform
-and levels from a generated test tone. In `web`, `bun run check:embed` covers the
+and levels from a generated test tone. In `apps/web`, `bun run check:embed` covers the
 protocol and `bun run check:embed-live` the measurements. Set
 `EMBED_SITE_ORIGIN=https://plyr.fm` to run them against the live site.

@@ -1,7 +1,7 @@
 # What the workflows run in: Ubuntu with the tools the repo's scripts call.
 # `python` is the smaller one for moderate.yml, which runs every few minutes: each workflow
 # caches its own copy, and the runner keeps only so much for all of plyr.fm. `browser` adds the one playwright
-# drives; keep its version equal to web/package.json.
+# drives; keep its version equal to apps/web/package.json.
 FROM mirror.gcr.io/library/ubuntu:24.04 AS python
 
 ENV DEBIAN_FRONTEND=noninteractive UV_LINK_MODE=copy

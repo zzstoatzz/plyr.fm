@@ -6,9 +6,9 @@ artists and developers are at [docs.plyr.fm](https://docs.plyr.fm), built from
 
 ## each part
 
-- [backend](../../backend/README.md): the API, and [how it works](../../backend/docs/design.md)
-- [app](../../app/README.md): the iOS app, and [how to work on it](../../app/contributing/README.md)
-- [python](../../python/README.md): the SDK, CLI and MCP server
+- [backend](../../services/api/README.md): the API, and [how it works](../../services/api/docs/design.md)
+- [app](../../apps/ios/README.md): the iOS app, and [how to work on it](../../apps/ios/contributing/README.md)
+- [python](../../packages/python/README.md): the SDK, CLI and MCP server
 - [embed events](./frontend/embed-events.md): what an embed tells the page around it
 
 ## operations
@@ -19,13 +19,13 @@ artists and developers are at [docs.plyr.fm](https://docs.plyr.fm), built from
 - [pdsx](./tools/pdsx.md): reading and writing records from a terminal
 - [status maintenance](./tools/status-maintenance.md): the automated status podcast
 - [skills](./tools/skills.md): agent skills for this repo
-- [costs](../../COSTS.md)
+- [costs](../COSTS.md)
 
 ## moderation
 
 - [label policy](./moderation/label-policy.md): what each label does, and who decides
 - [copyright detection](./moderation/copyright-detection.md): what counts as evidence
-- [the log, queue and labeler](../../backend/docs/moderation.md)
+- [the log, queue and labeler](../../services/api/docs/moderation.md)
 
 `plans/`, `research/`, `retrospectives/` and `podcasts/` are dated history.
 They keep the paths and names of their day.

@@ -16,7 +16,7 @@ This folder has its own `bun.lock` and is not part of the root workspace.
 
 ## screenshots and clips
 
-[`web/scripts/docs-media.mjs`](../../web/scripts/docs-media.mjs) takes every
+[`apps/web/scripts/docs-media.mjs`](../../apps/web/scripts/docs-media.mjs) takes every
 image and clip in `public/media` from live plyr.fm (dark, 2x). The
 signed-in ones use the dedicated live-check account and never upload anything.
 `tangled pipeline trigger -R plyr.fm/plyr.fm -r "$(git rev-parse origin/main)" --ref refs/heads/main -w docs-media.yml`

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Every browser check of a built web/build, four at a time. A failure never
+# Every browser check of a built apps/web/build, four at a time. A failure never
 # stops the others; the logs of the ones that failed are printed at the end.
 set -uo pipefail
-cd "$(dirname "$0")/../../web"
+cd "$(dirname "$0")/../../apps/web"
 logs="$(mktemp -d)"
 
 checks="

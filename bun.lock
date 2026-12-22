@@ -9,19 +9,19 @@
         "typescript": "~6.0.3",
       },
     },
-    "app": {
+    "apps/ios": {
       "name": "plyr-next",
       "version": "1.0.0",
       "dependencies": {
         "@atcute/atproto": "^4.0.4",
         "@atcute/client": "^5.1.2",
-        "@atproto/common-web": "file:../vendor/space-sdk/atproto-common-web-0.5.11.tgz",
-        "@atproto/crypto": "file:../vendor/space-sdk/atproto-crypto-0.5.4.tgz",
-        "@atproto/lex-data": "file:../vendor/space-sdk/atproto-lex-data-0.1.7.tgz",
-        "@atproto/lex-json": "file:../vendor/space-sdk/atproto-lex-json-0.1.6.tgz",
+        "@atproto/common-web": "file:../../packages/vendor/space-sdk/atproto-common-web-0.5.11.tgz",
+        "@atproto/crypto": "file:../../packages/vendor/space-sdk/atproto-crypto-0.5.4.tgz",
+        "@atproto/lex-data": "file:../../packages/vendor/space-sdk/atproto-lex-data-0.1.7.tgz",
+        "@atproto/lex-json": "file:../../packages/vendor/space-sdk/atproto-lex-json-0.1.6.tgz",
         "@atproto/oauth-client-expo": "^0.2.11",
-        "@atproto/space": "file:../vendor/space-sdk/atproto-space-0.0.1.tgz",
-        "@atproto/syntax": "file:../vendor/space-sdk/atproto-syntax-0.7.6.tgz",
+        "@atproto/space": "file:../../packages/vendor/space-sdk/atproto-space-0.0.1.tgz",
+        "@atproto/syntax": "file:../../packages/vendor/space-sdk/atproto-syntax-0.7.6.tgz",
         "@expo/ui": "~58.0.29",
         "@plyr/next-core": "workspace:*",
         "@react-native-community/slider": "5.2.1",
@@ -56,27 +56,27 @@
         "react-native-worklets": "0.13.0",
       },
       "devDependencies": {
-        "@atproto/lex-cbor": "file:../vendor/space-sdk/atproto-lex-cbor-0.1.6.tgz",
+        "@atproto/lex-cbor": "file:../../packages/vendor/space-sdk/atproto-lex-cbor-0.1.6.tgz",
         "@types/node": "^22.20.5",
         "@types/react": "~19.3.0",
         "typescript": "~6.0.3",
         "ws": "7.5.13",
       },
     },
-    "core": {
+    "packages/core": {
       "name": "@plyr/next-core",
     },
-    "web": {
+    "apps/web": {
       "name": "plyr-web-next",
       "dependencies": {
         "@atcute/client": "5.1.2",
-        "@atproto/common-web": "file:../vendor/space-sdk/atproto-common-web-0.5.11.tgz",
-        "@atproto/crypto": "file:../vendor/space-sdk/atproto-crypto-0.5.4.tgz",
-        "@atproto/lex-data": "file:../vendor/space-sdk/atproto-lex-data-0.1.7.tgz",
-        "@atproto/lex-json": "file:../vendor/space-sdk/atproto-lex-json-0.1.6.tgz",
+        "@atproto/common-web": "file:../../packages/vendor/space-sdk/atproto-common-web-0.5.11.tgz",
+        "@atproto/crypto": "file:../../packages/vendor/space-sdk/atproto-crypto-0.5.4.tgz",
+        "@atproto/lex-data": "file:../../packages/vendor/space-sdk/atproto-lex-data-0.1.7.tgz",
+        "@atproto/lex-json": "file:../../packages/vendor/space-sdk/atproto-lex-json-0.1.6.tgz",
         "@atproto/oauth-client-browser": "0.5.14",
-        "@atproto/space": "file:../vendor/space-sdk/atproto-space-0.0.1.tgz",
-        "@atproto/syntax": "file:../vendor/space-sdk/atproto-syntax-0.7.6.tgz",
+        "@atproto/space": "file:../../packages/vendor/space-sdk/atproto-space-0.0.1.tgz",
+        "@atproto/syntax": "file:../../packages/vendor/space-sdk/atproto-syntax-0.7.6.tgz",
         "@plyr/next-core": "workspace:*",
         "heic-to": "1.6.7",
         "hls.js": "1.6.16",
@@ -95,20 +95,20 @@
     },
   },
   "patchedDependencies": {
-    "expo-audio@58.0.11": "patches/expo-audio+58.0.11.patch",
+    "expo-audio@58.0.11": "packages/patches/expo-audio+58.0.11.patch",
   },
   "overrides": {
     "@atproto/car": "0.0.0-spaces-alpha-20261029171913",
-    "@atproto/common": "file:vendor/space-sdk/atproto-common-0.8.2.tgz",
-    "@atproto/common-web": "file:vendor/space-sdk/atproto-common-web-0.5.11.tgz",
-    "@atproto/crypto": "file:vendor/space-sdk/atproto-crypto-0.5.4.tgz",
-    "@atproto/lex-cbor": "file:vendor/space-sdk/atproto-lex-cbor-0.1.6.tgz",
-    "@atproto/lex-data": "file:vendor/space-sdk/atproto-lex-data-0.1.7.tgz",
-    "@atproto/lex-json": "file:vendor/space-sdk/atproto-lex-json-0.1.6.tgz",
-    "@atproto/lex-schema": "file:vendor/space-sdk/atproto-lex-schema-0.2.7.tgz",
-    "@atproto/space": "file:vendor/space-sdk/atproto-space-0.0.1.tgz",
-    "@atproto/star": "file:vendor/space-sdk/atproto-star-0.0.1.tgz",
-    "@atproto/syntax": "file:vendor/space-sdk/atproto-syntax-0.7.6.tgz",
+    "@atproto/common": "file:packages/vendor/space-sdk/atproto-common-0.8.2.tgz",
+    "@atproto/common-web": "file:packages/vendor/space-sdk/atproto-common-web-0.5.11.tgz",
+    "@atproto/crypto": "file:packages/vendor/space-sdk/atproto-crypto-0.5.4.tgz",
+    "@atproto/lex-cbor": "file:packages/vendor/space-sdk/atproto-lex-cbor-0.1.6.tgz",
+    "@atproto/lex-data": "file:packages/vendor/space-sdk/atproto-lex-data-0.1.7.tgz",
+    "@atproto/lex-json": "file:packages/vendor/space-sdk/atproto-lex-json-0.1.6.tgz",
+    "@atproto/lex-schema": "file:packages/vendor/space-sdk/atproto-lex-schema-0.2.7.tgz",
+    "@atproto/space": "file:packages/vendor/space-sdk/atproto-space-0.0.1.tgz",
+    "@atproto/star": "file:packages/vendor/space-sdk/atproto-star-0.0.1.tgz",
+    "@atproto/syntax": "file:packages/vendor/space-sdk/atproto-syntax-0.7.6.tgz",
   },
   "packages": {
     "2g": ["2g@1.0.1", "", { "peerDependencies": { "typescript": ">=5.8.0" }, "optionalPeers": ["typescript"], "bin": { "2g": "bin/cli.js" } }, "sha512-+uViadKOS/wwR4pFu5g8TPn3QHpKqoX19JHCnp8k/3cLpImdcXozwvZA6Q/5PeW3AcU8neL8faaMidBcv7o8CA=="],
@@ -139,9 +139,9 @@
 
     "@atproto-labs/simple-store-memory": ["@atproto-labs/simple-store-memory@0.2.6", "", { "dependencies": { "@atproto-labs/simple-store": "^0.5.1", "lru-cache": "^10.2.0" } }, "sha512-DD1v7MEfYF3BAcEpMTTpzfBLWLoI2HuyBhku2YpjHoqPrRrhCtE1alkxfPHjtjJVIjuU/XNU0cF/wB3+5FiKsA=="],
 
-    "@atproto/common-web": ["@atproto/common-web@vendor/space-sdk/atproto-common-web-0.5.11.tgz", { "dependencies": { "@atproto/lex-data": "^0.1.7", "@atproto/lex-json": "^0.1.6", "@atproto/syntax": "^0.7.6", "zod": "^3.23.8" } }, "sha512-QB0fzmLhHW116G719mKlXkUcl0uOTrfZoegoNZznRmfogseyR8NkiBROGLBqzFxExGs/l1zs1HItzu2jvz3F4Q=="],
+    "@atproto/common-web": ["@atproto/common-web@packages/vendor/space-sdk/atproto-common-web-0.5.11.tgz", { "dependencies": { "@atproto/lex-data": "^0.1.7", "@atproto/lex-json": "^0.1.6", "@atproto/syntax": "^0.7.6", "zod": "^3.23.8" } }, "sha512-QB0fzmLhHW116G719mKlXkUcl0uOTrfZoegoNZznRmfogseyR8NkiBROGLBqzFxExGs/l1zs1HItzu2jvz3F4Q=="],
 
-    "@atproto/crypto": ["@atproto/crypto@vendor/space-sdk/atproto-crypto-0.5.4.tgz", { "dependencies": { "@noble/curves": "^1.7.0", "@noble/hashes": "^1.6.1", "uint8arrays": "^5.0.0" } }, "sha512-soPy9PV63gZbuxERgRoc36+sZg8ILHm02X1TTspP3SHj1uj/oOI9u5+vMZR0CNMiJFmAMTtFQeE1qnBqYlOEqQ=="],
+    "@atproto/crypto": ["@atproto/crypto@packages/vendor/space-sdk/atproto-crypto-0.5.4.tgz", { "dependencies": { "@noble/curves": "^1.7.0", "@noble/hashes": "^1.6.1", "uint8arrays": "^5.0.0" } }, "sha512-soPy9PV63gZbuxERgRoc36+sZg8ILHm02X1TTspP3SHj1uj/oOI9u5+vMZR0CNMiJFmAMTtFQeE1qnBqYlOEqQ=="],
 
     "@atproto/did": ["@atproto/did@0.5.6", "", { "dependencies": { "zod": "^3.23.8" } }, "sha512-8bLfOnaoWBmg9S8naqzk5mG8zYAXfSKT4odB5OHcCAd1o7p6RFb0Rk9WGobEgboKtxP2CIeul6mzI5PUT4v6Gg=="],
 
@@ -151,13 +151,13 @@
 
     "@atproto/jwk-webcrypto": ["@atproto/jwk-webcrypto@0.3.4", "", { "dependencies": { "@atproto/jwk": "^0.7.4", "@atproto/jwk-jose": "^0.2.4", "zod": "^3.23.8" } }, "sha512-UsFIUozqnRecXPo6HgKV4PW4FqYHxX1V3iAe0rRV6Q2RSfYD8V2mZ89pv8NpvJynnaqJArBQ7HZlcg0F4tRYhA=="],
 
-    "@atproto/lex-cbor": ["@atproto/lex-cbor@vendor/space-sdk/atproto-lex-cbor-0.1.6.tgz", { "dependencies": { "@atproto/lex-data": "^0.1.7", "cborg": "^4.5.8", "tslib": "^2.8.1" } }, "sha512-OuPCBfj/rcjE3FQ6Ww8eo0/jvE/fXIkRc755I2Duogeya2oXdP5oazJXLwuX3Dz++Y97L4j++aIJhels58Dhng=="],
+    "@atproto/lex-cbor": ["@atproto/lex-cbor@packages/vendor/space-sdk/atproto-lex-cbor-0.1.6.tgz", { "dependencies": { "@atproto/lex-data": "^0.1.7", "cborg": "^4.5.8", "tslib": "^2.8.1" } }, "sha512-OuPCBfj/rcjE3FQ6Ww8eo0/jvE/fXIkRc755I2Duogeya2oXdP5oazJXLwuX3Dz++Y97L4j++aIJhels58Dhng=="],
 
-    "@atproto/lex-data": ["@atproto/lex-data@vendor/space-sdk/atproto-lex-data-0.1.7.tgz", { "dependencies": { "multiformats": "^13.0.0", "tslib": "^2.8.1", "unicode-segmenter": "^0.14.0" } }, "sha512-eW1IKYtsZyJZthPcZWZ514TVyI3IEkAa2z901URVbdFakCQPzXfj2Fu55WWAkgPACUUZ864QZGqWCVlubIxDHA=="],
+    "@atproto/lex-data": ["@atproto/lex-data@packages/vendor/space-sdk/atproto-lex-data-0.1.7.tgz", { "dependencies": { "multiformats": "^13.0.0", "tslib": "^2.8.1", "unicode-segmenter": "^0.14.0" } }, "sha512-eW1IKYtsZyJZthPcZWZ514TVyI3IEkAa2z901URVbdFakCQPzXfj2Fu55WWAkgPACUUZ864QZGqWCVlubIxDHA=="],
 
-    "@atproto/lex-json": ["@atproto/lex-json@vendor/space-sdk/atproto-lex-json-0.1.6.tgz", { "dependencies": { "@atproto/lex-data": "^0.1.7", "tslib": "^2.8.1" } }, "sha512-HSQWo1yz2b7xt2M5lPXxVnnh2gBTUQx6ZVMLg/XVVhEFQQuieJ7jpKkYNVDbgVeMHi2MaR9B8xsG/fcxj5Zkjw=="],
+    "@atproto/lex-json": ["@atproto/lex-json@packages/vendor/space-sdk/atproto-lex-json-0.1.6.tgz", { "dependencies": { "@atproto/lex-data": "^0.1.7", "tslib": "^2.8.1" } }, "sha512-HSQWo1yz2b7xt2M5lPXxVnnh2gBTUQx6ZVMLg/XVVhEFQQuieJ7jpKkYNVDbgVeMHi2MaR9B8xsG/fcxj5Zkjw=="],
 
-    "@atproto/lex-schema": ["@atproto/lex-schema@vendor/space-sdk/atproto-lex-schema-0.2.7.tgz", { "dependencies": { "@atproto/lex-data": "^0.1.7", "@atproto/syntax": "^0.7.6", "@standard-schema/spec": "^1.1.0", "tslib": "^2.8.1" } }, "sha512-kFkBzgbKuCcsQ3/SFqr14Y9Bvsnfuj3wpVyHoRVlqnqVW4sCXfFsftBJ8UW2kL2NF0hm1/g0kEMh+ZTBy4/vXw=="],
+    "@atproto/lex-schema": ["@atproto/lex-schema@packages/vendor/space-sdk/atproto-lex-schema-0.2.7.tgz", { "dependencies": { "@atproto/lex-data": "^0.1.7", "@atproto/syntax": "^0.7.6", "@standard-schema/spec": "^1.1.0", "tslib": "^2.8.1" } }, "sha512-kFkBzgbKuCcsQ3/SFqr14Y9Bvsnfuj3wpVyHoRVlqnqVW4sCXfFsftBJ8UW2kL2NF0hm1/g0kEMh+ZTBy4/vXw=="],
 
     "@atproto/lexicon": ["@atproto/lexicon@0.7.19", "", { "dependencies": { "@atproto/common-web": "^0.5.17", "@atproto/syntax": "^0.7.7", "multiformats": "^13.0.0", "zod": "^3.23.8" } }, "sha512-O9Igzy9RAWQRoH+N6xC8O6qMtQ5UR55bQqbL9a7k7Ou8Z1WV/6ePR6NOFqTIQNFd4XEHxJhGXzcGDR8eM7QdIw=="],
 
@@ -171,11 +171,11 @@
 
     "@atproto/oauth-types": ["@atproto/oauth-types@0.7.7", "", { "dependencies": { "@atproto/did": "^0.5.6", "@atproto/jwk": "^0.7.4", "zod": "^3.23.8" } }, "sha512-HhY0n6BJtFlxHJTOwT34uf7BiMaEluuwiZqHkamWoFvl+Gk7bPgWhPslr4kX2J/7ryFxhdsKVj1tjWjy0AhjTw=="],
 
-    "@atproto/space": ["@atproto/space@vendor/space-sdk/atproto-space-0.0.1.tgz", { "dependencies": { "@atproto/crypto": "^0.5.4", "@atproto/lex-cbor": "^0.1.6", "@atproto/lex-data": "^0.1.7", "@atproto/lex-schema": "^0.2.7", "@atproto/star": "^0.0.1", "@atproto/syntax": "^0.7.6", "@noble/hashes": "^1.6.1", "structured-headers": "^1.0.1" } }, "sha512-eivm/c0qI1gBUnrejQSpNZHIVqU7sBOnuKpJx89b0MA/PTygrNR7pIPOS6cFP3J9W/dVr13uV0lon7AJ6T/Y4Q=="],
+    "@atproto/space": ["@atproto/space@packages/vendor/space-sdk/atproto-space-0.0.1.tgz", { "dependencies": { "@atproto/crypto": "^0.5.4", "@atproto/lex-cbor": "^0.1.6", "@atproto/lex-data": "^0.1.7", "@atproto/lex-schema": "^0.2.7", "@atproto/star": "^0.0.1", "@atproto/syntax": "^0.7.6", "@noble/hashes": "^1.6.1", "structured-headers": "^1.0.1" } }, "sha512-eivm/c0qI1gBUnrejQSpNZHIVqU7sBOnuKpJx89b0MA/PTygrNR7pIPOS6cFP3J9W/dVr13uV0lon7AJ6T/Y4Q=="],
 
-    "@atproto/star": ["@atproto/star@vendor/space-sdk/atproto-star-0.0.1.tgz", { "dependencies": { "@atproto/lex-cbor": "^0.1.6", "@atproto/lex-data": "^0.1.7" } }, "sha512-mAgW6aUFatNfMWj2UX3CYTJOBllgvGS+g+2qT/gL8xf0uyFBMqYRinR/jWySLT9ZybjBbVjeFa5+RYwn1hTMvA=="],
+    "@atproto/star": ["@atproto/star@packages/vendor/space-sdk/atproto-star-0.0.1.tgz", { "dependencies": { "@atproto/lex-cbor": "^0.1.6", "@atproto/lex-data": "^0.1.7" } }, "sha512-mAgW6aUFatNfMWj2UX3CYTJOBllgvGS+g+2qT/gL8xf0uyFBMqYRinR/jWySLT9ZybjBbVjeFa5+RYwn1hTMvA=="],
 
-    "@atproto/syntax": ["@atproto/syntax@vendor/space-sdk/atproto-syntax-0.7.6.tgz", { "dependencies": { "iso-datestring-validator": "^2.2.2", "tslib": "^2.8.1" } }, "sha512-N5KtZdioufAC2I8zPt2TGdBEpDizHcaA+Q+i9ixkgRndfcGcZX3AXwJG05/L5zMB0XpMP/JBvkWAS85oyC4/Gw=="],
+    "@atproto/syntax": ["@atproto/syntax@packages/vendor/space-sdk/atproto-syntax-0.7.6.tgz", { "dependencies": { "iso-datestring-validator": "^2.2.2", "tslib": "^2.8.1" } }, "sha512-N5KtZdioufAC2I8zPt2TGdBEpDizHcaA+Q+i9ixkgRndfcGcZX3AXwJG05/L5zMB0XpMP/JBvkWAS85oyC4/Gw=="],
 
     "@atproto/xrpc": ["@atproto/xrpc@0.8.18", "", { "dependencies": { "@atproto/lexicon": "^0.7.19", "zod": "^3.23.8" } }, "sha512-MrWYmMV1KrXm1DM4E9CA67i/jAemoMBDh+Wo2N63daNOtf1cUWdRc3COF0tjJTuHG5qLmk4HTR5SfrgFyFEs0A=="],
 
@@ -491,7 +491,7 @@
 
     "@oxc-project/types": ["@oxc-project/types@0.154.0", "", {}, "sha512-KYOUGQFlLWR+s4QMV2Q9ko38TZm7EdO87Qm7rvZLqk/webse/cDjtyxKhg/47l0byCbs/k46LT8qc4PKjAikzA=="],
 
-    "@plyr/next-core": ["@plyr/next-core@workspace:core"],
+    "@plyr/next-core": ["@plyr/next-core@workspace:packages/core"],
 
     "@polka/url": ["@polka/url@1.0.0-next.29", "", {}, "sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww=="],
 
@@ -1155,9 +1155,9 @@
 
     "plist": ["plist@3.1.1", "", { "dependencies": { "@xmldom/xmldom": "^0.9.10", "base64-js": "^1.5.1", "xmlbuilder": "^15.1.1" } }, "sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA=="],
 
-    "plyr-next": ["plyr-next@workspace:app"],
+    "plyr-next": ["plyr-next@workspace:apps/ios"],
 
-    "plyr-web-next": ["plyr-web-next@workspace:web"],
+    "plyr-web-next": ["plyr-web-next@workspace:apps/web"],
 
     "pngjs": ["pngjs@3.4.0", "", {}, "sha512-NCrCHhWmnQklfH4MtJMRjZ2a8c80qXeMlQMv2uVp9ISJMTt562SbGd6n2oq0PaPgKm7Z6pL9E2UlLIhC+SHL3w=="],
 
