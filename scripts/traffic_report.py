@@ -1,15 +1,15 @@
 #!/usr/bin/env -S uv run --script --quiet
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx", "rich", "plotext", "pydantic-settings", "typer"]
+# dependencies = ["httpx", "rich", "plotext<6", "pydantic-settings", "typer"]
 # ///
 """coupled traffic report — Cloudflare edge + Logfire app-server, side by side.
 
 two lenses on the same days:
   - Cloudflare (edge):  total requests, bytes, cache-hit %, unique visitors,
     threats — sees anonymous CDN traffic that never reaches origin.
-  - Logfire (app):      authenticated requests, distinct signed-in users,
-    uploads, p95 latency, error rate — what the backend actually handled.
+  - Logfire (app):      requests, uploads, p95 latency, error rate — what the
+    backend actually handled. it doesn't record who made a request.
 
 usage:
     uv run scripts/traffic_report.py            # last 7 days
@@ -138,19 +138,22 @@ def _logfire_query(
 def fetch_logfire(token: str, days: int) -> list[dict[str, Any]]:
     """daily app-server stats, chunked to respect the 14-day query cap."""
     now = datetime.now(UTC)
+    # before December 13, 2026 the backend reported as `production` and marked an
+    # upload with a `process upload background` span
     sql = """
     SELECT
       date_trunc('day', start_timestamp) AS day,
-      COUNT(*) FILTER (WHERE http_method IS NOT NULL AND http_route != '/health' AND kind='span') AS requests,
-      COUNT(DISTINCT attributes->>'user.did') AS users,
-      COUNT(*) FILTER (WHERE span_name='process upload background') AS uploads,
-      ROUND((approx_percentile_cont(duration, 0.95) FILTER (WHERE http_route != '/health') * 1000)::numeric, 0) AS p95_ms,
+      COUNT(*) FILTER (WHERE http_route IS NOT NULL AND kind='span') AS requests,
+      COUNT(*) FILTER (WHERE span_name='process upload background')
+        + COUNT(DISTINCT CASE WHEN span_name='upload.inspect' AND attributes->>'upload.state'='published'
+                              THEN attributes->>'upload.record_uri' END) AS uploads,
+      ROUND((approx_percentile_cont(duration, 0.95) FILTER (WHERE http_route IS NOT NULL AND kind='span') * 1000)::numeric, 0) AS p95_ms,
       COUNT(*) FILTER (WHERE http_response_status_code >= 500) AS server_errors
     FROM records
-    WHERE deployment_environment='production'
+    WHERE deployment_environment IN ('production', 'next')
       AND (
-        (http_method IS NOT NULL AND http_route != '/health' AND kind='span')
-        OR span_name='process upload background'
+        (http_route IS NOT NULL AND http_route != '/health' AND kind='span')
+        OR span_name IN ('process upload background', 'upload.inspect')
       )
     GROUP BY date_trunc('day', start_timestamp)
     ORDER BY day ASC
@@ -166,7 +169,6 @@ def fetch_logfire(token: str, days: int) -> list[dict[str, Any]]:
             by_day[day] = {
                 "date": day,
                 "requests": int(r["requests"] or 0),
-                "users": int(r["users"] or 0),
                 "uploads": int(r["uploads"] or 0),
                 "p95_ms": int(r["p95_ms"] or 0),
                 "server_errors": int(r["server_errors"] or 0),
@@ -255,14 +257,11 @@ def render(
     else:
         t.add_row("edge", "—", f"[red]unavailable: {cf_err}[/]", "")
     if lf:
-        t.add_row(
-            "app", "authed requests", f"{sum(r['requests'] for r in lf):,}", "window"
-        )
+        t.add_row("app", "requests", f"{sum(r['requests'] for r in lf):,}", "window")
         t.add_row("app", "uploads", f"{sum(r['uploads'] for r in lf):,}", "window")
         t.add_row(
             "app", "5xx errors", f"{sum(r['server_errors'] for r in lf):,}", "window"
         )
-        t.add_row("app", "signed-in users", _daily([r["users"] for r in lf]), "daily")
     else:
         t.add_row("app", "—", f"[red]unavailable: {lf_err}[/]", "")
     console.print(t)
@@ -281,16 +280,10 @@ def render(
         if days_x:
             short = [d[5:] for d in days_x]
             _dual_line(
-                "requests/day — edge (total) vs app (origin, authed)",
+                "requests/day — edge (total) vs app (origin)",
                 short,
                 ("edge", [cf_by[d]["requests"] for d in days_x]),
                 ("app", [lf_by[d]["requests"] for d in days_x]),
-            )
-            _dual_line(
-                "audience/day — edge visitors vs app signed-in users",
-                short,
-                ("edge visitors", [cf_by[d]["visitors"] for d in days_x]),
-                ("app users", [lf_by[d]["users"] for d in days_x]),
             )
 
     # ---- edge-only charts ----

@@ -8,11 +8,9 @@ argument-hint: [optional: single horizon like "7d" or a specific question]
 
 Two lenses on the same days:
 - **Cloudflare edge** = outside-the-app: total requests, bandwidth, cache %, unique visitors, threats — sees anonymous CDN traffic that never reaches origin.
-- **Logfire app** = inside-the-app: authenticated requests, distinct signed-in users, uploads, p95/p99, errors, user identity.
+- **Logfire app** = inside-the-app: requests, uploads, p95/p99, errors. It doesn't record who made a request, so there is no signed-in user count.
 
-The coupling is the point: the edge serves ~2–3× origin's request count (cache absorbs the rest), and peak unique visitors run ~60× signed-in users (most listening is logged-out). Neither lens shows that gap alone.
-
-**the script's Logfire half is broken**: it filters `deployment_environment='production'`, which nothing has reported since December 13, 2026, so its app numbers are empty. The Cloudflare half works. Until `scripts/traffic_report.py` is fixed, take the app side from the Logfire query below. The API doesn't record who made a request, so there is no signed-in user count.
+The coupling is the point: the gap between edge and origin requests is what the cache absorbs. Neither lens shows it alone.
 
 ## default path: the script
 
@@ -22,7 +20,7 @@ uv run scripts/traffic_report.py -d 1        # last 24h
 uv run scripts/traffic_report.py -d 30       # last 30 days (edge retention cap)
 ```
 
-Renders a coupled summary table + terminal charts (plotext) for any horizon: two overlay line charts (edge-total vs app-origin requests/day; edge-visitors vs signed-in-users/day), plus edge bandwidth, cache-hit %, uploads, and p95 per day. **The ANSI charts render in the user's terminal — don't try to reproduce them in text; extract the summary numbers and narrate the shape.**
+Renders a coupled summary table + terminal charts (plotext) for any horizon: an overlay line chart (edge-total vs app-origin requests/day), plus edge bandwidth, cache-hit %, uploads, and p95 per day. **The ANSI charts render in the user's terminal — don't try to reproduce them in text; extract the summary numbers and narrate the shape.**
 
 To pull just the summary figures (strip ANSI): `... 2>&1 | sed -n '/summary/,/└/p' | sed 's/\x1b\[[0-9;]*m//g'`.
 
@@ -97,9 +95,9 @@ async () => {
 3. **CF retention ≈ 30 days** — `limit:200` doesn't help past that. Verified empirically.
 4. **Logfire 14d cap** — `Time range N days exceeds max 14 days`. The script chunks; a manual query must not exceed it.
 5. **`approx_percentile_cont(duration, 0.95) * 1000`** = p95 in ms (duration is seconds).
-6. **`service_name = 'plyr-api'` for all envs** — filter by `deployment_environment`, never `service_name`.
-7. **Two different denominators** — CF "unique visitors" is a unique-IP estimate; Logfire "users" is DID-tagged auth'd activity. The gap between them is signal (logged-out reach), not an error.
+6. **`deployment_environment` is `next`** for everything live. Days before December 13, 2026 are `production`.
+7. **"unique visitors" is a unique-IP estimate**, not a count of people.
 
 ## what to report
 
-Lead with the punchline (healthy / one concern / multiple concerns), then concrete numbers — not adjectives. For each horizon: the coupled figures (edge + app side by side), the shape (day-by-day, flag >2× median outliers), and one concrete thing (top error route, slowest endpoint, spike correlation, the origin-vs-edge gap). Always surface the edge-vs-origin and visitors-vs-signed-in gaps — they're the reason both lenses exist.
+Lead with the punchline (healthy / one concern / multiple concerns), then concrete numbers — not adjectives. For each horizon: the coupled figures (edge + app side by side), the shape (day-by-day, flag >2× median outliers), and one concrete thing (top error route, slowest endpoint, spike correlation, the origin-vs-edge gap). Always surface the edge-vs-origin gap: it's the reason both lenses exist.
