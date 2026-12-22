@@ -28,6 +28,10 @@ const LEGACY_PLAYLISTS = /* legacy-playlists */ {};
 // agent still sends them to the preview path.
 const UNFURLER = /bot|crawl|spider|slurp|facebookexternalhit|facebot|embedly|iframely|cardyb|bluesky|discord|slack|telegram|whatsapp|signal|mastodon|pleroma|akkoma|misskey|skype|linkedin|pinterest|vkshare|redditbot|preview|headless|lighthouse/i;
 
+// a scraper that opened every combination of the home page's tags through ~87,000
+// rotating addresses, so its name is the only thing to refuse it by
+const TURNED_AWAY = /^Lightpanda\//;
+
 export function wantsPreview(request) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return false;
   const ua = request.headers.get('user-agent') || '';
@@ -586,6 +590,9 @@ export function oldHost(url, siteOrigin) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (TURNED_AWAY.test(request.headers.get('user-agent') || '') && url.pathname !== '/robots.txt') {
+      return new Response('automated crawling is not allowed here\n', { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+    }
     const old = oldHost(url, SITE_ORIGIN);
     if (old?.redirect) return Response.redirect(old.redirect, 301);
     if (old?.asset) return env.ASSETS.fetch(new Request(new URL(old.asset, url.origin), request));
