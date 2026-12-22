@@ -53,4 +53,4 @@ There is no staging; a merge to `main` ships to production. See
 
 | project | production branch | domain |
 |---|---|---|
-| `plyr-fm-next` | see `.tangled/workflows/web.yml` | `plyr.fm`, `www.plyr.fm`, `next.plyr.fm` |
+| `plyr-fm-next` | see `check-svelte-next.yml` | `plyr.fm`, `www.plyr.fm`, `next.plyr.fm` |

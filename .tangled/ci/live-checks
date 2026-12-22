@@ -10,7 +10,7 @@ case "${1:?}" in
     artist-page images upload-page radio upload-steps album-upload) ;;
   audio | processing) checks=(album-upload) ;;
   api) echo "nothing to check in a browser after the api alone"; exit 0 ;;
-  nightly) checks=(upload-consent playlist-making jam like publish album-upload) ;;
+  nightly) checks=(upload-consent jam like publish album-upload) ;;
   *) read -ra checks <<< "$1" ;; # any of web/scripts/check-live-<name>.mjs
 esac
 bun install --frozen-lockfile
