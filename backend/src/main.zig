@@ -208,6 +208,7 @@ pub fn main() !void {
     var space_restrictions: ?postgres_restrictions.PostgresRestrictions = if (postgres_store) |*store| .{ .pool = store.pool } else null;
     var space_caches = @import("internal/space/network.zig").Caches.init(allocator, io);
     var track_mentions = @import("internal/application/track_mentions.zig").Mentions.init(allocator, io);
+    var list_copies = @import("api/public_lists.zig").Copies.init(allocator, io, settings.list_ttl_seconds);
     var space_index: ?access_index.PostgresAccessIndex = if (postgres_store) |*store| .{ .pool = store.pool, .collections = try access_index.configured(if (settings.managed_space) |space| space.policy_collection else null) } else null;
     var platform_stats: ?postgres_platform_stats.PostgresPlatformStatsStore = if (postgres_store) |*store| .{ .pool = store.pool, .io = io, .collection = settings.track_collection } else null;
     var legacy_audio: ?@import("internal/index/postgres_legacy_audio_store.zig").PostgresLegacyAudioStore = if (postgres_store) |*store| .{ .pool = store.pool } else null;
@@ -281,6 +282,7 @@ pub fn main() !void {
                 .space_restrictions = if (space_restrictions) |*value| value else null,
                 .space_caches = &space_caches,
                 .track_mentions = &track_mentions,
+                .list_copies = &list_copies,
                 .space_index = if (space_index) |*value| value else null,
             });
         },
@@ -369,6 +371,7 @@ test {
     _ = @import("internal/account/postgres_check_schedule.zig");
     _ = @import("internal/account/reconciler.zig");
     _ = @import("internal/account/repo_status.zig");
+    _ = @import("api/public_lists.zig");
     _ = @import("api/response.zig");
     _ = @import("api/router.zig");
     _ = @import("api/xrpc.zig");

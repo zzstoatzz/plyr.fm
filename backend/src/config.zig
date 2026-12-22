@@ -45,6 +45,8 @@ pub const Config = struct {
     handler_threads: u16,
     request_timeout_s: u32,
     keepalive_timeout_s: u32,
+    /// how long listTracks and getTags may answer from a copy; 0 = never
+    list_ttl_seconds: u32,
     track_collection: []const u8,
     list_collection: []const u8,
     profile_collection: []const u8,
@@ -162,6 +164,7 @@ pub const Config = struct {
             .handler_threads = try parsePositiveU16(getenv("HANDLER_THREADS") orelse "64"),
             .request_timeout_s = try parsePositiveU32(getenv("REQUEST_TIMEOUT_SECONDS") orelse "10"),
             .keepalive_timeout_s = try parsePositiveU32(getenv("KEEPALIVE_TIMEOUT_SECONDS") orelse "75"),
+            .list_ttl_seconds = std.fmt.parseInt(u32, getenv("LIST_TTL_SECONDS") orelse "0", 10) catch return error.InvalidListTtl,
             .track_collection = track_collection,
             .list_collection = list_collection,
             .profile_collection = profile_collection,
