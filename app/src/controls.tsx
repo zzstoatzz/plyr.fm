@@ -1,5 +1,5 @@
 import { usePressIntent } from './use-press-intent';
-import { Text } from './Text';
+import { Text, useTextStyle } from './Text';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { KeepInViewContext } from './behaviors/keep-in-view';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
@@ -85,14 +85,15 @@ export function Field({ label, style, onFocus, onBlur, onContentSizeChange, mult
     const shown = Keyboard.addListener('keyboardDidShow', reveal);
     return () => shown.remove();
   }, [follow]);
+  const text = useTextStyle([styles.input, { backgroundColor: theme.surface, fontSize: inputFontSize(theme.scale),
+    borderColor: focused ? theme.accent : theme.border, opacity: props.editable === false ? 0.6 : 1 },
+    multiline && { minHeight: 112, maxHeight: 240, textAlignVertical: 'top' }, style]);
   return <View style={{ gap: 6, minWidth: 0 }}>
     <Text nativeID={id} style={{ color: theme.text, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale }}>{label}</Text>
     <TextInput {...props} ref={input} accessibilityLabel={label} aria-labelledby={id} placeholderTextColor={theme.muted} multiline={multiline}
       onFocus={event => { setFocused(true); onFocus?.(event); }} onBlur={event => { setFocused(false); onBlur?.(event); }}
       onContentSizeChange={event => { if (follow && input.current) follow(input.current); onContentSizeChange?.(event); }}
-      style={[styles.input, { color: theme.text, backgroundColor: theme.surface, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale),
-        borderColor: focused ? theme.accent : theme.border, opacity: props.editable === false ? 0.6 : 1 },
-        multiline && { minHeight: 112, maxHeight: 240, textAlignVertical: 'top' }, style]} />
+      style={text} />
   </View>;
 }
 

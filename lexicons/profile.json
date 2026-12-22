@@ -10,6 +10,12 @@
         "type": "object",
         "required": ["createdAt"],
         "properties": {
+          "displayName": {
+            "type": "string",
+            "description": "The artist's name on plyr.fm. Without it, readers show the account's app.bsky.actor.profile name.",
+            "maxLength": 640,
+            "maxGraphemes": 64
+          },
           "avatar": {
             "type": "string",
             "format": "uri",
