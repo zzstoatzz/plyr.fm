@@ -1,3 +1,4 @@
+# Checks pull requests here until they move to Tangled; everything else this did runs there.
 name: next herald
 
 # Posts from @moderation.plyr.fm (services/herald): every public moderation
@@ -13,29 +14,12 @@ on:
       - "services/herald/**"
       - "backend/migrations/0066_add_herald_posts.sql"
       - ".github/workflows/next-herald.yml"
-  push:
-    branches: [main]
-    paths:
-      - "services/herald/**"
-      - "backend/migrations/0066_add_herald_posts.sql"
-      - ".github/workflows/next-herald.yml"
-  schedule:
-    - cron: "*/10 * * * *"
-  # redeclare: takes the labeler declaration down for five minutes and puts it
-  # back, so appviews discover the labeler again from the identity as it is now.
-  # a push whose commit title has [redeclare] does the same.
-  workflow_dispatch:
-    inputs:
-      redeclare:
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
   test:
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -57,49 +41,3 @@ jobs:
       - run: uv run --group dev pytest -q
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/herald_test
-
-  post:
-    needs: test
-    if: always() && github.ref == 'refs/heads/main' && (needs.test.result == 'success' || needs.test.result == 'skipped')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
-      group: next-herald-post
-      cancel-in-progress: false
-    defaults:
-      run:
-        working-directory: services/herald
-    env:
-      DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
-      # the app password of @moderation.plyr.fm; the herald refuses any other account
-      HERALD_HANDLE: ${{ secrets.NOTIFY_BOT_HANDLE }}
-      HERALD_APP_PASSWORD: ${{ secrets.NOTIFY_BOT_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v7
-      - name: profile and label wording
-        if: github.event_name == 'push'
-        run: uv run python -m plyr_herald profile
-      - name: redeclare the labeler
-        if: (github.event_name == 'workflow_dispatch' && inputs.redeclare) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[redeclare]'))
-        run: uv run python -m plyr_herald redeclare
-      - name: moderation actions
-        run: uv run python -m plyr_herald decisions
-      - name: the day's new uploads
-        run: uv run python -m plyr_herald digest
-      # reports and scan flags are never posted; the moderators get a direct
-      # message instead. last, so a chat outage never holds up the posts
-      # services/moderation: the written rules close the obvious cases
-      # first, so the message below only names what a person has to decide.
-      # A failure here must not keep the moderators from hearing about the rest.
-      - name: the written rules
-        continue-on-error: true
-        working-directory: services/moderation
-        env:
-          # triage: Claude reads what no rule fits (rules.toml [triage])
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: uv run python -m plyr_moderation rules
-      - name: tell the moderators about new queue entries
-        run: uv run python -m plyr_herald queue
-      - name: once a day, what the written rules closed
-        run: uv run python -m plyr_herald rules-daily

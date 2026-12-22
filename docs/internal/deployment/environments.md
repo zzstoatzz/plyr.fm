@@ -29,7 +29,7 @@ the rest on GitHub Actions. Never deploy from a laptop.
 | upload processing | `.tangled/workflows/processing.yml` | Fly `plyr-next-processing` |
 | jams state | `.tangled/workflows/jams-redis.yml` | Fly `plyr-redis-jams-next` (jams coordinator: `plyr-jams-next`, jams.next.plyr.fm) |
 | moderation MCP | `.tangled/workflows/moderation.yml` | Fly `plyr-next-moderation-mcp` |
-| osprey, herald | `next-osprey.yml`, `next-herald.yml` | GitHub Actions jobs (osprey every 10 minutes) |
+| osprey, herald | `.tangled/workflows/moderate.yml` | one Tangled job, every 10 minutes |
 | space stream | `.tangled/workflows/space-stream.yml` | Cloudflare Worker |
 | docs | `.tangled/workflows/docs.yml` | docs.plyr.fm (wisp.place on pds.plyr.fm) |
 | lexicons + permission sets | `.tangled/workflows/lexicons.yml` | plyr.fm's PDS |

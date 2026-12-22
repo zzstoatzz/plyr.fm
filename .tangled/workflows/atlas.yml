@@ -1,0 +1,48 @@
+# Rebuilds the map of sounds daily; RELAYOUT=true lays it out from scratch. Off main it tests the naming and builds a map without storing it.
+when:
+  - event: pull_request
+    branch: main
+    paths:
+      - "scripts/build-atlas.py"
+      - "scripts/atlas_covers.py"
+      - "scripts/atlas_frame.py"
+      - "scripts/atlas_labels.py"
+      - "scripts/ai_preferences.py"
+      - "scripts/test_atlas_labels.py"
+      - "scripts/test_atlas_covers.py"
+      - "scripts/test_atlas_frame.py"
+      - ".tangled/ci/atlas"
+      - ".tangled/workflows/atlas.yml"
+  - event: push
+    branch: main
+    paths:
+      - "scripts/build-atlas.py"
+      - "scripts/atlas_covers.py"
+      - "scripts/atlas_frame.py"
+      - "scripts/atlas_labels.py"
+      - "scripts/ai_preferences.py"
+      - "scripts/test_atlas_labels.py"
+      - "scripts/test_atlas_covers.py"
+      - "scripts/test_atlas_frame.py"
+      - ".tangled/ci/atlas"
+      - ".tangled/workflows/atlas.yml"
+  - event: schedule
+    schedule:
+      - cron: "37 9 * * *"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up atlas.yml
+  - name: build
+    command: .tangled/ci/box run -e ZIG_NEXT_WRITER_DATABASE_URL -e TURBOPUFFER_API_KEY -e ANTHROPIC_API_KEY -e CLOUDFLARE_ACCOUNT_ID -e CLOUDFLARE_API_TOKEN .tangled/ci/atlas

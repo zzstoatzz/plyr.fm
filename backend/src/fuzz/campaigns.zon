@@ -1,6 +1,6 @@
 // scripts/campaign wraps hegel-campaign; commands run in backend.
 // both campaigns need the disposable zig_test database that
-// .github/workflows/test-zig.yml provides on port 5435.
+// .tangled/workflows/mutants.yml provides on port 5435.
 .{
     .version = 1,
     .campaigns = .{

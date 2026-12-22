@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
-# The map of sounds: embeds new audio and rebuilds the snapshot.
+# The map of sounds: embeds new audio and rebuilds the snapshot. Off main, a dry run that stores nothing.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source .tangled/ci/lib.sh
-on_main || { echo "not main; nothing to build"; exit 0; }
+export DATABASE_URL="${ZIG_NEXT_WRITER_DATABASE_URL:-}"
+if ! on_main; then
+  (cd scripts && uv run --no-project --with "numpy<2.2" --with scikit-learn --with httpx --with pillow --with pytest pytest -q test_atlas_covers.py test_atlas_labels.py test_atlas_frame.py)
+  [[ -n "$DATABASE_URL" ]] || { echo "no database here (a fork's pull request); skipping the dry run"; exit 0; }
+  exec uv run scripts/build-atlas.py --dry-run
+fi
+: "${DATABASE_URL:?}"
 [[ -z "$(ahead atlas.yml deploy-api.yml)" ]] || { echo "an older build or an api deploy is running; try again after it" >&2; exit 1; }
-export DATABASE_URL="${ZIG_NEXT_WRITER_DATABASE_URL:?}"
-uv run scripts/build-atlas.py ${TURBOPUFFER_API_KEY:+--seed-turbopuffer}
+flags=(${TURBOPUFFER_API_KEY:+--seed-turbopuffer})
+[[ "${TANGLED_INPUT_RELAYOUT:-}" != true ]] || flags+=(--relayout)
+uv run scripts/build-atlas.py "${flags[@]}"

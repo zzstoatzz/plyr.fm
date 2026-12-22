@@ -1,3 +1,4 @@
+# Checks pull requests here until they move to Tangled; everything else this did runs there.
 name: next python
 
 # the plyrfm SDK/CLI and plyrfm-mcp (python). offline tests on every
@@ -9,13 +10,6 @@ on:
       - "python/**"
       - ".github/workflows/next-python.yml"
       - ".github/workflows/publish-plyrfm.yml"
-  push:
-    branches: [main]
-    paths:
-      - "python/**"
-  schedule:
-    - cron: "17 13 * * *"
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -46,21 +40,6 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run ty check
       - run: uv run pytest -q
-
-  live:
-    name: live reads against api.plyr.fm
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-          cache-dependency-glob: python/uv.lock
-      - run: uv sync --all-packages
-      - run: uv run pytest -q tests/test_live.py
-        env:
-          PLYR_LIVE: "1"
 
   wheels:
     name: built wheels install outside the workspace

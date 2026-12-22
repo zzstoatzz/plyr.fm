@@ -49,6 +49,15 @@ superseded() {
       and any(.workflows[]; .name == $name and (.status | IN("pending", "running", "success"))))' > /dev/null
 }
 
+# caught_up <workflow>: true when a scheduled run waited so long for a machine that
+# another run of this workflow started, and passed, after it was queued.
+caught_up() {
+  [[ ! "$TANGLED_PIPELINE_KIND" =~ ^(push|pull_request|manual)$ ]] || return 1
+  _pipelines | jq -e --arg me "$TANGLED_PIPELINE_ID" --arg name "$1" '
+    (.pipelines[] | select(.id == $me).createdAt) as $queued
+    | any(.pipelines[].workflows[]; .name == $name and .status == "success" and .startedAt > $queued)' > /dev/null
+}
+
 # checked_on_pr <workflow> <path>...: true when a pull request pipeline already
 # passed this workflow on the exact contents these paths have now.
 checked_on_pr() {

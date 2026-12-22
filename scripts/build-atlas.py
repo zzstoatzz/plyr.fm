@@ -35,7 +35,7 @@ everything comes from next, never from the legacy python api or its database:
   to `plyr_index.atlas_snapshots`, which the api serves as
   `fm.plyr.unspecced.getAtlas`.
 
-usage (next-build-atlas.yml runs it daily):
+usage (.tangled/workflows/atlas.yml runs it daily):
     export DATABASE_URL=postgresql://...      # next's writer login
     export ANTHROPIC_API_KEY=...              # optional: haiku words the names
     export TURBOPUFFER_API_KEY=...            # only with --seed-turbopuffer
@@ -45,7 +45,6 @@ usage (next-build-atlas.yml runs it daily):
 
 import argparse
 import json
-import os
 import re
 import sys
 import time
@@ -537,9 +536,6 @@ def main() -> None:
         summary.append(atlas_labels.report(tier, names, evidence, before, samples))
     coarse_labels, fine_labels = tier_names["coarse"], tier_names["fine"]
     log("\n" + "\n".join(summary))
-    if step_summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(step_summary, "a") as f:
-            f.write("\n".join(summary))
 
     fine_to_coarse = {}
     for fine_id in set(labels_fine):

@@ -89,7 +89,7 @@ for the Postgres round trip). `scripts/run` runs the worker:
 | `OSPREY_COVERS_START_AT_US` | where the covers walk's first run starts (default now) |
 | `LIST_COLLECTION_NSID` | albums and playlists, for their covers (default `fm.plyr.list`) |
 
-In production it runs every 10 minutes from `.github/workflows/next-osprey.yml`
+In production it runs every 10 minutes from `.tangled/workflows/moderate.yml`
 with `OSPREY_DRAIN_ONCE=true`.
 
 ## what gets scanned

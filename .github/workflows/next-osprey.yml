@@ -1,3 +1,4 @@
+# Checks pull requests here until they move to Tangled; everything else this did runs there.
 name: next osprey
 
 # Next's moderation rules worker (services/osprey): ROOST's Osprey engine
@@ -18,27 +19,12 @@ on:
       - "backend/migrations/0065_add_scan_holds.sql"
       - "backend/migrations/0076_count_uploads_once.sql"
       - ".github/workflows/next-osprey.yml"
-  push:
-    branches: [main]
-    paths:
-      - "services/osprey/**"
-      - "backend/migrations/0058_backfill_cover_checks.sql"
-      - ".github/workflows/next-osprey.yml"
-  schedule:
-    - cron: "*/10 * * * *"
-  workflow_dispatch:
-    inputs:
-      check_direct_pds:
-        description: "write a blob-only track to the test account's PDS and check next scans it"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
   test:
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -69,74 +55,3 @@ jobs:
       - run: scripts/test
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/osprey_test
-
-  run:
-    needs: test
-    # a push runs it once the tests pass; the schedule and a manual run skip the tests
-    if: always() && github.ref == 'refs/heads/main' && !inputs.check_direct_pds && (needs.test.result == 'success' || needs.test.result == 'skipped')
-    runs-on: ubuntu-latest
-    # a backfill can take more than one run; each record's result is kept as it goes
-    timeout-minutes: 60
-    concurrency:
-      group: next-osprey-run
-      cancel-in-progress: false
-    defaults:
-      run:
-        working-directory: services/osprey
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v7
-      - name: ffprobe, to measure what a scan will hear
-        # a slow apt mirror once held a run for 14 minutes; give each try 2 and retry once
-        timeout-minutes: 5
-        run: |
-          command -v ffprobe && exit 0
-          for try in 1 2; do
-            timeout 120 sh -c 'sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg' && exit 0
-          done
-          exit 1
-      - name: run the rules until caught up
-        env:
-          DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
-          AUDD_API_TOKEN: ${{ secrets.AUDD_API_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OSPREY_DRAIN_ONCE: "true"
-        run: scripts/run
-
-  # a record written straight to a PDS, never through plyr's upload API, still
-  # gets indexed, copied, fingerprinted and its cover checked
-  # (scripts/check-direct-pds.py). runs after the rules worker changes on main,
-  # or by hand.
-  direct-pds:
-    needs: run
-    if: always() && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.check_direct_pds) || (github.event_name == 'push' && needs.run.result == 'success'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    concurrency:
-      group: next-osprey-run
-      cancel-in-progress: false
-    defaults:
-      run:
-        working-directory: services/osprey
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v7
-      - name: ffprobe, to measure what a scan will hear
-        # a slow apt mirror once held a run for 14 minutes; give each try 2 and retry once
-        timeout-minutes: 5
-        run: |
-          command -v ffprobe && exit 0
-          for try in 1 2; do
-            timeout 120 sh -c 'sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg' && exit 0
-          done
-          exit 1
-      - name: write, wait, scan, check
-        env:
-          TEST_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
-          TEST_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
-          DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
-          AUDD_API_TOKEN: ${{ secrets.AUDD_API_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          osprey="$(scripts/setup)"
-          "$osprey/.venv/bin/python" scripts/check-direct-pds.py

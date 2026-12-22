@@ -10,6 +10,9 @@ when:
     paths:
       - "python/**"
       - ".tangled/workflows/python.yml"
+  - event: schedule
+    schedule:
+      - cron: "17 13 * * *"
   - event: manual
 
 engine: microvm
