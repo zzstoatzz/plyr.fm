@@ -128,9 +128,11 @@ export function productDetail(product: Pick<StoreProduct, 'kind' | 'files' | 'co
  * what to offer for one track under "people who bought it": the track's own
  * single (same title) first, then every bundle. other singles only show once
  * ticked, so a shop with many tracks stays a short list.
+ * tracks that share their ways in (an album) are never offered a single: buyers
+ * of one track would get them all.
  */
-export function productsFor(products: readonly StoreProduct[], title: string, ticked: (product: StoreProduct) => boolean = () => false): StoreProduct[] {
-  const own = products.filter(product => product.kind === 'single' && sameTitle(product.title, title));
+export function productsFor(products: readonly StoreProduct[], title: string, ticked: (product: StoreProduct) => boolean = () => false, shared = false): StoreProduct[] {
+  const own = shared ? [] : products.filter(product => product.kind === 'single' && sameTitle(product.title, title));
   return [...own, ...products.filter(product => !own.includes(product) && (product.kind === 'bundle' || ticked(product)))];
 }
 

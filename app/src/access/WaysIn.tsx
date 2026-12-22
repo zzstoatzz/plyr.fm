@@ -44,13 +44,13 @@ export function WaysIn({ track, view }: { track: Track; view: ReturnType<typeof 
   return <WaysInList artist={artistName(track)} ways={ways} note={note} empty={!!policies} signIn={`/track/${track.id}`} />;
 }
 
-/** the panel itself, also the upload page's preview of it, where nothing is pressable */
-export function WaysInList({ artist, ways, note, empty, signIn, preview }: { artist: string; ways: WayIn[]; note?: string; empty?: boolean; signIn?: string; preview?: boolean }) {
+/** the panel itself */
+function WaysInList({ artist, ways, note, empty, signIn }: { artist: string; ways: WayIn[]; note?: string; empty?: boolean; signIn?: string }) {
   const theme = useAppearance();
   const size = 15 * theme.scale;
   const small = { color: theme.faint, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, lineHeight: 18 * theme.scale };
   const go = { color: theme.accent, fontFamily: theme.fontFamily, fontSize: size, fontWeight: '700' } as const;
-  return <View accessibilityLabel={preview ? 'what a listener without access sees' : 'how to listen'} style={[styles.ways, preview && styles.preview]}>
+  return <View accessibilityLabel="how to listen" style={styles.ways}>
     <View style={styles.lead}>
       <Lock size={16 * theme.scale} color={theme.muted} />
       <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: size }}>{artist} shares this one with some people</Text>
@@ -64,8 +64,7 @@ export function WaysInList({ artist, ways, note, empty, signIn, preview }: { art
             <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: size }}>{way.title}</Text>
             <Text style={small}>{way.detail}</Text>
           </View>
-          {preview ? way.action ? <Text importantForAccessibility="no" style={[go, styles.go, { lineHeight: 44 }]}>{way.action}</Text> : null
-            : way.url ? <Pressable accessibilityRole="link" accessibilityLabel={`${way.action} ${way.detail}, opens your browser`} hitSlop={8} style={styles.go}
+          {way.url ? <Pressable accessibilityRole="link" accessibilityLabel={`${way.action} ${way.detail}, opens your browser`} hitSlop={8} style={styles.go}
               onPress={() => void Linking.openURL(way.url!).catch(() => toast.error('couldn’t open that link'))}>
               <Text style={go}>{way.action}</Text><ArrowSquareOut size={14 * theme.scale} color={theme.accent} />
             </Pressable>
@@ -85,6 +84,5 @@ const styles = StyleSheet.create({
   list: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 56 },
   copy: { flex: 1, minWidth: 0 },
-  preview: { maxWidth: undefined },
   go: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 4 },
 });

@@ -68,6 +68,8 @@ export interface NewTrack {
 	sexual?: boolean;
 	/** closed: the audio goes into a space and these open it. absent or empty means open to everyone */
 	waysIn?: Rule[];
+	/** key of the space a closed track's audio goes into, shared by the tracks of one album; absent for a space of its own */
+	spaceKey?: string;
 	/** who can download; absent leaves the default (open, or off for a closed track) */
 	downloadPolicy?: DownloadPolicy;
 	/** kept out of discovery feeds; still on the artist's profile and in search */
@@ -85,10 +87,10 @@ export interface FeaturedArtist { did: string; handle?: string; displayName?: st
 
 /** how a client closes a new track before its record is written, and opens it to its ways in after */
 export interface UploadAccess {
-	/** put the audio into the track's own space; returns the public record to write */
-	protect(record: Record<string, unknown>, rkey: string): Promise<Record<string, unknown>>;
-	/** write a policy for each rule the track's space doesn't already have */
-	addWaysIn(trackUri: string, rules: Rule[]): Promise<void>;
+	/** put the audio into a space (the track's own, or `spaceKey`'s); returns the public record to write */
+	protect(record: Record<string, unknown>, rkey: string, spaceKey?: string): Promise<Record<string, unknown>>;
+	/** write a policy for each rule that space doesn't already have */
+	addWaysIn(trackUri: string, rules: Rule[], spaceKey?: string): Promise<void>;
 }
 
 async function uploadBlob(rpc: RepoRpc, file: MediaFile, assertSession: () => void, audio = false) {
@@ -429,9 +431,9 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		// and its ways in are written before the record too: a crash after publishing can't leave it with none
 		if (closed) {
 			onStep?.('closing');
-			record = await access!.protect(record, reservation.rkey);
+			record = await access!.protect(record, reservation.rkey, input.spaceKey);
 			assertSession();
-			await access!.addWaysIn(reservation.uri, input.waysIn!);
+			await access!.addWaysIn(reservation.uri, input.waysIn!, input.spaceKey);
 		}
 		assertSession();
 		onStep?.('record');

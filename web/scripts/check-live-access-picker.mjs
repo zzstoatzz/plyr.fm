@@ -1,6 +1,6 @@
 // Signs in to live Next as the dedicated test account and walks who can listen on /upload:
-// "people you choose" shows its four ticks, "people who bought it" opens "bought where?" with
-// plyr.fm checkout, and get paid offers every artist the stores card (open to all since #3376).
+// it's one list, everyone gives way to whoever is picked, "people who bought it" opens
+// "bought where?" with a way to connect a store, and get paid offers every artist the stores card (open to all since #3376).
 // A file is picked to open the form but never uploaded, so nothing needs deleting.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -36,25 +36,27 @@ try {
   const editor = page.locator('form:visible');
   await editor.getByLabel('audio file', { exact: true }).setInputFiles({ name: 'access picker check.wav', mimeType: 'audio/wav', buffer: audio });
 
-  stage = 'picking people you choose';
-  await editor.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^people you choose/ }).check();
-  const ticks = editor.getByRole('list', { name: 'who can play it' });
-  for (const name of ['people who bought it', 'people who support you', 'anyone signed in', 'people you name'])
-    await ticks.getByRole('checkbox', { name: new RegExp(`^${name}`) }).waitFor();
-  assert.equal(await ticks.getByRole('checkbox', { name: /^people who support you/ }).isChecked(), true, 'people you choose starts with supporters ticked');
-  assert.equal(await editor.getByText(/supporters & buyers|anyone sees it, they play it/).count(), 0, 'the old who-can-listen copy is still on the page');
+  stage = 'picking who can listen';
+  const list = editor.getByRole('group', { name: 'who can listen' });
+  const pick = name => list.getByRole('checkbox', { name, exact: true });
+  for (const name of ['everyone', 'people who bought it', 'people who support you', 'anyone signed in', 'people you name', 'only you']) await pick(name).waitFor();
+  assert.equal(await pick('everyone').isChecked(), true, 'a new track starts open to everyone');
+  await pick('people who support you').check();
+  assert.equal(await pick('everyone').isChecked(), false, 'picking someone leaves everyone picked');
 
   stage = 'opening bought where?';
-  await ticks.getByRole('checkbox', { name: /^people who bought it/ }).check();
+  await pick('people who bought it').check();
   const where = editor.getByRole('group', { name: 'bought where?' });
-  await where.getByText('people who buy it in any of these can play it here.').waitFor();
-  await where.getByText('plyr.fm checkout', { exact: true }).waitFor();
-  await where.getByText('coming soon', { exact: true }).waitFor();
+  await where.getByRole('link', { name: 'connect your store' }).waitFor();
   await shot('bought-where');
 
   stage = 'unticking people who bought it';
-  await ticks.getByRole('checkbox', { name: /^people who bought it/ }).uncheck();
+  await pick('people who bought it').uncheck();
   await where.waitFor({ state: 'detached' });
+
+  stage = 'going back to everyone';
+  await pick('everyone').check();
+  assert.equal(await pick('people who support you').isChecked(), false, 'everyone leaves someone else picked');
 
   stage = 'opening get paid';
   await page.goto(app + '/get-paid');
@@ -62,7 +64,7 @@ try {
   // stores are open to every artist (RECEIPT_ARTISTS = "*"), the test account included
   await page.getByText('connect a store you sell through', { exact: false }).waitFor({ timeout: 30_000 });
   await shot('get-paid');
-  console.log('people you choose shows its four ticks, bought where? opens with plyr.fm checkout, and get paid offers stores to the test account');
+  console.log('who can listen is one list, bought where? offers to connect a store, and get paid offers stores to the test account');
 } catch (error) {
   const shown = await page?.locator('body').innerText().catch(() => '') ?? '';
   errors.push(new Error(`live access picker check failed at ${stage}: ${error.message.split('\n')[0]} (page reads: ${shown.replace(/\s+/g, ' ').slice(0, 400)})`));

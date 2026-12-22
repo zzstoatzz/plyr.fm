@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHOICES, audienceOf, chosen, lastChoice, withAudience } from '../src/access/audience.ts';
+import { CHOICES, audienceOf, chosen, lastChoice } from '../src/access/audience.ts';
 import { formatPrice } from '../src/access/policy.ts';
 import { BAZAAR_RECEIPT, BAZAAR_STOREFRONT, bazaarItemUrl, bazaarProducts, openProviders, receiptProvider, webStorefront } from '../src/access/providers.ts';
 import { findStorefront, titleKey, productDetail, productLine, productsFor, readStores, singleInstead, singleInsteadLine, storeProducts, withStore, withoutStore } from '../src/access/stores.ts';
@@ -132,7 +132,7 @@ test('the stores setting keeps only known stores and real accounts, one shop per
 const rx = { format: BAZAAR_RECEIPT, issuer: BAZAAR_STOREFRONT, good: product('3mvencome4c2d') };
 
 test('people who bought it is one tick, and asks where before it can save', () => {
-  let access: AccessDraft = withAudience({ closed: false, ways: [] }, 'supporters');
+  let access: AccessDraft = { closed: true, ways: [{ kind: 'supporter' }] };
   access = setBuying(access, true);
   assert.equal(chosen(access, 'bought'), true);
   assert.equal(accessProblem(access), 'pick where people buy it.');
@@ -161,10 +161,7 @@ test('a ticked product writes the receipt rule it names, and comes back ticked',
   assert.deepEqual(readAccessDraft(queued).ways, [{ kind: 'receipt', ...rx }]);
 });
 
-test('switching to people you choose keeps what was ticked; switching away and back starts with supporters', () => {
-  const access = setReceipt({ closed: true, ways: [] }, rx, true);
-  assert.equal(withAudience(access, 'supporters'), access);
-  assert.deepEqual(withAudience(withAudience(access, 'only-you'), 'supporters').ways, [{ kind: 'supporter' }]);
+test('the people a track can be opened to read the same on every client', () => {
   assert.deepEqual(CHOICES.map(choice => choice.title), ['people who bought it', 'people who support you', 'anyone signed in', 'people you name']);
 });
 

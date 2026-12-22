@@ -13,13 +13,14 @@ an MP3 copy for streaming. you can put tracks together into an album.
 ## who can listen
 
 - **everyone**: anyone with the link can play it.
-- **people you choose**: everyone can see it, only they can play it.
+- **people who bought it**, **people who support you**, **anyone signed in** or
+  **people you name**: everyone can see it, only they can play it. pick as many
+  as you like.
 - **only you**: hidden from everyone else.
 
 <video src="/media/who-can-listen.mp4" autoplay muted loop playsinline aria-label="choosing who can listen"></video>
 
-"people you choose" can be anyone signed in, people you name, people who
-support you, or people who bought it. closed tracks live in a
+closed tracks live in a
 [permissioned space](/glossary/#permissioned-space) on your PDS.
 
 ## get paid

@@ -85,12 +85,12 @@ export function Pill({ icon, label, accessibilityLabel, onPress, primary, outlin
   </Pressable>;
 }
 
-export function Round({ label, onPress, href, children }: { label: string; onPress?: () => void; href?: Href; children: ReactNode }) {
+export function Round({ label, onPress, href, disabled, children }: { label: string; onPress?: () => void; disabled?: boolean; href?: Href; children: ReactNode }) {
   const theme = useAppearance();
   const [pressed, setPressed] = useState(false);
-  const control = <Pressable accessibilityRole={href ? 'link' : 'button'} accessibilityLabel={label} onPress={onPress}
+  const control = <Pressable accessibilityRole={href ? 'link' : 'button'} accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
     onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
-    style={StyleSheet.flatten([styles.round, { backgroundColor: theme.raised, opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] }])}>
+    style={StyleSheet.flatten([styles.round, { backgroundColor: theme.raised, opacity: disabled ? 0.45 : pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] }])}>
     {children}
   </Pressable>;
   return href ? <Link href={href} asChild>{control}</Link> : control;
