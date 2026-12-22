@@ -19,6 +19,9 @@ const PICTURES = [18, 36, 68, BOX];
 const FOG = 256;
 const zooms = STOPS.map(scale => scale / UNIT);
 
+/** `scale` would scale depth too, and iOS then draws the whole map at its small size and stretches it */
+const flat = <T,>(by: T) => [{ scaleX: by }, { scaleY: by }] as const;
+
 const degrees = (step: number) => (step / HUES) * 360;
 const beadColor = (step: number, dark: boolean) => rgba(dark ? oklch(0.74, 0.11, degrees(step)) : oklch(0.6, 0.15, degrees(step)), 1);
 const shineColor = (step: number) => rgba(oklch(0.88, 0.07, degrees(step)), 1);
@@ -69,12 +72,12 @@ export const AtlasLayers = memo(function AtlasLayers({ atlas, scene, camera, dar
     return camera.s.interpolate({ inputRange: [800 / UNIT, 3400 / UNIT], outputRange: [full, full * 0.3], extrapolate: 'clamp' });
   }, [camera, dark]);
   const points = atlas.data.points;
-  return <Animated.View pointerEvents="none" style={[styles.world, { transform: [{ translateX: camera.x }, { translateY: camera.y }, { scale: camera.s }] }]}>
+  return <Animated.View pointerEvents="none" style={[styles.world, { transform: [{ translateX: camera.x }, { translateY: camera.y }, ...flat(camera.s)] }]}>
     <Animated.Image source={{ uri: light.uri }} fadeDuration={0} style={[styles.fog, {
-      opacity: fogAlpha, transform: [{ translateX: light.x * UNIT }, { translateY: light.y * UNIT }, { scale: light.size * UNIT / FOG }]
+      opacity: fogAlpha, transform: [{ translateX: light.x * UNIT }, { translateY: light.y * UNIT }, ...flat(light.size * UNIT / FOG)]
     }]} />
     {/* specks are too many to size one by one, so they're one drawing, made again as the zoom moves on */}
-    <View style={[styles.drawing, { transform: [{ scale: UNIT / scene.scale }, { translateX: -scene.cx - ox }, { translateY: -scene.cy - oy }] }]}>
+    <View style={[styles.drawing, { transform: [...flat(UNIT / scene.scale), { translateX: -scene.cx - ox }, { translateY: -scene.cy - oy }] }]}>
       <Svg width={W + 2 * ox} height={H + 2 * oy} viewBox={`${-ox} ${-oy} ${W + 2 * ox} ${H + 2 * oy}`}>
         {scene.beads.map(b => <G key={b.key} fill="none" strokeLinecap="round">
           <Path d={b.d} stroke={beadColor(b.hue, dark)} strokeOpacity={0.86} strokeWidth={b.width} />
@@ -101,7 +104,7 @@ function useNode(atlas: PreparedAtlas, i: number, camera: Camera, picked = false
   const half = useHalf(atlas, i, camera, picked);
   return useMemo(() => ({
     left: atlas.field.x[i] * UNIT - BOX / 2, top: atlas.field.y[i] * UNIT - BOX / 2, zIndex: picked ? 1 : 0,
-    transform: [{ scale: Animated.multiply(half, 2 / BOX) }]
+    transform: [...flat(Animated.multiply(half, 2 / BOX))]
   }), [atlas, i, half, picked]);
 }
 
@@ -130,7 +133,7 @@ function Picture({ uri, sharp, onFail }: { uri: string; sharp: number; onFail: (
     const sources = picture(uri, step);
     return <Image key={step} source={{ uri: sources[Math.min(misses, sources.length - 1)] }} fadeDuration={0} accessibilityIgnoresInvertColors
       onLoad={step === sharp ? () => setShown(step) : undefined} onError={step === sharp ? missed : undefined}
-      style={[styles.picture, { width, height: width, borderRadius: width * 0.2, transform: [{ scale: BOX / width }] }]} />;
+      style={[styles.picture, { width, height: width, borderRadius: width * 0.2, transform: [...flat(BOX / width)] }]} />;
   })}</>;
 }
 
@@ -158,7 +161,7 @@ function Words({ label: l, title, atlas, camera, picked, dark, fontFamily, backg
   const words = { x: width / 2, y: height / 2, fontSize: l.size, fontWeight: l.weight, fontFamily, textAnchor: 'middle', alignmentBaseline: 'middle' } as const;
   const ink = l.hue === undefined ? (dark ? '#fff' : '#111') : rgba(dark ? oklch(0.95, 0.035, degrees(l.hue)) : oklch(0.3, 0.07, degrees(l.hue)), 1);
   return <Animated.View accessibilityLabel={title} style={[styles.spot, { left: l.x * UNIT, top: l.y * UNIT, opacity: shown }, {
-    transform: l.under === undefined ? [{ scale: camera.upright }] : [{ translateY: half }, { scale: camera.upright }]
+    transform: l.under === undefined ? [...flat(camera.upright)] : [{ translateY: half }, ...flat(camera.upright)]
   }]}>
     <Svg width={width} height={height} style={{ position: 'absolute', left: -width / 2, top: l.dy - height / 2 }}>
       <SvgText {...words} stroke={background} strokeWidth={3.5} strokeLinejoin="round" strokeOpacity={0.75} fill={background}>{l.text}</SvgText>
