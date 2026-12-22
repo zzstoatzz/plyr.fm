@@ -2,6 +2,7 @@ import { PlainError } from './plain-error.ts';
 export interface Follow {
   did: string;
   avatar: string | null;
+  name?: string;
 }
 
 function parseFollows(value: unknown): { follows: Follow[]; cursor?: string } {
@@ -12,7 +13,9 @@ function parseFollows(value: unknown): { follows: Follow[]; cursor?: string } {
     if (!profile || typeof profile !== 'object' || !('did' in profile) || typeof profile.did !== 'string' || !profile.did.startsWith('did:')) {
       throw new PlainError('could not read your follows.');
     }
-    return { did: profile.did, avatar: 'avatar' in profile && typeof profile.avatar === 'string' ? profile.avatar : null };
+    const { did, avatar, displayName, handle } = profile as Record<string, unknown> & { did: string };
+    const name = [displayName, handle].find((value): value is string => typeof value === 'string' && !!value.trim())?.trim();
+    return { did, avatar: typeof avatar === 'string' ? avatar : null, ...(name ? { name } : {}) };
   });
   if ('cursor' in value && value.cursor !== undefined && typeof value.cursor !== 'string') throw new Error('invalid follows cursor.');
   return { follows, cursor: 'cursor' in value && typeof value.cursor === 'string' ? value.cursor : undefined };

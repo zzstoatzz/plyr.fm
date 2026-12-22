@@ -12,13 +12,11 @@
   import Loading from '$lib/ui/Loading.svelte';
   import { reads } from '$lib/session-reads';
   import PinnedCollection from './PinnedCollection.svelte';
-  import PlaylistCreate from './PlaylistCreate.svelte';
   import PlaylistShelf from './PlaylistShelf.svelte';
   import { onlyYou } from './only-you';
 
   let { likesOnly = false }: { likesOnly?: boolean } = $props();
   let account = $state.raw(auth.getAuth());
-  let version = $state(0);
   // what this account wrote elsewhere (a like on now playing, a playlist edited in a sheet) re-reads the lists in place
   let written = $state(0);
   // re-read only when that scope changed, not on every write of this account
@@ -78,7 +76,7 @@
   $effect(() => {
     const did = account.did;
     if (likesOnly || !did) return;
-    version; listsVersion;
+    listsVersion;
     return read(did, reads.playlists, value => { lists = value; }, untrack(() => lists));
   });
 </script>
@@ -123,11 +121,7 @@
     {#key account.rpc}
       <PlaylistShelf lists={shelf}>
         {#snippet first()}
-          <PlaylistCreate {account} onCreated={() => { reads.playlists.forget(did); version++; }}>
-            {#snippet trigger({ open, disabled })}
-              <button type="button" class="new-card" {disabled} onclick={open}><span class="plus"><Icon name="plus" size={34} /></span><strong>new playlist</strong></button>
-            {/snippet}
-          </PlaylistCreate>
+          <a class="new-card" href={resolve('/(app)/playlist/new')}><span class="plus"><Icon name="plus" size={34} /></span><strong>new playlist</strong></a>
         {/snippet}
       </PlaylistShelf>
     {/key}
@@ -146,10 +140,9 @@
   .pinned { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; margin-top: 1.4rem; }
   h2 { display: flex; align-items: baseline; gap: 0.5rem; font-size: 1.2rem; margin: 2rem 0 0.9rem; }
   .count { color: var(--faint); font-weight: 400; }
-  .new-card { display: grid; gap: 0.3rem; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+  .new-card { display: grid; gap: 0.3rem; color: inherit; }
   .plus { display: grid; place-items: center; aspect-ratio: 1; margin-bottom: 0.35rem; border: 1.5px dashed var(--line); border-radius: 0.6rem; color: var(--faint); }
-  @media (hover: hover) { .new-card:hover:not(:disabled) .plus { color: var(--accent); border-color: var(--accent); } }
+  @media (hover: hover) { .new-card:hover .plus { color: var(--accent); border-color: var(--accent); } }
   .new-card:focus-visible .plus { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .new-card:disabled { opacity: 0.5; }
   @media (max-width: 720px) { .pinned { gap: 0.7rem; } }
 </style>

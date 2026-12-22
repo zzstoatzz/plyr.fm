@@ -180,8 +180,10 @@ export function createSpacePlaylists({ NSID, PLAYLIST_SPACE_TYPE, SPACE_MANAGING
       list: listed,
       read,
       create,
-      add: (rkey: string, track: Track) => write(rkey, value => value.items.some(item => item.subject.uri === track.record.uri)
-        ? undefined : { ...value, items: [...value.items, { subject: subjectOf(track) }] }),
+      add: (rkey: string, ...tracks: Track[]) => write(rkey, value => {
+        const added = tracks.map(subjectOf).filter(subject => !value.items.some(item => item.subject.uri === subject.uri));
+        return added.length ? { ...value, items: [...value.items, ...added.map(subject => ({ subject }))] } : undefined;
+      }),
       remove: (rkey: string, trackUri: string) => write(rkey, value => ({ ...value, items: value.items.filter(item => item.subject.uri !== trackUri) })),
       reorder: (rkey: string, uris: string[]) => write(rkey, value => {
         const byUri = new Map(value.items.map(item => [item.subject.uri, item]));

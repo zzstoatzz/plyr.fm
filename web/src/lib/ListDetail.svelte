@@ -20,18 +20,37 @@
 	import { api } from './api';
 	import { offerFor, offerLabel, type Offer } from '@plyr/next-core/selling';
 	import { releaseOwned } from '$lib/ownership.svelte';
+	import { page } from '$app/state';
+	import PlaylistAdd from './collections/PlaylistAdd.svelte';
+	import { addingTo, doneAdding, live } from './collections/playlist-making';
 	import OwnedLine from '$lib/access/OwnedLine.svelte';
 
 	// onlyYou: read from the owner's own space; no share, no buy link, its own editor
 	let { list: indexed, onlyYou = false, reload }: { list: ListDetail; onlyYou?: boolean; reload?: () => Promise<void> } = $props();
 	let account = $state.raw(auth.getAuth());
-	let editing = $state(false);
+	let editing = $state(!!page.state.editPlaylist);
 	let copied = $state(false);
 	let queueRequest = $state<string>();
 	let pending = $state.raw<{ revision: CollectionRevision; baseline: string; tracks: Track[]; status: AwaitStatus; rpc: typeof account.rpc }>();
 	const owned = $derived(account.did === indexed.owner.did && !!account.rpc);
 	const accepted = $derived(pending?.rpc === account.rpc && pending.revision.uri === indexed.record.uri ? pending : undefined);
-	const list = $derived(accepted ? applyCollectionRevision(indexed, accepted.revision, accepted.tracks) : indexed);
+	const known = $derived(accepted ? applyCollectionRevision(indexed, accepted.revision, accepted.tracks) : indexed);
+	let edits = $state(0);
+	// what the owner adds here (or on the atlas) shows at once, and stays until the catalog has it too
+	const maker = $derived.by(() => { void edits; return owned && indexed.object === 'playlist' ? addingTo(indexed, onlyYou) : undefined; });
+	const adding = $derived(maker && live(maker));
+	const list = $derived.by(() => {
+		const held = new Set(known.members.map(member => member.subject.uri));
+		const added = adding?.current.tracks.filter(track => !held.has(track.record.uri)) ?? [];
+		return added.length ? { ...known, members: [...known.members, ...added.map((track, at) => ({
+			position: known.members.length + at, subject: { uri: track.record.uri, cid: track.record.cid ?? '' }, availability: 'available' as const, track
+		}))] } : known;
+	});
+	const saving = $derived(!!adding?.current.saving);
+	$effect(() => {
+		if (saving || list === known) return;
+		untrack(() => { void (onlyYou ? reload?.() : invalidateAll()); });
+	});
 	let offer = $state.raw<Offer>();
 	// a receipt for this release (or being its artist) replaces the buy link with "you bought this"
 	const bought = releaseOwned(() => onlyYou ? undefined : { uri: indexed.record.uri, artist: indexed.owner.did, track: tracks[0]?.id });
@@ -62,6 +81,8 @@
 	function saved(revision: CollectionRevision, status: AwaitStatus, tracks: Track[]) {
 		pending = { revision, baseline: indexed.record.cid, tracks, rpc: account.rpc, status };
 		editing = false;
+		doneAdding(indexed.record.uri);
+		edits++;
 		if (status === 'indexed') void invalidateAll();
 	}
 	const title = $derived(list.metadata.name || (list.object === 'album' ? 'untitled album' : 'untitled playlist'));
@@ -128,7 +149,7 @@
 				{#if tracks.length > 1}<button type="button" class="hero-round" aria-label={`Shuffle ${title}`} onclick={shuffle}><Icon name="shuffle" /></button>{/if}
 				{#if !onlyYou}<button type="button" class="hero-round" aria-label={`Share ${title}`} onclick={share}><Icon name="share" /></button>{/if}
 			</div>
-			{#if owned && !editing}<button type="button" class="text-button edit" onclick={() => { editing = true; }}>edit {list.object}</button>{/if}
+			{#if owned && !editing}<button type="button" class="text-button edit" disabled={saving} onclick={() => { editing = true; }}>edit {list.object}</button>{/if}
 			{#if copied}<p role="status" class="subtle">link copied</p>{/if}
 			{#if queueRequest === list.record.uri && player.snapshot.queueError}<p role="status" class="state">{player.snapshot.queueError}</p>{/if}
 		</div>
@@ -142,7 +163,7 @@
 			{#await import('./collections/OnlyYouEditor.svelte')}
 				<Loading label="loading editor" inline />
 			{:then editor}
-				<editor.default {account} {list} saved={async () => { editing = false; await reload?.(); }} close={() => { editing = false; }} />
+				<editor.default {account} {list} saved={async () => { editing = false; doneAdding(indexed.record.uri); await reload?.(); edits++; }} close={() => { editing = false; }} />
 			{:catch}
 				<p role="alert" class="state">could not open the editor.</p>
 				<button type="button" class="text-button" onclick={() => { editing = false; }}>close editor</button>
@@ -165,9 +186,12 @@
 				{#if member.track}<TrackRow track={member.track} collection={tracks} label={playLabel} number={list.object === 'album' ? index + 1 : undefined} />
 				{:else}<p class="state unavailable">{#if list.object === 'album'}<span class="number">{index + 1}</span>{/if}<span>track unavailable</span></p>{/if}
 			{:else}
-				<p class="state">no tracks yet.</p>
+				{#if !maker}<p class="state">no tracks yet.</p>{/if}
 			{/each}
 		</section>
+		{#if maker}
+			{#key maker}<PlaylistAdd did={indexed.owner.did} {tracks} name={title} {onlyYou} id={list.id} add={maker.add} />{/key}
+		{/if}
 	{/if}
 	</div>
 </article>

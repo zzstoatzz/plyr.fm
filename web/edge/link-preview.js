@@ -67,7 +67,7 @@ export function route(pathname) {
   if (kind === 'track' && a && parts.length === 2) return { kind: 'track', id: a };
   if (kind === 'album' && a && parts.length === 2) return { kind: 'album', id: a };
   if (kind === 'playlist' && a && UUID.test(a) && parts.length === 2) return { kind: 'legacy-playlist', id: a };
-  if (kind === 'playlist' && a && parts.length === 2) return a.includes('|') ? null : { kind: 'playlist', id: a }; // did|rkey = only you
+  if (kind === 'playlist' && a && parts.length === 2) return a === 'new' || a.includes('|') ? null : { kind: 'playlist', id: a }; // did|rkey = only you
   if (kind === 'tag' && a && parts.length === 2) return { kind: 'tag', name: a };
   if (kind === 'jam' && a && parts.length === 2) return { kind: 'jam', room: a };
   if (kind === 'u' && a && parts.length === 2) return { kind: 'artist', actor: a };
