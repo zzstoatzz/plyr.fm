@@ -53,7 +53,3 @@ steps:
         if on_main && checked_on_pr web.yml web core package.json bun.lock vendor scripts .tangled; then exit 0; fi
         .tangled/ci/browser-checks
       '
-  - name: deploy
-    command: .tangled/ci/box run -e CLOUDFLARE_ACCOUNT_ID -e CLOUDFLARE_API_TOKEN .tangled/ci/deploy/web
-  - name: check it live
-    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD '.tangled/ci/run-next live.yml CHECKS=web'
