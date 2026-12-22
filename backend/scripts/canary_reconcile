@@ -3,15 +3,16 @@ set -euo pipefail
 
 app=plyr-api-zig-canary
 purpose=zig-catalog-reconciliation
-[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REPOSITORY:-}" == zzstoatzz/plyr.fm && "${GITHUB_REF:-}" == refs/heads/main ]] || exit 64
-[[ "${GITHUB_RUN_ID:-}" =~ ^[0-9]+$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[0-9]+$ && "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ ]] || exit 64
+# only main, only in tangled.org/plyr.fm/plyr.fm's CI
+[[ "${CI:-}" == true && "${TANGLED_REPO_REPO_DID:-}" == did:plc:57rt2keveaeka644peo7xulb && "${TANGLED_REF:-}" == refs/heads/main ]] || exit 64
+[[ "${TANGLED_PIPELINE_ID:-}" =~ ^[a-z0-9]+$ && "${TANGLED_SHA:-}" =~ ^[a-f0-9]{40}$ ]] || exit 64
 : "${FLY_API_TOKEN:?required}"
-name="next-reconcile-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+name="next-reconcile-${TANGLED_PIPELINE_ID}"
 timeout_seconds="${RECONCILE_TIMEOUT_SECONDS:-3600}"
 poll_seconds="${RECONCILE_POLL_SECONDS:-10}"
 [[ "$timeout_seconds" =~ ^[0-9]+$ && "$poll_seconds" =~ ^[0-9]+$ ]] || exit 64
 (( timeout_seconds >= 1 && timeout_seconds <= 3600 && poll_seconds >= 1 && poll_seconds <= 30 )) || exit 64
-output="$(mktemp "${RUNNER_TEMP:-/tmp}/next-reconcile.XXXXXX")"
+output="$(mktemp "/tmp/next-reconcile.XXXXXX")"
 machine_id=""
 
 redact() {
@@ -67,7 +68,7 @@ canary_env() { sed -nE "s/^[[:space:]]*$1 = \"([^\"]+)\"$/\1/p" "$(dirname "$0")
 oauth_client_id="$(canary_env OAUTH_CONFIDENTIAL_CLIENT_ID)"
 oauth_signer_origin="$(canary_env OAUTH_SIGNER_ORIGIN)"
 [[ "$oauth_client_id" == https://* && "$oauth_signer_origin" == https://* ]] || exit 64
-flyctl machine run "registry.fly.io/${app}:${GITHUB_SHA}" \
+flyctl machine run "registry.fly.io/${app}:${TANGLED_SHA}" \
     --app "$app" --name "$name" --region sjc --restart no --detach \
     --skip-dns-registration --vm-cpu-kind shared --vm-cpus 1 --vm-memory 1024 \
     --metadata "purpose=$purpose" \

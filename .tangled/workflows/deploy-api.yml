@@ -1,0 +1,32 @@
+# Ships the api, its workers and the Jam coordinator. backend.yml has the tests.
+when:
+  - event: push
+    branch: main
+    paths:
+      - "backend/src/**"
+      - "backend/scripts/**"
+      - "backend/migrations/**"
+      - "backend/lexicons/**"
+      - "backend/Dockerfile"
+      - "backend/build.zig*"
+      - "backend/fly.*.toml"
+      - "backend/upload_contract.json"
+      - ".tangled/ci/deploy/api"
+      - ".tangled/workflows/deploy-api.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up deploy-api.yml
+  - name: deploy
+    command: .tangled/ci/box run -e FLY_API_TOKEN_ZIG_NEXT -e FLY_API_TOKEN_JAMS_NEXT -e ZIG_NEXT_MIGRATOR_DATABASE_URL -e ZIG_NEXT_WRITER_DATABASE_URL .tangled/ci/deploy/api

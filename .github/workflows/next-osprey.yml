@@ -35,8 +35,6 @@ on:
 
 permissions:
   contents: read
-  # a push waits for that commit's next deploy (migrations, grants) to land
-  actions: read
 
 jobs:
   test:
@@ -97,22 +95,6 @@ jobs:
             timeout 120 sh -c 'sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg' && exit 0
           done
           exit 1
-      - name: wait for this commit's next deploy
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for i in $(seq 1 90); do
-            state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-next.yml/runs?head_sha=$GITHUB_SHA" \
-              --jq '.workflow_runs[0] | select(.) | .status + " " + (.conclusion // "")')"
-            case "$state" in
-              "completed success") exit 0 ;;
-              completed*) echo "next deploy for $GITHUB_SHA: $state"; exit 1 ;;
-              "") if [ "$i" -gt 6 ]; then echo "no next deploy for this commit"; exit 0; fi ;;
-            esac
-            sleep 20
-          done
-          echo "next deploy for $GITHUB_SHA didn't finish"; exit 1
       - name: run the rules until caught up
         env:
           DATABASE_URL: ${{ secrets.ZIG_NEXT_WRITER_DATABASE_URL }}
