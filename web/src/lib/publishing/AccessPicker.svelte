@@ -115,7 +115,7 @@
       {:else if on && item.value === 'members' && members}
         {@const problem = checked ? wayProblem(members) : undefined}
         <div class="under">
-          <input class="line" id="{id}-members" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="their handles. anyone can see this list" value={members.people} {disabled}
+          <input class="line" id="{id}-members" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="handles, shown publicly" value={members.people} {disabled}
             aria-label="people you name" aria-invalid={!!problem} aria-describedby={problem ? `${id}-members-problem` : undefined}
             oninput={event => update({ kind: 'members', people: event.currentTarget.value })} />
           {#if problem}<p class="problem" id="{id}-members-problem" role="alert">{problem}</p>{/if}

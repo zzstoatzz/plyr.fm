@@ -108,7 +108,7 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
         </Under>}
         {on && item.value === 'members' && members && <Under label="people you name">
           <TextInput ref={node => { fields.current.members = node; }} accessibilityLabel="people you name" value={members.people}
-            placeholder="their handles. anyone can see this list" placeholderTextColor={theme.faint} autoCapitalize="none" autoCorrect={false} editable={!disabled}
+            placeholder="handles, shown publicly" placeholderTextColor={theme.faint} autoCapitalize="none" autoCorrect={false} editable={!disabled}
             onChangeText={people => update({ kind: 'members', people })} style={[line(!!membersProblem), { minWidth: '100%' }]} />
           {membersProblem && <FieldError>{membersProblem}</FieldError>}
         </Under>}
