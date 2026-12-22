@@ -325,7 +325,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
         {!privateTrack && <ContentLabels explicit={explicit} sexual={sexual} onExplicit={setExplicit} onSexual={setSexual} />}
       </FormCard>}
       {editing && <View onLayout={event => { accessAt.current = event.nativeEvent.layout.y; }}>
-        <AccessSection access={access} onChange={next => { setAccess(next); setProblems(previous => ({ ...previous, form: undefined })); }} artist={artist ?? ''} title={title} artwork={artwork}
+        <AccessSection access={access} onChange={next => { setAccess(next); setProblems(previous => ({ ...previous, form: undefined })); }} title={title}
           disabled={saving} checked={checked} needsSignIn={accessSignIn}
           options={options} onOptions={setOptions} plyrStorage={service} needsSettings={needsSettings} />
       </View>}

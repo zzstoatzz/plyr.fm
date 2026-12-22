@@ -231,7 +231,7 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
       {target && <Copy>tracks added to an album are open to everyone, and anyone can download them.</Copy>}
     </FormCard>
     {!target && <AccessSection access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}
-      artist={artist ?? ''} title={name} artwork={cover} album={tracks.map(track => track.title)} onStores={found => setProducts(found.products)}
+     title={name} album={tracks.map(track => track.title)} onStores={found => setProducts(found.products)}
       plyrStorage={service} selling={false} disabled={saving} checked={checked} needsSignIn={accessSignIn} returnTo="/create-album" />}
     {tooBig && <FieldError>{tooBig}</FieldError>}
     {soleCopy && <Copy>files over 100 MB are too big for your account, so plyr.fm will hold those for you.</Copy>}

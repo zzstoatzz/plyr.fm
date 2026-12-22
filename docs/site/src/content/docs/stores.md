@@ -24,9 +24,9 @@ there won't unlock the track on plyr.fm.
 
 1. in [get paid](https://plyr.fm/get-paid), under **stores**, connect your store. this
    doesn't change who can listen.
-2. on a track or album, set who can listen to **people you choose → people who
-   bought it**.
-3. pick what they have to buy. if a track is sold alone and on an album, pick
+2. on a track or album, set who can listen to **people who bought it**.
+3. pick what they have to buy. something you sell under the same name is picked
+   for you. if a track is sold alone and on an album, pick
    the track so that buying either one unlocks it. if you pick the album, people who
    bought only the track can't play it.
 

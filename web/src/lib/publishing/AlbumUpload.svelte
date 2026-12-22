@@ -618,13 +618,13 @@
           album={selections.map(item => item.title)} />
       </div>
     </div>
-    <div class="bar">
-      <span class="hint rights">by uploading you confirm you have the rights to share these.</span>
+    <div class="send">
       <button class="pill primary submit" type="submit"
         disabled={!!statusProblem || blocked || coverPending || !!tagProblem || !!tooBig || !name.trim() || !selections.length || selections.some(item => !item.title.trim())}>
         <Icon name="upload" size={18} />{saving ? 'starting…' : needsSignIn ? 'save and sign in' : 'upload album'}
       </button>
     </div>
+    <p class="rights">by uploading you confirm you have the rights to share these.</p>
   </form>
 {/if}
 
@@ -709,7 +709,9 @@
   .pill.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
   .bar { position: sticky; bottom: calc(1rem + var(--bar-offset, 0px)); z-index: 3; display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 1rem; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px); box-shadow: 0 0.6rem 2rem rgb(0 0 0 / 0.14); }
   .hint { flex: 1; color: var(--faint); font-size: var(--t-13-6); }
-  .rights { line-height: 1.3; font-size: var(--t-12-8); }
+  /* only the button floats, so nothing has to share its line */
+  .send { position: sticky; bottom: calc(1rem + var(--bar-offset, 0px)); z-index: 3; justify-self: end; border-radius: 999px; box-shadow: 0 0.6rem 2rem rgb(0 0 0 / 0.3); }
+  .rights { justify-self: end; margin: -0.35rem 0 0; text-wrap: balance; color: var(--faint); font-size: var(--t-12-8); line-height: 1.4; }
   .submit { min-height: 3rem; padding: 0 1.75rem; font-size: var(--t-16); }
 
   @media (max-width: 720px) {
@@ -730,6 +732,9 @@
     .icon { width: 2.1rem; height: 2.1rem; }
     .bar { padding: 0.4rem 0.4rem 0.4rem 0.9rem; border-radius: 1.5rem; }
     .submit { padding: 0 1.2rem; }
+    .send { justify-self: stretch; }
+    .send .submit { width: 100%; }
+    .rights { justify-self: center; text-align: center; }
     .bar .pill.quiet { padding: 0 0.8rem; }
   }
 </style>

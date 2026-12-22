@@ -15,14 +15,6 @@ function soldAlone(products: readonly StoreProduct[], rules: readonly Rule[], ti
   return singleInstead(products, products.filter(product => rules.some(rule => opens(rule, product))), title);
 }
 
-/** said before the upload starts, when some of its tracks keep a space of their own */
-export function soldAloneLine(products: readonly StoreProduct[], rules: readonly Rule[], titles: readonly string[]): string | undefined {
-  const alone = titles.filter(title => soldAlone(products, rules, title));
-  if (!alone.length) return undefined;
-  const names = alone.length > 3 ? `${alone.slice(0, 3).join(', ')} and ${alone.length - 3} more` : alone.join(', ');
-  return `also sold alone: ${names}. people who bought just ${alone.length === 1 ? 'that track' : 'one of those'} can play it too, but not the rest.`;
-}
-
 /** what each track's upload carries: the album's space and ways in, or its own when it's also sold alone */
 export function albumTrackAccess(rules: readonly Rule[], products: readonly StoreProduct[], albumKey: string, title: string): { waysIn?: Rule[]; spaceKey?: string } {
   if (!rules.length) return {};

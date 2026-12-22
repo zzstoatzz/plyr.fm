@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Rule } from '../src/access/policy.ts';
 import type { StoreProduct } from '../src/access/providers.ts';
 import { productsFor } from '../src/access/stores.ts';
-import { albumTrackAccess, closedAlbumProblem, soldAloneLine } from '../src/publishing/album-access.ts';
+import { albumTrackAccess, closedAlbumProblem } from '../src/publishing/album-access.ts';
 import { readAlbumUploadPlan } from '../src/publishing/album-upload-plan.ts';
 import { MAX_AUDIO_BYTES } from '../src/publishing/track-audio.ts';
 import { queuedUploadDraft, queuedUploadKey, readQueuedUploadDraft, reattachQueuedUpload } from '../src/publishing/queued-upload-draft.ts';
@@ -24,13 +24,11 @@ test('an open album writes no space and no ways in', () => {
 test('a closed album puts every track in one space with the same ways in', () => {
   const rules = [receipt(album), { kind: 'supporter' } as const];
   for (const title of ['bold', 'intro']) assert.deepEqual(albumTrackAccess(rules, products, albumKey, title), { waysIn: rules, spaceKey: albumKey });
-  assert.equal(soldAloneLine(products, rules, ['bold', 'intro']), undefined);
 });
 
 test('a track the store also sells alone keeps its own space, opened by either sale', () => {
   const rules = [receipt(album), { kind: 'supporter' } as const];
   assert.deepEqual(albumTrackAccess(rules, products, albumKey, 'Rise (ft. dawn)'), { waysIn: [{ kind: 'supporter' }, receipt(single)] });
-  assert.match(soldAloneLine(products, rules, ['rise', 'bold']) ?? '', /^also sold alone: rise\. people who bought just that track/);
   // nothing to do with a sale: the whole album still shares one space
   assert.deepEqual(albumTrackAccess([{ kind: 'signedIn' }], products, albumKey, 'rise'), { waysIn: [{ kind: 'signedIn' }], spaceKey: albumKey });
 });

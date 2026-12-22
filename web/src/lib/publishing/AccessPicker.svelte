@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { CHOICES, audienceOf, chosen, lastChoice, withAudience, type Audience, type Choice } from '@plyr/next-core/access/audience';
+  import { CHOICES, audienceOf, chosen, keepWays, lastChoice, pickAlone, pickChoice, type Choice } from '@plyr/next-core/access/audience';
   import { formatPrice } from '@plyr/next-core/access/policy';
   import { formatProvider, providerName, type StoreProduct } from '@plyr/next-core/access/providers';
-  import { productLine, productsFor, singleInstead, singleInsteadLine, titleKey, type MyStores } from '@plyr/next-core/access/stores';
-  import { accessProblem, downloadChoices, downloadsFor, onlyYou, sameProduct, sellProblem, setBuying, setReceipt, setWay, wayProblem, type AccessDraft, type UploadOptions, type WayDraft } from '@plyr/next-core/publishing/upload-access';
+  import { productLine, productsFor, singleInstead, singleInsteadLine, type MyStores } from '@plyr/next-core/access/stores';
+  import { accessProblem, downloadChoices, downloadsFor, onlyYou, sameProduct, sellProblem, setReceipt, setWay, wayProblem, type AccessDraft, type UploadOptions, type WayDraft } from '@plyr/next-core/publishing/upload-access';
   import { myStores, NO_STORES } from '$lib/access/stores';
   import Icon, { type IconName } from '$lib/ui/Icon.svelte';
   import { resolve } from '$app/paths';
@@ -65,21 +65,12 @@
   const downloads = $derived(downloadsFor(access, options.downloads, plyrStorage));
   const sellIssue = $derived(checked ? sellProblem(options.sell) : undefined);
 
-  // what was picked or typed under a choice, so unticking it and coming back doesn't lose it
   let kept: WayDraft[] = [];
-  const isFor = (choice: Choice) => (way: WayDraft) => choice === 'bought' ? way.kind === 'receipt' || way.kind === 'purchase' : way.kind === choice;
-  function keep() { kept = [...access.ways, ...kept.filter(way => !access.ways.some(now => now.kind === way.kind))]; }
-  function alone(value: Audience) { keep(); access = withAudience(access, value); }
+  function alone(value: 'everyone' | 'only-you') { kept = keepWays(kept, access); access = pickAlone(value); }
   function update(way: WayDraft) { access = { ...access, ways: access.ways.map(item => item.kind === way.kind ? way : item) }; }
   function choose(choice: Choice, on: boolean) {
-    keep();
-    const ways = audience === 'supporters' ? access.ways : [];
-    const before = on ? kept.filter(isFor(choice)) : [];
-    const from: AccessDraft = { ...access, closed: true, ways: [...ways, ...before] };
-    access = choice === 'bought' ? setBuying(from, on) : setWay(from, choice, on);
-    // what they sell under this name is almost always what was bought
-    const same = on && choice === 'bought' && !before.length ? offered.find(product => product.forSale && titleKey(product.title) === titleKey(title)) : undefined;
-    if (same) access = setReceipt(access, same, true);
+    kept = keepWays(kept, access);
+    access = pickChoice(access, choice, on, { kept, offered, title });
     if (on && choice === 'members') queueMicrotask(() => document.getElementById(`${id}-members`)?.focus());
   }
 </script>
