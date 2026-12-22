@@ -1,6 +1,4 @@
----
-title: "logfire"
----
+# logfire
 
 Traces and errors go to the Logfire project `plyr-fm`. Everything is in one
 table, `records`, queried with

@@ -1,7 +1,3 @@
----
-title: "moderation admission and drift audit"
----
-
 # Moderation admission and drift audit
 
 October 16, 2026. The question is how plyr can discover records published by

@@ -1,6 +1,4 @@
----
-title: "pdsx"
----
+# pdsx
 
 [pdsx](https://github.com/zzstoatzz/pdsx) reads and writes AT Protocol records
 from a terminal. `uvx pdsx --help` has every command.

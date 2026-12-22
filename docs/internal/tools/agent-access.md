@@ -1,6 +1,4 @@
----
-title: "agent access preflight"
----
+# agent access preflight
 
 operational work should begin by proving access to the systems in scope. Do not
 wait until an incident is underway to discover that a connector is missing, a

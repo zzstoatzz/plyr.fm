@@ -1,6 +1,4 @@
----
-title: "environments"
----
+# environments
 
 plyr.fm has two environments: your machine and production. There is no
 staging (retired 2026-12-20; it cost more than it caught). Test locally, then

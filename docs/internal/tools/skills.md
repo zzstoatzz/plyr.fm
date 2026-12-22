@@ -1,6 +1,4 @@
----
-title: "agent skills"
----
+# agent skills
 
 ## shared sources
 
