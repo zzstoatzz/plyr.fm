@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# The weekly status update. Merging the pull request it opens publishes the episode (status-episode).
+#
+#   status write   the window report, the research and the writer. The agent sees no credential but its own
+#   status open    commits what it wrote and opens the pull request
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source .tangled/ci/lib.sh
+[[ "${TANGLED_REPO_REPO_DID:-}" == did:plc:57rt2keveaeka644peo7xulb ]] || { echo "only from plyr.fm's own repo" >&2; exit 1; }
+model="${TANGLED_INPUT_MODEL:-claude-fable-5-2}"
+
+agent() { # <prompt> <tools> [claude args]
+  : "${ANTHROPIC_API_KEY:?}"
+  local prompt=".tangled/ci/prompts/$1.md" tools="$2"
+  shift 2
+  npx --yes @anthropic-ai/claude-code@latest -p --model "$model" --allowedTools "$tools" --disallowedTools "Task,Agent" \
+    --output-format stream-json --verbose "$@" < "$prompt" |
+    jq -rj 'if .type == "assistant" then (.message.content[] | if .type == "text" then "\n\(.text)\n" elif .type == "tool_use" then "\n> \(.name) \(.input | tostring | .[:200])\n" else empty end)
+      elif .type == "result" then "\n\(.subtype), $\(.total_cost_usd)\n" else empty end'
+}
+
+case "$1" in
+  write)
+    git fetch -q --unshallow origin 2> /dev/null || true
+    # SINCE=<ISO time> covers another window
+    uv run scripts/status_window.py ${TANGLED_INPUT_SINCE:+--since "$TANGLED_INPUT_SINCE"} | tee window_report.md
+    [[ "${TANGLED_INPUT_REPORT_ONLY:-}" != true ]] || exit 0
+    agent status-research "Read,Write,Bash,mcp__pub-search__search,mcp__pub-search__get_document,mcp__pub-search__find_similar,mcp__pub-search__author_profile" \
+      --mcp-config .tangled/ci/prompts/pub-search.json || echo "the research failed; writing without it" >&2
+    agent status-write "Read,Write,Edit,Bash,WebFetch"
+    [[ -s podcast_script.txt ]] || { echo "no podcast_script.txt" >&2; exit 1; }
+    ;;
+  open)
+    [[ -s podcast_script.txt ]] || { echo "nothing written"; exit 0; }
+    branch="status-maintenance-$(date +%Y%m%d-%H%M%S)"
+    mkdir -p .status_history/episodes
+    cp podcast_script.txt ".status_history/episodes/$(date +%F).txt"
+    title="$(head -1 pr_title.txt 2> /dev/null || true)"
+    title="${title:-chore: status maintenance}"
+    git switch -qc "$branch" && git add STATUS.md .status_history
+    section() { [[ ! -s "$2" ]] || printf '\n<details>\n<summary>%s</summary>\n\n%s\n\n</details>\n' "$1" "$(cat "$2")"; }
+    {
+      echo "The weekly status update. Merging it publishes the episode below on plyr.fm."
+      [[ ! -s pr_note.txt ]] || { echo; cat pr_note.txt; }
+      printf '\nWritten by `%s`.\n' "$model"
+      section "podcast transcript" podcast_script.txt
+      section "window report: what landed where, what was posted" window_report.md
+      section "ecosystem context: what the atmosphere wrote" ecosystem_context.md
+    } | open_pull "$title"
+    ;;
+  *) echo "status: unknown command $1" >&2; exit 64 ;;
+esac

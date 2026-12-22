@@ -1,6 +1,6 @@
 # Deploy the reviewed main-branch configuration from Tangled CI.
 deploy:
-    tangled pipeline trigger -r main --ref main -w radio.yml -R plyr.fm/plyr.fm
+    tangled pipeline trigger -r "$(git rev-parse origin/main)" --ref refs/heads/main -w radio.yml -R plyr.fm/plyr.fm
 
 status:
     fly status -a plyr-radio

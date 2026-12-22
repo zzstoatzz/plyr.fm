@@ -1,0 +1,24 @@
+# The weekly status update, as a pull request. By hand: SINCE=<ISO time>, MODEL=<model>, REPORT_ONLY=true.
+when:
+  - event: schedule
+    schedule:
+      - cron: "0 14 * * 1"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up status.yml
+  - name: write
+    command: .tangled/ci/box run -e ANTHROPIC_API_KEY '.tangled/ci/status write'
+  - name: open the pull request
+    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD '.tangled/ci/status open'

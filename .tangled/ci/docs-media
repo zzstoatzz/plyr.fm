@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# The docs' screenshots and clips, taken from live plyr.fm, as a pull request.
+#
+#   docs-media take   signed in as the live-check account
+#   docs-media open
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source .tangled/ci/lib.sh
+on_main || { echo "not main; nothing to take"; exit 0; }
+case "$1" in
+  take)
+    my_turn live.yml
+    bun install --frozen-lockfile
+    cd web && node scripts/docs-media.mjs
+    ;;
+  open)
+    git add docs/site/public/media
+    git diff --cached --quiet && { echo "nothing changed"; exit 0; }
+    git switch -qc "docs-media-$(date +%Y%m%d-%H%M%S)"
+    echo "Fresh screenshots and clips from live plyr.fm." | open_pull "docs: refresh screenshots and clips"
+    ;;
+  *) echo "docs-media: unknown command $1" >&2; exit 64 ;;
+esac

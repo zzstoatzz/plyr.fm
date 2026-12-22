@@ -1,111 +1,40 @@
-# status maintenance workflow
+# status maintenance
 
-automated workflow that archives old STATUS.md content and generates audio updates.
+Every Monday at 14:00 UTC `.tangled/workflows/status.yml` archives old STATUS.md
+sections, writes a podcast script about what changed, and opens a pull request.
+Merging it is the go-ahead to voice the script: `status-episode.yml` turns the
+transcript into audio and publishes it as plyr.fm.
 
-## what it does
+By hand:
 
-1. **archives old content**: moves previous month's sections from STATUS.md to `.status_history/YYYY-MM.md`
-2. **generates audio**: creates a podcast-style audio update covering recent work
-3. **opens PR**: commits changes and opens a PR for review, with the window
-   report (what landed where, what was posted) and the podcast transcript in
-   the PR body under collapsible sections so both can be read before deciding
-   to merge
-4. **uploads audio**: after PR merge, uploads the audio to plyr.fm (the
-   transcript becomes the track description)
+```sh
+tangled pipeline trigger -R plyr.fm/plyr.fm -r "$(git rev-parse origin/main)" --ref refs/heads/main -w status.yml
+```
 
-## workflow file
+Inputs (`-i KEY=value`): `SINCE=<ISO time>` for another window, `MODEL=<model>`,
+`REPORT_ONLY=true` to print the window report and stop. To voice one again:
+`-w status-episode.yml -i EPISODE=.status_history/episodes/<date>.txt`, with
+`TITLE` or `TTS_MODEL` to change those, or `DRY_RUN=true` to publish nothing.
 
-`.github/workflows/status-maintenance.yml`
+## what a run does
 
-## triggers
+1. **window report** (`scripts/status_window.py`, also runnable locally): every
+   change merged since the last `chore: status maintenance` commit and whether it
+   went live, public posts from plyr.fm and the ones from zzstoatzz.io that
+   mention plyr, and the arcs already archived. It is the ground truth for the run.
+2. **research** (`.tangled/ci/prompts/status-research.md`): finds the atmosphere
+   writing that the window's changes respond to, through the public pub-search MCP
+   server, and writes `ecosystem_context.md`. It is its own run so that it always
+   finishes before the writer starts, and it lists only what it found: telling
+   the writer what to ignore plants it.
+3. **writer** (`status-write.md`, with `status-podcast.md` for the episode): edits
+   STATUS.md and `.status_history/`, and writes the script.
+4. **pull request**: the transcript is committed under `.status_history/episodes/`;
+   the report and the context go in the body, so a reviewer can check every claim.
 
-- **weekly**: `schedule` — mondays 14:00 UTC (9am central). the run opens the
-  PR; a human merges it, and the merge triggers the audio upload
-- **manual**: `workflow_dispatch` (run from Actions tab, or
-  `gh workflow run "status maintenance" --ref main`)
-- **on PR merge**: uploads audio after status-maintenance PR is merged
-
-github pauses scheduled workflows in repositories with no activity for 60
-days; a push re-enables them.
-
-## the window report
-
-a plain workflow step generates `window_report.md` with `scripts/status_window.py`
-before Claude starts, and prints it to the job log (also runnable locally: `uv run scripts/status_window.py`, or with
-`--since <iso time>`). the report is the run's ground truth:
-
-- **window**: from the merge time of the most recently merged PR whose branch
-  starts with `status-maintenance-` until now
-- **PRs merged in the window** with a `landed` column: `live on merge`, or
-  `docs only` when nothing that runs changed
-- **public posts** in the window from the plyr.fm account, and from
-  zzstoatzz.io where the post mentions plyr, read from the public AppView
-  without auth
-- **project scope**: first commit, release count, STATUS.md line count, the
-  months still carrying detail, and the arcs archived in `.status_history/`
-  (titles for the newest three months, counts for the rest)
-
-the report goes into the maintenance PR body above the transcript, so a
-reviewer can check every "shipped" against where it actually landed.
-
-## ecosystem context
-
-changes in plyr.fm are usually precipitated by changes in the atmosphere that
-appear first as long-form writing. a **research step** — its own
-claude-code-action invocation, run before the writer so it always finishes
-first — has the `pub-search` MCP server (`.github/mcp/status-maintenance.json`,
-public endpoint, no auth). it seeds 3–6 topics from the window report and
-STATUS.md's current focus, searches each with `since` = the window start
-(keyword) and without it for background (hybrid), one call at a time with a
-retry on 502 (the index is a small shared service and a parallel burst made
-it 502 on a quarter of calls), reads the top hits with `get_document`, and
-writes `ecosystem_context.md`: only the documents that bear on a specific
-change in the window or an item in current focus, grouped by that change,
-with title, publication, date, URL and two sentences on the relation, at most
-~12 in all, citing only what it read. the file holds findings and nothing
-else — no seed list, no method notes, nothing about discarded hits or empty
-topics — because telling the writer what to ignore plants it. the writer uses it like the posts: one
-clause where a change responds to something written, never a segment. the
-file is posted into the PR body so the reviewer can judge what was found.
-
-neither step may start subagents: a run ends when its turn does, and background
-work it waits on is lost.
-
-## run outputs
-
-every run (not just one that opens a PR) writes `window_report.md`,
-`ecosystem_context.md` and `podcast_script.txt` to the job summary and, with
-`claude-execution.json` and `claude-research-execution.json` (the full Claude
-transcripts of the writer and the research step: every tool call and result),
-to an artifact `status-run-outputs-<run id>`, so a run that judged "no maintenance
-needed" can still be read: `gh run download <run id> --name status-run-outputs-<run id>`.
-
-## models
-
-the writing model is set once, as the workflow-level `STATUS_MODEL` env
-, resolved with the optional `model` dispatch input
-into `MODEL`, passed to `--model` for both Claude steps, and printed into the
-PR body ("written by …") so every maintenance PR says which model wrote it.
-
-the audio model is set independently as `STATUS_TTS_MODEL`
-and resolved with the optional
-`tts_model` dispatch input into `TTS_MODEL`, and passed explicitly to
-`scripts/generate_tts.py`. Gemini 3.8 receives each `Host:` and `Cohost:` turn
-as verbatim text with structured speaker metadata and returns a complete WAV.
-The writer produces only `podcast_script.txt`; a separate workflow step owns
-`GOOGLE_API_KEY` and renders it after the agent exits. The credential is never
-present in an agent tool environment or execution transcript.
-
-### what the prompt does with it
-
-the subject of the episode and of the STATUS.md edits is the diff — what
-changed in the window. the releases, posts and archived arcs are
-context: "shipped" is reserved for rows landed in production and names the
-date; an announcement gets one
-clause, an unannounced significant change gets one sentence; the archive
-places the window in the project's history in a phrase, not a recap. if
-STATUS.md disagrees with the report about what is in production, the run
-corrects STATUS.md.
+Neither agent may start subagents: a run ends when its turn does, and background
+work it waits on is lost. Neither sees a credential other than `ANTHROPIC_API_KEY`.
+What they did is in the run's log.
 
 ## archival rules
 
@@ -124,95 +53,3 @@ corrects STATUS.md.
 3. REPLACE in STATUS.md with a brief cross-reference
 
 archival means MOVING content, not summarizing. the detailed write-ups are preserved in the archive.
-
-The audio/transcript artifact is retained for 30 days for review and publication;
-run diagnostics are retained for 14 days. If review will take longer, download
-the audio before expiry. An expired artifact cannot be published by merging its PR;
-rerender it through the podcast lab first.
-
-## audio generation
-
-### pronunciation
-
-the project name is pronounced "player FM". in scripts, write:
-- "player FM" or "player dot FM"
-- never "plyr.fm" or "plyr" (TTS mispronounces it)
-
-### terminology
-
-plyr.fm operates at the ATProto protocol layer:
-- say "atmosphere accounts" or just "accounts"
-- never "Bluesky accounts"
-
-Bluesky is one application on the Atmosphere, like plyr.fm is another.
-
-### tone
-
-dry, matter-of-fact, slightly sardonic. avoid:
-- "exciting", "amazing", "incredible"
-- over-congratulating or sensationalizing
-
-### script structure
-
-1. opening (10s): date range, focus
-2. main story (60-90s): biggest feature, design decisions
-3. secondary feature (30-45s): if applicable
-4. rapid fire (20-30s): smaller changes
-5. closing (10s): wrap up
-
-## inputs
-
-| input | type | default | description |
-|-------|------|---------|-------------|
-| `skip_audio` | boolean | false | skip audio generation |
-| `report_only` | boolean | false | print the window report to the job log and stop — no Claude run, no PR |
-| `window_since` | string | "" | override the window start (ISO time) for reruns and for evaluating the process against a past window; the prompt then covers that window even if STATUS.md already documents it |
-| `research_only` | boolean | false | stop after the ecosystem research — no writer, no PR; read `ecosystem_context.md` from the job summary or the run artifact |
-| `model` | string | "" | model for this run only; empty means `STATUS_MODEL` from the workflow env |
-| `tts_model` | string | "" | TTS model for this run only; empty means `STATUS_TTS_MODEL` from the workflow env |
-
-## secrets required
-
-| secret | purpose |
-|--------|---------|
-| `ANTHROPIC_API_KEY` | claude code |
-| `GOOGLE_API_KEY` | gemini TTS |
-| `PLYR_FM_APP_PASSWORD` | publishing the episode as plyr.fm |
-| — | pub-search needs no secret; its MCP endpoint is public |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Pages deployment history for the window report |
-
-## manual run
-
-```bash
-gh workflow run "status maintenance" --ref main
-```
-
-with skip_audio:
-```bash
-gh workflow run "status maintenance" --ref main -f skip_audio=true
-```
-
-## troubleshooting
-
-### workflow sees wrong time window
-
-check which PR it's using as the baseline:
-
-```bash
-gh pr list --state merged --search "status-maintenance" --limit 5 \
-  --json number,title,mergedAt,headRefName
-```
-
-if a reverted PR is polluting the results, add a temporary exclusion.
-
-### audio has wrong terminology
-
-check the terminology section in the workflow prompt. common mistakes:
-- "Bluesky accounts" should be "atmosphere accounts"
-- "plyr" should be "player FM" (phonetic)
-
-### STATUS.md over 500 lines
-
-the archival step should handle this, but verify:
-- december content should be in `.status_history/2025-12.md`
-- only current month content stays in STATUS.md

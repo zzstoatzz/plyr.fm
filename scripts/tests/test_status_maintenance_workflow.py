@@ -1,32 +1,15 @@
 import unittest
 from pathlib import Path
 
-WORKFLOW = Path(__file__).parents[2] / ".github/workflows/status-maintenance.yml"
+WORKFLOWS = Path(__file__).parents[2] / ".tangled/workflows"
 
 
-class StatusMaintenanceSecretBoundaryTests(unittest.TestCase):
-    def test_google_key_is_scoped_to_deterministic_audio_step(self) -> None:
-        workflow = WORKFLOW.read_text()
-        claude_step = workflow.index("- uses: anthropics/claude-code-action@v1\n")
-        audio_step = workflow.index("- name: Generate podcast audio\n")
-        next_step = workflow.index("- name: Publish run outputs\n")
-
-        self.assertNotIn("GOOGLE_API_KEY", workflow[claude_step:audio_step])
-        self.assertEqual(
-            workflow.count("GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}"), 1
-        )
-        self.assertIn("GOOGLE_API_KEY", workflow[audio_step:next_step])
-
-
-class StatusEpisodeUploadTests(unittest.TestCase):
-    def test_labeled_pr_uploads_its_branch_artifact(self) -> None:
-        workflow = WORKFLOW.read_text()
-        self.assertIn(
-            "contains(github.event.pull_request.labels.*.name, 'status-episode')",
-            workflow,
-        )
-        self.assertIn('ARTIFACT="status-audio-${HEAD_REF//\\//-}"', workflow)
-        self.assertIn("TITLE=$(cat title.txt)", workflow)
+class StatusSecretBoundaryTests(unittest.TestCase):
+    def test_agent_step_sees_only_its_own_key(self) -> None:
+        steps = (WORKFLOWS / "status.yml").read_text().split("  - name: ")
+        write = next(step for step in steps if step.startswith("write\n"))
+        self.assertIn("-e ANTHROPIC_API_KEY ", write)
+        self.assertEqual(write.count(" -e "), 1)
 
 
 if __name__ == "__main__":
