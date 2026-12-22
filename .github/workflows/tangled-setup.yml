@@ -1,0 +1,31 @@
+# One-off, approved by nate 2026-12-22: points tangled.org/plyr.fm/plyr.fm at his
+# own spindle and gives his account push. Delete this branch afterwards.
+name: tangled setup
+on:
+  push:
+    branches: [claude/tangled-setup]
+permissions: {}
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      REPO: plyr.fm/plyr.fm
+    steps:
+      - name: sign in and set up the repo
+        env:
+          TANGLED_PASSWORD: ${{ secrets.PLYR_FM_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # the cli posts the password to whatever host this names
+          pds=$(curl -fsS "https://api.tangled.org/xrpc/blue.microcosm.identity.resolveMiniDoc?identifier=plyr.fm" | jq -r .pds)
+          [[ "${pds%/}" == https://pds.plyr.fm ]] || { echo "plyr.fm resolves to $pds"; exit 1; }
+          curl -fsSL https://cli.tangled.org/install.sh | sh > /dev/null
+          export PATH="$HOME/.local/bin:$PATH"
+          tangled auth login plyr.fm
+          tangled repo view -R "$REPO" | head -20
+          tangled repo edit -R "$REPO" --spindle https://spindle.zzstoatzz.io
+          tangled repo collaborator list -R "$REPO" | grep -q zzstoatzz.io || tangled repo collaborator add -R "$REPO" zzstoatzz.io
+          tangled repo collaborator list -R "$REPO"
+          tangled repo view -R "$REPO" | head -20
+          tangled auth logout plyr.fm || true
