@@ -3,55 +3,19 @@ import { AccountSection } from './AccountPieces';
 import { EveryonesPlaylists, PinnedCollection, PlaylistGrid } from './LibraryPieces';
 import { reads } from './session-reads';
 import type { ListSummary } from '@plyr/next-core/api';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from './api-client';
-import { onlyYou, playlistSpace, useOnlyYou } from './collections/only-you';
-import { OnlyYouSwitch } from './collections/OnlyYouSwitch';
-import { playlistIdFromUri, type AwaitStatus, type ListDetail, type Track } from '@plyr/next-core/api';
+import { useOnlyYou } from './collections/only-you';
+import type { ListDetail, Track } from '@plyr/next-core/api';
 import { useAuth } from './auth';
-import { getAuth } from './auth-state';
 import {
-  Heading, Status, errorMessage, usePages, type Play,
+  Heading, Status, usePages, type Play,
 } from './CatalogPieces';
-import { Action, Field, InlineLink, Copy } from './controls';
-import { Sheet } from './Sheet';
-import { createPds } from './pds';
+import { Action, Copy } from './controls';
 import { CreateRecovery, EarlierCreates, useCreateRecovery } from './publishing/CreateRecovery';
 import { LoadMore } from './LoadMore';
-
-function usePds() {
-  const { did, rpc } = useAuth();
-  return useMemo(() => createPds({ did, rpc }), [did, rpc]);
-}
-
-function messageFor(status: AwaitStatus, saved = 'saved.') {
-  if (status === 'rejected') return 'saved, but plyr.fm couldn’t show it yet.';
-  if (status === 'pending') return 'saved. it can take a moment to show everywhere.';
-  return saved;
-}
-
-function useMutation() {
-  const locked = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string>();
-  async function run(action: () => Promise<string>) {
-    if (locked.current) return;
-    locked.current = true;
-    setBusy(true);
-    setMessage(undefined);
-    try {
-      setMessage(await action());
-    } catch (error) {
-      setMessage(errorMessage(error));
-    } finally {
-      locked.current = false;
-      setBusy(false);
-    }
-  }
-  return { busy, message, run, clear: () => setMessage(undefined) };
-}
 
 export function Library({ likesOnly, onPlay }: { likesOnly: boolean; onPlay: Play }) {
   const { ready, did, rpc } = useAuth();
@@ -83,15 +47,8 @@ function useWhole<T>(source: Source<T>, did: string, enabled: boolean) {
 
 function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: boolean; onPlay: Play }) {
   const auth = useAuth();
-  const pds = usePds();
   const recovery = useCreateRecovery(auth, 'playlist');
-  const router = useRouter();
-  const [name, setName] = useState('');
-  const [hidden, setHidden] = useState(false);
   const onlyYouLists = useOnlyYou(auth);
-  const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState<string>();
-  const mutation = useMutation();
   const loadLikes = useCallback((cursor?: string) => likesOnly
     ? api.actorLikes(did, { limit: 30, cursor })
     : Promise.resolve({ object: 'list' as const, data: [], has_more: false }), [did, likesOnly]);
@@ -100,77 +57,39 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
   const allLikes = useWhole(reads.likes, did, !likesOnly);
   const uploads = useWhole(reads.uploads, did, !likesOnly);
   const playlists = useWhole<ListSummary>(reads.playlists, did, !likesOnly);
-  const focus = useRef({ visited: false, active: false });
+  const visited = useRef(false);
   const reloadLikes = likes.reload;
   const reloadAllLikes = allLikes.reload;
   const reloadUploads = uploads.reload;
   const reloadPlaylists = playlists.reload;
   useFocusEffect(useCallback(() => {
-    focus.current.active = true;
-    if (focus.current.visited) {
+    if (visited.current) {
       reloadLikes();
       reloadAllLikes();
       reloadUploads();
       reloadPlaylists();
     }
-    focus.current.visited = true;
-    return () => { focus.current.active = false; };
+    visited.current = true;
   }, [reloadLikes, reloadAllLikes, reloadUploads, reloadPlaylists]));
-  function create() {
-    void mutation.run(async () => {
-      try {
-        if (hidden) {
-          const list = await playlistSpace(auth).create(name);
-          if (getAuth().rpc !== auth.rpc) return '';
-          if (auth.did) onlyYou.put(auth.did, list);
-          setCreating(false); setName(''); setHidden(false);
-          if (focus.current.active) router.push({ pathname: '/playlist/[id]', params: { id: list.id } });
-          return 'playlist created.';
-        }
-        const { uri, status } = await pds.createPlaylist(name);
-        if (getAuth().rpc !== auth.rpc) return '';
-        setCreating(false); setCreated(uri); setName('');
-        if (status === 'indexed' && focus.current.active) router.push({ pathname: '/playlist/[id]', params: { id: playlistIdFromUri(uri) } });
-        return messageFor(status, 'playlist created.');
-      } finally {
-        const pending = await recovery.refresh();
-        if (pending.length && getAuth().rpc === auth.rpc) setCreating(false);
-      }
-    });
-  }
   const likedTracks = <>
     <TrackRows tracks={likes.data} onPlay={onPlay} />
     <Status loading={likes.loading} error={likes.error} retry={likes.more} empty={!likes.data.length ? 'no liked tracks yet.' : undefined} />
     {likesOnly && <LoadMore more={likes.cursor} loading={likes.loading} error={likes.error} load={likes.more} />}
   </>;
   if (likesOnly) return <><Heading main>liked tracks</Heading>{likedTracks}</>;
-  const newBlocked = recovery.loading || !!recovery.error || !!recovery.operations.length;
   return <>
     <View style={styles.pinned}>
       <PinnedCollection liked title="liked tracks" href="/liked" tracks={allLikes.items} failed={allLikes.failed && !allLikes.items} onPlay={onPlay} />
       {uploads.items?.length ? <PinnedCollection title="your uploads" href="/portal" tracks={uploads.items} onPlay={onPlay} /> : null}
       <EveryonesPlaylists />
     </View>
-    <CreateRecovery auth={auth} recovery={recovery} kind="playlist" onDismiss={() => { setCreated(undefined); mutation.clear(); }} />
+    <CreateRecovery auth={auth} recovery={recovery} kind="playlist" onDismiss={() => {}} />
     <EarlierCreates auth={auth} recovery={recovery} kind="playlist" />
-    {!creating && !recovery.operations.length && <>
-      <Status empty={mutation.message} />
-      {created && <InlineLink standalone href={{ pathname: '/playlist/[id]', params: { id: playlistIdFromUri(created) } }}>open created playlist</InlineLink>}
-    </>}
     <AccountSection title={playlists.items ? `playlists · ${onlyYouLists.data.length + playlists.items.length}` : 'playlists'}>
       {onlyYouLists.error ? <Status error={onlyYouLists.error} /> : null}
       {playlists.failed && !playlists.items ? <Status error="could not load your playlists." retry={playlists.reload} /> : null}
-      <PlaylistGrid lists={[...onlyYouLists.data, ...(playlists.items ?? [])]} newDisabled={newBlocked} onNew={() => { mutation.clear(); setCreating(true); }} />
+      <PlaylistGrid lists={[...onlyYouLists.data, ...(playlists.items ?? [])]} newHref="/playlist/new" />
     </AccountSection>
-    {creating && <Sheet title="new playlist" close={() => { if (!mutation.busy) setCreating(false); }}>
-      <Field label="Playlist name" value={name} onChangeText={setName} maxLength={64} editable={!mutation.busy} autoFocus />
-      <OnlyYouSwitch value={hidden} onChange={setHidden} allowed={auth.playlistSpaces} disabled={mutation.busy} />
-      <Status loading={mutation.busy} error={mutation.message} />
-      <View style={styles.actions}>
-        <Action primary label="Create playlist" disabled={mutation.busy || !name.trim()} onPress={create} />
-        <Action label="Cancel" disabled={mutation.busy} onPress={() => setCreating(false)} />
-      </View>
-    </Sheet>}
   </>;
 }
 

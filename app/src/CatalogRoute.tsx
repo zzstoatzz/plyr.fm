@@ -14,6 +14,7 @@ export const PlaylistsRoute = catalogRoute('playlists');
 export const TrackRoute = catalogRoute('track');
 export const AlbumRoute = catalogRoute('album');
 export const PlaylistRoute = catalogRoute('playlist');
+export const NewPlaylistRoute = catalogRoute('new-playlist');
 export const ArtistRoute = catalogRoute('artist');
 export const LibraryRoute = catalogRoute('library');
 export const LikedRoute = catalogRoute('liked');
