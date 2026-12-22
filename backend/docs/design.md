@@ -76,4 +76,4 @@ Reads are XRPC methods under `fm.plyr.unspecced.*`. They answer any origin and
 need no sign-in. Notifications, moderation, space access and uploads take a
 service JWT that the caller's own PDS signed for that method.
 
-`/health` means the process is up. `/ready` also needs the index.
+`/health` means the process is up. `/ready` also needs the index. Fly checks `/health`: there is one machine, so failing a check only takes the api away.
