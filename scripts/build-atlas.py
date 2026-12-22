@@ -420,6 +420,11 @@ def main() -> None:
         if hi > lo:
             X_2d[:, dim] = 2 * (X_2d[:, dim] - lo) / (hi - lo) - 1
 
+    if args.dry_run:
+        import atlas_islands
+
+        atlas_islands.report(X, X_pca, X_2d, meta)
+
     # cluster in a dedicated 10D UMAP, not the 2D display coords — clustering
     # the display projection turns its own artifacts into cluster boundaries
     # (measured in pub-search: the fine tier scored worse than chance in 2D).
