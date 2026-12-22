@@ -45,3 +45,12 @@ def test_spots_come_from_the_served_map():
     )
     assert np.isnan(before[0]).all() and before[1].tolist() == [1, 2]
     assert np.isnan(atlas_frame.placed_before(None, ["a"])).all()
+
+
+def test_a_new_track_lands_by_its_sound_and_nothing_else_moves():
+    vectors = np.array([[1, 0]] * 5 + [[0, 1]] * 5 + [[1, 0.05]], dtype=float)
+    before = np.array([[1, 1]] * 5 + [[-1, -1]] * 5 + [[np.nan, np.nan]])
+    points = atlas_frame.keep_places(before, vectors)
+    assert points[:10].tolist() == before[:10].tolist()
+    assert points[10].tolist() == [1, 1]
+    assert atlas_frame.keep_places(np.full((11, 2), np.nan), vectors) is None

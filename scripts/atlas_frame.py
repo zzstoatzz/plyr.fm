@@ -1,8 +1,10 @@
-"""turn each rebuilt atlas the way the last one faced, and keep it wide.
+"""keep the atlas where it was from one rebuild to the next, and wide.
 
-UMAP only means something up to rotation and reflection, and a rebuild can come
-out facing any way. so a new map is lined up with the one being served, then
-turned only if that leaves it a poor fit for a screen.
+UMAP lays far-apart groups out arbitrarily: the same settings give a different
+map on another machine, and starting it from the old map still lets groups
+drift. so tracks already on the map keep their spots, new ones land among the
+tracks they sound most like, and the whole is turned only when it's a poor fit
+for a screen.
 """
 
 import numpy as np
@@ -17,6 +19,19 @@ def placed_before(snapshot: dict | None, ids: list[str]) -> np.ndarray:
     """each track's spot on the served map, nan for the ones it doesn't have."""
     spots = {p["id"]: (p["x"], p["y"]) for p in (snapshot or {}).get("points", [])}
     return np.array([spots.get(i, (np.nan, np.nan)) for i in ids], dtype=float)
+
+
+def keep_places(before: np.ndarray, vectors: np.ndarray) -> np.ndarray | None:
+    """the served map with new tracks added among the five each sounds most like.
+    none when most tracks are new, so there's no map worth keeping."""
+    new = np.isnan(before).any(axis=1)
+    if new.mean() > 0.5:
+        return None
+    points = before.copy()
+    unit = vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-9)
+    nearest = np.argsort(-(unit[new] @ unit[~new].T), axis=1)[:, :5]
+    points[new] = np.median(before[~new][nearest], axis=1)
+    return points
 
 
 def fit(points: np.ndarray) -> np.ndarray:

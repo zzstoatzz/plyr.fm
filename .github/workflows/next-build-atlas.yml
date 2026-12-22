@@ -34,7 +34,12 @@ on:
       - ".github/workflows/next-build-atlas.yml"
   schedule:
     - cron: "37 9 * * *" # daily
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      relayout:
+        description: "lay the map out from scratch (every track moves)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -82,6 +87,9 @@ jobs:
             flags=(--dry-run -o atlas.json)
           elif [ -n "$TURBOPUFFER_API_KEY" ]; then
             flags=(--seed-turbopuffer)
+          fi
+          if [ "${{ inputs.relayout }}" = true ]; then
+            flags+=(--relayout)
           fi
           uv run scripts/build-atlas.py "${flags[@]}"
       # a pull request's map, to look at before it replaces the live one
