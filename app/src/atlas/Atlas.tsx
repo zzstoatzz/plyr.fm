@@ -98,6 +98,8 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
   const [selected, setSelected] = useState(-1);
   const state = useRef<{ view: AtlasView; drawn: AtlasView; drawnAt: number; frame: number; glide: number; aim?: AtlasView }>({ view: drawn, drawn, drawnAt: 0, frame: 0, glide: 0 }).current;
 
+  const [sliding, setSliding] = useState(false);
+
   const draw = useCallback(() => {
     if (state.drawn === state.view) return;
     state.drawn = state.view;
@@ -105,10 +107,17 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
     setDrawn(state.view);
   }, [state]);
 
+  /** the map came to rest */
+  const settle = useCallback(() => {
+    setSliding(false);
+    draw();
+  }, [draw]);
+
   /** look at `view`: the camera goes there now, and the map is laid out again once that shows something new */
   const show = useCallback((view: AtlasView) => {
     state.view = keepOnMap(view, atlas.bounds);
     pointCamera(camera, state.view, width, height);
+    setSliding(state.view.zoom === state.drawn.zoom);
     if (strayed(state.drawn, state.view, width, height, OVERSCAN) && Date.now() - state.drawnAt > 80) draw();
   }, [atlas, camera, width, height, state, draw]);
 
@@ -117,7 +126,7 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
   useEffect(() => {
     if (moved.current) return;
     show(opening());
-    draw();
+    settle();
   }, [atlas, width, height, clear.top, clear.bottom]);
 
   const [pill, setPill] = useState({ w: 0, h: 0 });
@@ -147,15 +156,15 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
       const t = theme.reduceMotion ? 1 : Math.min(1, (Date.now() - start) / ms);
       show(at(t));
       if (t < 1) state.glide = requestAnimationFrame(step);
-      else { stop(); draw(); }
+      else { stop(); settle(); }
     };
     step();
-  }, [theme.reduceMotion, state, show, draw, stop]);
+  }, [theme.reduceMotion, state, show, settle, stop]);
 
   /** a flung pan keeps going and slows, like a native scroll view */
   const glide = useCallback((vx: number, vy: number) => {
     stop();
-    if (theme.reduceMotion || Math.hypot(vx, vy) < 120) return draw();
+    if (theme.reduceMotion || Math.hypot(vx, vy) < 120) return settle();
     let last = Date.now();
     const step = () => {
       const now = Date.now();
@@ -168,10 +177,10 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
       show(next);
       // the edge of the catalog stops it
       if (state.view === next && Math.hypot(vx, vy) > 20) state.glide = requestAnimationFrame(step);
-      else { stop(); draw(); }
+      else { stop(); settle(); }
     };
     state.glide = requestAnimationFrame(step);
-  }, [width, height, theme.reduceMotion, state, show, draw, stop]);
+  }, [width, height, theme.reduceMotion, state, show, settle, stop]);
 
   /** zoom by `factor` about (x, y); a press while one is easing builds on where that one was heading */
   const zoomAt = useCallback((factor: number, x = width / 2, y = height / 2) => {
@@ -195,7 +204,7 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
 
   const tapAt = useCallback((x: number, y: number) => {
     stop();
-    draw();
+    settle();
     // a touch that stopped a glide only stops it, like a scroll view
     if (caught.current) { caught.current = false; return; }
     const at = state.view;
@@ -210,7 +219,7 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
       // too small to make out: go and see it
       flyTo({ zoom: clampZoom(Math.max(at.zoom * 2.4, 1600 / base)), panX: -atlas.xs[hit.near], panY: -atlas.ys[hit.near] });
     }
-  }, [atlas, width, height, keepOut, clear.top, clear.bottom, state, draw, flyTo, stop]);
+  }, [atlas, width, height, keepOut, clear.top, clear.bottom, state, settle, flyTo, stop]);
 
   const caught = useRef(false);
   const pan = useRef({ x: 0, y: 0, at: 0 });
@@ -240,7 +249,7 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
       pinch.current = event.scale;
       move(pinchBy(state.view, ds, event.focalX, event.focalY, width, height));
     },
-    onDeactivate: () => { pinching.current = false; show(state.view); draw(); }
+    onDeactivate: () => { pinching.current = false; show(state.view); settle(); }
   });
   const doubleTap = useTapGesture({ runOnJS: true, numberOfTaps: 2, maxDistance: 10, onActivate: event => zoomAt(2.6, event.x, event.y) });
   const tap = useTapGesture({ runOnJS: true, maxDistance: 10, onActivate: event => tapAt(event.x, event.y) });
@@ -257,7 +266,7 @@ function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas
     <GestureDetector gesture={gestures}>
       <View collapsable={false} style={styles.fill} accessible accessibilityLabel="Catalog atlas"
         accessibilityHint="pinch to zoom, drag to move around, and tap a cover to select it">
-        <AtlasLayers atlas={atlas} scene={scene} camera={camera} dark={theme.dark} fontFamily={theme.fontFamily} background={theme.background} still={theme.reduceMotion} />
+        <AtlasLayers atlas={atlas} scene={scene} camera={camera} dark={theme.dark} fontFamily={theme.fontFamily} background={theme.background} sliding={sliding} still={theme.reduceMotion} />
       </View>
     </GestureDetector>
     <View pointerEvents="box-none" style={[styles.controls, { bottom: clear.bottom + 12 }]}>

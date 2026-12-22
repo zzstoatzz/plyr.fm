@@ -191,7 +191,8 @@ function placeLabels(atlas: PreparedAtlas, frame: Frame, { scale, cx, cy }: { sc
   // a region and a group inside it can share a name, which only needs saying once
   const seen = new Set<string>();
   const place = (list: Neighborhood[], alpha: number, sizes: [number, number]) => {
-    if (alpha < 0.02) return;
+    // a name too faint to read is only clutter
+    if (alpha < 0.3) return;
     let count = 0;
     for (const n of list) {
       if (count >= 6) break;

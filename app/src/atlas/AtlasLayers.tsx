@@ -28,7 +28,7 @@ const shineColor = (step: number) => rgba(oklch(0.88, 0.07, degrees(step)), 1);
 const tileColor = (step: number, dark: boolean) => rgba(dark ? oklch(0.44, 0.105, degrees(step)) : oklch(0.78, 0.105, degrees(step)), 1);
 
 /** Where the camera is, on the native side: moving it moves the map without drawing anything again. */
-export interface Camera { x: Animated.Value; y: Animated.Value; s: Animated.Value; /** keeps words one size as the world scales */ upright: ReturnType<typeof Animated.divide> }
+export interface Camera { x: Animated.Value; y: Animated.Value; s: Animated.Value; /** what `s` was last set to */ at: number; /** keeps words one size as the world scales */ upright: ReturnType<typeof Animated.divide> }
 
 const placed = (view: AtlasView, width: number, height: number) => {
   const { cx, cy, scale } = project({ width, height, view });
@@ -37,12 +37,15 @@ const placed = (view: AtlasView, width: number, height: number) => {
 export function createCamera(view: AtlasView, width: number, height: number): Camera {
   const at = placed(view, width, height);
   const s = new Animated.Value(at.s, { useNativeDriver: true });
-  return { x: new Animated.Value(at.x, { useNativeDriver: true }), y: new Animated.Value(at.y, { useNativeDriver: true }), s, upright: Animated.divide(1, s) };
+  return { x: new Animated.Value(at.x, { useNativeDriver: true }), y: new Animated.Value(at.y, { useNativeDriver: true }), s, at: at.s, upright: Animated.divide(1, s) };
 }
 export function pointCamera(camera: Camera, view: AtlasView, width: number, height: number) {
   const at = placed(view, width, height);
   camera.x.setValue(at.x);
   camera.y.setValue(at.y);
+  // every cover's size follows the zoom, so a pan leaves it alone
+  if (at.s === camera.at) return;
+  camera.at = at.s;
   camera.s.setValue(at.s);
 }
 
@@ -59,7 +62,7 @@ export function prefetch(atlas: PreparedAtlas, scene: Scene) {
 }
 
 /** The map, laid out once per track in a world the camera moves. A new `scene` only changes what's out there. */
-export const AtlasLayers = memo(function AtlasLayers({ atlas, scene, camera, dark, fontFamily, background, still }: { atlas: PreparedAtlas; scene: Scene; camera: Camera; dark: boolean; fontFamily?: string; background: string; /** no fading, for reduced motion */ still: boolean }) {
+export const AtlasLayers = memo(function AtlasLayers({ atlas, scene, camera, dark, fontFamily, background, sliding, still }: { atlas: PreparedAtlas; scene: Scene; camera: Camera; dark: boolean; fontFamily?: string; background: string; /** the map is being dragged, not zoomed */ sliding: boolean; /** no fading, for reduced motion */ still: boolean }) {
   const { width: W, height: H, overscan, selected } = scene.frame;
   const ox = W * overscan;
   const oy = H * overscan;
@@ -72,23 +75,34 @@ export const AtlasLayers = memo(function AtlasLayers({ atlas, scene, camera, dar
     return camera.s.interpolate({ inputRange: [800 / UNIT, 3400 / UNIT], outputRange: [full, full * 0.3], extrapolate: 'clamp' });
   }, [camera, dark]);
   const points = atlas.data.points;
-  return <Animated.View pointerEvents="none" style={[styles.world, { transform: [{ translateX: camera.x }, { translateY: camera.y }, ...flat(camera.s)] }]}>
-    <Animated.Image source={{ uri: light.uri }} fadeDuration={0} style={[styles.fog, {
-      opacity: fogAlpha, transform: [{ translateX: light.x * UNIT }, { translateY: light.y * UNIT }, ...flat(light.size * UNIT / FOG)]
-    }]} />
-    {/* specks are too many to size one by one, so they're one drawing, made again as the zoom moves on */}
-    <View style={[styles.drawing, { transform: [...flat(UNIT / scene.scale), { translateX: -scene.cx - ox }, { translateY: -scene.cy - oy }] }]}>
-      <Svg width={W + 2 * ox} height={H + 2 * oy} viewBox={`${-ox} ${-oy} ${W + 2 * ox} ${H + 2 * oy}`}>
-        {scene.beads.map(b => <G key={b.key} fill="none" strokeLinecap="round">
-          <Path d={b.d} stroke={beadColor(b.hue, dark)} strokeOpacity={0.86} strokeWidth={b.width} />
-          {dark && !!b.shine && <Path d={b.shine} stroke={shineColor(b.hue)} strokeOpacity={0.55} strokeWidth={b.width * 0.42} />}
-        </G>)}
-        {scene.links && <Path d={scene.links.d} stroke={beadColor(scene.links.hue, dark)} strokeOpacity={0.55} strokeWidth={1.25} fill="none" />}
-      </Svg>
+  // While the map only slides, iOS moves one flattened picture of it rather than every cover. That picture has to stay under
+  // 2.5 screens, so it's cut to the area laid out, which lines up for as long as the zoom doesn't change.
+  const cut = sliding && { left: -scene.cx - ox, top: -scene.cy - oy, width: W + 2 * ox, height: H + 2 * oy, overflow: 'hidden' as const };
+  const origin = sliding && { left: scene.cx + ox, top: scene.cy + oy };
+  const zoomed = { transform: [...flat(camera.s)] };
+  return <Animated.View pointerEvents="none" style={[styles.origin, { transform: [{ translateX: camera.x }, { translateY: camera.y }] }]}>
+    <Animated.View style={[styles.origin, zoomed]}>
+      <Animated.Image source={{ uri: light.uri }} fadeDuration={0} style={[styles.fog, {
+        opacity: fogAlpha, transform: [{ translateX: light.x * UNIT }, { translateY: light.y * UNIT }, ...flat(light.size * UNIT / FOG)]
+      }]} />
+    </Animated.View>
+    <View collapsable={false} shouldRasterizeIOS={sliding} style={[styles.origin, cut]}>
+      <Animated.View style={[styles.origin, zoomed, origin]}>
+        {/* specks are too many to size one by one, so they're one drawing, made again as the zoom moves on */}
+        <View style={[styles.drawing, { transform: [...flat(UNIT / scene.scale), { translateX: -scene.cx - ox }, { translateY: -scene.cy - oy }] }]}>
+          <Svg width={W + 2 * ox} height={H + 2 * oy} viewBox={`${-ox} ${-oy} ${W + 2 * ox} ${H + 2 * oy}`}>
+            {scene.beads.map(b => <G key={b.key} fill="none" strokeLinecap="round">
+              <Path d={b.d} stroke={beadColor(b.hue, dark)} strokeOpacity={0.86} strokeWidth={b.width} />
+              {dark && !!b.shine && <Path d={b.shine} stroke={shineColor(b.hue)} strokeOpacity={0.55} strokeWidth={b.width * 0.42} />}
+            </G>)}
+            {scene.links && <Path d={scene.links.d} stroke={beadColor(scene.links.hue, dark)} strokeOpacity={0.55} strokeWidth={1.25} fill="none" />}
+          </Svg>
+        </View>
+        {scene.tiles.map(i => <Tile key={i} atlas={atlas} i={i} camera={camera} sharp={sharpness(scene.half[i])} dark={dark} picked={i === selected} />)}
+        {scene.faces.map(i => <Face key={i} atlas={atlas} i={i} camera={camera} dark={dark} fontFamily={fontFamily} />)}
+        {scene.labels.map(l => <Words key={l.key} label={l} title={l.under === undefined ? undefined : points[l.under].title} atlas={atlas} camera={camera} picked={l.under === selected} dark={dark} fontFamily={fontFamily} background={background} still={still} />)}
+      </Animated.View>
     </View>
-    {scene.tiles.map(i => <Tile key={i} atlas={atlas} i={i} camera={camera} sharp={sharpness(scene.half[i])} dark={dark} picked={i === selected} />)}
-    {scene.faces.map(i => <Face key={i} atlas={atlas} i={i} camera={camera} dark={dark} fontFamily={fontFamily} />)}
-    {scene.labels.map(l => <Words key={l.key} label={l} title={l.under === undefined ? undefined : points[l.under].title} atlas={atlas} camera={camera} picked={l.under === selected} dark={dark} fontFamily={fontFamily} background={background} still={still} />)}
   </Animated.View>;
 });
 
@@ -172,7 +186,7 @@ function Words({ label: l, title, atlas, camera, picked, dark, fontFamily, backg
 
 const styles = StyleSheet.create({
   // no size of its own: everything on it hangs off the map's origin
-  world: { position: 'absolute', left: 0, top: 0, width: 0, height: 0 },
+  origin: { position: 'absolute', left: 0, top: 0, width: 0, height: 0 },
   drawing: { position: 'absolute', left: 0, top: 0, transformOrigin: 'left top' },
   fog: { position: 'absolute', left: 0, top: 0, width: FOG, height: FOG, transformOrigin: 'left top' },
   spot: { position: 'absolute', width: 0, height: 0, zIndex: 2 },
