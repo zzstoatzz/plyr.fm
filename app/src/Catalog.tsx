@@ -35,6 +35,7 @@ import { PlayerControl } from './PlayerControl';
 import { usePlayback } from './playback';
 import { usePlayContext } from './playback-context';
 import { TrackLikes } from './TrackLikes';
+import { TrackMentions } from './TrackMentions';
 import { InlineLink, pageFrame, Copy, PageScrollProvider, usePageScrollHost } from './controls';
 import { ArtistProfile } from './ArtistProfile';
 import { ShareLink, shareLink } from './ShareLink';
@@ -119,7 +120,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
           onPress={() => press(() => onPlay(track))} /></View>
         <View style={{ flex: 1, alignItems: 'center' }}><PlayerControl icon={ListPlus} label="Add to queue" onPress={() => onEnqueue(track)} /></View>
       </>}
-      stats={<TrackPlayCount track={track} />}
+      stats={<><TrackPlayCount track={track} /><TrackMentions id={track.id} /></>}
       byline={mine && !isOpen(track) ? accessLabel(track, AUDIO_SPACE_TYPE) : undefined}
       utilities={<>
         <ShareLink compact path={`/track/${encodeURIComponent(track.id)}`} />
