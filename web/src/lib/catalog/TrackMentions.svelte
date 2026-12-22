@@ -9,7 +9,7 @@
 		const current = id;
 		let live = true;
 		parts = [];
-		trackMentions.load(current).then(mentions => { if (live) parts = mentionParts(mentions); }, () => {});
+		trackMentions.load(current).then(mentionParts).then(next => { if (live) parts = next; }, () => {});
 		return () => { live = false; };
 	});
 </script>
