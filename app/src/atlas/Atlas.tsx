@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useExclusiveGestures, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { atlasSummary, loadAtlas } from '@plyr/next-core/atlas/load';
@@ -9,7 +9,10 @@ import { fitView, type AtlasView } from '@plyr/next-core/atlas/view';
 import { useAppearance } from '../appearance';
 import { Status, useResource } from '../CatalogPieces';
 import { Round } from '../HeroPieces';
-import { CornersOut, Minus, Plus } from '../icons';
+import type { PlaylistMaker } from '@plyr/next-core/collections/playlist-maker';
+import { useAuth } from '../auth';
+import { playlistFor, usePlaylistMaker } from '../collections/playlist-making';
+import { CaretLeft, CornersOut, Minus, Plus } from '../icons';
 import { glassSurface } from '../materials';
 import { Text } from '../Text';
 import { AtlasLayers } from './AtlasLayers';
@@ -20,8 +23,26 @@ import { buildScene, hitTest, prepareAtlas, type PreparedAtlas, type Rect } from
 const OVERSCAN = 0.3;
 const fetchAtlas = () => loadAtlas(api.atlas);
 
+/** Opened from a playlist, the map is for picking: a tap chooses a track, and only its + adds it. */
+function usePicking() {
+  const { to } = useLocalSearchParams<{ to?: string }>();
+  const { rpc } = useAuth();
+  const [maker, setMaker] = useState<PlaylistMaker>();
+  useEffect(() => {
+    setMaker(undefined);
+    if (!to || !rpc) return;
+    let wanted = true;
+    playlistFor(to).then(found => { if (wanted) setMaker(found); }, () => {});
+    return () => { wanted = false; };
+  }, [to, rpc]);
+  return maker;
+}
+
 export default function Atlas() {
   const theme = useAppearance();
+  const maker = usePicking();
+  const playlist = usePlaylistMaker(maker);
+  const name = playlist && (playlist.name.trim() || 'new playlist');
   const result = useResource(fetchAtlas);
   const atlas = useMemo(() => result.data && prepareAtlas(result.data), [result.data]);
   const [size, setSize] = useState<{ width: number; height: number }>();
@@ -33,7 +54,7 @@ export default function Atlas() {
     setSize(old => old?.width === width && old.height === height ? old : { width, height });
   };
   return <View style={[styles.fill, { backgroundColor: theme.background }]} onLayout={onLayout}>
-    {atlas && size && clear ? <AtlasMap key={`${size.width}x${size.height}`} atlas={atlas} width={size.width} height={size.height} clear={clear} />
+    {atlas && size && clear ? <AtlasMap key={`${size.width}x${size.height}`} atlas={atlas} width={size.width} height={size.height} clear={clear} maker={maker} />
       : <View style={styles.notice}><Status loading={!result.error} error={result.error && 'could not load the atlas.'} retry={result.retry} /></View>}
     {/* the space the tab bar and player leave free, measured so overlays and the opening view keep clear of them */}
     <SafeAreaView edges={['bottom']} pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -42,20 +63,23 @@ export default function Atlas() {
         setFree(old => old?.y === y && old.height === height ? old : { y, height });
       }} />
     </SafeAreaView>
-    <View pointerEvents="none" style={styles.header} onLayout={event => {
+    <View pointerEvents="box-none" style={styles.header} onLayout={event => {
       const { x, y, width: w, height: h } = event.nativeEvent.layout;
       setHeader(old => old?.x === x && old.y === y && old.w === w && old.h === h ? old : { x, y, w, h });
     }}>
-      <View style={[StyleSheet.absoluteFill, styles.chip, { backgroundColor: theme.background }]} />
-      <Text accessibilityRole="header" aria-level={1} style={[styles.title, { color: theme.text, fontSize: 28 * theme.scale, textShadowColor: theme.background }]}>atlas</Text>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.chip, { backgroundColor: theme.background }]} />
+      {name ? <Pressable accessibilityRole="button" accessibilityLabel={`back to ${name}`} onPress={() => router.back()} style={styles.back}>
+        <CaretLeft size={18} color={theme.text} />
+        <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.text, fontSize: 19 * theme.scale, fontWeight: '700' }}>{name}</Text>
+      </Pressable> : <Text accessibilityRole="header" aria-level={1} style={[styles.title, { color: theme.text, fontSize: 28 * theme.scale, textShadowColor: theme.background }]}>atlas</Text>}
       <Text style={{ color: theme.muted, fontSize: 13 * theme.scale, textShadowColor: theme.background, textShadowRadius: 8 }}>
-        {result.data ? atlasSummary(result.data) : 'the catalog, mapped by sound'}
+        {name ? 'tap a track to hear it or add it.' : result.data ? atlasSummary(result.data) : 'the catalog, mapped by sound'}
       </Text>
     </View>
   </View>;
 }
 
-function AtlasMap({ atlas, width, height, clear }: { atlas: PreparedAtlas; width: number; height: number; clear: { top: number; bottom: number; header: Rect } }) {
+function AtlasMap({ atlas, width, height, clear, maker }: { atlas: PreparedAtlas; width: number; height: number; clear: { top: number; bottom: number; header: Rect }; maker?: PlaylistMaker }) {
   const theme = useAppearance();
   const [view, setView] = useState<AtlasView>(() => fitView(atlas.xs, atlas.ys, width, height, { top: clear.top, bottom: clear.bottom + 64 }));
   const moved = useRef(false);
@@ -222,7 +246,7 @@ function AtlasMap({ atlas, width, height, clear }: { atlas: PreparedAtlas; width
       </View>
     </GestureDetector>
     <View pointerEvents="box-none" style={[styles.controls, { bottom: clear.bottom + 12 }]}>
-      {selected >= 0 ? <AtlasSelection key={selected} point={atlas.data.points[selected]} onClose={() => setSelected(-1)} />
+      {selected >= 0 ? <AtlasSelection key={selected} point={atlas.data.points[selected]} maker={maker} onClose={() => setSelected(-1)} />
         : <View style={styles.flex} />}
       <View style={[styles.zoom, glassSurface(theme)]} onLayout={event => {
         const { width: w, height: h } = event.nativeEvent.layout;
@@ -242,6 +266,7 @@ const styles = StyleSheet.create({
   notice: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   header: { position: 'absolute', top: 8, left: 12, alignSelf: 'flex-start', maxWidth: '80%', gap: 2, paddingHorizontal: 12, paddingVertical: 8 },
   chip: { borderRadius: 16, opacity: 0.88 },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, marginLeft: -4 },
   title: { fontWeight: '800', letterSpacing: -0.8, textShadowRadius: 10 },
   controls: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
   zoom: { borderRadius: 28, padding: 4, gap: 4 }
