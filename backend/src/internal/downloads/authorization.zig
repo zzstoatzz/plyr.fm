@@ -68,6 +68,10 @@ fn execute(a: std.mem.Allocator, io: std.Io, settings: Settings, request: Reques
     try network.checkDeadline();
     const path = try std.fmt.allocPrint(a, "{s}/{s}", .{ settings.track_collection, at.rkey().? });
     const state = try verifier.verifyRecord(a, proof, path, at.authority(), signing.publicKey());
+    // a taken-down track is refused by itself: its album's space may still be open
+    if (settings.restrictions) |restrictions| {
+        if (!std.mem.eql(u8, viewer, at.authority()) and try restrictions.takenDown(a, request.recordUri)) return error.DownloadDenied;
+    }
     var core: access.Core = .{
         .space_type = settings.audio_space_type orelse "",
         .policy_collection = try access.policyCollection(a, settings.track_collection),
