@@ -14,7 +14,7 @@ definitions in the repository are the source of truth.
 | `fm.plyr.list` | an album or playlist |
 | `fm.plyr.like` | a like on a track |
 | `fm.plyr.comment` | a timed comment on a track |
-| `fm.plyr.actor.profile` | an artist profile |
+| `fm.plyr.actor.profile` | an artist profile: name, bio, avatar |
 | `fm.plyr.policy` | access rules for a closed release |
 | `fm.plyr.release` | a release |
 
