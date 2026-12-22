@@ -64,8 +64,14 @@ async function make(hidden) {
   await page.reload();
   await main.getByRole('heading', { name, level: 1 }).waitFor();
   await held(2);
-  await adding.getByRole('button', { name: /^Add / }).first().click();
+  const add = adding.getByRole('button', { name: /^Add / }).first();
+  await add.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1500);
+  const before = (await adding.boundingBox()).y;
+  await add.click();
   await held(3);
+  const moved = Math.abs((await adding.boundingBox()).y - before);
+  assert.ok(moved < 4, `the suggestions moved ${Math.round(moved)}px under the finger`);
   await main.getByRole('button', { name: 'edit playlist' }).and(page.locator(':enabled')).waitFor();
   await page.waitForTimeout(1500);
   await page.reload();
