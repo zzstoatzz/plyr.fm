@@ -1,3 +1,4 @@
+import { pressTrace, trace } from '../tap-trace';
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
@@ -35,7 +36,7 @@ export function PickRow({ track, pick, added = false, add }: { track: Track; pic
         </View> : null}
       </Pressable>
     </Link>
-    <Pressable accessibilityRole="button" accessibilityLabel={added ? `${title} is in this playlist` : `Add ${title}`} accessibilityState={{ disabled: added }} disabled={added} onPress={add}
+    <Pressable accessibilityRole="button" accessibilityLabel={added ? `${title} is in this playlist` : `Add ${title}`} accessibilityState={{ disabled: added }} disabled={added} {...pressTrace('add')} onPress={() => { trace('add PRESS'); add(); }}
       style={({ pressed }) => [styles.add, { borderColor: added ? 'transparent' : pressed ? theme.accent : theme.line }]}>
       {added ? <Check size={18} color={theme.accent} weight="bold" /> : <Plus size={18} color={theme.text} />}
     </Pressable>

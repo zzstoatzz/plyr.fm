@@ -1,3 +1,4 @@
+import { trace } from '../tap-trace';
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { Keyboard, Pressable, StyleSheet, TextInput, View, type ViewInstance } from 'react-native';
@@ -70,7 +71,7 @@ export function PlaylistAdd({ did, tracks, name, onlyYou, id = 'new', add }: {
     <View style={[styles.find, { backgroundColor: theme.raised, borderColor: focused ? theme.accent : 'transparent' }]}>
       <MagnifyingGlass size={18} color={theme.faint} />
       <TextInput ref={input} accessibilityLabel="find a track to add" placeholder={tracks.length ? 'add a track' : 'find a track'} placeholderTextColor={theme.muted} value={search} onChangeText={setSearch}
-        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} autoCapitalize="none" autoCorrect={false} returnKeyType="search" maxLength={100}
+        onFocus={() => { trace('field focus'); setFocused(true); }} onBlur={() => { trace('field blur'); setFocused(false); }} autoCapitalize="none" autoCorrect={false} returnKeyType="search" maxLength={100}
         style={{ flex: 1, minWidth: 0, paddingVertical: 12, color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale) }} />
       {search ? <Pressable accessibilityRole="button" accessibilityLabel="clear" onPress={() => setSearch('')} style={styles.clear}><X size={16} color={theme.muted} /></Pressable> : null}
     </View>

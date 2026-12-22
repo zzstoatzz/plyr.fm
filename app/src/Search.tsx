@@ -1,3 +1,4 @@
+import { pressTrace, trace } from './tap-trace';
 import { sayFailure } from '@plyr/next-core/plain-error';
 import { Link, useFocusEffect, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import { MagnifyingGlass as SearchIcon, X, CaretRight as ChevronRight } from './icons';
@@ -98,7 +99,7 @@ export function Search({ onPlay }: { onPlay: Play }) {
     <View style={[glassSurface(theme), styles.field, { borderColor: focused ? theme.accent : theme.line }]}>
       <SearchIcon size={19} color={theme.muted} />
       <TextInput ref={input} accessibilityLabel="Search tracks, artists, albums and playlists" placeholder="tracks, artists, albums, playlists" placeholderTextColor={theme.muted}
-        value={query} onChangeText={change} onSubmitEditing={event => remember(event.nativeEvent.text)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} autoCapitalize="none" autoCorrect={false} returnKeyType="search"
+        value={query} onChangeText={change} onSubmitEditing={event => remember(event.nativeEvent.text)} onFocus={() => { trace('field focus'); setFocused(true); }} onBlur={() => { trace('field blur'); setFocused(false); }} autoCapitalize="none" autoCorrect={false} returnKeyType="search"
         style={{ flex: 1, minWidth: 0, paddingVertical: 12, color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale), outlineWidth: 0 }} />
       {query.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clear} onPress={() => { change(''); input.current?.focus(); }}><X size={18} color={theme.muted} /></Pressable>}
     </View>
@@ -135,7 +136,7 @@ export function Search({ onPlay }: { onPlay: Play }) {
           </>;
           const control = <Pressable testID={hit.type === 'track' ? 'track-play-control' : undefined} accessibilityRole={hit.type === 'track' ? 'button' : 'link'} accessibilityLabel={`${hit.type}: ${hit.title}, ${hit.owner.display_name || hit.owner.handle}`}
             accessibilityHint={hit.type === 'track' ? playing ? 'Pause this track' : 'Play this track' : undefined}
-            disabled={loadingTrack === hit.id} accessibilityState={{ disabled: loadingTrack === hit.id, busy: loadingTrack === hit.id, selected: current }} onPress={hit.type === 'track' ? () => void play(hit) : undefined} onPressIn={() => setPressed(hit.id)} onPressOut={() => setPressed(undefined)}
+            disabled={loadingTrack === hit.id} accessibilityState={{ disabled: loadingTrack === hit.id, busy: loadingTrack === hit.id, selected: current }} {...pressTrace('hit')} onPress={hit.type === 'track' ? () => { trace('hit PRESS'); void play(hit); } : undefined} onPressIn={() => { trace('hit press in'); setPressed(hit.id); }} onPressOut={() => { trace('hit press out'); setPressed(undefined); }}
             style={{ ...styles.result, backgroundColor: pressed === hit.id ? theme.hover : current ? theme.surface : 'transparent' }}>{content}</Pressable>;
           return <View key={`${hit.type}:${hit.id}`}>{hit.type === 'track' ? control : <Link href={destination(hit)} asChild>{control}</Link>}
             {failure?.id === hit.id && <View style={{ paddingVertical: 8, gap: 8 }}><Copy>{failure.message}</Copy><Action label="retry playback" onPress={() => void play(hit)} /></View>}

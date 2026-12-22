@@ -1,3 +1,4 @@
+import { tapTrace, trace } from './tap-trace';
 import { useAppearance } from './appearance';
 import { ListPlus, DotsThree as Ellipsis } from './icons';
 import { accessLabel } from '@plyr/next-core/access/label';
@@ -201,8 +202,9 @@ export function Catalog({
       : <Collection key={id} id={id} album={screen === 'album'} edit={!!edit} onPlay={onPlay} />;
   } else if (screen === 'artist' && handle) content = <ArtistProfile key={handle} handle={handle} onPlay={onPlay} />;
   else content = <Copy>this catalog link is incomplete.</Copy>;
-  return <ScrollView {...scroll.props} ref={host.ref} scrollEnabled={!host.dragging}
-    onScroll={event => { host.track.onScroll(event); scroll.props.onScroll(event); }}
+  return <ScrollView {...scroll.props} ref={host.ref} scrollEnabled={!host.dragging} {...tapTrace('page')}
+    onMomentumScrollBegin={() => trace('page momentum begin')} onMomentumScrollEnd={() => trace('page momentum end')} onScrollBeginDrag={() => trace('page drag begin')}
+    onScroll={event => { trace(`page scroll ${Math.round(event.nativeEvent.contentOffset.y)}`); host.track.onScroll(event); scroll.props.onScroll(event); }}
     onContentSizeChange={(width, height) => { host.track.onContentSizeChange(width, height); scroll.props.onContentSizeChange(width, height); }}
     onLayout={event => { host.track.onLayout(event); scroll.props.onLayout(event); }}
     style={{ flex: 1, backgroundColor: colors.background }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode={screen === 'search' || screen.endsWith('playlist') ? 'on-drag' : undefined} scrollToOverflowEnabled={screen.endsWith('playlist')} automaticallyAdjustKeyboardInsets>
