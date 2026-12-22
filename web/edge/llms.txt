@@ -18,7 +18,7 @@ Public reads:
 - `fm.plyr.unspecced.getLatestTracks`, `listTracks` (by `artistDid` or `tag`), `getTags`, `getTrackChart`.
 - `fm.plyr.unspecced.getTrack?uri=`: one track by the AT-URI of its `fm.plyr.track` record, or `legacyId=` for a numeric ID from an older plyr.fm link. `resolveTracks` (POST) takes several URIs.
 - `fm.plyr.unspecced.getPlayback?uri=`: whether and where a track's audio can play. `availability.status` is available, preparing (ask again shortly), unavailable or gated.
-- `fm.plyr.unspecced.getTrackLikes`, `getTrackComments`, `getTrackSuggestions`.
+- `fm.plyr.unspecced.getTrackLikes`, `getTrackComments`, `getTrackSuggestions`, `getPlaylistSuggestions` (by `seed` tracks, a `name`, or both).
 - `fm.plyr.unspecced.getAlbum?uri=`, `listAlbums?artistDid=`, `getPlaylist?uri=`, `listPlaylists?ownerDid=`.
 - `fm.plyr.unspecced.getArtist?actor=`, `getArtistMetrics`, `getActorLikes`, `resolveArtists` (POST).
 - `fm.plyr.unspecced.getRadioStations`, `getRadioState?station=`, `getStats`, `getStatsOverview`, `getAtlas`, `getIngestStatus`.

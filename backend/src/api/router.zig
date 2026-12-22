@@ -31,6 +31,7 @@ const PlayMetricStore = @import("../internal/metrics/play_metric_store.zig").Pla
 const TrackStore = @import("../internal/index/track_store.zig").TrackStore;
 const TrackChartStore = @import("../internal/index/track_chart_store.zig").TrackChartStore;
 const TrackSuggestionStore = @import("../internal/index/track_suggestion_store.zig").TrackSuggestionStore;
+const PlaylistSuggestionStore = @import("../internal/index/playlist_suggestion_store.zig").PlaylistSuggestionStore;
 const TrackRecordJsonStore = @import("../internal/index/track_record_json_store.zig").Store;
 const VerifiedListStore = @import("../internal/index/verified_list_store.zig").VerifiedListStore;
 const RecordStatusStore = @import("../internal/index/record_status_store.zig").RecordStatusStore;
@@ -48,6 +49,7 @@ pub const App = struct {
     track_store: ?TrackStore,
     track_chart_store: ?TrackChartStore = null,
     track_suggestion_store: ?TrackSuggestionStore = null,
+    playlist_suggestion_store: ?PlaylistSuggestionStore = null,
     track_record_json_store: ?TrackRecordJsonStore = null,
     like_store: ?LikeQueryStore = null,
     comment_store: ?CommentQueryStore = null,
