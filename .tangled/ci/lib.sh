@@ -80,3 +80,22 @@ ship() {
   my_turn "$1"
   if superseded "$1"; then echo "a newer commit on main ships this"; exit 0; fi
 }
+
+# open_pull <title>: commit what is staged on this branch, push it and open a pull
+# request as plyr.fm, with the body from stdin.
+open_pull() {
+  local branch pds
+  branch="$(git branch --show-current)"
+  [[ -n "$branch" && "$branch" != main ]] || { echo "open_pull: not on a branch" >&2; return 1; }
+  # the cli sends the password to the host this lookup names
+  pds="$(curl -fsS "https://api.tangled.org/xrpc/blue.microcosm.identity.resolveMiniDoc?identifier=plyr.fm" | jq -r .pds)"
+  [[ "${pds%/}" == https://pds.plyr.fm ]] || { echo "plyr.fm resolves to $pds" >&2; return 1; }
+  curl -fsSL https://cli.tangled.org/install.sh | sh > /dev/null
+  export PATH="$HOME/.local/bin:$PATH"
+  TANGLED_PASSWORD="${PLYR_FM_APP_PASSWORD:?}" tangled auth login plyr.fm
+  git remote set-url origin https://tangled.org/plyr.fm/plyr.fm
+  tangled auth setup-git -R plyr.fm/plyr.fm
+  git -c user.name=plyr.fm -c user.email=noreply@plyr.fm commit -qm "$1"
+  git push -q origin "$branch"
+  tangled pull create -R plyr.fm/plyr.fm --from "$branch" -t "$1" -b -
+}

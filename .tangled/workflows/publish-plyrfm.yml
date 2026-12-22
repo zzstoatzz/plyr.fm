@@ -1,0 +1,20 @@
+# The Python SDK, CLI and MCP server to PyPI, when a plyrfm-v* tag is pushed.
+when:
+  - event: push
+    tag: ["plyrfm-v*"]
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up publish-plyrfm.yml
+  - name: publish
+    command: .tangled/ci/box run -e PYPI_TOKEN .tangled/ci/publish-plyrfm

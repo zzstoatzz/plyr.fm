@@ -25,8 +25,7 @@ both packages share one version, read from a `plyrfm-v*` git tag:
 git tag plyrfm-v<version> && git push origin plyrfm-v<version>
 ```
 
-`.github/workflows/publish-plyrfm.yml` publishes both to PyPI (trusted
-publishing).
+`.tangled/workflows/publish-plyrfm.yml` publishes both to PyPI.
 
 ## the hosted MCP
 

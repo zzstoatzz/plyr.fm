@@ -42,7 +42,7 @@ named `plyr-stg` until 2026-12-21). `scripts/migrate` in
 After a deploy, `.tangled/workflows/live.yml` checks plyr.fm as the dedicated
 live-check accounts on pds.plyr.fm and deletes the test tracks it uploads. Run
 any of `web/scripts/check-live-*.mjs` by name with
-`tangled pipeline trigger -R plyr.fm/plyr.fm -r main --ref main -w live.yml -i CHECKS="jam like"`. A bad deploy is
+`tangled pipeline trigger -R plyr.fm/plyr.fm -r "$(git rev-parse origin/main)" --ref refs/heads/main -w live.yml -i CHECKS="jam like"`. A bad deploy is
 fixed forward or reverted with another merge; the web deploy logs the
 previous Pages deployment ID for a rollback. There is no preview site either:
 check web changes locally.

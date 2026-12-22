@@ -19,9 +19,8 @@ This folder has its own `bun.lock` and is not part of the root workspace.
 [`web/scripts/docs-media.mjs`](../../web/scripts/docs-media.mjs) takes every
 image and clip in `public/media` from live plyr.fm (dark, 2x). The
 signed-in ones use the dedicated live-check account and never upload anything.
-Put `[docs-media]` in a commit message on a PR (or run the **next docs**
-workflow by hand on a branch) to commit fresh media to that branch;
-on a PR the workflow attaches the media and the built site as artifacts.
+`tangled pipeline trigger -R plyr.fm/plyr.fm -r "$(git rev-parse origin/main)" --ref refs/heads/main -w docs-media.yml`
+retakes them all and opens a pull request with what changed.
 
 To add one, add a `shot(...)` or `clip(...)` call to the script, then refer to
 `/media/{name}.png` or `/media/{name}.mp4` from a page.

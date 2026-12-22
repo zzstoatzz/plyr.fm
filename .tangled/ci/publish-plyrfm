@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# plyrfm and plyrfm-mcp to PyPI, at the version of the plyrfm-v* tag that was pushed.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ "${TANGLED_REPO_REPO_DID:-}" == did:plc:57rt2keveaeka644peo7xulb && "${TANGLED_REF:-}" == refs/tags/plyrfm-v* ]] ||
+  { echo "not a plyrfm-v* tag of plyr.fm's own repo" >&2; exit 1; }
+: "${PYPI_TOKEN:?}"
+git fetch -q --unshallow --tags origin 2> /dev/null || true
+cd python
+uv sync --all-packages && uv run pytest -q
+uv build --package plyrfm --out-dir dist
+uv build --package plyrfm-mcp --out-dir dist
+if ls dist | grep dev; then echo "built a dev version; is the tag on this commit?" >&2; exit 1; fi
+UV_PUBLISH_TOKEN="$PYPI_TOKEN" uv publish dist/*

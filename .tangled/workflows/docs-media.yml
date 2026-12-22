@@ -1,0 +1,21 @@
+# The docs' screenshots and clips from live plyr.fm, as a pull request.
+when:
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up docs-media.yml browser
+  - name: take
+    command: .tangled/ci/box run -e LIVE_CHECK_PDS -e LIVE_CHECK_HANDLE -e LIVE_CHECK_PASSWORD '.tangled/ci/docs-media take'
+  - name: open the pull request
+    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD '.tangled/ci/docs-media open'

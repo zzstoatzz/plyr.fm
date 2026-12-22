@@ -5,9 +5,9 @@
 # ///
 """the status-maintenance window report: what changed, where it landed, what was said.
 
-prints markdown for the window since the last merged status-maintenance PR:
+prints markdown for the window since the last status-maintenance merge:
 
-  1. every PR merged in the window with where it landed: a merge to main ships
+  1. every change merged in the window with where it landed: a merge to main ships
      to production (there is no staging), so runtime changes are "live on merge"
      and the rest are "docs only"
   2. public posts from the plyr.fm account, and from zzstoatzz.io where they
@@ -32,12 +32,11 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
-REPO = "zzstoatzz/plyr.fm"
+REPO_URL = "https://tangled.org/plyr.fm/plyr.fm"
 PUBLIC_APPVIEW = "https://public.api.bsky.app/xrpc"
 POST_ACCOUNTS = {"plyr.fm": None, "zzstoatzz.io": "plyr"}
 
 DOCS_PREFIXES = ("docs/", ".agents/", ".claude/", ".status_history/", "STATUS.md")
-PR_REF = re.compile(r"\(#(\d+)\)")
 ARC_HEADING = re.compile(r"^#{3,4} (.+)$", re.MULTILINE)
 MONTH_ONLY = re.compile(
     r"^(early |late |mid[- ])?[A-Z][a-z]+ \d{4}( work)?( \(.*\))?$", re.IGNORECASE
@@ -50,10 +49,6 @@ def sh(*args: str) -> str:
     return subprocess.run(
         args, capture_output=True, text=True, check=True
     ).stdout.strip()
-
-
-def gh(*args: str) -> str:
-    return sh("gh", *args, "-R", REPO)
 
 
 def fetch_json(url: str, headers: dict[str, str] | None = None) -> dict:
@@ -70,49 +65,41 @@ def fmt(when: datetime) -> str:
     return when.strftime("%Y-%m-%d %H:%MZ")
 
 
-def last_maintenance_merge() -> tuple[int | None, datetime | None]:
-    rows = json.loads(
-        gh(
-            "pr",
-            "list",
-            "--state",
-            "merged",
-            "--search",
-            "status-maintenance",
-            "--limit",
-            "30",
-            "--json",
-            "number,mergedAt,headRefName",
-        )
-    )
-    merged = [r for r in rows if r["headRefName"].startswith("status-maintenance-")]
-    if not merged:
+def last_maintenance_merge() -> tuple[str | None, datetime | None]:
+    row = sh(
+        "git", "log", "-1", "--first-parent", "--format=%h %cI",
+        "--grep=^chore: status maintenance", "HEAD",
+    )  # fmt: skip
+    if not row:
         return None, None
-    latest = max(merged, key=lambda r: r["mergedAt"])
-    return latest["number"], parse_time(latest["mergedAt"])
+    commit, merged_at = row.split()
+    return commit, parse_time(merged_at)
 
 
-def merged_prs(since: datetime) -> list[dict]:
-    rows = json.loads(
-        gh(
-            "pr",
-            "list",
-            "--state",
-            "merged",
-            "--search",
-            f"merged:>={since.date().isoformat()}",
-            "--limit",
-            "300",
-            "--json",
-            "number,title,mergedAt,mergeCommit,files,url",
-        )
-    )
-    rows = [r for r in rows if parse_time(r["mergedAt"]) >= since]
-    return sorted(rows, key=lambda r: r["mergedAt"])
+def merged_changes(since: datetime) -> list[dict]:
+    """Every change is one squashed commit on main."""
+    log = sh(
+        "git", "log", "--first-parent", "--reverse", "--name-only",
+        f"--since={since.isoformat()}", "--format=%x00%h%x09%cI%x09%s", "HEAD",
+    )  # fmt: skip
+    changes = []
+    for entry in log.split("\0")[1:]:
+        head, *files = entry.strip().splitlines()
+        commit, merged_at, title = head.split("\t", 2)
+        if (when := parse_time(merged_at)) > since:
+            changes.append(
+                {
+                    "commit": commit,
+                    "merged_at": when,
+                    "title": title,
+                    "files": [f for f in files if f],
+                }
+            )
+    return changes
 
 
-def landed(pr: dict) -> str:
-    files = [f["path"] for f in pr.get("files", [])]
+def landed(change: dict) -> str:
+    files = change["files"]
     if files and all(f.startswith(DOCS_PREFIXES) or f.endswith(".md") for f in files):
         return "docs only"
     return "live on merge"
@@ -191,7 +178,7 @@ def project_scope(now: datetime) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument(
-        "--since", help="ISO time; default = last merged status-maintenance PR"
+        "--since", help="ISO time; default = the last status-maintenance merge"
     )
     args = parser.parse_args()
     now = datetime.now(UTC)
@@ -199,27 +186,27 @@ def main() -> int:
     if args.since:
         since, source = parse_time(args.since), "given"
     else:
-        number, merged_at = last_maintenance_merge()
+        commit, merged_at = last_maintenance_merge()
         since = merged_at or datetime(2025, 10, 28, tzinfo=UTC)
         source = (
-            f"status-maintenance PR #{number} merged"
-            if number
-            else "no maintenance PR found; project start"
+            f"status maintenance {commit} merged"
+            if commit
+            else "no status maintenance found; project start"
         )
 
     print("# status window report")
     print(f"window: {fmt(since)} → {fmt(now)} ({source})")
 
-    print("\n## PRs merged in the window and where they landed")
-    prs = merged_prs(since)
-    print("| PR | merged | title | landed |")
+    print("\n## changes merged in the window and where they landed")
+    changes = merged_changes(since)
+    print("| commit | merged | title | landed |")
     print("|---|---|---|---|")
-    for pr in prs:
-        title = pr["title"].replace("|", "\\|")[:90]
+    for change in changes:
+        commit, title = change["commit"], change["title"].replace("|", "\\|")[:90]
         print(
-            f"| [#{pr['number']}]({pr['url']}) | {fmt(parse_time(pr['mergedAt']))} | {title} | {landed(pr)} |"
+            f"| [{commit}]({REPO_URL}/commit/{commit}) | {fmt(change['merged_at'])} | {title} | {landed(change)} |"
         )
-    if not prs:
+    if not changes:
         print("| — | — | none | — |")
 
     print("\n## public posts in the window")
