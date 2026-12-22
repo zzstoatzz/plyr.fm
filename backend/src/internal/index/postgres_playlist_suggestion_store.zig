@@ -106,7 +106,7 @@ const suggestion_query =
     \\      WHERE list_pol.record_uri = r.record_uri AND list_pol.moderation_decision = 'exclude')
 ++ "\n" ++ check_accounts.excluded("r.owner_did") ++ "\n" ++
     \\),
-    \\words AS (SELECT word FROM unnest($8::text[]) AS w(word)),
+    \\words AS (SELECT lower(word) AS word FROM unnest($8::text[]) AS w(word)),
     \\listed AS (
     \\  SELECT DISTINCT ON (uri) uri, SUM(shared) OVER (PARTITION BY uri)::float8 AS score,
     \\    list_uri, via_uri, via_title
