@@ -145,11 +145,18 @@ function AtlasMap({ atlas, width, height, clear }: { atlas: PreparedAtlas; width
     animateTo(pinchBy(s.aim ?? s.live, factor, x, y, s.view.zoom));
   }, [width, height, animateTo]);
 
-  /** ease out to every track, far-off islands included */
+  /** ease to every track, far-off islands included, on a map already drawn there so no edge shows on the way */
   const showWhole = useCallback(() => {
-    const whole = fitView(atlas.xs, atlas.ys, width, height, { top: clear.top, bottom: clear.bottom + 64, whole: true });
-    animateTo(headTo(state.current.view, whole, width, height));
-  }, [atlas, width, height, clear.top, clear.bottom, animateTo]);
+    stopGlide();
+    const s = state.current;
+    const from = settle(s.view, s.live, width, height);
+    moved.current = true;
+    s.view = fitView(atlas.xs, atlas.ys, width, height, { top: clear.top, bottom: clear.bottom + 64, whole: true });
+    s.live = headTo(s.view, from, width, height);
+    setView(s.view);
+    setLive(s.live);
+    animateTo({ ...still });
+  }, [atlas, width, height, clear.top, clear.bottom, animateTo, stopGlide]);
 
   const tapAt = useCallback((x: number, y: number) => {
     stopGlide();
