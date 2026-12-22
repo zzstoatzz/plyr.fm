@@ -1,0 +1,75 @@
+# Shared by the workflows in .tangled/workflows. `source .tangled/ci/lib.sh`.
+#
+# Spindle has no concurrency groups, no `needs` between workflows and no
+# cancel-in-progress, so the parts plyr.fm relied on live here. They read the
+# spindle's public pipeline list; no token involved.
+set -euo pipefail
+
+SPINDLE="${SPINDLE:-https://spindle.zzstoatzz.io}"
+
+_pipelines() {
+  curl -fsS --retry 6 --retry-delay 5 --retry-all-errors -G "$SPINDLE/xrpc/org.tangled.ci.queryPipelines" \
+    --data-urlencode "repo=$TANGLED_REPO_REPO_DID" --data-urlencode "limit=100" "$@"
+}
+
+# main of tangled.org/plyr.fm/plyr.fm, and not a copy of it. A manual run without
+# --ref has no TANGLED_REF, so it doesn't count.
+on_main() {
+  [[ "$TANGLED_REPO_REPO_DID" == did:plc:57rt2keveaeka644peo7xulb && "$TANGLED_PIPELINE_KIND" != pull_request && "${TANGLED_REF:-}" == refs/heads/main ]]
+}
+
+# ahead <workflow>...: pipelines older than this one that are still running any
+# of these workflows (ids sort by time).
+ahead() {
+  local names
+  names="$(printf '%s\n' "$@" | jq -R . | jq -cs .)"
+  _pipelines | jq -r --arg me "$TANGLED_PIPELINE_ID" --argjson names "$names" '
+    .pipelines[] | select(.id < $me and .trigger["$type"] != "org.tangled.event.pullRequest")
+    | .id as $id | .workflows[] | select(.name as $n | $names | index($n))
+    | select(.status == "pending" or .status == "running") | "\($id) \(.name)"'
+}
+
+# my_turn <workflow>...: wait until none are (a concurrency group). Only ever wait
+# on older pipelines: the runner starts them first. Two workflows of one pipeline
+# waiting on a third could hold every machine it needs.
+my_turn() {
+  local busy
+  while busy="$(ahead "$@")" && [[ -n "$busy" ]]; do
+    echo "waiting for: $busy"
+    sleep 15
+  done
+}
+
+# superseded <path>...: true when main already has a newer commit touching
+# these paths. Its own run deploys, so an older one must not land after it.
+superseded() {
+  on_main && [[ "$TANGLED_PIPELINE_KIND" == push ]] || return 1
+  git fetch -q --deepen=50 origin main
+  git fetch -q origin main
+  [[ -n "$(git log --format=%h "$TANGLED_SHA..FETCH_HEAD" -- "$@")" ]]
+}
+
+# checked_on_pr <workflow> <path>...: true when a pull request pipeline already
+# passed this workflow on the exact contents these paths have now.
+checked_on_pr() {
+  local name="$1" want sha
+  shift
+  want="$(git ls-tree HEAD -- "$@")"
+  for sha in $(_pipelines | jq -r --arg name "$name" '
+    .pipelines[] | select(.trigger["$type"] == "org.tangled.event.pullRequest")
+    | select(any(.workflows[]; .name == $name and .status == "success")) | .commit' | head -20); do
+    git cat-file -e "$sha^{commit}" 2> /dev/null || git fetch -q --depth=1 origin "$sha" 2> /dev/null || continue
+    [[ "$(git ls-tree "$sha" -- "$@")" == "$want" ]] && return 0
+  done
+  return 1
+}
+
+# ship <workflow> <path>...: the start of every deploy. Only main ships, one
+# deploy at a time, and only when no newer commit is about to ship the same thing.
+ship() {
+  local name="$1"
+  shift
+  on_main || { echo "not main; nothing to deploy"; exit 0; }
+  my_turn "$name"
+  if superseded "$@"; then echo "a newer commit on main ships this"; exit 0; fi
+}

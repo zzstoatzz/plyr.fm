@@ -1,7 +1,3 @@
----
-title: "indexing policy rollout evidence"
----
-
 # Indexing policy rollout
 
 Nate approved deploying #2150, then #2151, and recording the 42 exact exclusions.

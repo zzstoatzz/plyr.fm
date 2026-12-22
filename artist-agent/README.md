@@ -7,7 +7,7 @@ reads [skill/SKILL.md](skill/SKILL.md); artists read the docs page
 
 - signs in as the artist with OAuth as a loopback client (`http://localhost?...`),
   asking only for `repo:fm.plyr.track`, `repo:fm.plyr.policy`, the audio space
-  close grant and the settings `rpc:` grant. No permission set is published.
+  close grant and the settings `rpc:` grant.
 - every write goes through `@plyr/next-core` (the same code web and iOS use).
   who-can-listen changes print a dry run and need `--confirm`.
 - the session lives in `~/.config/plyr-artist` (`PLYR_ARTIST_HOME` overrides).

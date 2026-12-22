@@ -1,9 +1,6 @@
----
-title: "fix featured-artist references (drift-prone schema)"
-date: 2026-05-02
-status: proposed
-tracks: zzstoatzz/plyr.fm#1355
----
+# fix featured-artist references (drift-prone schema)
+
+date: 2026-05-02 · status: proposed · tracks: zzstoatzz/plyr.fm#1355
 
 ## context
 

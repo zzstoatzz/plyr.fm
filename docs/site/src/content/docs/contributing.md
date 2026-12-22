@@ -3,15 +3,11 @@ title: "contributing"
 description: "how to help build plyr.fm"
 ---
 
-plyr.fm is open source. open an issue before starting something big.
+plyr.fm is open source, on
+[tangled](https://tangled.org/plyr.fm/plyr.fm).
 
-| folder | what's in it |
-| --- | --- |
-| `backend/` | the api, ingester and jams service (zig) |
-| `web/` | the web app (sveltekit) |
-| `app/` | the phone app (in testing) |
-| `core/` | typescript the apps share |
-| `services/` | audio storage, moderation and other helpers |
-| `docs/` | this site |
-
-the repository README has setup and checks.
+- the [README](https://tangled.org/plyr.fm/plyr.fm#develop) has setup and checks
+- [CONTRIBUTING.md](https://tangled.org/plyr.fm/plyr.fm/blob/main/CONTRIBUTING.md)
+  covers pull requests
+- found a bug or have an idea? [open an issue](https://tangled.org/plyr.fm/plyr.fm/issues),
+  especially before starting something big

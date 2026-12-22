@@ -91,6 +91,7 @@ fn reset(pool: *pg.Pool) !void {
     try postgres_comment.createTestTable(pool);
     try postgres_availability.createTestTable(pool);
     try postgres_rejections.createTestTable(pool);
+    try @import("../internal/identity/postgres_actor_identity_store.zig").createTestTable(pool);
     _ = try pool.exec(
         \\CREATE TABLE plyr_index.repo_heads (
         \\  repo_did text PRIMARY KEY,

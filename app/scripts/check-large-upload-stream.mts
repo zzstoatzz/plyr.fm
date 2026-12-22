@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { MAX_SERVICE_AUDIO_BYTES, UPLOAD_PART_BYTES, transferParts, uploadStatus, type UploadOperation, type UploadReceipt } from '@plyr/next-core/publishing/upload-model';
 
 const full = process.env.LARGE_FULLSIZE === '1';
-if (full && process.env.GITHUB_ACTIONS !== 'true') throw new Error('full-size acceptance runs only in cloud CI.');
+if (full && !process.env.CI) throw new Error('full-size acceptance runs only in cloud CI.');
 const size = full ? MAX_SERVICE_AUDIO_BYTES : UPLOAD_PART_BYTES + 13;
 const operation: UploadOperation = { owner: 'did:plc:syntheticfixture', collection: 'fm.plyr.dev.track', rkey: '3jzfcijpj2z2a', uri: 'at://did:plc:syntheticfixture/fm.plyr.dev.track/3jzfcijpj2z2a',
   record: { $type: 'fm.plyr.dev.track', title: 'synthetic full-size fixture' }, uploadId: randomUUID(), name: 'synthetic.wav', sizeBytes: size, contentType: 'audio/wav', fileType: 'wav' };

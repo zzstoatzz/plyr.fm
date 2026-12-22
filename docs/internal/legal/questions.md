@@ -1,8 +1,4 @@
----
-title: "legal questions"
----
-
-plyr.fm legal questions
+# legal questions
 
 music streaming platform on AT Protocol. users upload audio. no payments yet.
 

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# docs.plyr.fm: publishes docs/site/dist with wisp.place as plyr.fm's own account.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source .tangled/ci/lib.sh
+ship docs.yml docs/site artist-agent core/src
+: "${PLYR_FM_APP_PASSWORD:?}"
+# wisp's statically linked linux build from its versioned npm package (wisp.place's own
+# download link is overwritten on every release); bump both lines together
+url=https://registry.npmjs.org/@wispplace/wispctl-linux-x64/-/wispctl-linux-x64-2.1.2.tgz
+sha256=79a6250c5bcc0d2cf6b93a7a7550255bba78351af73566aca908f07a5def8fbc
+bin="$(mktemp -d)/wispctl"
+curl -fsSL "$url" | tar -xzO package/bin/wispctl > "$bin"
+echo "$sha256  $bin" | sha256sum -c -
+chmod +x "$bin"
+wisp() { "$bin" "$@" --password "$PLYR_FM_APP_PASSWORD"; }
+wisp deploy plyr.fm --path docs/site/dist --site docs --yes --quiet
+# claiming is idempotent; wisp learns of a new site from the firehose, so mapping retries
+wisp domain claim plyr.fm --domain docs.plyr.fm --json || true
+for try in {1..12}; do
+  wisp domain add-site plyr.fm --domain docs.plyr.fm --site docs --json && break
+  [[ "$try" == 12 ]] && exit 1
+  sleep 15
+done
+wisp domain verify plyr.fm --domain docs.plyr.fm --json || true
+wisp domain status plyr.fm --domain docs.plyr.fm --json

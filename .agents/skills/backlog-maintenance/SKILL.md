@@ -1,6 +1,6 @@
 ---
 name: backlog-maintenance
-description: Triage open issues — merge duplicate clusters, sharpen partly-shipped issues, move open-ended exploration to discussions, propose stale closes and `good first issue` labels
+description: Triage open issues — merge duplicate clusters, sharpen partly-shipped issues, gather open-ended exploration, propose stale closes and `good first issue` labels
 ---
 
 # backlog maintenance
@@ -13,10 +13,12 @@ a triage pass over the open issues on Tangled (`tangled issue`, after `export TA
 |---|---|
 | N issues describing one decision | **merge** into a survivor |
 | issue is mostly shipped already | **sharpen** to what's left |
-| open-ended "explore X", no acceptance criteria | **move to a discussion** |
+| open-ended "explore X", no acceptance criteria | **gather** by theme |
 | genuinely stale or superseded | **close** with a reason |
 
 most of the size is usually the first three, not the fourth. reaching only for "close" makes the list shorter without making it truer.
+
+the issue numbers in the examples below are from the old GitHub tracker.
 
 ## process
 
@@ -135,36 +137,14 @@ shuffle shipped)" once verified that shuffle exists in `queue.svelte.ts` and
 undecided product question about what repeat-all loops over when the queue can extend
 itself.
 
-## moving exploration to discussions
+## open-ended exploration
 
-**issues are for work; discussions are for questions.** an "explore X" issue with no
-acceptance criteria will never be closed by doing it, so it accumulates forever and
-makes the backlog look like a workload.
+an "explore X" issue with no acceptance criteria can't be closed by doing it, so it
+makes the backlog look like a workload. good candidates: a link dump with no proposal,
+"should we adopt X?", anything waiting on someone else.
 
-good candidates: a link dump with no proposal; "should we adopt X?"; anything blocked
-on ecosystem convergence rather than on us; anything where the honest answer to "what
-would make this decidable?" is "someone else doing something."
-
-**group by theme, not one-per-issue.** several thin discussions are worse than the
-issues were. check the existing discussions first — repos develop a house style, and
-this one favours a few substantive threads.
-
-check the category IDs before creating:
-
-```bash
-gh api graphql -f query='{repository(owner:"zzstoatzz",name:"plyr.fm"){
-  id hasDiscussionsEnabled
-  discussionCategories(first:20){nodes{id name}}
-  discussions(first:10){totalCount nodes{number title}}}}'
-```
-
-each discussion should: summarize each issue faithfully (read the bodies — do not
-summarize from titles), say plainly what the open question is, and end with **"what
-would make this decidable"**. that last section is the point; without it you have moved
-the vagueness rather than named it.
-
-**keep the issues open unless the user says otherwise**, and comment on each with a
-link to the discussion so the pairing is navigable from both sides.
+merge thin ones by theme into one issue that says plainly what the open question is and
+**what would make it decidable**. read the bodies first; a title isn't a summary.
 
 ## the `good first issue` bar is STRICT
 
@@ -185,7 +165,7 @@ small scope and a good spec are NOT enough — a new contributor (no prior conte
 - additive helpers in a leaf module with no callers to worry about
 - a refactor where the contract is "same look, same behavior, one component" and a reference implementation already exists in the repo
 
-**when an issue has phases or multiple call sites:** label it good-first AND post a comment scoping the first PR. without the scoping, the issue is a trap, not a ramp. for example, "extract `BottomSheet.svelte` and migrate ONE sheet (`AudioRevisionsSheet`); the other four can land in follow-ups."
+**when an issue has phases or multiple call sites:** label it good-first AND post a comment scoping the first PR. without the scoping, the issue is a trap, not a ramp. for example, "extract the shared sheet and migrate ONE caller; the others can land in follow-ups."
 
 **if zero candidates exist, say so.** don't stretch the bar to manufacture a list. better to tell the user "no candidates right now" than to mislabel and have strangers get stuck.
 
@@ -229,8 +209,8 @@ present three buckets clearly separated. for each item: number, title, one-line 
 ## propose sharpen (N)
 - #NNNN [title] → [new title] — [what shipped, what remains]
 
-## propose move to discussion (N issues → M threads)
-- "[thread title]" ← #A, #B — [the open question]
+## propose gather (N issues → M)
+- "[title]" ← #A, #B — [the open question]
 
 ## propose close (N)
 - #NNNN [title] — [already fixed by #M, verified at file:line | link dump | superseded by #M]
@@ -245,7 +225,7 @@ present three buckets clearly separated. for each item: number, title, one-line 
 put a count on each bucket and a net issue delta at the top. the user is doing this
 because the number is too big; show them what the number becomes.
 
-then explicitly ask which of the three buckets the user wants to act on. don't lead with "should I do all of these?" — let them pick per-item.
+then explicitly ask which buckets the user wants to act on. don't lead with "should I do all of these?" — let them pick per-item.
 
 ## anti-patterns
 
@@ -258,5 +238,4 @@ then explicitly ask which of the three buckets the user wants to act on. don't l
 - closing something as shipped without having looked at the code that supposedly ships it
 - merging a cheap issue into an expensive one (see "when NOT to merge")
 - letting a merge drop content — if the survivor doesn't contain it, the merge deleted it
-- summarizing an issue into a discussion from its title; read the body, or the discussion misrepresents someone's idea
 - treating an outside contributor's issue like internal cleanup. if a community member filed it and it shipped, close it with a thank-you and name the PR — they gave you a bug report for free

@@ -12,6 +12,8 @@ Two lenses on the same days:
 
 The coupling is the point: the edge serves ~2–3× origin's request count (cache absorbs the rest), and peak unique visitors run ~60× signed-in users (most listening is logged-out). Neither lens shows that gap alone.
 
+**the script's Logfire half is broken**: it filters `deployment_environment='production'`, which nothing has reported since December 13, 2026, so its app numbers are empty. The Cloudflare half works. Until `scripts/traffic_report.py` is fixed, take the app side from the Logfire query below. The API doesn't record who made a request, so there is no signed-in user count.
+
 ## default path: the script
 
 ```
@@ -50,7 +52,6 @@ Use these only if the script is unavailable or you need a cut it doesn't render 
 ```sql
 SELECT
   COUNT(*) as total_requests,
-  COUNT(DISTINCT attributes->>'user.did') as unique_users,
   COUNT(*) FILTER (WHERE http_response_status_code >= 500) as server_errors,
   COUNT(*) FILTER (WHERE http_response_status_code >= 400 AND http_response_status_code < 500) as client_errors,
   COUNT(*) FILTER (WHERE http_response_status_code = 429) as rate_limited,
@@ -58,17 +59,16 @@ SELECT
   ROUND((approx_percentile_cont(duration, 0.95) * 1000)::numeric, 1) as p95_ms,
   ROUND((approx_percentile_cont(duration, 0.99) * 1000)::numeric, 1) as p99_ms
 FROM records
-WHERE deployment_environment = 'production'
+WHERE service_name = 'plyr-next-api'
   AND kind = 'span'
-  AND http_method IS NOT NULL
-  AND http_route != '/health'  -- ~60% of requests; exclude for "real" traffic
+  AND http_route IS NOT NULL
 ```
 
 For day-by-day or top-route breakdowns, swap the SELECT but keep the WHERE. `GROUP BY date_trunc('day', start_timestamp)` — the expression verbatim, not by alias.
 
 ### Cloudflare edge (via the `mcp__plugin_cloudflare_cloudflare-api__execute` MCP)
 
-The MCP is OAuth'd and must be on the **personal** account (`3e9ba01cd687b3c4d29033908177072e`), where plyr.fm lives — not the work/prefect one, or zone queries return `not authorized for that account`. zone ID: `2bfcb9ffe7847604e9febbb62d9649a3`. If unavailable, ask the user to run `/mcp` (don't call `__authenticate` yourself — see `feedback_mcp_auth.md`).
+The MCP is OAuth'd and must be on the **personal** account (`3e9ba01cd687b3c4d29033908177072e`), where plyr.fm lives — not the work/prefect one, or zone queries return `not authorized for that account`. zone ID: `2bfcb9ffe7847604e9febbb62d9649a3`. If unavailable, ask the user to run `/mcp` (don't call `__authenticate` yourself).
 
 ```js
 async () => {

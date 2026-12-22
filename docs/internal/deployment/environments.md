@@ -1,6 +1,4 @@
----
-title: "environments"
----
+# environments
 
 plyr.fm has two environments: your machine and production. There is no
 staging (retired 2026-12-20; it cost more than it caught). Test locally, then
@@ -17,8 +15,9 @@ namespace, never `fm.plyr.*`.
 
 ## production
 
-Every deploy runs from GitHub Actions on a merge to `main` that touches the
-part, or by manual dispatch. Never deploy from a laptop.
+Every deploy runs from CI on a merge to `main` that touches the part, or by
+hand: `.tangled/workflows/*` on [Tangled](https://tangled.org/plyr.fm/plyr.fm/pipelines),
+the rest on GitHub Actions. Never deploy from a laptop.
 
 | part | workflow | where it runs |
 |---|---|---|
@@ -31,7 +30,7 @@ part, or by manual dispatch. Never deploy from a laptop.
 | jams state | `deploy-next-jams.yml` | Fly `plyr-redis-jams-next` (jams coordinator: `plyr-jams-next`, jams.next.plyr.fm) |
 | moderation MCP | `next-moderation.yml` | Fly `plyr-next-moderation-mcp` |
 | osprey, herald | `next-osprey.yml`, `next-herald.yml` | GitHub Actions jobs (osprey every 10 minutes) |
-| space stream | `next-space-stream.yml` | Cloudflare Worker |
+| space stream | `.tangled/workflows/space-stream.yml` | Cloudflare Worker |
 | docs | `deploy-next-docs.yml` | docs.plyr.fm (wisp.place on pds.plyr.fm) |
 | lexicons + permission sets | `publish-lexicons.yml` | plyr.fm's PDS |
 | radio | `deploy-radio.yml` (dispatch) | Fly `plyr-radio` |

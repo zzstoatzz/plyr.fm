@@ -1,10 +1,8 @@
----
-title: "agent skills"
----
+# agent skills
 
 ## shared sources
 
-Project skills live in `.agents/skills/<name>/SKILL.md`. Codex discovers that directory automatically; `.claude/skills/<name>` links to the same folder for Claude Code. Edit the canonical `.agents` file once. The per-skill symlinks follow the [FastMCP migration pattern](https://github.com/PrefectHQ/fastmcp/pull/5013).
+Project skills live in `.agents/skills/<name>/SKILL.md`. Codex discovers that directory automatically; `.claude/skills/<name>` links to the same folder for Claude Code. Edit the canonical `.agents` file once.
 
 Root `AGENTS.md` holds the shared project instructions. Scoped `AGENTS.md` files stay beside the code they govern. Git tracks the skill links, so a clone needs no installation step. `just setup` checks the root entrypoint and skill links.
 
@@ -28,8 +26,8 @@ Use the skill picker or mention a skill explicitly (`$onboard` in Codex CLI, `/o
 | `status-update` | maintaining STATUS.md and its history |
 | `toast-copy` | writing notifications that fit the product |
 | `next-write-ui` | writing UI in the iOS and Android app |
-| `next-unslop` | cleaning up a client or core diff before review |
-| `next-review` | reviewing a client or core change |
+| `next-unslop` | cleaning up an app, web or core diff before review |
+| `next-review` | reviewing an app, web or core change |
 | `next-ship-ios` | shipping the app over the air or to TestFlight |
 | `check-spans` | investigating Logfire traces |
 | `traffic-overview` | reporting traffic and performance across time windows |

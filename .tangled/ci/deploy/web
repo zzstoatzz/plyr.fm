@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# plyr.fm on Cloudflare Pages, from the build in web/build.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source .tangled/ci/lib.sh
+ship web.yml web core package.json bun.lock vendor scripts
+: "${CLOUDFLARE_ACCOUNT_ID:?}" "${CLOUDFLARE_API_TOKEN:?}"
+site=https://plyr.fm
+cd web
+allows_site() {
+  curl -fsS -D - -o /dev/null -H "Origin: $site" "$@" | tr -d '\r' | grep -ix "access-control-allow-origin: $site"
+}
+allows_site https://api.plyr.fm/health
+allows_site -X OPTIONS -H 'Access-Control-Request-Method: POST' https://jams.next.plyr.fm/v1/playback/join
+allows_site -X OPTIONS -H 'Access-Control-Request-Method: POST' https://plyr-next-audio.n8-3e9.workers.dev/v1/genres
+
+details="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/plyr-fm-next")"
+branch="$(jq -er '.result
+  | select(.name == "plyr-fm-next" and (.domains | index("plyr.fm")) and (.domains | index("next.plyr.fm")))
+  | select(.domains | all(. != "api.plyr.fm"))
+  | .production_branch | select(test("^[A-Za-z0-9._/-]+$"))' <<< "$details")"
+echo "live before this: $(jq -er '.result.canonical_deployment | select(.environment == "production") | .id' <<< "$details")"
+npx --yes wrangler@4.158.0 pages deploy build --project-name plyr-fm-next --branch "$branch" --commit-hash "$TANGLED_SHA"
+
+got="$(mktemp -d)"
+for _ in {1..12}; do
+  curl -fsS "$site/oauth/callback?commit=$TANGLED_SHA" -o "$got/callback" && cmp -s build/index.html "$got/callback" && break
+  sleep 5
+done
+cmp build/index.html "$got/callback"
+# the new page can reach an edge before its chunks do; the live checks start right after this
+for _ in {1..12}; do
+  missing=0
+  for chunk in build/_app/immutable/entry/*.js build/_app/immutable/nodes/*.js; do
+    type="$(curl -fsS -o /dev/null -w '%{content_type}' "$site/${chunk#build/}")" || type=
+    [[ "$type" == *javascript* ]] || { missing=1; break; }
+  done
+  [[ "$missing" == 0 ]] && break
+  sleep 5
+done
+[[ "$missing" == 0 ]] || { echo "chunks of this build are not served yet" >&2; exit 1; }
+for client in oauth-client-metadata.json oauth-confidential-client-metadata.json oauth-native-client-metadata.json; do
+  curl -fsS "$site/$client?commit=$TANGLED_SHA" | jq -S . > "$got/$client"
+  jq -S . "build/$client" | diff - "$got/$client"
+done
+curl -fsS https://api.plyr.fm/health -o /dev/null
+# next.plyr.fm keeps the native client installed iOS builds signed in with
+curl -fsS https://next.plyr.fm/oauth-native-client-metadata.json |
+  jq -e '.client_id == "https://next.plyr.fm/oauth-native-client-metadata.json"'
+[[ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' https://next.plyr.fm/radio)" == "301 https://plyr.fm/radio" ]]

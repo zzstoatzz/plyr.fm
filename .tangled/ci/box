@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# The Ubuntu container the workflows run in (see Dockerfile).
+#
+#   box up [browser]             build and start it, with the repo at /repo
+#   box postgres <port> <db>     a pgvector postgres 16, user and password = <db>
+#   box redis <port>
+#   box run [-e NAME]... <cmd>   run bash in it; only the named variables go in
+#
+# Commands run with -euo pipefail, from the repo root, with lib.sh loaded.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+# docker hub refuses runner pulls too often; google mirrors it
+mirror=mirror.gcr.io
+ready() { for _ in {1..60}; do "$@" > /dev/null 2>&1 && return 0; sleep 1; done; "$@"; }
+
+case "$1" in
+  up)
+    ready docker info
+    # the image is built once per Dockerfile and kept in the workflow's cache
+    saved=/var/tmp/box/image.tar
+    if [[ -f "$saved" ]]; then
+      docker load -q -i "$saved"
+    else
+      docker build --progress plain --target "${2:-base}" -t box .tangled/ci
+      mkdir -p "${saved%/*}" && docker save box -o "$saved"
+    fi
+    args=(-e CI=true)
+    while IFS= read -r name; do args+=(-e "$name"); done < <(compgen -e TANGLED_ | grep -v TANGLED_ID_TOKEN)
+    docker run -d --name box --init --network host --ipc host -v "$PWD:/repo" -w /repo "${args[@]}" box sleep infinity > /dev/null
+    ;;
+  postgres)
+    ready docker info
+    docker run -d --name postgres -e "POSTGRES_USER=$3" -e "POSTGRES_PASSWORD=$3" -e "POSTGRES_DB=$3" \
+      -p "$2:5432" "$mirror/pgvector/pgvector:pg16" > /dev/null
+    ready docker exec postgres pg_isready -h 127.0.0.1 -U "$3" -d "$3"
+    ;;
+  redis)
+    ready docker info
+    docker run -d --name redis -p "$2:6379" "$mirror/library/redis:7" > /dev/null
+    ready docker exec redis redis-cli ping
+    ;;
+  run)
+    shift
+    args=()
+    while [[ "$1" == -e ]]; do args+=(-e "$2"); shift 2; done
+    docker exec "${args[@]}" box bash -euo pipefail -c "source .tangled/ci/lib.sh; $1"
+    ;;
+  *) echo "box: unknown command $1" >&2; exit 64 ;;
+esac

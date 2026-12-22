@@ -1,7 +1,3 @@
----
-title: "A FLAC album that never finished converting"
----
-
 # A FLAC album that never finished converting
 
 Written December 14, 2026, from logfire (`plyr-next-*` services), the audio

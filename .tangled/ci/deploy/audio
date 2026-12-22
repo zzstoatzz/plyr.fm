@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# The audio and image workers.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source .tangled/ci/lib.sh
+ship audio.yml services/audio core/src/audio-format.ts core/src/audio-format.gen.ts
+: "${CLOUDFLARE_ACCOUNT_ID:?}" "${CLOUDFLARE_API_TOKEN:?}" "${PLYR_NEXT_UPLOAD_CAPABILITY_SECRET:?}" "${PLYR_NEXT_PROCESSING_AUTH_TOKEN:?}"
+cd services/audio
+wrangler() { npx --no-install wrangler "$@"; }
+wrangler r2 bucket info plyr-next-images > /dev/null 2>&1 || wrangler r2 bucket create plyr-next-images
+secrets="$(umask 077 && mktemp --suffix=.json)"
+trap 'rm -f "$secrets"' EXIT
+# genre suggestions stay off (503) until PLYR_NEXT_REPLICATE_API_TOKEN exists
+jq -n '{UPLOAD_CAPABILITY_SECRET: env.PLYR_NEXT_UPLOAD_CAPABILITY_SECRET, PROCESSING_TRANSCODER_KEY: env.PLYR_NEXT_PROCESSING_AUTH_TOKEN}
+  + if (env.PLYR_NEXT_REPLICATE_API_TOKEN // "") != "" then {REPLICATE_API_TOKEN: env.PLYR_NEXT_REPLICATE_API_TOKEN} else {} end' > "$secrets"
+wrangler deploy --secrets-file "$secrets"

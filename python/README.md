@@ -6,9 +6,6 @@
 - [`plyrfm-mcp`](packages/plyrfm-mcp): a read-only MCP server for finding
   audio, hosted at `https://plyrfm.fastmcp.app/mcp`.
 
-moved here from `zzstoatzz/plyr-python-client` (now archived) with its
-history, when plyr.fm moved to next.
-
 ## develop
 
 ```sh
@@ -25,7 +22,7 @@ CI: `.github/workflows/next-python.yml` (including a daily live read).
 both packages share one version, read from a `plyrfm-v*` git tag:
 
 ```sh
-git tag plyrfm-v0.1.1 && git push origin plyrfm-v0.1.1
+git tag plyrfm-v<version> && git push origin plyrfm-v<version>
 ```
 
 `.github/workflows/publish-plyrfm.yml` publishes both to PyPI (trusted
