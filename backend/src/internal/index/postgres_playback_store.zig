@@ -215,7 +215,6 @@ const query =
     \\WHERE v.record_uri = $1
     \\  AND NOT v.deleted
     \\  AND COALESCE(pol.visibility, 'public') <> 'private'
-    \\  AND pol.moderation_decision IS DISTINCT FROM 'exclude'
     \\  AND (
     \\    pol.moderation_decision IS NOT DISTINCT FROM 'allow'
     \\    OR NOT (

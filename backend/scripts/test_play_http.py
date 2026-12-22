@@ -86,9 +86,11 @@ def _prepare_database() -> None:
         connection.execute(
             "ALTER ROLE play_http_api SET default_transaction_read_only = on"
         )
-        connection.execute(
-            (ROOT / "migrations/0031_add_durable_play_receipts.sql").read_text()
-        )
+        for migration in (
+            "0031_add_durable_play_receipts",
+            "0081_count_plays_kept_off_feeds",
+        ):
+            connection.execute((ROOT / f"migrations/{migration}.sql").read_text())
         connection.execute("GRANT USAGE ON SCHEMA plyr_index TO play_http_api")
         connection.execute(
             "GRANT SELECT ON ALL TABLES IN SCHEMA plyr_index TO play_http_api"
@@ -260,6 +262,15 @@ def _exercise(base_url: str) -> None:
     )
     assert _request(base_url, target)[2]["dedup"]["status"] == "duplicate"
     assert _sql("SELECT count(*) FROM plyr_index.play_receipts WHERE counted") == (6,)
+
+    # kept off feeds, a track still plays from its link, and the play counts
+    _sql(
+        "UPDATE plyr_index.track_policies SET visibility = 'public', "
+        "moderation_decision = 'exclude' WHERE record_uri = %s",
+        (SECOND_URI,),
+    )
+    status, _, off_feeds = _request(base_url, _path(str(uuid.uuid4()), SECOND_URI))
+    assert status == 200 and off_feeds["counted"] and off_feeds["play_count"] == 8
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         results = list(

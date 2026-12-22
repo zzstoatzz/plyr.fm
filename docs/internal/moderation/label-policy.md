@@ -32,9 +32,8 @@ Either label can come from the artist (a self-label on the record) or from us.
 
 - **allow** keeps a copyright-labelled track up. It says "the label may be right
   and we are allowing it", which is different from withdrawing the label.
-- **exclude** keeps something out of feeds, search, charts and radio without a
-  label. See [the log](../../../backend/docs/moderation.md) for how it applies
-  to a track's own page.
+- **exclude** ("keep it off feeds") keeps something out of feeds, search, charts
+  and radio without a label. Its own page and link still work.
 
 ## accounts: `ai`
 

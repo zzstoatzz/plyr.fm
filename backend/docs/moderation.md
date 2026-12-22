@@ -27,9 +27,9 @@ after it, so a new report on an acknowledged track reopens it. Decisions on a
 track are written to `plyr_index.track_policies` in the same transaction as
 the entry (`moderation_write_source = 'moderation_log'`), which is what feeds,
 search, radio and stats already read. `allow` lifts copyright de-listing;
-`exclude` is meant to keep a track off feeds, search and radio while its own
-page still works. On tracks the lookup and playback queries filter it too, so
-today the page doesn't open; on albums and playlists it does.
+`exclude` keeps
+it off feeds, search, radio and its artist's page, while its own page, playback
+and play counts carry on. Only the copyright label takes the link down.
 
 ## who may write
 

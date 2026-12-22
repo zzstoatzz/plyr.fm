@@ -631,10 +631,10 @@ pub const projected_joins =
 
 pub const joined_projection = "SELECT\n" ++ projected_columns ++ "\n" ++ projected_from;
 
-pub const common_policy =
+/// What a track's own link needs: its page, playback, and a queue naming it.
+pub const link_policy =
     \\  AND NOT v.deleted
     \\  AND (v.support_gate_type IS NULL OR v.audio_space IS NOT NULL)
-    \\  AND pol.moderation_decision IS DISTINCT FROM 'exclude'
     \\  AND (
     \\    pol.moderation_decision IS NOT DISTINCT FROM 'allow'
     \\    OR NOT (
@@ -644,9 +644,13 @@ pub const common_policy =
     \\  )
 ;
 
+/// What a listing needs too: a moderator's "keep it off feeds" (`exclude`)
+/// drops a track from every list, but its link keeps working.
+pub const common_policy = "  AND pol.moderation_decision IS DISTINCT FROM 'exclude'\n" ++ link_policy;
+
 const lookup_policy =
     \\  AND COALESCE(pol.visibility, 'public') <> 'private'
-++ common_policy ++ "\n" ++
+++ "\n" ++ link_policy ++ "\n" ++
     \\LIMIT 1
 ;
 const lookup_where = "WHERE v.record_uri = $1\n" ++ lookup_policy;
@@ -1502,8 +1506,23 @@ test "composed PostgreSQL reads use verified records and authoritative account s
         "UPDATE plyr_index.track_policies SET operator_labels = '[]', moderation_decision = 'exclude' WHERE record_uri = $1",
         .{record_uri},
     );
+    // kept off feeds: gone from every list, while its own link opens and plays
+    try std.testing.expect((try implementation.store().getByUri(a, record_uri)) != null);
+    try std.testing.expect((try implementation.store().getDetail(a, record_uri)) != null);
+    try std.testing.expectEqual(@as(usize, 1), (try implementation.store().resolve(a, &.{record_uri})).len);
+    try std.testing.expect((try playback_implementation.store().getByUri(a, record_uri)) != null);
+    for ([_]store_module.ListScope{ .discovery, .{ .artist = did } }) |scope| {
+        for (try implementation.store().listPublic(a, .{ .collection = "fm.plyr.dev.track", .scope = scope, .limit = 50, .after = null })) |listed| {
+            try std.testing.expect(!std.mem.eql(u8, listed.value.record.uri, record_uri));
+        }
+    }
+    // the copyright label still takes the link down
+    _ = try pool.exec(
+        "UPDATE plyr_index.track_policies SET operator_labels = '[\"copyright-violation\"]' WHERE record_uri = $1",
+        .{record_uri},
+    );
     try std.testing.expect((try implementation.store().getByUri(a, record_uri)) == null);
-    try std.testing.expectEqual(@as(usize, 0), (try implementation.store().resolve(a, &.{record_uri})).len);
+    try std.testing.expect((try playback_implementation.store().getByUri(a, record_uri)) == null);
     _ = try pool.exec(
         "UPDATE plyr_index.track_policies SET operator_labels = '[\"copyright-violation\"]', moderation_decision = 'allow' WHERE record_uri = $1",
         .{record_uri},
