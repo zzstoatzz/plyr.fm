@@ -1,0 +1,44 @@
+{
+  "lexicon": 1,
+  "id": "fm.plyr.unspecced.getPlaylistSuggestions",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Tracks to add to a playlist, each with why: the same playlists, the sound, shared likers, or the playlist's name. Takes seeds, a name, or both. The response body is the appview's own JSON shape, not yet specified here.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "seed": {
+            "type": "array",
+            "description": "Tracks in the playlist, oldest first.",
+            "items": { "type": "string", "format": "at-uri" },
+            "maxLength": 20
+          },
+          "name": {
+            "type": "string",
+            "description": "What the playlist is called. Required without seeds.",
+            "maxLength": 512
+          },
+          "exclude": {
+            "type": "array",
+            "items": { "type": "string", "format": "at-uri" },
+            "maxLength": 60
+          },
+          "viewer": {
+            "type": "string",
+            "format": "did",
+            "description": "Whose playlist it is. Their own playlists and likes are left out of the reasons."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json"
+      }
+    }
+  }
+}

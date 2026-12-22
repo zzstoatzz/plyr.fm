@@ -155,6 +155,9 @@ jobs:
       - name: queue suggestions HTTP contract
         run: uv run --project scripts --locked python scripts/test_suggestions_http.py
 
+      - name: playlist suggestions HTTP contract
+        run: uv run --project scripts --locked python scripts/test_playlist_suggestions_http.py
+
       - name: radio HTTP contract
         run: uv run --project scripts --locked python scripts/test_radio_http.py
 

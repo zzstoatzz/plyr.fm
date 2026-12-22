@@ -6,6 +6,7 @@ const postgres = @import("internal/index/postgres_track_store.zig");
 const postgres_composed_tracks = @import("internal/index/postgres_composed_track_store.zig");
 const postgres_track_charts = @import("internal/index/postgres_track_chart_store.zig");
 const postgres_track_suggestions = @import("internal/index/postgres_track_suggestion_store.zig");
+const postgres_playlist_suggestions = @import("internal/index/postgres_playlist_suggestion_store.zig");
 const postgres_radio = @import("internal/radio/postgres_store.zig");
 const radio_live = @import("internal/radio/live.zig");
 const track_record_json = @import("internal/index/track_record_json_store.zig");
@@ -93,6 +94,11 @@ pub fn main() !void {
     else
         null;
     const track_suggestion_store = if (postgres_track_suggestion_store) |*store| store.store() else null;
+    var postgres_playlist_suggestion_store: ?postgres_playlist_suggestions.PostgresPlaylistSuggestionStore = if (postgres_store) |*store|
+        .{ .pool = store.pool }
+    else
+        null;
+    const playlist_suggestion_store = if (postgres_playlist_suggestion_store) |*store| store.store() else null;
     var postgres_radio_store: ?postgres_radio.PostgresRadioStore = if (postgres_store) |*store|
         .{ .pool = store.pool }
     else
@@ -231,6 +237,7 @@ pub fn main() !void {
                 .track_store = track_store,
                 .track_chart_store = track_chart_store,
                 .track_suggestion_store = track_suggestion_store,
+                .playlist_suggestion_store = playlist_suggestion_store,
                 .radio = if (postgres_radio_store) |*store| .{
                     .store = store.store(),
                     .collections = .{
@@ -369,6 +376,7 @@ test {
     _ = @import("api/notifications.zig");
     _ = @import("api/catalog.zig");
     _ = @import("internal/application/list_track_suggestions.zig");
+    _ = @import("internal/application/list_playlist_suggestions.zig");
     _ = @import("api/radio.zig");
     _ = @import("api/legacy_links.zig");
     _ = @import("internal/index/postgres_legacy_audio_store.zig");
