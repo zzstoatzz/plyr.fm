@@ -58,6 +58,12 @@ pub fn traced(path: []const u8) bool {
     return !std.mem.eql(u8, path, "/health") and !std.mem.eql(u8, path, "/ready");
 }
 
+/// The two public lists anyone can page through. A flood of them on 2026-12-22
+/// slowed every read, and nothing said what was asking.
+pub fn publicList(path: []const u8) bool {
+    return std.mem.endsWith(u8, path, ".unspecced.listTracks") or std.mem.endsWith(u8, path, ".unspecced.getTags");
+}
+
 /// One span per HTTP request, named by method and route so identifiers in
 /// the path do not split it into a span name per track.
 pub const Request = struct {
@@ -88,6 +94,14 @@ pub const Request = struct {
         const span = self.span orelse return;
         if (user_agent) |value| span.setAttribute("user_agent.original", value);
         if (address) |value| span.setAttribute("client.address", value);
+    }
+
+    /// What is paging a public list: its query, program and site, never its address.
+    pub fn listClient(self: *const Request, target: []const u8, user_agent: ?[]const u8, origin: ?[]const u8) void {
+        const span = self.span orelse return;
+        if (std.mem.indexOfScalar(u8, target, '?')) |at| span.setAttribute("url.query", target[at + 1 ..]);
+        if (user_agent) |value| span.setAttribute("user_agent.original", value);
+        if (origin) |value| span.setAttribute("http.request.header.origin", value);
     }
 
     pub fn failed(self: *const Request, err: anyerror) void {
