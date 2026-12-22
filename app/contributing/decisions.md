@@ -1,14 +1,14 @@
 # decisions
 
-What is settled for the next client, and what is known and open. A review
+What is settled for the app, and what is known and open. A review
 never re-raises a **settled** item as a finding; to change one, propose it to
 nate first. Add an entry when a PR settles something.
 
 ## settled
 
-- **Production is the reference for look.** Palette, glass and card surfaces,
-  button shapes, lowercase voice, toasts, resume and media controls match
-  plyr.fm. Improve within that; don't redesign it.
+- **The look is settled.** Palette, glass and card surfaces, button shapes,
+  lowercase voice, toasts, resume and media controls match across the site and
+  the app. Improve within that; don't redesign it.
 - **Phone first.** A change is judged at phone width with a finger, rendered.
 - **SvelteKit owns web and Expo owns iOS and Android.** Both use
   `@plyr/next-core` for shared logic. Platform adapters stay in their client.
@@ -34,9 +34,9 @@ nate first. Add an entry when a PR settles something.
 - **Uploads run in the app-level queue** (`src/publishing/upload-queue.ts`),
   mounted above the route stack like playback. The upload page only queues a
   track and resets; background jobs on both clients show as one ring pill in the toast stack (core `job-pill.ts`: the cover ringed with an arc per job, paused, amber problems that wait to be cleared, one grown "up" moment, then gone). progress never toasts. on iOS the Lock Screen Live Activity mirrors it while the app is in the background.
-  WAV, FLAC, AIFF and WebM go through plyr storage with the server's MP3
-  playback copy (the original stays downloadable), as production does; small
-  MP3/M4A/AAC/OGG go straight to the account's PDS. Storage consent is asked
+  WAV, FLAC, AIFF, Ogg and WebM go through plyr storage with the server's MP3
+  playback copy (the original stays downloadable); small MP3, AAC and AAC M4A
+  files go straight to the account's PDS. Storage consent is asked
   once per account on a device.
 - Discoverability goes through one-time hints, never through content peeking
   in from an edge. Add a hint to the registry in `src/hints.ts` (priority

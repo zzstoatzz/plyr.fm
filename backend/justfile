@@ -52,6 +52,9 @@ check:
     zig fmt --check build.zig src
     zig build
     zig build test
+
+# The Python side: an HTTP smoke test of the built API, and the deploy scripts' own checks. Needs uv.
+check-scripts: build
     uv run --project scripts python scripts/test_http.py
     uv run --project scripts ruff check scripts
     uv run --project scripts pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_report.py scripts/test_canary_smoke.py

@@ -1,8 +1,8 @@
 # native audio patch
 
-`expo-audio+58.0.11.patch` adds iOS next/previous events to Expo's single
+`expo-audio+58.0.11.patch` adds iOS next-track and previous-track events to Expo's single
 `AudioPlayer`, and holds a short background task when a track ends so a locked
-phone stays awake until the app's queue starts the next one. Install with `bun install --frozen-lockfile` from `next/`. Bun applies the patch during install. A native rebuild is required after changing the patch.
+phone stays awake until the app's queue starts the next one. Install with `bun install --frozen-lockfile` from the repo root. Bun applies the patch during install. A native rebuild is required after changing the patch.
 
 It also makes `replace` with a preloaded source build a new item over the preloaded asset: upstream moves the
 preloaded `AVPlayerItem` into the app's player, which AVFoundation refuses (an item belongs to one player).

@@ -1,18 +1,15 @@
 # checks
 
-Run these from `app` after `just install`.
+From the repository root:
 
 ```sh
-bun run lint
-bun run check
-bun run test
-bun run expo export --platform ios --platform android
+just check-app   # lint, types, unit tests and the checks shared with the site
+just ios         # build it and open it in the simulator
 ```
 
-Launch the app in a simulator or on a device to verify gestures, audio and
-lifecycle behavior. The bundle export verifies Metro and Hermes.
+Look at the change in a simulator or on a device: gestures, audio and lifecycle
+only show there. To check that the bundle builds for both platforms, run
+`bun run expo export --platform ios --platform android` in `app`.
 
-The Node scripts for the Jam and personal queue coordinators need the local
-test services and disposable identities. Svelte browser checks live in
-`web`. The frozen Expo release and its browser checks live on
-`next-expo`.
+`scripts/check-jam-*.cjs` and `scripts/check-personal-queue-coordinator.cjs`
+need the local test services. Browser checks for the site live in `web`.

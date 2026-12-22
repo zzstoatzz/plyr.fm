@@ -1,7 +1,7 @@
-# working on the next client
+# working on the app
 
 How to change `app` so the next person, or agent, can build on it. The
-rules of the system are in [AGENTS.md](../../AGENTS.md) and the client's
+rules of the repo are in [AGENTS.md](../../AGENTS.md) and the client's
 boundaries in [app/AGENTS.md](../AGENTS.md); this folder holds what those
 link to.
 
@@ -22,14 +22,12 @@ Write with the `next-write-ui` skill, finish with `next-unslop`, review with
 harness can follow them.
 
 ```sh
-bun run lint
-bun run check
-bun run test
+just check-app
 ```
 
 ## lint
 
-`bun run lint` runs [scripts/check-code.mjs](../scripts/check-code.mjs). Every
+`just check-app` includes a lint pass, [scripts/check-code.mjs](../scripts/check-code.mjs). Every
 new convention lands with its rule. A file that breaks a rule for a reason
 goes in [scripts/lint-exemptions.json](../scripts/lint-exemptions.json) with
 that reason; delete the entry once the file is fixed, and lint fails on an

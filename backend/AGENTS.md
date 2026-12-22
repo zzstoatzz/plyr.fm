@@ -26,7 +26,8 @@
 
 ## checks
 
-From the repository root, run `just backend check`. Changes to Postgres adapters
+From the repository root, run `just backend check` and, for HTTP or
+`scripts/` changes, `just backend check-scripts`. Changes to Postgres adapters
 also require `just backend test-postgres`; Redis coordination requires
 `just backend test-redis` and `just backend test-play-http`. Use the dedicated disposable
 services these recipes configure, never a deployment database for tests.
