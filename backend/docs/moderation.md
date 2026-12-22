@@ -107,7 +107,7 @@ ROOST's [Osprey](https://github.com/roostorg/osprey) engine running plyr's SML
 rules over every track the appview indexes. a rule that matches writes a
 `flagged_by_scan` or `flagged_by_rule` event, which opens a review; rules never
 hide or label anything themselves. the worker runs on a schedule
-(`.github/workflows/next-osprey.yml`) with the writer login, and keeps its
+(`.tangled/workflows/moderate.yml`) with the writer login, and keeps its
 cursor, its scan records and Osprey's entity labels in `plyr_moderation`
 (migration 0050).
 

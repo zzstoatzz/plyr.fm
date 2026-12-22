@@ -2,8 +2,9 @@
 # The Ubuntu container the workflows run in (see Dockerfile).
 #
 #   box up <workflow> [browser]  build and start it, with the repo at /repo. When a newer
-#                                commit on main has queued the same workflow, that run does
-#                                the work and every later box command here does nothing
+#                                commit on main has queued the same workflow, or a scheduled
+#                                run waited while another one ran, the work is done elsewhere
+#                                and every later box command here does nothing
 #   box postgres <port> <db>     a pgvector postgres 16, user and password = <db>
 #   box redis <port>
 #   box run [-e NAME]... <cmd>   run bash in it; only the named variables go in
@@ -23,6 +24,11 @@ case "$1" in
   up)
     if (source .tangled/ci/lib.sh; superseded "$2"); then
       echo "a newer commit on main runs this"
+      touch "$skip"
+      exit 0
+    fi
+    if (source .tangled/ci/lib.sh; caught_up "$2"); then
+      echo "another run did this while this one waited"
       touch "$skip"
       exit 0
     fi

@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 source .tangled/ci/lib.sh
 on_main || { echo "not main; nothing to scan"; exit 0; }
-[[ -z "$(ahead osprey-run.yml deploy-api.yml)" ]] || { echo "still scanning, or an api deploy is migrating the database; the next run catches up"; exit 0; }
+[[ -z "$(ahead moderate.yml deploy-api.yml)" ]] || { echo "still scanning, or an api deploy is migrating the database; the next run catches up"; exit 0; }
 export DATABASE_URL="${ZIG_NEXT_WRITER_DATABASE_URL:?}"
 : "${AUDD_API_TOKEN:?}" "${ANTHROPIC_API_KEY:?}"
 cd services/osprey

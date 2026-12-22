@@ -20,7 +20,7 @@ small check per rule name. The runner gives every waiting review one verdict
 - anything no rule fits is handed to a person with what to decide.
 
 Rules never apply labels, and an item a person reopened is never decided by a
-rule again. It runs from `.github/workflows/next-herald.yml` every ten
+rule again. It runs from `.tangled/workflows/moderate.yml` every ten
 minutes, just before the moderators are messaged, so the message only names
 what the rules left for a person.
 

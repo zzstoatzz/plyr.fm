@@ -1,7 +1,7 @@
 # herald (posts from @moderation.plyr.fm)
 
 Posts from plyr.fm's labeler account. It has three jobs, run every 10 minutes
-from `.github/workflows/next-herald.yml`:
+from `.tangled/workflows/moderate.yml`:
 
 - **decisions**: every public moderation action in the log
   (`plyr_moderation.events`) becomes a post within about ten minutes: labels,

@@ -15,7 +15,7 @@ uv run pytest            # offline; PLYR_LIVE=1 also reads the real api.plyr.fm
 uv run ruff check && uv run ruff format --check && uv run ty check
 ```
 
-CI: `.github/workflows/next-python.yml` (including a daily live read).
+CI: `.tangled/workflows/python.yml` (including a daily live read).
 
 ## release
 

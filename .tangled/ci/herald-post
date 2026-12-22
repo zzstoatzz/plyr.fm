@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 source .tangled/ci/lib.sh
 on_main || { echo "not main; nothing to post"; exit 0; }
-[[ -z "$(ahead herald-post.yml deploy-api.yml)" ]] || { echo "still posting, or an api deploy is migrating the database; the next run catches up"; exit 0; }
+[[ -z "$(ahead moderate.yml deploy-api.yml)" ]] || { echo "still posting, or an api deploy is migrating the database; the next run catches up"; exit 0; }
 export DATABASE_URL="${ZIG_NEXT_WRITER_DATABASE_URL:?}" HERALD_HANDLE="${NOTIFY_BOT_HANDLE:?}" HERALD_APP_PASSWORD="${NOTIFY_BOT_PASSWORD:?}"
 herald() { (cd services/herald && uv run python -m plyr_herald "$@"); }
 # takes the labeler declaration down for five minutes and puts it back, so appviews discover it again

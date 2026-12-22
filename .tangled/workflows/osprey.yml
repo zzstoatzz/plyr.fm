@@ -48,3 +48,5 @@ steps:
         cd services/osprey && uvx ruff check src tests && uvx ruff format --check src tests
         TEST_DATABASE_URL=postgresql://osprey_test:osprey_test@127.0.0.1:5432/osprey_test scripts/test
       '
+  - name: run them live
+    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD '.tangled/ci/run-next moderate.yml CHECK_DIRECT_PDS=true'
