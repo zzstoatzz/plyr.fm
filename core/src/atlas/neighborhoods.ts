@@ -45,32 +45,3 @@ export function neighborhoods(clusters: AtlasCluster[], xs: Float32Array, ys: Fl
   }
   return out.sort((a, b) => b.count - a.count);
 }
-
-/** pairs of tracks joined on the map: each to its nearest few neighbours in the same cluster */
-export function neighborLinks(xs: Float32Array, ys: Float32Array, ids: ArrayLike<number>, radius = 0.06, per = 3): Uint32Array<ArrayBuffer> {
-  const grid = new Map<string, number[]>();
-  const cellOf = (i: number) => [Math.floor(xs[i] / radius), Math.floor(ys[i] / radius)];
-  for (let i = 0; i < xs.length; i++) {
-    const key = cellOf(i).join();
-    let c = grid.get(key);
-    if (!c) grid.set(key, (c = []));
-    c.push(i);
-  }
-  const pairs: number[] = [];
-  for (let i = 0; i < xs.length; i++) {
-    const [gx, gy] = cellOf(i);
-    const near: { j: number; d: number }[] = [];
-    for (let a = gx - 1; a <= gx + 1; a++) {
-      for (let b = gy - 1; b <= gy + 1; b++) {
-        for (const j of grid.get(`${a},${b}`) ?? []) {
-          if (j <= i || ids[j] !== ids[i]) continue;
-          const d = (xs[j] - xs[i]) ** 2 + (ys[j] - ys[i]) ** 2;
-          if (d < radius * radius && d > 1e-8) near.push({ j, d });
-        }
-      }
-    }
-    near.sort((p, q) => p.d - q.d);
-    for (const { j } of near.slice(0, per)) pairs.push(i, j);
-  }
-  return Uint32Array.from(pairs);
-}
