@@ -3,7 +3,8 @@ import { hasLinks, linkParts } from '@plyr/next-core/linked-text';
 import { useAppearance } from './appearance';
 import { toast } from './toast';
 
-function useTextStyle(style: TextProps['style'], base?: TextStyle) {
+/** Text's own style rule, for the few places that draw words without it: the comic font has a separate bold file. */
+export function useTextStyle(style: TextProps['style'], base?: TextStyle) {
   const theme = useAppearance();
   const resolved = StyleSheet.flatten([base, style]);
   const family = resolved?.fontFamily ?? theme.fontFamily;

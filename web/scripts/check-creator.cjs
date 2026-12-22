@@ -277,7 +277,7 @@ async function run(browser, accounts, width, theme, mp3) {
     await bio.fill('bio saved in Svelte');
     assert.ok(await bio.evaluate(node => parseFloat(getComputedStyle(node).fontSize)) >= 16, 'the bio field must not zoom iOS Safari');
     const artistName = main.getByRole('textbox', { name: 'artist name', exact: true });
-    await page.waitForFunction(expected => document.querySelector('input[aria-label="artist name"]')?.value === expected, author);
+    await page.waitForFunction(expected => document.querySelector('textarea[aria-label="artist name"]')?.value === expected, author);
     await artistName.fill('x'.repeat(65));
     await main.getByText('1 over the 64 character limit').waitFor();
     assert.ok(await main.getByRole('button', { name: 'save profile' }).isDisabled(), 'a name past the limit cannot be saved');

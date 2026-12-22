@@ -293,9 +293,13 @@
           <input type="file" accept="image/*,.heic,.heif" aria-label="choose avatar image" bind:this={input} onchange={choose} hidden />
         </div>
         <div class="identity">
-          <input class="name" type="text" aria-label="artist name" autocomplete="off" spellcheck="false" value={name.value} placeholder={name.fallback} disabled={locked}
-            aria-invalid={name.over > 0} aria-describedby="name-note" oninput={event => { typedName = event.currentTarget.value; }} />
-          <p id="name-note" class="handle" class:over={name.over > 0}>{name.over ? `${name.over} over the ${NAME_GRAPHEMES} character limit` : `your artist name on plyr.fm${account.handle ? ` · @${account.handle}` : ''}`}</p>
+          <!-- a textarea so a long name wraps like the heading it is; the hidden copy sizes it -->
+          <div class="name" data-value={name.value || name.fallback}>
+            <textarea rows="1" aria-label="artist name" autocomplete="off" spellcheck="false" value={name.value} placeholder={name.fallback} disabled={locked}
+              aria-invalid={name.over > 0} aria-describedby="name-note" oninput={event => { typedName = event.currentTarget.value.replace(/\s*\n\s*/g, ' '); event.currentTarget.value = typedName; }}
+              onkeydown={event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}></textarea>
+          </div>
+          <p id="name-note" class="handle" class:over={name.over > 0}>{name.over ? `${name.over} over the ${NAME_GRAPHEMES} character limit` : account.handle ? `@${account.handle}` : 'your artist name'}</p>
           <label class="bio">
             <textarea rows="3" aria-label="bio" bind:value={bio} disabled={locked} placeholder="what you make, where you play"
               aria-invalid={used > BIO_GRAPHEMES} aria-describedby="bio-count"></textarea>
@@ -463,9 +467,10 @@
   .menu .danger { color: var(--danger); }
   .identity { flex: 1; min-width: 0; display: grid; gap: 0.35rem; padding-top: 0.5rem; }
   .name { font-size: clamp(1.75rem, 5vw, 3.25rem); font-weight: 800; line-height: 1.08; letter-spacing: -0.035em; overflow-wrap: anywhere; }
-  input.name { width: 100%; max-width: 44rem; padding: 0.15em 0.25em; border: 1px dashed color-mix(in srgb, var(--text) 35%, transparent); border-radius: 0.75rem; background: color-mix(in srgb, var(--bg) 55%, transparent); color: var(--text); text-align: inherit; }
-  input.name:focus { outline: none; border-style: solid; border-color: var(--accent); }
-  input.name[aria-invalid="true"] { border-color: var(--danger); border-style: solid; }
+  div.name { display: grid; width: 100%; max-width: 44rem; }
+  div.name::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; }
+  div.name::after, .name textarea { grid-area: 1 / 1; min-width: 0; min-height: 0; padding: 0.15em 0.25em; border: 1px dashed color-mix(in srgb, var(--text) 35%, transparent); font: inherit; letter-spacing: inherit; overflow-wrap: anywhere; }
+  .name textarea { overflow: hidden; text-align: inherit; resize: none; }
   .handle { color: var(--muted); }
   .handle.over { color: var(--danger); }
   label.bio { display: block; margin-top: 0.6rem; max-width: 44rem; }
