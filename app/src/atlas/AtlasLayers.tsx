@@ -73,7 +73,7 @@ export const AtlasLayers = memo(function AtlasLayers({ atlas, scene, fontFamily,
 /** a track's cover, or its stored thumbnail when an old upload's original is gone */
 function PointCover({ uri, style }: { uri: string; style: ImageStyle }) {
   const [missing, setMissing] = useState(false);
-  return <Image source={{ uri: missing ? thumbnailUrl(uri) : uri }} accessibilityIgnoresInvertColors onError={() => setMissing(true)} style={style} />;
+  return <Image source={{ uri: missing ? thumbnailUrl(uri) : uri }} accessibilityIgnoresInvertColors onError={() => setMissing(!!uri)} style={style} />;
 }
 
 /** an artist's face, or a tinted disk with their initial while it loads or when they have none */
