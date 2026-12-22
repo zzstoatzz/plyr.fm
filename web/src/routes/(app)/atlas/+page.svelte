@@ -58,10 +58,14 @@
 	let tooltip = $state<{ x: number; y: number; name: string; detail: string }>();
 	let stage = $state({ width: 0, height: 0 });
 	let header = $state({ width: 0, height: 0 });
+	let about = $state(0);
+	// the words step aside once someone starts looking around
+	let moved = $state(false);
 	let controls = $state({ width: 0, height: 0 });
 	let underChrome = $state(0);
 	let pending: AbortController | undefined;
 	const summary = $derived(data ? atlasSummary(data) : '');
+	const ZOOM_STEP = 1.8;
 	const moves = new Map<string, [number, number]>([
 		['ArrowLeft', [60, 0]], ['ArrowRight', [-60, 0]], ['ArrowUp', [0, 60]], ['ArrowDown', [0, -60]]
 	]);
@@ -71,7 +75,7 @@
 		map?.renderer.setOverlays({
 			bottom: underChrome + bar,
 			keepOut: [
-				{ x: 0, y: 0, w: header.width, h: header.height },
+				{ x: 0, y: 0, w: header.width, h: header.height - (moved ? about : 0) },
 				{ x: stage.width - controls.width, y: stage.height - underChrome - bar - controls.height, w: controls.width, h: controls.height }
 			]
 		});
@@ -97,6 +101,7 @@
 				onHover: (point, x, y) => { if (maker && point && matchMedia('(pointer: coarse)').matches) { chosen = point; tooltip = undefined; return; } tooltip = point ? place(x, y, point.title, `${point.artist} · ${point.plays} ${point.plays === 1 ? 'play' : 'plays'}`) : undefined; },
 				onHoverArtist: (artist, x, y) => { tooltip = artist ? place(x, y, artist.name, `@${artist.handle} · ${artist.count} tracks`) : undefined; },
 				onActivate: point => { if (maker) chosen = point; else void play(point.id, point.title); },
+				onMove: () => { moved = true; },
 				onActivateArtist: artist => { void goto(resolve('/(app)/u/[actor]', { actor: artist.handle || artist.did })); }
 			});
 			map.renderer.setData(atlas);
@@ -145,8 +150,8 @@
 	function keys(event: KeyboardEvent) {
 		const move = moves.get(event.key);
 		if (move) map?.renderer.panBy(...move);
-		else if (event.key === '+' || event.key === '=') map?.renderer.zoomBy(1.25);
-		else if (event.key === '-') map?.renderer.zoomBy(0.8);
+		else if (event.key === '+' || event.key === '=') map?.renderer.zoomBy(ZOOM_STEP);
+		else if (event.key === '-') map?.renderer.zoomBy(1 / ZOOM_STEP);
 		else if (event.key === '0') map?.renderer.showWhole();
 		else return;
 		event.preventDefault();
@@ -168,8 +173,8 @@
 			</div>
 		{:else}
 			<div class="corner" bind:clientWidth={controls.width} bind:clientHeight={controls.height}><div class="zoom">
-				<button class="icon-button" type="button" aria-label="Zoom in" onclick={() => map?.renderer.zoomBy(1.25)}>+</button>
-				<button class="icon-button" type="button" aria-label="Zoom out" onclick={() => map?.renderer.zoomBy(0.8)}>−</button>
+				<button class="icon-button" type="button" aria-label="Zoom in" onclick={() => map?.renderer.zoomBy(ZOOM_STEP)}>+</button>
+				<button class="icon-button" type="button" aria-label="Zoom out" onclick={() => map?.renderer.zoomBy(1 / ZOOM_STEP)}>−</button>
 				<button class="icon-button" type="button" aria-label="Show the whole map" title="show the whole map" onclick={() => map?.renderer.showWhole()}><Icon name="fit" size={18} /></button>
 			</div></div>
 		{/if}
@@ -189,14 +194,16 @@
 			</div>
 		</div>
 	{/if}
-	<header bind:clientWidth={header.width} bind:clientHeight={header.height}>
+	<header class:moved bind:clientWidth={header.width} bind:clientHeight={header.height}>
 		{#if playlist}
 			<a class="back" href={'/playlist/' + (playlist.current.made ? encodeURIComponent(playlist.current.made.id) : 'new')}><Icon name="back" size={18} /> <span class="truncate">{playlist.current.name.trim() || 'new playlist'}</span></a>
-			<p id="atlas-help">zoom in and choose a track to hear it or add it.</p>
+			<div class="about" bind:clientHeight={about}><p id="atlas-help">zoom in and choose a track to hear it or add it.</p></div>
 		{:else}
 			<h1>atlas</h1>
-			<p id="atlas-help">the catalog, mapped by sound. zoom in and select a track to play it.</p>
-			{#if summary}<p class="summary">{summary}</p>{/if}
+			<div class="about" bind:clientHeight={about}>
+				<p id="atlas-help">the catalog, mapped by sound. zoom in and select a track to play it.</p>
+				{#if summary}<p class="summary">{summary}</p>{/if}
+			</div>
 		{/if}
 	</header>
 </section>
@@ -210,6 +217,8 @@
 	canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 	header { position: absolute; top: 0; left: 0; display: grid; gap: 0.25rem; max-width: min(36rem, 100%); padding: max(var(--pad), env(safe-area-inset-top)) var(--pad) var(--pad); pointer-events: none; text-shadow: 0 0 0.5rem var(--bg), 0 0 1rem var(--bg), 0 0 1.5rem var(--bg); }
 	header p, .tooltip p { color: var(--muted); }
+	.about { display: grid; gap: 0.25rem; transition: opacity 0.35s; }
+	.moved .about { opacity: 0; }
 	.summary { font-size: var(--t-14); }
 	.back { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.75rem; min-width: 0; color: var(--text); font-size: 1.2rem; font-weight: 700; pointer-events: auto; }
 	.picked { position: absolute; left: 0; bottom: var(--under); width: min(100%, 30rem); padding: 0 var(--pad) var(--pad); }
@@ -226,6 +235,7 @@
 	.notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; }
 	.tooltip { position: absolute; width: min(244px, calc(100% - 16px)); padding: 0.55rem 0.65rem; overflow-wrap: anywhere; pointer-events: none; }
 	.playback-status { position: absolute; left: var(--pad); bottom: calc(var(--under) + var(--bar, 0px) + var(--pad)); max-width: calc(100% - 11rem - 2 * var(--pad)); padding: 0.4rem 0.65rem; pointer-events: none; }
+	@media (prefers-reduced-motion: reduce) { .about { transition: none; } }
 	@media (max-width: 720px) {
 		.atlas { --under: var(--chrome-bottom, 0px); height: 100dvh; margin-bottom: calc(-1 * var(--chrome-bottom, 0px)); }
 	}

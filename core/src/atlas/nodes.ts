@@ -2,7 +2,7 @@
 
 /** the closest two tracks may sit, in map units: near-identical sounds would otherwise share one spot at any zoom */
 export const GAP = 0.02;
-const NEAR = 24;
+const NEAR = 40;
 
 /** Nudges tracks apart until none is closer than `gap`, moving each as little as it can. */
 export function spread(xs: ArrayLike<number>, ys: ArrayLike<number>, gap = GAP, rounds = 60): { x: Float32Array; y: Float32Array } {
@@ -76,12 +76,13 @@ export function nodeField(nodes: NodeSpec[]): NodeField {
   const rank = new Int32Array(n);
   order.forEach((i, k) => { rank[i] = k; });
   const near = new Int32Array(n * NEAR).fill(-1);
-  const reach = GAP * 5;
+  // two of the loudest still meet from this far apart on the smallest map a phone opens to
+  const reach = GAP * 8;
   const grid = cells(x, y, GAP);
   for (let i = 0; i < n; i++) {
     const found: { j: number; d: number }[] = [];
     eachNear(grid, x[i], y[i], reach, j => {
-      if (rank[j] < rank[i]) found.push({ j, d: Math.max(Math.abs(x[j] - x[i]), Math.abs(y[j] - y[i])) });
+      if (rank[j] < rank[i]) found.push({ j, d: Math.max(Math.abs(x[j] - x[i]), Math.abs(y[j] - y[i])) - weight[j] * GAP * 3 });
     });
     found.sort((a, b) => a.d - b.d).slice(0, NEAR).forEach((f, k) => { near[i * NEAR + k] = f.j; });
   }

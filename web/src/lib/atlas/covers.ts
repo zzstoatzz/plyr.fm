@@ -52,12 +52,13 @@ export class Covers {
   /** the art to draw at this many device pixels, or nothing when the track has none */
   picture(url: string, px: number): Picture | undefined {
     if (!url) return;
-    if (px > this.cell * 1.15) {
+    const i = this.spot.get(url);
+    // a cover newer than the sheet is fetched as soon as it's drawn as a cover at all
+    if (px > (i === undefined ? 24 : this.cell * 1.15)) {
       const sharp = this.sharp.get(url);
       if (sharp) return { cv: sharp, x: 0, y: 0, size: SHARP };
       if (sharp === undefined && this.waiting < 8) this.fetch(url);
     }
-    const i = this.spot.get(url);
     if (i === undefined || !this.levels.length) return;
     let level = 0;
     while (level + 1 < this.levels.length && this.cell / 2 ** (level + 1) >= px) level++;

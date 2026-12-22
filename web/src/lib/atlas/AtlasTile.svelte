@@ -5,6 +5,7 @@
 
 	let tile: HTMLAnchorElement;
 	let canvas: HTMLCanvasElement;
+	let caption: HTMLElement;
 	let summary = $state('');
 
 	onMount(() => {
@@ -26,6 +27,7 @@
 				if (!live || !desktop.matches) { if (live) observer.observe(tile); return; }
 				const view = mountAtlas(canvas);
 				destroy = view.destroy;
+				view.renderer.setOverlays({ bottom: caption.offsetHeight * 0.7 });
 				view.renderer.setData(atlas);
 				summary = atlasSummary(atlas);
 			} catch {
@@ -40,7 +42,7 @@
 
 <a class="tile" href={resolve('/(app)/atlas')} bind:this={tile} data-testid="home-atlas" aria-label={summary ? `Open the atlas, ${summary}` : 'Open the atlas'}>
 	<canvas bind:this={canvas} aria-hidden="true"></canvas>
-	<span class="caption">
+	<span class="caption" bind:this={caption}>
 		<span><strong>atlas</strong><small>{summary || 'the catalog, mapped by sound'}</small></span>
 		<Icon name="chevron" size={17} />
 	</span>

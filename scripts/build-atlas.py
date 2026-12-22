@@ -12,6 +12,7 @@
 #     "hdbscan",
 #     "pydantic-settings",
 #     "anthropic",
+#     "pillow",
 # ]
 # ///
 """build next's atlas: a 2D semantic map of the public catalog.
@@ -38,6 +39,7 @@ usage (next-build-atlas.yml runs it daily):
     export DATABASE_URL=postgresql://...      # next's writer login
     export ANTHROPIC_API_KEY=...              # optional: haiku words the names
     export TURBOPUFFER_API_KEY=...            # only with --seed-turbopuffer
+    export CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=...  # stores the cover sheet
     uv run scripts/build-atlas.py [--seed-turbopuffer] [-o atlas.json] [--dry-run]
 """
 
@@ -52,6 +54,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import ai_preferences
+import atlas_covers
 import atlas_frame
 import atlas_labels
 import httpx
@@ -88,6 +91,8 @@ class Settings(BaseSettings):
     turbopuffer_region: str = "api"
     turbopuffer_namespace: str = "plyr-tracks"
     anthropic_api_key: str = ""
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
 
 
 def tpuf_export(settings: Settings) -> list[dict]:
@@ -620,6 +625,22 @@ def main() -> None:
             "nTracks": len(points),
         },
     }
+
+    log("drawing the cover sheet...")
+    covers = atlas_covers.build(client, [p["thumb"] for p in points])
+    if covers:
+        sheet_body, sheet = covers
+        log(f"  {len(sheet['urls'])} covers ({len(sheet_body) / 1024:.0f} KB)")
+        if args.output:
+            Path(args.output).with_suffix(".webp").write_bytes(sheet_body)
+        if not args.dry_run:
+            atlas_covers.store(
+                client,
+                settings.cloudflare_account_id,
+                settings.cloudflare_api_token,
+                sheet_body,
+            )
+        output["sheet"] = sheet
 
     body = json.dumps(output, separators=(",", ":"))
     log(f"\nbuilt the map ({len(body) / 1024:.0f} KB, {len(points)} points)")
