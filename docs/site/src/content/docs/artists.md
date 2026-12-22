@@ -3,8 +3,6 @@ title: "sharing your audio"
 description: "upload, choose who can listen, and get paid"
 ---
 
-whatever you upload is saved to your own account, and stays yours.
-
 ## upload
 
 pick a file, give it a title and a cover, and publish. lossless files also get
@@ -26,7 +24,7 @@ support you, or people who bought it. closed tracks live in a
 
 ## get paid
 
-add a support link (like atprotofans or ko-fi) and buy links for your
+add a support link (like ko-fi) and buy links for your
 releases. they show on your profile and on what you've released.
 
 ![get paid](/media/get-paid-desktop.jpg)

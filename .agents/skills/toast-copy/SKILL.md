@@ -36,7 +36,7 @@ word competes with the thing they actually care about.
    action is a blizzard (the 8-track album upload).
 9. **lowercase, no trailing period, `…` for ongoing work** — house style.
 
-## the repo's API (next: core/src/toast-store.ts, wrapped by web/src/lib/toast.svelte.ts and app/src/toast.ts)
+## the repo's API (core/src/toast-store.ts, wrapped by web/src/lib/toast.svelte.ts and app/src/toast.ts)
 
 - `toast.add(msg, type, duration, action)` → id; `duration=0` = persistent
 - `toast.update(id, msg, type?, duration?)` — mutate in place for progress; pass a duration when the flow ends

@@ -1,6 +1,6 @@
 ---
 name: next-ship-ios
-description: Ship app to nate's iPhone — an over-the-air update for JS-only changes, or a local build on nate's mac uploaded straight to TestFlight — and say "it's on your phone" only after App Store Connect shows the build available to testers. Use whenever a app change should reach TestFlight or installed builds.
+description: Ship app to nate's iPhone — an over-the-air update for JS-only changes, or a local build on nate's mac uploaded straight to TestFlight — and say "it's on your phone" only after App Store Connect shows the build available to testers. Use whenever an app change should reach TestFlight or installed builds.
 metadata:
   author: zzstoatzz
 ---
@@ -8,7 +8,7 @@ metadata:
 # next-ship-ios
 
 `app` ships to one place: the `fm.plyr` app (App Store Connect app `6820399998`) in TestFlight,
-internal group "Team (Expo)", which receives every build automatically. Merged next work has
+internal group "Team (Expo)", which receives every build automatically. Merged work has
 standing approval to ship.
 
 ## the one rule about words
@@ -40,7 +40,7 @@ From a fresh worktree of `origin/main` (never the shared checkout; another threa
 ```sh
 git -C ~/tangled.org/zzstoatzz.io/plyr.fm fetch origin main
 git -C ~/tangled.org/zzstoatzz.io/plyr.fm worktree add --detach ~/tangled.org/plyr-ship-$(date +%s) origin/main
-cd <worktree>/next && bun install --frozen-lockfile && cd app
+cd <worktree> && bun install --frozen-lockfile && cd app
 npx --no-install expo-updates fingerprint:generate --platform ios | jq -r .hash   # ~3 s
 git tag -l 'next-ios/*' --sort=-v:refname | head -1                   # last shipped build
 ```

@@ -3,7 +3,7 @@
 Moderation follows the goals in [the public guide](../../docs/site/src/content/docs/moderation.md)
 and is built on ROOST's tooling: a slim Osprey worker flags, people decide in
 a queue inside plyr.fm, and a labeler signs the result as `moderation.plyr.fm`.
-This page covers the part that exists: the log.
+This page covers the log, the labels and who may write them.
 
 ## the log
 
@@ -27,10 +27,9 @@ after it, so a new report on an acknowledged track reopens it. Decisions on a
 track are written to `plyr_index.track_policies` in the same transaction as
 the entry (`moderation_write_source = 'moderation_log'`), which is what feeds,
 search, radio and stats already read. `allow` lifts copyright de-listing;
-`exclude` keeps a track off list surfaces but not off its own page.
-
-Labels, takedowns and indexing exclusions are not in the vocabulary yet. They
-join when something on next acts on them.
+`exclude` is meant to keep a track off feeds, search and radio while its own
+page still works. On tracks the lookup and playback queries filter it too, so
+today the page doesn't open; on albums and playlists it does.
 
 ## who may write
 
@@ -42,7 +41,7 @@ service and this method, like notifications. `actor` is the verified issuer.
 | `fm.plyr.moderation.createReport` (POST) | anyone signed in | `{subject, reasonType, reason?}`; the subject must be a track, comment or account plyr has seen; one per reporter per subject per day (repeats dropped silently), 30 per reporter per hour |
 | `fm.plyr.moderation.getQueue` (GET) | operators | open subjects, oldest first, `?limit=` up to 200, `?cursor=` from the last page |
 | `fm.plyr.moderation.getSubject` (GET) | operators | every entry for `?subject=` |
-| `fm.plyr.moderation.emitEvent` (POST) | operators | `{subject, action, reason?}`; actions limited to decisions, and allow/exclude only on tracks for now |
+| `fm.plyr.moderation.emitEvent` (POST) | operators | `{subject, action, reason?}`; actions limited to decisions, and allow/exclude only on tracks, albums and playlists |
 
 Writes to one subject (and reports from one reporter) take an advisory lock,
 so the newest log entry is always what listeners see.
@@ -73,8 +72,8 @@ label, in seq order, polled from the table every ~2s. Only labels signed as
 the current `LABELER_DID` go out. No cursor replays every label from the
 start (Bluesky's appview has reconnected without one and skipped labels); a
 cursor past the newest gets `FutureCursor` and the connection closes. Seqs start past
-100000 (migration 0067), above anything prod's labeler served, so a consumer
-returning with prod's cursor after the move gets every label next signs.
+100000 (migration 0067), above anything the previous labeler served, so a
+consumer returning with an old cursor gets every label.
 
 At boot the api signs, as the current `LABELER_DID`, every label the policy
 tables hold that this DID has not (or has since withdrawn): so the moment
@@ -82,10 +81,10 @@ tables hold that this DID has not (or has since withdrawn): so the moment
 under it. Those carry no log entry, so the herald posts nothing about them.
 
 The labeler signs as `moderation.plyr.fm` (`LABELER_DID` in
-`fly.canary.toml`). Its PLC document carries next's `#atproto_label` key and
+`fly.canary.toml`). Its PLC document carries the API's `#atproto_label` key and
 points its `#atproto_labeler` service at `https://api.plyr.fm`, which is
 where Bluesky and other apps read its labels. Only the account can change that
-document: next.plyr.fm/moderation/labeler signs in as moderation.plyr.fm with
+document: plyr.fm/moderation/labeler signs in as moderation.plyr.fm with
 the `identity:*` permission, has Bluesky email the account a code, and signs
 and submits the change with it, keeping the rest of the document as it is.
 
@@ -112,7 +111,6 @@ hide or label anything themselves. the worker runs on a schedule
 cursor, its scan records and Osprey's entity labels in `plyr_moderation`
 (migration 0050).
 
-the first rule is prod's copyright rule: someone else's recording plays through
-the upload for about 48 seconds (or fills most of it), and it isn't the
-uploader's own catalog. while prod still fingerprints every upload, only audio
-next stored itself is scanned here.
+the copyright rule flags someone else's recording that plays through the upload
+for about 48 seconds, or fills most of it, and isn't the uploader's own catalog.
+see [copyright detection](../../docs/internal/moderation/copyright-detection.md).

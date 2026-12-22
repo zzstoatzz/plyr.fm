@@ -3,8 +3,8 @@ title: "building on plyr.fm"
 description: "read the catalog, write records, see how it fits together"
 ---
 
-everything on plyr.fm is a public record in someone's account. you can read it
-from the network directly, or ask plyr.fm, which keeps an index.
+public tracks, likes, playlists and comments are records in people's accounts. you
+can read them from the network directly, or ask plyr.fm, which keeps an index.
 
 - [how plyr.fm works](/developers/how-it-works/): the pieces, in pictures.
 - [quickstart](/developers/quickstart/): one request, no account.

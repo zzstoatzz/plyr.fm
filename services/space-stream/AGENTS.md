@@ -17,6 +17,6 @@ One Durable Object per space. TypeScript, Bun, strict.
   fix the host in the same change.
 - `bun run try` creates and deletes a real space with the lore test accounts. Use only those
   accounts, and load the `secrets` skill before touching their credentials.
-- Deploys are manual (`bun run deploy`) and are the owner's call.
+- Merging to `main` deploys it.
 
 `docs/` holds the protocol the feed speaks and the handoff with open work.

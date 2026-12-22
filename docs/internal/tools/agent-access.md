@@ -24,22 +24,11 @@ immediately. For example: “Neon project discovery is unavailable” is actiona
 “I need more access” is not. After a connector is installed, restart Codex and
 repeat the proof before continuing.
 
-## production upload verification credentials
+## testing with a real account
 
-Read the `secrets` skill before using credentials. A rejected token in `.env`
-does not establish that production authentication is unavailable: inspect the
-canonical encrypted store and its README before asking for a browser login.
-
-The store at `~/tangled.org/zzstoatzz.io/secrets/prod.yaml` contains
-`atproto.plyr_fm.publishing_token`, the production `plyr.fm` publishing account
-credential also consumed by the status workflow. Decrypt into process memory,
-select only that key, and verify `/auth/me` and `/artists/me` with bearer auth.
-Print HTTP status codes only. Do not copy it into `.env` or rotate it merely
-because another token is stale.
-
-Use an authorized, unlisted disposable track for upload/playback verification
-and delete it afterward. Live checks run as the dedicated live-check accounts and
-delete their own test tracks.
+Use the live-check accounts, never someone's own. Read the `secrets` skill
+before touching credentials, print status codes only, and delete any test track
+afterward.
 
 ## environment and resource map
 
@@ -50,7 +39,7 @@ There is no staging; a merge to `main` ships to production. See
 
 | project | ID | purpose |
 |---|---|---|
-| `plyr` | `frosty-math-37367092` | production: next's database is its `next-zig` branch (project was named `plyr-stg` until 2026-12-21) |
+| `plyr` | `frosty-math-37367092` | production, on its `next-zig` branch |
 
 ### Fly.io
 
@@ -67,7 +56,3 @@ There is no staging; a merge to `main` ships to production. See
 | project | production branch | domain |
 |---|---|---|
 | `plyr-fm-next` | see `check-svelte-next.yml` | `plyr.fm`, `www.plyr.fm`, `next.plyr.fm` |
-
-## production deployment
-
-Merge to `main`. Each part's workflow deploys it; there is no release step.

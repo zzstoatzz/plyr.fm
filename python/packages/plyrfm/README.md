@@ -4,7 +4,7 @@ python SDK and CLI for [plyr.fm](https://plyr.fm).
 
 ```bash
 uvx plyrfm tracks list
-uvx plyrfm search "field recordings"
+uvx plyrfm search ambient
 uvx plyrfm tracks get https://plyr.fm/track/trk_...
 ```
 
@@ -98,10 +98,4 @@ public URL. Existing public copies stay public.
 supports concurrent tasks. Await each call. The limit covers file reads, hashing,
 and HTTP writes. An application managing its own AT Protocol OAuth client
 can pass `oauth=session` to the corresponding sync or async constructor.
-See the [protocol and test vector](https://github.com/zzstoatzz/plyr.fm/tree/main/python/protocol).
-
-## what changed in 0.1
-
-plyr.fm's old API is gone, and so are developer tokens (`PLYR_TOKEN`).
-ids are strings now (`trk_...`), revisions and protected storage are gone,
-and public writes use your handle and an app password.
+See the [protocol and test vector](https://tangled.org/plyr.fm/plyr.fm/tree/main/python/protocol).

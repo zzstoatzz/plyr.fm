@@ -5,7 +5,7 @@ forked from [zzstoatzz.io/space-stream](https://tangled.org/zzstoatzz.io/space-s
 - `SPACE_TYPES` (wrangler var) limits which space types the deployment serves; anything else gets `403 SpaceTypeNotServed`. this deployment serves plyr's audio spaces only.
 - the worker is named `plyr-space-stream`.
 - oxlint runs without the vendored anti-slop plugin, which did not come across with the fork.
-
+- merging to `main` deploys it.
 
 a sync service for atproto [permissioned spaces](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data). it follows a space through the space host's update webhooks and serves its records as a websocket of [Jetstream](https://github.com/bluesky-social/jetstream)-shaped events, the arrangement Bluesky describes in [a Jetstream for spaces](https://atproto.com/blog/space-sync). it holds no user sessions: a consumer lends it a delegation token or a client attestation, and the space's authority decides whether that consumer may read.
 
@@ -16,8 +16,8 @@ young, and built on an alpha protocol. a deployment at `space-stream.n8-3e9.work
 requires [bun](https://bun.sh) and a Cloudflare account to deploy to.
 
 ```sh
-git clone https://tangled.org/zzstoatzz.io/space-stream
-cd space-stream && bun install
+git clone https://tangled.org/plyr.fm/plyr.fm
+cd plyr.fm/services/space-stream && bun install
 ```
 
 ## use
@@ -40,4 +40,4 @@ bun run deploy   # wrangler deploy
 
 ## docs
 
-the [docs](https://tangled.org/zzstoatzz.io/space-stream/tree/main/docs) directory holds the protocol the feed speaks and the handoff with open work.
+[docs](docs) holds the protocol the feed speaks and a dated handoff.

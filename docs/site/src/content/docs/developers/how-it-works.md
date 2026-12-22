@@ -30,12 +30,13 @@ sequenceDiagram
   participant index as plyr.fm index
   app->>audio: the audio file
   audio-->>app: a playable copy (lossless files also get an MP3)
-  app->>pds: the original file, and the track record
+  app->>pds: the track record, with the original file if it fits
   pds-->>index: the new track
   index->>index: check the audio matches, then list it
 ```
 
-the original file stays on your PDS. plyr.fm keeps a copy so it can stream it.
+the original goes to your PDS when it's 100 MB or less, and plyr.fm keeps a copy so
+it can stream it. a bigger file is kept by plyr.fm, and your record links to it.
 
 ## who can listen
 

@@ -35,4 +35,4 @@ services these recipes configure, never a deployment database for tests.
 Test application outcomes through store interfaces and persistence semantics
 against the real adapters. For untrusted-input or state-machine changes,
 extend the existing property harness with a regression for the failure mode;
-commands and replay instructions are in the [backend readme](README.md).
+commands and replay instructions are in [testing](docs/testing.md).
