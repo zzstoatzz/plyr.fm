@@ -13,13 +13,13 @@ an audio app on [AT Protocol](https://atproto.com). play tracks, albums and play
 
 ## use
 
-listening needs no account. from a terminal:
+listening needs no account, and neither does reading the API. this week's most liked tracks:
 
 ```sh
-uvx plyrfm tracks top
+curl "https://api.plyr.fm/xrpc/fm.plyr.unspecced.getTopTracks?period=week&limit=5"
 ```
 
-to build on it, start with the [developer docs](https://docs.plyr.fm/developers/). agents can read [llms.txt](https://plyr.fm/llms.txt).
+the [developer docs](https://docs.plyr.fm/developers/) cover the rest, including a [Python SDK and CLI](https://docs.plyr.fm/developers/python/). agents can read [llms.txt](https://plyr.fm/llms.txt).
 
 ## develop
 
