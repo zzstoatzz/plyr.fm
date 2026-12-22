@@ -1,4 +1,5 @@
-# Publishes the status podcast once its transcript is merged. By hand: EPISODE=<path>.
+# Publishes the status podcast's audio once its transcript is merged. By hand on another branch,
+# EPISODE=<path> voices a transcript, to listen to first.
 when:
   - event: push
     branch: main
@@ -22,5 +23,5 @@ cache:
 steps:
   - name: box
     command: .tangled/ci/box up status-episode.yml
-  - name: publish
+  - name: voice or publish
     command: .tangled/ci/box run -e GOOGLE_API_KEY -e PLYR_FM_APP_PASSWORD .tangled/ci/status-episode

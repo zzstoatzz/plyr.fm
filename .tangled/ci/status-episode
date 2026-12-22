@@ -1,23 +1,54 @@
 #!/usr/bin/env bash
-# Voices the transcripts a push to main added to .status_history/episodes, and publishes them as plyr.fm.
-# By hand: EPISODE=.status_history/episodes/<date>.txt, and TITLE for one other than the date's.
+# The status podcast. What gets published is the audio someone listened to, never a new take:
+#
+#   status-episode voice <transcript>   voices it and pushes the audio, with the transcript, to the branch
+#                                       episode-audio/<name>. Nothing is published
+#   status-episode publish              publishes, as plyr.fm, the audio of the transcripts a push to main added
+#   status-episode                      publish on main, voice anywhere else (status-episode.yml)
+#
+# By hand: EPISODE=.status_history/episodes/<date>.txt, TITLE for one other than the date's, and on main
+# DRY_RUN=true to sign in and publish nothing. A changed transcript has to be voiced again before it can go out.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source .tangled/ci/lib.sh
-# DRY_RUN=true, or anywhere but main, signs in and voices it but publishes nothing.
-dry=()
-on_main && [[ "${TANGLED_INPUT_DRY_RUN:-}" != true ]] || dry=(--dry-run)
-: "${GOOGLE_API_KEY:?}" "${PLYR_FM_APP_PASSWORD:?}"
-if [[ -n "${TANGLED_INPUT_EPISODE:-}" ]]; then
-  episodes=("$TANGLED_INPUT_EPISODE")
-else
-  before="$(_pipelines | jq -r --arg me "$TANGLED_PIPELINE_ID" '.pipelines[] | select(.id == $me) | .trigger.oldSha // empty')"
-  [[ -n "$before" ]] || { echo "not a push; name the EPISODE" >&2; exit 1; }
-  git fetch -q --depth=1 origin "$before"
-  mapfile -t episodes < <(git diff --name-only --diff-filter=A "$before" HEAD -- .status_history/episodes)
-fi
-for episode in "${episodes[@]}"; do
-  uv run scripts/generate_tts.py --model "${TANGLED_INPUT_TTS_MODEL:-gemini-3.8-flash-tts}" "$episode" update.wav
-  uv run scripts/upload_status_episode.py update.wav ${TANGLED_INPUT_TITLE:+--title "$TANGLED_INPUT_TITLE"} \
-    --album "$(date +%Y)" --tag ai --description-file "$episode" "${dry[@]}"
-done
+branch_of() { echo "episode-audio/$(basename "$1" .txt)"; }
+
+voice() {
+  : "${GOOGLE_API_KEY:?}"
+  local tree commit
+  uv run scripts/generate_tts.py --model "${TANGLED_INPUT_TTS_MODEL:-gemini-3.8-flash-tts}" "$1" update.wav
+  tree="$(printf '100644 blob %s\t%s\n' "$(git hash-object -w update.wav)" episode.wav "$(git hash-object -w "$1")" episode.txt | git mktree)"
+  commit="$(git -c user.name=plyr.fm -c user.email=noreply@plyr.fm commit-tree -m "audio of $1" "$tree")"
+  sign_in
+  git push -qf origin "$commit:refs/heads/$(branch_of "$1")"
+  echo "voiced $1 on $(branch_of "$1")"
+}
+
+publish() {
+  : "${PLYR_FM_APP_PASSWORD:?}"
+  local episodes before episode dry=()
+  on_main && [[ "${TANGLED_INPUT_DRY_RUN:-}" != true ]] || dry=(--dry-run)
+  if [[ -n "${TANGLED_INPUT_EPISODE:-}" ]]; then
+    episodes=("$TANGLED_INPUT_EPISODE")
+  else
+    before="$(_pipelines | jq -r --arg me "$TANGLED_PIPELINE_ID" '.pipelines[] | select(.id == $me) | .trigger.oldSha // empty')"
+    [[ -n "$before" ]] || { echo "not a push; name the EPISODE" >&2; exit 1; }
+    git fetch -q --depth=1 origin "$before"
+    mapfile -t episodes < <(git diff --name-only --diff-filter=A "$before" HEAD -- .status_history/episodes)
+  fi
+  for episode in "${episodes[@]}"; do
+    git fetch -q --depth=1 origin "refs/heads/$(branch_of "$episode")"
+    git show FETCH_HEAD:episode.txt | cmp - "$episode" || { echo "the audio was made from another transcript; voice it again" >&2; exit 1; }
+    git show FETCH_HEAD:episode.wav > update.wav
+    sha256sum update.wav
+    uv run scripts/upload_status_episode.py update.wav ${TANGLED_INPUT_TITLE:+--title "$TANGLED_INPUT_TITLE"} \
+      --album "$(date +%Y)" --tag ai --description-file "$episode" "${dry[@]}"
+  done
+}
+
+case "${1:-}" in
+  voice) voice "$2" ;;
+  publish) publish ;;
+  "") if on_main; then publish; else voice "${TANGLED_INPUT_EPISODE:?}"; fi ;;
+  *) echo "status-episode: unknown command $1" >&2; exit 64 ;;
+esac

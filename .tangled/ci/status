@@ -34,13 +34,17 @@ case "$1" in
     [[ -s podcast_script.txt ]] || { echo "nothing written"; exit 0; }
     branch="status-maintenance-$(date +%Y%m%d-%H%M%S)"
     mkdir -p .status_history/episodes
-    cp podcast_script.txt ".status_history/episodes/$(date +%F).txt"
+    episode="$(date +%F)"
+    cp podcast_script.txt ".status_history/episodes/$episode.txt"
+    listen="[Listen to it](https://tangled.org/plyr.fm/plyr.fm/raw/episode-audio%2F$episode/episode.wav) first: merging publishes exactly that audio on plyr.fm."
+    .tangled/ci/status-episode voice ".status_history/episodes/$episode.txt" >&2 ||
+      listen="Voicing it failed. Run status-episode.yml on this branch with EPISODE=.status_history/episodes/$episode.txt before merging."
     title="$(head -1 pr_title.txt 2> /dev/null || true)"
     title="${title:-chore: status maintenance}"
     git switch -qc "$branch" && git add docs/STATUS.md .status_history
     section() { [[ ! -s "$2" ]] || printf '\n<details>\n<summary>%s</summary>\n\n%s\n\n</details>\n' "$1" "$(cat "$2")"; }
     {
-      echo "The weekly status update. Merging it publishes the episode below on plyr.fm."
+      echo "The weekly status update, with an episode. $listen"
       [[ ! -s pr_note.txt ]] || { echo; cat pr_note.txt; }
       printf '\nWritten by `%s`.\n' "$model"
       section "podcast transcript" podcast_script.txt
