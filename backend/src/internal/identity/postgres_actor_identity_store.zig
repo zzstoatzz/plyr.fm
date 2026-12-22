@@ -101,9 +101,10 @@ const due_query =
     \\LIMIT $2
 ;
 
-// A display name on the actor's own plyr profile wins over the bsky one, and
-// a profile indexed after the last refresh makes the actor due again, so
-// profile edits show up within one refresher pass.
+// A display name on the actor's own plyr profile wins, then the artist name
+// they had typed on the old plyr.fm (migrations/0080), then the bsky one. A
+// profile indexed after the last refresh makes the actor due again, so a
+// removed name falls back within one refresher pass.
 const save_query =
     \\INSERT INTO plyr_index.actor_identities (
     \\  did, handle, display_name, avatar_url, pds_origin,
@@ -113,6 +114,8 @@ const save_query =
     \\  FROM plyr_index.profile_records AS pr
     \\  WHERE pr.owner_did = $1 AND pr.rkey = 'self' AND NOT pr.deleted
     \\  ORDER BY pr.indexed_at_us DESC LIMIT 1
+    \\), (
+    \\  SELECT name FROM plyr_index.restored_artist_names WHERE did = $1
     \\), $3), $4, $5, $6, $7, 0)
     \\ON CONFLICT (did) DO UPDATE SET
     \\  handle = EXCLUDED.handle,
@@ -138,8 +141,24 @@ const failure_query =
     \\  )
 ;
 
-/// Test fixture matching migrations/0023.
+/// Shows a name the artist just set on their plyr profile without waiting for
+/// the next refresh. An actor with no identity row yet gets it from `save`.
+pub fn showProfileName(conn: *pg.Conn, did: []const u8, name: []const u8) !void {
+    _ = try conn.exec(profile_name_query, .{ did, name });
+}
+
+const profile_name_query =
+    \\UPDATE plyr_index.actor_identities
+    \\SET display_name = left(btrim($2), 640)
+    \\WHERE did = $1 AND btrim($2) <> ''
+;
+
+/// Test fixture matching migrations/0023 and 0080.
 pub fn createTestTable(pool: *pg.Pool) !void {
+    _ = try pool.exec(
+        "CREATE TABLE plyr_index.restored_artist_names (did text PRIMARY KEY, name text NOT NULL)",
+        .{},
+    );
     _ = try pool.exec(
         \\CREATE TABLE plyr_index.actor_identities (
         \\  did text PRIMARY KEY, handle text NOT NULL, display_name text NOT NULL,
@@ -219,6 +238,21 @@ test "PostgreSQL identities prefer the plyr profile name and refresh on profile 
     }, 600, 10_000);
     try expectDisplayName(pool, "bsky name");
     try std.testing.expectEqual(@as(usize, 0), (try store.due(arena.allocator(), 700, 10)).len);
+
+    // The old plyr.fm artist name beats bsky, and a name set on the profile beats both.
+    _ = try pool.exec("INSERT INTO plyr_index.restored_artist_names VALUES ('did:plc:a', 'old artist name')", .{});
+    const identity: Identity = .{
+        .did = "did:plc:a",
+        .handle = "a.example",
+        .display_name = "bsky name",
+        .avatar_url = null,
+        .pds_origin = null,
+    };
+    try store.save(identity, 800, 10_000);
+    try expectDisplayName(pool, "old artist name");
+    _ = try pool.exec("UPDATE plyr_index.profile_records SET display_name = 'plyr name'", .{});
+    try store.save(identity, 900, 10_000);
+    try expectDisplayName(pool, "plyr name");
 }
 
 fn expectDisplayName(pool: *pg.Pool, expected: []const u8) !void {

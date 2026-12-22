@@ -12,7 +12,7 @@ const lexicon_string = @import("../text/lexicon_string.zig");
 pub const max_uri_bytes: usize = 1_000_000;
 
 pub const Record = struct {
-    /// next-only extension: overrides the bsky display name on plyr.
+    /// the artist name on plyr.fm; without one the bsky display name shows.
     display_name: ?[]const u8 = null,
     avatar: ?[]const u8,
     bio: ?[]const u8,

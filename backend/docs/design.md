@@ -52,6 +52,12 @@ proof that the account is up.
 `account_reconciler` leases due accounts from Postgres and checks them. Account
 events on the stream only make a check due sooner.
 
+## which name is shown
+
+An artist's name is the `displayName` in their `fm.plyr.actor.profile` record,
+then the name they typed on the old plyr.fm (`plyr_index.restored_artist_names`,
+filled by migration 0080), then their Bluesky name, then their handle.
+
 ## fetching from other people's servers
 
 Every request to a PDS or DID host goes through `src/internal/net/`: HTTPS only,
