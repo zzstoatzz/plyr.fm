@@ -21,6 +21,8 @@ when:
 
 engine: microvm
 image: nixos
+clone:
+  tags: false
 virtualisation:
   docker: true
 cache:

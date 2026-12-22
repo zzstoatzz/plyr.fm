@@ -34,6 +34,9 @@ case "$1" in
     fi
     ready docker info
     # the image is built once per Dockerfile and kept in the workflow's cache
+    # Any edit to the Dockerfile, a comment included, makes every workflow build and save a new
+    # 0.7 GB copy, and heavypad has room for one set: it refuses saves past 20 GiB and drops a
+    # copy only after 7 days unused. Without a saved copy each run downloads the image again.
     saved=/var/tmp/box/image.tar
     if [[ -f "$saved" ]]; then
       docker load -q -i "$saved"

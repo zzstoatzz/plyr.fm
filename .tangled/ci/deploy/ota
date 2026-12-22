@@ -7,7 +7,7 @@ source .tangled/ci/lib.sh
 : "${EXPO_TOKEN:?}"
 export EXPO_PUBLIC_SITE_URL=https://plyr.fm
 tmp="$(mktemp -d)"
-git fetch -q --tags origin
+git fetch -q --depth=1 origin 'refs/tags/next-ios/*:refs/tags/next-ios/*'
 fingerprint() { npx --no-install expo-updates fingerprint:generate --platform ios | jq -er .hash; }
 head="$(cd apps/ios && fingerprint)"
 # TANGLED_INPUT_BUILD patches an older build, from a branch cut from its tag
