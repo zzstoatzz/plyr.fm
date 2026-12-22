@@ -1,0 +1,19 @@
+# Outside-tester steps for TestFlight. Inputs: COMMAND=external (default) or status, BUILD=<number> (default: newest valid).
+when:
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up testflight.yml
+  - name: testflight
+    command: .tangled/ci/box run -e EXPO_TOKEN -e LIVE_CHECK_PASSWORD 'cd app && node scripts/testflight.mjs "${TANGLED_INPUT_COMMAND:-external}" ${TANGLED_INPUT_BUILD:-}'
