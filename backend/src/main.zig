@@ -372,6 +372,7 @@ test {
     _ = @import("internal/account/reconciler.zig");
     _ = @import("internal/account/repo_status.zig");
     _ = @import("api/public_lists.zig");
+    _ = @import("internal/index/catalog.zig");
     _ = @import("api/response.zig");
     _ = @import("api/router.zig");
     _ = @import("api/xrpc.zig");

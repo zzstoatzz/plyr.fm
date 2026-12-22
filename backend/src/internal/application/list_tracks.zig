@@ -94,7 +94,7 @@ pub fn executeOptions(
     } };
 }
 
-fn parseOptions(allocator: std.mem.Allocator, target: []const u8) !Options {
+pub fn parseOptions(allocator: std.mem.Allocator, target: []const u8) !Options {
     var result: Options = .{};
     var saw_limit = false;
     var saw_cursor = false;

@@ -22,6 +22,12 @@ pub const ListItem = struct {
     created_at_us: i64,
 };
 
+/// a discoverable track with every tag it carries, whatever the listing asks for
+pub const CatalogEntry = struct {
+    item: ListItem,
+    tags: []const []const u8,
+};
+
 pub const Tag = struct {
     name: []const u8,
     track_count: i64,
@@ -42,6 +48,13 @@ pub const TrackStore = struct {
     tags_fn: ?*const fn (*anyopaque, std.mem.Allocator, []const u8, usize, ?tag_cursor.Cursor) Error![]const Tag = null,
 
     latest_by_artists_fn: ?*const fn (*anyopaque, std.mem.Allocator, []const u8, []const []const u8, usize) Error![]const track.Track = null,
+
+    catalog_fn: ?*const fn (*anyopaque, std.mem.Allocator, []const u8, usize) Error![]CatalogEntry = null,
+
+    /// Every track the discovery listing can show, at most `limit` of them.
+    pub fn catalog(self: TrackStore, allocator: std.mem.Allocator, collection: []const u8, limit: usize) Error![]CatalogEntry {
+        return (self.catalog_fn orelse return error.IndexUnavailable)(self.context, allocator, collection, limit);
+    }
 
     /// Each artist's newest listed track, newest first, at most `limit` of them.
     pub fn latestByArtists(self: TrackStore, allocator: std.mem.Allocator, collection: []const u8, dids: []const []const u8, limit: usize) Error![]const track.Track {
