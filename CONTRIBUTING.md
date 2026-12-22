@@ -2,7 +2,7 @@
 
 thanks for considering it. plyr.fm is a small project maintained in spare time, so a few notes up front will save us both effort.
 
-source and [issues](https://tangled.org/plyr.fm/plyr.fm/issues) are on [tangled](https://tangled.org/plyr.fm/plyr.fm). pull requests still land on [github](https://github.com/zzstoatzz/plyr.fm); the tangled copy is read-only for code.
+source, [issues](https://tangled.org/plyr.fm/plyr.fm/issues), pull requests and CI are on [tangled](https://tangled.org/plyr.fm/plyr.fm). [github](https://github.com/zzstoatzz/plyr.fm) is a read-only copy.
 
 setup and checks are in the [README](README.md#develop). this file is just the social/process side.
 
@@ -26,7 +26,7 @@ open an issue or comment on a related one.
 
 ## pull request rules
 
-- branch from `main`; the main branch is protected, so PRs are the only way changes land
+- branch from `main`; PRs are the only way changes land
 - one logical change per PR; split unrelated work
 - include a regression test when fixing a bug
 - run the checks for the part you changed before opening; they are in the [README](README.md#develop)

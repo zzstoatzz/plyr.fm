@@ -3,7 +3,7 @@ name: contribute
 description: Set up an external contribution to plyr.fm using a fork. Use for first-time contributor setup or fork-based pull requests; use change for work in the maintainer’s checkout.
 metadata:
   author: zzstoatzz
-  repo: https://github.com/zzstoatzz/plyr.fm
+  repo: https://tangled.org/plyr.fm/plyr.fm
 ---
 
 # how to contribute to plyr.fm
@@ -19,8 +19,9 @@ check [open issues](https://tangled.org/plyr.fm/plyr.fm/issues) for things to wo
 ## step 2: fork and set up
 
 ```bash
-gh repo fork zzstoatzz/plyr.fm --clone
-cd plyr.fm
+curl -fsSL https://cli.tangled.org/install.sh | sh
+tangled repo fork plyr.fm/plyr.fm
+git clone https://tangled.org/<your handle>/plyr.fm && cd plyr.fm
 just dev
 ```
 
@@ -43,6 +44,6 @@ just check-api    # the api (needs zig)
 
 ## step 5: open a PR
 
-with the user’s authorization to publish, open a PR from your fork to `zzstoatzz/plyr.fm:main`. describe what changed and why.
+with the user’s authorization to publish, open a PR from your fork to `main` of `plyr.fm/plyr.fm` (`tangled pull create -R plyr.fm/plyr.fm`). describe what changed and why. CI on a fork's PR starts once a maintainer approves it.
 
-PRs are the only way changes land — the main branch is protected.
+PRs are the only way changes land.

@@ -34,7 +34,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://plyr.fm"
-Source = "https://github.com/zzstoatzz/plyr.fm/tree/main/python"
+Source = "https://tangled.org/plyr.fm/plyr.fm/tree/main/python"
 Documentation = "https://docs.plyr.fm/developers/python/"
 
 [project.scripts]

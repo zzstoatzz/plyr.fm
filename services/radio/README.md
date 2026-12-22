@@ -39,7 +39,7 @@ The 1GB `radio_data` volume holds the persistent signing key in SQLite. Preserve
 it across deployments and migration; deleting it changes the station public key.
 No production database credentials are supplied to this service. The app has one
 512MB shared-CPU Machine and no redundancy. App-scoped `FLY_API_TOKEN_RADIO` lives
-in GitHub Actions secrets. Shared IPv4/IPv6 and DNS-only CNAMEs route the four hosts
+in the Tangled repo's CI secrets. Shared IPv4/IPv6 and DNS-only CNAMEs route the four hosts
 to `plyr-radio.fly.dev`; Fly terminates TLS for each hostname.
 
 ## Deploy and verify

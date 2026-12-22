@@ -52,7 +52,7 @@ CONSUMES = ("app.bsky.actor.profile",)
 LINKS = (
     ("https://plyr.fm", "linkRoleWebsite", "Website"),
     ("https://docs.plyr.fm", "linkRoleDocs", "Docs"),
-    ("https://github.com/zzstoatzz/plyr.fm", "linkRoleSourceCode", "Source"),
+    ("https://tangled.org/plyr.fm/plyr.fm", "linkRoleSourceCode", "Source"),
     ("https://plyr.fm/manifest.webmanifest", "linkRoleWebManifest", "Web manifest"),
     ("https://plyr.fm/privacy", "linkRolePrivacyPolicy", "Privacy"),
     ("https://plyr.fm/terms", "linkRoleTermsOfService", "Terms"),
