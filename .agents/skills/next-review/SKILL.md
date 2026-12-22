@@ -7,7 +7,7 @@ metadata:
 
 # next-review
 
-Use a fresh reviewer session with the issue and PR diff. Read the diff cold: `gh pr diff NNN` or `git diff origin/main...HEAD`, plus the PR body. Read `app/contributing/decisions.md` first. **Never raise a settled decision as a finding**; if the change contradicts one, say that once and stop.
+Use a fresh reviewer session with the issue and PR diff. Read the diff cold: `tangled pull view NNN -R plyr.fm/plyr.fm` or `git diff origin/main...HEAD`, plus the PR body. Read `app/contributing/decisions.md` first. **Never raise a settled decision as a finding**; if the change contradicts one, say that once and stop.
 
 Check, in order:
 

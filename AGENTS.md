@@ -17,8 +17,9 @@ The commands for each part are in [README.md](README.md#develop).
 ## workflow
 
 - Track work in [Tangled issues](https://tangled.org/plyr.fm/plyr.fm/issues) (`tangled issue -R plyr.fm/plyr.fm`), titled
-  `area[/component]: short summary` in lowercase. Pull requests are on GitHub;
-  never push directly to main.
+  `area[/component]: short summary` in lowercase. Pull requests
+  and CI are there too (`tangled pull`, `tangled pipeline`); GitHub is a
+  read-only copy. Never push directly to main.
 - Title PRs and commits by the area they change (`uploads:`, `player:`,
   `converter:`), never a `next:` prefix.
 - There is no staging. Merging to main ships to production (plyr.fm) through

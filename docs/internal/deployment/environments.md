@@ -16,8 +16,8 @@ namespace, never `fm.plyr.*`.
 ## production
 
 Every deploy runs from CI on a merge to `main` that touches the part, or by
-hand: `.tangled/workflows/*` on [Tangled](https://tangled.org/plyr.fm/plyr.fm/pipelines),
-the rest on GitHub Actions. Never deploy from a laptop.
+hand: `.tangled/workflows/*` on
+[Tangled](https://tangled.org/plyr.fm/plyr.fm/pipelines). Never deploy from a laptop.
 
 | part | workflow | where it runs |
 |---|---|---|
@@ -46,3 +46,7 @@ any of `web/scripts/check-live-*.mjs` by name with
 fixed forward or reverted with another merge; the web deploy logs the
 previous Pages deployment ID for a rollback. There is no preview site either:
 check web changes locally.
+
+A run that dies with `microVM setup failed` never started: heavypad was too
+busy to boot it. Nothing shipped, so start that workflow again with
+`tangled pipeline trigger -R plyr.fm/plyr.fm -r "$(git rev-parse origin/main)" --ref refs/heads/main -w <workflow>.yml`.

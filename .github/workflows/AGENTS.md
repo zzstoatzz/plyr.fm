@@ -1,5 +1,5 @@
 # workflows
 
-A merge to main deploys production; there is no staging. See the
-[environment doc](../../docs/internal/deployment/environments.md) for which
+Only the mirror. CI and deploys are in [`.tangled/workflows`](../../.tangled/workflows);
+the [environment doc](../../docs/internal/deployment/environments.md) says which
 workflow deploys what.

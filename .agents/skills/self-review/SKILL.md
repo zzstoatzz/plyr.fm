@@ -7,7 +7,7 @@ metadata:
 
 # self-review
 
-Read the whole diff as someone who didn't write it: `gh pr diff NNN` (or `git diff main...HEAD`), plus the PR body. Then check, in this order.
+Read the whole diff as someone who didn't write it: `tangled pull view NNN -R plyr.fm/plyr.fm` (or `git diff main...HEAD`), plus the PR body. Then check, in this order.
 
 ## 1. does it do what was asked — no more, no less
 - the user's ask, verbatim, against what the diff delivers. scope quietly narrowed or widened is a finding.

@@ -1,0 +1,26 @@
+name: mirror
+
+# The code lives at https://tangled.org/plyr.fm/plyr.fm, and this copies its main and
+# tags here. GitHub's built-in token can't push a change to a workflow file, so this
+# stays the only one, and changing it means pushing main here by hand once.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: mirror
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: |
+          git fetch https://tangled.org/plyr.fm/plyr.fm refs/heads/main 'refs/tags/*:refs/tags/*'
+          git push origin FETCH_HEAD:refs/heads/main 'refs/tags/*:refs/tags/*'

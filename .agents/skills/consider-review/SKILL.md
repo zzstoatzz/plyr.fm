@@ -12,19 +12,9 @@ check PR feedback and address it.
 
 1. **find the PR**
    - if number provided: use it
-   - otherwise: `gh pr view --json number,title,url`
+   - otherwise: `tangled pull list -R plyr.fm/plyr.fm` and match the branch
 
-2. **gather all feedback** in parallel:
-   ```bash
-   # top-level review comments
-   gh pr view NNN --comments
-
-   # inline code review comments
-   gh api repos/zzstoatzz/plyr.fm/pulls/NNN/comments --jq '.[] | {path: .path, line: .line, body: .body, author: .user.login}'
-
-   # review status
-   gh pr view NNN --json reviews --jq '.reviews[] | {author: .author.login, state: .state, body: .body}'
-   ```
+2. **gather all feedback**: `tangled pull view NNN --comments -R plyr.fm/plyr.fm`
 
 3. **summarize feedback**:
    - blocking issues (changes requested)
