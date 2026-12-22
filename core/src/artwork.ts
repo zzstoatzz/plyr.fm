@@ -77,13 +77,17 @@ export function displayUrl(uri: string, size: number, density: number): string {
 
 /**
  * What to try, in order, for artwork drawn `size` points wide: the sized URL, then the
- * original. A Bluesky avatar tries next's sized copy (which stands in the owner's current
+ * original, then for plyr's own uploads the 96px thumbnail: some old originals are gone from
+ * the bucket while their thumbnail is still there. A Bluesky avatar tries next's sized copy (which stands in the owner's current
  * avatar for a stale CID) and Bluesky's thumbnail; a small one never falls back to the
  * ~1000px original, which costs ten times the bytes of the slot it fills.
  */
 export function artworkSources(uri: string, size: number, density: number): string[] {
   const avatar = bskyAvatarBlob.exec(uri);
-  if (!avatar) return [...new Set([displayUrl(uri, size, density), uri])];
+  if (!avatar) {
+    const canonical = uri.replace(legacyBucket, 'https://images.plyr.fm/images/');
+    return [...new Set([displayUrl(uri, size, density), uri, ...(plyrImage.test(canonical) ? [thumbnailUrl(canonical)] : [])])];
+  }
   const pixels = size * density;
   // next's copy comes in 96 too, for slots Bluesky's thumbnail would fill
   const copy = pixels <= THUMBNAIL_MAX_SIZE ? `${coverUrl(avatar[1], avatar[2])}&avatar=1&w=${THUMBNAIL_MAX_SIZE}` : displayUrl(uri, size, density);

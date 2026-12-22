@@ -1,6 +1,7 @@
 import { memo, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View, type ImageStyle } from 'react-native';
 import Svg, { Circle, Defs, G, Path, RadialGradient, Stop, Text as SvgText } from 'react-native-svg';
+import { thumbnailUrl } from '@plyr/next-core/artwork';
 import { faceTint, hueColors, inkOf, lighten, rgba, type HueColors } from '@plyr/next-core/atlas/palette';
 import type { AtlasArtist } from '@plyr/next-core/atlas/types';
 import { Text } from '../Text';
@@ -54,7 +55,7 @@ export const AtlasLayers = memo(function AtlasLayers({ atlas, scene, fontFamily,
         </G>
         : <Path key={dot.step} d={dot.d} fill="none" strokeLinecap="round" stroke={rgba(inkOf(hue(dot.step)), 1)} strokeOpacity={0.8} strokeWidth={scene.dotWidth} />)}
     </Svg>
-    {scene.covers.map(c => <Image key={c.i} source={{ uri: atlas.data.points[c.i].thumb }} accessibilityIgnoresInvertColors
+    {scene.covers.map(c => <PointCover key={c.i} uri={atlas.data.points[c.i].thumb}
       style={{ position: 'absolute', left: c.x - c.size / 2, top: c.y - c.size / 2, width: c.size, height: c.size, borderRadius: Math.max(2, c.size * 0.08), opacity: scene.coverAlpha }} />)}
     {scene.faces.map(f => <Face key={atlas.data.artists[f.i].did} artist={atlas.data.artists[f.i]} x={f.x} y={f.y} r={f.r} dark={dark} fontFamily={fontFamily} />)}
     <Svg width={W} height={H} style={StyleSheet.absoluteFill}>
@@ -68,6 +69,12 @@ export const AtlasLayers = memo(function AtlasLayers({ atlas, scene, fontFamily,
     </Svg>
   </View>;
 });
+
+/** a track's cover, or its stored thumbnail when an old upload's original is gone */
+function PointCover({ uri, style }: { uri: string; style: ImageStyle }) {
+  const [missing, setMissing] = useState(false);
+  return <Image source={{ uri: missing ? thumbnailUrl(uri) : uri }} accessibilityIgnoresInvertColors onError={() => setMissing(true)} style={style} />;
+}
 
 /** an artist's face, or a tinted disk with their initial while it loads or when they have none */
 function Face({ artist, x, y, r, dark, fontFamily }: { artist: AtlasArtist; x: number; y: number; r: number; dark: boolean; fontFamily?: string }) {

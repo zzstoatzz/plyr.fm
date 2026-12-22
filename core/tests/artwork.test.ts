@@ -77,11 +77,21 @@ test('a small bluesky avatar tries next\'s copy, then bluesky\'s thumbnail, neve
   assert.deepEqual(artworkSources('https://example.com/a.jpg', 52, 2), ['https://example.com/a.jpg']);
 });
 
+test('a plyr upload whose original is gone ends on its stored thumbnail', () => {
+  const original = 'https://images.plyr.fm/images/46848fb2bcc66ae1.jpeg';
+  const thumbnail = 'https://images.plyr.fm/images/46848fb2bcc66ae1_thumb.webp';
+  assert.deepEqual(artworkSources(original, 300, 2), ['https://images.plyr.fm/cdn-cgi/image/width=640,quality=82,format=auto/images/46848fb2bcc66ae1.jpeg', original, thumbnail]);
+  assert.deepEqual(artworkSources(original, 40, 2), [thumbnail, original]);
+  const legacy = 'https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/images/46848fb2bcc66ae1.jpeg';
+  assert.equal(artworkSources(legacy, 300, 2).at(-1), thumbnail);
+});
+
 test('now playing artwork offers a sized copy before the original', () => {
   const plyr = 'https://images.plyr.fm/images/46848fb2bcc66ae1.jpeg';
   assert.deepEqual(nowPlayingArtwork(plyr), [
     { src: 'https://images.plyr.fm/cdn-cgi/image/width=640,quality=82,format=auto/images/46848fb2bcc66ae1.jpeg', sizes: '512x512' },
     { src: plyr },
+    { src: 'https://images.plyr.fm/images/46848fb2bcc66ae1_thumb.webp' },
   ]);
   const copy = 'https://media.plyr.fm/images/bafkreifbec5sqkptigb5akdpouwbpw3loe44blnlsquk3spgt6ezeefyuq?did=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
   assert.deepEqual(nowPlayingArtwork(copy), [{ src: `${copy}&w=640`, sizes: '512x512' }, { src: copy }]);
