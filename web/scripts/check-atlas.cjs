@@ -52,10 +52,9 @@ async function verify(browser, origin, width) {
     await page.getByText('1 track · 1 region · 1 cluster', { exact: true }).waitFor();
     const box = await canvas.boundingBox();
     assert.ok(box && box.width > 300 && box.height > 400);
-    // the fit keeps the catalog clear of the floating title and the bottom controls (and phone tabs/dock)
-    const [top, under] = await page.evaluate(() => [document.querySelector('.atlas header').clientHeight, document.querySelector('.atlas .under').clientHeight]);
-    const cap = px => Math.min(px, box.height / 3);
-    const position = { x: box.width / 2, y: box.height / 2 + (cap(top) - cap(under + 64)) / 2 };
+    // one track sits in the middle of the map, above the phone's tabs and dock
+    const under = await page.evaluate(() => document.querySelector('.atlas .under').clientHeight);
+    const position = { x: box.width / 2, y: (box.height - under) / 2 };
     const frame = await page.getByTestId('app-frame').boundingBox();
     const nav = await page.getByRole('navigation', { name: 'Main navigation' }).boundingBox();
     assert.ok(Math.abs(box.y) < 1, 'the atlas starts at the top of the page');
@@ -79,6 +78,7 @@ async function verify(browser, origin, width) {
     await dock.getByRole('button', { name: 'Pause', exact: true }).waitFor();
     assert.equal(selections, phone ? 1 : 2, 'track playback uses the resolved Next identity');
     await page.getByRole('button', { name: 'Zoom in' }).click();
+    await page.getByRole('button', { name: 'Show the whole map' }).click();
     await canvas.press('ArrowRight');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     await page.screenshot({ path: path.join(output, width + '-atlas.png') });

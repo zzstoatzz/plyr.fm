@@ -13,25 +13,108 @@ export function viewScale(view: AtlasView, width: number, height: number): numbe
   return Math.min(width, height) * 0.42 * view.zoom;
 }
 
-/** Tukey's fences on one axis: the main body of the catalog, leaving a far-off cluster outside */
-function bodyRange(values: ArrayLike<number>): [number, number] {
-  const sorted = Float64Array.from(values).sort();
-  const at = (f: number) => sorted[Math.round(f * (sorted.length - 1))];
-  const reach = 1.5 * (at(0.75) - at(0.25));
-  const inside = sorted.filter(v => v >= at(0.25) - reach && v <= at(0.75) + reach);
-  return [inside[0], inside[inside.length - 1]];
+export interface ScreenRect { x: number; y: number; w: number; h: number }
+
+export interface FitOptions {
+  /** pixels covered along the whole top and bottom edges */
+  top?: number;
+  bottom?: number;
+  /** overlays no track may sit under; the map can still run beside them */
+  keepOut?: ScreenRect[];
+  /** every track, far-off islands included */
+  whole?: boolean;
 }
 
-/** The opening view: frames the main clusters, clear of overlays `top` and `bottom` pixels deep. */
-export function fitView(xs: ArrayLike<number>, ys: ArrayLike<number>, width: number, height: number, top = 0, bottom = 0): AtlasView {
-  const [xMin, xMax] = bodyRange(xs);
-  const [yMin, yMax] = bodyRange(ys);
-  const spanX = Math.max(0.01, xMax - xMin);
-  const spanY = Math.max(0.01, yMax - yMin);
+/** clumps further apart than this share of the map are separate */
+const ISLAND_GAP = 0.1;
+/** a separate clump this size is part of the catalog's body, however far off it sits */
+const BODY_SHARE = 0.1;
+
+/**
+ * The tracks in the main body of the map. How far a small clump lands from the rest says little
+ * (UMAP keeps neighbours, not distances), so one shouldn't decide how big everything else is drawn.
+ */
+export function mainBody(xs: ArrayLike<number>, ys: ArrayLike<number>): number[] {
+  const all = Array.from(xs, (_, i) => i);
+  const [x0, x1, y0, y1] = boundsOf(xs, ys, all);
+  const size = Math.max(x1 - x0, y1 - y0) * ISLAND_GAP;
+  if (!(size > 0)) return all;
+  const cells = new Map<string, number[]>();
+  for (const i of all) {
+    const key = `${Math.floor((xs[i] - x0) / size)},${Math.floor((ys[i] - y0) / size)}`;
+    const cell = cells.get(key);
+    if (cell) cell.push(i);
+    else cells.set(key, [i]);
+  }
+  // cells that touch belong to one clump
+  const clumps: number[][] = [];
+  for (const start of [...cells.keys()]) {
+    if (!cells.has(start)) continue;
+    const clump: number[] = [];
+    const queue = [start];
+    while (queue.length) {
+      const key = queue.pop()!;
+      const cell = cells.get(key);
+      if (!cell) continue;
+      cells.delete(key);
+      for (const i of cell) clump.push(i);
+      const [gx, gy] = key.split(',').map(Number);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) queue.push(`${gx + dx},${gy + dy}`);
+    }
+    clumps.push(clump);
+  }
+  const largest = Math.max(...clumps.map(c => c.length));
+  return clumps.filter(c => c.length === largest || c.length >= all.length * BODY_SHARE).flat();
+}
+
+function boundsOf(xs: ArrayLike<number>, ys: ArrayLike<number>, ids: number[]): [number, number, number, number] {
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const i of ids) {
+    x0 = Math.min(x0, xs[i]);
+    x1 = Math.max(x1, xs[i]);
+    y0 = Math.min(y0, ys[i]);
+    y1 = Math.max(y1, ys[i]);
+  }
+  return [x0, x1, y0, y1];
+}
+
+/** where the map may slide within its spare room, nearest the middle first */
+const SLIDES = [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1]
+  .flatMap((x, _, all) => all.map(y => [x, y]))
+  .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+
+/** The opening view: the main body of the map, as large as fits clear of the overlays. */
+export function fitView(xs: ArrayLike<number>, ys: ArrayLike<number>, width: number, height: number, { top = 0, bottom = 0, keepOut = [], whole = false }: FitOptions = {}): AtlasView {
+  const ids = whole ? Array.from(xs, (_, i) => i) : mainBody(xs, ys);
+  const [x0, x1, y0, y1] = boundsOf(xs, ys, ids);
+  const spanX = Math.max(0.01, x1 - x0);
+  const spanY = Math.max(0.01, y1 - y0);
   const base = Math.min(width, height) * 0.42;
   const [t, b] = [top, bottom].map(px => Math.min(px, height / 3));
-  const zoom = Math.max(MIN_ZOOM, Math.min(4, Math.min((0.9 * width) / (spanX * base), (0.86 * (height - t - b)) / (spanY * base))));
-  return { zoom, panX: -(xMin + xMax) / 2, panY: -(yMin + yMax) / 2 + (t - b) / 2 / (base * zoom) };
+  const roomX = 0.9 * width;
+  const roomY = 0.86 * (height - t - b);
+  const largest = Math.max(MIN_ZOOM, Math.min(4, Math.min(roomX / (spanX * base), roomY / (spanY * base))));
+  const at = (zoom: number, slideX = 0, slideY = 0): AtlasView => {
+    const scale = base * zoom;
+    const x = slideX * Math.max(0, roomX - spanX * scale) / 2;
+    const y = slideY * Math.max(0, roomY - spanY * scale) / 2 + (t - b) / 2;
+    return { zoom, panX: x / scale - (x0 + x1) / 2, panY: y / scale - (y0 + y1) / 2 };
+  };
+  const clear = (view: AtlasView) => {
+    const scale = base * view.zoom;
+    return !ids.some(i => {
+      const x = width / 2 + (xs[i] + view.panX) * scale;
+      const y = height / 2 + (ys[i] + view.panY) * scale;
+      return keepOut.some(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    });
+  };
+  for (let zoom = largest; zoom >= Math.max(MIN_ZOOM, largest / 3); zoom *= 0.97) {
+    for (const [x, y] of SLIDES) {
+      const view = at(zoom, x, y);
+      if (clear(view)) return view;
+    }
+  }
+  return at(largest);
 }
 
 /**
