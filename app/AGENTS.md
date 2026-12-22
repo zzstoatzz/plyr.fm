@@ -25,10 +25,10 @@ Get an independent `next-review` before merging.
 
 ## checks
 
-From `app`, run `bun run lint`, `bun run check` and `bun run test`.
+From the repository root, run `just check-app`.
 Platform changes also need the affected simulator or device check. See
 [contributing/checks.md](contributing/checks.md).
 
-See the [client readme](README.md) for local/native commands and player
-navigation. Keep detailed feature contracts there or in the owning design
-document rather than expanding these instructions.
+What is settled is in [contributing/decisions.md](contributing/decisions.md).
+Add to it, or to the owning design document, rather than expanding these
+instructions.

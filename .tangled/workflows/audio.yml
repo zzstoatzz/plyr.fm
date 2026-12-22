@@ -1,0 +1,39 @@
+# The audio and image workers.
+when:
+  - event: pull_request
+    branch: main
+    paths:
+      - "services/audio/**"
+      - "core/src/audio-format.ts"
+      - "core/src/audio-format.gen.ts"
+      - ".tangled/workflows/audio.yml"
+  - event: push
+    branch: main
+    paths:
+      - "services/audio/**"
+      - "core/src/audio-format.ts"
+      - "core/src/audio-format.gen.ts"
+      - ".tangled/workflows/audio.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up
+  - name: check
+    command: |
+      .tangled/ci/box run '
+        bun install --frozen-lockfile
+        cd services/audio && npm ci && npm run check && npm test
+        node --experimental-strip-types --test scripts/*node-check.mjs
+        npx --no-install wrangler deploy --dry-run
+      '

@@ -29,6 +29,13 @@ export function settle(view: AtlasView, live: Live, width: number, height: numbe
   return { zoom: view.zoom * live.s, panX: (cx - width / 2) / next, panY: (cy - height / 2) / next };
 }
 
+/** how far to move the map drawn at `view` for it to show `to`; `settle` undoes this */
+export function headTo(view: AtlasView, to: AtlasView, width: number, height: number): Live {
+  const s = to.zoom / view.zoom;
+  const scale = viewScale(to, width, height);
+  return { s, tx: (1 - s) * width / 2 + (to.panX - view.panX) * scale, ty: (1 - s) * height / 2 + (to.panY - view.panY) * scale };
+}
+
 /** true once the moved drawing would show an edge past its overscan, or has been scaled enough to blur */
 export function strayed(live: Live, width: number, height: number, overscan: number): boolean {
   if (live.s < 0.6 || live.s > 1.6) return true;

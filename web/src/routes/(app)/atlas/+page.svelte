@@ -7,6 +7,7 @@
 	import type { AtlasData } from '@plyr/next-core/atlas/types';
 	import { api } from '$lib/api';
 	import { player } from '$lib/player.svelte';
+	import Icon from '$lib/ui/Icon.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 
 	let canvas: HTMLCanvasElement;
@@ -18,7 +19,9 @@
 	let starting = $state('');
 	let playbackError = $state('');
 	let tooltip = $state<{ x: number; y: number; name: string; detail: string }>();
-	let headerHeight = $state(0);
+	let stage = $state({ width: 0, height: 0 });
+	let header = $state({ width: 0, height: 0 });
+	let controls = $state({ width: 0, height: 0 });
 	let underChrome = $state(0);
 	let pending: AbortController | undefined;
 	const summary = $derived(data ? atlasSummary(data) : '');
@@ -27,7 +30,14 @@
 	]);
 
 	$effect(() => {
-		if (data) map?.renderer.setInsets(headerHeight, underChrome + 64);
+		if (!data) return;
+		map?.renderer.setOverlays({
+			bottom: underChrome,
+			keepOut: [
+				{ x: 0, y: 0, w: header.width, h: header.height },
+				{ x: stage.width - controls.width, y: stage.height - underChrome - controls.height, w: controls.width, h: controls.height }
+			]
+		});
 	});
 
 	onMount(() => {
@@ -100,6 +110,7 @@
 		if (move) map?.renderer.panBy(...move);
 		else if (event.key === '+' || event.key === '=') map?.renderer.zoomBy(1.25);
 		else if (event.key === '-') map?.renderer.zoomBy(0.8);
+		else if (event.key === '0') map?.renderer.showWhole();
 		else return;
 		event.preventDefault();
 	}
@@ -109,7 +120,7 @@
 
 <section class="atlas">
 	<div class="under" aria-hidden="true" bind:clientHeight={underChrome}></div>
-	<div class="stage">
+	<div class="stage" bind:clientWidth={stage.width} bind:clientHeight={stage.height}>
 		<canvas bind:this={canvas} tabindex={data ? 0 : -1} aria-label="Catalog atlas" aria-describedby="atlas-help" onkeydown={keys}></canvas>
 		{#if !data}
 			<div class="notice">
@@ -119,15 +130,16 @@
 				{:else}<Loading label="loading the atlas" />{/if}
 			</div>
 		{:else}
-			<div class="zoom">
+			<div class="corner" bind:clientWidth={controls.width} bind:clientHeight={controls.height}><div class="zoom">
 				<button class="icon-button" type="button" aria-label="Zoom in" onclick={() => map?.renderer.zoomBy(1.25)}>+</button>
 				<button class="icon-button" type="button" aria-label="Zoom out" onclick={() => map?.renderer.zoomBy(0.8)}>−</button>
-			</div>
+				<button class="icon-button" type="button" aria-label="Show the whole map" title="show the whole map" onclick={() => map?.renderer.showWhole()}><Icon name="fit" size={18} /></button>
+			</div></div>
 		{/if}
 		{#if tooltip}<div class="tooltip" style:left={tooltip.x + 'px'} style:top={tooltip.y + 'px'}><strong>{tooltip.name}</strong><p>{tooltip.detail}</p></div>{/if}
 		{#if starting || playbackError}<p class="playback-status" role="status">{starting ? `starting ${starting}…` : playbackError}</p>{/if}
 	</div>
-	<header bind:clientHeight={headerHeight}>
+	<header bind:clientWidth={header.width} bind:clientHeight={header.height}>
 		<h1>atlas</h1>
 		<p id="atlas-help">the catalog, mapped by sound. zoom in and select a track to play it.</p>
 		{#if summary}<p class="summary">{summary}</p>{/if}
@@ -144,12 +156,13 @@
 	header { position: absolute; top: 0; left: 0; display: grid; gap: 0.25rem; max-width: min(36rem, 100%); padding: max(var(--pad), env(safe-area-inset-top)) var(--pad) var(--pad); pointer-events: none; text-shadow: 0 0 0.5rem var(--bg), 0 0 1rem var(--bg), 0 0 1.5rem var(--bg); }
 	header p, .tooltip p { color: var(--muted); }
 	.summary { font-size: var(--t-14); }
-	.zoom { position: absolute; right: var(--pad); bottom: calc(var(--under) + var(--pad)); display: flex; gap: 0.15rem; }
+	.corner { position: absolute; right: 0; bottom: var(--under); padding: var(--pad); pointer-events: none; }
+	.zoom { display: flex; gap: 0.15rem; pointer-events: auto; }
 	.zoom, .tooltip, .playback-status { border: 1px solid var(--line); border-radius: 0.65rem; background: color-mix(in srgb, var(--surface) 82%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 	.zoom button { font-size: 1.35rem; }
 	.notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; }
 	.tooltip { position: absolute; width: min(244px, calc(100% - 16px)); padding: 0.55rem 0.65rem; overflow-wrap: anywhere; pointer-events: none; }
-	.playback-status { position: absolute; left: var(--pad); bottom: calc(var(--under) + var(--pad)); max-width: calc(100% - 8rem - 2 * var(--pad)); padding: 0.4rem 0.65rem; pointer-events: none; }
+	.playback-status { position: absolute; left: var(--pad); bottom: calc(var(--under) + var(--pad)); max-width: calc(100% - 11rem - 2 * var(--pad)); padding: 0.4rem 0.65rem; pointer-events: none; }
 	@media (max-width: 720px) {
 		.atlas { --under: var(--chrome-bottom, 0px); height: 100dvh; margin-bottom: calc(-1 * var(--chrome-bottom, 0px)); }
 	}

@@ -1,0 +1,41 @@
+# The iOS and Android client: checks, and a bundle of each.
+when:
+  - event: pull_request
+    branch: main
+    paths:
+      - "app/**"
+      - "core/**"
+      - "scripts/check-boundaries.mjs"
+      - "scripts/check-play-controls.mjs"
+      - "scripts/check-parity.mjs"
+      - "scripts/check-pagination.mjs"
+      - "package.json"
+      - "bun.lock"
+      - "vendor/**"
+      - "patches/**"
+      - ".tangled/workflows/app.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up
+  - name: install
+    command: .tangled/ci/box run 'bun install --frozen-lockfile'
+  - name: check
+    command: |
+      .tangled/ci/box run '
+        for check in boundaries play-controls pagination parity; do bun run check:$check; done
+        cd app && bun run lint && bun run check && bun run test
+      '
+  - name: bundle iOS and Android
+    command: .tangled/ci/box run 'cd app && bun run expo export --platform ios --platform android --output-dir /tmp/native'

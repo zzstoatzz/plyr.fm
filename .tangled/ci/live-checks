@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# live-checks <after>: check plyr.fm itself in a browser, signed in as the live-check account, after web, audio, processing or api shipped, or nightly.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source .tangled/ci/lib.sh
+on_main || { echo "not main; plyr.fm is checked from main only"; exit 0; }
+my_turn live.yml
+case "${1:?}" in
+  web) checks=(owned playback playing-elsewhere closed-owner access-picker terms not-found short-links home-rail
+    artist-page images upload-page radio upload-steps album-upload) ;;
+  audio | processing) checks=(album-upload) ;;
+  api) checks=(space-sync) ;;
+  nightly) checks=(upload-consent jam like publish album-upload) ;;
+  *) read -ra checks <<< "$1" ;; # any of web/scripts/check-live-<name>.mjs
+esac
+bun install --frozen-lockfile
+cd web
+# owned looks at every surface, WebKit included; publish plays AAC, which only branded Chrome decodes
+[[ " ${checks[*]} " != *" owned "* ]] || bun run playwright install --with-deps webkit
+[[ " ${checks[*]} " != *" publish "* ]] || bun run playwright install --with-deps chrome
+failed=()
+for check in "${checks[@]}"; do
+  echo "== $check"
+  channel=()
+  [[ "$check" != publish ]] || channel=(PLAYWRIGHT_CHANNEL=chrome)
+  # every check runs even when an earlier one fails, so one failure never hides another
+  env "${channel[@]}" timeout 1500 node "scripts/check-live-$check.mjs" || failed+=("$check")
+done
+# whatever happened above, no test track stays on the account
+node scripts/sweep-live-test-tracks.mjs || failed+=(sweep)
+[[ ${#failed[@]} == 0 ]] || { echo "failed: ${failed[*]}" >&2; exit 1; }

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# plyr.fm's permission sets, as com.atproto.lexicon.schema records in its own repo, where account hosts look up include:fm.plyr.* at sign-in.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source .tangled/ci/lib.sh
+ship lexicons.yml lexicons/permission-sets
+pds=https://pds.plyr.fm
+session="$(jq -n '{identifier: "plyr.fm", password: env.PLYR_FM_APP_PASSWORD}' |
+  curl -fsS "$pds/xrpc/com.atproto.server.createSession" -H 'content-type: application/json' -d @-)"
+did="$(jq -r .did <<< "$session")"
+token="$(jq -r .accessJwt <<< "$session")"
+# hosts find the schemas through _lexicon.plyr.fm, which has to name this account
+txt="$(dig +short TXT _lexicon.plyr.fm | tr -d '"')"
+[[ "$txt" == "did=$did" ]] || { echo "_lexicon.plyr.fm is '$txt', expected did=$did" >&2; exit 1; }
+for file in lexicons/permission-sets/*.json; do
+  jq --arg did "$did" '{repo: $did, collection: "com.atproto.lexicon.schema", rkey: .id, record: ({"$type": "com.atproto.lexicon.schema"} + .)}' "$file" |
+    curl -fsS "$pds/xrpc/com.atproto.repo.putRecord" -H 'content-type: application/json' -H "authorization: Bearer $token" -d @- |
+    jq -r '"published \(.uri) \(.cid)"'
+done

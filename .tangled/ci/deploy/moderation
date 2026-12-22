@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The MCP server moderators connect their agents to. It holds no credential.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source .tangled/ci/lib.sh
+ship moderation.yml services/moderation
+export FLY_API_TOKEN="${FLY_API_TOKEN_MODERATION_MCP:?}"
+app=plyr-next-moderation-mcp
+cd services/moderation
+flyctl deploy --remote-only --ha=false --app "$app" .
+curl -fsS --retry 20 --retry-delay 3 --retry-all-errors "https://$app.fly.dev/health"
+status="$(curl -s -o /dev/null -w '%{http_code}' -X POST "https://$app.fly.dev/mcp" \
+  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')"
+[[ "$status" == 401 ]] || { echo "expected 401 without a key, got $status" >&2; exit 1; }

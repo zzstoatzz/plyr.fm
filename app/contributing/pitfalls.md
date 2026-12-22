@@ -1,6 +1,6 @@
 # pitfalls
 
-Things that cost real time on the next client. One line each, with what to do
+Things that cost real time on the app and the site. One line each, with what to do
 instead. Add one when something bites.
 
 ## judging a change
@@ -51,15 +51,15 @@ instead. Add one when something bites.
 
 ## network and data
 
-- **The Next API allows only the configured origins and
+- **Signed-in API calls work only from the configured origins and
   `http://127.0.0.1:5174`.** Use that port locally, and a proxy for a phone on
   the LAN, instead of widening CORS.
 - **The API returns full-size artwork only.** Thumbnails are at
   `images.plyr.fm/images/<id>_thumb.webp`.
 - **A missing PDS capability is not "this account syncs on-device".** No basic
   feature may depend on a capability only some PDSes offer.
-- **Records are shared with production.** Keep published lexicon shapes and
-  preserve fields Next doesn't know.
+- **Other apps write to the same records.** Keep published lexicon shapes and
+  preserve fields this app doesn't know.
 - **A new scope part breaks fresh sign-ins on zds for up to 10 minutes.** zds
   caches client metadata and refuses any part it doesn't list. Register a part
   (or a permission set's include) one deploy before sign-in asks for it.

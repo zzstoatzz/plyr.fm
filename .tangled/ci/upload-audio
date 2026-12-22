@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Publishes update.wav from the repo root as a plyr.fm track, straight to plyr.fm's PDS.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source .tangled/ci/lib.sh
+[[ "${TANGLED_REPO_REPO_DID:-}" == did:plc:57rt2keveaeka644peo7xulb ]] || { echo "only from plyr.fm's own repo" >&2; exit 1; }
+[[ -f update.wav ]] || { echo "no update.wav at the repo root" >&2; exit 1; }
+args=(--title "${TANGLED_INPUT_TITLE:?}" --album "${TANGLED_INPUT_ALBUM:-$(date +%Y)}")
+IFS=, read -ra tags <<< "${TANGLED_INPUT_TAGS:-ai}"
+for tag in "${tags[@]}"; do args+=(--tag "$(xargs <<< "$tag")"); done
+# the rkey of an earlier track to delete first
+[[ -z "${TANGLED_INPUT_DELETE_TRACK_ID:-}" ]] || args+=(--delete-rkey "$TANGLED_INPUT_DELETE_TRACK_ID")
+uv run scripts/upload_status_episode.py update.wav "${args[@]}"

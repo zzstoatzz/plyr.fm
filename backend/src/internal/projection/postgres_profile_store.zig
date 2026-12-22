@@ -6,6 +6,7 @@ const postgres_test_lock = @import("../testing/postgres_lock.zig");
 const zat = @import("zat");
 const profile_change = @import("profile_change.zig");
 const profile_store = @import("profile_store.zig");
+const actor_identity = @import("../identity/postgres_actor_identity_store.zig");
 
 const ApplyResult = profile_store.ApplyResult;
 const ProfileStore = profile_store.ProfileStore;
@@ -157,7 +158,13 @@ fn applyRecord(conn: *pg.Conn, write: RecordWrite) ProfileStore.Error!ApplyResul
         std.log.err("profile projection upsert failed: {}", .{err});
         return error.ProjectionUnavailable;
     };
-    if (affected == 1) return .applied;
+    if (affected == 1) {
+        if (write.display_name) |name| actor_identity.showProfileName(conn, write.owner_did, name) catch |err| {
+            std.log.err("profile name update failed: {}", .{err});
+            return error.ProjectionUnavailable;
+        };
+        return .applied;
+    }
     if (affected != 0) return error.CorruptProjection;
     return classifyReplay(conn, write);
 }
@@ -258,6 +265,8 @@ test "PostgreSQL profile projection replaces records and keeps tombstones" {
     defer _ = pool.exec("DROP SCHEMA IF EXISTS plyr_index CASCADE", .{}) catch null;
     _ = try pool.exec("CREATE SCHEMA plyr_index", .{});
     try createTestTable(pool);
+    try actor_identity.createTestTable(pool);
+    try actor_identity.insertTestIdentity(pool, "did:plc:artist", "artist.example", "bsky name", null);
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
@@ -271,10 +280,13 @@ test "PostgreSQL profile projection replaces records and keeps tombstones" {
     try std.testing.expectEqual(ApplyResult.applied, try implementation.store().apply(a, upsert));
     try std.testing.expectEqual(ApplyResult.idempotent, try implementation.store().apply(a, upsert));
     try expectProfile(pool, "one", &rev_1.str(), false);
-    const newer = profileUpsert("two", &rev_2.str(), commit_2, 2_000);
+    try expectShownName(pool, "bsky name");
+    var newer = profileUpsert("two", &rev_2.str(), commit_2, 2_000);
+    newer.upsert.display_name = " plyr name ";
     try std.testing.expectEqual(ApplyResult.applied, try implementation.store().apply(a, newer));
     try std.testing.expectEqual(ApplyResult.stale, try implementation.store().apply(a, upsert));
     try expectProfile(pool, "two", &rev_2.str(), false);
+    try expectShownName(pool, "plyr name");
     const deletion: profile_change.Change = .{ .delete = .{
         .record_uri = "at://did:plc:artist/fm.plyr.dev.actor.profile/self",
         .owner_did = "did:plc:artist",
@@ -323,6 +335,12 @@ fn expectProfile(pool: *pg.Pool, bio: ?[]const u8, rev: []const u8, deleted: boo
     try std.testing.expect(optionalEql(try row.get(?[]const u8, 0), bio));
     try std.testing.expectEqualStrings(rev, try row.get([]const u8, 1));
     try std.testing.expectEqual(deleted, try row.get(bool, 2));
+}
+
+fn expectShownName(pool: *pg.Pool, expected: []const u8) !void {
+    var row = (try pool.row("SELECT display_name FROM plyr_index.actor_identities WHERE did = 'did:plc:artist'", .{})).?;
+    defer row.deinit() catch {};
+    try std.testing.expectEqualStrings(expected, try row.get([]const u8, 0));
 }
 
 /// Stream-ingested writes carry no commit CID; only compare when both do.

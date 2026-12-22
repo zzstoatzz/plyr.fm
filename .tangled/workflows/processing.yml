@@ -1,0 +1,29 @@
+# The upload processing executor.
+when:
+  - event: pull_request
+    branch: main
+    paths:
+      - "services/processing/**"
+      - ".tangled/workflows/processing.yml"
+  - event: push
+    branch: main
+    paths:
+      - "services/processing/**"
+      - ".tangled/workflows/processing.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+virtualisation:
+  docker: true
+cache:
+  - key: box
+    hash: [.tangled/ci/Dockerfile]
+    paths: [/var/tmp/box]
+    compression-level: 1
+
+steps:
+  - name: box
+    command: .tangled/ci/box up
+  - name: test
+    command: .tangled/ci/box run 'cd services/processing && zig fmt --check build.zig src && zig build test --summary all && zig build fuzz -Dhegel -Dfuzz-cases=500'
