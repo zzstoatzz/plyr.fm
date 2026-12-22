@@ -32,9 +32,11 @@ pub const TextCache = struct {
         return try a.dupe(u8, entry.text);
     }
 
+    pub const Found = struct { text: []const u8, stale: bool };
+
     /// a copy in `a` and whether it is past `expires`, kept usable for
     /// `stale` seconds more; null when absent or older than that
-    pub fn getStale(self: *TextCache, a: std.mem.Allocator, key: []const u8, now: i64, stale: i64) !?struct { text: []const u8, stale: bool } {
+    pub fn getStale(self: *TextCache, a: std.mem.Allocator, key: []const u8, now: i64, stale: i64) !?Found {
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
         const entry = self.entries.get(key) orelse return null;
