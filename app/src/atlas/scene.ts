@@ -143,6 +143,8 @@ export function buildScene(atlas: PreparedAtlas, frame: Frame): Scene {
   const blanks = new Map<number, { tiles: string[]; notes: string[] }>();
   const covers: Node[] = [];
   const faces: Node[] = [];
+  /** what words keep off: everything drawn bigger than a speck */
+  const solid: Node[] = [];
   let selection: Scene['selection'];
   for (const i of field.order) {
     let h = half[i];
@@ -153,9 +155,11 @@ export function buildScene(atlas: PreparedAtlas, frame: Frame): Scene {
       h += Math.max(Math.min(6, h * 0.16), 11 - h);
       const links = nearest(atlas.xs, atlas.ys, i, 5).map(j => `M${fixed(x)} ${fixed(y)}L${fixed(cx + field.x[j] * scale)} ${fixed(cy + field.y[j] * scale)}`).join('');
       selection = { i, x, y, half: h, links };
+      solid.push(selection);
       continue;
     }
     if (h <= 0 || x + h < -ox || x - h > W + ox || y + h < -oy || y - h > H + oy) continue;
+    if (i >= tracks || h >= COVER) solid.push({ i, x, y, half: h });
     if (i >= tracks) faces.push({ i: i - tracks, x, y, half: h });
     else if (h < COVER) {
       // two hues share a path, and sizes round to half a pixel, so a whole map is a few dozen paths
@@ -174,7 +178,7 @@ export function buildScene(atlas: PreparedAtlas, frame: Frame): Scene {
       blank.notes.push(notePath(x, y, h));
     }
   }
-  const { labels, names } = placeLabels(atlas, frame, { scale, cx, cy }, half, [...covers, ...faces, ...(selection ? [selection] : [])]);
+  const { labels, names } = placeLabels(atlas, frame, { scale, cx, cy }, half, solid);
   return {
     frame, scale, cx, cy, half, covers, faces, selection, labels, names,
     fogAlpha: 1 - 0.7 * clamp01((scale - 800) / 2600),
