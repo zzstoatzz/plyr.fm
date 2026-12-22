@@ -34,9 +34,24 @@ pub const Copies = struct {
 const List = enum { tracks, tags };
 
 pub fn tracks(request: *Exchange, allocator: std.mem.Allocator, io: std.Io, copies: ?*Copies, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !void {
+    if (crawlsCombinations(request.header("user-agent"), request.target)) return response.apiErrorWithHeaders(request, .rate_limited, request_id, cors, &.{.{ .name = "retry-after", .value = "86400" }});
     // an artist who just published reads their own list back, so that one is never a copy
     const own = std.mem.indexOf(u8, request.target, "artist_did=") != null;
     return answer(.tracks, request, allocator, io, if (own) null else copies, store, collection, cors, request_id);
+}
+
+/// The crawler that opened every combination of the site's tags and stopped the
+/// api twice on 2026-12-22. Only its combinations are refused: one tag, or none,
+/// still answers, and so does everything else it reads. robots.txt asks the same.
+fn crawlsCombinations(user_agent: ?[]const u8, target: []const u8) bool {
+    if (!std.mem.startsWith(u8, user_agent orelse return false, "Lightpanda/")) return false;
+    const at = std.mem.indexOfScalar(u8, target, '?') orelse return false;
+    var count: usize = 0;
+    var pairs = std.mem.splitScalar(u8, target[at + 1 ..], '&');
+    while (pairs.next()) |pair| {
+        if (std.mem.startsWith(u8, pair, "tag=")) count += 1;
+    }
+    return count > 1;
 }
 
 pub fn tags(request: *Exchange, allocator: std.mem.Allocator, io: std.Io, copies: ?*Copies, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !void {
@@ -138,4 +153,19 @@ test "an expired copy answers while the database can't" {
     try std.testing.expectEqual(.ok, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=5"));
     try std.testing.expectEqual(1, fake.reads);
     try std.testing.expectEqual(.service_unavailable, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=6"));
+}
+
+test "only that crawler's tag combinations are refused" {
+    try std.testing.expect(crawlsCombinations("Lightpanda/1.0", "/xrpc?limit=24&tag=a&tag=b"));
+    try std.testing.expect(!crawlsCombinations("Lightpanda/1.0", "/xrpc?limit=24&tag=a"));
+    try std.testing.expect(!crawlsCombinations("Lightpanda/1.0", "/xrpc?limit=24&hidden_tag=a&hidden_tag=b"));
+    try std.testing.expect(!crawlsCombinations("Mozilla/5.0", "/xrpc?tag=a&tag=b"));
+    try std.testing.expect(!crawlsCombinations(null, "/xrpc?tag=a&tag=b"));
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    var fake: FakeStore = .{};
+    var request: Exchange = .{ .method = .GET, .target = "/xrpc?tag=a&tag=b", .headers = &.{.{ .name = "User-Agent", .value = "Lightpanda/1.0" }}, .body = "", .arena = arena_state.allocator() };
+    try tracks(&request, arena_state.allocator(), std.testing.io, null, fake.store(), "fm.plyr.track", .{ .allowed_origins = "" }, "req_test");
+    try std.testing.expectEqual(.too_many_requests, request.response.?.status);
+    try std.testing.expectEqual(0, fake.reads);
 }
