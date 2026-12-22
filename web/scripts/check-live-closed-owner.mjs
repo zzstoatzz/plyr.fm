@@ -56,8 +56,7 @@ try {
   const editor = page.locator('form:visible');
   await editor.getByLabel('audio file', { exact: true }).setInputFiles({ name: 'closed owner check.wav', mimeType: 'audio/wav', buffer: audio });
   await editor.getByRole('textbox', { name: 'title', exact: true }).fill(title);
-  await editor.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^only you/ }).check();
-  await editor.getByText('only you can see it or play it', { exact: false }).waitFor();
+  await editor.getByRole('group', { name: 'who can listen' }).getByRole('checkbox', { name: 'only you' }).check();
   await page.getByRole('button', { name: 'upload', exact: true }).click();
   await page.waitForURL('**/portal', { timeout: 90_000 });
   uploaded = true;
@@ -98,7 +97,7 @@ try {
   // who can listen is changed in edit track, opened from the track page: out to everyone and back to only you
   stage = 'making it public from edit track';
   await edit.click();
-  await page.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^everyone/ }).check();
+  await page.getByRole('group', { name: 'who can listen' }).getByRole('checkbox', { name: 'everyone' }).check();
   await page.getByRole('button', { name: 'save', exact: true }).click();
   await page.waitForURL(/\/track\/trk_/, { timeout: 60_000 });
   publicNow = page.url().replace(/#.*$/, '');
@@ -107,7 +106,7 @@ try {
 
   stage = 'making it only you again';
   await edit.click();
-  await page.getByRole('radiogroup', { name: 'who can listen' }).getByRole('radio', { name: /^only you/ }).check();
+  await page.getByRole('group', { name: 'who can listen' }).getByRole('checkbox', { name: 'only you' }).check();
   await page.getByText('this takes it down from your public page', { exact: false }).waitFor();
   await page.getByRole('button', { name: 'save', exact: true }).click();
   await page.waitForURL(/\/track\/did%3A|\/track\/did:/, { timeout: 60_000 });

@@ -135,7 +135,7 @@ if (handle && password && pds) {
     await page.goto(app + '/upload');
     const form = page.locator('form:visible');
     await form.getByLabel('audio file', { exact: true }).setInputFiles({ name: 'my new track.wav', mimeType: 'audio/wav', buffer: audio });
-    await form.getByRole('radiogroup', { name: 'who can listen' }).waitFor();
+    await form.getByRole('group', { name: 'who can listen' }).waitFor();
     return form;
   };
 
@@ -157,22 +157,19 @@ if (handle && password && pds) {
     await still(page, 'get-paid-desktop', page.locator('section.get-paid'));
     await clip('who-can-listen', desktop, async (page, mark) => {
       const form = await pick(page);
-      const who = form.getByRole('radiogroup', { name: 'who can listen' });
+      const who = form.getByRole('group', { name: 'who can listen' });
       await who.scrollIntoViewIfNeeded();
       await settle(page);
       const target = page.locator('#who-can-listen');
       await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' });
-      await who.getByRole('radio', { name: /^people you choose/ }).click();
+      await who.getByRole('checkbox', { name: 'people who support you' }).click();
       await target.evaluate(element => element.scrollIntoView({ block: 'center' }));
       await page.waitForTimeout(600);
       const tall = await target.boundingBox();
-      // switching between everyone and people you choose scrolls the page, so the clip stays
-      // inside people you choose and ticks who can play it
-      const ticks = form.getByRole('list', { name: 'who can play it' });
       await mark();
       await page.waitForTimeout(1000);
       for (const [name, on] of [[/^anyone signed in/, true], [/^people who support you/, false], [/^people who support you/, true], [/^anyone signed in/, false]]) {
-        await ticks.getByRole('checkbox', { name })[on ? 'check' : 'uncheck']();
+        await who.getByRole('checkbox', { name })[on ? 'check' : 'uncheck']();
         await page.waitForTimeout(1300);
       }
       await page.waitForTimeout(1200);
