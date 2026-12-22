@@ -24,6 +24,6 @@ cache:
 
 steps:
   - name: box
-    command: .tangled/ci/box up
+    command: .tangled/ci/box up large-upload.yml
   - name: transfer
     command: .tangled/ci/box run 'bun install --frozen-lockfile && cd app && LARGE_FULLSIZE=1 node --experimental-strip-types scripts/check-large-upload-stream.mts'

@@ -1,14 +1,15 @@
 # The upload processing executor.
+# (*[!d] skips .md files)
 when:
   - event: pull_request
     branch: main
     paths:
-      - "services/processing/**"
+      - "services/processing/**/*[!d]"
       - ".tangled/workflows/processing.yml"
   - event: push
     branch: main
     paths:
-      - "services/processing/**"
+      - "services/processing/**/*[!d]"
       - ".tangled/workflows/processing.yml"
   - event: manual
 
@@ -24,6 +25,6 @@ cache:
 
 steps:
   - name: box
-    command: .tangled/ci/box up
+    command: .tangled/ci/box up processing.yml
   - name: test
     command: .tangled/ci/box run 'cd services/processing && zig fmt --check build.zig src && zig build test --summary all && zig build fuzz -Dhegel -Dfuzz-cases=500'

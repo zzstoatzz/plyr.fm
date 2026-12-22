@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
-ship moderation.yml services/moderation
+ship moderation.yml
 export FLY_API_TOKEN="${FLY_API_TOKEN_MODERATION_MCP:?}"
 app=plyr-next-moderation-mcp
 cd services/moderation

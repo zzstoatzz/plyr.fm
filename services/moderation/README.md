@@ -53,7 +53,7 @@ upload volume (`labelled_ai`).
 ## the MCP server
 
 `python -m plyr_moderation serve` (Fly app `plyr-next-moderation-mcp`,
-deployed by `.github/workflows/next-moderation.yml`) serves
+deployed by `.tangled/workflows/moderation.yml`) serves
 `https://plyr-next-moderation-mcp.fly.dev/mcp`. Tools: `brief` (start here),
 `queue`, `item`, `decide`, `label`, `undo`, `rules`.
 

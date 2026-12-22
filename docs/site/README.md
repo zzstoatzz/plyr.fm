@@ -34,12 +34,11 @@ payments and handles no refunds.
 
 ## hosting
 
-[`deploy-next-docs.yml`](../../.github/workflows/deploy-next-docs.yml) builds
+[`docs.yml`](../../.tangled/workflows/docs.yml) builds
 the site and deploys it with [wisp.place](https://wisp.place) as plyr.fm's own
 account: `dist/` goes to pds.plyr.fm as blobs under a `place.wisp.fs` record
-(site `docs`). It runs on every merge to main that touches this folder, and a
-PR deploys `docs-preview` (https://sites.wisp.place/plyr.fm/docs-preview/)
-instead. It also keeps `docs.plyr.fm` claimed and mapped to the site; the
+(site `docs`). It runs on every merge to main that touches this folder; a
+PR only builds the site. It also keeps `docs.plyr.fm` claimed and mapped to the site; the
 domain is verified through a TXT `_wisp.docs.plyr.fm` = plyr.fm's DID and a
 CNAME to its `dns.wisp.place` target in Cloudflare (the job summary shows
 both). Limits: 2,000 files, 100 MB a file.

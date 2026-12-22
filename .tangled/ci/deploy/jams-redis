@@ -3,6 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
-ship jams-redis.yml infrastructure/redis/fly.jams-next.toml
+ship jams-redis.yml
 export FLY_API_TOKEN="${FLY_API_TOKEN_REDIS_JAMS_NEXT:?}"
 cd infrastructure/redis && flyctl deploy --remote-only --config fly.jams-next.toml --app plyr-redis-jams-next --ha=false

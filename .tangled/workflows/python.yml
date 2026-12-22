@@ -24,7 +24,7 @@ cache:
 
 steps:
   - name: box
-    command: .tangled/ci/box up
+    command: .tangled/ci/box up python.yml
   - name: check
     command: |
       .tangled/ci/box run '

@@ -1,9 +1,10 @@
 # The moderation rules worker.
+# (*[!d] skips .md files)
 when:
   - event: pull_request
     branch: main
     paths:
-      - "services/osprey/**"
+      - "services/osprey/**/*[!d]"
       - "backend/migrations/0048_add_moderation_log.sql"
       - "backend/migrations/0050_add_moderation_rules_state.sql"
       - "backend/migrations/0056_add_image_scans.sql"
@@ -15,7 +16,7 @@ when:
   - event: push
     branch: main
     paths:
-      - "services/osprey/**"
+      - "services/osprey/**/*[!d]"
       - "backend/migrations/0048_add_moderation_log.sql"
       - "backend/migrations/0050_add_moderation_rules_state.sql"
       - "backend/migrations/0056_add_image_scans.sql"
@@ -38,7 +39,7 @@ cache:
 
 steps:
   - name: box
-    command: .tangled/ci/box up
+    command: .tangled/ci/box up osprey.yml
   - name: postgres
     command: .tangled/ci/box postgres 5432 osprey_test
   - name: test

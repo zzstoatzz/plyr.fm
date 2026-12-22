@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
-ship audio.yml services/audio core/src/audio-format.ts core/src/audio-format.gen.ts
+ship audio.yml
 : "${CLOUDFLARE_ACCOUNT_ID:?}" "${CLOUDFLARE_API_TOKEN:?}" "${PLYR_NEXT_UPLOAD_CAPABILITY_SECRET:?}" "${PLYR_NEXT_PROCESSING_AUTH_TOKEN:?}"
 cd services/audio
 wrangler() { npx --no-install wrangler "$@"; }

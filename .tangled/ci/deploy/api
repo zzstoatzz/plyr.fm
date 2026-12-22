@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
-ship deploy-api.yml backend
+ship deploy-api.yml
 : "${FLY_API_TOKEN_ZIG_NEXT:?}" "${FLY_API_TOKEN_JAMS_NEXT:?}" "${ZIG_NEXT_MIGRATOR_DATABASE_URL:?}" "${ZIG_NEXT_WRITER_DATABASE_URL:?}"
 export FLY_API_TOKEN="$FLY_API_TOKEN_ZIG_NEXT"
 app=plyr-api-zig-canary

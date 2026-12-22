@@ -1,16 +1,17 @@
 # The audio and image workers.
+# (*[!d] skips .md files)
 when:
   - event: pull_request
     branch: main
     paths:
-      - "services/audio/**"
+      - "services/audio/**/*[!d]"
       - "core/src/audio-format.ts"
       - "core/src/audio-format.gen.ts"
       - ".tangled/workflows/audio.yml"
   - event: push
     branch: main
     paths:
-      - "services/audio/**"
+      - "services/audio/**/*[!d]"
       - "core/src/audio-format.ts"
       - "core/src/audio-format.gen.ts"
       - ".tangled/workflows/audio.yml"
@@ -28,7 +29,7 @@ cache:
 
 steps:
   - name: box
-    command: .tangled/ci/box up
+    command: .tangled/ci/box up audio.yml
   - name: check
     command: |
       .tangled/ci/box run '

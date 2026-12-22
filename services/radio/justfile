@@ -1,7 +1,7 @@
-# Deploy the reviewed main-branch configuration through GitHub Actions.
+# Deploy the reviewed main-branch configuration from Tangled CI.
 deploy:
-    gh workflow run deploy-radio.yml --ref main -R zzstoatzz/plyr.fm
+    tangled pipeline trigger -r main --ref main -w radio.yml -R plyr.fm/plyr.fm
 
 status:
     fly status -a plyr-radio
-    gh run list --workflow deploy-radio.yml -R zzstoatzz/plyr.fm --limit 3
+    tangled pipeline list -R plyr.fm/plyr.fm

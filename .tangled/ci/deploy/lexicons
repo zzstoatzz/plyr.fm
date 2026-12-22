@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
-ship lexicons.yml lexicons/permission-sets
+ship lexicons.yml
 pds=https://pds.plyr.fm
 session="$(jq -n '{identifier: "plyr.fm", password: env.PLYR_FM_APP_PASSWORD}' |
   curl -fsS "$pds/xrpc/com.atproto.server.createSession" -H 'content-type: application/json' -d @-)"
