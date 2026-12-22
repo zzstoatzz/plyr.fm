@@ -40,6 +40,8 @@ const Handler = struct {
         defer traced.end(res.status);
         if (std.mem.startsWith(u8, req.url.path, "/xrpc/com.atproto.label."))
             traced.labelClient(req.header("user-agent"), req.header("fly-client-ip"));
+        if (telemetry.publicList(req.url.path))
+            traced.listClient(req.url.raw, req.header("user-agent"), req.header("origin"));
         if (req.method == .GET and std.mem.eql(u8, req.url.path, label_stream.path)) {
             label_stream.upgrade(self.labels, req, res) catch |err| {
                 std.log.err("request {s} failed: {}", .{ request_id, err });
