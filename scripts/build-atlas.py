@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import ai_preferences
+import atlas_frame
 import atlas_labels
 import httpx
 import numpy as np
@@ -417,10 +418,10 @@ def main() -> None:
     X_2d = umap.UMAP(
         n_components=2, metric="cosine", n_neighbors=30, min_dist=0.3, random_state=42
     ).fit_transform(X_pca)
-    for dim in range(2):
-        lo, hi = X_2d[:, dim].min(), X_2d[:, dim].max()
-        if hi > lo:
-            X_2d[:, dim] = 2 * (X_2d[:, dim] - lo) / (hi - lo) - 1
+    snapshot = load_snapshot(conn)
+    X_2d = atlas_frame.steady(
+        X_2d, atlas_frame.placed_before(snapshot, [m["id"] for m in meta])
+    )
 
     # cluster in a dedicated 10D UMAP, not the 2D display coords — clustering
     # the display projection turns its own artifacts into cluster boundaries
@@ -470,7 +471,7 @@ def main() -> None:
         sys.exit(1)
     lean = atlas_labels.track_leanings(X, vocab_vecs)
     tags_per_track = [m["tags"] or [] for m in meta]
-    previous = None if args.no_compare else load_snapshot(conn)
+    previous = None if args.no_compare else snapshot
     summary = []
     tier_names = {}
     titles = [m["title"] or "" for m in meta]

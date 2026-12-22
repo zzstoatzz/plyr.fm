@@ -83,9 +83,23 @@ const SLIDES = [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1]
   .flatMap((x, _, all) => all.map(y => [x, y]))
   .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 
-/** The opening view: the main body of the map, as large as fits clear of the overlays. */
-export function fitView(xs: ArrayLike<number>, ys: ArrayLike<number>, width: number, height: number, { top = 0, bottom = 0, keepOut = [], whole = false }: FitOptions = {}): AtlasView {
-  const ids = whole ? Array.from(xs, (_, i) => i) : mainBody(xs, ys);
+/** how much size the map gives up to sit nearer the middle, per screen it would otherwise sit off by */
+const OFF_CENTRE = 1.2;
+/** far-off islands come along when that costs the rest of the map less size than this */
+const ISLAND_COST = 0.15;
+
+/** The opening view: the main body of the map, large and near the middle, clear of the overlays. */
+export function fitView(xs: ArrayLike<number>, ys: ArrayLike<number>, width: number, height: number, options: FitOptions = {}): AtlasView {
+  const all = Array.from(xs, (_, i) => i);
+  const everything = frame(xs, ys, all, width, height, options);
+  if (options.whole) return everything;
+  const body = mainBody(xs, ys);
+  if (body.length === all.length) return everything;
+  const main = frame(xs, ys, body, width, height, options);
+  return everything.zoom >= main.zoom * (1 - ISLAND_COST) ? everything : main;
+}
+
+function frame(xs: ArrayLike<number>, ys: ArrayLike<number>, ids: number[], width: number, height: number, { top = 0, bottom = 0, keepOut = [] }: FitOptions): AtlasView {
   const [x0, x1, y0, y1] = boundsOf(xs, ys, ids);
   const spanX = Math.max(0.01, x1 - x0);
   const spanY = Math.max(0.01, y1 - y0);
@@ -108,13 +122,19 @@ export function fitView(xs: ArrayLike<number>, ys: ArrayLike<number>, width: num
       return keepOut.some(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
     });
   };
-  for (let zoom = largest; zoom >= Math.max(MIN_ZOOM, largest / 3); zoom *= 0.97) {
-    for (const [x, y] of SLIDES) {
-      const view = at(zoom, x, y);
-      if (clear(view)) return view;
+  let best: AtlasView | undefined;
+  let bestScore = 0;
+  for (let zoom = largest; zoom >= Math.max(MIN_ZOOM, largest / 3) && zoom > bestScore; zoom *= 0.97) {
+    for (const [slideX, slideY] of SLIDES) {
+      const spareX = Math.max(0, roomX - spanX * base * zoom) / width;
+      const spareY = Math.max(0, roomY - spanY * base * zoom) / height;
+      const score = zoom * (1 - OFF_CENTRE * Math.hypot(slideX * spareX, slideY * spareY) / 2);
+      if (score <= bestScore) continue;
+      const view = at(zoom, slideX, slideY);
+      if (clear(view)) [best, bestScore] = [view, score];
     }
   }
-  return at(largest);
+  return best ?? at(largest);
 }
 
 /**
