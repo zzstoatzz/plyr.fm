@@ -2,7 +2,7 @@
 when:
   - event: schedule
     schedule:
-      - cron: "35 * * * *"
+      - cron: "*/10 * * * *"
   - event: manual
 
 engine: microvm
