@@ -35,13 +35,13 @@ PRIVATE = frozenset({'reported', 'flagged_by_scan', 'flagged_by_rule', 'acknowle
 REASON_MAX_CHARS = 120
 
 _APPLIED = {
-    'copyright-violation': 'out of discovery and radio for everyone. its link still plays',
+    'copyright-violation': 'its page and playback are off for everyone',
     'sexual': 'hidden from discovery unless you turn on sensitive audio, and never on shared radio. its link still plays',
     'porn': 'hidden from discovery unless you turn on sensitive audio, and never on shared radio. its link still plays',
     'ai': "its tracks count as tagged ai, so they're out of latest and for you unless you unhide ai",
 }
 _NEGATED = {
-    'copyright-violation': "it's back in discovery and radio",
+    'copyright-violation': 'its page and playback are back, and so is its place in discovery and radio',
     'sexual': 'it shows in discovery for everyone again',
     'porn': 'it shows in discovery for everyone again',
     'ai': 'its tracks show in latest and for you again',

@@ -37,7 +37,9 @@ def test_a_track_label_says_what_changes_and_links_the_track():
         Event(7, TRACK, 'label_applied', reason='full_commercial recording', label_value='copyright-violation')
     )
     text = plain(rendered.segments)
-    assert text.startswith('labeled a track: copyright-violation\nwhat changes: out of discovery and radio')
+    assert text.startswith(
+        'labeled a track: copyright-violation\nwhat changes: its page and playback are off for everyone'
+    )
     assert 'why: full commercial recording' in text
     links = [s.link for s in rendered.segments if s.link]
     assert links == [f'{SITE}/track/trk_ncwcsl2uejt5ci5qgn7spgis.3n3d7a7walp22', 'https://docs.plyr.fm/moderation']
