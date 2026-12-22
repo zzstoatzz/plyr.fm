@@ -1,6 +1,4 @@
----
-title: "plyr.fm documentation"
----
+# plyr.fm documentation
 
 Notes for people and agents working on plyr.fm. The guides for listeners,
 artists and developers are at [docs.plyr.fm](https://docs.plyr.fm), built from

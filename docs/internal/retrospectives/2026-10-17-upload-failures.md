@@ -1,7 +1,3 @@
----
-title: "October upload failures and stalled worker"
----
-
 # October upload failures and stalled worker
 
 Investigated October 17, 2026, using production Logfire (`waow/plyr-fm`),

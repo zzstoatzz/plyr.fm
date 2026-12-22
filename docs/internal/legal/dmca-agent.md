@@ -1,6 +1,4 @@
----
-title: "DMCA designated agent"
----
+# DMCA designated agent
 
 registration and renewal tracking for plyr.fm's DMCA designated agent.
 

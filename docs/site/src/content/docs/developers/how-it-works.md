@@ -8,7 +8,7 @@ whatever server hosts it (your PDS). plyr.fm reads them from the network,
 keeps an index, and plays them back.
 
 ```mermaid
-flowchart LR
+flowchart TD
   you([you]) -- "upload, like, comment" --> pds[(your PDS)]
   pds -- "new records" --> net{{the network}}
   net --> plyr["plyr.fm"]
@@ -61,22 +61,11 @@ store or payment service writes, and plyr.fm only checks it.
 ## what plyr.fm runs
 
 ```mermaid
-flowchart LR
-  web["web app"]
-  net{{the network}}
-  subgraph plyr["plyr.fm"]
-    direction TB
-    api["api"]
-    jams["jams + queue"]
-    audio["audio storage"]
-    db[(index)]
-    ingest["ingester"]
-    mod["moderation"]
-  end
-  web --> api & jams & audio
-  api --> db
-  net --> ingest --> db
-  mod --> db
+flowchart TD
+  web["web app"] --> api["api"] & jams["jams + queue"] & audio["audio storage"]
+  net{{the network}} --> ingest["ingester"]
+  api & ingest --> db[(index)]
+  db <--> mod["moderation"]
 ```
 
 - **api**: answers reads (tracks, artists, search) and checks access.

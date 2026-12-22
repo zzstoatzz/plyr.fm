@@ -1,7 +1,3 @@
----
-title: "The live album check went red, and why no test caught it first"
----
-
 # The live album check went red, and why no test caught it first
 
 Written December 18, 2026, from the check's runs (50247220949 through

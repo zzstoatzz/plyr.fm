@@ -10,14 +10,15 @@ the API holds no sign-in for them.
 From the repository root, with [just](https://just.systems), Zig, uv and Docker:
 
 ```sh
-just check-api                  # build and unit tests
-just backend test-postgres      # the SQL adapters, on a throwaway database
-just backend test-redis         # the jam and queue stores
-just backend test-read-http     # reads over HTTP
-just backend run                # run a role (see configuration)
+just check-api               # build, test
+just backend test-postgres   # SQL
+just backend test-redis      # jams
+just backend test-read-http  # HTTP
+just backend run             # run it
 ```
 
-`just backend` lists the rest. [Testing](docs/testing.md) covers the property
+`just backend` lists the rest. `run` takes a role, listed in
+[configuration](docs/configuration.md). [Testing](docs/testing.md) covers the property
 harness and the OpenSSL flags a Mac needs.
 
 ## docs
