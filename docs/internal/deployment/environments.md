@@ -25,8 +25,8 @@ the rest on GitHub Actions. Never deploy from a laptop.
 | web (`web`, `core`) | `.tangled/workflows/web.yml` | Cloudflare Pages `plyr-fm-next` → plyr.fm |
 | iOS app JS | `next-ota.yml` | Expo over-the-air update |
 | iOS app builds | `next-testflight.yml` / nate's mac | TestFlight |
-| audio + image workers | `deploy-next-audio.yml` | Cloudflare Workers + R2 |
-| upload processing | `deploy-next-processing.yml` | Fly `plyr-next-processing` |
+| audio + image workers | `.tangled/workflows/audio.yml` | Cloudflare Workers + R2 |
+| upload processing | `.tangled/workflows/processing.yml` | Fly `plyr-next-processing` |
 | jams state | `.tangled/workflows/jams-redis.yml` | Fly `plyr-redis-jams-next` (jams coordinator: `plyr-jams-next`, jams.next.plyr.fm) |
 | moderation MCP | `.tangled/workflows/moderation.yml` | Fly `plyr-next-moderation-mcp` |
 | osprey, herald | `next-osprey.yml`, `next-herald.yml` | GitHub Actions jobs (osprey every 10 minutes) |

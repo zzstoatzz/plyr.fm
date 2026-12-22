@@ -1,19 +1,11 @@
 name: deploy next processing
 
-# Next's upload processing executor (services/processing). It is a
-# Next-owned Fly app; nothing here touches the legacy transcoder or production.
-
+# Checks a pull request. Tangled ships it (.tangled/workflows/processing.yml).
 on:
   pull_request:
     paths:
       - "services/processing/**"
       - ".github/workflows/deploy-next-processing.yml"
-  push:
-    branches: [main]
-    paths:
-      - "services/processing/**"
-      - ".github/workflows/deploy-next-processing.yml"
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -43,73 +35,3 @@ jobs:
       - run: zig fmt --check build.zig src
       - run: zig build test --summary all
       - run: zig build fuzz -Dhegel -Dfuzz-cases=500
-
-  deploy:
-    needs: test
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_PROCESSING_NEXT }}
-      PROCESSING_TOKEN: ${{ secrets.PLYR_NEXT_PROCESSING_AUTH_TOKEN }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@master
-      - name: deploy
-        working-directory: services/processing
-        run: |
-          test -n "$FLY_API_TOKEN"
-          test -n "$PROCESSING_TOKEN"
-          printf 'NEXT_PROCESSING_AUTH_TOKEN=%s\n' "$PROCESSING_TOKEN" | flyctl secrets import --stage --app plyr-next-processing
-          flyctl deploy --remote-only --ha=false --app plyr-next-processing .
-          flyctl scale count 1 --app plyr-next-processing --region iad --yes
-      - name: verify health and authentication
-        run: |
-          curl -fsS https://plyr-next-processing.fly.dev/health
-          status=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' https://plyr-next-processing.fly.dev/v1/processing)
-          echo "unauthenticated dispatch: $status"
-          test "$status" = 401 -o "$status" = 422 -o "$status" = 400
-
-  # a real processed upload through the deployed executor, with the
-  # disposable integration account; the fixture cleans up its own objects
-  # and record. One at a time.
-  verify:
-    needs: deploy
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    concurrency: next-processing-acceptance
-    defaults:
-      run:
-        working-directory: services/audio
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: services/audio/package-lock.json
-      - run: npm ci
-      - uses: oven-sh/setup-bun@v2
-      - name: install fixture SDK
-        working-directory: .
-        run: bun install --frozen-lockfile
-      - name: install media verification tools
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y ffmpeg
-      - name: verify a processed upload end to end
-        env:
-          LIVE_CHECK_PDS: ${{ secrets.LIVE_CHECK_PDS }}
-          LIVE_CHECK_HANDLE: ${{ secrets.LIVE_CHECK_HANDLE }}
-          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          VERIFY_UPLOAD_PROCESSING: "true"
-        run: node --experimental-strip-types scripts/verify-upload.mjs
-      - name: retain acceptance and cleanup receipt
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: processing-acceptance
-          path: services/audio/upload-acceptance
-          retention-days: 3
-          if-no-files-found: ignore

@@ -1,6 +1,6 @@
 # next.plyr.fm audio origin: the zig blob mirror PUTs verified blobs here and
 # players read them back with Range. Next-only; prod audio lives elsewhere.
-# Deploy through .github/workflows/deploy-next-audio.yml.
+# Deploy through .tangled/workflows/audio.yml.
 # UPLOAD_TOKEN remains the existing backend mirror credential.
 name = "plyr-next-audio"
 main = "src/index.js"
