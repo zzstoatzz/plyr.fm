@@ -20,7 +20,7 @@ class SpaceRequestError extends PlainError {
 }
 const object = (value: unknown): value is Value => !!value && typeof value === 'object' && !Array.isArray(value);
 
-/** closing a new upload's audio into its own space on the signed-in artist's PDS */
+/** closing a new upload's audio into a space on the signed-in artist's PDS */
 export function trackAccess(auth: Auth<RepoRpc>) {
   function session() {
     const { did, agent, rpc } = auth;
@@ -45,10 +45,10 @@ export function trackAccess(auth: Auth<RepoRpc>) {
     catch (error) { if (!(error instanceof SpaceRequestError) || error.code !== 'SpaceAlreadyExists') throw error; }
     requireManagedSpace(await space('com.atproto.space.getSpace', { space: uri }), uri);
   }
-  /** a new track's audio goes straight into its own space (named by the track's rkey); the public record points at it */
-  async function protect(record: Value, rkey: string): Promise<Value> {
+  /** a new track's audio goes straight into its space (named by the track's rkey, or the one its album shares); the public record points at it */
+  async function protect(record: Value, rkey: string, spaceKey = rkey): Promise<Value> {
     const { did } = session();
-    const target = spaceFor(did, rkey);
+    const target = spaceFor(did, spaceKey);
     await ensureSpace(target);
     const records = closedRecords(record, target, did, rkey);
     try {
@@ -66,10 +66,9 @@ export function uploadAccess(account: Auth<RepoRpc>): UploadAccess | undefined {
   const { protect } = trackAccess(account);
   return {
     protect,
-    async addWaysIn(trackUri, rules) {
+    async addWaysIn(trackUri, rules, spaceKey) {
       const did = account.did!;
-      const rkey = trackUri.slice(`at://${did}/${NSID.track}/`.length);
-      const target = spaceFor(did, rkey);
+      const target = spaceFor(did, spaceKey ?? trackUri.slice(`at://${did}/${NSID.track}/`.length));
       const existing = await listPolicies({ policyCollection: NSID.policy, audioSpaceType: authConfig.AUDIO_SPACE_TYPE }, did, target);
       for (const rule of rules) if (!existing.some(policy => sameRule(policy.rule, rule))) await addPolicy(account, target, rule);
     },

@@ -546,7 +546,7 @@
           {#if !privateTrack}<AlbumChoice {albums} bind:target bind:album closed={access.closed} disabled={submitting} />{/if}
           <UploadDetails bind:tags bind:description bind:autoTag bind:features bind:explicit bind:sexual owner={owner ?? undefined} {tagProblem} onlyYou={privateTrack} />
         </section>
-        <AccessPicker bind:access bind:options plyrStorage={service} needsSettings={options.sell && !privateTrack && !account.accountSync ? signInAgain : undefined} {artist} {title} cover={coverPreview} disabled={submitting} {checked} needsSignIn={accessSignIn || undefined} />
+        <AccessPicker bind:access bind:options plyrStorage={service} needsSettings={options.sell && !privateTrack && !account.accountSync ? signInAgain : undefined} {title} disabled={submitting} {checked} needsSignIn={accessSignIn || undefined} />
       </div>
     </div>
   {/if}

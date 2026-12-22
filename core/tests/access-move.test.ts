@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { audienceOf, withAudience } from '../src/access/audience.ts';
+import { pickAlone } from '../src/access/audience.ts';
 import { createTrackMoves, privateRecordFrom, rulesPlan, type MovePorts } from '../src/access/move.ts';
 import type { Policy, Rule } from '../src/access/policy.ts';
 import { choiceChanged, settleMove, trackChoice } from '../src/access/track-choice.ts';
@@ -120,7 +120,7 @@ test('saving a supporters track without touching its ways in needs no move, even
   assert.equal(choice.shared, true);
   assert.deepEqual(choice.others, [titled]);
   assert.equal(choiceChanged(choice, choice.access), false);
-  assert.equal(choiceChanged(choice, withAudience(choice.access, 'everyone')), true);
+  assert.equal(choiceChanged(choice, pickAlone('everyone')), true);
 });
 
 test('a space shared with an album keeps its ways in when one track opens', async () => {
@@ -158,14 +158,6 @@ test('a store rule in the shape written before 2026-12-10 is rewritten on the ne
 
 test('a track with audio elsewhere can’t be made private', () => {
   assert.throws(() => privateRecordFrom({ $type: 'fm.plyr.track', audioUrl: 'https://x' }, 'fm.plyr.track'), /audio on your PDS/);
-});
-
-test('picking people you choose starts with supporters, and only you drops the ways in', () => {
-  const start = withAudience({ closed: false, ways: [] }, 'supporters');
-  assert.equal(audienceOf(start), 'supporters');
-  assert.deepEqual(start.ways, [{ kind: 'supporter' }]);
-  assert.equal(audienceOf(withAudience(start, 'only-you')), 'only-you');
-  assert.equal(audienceOf(withAudience(start, 'everyone')), 'everyone');
 });
 
 test('waiting for a moved track asks for its cid again while the catalog is catching up', async () => {

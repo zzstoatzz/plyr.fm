@@ -96,10 +96,10 @@ export function trackAccess(auth: Auth) {
       await space('com.atproto.space.deleteRecord', undefined, { space: match[1], repo: did, collection: NSID.track, rkey: match[4] }).catch(() => undefined);
     }
   }
-  /** a new track's audio goes straight into its own space (named by the track's rkey); the public record points at it */
-  async function protect(record: Value, rkey: string): Promise<Value> {
+  /** a new track's audio goes straight into its space (named by the track's rkey, or the one its album shares); the public record points at it */
+  async function protect(record: Value, rkey: string, spaceKey = rkey): Promise<Value> {
     const { did } = session();
-    const target = spaceFor(did, rkey);
+    const target = spaceFor(did, spaceKey);
     await ensureSpace(target);
     const records = closedRecords(record, target, did, rkey);
     try {
@@ -118,8 +118,8 @@ export function uploadAccess(account: Auth): UploadAccess | undefined {
   const { protect } = trackAccess(account);
   return {
     protect,
-    async addWaysIn(trackUri, rules) {
-      const target = spaceFor(did, trackUri.slice(`at://${did}/${NSID.track}/`.length));
+    async addWaysIn(trackUri, rules, spaceKey) {
+      const target = spaceFor(did, spaceKey ?? trackUri.slice(`at://${did}/${NSID.track}/`.length));
       const existing = await listPolicies(did, target);
       for (const rule of rules) if (!existing.some(policy => sameRule(policy.rule, rule))) await addPolicy(account, target, rule);
     },

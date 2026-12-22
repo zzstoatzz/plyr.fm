@@ -141,7 +141,7 @@ export function PrivateTrackForm({ id, auth, feedback }: { id: string; auth: Aut
     {artwork === null && <Copy>the cover will be removed when you save.</Copy>}
     {!name.trim() && <FieldError>a track needs a title.</FieldError>}
     <AccessSection access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}
-      artist={artistName(track)} title={name || track.metadata.title} artwork={artwork ?? null}
+     title={name || track.metadata.title}
       disabled={busy} checked={checked} selling={false} />
     {blocked && <><FieldError>{blocked}</FieldError>
       <Action label="Sign in again" href={{ pathname: '/login', params: { return_to: `/edit-track/${encodeURIComponent(id)}` } }} /></>}

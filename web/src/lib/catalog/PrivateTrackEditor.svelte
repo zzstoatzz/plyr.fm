@@ -139,7 +139,7 @@
       {#if !account.privateEditing}<p class="subtle">to change the cover or title, <a href={resolve(`/login?${new URLSearchParams({ return_to: `/edit-track/${encodeURIComponent(`${did}|${rkey}`)}` })}`)}>sign in again</a>.</p>{/if}
       {#if imageBusy}<p class="subtle">preparing your cover…</p>{/if}
       {#if artwork === null}<p class="subtle">the cover will be removed when you save. <button type="button" class="text-button" onclick={() => { artwork = undefined; }}>keep it</button></p>{/if}
-      <AccessPicker bind:access bind:options artist={artistName(track)} title={title || track.metadata.title} {cover} disabled={busy} {checked} selling={false} />
+      <AccessPicker bind:access bind:options title={title || track.metadata.title} disabled={busy} {checked} selling={false} />
       {#if failure}<p role="alert" class="editor-error">{failure}</p>{/if}
       <div class="editor-actions">
         {#if !busy}<a class="text-button" href={close}>cancel</a>{/if}

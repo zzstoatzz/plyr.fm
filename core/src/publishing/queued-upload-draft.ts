@@ -106,10 +106,11 @@ export function readQueuedUploadDraft(value: unknown, owner: Did, key: unknown):
   const waysIn = readWaysIn((value as Record<string, unknown>).waysIn);
   const downloadPolicy = readDownloadPolicy((value as Record<string, unknown>).downloadPolicy);
   const buyLink = readBuyLink((value as Record<string, unknown>).buyLink);
-  const addTo = (value as Record<string, unknown>).addTo;
+  const { addTo, spaceKey } = value as Record<string, unknown>;
+  if (spaceKey !== undefined && !isCreateRkey(spaceKey)) throw new PlainError('could not read a queued upload.');
   if (addTo !== undefined && !isAlbumAddress(addTo, owner)) throw new PlainError('could not read a queued upload.');
   return { owner, id, title, artist, album, description, tags, autoTag, audio: file, coverName, ...(reservedRkey ? { reservedRkey } : {}),
-    ...(features?.length ? { features } : {}), ...(explicit ? { explicit: true } : {}), ...(sexual ? { sexual: true } : {}), ...(waysIn?.length ? { waysIn } : {}),
+    ...(features?.length ? { features } : {}), ...(explicit ? { explicit: true } : {}), ...(sexual ? { sexual: true } : {}), ...(waysIn?.length ? { waysIn } : {}), ...(spaceKey ? { spaceKey } : {}),
     ...(downloadPolicy ? { downloadPolicy } : {}), ...(unlisted ? { unlisted: true } : {}), ...(buyLink ? { buyLink } : {}), ...(addTo ? { addTo } : {}) };
 }
 
@@ -118,6 +119,6 @@ export function reattachQueuedUpload(draft: QueuedUploadDraft, file: MediaFile, 
     throw new PlainError('choose the original audio file.');
   }
   if (draft.coverName && !artwork) throw new PlainError('choose the cover again.');
-  const { title, artist, album, description, tags, autoTag, features, explicit, sexual, waysIn, downloadPolicy, unlisted, buyLink, addTo } = draft;
-  return { title, artist, album, description, tags, autoTag, file, artwork, features, explicit, sexual, waysIn, downloadPolicy, unlisted, buyLink, addTo };
+  const { title, artist, album, description, tags, autoTag, features, explicit, sexual, waysIn, spaceKey, downloadPolicy, unlisted, buyLink, addTo } = draft;
+  return { title, artist, album, description, tags, autoTag, file, artwork, features, explicit, sexual, waysIn, spaceKey, downloadPolicy, unlisted, buyLink, addTo };
 }
