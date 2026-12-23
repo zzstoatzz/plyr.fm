@@ -1,4 +1,4 @@
-"""`python -m plyr_herald decisions|digest|queue [--dry-run]`.
+"""`python -m plyr_herald decisions|digest|queue|rules-daily|uploads [--dry-run]`.
 
 decisions: posts every publishable moderation log entry since the last run,
 stopping at the first post that fails so nothing is passed over.
@@ -7,6 +7,7 @@ there are any. Runs every few minutes are safe: a day's digest is posted once.
 queue: messages the moderators about reports and flags since the last run.
 rules-daily: once a day, after the local hour, one line on what the written
 rules closed since the last one, if they closed anything.
+uploads: messages the moderators the tracks uploaded since the last run.
 """
 
 import argparse
@@ -19,9 +20,9 @@ from zoneinfo import ZoneInfo
 import httpx
 import psycopg
 
-from . import card, decisions, digest, profile, queue
+from . import card, decisions, digest, profile, queue, uploads
 from .bsky import Bluesky, DryRun, Messenger, Poster
-from .store import Ref, Store
+from .store import UPLOADS_CURSOR, Ref, Store
 from .text import Segment
 
 MODERATION_DID = 'did:plc:xnk7t5cvnnvzkmbf7wpss527'
@@ -82,6 +83,20 @@ def notify_queue(store: Store, messenger: Messenger, site: str, moderators: list
         store.advance(position, QUEUE_CURSOR)
         store.commit()
         total += len(waiting)
+
+
+def notify_uploads(store: Store, messenger: Messenger, site: str, moderators: list[str]) -> int:
+    """Messages each moderator the tracks uploaded since the last run. Like the
+    queue's, the cursor moves only once every moderator got the message."""
+    new = store.uploads_after(store.uploads_cursor())
+    message = uploads.render(new, site)
+    if message is None:
+        return 0
+    for did in moderators:
+        messenger.message(did, message)
+    store.advance(new[-1].seen_at_us, UPLOADS_CURSOR)
+    store.commit()
+    return len(new)
 
 
 def tell_rules_daily(
@@ -228,7 +243,9 @@ class SignInWhenNeeded:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog='plyr_herald')
-    parser.add_argument('job', choices=['decisions', 'digest', 'queue', 'rules-daily', 'profile', 'redeclare'])
+    parser.add_argument(
+        'job', choices=['decisions', 'digest', 'queue', 'rules-daily', 'uploads', 'profile', 'redeclare']
+    )
     parser.add_argument('--dry-run', action='store_true', help='print posts instead of posting; nothing is recorded')
     parser.add_argument('--now', help='digest: pretend it is this ISO time (with --dry-run)')
     args = parser.parse_args(argv)
@@ -263,11 +280,14 @@ def main(argv: list[str] | None = None) -> None:
         if args.job == 'decisions':
             count = publish_decisions(store, poster, site)
             print(f'posted {count} decision{"s" if count != 1 else ""}')
-        elif args.job in ('queue', 'rules-daily'):
+        elif args.job in ('queue', 'rules-daily', 'uploads'):
             moderators = [d.strip() for d in env('HERALD_MODERATOR_DIDS', MODERATOR_DIDS).split(',') if d.strip()]
             if args.job == 'queue':
                 count = notify_queue(store, poster, site, moderators)
                 print(f'told the moderators about {count} new queue entr{"ies" if count != 1 else "y"}')
+            elif args.job == 'uploads':
+                count = notify_uploads(store, poster, site, moderators)
+                print(f'told the moderators about {count} new upload{"s" if count != 1 else ""}')
             else:
                 zone = ZoneInfo(env('HERALD_TIMEZONE', 'America/Chicago'))
                 hour = int(env('HERALD_RULES_HOUR', '9'))

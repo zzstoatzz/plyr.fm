@@ -1,6 +1,6 @@
 # herald (posts from @moderation.plyr.fm)
 
-Posts from plyr.fm's labeler account. It has three jobs, run every 10 minutes
+Posts from plyr.fm's labeler account. It has four jobs, run every 10 minutes
 from `.tangled/workflows/moderate.yml`:
 
 - **decisions**: every public moderation action in the log
@@ -21,6 +21,11 @@ from `.tangled/workflows/moderate.yml`:
   with `MODERATION_OPERATOR_DIDS` in `services/api/fly.canary.toml`) as one
   bluesky direct message, with what came in and a link to the queue. These
   are never posted in public. The app password needs direct-message access.
+
+- **uploads**: the tracks uploaded since the last run go to each moderator as
+  one direct message, each linked to its page. A track is told once, when the
+  rules worker first counts it (`plyr_moderation.uploads`); unlisted and private
+  tracks and the live checks' own are left out.
 
 A push to main also runs **profile**, which brings the account's name, bio,
 avatar, banner, pinned post and label wording in line with

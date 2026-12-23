@@ -8,9 +8,13 @@ from psycopg.types.json import Jsonb
 from .decisions import ANNOUNCED, FOLLOW_UPS, Event
 from .queue import QUEUED, Entry
 from .text import Segment
+from .uploads import Upload
 
 CURSOR = 'decisions'
 BATCH = 50
+UPLOADS_CURSOR = 'uploads'
+# the live checks' own accounts, as services/api/src/internal/index/check_accounts.zig lists them
+CHECK_DIDS = ['did:plc:mztj7zist7lpmn535vyd535u', 'did:plc:okjj4uukiw5mzizt34xlso7p']
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,35 @@ class Store:
             'ON CONFLICT (name) DO UPDATE SET event_id = excluded.event_id, updated_at = clock_timestamp()',
             (name, event_id),
         )
+
+    def uploads_cursor(self) -> int:
+        """When the last upload told about was first seen, in microseconds. A
+        first run starts now, so the catalog isn't announced."""
+        row = self.conn.execute(
+            'INSERT INTO plyr_moderation.herald_cursor (name, event_id) '
+            'VALUES (%s, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint) '
+            'ON CONFLICT (name) DO UPDATE SET event_id = plyr_moderation.herald_cursor.event_id RETURNING event_id',
+            (UPLOADS_CURSOR,),
+        ).fetchone()
+        self.commit()
+        return int(row[0])
+
+    def uploads_after(self, seen_at_us: int) -> list[Upload]:
+        """New uploads the rules worker has seen since. It counts a track once,
+        and only when its record was just made, so an edit, a reindex or a
+        backfill is never told as new. Unlisted and private tracks are left out."""
+        rows = self.conn.execute(
+            'SELECT u.record_uri, t.title, coalesce(t.artist_name, a.display_name, u.owner_did), u.seen_at_us '
+            'FROM plyr_moderation.uploads u '
+            'JOIN plyr_index.track_records t ON t.record_uri = u.record_uri AND NOT t.deleted '
+            'LEFT JOIN plyr_index.track_policies p ON p.record_uri = u.record_uri '
+            'LEFT JOIN plyr_index.actor_identities a ON a.did = u.owner_did '
+            'WHERE u.counted AND u.seen_at_us > %s AND u.owner_did <> ALL(%s) '
+            "AND coalesce(p.visibility, t.record_json->>'visibility', 'public') NOT IN ('unlisted', 'private') "
+            'ORDER BY u.seen_at_us, u.record_uri',
+            (seen_at_us, CHECK_DIDS),
+        ).fetchall()
+        return [Upload(*row) for row in rows]
 
     def queue_entries_after(self, event_id: int) -> list[Entry]:
         """New reports and flags, the entries that put a subject in the queue,

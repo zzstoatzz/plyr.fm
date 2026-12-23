@@ -74,7 +74,7 @@ def noun(entry: Entry) -> str:
     return 'post'
 
 
-def _clip(text: str, limit: int) -> str:
+def clip(text: str, limit: int) -> str:
     text = ' '.join(text.split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + '…'
 
@@ -85,11 +85,11 @@ def why(entry: Entry) -> str:
     if entry.action == 'reported':
         label = REASONS.get(entry.reason_type or '', 'something else')
         return (
-            f'{label} · "{_clip(entry.reason, NOTE_CHARS)}"'
+            f'{label} · "{clip(entry.reason, NOTE_CHARS)}"'
             if entry.reason and entry.reason.strip()
             else f'{label} · no note'
         )
-    first = _clip(first, NOTE_CHARS)
+    first = clip(first, NOTE_CHARS)
     if entry.actor == 'scan:cover':
         return f'cover: {first}' if first else 'the cover check flagged it'
     if entry.action == 'flagged_by_scan':
@@ -99,9 +99,9 @@ def why(entry: Entry) -> str:
 
 def _name(entry: Entry, site: str) -> list[Segment]:
     title = entry.title or ('an account' if entry.subject_uri.startswith('did:') else 'something that was deleted')
-    parts = [Segment(_clip(title, NAME_CHARS), review_url(site, entry.subject_uri))]
+    parts = [Segment(clip(title, NAME_CHARS), review_url(site, entry.subject_uri))]
     if entry.owner and not entry.subject_uri.startswith('did:'):
-        parts.append(Segment(f' by {_clip(entry.owner, NAME_CHARS)}'))
+        parts.append(Segment(f' by {clip(entry.owner, NAME_CHARS)}'))
     return parts
 
 
@@ -179,7 +179,7 @@ def render(entries: Sequence[Entry], site: str) -> list[Segment] | None:
             Segment(_opening(entry, reports.get(entry.subject_uri, 0))),
             *_name(entry, site),
             Segment(f'\n{why(entry)}\n'),
-            *([Segment(f'{_clip(entry.suggestion, NOTE_CHARS * 2)}\n')] if entry.suggestion else []),
+            *([Segment(f'{clip(entry.suggestion, NOTE_CHARS * 2)}\n')] if entry.suggestion else []),
             Segment('review it', review_url(site, entry.subject_uri)),
         ]
     lines: list[list[Segment]] = []
@@ -188,7 +188,7 @@ def render(entries: Sequence[Entry], site: str) -> list[Segment] | None:
         kind = f'{count} reports' if count > 1 else _kind(entry)
         line = [Segment(f'\n· {kind}: '), *_name(entry, site), Segment(f' ({why(entry)})')]
         if entry.suggestion:
-            line.append(Segment(f'\n  {_clip(entry.suggestion, NOTE_CHARS)}'))
+            line.append(Segment(f'\n  {clip(entry.suggestion, NOTE_CHARS)}'))
         lines.append(line)
     while True:
         segments = [Segment(f'{len(subjects)} new to look at')]

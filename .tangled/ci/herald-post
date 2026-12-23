@@ -16,3 +16,4 @@ herald digest
 (cd services/moderation && uv run python -m plyr_moderation rules) || echo "the written rules failed" >&2
 herald queue
 herald rules-daily
+herald uploads

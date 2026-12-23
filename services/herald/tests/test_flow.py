@@ -11,10 +11,10 @@ import pytest
 from test_digest import track
 
 from plyr_herald import main
-from plyr_herald.store import Ref, Store
+from plyr_herald.store import CHECK_DIDS, Ref, Store
 from plyr_herald.text import plain
 
-MIGRATION = Path(__file__).parents[3] / 'services' / 'api' / 'migrations' / '0066_add_herald_posts.sql'
+MIGRATIONS = Path(__file__).parents[3] / 'services' / 'api' / 'migrations'
 URL = os.environ.get('TEST_DATABASE_URL')
 pytestmark = pytest.mark.skipif(not URL, reason='TEST_DATABASE_URL not set')
 SITE = 'https://next.plyr.fm'
@@ -33,7 +33,8 @@ CREATE TABLE plyr_moderation.events (
 CREATE TABLE plyr_index.list_records (record_uri TEXT PRIMARY KEY, list_type TEXT, name TEXT, owner_did TEXT,
     deleted BOOLEAN NOT NULL DEFAULT false);
 CREATE TABLE plyr_index.track_records (record_uri TEXT PRIMARY KEY, title TEXT, owner_did TEXT, deleted BOOLEAN NOT NULL DEFAULT false,
-    artist_name TEXT);
+    artist_name TEXT, record_json JSON);
+CREATE TABLE plyr_index.track_policies (record_uri TEXT PRIMARY KEY, visibility TEXT);
 CREATE TABLE plyr_index.actor_identities (did TEXT PRIMARY KEY, display_name TEXT NOT NULL);
 CREATE TABLE plyr_moderation.rule_verdicts (subject_uri TEXT NOT NULL, opening_id BIGINT NOT NULL, rule TEXT NOT NULL,
     note TEXT NOT NULL, PRIMARY KEY (subject_uri, opening_id));
@@ -66,7 +67,8 @@ class FakeAppview:
 def store():
     with psycopg.connect(URL) as conn:
         conn.execute(SCHEMA)
-        conn.execute(MIGRATION.read_text())
+        for name in ('0066_add_herald_posts.sql', '0076_count_uploads_once.sql'):
+            conn.execute((MIGRATIONS / name).read_text())
         conn.commit()
         yield Store(conn)
 
@@ -246,3 +248,36 @@ def test_once_a_day_the_moderators_hear_what_the_rules_closed(store):
     tomorrow = datetime(2026, 12, 9, 15, 30, tzinfo=UTC)
     assert not main.tell_rules_daily(store, messenger, SITE, ['did:plc:a'], tomorrow, CHICAGO, 9)
     assert len(messenger.sent) == 1
+
+
+def upload(
+    store: Store, n: int, title: str, owner: str = 'did:plc:artist', counted: bool = True, record: str = '{}'
+) -> None:
+    uri = f'at://{owner}/fm.plyr.track/u{n}'
+    store.conn.execute(
+        'INSERT INTO plyr_index.track_records (record_uri, title, owner_did, artist_name, record_json) '
+        "VALUES (%s, %s, %s, 'Euro City', %s)",
+        (uri, title, owner, record),
+    )
+    store.conn.execute(
+        'INSERT INTO plyr_moderation.uploads VALUES (%s, %s, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint, %s)',
+        (uri, owner, counted),
+    )
+    store.conn.commit()
+
+
+def test_uploads_are_told_once_and_never_the_ones_before_the_first_run(store):
+    upload(store, 0, 'before')
+    messenger = FakeMessenger()
+    assert main.notify_uploads(store, messenger, SITE, ['did:plc:a']) == 0
+    upload(store, 1, 'first')
+    upload(store, 2, 'second')
+    upload(store, 3, 'reindexed', counted=False)
+    upload(store, 4, 'a live check', owner=CHECK_DIDS[0])
+    upload(store, 5, 'unlisted', record='{"visibility": "unlisted"}')
+    with pytest.raises(RuntimeError):
+        main.notify_uploads(store, FakeMessenger(fail=True), SITE, ['did:plc:a'])
+    assert main.notify_uploads(store, messenger, SITE, ['did:plc:a', 'did:plc:b']) == 2
+    text = '2 new tracks\n· first by Euro City\n· second by Euro City'
+    assert messenger.sent == [('did:plc:a', text), ('did:plc:b', text)]
+    assert main.notify_uploads(store, messenger, SITE, ['did:plc:a']) == 0
