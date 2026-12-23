@@ -10,7 +10,7 @@
 
   // `name` is how the thing reads to people: a track's title, or the name of the
   // artist or of whoever wrote the comment.
-  let { subject, kind = 'track', name, owner, returnTo, onclose }: { subject: string; kind?: 'track' | 'comment' | 'artist'; name: string; owner?: string; returnTo: string; onclose?: () => void } = $props();
+  let { subject, kind = 'track', name, owner, returnTo, onclose }: { subject: string; kind?: 'track' | 'comment' | 'artist' | 'pack'; name: string; owner?: string; returnTo: string; onclose?: () => void } = $props();
   const title = $derived(kind === 'comment' ? `report ${name}'s comment` : kind === 'artist' ? `report ${name}` : `report "${name}"`);
   // the sensitive audio setting only hides tracks
   const reasons = $derived(kind === 'track' ? REPORT_REASONS : REPORT_REASONS.filter(option => option.value !== 'sexual'));

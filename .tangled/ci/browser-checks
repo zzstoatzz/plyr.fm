@@ -16,6 +16,7 @@ player-presentation|bun run check:player-presentation && bun run check:likers &&
 artist-catalog-phone|CATALOG_WIDTHS=390 bun run check:artist-catalog
 artist-catalog-desktop|CATALOG_WIDTHS=1280 bun run check:artist-catalog
 atlas|bun run check:atlas
+icon-packs|node scripts/check-icon-packs.cjs
 paged-lists|bun run check:paged-lists && bun run check:tab-reads
 handle-typeahead|bun run check:handle-typeahead
 home-rail-scroll|RAIL_SITE=live node scripts/probe-home-rail-scroll.mjs; RAIL_STRICT=1 node scripts/probe-home-rail-scroll.mjs && node scripts/check-live-home-rail.mjs

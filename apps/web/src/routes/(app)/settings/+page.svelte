@@ -13,6 +13,8 @@
 	import { accents, fonts, prefs, scales, setPrefs, themes } from '$lib/prefs.svelte';
 	import { comments } from '$lib/listening/comments';
 	import AccountSettings from '$lib/account/AccountSettings.svelte';
+	import { wearing, wearOurs } from '$lib/icon-packs/wearing';
+	import { wornPack } from '$lib/icon-packs/worn.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { rememberedSignIn, rememberedSignInAvailable, setRememberedSignIn } from '$lib/remembered-sign-in.svelte';
 
@@ -120,6 +122,12 @@
 					{/each}
 				</div>
 			</fieldset>
+			<div class="icons">
+				<strong>icons</strong>
+				<span class="now">{wearing() ? wornPack()?.name : 'plyr.fm'}</span>
+				{#if wearing()}<button type="button" class="text-button" onclick={wearOurs}>use plyr.fm's</button>{/if}
+				<a class="hero-pill" href={resolve('/(app)/icon-packs')}>icon packs</a>
+			</div>
 		</div>
 	</section>
 
@@ -225,6 +233,8 @@
 </div>
 
 <style>
+	.icons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+	.icons .now { flex: 1; min-width: 0; color: var(--faint); }
 	.danger { margin-top: 2.5rem; }
 	.danger h2 { color: var(--danger, #e5534b); }
 	.danger .card { border-color: color-mix(in srgb, var(--danger, #e5534b) 55%, var(--line)); padding-inline: 0; }

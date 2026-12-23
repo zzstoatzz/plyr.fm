@@ -3,14 +3,18 @@
 </script>
 
 <script lang="ts">
+	import { wornIcon } from '$lib/icon-packs/worn.svelte';
+	import Doodle from './Doodle.svelte';
 	import { ICONS, type IconName } from './icons';
 
-	let { name, size = 22, stroke = 2, filled = false }: { name: IconName; size?: number; stroke?: number; filled?: boolean } = $props();
+	/** `own` keeps plyr.fm's icon whatever pack is worn; so does anything too small to read a drawing at */
+	let { name, size = 22, stroke = 2, filled = false, own = false }: { name: IconName; size?: number; stroke?: number; filled?: boolean; own?: boolean } = $props();
+	const drawing = $derived(own || size < 17 ? undefined : wornIcon(name));
 	const glyph = $derived(ICONS[name]);
 	const outlined = $derived(glyph.kind === 'line');
 </script>
 
-<svg
+{#if drawing}<Doodle icon={drawing} {size} {name} />{:else}<svg
 	width={size}
 	height={size}
 	style:width="{size / 16}rem"
@@ -21,6 +25,7 @@
 	stroke-width={stroke}
 	stroke-linecap="round"
 	stroke-linejoin="round"
+	data-icon={own ? undefined : name}
 	aria-hidden="true"
 	focusable="false"><path d={filled ? glyph.filled ?? glyph.d : glyph.d} /></svg
->
+>{/if}
