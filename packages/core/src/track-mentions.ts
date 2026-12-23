@@ -1,8 +1,8 @@
-/** Records in other apps that point at a track, per collection, from `getTrackMentions`. */
-export type TrackMention = { collection: string; count: number };
+/** Records in other apps that point at a track, per collection, from `getTrackMentions`. `uri` names the record when there is one. */
+export type TrackMention = { collection: string; count: number; uri?: string };
 
-/** One "129 plays on teal.fm" piece of the line under a track's stats. */
-export type MentionPart = { domain: string; label: string };
+/** One "129 plays on teal.fm" piece of the line under a track's stats. `href` is the record's own page when there is one record and its app has pages, else the app. */
+export type MentionPart = { domain: string; label: string; href: string; direct: boolean };
 
 /**
  * Names each app by its collection's NSID authority read as a domain
@@ -10,20 +10,39 @@ export type MentionPart = { domain: string; label: string };
  * no app needs code of its own. Most first, at most `limit` pieces.
  */
 export function mentionParts(mentions: readonly TrackMention[], limit = 3): MentionPart[] {
-	const merged = new Map<string, { domain: string; noun: string; count: number }>();
-	for (const { collection, count } of mentions) {
+	const merged = new Map<string, { domain: string; noun: string; count: number; uri?: string }>();
+	for (const { collection, count, uri } of mentions) {
 		const parts = collection.toLowerCase().split('.');
 		if (parts.length < 3 || !Number.isSafeInteger(count) || count <= 0) continue;
 		const domain = `${parts[1]}.${parts[0]}`, noun = parts[parts.length - 1];
 		const key = `${domain} ${noun}`;
 		const found = merged.get(key);
 		if (found) found.count += count;
-		else merged.set(key, { domain, noun, count });
+		else merged.set(key, { domain, noun, count, uri });
 	}
 	return [...merged.values()]
 		.sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain))
 		.slice(0, limit)
-		.map(({ domain, noun, count }) => ({ domain, label: `${compactCount(count)} ${count === 1 ? noun : plural(noun)}` }));
+		.map(({ domain, noun, count, uri }) => {
+			const page = count === 1 && uri ? recordPage(uri) : null;
+			return { domain, label: `${compactCount(count)} ${count === 1 ? noun : plural(noun)}`, href: page ?? `https://${domain}`, direct: !!page };
+		});
+}
+
+/**
+ * Where an app shows one of its records. AT Protocol has no way to ask, so
+ * this lists the apps whose record pages are addressed by account and key.
+ */
+const RECORD_PAGES: Record<string, (did: string, rkey: string) => string> = {
+	'app.bsky.feed.post': (did, rkey) => `https://bsky.app/profile/${did}/post/${rkey}`,
+	'pub.leaflet.document': (did, rkey) => `https://leaflet.pub/p/${did}/${rkey}`,
+	'com.pdewey.atjams.share': (did, rkey) => `https://atjams.pdewey.com/profile/${did}/${rkey}`
+};
+
+/** The page an app has for a record, or null when it has none we know of. */
+export function recordPage(uri: string): string | null {
+	const [, did, collection, rkey] = /^at:\/\/(did:[a-z]+:[A-Za-z0-9._:-]+)\/([A-Za-z0-9.-]+)\/([A-Za-z0-9._~:-]+)$/.exec(uri) ?? [];
+	return rkey && Object.hasOwn(RECORD_PAGES, collection) ? RECORD_PAGES[collection](did, rkey) : null;
 }
 
 function plural(noun: string) {

@@ -1,0 +1,59 @@
+{
+  "lexicon": 1,
+  "id": "fm.plyr.unspecced.getTrackMentionRecords",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "The records behind getTrackMentions' counts, newest first. Only the newest 1000 of a collection are listed. Read from constellation and kept for an hour.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT-URI of the fm.plyr.track record."
+          },
+          "collection": {
+            "type": "array",
+            "description": "Collections to list together.",
+            "minLength": 1,
+            "maxLength": 8,
+            "items": { "type": "string", "format": "nsid" }
+          },
+          "group": {
+            "type": "string",
+            "enum": ["record", "account"],
+            "default": "record",
+            "description": "One item per record, or one per account with how many records it has."
+          },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 },
+          "cursor": { "type": "string" }
+        },
+        "required": ["uri", "collection"]
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["total", "data"],
+          "properties": {
+            "total": { "type": "integer", "minimum": 0, "description": "Every record, whatever the grouping." },
+            "data": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "#item" }
+            },
+            "cursor": { "type": "string" }
+          }
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": ["uri", "count"],
+      "properties": {
+        "uri": { "type": "string", "format": "at-uri", "description": "The record, or the account's newest." },
+        "count": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

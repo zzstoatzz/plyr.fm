@@ -1,9 +1,11 @@
-//! `getTrackMentions`: records in other apps that point at a track, from
+//! `getTrackMentions` and `getTrackMentionRecords`: records in other apps that
+//! point at a track, counted and then listed, from
 //! internal/application/track_mentions.zig.
 
 const std = @import("std");
 const Exchange = @import("exchange.zig").Exchange;
 const response = @import("response.zig");
+const query = @import("../internal/http/query.zig");
 const get_track = @import("../internal/application/get_track.zig");
 const track_mentions = @import("../internal/application/track_mentions.zig");
 const TrackStore = @import("../internal/index/track_store.zig").TrackStore;
@@ -29,4 +31,103 @@ pub fn trackMentions(
     const list = if (mentions) |shared| try track_mentions.forTrack(shared, allocator, io, collection, track) else "[]";
     const body = try std.fmt.allocPrint(allocator, "{{\"mentions\":{s}}}", .{list});
     try response.json(request, .ok, body, request_id, cors);
+}
+
+pub const default_limit: usize = 25;
+pub const max_limit: usize = 100;
+/// apps rename collections (teal.fm has two for a play); a client asks for both at once
+const max_collections = 8;
+
+const Options = struct {
+    collections: []const []const u8,
+    group: track_mentions.Group = .record,
+    limit: usize = default_limit,
+    offset: usize = 0,
+};
+
+pub fn records(
+    request: *Exchange,
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    store: ?TrackStore,
+    collection: []const u8,
+    mentions: ?*track_mentions.Mentions,
+    cors: response.CorsPolicy,
+    id: []const u8,
+    request_id: []const u8,
+) !void {
+    const options = parseOptions(allocator, request.target) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return response.apiError(request, .invalid_request, request_id, cors),
+    };
+    const track = switch (get_track.execute(allocator, store, collection, id)) {
+        .found => |value| value,
+        .invalid_id => return response.apiError(request, .invalid_request, request_id, cors),
+        .not_found => return response.apiError(request, .not_found, request_id, cors),
+        .internal_error => return response.apiError(request, .internal_error, request_id, cors),
+        .unavailable => return response.apiError(request, .service_unavailable, request_id, cors),
+    };
+    const shared = mentions orelse return response.apiError(request, .service_unavailable, request_id, cors);
+    const page = track_mentions.listRecords(shared, allocator, io, collection, track, options.collections, options.group, options.offset, options.limit) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => {
+            std.log.warn("mention records unavailable for {s}: {s}", .{ track.record.uri, @errorName(err) });
+            return response.apiError(request, .service_unavailable, request_id, cors);
+        },
+    };
+    const body = try std.json.Stringify.valueAlloc(allocator, page, .{ .emit_null_optional_fields = false });
+    try response.json(request, .ok, body, request_id, cors);
+}
+
+fn parseOptions(allocator: std.mem.Allocator, target: []const u8) !Options {
+    var collections: std.ArrayList([]const u8) = .empty;
+    var group: ?track_mentions.Group = null;
+    var limit: ?usize = null;
+    var offset: ?usize = null;
+    var pairs = query.Iterator.init(allocator, target);
+    while (try pairs.next()) |pair| {
+        if (std.mem.eql(u8, pair.name, "collection")) {
+            if (collections.items.len == max_collections or !track_mentions.validNsid(pair.value)) return error.InvalidQuery;
+            for (collections.items) |seen| if (std.mem.eql(u8, seen, pair.value)) return error.InvalidQuery;
+            try collections.append(allocator, pair.value);
+        } else if (std.mem.eql(u8, pair.name, "group")) {
+            if (group != null) return error.InvalidQuery;
+            group = std.meta.stringToEnum(track_mentions.Group, pair.value) orelse return error.InvalidQuery;
+        } else if (std.mem.eql(u8, pair.name, "limit")) {
+            if (limit != null) return error.InvalidQuery;
+            const value = query.parseDecimal(usize, pair.value) catch return error.InvalidQuery;
+            if (value < 1 or value > max_limit) return error.InvalidQuery;
+            limit = value;
+        } else if (std.mem.eql(u8, pair.name, "cursor")) {
+            if (offset != null) return error.InvalidQuery;
+            offset = query.parseDecimal(usize, pair.value) catch return error.InvalidQuery;
+        } else return error.InvalidQuery;
+    }
+    if (collections.items.len == 0) return error.InvalidQuery;
+    return .{
+        .collections = collections.items,
+        .group = group orelse .record,
+        .limit = limit orelse default_limit,
+        .offset = offset orelse 0,
+    };
+}
+
+test "a record page names its collections and stays bounded" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const options = try parseOptions(a, "/xrpc?collection=fm.teal.feed.play&collection=fm.teal.alpha.feed.play&group=account&cursor=25");
+    try std.testing.expectEqual(@as(usize, 2), options.collections.len);
+    try std.testing.expectEqual(track_mentions.Group.account, options.group);
+    try std.testing.expectEqual(@as(usize, 25), options.offset);
+    try std.testing.expectEqual(default_limit, options.limit);
+    for ([_][]const u8{
+        "/xrpc",
+        "/xrpc?collection=bad",
+        "/xrpc?collection=a.b.c&collection=a.b.c",
+        "/xrpc?collection=a.b.c&group=app",
+        "/xrpc?collection=a.b.c&limit=101",
+        "/xrpc?collection=a.b.c&cursor=x",
+        "/xrpc?collection=a.b.c&other=1",
+    }) |target| try std.testing.expectError(error.InvalidQuery, parseOptions(a, target));
 }

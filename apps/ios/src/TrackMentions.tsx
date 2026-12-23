@@ -14,9 +14,12 @@ export function TrackMentions({ id }: { id: string }) {
   if (!parts.length) return null;
   const size = { fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, lineHeight: 20 * theme.scale };
   return <Text style={{ ...size, color: theme.faint, textAlign: 'center', fontVariant: ['tabular-nums'] }}>
-    {parts.map((part, index) => <Text key={part.domain + part.label}>
-      {index ? '  ·  ' : ''}{part.label} on <Text accessibilityRole="link" style={{ color: theme.muted }}
-        onPress={() => void Linking.openURL(`https://${part.domain}`).catch(() => toast.error('couldn’t open that link'))}>{part.domain}</Text>
-    </Text>)}
+    {parts.map((part, index) => {
+      const open = () => void Linking.openURL(part.href).catch(() => toast.error('couldn’t open that link'));
+      const link = { accessibilityRole: 'link', onPress: open } as const;
+      return <Text key={part.domain + part.label}>
+        {index ? '  ·  ' : ''}<Text {...(part.direct ? link : {})}>{part.label} on <Text style={{ color: theme.muted }} {...(part.direct ? {} : link)}>{part.domain}</Text></Text>
+      </Text>;
+    })}
   </Text>;
 }

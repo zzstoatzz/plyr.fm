@@ -112,7 +112,7 @@ async function setup(browser, width, height = 900, options = {}) {
       await route.fulfill({ status: 404, json: { error: 'NotFound', message: 'The requested resource was not found.' } });
       return;
     }
-    else if (call === 'getTrackMentions') body = { mentions: [{ collection: 'fm.teal.alpha.feed.play', count: 112 }, { collection: 'app.bsky.feed.post', count: 2 }] };
+    else if (call === 'getTrackMentions') body = { mentions: [{ collection: 'fm.teal.alpha.feed.play', count: 112 }, { collection: 'app.bsky.feed.post', count: 2 }, { collection: 'pub.leaflet.document', count: 1, uri: 'at://did:plc:listener/pub.leaflet.document/3mbuatofkdk2i' }] };
     else if (call === 'getStats') body = { object: 'platform_stats', tracks: 9, artists: 1, duration_seconds: 2000, plays: 9, updated_at_ms: 1794651020000 };
     // a page that opens stats mid-check (the sidebar's stats link) needs a real overview, not the empty list below
     else if (call === 'getStatsOverview') body = { object: 'stats_overview', range: url.searchParams.get('range') || 'week', bucket_hours: 24,

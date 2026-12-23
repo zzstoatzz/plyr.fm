@@ -101,8 +101,8 @@ async function verify(browser, origin, width, scheme) {
     const open = async () => { await opener.click(); await page.mouse.move(1, 1); await dialog.waitFor(); await waitAtRest(); };
     const capture = name => page.screenshot({ path: path.join(output, `${width}-${scheme}-${name}.png`) });
     const drag = await context.newCDPSession(page);
-    const touch = (type, points = []) => drag.send('Input.dispatchTouchEvent', {
-      type, touchPoints: points.map(([x, y], id) => ({ x, y, id }))
+    const touch = (type, points = [], timestamp) => drag.send('Input.dispatchTouchEvent', {
+      type, touchPoints: points.map(([x, y], id) => ({ x, y, id })), timestamp
     });
     const setScroll = y => dialog.evaluate((node, scroll) => { node.scrollTop = scroll; }, y);
     const scrollTop = () => dialog.evaluate(node => node.scrollTop);
@@ -219,9 +219,11 @@ async function verify(browser, origin, width, scheme) {
       assert.equal(await scrollTop(), 600, 'a header pull that settles back leaves the scroll alone');
       const flick = async start => {
         await setScroll(start);
-        await touch('touchStart', [[10, 260]]);
-        for (const distance of [25, 50, 75, 100]) await touch('touchMove', [[10, 260 + distance]]);
-        await touch('touchEnd');
+        // a flick is as fast as its timestamps say, so a busy machine can't slow it into a drag
+        const began = Date.now() / 1000;
+        await touch('touchStart', [[10, 260]], began);
+        for (const [index, distance] of [25, 50, 75, 100].entries()) await touch('touchMove', [[10, 260 + distance]], began + (index + 1) * 0.012);
+        await touch('touchEnd', [], began + 0.06);
         await page.waitForFunction(initial => document.querySelector('dialog.now-sheet').scrollTop < initial - 110, start, { timeout: 1500 });
         await present();
       };
