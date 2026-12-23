@@ -32,6 +32,22 @@ export function personName(people: StatsPeople, did: string): { name: string; ha
 	return { name: profile?.display_name?.trim() || handle || 'someone', handle };
 }
 
+/** " (counts as 30)" when the bar counts fewer than someone made. */
+export const countsAs = (made: number, counted: number) => made > counted ? ` (counts as ${counted.toLocaleString()})` : '';
+
+/** What the daily limit kept out of the totals, or nothing when no one passed it. */
+export function leftOut(people: StatsPeople): string | undefined {
+	const { likes_over: likes, adds_over: adds } = people;
+	if (!likes && !adds) return undefined;
+	const most = people.daily_most;
+	const from = (count: number) => `from ${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}`;
+	const limit = [likes ? `${most} likes` : '', adds ? `${most} playlist adds` : ''].filter(Boolean).join(' and ');
+	const over = likes && adds
+		? `${likes.toLocaleString()} more likes ${from(people.likers_over)} and ${adds.toLocaleString()} more adds ${from(people.adders_over)}`
+		: likes ? `${likes.toLocaleString()} more ${from(people.likers_over)}` : `${adds.toLocaleString()} more ${from(people.adders_over)}`;
+	return `counts up to ${limit} a day from each person. ${over} ${(likes || 0) + (adds || 0) === 1 ? 'isn’t' : 'aren’t'} included.`;
+}
+
 /** "liked 3 tracks, added 2 to late night and 1 other playlist" */
 export function didWhat(entry: StatsBar['people'][number], listName: (uri: string) => string) {
 	const liked = entry.likes ? `liked ${entry.likes === 1 ? 'a track' : `${entry.likes.toLocaleString()} tracks`}` : '';

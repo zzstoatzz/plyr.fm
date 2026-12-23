@@ -6,7 +6,8 @@
 //! a different day gets past the budget. Nothing server-side survives a
 //! replay (first-seen times all become the replay), so this is the limit.
 
-pub const daily_budget = "30.0";
+pub const daily_most = "30";
+pub const daily_budget = daily_most ++ ".0";
 
 /// When a like happened for rankings: its own createdAt, but never later
 /// than when we first saw it, so a future-dated like can't hold a chart.

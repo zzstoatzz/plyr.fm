@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { StatsOverview, StatsPeople } from '../src/api.ts';
-import { busiestBar, didWhat, foldPlays, personName } from '../src/stats-people.ts';
+import { busiestBar, countsAs, didWhat, foldPlays, leftOut, personName } from '../src/stats-people.ts';
 
 const day = 86_400_000;
 const start = Date.UTC(2026, 11, 7);
@@ -27,7 +27,18 @@ test('people are named by display name, then a handle that resolves', () => {
 
 test('a row says what someone liked and where they added tracks', () => {
 	const name = (uri: string) => uri === 'p' ? 'late night' : 'faves';
-	assert.equal(didWhat({ did: 'x', likes: 1, adds: 0, liked: [], added: [], lists: [] }, name), 'liked a track');
-	assert.equal(didWhat({ did: 'x', likes: 3, adds: 2, liked: [], added: [], lists: [{ uri: 'p', tracks: 1 }, { uri: 'q', tracks: 1 }] }, name), 'liked 3 tracks, added 2 to late night and 1 other playlist');
-	assert.equal(didWhat({ did: 'x', likes: 0, adds: 1, liked: [], added: [], lists: [{ uri: 'p', tracks: 1 }] }, name), 'added a track to late night');
+	assert.equal(didWhat({ did: 'x', likes: 1, adds: 0, counted_likes: 1, counted_adds: 0, liked: [], added: [], lists: [] }, name), 'liked a track');
+	assert.equal(didWhat({ did: 'x', likes: 3, adds: 2, counted_likes: 3, counted_adds: 2, liked: [], added: [], lists: [{ uri: 'p', tracks: 1 }, { uri: 'q', tracks: 1 }] }, name), 'liked 3 tracks, added 2 to late night and 1 other playlist');
+	assert.equal(didWhat({ did: 'x', likes: 0, adds: 1, counted_likes: 0, counted_adds: 1, liked: [], added: [], lists: [{ uri: 'p', tracks: 1 }] }, name), 'added a track to late night');
+});
+
+test('a spree says what it counts as, and the totals say what they left out', () => {
+	assert.equal(countsAs(1130, 30), ' (counts as 30)');
+	assert.equal(countsAs(30, 30), '');
+	const over = (likes_over: number, likers_over: number, adds_over: number, adders_over: number) => leftOut({ daily_most: 30, likes_over, likers_over, adds_over, adders_over } as StatsPeople);
+	assert.equal(over(0, 0, 0, 0), undefined);
+	assert.equal(over(1144, 2, 0, 0), 'counts up to 30 likes a day from each person. 1,144 more from 2 people aren’t included.');
+	assert.equal(over(0, 0, 1, 1), 'counts up to 30 playlist adds a day from each person. 1 more from 1 person isn’t included.');
+	assert.equal(over(5, 1, 7, 2), 'counts up to 30 likes and 30 playlist adds a day from each person. 5 more likes from 1 person and 7 more adds from 2 people aren’t included.');
+	assert.equal(leftOut({} as StatsPeople), undefined, 'an api without the limit says nothing');
 });

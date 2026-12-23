@@ -6,7 +6,7 @@
 	import type { StatsPeople } from '@plyr/next-core/api';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import PeopleChart from './PeopleChart.svelte';
-	import { busiestBar } from '@plyr/next-core/stats-people';
+	import { busiestBar, countsAs, leftOut } from '@plyr/next-core/stats-people';
 	import { barDetail } from './ranges';
 	import { count, person, playlist, trackInfo } from './people';
 
@@ -23,6 +23,7 @@
 	} = $props();
 
 	const busiest = $derived(busiestBar(people.series));
+	const over = $derived(leftOut(people));
 	let picked = $state<number>();
 	const selected = $derived(picked ?? busiest);
 	const bars = $derived(people.series.map(entry => ({ start: entry.start, likes: entry.likes, adds: entry.adds, cover: entry.top ? people.track_info[entry.top]?.image ?? undefined : undefined })));
@@ -52,6 +53,7 @@
 	</div>
 </section>
 {#if quiet}<p class="quiet">{@render quiet()}</p>{/if}
+{#if over}<p class="over">{over}</p>{/if}
 
 <section class="time" aria-label="likes and playlist adds over time">
 	<PeopleChart {bars} hours={people.bucket_hours} {plays} label={`likes and playlist adds ${span.phrase}`} bind:selected={() => selected, value => { picked = value; }} />
@@ -69,8 +71,8 @@
 							<a class="avatar" href={who.href} tabindex="-1" aria-hidden="true"><Artwork src={who.avatar} fallbackIcon="user" /></a>
 							<p>
 								<a class="who" href={who.href}>{who.name}</a>
-								{#if entry.likes}liked {entry.likes === 1 ? 'a track' : `${entry.likes.toLocaleString()} tracks`}{/if}{#if entry.likes && entry.adds}, {/if}
-								{#if entry.adds}added {entry.adds === 1 ? (entry.likes ? 'one' : 'a track') : `${entry.adds.toLocaleString()}${entry.likes ? '' : ' tracks'}`} to <a class="list" href={lists[0].href}>{lists[0].name}</a>{#if lists.length > 1}{` and ${count(lists.length - 1, ['other playlist', 'other playlists'])}`}{/if}{/if}
+								{#if entry.likes}liked {entry.likes === 1 ? 'a track' : `${entry.likes.toLocaleString()} tracks`}<span class="counts">{countsAs(entry.likes, entry.counted_likes)}</span>{/if}{#if entry.likes && entry.adds}, {/if}
+								{#if entry.adds}added {entry.adds === 1 ? (entry.likes ? 'one' : 'a track') : `${entry.adds.toLocaleString()}${entry.likes ? '' : ' tracks'}`}<span class="counts">{countsAs(entry.adds, entry.counted_adds)}</span> to <a class="list" href={lists[0].href}>{lists[0].name}</a>{#if lists.length > 1}{` and ${count(lists.length - 1, ['other playlist', 'other playlists'])}`}{/if}{/if}
 							</p>
 							<span class="strip">
 								{#each [...entry.liked, ...entry.added].filter((uri, index, all) => all.indexOf(uri) === index).slice(0, 5) as uri (uri)}
@@ -200,6 +202,8 @@
 	.what span { color: var(--muted); font-weight: 400; font-size: var(--t-16-8); }
 	.quiet { display: flex; flex-wrap: wrap; gap: 0.25rem 1.4rem; margin: 1.25rem 0 0; color: var(--faint); font-size: var(--t-16); }
 	.quiet :global(b) { color: var(--text); font-size: var(--t-18-4); }
+	.over { margin: 0.35rem 0 0; color: var(--faint); font-size: var(--t-15); }
+	.counts { color: var(--faint); }
 	.time { margin-top: 2rem; }
 	.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; margin: 0.6rem 0 0; color: var(--faint); font-size: var(--t-12-8); }
 	.legend span { display: inline-flex; align-items: center; gap: 0.4rem; }

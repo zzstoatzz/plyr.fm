@@ -289,7 +289,8 @@ async function statsScreen(browser, phone, scheme) {
     // the busiest bar is picked first, and says who did what
     await page.getByRole('heading', { name: /^sun, nov 22 24 likes · 5 added$/ }).waitFor();
     await page.getByRole('link', { name: 'Angel 💜💗', exact: true }).first().waitFor();
-    await page.getByText(/liked 23 tracks/).waitFor();
+    await page.getByText(/liked 1,130 tracks \(counts as 23\)/).waitFor();
+    await page.getByText('counts up to 30 likes a day from each person. 1,107 more from 1 person aren’t included.').waitFor();
     await chart.press('ArrowLeft');
     await page.getByRole('heading', { name: /^sat, nov 21 / }).waitFor();
     await page.getByRole('region', { name: 'most liked' }).getByRole('link', { name: tracks[0].metadata.title, exact: true }).waitFor();

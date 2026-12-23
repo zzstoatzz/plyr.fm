@@ -122,24 +122,30 @@ export interface StatsPeople {
 	bucket_hours: number;
 	start: string;
 	end: string;
-	/** one per person per track */
+	/** one per person per track, at most `daily_most` from a person in a UTC day */
 	likes: number;
 	likers: number;
-	/** tracks added to playlists, counting each playlist once per track */
+	/** tracks added to playlists, counting each playlist once per track, with the same daily limit */
 	added: number;
 	adders: number;
 	/** playlists that picked up a track */
 	lists: number;
 	/** playlists created in range with at least one track on plyr.fm */
 	new_playlists: number;
+	daily_most: number;
+	/** likes and adds past the daily limit, and how many people they came from */
+	likes_over: number;
+	likers_over: number;
+	adds_over: number;
+	adders_over: number;
 	series: {
 		start: string;
 		likes: number;
 		adds: number;
 		/** the bar's most acted-on track, covered ones first */
 		top: string | null;
-		/** up to six, busiest first */
-		people: { did: string; likes: number; adds: number; liked: string[]; added: string[]; lists: { uri: string; tracks: number }[] }[];
+		/** up to six, busiest first; `counted_*` is what of theirs the bar counts */
+		people: { did: string; likes: number; adds: number; counted_likes: number; counted_adds: number; liked: string[]; added: string[]; lists: { uri: string; tracks: number }[] }[];
 	}[];
 	/** most liked, up to ten, with the latest five likers */
 	tracks: { uri: string; likes: number; likers: string[] }[];

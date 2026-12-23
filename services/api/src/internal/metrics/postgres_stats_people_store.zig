@@ -7,6 +7,10 @@
 //! weighted likes (index/like_weight_sql.zig). Playlist adds are dated by
 //! `list_member_adds`, which stamps when each track first showed up in each
 //! playlist; a track taken out of a playlist stops counting.
+//!
+//! Totals and bars count at most `daily_most` likes and as many playlist adds
+//! from one person in a UTC day, so one spree can't bury everyone else; the
+//! response says how many were left out, and a person's own tallies stay whole.
 
 const std = @import("std");
 const check_accounts = @import("../index/check_accounts.zig");
@@ -242,14 +246,28 @@ const sql =
     \\    (SELECT end_at FROM bounds) - width) AS at
     \\  FROM bar
     \\),
-    \\events AS (
-    \\  SELECT date_bin(width, at, origin) AS start, did, uri, true AS liked, NULL::text AS list_uri, at FROM in_likes, bar
+    \\acts AS (
+    \\  SELECT did, uri, true AS liked, NULL::text AS list_uri, at FROM in_likes
     \\  UNION ALL
-    \\  SELECT date_bin(width, at, origin), did, uri, false, list_uri, at FROM in_adds, bar
+    \\  SELECT did, uri, false, list_uri, at FROM in_adds
+    \\),
+    \\events AS (
+    \\  SELECT date_bin(width, a.at, origin) AS start, a.did, a.uri, a.liked, a.list_uri, a.at,
+    \\    count(*) OVER spree AS that_day,
+++ "\n    row_number() OVER (spree ORDER BY a.at, a.uri, a.list_uri) <= " ++ like_weight.daily_most ++ " AS counted\n" ++
+    \\  FROM acts AS a, bar
+    \\  WINDOW spree AS (PARTITION BY a.did, a.liked, date_trunc('day', a.at, 'UTC'))
     \\),
     \\bins AS (
     \\  SELECT start, count(*) FILTER (WHERE liked)::bigint AS likes, count(*) FILTER (WHERE NOT liked)::bigint AS adds
-    \\  FROM events GROUP BY start
+    \\  FROM events WHERE counted GROUP BY start
+    \\),
+    \\totals AS (
+    \\  SELECT count(*) FILTER (WHERE liked AND counted)::bigint AS likes, count(*) FILTER (WHERE NOT liked AND counted)::bigint AS adds,
+    \\    count(*) FILTER (WHERE liked AND NOT counted)::bigint AS likes_over, count(*) FILTER (WHERE NOT liked AND NOT counted)::bigint AS adds_over,
+    \\    count(DISTINCT did) FILTER (WHERE liked AND NOT counted)::bigint AS likers_over,
+    \\    count(DISTINCT did) FILTER (WHERE NOT liked AND NOT counted)::bigint AS adders_over
+    \\  FROM events
     \\),
     \\bin_top AS (
     \\  SELECT DISTINCT ON (e.start) e.start, e.uri
@@ -260,6 +278,7 @@ const sql =
     \\bin_people AS (
     \\  SELECT * FROM (
     \\    SELECT start, did, count(*) FILTER (WHERE liked)::bigint AS likes, count(*) FILTER (WHERE NOT liked)::bigint AS adds,
+    \\      count(*) FILTER (WHERE liked AND counted)::bigint AS counted_likes, count(*) FILTER (WHERE NOT liked AND counted)::bigint AS counted_adds,
     \\      COALESCE((array_agg(uri ORDER BY at DESC, uri) FILTER (WHERE liked))[1:5], '{}') AS liked,
     \\      COALESCE((array_agg(uri ORDER BY at DESC, uri) FILTER (WHERE NOT liked))[1:5], '{}') AS added,
     \\      row_number() OVER (PARTITION BY start ORDER BY count(*) DESC, did) AS place
@@ -288,7 +307,9 @@ const sql =
     \\top_added AS (
     \\  SELECT uri, count(DISTINCT list_uri)::bigint AS lists,
     \\    (array_agg(DISTINCT list_uri))[1:3] AS list_uris, max(at) AS last_at
-    \\  FROM in_adds GROUP BY uri ORDER BY lists DESC, last_at DESC, uri LIMIT 10
+    \\  FROM events WHERE NOT liked GROUP BY uri ORDER BY sum(LEAST(1.0, 
+++ like_weight.daily_budget ++
+    \\ / that_day)) DESC, lists DESC, last_at DESC, uri LIMIT 10
     \\),
     \\new_playlists AS (
     \\  SELECT p.uri, p.did, p.name, p.created, count(DISTINCT m.track_uri)::bigint AS tracks,
@@ -335,16 +356,22 @@ const sql =
     \\  'bucket_hours', $3::int,
     \\  'start', (SELECT at FROM first_at),
     \\  'end', (SELECT end_at FROM bounds),
-    \\  'likes', (SELECT count(*) FROM in_likes)::bigint,
+    \\  'likes', (SELECT likes FROM totals),
     \\  'likers', (SELECT count(DISTINCT did) FROM in_likes)::bigint,
-    \\  'added', (SELECT count(*) FROM in_adds)::bigint,
+    \\  'added', (SELECT adds FROM totals),
     \\  'adders', (SELECT count(DISTINCT did) FROM in_adds)::bigint,
     \\  'lists', (SELECT count(DISTINCT list_uri) FROM in_adds)::bigint,
     \\  'new_playlists', (SELECT count(*) FROM new_playlists)::bigint,
+    \\  'daily_most',
+++ " " ++ like_weight.daily_most ++ ",\n" ++
+    \\  'likes_over', (SELECT likes_over FROM totals),
+    \\  'likers_over', (SELECT likers_over FROM totals),
+    \\  'adds_over', (SELECT adds_over FROM totals),
+    \\  'adders_over', (SELECT adders_over FROM totals),
     \\  'series', (SELECT COALESCE(json_agg(json_build_object(
     \\      'start', s.start, 'likes', s.likes, 'adds', s.adds, 'top', s.top,
     \\      'people', (SELECT COALESCE(json_agg(json_build_object(
-    \\          'did', b.did, 'likes', b.likes, 'adds', b.adds, 'liked', b.liked, 'added', b.added,
+    \\          'did', b.did, 'likes', b.likes, 'adds', b.adds, 'counted_likes', b.counted_likes, 'counted_adds', b.counted_adds, 'liked', b.liked, 'added', b.added,
     \\          'lists', (SELECT COALESCE(json_agg(json_build_object('uri', bl.list_uri, 'tracks', bl.tracks)
     \\            ORDER BY bl.tracks DESC, bl.list_uri), '[]') FROM bin_lists AS bl WHERE bl.start = b.start AND bl.did = b.did)
     \\        ) ORDER BY b.place), '[]') FROM bin_people AS b WHERE b.start = s.start)
@@ -468,7 +495,11 @@ test "stats people dates likes and playlist adds and names who did them" {
         lists: i64,
         new_playlists: i64,
         bucket_hours: i64,
-        series: []const struct { likes: i64, adds: i64, top: ?[]const u8, people: []const struct { did: []const u8, likes: i64, adds: i64, liked: []const []const u8 } },
+        likes_over: i64,
+        likers_over: i64,
+        adds_over: i64,
+        adders_over: i64,
+        series: []const struct { likes: i64, adds: i64, top: ?[]const u8, people: []const struct { did: []const u8, likes: i64, adds: i64, counted_likes: i64, counted_adds: i64, liked: []const []const u8 } },
         tracks: []const struct { uri: []const u8, likes: i64, likers: []const []const u8 },
         added_tracks: []const struct { uri: []const u8, lists: i64 },
         people: []const struct { did: []const u8, likes: i64, adds: i64, made: []const []const u8 },
@@ -545,4 +576,42 @@ test "stats people dates likes and playlist adds and names who did them" {
     defer removed.deinit();
     try std.testing.expectEqual(@as(i64, 3), removed.value.added);
     try std.testing.expectEqual(@as(i64, 0), removed.value.new_playlists);
+    try std.testing.expectEqual(@as(i64, 0), removed.value.likes_over);
+
+    // a spree on one day: 40 likes and 35 playlist adds count as 30 of each, and the person's own tallies stay whole
+    _ = try pool.exec("DELETE FROM plyr_index.like_records", .{});
+    _ = try pool.exec("DELETE FROM plyr_index.list_records", .{});
+    _ = try pool.exec("INSERT INTO plyr_index.account_availability VALUES ('spree',true)", .{});
+    _ = try pool.exec("INSERT INTO plyr_index.track_records (record_uri, owner_did, collection, title) SELECT 's' || n, 'a', 'fm.plyr.track', 's' FROM generate_series(1, 40) AS n", .{});
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.like_records (record_uri, owner_did, collection, subject_uri, record_created_at_us)
+        \\SELECT 'sl' || n, 'spree', 'fm.plyr.like', 's' || n, (extract(epoch FROM date_trunc('day', now(), 'UTC') - interval '12 hours') * 1000000)::bigint + n FROM generate_series(1, 40) AS n
+        \\UNION ALL SELECT 'fl', 'fan', 'fm.plyr.like', 't1', (extract(epoch FROM date_trunc('day', now(), 'UTC') - interval '12 hours') * 1000000)::bigint
+        \\UNION ALL SELECT 'sd', 'spree', 'fm.plyr.like', 't1', (extract(epoch FROM date_trunc('day', now(), 'UTC') - interval '36 hours') * 1000000)::bigint
+    , .{});
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.list_records (record_uri, owner_did, collection, list_type, name, record_created_at_us) VALUES ('at://spree/fm.plyr.list/s','spree','fm.plyr.list','playlist','everything',(extract(epoch FROM date_trunc('day', now(), 'UTC') - interval '12 hours') * 1000000)::bigint);
+        \\INSERT INTO plyr_index.list_members (list_uri, position, track_uri) SELECT 'at://spree/fm.plyr.list/s', n, 's' || n FROM generate_series(1, 35) AS n
+    , .{});
+    store.cached[@backingInt(Range.week)].?.refreshed_ns -= 61 * std.time.ns_per_s;
+    const spree_json = try store.get(allocator, .{ .range = .week });
+    defer allocator.free(spree_json);
+    const spree = try std.json.parseFromSlice(People, allocator, spree_json, .{ .ignore_unknown_fields = true });
+    defer spree.deinit();
+    try std.testing.expectEqual(@as(i64, 32), spree.value.likes);
+    try std.testing.expectEqual(@as(i64, 2), spree.value.likers);
+    try std.testing.expectEqual(@as(i64, 10), spree.value.likes_over);
+    try std.testing.expectEqual(@as(i64, 1), spree.value.likers_over);
+    try std.testing.expectEqual(@as(i64, 30), spree.value.added);
+    try std.testing.expectEqual(@as(i64, 5), spree.value.adds_over);
+    try std.testing.expectEqual(@as(i64, 1), spree.value.adders_over);
+    const spree_day = spree.value.series[5];
+    try std.testing.expectEqual(@as(i64, 31), spree_day.likes);
+    try std.testing.expectEqual(@as(i64, 30), spree_day.adds);
+    try std.testing.expectEqualStrings("spree", spree_day.people[0].did);
+    try std.testing.expectEqual(@as(i64, 40), spree_day.people[0].likes);
+    try std.testing.expectEqual(@as(i64, 30), spree_day.people[0].counted_likes);
+    try std.testing.expectEqual(@as(i64, 35), spree_day.people[0].adds);
+    try std.testing.expectEqual(@as(i64, 30), spree_day.people[0].counted_adds);
+    try std.testing.expectEqual(@as(i64, 41), spree.value.people[0].likes);
 }
