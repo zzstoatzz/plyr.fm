@@ -283,6 +283,7 @@ async function accountingAndEmbeds(browser, origin) {
     await page.waitForFunction(() => window.media.some(media => media.currentTime >= 9.5));
     assert.equal(await trackEmbed.getByRole('link', { name: tracks[0].metadata.title }).getAttribute('target'), '_blank');
     await page.screenshot({ path: path.join(output, 'track-embed.png') });
+    await page.setViewportSize({ width: 400, height: 380 });
     await page.goto(origin + '/embed/u/sketches.test');
     await page.getByRole('heading', { name: 'replyomatic' }).waitFor();
     await page.getByRole('link', { name: tracks[0].metadata.title }).waitFor();

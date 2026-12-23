@@ -17,6 +17,8 @@ const webOnly = new Map([
   ['queue-panel', 'the desktop side queue; phones open the queue as its own page'],
   ['radio-embed', 'embeds are web pages other sites frame'],
   ['track-embed', 'embeds are web pages other sites frame'],
+  ['catalog-embed', 'embeds are web pages other sites frame'],
+  ['embed-bar', 'the player inside an album or playlist embed'],
   ['load-more', 'web pages a list with a load more row; iOS lists page as they scroll'],
   ['pull-refresh', 'the web pull-to-refresh shim; iOS lists use the native refresh control'],
   ['now-playing-details', 'web player layout hook (the scrolling column)'],
