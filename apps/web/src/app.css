@@ -151,9 +151,6 @@ input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px colo
 @media (hover: hover) { .icon-button:hover, .text-button:hover { background: var(--hover); } }
 @media (hover: none) { .icon-button:active, .text-button:active { background: var(--hover); } }
 .primary-button { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
-/* a round button holding only a drawing is the drawing */
-.primary-button:has(> .doodle:not(.shape):only-child):not(.text) { background: none; box-shadow: none; }
-.primary-button > .doodle:not(.shape):only-child { scale: 1.15; }
 .subtle { color: var(--muted); }
 .truncate { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .page-content { max-width: 84rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2.25rem); }

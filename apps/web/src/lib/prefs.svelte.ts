@@ -5,10 +5,8 @@ import { withHiddenTagsRecord } from '@plyr/next-core/feed-preferences';
 import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
 import { KEEP_PLAYING_CHOSEN, savedKeepPlaying } from '@plyr/next-core/keep-playing';
 import { DEFAULT_AT_CLIENT, isAtClient, type AtClientName } from '@plyr/next-core/at-clients';
-import { isIconPackUri } from '@plyr/next-core/icon-packs';
 import { invalidate } from '$app/navigation';
 import { authConfig } from './auth-config';
-import { wornPack } from './icon-packs/worn.svelte';
 
 const key = 'plyr-next:prefs';
 /** what is on screen now, for any account: read before first paint (app.html) and before the first load */
@@ -47,14 +45,10 @@ type Preferences = {
 	allowComments: boolean;
 	/** the app profile links open in */
 	atprotoClient: AtClientName;
-	/** the doodl icon pack worn in place of plyr.fm's icons; '' for plyr.fm's own */
-	iconPack: string;
-	/** repaint a pack's drawings in the accent color, or leave them as drawn */
-	iconColors: 'accent' | 'drawn';
 };
 
 const defaults: Preferences = {
-	theme: 'system', accent: accents[0].color, font: undefined, scale: 1, hiddenTags: DEFAULT_HIDDEN_TAGS, playThrough: true, keepPlaying: true, tealScrobbling: false, allowComments: false, atprotoClient: DEFAULT_AT_CLIENT, iconPack: '', iconColors: 'drawn'
+	theme: 'system', accent: accents[0].color, font: undefined, scale: 1, hiddenTags: DEFAULT_HIDDEN_TAGS, playThrough: true, keepPlaying: true, tealScrobbling: false, allowComments: false, atprotoClient: DEFAULT_AT_CLIENT
 };
 type Account = {
 	key: string;
@@ -82,7 +76,7 @@ export async function confirmScrobblingConsent(): Promise<boolean> {
 
 function decode(value: unknown, remote = false): Partial<Preferences> {
 	if (!value || typeof value !== 'object') return {};
-	const { theme, accent, font, scale, playThrough, keepPlaying, tealScrobbling, allowComments, atprotoClient, iconPack, iconColors } = value as Record<string, unknown>;
+	const { theme, accent, font, scale, playThrough, keepPlaying, tealScrobbling, allowComments, atprotoClient } = value as Record<string, unknown>;
 	const result: Partial<Preferences> = {};
 	if (theme === 'system' || theme === 'light' || theme === 'dark') result.theme = theme;
 	if (typeof accent === 'string' && /^#[0-9a-f]{6}$/i.test(accent)) result.accent = accent.toLowerCase();
@@ -99,8 +93,6 @@ function decode(value: unknown, remote = false): Partial<Preferences> {
 	if (typeof tealScrobbling === 'boolean') result.tealScrobbling = tealScrobbling;
 	if (typeof allowComments === 'boolean') result.allowComments = allowComments;
 	if (isAtClient(atprotoClient)) result.atprotoClient = atprotoClient;
-	if (iconPack === '' || isIconPackUri(iconPack)) result.iconPack = iconPack;
-	if (iconColors === 'accent' || iconColors === 'drawn') result.iconColors = iconColors;
 	return result;
 }
 
@@ -129,16 +121,6 @@ function apply(value: Partial<Preferences>) {
 	root.style.setProperty('--custom-accent', prefs.accent);
 	root.style.fontSize = prefs.scale === 1 ? '' : `${prefs.scale * 100}%`;
 	write(activeKey, prefs);
-	void wearPack();
-}
-
-async function wearPack() {
-	// a pack that's only on this device stays on until you pick another
-	const local = wornPack()?.uri.startsWith('draft:') ? wornPack()!.uri : '';
-	if (!prefs.iconPack && !wornPack()) return;
-	const { takeOff, wear } = await import('./icon-packs/wear');
-	if (prefs.iconPack || local) await wear(prefs.iconPack || local, prefs);
-	else takeOff();
 }
 
 async function sync() {

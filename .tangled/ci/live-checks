@@ -9,7 +9,7 @@ case "${1:?}" in
   web) checks=(owned playback playing-elsewhere closed-owner access-picker terms not-found short-links home-rail
     artist-page images upload-page radio upload-steps album-upload) ;;
   audio | processing) checks=(album-upload) ;;
-  nightly) checks=(upload-consent playlist-making icon-packs jam like publish album-upload) ;;
+  nightly) checks=(upload-consent playlist-making jam like publish album-upload) ;;
   *) read -ra checks <<< "$1" ;; # any of apps/web/scripts/check-live-<name>.mjs
 esac
 bun install --frozen-lockfile
