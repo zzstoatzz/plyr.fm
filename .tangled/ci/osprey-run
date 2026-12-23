@@ -8,7 +8,8 @@ on_main || { echo "not main; nothing to scan"; exit 0; }
 export DATABASE_URL="${ZIG_NEXT_WRITER_DATABASE_URL:?}"
 : "${AUDD_API_TOKEN:?}" "${ANTHROPIC_API_KEY:?}"
 cd services/osprey
-OSPREY_DRAIN_ONCE=true scripts/run
+# every later run waits for this one, and what is scanned so far is kept
+OSPREY_DRAIN_ONCE=true timeout -k 30 15m scripts/run
 # a record written straight to a PDS, never through plyr's upload API, still gets
 # indexed, copied, fingerprinted and its cover checked
 if [[ "${TANGLED_INPUT_CHECK_DIRECT_PDS:-}" == true ]]; then

@@ -363,7 +363,15 @@ class Store:
 
     def _connection(self) -> psycopg2.extensions.connection:
         if self._conn is None or self._conn.closed:
-            self._conn = psycopg2.connect(self._dsn, application_name='plyr-next-osprey')
+            # a connection that dies without a word would otherwise be waited on forever
+            self._conn = psycopg2.connect(
+                self._dsn,
+                application_name='plyr-next-osprey',
+                keepalives_idle=30,
+                keepalives_interval=10,
+                keepalives_count=3,
+                tcp_user_timeout=60_000,
+            )
         return self._conn
 
     def close(self) -> None:
