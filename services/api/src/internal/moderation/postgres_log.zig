@@ -46,7 +46,7 @@ pub const QueueItem = queue_store.QueueItem;
 pub const QueueOptions = queue_store.Options;
 pub const QueueCounts = queue_store.Counts;
 
-/// `unknown`: the subject is not a track, comment or account plyr has seen.
+/// `unknown`: the subject is not an icon pack, or a track, comment or account plyr has seen.
 /// `limited`: the reporter is out of their `reports` quota for the hour.
 pub const ReportOutcome = enum { recorded, duplicate, unknown, limited };
 
@@ -226,11 +226,14 @@ const insert_query =
     \\VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
 ;
 
+/// Icon packs live in doodl's collection, which plyr does not index, so any
+/// well-formed one can be reported; the reports quota still applies.
 const subject_known_query =
     \\SELECT 1 WHERE EXISTS (SELECT 1 FROM plyr_index.track_records WHERE record_uri = $1 AND NOT deleted)
     \\  OR EXISTS (SELECT 1 FROM plyr_index.comment_records WHERE record_uri = $1 AND NOT deleted)
     \\  OR EXISTS (SELECT 1 FROM plyr_index.actor_identities WHERE did = $1)
     \\  OR EXISTS (SELECT 1 FROM plyr_index.track_records WHERE owner_did = $1 AND NOT deleted)
+    \\  OR $1 ~ '^at://did:[a-z]+:[A-Za-z0-9._:%-]+/tech\.waow\.doodl\.iconpack/[A-Za-z0-9]{13}$'
 ;
 
 /// A report spends one of the reporter's `reports` quota (30 an hour, see
@@ -420,6 +423,10 @@ test "the log derives the queue and projects decisions onto track policies" {
     try std.testing.expectEqualStrings("reported", entries[0].action);
     try std.testing.expectEqualStrings("this is someone else's song", entries[0].reason.?);
     try std.testing.expectEqualStrings("override_clear", entries[4].action);
+
+    // icon packs are reportable without being indexed; the drawings in them are not
+    try std.testing.expectEqual(ReportOutcome.recorded, try moderation.report(.{ .subject = "at://did:plc:drawer/tech.waow.doodl.iconpack/3n5cxabcdef22", .action = .reported, .actor = "did:plc:pack-reporter", .reason_type = .harassment }));
+    try std.testing.expectEqual(ReportOutcome.unknown, try moderation.report(.{ .subject = "at://did:plc:drawer/tech.waow.doodl.drawing/3n5cxabcdef22", .action = .reported, .actor = "did:plc:pack-reporter", .reason_type = .harassment }));
 }
 
 /// A minimal plyr_index plus migrations 0048-0049, for this file's and

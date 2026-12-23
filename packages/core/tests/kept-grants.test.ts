@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAuthConfig } from '../src/auth-config.ts';
 import { createKeptGrants } from '../src/kept-grants.ts';
+import { ICON_PACK_SCOPE_PARTS } from '../src/icon-packs.ts';
 import { IDENTITY_SCOPE } from '../src/labeler-identity.ts';
 import { registeredScopeParts } from '../src/oauth-metadata.ts';
 import { hasTealGrant, TEAL_SCOPE_PARTS } from '../src/teal-scrobble.ts';
@@ -89,4 +90,14 @@ test('a broken store reads as nothing kept', () => {
 	store.write('plyr-next:kept-grants', '{not json');
 	const kept = createKeptGrants(store, registered, config.MODERATOR_SCOPE_PARTS);
 	assert.equal(kept.scopeFor(did, config.SCOPE_PARTS), config.SCOPE_PARTS.join(' '));
+});
+
+test('an account that published an icon pack keeps that grant across sign-ins', () => {
+	const kept = createKeptGrants(memory(), registered, config.MODERATOR_SCOPE_PARTS);
+	for (const part of ICON_PACK_SCOPE_PARTS) {
+		assert.ok(registered.includes(part), part);
+		assert.ok(!parts(kept.scopeFor(did, config.SCOPE_PARTS)).includes(part), part);
+	}
+	kept.remember(did, null, [...config.SCOPE_PARTS, ...ICON_PACK_SCOPE_PARTS].join(' '));
+	for (const part of ICON_PACK_SCOPE_PARTS) assert.ok(parts(kept.scopeFor(did, config.SCOPE_PARTS)).includes(part), part);
 });

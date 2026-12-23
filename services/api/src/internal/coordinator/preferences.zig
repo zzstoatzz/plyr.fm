@@ -19,6 +19,10 @@ pub const Patch = struct {
     hiddenTags: ?[]const []const u8 = null,
     /// the app profile links open in
     atprotoClient: ?[]const u8 = null,
+    /// the doodl icon pack the app wears, as an at:// uri. "" goes back to plyr.fm's icons.
+    iconPack: ?[]const u8 = null,
+    /// "accent" recolors a pack's drawings to the accent color; "drawn" leaves them alone
+    iconColors: ?[]const u8 = null,
     /// artist setting: let listeners leave timed comments on your tracks
     allowComments: ?bool = null,
     /// page setting: show your likes to visitors of your page (off by default)
@@ -39,6 +43,8 @@ pub const Patch = struct {
         if (self.theme) |value| if (!oneOf(value, &.{ "system", "light", "dark" })) return false;
         if (self.font) |value| if (!oneOf(value, &.{ "comic-sans", "system", "mono", "serif" })) return false;
         if (self.atprotoClient) |value| if (!oneOf(value, &.{ "bsky", "blacksky", "witchsky", "reddwarf", "parfait", "pdsls" })) return false;
+        if (self.iconPack) |value| if (value.len != 0 and !validIconPack(value)) return false;
+        if (self.iconColors) |value| if (!oneOf(value, &.{ "accent", "drawn" })) return false;
         if (self.scale) |value| if (value != 90 and value != 100 and value != 115 and value != 130) return false;
         if (self.accent) |value| if (!artist.validColor(value)) return false;
         if (self.hiddenTags) |values| {
@@ -69,7 +75,7 @@ pub const Patch = struct {
     }
 
     pub fn empty(self: Patch) bool {
-        return self.theme == null and self.accent == null and self.font == null and self.keepPlaying == null and self.playThrough == null and self.tealScrobbling == null and self.scale == null and self.hiddenTags == null and self.atprotoClient == null and self.allowComments == null and self.showLikes == null and self.supportUrl == null and self.buyLinks == null and self.profileLinks == null and self.backdrop == null and self.stores == null;
+        return self.theme == null and self.accent == null and self.font == null and self.keepPlaying == null and self.playThrough == null and self.tealScrobbling == null and self.scale == null and self.hiddenTags == null and self.atprotoClient == null and self.iconPack == null and self.iconColors == null and self.allowComments == null and self.showLikes == null and self.supportUrl == null and self.buyLinks == null and self.profileLinks == null and self.backdrop == null and self.stores == null;
     }
 };
 
@@ -84,6 +90,15 @@ pub const Store = struct {
 };
 
 pub const max_stores = 8;
+
+const icon_pack_collection = "tech.waow.doodl.iconpack";
+
+fn validIconPack(value: []const u8) bool {
+    if (value.len > 512) return false;
+    const uri = zat.AtUri.parse(value) orelse return false;
+    if (zat.Did.parse(uri.authority()) == null) return false;
+    return std.mem.eql(u8, uri.collection() orelse return false, icon_pack_collection) and uri.rkey() != null;
+}
 
 fn oneOf(value: []const u8, allowed: []const []const u8) bool {
     for (allowed) |candidate| if (std.mem.eql(u8, value, candidate)) return true;
@@ -141,6 +156,15 @@ test "a settings patch accepts only known values" {
     try std.testing.expect((Patch{ .atprotoClient = "blacksky" }).valid());
     try std.testing.expect(!(Patch{ .atprotoClient = "myspace" }).valid());
     try std.testing.expect(!(Patch{ .atprotoClient = "bsky" }).empty());
+    try std.testing.expect((Patch{ .iconPack = "at://did:plc:vs3hnzq2daqbszxlysywzy54/tech.waow.doodl.iconpack/3n5cxabcdef22" }).valid());
+    try std.testing.expect((Patch{ .iconPack = "" }).valid());
+    try std.testing.expect(!(Patch{ .iconPack = "" }).empty());
+    try std.testing.expect(!(Patch{ .iconPack = "at://plyr.fm/tech.waow.doodl.iconpack/3n5cxabcdef22" }).valid());
+    try std.testing.expect(!(Patch{ .iconPack = "at://did:plc:vs3hnzq2daqbszxlysywzy54/tech.waow.doodl.drawing/3n5cxabcdef22" }).valid());
+    try std.testing.expect(!(Patch{ .iconPack = "https://doodl.waow.tech" }).valid());
+    try std.testing.expect((Patch{ .iconColors = "drawn" }).valid());
+    try std.testing.expect(!(Patch{ .iconColors = "rainbow" }).valid());
+    try std.testing.expect(!(Patch{ .iconColors = "accent" }).empty());
     try std.testing.expect(!(Patch{ .hiddenTags = &.{" -- "} }).valid());
     try std.testing.expect(!(Patch{ .hiddenTags = &.{} }).empty());
     try std.testing.expect((Patch{}).empty());

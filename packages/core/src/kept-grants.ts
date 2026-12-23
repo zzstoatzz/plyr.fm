@@ -1,4 +1,5 @@
 import { upgradeScope, type ScopeSet } from './scope-upgrade.ts';
+import { ICON_PACK_SCOPE_PARTS } from './icon-packs.ts';
 import { TEAL_SCOPE_PARTS } from './teal-scrobble.ts';
 import { IDENTITY_SCOPE } from './labeler-identity.ts';
 
@@ -21,7 +22,7 @@ const LIMIT = 8;
  * every sign-in to that account asks for them again with the standard parts.
  */
 export function createKeptGrants(store: KeptGrantStore, registered: readonly string[], moderatorParts: readonly string[], sets: readonly ScopeSet[] = [], aliases: ReadonlyMap<string, string> = new Map()) {
-	const addOns = new Set<string>([...TEAL_SCOPE_PARTS, ...moderatorParts].filter(part => registered.includes(part)));
+	const addOns = new Set<string>([...TEAL_SCOPE_PARTS, ...ICON_PACK_SCOPE_PARTS, ...moderatorParts].filter(part => registered.includes(part)));
 
 	function entries(): Entry[] {
 		try {
