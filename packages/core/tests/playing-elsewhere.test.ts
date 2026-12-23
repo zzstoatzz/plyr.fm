@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ListeningSession } from '../src/listening-session.ts';
 import { createPersonalPlayback, type PersonalPlaybackTarget } from '../src/personal-playback.ts';
 import { deviceLabel, deviceName } from '../src/device-label.ts';
 import { playOnRows } from '../src/play-on.ts';
@@ -35,11 +36,13 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 function quietTab() {
   const socket = new Socket();
   const loads: number[] = [];
+  const listening = new ListeningSession();
   let active = false;
   const target: PersonalPlaybackTarget = {
     ready: true, suspended: false, repeat: 'off', keepPlaying: false,
     position: () => 0, duration: () => 60, playing: () => active,
-    load: async (_, index) => { loads.push(index); return true; }, loaded: async () => {}, seek: async () => {},
+    listen: () => listening.listen, carry: listen => listening.carry(listen),
+    load: async (_, index) => { loads.push(index); listening.begin(track.id, 'minted-here', 60); return true; }, loaded: async () => {}, seek: async () => {},
     play: () => { active = true; }, pause: () => { active = false; }, setQueue: () => {}, setRepeat: () => {}, error: assert.fail,
   };
   const model = createPersonalPlayback({
@@ -51,7 +54,7 @@ function quietTab() {
     resolve: async () => ({ data: [track], missing: [] }),
     recent: async () => ({ object: 'list', data: [], has_more: false }),
   });
-  return { model, socket, loads, playing: () => active };
+  return { model, socket, loads, listening, playing: () => active };
 }
 const sent = (socket: Socket, action: string) => socket.sent.filter(frame => frame.action === action);
 /** The coordinator answers one command at a time; answer the last one so the next goes out. */
@@ -180,4 +183,42 @@ test('a device paused here plays when another device presses play on it', async 
     assert.equal(sent(socket, 'pause').length, pauses, 'the tab paused the play another device asked for');
     assert.equal(playing(), true);
   } finally { stop?.(); }
+});
+
+test('the sound arriving here goes on with the listen it began elsewhere, and reports it from here', async () => {
+  const { model, socket, listening } = quietTab();
+  const stop = model.start();
+  try {
+    await tick();
+    const listen = { id: 'f0e1d2c3-0000-4000-8000-000000000001', startedAtMs: 1_000, heardMs: 20_000 };
+    const mine = { clientId: 'tab', connectionId: 'tab-socket' };
+    socket.receive({ type: 'state', state: { ...playingOnPhone, personal: { ...playingOnPhone.personal, listen } } });
+    await tick();
+    assert.equal(listening.listen, undefined);
+    const here = { ...playingOnPhone, revision: 4, personal: { ...playingOnPhone.personal, output: mine, listen } };
+    socket.receive({ type: 'state', state: here });
+    for (let turn = 0; turn < 5; turn++) await tick();
+    assert.deepEqual(listening.listen, listen);
+    assert.deepEqual(sent(socket, 'progress').at(-1)?.listen, listen);
+
+    // repeat one starts a new listen here; the queue still echoes the old one until the next report
+    listening.begin(track.id, 'second-time-round', 60);
+    socket.receive({ type: 'state', state: { ...here, revision: 5, positionMs: 0 } });
+    for (let turn = 0; turn < 5; turn++) await tick();
+    assert.equal(listening.listen?.id, 'second-time-round');
+  } finally { stop?.(); }
+});
+
+test('a queue with no listen, or one this app cannot read, starts its own', async () => {
+  for (const listen of [undefined, null, { id: 'later', shape: 2 }]) {
+    const { model, socket, listening, playing } = quietTab();
+    const stop = model.start();
+    try {
+      await tick();
+      socket.receive({ type: 'state', state: { ...playingOnPhone, personal: { ...playingOnPhone.personal, output: { clientId: 'tab', connectionId: 'tab-socket' }, listen } } });
+      for (let turn = 0; turn < 5; turn++) await tick();
+      assert.equal(listening.listen?.id, 'minted-here');
+      assert.equal(playing(), true);
+    } finally { stop?.(); }
+  }
 });

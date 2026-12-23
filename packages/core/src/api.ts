@@ -1,5 +1,5 @@
 // Canonical records are read-only here; anonymous play metrics are app-owned.
-import { PlayDeliveryError, type PlayReceipt, type QualifiedPlay } from './play-outbox.ts';
+import { PlayDeliveryError, type PlayId, type PlayReceipt } from './play-outbox.ts';
 import { canonicalId, uriFromId } from './record-ids.ts';
 import { readableError } from './api-errors.ts';
 import { parseTrackWaveform, type TrackWaveformBody } from './track-waveform.ts';
@@ -324,7 +324,7 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		/** Tells the appview a play failed on this device, so the failure reaches its logs. Never throws. */
 		reportPlaybackProblem: (uri: string, problem: PlaybackProblemReport) => request<unknown>(`${origin}${xrpc('reportPlaybackProblem')}?${new URLSearchParams({ uri })}`, 10_000, undefined,
 			{ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(problem) }).then(() => {}, () => {}),
-		recordPlay: async (play: QualifiedPlay): Promise<PlayReceipt> => {
+		recordPlay: async (play: PlayId): Promise<PlayReceipt> => {
 			const url = new URL(origin + xrpc('recordPlay'));
 			for (const [key, value] of Object.entries(trackSubject(play.trackId))) url.searchParams.set(key, value);
 			url.searchParams.set('occurrence', play.occurrenceId);
@@ -409,7 +409,7 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 	};
 }
 
-function isPlayReceipt(value: unknown, play: QualifiedPlay): value is PlayReceipt {
+function isPlayReceipt(value: unknown, play: PlayId): value is PlayReceipt {
 	if (typeof value !== 'object' || value === null) return false;
 	return 'object' in value && value.object === 'play_receipt' &&
 		'occurrence' in value && value.occurrence === play.occurrenceId &&

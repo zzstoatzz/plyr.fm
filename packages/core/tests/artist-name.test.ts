@@ -27,6 +27,6 @@ test('the saved name stands in only when the account has no name of its own', ()
 test('what leaves plyr.fm carries the current name too', () => {
   const track = by('Jonesy', 'Olēka');
   assert.equal(downloadFilename(track, 'audio/mpeg'), 'Jonesy - Merch.mp3');
-  const play = tealPlay(track, { trackId: track.id, occurrenceId: '00000000-0000-4000-8000-000000000001' }, Date.parse('2026-12-01T00:00:00Z'), 'https://plyr.fm/track/1');
+  const play = tealPlay(track, { trackId: track.id, occurrenceId: '00000000-0000-4000-8000-000000000001', startedAtMs: Date.parse('2026-12-01T00:00:00Z') }, Date.parse('2026-12-01T00:00:00Z'), 'https://plyr.fm/track/1');
   assert.equal(play?.record.artists[0].artistName, 'Jonesy');
 });

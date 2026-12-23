@@ -14,7 +14,7 @@ const track: Track = {
 	metadata: { title: 'A track', album: 'A release', duration_seconds: 120.5, description: null, created_at: '' },
 	media: {}, access: { visibility: 'public' }, metrics: { play_count: 0, like_count: 0 }
 };
-const play = { trackId: track.id, occurrenceId: 'fe84c36c-7418-4bf9-ad35-220b288f36f1' };
+const play = { trackId: track.id, occurrenceId: 'fe84c36c-7418-4bf9-ad35-220b288f36f1', startedAtMs: Date.parse('2026-11-15T11:59:30Z') };
 const time = Date.parse('2026-11-15T12:00:00Z');
 const url = 'https://next.plyr.fm/track/trk_fixture';
 
@@ -65,6 +65,33 @@ test('a lost write response can be retried at the same play address', async () =
 		}
 	} as RepoRpc;
 	await writeTealPlay(rpc, 'did:plc:fixture', published);
+});
+
+test('two devices finishing one listen write one scrobble', async () => {
+	const records = new Map<string, unknown>();
+	const calls: string[] = [];
+	const rpc = {
+		async post(_method: string, { input }: { input: { rkey: string; record: unknown } }) {
+			calls.push('create');
+			if (records.has(input.rkey)) return { ok: false, status: 400, data: { error: 'InvalidRequest' } };
+			records.set(input.rkey, input.record);
+			return { ok: true, data: { uri: 'at://did:plc:fixture/fm.teal.feed.play/' + input.rkey, cid: 'cid' } };
+		},
+		async get(_method: string, { params }: { params: { rkey: string } }) {
+			calls.push('get');
+			return records.has(params.rkey) ? { ok: true, data: { uri: 'at://did:plc:fixture/fm.teal.feed.play/' + params.rkey, cid: 'cid', value: records.get(params.rkey) } } : { ok: false, status: 400, data: { error: 'RecordNotFound' } };
+		}
+	} as unknown as RepoRpc;
+	await writeTealPlay(rpc, 'did:plc:fixture', tealPlay(track, play, time, url)!);
+	await writeTealPlay(rpc, 'did:plc:fixture', tealPlay(track, { ...play, carried: true }, time + 60_000, url)!);
+	assert.equal(records.size, 1);
+	assert.deepEqual(calls, ['create', 'get'], 'the second device looks before it writes');
+
+	records.clear();
+	await writeTealPlay(rpc, 'did:plc:fixture', tealPlay(track, { ...play, carried: true }, time + 60_000, url)!);
+	assert.equal(records.size, 1, 'and writes it when the first one could not');
+	await writeTealPlay(rpc, 'did:plc:fixture', tealPlay(track, { ...play, startedAtMs: play.startedAtMs + 200_000 }, time + 200_000, url)!);
+	assert.equal(records.size, 2, 'playing it again is another scrobble');
 });
 
 test('now playing runs to the end of the track, or the lexicon default when the length is unknown', () => {
@@ -142,7 +169,7 @@ test('a radio song logs and shows like any public track; a live broadcast does n
 			created_at: '2026-01-01T00:00:00Z', like_count: 0, play_count: 0 },
 		current_ends_at: null, progress_seconds: 50, up_next: [],
 	}, 0, time).currentSong!.track;
-	const radioPlay = { trackId: rotation.id, occurrenceId: play.occurrenceId };
+	const radioPlay = { trackId: rotation.id, occurrenceId: play.occurrenceId, startedAtMs: play.startedAtMs };
 	assert.equal(tealPlay(rotation, radioPlay, time, url)?.record.trackName, 'tide');
 	assert.equal(tealStatus(rotation, time, time, url)?.item.artists[0].artistName, 'sea');
 
@@ -151,7 +178,7 @@ test('a radio song logs and shows like any public track; a live broadcast does n
 		station: 'firehose', current: null, current_ends_at: null, progress_seconds: 0, up_next: [],
 		live: { stream_url: 'https://relay.test/live.m3u8', kind: 'hls', started_at: null, artwork_url: null },
 	}, 0, time, firehose).currentSong!.track;
-	assert.equal(tealPlay(live, { trackId: live.id, occurrenceId: play.occurrenceId }, time, url), undefined);
+	assert.equal(tealPlay(live, { trackId: live.id, occurrenceId: play.occurrenceId, startedAtMs: play.startedAtMs }, time, url), undefined);
 	assert.equal(tealStatus(live, time, time, url), undefined);
 });
 

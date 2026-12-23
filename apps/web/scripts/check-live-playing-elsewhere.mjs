@@ -21,6 +21,8 @@ function recordMedia() {
 		return play.call(this);
 	};
 }
+// every play either tab reports, with what the api made of it
+const plays = [];
 const sounding = page => page.evaluate(() => window.__media.some(element => !element.paused && !element.ended && element.readyState >= 2));
 async function heard(page, step) {
 	const start = await page.evaluate(() => window.__media.map(element => element.currentTime));
@@ -42,6 +44,20 @@ const started = Date.now();
 const since = () => `${((Date.now() - started) / 1000).toFixed(1)}s`;
 // when each tab joins the account queue: the bar can only show once both have
 context.on('response', response => { if (response.url().endsWith('/v1/playback/join') && response.request().method() === 'POST') console.log(`${since()} queue join ${response.status()} from ${response.frame().page() === first ? 'first' : 'second'} tab`); });
+context.on('response', async response => {
+	if (!response.url().includes('unspecced.recordPlay') || response.request().method() !== 'POST') return;
+	const receipt = await response.json().catch(() => ({}));
+	plays.push({ tab: response.frame().page() === first ? 'first' : 'second', occurrence: receipt.occurrence, status: receipt.dedup?.status });
+	console.log(`${since()} play from the ${plays.at(-1).tab} tab: ${plays.at(-1).status}`);
+});
+async function reported(tab, step) {
+	for (let waited = 0; waited < 45_000; waited += 250) {
+		const play = plays.find(play => play.tab === tab);
+		if (play) return play;
+		await new Promise(resolve => setTimeout(resolve, 250));
+	}
+	throw new Error(`${step}: no play was reported`);
+}
 const first = await context.newPage();
 first.setDefaultTimeout(20_000);
 let second;
@@ -118,11 +134,17 @@ try {
 	await heard(first, 'play from the quiet tab');
 	console.log('second tab play: first tab plays again');
 
+	// far enough for the first tab to count the play, so the tab that takes over must not count it again
+	const counted = await reported('first', 'first tab, thirty seconds in');
 	await bar.getByRole('button', { name: 'listen here', exact: true }).click();
 	await heard(second, 'listen here');
 	await silent(first, 'first tab after listen here');
 	await first.getByTestId('playing-elsewhere').waitFor();
 	console.log('listen here: the second tab plays, the first names it');
+	const again = await reported('second', 'second tab after listen here');
+	assert.equal(again.occurrence, counted.occurrence, 'one listen across two tabs must be one play');
+	assert.equal(again.status, 'duplicate');
+	console.log('one listen across two tabs: one play');
 } finally {
 	for (const page of [second, first]) {
 		const pause = page?.getByTestId('player-dock').getByRole('button', { name: 'Pause', exact: true });

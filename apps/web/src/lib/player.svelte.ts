@@ -148,6 +148,8 @@ class Player {
 			repeat: this.repeat,
 			keepPlaying: this.keepPlaying,
 			duration: () => this.length,
+			listen: () => this.#listening.listen,
+			carry: listen => this.#listening.carry(listen),
 			setRepeat: value => { this.repeat = value; },
 			error: message => { this.error = message; }
 		}),

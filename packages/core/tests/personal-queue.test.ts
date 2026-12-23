@@ -93,7 +93,7 @@ test('collections waiting on admission stay ordered within the requesting accoun
   const other = { ...track, id: trackIdFromUri(otherUri), record: { ...track.record, uri: otherUri } };
   const journal: { owner: string; ids: string[] }[] = [];
   const target: PersonalPlaybackTarget = {
-    ready: false, suspended: false, repeat: 'off', keepPlaying: false, position: () => 0, duration: () => 60,
+    ready: false, suspended: false, repeat: 'off', keepPlaying: false, position: () => 0, duration: () => 60, listen: () => undefined, carry: () => {},
     playing: () => false, load: async () => false, loaded: async () => {}, seek: async () => {},
     play: () => {}, pause: () => {}, setQueue: () => {}, setRepeat: () => {}, error: assert.fail,
   };
@@ -284,7 +284,7 @@ test('shared playback restores the server position and waits for output ownershi
     repeat: 'off',
     keepPlaying: false,
     position: () => position,
-    duration: () => 60,
+    duration: () => 60, listen: () => undefined, carry: () => {},
     playing: () => active,
     load: async (tracks, index) => {
       assert.equal(tracks[index], track);
@@ -340,7 +340,7 @@ test('a suspended device-only queue restores its own position and ignores the ot
   const saved: number[] = [];
   const target: PersonalPlaybackTarget = {
     ready: true, suspended: false, repeat: 'off', keepPlaying: false,
-    position: () => position, duration: () => 60, playing: () => false,
+    position: () => position, duration: () => 60, listen: () => undefined, carry: () => {}, playing: () => false,
     load: async () => true, loaded: async () => {}, seek: async seconds => { position = seconds; },
     play: () => {}, pause: () => {}, setQueue: () => {}, setRepeat: () => {}, error: assert.fail,
   };
@@ -386,7 +386,7 @@ test('a skip while the account queue reconnects plays here and the queue hears i
   let active = false;
   const loads: number[] = [];
   const target: PersonalPlaybackTarget = {
-    ready: true, suspended: false, repeat: 'off', keepPlaying: false, position: () => 5, duration: () => 60,
+    ready: true, suspended: false, repeat: 'off', keepPlaying: false, position: () => 5, duration: () => 60, listen: () => undefined, carry: () => {},
     playing: () => active, load: async (_, index) => { loads.push(index); return true; }, loaded: async () => {}, seek: async () => {},
     play: () => { active = true; }, pause: () => { active = false; }, setQueue: () => {}, setRepeat: () => {}, error: () => {},
   };

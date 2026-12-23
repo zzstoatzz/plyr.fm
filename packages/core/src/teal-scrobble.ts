@@ -61,23 +61,23 @@ function playView(track: Track, playedAt: number, origin: string) {
 export function tealPlay(track: Track, play: QualifiedPlay, playedAt: number, origin: string) {
 	if (track.id !== play.trackId || !shareable(track)) return;
 	const alphabet = '234567abcdefghijklmnopqrstuvwxyz';
+	// filed under when the listen began, which every device that plays part of it knows
 	const nonce = Number.parseInt(play.occurrenceId.slice(-4), 16) % 1000;
-	let value = ((BigInt(playedAt) * 1000n + BigInt(nonce)) << 10n) | 1n;
+	let value = ((BigInt(play.startedAtMs) * 1000n + BigInt(nonce)) << 10n) | 1n;
 	let rkey = '';
 	for (let index = 0; index < 13; index++) {
 		rkey = alphabet[Number(value & 31n)] + rkey;
 		value >>= 5n;
 	}
-	return { collection: TEAL_PLAY, rkey, record: { $type: TEAL_PLAY, ...playView(track, playedAt, origin) } } as const;
+	return { collection: TEAL_PLAY, rkey, carried: !!play.carried, record: { $type: TEAL_PLAY, ...playView(track, playedAt, origin) } } as const;
 }
 
 export async function writeTealPlay(rpc: RepoRpc, repo: Did, play: NonNullable<ReturnType<typeof tealPlay>>) {
 	const { collection, rkey, record } = play;
+	const logged = async () => (await getRecord(rpc, { params: { repo, collection, rkey } })).ok;
+	if (play.carried && await logged()) return;
 	const result = await createRecord(rpc, { input: { repo, collection, rkey, record } });
-	if (!result.ok && (result.status === 400 || result.status === 409)) {
-		const existing = await getRecord(rpc, { params: { repo, collection, rkey } });
-		if (existing.ok && existing.data.value.playedTime === record.playedTime && existing.data.value.originUri === record.originUri) return;
-	}
+	if (!result.ok && (result.status === 400 || result.status === 409) && await logged()) return;
 	repoOk(result);
 }
 

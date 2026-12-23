@@ -1,6 +1,6 @@
 import type { AudioPlayer, AudioStatus } from 'expo-audio';
 import type { Track } from '@plyr/next-core/api';
-import { ListeningSession, type QualifiedPlay } from '@plyr/next-core/listening-session';
+import { ListeningSession, type Listen, type QualifiedPlay } from '@plyr/next-core/listening-session';
 
 type Player = Pick<AudioPlayer, 'currentTime' | 'duration' | 'loop' | 'playing' | 'isLoaded' | 'seekTo'> & {
   addListener(event: 'playbackStatusUpdate', listener: (status: AudioStatus) => void): { remove(): void };
@@ -79,5 +79,5 @@ export function createPlayerAccounting(player: Player, uuid: () => string) {
     }
   }
 
-  return { begin, stop, seekTo };
+  return { begin, stop, seekTo, listen: () => session.listen, carry: (listen: Listen) => session.carry(listen) };
 }

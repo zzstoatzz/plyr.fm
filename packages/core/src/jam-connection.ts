@@ -1,4 +1,5 @@
 import { sayFailure } from './plain-error.ts';
+import type { Listen } from './listening-session.ts';
 import type { DurableQueueEdit } from './queue-mutation.ts';
 import { canonicalId } from './record-ids.ts';
 export interface JamTrack {
@@ -20,6 +21,8 @@ export interface PersonalQueueState {
   disconnected: boolean;
   /** Every open client of the account (tabs, the app), named for the "play on" list. Older coordinators send none. */
   devices?: PersonalDevice[];
+  /** The play in progress, for the next device to go on with. */
+  listen?: Listen | null;
 }
 
 export interface PersonalDevice { clientId: string; connectionId: string; label: string }
@@ -51,7 +54,7 @@ export type PersonalQueueIntent = DurableQueueEdit
   | { action: 'play' | 'pause'; moveOutput: false }
   | { action: 'transfer'; target?: string; playing?: boolean }
   | { action: 'appendContinuation'; queue: (JamTrack & { key: string })[]; cursor?: string | null }
-  | { action: 'progress'; positionMs: number; entry?: JamTrack };
+  | { action: 'progress'; positionMs: number; entry?: JamTrack; listen?: Listen };
 
 export type PlaybackIntent = JamIntent | PersonalQueueIntent;
 export type Pending = PlaybackIntent & { id: string; epoch: string; expectedRevision: number; occurrence: number; expectedOutput?: string | null };

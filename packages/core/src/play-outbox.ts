@@ -1,8 +1,8 @@
-import type { QualifiedPlay } from './listening-session.ts';
+import type { PlayId } from './listening-session.ts';
 import { canonicalId } from './record-ids.ts';
-export type { QualifiedPlay } from './listening-session.ts';
+export type { PlayId } from './listening-session.ts';
 
-export interface PendingPlay extends QualifiedPlay {
+export interface PendingPlay extends PlayId {
 	createdAt: number;
 }
 
@@ -49,7 +49,7 @@ export class PlayDeliveryError extends Error {
 
 interface Options {
 	storage: PlayOutboxStorage;
-	send(play: QualifiedPlay): Promise<PlayReceipt>;
+	send(play: PlayId): Promise<PlayReceipt>;
 	onReceipt(receipt: PlayReceipt): void;
 	now?(): number;
 }
@@ -83,7 +83,7 @@ export class PlayOutbox {
 		return () => { this.listeners.delete(listener); };
 	}
 
-	enqueue(play: QualifiedPlay): void {
+	enqueue(play: PlayId): void {
 		if (this.disposed || this.items.has(play.occurrenceId)) return;
 		const pending = pendingPlay({ ...play, createdAt: this.now() });
 		if (!pending) return;

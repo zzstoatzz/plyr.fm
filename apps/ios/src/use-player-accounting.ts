@@ -34,7 +34,7 @@ export function usePlayerAccounting(player: AudioPlayer) {
         },
       });
     }
-    return { begin, stop, seekTo: counted.seekTo };
+    return { begin, stop, seekTo: counted.seekTo, listen: counted.listen, carry: counted.carry };
   }, [player]);
 
   useEffect(() => {

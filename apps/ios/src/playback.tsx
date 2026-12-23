@@ -96,7 +96,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   }, auth.did);
 
   const personal = usePersonalQueue({
-    current, ready, duration: () => player.duration,
+    current, ready, duration: () => player.duration, listen: accounting.listen, carry: accounting.carry,
     position: () => player.currentTime, playing: () => player.playing,
     load: (tracks, at) => privateMode.current ? Promise.resolve(false) : load(tracks, at, false), loaded: waitForMedia,
     seek: seconds => privateMode.current ? Promise.resolve() : accounting.seekTo(seconds), play: () => { if (!privateMode.current) startAudio(); }, pause: () => { if (!privateMode.current) stopAudio(); },

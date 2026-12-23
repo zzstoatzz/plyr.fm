@@ -2,6 +2,7 @@ import { sayFailure } from './plain-error.ts';
 import type { Page, Track } from './api.ts';
 import { EarlyIntents } from './early-intents.ts';
 import { jamPosition, type JamConnectionOptions, type JamState, type PersonalDevice, type PlaybackIntent } from './jam-connection.ts';
+import { isListen, type Listen } from './listening-session.ts';
 import { PersonalQueue, queueReference } from './personal-queue.ts';
 import { recordPlayback } from './playback-diagnostics.ts';
 import { queueCheckpoint, type QueueCheckpoint, type QueueStorage } from './queue-checkpoint.ts';
@@ -23,6 +24,10 @@ export interface PersonalPlaybackTarget {
   repeat: QueueCheckpoint['repeat'];
   keepPlaying: boolean;
   duration(): number;
+  /** The play this device is counting. */
+  listen(): Listen | undefined;
+  /** Go on counting a play another device began, instead of starting a new one. */
+  carry(listen: Listen): void;
   setRepeat(value: QueueCheckpoint['repeat']): void;
   error(message: string): void;
 }
@@ -93,6 +98,7 @@ export function createPersonalPlayback(options: Options) {
   let mirrored: boolean | undefined;
   let context = '';
   let owned = false;
+  let takeover = false;
   let pausedHere = false;
   let playRequest = 0;
   let pendingPlay: number | undefined;
@@ -158,6 +164,7 @@ export function createPersonalPlayback(options: Options) {
       if (mine && !wire.playing) pausedHere = false;
       const becameOwner = mine && !owned;
       owned = mine;
+      takeover = mine && (takeover || becameOwner);
       update('outputElsewhere', !!wire.playing && !mine);
       noteDevices(wire);
       update('remote', wire);
@@ -204,6 +211,11 @@ export function createPersonalPlayback(options: Options) {
         const settled = current.wire;
         if (!settled || settled.occurrence !== wire.occurrence) return;
         loaded = key;
+        // only when the sound arrives here: later states echo this device's own reports, which can lag a repeat
+        if ((newSource || takeover) && settled.personal?.output?.clientId === client) {
+          takeover = false;
+          if (isListen(settled.personal.listen)) playback().carry(settled.personal.listen);
+        }
         if (newSource && settled.playing && settled.personal?.output?.clientId === client) current.command(progressIntent(current, at));
         update('restoredPosition', undefined);
         if (settled.personal?.output?.clientId === client && settled.playing && !pausedHere) playback().play();
@@ -421,7 +433,9 @@ export function createPersonalPlayback(options: Options) {
   function progressIntent(current: PersonalQueue, position: number): PlaybackIntent {
     const entry = current.wire?.queue[current.wire.index];
     const durationMs = Math.round(playback().duration() * 1000);
-    return { action: 'progress', positionMs: Math.round(position * 1000),
+    // while the next track loads, what this device counts is still the last one
+    const listen = current.wire && loaded.startsWith(`${current.wire.epoch}/${current.wire.occurrence}/`) ? playback().listen() : undefined;
+    return { action: 'progress', positionMs: Math.round(position * 1000), ...(listen ? { listen } : {}),
       ...(entry && durationMs > 0 && durationMs <= 86400000 ? { entry: { ...entry, durationMs } } : {}) };
   }
 
