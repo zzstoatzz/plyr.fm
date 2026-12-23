@@ -204,7 +204,7 @@ def test_queue_keeps_its_place_when_a_message_fails(store):
         main.notify_queue(store, FakeMessenger(fail=True), SITE, ['did:plc:a'])
     retry = FakeMessenger()
     assert main.notify_queue(store, retry, SITE, ['did:plc:a']) == 1
-    assert retry.sent[0][1].startswith('a rule flagged a track')
+    assert retry.sent[0][1].startswith('please check a track')
 
 
 def test_queue_says_nothing_about_what_the_rules_already_closed(store):
@@ -238,8 +238,11 @@ def test_once_a_day_the_moderators_hear_what_the_rules_closed(store):
         (
             'did:plc:a',
             (
-                "since yesterday the written rules closed 4: 3 mixes, 1 the uploader's own work. "
-                '1 still waits for you.\ncheck or undo them'
+                '1 flagged item needs your review: open the queue\n\n'
+                '4 others were checked and closed automatically since yesterday:\n'
+                '· 3 were mixes that play short parts of other recordings\n'
+                "· 1 matched the uploader's own recording\n"
+                'see what was closed'
             ),
         )
     ]

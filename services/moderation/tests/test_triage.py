@@ -33,7 +33,7 @@ def test_restrictive_answers_are_only_ever_suggestions():
     for decision in ('keep_off_feeds', 'allow'):
         v = verdict(Answer(decision, True, 'the whole release, as is'), 'on')
         assert v.mode == 'dry_run'
-        assert v.note.startswith('claude suggests ')
+        assert v.note.startswith('claude thinks ')
     v = verdict(Answer('needs_a_person', False, 'ask whether Vibrafox is theirs'), 'on')
     assert (v.action, v.note) == ('hand_off', 'claude: ask whether Vibrafox is theirs')
 

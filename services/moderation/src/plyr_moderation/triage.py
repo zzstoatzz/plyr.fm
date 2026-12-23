@@ -31,7 +31,11 @@ OUTCOMES = {
     'allow': 'override_allow',
     'keep_off_feeds': 'override_exclude',
 }
-WORDS = {'nothing_wrong': 'nothing wrong', 'allow': 'allow', 'keep_off_feeds': 'keep off feeds'}
+WORDS = {
+    'nothing_wrong': "nothing's wrong",
+    'allow': 'it should stay in feeds',
+    'keep_off_feeds': 'it should be kept off feeds',
+}
 
 SCHEMA = {
     'type': 'object',
@@ -76,8 +80,8 @@ Answer with:
 - sure: true only when what's in front of you settles it. Don't guess an
   artist's aliases; say what would settle it instead.
 - reason: one or two plain sentences, under 300 characters, that a moderator
-  reads in a direct message: what you think and why. No personal details
-  beyond what's below.
+  reads in a direct message with nothing else open: what you think and why,
+  in everyday words. No personal details beyond what's below.
 
 <item>
 {item}
@@ -180,7 +184,7 @@ def verdict(answer: Answer, mode: Mode, may_close: bool = True) -> Verdict:
     action = OUTCOMES[answer.decision]
     if mode == 'on' and may_close and answer.sure and answer.decision == 'nothing_wrong':
         return Verdict('triage', action, 'on', f'claude: {answer.reason}'[:500])
-    return Verdict('triage', action, 'dry_run', f'claude suggests {WORDS[answer.decision]}: {answer.reason}'[:500])
+    return Verdict('triage', action, 'dry_run', f'claude thinks {WORDS[answer.decision]}: {answer.reason}'[:500])
 
 
 class Reader(Protocol):

@@ -74,9 +74,53 @@ def test_several_subjects_get_a_line_each_with_what_was_found():
         '· 2 reports: Snow Globe (Cold Take) by Euro City (Band) (something else · no note)',
         '· recording match: Late Bloom by vic (sounds like Marlow – Paper Tides (0:12-1:44))',
         '· cover check: night swim by stellz (cover: high: sexual: nudity)',
-        '· flagged: grapefruit (24 tracks in a day)',
+        '· flagged: grapefruit (uploaded 24 tracks in a day)',
         'open the queue',
     ]
+
+
+def test_a_busy_account_says_why_it_matters():
+    flag = Entry(
+        5,
+        'did:plc:grapefruit',
+        'flagged_by_rule',
+        'rule:volume',
+        reason='24 tracks in a day',
+        title='grapefruit',
+        suggestion="claude thinks nothing's wrong: it's an old catalog moving over.",
+    )
+    assert plain(queue.render([flag], SITE)).splitlines() == [
+        'please check an account: grapefruit',
+        'uploaded 24 tracks in a day, which can mean spam or ai-generated audio',
+        "claude thinks nothing's wrong: it's an old catalog moving over.",
+        'review it',
+    ]
+
+
+def test_the_daily_message_leads_with_what_needs_a_person():
+    segments = queue.rules_line([('allowed_before', 9), ('gone', 1)], 3, SITE)
+    assert plain(segments).splitlines() == [
+        '3 flagged items need your review: open the queue',
+        '',
+        '10 others were checked and closed automatically since yesterday:',
+        '· 9 matched an artist already approved for that uploader',
+        '· 1 has since been deleted',
+        'see what was closed',
+    ]
+    assert [s.link for s in segments if s.link] == [f'{SITE}/moderation', f'{SITE}/moderation?show=done']
+
+
+def test_the_daily_message_when_nothing_is_left():
+    text = plain(queue.rules_line([('gone', 1)], 0, SITE))
+    assert text.startswith(
+        'nothing needs your review.\n\n1 flagged item was checked and closed automatically since yesterday:'
+    )
+    assert queue.rules_line([], 3, SITE) is None
+
+
+def test_every_rule_fits_one_chat_message():
+    segments = queue.rules_line([(rule, 1000) for rule in queue.RULE_WORDS], 1000, SITE)
+    assert len(plain(segments)) <= queue.MAX_CHARS
 
 
 def test_long_runs_are_cut():

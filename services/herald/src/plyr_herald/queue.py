@@ -17,6 +17,9 @@ from .text import Segment, length
 # the entries that put a subject in the queue; 'acknowledged' takes one out
 QUEUED = frozenset({'reported', 'flagged_by_scan', 'flagged_by_rule'})
 LISTED = 5
+# osprey's rule for an account with many new tracks in a day
+VOLUME = 'rule:volume'
+VOLUME_WHY = ', which can mean spam or ai-generated audio'
 NOTE_CHARS = 140
 NAME_CHARS = 80
 # bluesky chat takes 1000 graphemes; a message over it fails every run
@@ -92,6 +95,8 @@ def why(entry: Entry) -> str:
     first = clip(first, NOTE_CHARS)
     if entry.actor == 'scan:cover':
         return f'cover: {first}' if first else 'the cover check flagged it'
+    if entry.actor == VOLUME and first:
+        return f'uploaded {first}'
     if entry.action == 'flagged_by_scan':
         return f'sounds like {first.replace(" - ", " – ", 1)}' if first else 'matched a recording'
     return first or 'flagged automatically'
@@ -114,8 +119,8 @@ def _opening(entry: Entry, reports: int) -> str:
     if entry.actor == 'scan:cover':
         return f'the cover check flagged {_article(noun(entry))} {noun(entry)}: '
     if entry.action == 'flagged_by_scan':
-        return f'the recording check flagged {_article(noun(entry))} {noun(entry)}: '
-    return f'a rule flagged {_article(noun(entry))} {noun(entry)}: '
+        return f"{_article(noun(entry))} {noun(entry)} may be someone else's recording: "
+    return f'please check {_article(noun(entry))} {noun(entry)}: '
 
 
 def _kind(entry: Entry) -> str:
@@ -132,29 +137,64 @@ def _article(word: str) -> str:
     return 'an' if word[:1] in 'aeiou' else 'a'
 
 
-# services/moderation/src/plyr_moderation/rules.toml, by what they closed
+# services/moderation/src/plyr_moderation/rules.toml, by why each closed what it
+# did: after "1", then after any other number
 RULE_WORDS = {
-    'gone': 'deleted',
-    'own_work': "the uploader's own work",
-    'already_decided': 'already decided',
-    'full_copy': 'copies kept off feeds',
-    'mix': 'mixes',
-    'allowed_before': 'already allowed on that account',
-    'labelled_ai': 'accounts already labelled ai',
-    'triage': 'nothing wrong, by claude',
+    'gone': ('has since been deleted', 'have since been deleted'),
+    'own_work': ("matched the uploader's own recording", "matched the uploader's own recordings"),
+    'known_alias': (
+        'matched a recording the uploader made under another name',
+        'matched recordings the uploader made under another name',
+    ),
+    'allowed_before': (
+        'matched an artist already approved for that uploader',
+        'matched an artist already approved for that uploader',
+    ),
+    'already_decided': (
+        'repeated a report that was already answered',
+        'repeated reports that were already answered',
+    ),
+    'mix': (
+        'was a mix that plays short parts of other recordings',
+        'were mixes that play short parts of other recordings',
+    ),
+    'full_copy': (
+        "was a copy of someone else's recording, so it's now kept off feeds",
+        "were copies of someone else's recordings, so they're now kept off feeds",
+    ),
+    'labelled_ai': (
+        'was an account with lots of uploads that already has the ai label',
+        'were accounts with lots of uploads that already have the ai label',
+    ),
+    'triage': ('looked fine to claude', 'looked fine to claude'),
 }
 
 
+def _closed_line(rule: str, count: int) -> str:
+    one, many = RULE_WORDS.get(rule, (f'closed by the {rule.replace("_", " ")} rule',) * 2)
+    return f'\n· {count} {one if count == 1 else many}'
+
+
 def rules_line(closed: Sequence[tuple[str, int]], waiting: int, site: str) -> list[Segment] | None:
-    """The day's one line on what the written rules closed, None when they closed nothing."""
+    """The day's message: what still needs a person, then what was closed without one. None when nothing was closed."""
     total = sum(count for _, count in closed)
     if not total:
         return None
-    parts = ', '.join(f'{count} {RULE_WORDS.get(rule, rule.replace("_", " "))}' for rule, count in closed)
-    left = f' {waiting} still wait{"s" if waiting == 1 else ""} for you.' if waiting else ' nothing else is waiting.'
+    if waiting:
+        left = [
+            Segment(f'{waiting} flagged item{" needs" if waiting == 1 else "s need"} your review: '),
+            Segment('open the queue', f'{site}/moderation'),
+        ]
+        others = 'other was' if total == 1 else 'others were'
+    else:
+        left = [Segment('nothing needs your review.')]
+        others = 'flagged item was' if total == 1 else 'flagged items were'
     return [
-        Segment(f'since yesterday the written rules closed {total}: {parts}.{left}\n'),
-        Segment('check or undo them', f'{site}/moderation'),
+        *left,
+        Segment(f'\n\n{total} {others} checked and closed automatically since yesterday:'),
+        *(Segment(_closed_line(rule, count)) for rule, count in closed),
+        Segment('\n'),
+        Segment('see what was closed', f'{site}/moderation?show=done'),
     ]
 
 
@@ -178,7 +218,7 @@ def render(entries: Sequence[Entry], site: str) -> list[Segment] | None:
         return [
             Segment(_opening(entry, reports.get(entry.subject_uri, 0))),
             *_name(entry, site),
-            Segment(f'\n{why(entry)}\n'),
+            Segment(f'\n{why(entry)}{VOLUME_WHY if entry.actor == VOLUME else ""}\n'),
             *([Segment(f'{clip(entry.suggestion, NOTE_CHARS * 2)}\n')] if entry.suggestion else []),
             Segment('review it', review_url(site, entry.subject_uri)),
         ]

@@ -54,6 +54,7 @@
 		catch (failure) { console.warn('moderation grant did not start', failure); error = grantFailure(failure) ?? ''; granting = false; }
 	}
 	onMount(() => {
+		if (page.url.searchParams.get('show') === 'done') tab = 'done';
 		const stop = auth.subscribe(() => { const next = auth.getAuth(); const changed = next.agent !== account.agent; account = next; if (changed) void start(); });
 		void start();
 		return stop;
@@ -161,6 +162,7 @@
 	function select(item: QueueItem | null) {
 		selected = item;
 		const url = new URL(page.url);
+		url.searchParams.delete('show');
 		if (item) url.searchParams.set('item', item.subject); else url.searchParams.delete('item');
 		replaceState(url, {});
 	}
