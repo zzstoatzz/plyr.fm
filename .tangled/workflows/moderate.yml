@@ -12,17 +12,19 @@ clone:
 virtualisation:
   docker: true
 cache:
+  # first: when box has nothing to save, the spindle still holds the space it set aside for it
+  # until the run ends, and refuses whatever comes after
+  - key: python
+    hash: [services/osprey/scripts/setup, services/osprey/uv.lock, services/herald/uv.lock, services/moderation/uv.lock]
+    fallback: true
+    paths: [/var/tmp/cache, /var/tmp/cache-whole]
+    compression-level: 3
   - key: box
     hash: [.tangled/ci/Dockerfile]
     paths: [/var/tmp/box]
     compression-level: 1
     # a rebuilt image is kept even when the scan fails, or every run would download it again
     when: always
-  - key: python
-    hash: [services/osprey/scripts/setup, services/osprey/uv.lock, services/herald/uv.lock, services/moderation/uv.lock]
-    fallback: true
-    paths: [/var/tmp/cache, /var/tmp/cache-whole]
-    compression-level: 3
 
 steps:
   - name: box
