@@ -1027,7 +1027,13 @@ test "open devices survive the trip through Redis, named and then gone" {
     defer listed.deinit();
     try std.testing.expectEqual(@as(usize, 1), listed.state.personal.?.devices.len);
     try std.testing.expectEqualStrings("Mac \u{b7} Chrome", listed.state.personal.?.devices[0].label);
-    var closed = try store.applyAsClient(allocator, room, fixture_host, fixture_host, .{ .id = "disconnected-tab1", .epoch = "personal", .expectedRevision = 1, .occurrence = 1, .action = .disconnected }, tab);
+    const listen: protocol.Listen = .{ .id = "f0e1d2c3-0000-4000-8000-000000000001", .startedAtMs = 1_766_467_302_983, .heardMs = 20_000 };
+    var playing = try store.applyAsClient(allocator, room, fixture_host, fixture_host, .{ .id = "play", .epoch = "personal", .expectedRevision = 1, .occurrence = 1, .action = .play }, tab);
+    defer playing.deinit();
+    var reported = try store.applyAsClient(allocator, room, fixture_host, fixture_host, .{ .id = "report", .epoch = "personal", .expectedRevision = 2, .occurrence = 1, .action = .progress, .positionMs = 20_000, .expectedOutput = "tab1", .listen = listen }, tab);
+    defer reported.deinit();
+    try std.testing.expectEqualDeep(listen, reported.snapshot.state.personal.?.listen.?);
+    var closed = try store.applyAsClient(allocator, room, fixture_host, fixture_host, .{ .id = "disconnected-tab1", .epoch = "personal", .expectedRevision = 3, .occurrence = 1, .action = .disconnected }, tab);
     defer closed.deinit();
     var empty = (try store.read(allocator, room)).?;
     defer empty.deinit();

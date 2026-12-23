@@ -12,6 +12,7 @@ pub fn validate(a: std.mem.Allocator, state: p.State, collection: []const u8) !b
     if (personal.output) |output| {
         if (!p.boundedId(output.clientId) or !p.boundedId(output.connectionId)) return false;
     } else if (state.playing) return false;
+    if (personal.listen) |listen| if (!p.validListen(listen)) return false;
     if (personal.devices.len > p.max_devices) return false;
     for (personal.devices, 0..) |device, index| {
         if (!p.boundedId(device.clientId) or !p.boundedId(device.connectionId) or !p.deviceLabel(device.label)) return false;
@@ -69,6 +70,11 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
     next.positionMs = position(state, now);
     next.updatedAtMs = now;
     var personal = old;
+    // a device taking over gets the time heard since the last report, too
+    if (state.playing) if (old.listen) |listen| {
+        const since: u64 = @intCast(@min(now - state.updatedAtMs, p.report_interval_ms));
+        personal.listen.?.heardMs = @min(p.max_position_ms, listen.heardMs +| since);
+    };
     const controls = command.action == .play or command.action == .pause or command.action == .seek or command.action == .transfer;
     // the device already making sound, when it is still connected: remote controls act on it
     const live_output = if (old.disconnected) null else old.output;
@@ -138,6 +144,9 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
                         next.queue = tracks;
                     };
                     next.positionMs = @min(at, duration(next.queue[state.index]));
+                    if (command.action == .progress) if (command.listen) |listen| if (p.validListen(listen)) {
+                        personal.listen = listen;
+                    };
                 },
                 .advance => {
                     if (state.index + 1 < state.queue.len) next.index += 1 else if (old.repeat == .all) next.index = 0 else {
@@ -282,6 +291,7 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
         },
         .replaceQueue => return .{ .outcome = .invalid, .state = state },
     }
+    if (next.occurrence != state.occurrence) personal.listen = null;
     next.personal = personal;
     if (!try validate(a, next, collection)) return .{ .outcome = .invalid, .state = state };
     return .{ .outcome = .applied, .state = next };
@@ -680,4 +690,50 @@ test "a saved queue forgets which clients were open" {
     state = (try transition(a, state, testCommand(state, .connected), phone, 110, test_collection)).state;
     const stored = @import("queue_record.zig").resting(state, 200);
     try std.testing.expectEqual(@as(usize, 0), stored.personal.?.devices.len);
+}
+
+test "the play in progress moves with the sound and starts over with the next one" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const phone: p.Client = .{ .id = "phone", .connection = "phone-socket" };
+    const listen: p.Listen = .{ .id = "f0e1d2c3-0000-4000-8000-000000000001", .startedAtMs = 100, .heardMs = 20_000 };
+    var state = try testState(a);
+    var progress = testCommand(state, .progress);
+    progress.positionMs = 20_000;
+    progress.listen = listen;
+    state = (try transition(a, state, progress, test_client, 20_100, test_collection)).state;
+    try std.testing.expectEqual(@as(u64, 20_000), state.personal.?.listen.?.heardMs);
+
+    // the phone takes over two seconds after the last report
+    const moved = (try transition(a, state, testCommand(state, .transfer), phone, 22_100, test_collection)).state;
+    try std.testing.expectEqualStrings(listen.id, moved.personal.?.listen.?.id);
+    try std.testing.expectEqual(@as(i64, 100), moved.personal.?.listen.?.startedAtMs);
+    try std.testing.expectEqual(@as(u64, 22_000), moved.personal.?.listen.?.heardMs);
+
+    // a device that stopped reporting adds one report at most, and a paused one adds nothing
+    const late = (try transition(a, state, testCommand(state, .transfer), phone, 50_000, test_collection)).state;
+    try std.testing.expectEqual(@as(u64, 25_000), late.personal.?.listen.?.heardMs);
+    const paused = (try transition(a, moved, testCommand(moved, .pause), phone, 22_100, test_collection)).state;
+    const resumed = (try transition(a, paused, testCommand(paused, .play), phone, 90_000, test_collection)).state;
+    try std.testing.expectEqual(@as(u64, 22_000), resumed.personal.?.listen.?.heardMs);
+
+    // an older app reports no listen and loses none; a malformed one is ignored
+    var older = testCommand(moved, .progress);
+    older.positionMs = 23_000;
+    const kept = (try transition(a, moved, older, phone, 22_100, test_collection)).state;
+    try std.testing.expectEqualStrings(listen.id, kept.personal.?.listen.?.id);
+    older.listen = .{ .id = "not an id", .startedAtMs = 0, .heardMs = 0 };
+    const ignored = try transition(a, moved, older, phone, 22_100, test_collection);
+    try std.testing.expectEqual(p.Outcome.applied, ignored.outcome);
+    try std.testing.expectEqualStrings(listen.id, ignored.state.personal.?.listen.?.id);
+
+    // the next track, and this one played again from its end, are new listens
+    const next = (try transition(a, moved, testCommand(moved, .advance), phone, 22_100, test_collection)).state;
+    try std.testing.expect(next.personal.?.listen == null);
+    var ended = moved;
+    ended.playing = false;
+    ended.positionMs = 60_000;
+    const again = (try transition(a, ended, testCommand(ended, .play), phone, 90_000, test_collection)).state;
+    try std.testing.expect(again.personal.?.listen == null);
 }

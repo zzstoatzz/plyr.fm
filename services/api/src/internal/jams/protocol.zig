@@ -21,6 +21,11 @@ pub const Output = struct { clientId: []const u8, connectionId: []const u8 };
 pub const Device = struct { clientId: []const u8, connectionId: []const u8, label: []const u8 = "" };
 pub const max_devices = 8;
 pub const max_label_bytes = 40;
+/// The play in progress: the id its play count and scrobble are filed under, and how much of it was heard. The device
+/// playing reports it, and whichever device plays next picks it up, so one listen counts once however many play it.
+pub const Listen = struct { id: []const u8, startedAtMs: i64, heardMs: u64 };
+/// How often the playing device reports. A longer silence says nothing about whether anyone still hears it.
+pub const report_interval_ms = 5_000;
 pub const Personal = struct {
     explicitEnd: u32,
     tailKind: ?TailKind = null,
@@ -31,6 +36,7 @@ pub const Personal = struct {
     output: ?Output = null,
     disconnected: bool = false,
     devices: []const Device = &.{},
+    listen: ?Listen = null,
 };
 pub const Client = struct {
     id: []const u8 = "",
@@ -75,6 +81,8 @@ pub const Command = struct {
     moveOutput: ?bool = null,
     /// transfer: the client id the sound moves to; none = the sender
     target: ?[]const u8 = null,
+    /// progress: the play the sender is counting
+    listen: ?Listen = null,
 };
 
 pub const Outcome = enum { applied, noop, duplicate, conflict, forbidden, invalid };
@@ -85,6 +93,10 @@ pub fn deviceLabel(value: []const u8) bool {
     if (value.len > max_label_bytes or !std.unicode.utf8ValidateSlice(value)) return false;
     for (value) |byte| if (byte < 0x20 or byte == 0x7f) return false;
     return true;
+}
+
+pub fn validListen(listen: Listen) bool {
+    return boundedId(listen.id) and listen.startedAtMs >= 0 and listen.startedAtMs <= max_counter and listen.heardMs <= max_position_ms;
 }
 
 pub fn boundedId(value: []const u8) bool {
