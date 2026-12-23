@@ -92,6 +92,51 @@ const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-embed-screens';
     assert.deepEqual(errors, []);
     await context.close();
 
+
+    // a collection plays, pauses, seeks and moves on without leaving the page that embeds it
+    for (const kind of ['album', 'playlist']) for (const [width, height, phone] of [[363, 373, true], [400, 380, false], [700, 380, false], [400, 165, false], [280, 380, false]]) {
+      const { context, page, errors } = await setup(browser, 1280, 800, { phone });
+      await page.goto(parent);
+      await page.evaluate(({ src, width, height }) => {
+        const iframe = document.querySelector('iframe');
+        iframe.style.cssText = `border:0;width:${width}px;height:${height}px`;
+        iframe.src = src;
+      }, { src: `${origin}/embed/${kind}/fixture`, width, height });
+      const embed = page.frameLocator('iframe');
+      const bar = embed.getByTestId('embed-bar');
+      const name = `Fixture ${kind}`;
+      const press = locator => phone ? locator.tap() : locator.click();
+      const at = `${kind} ${width}x${height}`;
+      const shot = state => page.locator('iframe').screenshot({ path: path.join(output, `${kind}-${width}x${height}-${state}.png`) });
+      const play = bar.getByRole('button', { name: `Play ${name}`, exact: true });
+      await play.waitFor();
+      await shot('idle');
+      const box = await play.boundingBox(), frame = await page.locator('iframe').boundingBox();
+      assert.ok(box.y >= frame.y && box.y + box.height <= frame.y + height && box.x + box.width <= frame.x + width, `play button on screen without scrolling: ${at}`);
+      const child = page.frames().find(item => item.url().includes(`/embed/${kind}/`));
+      assert.deepEqual(await child.evaluate(() => [document.documentElement.scrollHeight > innerHeight, document.documentElement.scrollWidth > innerWidth]), [false, false], `the frame itself never scrolls: ${at}`);
+      await press(play);
+      await bar.getByText(/^0:0[1-9] \//).waitFor();
+      await shot('playing');
+      await press(bar.getByRole('button', { name: 'Next track' }));
+      await bar.getByRole('link', { name: tracks[0].metadata.title }).waitFor();
+      await press(bar.getByRole('button', { name: `Pause ${name}`, exact: true }));
+      await play.waitFor();
+      await bar.getByRole('slider', { name: 'Playback position' }).fill('60');
+      await bar.getByText(/^1:00 \//).waitFor();
+      if (height > 200) {
+        const row = title => embed.getByRole('button', { name: title, exact: true });
+        await press(row(`Play ${tracks[1].metadata.title}`));
+        await row(`Pause ${tracks[1].metadata.title}`).waitFor();
+        await bar.getByRole('link', { name: tracks[1].metadata.title }).waitFor();
+        assert.ok(await bar.getByRole('button', { name: 'Next track' }).isDisabled(), `nothing after the last track: ${at}`);
+        assert.equal(await embed.getByRole('heading', { name }).getByRole('link').getAttribute('href'), `/${kind}/fixture`);
+      }
+      assert.equal(page.url(), `${parent}/`, `stayed on the page: ${at}`);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
     for (const width of [390, 1280]) for (const scheme of ['light', 'dark']) {
       const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme });
       const page = await context.newPage();
@@ -110,6 +155,6 @@ const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-embed-screens';
       assert.deepEqual(errors, []);
       await context.close();
     }
-    console.log('cross-origin handshake, bounded updates, pause, seek, rate, teardown, unchanged playback and two consumers passed');
+    console.log('cross-origin handshake, bounded updates, pause, seek, rate, teardown, unchanged playback, albums and playlists, and two consumers passed');
   } finally { await browser.close(); host.close(); close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

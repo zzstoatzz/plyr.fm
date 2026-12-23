@@ -1,6 +1,7 @@
 import { PlainError } from '@plyr/next-core/plain-error';
 import type { Track } from '@plyr/next-core/api';
 import { collectionArtwork, trackArtwork } from '@plyr/next-core/artwork';
+import { resolve } from '$app/paths';
 import { api } from '$lib/api';
 
 export function canEmbed(track: Track) {
@@ -12,6 +13,8 @@ export function canEmbed(track: Track) {
 
 interface EmbedCatalog {
   title: string;
+  /** the full page on plyr.fm */
+  href: string;
   subtitle?: string;
   artwork?: string | null;
   tracks: Track[];
@@ -21,13 +24,14 @@ export async function catalogEmbed(kind: 'album' | 'playlist' | 'artist', id: st
   if (kind === 'artist') {
     const artist = await api.artist(id);
     const page = await api.tracks({ artist_did: artist.did, limit: 10 });
-    return { title: artist.display_name || artist.handle, artwork: artist.avatar_url, tracks: page.data };
+    return { title: artist.display_name || artist.handle, href: resolve('/(app)/u/[actor]', { actor: artist.handle || artist.did }), artwork: artist.avatar_url, tracks: page.data };
   }
   // `did|rkey` is an only-you playlist: it has no embed, and the appview never hears of it
   if (id.includes('|')) throw new PlainError("we couldn't find that playlist");
   const list = await (kind === 'album' ? api.album(id) : api.playlist(id));
   return {
     title: list.metadata.name || kind,
+    href: kind === 'album' ? resolve('/(app)/album/[id]', { id: list.id }) : resolve('/(app)/playlist/[id]', { id: list.id }),
     subtitle: list.owner.profile?.display_name,
     artwork: collectionArtwork(list),
     tracks: list.members.flatMap(member => member.track ? [member.track] : [])

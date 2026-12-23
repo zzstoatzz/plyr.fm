@@ -1,47 +1,118 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { page } from '$app/state';
+  import type { Track } from '@plyr/next-core/api';
   import { showsPause, tracksContext } from '@plyr/next-core/play-context';
   import { player } from '$lib/player.svelte';
   import { contextState, pressContext } from '$lib/play-control.svelte';
-  import { artistName, trackHref } from '$lib/tracks';
+  import Scrub from '$lib/Scrub.svelte';
+  import { artistName, clock, trackHref } from '$lib/tracks';
   import Artwork from '$lib/ui/Artwork.svelte';
+  import Icon from '$lib/ui/Icon.svelte';
+  import PlayButton from '$lib/ui/PlayButton.svelte';
+  import PlayingWave from '$lib/ui/PlayingWave.svelte';
 
   import { canEmbed, embedArtwork, type catalogEmbed } from './catalog';
 
   let { data }: { data: Awaited<ReturnType<typeof catalogEmbed>> } = $props();
   const playable = $derived(data.tracks.filter(canEmbed));
   const cover = $derived(!data.tracks[0] || canEmbed(data.tracks[0]) ? data.artwork ?? undefined : undefined);
+  const context = $derived(tracksContext(playable));
+  const started = $derived(contextState(context) !== 'idle');
+  // what the bar shows: the track that is on, or the one its play button starts with
+  const shown = $derived(started && player.current ? player.current : playable[0]);
+
+  const start = (track: Track) => player.play(track, playable, data.title);
+
+  onMount(() => {
+    const [first] = playable;
+    if (page.url.searchParams.get('autoplay') !== '1' || !first) return;
+    const task = requestAnimationFrame(() => start(first));
+    return () => cancelAnimationFrame(task);
+  });
 </script>
 
-<section class="catalog-embed">
+<section class="catalog-embed" data-testid="catalog-embed">
+  <div class="picture"><Artwork src={cover} eager /></div>
   <header>
-    <div class="cover"><Artwork src={cover} eager /></div>
-    <div><h1>{data.title}</h1>{#if data.subtitle}<p class="subtle">{data.subtitle}</p>{/if}</div>
+    <div class="heading">
+      <h1 class="truncate"><a href={data.href} target="_blank" rel="noopener">{data.title}</a></h1>
+      {#if data.subtitle}<span class="owner subtle truncate">{data.subtitle}</span>{/if}
+    </div>
+    <a class="brand" href={data.href} target="_blank" rel="noopener">plyr.fm</a>
   </header>
-  {#each data.tracks as track}
-    {@const playState = contextState(tracksContext([track]))}
-    <div class="row">
-      <button class="icon-button cover" type="button" data-play-state={playState} aria-label={`${showsPause(playState) ? 'Pause' : 'Play'} ${track.metadata.title}`} disabled={!canEmbed(track)}
-        onclick={() => pressContext(tracksContext([track]), () => player.play(track, playable, data.title))}>
-        <Artwork src={embedArtwork(track)} />
+  <div class="list">
+    {#each data.tracks as track}
+      {@const row = tracksContext([track])}
+      {@const playState = contextState(row)}
+      <button class="row" class:on={playState !== 'idle'} type="button" data-play-state={playState} disabled={!canEmbed(track)}
+        aria-label={`${showsPause(playState) ? 'Pause' : 'Play'} ${track.metadata.title}`} onclick={() => pressContext(row, () => start(track))}>
+        <span class="thumb"><Artwork src={embedArtwork(track)} /></span>
+        <span class="name">
+          <span class="truncate">{track.metadata.title}</span>
+          <span class="by truncate">{canEmbed(track) ? artistName(track) : 'playback unavailable'}</span>
+        </span>
+        {#if canEmbed(track)}<span class="state">{#if playState === 'playing'}<PlayingWave />{:else}<Icon name={showsPause(playState) ? 'pause' : 'play'} size={16} />{/if}</span>{/if}
       </button>
-      <div class="name">
-        <a class="truncate" href={trackHref(track)} target="_blank" rel="noopener">{track.metadata.title}</a>
-        <span class="subtle truncate">{canEmbed(track) ? artistName(track) : 'playback unavailable'}</span>
+    {:else}<p class="empty subtle">no tracks available.</p>{/each}
+  </div>
+  {#if shown}
+    <div class="bar" data-testid="embed-bar">
+      <Scrub clockLabels={false} />
+      <div class="now">
+        <span class="thumb"><Artwork src={embedArtwork(shown)} eager /></span>
+        <div class="name">
+          <a class="truncate" href={trackHref(shown)} target="_blank" rel="noopener">{shown.metadata.title}</a>
+          {#if player.error}<span class="by truncate" role="status">{player.error}</span>
+          {:else}<span class="by truncate"><span class="time">{clock(started ? player.position : 0)} / {clock(started ? player.duration : shown.metadata.duration_seconds)}</span> · {artistName(shown)}</span>{/if}
+        </div>
+        <button class="icon-button" type="button" aria-label="Previous track" disabled={!started} onclick={() => player.previous()}><Icon name="prev_f" size={18} /></button>
+        <PlayButton {context} name={data.title} size={20} start={() => start(shown)} />
+        <button class="icon-button" type="button" aria-label="Next track" disabled={!started || player.index + 1 >= player.queue.length} onclick={() => player.next()}><Icon name="next_f" size={18} /></button>
       </div>
     </div>
-  {:else}<p class="state">no tracks available.</p>{/each}
-  {#if player.error}<p role="status" class="state">{player.error}</p>{/if}
+  {/if}
 </section>
 
 <style>
-  .catalog-embed { padding: 0.8rem; background: var(--bg); }
-  header, .row { display: flex; gap: 0.7rem; align-items: center; }
-  header { margin-bottom: 0.75rem; }
-  header .cover { width: 4rem; }
-  h1 { font-size: var(--t-18-4); overflow-wrap: anywhere; }
-  .row { padding-block: 0.3rem; border-top: 1px solid var(--line); }
-  .row .cover { width: 2.75rem; padding: 0; }
-  .cover { border-radius: 0.4rem; overflow: hidden; flex: none; }
-  .name { display: grid; min-width: 0; }
-  .name span { font-size: var(--t-12-8); }
+  /* the frame never scrolls, only the list does, so the play button is on screen at any height */
+  .catalog-embed { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); height: 100dvh; padding: 0.6rem 0.75rem; background: var(--bg); overflow: hidden; }
+  .picture { display: none; }
+  header { display: flex; gap: 0.6rem; align-items: baseline; padding-bottom: 0.4rem; min-width: 0; }
+  .heading { display: flex; flex: 1; gap: 0.5rem; align-items: baseline; min-width: 0; }
+  h1 { font-size: var(--t-16-8); }
+  .owner { flex: 0 1000 auto; min-width: 3rem; }
+  .owner, .brand, .by { font-size: var(--t-12-8); }
+  .brand { color: var(--muted); font-weight: 700; white-space: nowrap; }
+
+  .list { min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); scrollbar-width: thin; }
+  .row { display: flex; gap: 0.65rem; align-items: center; width: 100%; padding: 0.3rem 0.4rem 0.3rem 0; border: 0; background: none; text-align: left; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row.on { color: var(--accent); }
+  @media (hover: hover) { .row:not(:disabled):hover { background: var(--hover); } }
+  .thumb { flex: none; width: 2.5rem; border-radius: 0.35rem; overflow: hidden; }
+  .name { display: grid; flex: 1; min-width: 0; }
+  .by { color: var(--muted); }
+  .time { font-variant-numeric: tabular-nums; }
+  .state { display: grid; flex: none; place-items: center; width: 1.25rem; color: var(--muted); }
+  .row.on .state { color: inherit; }
+  .empty { padding-block: 0.6rem; }
+
+  /* the seek bar is the line between the list and the player */
+  .bar { min-width: 0; }
+  .now { display: flex; gap: 0.15rem; align-items: center; }
+  .now .name { padding-inline: 0.5rem 0.25rem; }
+  .now .name a { font-weight: 700; }
+  .now .icon-button { min-width: 2.25rem; }
+
+  @media (min-width: 560px) and (min-height: 260px) {
+    .catalog-embed { grid-template-columns: min(32vw, 14rem) minmax(0, 1fr); column-gap: 1rem; padding: 0.9rem; }
+    .picture { display: block; grid-row: 1 / 4; align-self: center; border-radius: 0.6rem; overflow: hidden; }
+  }
+  /* too short for a list: just the player */
+  @media (max-height: 189px) {
+    .catalog-embed { grid-template-rows: auto; align-content: center; }
+    header, .list { display: none; }
+  }
+  @media (max-width: 299px) { .now .thumb, .brand { display: none; } }
 </style>

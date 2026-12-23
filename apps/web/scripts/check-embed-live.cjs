@@ -121,7 +121,7 @@ const protocol = 'fm.plyr.embed.experimental.v1';
         });
         await page.waitForFunction(() => window.messages.at(-1).analysis?.rms > 0.001);
         counts.delayFirst = true;
-        await page.evaluate(origin => { window.messages = []; document.querySelector('iframe').src = origin + '/embed/album/fixture?analysis=live'; }, origin);
+        await page.evaluate(origin => { window.messages = []; const iframe = document.querySelector('iframe'); iframe.style.height = '380px'; iframe.src = origin + '/embed/album/fixture?analysis=live'; }, origin);
         await frame.getByRole('heading', { name: 'Fixture album' }).waitFor();
         await post('subscribe');
         await frame.getByRole('button', { name: 'Play ' + tracks[0].metadata.title, exact: true }).click();
