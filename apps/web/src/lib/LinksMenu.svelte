@@ -20,7 +20,7 @@
 	const links = [
 		{ title: 'status page', detail: '', href: 'https://status.zzstoatzz.io/@plyr.fm', icon: 'info' },
 		{ title: source.title, detail: source.host, href: source.href, icon: 'link' },
-		{ title: 'documentation', detail: 'docs.plyr.fm', href: 'https://docs.plyr.fm', icon: 'library' },
+		{ title: 'documentation', detail: 'docs.plyr.fm', href: 'https://docs.plyr.fm', icon: 'docs' },
 		{ title: bug.title, detail: bug.host, href: bug.href, icon: 'info' }
 	] as const;
 </script>
@@ -29,21 +29,21 @@
 <dialog bind:this={dialog} aria-labelledby="links-title">
 	<header>
 		<h2 id="links-title">links</h2>
-		<form method="dialog"><button class="icon-button" aria-label="Close links"><Icon name="x" size={19} /></button></form>
+		<form method="dialog"><button class="icon-button" aria-label="Close links"><Icon name="close" size={19} /></button></form>
 	</header>
 	<nav aria-label="Explore">
 		<a class="in-nav" href={resolve('/(app)/radio/[[station]]', {})} onclick={() => dialog.close()}>
-			<Icon name="ph_radio" size={21} /><span>radio<small>live station</small></span>
+			<Icon name="radio" size={21} /><span>radio<small>live station</small></span>
 		</a>
 		<a class="in-nav" href={resolve('/(app)/stats')} onclick={() => dialog.close()}>
-			<Icon name="ph_stats" size={21} /><span>stats</span>
+			<Icon name="stats" size={21} /><span>stats</span>
 		</a>
 		<a class="in-nav" href={resolve('/(app)/atlas')} onclick={() => dialog.close()}>
-			<Icon name="ph_atlas" size={21} /><span>atlas</span>
+			<Icon name="atlas" size={21} /><span>atlas</span>
 		</a>
 		{#if onShortcuts}
 			<button type="button" class="keys" onclick={() => { dialog.close(); onShortcuts(); }}>
-				<Icon name="ph_keys" size={21} /><span>keyboard shortcuts<small>press ?</small></span>
+				<Icon name="keyboard" size={21} /><span>keyboard shortcuts<small>press ?</small></span>
 			</button>
 		{/if}
 		<a href={profileLink('plyr.fm')} target="_blank" rel="noopener noreferrer">

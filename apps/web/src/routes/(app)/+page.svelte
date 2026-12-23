@@ -292,7 +292,7 @@
 						{#if selected || data.tags.length < maxTags}
 							{@const target = picks(tag.name)}
 							<!-- several tags are a button: as links, every combination is one more page for a crawler to open -->
-							<svelte:element this={target.length > 1 ? 'button' : 'a'} style:color="light-dark({light.color}, {dark.color})" style:background-color="light-dark({light.backgroundColor}, {dark.backgroundColor})" style:border-color="light-dark({light.borderColor}, {dark.borderColor})" class="tag-pill" {...target.length > 1 ? { type: 'button', 'aria-pressed': selected, onclick: () => goto(tagHref(target)) } : { href: tagHref(target), 'aria-current': selected ? 'page' : undefined }}>{#if selected}<Icon name="check" size={14} />{/if}{tag.name}{#if tag.track_count !== undefined} <small>{tag.track_count}</small>{/if}</svelte:element>
+							<svelte:element this={target.length > 1 ? 'button' : 'a'} style:color="light-dark({light.color}, {dark.color})" style:background-color="light-dark({light.backgroundColor}, {dark.backgroundColor})" style:border-color="light-dark({light.borderColor}, {dark.borderColor})" class="tag-pill" {...target.length > 1 ? { type: 'button', 'aria-pressed': selected, onclick: () => goto(tagHref(target)) } : { href: tagHref(target), 'aria-current': selected ? 'page' : undefined }}>{#if selected}<Icon name="done" size={14} />{/if}{tag.name}{#if tag.track_count !== undefined} <small>{tag.track_count}</small>{/if}</svelte:element>
 						{/if}
 					{/each}
 				</nav>

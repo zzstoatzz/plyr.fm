@@ -23,9 +23,9 @@
 
 <span class="like-control" class:liked={snapshot.liked}>
 {#if account.ready && account.rpc}
-  <button class="icon-button" class:liked={snapshot.liked} type="button" aria-label={label} aria-pressed={snapshot.liked} disabled={snapshot.loading} onclick={() => likes.toggle(track)}><Icon name={snapshot.liked ? 'heart_f' : 'heart'} {size} />{#if count}{compactCount(snapshot.count)}{/if}</button>
+  <button class="icon-button" class:liked={snapshot.liked} type="button" aria-label={label} aria-pressed={snapshot.liked} disabled={snapshot.loading} onclick={() => likes.toggle(track)}><Icon name={snapshot.liked ? 'liked' : 'like'} {size} />{#if count}{compactCount(snapshot.count)}{/if}</button>
 {:else}
-  <a class="icon-button" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: trackHref(track) })} aria-label={named ? `Sign in to like ${track.metadata.title}` : 'Sign in to like'}><Icon name="heart" {size} />{#if count}{compactCount(snapshot.count)}{/if}</a>
+  <a class="icon-button" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: trackHref(track) })} aria-label={named ? `Sign in to like ${track.metadata.title}` : 'Sign in to like'}><Icon name="like" {size} />{#if count}{compactCount(snapshot.count)}{/if}</a>
 {/if}
 {#if snapshot.error}<p role="alert" class="state">{snapshot.error}</p>{/if}
 </span>

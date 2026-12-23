@@ -66,9 +66,9 @@
           {#if player.error}<span class="by truncate" role="status">{player.error}</span>
           {:else}<span class="by truncate"><span class="time">{clock(started ? player.position : 0)} / {clock(started ? player.duration : shown.metadata.duration_seconds)}</span> · {artistName(shown)}</span>{/if}
         </div>
-        <button class="icon-button" type="button" aria-label="Previous track" disabled={!started} onclick={() => player.previous()}><Icon name="prev_f" size={18} /></button>
+        <button class="icon-button" type="button" aria-label="Previous track" disabled={!started} onclick={() => player.previous()}><Icon name="previous" size={18} /></button>
         <PlayButton {context} name={data.title} size={20} start={() => start(shown)} />
-        <button class="icon-button" type="button" aria-label="Next track" disabled={!started || player.index + 1 >= player.queue.length} onclick={() => player.next()}><Icon name="next_f" size={18} /></button>
+        <button class="icon-button" type="button" aria-label="Next track" disabled={!started || player.index + 1 >= player.queue.length} onclick={() => player.next()}><Icon name="next" size={18} /></button>
       </div>
     </div>
   {/if}

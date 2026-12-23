@@ -6,11 +6,11 @@
 </script>
 
 <div class="transport" class:compact>
-	{#if !player.liveStation}<button type="button" class="icon-button previous" aria-label="Previous track" onclick={() => player.previous()}><Icon name="prev_f" size={21} /></button>{/if}
+	{#if !player.liveStation}<button type="button" class="icon-button previous" aria-label="Previous track" onclick={() => player.previous()}><Icon name="previous" size={21} /></button>{/if}
 	<button type="button" class="primary-button toggle" aria-label={playing ? 'Pause' : player.liveStation ? 'Listen live' : 'Play'} onclick={() => player.toggle()}>
 		<Icon name={playing ? 'pause' : 'play'} size={23} />
 	</button>
-	{#if !player.liveStation}<button type="button" class="icon-button" aria-label="Next track" onclick={() => player.next()}><Icon name="next_f" size={21} /></button>{/if}
+	{#if !player.liveStation}<button type="button" class="icon-button" aria-label="Next track" onclick={() => player.next()}><Icon name="next" size={21} /></button>{/if}
 </div>
 
 <style>

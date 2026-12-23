@@ -121,7 +121,7 @@
     {#key account.rpc}
       <PlaylistShelf lists={shelf}>
         {#snippet first()}
-          <a class="new-card" href={resolve('/(app)/playlist/new')}><span class="plus"><Icon name="plus" size={34} /></span><strong>new playlist</strong></a>
+          <a class="new-card" href={resolve('/(app)/playlist/new')}><span class="plus"><Icon name="add" size={34} /></span><strong>new playlist</strong></a>
         {/snippet}
       </PlaylistShelf>
     {/key}

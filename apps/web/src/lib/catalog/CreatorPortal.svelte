@@ -212,7 +212,7 @@
         <label class="search" class:active={filtered}>
           <Icon name="search" size={18} />
           <input bind:this={search} type="search" placeholder="search your tracks and albums" aria-label="search your tracks and albums" bind:value={query} autocomplete="off" />
-          {#if query}<button class="clear" type="button" aria-label="clear search" onclick={() => { query = ''; search.focus(); }}><Icon name="x" size={16} /></button>
+          {#if query}<button class="clear" type="button" aria-label="clear search" onclick={() => { query = ''; search.focus(); }}><Icon name="remove" size={16} /></button>
           {:else}<kbd class="key" aria-hidden="true">/</kbd>{/if}
         </label>
       </div>

@@ -482,7 +482,7 @@
       <span class="drop-icon"><Icon name="wave" size={34} /></span>
       <h2><span class="wide">drop audio here</span><span class="narrow">add audio</span></h2>
       <p class="subtle">{onAlbum ? 'one file makes a track. several make an album.' : 'the title comes from the file name. everything else is optional.'}</p>
-      <button type="button" class="pill primary" onclick={() => openPicker()}><Icon name="plus" size={18} />choose audio</button>
+      <button type="button" class="pill primary" onclick={() => openPicker()}><Icon name="add" size={18} />choose audio</button>
       <p class="formats">{PUBLIC_AUDIO_FORMATS.toLowerCase()} · up to 1.5 GB each</p>
       {#if onAlbum}<a class="text-button" href={resolve('/(app)/create-album')}>make an album from tracks you've posted</a>{/if}
       {#if audioProblem}<p class="problem" role="alert">{audioProblem}</p>{/if}
@@ -521,7 +521,7 @@
             {/if}
           </button>
           {#if cover}
-            <button type="button" class="remove" disabled={imageBusy} aria-label="remove cover" onclick={() => { cover = undefined; if (coverInput) coverInput.value = ''; }}><Icon name="x" size={15} /></button>
+            <button type="button" class="remove" disabled={imageBusy} aria-label="remove cover" onclick={() => { cover = undefined; if (coverInput) coverInput.value = ''; }}><Icon name="remove" size={15} /></button>
           {/if}
         </div>
         <div class="copy">

@@ -211,7 +211,7 @@
 			<div class="cards" class:pair={support && topTrack}>
 				{#if support}
 					<a class="card" href={support} target="_blank" rel="noopener noreferrer" aria-label={`Support ${name} at ${supportLabel(support)}`}>
-						<span class="lead heart"><Icon name="heart" size={20} /></span>
+						<span class="lead heart"><Icon name="like" size={20} /></span>
 						<span class="card-copy"><small>support {name}</small><strong class="truncate">{supportLabel(support)}</strong></span>
 						<Icon name="chevron" size={16} />
 					</a>

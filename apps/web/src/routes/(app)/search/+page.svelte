@@ -149,7 +149,7 @@
 			<input id="search-query" autofocus={!data.query} aria-label="Search tracks, artists, albums and playlists" type="search" name="q" enterkeyhint="search"
 				bind:this={input} bind:value={query} autocomplete="off" maxlength="100" placeholder="tracks, artists, albums and playlists"
 				onkeydown={event => moveFocus(event, -1)} />
-			{#if query}<button class="erase" type="button" aria-label="clear search" onclick={() => { query = ''; input.focus(); }}><Icon name="x" size={16} /></button>
+			{#if query}<button class="erase" type="button" aria-label="clear search" onclick={() => { query = ''; input.focus(); }}><Icon name="remove" size={16} /></button>
 			{:else}<kbd aria-hidden="true">/</kbd>{/if}
 		</label>
 	</form>

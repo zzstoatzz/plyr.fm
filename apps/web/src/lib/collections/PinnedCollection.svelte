@@ -40,7 +40,7 @@
     {:else if covers[0]}
       <Artwork src={covers[0]} />
     {/if}
-    {#if liked}<span class="glyph"><Icon name="heart_f" size={28} /></span>{:else if !covers.length}<span class="glyph"><Icon name="upload" size={26} /></span>{/if}
+    {#if liked}<span class="glyph"><Icon name="liked" size={28} /></span>{:else if !covers.length}<span class="glyph"><Icon name="upload" size={26} /></span>{/if}
   </span>
   <span class="text"><strong>{title}</strong><span class="subtle">{summary}</span></span>
   <span class="actions">

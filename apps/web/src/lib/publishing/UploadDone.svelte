@@ -98,7 +98,7 @@
               <span class="mini"><Artwork src={album.cover} fallbackIcon="disc" /></span>{adding === album.uri ? 'adding…' : album.name}
             </button>
           {/each}
-          <button type="button" class="pill" disabled={opening} onclick={openPlaylists}><Icon name="plus" size={17} />{opening ? 'opening…' : 'a playlist'}</button>
+          <button type="button" class="pill" disabled={opening} onclick={openPlaylists}><Icon name="add" size={17} />{opening ? 'opening…' : 'a playlist'}</button>
         </div>
       </div>
     {/if}

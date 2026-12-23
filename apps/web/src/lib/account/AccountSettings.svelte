@@ -78,7 +78,7 @@
 	<div class="row current">
 		<span class="avatar"><Artwork src={me?.avatar} fallbackIcon="user" eager /></span>
 		<span class="who"><strong>{me?.name || (handle ? '@' + handle : 'your account')}</strong>{#if handle && me?.name}<small>@{handle}</small>{/if}</span>
-		<span class="check" role="img" aria-label="current account"><Icon name="check" size={17} /></span>
+		<span class="check" role="img" aria-label="current account"><Icon name="done" size={17} /></span>
 	</div>
 	{#each others as account (account.did)}
 		{#if account.signedIn}
@@ -90,13 +90,13 @@
 			<div class="row signed-out">
 				<span class="avatar"><Artwork src={faces[account.did]?.avatar} fallbackIcon="user" eager /></span>
 				<span class="who"><strong>{named(account)}</strong><small>signed out · <button type="button" class="inline" disabled={switching} onclick={() => signIn(account)}>sign in</button></small></span>
-				<button type="button" class="remove" disabled={switching} aria-label="Remove {named(account)} from this list" onclick={() => remove(account)}><Icon name="x" size={16} /></button>
+				<button type="button" class="remove" disabled={switching} aria-label="Remove {named(account)} from this list" onclick={() => remove(account)}><Icon name="remove" size={16} /></button>
 			</div>
 		{/if}
 		{#if failure?.did === account.did}<p class="failure" role="alert">{failure.message}</p>{/if}
 	{/each}
-	<a class="row" href={resolve('/login') + '?addAccount=1&return_to=%2Fsettings'}><span class="avatar plus"><Icon name="plus" size={17} /></span><span class="who"><strong>add account</strong></span></a>
-	{#if moderator}<a class="row" href={resolve('/(app)/moderation')}><span class="avatar plus"><Icon name="ph_flag" size={17} /></span><span class="who"><strong>moderation</strong><small>reports waiting for a decision</small></span></a>{/if}
+	<a class="row" href={resolve('/login') + '?addAccount=1&return_to=%2Fsettings'}><span class="avatar plus"><Icon name="add" size={17} /></span><span class="who"><strong>add account</strong></span></a>
+	{#if moderator}<a class="row" href={resolve('/(app)/moderation')}><span class="avatar plus"><Icon name="report" size={17} /></span><span class="who"><strong>moderation</strong><small>reports waiting for a decision</small></span></a>{/if}
 	<button type="button" class="row out" disabled={switching} onclick={signOut}><Icon name="logout" size={19} /><span class="who"><strong>sign out</strong></span></button>
 </div>
 

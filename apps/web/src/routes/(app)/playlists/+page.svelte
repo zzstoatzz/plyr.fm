@@ -25,7 +25,7 @@
   <label class="search">
     <Icon name="search" size={18} />
     <input bind:this={field} type="search" placeholder="find a playlist" aria-label="find a playlist" bind:value={query} autocomplete="off" />
-    {#if query}<button class="clear" type="button" aria-label="clear search" onclick={() => { query = ''; field.focus(); }}><Icon name="x" size={16} /></button>{/if}
+    {#if query}<button class="clear" type="button" aria-label="clear search" onclick={() => { query = ''; field.focus(); }}><Icon name="remove" size={16} /></button>{/if}
   </label>
   {#if query.trim()}
     {#if found && !found.hits.length}<p class="state">no playlists match “{found.q}”.</p>{/if}

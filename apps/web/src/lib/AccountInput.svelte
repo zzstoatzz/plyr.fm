@@ -92,7 +92,7 @@
 			onblur={() => { if (touch === undefined) focused = false; }}
 			oninput={() => { dismissed = false; }} onkeydown={keydown} />
 		{#if value && !disabled}
-			<button type="button" class="clear" aria-label="clear handle" onpointerdown={event => event.preventDefault()} onclick={clear}><Icon name="x" size={16} /></button>
+			<button type="button" class="clear" aria-label="clear handle" onpointerdown={event => event.preventDefault()} onclick={clear}><Icon name="remove" size={16} /></button>
 		{/if}
 	</div>
 	<div role="listbox" id={prefix + '-matches'} aria-label="matching accounts" hidden={!open}>

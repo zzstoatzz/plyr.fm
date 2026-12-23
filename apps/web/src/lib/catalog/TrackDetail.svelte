@@ -153,7 +153,7 @@
 	<button class="primary-button play" type="button" data-play-state={playState} aria-label={pause ? 'Pause' : 'Play'} onclick={play}><Icon name={pause ? 'pause' : 'play'} size={30} /></button>
 	{#if owned.current}<OwnedLine owned={owned.current} />
 	{:else if offer && (!closedToMe || waysAdmitted)}<a class="buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${track.metadata.title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" size={16} /> <span>buy · {offerLabel(offer)}</span></a>{/if}
-	{#if canDiscuss}<button class="icon-button" type="button" aria-label="Add to queue" disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="queue" /></button>{/if}
+	{#if canDiscuss}<button class="icon-button" type="button" aria-label="Add to queue" disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="add_to_queue" /></button>{/if}
 {/snippet}
 
 {#key track.id}
@@ -190,7 +190,7 @@
 				<div class="actions utilities">
 					<button class="icon-button" type="button" aria-label="Share track" onclick={() => share()}><Icon name="share" size={20} /></button>
 					{#if active && player.position >= 1}<button class="text-button" type="button" onclick={() => share(player.position)}>share at {clock(player.position)}</button>{/if}
-					{#if reportable}<button bind:this={reportButton} class="icon-button" type="button" aria-label="Report this track" aria-haspopup="dialog" onclick={async () => { reporting = true; await tick(); reporter?.show(); }}><Icon name="ph_flag" size={19} /></button>{/if}
+					{#if reportable}<button bind:this={reportButton} class="icon-button" type="button" aria-label="Report this track" aria-haspopup="dialog" onclick={async () => { reporting = true; await tick(); reporter?.show(); }}><Icon name="report" size={19} /></button>{/if}
 				</div>
 				{#if reporting}<ReportSheet bind:this={reporter} subject={track.record.uri} name={track.metadata.title} owner={artistName(track)} returnTo={trackHref(track)} onclose={() => { reporting = false; reportButton?.focus(); }} />{/if}
 			{:else if ownerActions}

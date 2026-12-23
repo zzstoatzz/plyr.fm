@@ -25,12 +25,12 @@
       <PdsAudioList gaps={audio.gaps} />
     {:else if audio.finished}
       <div class="top">
-        <span class="ico" class:ok={result.allMoved} aria-hidden="true"><Icon name={result.allMoved ? 'check' : 'cloud_up'} size={21} /></span>
+        <span class="ico" class:ok={result.allMoved} aria-hidden="true"><Icon name={result.allMoved ? 'done' : 'cloud_up'} size={21} /></span>
         <div class="words">
           <h2>{result.title}</h2>
           {#if result.detail}<p>{result.detail}</p>{/if}
         </div>
-        {#if result.allMoved}<button class="text-button" type="button" aria-label="close" onclick={pdsAudio.close}><Icon name="x" size={16} /></button>{/if}
+        {#if result.allMoved}<button class="text-button" type="button" aria-label="close" onclick={pdsAudio.close}><Icon name="close" size={16} /></button>{/if}
       </div>
       {#if !result.allMoved}
         <PdsAudioList gaps={audio.gaps} />
@@ -48,7 +48,7 @@
         </div>
         <div class="buttons">
           <button class="text-button later" type="button" onclick={pdsAudio.dismiss}>not now</button>
-          <button class="go" type="button" onclick={pdsAudio.moveAll}><Icon name="upload" size={17} /><span>move {audio.fixable.length === 1 ? 'it' : 'them'}<span class="long"> to your PDS</span></span></button>
+          <button class="go" type="button" onclick={pdsAudio.moveAll}><Icon name="cloud_up" size={17} /><span>move {audio.fixable.length === 1 ? 'it' : 'them'}<span class="long"> to your PDS</span></span></button>
         </div>
       </div>
       <button class="why" type="button" aria-expanded={whyOpen} onclick={() => { whyOpen = !whyOpen; }}>

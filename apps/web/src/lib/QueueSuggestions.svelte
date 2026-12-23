@@ -103,7 +103,7 @@
 							<button class="icon-button" type="button" aria-label="Pick another playlist" title="pick another playlist" onclick={() => queueSuggestions.reloadStack(starter.key)}><Icon name="refresh" size={16} /></button>
 						{/if}
 						<button class="plus" class:done={store.started.has(starter.key)} type="button" aria-label={`${player.current ? 'Add' : 'Play'} ${starter.title}`} disabled={typeof stack !== 'object'} onclick={() => start(starter)}>
-							<Icon name={store.started.has(starter.key) ? 'check' : player.current ? 'plus' : 'play'} size={16} />
+							<Icon name={store.started.has(starter.key) ? 'done' : player.current ? 'add' : 'play'} size={16} />
 						</button>
 					</li>
 				{/if}
@@ -140,7 +140,7 @@
 				<div class="art">
 					<a href={trackHref(track)} tabindex="-1" aria-hidden="true"><Artwork src={trackArtwork(track)} /></a>
 					<button class="plus" type="button" aria-label={`Add ${track.metadata.title} to queue`} title="add to queue" onclick={event => add(track, event.currentTarget)}>
-						<Icon name="plus" size={16} />
+						<Icon name="add" size={16} />
 					</button>
 				</div>
 				<a class="truncate title" href={trackHref(track)}>{track.metadata.title}</a>

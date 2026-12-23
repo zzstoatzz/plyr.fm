@@ -67,7 +67,7 @@
 				<span><strong>{boughtCount(people.length)}</strong> bought this</span>
 			</button>
 			<div bind:this={panel} {id} popover="auto" data-player-no-pull role="group" aria-label="People who bought this track" class="people" ontoggle={(event: ToggleEvent) => { open = event.newState === 'open'; }}>
-				<header><strong>bought by</strong><button class="icon-button" type="button" aria-label="Close buyers" onclick={() => panel?.hidePopover()}><Icon name="x" size={16} /></button></header>
+				<header><strong>bought by</strong><button class="icon-button" type="button" aria-label="Close buyers" onclick={() => panel?.hidePopover()}><Icon name="close" size={16} /></button></header>
 				{#each people as person (person.did)}
 					<a href={resolve('/(app)/u/[actor]', { actor: person.profile?.handle || person.did })}><span class="avatar"><Artwork src={person.profile?.avatar_url ?? undefined} fallbackIcon="user" /></span><span class="who"><span>{buyerName(person)}</span>{#if person.profile?.handle}<small>@{person.profile.handle}</small>{/if}</span></a>
 				{/each}

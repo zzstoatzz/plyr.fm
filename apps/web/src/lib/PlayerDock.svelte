@@ -44,13 +44,13 @@
 		</div>
 		<div class="extras">
 			{#if player.liveStation}
-				<button type="button" class="icon-button" aria-label="Stop radio" onclick={() => player.stopRadio()}><Icon name="x" /></button>
+				<button type="button" class="icon-button" aria-label="Stop radio" onclick={() => player.stopRadio()}><Icon name="close" /></button>
 			{:else}
 				{#if player.devices.length > 1 || player.elsewhere}<span class="play-on"><PlayOn anchor={narrow ? bar : undefined} /></span>{/if}
 				<button type="button" class="icon-button" aria-label="Queue" class:active={queuePage || player.queueOpen} aria-pressed={queuePage || player.queueOpen} onclick={onQueue}><Icon name="queue" /></button>
 			{/if}
 			<div class="volume">
-				<button type="button" class="icon-button" aria-label={player.volume === 0 ? 'Unmute' : 'Mute'} onclick={() => player.toggleMute()}><Icon name={player.volume === 0 ? 'mute' : 'volume'} size={20} /></button>
+				<button type="button" class="icon-button" aria-label={player.volume === 0 ? 'Unmute' : 'Mute'} onclick={() => player.toggleMute()}><Icon name={player.volume === 0 ? 'muted' : 'volume'} size={20} /></button>
 				<input type="range" aria-label="Volume" min="0" max="1" step="0.01" value={player.volume} style:--fill={`${player.volume * 100}%`} oninput={event => player.setVolume(event.currentTarget.valueAsNumber)} />
 			</div>
 		</div>

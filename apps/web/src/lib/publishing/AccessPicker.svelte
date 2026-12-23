@@ -35,7 +35,7 @@
     stores?: MyStores;
   } = $props();
 
-  const ICONS: Record<Choice, IconName> = { bought: 'tag', supporter: 'heart', signedIn: 'user', members: 'users' };
+  const ICONS: Record<Choice, IconName> = { bought: 'tag', supporter: 'support', signedIn: 'user', members: 'users' };
   const id = $props.id();
   onMount(() => {
     const controller = new AbortController();
@@ -105,9 +105,9 @@
             <label class="pill on"><span class="name">plyr.fm</span> $<input class="price" id="{id}-purchase" inputmode="decimal" autocomplete="off" placeholder="5" value={purchase.price} {disabled}
               aria-label="price, in US dollars" aria-invalid={!!priceProblem} aria-describedby={priceProblem ? `${id}-purchase-problem` : undefined}
               oninput={event => update({ kind: 'purchase', price: event.currentTarget.value })} />
-              <button type="button" aria-label="stop selling on plyr.fm" {disabled} onclick={() => { access = setWay(access, 'purchase', false); }}><Icon name="x" size={15} /></button></label>
+              <button type="button" aria-label="stop selling on plyr.fm" {disabled} onclick={() => { access = setWay(access, 'purchase', false); }}><Icon name="remove" size={15} /></button></label>
           {/if}
-          {#if stores.open.length && !stores.stores.length}<a class="pill" href={resolve('/(app)/get-paid')}><Icon name="plus" size={15} />connect your store</a>{/if}
+          {#if stores.open.length && !stores.stores.length}<a class="pill" href={resolve('/(app)/get-paid')}><Icon name="add" size={15} />connect your store</a>{/if}
           {#if instead}<p class="note">{singleInsteadLine(instead, formatPrice)} <button type="button" class="link" {disabled} onclick={pickSingle}>pick it</button></p>{/if}
           {#if priceProblem}<p class="problem" id="{id}-purchase-problem" role="alert">{priceProblem}</p>{/if}
           {#if boughtProblem}<p class="problem" role="alert">{boughtProblem}</p>{/if}
@@ -145,12 +145,12 @@
           <input class="line" id="{id}-sell" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://you.bandcamp.com/track/…" value={options.sell.url} {disabled}
             aria-label="where else you sell it" aria-invalid={!!sellIssue} aria-describedby={sellIssue ? `${id}-sell-problem` : undefined}
             oninput={event => { options = { ...options, sell: { ...options.sell!, url: event.currentTarget.value } }; }} />
-          <button type="button" class="round" aria-label="remove where else you sell it" {disabled} onclick={() => { options = { ...options, sell: undefined }; }}><Icon name="x" size={18} /></button>
+          <button type="button" class="round" aria-label="remove where else you sell it" {disabled} onclick={() => { options = { ...options, sell: undefined }; }}><Icon name="remove" size={18} /></button>
         </div>
         {#if sellIssue}<p class="problem" id="{id}-sell-problem" role="alert">{sellIssue}</p>{/if}
         {#if needsSettings}<p class="problem">sign in again to save buy links. <a href={needsSettings}>sign in again</a></p>{/if}
       {:else if selling}
-        <button type="button" class="setting" {disabled} onclick={() => { options = { ...options, sell: { url: '' } }; queueMicrotask(() => document.getElementById(`${id}-sell`)?.focus()); }}><b>where else you sell it</b><span class="value"><Icon name="plus" size={17} /></span></button>
+        <button type="button" class="setting" {disabled} onclick={() => { options = { ...options, sell: { url: '' } }; queueMicrotask(() => document.getElementById(`${id}-sell`)?.focus()); }}><b>where else you sell it</b><span class="value"><Icon name="add" size={17} /></span></button>
       {/if}
     </div>
   {/if}

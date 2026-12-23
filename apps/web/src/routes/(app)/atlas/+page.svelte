@@ -189,7 +189,7 @@
 					<span class="art"><Artwork src={point.thumb || undefined} /></span>
 					<span class="text"><strong class="truncate">{point.title}</strong><span class="truncate">{point.artist}</span></span>
 					<PlayButton class="round" name={point.title} size={18} disabled={!track} context={tracksContext(track ? [track] : [])} start={() => { if (track) player.play(track); }} />
-					<button type="button" class="round add" aria-label={inside ? `${point.title} is in this playlist` : `Add ${point.title}`} disabled={!track || inside} onclick={() => { if (track) maker?.add(track); }}><Icon name={inside ? 'check' : 'plus'} size={20} /></button>
+					<button type="button" class="round add" aria-label={inside ? `${point.title} is in this playlist` : `Add ${point.title}`} disabled={!track || inside} onclick={() => { if (track) maker?.add(track); }}><Icon name={inside ? 'done' : 'add'} size={20} /></button>
 				{:else}<span class="text">choose a track to hear it or add it</span>{/if}
 			</div>
 		</div>

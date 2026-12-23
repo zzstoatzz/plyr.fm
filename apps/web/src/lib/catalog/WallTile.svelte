@@ -30,7 +30,7 @@
     {#if item.kind === 'more'}<b class="plus">+{item.count}</b>
     {:else if cover}<Artwork src={cover} />
     {:else if stack}<span class="tally"><b>{tracks.length}</b>tracks</span><small class="kind">{item.kind === 'album' ? 'album' : 'uploaded together'}</small>
-    {:else}<b class="words">{title}</b>{#if item.kind === 'track'}<small class="add"><Icon name="plus" size={11} />add cover</small>{/if}{/if}
+    {:else}<b class="words">{title}</b>{#if item.kind === 'track'}<small class="add"><Icon name="add" size={11} />add cover</small>{/if}{/if}
     {#if stack && cover}<span class="count">{tracks.length}</span>{/if}
     {#if mark}<span class="badge"><Icon name={mark.icon} size={13} /></span>{/if}
   </span>

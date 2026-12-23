@@ -19,7 +19,7 @@
   <div class="body">
     <header>
       <div class="titles"><h2 id={titleId}>{title}</h2>{#if subtitle}<p class="truncate">{subtitle}</p>{/if}</div>
-      <button class="icon-button" type="button" aria-label={`Close ${title}`} disabled={busy} onclick={() => dialog.close()}><Icon name="x" size={20} /></button>
+      <button class="icon-button" type="button" aria-label={`Close ${title}`} disabled={busy} onclick={() => dialog.close()}><Icon name="close" size={20} /></button>
     </header>
     {#if open}{@render children()}{/if}
   </div>

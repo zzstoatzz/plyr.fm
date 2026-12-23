@@ -53,7 +53,7 @@
 	<label class="find">
 		<Icon name="search" size={18} />
 		<input type="search" bind:value={search} placeholder={tracks.length ? 'add a track' : 'find a track'} aria-label="find a track to add" autocomplete="off" maxlength="100" />
-		{#if search}<button type="button" class="icon-button" aria-label="clear" onclick={() => { search = ''; }}><Icon name="x" size={16} /></button>{/if}
+		{#if search}<button type="button" class="icon-button" aria-label="clear" onclick={() => { search = ''; }}><Icon name="remove" size={16} /></button>{/if}
 	</label>
 	{#if Array.from(term).length >= 2}
 		{#if found?.error}<p class="state" role="alert">{found.error}</p>
@@ -65,7 +65,7 @@
 	{:else}
 		<div class="head">
 			<h2>{heading}</h2>
-			<a class="atlas" href={'/atlas?' + new URLSearchParams({ to: id })}><Icon name="ph_atlas" size={16} /> atlas <Icon name="chevron" size={13} /></a>
+			<a class="atlas" href={'/atlas?' + new URLSearchParams({ to: id })}><Icon name="atlas" size={16} /> atlas <Icon name="chevron" size={13} /></a>
 		</div>
 		{#if view.current.picks.length}
 			<ul aria-label={heading}>{#each view.current.picks as pick (pick.track.id)}<PickRow track={pick.track} {pick} add={() => put(pick.track)} />{/each}</ul>

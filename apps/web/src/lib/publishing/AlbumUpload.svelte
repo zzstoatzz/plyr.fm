@@ -449,7 +449,7 @@
         </span>
       {/if}
     </button>
-    {#if cover}<button type="button" class="remove" {disabled} aria-label="remove cover" onclick={clearCover}><Icon name="x" size={16} /></button>{/if}
+    {#if cover}<button type="button" class="remove" {disabled} aria-label="remove cover" onclick={clearCover}><Icon name="remove" size={16} /></button>{/if}
     <input type="file" hidden accept="image/*,.heic,.heif" bind:this={coverInput} {disabled}
       onchange={event => { const picked = event.currentTarget.files?.[0]; if (picked) void useCover(picked); }} />
     {#if coverProblem}<p class="problem" role="alert">{coverProblem}</p>{/if}
@@ -505,7 +505,7 @@
                 <a href={resolve('/(app)/upload')}>open upload recovery</a>
               {/if}
             </div>
-            {#if song.state === 'ready'}<span class="tick"><Icon name="check" size={16} /></span>{/if}
+            {#if song.state === 'ready'}<span class="tick"><Icon name="done" size={16} /></span>{/if}
           </li>
         {/each}
       </ol>
@@ -553,7 +553,7 @@
         {@render coverSlot(saving)}
         <div class="meta">
           <span class="chip strong">{selections.length} {selections.length === 1 ? 'track' : 'tracks'}</span>
-          <button type="button" class="chip action" onclick={startOver}><Icon name="x" size={15} />start over</button>
+          <button type="button" class="chip action" onclick={startOver}><Icon name="remove" size={15} />start over</button>
         </div>
         {#if usesStorage}
           {#if soleCopies}<p class="held"><Icon name="info" size={15} />files over 100 MB are too big for your account, so plyr.fm will hold those for you.</p>{/if}
@@ -583,7 +583,7 @@
                   <div class="controls">
                     <button type="button" class="icon" aria-label={`move ${item.title} up`} disabled={index === 0} onclick={() => move(index, index - 1)}><span class="up"><Icon name="down" size={18} /></span></button>
                     <button type="button" class="icon" aria-label={`move ${item.title} down`} disabled={index + 1 === selections.length} onclick={() => move(index, index + 1)}><Icon name="down" size={18} /></button>
-                    <button type="button" class="icon" aria-label={`remove ${item.title}`} onclick={() => { selections = selections.filter((_, position) => position !== index); }}><Icon name="x" size={18} /></button>
+                    <button type="button" class="icon" aria-label={`remove ${item.title}`} onclick={() => { selections = selections.filter((_, position) => position !== index); }}><Icon name="remove" size={18} /></button>
                   </div>
                   <div class="extra">
                     <div class="tags">
@@ -599,7 +599,7 @@
               {/each}
             </ol>
           {/if}
-          <button type="button" class="pill add" onclick={() => songInput?.click()}><Icon name="plus" size={17} />{selections.length ? 'add more tracks' : 'choose tracks'}</button>
+          <button type="button" class="pill add" onclick={() => songInput?.click()}><Icon name="add" size={17} />{selections.length ? 'add more tracks' : 'choose tracks'}</button>
           <input type="file" aria-label="audio files" hidden multiple bind:this={songInput} accept={audioAccept()} onchange={event => chooseFiles(event.currentTarget)} />
           {#if selectionProblem}<p class="problem" role="alert">{selectionProblem}</p>{/if}
         </section>

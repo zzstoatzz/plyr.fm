@@ -4,7 +4,7 @@
 	import Icon from './Icon.svelte';
 	import JobPill from './JobPill.svelte';
 
-	const icons = { success: 'check', info: 'info', warning: 'info', error: 'x' } as const;
+	const icons = { success: 'done', info: 'info', warning: 'info', error: 'failed' } as const;
 
 	function run(item: Toast) {
 		toast.dismiss(item.id);

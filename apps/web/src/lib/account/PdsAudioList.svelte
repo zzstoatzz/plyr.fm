@@ -21,7 +21,7 @@
       {#if gap.tooBig || row?.state === 'too-big'}
         <span class="state">stays on plyr.fm</span>
       {:else if row?.state === 'moved'}
-        <span class="state ok"><Icon name="check" size={15} />on your PDS</span>
+        <span class="state ok"><Icon name="done" size={15} />on your PDS</span>
       {:else if row?.state === 'already'}
         <span class="state">nothing to move</span>
       {:else if row?.state === 'moving'}

@@ -42,7 +42,7 @@
 <section class="page-content delete-account" data-testid="delete-account-page">
 	<header>
 		<h1>delete account</h1>
-		<a class="icon-button" href={resolve('/(app)/settings')} aria-label="Close"><Icon name="x" /></a>
+		<a class="icon-button" href={resolve('/(app)/settings')} aria-label="Close"><Icon name="close" /></a>
 	</header>
 	{#if !account.ready}
 		<Loading label="loading account" inline />

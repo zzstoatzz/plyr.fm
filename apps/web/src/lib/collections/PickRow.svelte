@@ -28,12 +28,12 @@
 		{#if pick}
 			<span class="why">
 				{#if typeof pick.mark === 'object'}<span class="face"><Artwork src={pick.mark.face ?? undefined} fallbackIcon="user" /></span>
-				{:else}<Icon name={pick.mark === 'heart' ? 'heart_f' : pick.mark} size={pick.mark === 'heart' ? 11 : 13} />{/if}
+				{:else}<Icon name={pick.mark === 'heart' ? 'liked' : pick.mark} size={pick.mark === 'heart' ? 11 : 13} />{/if}
 				<span class="truncate">{pick.why}</span>
 			</span>
 		{/if}
 	</div>
-	<button type="button" class="plus" class:added aria-label={added ? `${title} is in this playlist` : `Add ${title}`} disabled={added} onclick={add}><Icon name={added ? 'check' : 'plus'} size={18} /></button>
+	<button type="button" class="plus" class:added aria-label={added ? `${title} is in this playlist` : `Add ${title}`} disabled={added} onclick={add}><Icon name={added ? 'done' : 'add'} size={18} /></button>
 </li>
 
 <style>

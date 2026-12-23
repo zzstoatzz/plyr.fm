@@ -140,14 +140,14 @@
 
 {#snippet trackActions()}
 	<button class="icon-button" type="button" aria-label="Share track" onclick={shareTrack}><Icon name="share" /></button>
-	<span class="end">{#if showComments}<button class="icon-button comment-toggle" type="button" data-testid="comments-toggle" aria-pressed={commentsOpen} aria-label={commentsOpen ? 'Show the cover' : `Show comments (${commentState.comments.length})`} onclick={() => { commentsOpen = !commentsOpen; }}><Icon name="chat" />{#if commentState.comments.length}<span>{commentState.comments.length}</span>{/if}</button>{/if}
+	<span class="end">{#if showComments}<button class="icon-button comment-toggle" type="button" data-testid="comments-toggle" aria-pressed={commentsOpen} aria-label={commentsOpen ? 'Show the cover' : `Show comments (${commentState.comments.length})`} onclick={() => { commentsOpen = !commentsOpen; }}><Icon name="comment" />{#if commentState.comments.length}<span>{commentState.comments.length}</span>{/if}</button>{/if}
 	<a href={resolve('/(app)/queue')} class="icon-button" aria-label="Open queue"><Icon name="queue" /></a></span>
 {/snippet}
 
 {#if current}
 	<div class="now" class:sheet={!!close} data-testid="now-playing-dismiss-region" {@attach attachMotion}>
 		<header data-player-header data-testid="now-playing-header">
-			{#if close}<button class="icon-button dismiss" type="button" aria-label="Close" onclick={dismiss}><span class="phone-close"><Icon name="down" /></span><span class="desktop-close"><Icon name="x" /></span></button>{/if}
+			{#if close}<button class="icon-button dismiss" type="button" aria-label="Close" onclick={dismiss}><span class="phone-close"><Icon name="down" /></span><span class="desktop-close"><Icon name="close" /></span></button>{/if}
 			{#if close && condensed}
 				<div class="condensed" data-testid="now-playing-condensed">
 					<div class="mini"><Artwork src={trackArtwork(current)} /></div>
@@ -190,7 +190,7 @@
 				{/if}
 				{#if !player.liveStation}
 					<label class="volume">
-						<Icon name={player.volume ? 'volume' : 'mute'} size={18} />
+						<Icon name={player.volume ? 'volume' : 'muted'} size={18} />
 						<input type="range" aria-label="Volume" min="0" max="1" step="0.01" value={player.volume} style:--fill={`${player.volume * 100}%`} oninput={event => player.setVolume(event.currentTarget.valueAsNumber)} />
 					</label>
 				{/if}

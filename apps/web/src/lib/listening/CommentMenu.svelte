@@ -25,7 +25,7 @@
   {#if mine}
     <button class="text-button danger" type="button" onclick={() => pick(remove)}><Icon name="trash" size={18} />delete comment</button>
   {:else}
-    <button class="text-button" type="button" onclick={() => pick(() => report(trigger))}><Icon name="ph_flag" size={18} />report this comment</button>
+    <button class="text-button" type="button" onclick={() => pick(() => report(trigger))}><Icon name="report" size={18} />report this comment</button>
     <BlockButton did={comment.author.did} name={commentAuthor(comment)} done={() => panel.hidePopover()} />
   {/if}
 </div>

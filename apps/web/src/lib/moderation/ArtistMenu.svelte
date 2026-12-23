@@ -14,7 +14,7 @@
 <button bind:this={trigger} class="hero-round" type="button" aria-label={`Options for ${name}`} aria-controls={id} aria-expanded={open}
   onclick={() => { if (open) panel.hidePopover(); else { panel.showPopover(); placePopover(panel, trigger); panel.querySelector('button')?.focus(); } }}><Icon name="more" /></button>
 <div bind:this={panel} {id} popover="auto" role="group" aria-label={`Options for ${name}`} class="menu" ontoggle={(event: ToggleEvent) => { open = event.newState === 'open'; }}>
-  <button class="text-button" type="button" onclick={() => { panel.hidePopover(); report(trigger); }}><Icon name="ph_flag" size={18} />report {name}</button>
+  <button class="text-button" type="button" onclick={() => { panel.hidePopover(); report(trigger); }}><Icon name="report" size={18} />report {name}</button>
   <BlockButton {did} {name} done={() => panel.hidePopover()} />
 </div>
 

@@ -255,7 +255,7 @@
 <div class="editor">
   <header class="top">
     <h1>edit profile</h1>
-    {#if !busy}<a class="icon-button" href={profilePath} aria-label="Close"><Icon name="x" /></a>{/if}
+    {#if !busy}<a class="icon-button" href={profilePath} aria-label="Close"><Icon name="close" /></a>{/if}
   </header>
   {#if saved}
     <p role="status" class="state">
@@ -326,12 +326,12 @@
                 aria-label={`link ${index + 1} address`} aria-invalid={!!draft.error} bind:value={draft.url} disabled={locked} oninput={() => { draft.error = undefined; }} />
               <input class="label" type="text" maxlength="40" placeholder={named ? linkName({ url: named }) : 'name (optional)'}
                 aria-label={`link ${index + 1} name`} bind:value={draft.label} disabled={locked} />
-              <button type="button" class="icon-button" aria-label={`remove link ${index + 1}`} disabled={locked} onclick={() => linkDrafts.splice(index, 1)}><Icon name="x" size={18} /></button>
+              <button type="button" class="icon-button" aria-label={`remove link ${index + 1}`} disabled={locked} onclick={() => linkDrafts.splice(index, 1)}><Icon name="remove" size={18} /></button>
             </div>
             {#if draft.error}<p role="alert" class="error row-error">{draft.error}</p>{/if}
           {/each}
           {#if linkDrafts.length < MAX_LINKS}
-            <button type="button" class="add" disabled={locked} onclick={addLink}><Icon name="plus" size={16} /> add a link</button>
+            <button type="button" class="add" disabled={locked} onclick={addLink}><Icon name="add" size={16} /> add a link</button>
           {/if}
         {/if}
       </section>

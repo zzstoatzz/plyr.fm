@@ -131,7 +131,7 @@
             <span class="pen" aria-hidden="true"><Icon name="edit" size={13} /></span>
           </button>
           {#if cover}
-            <button type="button" class="remove" disabled={editLocked} aria-label="remove cover" onclick={() => { artwork = artwork || !track?.media.artwork ? undefined : null; if (artworkInput) artworkInput.value = ''; }}><Icon name="x" size={14} /></button>
+            <button type="button" class="remove" disabled={editLocked} aria-label="remove cover" onclick={() => { artwork = artwork || !track?.media.artwork ? undefined : null; if (artworkInput) artworkInput.value = ''; }}><Icon name="remove" size={14} /></button>
           {/if}
         </div>
         <label class="field"><span>title</span><input bind:value={title} maxlength="256" required disabled={editLocked} /></label>

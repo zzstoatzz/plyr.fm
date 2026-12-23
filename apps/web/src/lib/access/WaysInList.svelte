@@ -4,7 +4,7 @@
 
   // the panel a listener without access sees
   let { artist, ways, note, empty, signIn }: { artist: string; ways: WayIn[]; note?: string; empty?: boolean; signIn?: string } = $props();
-  const icons: Record<WayIn['kind'], IconName> = { buy: 'tag', support: 'heart', 'sign-in': 'user', members: 'users', supporter: 'heart', purchase: 'tag', receipt: 'tag' };
+  const icons: Record<WayIn['kind'], IconName> = { buy: 'tag', support: 'support', 'sign-in': 'user', members: 'users', supporter: 'support', purchase: 'tag', receipt: 'tag' };
 </script>
 
 <section class="ways" aria-label="how to listen">

@@ -34,7 +34,7 @@
     <p>{copy.detail}</p>
     <p class="why"><Icon name="info" size={15} /><span>{apology}</span></p>
     <div class="list"><PdsAudioList gaps={pdsAudio.state.gaps} /></div>
-    <button class="go" type="button" onclick={move}><Icon name="upload" size={18} />move {count === 1 ? 'it' : 'them'} to your PDS</button>
+    <button class="go" type="button" onclick={move}><Icon name="cloud_up" size={18} />move {count === 1 ? 'it' : 'them'} to your PDS</button>
     <button class="text-button later" type="button" onclick={() => { pdsAudio.markAsked(); sheet.close(); }}>not now</button>
   </div>
 </Sheet>

@@ -14,7 +14,7 @@
 <section class="page-content get-paid">
   <header>
     <h1>get paid</h1>
-    <a class="icon-button" href="/portal" aria-label="Close"><Icon name="x" /></a>
+    <a class="icon-button" href="/portal" aria-label="Close"><Icon name="close" /></a>
   </header>
   {#if !account.ready}
     <Loading label="loading account" inline />

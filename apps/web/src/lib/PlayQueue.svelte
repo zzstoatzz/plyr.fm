@@ -322,7 +322,7 @@
 					<button class="icon-button" type="button" aria-label="clear your queued tracks" title="clear your queued tracks" onclick={() => player.clear()}><Icon name="trash" size={18} /></button>
 				{/if}
 			{/if}
-			{#if close}<button class="icon-button" type="button" aria-label="Close queue" onclick={close}><Icon name="x" size={18} /></button>{/if}
+			{#if close}<button class="icon-button" type="button" aria-label="Close queue" onclick={close}><Icon name="close" size={18} /></button>{/if}
 		</div>
 	</header>
 	{#if player.liveStation}
@@ -419,7 +419,7 @@
 		<div class="actions">
 			<span class="drag-handle" aria-hidden="true" onpointerdown={event => { event.stopPropagation(); pressStart(event, index, true); }}>⠿</span>
 			<button class="icon-button move" type="button" aria-label={promote ? `Move ${track.metadata.title} into up next` : `Move ${track.metadata.title} up`} title={promote ? 'move into up next' : 'move up'} disabled={index === start} onclick={event => moveUp(index, event.currentTarget)}><Icon name="down" size={16} /></button>
-			<button class="icon-button" type="button" aria-label={`Remove ${track.metadata.title}`} onclick={event => dismiss(index, event.currentTarget.closest('li'))}><Icon name="x" size={16} /></button>
+			<button class="icon-button" type="button" aria-label={`Remove ${track.metadata.title}`} onclick={event => dismiss(index, event.currentTarget.closest('li'))}><Icon name="remove" size={16} /></button>
 		</div>
 {/snippet}
 

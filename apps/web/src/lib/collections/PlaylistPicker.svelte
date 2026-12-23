@@ -118,7 +118,7 @@
     </form>
   {:else}
     <button type="button" class="row new" disabled={busy || blocked} onclick={startCreate}>
-      <span class="thumb"><Icon name="plus" size={20} /></span><span class="name">new playlist</span>
+      <span class="thumb"><Icon name="add" size={20} /></span><span class="name">new playlist</span>
     </button>
   {/if}
   {#if !journal.view.loading && (journal.view.error || journal.view.operations.length)}
@@ -134,7 +134,7 @@
             <button type="button" class="row" disabled={busy} aria-busy={adding === list.id} aria-label={`${playlistName(list)}, ${playlistTrackCount(list)}`} onclick={() => add(list)}>
               <span class="thumb"><Artwork src={list.media?.artwork?.url} fallbackIcon="music" /></span>
               <span class="name"><span class="truncate">{#if spacePlaylists.isOnlyYou(list)}<span class="lock" role="img" aria-label="only you"><Icon name="lock" size={13} /></span>{/if}{playlistName(list)}</span><small>{playlistTrackCount(list)}</small></span>
-              {#if adding === list.id}<span class="spin" aria-hidden="true"></span>{:else}<Icon name="plus" size={18} />{/if}
+              {#if adding === list.id}<span class="spin" aria-hidden="true"></span>{:else}<Icon name="add" size={18} />{/if}
             </button>
           </li>
         {/each}

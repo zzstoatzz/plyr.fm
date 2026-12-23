@@ -8,7 +8,7 @@
 <div class="editor">
   <header>
     <h1>{title}</h1>
-    {#if !busy}<a class="icon-button" href={close} aria-label="Close"><Icon name="x" /></a>{/if}
+    {#if !busy}<a class="icon-button" href={close} aria-label="Close"><Icon name="close" /></a>{/if}
   </header>
   {@render children()}
 </div>

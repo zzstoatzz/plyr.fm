@@ -30,9 +30,9 @@
 {#if !compact && account.ready}
   <div class="actions chips">
     {#if account.rpc}
-      <button class="chip" type="button" onclick={async () => { picking = true; await tick(); picker?.show(); }}><Icon name="playlist_add" size={18} />add to playlist</button>
+      <button class="chip" type="button" onclick={async () => { picking = true; await tick(); picker?.show(); }}><Icon name="add_to_playlist" size={18} />add to playlist</button>
     {:else}
-      <a class="chip" href={signIn}><Icon name="playlist_add" size={18} />add to playlist</a>
+      <a class="chip" href={signIn}><Icon name="add_to_playlist" size={18} />add to playlist</a>
     {/if}
     {#if downloadable}
       <button class="chip" type="button" disabled={downloading} aria-busy={downloading} onclick={() => downloader?.start()}>

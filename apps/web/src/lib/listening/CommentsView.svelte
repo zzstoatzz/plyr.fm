@@ -28,7 +28,7 @@
   {#if cover}<img class="wash" src={displayUrl(cover, 320, 1)} alt="" aria-hidden="true" />{/if}
   <header>
     <strong>comments{#if items.length}<span class="count">{items.length}</span>{/if}</strong>
-    <button type="button" class="icon-button" aria-label="Show the cover" onclick={close}><Icon name="x" size={18} /></button>
+    <button type="button" class="icon-button" aria-label="Show the cover" onclick={close}><Icon name="close" size={18} /></button>
   </header>
   <ol bind:this={list} onwheel={() => { touchedAt = Date.now(); }} ontouchmove={() => { touchedAt = Date.now(); }}>
     {#each timeline.rows as { item, moment } (item.record.uri)}

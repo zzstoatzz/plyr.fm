@@ -60,7 +60,7 @@
 					<span class="title">{member.track?.metadata.title ?? 'track unavailable'}</span>
 					<button type="button" class="icon-button" disabled={busy} aria-label={gone ? `keep ${member.track?.metadata.title ?? 'this track'}` : `remove ${member.track?.metadata.title ?? 'this track'}`}
 						onclick={() => { removed = gone ? removed.filter(uri => uri !== member.subject.uri) : [...removed, member.subject.uri]; }}>
-						<Icon name={gone ? 'refresh' : 'x'} size={18} />
+						<Icon name={gone ? 'refresh' : 'remove'} size={18} />
 					</button>
 				</li>
 			{/each}

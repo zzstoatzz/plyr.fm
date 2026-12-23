@@ -44,7 +44,7 @@
       <a class="cover" href={trackHref(track)} aria-hidden="true" tabindex="-1"><Artwork src={trackArtwork(track)} /></a>
       <div class="main">
         <PlayButton class="pill primary" text size={16} name={track.metadata.title} context={{ kind: 'tracks', tracks: [track] }} start={play} />
-        {#if !hidden}<button type="button" class="pill" onclick={() => { player.enqueue(track!); sheet.close(); }}><Icon name="queue" size={17} />add to queue</button>{/if}
+        {#if !hidden}<button type="button" class="pill" onclick={() => { player.enqueue(track!); sheet.close(); }}><Icon name="add_to_queue" size={17} />add to queue</button>{/if}
       </div>
     </div>
     <ul class="options">

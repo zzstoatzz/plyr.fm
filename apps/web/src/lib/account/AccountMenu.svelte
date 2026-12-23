@@ -174,20 +174,20 @@
 						<div class="row signed-out">
 							{@render face(item.did)}
 							<span class="who"><strong>{named(item)}</strong><small>signed out here · <button type="button" class="inline" disabled={busy} onclick={() => signIn(item)}>sign in</button></small></span>
-							<button type="button" class="remove" disabled={busy} aria-label={`remove ${named(item)} from this list`} onclick={() => remove(item)}><Icon name="x" size={15} /></button>
+							<button type="button" class="remove" disabled={busy} aria-label={`remove ${named(item)} from this list`} onclick={() => remove(item)}><Icon name="remove" size={15} /></button>
 						</div>
 					{/if}
 					{#if failure?.did === item.did}<p class="failure" role="alert">{failure.message}</p>{/if}
 				{/each}
 				{#if adding}{@render addForm()}{:else}
-					<button type="button" class="row" onclick={openAdding}><span class="slot"><Icon name="plus" size={18} /></span><span class="label">add account</span></button>
+					<button type="button" class="row" onclick={openAdding}><span class="slot"><Icon name="add" size={18} /></span><span class="label">add account</span></button>
 				{/if}
 			</div>
 		{/if}
 	{:else if adding}
 		{@render addForm()}
 	{:else}
-		<button type="button" class="row" onclick={openAdding}><span class="slot"><Icon name="plus" size={18} /></span><span class="label">add account</span></button>
+		<button type="button" class="row" onclick={openAdding}><span class="slot"><Icon name="add" size={18} /></span><span class="label">add account</span></button>
 	{/if}
 
 	<button type="button" class="row out" class:open={leaving} disabled={busy} aria-expanded={others.length ? leaving : undefined} onclick={leave}>

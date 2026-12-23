@@ -63,14 +63,14 @@
 	let accountSheet = $state<Sheet>();
 	const holdHint = oneTimeHint('you-tab.hold');
 	const links = [
-		{ path: '/', label: 'home', icon: 'ph_home', filled: 'ph_home_f' },
-		{ path: '/search', label: 'search', icon: 'ph_search', filled: 'ph_search_f' },
-		{ path: '/library', label: 'library', icon: 'ph_library', filled: 'ph_library_f' }
+		{ path: '/', label: 'home', icon: 'home' },
+		{ path: '/search', label: 'search', icon: 'search' },
+		{ path: '/library', label: 'library', icon: 'library' }
 	] as const;
 	const explore = [
-		{ path: '/radio', label: 'radio', icon: 'ph_radio', filled: 'ph_radio_f' },
-		{ path: '/atlas', label: 'atlas', icon: 'ph_atlas', filled: 'ph_atlas_f' },
-		{ path: '/stats', label: 'stats', icon: 'ph_stats', filled: 'ph_stats_f' }
+		{ path: '/radio', label: 'radio', icon: 'radio' },
+		{ path: '/atlas', label: 'atlas', icon: 'atlas' },
+		{ path: '/stats', label: 'stats', icon: 'stats' }
 	] as const;
 	const accountPaths = [resolve('/(app)/settings'), resolve('/(app)/portal'), resolve('/(app)/get-paid')] as string[];
 	let searchKey = $state('Ctrl K');
@@ -301,24 +301,24 @@
 			</button>
 		</div>
 		<a class="search-field desktop-only" href="/search" onclick={holdKeyboard} class:active={page.url.pathname === '/search'} aria-current={page.url.pathname === '/search' ? 'page' : undefined}>
-			<Icon name="ph_search" size={18} /><span class="label">search</span><kbd aria-hidden="true">{searchKey}</kbd>
+			<Icon name="search" size={18} /><span class="label">search</span><kbd aria-hidden="true">{searchKey}</kbd>
 		</a>
 		{#each links as link (link.path)}
 			{@const active = page.url.pathname === link.path}
 			<a href={link.path} onclick={link.path === '/search' ? holdKeyboard : undefined} class:phone-only={link.path === '/search'} class:active aria-current={active ? 'page' : undefined}>
-				<Icon name={active ? link.filled : link.icon} size={22} /> <span class="label">{link.label}</span>
+				<Icon name={link.icon} filled={active} size={22} /> <span class="label">{link.label}</span>
 			</a>
 		{/each}
 		{#if account.did}
 			<a href="/upload" class:active={page.url.pathname === '/upload'} aria-current={page.url.pathname === '/upload' ? 'page' : undefined}>
-				<Icon name={page.url.pathname === '/upload' ? 'ph_upload_f' : 'ph_upload'} size={22} /><span class="label">upload</span>
+				<Icon name="upload" filled={page.url.pathname === '/upload'} size={22} /><span class="label">upload</span>
 			</a>
 		{/if}
 		<p class="group-label desktop-only" aria-hidden="true">explore</p>
 		{#each explore as link (link.path)}
 			{@const active = page.url.pathname === link.path}
 			<a class="desktop-only" href={link.path} class:active aria-current={active ? 'page' : undefined}>
-				<Icon name={active ? link.filled : link.icon} size={22} /><span class="label">{link.label}</span>
+				<Icon name={link.icon} filled={active} size={22} /><span class="label">{link.label}</span>
 			</a>
 		{/each}
 		<div class="nav-spacer" aria-hidden="true"></div>
@@ -330,10 +330,10 @@
 			{/snippet}
 			<a href={resolve('/(app)/portal')} class="account phone-only" use:pressMenu={() => { holdHint.dismiss(); accountSheet?.show(); }} oncontextmenu={event => event.preventDefault()} draggable="false" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>{@render chip()}</a>
 			<button bind:this={accountButton} type="button" class="account desktop-only" class:open={accountMenuOpen} class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined} popovertarget="account-menu" aria-expanded={accountMenuOpen}>
-				{@render chip()}<span class="updown"><Icon name="ph_updown" size={14} /></span>
+				{@render chip()}<span class="updown"><Icon name="switch" size={14} /></span>
 			</button>
 		{:else}
-			<a class="sign-in" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: page.url.pathname + page.url.search })} class:active={page.url.pathname === '/login'}><Icon name="ph_user" size={22} /><span class="label">sign in</span></a>
+			<a class="sign-in" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: page.url.pathname + page.url.search })} class:active={page.url.pathname === '/login'}><Icon name="account" size={22} /><span class="label">sign in</span></a>
 		{/if}
 	</nav>
 	{#if account.did}
@@ -368,7 +368,7 @@
 <dialog bind:this={shortcutsDialog} class="shortcuts" aria-labelledby="keyboard-guide-title">
 	<header>
 		<h2 id="keyboard-guide-title">keyboard shortcuts</h2>
-		<form method="dialog"><button class="icon-button" type="submit" aria-label="Close keyboard shortcuts"><Icon name="x" /></button></form>
+		<form method="dialog"><button class="icon-button" type="submit" aria-label="Close keyboard shortcuts"><Icon name="close" /></button></form>
 	</header>
 	<dl>
 		{#each keyboardGuide as shortcut (shortcut.action)}
