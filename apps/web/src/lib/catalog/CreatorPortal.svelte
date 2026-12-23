@@ -22,6 +22,7 @@
   import { loadAlbums, loadPrivateTracks, loadProfile, loadTracks, portalFor } from './portal';
   import CoverWall from './CoverWall.svelte';
   import PortalTrackSheet from './PortalTrackSheet.svelte';
+  import { shareLink } from '$lib/share';
 
   type Account = ReturnType<typeof auth.getAuth> & { did: string };
   let { account }: { account: Account } = $props();
@@ -143,17 +144,7 @@
     search?.focus();
   }
 
-  async function share() {
-    const url = location.origin + publicPath;
-    try {
-      if (navigator.share) await navigator.share({ title: name, url });
-      else { await navigator.clipboard.writeText(url); copied = true; }
-    } catch (failure) {
-      if (!(failure instanceof DOMException && failure.name === 'AbortError')) {
-        await navigator.clipboard.writeText(url).then(() => { copied = true; }, () => {});
-      }
-    }
-  }
+  async function share() { copied = await shareLink(name, publicPath) === 'copied'; }
 
   function parts(text: string) {
     const range = matchRange(text, query);

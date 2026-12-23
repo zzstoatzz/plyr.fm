@@ -1,16 +1,9 @@
 import { PlainError } from '@plyr/next-core/plain-error';
 import type { createPrivateLibrary, PrivateCreate, PrivateCreateStorage } from '@plyr/next-core/publishing/private-music';
+import { databaseFor } from './database';
 
 export function createPrivateCreateStorage({ privateCreate, samePrivateCreate }: Pick<ReturnType<typeof createPrivateLibrary>, 'privateCreate' | 'samePrivateCreate'>): PrivateCreateStorage {
-  let database: Promise<IDBDatabase> | undefined;
-  function open() {
-    return database ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('plyr-next-private-creates', 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('operations');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => { database = undefined; reject(request.error); };
-    });
-  }
+  const open = databaseFor('plyr-next-private-creates', 'operations');
   async function change(operation: PrivateCreate, action: 'put' | 'delete' | boolean) {
     const database = await open();
     await new Promise<void>((resolve, reject) => {

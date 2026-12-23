@@ -39,6 +39,7 @@
 	import { ownership } from '$lib/ownership.svelte';
 	import type { OwnershipEvidence } from '@plyr/next-core/ownership';
 	import OwnedLine from '$lib/access/OwnedLine.svelte';
+	import { shareLink } from '$lib/share';
 	let { track, ownerActions, playTrack = player.play.bind(player) }: { track: Track; ownerActions?: Snippet; playTrack?: (track: Track) => void } = $props();
 	const context = $derived(tracksContext([track]));
 	const playState = $derived(contextState(context));
@@ -131,14 +132,8 @@
 	async function share(seconds?: number) {
 		const url = new URL(trackHref(track), location.origin);
 		if (seconds !== undefined) url.searchParams.set('t', String(Math.floor(seconds)));
-		try {
-			if (navigator.share) await navigator.share({ title: track.metadata.title, url: url.href });
-			else {
-				const id = track.id;
-				await navigator.clipboard.writeText(url.href);
-				sharedTrack = id;
-			}
-		} catch {}
+		const id = track.id;
+		if (await shareLink(track.metadata.title, url) === 'copied') sharedTrack = id;
 	}
 </script>
 

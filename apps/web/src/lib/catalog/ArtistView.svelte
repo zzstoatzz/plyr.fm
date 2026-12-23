@@ -33,6 +33,7 @@
 	import { linkName, readBackdrop, readLinks } from '@plyr/next-core/artist-page';
 	import { onlyYou, spacePlaylists } from '$lib/collections/only-you';
 	import LinkedText from '$lib/ui/LinkedText.svelte';
+	import { shareLink } from '$lib/share';
 
 	type Metrics = ArtistMetrics | null;
 	let { artist, metrics }: { artist: Artist; metrics: Promise<Metrics> } = $props();
@@ -140,16 +141,7 @@
 		if (order[0]) player.play(order[0], order, name);
 	}
 
-	async function share() {
-		const url = new URL(profilePath, location.origin).href;
-		try {
-			if (navigator.share) await navigator.share({ title: name, url });
-			else {
-				await navigator.clipboard.writeText(url);
-				copied = true;
-			}
-		} catch {}
-	}
+	async function share() { copied = await shareLink(name, profilePath) === 'copied'; }
 </script>
 
 {#snippet lists(entries: ListSummary[])}

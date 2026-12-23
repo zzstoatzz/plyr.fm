@@ -3,15 +3,7 @@ import { readAlbumUploadPlan, type AlbumUploadPlan } from '@plyr/next-core/publi
 import { sameRecord } from '@plyr/next-core/publishing/create-operation';
 import { uploadOperation, type UploadStorage } from '@plyr/next-core/publishing/upload-model';
 import { queuedUploadKey, readQueuedUploadDraft, type QueuedUploadDrafts } from '@plyr/next-core/publishing/queued-upload-draft';
-function databaseFor(name: string, store: string) {
-  let database: Promise<IDBDatabase> | undefined;
-  return () => database ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(name, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(store);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => { database = undefined; reject(request.error); };
-  });
-}
+import { databaseFor } from './database';
 const open = databaseFor('plyr-next-uploads', 'uploads');
 const openDrafts = databaseFor('plyr-next-upload-drafts', 'drafts');
 const openAlbums = databaseFor('plyr-next-album-uploads', 'albums');

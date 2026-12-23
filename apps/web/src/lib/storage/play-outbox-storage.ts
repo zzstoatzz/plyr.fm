@@ -1,15 +1,7 @@
 import { pendingPlay, PLAY_OUTBOX_LIMIT, type PendingPlay, type PlayOutboxStorage } from '@plyr/next-core/play-outbox';
+import { databaseFor } from './database';
 
-let database: Promise<IDBDatabase> | undefined;
-function open(): Promise<IDBDatabase> {
-	if (!database) database = new Promise((resolve, reject) => {
-		const request = indexedDB.open('plyr-next-play-outbox', 1);
-		request.onupgradeneeded = () => { request.result.createObjectStore('plays', { keyPath: 'occurrenceId' }); };
-		request.onsuccess = () => { resolve(request.result); };
-		request.onerror = () => { database = undefined; reject(request.error); };
-	});
-	return database;
-}
+const open = databaseFor('plyr-next-play-outbox', 'plays', { keyPath: 'occurrenceId' });
 
 function completed(transaction: IDBTransaction): Promise<void> {
 	return new Promise((resolve, reject) => {

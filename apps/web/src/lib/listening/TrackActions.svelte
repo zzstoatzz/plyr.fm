@@ -13,6 +13,7 @@
   import TrackDownload from '$lib/downloads/TrackDownload.svelte';
   import ReportSheet from '$lib/moderation/ReportSheet.svelte';
   import BlockButton from '$lib/moderation/BlockButton.svelte';
+  import { shareLink } from '$lib/share';
   let { track }: { track: Track } = $props();
   let panel: HTMLDivElement;
   let trigger: HTMLButtonElement;
@@ -71,12 +72,10 @@
     items[to]?.focus();
   }
   async function share() {
-    const current = track;
-    try {
-      const url = new URL(trackHref(current), location.origin).href;
-      if (navigator.share) await navigator.share({ title: current.metadata.title, url });
-      else { await navigator.clipboard.writeText(url); if (track === current) copied = true; }
-    } catch (failure) { if (!(failure instanceof DOMException && failure.name === 'AbortError')) error = true; }
+    const current = track, done = await shareLink(current.metadata.title, trackHref(current));
+    if (track !== current) return;
+    copied = done === 'copied';
+    error = done === 'failed';
   }
 </script>
 

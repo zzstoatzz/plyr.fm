@@ -1,6 +1,7 @@
 import { PlainError } from '@plyr/next-core/plain-error';
 import { mergeQueueMutations, queueMutations } from '@plyr/next-core/queue-mutation';
 import { applyQueueProgress, newerProgress, queueCheckpoint, type QueueStorage } from '@plyr/next-core/queue-checkpoint';
+import { databaseFor } from './database';
 
 // IndexedDB writes started in pagehide often never commit on Safari, so the
 // newest position is also kept synchronously in localStorage.
@@ -9,16 +10,7 @@ function latest(owner: string): unknown {
   try { return JSON.parse(localStorage.getItem(latestKey(owner)) ?? 'null'); } catch { return null; }
 }
 
-let database: Promise<IDBDatabase> | undefined;
-function open(): Promise<IDBDatabase> {
-  if (!database) database = new Promise((resolve, reject) => {
-    const request = indexedDB.open('plyr-next-queue', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('checkpoints');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => { database = undefined; reject(request.error); };
-  });
-  return database;
-}
+const open = databaseFor('plyr-next-queue', 'checkpoints');
 async function write(key: string, value: unknown): Promise<void> {
   const database = await open();
   await new Promise<void>((resolve, reject) => {

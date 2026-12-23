@@ -1,17 +1,9 @@
 import { PlainError } from '@plyr/next-core/plain-error';
 import { createKey, scopedCreate, sameRecord, type CreateStorage } from '@plyr/next-core/publishing/create-operation';
 import { queuedDrafts } from './upload-storage';
+import { databaseFor } from './database';
 
-let database: Promise<IDBDatabase> | undefined;
-function open(): Promise<IDBDatabase> {
-  if (!database) database = new Promise((resolve, reject) => {
-    const request = indexedDB.open('plyr-next-pending-creates', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('operations');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => { database = undefined; reject(request.error); };
-  });
-  return database;
-}
+const open = databaseFor('plyr-next-pending-creates', 'operations');
 
 export const createStorage: CreateStorage = {
   async load(owner, collection) {

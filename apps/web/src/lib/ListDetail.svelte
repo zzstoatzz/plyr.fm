@@ -25,6 +25,7 @@
 	import PlaylistAdd from './collections/PlaylistAdd.svelte';
 	import { addingTo, doneAdding, live } from './collections/playlist-making';
 	import OwnedLine from '$lib/access/OwnedLine.svelte';
+	import { shareLink } from '$lib/share';
 
 	// onlyYou: read from the owner's own space; no share, no buy link, its own editor
 	let { list: indexed, onlyYou = false, reload }: { list: ListDetail; onlyYou?: boolean; reload?: () => Promise<void> } = $props();
@@ -95,12 +96,7 @@
 		return artwork ? [artwork] : [];
 	}))].slice(0, 4));
 	const collage = $derived(list.object === 'playlist' && !list.metadata.cover_blob_cid && covers.length === 4);
-	async function share() {
-		try {
-			if (navigator.share) await navigator.share({ title, url: location.href });
-			else { await navigator.clipboard.writeText(location.href); copied = true; }
-		} catch {}
-	}
+	async function share() { copied = await shareLink(title, location.href) === 'copied'; }
 	function shuffle() {
 		const order = [...tracks];
 		for (let i = order.length - 1; i > 0; i--) {

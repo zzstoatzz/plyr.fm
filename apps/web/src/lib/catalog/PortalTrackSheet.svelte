@@ -10,6 +10,7 @@
   import Icon from '$lib/ui/Icon.svelte';
   import PlayButton from '$lib/ui/PlayButton.svelte';
   import Sheet from '$lib/ui/Sheet.svelte';
+  import { shareLink } from '$lib/share';
 
   // Everything about one of your tracks from the you page wall: play, queue, edit, share, delete.
   let { who, queue, ondelete }: { who: (track: Track) => string; queue: () => Track[]; ondelete: (track: Track) => void } = $props();
@@ -28,13 +29,9 @@
   }
   async function share() {
     if (!track) return;
-    const url = location.origin + trackHref(track);
-    try {
-      if (navigator.share) await navigator.share({ title: track.metadata.title, url });
-      else { await navigator.clipboard.writeText(url); toast.add('link copied', 'success'); }
-    } catch (failure) {
-      if (!(failure instanceof DOMException && failure.name === 'AbortError')) toast.add('could not copy the link', 'error');
-    }
+    const done = await shareLink(track.metadata.title, trackHref(track));
+    if (done === 'copied') toast.add('link copied', 'success');
+    else if (done === 'failed') toast.add('could not copy the link', 'error');
   }
 </script>
 

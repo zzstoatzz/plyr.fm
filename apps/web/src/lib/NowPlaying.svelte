@@ -38,6 +38,7 @@
 	import ExplicitMark from './ui/ExplicitMark.svelte';
 	import LinkedText from './ui/LinkedText.svelte';
 	import { isExplicit } from '@plyr/next-core/content-labels';
+	import { shareLink } from '$lib/share';
 
 	let { close, pull }: { close?: () => void; pull?: DockPull } = $props();
 	// the queue holds the track as it was when queued, so now playing shows it as the appview has it now
@@ -126,15 +127,10 @@
 		if (!player.current) return;
 		// on the radio the station is what's shared: the song changes, the station keeps playing
 		const station = player.liveStation;
-		const url = new URL(station ? radioStationPath(station) : trackHref(player.current), location.origin).href;
-		try {
-			if (navigator.share) await navigator.share({ title: station ? `${station.label} radio` : player.current.metadata.title, url });
-			else {
-				await navigator.clipboard.writeText(url);
-				copied = true;
-				setTimeout(() => { copied = false; }, 2000);
-			}
-		} catch {}
+		const done = station ? await shareLink(`${station.label} radio`, radioStationPath(station)) : await shareLink(player.current.metadata.title, trackHref(player.current));
+		if (done !== 'copied') return;
+		copied = true;
+		setTimeout(() => { copied = false; }, 2000);
 	}
 </script>
 

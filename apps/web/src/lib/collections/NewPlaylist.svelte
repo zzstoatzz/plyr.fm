@@ -18,6 +18,7 @@
 	import { collectionJournal } from './CollectionJournal.svelte.ts';
 	import PlaylistAdd from './PlaylistAdd.svelte';
 	import { live, newPlaylist } from './playlist-making';
+	import { shareLink } from '$lib/share';
 
 	// the playlist's own page from the start: name it, or just add a track, and it's made
 	let { account, did }: { account: ReturnType<typeof auth.getAuth>; did: string } = $props();
@@ -46,13 +47,7 @@
 		if (list.made && !list.saving) untrack(() => replaceState('/playlist/' + encodeURIComponent(list.made!.id), {}));
 	});
 
-	async function share() {
-		const url = new URL('/playlist/' + list.made!.id, location.href).href;
-		try {
-			if (navigator.share) await navigator.share({ title, url });
-			else { await navigator.clipboard.writeText(url); toast.success('link copied'); }
-		} catch {}
-	}
+	async function share() { if (await shareLink(title, '/playlist/' + list.made!.id) === 'copied') toast.success('link copied'); }
 	function shuffle() {
 		const order = tracks.map(track => ({ track, at: Math.random() })).sort((a, b) => a.at - b.at).map(item => item.track);
 		player.play(order[0], order, playLabel);
