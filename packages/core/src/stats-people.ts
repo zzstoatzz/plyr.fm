@@ -50,11 +50,11 @@ export function leftOut(people: StatsPeople): string | undefined {
 
 /** "liked 3 tracks, added 2 to late night and 1 other playlist" */
 export function didWhat(entry: StatsBar['people'][number], listName: (uri: string) => string) {
-	const liked = entry.likes ? `liked ${entry.likes === 1 ? 'a track' : `${entry.likes.toLocaleString()} tracks`}` : '';
+	const liked = entry.likes ? `liked ${entry.likes === 1 ? 'a track' : `${entry.likes.toLocaleString()} tracks`}${countsAs(entry.likes, entry.counted_likes)}` : '';
 	const first = entry.lists[0];
 	const others = entry.lists.length - 1;
 	const added = entry.adds && first
-		? `added ${entry.adds === 1 ? (entry.likes ? 'one' : 'a track') : `${entry.adds.toLocaleString()}${entry.likes ? '' : ' tracks'}`} to ${listName(first.uri)}${others ? ` and ${others} other ${others === 1 ? 'playlist' : 'playlists'}` : ''}`
+		? `added ${entry.adds === 1 ? (entry.likes ? 'one' : 'a track') : `${entry.adds.toLocaleString()}${entry.likes ? '' : ' tracks'}`}${countsAs(entry.adds, entry.counted_adds)} to ${listName(first.uri)}${others ? ` and ${others} other ${others === 1 ? 'playlist' : 'playlists'}` : ''}`
 		: '';
 	return [liked, added].filter(Boolean).join(', ');
 }

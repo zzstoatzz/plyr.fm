@@ -35,6 +35,7 @@ test('a row says what someone liked and where they added tracks', () => {
 test('a spree says what it counts as, and the totals say what they left out', () => {
 	assert.equal(countsAs(1130, 30), ' (counts as 30)');
 	assert.equal(countsAs(30, 30), '');
+	assert.equal(didWhat({ did: 'x', likes: 1130, adds: 40, counted_likes: 30, counted_adds: 30, liked: [], added: [], lists: [{ uri: 'p', tracks: 40 }] }, () => 'faves'), 'liked 1,130 tracks (counts as 30), added 40 (counts as 30) to faves');
 	const over = (likes_over: number, likers_over: number, adds_over: number, adders_over: number) => leftOut({ daily_most: 30, likes_over, likers_over, adds_over, adders_over } as StatsPeople);
 	assert.equal(over(0, 0, 0, 0), undefined);
 	assert.equal(over(1144, 2, 0, 0), 'counts up to 30 likes a day from each person. 1,144 more from 2 people aren’t included.');

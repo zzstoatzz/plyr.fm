@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { playlistIdFromUri, type StatsPeople, type StatsRange } from '@plyr/next-core/api';
 import { trackIdFromUri } from '@plyr/next-core/record-ids';
-import { busiestBar, didWhat, foldPlays, personName } from '@plyr/next-core/stats-people';
+import { busiestBar, didWhat, foldPlays, leftOut, personName } from '@plyr/next-core/stats-people';
 import { api } from './api-client';
 import { useAppearance } from './appearance';
 import { useTabs } from './behaviors/use-tabs';
@@ -103,6 +103,7 @@ function PeopleView({ people, artist, plays, phrase }: { people: StatsPeople; ar
   ];
   const small = { color: theme.muted, fontSize: 14 * theme.scale };
   const empty = !people.likes && !people.added;
+  const over = leftOut(people);
   return <View style={{ gap: 28 }}>
     <View accessibilityLabel="likes and playlist adds" style={styles.hero}>
       <View style={styles.figure}>
@@ -116,6 +117,7 @@ function PeopleView({ people, artist, plays, phrase }: { people: StatsPeople; ar
           : plural(people.new_playlists, 'new playlist')}</Text>
       </View>
     </View>
+    {over && <Text style={small}>{over}</Text>}
     {empty ? <Copy>no likes or playlist adds {phrase}.</Copy> : <>
       <View style={{ gap: 6 }}>
         <StatsChart people={people} plays={plays} selected={selected} onSelect={setPicked}
