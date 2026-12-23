@@ -2,17 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mentionParts, recordPage } from '../src/track-mentions.ts';
 
+const post = 'app.bsky.feed.post', play = 'fm.teal.feed.play', oldPlay = 'fm.teal.alpha.feed.play';
+
 test('names apps by their NSID and merges collections that read the same', () => {
 	assert.deepEqual(mentionParts([
-		{ collection: 'fm.teal.alpha.feed.play', count: 112 },
-		{ collection: 'app.bsky.feed.post', count: 2 },
-		{ collection: 'fm.teal.feed.play', count: 17 },
+		{ collection: oldPlay, count: 112 },
+		{ collection: post, count: 2 },
+		{ collection: play, count: 17 },
 		{ collection: 'computer.localnetwork.dj.set', count: 1 },
 		{ collection: 'place.hud.app.entry', count: 3 },
 	]), [
-		{ domain: 'teal.fm', label: '129 plays', href: 'https://teal.fm', direct: false },
-		{ domain: 'hud.place', label: '3 entries', href: 'https://hud.place', direct: false },
-		{ domain: 'bsky.app', label: '2 posts', href: 'https://bsky.app', direct: false },
+		{ domain: 'teal.fm', noun: 'play', label: '129 plays', collections: [oldPlay, play] },
+		{ domain: 'hud.place', noun: 'entry', label: '3 entries', collections: ['place.hud.app.entry'] },
+		{ domain: 'bsky.app', noun: 'post', label: '2 posts', collections: [post] },
 	]);
 });
 
@@ -22,22 +24,16 @@ test('one is singular, big counts are short, and junk is skipped', () => {
 		{ collection: 'so.sprk.feed.post', count: 1234 },
 		{ collection: 'bad', count: 5 },
 		{ collection: 'at.atjam.submission', count: 0 },
-	]), [
-		{ domain: 'sprk.so', label: '1.2k posts', href: 'https://sprk.so', direct: false },
-		{ domain: 'localnetwork.computer', label: '1 set', href: 'https://localnetwork.computer', direct: false },
-	]);
+	]).map(part => `${part.label} on ${part.domain}`), ['1.2k posts on sprk.so', '1 set on localnetwork.computer']);
 });
 
 test('one record with a page of its own is linked directly', () => {
-	const post = 'at://did:plc:a/app.bsky.feed.post/3mdvhgetwxs2u';
-	assert.deepEqual(mentionParts([{ collection: 'app.bsky.feed.post', count: 1, uri: post }]),
-		[{ domain: 'bsky.app', label: '1 post', href: 'https://bsky.app/profile/did:plc:a/post/3mdvhgetwxs2u', direct: true }]);
-	// an app without pages we know of, and one record in each of an app's two collections, go to the app
-	assert.equal(mentionParts([{ collection: 'place.hud.app.entry', count: 1, uri: 'at://did:plc:a/place.hud.app.entry/3k' }])[0].href, 'https://hud.place');
-	assert.deepEqual(mentionParts([
-		{ collection: 'fm.teal.feed.play', count: 1, uri: 'at://did:plc:a/fm.teal.feed.play/3k' },
-		{ collection: 'fm.teal.alpha.feed.play', count: 1, uri: 'at://did:plc:a/fm.teal.alpha.feed.play/3k' }
-	]), [{ domain: 'teal.fm', label: '2 plays', href: 'https://teal.fm', direct: false }]);
+	assert.equal(mentionParts([{ collection: post, count: 1, uri: `at://did:plc:a/${post}/3mdvhgetwxs2u` }])[0].href, 'https://bsky.app/profile/did:plc:a/post/3mdvhgetwxs2u');
+	// an app without pages we know of, and one record in each of an app's two collections, open the list
+	assert.equal(mentionParts([{ collection: 'place.hud.app.entry', count: 1, uri: 'at://did:plc:a/place.hud.app.entry/3k' }])[0].href, undefined);
+	const [plays] = mentionParts([{ collection: play, count: 1, uri: `at://did:plc:a/${play}/3k` }, { collection: oldPlay, count: 1, uri: `at://did:plc:a/${oldPlay}/3k` }]);
+	assert.equal(plays.label, '2 plays');
+	assert.equal(plays.href, undefined);
 });
 
 test('record pages are only built from well-formed uris', () => {

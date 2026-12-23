@@ -1,8 +1,11 @@
 /** Records in other apps that point at a track, per collection, from `getTrackMentions`. `uri` names the record when there is one. */
 export type TrackMention = { collection: string; count: number; uri?: string };
 
-/** One "129 plays on teal.fm" piece of the line under a track's stats. `href` is the record's own page when there is one record and its app has pages, else the app. */
-export type MentionPart = { domain: string; label: string; href: string; direct: boolean };
+/**
+ * One "129 plays on teal.fm" piece of the line under a track's stats. `href` is the record's own page when there
+ * is one record and its app has pages; anything else opens a list of `collections`' records (track-mention-list.ts).
+ */
+export type MentionPart = { domain: string; noun: string; label: string; collections: string[]; href?: string };
 
 /**
  * Names each app by its collection's NSID authority read as a domain
@@ -10,22 +13,22 @@ export type MentionPart = { domain: string; label: string; href: string; direct:
  * no app needs code of its own. Most first, at most `limit` pieces.
  */
 export function mentionParts(mentions: readonly TrackMention[], limit = 3): MentionPart[] {
-	const merged = new Map<string, { domain: string; noun: string; count: number; uri?: string }>();
+	const merged = new Map<string, { domain: string; noun: string; count: number; uri?: string; collections: string[] }>();
 	for (const { collection, count, uri } of mentions) {
 		const parts = collection.toLowerCase().split('.');
 		if (parts.length < 3 || !Number.isSafeInteger(count) || count <= 0) continue;
 		const domain = `${parts[1]}.${parts[0]}`, noun = parts[parts.length - 1];
 		const key = `${domain} ${noun}`;
 		const found = merged.get(key);
-		if (found) found.count += count;
-		else merged.set(key, { domain, noun, count, uri });
+		if (found) { found.count += count; found.collections.push(collection); }
+		else merged.set(key, { domain, noun, count, uri, collections: [collection] });
 	}
 	return [...merged.values()]
 		.sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain))
 		.slice(0, limit)
-		.map(({ domain, noun, count, uri }) => {
-			const page = count === 1 && uri ? recordPage(uri) : null;
-			return { domain, label: `${compactCount(count)} ${count === 1 ? noun : plural(noun)}`, href: page ?? `https://${domain}`, direct: !!page };
+		.map(({ domain, noun, count, uri, collections }) => {
+			const href = count === 1 && uri ? recordPage(uri) : null;
+			return { domain, noun, label: countLabel(count, noun), collections, ...(href ? { href } : {}) };
 		});
 }
 
@@ -42,7 +45,17 @@ const RECORD_PAGES: Record<string, (did: string, rkey: string) => string> = {
 /** The page an app has for a record, or null when it has none we know of. */
 export function recordPage(uri: string): string | null {
 	const [, did, collection, rkey] = /^at:\/\/(did:[a-z]+:[A-Za-z0-9._:-]+)\/([A-Za-z0-9.-]+)\/([A-Za-z0-9._~:-]+)$/.exec(uri) ?? [];
-	return rkey && Object.hasOwn(RECORD_PAGES, collection) ? RECORD_PAGES[collection](did, rkey) : null;
+	return rkey && hasRecordPages(collection) ? RECORD_PAGES[collection](did, rkey) : null;
+}
+
+/** Whether an app shows single records of a collection on pages of their own. */
+export function hasRecordPages(collection: string): boolean {
+	return Object.hasOwn(RECORD_PAGES, collection);
+}
+
+/** "1 post", "129 plays", "1.2k entries" */
+export function countLabel(count: number, noun: string): string {
+	return `${compactCount(count)} ${count === 1 ? noun : plural(noun)}`;
 }
 
 function plural(noun: string) {

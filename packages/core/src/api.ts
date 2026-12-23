@@ -6,6 +6,7 @@ import { parseTrackWaveform, type TrackWaveformBody } from './track-waveform.ts'
 import { PlainError } from './plain-error.ts';
 import type { TrackBuyers } from './track-buyers.ts';
 import type { TrackMention } from './track-mentions.ts';
+import { MENTION_PAGE, type MentionRecords } from './track-mention-list.ts';
 import type { StorefrontCheck } from './access/stores.ts';
 
 export interface Page<T> {
@@ -342,6 +343,9 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		/** records in other apps that point at the track, counted per collection; empty when unknown */
 		trackMentions: (id: string, signal?: AbortSignal) =>
 			get<{ mentions: TrackMention[] }>(xrpc('getTrackMentions'), { uri: uriFromId(id) }, signal).then(body => body.mentions),
+		/** the records behind those counts, newest first, one item per record or per account */
+		trackMentionRecords: (id: string, collection: string[], group: 'record' | 'account', cursor?: string, signal?: AbortSignal) =>
+			get<MentionRecords>(xrpc('getTrackMentionRecords'), { uri: uriFromId(id), collection, group, limit: MENTION_PAGE, cursor }, signal),
 		trackComments: (id: string, signal?: AbortSignal) =>
 			get<TrackCommentPage>(xrpc('getTrackComments'), { uri: uriFromId(id) }, signal),
 		tracks: ({ artist_did, hidden_tag, ...p }: { limit?: number; cursor?: string; artist_did?: string; tag?: string[]; hidden_tag?: string[] } = {}, signal?: AbortSignal) =>
