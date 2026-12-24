@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 export ZIG_LOCAL_PKG_DIR="${ZIG_LOCAL_PKG_DIR:-$PWD/zig-pkg}"
 zig build install-campaign -Dhegel
 case "${1:---help}" in
-    list|run|calibrate)
+    list|run)
         action="$1"
         shift
         exec zig-out/bin/hegel-campaign "$action" src/fuzz/campaigns.zon "$@"

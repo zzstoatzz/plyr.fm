@@ -15,8 +15,11 @@ export function isGatedTrack(track: Track): boolean {
 	return isPrivateTrack(track) || !!track.access.space_uri;
 }
 
+/** how long an answer stands: as long as the resolved source is kept; asking again re-reads that */
+const fresh_ms = 60_000;
+
 export function createGatedWarmer(ports: GatedWarmPorts, limit = 2) {
-	const known = new Map<string, Promise<boolean>>();
+	const known = new Map<string, { answer: Promise<boolean>; until: number }>();
 	const waiting: (() => void)[] = [];
 	let running = 0;
 
@@ -49,15 +52,15 @@ export function createGatedWarmer(ports: GatedWarmPorts, limit = 2) {
 	function warm(track: Track): Promise<boolean | null> {
 		if (!isGatedTrack(track) || !ports.signedIn()) return Promise.resolve(null);
 		const kept = known.get(track.id);
-		if (kept) return kept;
-		const pending = slot(async () => {
+		if (kept && Date.now() < kept.until) return kept.answer;
+		const answer = slot(async () => {
 			const address = await record(track);
 			return address ? ports.warm(address) : false;
 		}).catch(() => false);
-		known.set(track.id, pending);
-		// the answer is fresh for as long as the resolved source is kept; asking again re-reads that
-		void pending.then(() => setTimeout(() => { if (known.get(track.id) === pending) known.delete(track.id); }, 60_000));
-		return pending;
+		const entry = { answer, until: Infinity };
+		known.set(track.id, entry);
+		void answer.then(() => { entry.until = Date.now() + fresh_ms; });
+		return answer;
 	}
 
 	function forget() { known.clear(); }

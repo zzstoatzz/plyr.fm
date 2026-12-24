@@ -43,3 +43,16 @@ test('a failed lookup answers no without throwing', async () => {
 	const warmer = createGatedWarmer({ signedIn: () => true, playback: async () => { throw new Error('offline'); }, warm: async () => true });
 	assert.equal(await warmer.warm(track('t', 'at://space')), false);
 });
+
+test('an answer stands for a minute, then the next ask resolves the record again', async t => {
+	t.mock.timers.enable({ apis: ['Date'], now: 0 });
+	let asked = 0;
+	const warmer = createGatedWarmer({ signedIn: () => true, playback: async id => gated(id), warm: async () => { asked += 1; return true; } });
+	await warmer.warm(track('t', 'at://space'));
+	t.mock.timers.tick(59_999);
+	await warmer.warm(track('t', 'at://space'));
+	assert.equal(asked, 1);
+	t.mock.timers.tick(1);
+	await warmer.warm(track('t', 'at://space'));
+	assert.equal(asked, 2);
+});
