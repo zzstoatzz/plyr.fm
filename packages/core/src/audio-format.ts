@@ -16,10 +16,6 @@ export type AudioRoute = 'as_is' | 'process';
 
 const CONTAINERS = Object.keys(AUDIO_CONTAINERS) as AudioContainer[];
 
-export function containerInfo(container: AudioContainer): AudioContainerInfo {
-  return AUDIO_CONTAINERS[container];
-}
-
 /** A claimed file type (`"aif"`, `".M4A"`), or undefined when it names no container. */
 export function containerFromFileType(text: string | null | undefined): AudioContainer | undefined {
   const name = text?.trim().toLowerCase().replace(/^\./, '');

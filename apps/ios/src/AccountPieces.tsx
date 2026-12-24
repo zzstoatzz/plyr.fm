@@ -11,17 +11,6 @@ export function AccountSection({ title, children }: { title: string; children: R
   </View>;
 }
 
-export function Setting({ label, detail, children }: { label: string; detail?: string; children: ReactNode }) {
-  const theme = useAppearance();
-  return <View style={{ gap: 8 }}>
-    <View style={{ gap: 3 }}>
-      <Text style={{ color: theme.text, fontSize: 15 * theme.scale }}>{label}</Text>
-      {detail && <Text style={{ color: theme.muted, fontSize: 13 * theme.scale, lineHeight: 19 * theme.scale }}>{detail}</Text>}
-    </View>
-    {children}
-  </View>;
-}
-
 export function Choice({ label, selected, onPress, role = 'button', ref, nativeID, 'aria-controls': controls }: { label: string; selected: boolean; onPress: () => void; role?: 'button' | 'tab'; ref?: Ref<ViewInstance>; nativeID?: string; 'aria-controls'?: string }) {
   const theme = useAppearance();
   return <Pressable ref={ref} nativeID={nativeID} aria-controls={controls} accessibilityRole={role} tabIndex={role === 'tab' && !selected ? -1 : 0} accessibilityLabel={label} accessibilityState={{ selected }} aria-pressed={role === 'button' ? selected : undefined} aria-selected={role === 'tab' ? selected : undefined} onPress={onPress}

@@ -17,9 +17,6 @@ subscribeAuth(() => {
 	if (next !== agent) { agent = next; warmer.forget(); }
 });
 
-/** resolves a gated track before it is pressed; true when this account can play it, null when not gated or signed out */
-export const warmTrack = (track: Track) => warmer.warm(track);
-
 /** warms a gated track and starts its audio download, for a press that's likely (track page, next in the queue) */
 export async function readyTrack(track: Track): Promise<void> {
 	if (!await warmer.warm(track)) return;

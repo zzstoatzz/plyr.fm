@@ -4,7 +4,6 @@ import { accessLabel } from '@plyr/next-core/access/label';
 import { isOpen } from '@plyr/next-core/access/policy';
 import { AUDIO_SPACE_TYPE } from './auth-config';
 import { EditTrackButton } from './EditTrackButton';
-import { collectionArtwork } from '@plyr/next-core/artwork';
 import { ownerTrackAddress } from '@plyr/next-core/track-access';
 import { useAuth } from './auth';
 import { getAuth } from './auth-state';
@@ -21,7 +20,7 @@ import { spacePlaylists } from './collections/only-you';
 import { OnlyYouPlaylist } from './collections/OnlyYouPlaylist';
 import { type Track } from '@plyr/next-core/api';
 import {
-  Heading, Status, trackCount,
+  Status,
   useResource, type Play, type TrackActions,
 } from './CatalogPieces';
 import { Search } from './Search';

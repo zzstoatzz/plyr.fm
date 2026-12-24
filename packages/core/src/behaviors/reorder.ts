@@ -1,12 +1,5 @@
 export interface Row { top: number; height: number }
 
-export function stepForKey(key: string, position: number, total: number): number | null {
-  const target = key === 'ArrowUp' ? position - 1 : key === 'ArrowDown' ? position + 1
-    : key === 'Home' ? 1 : key === 'End' ? total : null;
-  if (target === null || target < 1 || target > total || target === position) return null;
-  return target - position;
-}
-
 /**
  * A label between two runs of rows, such as "keep playing" under up next. `at` is the first row after it; `top` is
  * where the label starts (by default right after the row above it). A row from before the label stays before it; a

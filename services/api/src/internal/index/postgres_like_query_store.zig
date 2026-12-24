@@ -7,7 +7,6 @@ const zat = @import("zat");
 const lexicon_value = @import("../atproto/lexicon_value.zig");
 const like = @import("../domain/like.zig");
 const store_module = @import("like_query_store.zig");
-const viewer_store = @import("viewer_like_store.zig");
 
 const LikeQueryStore = store_module.LikeQueryStore;
 
@@ -20,47 +19,6 @@ pub const PostgresLikeQueryStore = struct {
             .list_by_subject_fn = listBySubjectOpaque,
             .list_record_keys_fn = listRecordKeysOpaque,
         };
-    }
-
-    pub fn viewerStore(self: *PostgresLikeQueryStore) viewer_store.Store {
-        return .{ .context = self, .resolve_fn = resolveViewerLikesOpaque };
-    }
-
-    fn resolveViewerLikesOpaque(
-        context: *anyopaque,
-        allocator: std.mem.Allocator,
-        request: viewer_store.Request,
-    ) viewer_store.Store.Error![]const bool {
-        const self: *PostgresLikeQueryStore = @ptrCast(@alignCast(context));
-        const subjects_json = std.json.Stringify.valueAlloc(
-            allocator,
-            request.subjects,
-            .{},
-        ) catch return error.OutOfMemory;
-        defer allocator.free(subjects_json);
-        const conn = self.pool.acquire() catch return error.IndexUnavailable;
-        defer self.pool.release(conn);
-        var result = conn.query(viewer_query, .{
-            subjects_json,
-            request.actor_did,
-            request.like_collection,
-        }) catch |err| {
-            logQueryError(conn, err);
-            return error.IndexUnavailable;
-        };
-        defer result.deinit();
-        const values = allocator.alloc(bool, request.subjects.len) catch return error.OutOfMemory;
-        var count: usize = 0;
-        while (result.next() catch return error.IndexUnavailable) |row| {
-            if (count >= values.len) return error.CorruptProjection;
-            const ordinal = row.get(i64, 0) catch return error.CorruptProjection;
-            if (ordinal < 0 or @as(usize, @intCast(ordinal)) != count)
-                return error.CorruptProjection;
-            values[count] = row.get(bool, 1) catch return error.CorruptProjection;
-            count += 1;
-        }
-        if (count != values.len) return error.CorruptProjection;
-        return values;
     }
 
     fn listBySubjectOpaque(
@@ -315,21 +273,6 @@ const after_query = columns ++ "\n" ++ joins ++ "\n" ++ where ++ "\n" ++
     \\LIMIT $6::bigint
 ;
 
-const viewer_query =
-    \\WITH requested AS (
-    \\  SELECT (ordinality - 1)::bigint AS ordinal,
-    \\    value->>'uri' AS subject_uri
-    \\  FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY
-    \\)
-    \\SELECT requested.ordinal, bool_or(likes.record_uri IS NOT NULL) AS liked
-    \\FROM requested
-    \\LEFT JOIN plyr_index.like_records AS likes
-    \\  ON likes.owner_did = $2 AND likes.collection = $3 AND NOT likes.deleted
-    \\  AND likes.subject_uri = requested.subject_uri
-    \\GROUP BY requested.ordinal
-    \\ORDER BY requested.ordinal
-;
-
 test "PostgreSQL likes match the track by uri, whatever version was liked, and need available actors" {
     const url_z = std.c.getenv("PLYR_ZIG_TEST_DATABASE_URL") orelse return error.SkipZigTest;
     const allocator = std.testing.allocator;
@@ -416,22 +359,7 @@ test "PostgreSQL likes match the track by uri, whatever version was liked, and n
         .subject_uri = subject_uri,
         .like_collection = like_collection,
     })).len);
-    const viewer = try implementation.viewerStore().resolve(a, .{
-        .actor_did = "did:plc:listenerone",
-        .like_collection = like_collection,
-        .subjects = &.{
-            .{ .uri = subject_uri },
-            .{ .uri = "at://did:plc:artist/fm.plyr.dev.track/missing" },
-        },
-    });
-    try std.testing.expectEqualSlices(bool, &.{ true, false }, viewer);
     // liked before the artist edited the track: the like names an older cid
-    const stale_viewer = try implementation.viewerStore().resolve(a, .{
-        .actor_did = "did:plc:stale",
-        .like_collection = like_collection,
-        .subjects = &.{.{ .uri = subject_uri }},
-    });
-    try std.testing.expectEqualSlices(bool, &.{true}, stale_viewer);
     const stale_rkeys = try implementation.store().listRecordKeys(a, .{
         .actor_did = "did:plc:stale",
         .subject_uri = subject_uri,

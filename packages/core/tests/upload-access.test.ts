@@ -5,7 +5,7 @@ import type { createPublicPds, NewTrack } from '../src/pds.ts';
 import type { RepoRpc } from '../src/publishing/repo-rpc.ts';
 import type { Rule } from '../src/access/policy.ts';
 import { readRule, sameRule } from '../src/access/policy.ts';
-import { accessProblem, accessRules, accessSummary, addWay, buyLinkFor, downloadsFor, onlyYou, previewRules, readAccessDraft, sellFromLink, sellProblem, downloadChoices } from '../src/publishing/upload-access.ts';
+import { accessProblem, accessRules, accessSummary, addWay, buyLinkFor, downloadsFor, onlyYou, readAccessDraft, sellFromLink, sellProblem, downloadChoices } from '../src/publishing/upload-access.ts';
 import { uploadRoute, needsPlyrStorage } from '../src/publishing/upload-queue-model.ts';
 import { queuedUploadDraft, queuedUploadKey, readQueuedUploadDraft, reattachQueuedUpload, type QueuedUploadDraft } from '../src/publishing/queued-upload-draft.ts';
 import { createUploadQueue } from '../src/publishing/upload-queue.ts';
@@ -38,7 +38,6 @@ test('a bad price or empty list is caught at the field, before anything uploads'
   assert.match(accessProblem({ closed: true, ways: [{ kind: 'members', people: ' ' }] }) ?? '', /at least one handle/);
   await assert.rejects(accessRules({ closed: true, ways: [{ kind: 'purchase', price: '' }] }, resolve));
   assert.equal(accessProblem({ closed: false, ways: [{ kind: 'purchase', price: '' }] }), undefined);
-  assert.deepEqual(previewRules({ closed: true, ways: [{ kind: 'purchase', price: '' }, { kind: 'signedIn' }] }), [{ rule: { kind: 'signedIn' } }]);
 });
 
 test('ways keep one of each kind in a stable order', () => {

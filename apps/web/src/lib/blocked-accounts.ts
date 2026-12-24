@@ -19,6 +19,5 @@ filterBlocked(list.blocked);
 
 export const blockedSet = list.blocked;
 export const subscribeBlocked = list.subscribe;
-export const unblocks = list.unblocks;
 /** blocks or unblocks an account; the list on this device changes first, and goes back if saving fails */
 export const setBlocked = list.set;

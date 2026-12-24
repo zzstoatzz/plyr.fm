@@ -1,23 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { arrange, autoscrollVelocity, dragTarget, moveItem, stepForKey } from '../src/behaviors/reorder.ts';
+import { arrange, autoscrollVelocity, dragTarget, moveItem } from '../src/behaviors/reorder.ts';
 
 const rows = [0, 60, 120, 180].map(top => ({ top, height: 60 }));
-
-test('arrow keys step one place and stop at the ends', () => {
-  assert.equal(stepForKey('ArrowUp', 2, 4), -1);
-  assert.equal(stepForKey('ArrowDown', 2, 4), 1);
-  assert.equal(stepForKey('ArrowUp', 1, 4), null);
-  assert.equal(stepForKey('ArrowDown', 4, 4), null);
-});
-
-test('Home and End move to the first and last place', () => {
-  assert.equal(stepForKey('Home', 3, 4), -2);
-  assert.equal(stepForKey('End', 2, 4), 2);
-  assert.equal(stepForKey('Home', 1, 4), null);
-  assert.equal(stepForKey('End', 4, 4), null);
-  assert.equal(stepForKey('Enter', 2, 4), null);
-});
 
 test('a drag lands once the lifted row passes a neighbour’s middle', () => {
   assert.deepEqual(dragTarget(rows, 0, 29), { offset: 29, to: 0 });

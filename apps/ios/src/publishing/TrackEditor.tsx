@@ -8,7 +8,7 @@ import { Alert, Image, PixelRatio, Pressable, View } from 'react-native';
 import { api } from '../api-client';
 import { useAuth } from '../auth';
 import { getAuth, type Auth } from '../auth-state';
-import { artistName, useResource } from '../CatalogPieces';
+import { useResource } from '../CatalogPieces';
 import { BarButton, Sheet } from '../Sheet';
 import { Action, Copy, Field } from '../controls';
 import { pickMedia } from '../media-picker';

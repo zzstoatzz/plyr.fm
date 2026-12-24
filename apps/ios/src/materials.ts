@@ -18,7 +18,3 @@ export function cardSurface(theme: Theme): ViewStyle {
 export function artworkShadow(theme: Theme) {
   return { boxShadow: theme.dark ? '0px 4px 12px #0000004d' : '0px 4px 12px #0000001f' };
 }
-
-export function accentGlow(accent: string): ViewStyle {
-  return { boxShadow: `0px 0px 14px 3px ${accent}73` };
-}

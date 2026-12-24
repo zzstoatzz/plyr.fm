@@ -9,8 +9,6 @@ pub const global_stream = "plyr:next:jams:events";
 pub const room_ttl_seconds = 24 * 60 * 60;
 pub const room_event_limit = 8;
 pub const command_limit = 256;
-pub const global_event_limit = 1024;
-
 pub const Snapshot = struct {
     arena: std.heap.ArenaAllocator,
     state: model.State,

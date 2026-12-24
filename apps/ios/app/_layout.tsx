@@ -17,7 +17,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { PreferencesProvider } from '../src/preference-context';
 import { pageFrame } from '../src/controls';
 import { Cover } from '../src/CatalogPieces';
-import { useFinishPendingLike } from '../src/RowActions';
 import { useMyAvatar } from '../src/use-my-avatar';
 import { usePreferences } from '../src/preferences';
 import { useWearPack } from '../src/icon-packs/use-wear-pack';
@@ -65,7 +64,6 @@ function Shell() {
   const tab = segments[1];
   const auth = useAuth();
   const avatar = useMyAvatar(usesLiquidTabs ? null : auth.did);
-  useFinishPendingLike();
   // holding the you tab opens your accounts, like the desktop chip on web
   const [accounts, setAccounts] = useState(false);
   useEffect(() => usesLiquidTabs && auth.did ? onLastTabHold(() => setAccounts(true)) : undefined, [auth.did]);

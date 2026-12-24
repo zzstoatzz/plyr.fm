@@ -257,10 +257,6 @@ pub fn captureCors(request: *const Exchange, allocator: std.mem.Allocator, cors:
     };
 }
 
-pub fn allowsRequestOrigin(request: *const Exchange, cors: CorsPolicy) bool {
-    return requestOrigin(request, cors) != null;
-}
-
 /// Authentication mutations have exactly one browser principal. A broader
 /// development CORS allowlist must not silently expand that authority.
 pub fn hasExactRequestOrigin(

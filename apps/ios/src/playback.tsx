@@ -534,4 +534,4 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   return <PlaybackScope value={value}>{children}</PlaybackScope>;
 }
 
-export { usePlayback, usePlaybackClock, usePlaybackTime, type Playback } from './playback-context';
+export { usePlayback, usePlaybackClock, usePlaybackTime } from './playback-context';

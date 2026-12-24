@@ -5,7 +5,6 @@ import { createSpaceSigHeaders, encapsulate, formatMacRequest, parseSpaceToken, 
 import { isSpaceAtUriString } from '@atproto/syntax';
 import { createGatedAudio, type SpaceAudioTransport as Transport } from '@plyr/next-core/gated-audio';
 
-export type { GatedAudioSource } from '@plyr/next-core/gated-audio';
 export type SpaceAudioTransport = Transport<P256Keypair>;
 
 export const { resolveGatedAudio, warmGatedAudio, openGatedAudio, openSpaceBlob } = createGatedAudio<P256Keypair, LexMap>({

@@ -15,7 +15,6 @@ import { createKnownAccounts, type OtherAccount } from './account/known-accounts
 export type { OtherAccount } from './account/known-accounts';
 
 export { useAuth } from './auth-state';
-export const authAvailable = true;
 const ACTIVE_KEY = 'plyr-next:active-did';
 const RESTORE_DEADLINE_MS = 8000;
 

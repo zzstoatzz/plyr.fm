@@ -11,8 +11,8 @@ import { catalogChanged } from '@plyr/next-core/catalog/changes';
 import { createStorage } from './publishing/create-storage';
 import { uploadAccess } from './access/close-pds';
 
-export type { LikeRef, ListRecord, MediaFile, NewTrack, ProfileRecord, TrackEdits } from '@plyr/next-core/pds';
-export { MAX_AUDIO_BYTES, TrackRevisionConflict } from '@plyr/next-core/pds';
+export type { MediaFile } from '@plyr/next-core/pds';
+export { TrackRevisionConflict } from '@plyr/next-core/pds';
 
 const deliverAudio = audioDelivery(config, getAuth, randomUUID);
 

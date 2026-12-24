@@ -10,8 +10,6 @@ export interface StoreGood { format: string; issuer: string; good: string }
 
 export interface TrackBuyers { data: LikeActor[]; goods: StoreGood[] }
 
-export const NO_BUYERS: TrackBuyers = { data: [], goods: [] };
-
 /** the store page where a listener can buy what the first rule names, when its store has one */
 export function storeCheckout(goods: StoreGood[], providers?: readonly ReceiptProvider[]): { url: string; store: string } | undefined {
   for (const good of goods) {

@@ -8,7 +8,7 @@ import { api } from './api-client';
 import { playState, showsPause, tracksContext } from '@plyr/next-core/play-context';
 import { PlayingWave } from './PlayingWave';
 import { type SearchHit } from '@plyr/next-core/api';
-import { Cover, Heading, ListRows, Status, errorMessage, useResource, type Play } from './CatalogPieces';
+import { Cover, Heading, ListRows, Status, useResource, type Play } from './CatalogPieces';
 import { RECENT_SEARCHES_KEY, chartArtists, matchingTags, readRecentSearches, rememberSearch } from '@plyr/next-core/search/explore';
 import { tagColors } from '@plyr/next-core/tag-colors';
 import { Clock } from './icons';

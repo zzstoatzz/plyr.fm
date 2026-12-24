@@ -18,7 +18,6 @@ const playerSurfaces = new Map([
   ['apps/ios/src/QueueContent.tsx', 'the queue, whose hero is the current track'],
   ['apps/ios/src/NowPlayingDetails.tsx', 'chapter rows that seek inside the current track'],
   ['apps/ios/src/QueueSuggestions.tsx', 'stack starters: play only shows with nothing on, then a check'],
-  ['apps/ios/src/RadioEmbed.tsx', 'a station card outside the radio playback scope; it reads its own station'],
 ]);
 
 function filesIn(directory, pattern) {

@@ -16,10 +16,6 @@ export type ReportReason = (typeof REPORT_REASONS)[number]['value'];
 export const REPORT_DETAIL_LIMIT = 2000;
 export const noteTooLong = (text: string) => new TextEncoder().encode(text.trim()).length > REPORT_DETAIL_LIMIT;
 
-/** Labels an operator can put on a track or an account. */
-export const TRACK_LABELS = ['copyright-violation', 'sexual', 'porn'] as const;
-export const ACCOUNT_LABELS = ['ai'] as const;
-
 export type Decision = 'acknowledged' | 'override_allow' | 'override_exclude' | 'override_clear' | 'reopened' | 'label_applied' | 'label_negated';
 
 export type QueuePerson = { did: string; handle: string | null; displayName: string | null };

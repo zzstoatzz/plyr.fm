@@ -9,7 +9,7 @@ import { Animated, PixelRatio, Pressable, StyleSheet, View, type ViewInstance } 
 import { ApiError, type ListSummary, type Page, type Track } from '@plyr/next-core/api';
 import { Action, Copy } from './controls';
 import { WaveLoading } from './WaveLoading';
-import { compactCount, formatDuration } from './home-state';
+import { compactCount } from './home-state';
 import { useAppearance } from './appearance';
 import { CompactRows } from './ActionRow';
 import { artworkShadow, cardSurface } from './materials';

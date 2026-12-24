@@ -28,7 +28,6 @@
   import { accessProblem, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
   import { describePolicy } from '@plyr/next-core/access/policy';
   import { authConfig } from '$lib/auth-config';
-  import { artistName } from '$lib/tracks';
   import { spacePolicies, trackMoves, trackPathAfter } from '$lib/access/track-choice';
 
   let { id, account, returnTo }: { id: string; returnTo?: string; account: ReturnType<typeof auth.getAuth> } = $props();

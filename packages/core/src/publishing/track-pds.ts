@@ -1,4 +1,4 @@
-import { RepoResponseError, repoOk as ok, getRecord, putRecord, uploadRepoBlob, type RepoRpc } from './repo-rpc.ts';
+import { RepoResponseError, repoOk as ok, getRecord, putRecord, type RepoRpc } from './repo-rpc.ts';
 import type { Did } from '../auth-state';
 import { trackIdFromUri, type AwaitStatus, type createApi } from '../api.ts';
 import { isOpen } from '../access/policy.ts';

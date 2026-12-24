@@ -74,7 +74,7 @@ steps:
           uv run --project scripts --locked python scripts/test_${contract}_http.py
         done
         uv run --project scripts --locked ruff check scripts
-        uv run --project scripts --locked pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_report.py scripts/test_canary_smoke.py
+        uv run --project scripts --locked pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_smoke.py
       '
   - name: property harnesses
     command: |

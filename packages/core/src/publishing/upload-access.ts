@@ -99,16 +99,6 @@ export async function accessRules(access: AccessDraft, resolve: (handle: string)
   return rules;
 }
 
-/** rules as far as they can be known before handles resolve, for the listener preview */
-export function previewRules(access: AccessDraft, currency = UPLOAD_CURRENCY): { rule: Rule }[] {
-  return access.ways.flatMap((way): { rule: Rule }[] => {
-    if (way.kind === 'purchase') { const amount = parsePrice(way.price, currency); return amount ? [{ rule: { kind: 'purchase' as const, amount, currency } }] : []; }
-    if (way.kind === 'members') return [{ rule: { kind: 'members' as const, members: people(way.people) } }];
-    if (way.kind === 'receipt') return [{ rule: { kind: 'receipt' as const, format: way.format, issuer: way.issuer, good: way.good } }];
-    return [{ rule: { kind: way.kind } }];
-  });
-}
-
 /** the floating bar's line: "everyone", "only you", "people you choose · supporters · $5 to buy" */
 export function accessSummary(access: AccessDraft, currency = UPLOAD_CURRENCY): { label: string; detail?: string } {
   if (!access.closed) return { label: 'everyone' };

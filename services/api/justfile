@@ -57,7 +57,7 @@ check:
 check-scripts: build
     uv run --project scripts python scripts/test_http.py
     uv run --project scripts ruff check scripts
-    uv run --project scripts pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_report.py scripts/test_canary_smoke.py
+    uv run --project scripts pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_smoke.py
 
 # Destructive only to the dedicated Zig test database on port 5435.
 test-postgres:
@@ -84,7 +84,7 @@ test-http: build
 smoke-canary URL="https://plyr-api-zig-canary.fly.dev":
     uv run --project scripts python scripts/canary_smoke.py "{{ URL }}"
 
-# Verify v1 through next's dedicated API hostname.
+# The product reads, on the public hostname.
 smoke-next URL="https://api.plyr.fm":
     uv run --project scripts python scripts/canary_smoke.py --product-only "{{ URL }}"
 
@@ -92,99 +92,8 @@ bench-http *ARGS:
     zig build -Doptimize=ReleaseFast
     uv run --project scripts python scripts/bench_http.py "$@"
 
-
 bench-canary URL="https://plyr-api-zig-canary.fly.dev" *ARGS:
     uv run --project scripts python scripts/bench_http.py --url "{{ URL }}" "$@"
-
-# Destructive only to the dedicated benchmark database on port 5434.
-bench-album-detail:
-    docker compose -f compose.yaml --profile bench up -d bench-db
-    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
-    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
-    zig build -Doptimize=ReleaseFast
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/albums/alb_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2Lmxpc3QvYWxidW0'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/albums/alb_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2Lmxpc3QvYWxidW0'
-
-# Destructive only to the dedicated benchmark database on port 5434.
-bench-album-collection:
-    docker compose -f compose.yaml --profile bench up -d bench-db
-    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
-    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
-    zig build -Doptimize=ReleaseFast
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/albums?artist_did=did%3Aplc%3Abench&limit=20'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/albums?artist_did=did%3Aplc%3Abench&limit=20'
-
-# Destructive only to the dedicated benchmark database on port 5434.
-bench-artist-detail:
-    docker compose -f compose.yaml --profile bench up -d bench-db
-    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
-    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
-    zig build -Doptimize=ReleaseFast
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/artists/benchmark.test'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/artists/benchmark.test'
-
-# Destructive only to the dedicated benchmark database on port 5434.
-bench-artist-metrics:
-    docker compose -f compose.yaml --profile bench up -d bench-db
-    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
-    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
-    zig build -Doptimize=ReleaseFast
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/artists/did%3Aplc%3Abench/metrics'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/artists/did%3Aplc%3Abench/metrics'
-
-# Destructive only to the dedicated benchmark database on port 5434.
-bench-track-chart:
-    docker compose -f compose.yaml --profile bench up -d bench-db
-    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
-    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
-    zig build -Doptimize=ReleaseFast
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/check_track_chart.py
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/charts/tracks?period=all_time&limit=10'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/charts/tracks?period=all_time&limit=10'
-
-# Like reads against the same disposable fixture.
-bench-track-likes:
-    docker compose -f compose.yaml --profile bench up -d bench-db
-    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
-    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
-    zig build -Doptimize=ReleaseFast
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/check_track_likes.py
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA/likes?limit=20'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA/likes?limit=20'
-
-# Destructive only to the dedicated benchmark database on port 5434.
-bench-composed-tracks:
-    docker compose -f compose.yaml --profile bench up -d bench-db
-    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
-    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
-    zig build -Doptimize=ReleaseFast
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/tracks?limit=50'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/tracks?limit=50'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA/playback'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/tracks/trk_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2LnRyYWNrL3RyYWNrLTEwMA/playback'
-
-# Destructive only to the dedicated benchmark database on port 5434.
-bench-playlists:
-    docker compose -f compose.yaml --profile bench up -d bench-db
-    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
-    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
-    zig build -Doptimize=ReleaseFast
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/playlists?limit=20'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/playlists?limit=20'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/playlists/pls_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2Lmxpc3QvcGxheWxpc3Q'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/playlists/pls_YXQ6Ly9kaWQ6cGxjOmJlbmNoL2ZtLnBseXIuZGV2Lmxpc3QvcGxheWxpc3Q'
-
-# Destructive only to the dedicated benchmark database on port 5434.
-bench-search:
-    docker compose -f compose.yaml --profile bench up -d bench-db
-    @for attempt in {1..100}; do docker compose -f compose.yaml exec -T bench-db pg_isready -U zig_bench -d zig_bench >/dev/null && break; sleep 0.1; done
-    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/composed_track_bench.sql
-    docker compose -f compose.yaml exec -T bench-db psql -v ON_ERROR_STOP=1 -U zig_bench -d zig_bench < scripts/search_bench.sql
-    zig build -Doptimize=ReleaseFast
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 1 --path '/v1/search?q=Distinctive%20Search%20Needle&types=track&limit=10'
-    DATABASE_URL=postgresql://zig_bench:zig_bench@127.0.0.1:5434/zig_bench uv run --project scripts python scripts/bench_http.py --with-index --duration 5 --concurrency 16 --path '/v1/search?q=Distinctive%20Search%20Needle&types=track&limit=10'
 
 bench-snapshot:
     zig build bench-snapshot -Doptimize=ReleaseFast

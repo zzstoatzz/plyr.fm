@@ -40,13 +40,6 @@ export function markHintSeen(id: HintId) {
   settle();
 }
 
-export function resetHints() {
-  if (account === undefined) return;
-  seen = new Set();
-  writeLocal(seenKey(account), '[]');
-  settle();
-}
-
 /** Whether this hint is still to be seen by this account on this device, so a screen can make room for it up front. */
 export function useHintPending(id: HintId) {
   const auth = useAuth();

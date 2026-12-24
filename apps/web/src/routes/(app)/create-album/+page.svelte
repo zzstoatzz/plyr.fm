@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { resolve } from '$app/paths';
   import { auth } from '$lib/auth';
   import AlbumCreate from '$lib/collections/AlbumCreate.svelte';
   import AlbumJournal from '$lib/collections/AlbumJournal.svelte';

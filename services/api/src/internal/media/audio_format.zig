@@ -287,25 +287,6 @@ pub fn moovCodec(moov: []const u8) Codec {
     return .unknown;
 }
 
-/// Where an ISO media file's `moov` box is, given the header of the top-level
-/// box at `offset`: callers holding only the first bytes walk box headers
-/// with this until `moov` turns up, then read it and pass it to `moovCodec`.
-pub const TopBox = struct { kind: [4]u8, offset: u64, size: u64 };
-
-/// The top-level box whose 16-byte header starts `header`, sitting at
-/// `offset` in a file of `total` bytes, or null when the header is invalid.
-pub fn topBox(header: []const u8, offset: u64, total: u64) ?TopBox {
-    if (header.len < 8 or offset >= total) return null;
-    const size32 = std.mem.readInt(u32, header[0..4], .big);
-    const size: u64 = switch (size32) {
-        0 => total - offset,
-        1 => if (header.len >= 16) std.mem.readInt(u64, header[8..16], .big) else return null,
-        else => size32,
-    };
-    if (size < 8 or size > total - offset) return null;
-    return .{ .kind = header[4..8].*, .offset = offset, .size = size };
-}
-
 /// `packages/core/src/audio-format.gen.ts`: the tables above, for the TS side.
 pub fn renderTypeScript(allocator: std.mem.Allocator) ![]u8 {
     var out: std.Io.Writer.Allocating = .init(allocator);

@@ -127,7 +127,6 @@ pub fn main() !void {
     else
         null;
     const like_store = if (postgres_like_store) |*store| store.store() else null;
-    const viewer_like_store = if (postgres_like_store) |*store| store.viewerStore() else null;
     var postgres_comment_store: ?postgres_comments.PostgresCommentQueryStore = if (postgres_store) |*store|
         .{ .pool = store.pool }
     else
@@ -257,7 +256,6 @@ pub fn main() !void {
                 .track_record_json_store = track_record_json_store,
                 .like_store = like_store,
                 .comment_store = comment_store,
-                .viewer_like_store = viewer_like_store,
                 .liked_track_store = liked_track_store,
                 .playback_store = playback_store,
                 .artist_store = artist_store,
@@ -367,7 +365,6 @@ test {
     _ = @import("internal/index/check_accounts.zig");
     _ = @import("internal/projection/collection_proof.zig");
     _ = @import("internal/redis/connection_config.zig");
-    _ = @import("internal/application/resolve_viewer_likes.zig");
     _ = @import("internal/application/list_viewer_liked_tracks.zig");
     _ = @import("internal/application/verified_track_subject.zig");
     _ = @import("internal/account/availability.zig");
@@ -450,7 +447,6 @@ test {
     _ = @import("internal/index/artist_store.zig");
     _ = @import("internal/index/postgres_artist_store.zig");
     _ = @import("internal/index/like_query_store.zig");
-    _ = @import("internal/index/viewer_like_store.zig");
     _ = @import("internal/index/liked_track_store.zig");
     _ = @import("internal/index/postgres_like_query_store.zig");
     _ = @import("internal/identity/track_id.zig");

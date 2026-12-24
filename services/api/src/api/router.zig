@@ -23,7 +23,6 @@ const ArtistStore = @import("../internal/index/artist_store.zig").ArtistStore;
 const ArtistMetricStore = @import("../internal/metrics/artist_metric_store.zig").ArtistMetricStore;
 const LikeQueryStore = @import("../internal/index/like_query_store.zig").LikeQueryStore;
 const CommentQueryStore = @import("../internal/index/comment_query_store.zig").CommentQueryStore;
-const ViewerLikeStore = @import("../internal/index/viewer_like_store.zig").Store;
 const LikedTrackStore = @import("../internal/index/liked_track_store.zig").Store;
 const PlaybackStore = @import("../internal/index/playback_store.zig").PlaybackStore;
 const SearchStore = @import("../internal/index/search_store.zig").SearchStore;
@@ -53,7 +52,6 @@ pub const App = struct {
     track_record_json_store: ?TrackRecordJsonStore = null,
     like_store: ?LikeQueryStore = null,
     comment_store: ?CommentQueryStore = null,
-    viewer_like_store: ?ViewerLikeStore = null,
     liked_track_store: ?LikedTrackStore = null,
     playback_store: ?PlaybackStore,
     artist_store: ?ArtistStore,

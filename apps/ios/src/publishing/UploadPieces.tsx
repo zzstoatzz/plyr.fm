@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { FileAudio, Globe, ImageSquare as ImagePlus, Lock, PencilSimple, PlusCircle, Waveform, X } from '../icons';
+import { ImageSquare as ImagePlus, PencilSimple, PlusCircle, Waveform, X } from '../icons';
 import { measureAudioDuration } from '../media-picker';
 import { Image, Pressable, Switch, TextInput, View } from 'react-native';
 import { Link } from 'expo-router';
@@ -11,28 +11,6 @@ import { usePreviewUri } from './preview-uri';
 
 export function formatSize(bytes: number) {
   return bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} MiB` : `${Math.max(1, Math.round(bytes / 1024))} KiB`;
-}
-
-/** A dashed drop-in tile for picking a file; once chosen, it names the file and offers a change. */
-export function PickTile({ kind, file, hint, disabled, onPress }: { kind: 'audio' | 'artwork'; file: MediaFile | null; hint: string; disabled?: boolean; onPress: () => void }) {
-  const theme = useAppearance();
-  const Icon = kind === 'audio' ? FileAudio : ImagePlus;
-  const empty = kind === 'audio' ? 'Choose audio' : 'Choose cover art';
-  const uri = usePreviewUri(kind === 'artwork' ? file : null);
-  const preview = kind === 'artwork' ? uri : undefined;
-  return <Pressable accessibilityRole="button" accessibilityLabel={file?.name ?? empty} accessibilityHint={file ? 'choose a different file' : undefined}
-    disabled={disabled} onPress={onPress}
-    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, minHeight: 72, borderRadius: 10, borderWidth: 1,
-      borderStyle: file ? 'solid' : 'dashed', borderColor: file ? theme.line : theme.border, backgroundColor: pressed ? theme.hover : theme.background, opacity: disabled ? 0.6 : 1 })}>
-    {preview ? <Image source={{ uri: preview }} style={{ width: 44, height: 44, borderRadius: 6 }} />
-      : <View style={{ width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: file ? theme.accent + '22' : theme.raised }}>
-        <Icon size={22} color={file ? theme.accent : theme.muted} />
-      </View>}
-    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-      <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, fontWeight: '600' }}>{file?.name ?? empty.toLowerCase()}</Text>
-      <Text numberOfLines={2} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{file ? `${formatSize(file.size)} · tap to change` : hint}</Text>
-    </View>
-  </Pressable>;
 }
 
 export function FormCard({ children }: { children: ReactNode }) {

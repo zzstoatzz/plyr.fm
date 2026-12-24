@@ -11,7 +11,7 @@ import { displayUrl, trackArtwork } from '@plyr/next-core/artwork';
 import { api } from '../api-client';
 import { NSID } from '../auth-config';
 import { getAuth, type Auth } from '../auth-state';
-import { artistName, useResource } from '../CatalogPieces';
+import { useResource } from '../CatalogPieces';
 import { Action, Copy, Field } from '../controls';
 import { ImageSquare, PencilSimple } from '../icons';
 import type { MediaFile } from '../pds';

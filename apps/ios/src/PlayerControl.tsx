@@ -1,6 +1,6 @@
 import { usePressIntent } from './use-press-intent';
 import { useRef } from 'react';
-import { Animated, Pressable, View } from 'react-native';
+import { Animated, Pressable } from 'react-native';
 import { useAppearance } from './appearance';
 import { PlayerLoader } from './PlayerLoader';
 import type { Glyph } from './PlayerGlyph';

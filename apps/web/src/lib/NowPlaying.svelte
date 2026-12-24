@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { isBroadcast, radioStationPath } from '@plyr/next-core/radio';
 	import { player } from './player.svelte';
-	import { api } from './api';
 	import { artistName, clock, trackHref } from './tracks';
 	import { trackArtwork } from '@plyr/next-core/artwork';
 	import { shortDate } from '@plyr/next-core/dates';

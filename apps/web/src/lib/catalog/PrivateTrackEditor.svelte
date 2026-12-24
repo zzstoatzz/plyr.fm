@@ -16,7 +16,6 @@
   import { displayUrl } from '@plyr/next-core/artwork';
   import Icon from '$lib/ui/Icon.svelte';
   import { toast } from '$lib/toast.svelte';
-  import { artistName } from '$lib/tracks';
   import { trackMoves } from '$lib/access/track-choice';
   import AccessPicker from '$lib/publishing/AccessPicker.svelte';
   import Loading from '$lib/ui/Loading.svelte';
