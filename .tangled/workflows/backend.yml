@@ -6,6 +6,7 @@ when:
     paths:
       - "services/api/**/*[!d]"
       - "scripts/check-track-identity.mjs"
+      - "scripts/check-settings.mjs"
       - "packages/core/src/audio-format.gen.ts"
       - "packages/core/tests/fixtures/audio/**"
       - ".tangled/workflows/backend.yml"
@@ -14,6 +15,7 @@ when:
     paths:
       - "services/api/**/*[!d]"
       - "scripts/check-track-identity.mjs"
+      - "scripts/check-settings.mjs"
       - "packages/core/src/audio-format.gen.ts"
       - "packages/core/tests/fixtures/audio/**"
       - ".tangled/workflows/backend.yml"
@@ -39,7 +41,7 @@ steps:
   - name: build
     command: |
       .tangled/ci/box run '
-        node scripts/check-track-identity.mjs
+        node scripts/check-track-identity.mjs && node scripts/check-settings.mjs
         cd services/api && uvx prek@0.6.2 run -a --show-diff-on-failure
         scripts/fetch-interop-fixtures && scripts/fetch-deps && zig build
       '

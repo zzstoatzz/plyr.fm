@@ -39,6 +39,7 @@ steps:
   - name: test
     command: |
       .tangled/ci/box run '
+        node scripts/check-settings.mjs
         cd services/moderation && uvx ruff check src tests && uvx ruff format --check src tests
         TEST_DATABASE_URL=postgresql://moderation_test:moderation_test@127.0.0.1:5432/moderation_test uv run --group dev pytest -q
       '

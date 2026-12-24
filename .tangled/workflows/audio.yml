@@ -35,6 +35,7 @@ steps:
   - name: check
     command: |
       .tangled/ci/box run '
+        node scripts/check-settings.mjs
         bun install --frozen-lockfile
         cd services/audio && npm ci && npm run check && npm test
         node --experimental-strip-types --test scripts/*node-check.mjs

@@ -65,3 +65,7 @@ else
   echo "the live image has no commit tag ('$live'); not comparing $store"
 fi
 if [[ "$reconcile" == true ]]; then WORKER_DATABASE_URL="$ZIG_NEXT_MIGRATOR_DATABASE_URL" services/api/scripts/canary_reconcile; fi
+
+# a secret nothing reads is left over from something that is gone; unset it
+flyctl secrets list --app "$app" --json | node scripts/check-settings.mjs services/api
+FLY_API_TOKEN="$FLY_API_TOKEN_JAMS_NEXT" flyctl secrets list --app plyr-jams-next --json | node scripts/check-settings.mjs services/api
