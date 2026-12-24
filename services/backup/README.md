@@ -11,7 +11,7 @@ dumped. Everything it does is in [`backup`](backup).
   `recipients.txt`: nate's laptop and heavypad.
 - it reads the database as `plyr_backup`, which can't write.
 - a good run logs `postgres backup verified` to Logfire. The alert
-  "no good postgres backup" posts to Discord when 30 hours pass without one.
+  "no good postgres backup" posts to Discord when 28 hours pass without one.
 
 ## get data back
 

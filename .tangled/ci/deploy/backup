@@ -22,7 +22,9 @@ else
 fi
 
 for _ in $(seq 60); do
-  code="$(machine "first(.events[] | select(.type == \"exit\" and .timestamp > $since)) | .request.exit_event.exit_code")"
+  # Fly leaves exit_code out when it is 0
+  code="$(machine "first(.events[] | select(.type == \"exit\" and .timestamp > $since)) | .request.exit_event
+    | if .oom_killed or (.guest_signal // -1) > 0 then 1 else .exit_code // 0 end")"
   if [[ -n "$code" ]]; then
     echo "the backup exited with $code"
     exit "$code"
