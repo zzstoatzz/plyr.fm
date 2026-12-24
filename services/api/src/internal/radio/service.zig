@@ -10,6 +10,7 @@ const sampler = @import("sampler.zig");
 const clock = @import("clock.zig");
 const live = @import("live.zig");
 const store_module = @import("store.zig");
+const memory_module = @import("memory.zig");
 const tag_filter = @import("../domain/tag_filter.zig");
 const track = @import("../domain/track.zig");
 
@@ -24,6 +25,7 @@ pub const Service = struct {
     store: RadioStore,
     collections: store_module.Collections,
     probe: *live.Probe,
+    memory: *memory_module.Memory,
 
     pub const Request = struct {
         station: *const Station,
@@ -31,19 +33,21 @@ pub const Service = struct {
         catalog_only: bool = false,
     };
 
-    pub fn state(self: Service, arena: std.mem.Allocator, request: Request, now_us: i64) !State {
-        const governing = try self.stationClock(arena, request, now_us);
+    /// The station's state at `now_us`, as JSON.
+    pub fn answer(self: Service, arena: std.mem.Allocator, request: Request, now_us: i64) ![]const u8 {
+        const held = try self.memory.acquire(self, request, now_us);
+        // the state points into what is held, so it is written out first
+        defer self.memory.release(held);
+        return std.json.Stringify.valueAlloc(arena, try self.state(arena, held, request, now_us), .{});
+    }
 
-        var uris: std.ArrayList([]const u8) = .empty;
-        for (governing.rotation) |entry| try uris.append(arena, entry.uri);
-        if (governing.upcoming) |head| for (head) |entry| try uris.append(arena, entry.uri);
-        const hydrated = try self.store.tracks(arena, self.collections, uris.items);
-        var by_uri: std.StringHashMapUnmanaged(store_module.Hydrated) = .empty;
-        for (hydrated) |value| try by_uri.put(arena, value.value.record.uri, value);
+    fn state(self: Service, arena: std.mem.Allocator, held: memory_module.Held, request: Request, now_us: i64) !State {
+        const governing = onAir(held.governing(), now_us);
+        const by_uri = held.byUri();
 
         // a track taken down, made private or gated since the pin drops out
-        const rotation = try airable(arena, governing.rotation, &by_uri);
-        const upcoming = if (governing.upcoming) |head| try airable(arena, head, &by_uri) else null;
+        const rotation = try airable(arena, governing.rotation, by_uri);
+        const upcoming = if (governing.upcoming) |head| try airable(arena, head, by_uri) else null;
 
         const current = clock.window(rotation, governing.anchor_us, now_us);
         var next_buffer: [4]Entry = undefined;
@@ -82,17 +86,10 @@ pub const Service = struct {
         };
     }
 
-    const Governing = struct {
-        rotation: []const Entry,
-        anchor_us: i64,
-        /// the next rotation's head, during a handover grace window
-        upcoming: ?[]const Entry = null,
-    };
-
-    /// Handovers land on track boundaries: the first request of a period pins
-    /// its anchor at the moment the previous period's in-flight track ends,
-    /// and until then the previous rotation keeps playing.
-    fn stationClock(self: Service, arena: std.mem.Allocator, request: Request, now_us: i64) !Governing {
+    /// Handovers land on track boundaries: the first read of a period pins its
+    /// anchor at the moment the previous period's in-flight track ends, and
+    /// until then the previous rotation keeps playing.
+    pub fn stationClock(self: Service, arena: std.mem.Allocator, request: Request, now_us: i64) !memory_module.Governing {
         const period = clock.periodIndex(now_us);
         const period_start = clock.periodStart(period);
         const key: store_module.Key = .{ .station = request.station.slug, .size = request.size, .period = period };
@@ -116,12 +113,12 @@ pub const Service = struct {
                 period_start;
             anchor = try self.store.pinAnchor(key, proposed) orelse period_start;
         }
-        if (now_us < anchor.?) {
-            if (previous) |value| if (value.entries.len > 0)
-                return .{ .rotation = value.entries, .anchor_us = previous_anchor, .upcoming = rotation };
-            return .{ .rotation = rotation, .anchor_us = period_start };
-        }
-        return .{ .rotation = rotation, .anchor_us = anchor.? };
+        return .{
+            .rotation = rotation,
+            .anchor_us = anchor.?,
+            .previous = if (previous) |value| value.entries else &.{},
+            .previous_anchor_us = previous_anchor,
+        };
     }
 
     /// The first draw in a period is the period's rotation; a concurrent draw
@@ -133,6 +130,20 @@ pub const Service = struct {
         return self.store.pin(arena, key, drawn);
     }
 };
+
+const OnAir = struct {
+    rotation: []const Entry,
+    anchor_us: i64,
+    /// the next rotation's head, during a handover grace window
+    upcoming: ?[]const Entry = null,
+};
+
+fn onAir(governing: memory_module.Governing, now_us: i64) OnAir {
+    if (now_us >= governing.anchor_us) return .{ .rotation = governing.rotation, .anchor_us = governing.anchor_us };
+    if (governing.previous.len > 0)
+        return .{ .rotation = governing.previous, .anchor_us = governing.previous_anchor_us, .upcoming = governing.rotation };
+    return .{ .rotation = governing.rotation, .anchor_us = clock.periodStart(clock.periodIndex(now_us)) };
+}
 
 fn airable(arena: std.mem.Allocator, entries: []const Entry, by_uri: *const std.StringHashMapUnmanaged(store_module.Hydrated)) ![]Entry {
     var kept: std.ArrayList(Entry) = .empty;
@@ -323,11 +334,15 @@ test "file types and thumbnails" {
 }
 
 const FakeStore = struct {
+    /// outlives the reads, as the pins do
+    arena: std.mem.Allocator,
     candidates: []const station_module.Candidate,
     pins: std.AutoHashMapUnmanaged(i64, RadioStore.Pinned) = .empty,
     /// URIs `tracks` leaves out, as if taken down since the pin
     gone: []const []const u8 = &.{},
     draws: usize = 0,
+    reads: usize = 0,
+    down: bool = false,
 
     const vtable: RadioStore.VTable = .{ .corpus = corpus, .tracks = tracks, .pin = pin, .peek = peek, .pinAnchor = pinAnchor };
 
@@ -343,23 +358,26 @@ const FakeStore = struct {
 
     fn tracks(context: *anyopaque, allocator: std.mem.Allocator, _: store_module.Collections, uris: []const []const u8) store_module.Error![]store_module.Hydrated {
         const self: *FakeStore = @ptrCast(@alignCast(context));
+        self.reads += 1;
+        if (self.down) return error.IndexUnavailable;
         var out: std.ArrayList(store_module.Hydrated) = .empty;
         outer: for (uris) |uri| {
             for (self.gone) |gone| if (std.mem.eql(u8, gone, uri)) continue :outer;
-            try out.append(allocator, .{ .value = fixtureTrack(uri), .tags = &.{} });
+            try out.append(allocator, .{ .value = fixtureTrack(try allocator.dupe(u8, uri)), .tags = &.{} });
         }
         return out.toOwnedSlice(allocator);
     }
 
-    fn pin(context: *anyopaque, allocator: std.mem.Allocator, key: store_module.Key, entries: []const Entry) store_module.Error![]Entry {
+    fn pin(context: *anyopaque, _: std.mem.Allocator, key: store_module.Key, entries: []const Entry) store_module.Error![]Entry {
         const self: *FakeStore = @ptrCast(@alignCast(context));
-        const slot = try self.pins.getOrPut(allocator, key.period);
-        if (!slot.found_existing) slot.value_ptr.* = .{ .entries = try allocator.dupe(Entry, entries), .anchor_us = null };
+        const slot = try self.pins.getOrPut(self.arena, key.period);
+        if (!slot.found_existing) slot.value_ptr.* = .{ .entries = try memory_module.copyEntries(self.arena, entries), .anchor_us = null };
         return slot.value_ptr.entries;
     }
 
     fn peek(context: *anyopaque, _: std.mem.Allocator, key: store_module.Key) store_module.Error!?RadioStore.Pinned {
         const self: *FakeStore = @ptrCast(@alignCast(context));
+        if (self.down) return error.IndexUnavailable;
         return self.pins.get(key.period);
     }
 
@@ -385,6 +403,11 @@ const FakeStore = struct {
     }
 };
 
+/// What a client reads.
+fn ask(service: Service, arena: std.mem.Allocator, request: Service.Request, now_us: i64) !State {
+    return std.json.parseFromSliceLeaky(State, arena, try service.answer(arena, request, now_us), .{ .allocate = .alloc_always });
+}
+
 fn fakeCorpus(allocator: std.mem.Allocator, count: usize, duration: i64) ![]station_module.Candidate {
     const pool = try allocator.alloc(station_module.Candidate, count);
     for (pool, 0..) |*candidate, index| candidate.* = .{
@@ -404,14 +427,16 @@ test "a period's first draw is pinned and every later request hears the same loo
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var fake: FakeStore = .{ .candidates = try fakeCorpus(a, 30, 200) };
+    var fake: FakeStore = .{ .arena = a, .candidates = try fakeCorpus(a, 30, 200) };
     var probe: live.Probe = .{ .io = std.testing.io, .allocator = std.testing.allocator };
-    const service: Service = .{ .store = fake.store(), .collections = .{ .track = "fm.plyr.track", .profile = "p", .like = "l" }, .probe = &probe };
+    var memory: memory_module.Memory = .init(std.testing.allocator, std.testing.io);
+    defer memory.deinit();
+    const service: Service = .{ .store = fake.store(), .collections = .{ .track = "fm.plyr.track", .profile = "p", .like = "l" }, .probe = &probe, .memory = &memory };
     const request: Service.Request = .{ .station = station_module.get("loved").?, .catalog_only = true };
     const s = std.time.us_per_s;
     const now = clock.periodStart(100) + 30 * s;
-    const first = try service.state(a, request, now);
-    const later = try service.state(a, request, now + 250 * s);
+    const first = try ask(service, a, request, now);
+    const later = try ask(service, a, request, now + 250 * s);
     try std.testing.expectEqual(@as(usize, 1), fake.draws);
     try std.testing.expectEqual(first.rotation.len, later.rotation.len);
     // nothing aired before, so the loop starts at the period boundary
@@ -428,22 +453,24 @@ test "a new period waits for the crossing track, then starts its own loop" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var fake: FakeStore = .{ .candidates = try fakeCorpus(a, 30, 7) };
+    var fake: FakeStore = .{ .arena = a, .candidates = try fakeCorpus(a, 30, 7) };
     var probe: live.Probe = .{ .io = std.testing.io, .allocator = std.testing.allocator };
-    const service: Service = .{ .store = fake.store(), .collections = .{ .track = "fm.plyr.track", .profile = "p", .like = "l" }, .probe = &probe };
+    var memory: memory_module.Memory = .init(std.testing.allocator, std.testing.io);
+    defer memory.deinit();
+    const service: Service = .{ .store = fake.store(), .collections = .{ .track = "fm.plyr.track", .profile = "p", .like = "l" }, .probe = &probe, .memory = &memory };
     const request: Service.Request = .{ .station = station_module.get("loved").?, .catalog_only = true };
     const s = std.time.us_per_s;
     // durations of 7s never land exactly on a 4h boundary from the period start
-    _ = try service.state(a, request, clock.periodStart(100) + 10 * s);
+    _ = try ask(service, a, request, clock.periodStart(100) + 10 * s);
     const boundary = clock.periodStart(101);
-    const handover = try service.state(a, request, boundary + 1);
+    const handover = try ask(service, a, request, boundary + 1);
     const previous = fake.pins.get(100).?;
     const crossing = clock.crossingEnd(previous.entries, previous.anchor_us.?, boundary);
     try std.testing.expect(crossing > boundary);
     // during the grace window the old loop plays on and the new head is up next
     try std.testing.expectEqualStrings(fake.pins.get(101).?.entries[0].uri, handover.up_next[0].atproto_record_uri);
     try std.testing.expectEqual(crossing, fake.pins.get(101).?.anchor_us.?);
-    const after = try service.state(a, request, crossing);
+    const after = try ask(service, a, request, crossing);
     try std.testing.expectEqual(@as(?usize, 0), after.current_index);
     try std.testing.expectEqual(@as(i64, 0), after.progress_seconds);
 }
@@ -452,14 +479,18 @@ test "a track taken down after the pin drops out of the loop" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var fake: FakeStore = .{ .candidates = try fakeCorpus(a, 10, 100) };
+    var fake: FakeStore = .{ .arena = a, .candidates = try fakeCorpus(a, 10, 100) };
     var probe: live.Probe = .{ .io = std.testing.io, .allocator = std.testing.allocator };
-    const service: Service = .{ .store = fake.store(), .collections = .{ .track = "fm.plyr.track", .profile = "p", .like = "l" }, .probe = &probe };
+    var memory: memory_module.Memory = .init(std.testing.allocator, std.testing.io);
+    defer memory.deinit();
+    const service: Service = .{ .store = fake.store(), .collections = .{ .track = "fm.plyr.track", .profile = "p", .like = "l" }, .probe = &probe, .memory = &memory };
     const request: Service.Request = .{ .station = station_module.get("loved").?, .catalog_only = true };
     const now = clock.periodStart(5) + 1;
-    const before = try service.state(a, request, now);
+    const before = try ask(service, a, request, now);
     fake.gone = &.{before.rotation[0].atproto_record_uri};
-    const after = try service.state(a, request, now);
+    // the next reread, which runs whether or not anyone asks again
+    try memory.refresh(service, now + memory_module.refresh_us);
+    const after = try ask(service, a, request, now);
     try std.testing.expectEqual(before.rotation.len - 1, after.rotation.len);
     for (after.rotation) |entry| try std.testing.expect(!std.mem.eql(u8, entry.atproto_record_uri, fake.gone[0]));
 }
@@ -468,11 +499,106 @@ test "an empty station answers with nothing on air" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var fake: FakeStore = .{ .candidates = &.{} };
+    var fake: FakeStore = .{ .arena = a, .candidates = &.{} };
     var probe: live.Probe = .{ .io = std.testing.io, .allocator = std.testing.allocator };
-    const service: Service = .{ .store = fake.store(), .collections = .{ .track = "fm.plyr.track", .profile = "p", .like = "l" }, .probe = &probe };
-    const state = try service.state(a, .{ .station = station_module.get("firehose").?, .catalog_only = true }, clock.periodStart(1));
+    var memory: memory_module.Memory = .init(std.testing.allocator, std.testing.io);
+    defer memory.deinit();
+    const service: Service = .{ .store = fake.store(), .collections = .{ .track = "fm.plyr.track", .profile = "p", .like = "l" }, .probe = &probe, .memory = &memory };
+    const state = try ask(service, a, .{ .station = station_module.get("firehose").?, .catalog_only = true }, clock.periodStart(1));
     try std.testing.expect(state.current == null);
     try std.testing.expectEqual(@as(usize, 0), state.rotation.len);
     try std.testing.expectEqualStrings("firehose", state.station_slug);
+}
+
+test "stations are answered from memory, and a new one's songs are read before it airs" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var fake: FakeStore = .{ .arena = a, .candidates = try fakeCorpus(a, 30, 200) };
+    var probe: live.Probe = .{ .io = std.testing.io, .allocator = std.testing.allocator };
+    var memory: memory_module.Memory = .init(std.testing.allocator, std.testing.io);
+    defer memory.deinit();
+    const service: Service = .{ .store = fake.store(), .collections = .{ .track = "fm.plyr.track", .profile = "p", .like = "l" }, .probe = &probe, .memory = &memory };
+    const s = std.time.us_per_s;
+    const now = clock.periodStart(100) + 30 * s;
+    const loved: Service.Request = .{ .station = station_module.get("loved").?, .catalog_only = true };
+    for (0..5) |index| _ = try ask(service, a, loved, now + @as(i64, @intCast(index)) * s);
+    try std.testing.expectEqual(1, fake.reads);
+    // more loops than there is room for, each complete when it is first heard
+    for (1..memory_module.max_loops + 4) |size| {
+        const state = try ask(service, a, .{ .station = loved.station, .size = size, .catalog_only = true }, now + 5 * s);
+        try std.testing.expect(state.rotation.len > 0);
+        try std.testing.expect(state.current != null);
+    }
+    // nobody asks any more, so nothing is read for them
+    try memory.refresh(service, now + 3600 * s);
+    const reads = fake.reads;
+    try memory.refresh(service, now + 3602 * s);
+    try std.testing.expectEqual(reads, fake.reads);
+}
+
+test "a station plays on while the database can't answer, into the next period too" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var fake: FakeStore = .{ .arena = a, .candidates = try fakeCorpus(a, 30, 200) };
+    var probe: live.Probe = .{ .io = std.testing.io, .allocator = std.testing.allocator };
+    var memory: memory_module.Memory = .init(std.testing.allocator, std.testing.io);
+    defer memory.deinit();
+    const service: Service = .{ .store = fake.store(), .collections = .{ .track = "fm.plyr.track", .profile = "p", .like = "l" }, .probe = &probe, .memory = &memory };
+    const request: Service.Request = .{ .station = station_module.get("loved").?, .catalog_only = true };
+    const s = std.time.us_per_s;
+    const boundary = clock.periodStart(101);
+    const before = try ask(service, a, request, boundary - 20 * s);
+    fake.down = true;
+    try std.testing.expectError(error.IndexUnavailable, memory.refresh(service, boundary - 18 * s));
+    for ([_]i64{ -15, 1, 60, 200 }) |offset| {
+        const during = try ask(service, a, request, boundary + offset * s);
+        try std.testing.expectEqualStrings(before.rotation[0].atproto_record_uri, during.rotation[0].atproto_record_uri);
+        try std.testing.expect(live.parseTimestampUs(during.current_ends_at.?).? > boundary + offset * s);
+    }
+    // songs that can't be checked for takedowns don't play for ever
+    try std.testing.expectError(error.IndexUnavailable, ask(service, a, request, boundary + 400 * s));
+    fake.down = false;
+    _ = try ask(service, a, request, boundary + 402 * s);
+    try std.testing.expect(fake.pins.contains(101));
+}
+
+test "answers stay whole while their songs are being reread" {
+    var fixtures = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer fixtures.deinit();
+    var fake: FakeStore = .{ .arena = fixtures.allocator(), .candidates = try fakeCorpus(fixtures.allocator(), 30, 200) };
+    var probe: live.Probe = .{ .io = std.testing.io, .allocator = std.testing.allocator };
+    var memory: memory_module.Memory = .init(std.testing.allocator, std.testing.io);
+    defer memory.deinit();
+    const service: Service = .{ .store = fake.store(), .collections = .{ .track = "fm.plyr.track", .profile = "p", .like = "l" }, .probe = &probe, .memory = &memory };
+    const request: Service.Request = .{ .station = station_module.get("loved").?, .catalog_only = true };
+    const now = clock.periodStart(100) + 30 * std.time.us_per_s;
+    {
+        // pinned up front: the fake's pins aren't made for threads
+        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        defer arena.deinit();
+        const pinned = try service.stationClock(fixtures.allocator(), request, now);
+        try std.testing.expect(pinned.rotation.len > 0);
+        _ = try ask(service, arena.allocator(), request, now);
+    }
+    var wrong: std.atomic.Value(usize) = .init(0);
+    const Listener = struct {
+        fn listen(target: Service, wanted: Service.Request, at: i64, bad: *std.atomic.Value(usize)) void {
+            for (0..100) |_| {
+                var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+                defer arena.deinit();
+                const state = ask(target, arena.allocator(), wanted, at) catch {
+                    _ = bad.fetchAdd(1, .monotonic);
+                    continue;
+                };
+                if (state.rotation.len == 0 or !std.mem.eql(u8, state.rotation[0].title, "song")) _ = bad.fetchAdd(1, .monotonic);
+            }
+        }
+    };
+    var listeners: [4]std.Thread = undefined;
+    for (&listeners) |*listener| listener.* = try std.Thread.spawn(.{}, Listener.listen, .{ service, request, now, &wrong });
+    for (0..200) |_| try memory.refresh(service, now);
+    for (listeners) |listener| listener.join();
+    try std.testing.expectEqual(0, wrong.load(.monotonic));
 }

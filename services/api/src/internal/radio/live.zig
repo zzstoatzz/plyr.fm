@@ -14,7 +14,7 @@ const log = std.log.scoped(.radio_live);
 
 /// short enough to notice going on or off air promptly; long enough that the
 /// broadcaster sees a trickle
-const cache_us: i64 = 5 * std.time.us_per_s;
+pub const cache_us: i64 = 5 * std.time.us_per_s;
 const probe_timeout_ns: u64 = 3 * std.time.ns_per_s;
 /// how stale the newest segment may be before the stream counts as stopped;
 /// generous next to a 4s segment so a slow encoder tick isn't an outage
@@ -38,23 +38,21 @@ const Cached = struct {
 pub const Probe = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
+    /// guards `cached`; never held while asking the broadcaster
     mutex: std.Io.Mutex = .init,
+    /// held while asking, so concurrent requests ask once
+    asking: std.Io.Mutex = .init,
     /// keyed by health URL; the lineup has one broadcasting station
     cached: std.StringHashMapUnmanaged(Cached) = .empty,
 
     /// The broadcast if it is airing, copied into `arena`; null when off air.
+    /// `refresh` keeps the answer current while anyone listens; one twice its
+    /// window old is asked again here.
     pub fn get(self: *Probe, arena: std.mem.Allocator, source: LiveSource) !?Broadcast {
+        if (self.age(source) >= 2 * cache_us) self.refresh(source);
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
-        const now_us = std.Io.Timestamp.now(self.io, .real).toMicroseconds();
-        const slot = try self.cached.getOrPut(self.allocator, source.health_url);
-        if (!slot.found_existing or now_us - slot.value_ptr.checked_us >= cache_us) {
-            if (slot.found_existing) self.release(slot.value_ptr.*);
-            // one probe per window: the lock holds concurrent requests until it lands
-            slot.value_ptr.* = self.probe(source);
-            slot.value_ptr.checked_us = std.Io.Timestamp.now(self.io, .real).toMicroseconds();
-        }
-        const value = slot.value_ptr.*;
+        const value = self.cached.get(source.health_url) orelse return null;
         if (!value.on_air) return null;
         return .{
             .stream_url = source.stream_url,
@@ -62,6 +60,28 @@ pub const Probe = struct {
             .started_at = if (value.started_at) |text| try arena.dupe(u8, text) else null,
             .artwork_url = if (value.artwork_url) |text| try arena.dupe(u8, text) else null,
         };
+    }
+
+    /// Asks the broadcaster again once the answer is due, one caller at a time;
+    /// `get` reads the old answer meanwhile.
+    pub fn refresh(self: *Probe, source: LiveSource) void {
+        self.asking.lockUncancelable(self.io);
+        defer self.asking.unlock(self.io);
+        if (self.age(source) < cache_us) return;
+        var value = self.probe(source);
+        value.checked_us = std.Io.Timestamp.now(self.io, .real).toMicroseconds();
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        const slot = self.cached.getOrPut(self.allocator, source.health_url) catch return self.release(value);
+        if (slot.found_existing) self.release(slot.value_ptr.*);
+        slot.value_ptr.* = value;
+    }
+
+    fn age(self: *Probe, source: LiveSource) i64 {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        const value = self.cached.get(source.health_url) orelse return std.math.maxInt(i64);
+        return std.Io.Timestamp.now(self.io, .real).toMicroseconds() - value.checked_us;
     }
 
     fn release(self: *Probe, value: Cached) void {

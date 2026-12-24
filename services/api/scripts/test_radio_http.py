@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import uuid
 from urllib.parse import urlsplit, urlunsplit
 
@@ -221,7 +222,7 @@ def exercise(database_url: str) -> None:
                 t["atproto_record_uri"] for t in rotation
             ]
 
-            # a track taken down after the pin leaves the loop at once
+            # a track taken down after the pin leaves the loop within seconds
             gone = rotation[0]["atproto_record_uri"]
             db.execute(
                 "UPDATE plyr_index.track_policies SET moderation_decision = 'exclude' "
@@ -234,8 +235,13 @@ def exercise(database_url: str) -> None:
                 "VALUES (%s, 'exclude', 'moderation_log', 1) ON CONFLICT DO NOTHING",
                 (gone,),
             )
-            after = get("/radio/state?catalog_only=true")
-            assert gone not in [t["atproto_record_uri"] for t in after["rotation"]]
+            deadline = time.monotonic() + 5
+            while True:
+                after = get("/radio/state?catalog_only=true")
+                if gone not in [t["atproto_record_uri"] for t in after["rotation"]]:
+                    break
+                assert time.monotonic() < deadline, "a takedown stayed on the air"
+                time.sleep(0.2)
             assert len(after["rotation"]) == len(rotation) - 1
 
             # slop is only the hidden-tag tracks, and loved never has them

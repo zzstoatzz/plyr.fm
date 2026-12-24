@@ -46,12 +46,11 @@ pub fn handle(
             };
             const configured = service orelse return response.apiError(request, .service_unavailable, request_id, cors);
             const now_us = std.Io.Timestamp.now(io, .real).toMicroseconds();
-            const state = configured.state(allocator, parsed, now_us) catch |err| switch (err) {
+            const body = configured.answer(allocator, parsed, now_us) catch |err| switch (err) {
                 error.OutOfMemory => return err,
                 error.CorruptProjection => return response.apiError(request, .internal_error, request_id, cors),
                 else => return response.apiError(request, .service_unavailable, request_id, cors),
             };
-            const body = try std.json.Stringify.valueAlloc(allocator, state, .{});
             // every listener polls; let shared caches hold an answer briefly
             return response.jsonWithHeaders(request, .ok, body, request_id, cors, &.{
                 .{ .name = "cache-control", .value = "public, max-age=2" },
@@ -137,5 +136,6 @@ test {
     _ = @import("../internal/radio/clock.zig");
     _ = @import("../internal/radio/live.zig");
     _ = @import("../internal/radio/service.zig");
+    _ = @import("../internal/radio/memory.zig");
     _ = @import("../internal/radio/postgres_store.zig");
 }

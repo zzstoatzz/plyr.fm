@@ -9,6 +9,8 @@ const postgres_track_suggestions = @import("internal/index/postgres_track_sugges
 const postgres_playlist_suggestions = @import("internal/index/postgres_playlist_suggestion_store.zig");
 const postgres_radio = @import("internal/radio/postgres_store.zig");
 const radio_live = @import("internal/radio/live.zig");
+const radio_memory_module = @import("internal/radio/memory.zig");
+const radio_service = @import("internal/radio/service.zig");
 const track_record_json = @import("internal/index/track_record_json_store.zig");
 const postgres_likes = @import("internal/index/postgres_like_query_store.zig");
 const postgres_comments = @import("internal/index/postgres_comment_query_store.zig");
@@ -104,6 +106,17 @@ pub fn main() !void {
     else
         null;
     var radio_probe: radio_live.Probe = .{ .io = io, .allocator = allocator };
+    var radio_memory: radio_memory_module.Memory = .init(allocator, io);
+    const radio: ?radio_service.Service = if (postgres_radio_store) |*store| .{
+        .store = store.store(),
+        .collections = .{
+            .track = settings.track_collection,
+            .profile = settings.profile_collection,
+            .like = settings.like_collection,
+        },
+        .probe = &radio_probe,
+        .memory = &radio_memory,
+    } else null;
     var postgres_track_record_json_store: ?track_record_json.PostgresStore = if (postgres_store) |*store|
         .{ .pool = store.pool }
     else
@@ -228,6 +241,7 @@ pub fn main() !void {
         },
         .api => {
             if (space_index) |*index| if (settings.managed_space) |space| @import("internal/space/storefront_warmer.zig").spawnBeside(io, &space_caches, space.plc_url, index, space.policy_collection);
+            if (radio) |service| radio_memory_module.spawnBeside(io, service);
             try server.run(io, settings.port, .{
                 .max_connections = settings.max_connections,
                 .handler_threads = settings.handler_threads,
@@ -239,15 +253,7 @@ pub fn main() !void {
                 .track_chart_store = track_chart_store,
                 .track_suggestion_store = track_suggestion_store,
                 .playlist_suggestion_store = playlist_suggestion_store,
-                .radio = if (postgres_radio_store) |*store| .{
-                    .store = store.store(),
-                    .collections = .{
-                        .track = settings.track_collection,
-                        .profile = settings.profile_collection,
-                        .like = settings.like_collection,
-                    },
-                    .probe = &radio_probe,
-                } else null,
+                .radio = radio,
                 .track_record_json_store = track_record_json_store,
                 .like_store = like_store,
                 .comment_store = comment_store,
