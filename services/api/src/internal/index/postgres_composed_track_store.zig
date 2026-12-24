@@ -68,7 +68,7 @@ pub const PostgresComposedTrackStore = struct {
         const self: *PostgresComposedTrackStore = @ptrCast(@alignCast(context));
         const conn = self.pool.acquire() catch return error.IndexUnavailable;
         defer self.pool.release(conn);
-        var result = conn.queryOpts(catalog_query, .{ collection, self.profile_collection, self.like_collection, @as(i64, @intCast(limit)) }, .{ .cache_name = "plyr_catalog_query" }) catch |err| {
+        var result = conn.query(catalog_query, .{ collection, self.profile_collection, self.like_collection, @as(i64, @intCast(limit)) }) catch |err| {
             logQueryError(conn, "catalog query failed", err);
             return postgres_read.failure(conn, err);
         };
@@ -99,7 +99,7 @@ pub const PostgresComposedTrackStore = struct {
         const self: *PostgresComposedTrackStore = @ptrCast(@alignCast(context));
         const conn = self.pool.acquire() catch return error.IndexUnavailable;
         defer self.pool.release(conn);
-        var result = conn.queryOpts(tags_query, .{ collection, @as(i64, @intCast(limit)), if (after) |c| c.plays else @as(?i64, null), if (after) |c| c.name else @as(?[]const u8, null) }, .{ .cache_name = "plyr_tags_query" }) catch |err| return postgres_read.failure(conn, err);
+        var result = conn.query(tags_query, .{ collection, @as(i64, @intCast(limit)), if (after) |c| c.plays else @as(?i64, null), if (after) |c| c.name else @as(?[]const u8, null) }) catch |err| return postgres_read.failure(conn, err);
         defer result.deinit();
         var data: std.ArrayList(store_module.Tag) = .empty;
         errdefer data.deinit(allocator);
@@ -134,7 +134,7 @@ pub const PostgresComposedTrackStore = struct {
         defer self.pool.release(conn);
         const limit: i64 = @intCast(request.limit);
         var result = if (request.after) |after|
-            conn.queryOpts(liked_after_query, .{
+            conn.query(liked_after_query, .{
                 request.track_collection,
                 self.profile_collection,
                 self.like_collection,
@@ -142,18 +142,18 @@ pub const PostgresComposedTrackStore = struct {
                 after.created_at_us,
                 after.at_uri,
                 limit,
-            }, .{ .cache_name = "plyr_liked_after_query" }) catch |err| {
+            }) catch |err| {
                 logQueryError(conn, "composed liked-track query failed", err);
                 return postgres_read.failure(conn, err);
             }
         else
-            conn.queryOpts(liked_query, .{
+            conn.query(liked_query, .{
                 request.track_collection,
                 self.profile_collection,
                 self.like_collection,
                 request.actor_did,
                 limit,
-            }, .{ .cache_name = "plyr_liked_query" }) catch |err| {
+            }) catch |err| {
                 logQueryError(conn, "composed liked-track query failed", err);
                 return postgres_read.failure(conn, err);
             };
@@ -223,12 +223,12 @@ pub const PostgresComposedTrackStore = struct {
         };
         defer self.pool.release(conn);
         var query_row = (switch (lookup) {
-            .uri => |at_uri| conn.rowOpts(if (include_tags) detail_query else lookup_query, .{
+            .uri => |at_uri| conn.row(if (include_tags) detail_query else lookup_query, .{
                 at_uri, self.profile_collection, self.like_collection,
-            }, .{ .cache_name = if (include_tags) "plyr_detail_query" else "plyr_track_lookup" }),
-            .legacy => |legacy| conn.rowOpts(legacy_detail_query, .{
+            }),
+            .legacy => |legacy| conn.row(legacy_detail_query, .{
                 legacy.id, self.profile_collection, self.like_collection, legacy.collection,
-            }, .{ .cache_name = "plyr_legacy_detail_query" }),
+            }),
         }) catch |err| {
             if (conn.err) |pg_err|
                 std.log.err("composed track lookup failed: {}: {s}", .{ err, pg_err.message })
@@ -273,7 +273,7 @@ pub const PostgresComposedTrackStore = struct {
         const ranked = request.scope == .discovery and request.tags.len > 1;
         var result = switch (request.scope) {
             .discovery => if (request.after) |after|
-                conn.queryOpts(if (ranked) ranked_sql.after_query else discovery_after_query, .{
+                conn.query(if (ranked) ranked_sql.after_query else discovery_after_query, .{
                     request.collection,
                     self.profile_collection,
                     self.like_collection,
@@ -282,24 +282,24 @@ pub const PostgresComposedTrackStore = struct {
                     after.created_at_us,
                     after.at_uri,
                     limit,
-                }, .{ .cache_name = if (ranked) "plyr_ranked_after_query" else "plyr_discovery_after_query" }) catch |err| {
+                }) catch |err| {
                     logQueryError(conn, "composed discovery query failed", err);
                     return postgres_read.failure(conn, err);
                 }
             else
-                conn.queryOpts(if (ranked) ranked_sql.query else discovery_query, .{
+                conn.query(if (ranked) ranked_sql.query else discovery_query, .{
                     request.collection,
                     self.profile_collection,
                     self.like_collection,
                     request.tags,
                     request.hidden_tags,
                     limit,
-                }, .{ .cache_name = if (ranked) "plyr_ranked_query" else "plyr_discovery_query" }) catch |err| {
+                }) catch |err| {
                     logQueryError(conn, "composed discovery query failed", err);
                     return postgres_read.failure(conn, err);
                 },
             .artist => |artist_did| if (request.after) |after|
-                conn.queryOpts(artist_after_query, .{
+                conn.query(artist_after_query, .{
                     request.collection,
                     self.profile_collection,
                     self.like_collection,
@@ -308,19 +308,19 @@ pub const PostgresComposedTrackStore = struct {
                     after.created_at_us,
                     after.at_uri,
                     limit,
-                }, .{ .cache_name = "plyr_artist_after_query" }) catch |err| {
+                }) catch |err| {
                     logQueryError(conn, "composed artist catalogue query failed", err);
                     return postgres_read.failure(conn, err);
                 }
             else
-                conn.queryOpts(artist_query, .{
+                conn.query(artist_query, .{
                     request.collection,
                     self.profile_collection,
                     self.like_collection,
                     request.tags,
                     artist_did,
                     limit,
-                }, .{ .cache_name = "plyr_artist_query" }) catch |err| {
+                }) catch |err| {
                     logQueryError(conn, "composed artist catalogue query failed", err);
                     return postgres_read.failure(conn, err);
                 },
@@ -1927,12 +1927,12 @@ test "composed PostgreSQL reads use verified records and authoritative account s
         try std.testing.expectEqual(@as(usize, 1), present.len);
         try std.testing.expectEqualStrings(pds_only_uri, present[0].value.record.uri);
     }
-    var prepared = (try pool.row(
-        "SELECT generic_plans + custom_plans FROM pg_prepared_statements WHERE name = 'plyr_discovery_query'",
-        .{},
-    )).?;
-    try std.testing.expect(try prepared.get(i64, 0) >= 16);
-    try prepared.deinit();
+    // Every read is planned for the values it was given. A statement kept by name
+    // gets one plan for all of them after a few runs, and for these queries that
+    // plan reads every track.
+    var named = (try pool.row("SELECT count(*) FROM pg_prepared_statements WHERE name <> ''", .{})).?;
+    try std.testing.expectEqual(@as(i64, 0), try named.get(i64, 0));
+    try named.deinit();
 }
 
 fn requireDisposableDatabase(pool: *pg.Pool, allocator: std.mem.Allocator) !void {

@@ -16,7 +16,7 @@ fn resolveOnce(context: *anyopaque, allocator: std.mem.Allocator, uris: []const 
     if (uris.len == 0) return &.{};
     const conn = self.pool.acquire() catch return error.IndexUnavailable;
     defer self.pool.release(conn);
-    var result = conn.queryOpts(resolve_query, .{ uris, self.profile_collection, self.like_collection }, .{ .cache_name = "plyr_resolve_query" }) catch |err| return postgres_read.failure(conn, err);
+    var result = conn.query(resolve_query, .{ uris, self.profile_collection, self.like_collection }) catch |err| return postgres_read.failure(conn, err);
     defer result.deinit();
     var values: std.ArrayList(track.Track) = .empty;
     errdefer values.deinit(allocator);
@@ -39,13 +39,13 @@ fn latestByArtistsOnce(context: *anyopaque, allocator: std.mem.Allocator, collec
     if (dids.len == 0 or limit == 0) return &.{};
     const conn = self.pool.acquire() catch return error.IndexUnavailable;
     defer self.pool.release(conn);
-    var result = conn.queryOpts(latest_by_artists_query, .{
+    var result = conn.query(latest_by_artists_query, .{
         collection,
         self.profile_collection,
         self.like_collection,
         dids,
         @as(i64, @intCast(limit)),
-    }, .{ .cache_name = "plyr_latest_by_artists_query" }) catch |err| {
+    }) catch |err| {
         composed.logQueryError(conn, "composed latest-by-artists query failed", err);
         return postgres_read.failure(conn, err);
     };

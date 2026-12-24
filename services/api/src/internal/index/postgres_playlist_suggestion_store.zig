@@ -29,7 +29,7 @@ pub const PostgresPlaylistSuggestionStore = struct {
         const self: *PostgresPlaylistSuggestionStore = @ptrCast(@alignCast(context));
         const conn = self.pool.acquire() catch return error.IndexUnavailable;
         defer self.pool.release(conn);
-        var result = conn.queryOpts(suggestion_query, .{
+        var result = conn.query(suggestion_query, .{
             request.track_collection,
             request.profile_collection,
             request.like_collection,
@@ -39,7 +39,7 @@ pub const PostgresPlaylistSuggestionStore = struct {
             request.viewer orelse "",
             request.words,
             request.list_collection,
-        }, .{ .cache_name = "plyr_playlist_suggestions" }) catch |err| {
+        }) catch |err| {
             std.log.err("playlist suggestion query failed: {}: {s}", .{ err, if (conn.err) |pg_err| pg_err.message else "" });
             return postgres_read.failure(conn, err);
         };
