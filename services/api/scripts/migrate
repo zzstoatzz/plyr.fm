@@ -2,10 +2,9 @@
 # Applies services/api/migrations/*.sql in order, each in its own transaction,
 # recording what ran in plyr_zig.schema_migrations.
 #
-# These schemas (plyr_index, plyr_auth, plyr_command) belong to the Zig
-# backend. Historically they were applied on top of the Python backend's
-# public schema (early migrations grant on it, and 0023 seeds actor identities
-# from public.artists when present); the zig runtime itself no longer reads it.
+# The plyr_* schemas belong to the Zig backend. The early migrations were
+# applied on top of the Python backend's public schema and still name its
+# tables, so a new database loads scripts/legacy_schema.sql first; 0083 drops them.
 #
 # Guard: the target database must carry an explicit marker comment, set once
 # by hand on the dedicated database (a Neon branch does not inherit a comment

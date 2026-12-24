@@ -1,6 +1,5 @@
 -- The empty public tables migrations 0010-0023 grant on and import from. They
--- belonged to the retired python backend; production still has them, a fresh
--- database does not. Load this before scripts/migrate on a new database.
+-- belonged to the retired python backend, and 0083 drops them again. Load this before scripts/migrate on a new database.
 CREATE TABLE public.artists (
     did VARCHAR PRIMARY KEY,
     handle VARCHAR NOT NULL,
