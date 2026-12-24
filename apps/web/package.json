@@ -33,6 +33,7 @@
     "check:tab-reads": "node scripts/check-tab-reads.cjs",
     "check:track-row": "node scripts/check-track-row.cjs",
     "check:page-fit": "node scripts/check-page-fit.cjs",
+    "check:lost": "node scripts/check-lost.cjs",
     "check:handle-typeahead": "node scripts/check-handle-typeahead.cjs"
   },
   "devDependencies": {

@@ -3,7 +3,7 @@ import { RepoResponseError } from './publishing/repo-rpc.ts';
 /** An error whose message was written for the person using plyr.fm. Only these reach the screen word for word. */
 export class PlainError extends Error {}
 
-const OFFLINE = "plyr.fm can't be reached. check your connection and try again.";
+export const OFFLINE = "plyr.fm can't be reached. check your connection and try again.";
 const offline = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline/i;
 
 /**

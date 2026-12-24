@@ -2,6 +2,7 @@
 	import { PlainError } from '@plyr/next-core/plain-error';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { onMount, untrack } from 'svelte';
 	import { resolveHandle } from '@plyr/next-core/auth-state';
 	import { JamAccessDenied, JamNotStarted, parseJamTrackSnapshot, type InitialJam } from '@plyr/next-core/jam-space';
@@ -173,7 +174,8 @@
 <section class="page-content jam">
 	<h1>jam room</h1>
 	{#if !room}
-		<p role="alert">this jam link is invalid.</p>
+		<p role="alert">this jam link doesn't work. ask whoever sent it for a new one.</p>
+		<a class="text-button" href={resolve('/')}>go home</a>
 	{:else if !account.ready}
 		<Loading label="checking sign-in" inline />
 	{:else if !account.did}

@@ -1,4 +1,6 @@
 import type { HandleClientError } from '@sveltejs/kit';
+import { OFFLINE } from '@plyr/next-core/plain-error';
+import { reachable } from '$lib/reach';
 
 // A deploy replaces every hashed chunk. A tab that loaded the page before it
 // (or an edge that served the page a moment ahead of its chunks) then fails to
@@ -7,7 +9,7 @@ import type { HandleClientError } from '@sveltejs/kit';
 const RELOADED_AT = 'plyr:stale-build-reload';
 
 const staleBuild = (error: unknown) =>
-	/dynamically imported module|importing a module script failed|module script/i.test(error instanceof Error ? error.message : String(error));
+	/dynamically imported module|importing a module script failed|module script|unable to preload css/i.test(error instanceof Error ? error.message : String(error));
 
 function reloadOnce(href: string): boolean {
 	try {
@@ -20,7 +22,12 @@ function reloadOnce(href: string): boolean {
 	return true;
 }
 
-export const handleError: HandleClientError = ({ error, event }) => {
-	// a failed navigation goes to the page that was asked for, on the current build
-	if (staleBuild(error)) reloadOnce(event.url.href);
+export const handleError: HandleClientError = async ({ error, event, status, message }) => {
+	if (staleBuild(error)) {
+		// no connection fails the same way, and loading the page again would swap the app, and what's playing, for the browser's own error
+		if (!(await reachable())) return { message: OFFLINE, offline: true };
+		// a failed navigation goes to the page that was asked for, on the current build
+		reloadOnce(event.url.href);
+	}
+	return { message: status === 404 ? message : "plyr.fm couldn't load this page." };
 };

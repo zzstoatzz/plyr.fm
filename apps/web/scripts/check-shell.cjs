@@ -432,7 +432,7 @@ async function loginScreen(browser) {
     await join.waitFor();
     assert.equal(await join.getAttribute('href'), '/login?return_to=' + encodeURIComponent(jam + '?join=1'));
     await page.goto(origin + jam + '~invalid');
-    await page.getByRole('alert').getByText('this jam link is invalid.').waitFor();
+    await page.getByRole('alert').getByText("this jam link doesn't work. ask whoever sent it for a new one.").waitFor();
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 }

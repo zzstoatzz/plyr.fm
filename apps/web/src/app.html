@@ -54,7 +54,8 @@
 					if (Date.now() - Number(sessionStorage.getItem('plyr-next:stale-reload') || 0) < 60000) return;
 					sessionStorage.setItem('plyr-next:stale-reload', String(Date.now()));
 				} catch (e) { return; }
-				location.reload();
+				// with no connection, reloading would swap the app for the browser's own error page
+				fetch('/', { method: 'HEAD', cache: 'no-store' }).then(function () { location.reload(); }, function () {});
 			});
 			// a collapsed desktop sidebar (lib/nav.ts) is in place from the first frame
 			try {
