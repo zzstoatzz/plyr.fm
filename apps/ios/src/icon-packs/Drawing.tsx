@@ -22,5 +22,5 @@ export function Drawing({ picture, slot, size }: { picture: Picture; slot?: Swap
   if (icon) return <Doodle icon={icon} size={size} color={theme.text} />;
   // plyr.fm's own when the drawing can't be shown, which is what the app wears then
   const Ours = icon === null && slot ? OUR_ICONS[slot] : undefined;
-  return Ours ? <OurIcons value><Ours size={size * 0.85} color={theme.muted} fill={slot === 'liked' ? theme.muted : 'none'} /></OurIcons> : <View style={{ width: size, height: size }} />;
+  return Ours ? <OurIcons value><Ours size={size * 0.65} color={theme.muted} fill={slot === 'liked' ? theme.muted : 'none'} /></OurIcons> : <View style={{ width: size, height: size }} />;
 }

@@ -7,6 +7,6 @@ export function useTabIcons() {
   const icons = useWornPack()?.icons;
   return <const T>(job: SwappableIcon, symbol: T) => {
     const drawing = icons?.[job];
-    return drawing ? { src: { uri: drawing.src, width: 28, height: 28, scale: PixelRatio.get() }, renderingMode: drawing.shape ? 'template' as const : 'original' as const } : { sf: symbol };
+    return drawing ? { src: { uri: drawing.src, width: 25, height: 25, scale: PixelRatio.get() }, renderingMode: drawing.shape ? 'template' as const : 'original' as const } : { sf: symbol };
   };
 }

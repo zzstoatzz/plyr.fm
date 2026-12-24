@@ -62,14 +62,15 @@ export function matchAccent(pixels: Pixels, accent: string): Pixels {
 	});
 }
 
-const PAPER = toLab(219, 217, 209);
+/** gray enough to see on a light page and a dark one */
+const OFF = toLab(142, 141, 136);
 
 /** A switch that is off: the drawing with the color taken out. */
 export function unlit(pixels: Pixels): Pixels {
 	return repaint(pixels, color => {
 		const ink = colored(color);
 		// even a pale ink gives up all its color; only how dark it is stays
-		return [color[0] * (1 - ink) + PAPER[0] * ink, PAPER[1], PAPER[2]];
+		return [color[0] * (1 - ink) + OFF[0] * ink, OFF[1], OFF[2]];
 	});
 }
 

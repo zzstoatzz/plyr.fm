@@ -85,7 +85,7 @@ function Pack({ pack }: { pack: IconPack }) {
         <View style={styles.icons}>{drawn.map(slot => {
           const other = missingPair(slot, item => !!icons[item]);
           return <View key={slot} style={styles.icon} accessible accessibilityLabel={iconLabel(slot)}>
-            <Drawing picture={icons[slot]!} slot={slot} size={38} />
+            <Drawing picture={icons[slot]!} slot={slot} size={50} />
             <Text numberOfLines={1} style={{ color: theme.text, fontSize: 13 * theme.scale }}>{iconLabel(slot)}</Text>
             {other ? <Text style={{ color: theme.muted, fontSize: 12 * theme.scale, textAlign: 'center' }}>needs {iconLabel(other)} too</Text> : null}
           </View>;
@@ -105,5 +105,5 @@ function Pack({ pack }: { pack: IconPack }) {
 
 const styles = StyleSheet.create({
   icons: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18, paddingTop: 16 },
-  icon: { width: '25%', alignItems: 'center', gap: 10, paddingHorizontal: 4 },
+  icon: { width: '25%', alignItems: 'center', gap: 5, paddingHorizontal: 4 },
 });

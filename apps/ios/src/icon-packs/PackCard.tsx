@@ -26,7 +26,7 @@ export function PackCard({ name, note, icons, on, href, onWear }: { name: string
       style={({ pressed }) => [styles.face, { backgroundColor: theme.background, opacity: pressed ? 0.7 : 1 }]}>
       <OurIcons value>{packFace(icons).map(slot => {
         const picture = icons[slot], Ours = OUR_ICONS[slot];
-        return <View key={slot} style={styles.cell}>{picture ? <Drawing picture={picture} slot={slot} size={36} /> : <Ours size={30} color={theme.faint} fill={slot === 'liked' ? theme.faint : 'none'} />}</View>;
+        return <View key={slot} style={styles.cell}>{picture ? <Drawing picture={picture} slot={slot} size={48} /> : <Ours size={30} color={theme.faint} fill={slot === 'liked' ? theme.faint : 'none'} />}</View>;
       })}</OurIcons>
     </Pressable>
     <View style={styles.foot}>

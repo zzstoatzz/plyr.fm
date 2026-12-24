@@ -18,8 +18,8 @@ export function useWornIcon(name: SwappableIcon | undefined): Painted | undefine
   return useSyncExternalStore(subscribe, () => ours || !name ? undefined : current?.icons[name]);
 }
 
-/** A round accent button holding only a drawing is the drawing: the disc would hide one in the accent's shades. */
-export function useBareDrawing(name: SwappableIcon | undefined): boolean {
+/** Whether a round button holds a drawing in its own colors: those sit on the player bar's disc, since they could vanish on the accent. */
+export function usePaintedDrawing(name: SwappableIcon | undefined): boolean {
   const drawing = useWornIcon(name);
   return !!drawing && !drawing.shape;
 }

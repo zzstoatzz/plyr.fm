@@ -10,7 +10,7 @@ export type Glyph = ComponentType<{ size?: number; color?: string; fill?: string
 function glyph(job: SwappableIcon, path: string): Glyph {
   function PlayerGlyph({ size = 24, color = '#000', flat }: { size?: number; color?: string; fill?: string; flat?: boolean }) {
     const drawing = useWornIcon(size < 17 ? undefined : job);
-    return drawing ? <Doodle icon={drawing} size={size} color={color} flat={flat} /> : <Svg width={size} height={size} viewBox="0 0 24 24" fill={color} aria-hidden><Path d={path} /></Svg>;
+    return drawing ? <Doodle icon={drawing} size={size} color={color} flat={flat} lean={job === 'play'} /> : <Svg width={size} height={size} viewBox="0 0 24 24" fill={color} aria-hidden><Path d={path} /></Svg>;
   }
   return Object.assign(PlayerGlyph, { job });
 }

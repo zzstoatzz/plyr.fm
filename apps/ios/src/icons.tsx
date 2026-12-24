@@ -92,7 +92,7 @@ function icon(Base: ComponentType<PhosphorProps>, job?: SwappableIcon, filled = 
   return function PlyrIcon({ size = 24, color, fill, strokeWidth, weight, style, off, flat }: IconProps) {
     const chosen = weight ?? (fill && fill !== 'none' && fill !== 'transparent' ? 'fill' : (strokeWidth ?? 2) >= 2.3 ? 'bold' : 'regular');
     const drawing = useWornIcon(size < 17 ? undefined : chosen === 'fill' ? filled : job);
-    return drawing ? <Doodle icon={drawing} size={size} color={color} off={off} flat={flat} style={style} /> : <Base size={size} color={color} weight={chosen} style={style} />;
+    return drawing ? <Doodle icon={drawing} size={size} color={color} off={off} flat={flat} lean={job === 'play'} style={style} /> : <Base size={size} color={color} weight={chosen} style={style} />;
   };
 }
 

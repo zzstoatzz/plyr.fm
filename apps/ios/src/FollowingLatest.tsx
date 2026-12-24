@@ -67,9 +67,9 @@ export function PlayOneFromEach({ tracks, onPlay, compact }: { tracks: Track[]; 
   return <Pressable accessibilityRole="button" accessibilityLabel="play one from each"
     onPress={() => { const order = shuffled(tracks, track => holdsCurrent(tracksContext([track]), player)); onPlay(order[0], order, followingLabel); }} style={styles.each}>
     {({ hovered, pressed }: { pressed: boolean; hovered?: boolean }) => compact
-      ? <View style={[styles.round, { backgroundColor: pressed ? theme.hover : theme.raised }]}><Shuffle size={16} color={theme.text} /></View>
+      ? <View style={[styles.round, { backgroundColor: pressed ? theme.hover : theme.raised }]}><Shuffle size={18} color={theme.text} /></View>
       : <>
-        <Shuffle size={16} color={hovered ? theme.text : theme.muted} />
+        <Shuffle size={17} color={hovered ? theme.text : theme.muted} />
         <Text style={{ color: hovered ? theme.text : theme.muted, fontSize: 13.5 * theme.scale, fontWeight: '600' }}>play one from each</Text>
       </>}
   </Pressable>;

@@ -119,7 +119,7 @@ export function EditPack() {
           const drawn = icons[item], Plain = OUR_ICONS[item];
           return <View key={item} style={styles.cell}><Pressable accessibilityRole="button" accessibilityLabel={`change ${iconLabel(item)}`} accessibilityState={{ selected: slot === item }} onPress={() => choose(item)}
             style={({ pressed }) => [styles.icon, { borderColor: slot === item ? theme.accent : theme.line, borderWidth: slot === item ? 2 : 1, backgroundColor: drawn || pressed ? theme.surface : 'transparent' }]}>
-            {drawn ? <Drawing picture={drawn} slot={item} size={30} /> : <Plain size={26} color={theme.muted} fill={item === 'liked' ? theme.muted : 'none'} />}
+            {drawn ? <Drawing picture={drawn} slot={item} size={42} /> : <Plain size={26} color={theme.muted} fill={item === 'liked' ? theme.muted : 'none'} />}
             <Text numberOfLines={1} style={{ color: drawn ? theme.text : theme.muted, fontSize: 12 * theme.scale }}>{iconLabel(item)}</Text>
           </Pressable></View>;
         })}</View>
@@ -127,7 +127,7 @@ export function EditPack() {
     </ScrollView>
     <View accessibilityLabel={`drawings for ${iconLabel(slot)}`} style={[styles.tray, wide ? styles.side : styles.below, { backgroundColor: theme.surface, borderColor: theme.line }]}>
       <View style={styles.chosen}>
-        {picture ? <Drawing picture={picture} slot={slot} size={26} /> : <Ours size={24} color={theme.text} fill={slot === 'liked' ? theme.text : 'none'} />}
+        {picture ? <Drawing picture={picture} slot={slot} size={32} /> : <Ours size={24} color={theme.text} fill={slot === 'liked' ? theme.text : 'none'} />}
         <View style={{ flex: 1 }}><Heading>{iconLabel(slot)}</Heading></View>
         <PlayerControl icon={CaretLeft} label="previous icon" onPress={() => step(-1)} />
         <PlayerControl icon={CaretRight} label="next icon" onPress={() => step(1)} />
@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
   name: { flex: 1, minWidth: 0, minHeight: 48, fontWeight: '700' },
   cells: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, paddingTop: 8 },
   cell: { width: `${100 / COLUMNS}%`, height: CELL, padding: 4 },
-  icon: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, paddingHorizontal: 4 },
+  icon: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 14, paddingHorizontal: 4 },
   tray: { overflow: 'hidden' },
   below: { height: '50%', borderTopWidth: 1, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
   side: { width: 380, borderLeftWidth: 1 },
