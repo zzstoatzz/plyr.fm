@@ -10,7 +10,6 @@ const application = @import("../internal/application/notifications.zig");
 const service_auth = @import("../internal/atproto/service_auth.zig");
 const service = @import("../internal/notification/service.zig");
 const NotificationStore = @import("../internal/notification/store.zig").NotificationStore;
-const Network = @import("../internal/space/network.zig").Network;
 
 const maximum_body_bytes = 4 * 1024;
 
@@ -98,13 +97,11 @@ fn authenticate(
     request_id: []const u8,
     cors: response.CorsPolicy,
 ) !?[]const u8 {
-    var network = Network.init(io, allocator, config.plc_url);
-    defer network.deinit();
     const now = std.Io.Timestamp.now(io, .real).toSeconds();
-    return service_auth.verify(allocator, now, token, .{
+    return service_auth.verifyWith(allocator, now, token, .{
         .audiences = config.audiences,
         .method = nsid,
-    }, network.keys()) catch |err| switch (err) {
+    }, config.keys) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.BadAudience => {
             try xrpcError(request, .unauthorized, "BadJwtAudience", "jwt audience does not match this service", request_id, cors);
@@ -140,7 +137,9 @@ fn xrpcError(
 test "notification routes match only the configured method names" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
-    const config = try service.Config.init(arena_state.allocator(), "did:web:api.example", null, "https://plc.directory", .{
+    var keys: service_auth.SigningKeys = .init(std.testing.allocator, std.testing.io, "https://plc.directory");
+    defer keys.deinit();
+    const config = try service.Config.init(arena_state.allocator(), "did:web:api.example", null, &keys, .{
         .track = "fm.plyr.track",
         .like = "fm.plyr.like",
         .profile = "fm.plyr.actor.profile",

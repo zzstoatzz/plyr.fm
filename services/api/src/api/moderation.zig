@@ -10,7 +10,6 @@ const bearer = @import("bearer.zig");
 const response = @import("response.zig");
 const query = @import("../internal/http/query.zig");
 const service_auth = @import("../internal/atproto/service_auth.zig");
-const Network = @import("../internal/space/network.zig").Network;
 const log = @import("../internal/moderation/log.zig");
 const PostgresModerationLog = @import("../internal/moderation/postgres_log.zig").PostgresModerationLog;
 const queue_store = @import("../internal/moderation/postgres_queue.zig");
@@ -45,7 +44,7 @@ pub const Method = enum {
 
 pub const Config = struct {
     audiences: []const []const u8,
-    plc_url: []const u8,
+    keys: *service_auth.SigningKeys,
     operators: []const []const u8,
     track_collection: []const u8,
     create_report: []const u8,
@@ -61,7 +60,7 @@ pub const Config = struct {
     pub fn init(
         allocator: std.mem.Allocator,
         audiences: []const []const u8,
-        plc_url: []const u8,
+        keys: *service_auth.SigningKeys,
         track_collection: []const u8,
         operators: []const []const u8,
     ) !Config {
@@ -71,7 +70,7 @@ pub const Config = struct {
         const prefix = track_collection[0 .. track_collection.len - suffix.len];
         return .{
             .audiences = audiences,
-            .plc_url = plc_url,
+            .keys = keys,
             .operators = operators,
             .track_collection = track_collection,
             .create_report = try allocator.print("{s}.moderation.createReport", .{prefix}),
@@ -392,13 +391,11 @@ fn authenticate(
     request_id: []const u8,
     cors: response.CorsPolicy,
 ) !?[]const u8 {
-    var network = Network.init(io, allocator, config.plc_url);
-    defer network.deinit();
     const now = std.Io.Timestamp.now(io, .real).toSeconds();
-    return service_auth.verify(allocator, now, token, .{
+    return service_auth.verifyWith(allocator, now, token, .{
         .audiences = config.audiences,
         .method = nsid,
-    }, network.keys()) catch |err| switch (err) {
+    }, config.keys) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.BadAudience => {
             try xrpcError(request, .unauthorized, "BadJwtAudience", "jwt audience does not match this service", request_id, cors);
@@ -436,7 +433,9 @@ test "moderation methods follow the record namespace" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const operators = try parseOperators(arena, "did:plc:nate, did:web:mod.example");
-    const config = try Config.init(arena, &.{"did:web:api.next.plyr.fm"}, "https://plc.directory", "fm.plyr.track", operators);
+    var keys: service_auth.SigningKeys = .init(std.testing.allocator, std.testing.io, "https://plc.directory");
+    defer keys.deinit();
+    const config = try Config.init(arena, &.{"did:web:api.next.plyr.fm"}, &keys, "fm.plyr.track", operators);
     try std.testing.expectEqual(Method.create_report, match(config, "/xrpc/fm.plyr.moderation.createReport").?);
     try std.testing.expectEqual(Method.emit_event, match(config, "/xrpc/fm.plyr.moderation.emitEvent").?);
     try std.testing.expectEqual(@as(?Method, null), match(config, "/xrpc/fm.plyr.moderation.takedown"));

@@ -6,6 +6,7 @@
 //! `fm.plyr.dev.notification.listNotifications`.
 
 const std = @import("std");
+const SigningKeys = @import("../atproto/service_auth.zig").SigningKeys;
 const store_module = @import("store.zig");
 
 pub const appview_service_id = @import("../space/managed_space.zig").appview_service_id;
@@ -17,14 +18,14 @@ pub const Config = struct {
     list_method: []const u8,
     count_method: []const u8,
     seen_method: []const u8,
-    plc_url: []const u8,
+    keys: *SigningKeys,
     collections: store_module.Collections,
 
     pub fn init(
         allocator: std.mem.Allocator,
         service_did: []const u8,
         public_did: ?[]const u8,
-        plc_url: []const u8,
+        keys: *SigningKeys,
         collections: store_module.Collections,
     ) !Config {
         const prefix = namespace(collections.track) orelse return error.UnsupportedTrackCollection;
@@ -41,7 +42,7 @@ pub const Config = struct {
             .list_method = try allocator.print("{s}.notification.listNotifications", .{prefix}),
             .count_method = try allocator.print("{s}.notification.getUnreadCount", .{prefix}),
             .seen_method = try allocator.print("{s}.notification.updateSeen", .{prefix}),
-            .plc_url = plc_url,
+            .keys = keys,
             .collections = collections,
         };
     }
@@ -58,7 +59,9 @@ test "notification methods follow the record namespace" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const config = try Config.init(arena, "did:web:api.next.plyr.fm", "did:web:api.plyr.fm", "https://plc.directory", .{
+    var keys: SigningKeys = .init(std.testing.allocator, std.testing.io, "https://plc.directory");
+    defer keys.deinit();
+    const config = try Config.init(arena, "did:web:api.next.plyr.fm", "did:web:api.plyr.fm", &keys, .{
         .track = "fm.plyr.track",
         .like = "fm.plyr.like",
         .profile = "fm.plyr.actor.profile",
@@ -69,7 +72,7 @@ test "notification methods follow the record namespace" {
     try std.testing.expectEqualStrings("did:web:api.next.plyr.fm", config.audiences[0]);
     try std.testing.expectEqualStrings("did:web:api.next.plyr.fm#plyr_appview", config.audiences[1]);
     try std.testing.expectEqualStrings("did:web:api.plyr.fm#plyr_appview", config.audiences[3]);
-    const dev = try Config.init(arena, "did:web:x", null, "https://plc.directory", .{ .track = "fm.plyr.dev.track", .like = "l", .profile = "p" });
+    const dev = try Config.init(arena, "did:web:x", null, &keys, .{ .track = "fm.plyr.dev.track", .like = "l", .profile = "p" });
     try std.testing.expectEqualStrings("fm.plyr.dev.notification.listNotifications", dev.list_method);
-    try std.testing.expectError(error.UnsupportedTrackCollection, Config.init(arena, "did:web:x", null, "u", .{ .track = "fm.plyr.song", .like = "l", .profile = "p" }));
+    try std.testing.expectError(error.UnsupportedTrackCollection, Config.init(arena, "did:web:x", null, &keys, .{ .track = "fm.plyr.song", .like = "l", .profile = "p" }));
 }

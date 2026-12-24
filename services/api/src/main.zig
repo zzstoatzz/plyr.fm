@@ -16,6 +16,7 @@ const postgres_likes = @import("internal/index/postgres_like_query_store.zig");
 const postgres_comments = @import("internal/index/postgres_comment_query_store.zig");
 const access_index = @import("internal/space/access_index.zig");
 const postgres_notifications = @import("internal/notification/postgres_store.zig");
+const service_auth = @import("internal/atproto/service_auth.zig");
 const notification_service_config = @import("internal/notification/service.zig");
 const postgres_playback = @import("internal/index/postgres_playback_store.zig");
 const postgres_search = @import("internal/index/postgres_search_store.zig");
@@ -176,8 +177,10 @@ pub fn main() !void {
         null;
     const notification_store = if (postgres_notification_store) |*store| store.store() else null;
     // notifications answer to the same service DID as the managed spaces
+    // the space's PLC directory, once for everything that checks who is asking
+    var signing_keys: ?service_auth.SigningKeys = if (settings.managed_space) |space| .init(allocator, io, space.plc_url) else null;
     const notification_service: ?notification_service_config.Config = if (settings.managed_space) |space|
-        try notification_service_config.Config.init(allocator, space.service_did, space.public_did, space.plc_url, .{
+        try notification_service_config.Config.init(allocator, space.service_did, space.public_did, &signing_keys.?, .{
             .track = settings.track_collection,
             .like = settings.like_collection,
             .profile = settings.profile_collection,
@@ -209,7 +212,7 @@ pub fn main() !void {
         try moderation_api.Config.init(
             allocator,
             notify.audiences,
-            notify.plc_url,
+            notify.keys,
             settings.track_collection,
             try moderation_api.parseOperators(allocator, if (std.c.getenv("MODERATION_OPERATOR_DIDS")) |raw| std.mem.span(raw) else ""),
         )

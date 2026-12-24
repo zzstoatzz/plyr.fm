@@ -9,6 +9,9 @@
 
 const std = @import("std");
 const zat = @import("zat");
+const signing_keys = @import("signing_keys.zig");
+pub const SigningKeys = signing_keys.SigningKeys;
+const service_auth = @This();
 
 /// Clock skew tolerated on expiry, in seconds.
 pub const expiry_skew_seconds = 30;
@@ -85,6 +88,8 @@ pub const Resolved = struct {
     previous_audience: ?[]const u8 = null,
     method: []const u8,
     plc_url: []const u8 = "https://plc.directory",
+    /// null reads the issuer's document for every token
+    keys: ?*SigningKeys = null,
 };
 
 /// A verified issuer and the `#atproto` key that signed its token, both owned
@@ -94,53 +99,65 @@ pub const Identity = struct { issuer: []const u8, public_key: []const u8 };
 
 pub const ResolvedError = error{ OutOfMemory, InvalidIdentity, IdentityUnavailable };
 
-/// `verify` against the issuer's current DID document. The token must also
+/// `verify` against the issuer's own DID document. The token must also
 /// declare `typ: JWT`, so a space delegation token (same key, other type) is
 /// never accepted as service auth. A document that cannot be fetched is
 /// `IdentityUnavailable`; every other failure is `InvalidIdentity`.
 pub fn verifyResolved(allocator: std.mem.Allocator, io: std.Io, token: []const u8, config: Resolved) ResolvedError!Identity {
     if (!declaresJwt(allocator, token)) return error.InvalidIdentity;
-    var resolver = zat.DidResolver.init(io, allocator);
-    defer resolver.deinit();
-    resolver.plc_url = config.plc_url;
-    var keys: DocumentKeys = .{ .resolver = &resolver };
+    var unkept: ?SigningKeys = if (config.keys == null) .init(allocator, io, config.plc_url) else null;
+    defer if (unkept) |*keys| keys.deinit();
     const now = std.Io.Timestamp.now(io, .real).toSeconds();
     const both = [_][]const u8{ config.audience, config.previous_audience orelse config.audience };
-    const issuer = verify(allocator, now, token, .{ .audiences = &both, .method = config.method }, keys.lookup()) catch |err| return switch (err) {
+    var account: Account = .{ .keys = config.keys orelse &unkept.?, .now = now };
+    const issuer = account.verify(allocator, token, .{ .audiences = &both, .method = config.method }) catch |err| return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
-        error.IssuerKeyUnavailable => if (keys.unresolved) error.IdentityUnavailable else error.InvalidIdentity,
+        error.IssuerKeyUnavailable => if (account.unavailable) error.IdentityUnavailable else error.InvalidIdentity,
         else => error.InvalidIdentity,
     };
-    return .{ .issuer = issuer, .public_key = keys.key orelse return error.InvalidIdentity };
+    const key = account.key orelse return error.InvalidIdentity;
+    return .{ .issuer = issuer, .public_key = try allocator.dupe(u8, key.multibase()) };
 }
 
-/// Keys from DID documents, only when the document is the issuer's own and
-/// the `#atproto` key is controlled by it. Remembers the key it handed out.
-const DocumentKeys = struct {
-    resolver: *zat.DidResolver,
-    key: ?[]const u8 = null,
-    unresolved: bool = false,
+/// `verify` with keys kept between requests.
+pub fn verifyWith(allocator: std.mem.Allocator, now: i64, token: []const u8, expectation: Expectation, keys: *SigningKeys) Error![]const u8 {
+    var account: Account = .{ .keys = keys, .now = now };
+    return account.verify(allocator, token, expectation);
+}
 
-    fn lookup(self: *DocumentKeys) KeyLookup {
-        return .{ .context = self, .lookup_fn = find };
+/// One token's issuer and the key found for it.
+const Account = struct {
+    keys: *SigningKeys,
+    now: i64,
+    key: ?signing_keys.Key = null,
+    reread: bool = false,
+    unavailable: bool = false,
+
+    fn verify(self: *Account, allocator: std.mem.Allocator, token: []const u8, expectation: Expectation) Error![]const u8 {
+        const lookup: KeyLookup = .{ .context = self, .lookup_fn = find };
+        return service_auth.verify(allocator, self.now, token, expectation, lookup) catch |err| switch (err) {
+            // the account may have a new key since this one was read
+            error.BadSignature => {
+                if (self.now - self.key.?.read_at < signing_keys.settled_s) return err;
+                self.reread = true;
+                return service_auth.verify(allocator, self.now, token, expectation, lookup);
+            },
+            else => return err,
+        };
     }
 
-    fn find(context: *anyopaque, allocator: std.mem.Allocator, did_text: []const u8) anyerror![]const u8 {
-        const self: *DocumentKeys = @ptrCast(@alignCast(context));
-        const did = zat.Did.parse(did_text) orelse return error.InvalidIdentity;
-        var document = self.resolver.resolve(did) catch |err| {
-            self.unresolved = switch (err) {
-                error.DidDocumentIdMismatch => false,
-                else => true,
+    fn find(context: *anyopaque, allocator: std.mem.Allocator, did: []const u8) anyerror![]const u8 {
+        const self: *Account = @ptrCast(@alignCast(context));
+        if (self.reread) self.keys.forget(did);
+        const found = if (self.reread) self.keys.read(did, self.now) else self.keys.find(did, self.now);
+        self.key = found catch |err| {
+            self.unavailable = switch (err) {
+                error.IdentityUnavailable => true,
+                error.InvalidIdentity, error.OutOfMemory => false,
             };
             return err;
         };
-        defer document.deinit();
-        if (!std.mem.eql(u8, document.id, did_text)) return error.InvalidIdentity;
-        const signing_key = document.signingKey() orelse return error.InvalidIdentity;
-        if (!std.mem.eql(u8, signing_key.controller, did_text)) return error.InvalidIdentity;
-        self.key = try allocator.dupe(u8, signing_key.public_key_multibase);
-        return allocator.dupe(u8, signing_key.public_key_multibase);
+        return allocator.dupe(u8, self.key.?.multibase());
     }
 };
 
@@ -298,4 +315,113 @@ test "resolved service auth only accepts tokens typed as JWT" {
     try std.testing.expect(!declaresJwt(std.testing.allocator, "eyJ0eXAiOiJhdHByb3RvLXNwYWNlLWRlbGVnYXRpb24rand0In0.e30.signature"));
     try std.testing.expect(!declaresJwt(std.testing.allocator, "e30.e30.signature"));
     try std.testing.expect(!declaresJwt(std.testing.allocator, "missing-separators"));
+}
+
+/// A PLC directory with one account, whose key and availability change.
+const TestDirectory = struct {
+    const did = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+
+    io: std.Io,
+    listener: std.Io.net.Server,
+    mutex: std.Io.Mutex = .init,
+    key: ?[]const u8,
+    reads: usize = 0,
+
+    fn serve(self: *TestDirectory) void {
+        while (true) self.answer() catch return;
+    }
+
+    fn answer(self: *TestDirectory) !void {
+        const stream = try self.listener.accept(self.io);
+        defer stream.close(self.io);
+        var read_buffer: [4096]u8 = undefined;
+        var reader = stream.reader(self.io, &read_buffer);
+        while (true) {
+            const line = try reader.interface.takeDelimiterInclusive('\n');
+            if (std.mem.eql(u8, line, "\r\n")) break;
+        }
+        var body_buffer: [1024]u8 = undefined;
+        const body: ?[]const u8 = blk: {
+            try self.mutex.lock(self.io);
+            defer self.mutex.unlock(self.io);
+            self.reads += 1;
+            const key = self.key orelse break :blk null;
+            break :blk try std.mem.print(&body_buffer, "{{\"id\":\"{s}\",\"verificationMethod\":[{{\"id\":\"{s}#atproto\",\"type\":\"Multikey\",\"controller\":\"{s}\",\"publicKeyMultibase\":\"{s}\"}}]}}", .{ did, did, did, key });
+        };
+        var write_buffer: [512]u8 = undefined;
+        var writer = stream.writer(self.io, &write_buffer);
+        const text: []const u8 = body orelse "";
+        const status = if (body == null) "500 Internal Server Error" else "200 OK";
+        try writer.interface.print("HTTP/1.1 {s}\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}", .{ status, text.len, text });
+        try writer.interface.flush();
+    }
+
+    fn become(self: *TestDirectory, key: ?[]const u8) void {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        self.key = key;
+    }
+
+    fn count(self: *TestDirectory) usize {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.reads;
+    }
+};
+
+test "kept keys answer without the directory, and a changed key replaces them" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var threaded = std.Io.Threaded.init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    const old = try zat.Keypair.fromSecretKey(.secp256k1, @splat(7));
+    const new = try zat.Keypair.fromSecretKey(.secp256k1, @splat(9));
+    var address = try std.Io.net.IpAddress.parse("127.0.0.1", 0);
+    var directory: TestDirectory = .{ .io = io, .listener = try address.listen(io, .{ .reuse_address = true }), .key = try testMultibase(arena, old) };
+    defer directory.listener.deinit(io);
+    var serving = try io.concurrent(TestDirectory.serve, .{&directory});
+    defer serving.cancel(io);
+    var keys: SigningKeys = .init(std.heap.smp_allocator, io, try arena.print("http://127.0.0.1:{d}", .{directory.listener.socket.address.getPort()}));
+    defer keys.deinit();
+
+    const expectation: Expectation = .{ .audiences = &.{"did:web:api.example"}, .method = "fm.plyr.test" };
+    const start: i64 = 1_800_000_000;
+    const Signed = struct {
+        fn token(a: std.mem.Allocator, pair: zat.Keypair, at: i64) ![]const u8 {
+            return signTestToken(a, pair, .{ .iss = TestDirectory.did, .aud = "did:web:api.example", .exp = at + 60, .lxm = "fm.plyr.test" });
+        }
+    };
+
+    for (0..5) |_| _ = try verifyWith(arena, start, try Signed.token(arena, old, start), expectation, &keys);
+    try std.testing.expectEqual(1, directory.count());
+
+    // a forged token doesn't send plyr to the directory while the key is this new
+    try std.testing.expectError(error.BadSignature, verifyWith(arena, start + 1, try Signed.token(arena, new, start), expectation, &keys));
+    try std.testing.expectEqual(1, directory.count());
+
+    // the account changes its key: the new one works on its first request, and the old one stops
+    directory.become(try testMultibase(arena, new));
+    var now = start + 60;
+    _ = try verifyWith(arena, now, try Signed.token(arena, new, now), expectation, &keys);
+    try std.testing.expectError(error.BadSignature, verifyWith(arena, now, try Signed.token(arena, old, now), expectation, &keys));
+    try std.testing.expectEqual(2, directory.count());
+
+    // an account that is around has its key read again on the side
+    directory.become(try testMultibase(arena, old));
+    now += 6 * 60;
+    _ = try verifyWith(arena, now, try Signed.token(arena, new, now), expectation, &keys);
+    for (0..500) |_| {
+        if (keys.kept.get(TestDirectory.did).?.read_at == now) break;
+        try io.sleep(.fromMilliseconds(10), .awake);
+    }
+    try std.testing.expectError(error.BadSignature, verifyWith(arena, now, try Signed.token(arena, new, now), expectation, &keys));
+    try std.testing.expectEqual(3, directory.count());
+
+    // a key too old to trust isn't used even when the directory is down
+    directory.become(null);
+    now += signing_keys.gone_s;
+    try std.testing.expectError(error.IssuerKeyUnavailable, verifyWith(arena, now, try Signed.token(arena, old, now), expectation, &keys));
 }

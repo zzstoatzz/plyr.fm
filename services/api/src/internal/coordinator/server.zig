@@ -1,6 +1,7 @@
 const std = @import("std");
 const websocket = @import("websocket");
 const auth = @import("../jams/auth.zig");
+const service_auth = @import("../atproto/service_auth.zig");
 const model = @import("../jams/model.zig");
 const protocol = @import("../jams/protocol.zig");
 const room_store = @import("../jams/store.zig");
@@ -21,12 +22,19 @@ const max_outbox_bytes = 512 * 1024;
 /// Clients ping every 10 seconds; a peer silent for longer than this is gone
 /// without a close frame (network loss, a killed tab) and must release output.
 const idle_timeout_ms = 30_000;
+/// joins, settings and terms answered at once; opening the app asks for two or
+/// three together. half the pool's threads stay free for the sockets.
+const max_admissions = 8;
+const pool_threads = 2 * max_admissions;
 threadlocal var response_status: u16 = 0;
 
 pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
     if (env("FLY_APP_NAME") != null and std.mem.eql(u8, env("JAM_TEST_MODE") orelse "", "1")) return error.TestModeForbidden;
     const url = settings.redis_url orelse return error.RedisRequired;
     if (env("FLY_APP_NAME") != null and settings.database_url == null) return error.QueueDatabaseRequired;
+    const plc_url = env("PLC_DIRECTORY_URL") orelse "https://plc.directory";
+    var signing_keys: service_auth.SigningKeys = .init(allocator, io, plc_url);
+    defer signing_keys.deinit();
     var context: Context = .{
         .io = io,
         .store = try room_store.Store.init(a, io, url, settings.track_collection),
@@ -36,7 +44,8 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
             .previous_audience = env("JAM_PREVIOUS_SERVICE_AUDIENCE") orelse "did:web:jams.next.plyr.fm#jams",
             .method = env("JAM_JOIN_METHOD") orelse "fm.plyr.next.jam.join",
             .space_type = env("JAM_SPACE_TYPE") orelse "fm.plyr.next.jam",
-            .plc_url = env("PLC_DIRECTORY_URL") orelse "https://plc.directory",
+            .plc_url = plc_url,
+            .keys = &signing_keys,
             .test_pds_origin = if (std.mem.eql(u8, env("JAM_TEST_MODE") orelse "", "1")) env("JAM_TEST_PDS_ORIGIN") else null,
         },
         .origins = settings.cors_allowed_origins,
@@ -83,7 +92,7 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
         .max_conn = settings.max_connections,
         .max_message_size = 64 * 1024,
         .handshake = .{ .timeout = 5, .max_size = 65535, .max_headers = 40 },
-        .thread_pool = .{ .count = 8, .backlog = 128 },
+        .thread_pool = .{ .count = pool_threads, .backlog = 128 },
         .worker_count = 1,
     });
     defer server.deinit();
@@ -462,7 +471,7 @@ const Handler = struct {
         const settings = std.mem.eql(u8, url, "/v1/preferences");
         const terms_request = std.mem.eql(u8, url, "/v1/terms");
         if (!std.mem.eql(u8, method, "POST") or (!personal_join and !settings and !terms_request and !std.mem.eql(u8, url, "/v1/jams/join")) or body.len > (if (personal_join) @as(usize, 63 * 1024) else 60 * 1024)) return http(conn, a, 404, "{}", origin);
-        if (context.admissions.fetchAdd(1, .acq_rel) >= 2) {
+        if (context.admissions.fetchAdd(1, .acq_rel) >= max_admissions) {
             _ = context.admissions.fetchSub(1, .acq_rel);
             return http(conn, a, 503, "{}", origin);
         }

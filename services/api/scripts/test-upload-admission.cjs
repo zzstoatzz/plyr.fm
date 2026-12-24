@@ -7,8 +7,11 @@ const { identity, serviceToken } = require('../../../apps/ios/scripts/queue-fixt
 
 async function main() {
   const owner = identity(), paused = identity();
+  // accounts the coordinator hasn't met, whose documents it has to wait for
+  const strangers = [identity(), identity()];
   paused.did = 'did:plc:so3ysj7gypel6w7mixdfjhkh';
-  const documents = new Map([owner, paused].map(account => [account.did, {
+  strangers.forEach((account, index) => { account.did = `did:plc:${'ab'[index].repeat(24)}`; });
+  const documents = new Map([owner, paused, ...strangers].map(account => [account.did, {
     id: account.did, verificationMethod: [{ id: `${account.did}#atproto`, type: 'Multikey', controller: account.did, publicKeyMultibase: account.multibase }], service: [],
   }]));
   let hold = false;
@@ -18,7 +21,7 @@ async function main() {
   const directory = http.createServer((request, response) => {
     const document = documents.get(decodeURIComponent(request.url.slice(1)));
     const respond = () => response.writeHead(document ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(document ?? {}));
-    if (hold && document?.id === owner.did) { held.push(respond); if (held.length === 2) bothHeld(); }
+    if (hold && strangers.some(account => account.did === document?.id)) { held.push(respond); if (held.length === 2) bothHeld(); }
     else respond();
   });
   await new Promise(resolve => directory.listen(0, '127.0.0.1', resolve));
@@ -58,7 +61,10 @@ async function main() {
     assert.equal((await post({ ...reservation, recordUri: `at://${paused.did}/fm.plyr.dev.track/3mtest`, serviceToken: serviceToken(paused, { lxm: 'fm.plyr.dev.upload.authorize' }) })).status, 403, 'operator pause preserved');
     assert.equal((await fetch(`${base}/internal/uploads/inspect`, { method: 'POST', body: '{}' })).status, 403);
     hold = true;
-    const pending = [post(authorized), post(authorized)];
+    const pending = strangers.map(account => post({
+      ...reservation, recordUri: `at://${account.did}/fm.plyr.dev.track/3mtest`,
+      serviceToken: serviceToken(account, { lxm: 'fm.plyr.dev.upload.authorize' }),
+    }));
     try {
       await Promise.race([heldReady, new Promise((_, reject) => setTimeout(() => reject(new Error('two uploads did not reach authority')), 3000))]);
       const playback = await fetch(`${base}/v1/playback/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ serviceToken: serviceToken(paused), clientId: 'upload-isolation-test' }) });

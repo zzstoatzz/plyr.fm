@@ -11,6 +11,7 @@ pub const Config = struct {
     space_type: []const u8,
     plc_url: []const u8 = "https://plc.directory",
     test_pds_origin: ?[]const u8 = null,
+    keys: ?*service_auth.SigningKeys = null,
 
     /// The DID document for the did:web `host` is, when one of the coordinator's names lives
     /// there (the old jams name on jams.next.plyr.fm; the current one is served by the api).
@@ -27,7 +28,7 @@ pub const Config = struct {
     /// The service-auth half of this config: who the coordinator is and
     /// which method a join token must name.
     pub fn identity(self: Config) service_auth.Resolved {
-        return .{ .audience = self.audience, .previous_audience = self.previous_audience, .method = self.method, .plc_url = self.plc_url };
+        return .{ .audience = self.audience, .previous_audience = self.previous_audience, .method = self.method, .plc_url = self.plc_url, .keys = self.keys };
     }
 };
 

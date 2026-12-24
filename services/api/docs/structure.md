@@ -73,7 +73,8 @@ ingester. A new writer for an existing table belongs in that table's module.
 - `src/internal/net/`: SSRF-safe endpoint resolution and pinned TLS, shared by
   every module that fetches from a PDS or DID host.
 - `src/internal/atproto/`: record parsing, space addresses (`space_uri.zig`)
-  and the one service-JWT verifier (`service_auth.zig`) both servers use.
+  and the one service-JWT verifier (`service_auth.zig`) both servers use,
+  with the callers' keys it keeps for a few minutes (`signing_keys.zig`).
 - `src/internal/space/`: the access core (Decider, policies, payment evidence).
 - `src/internal/quota/`: metered allowances. Meters (`scan_seconds` a day,
   `reports` an hour), per-tier allowances, account tiers (earned from clean
