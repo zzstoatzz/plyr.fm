@@ -140,7 +140,7 @@ fn backgroundMain(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, sett
 pub fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: Settings) !void {
     var transport = zat.HttpTransport.initWithUserAgent(io, allocator, user_agent);
     defer transport.deinit();
-    const source = try std.fmt.allocPrint(allocator, "labels:v2:{s}", .{settings.labeler_url});
+    const source = try allocator.print("labels:v2:{s}", .{settings.labeler_url});
     defer allocator.free(source);
     log.info("label sync running against {s}", .{settings.labeler_url});
     while (true) {
@@ -176,9 +176,9 @@ fn poll(
     }
 
     const url = if (cursor) |c|
-        try std.fmt.allocPrint(arena, "{s}/xrpc/com.atproto.label.queryLabels?uriPatterns=at%3A%2F%2F*%2Cdid%3A*&limit={d}&cursor={d}", .{ settings.labeler_url, page_limit, c })
+        try arena.print("{s}/xrpc/com.atproto.label.queryLabels?uriPatterns=at%3A%2F%2F*%2Cdid%3A*&limit={d}&cursor={d}", .{ settings.labeler_url, page_limit, c })
     else
-        try std.fmt.allocPrint(arena, "{s}/xrpc/com.atproto.label.queryLabels?uriPatterns=at%3A%2F%2F*%2Cdid%3A*&limit={d}", .{ settings.labeler_url, page_limit });
+        try arena.print("{s}/xrpc/com.atproto.label.queryLabels?uriPatterns=at%3A%2F%2F*%2Cdid%3A*&limit={d}", .{ settings.labeler_url, page_limit });
     var result = transport.fetch(.{
         .url = url,
         .accept = "application/json",

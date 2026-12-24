@@ -146,7 +146,7 @@ fn httpsString(value: std.json.Value, key: []const u8) ?[]const u8 {
 /// ENDLIST and stamps each segment with wall-clock time; a recent newest
 /// stamp means audio exists.
 pub fn playlistAdvancing(body: []const u8, now_us: i64) bool {
-    if (std.mem.indexOf(u8, body, "#EXT-X-ENDLIST") != null) return false;
+    if (std.mem.find(u8, body, "#EXT-X-ENDLIST") != null) return false;
     const tag = "#EXT-X-PROGRAM-DATE-TIME:";
     var newest: ?i64 = null;
     var lines = std.mem.splitScalar(u8, body, '\n');

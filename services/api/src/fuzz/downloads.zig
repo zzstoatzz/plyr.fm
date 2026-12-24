@@ -20,7 +20,7 @@ fn noSpaces(_: *anyopaque, _: std.mem.Allocator, _: access.Request) anyerror!boo
 }
 
 fn policyBoundary(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -30,7 +30,7 @@ fn policyBoundary(_: void, case: *hegel.TestCase) !void {
     const owner = try case.int(u8, 0, 1) == 1;
     var supports = try case.int(u8, 0, 1) == 1;
     const stale = try case.int(u8, 0, 1) == 1;
-    const json = try std.fmt.allocPrint(a, "{{\"$type\":\"fm.plyr.dev.track\",\"title\":\"x\",\"artist\":\"x\",\"fileType\":\"mp3\",\"createdAt\":\"2026-11-12T00:00:00Z\",\"audioUrl\":\"https://audio.example/x\",\"downloadPolicy\":\"{s}\",\"supportGate\":{{\"type\":\"{s}\"}}}}", .{ policy, gate });
+    const json = try a.print("{{\"$type\":\"fm.plyr.dev.track\",\"title\":\"x\",\"artist\":\"x\",\"fileType\":\"mp3\",\"createdAt\":\"2026-11-12T00:00:00Z\",\"audioUrl\":\"https://audio.example/x\",\"downloadPolicy\":\"{s}\",\"supportGate\":{{\"type\":\"{s}\"}}}}", .{ policy, gate });
     const value = try zat.cbor.fromJson(a, try std.json.parseFromSliceLeaky(std.json.Value, a, json, .{}));
     const cid = try zat.Cid.forDagCbor(a, try zat.cbor.encodeAlloc(a, value));
     const state: proof.RecordState = .{ .commit_cid = cid, .commit_rev = "3jqfcqzm3fo2j", .record = .{ .cid = cid, .value = value } };

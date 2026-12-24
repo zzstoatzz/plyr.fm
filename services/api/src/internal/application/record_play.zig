@@ -63,7 +63,7 @@ pub fn execute(
 
 pub fn validOccurrence(value: []const u8) bool {
     if (value.len != 36 or value[14] != '4') return false;
-    if (std.mem.indexOfScalar(u8, "89ab", value[19]) == null) return false;
+    if (std.mem.findScalar(u8, "89ab", value[19]) == null) return false;
     for (value, 0..) |byte, i| {
         if (i == 8 or i == 13 or i == 18 or i == 23) {
             if (byte != '-') return false;

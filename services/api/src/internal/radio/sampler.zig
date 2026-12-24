@@ -85,7 +85,7 @@ pub fn seed(slug: []const u8, period: i64) u64 {
     var hasher = std.crypto.hash.blake2.Blake2s256.init(.{});
     hasher.update(slug);
     var buffer: [24]u8 = undefined;
-    hasher.update(std.fmt.bufPrint(&buffer, ":{d}", .{period}) catch unreachable);
+    hasher.update(std.mem.print(&buffer, ":{d}", .{period}) catch unreachable);
     var digest: [32]u8 = undefined;
     hasher.final(&digest);
     return std.mem.readInt(u64, digest[0..8], .big);
@@ -194,8 +194,8 @@ fn weightedPick(random: std.Random, weights: []const f64, remaining: []const usi
 fn fixture(allocator: std.mem.Allocator, artists: usize, per_artist: usize, duration: i64) ![]Candidate {
     const pool = try allocator.alloc(Candidate, artists * per_artist);
     for (pool, 0..) |*candidate, index| candidate.* = .{
-        .uri = try std.fmt.allocPrint(allocator, "at://did:plc:{d}/fm.plyr.track/{d}", .{ index % artists, index }),
-        .owner_did = try std.fmt.allocPrint(allocator, "did:plc:{d}", .{index % artists}),
+        .uri = try allocator.print("at://did:plc:{d}/fm.plyr.track/{d}", .{ index % artists, index }),
+        .owner_did = try allocator.print("did:plc:{d}", .{index % artists}),
         .handle = "someone.test",
         .duration_seconds = duration,
         .created_at_us = @intCast(1_000_000 * (pool.len - index)),

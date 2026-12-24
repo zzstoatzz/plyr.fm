@@ -148,7 +148,7 @@ pub fn validLink(value: []const u8) bool {
     if (uri.user != null or uri.password != null) return false;
     const host = uri.host orelse return false;
     return switch (host) {
-        .raw, .percent_encoded => |text| text.len > 0 and std.mem.indexOfScalar(u8, text, '.') != null,
+        .raw, .percent_encoded => |text| text.len > 0 and std.mem.findScalar(u8, text, '.') != null,
     };
 }
 

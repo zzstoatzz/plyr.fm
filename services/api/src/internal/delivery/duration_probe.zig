@@ -112,7 +112,7 @@ const Worker = struct {
 
     fn read(self: *Worker, url: []const u8, endpoint: safe_endpoint.Endpoint, offset: u64) !Window {
         var range_buffer: [64]u8 = undefined;
-        const range = try std.fmt.bufPrint(&range_buffer, "bytes={d}-{d}", .{ offset, offset + window_bytes - 1 });
+        const range = try std.mem.print(&range_buffer, "bytes={d}-{d}", .{ offset, offset + window_bytes - 1 });
         var result = self.transport.fetch(.{
             .url = url,
             .accept = "*/*",
@@ -143,7 +143,7 @@ const Worker = struct {
 pub fn origin(url: []const u8) ![]const u8 {
     if (!std.ascii.startsWithIgnoreCase(url, "https://")) return error.InvalidAudioUrl;
     const rest = url["https://".len..];
-    const end = std.mem.indexOfAny(u8, rest, "/?#") orelse rest.len;
+    const end = std.mem.findAny(u8, rest, "/?#") orelse rest.len;
     if (end == 0) return error.InvalidAudioUrl;
     return url[0 .. "https://".len + end];
 }
@@ -155,8 +155,8 @@ pub fn parseContentRange(value: []const u8) ?Span {
     const text = std.mem.trim(u8, value, " ");
     if (!std.ascii.startsWithIgnoreCase(text, "bytes ")) return null;
     const rest = text["bytes ".len..];
-    const dash = std.mem.indexOfScalar(u8, rest, '-') orelse return null;
-    const slash = std.mem.indexOfScalar(u8, rest, '/') orelse return null;
+    const dash = std.mem.findScalar(u8, rest, '-') orelse return null;
+    const slash = std.mem.findScalar(u8, rest, '/') orelse return null;
     if (slash < dash) return null;
     const first = std.fmt.parseInt(u64, rest[0..dash], 10) catch return null;
     const last = std.fmt.parseInt(u64, rest[dash + 1 .. slash], 10) catch return null;

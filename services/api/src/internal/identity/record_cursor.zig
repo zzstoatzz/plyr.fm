@@ -64,7 +64,7 @@ test "resource cursor prefixes isolate otherwise identical sort keys" {
     };
     const encoded = try encode(allocator, "albcur_", expected);
     defer allocator.free(encoded);
-    try std.testing.expect(std.mem.indexOfAny(u8, encoded, "/+=") == null);
+    try std.testing.expect(std.mem.findAny(u8, encoded, "/+=") == null);
 
     const storage = try allocator.alloc(u8, encoded.len);
     defer allocator.free(storage);

@@ -16,7 +16,7 @@ pub const Iterator = struct {
     remaining: ?[]const u8,
 
     pub fn init(allocator: std.mem.Allocator, target: []const u8) Iterator {
-        const start = std.mem.indexOfScalar(u8, target, '?') orelse
+        const start = std.mem.findScalar(u8, target, '?') orelse
             return .{ .allocator = allocator, .remaining = null };
         const query = target[start + 1 ..];
         return .{ .allocator = allocator, .remaining = if (query.len == 0) null else query };
@@ -24,13 +24,13 @@ pub const Iterator = struct {
 
     pub fn next(self: *Iterator) !?Pair {
         const remaining = self.remaining orelse return null;
-        const separator = std.mem.indexOfScalar(u8, remaining, '&');
+        const separator = std.mem.findScalar(u8, remaining, '&');
         const encoded_pair = if (separator) |index| remaining[0..index] else remaining;
         self.remaining = if (separator) |index| remaining[index + 1 ..] else null;
         if (encoded_pair.len == 0 or (self.remaining != null and self.remaining.?.len == 0))
             return error.InvalidQuery;
 
-        const equals = std.mem.indexOfScalar(u8, encoded_pair, '=') orelse
+        const equals = std.mem.findScalar(u8, encoded_pair, '=') orelse
             return error.InvalidQuery;
         const encoded_name = encoded_pair[0..equals];
         const encoded_value = encoded_pair[equals + 1 ..];
@@ -43,7 +43,7 @@ pub const Iterator = struct {
 };
 
 pub fn decodeComponent(allocator: std.mem.Allocator, encoded: []const u8) ![]const u8 {
-    if (std.mem.indexOfAny(u8, encoded, "%+") == null) return encoded;
+    if (std.mem.findAny(u8, encoded, "%+") == null) return encoded;
     const decoded = try allocator.alloc(u8, encoded.len);
     var read: usize = 0;
     var written: usize = 0;

@@ -217,7 +217,7 @@ fn writeJsonString(allocator: std.mem.Allocator, out: *std.ArrayList(u8), text: 
         '\t' => try out.appendSlice(allocator, "\\t"),
         0...8, 11, 12, 14...31, 127 => {
             var buffer: [6]u8 = undefined;
-            try out.appendSlice(allocator, std.fmt.bufPrint(&buffer, "\\u{x:0>4}", .{c}) catch unreachable);
+            try out.appendSlice(allocator, std.mem.print(&buffer, "\\u{x:0>4}", .{c}) catch unreachable);
         },
         else => try out.append(allocator, c),
     };
@@ -226,7 +226,7 @@ fn writeJsonString(allocator: std.mem.Allocator, out: *std.ArrayList(u8), text: 
 
 fn writeInt(allocator: std.mem.Allocator, out: *std.ArrayList(u8), number: i64) !void {
     var buffer: [24]u8 = undefined;
-    try out.appendSlice(allocator, std.fmt.bufPrint(&buffer, "{d}", .{number}) catch unreachable);
+    try out.appendSlice(allocator, std.mem.print(&buffer, "{d}", .{number}) catch unreachable);
 }
 
 const testing = std.testing;
@@ -268,16 +268,16 @@ test "lists are arrays in JSON and repeated elements in XML" {
         .{ .name = "openSubsonicExtensions", .items = &.{}, .list = true },
     };
     const xml = try ok(a, test_server, .xml, null, &payload);
-    try testing.expect(std.mem.indexOf(u8, xml.body, "<randomSongs><song id=\"a&amp;b\" duration=\"61\"/><song id=\"say &quot;hi&quot;&#10;\"/></randomSongs>") != null);
+    try testing.expect(std.mem.find(u8, xml.body, "<randomSongs><song id=\"a&amp;b\" duration=\"61\"/><song id=\"say &quot;hi&quot;&#10;\"/></randomSongs>") != null);
     const json = try ok(a, test_server, .json, null, &payload);
-    try testing.expect(std.mem.indexOf(u8, json.body, "\"randomSongs\":{\"song\":[{\"id\":\"a&b\",\"duration\":61},{\"id\":\"say \\\"hi\\\"\\n\"}]},\"openSubsonicExtensions\":[]") != null);
+    try testing.expect(std.mem.find(u8, json.body, "\"randomSongs\":{\"song\":[{\"id\":\"a&b\",\"duration\":61},{\"id\":\"say \\\"hi\\\"\\n\"}]},\"openSubsonicExtensions\":[]") != null);
 }
 
 test "failures carry the protocol code inside the envelope" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const json = try failed(arena.allocator(), test_server, .json, null, .{ .code = .not_found, .message = "song not found" });
-    try testing.expect(std.mem.indexOf(u8, json.body, "\"status\":\"failed\"") != null);
+    try testing.expect(std.mem.find(u8, json.body, "\"status\":\"failed\"") != null);
     try testing.expect(std.mem.endsWith(u8, json.body, "\"error\":{\"code\":70,\"message\":\"song not found\"}}}"));
 }
 

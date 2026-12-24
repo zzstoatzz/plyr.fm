@@ -29,7 +29,7 @@ pub const ConnectionConfig = struct {
         const password = if (uri.password) |value| try value.toRawMaybeAlloc(a) else "";
         const raw_path = try uri.path.toRawMaybeAlloc(a);
         const database = std.mem.trim(u8, raw_path, "/");
-        if (std.mem.indexOfScalar(u8, database, '/') != null)
+        if (std.mem.findScalar(u8, database, '/') != null)
             return error.InvalidRedisUrl;
         const db = if (database.len == 0)
             0

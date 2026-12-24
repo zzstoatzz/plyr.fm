@@ -75,11 +75,17 @@ pub const PostgresComposedTrackStore = struct {
         defer result.deinit();
         var entries: std.ArrayList(store_module.CatalogEntry) = .empty;
         while (result.next() catch |err| return postgres_read.failure(conn, err)) |row| {
-            const value = decodeRow(allocator, row) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.CorruptProjection;
+            const value = decodeRow(allocator, row) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return error.CorruptProjection,
+            };
             const raw_tags = row.get([]const u8, projected_column_count) catch return error.CorruptProjection;
             try entries.append(allocator, .{
                 .item = .{ .value = value, .created_at_us = row.get(i64, 36) catch return error.CorruptProjection },
-                .tags = parseLabels(allocator, raw_tags) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.CorruptProjection,
+                .tags = parseLabels(allocator, raw_tags) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => return error.CorruptProjection,
+                },
             });
         }
         return entries.toOwnedSlice(allocator);
@@ -334,7 +340,10 @@ pub const PostgresComposedTrackStore = struct {
                 },
             };
             if (ranked) value.metadata.tags = parseLabels(allocator, row.get([]const u8, projected_column_count) catch
-                return error.CorruptProjection) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.CorruptProjection;
+                return error.CorruptProjection) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return error.CorruptProjection,
+            };
             items.append(allocator, .{
                 .value = value,
                 .created_at_us = row.get(i64, 36) catch
@@ -1168,8 +1177,8 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try std.testing.expectEqual(@as(usize, 0), (try search_store.search(a, wildcard_query)).len);
     const search_cases = [_][]const u8{ "Search Target", "Search Target Live", "A Search Target", "Search Targat", "100% Real", "Under_score", "東京の音楽" };
     for (search_cases, 0..) |title, index| {
-        const rkey = try std.fmt.allocPrint(a, "search-check-{d}", .{index});
-        const uri = try std.fmt.allocPrint(a, "at://{s}/fm.plyr.dev.track/{s}", .{ did, rkey });
+        const rkey = try a.print("search-check-{d}", .{index});
+        const uri = try a.print("at://{s}/fm.plyr.dev.track/{s}", .{ did, rkey });
         _ = try pool.exec(
             "INSERT INTO plyr_index.track_records SELECT (jsonb_populate_record(NULL::plyr_index.track_records, to_jsonb(v) || jsonb_build_object('record_uri', $1::text, 'rkey', $2::text, 'title', $3::text))).* FROM plyr_index.track_records v WHERE v.record_uri=$4",
             .{ uri, rkey, title, record_uri },
@@ -1274,7 +1283,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     try std.testing.expectEqual(track.Source.derived, from_legacy.media.artwork.?.source);
     _ = try pool.exec("DELETE FROM plyr_index.legacy_album_covers WHERE record_uri = $1", .{album_list_uri});
     const from_blob = (try implementation.store().getByUri(a, album_track_uri)).?;
-    const expected_cover = try std.fmt.allocPrint(a, "{s}{s}?did={s}", .{ public_media.image_origin, cover_cid_text, did });
+    const expected_cover = try a.print("{s}{s}?did={s}", .{ public_media.image_origin, cover_cid_text, did });
     try std.testing.expectEqualStrings(expected_cover, from_blob.media.artwork.?.url);
     _ = try pool.exec("INSERT INTO plyr_index.legacy_album_covers VALUES ($1, $2)", .{ album_list_uri, legacy_cover_url });
     _ = try pool.exec("UPDATE plyr_index.track_records SET image_url = $1 WHERE record_uri = $2", .{ own_cover, album_track_uri });
@@ -1591,11 +1600,11 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     const first_tags = tags_api.execute(a, implementation.store(), "fm.plyr.dev.track", "/v1/tags?limit=1").found;
     try std.testing.expect(first_tags.has_more);
     try std.testing.expectEqualStrings("drone", first_tags.data[0].name);
-    const second_target = try std.fmt.allocPrint(a, "/v1/tags?limit=1&cursor={s}", .{first_tags.next_cursor.?});
+    const second_target = try a.print("/v1/tags?limit=1&cursor={s}", .{first_tags.next_cursor.?});
     const second_tags = tags_api.execute(a, implementation.store(), "fm.plyr.dev.track", second_target).found;
     try std.testing.expect(second_tags.has_more);
     try std.testing.expectEqualStrings("ambient", second_tags.data[0].name);
-    const final_target = try std.fmt.allocPrint(a, "/v1/tags?limit=1&cursor={s}", .{second_tags.next_cursor.?});
+    const final_target = try a.print("/v1/tags?limit=1&cursor={s}", .{second_tags.next_cursor.?});
     const final_tags = tags_api.execute(a, implementation.store(), "fm.plyr.dev.track", final_target).found;
     try std.testing.expect(!final_tags.has_more);
     try std.testing.expect(final_tags.next_cursor == null);
@@ -1883,8 +1892,8 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     _ = try pool.exec("ANALYZE plyr_index.track_tag_records", .{});
     var plan = (try pool.row("EXPLAIN (ANALYZE, FORMAT JSON) " ++ discovery_query, .{ "fm.plyr.dev.track", "fm.plyr.dev.actor.profile", "fm.plyr.dev.like", &[_][]const u8{"ambient"}, &[_][]const u8{}, @as(i64, 2) })).?;
     const plan_json = try plan.get([]const u8, 0);
-    if (std.mem.indexOf(u8, plan_json, "ix_track_tag_records_tags") == null) std.debug.print("tag query plan: {s}\n", .{plan_json});
-    try std.testing.expect(std.mem.indexOf(u8, plan_json, "ix_track_tag_records_tags") != null);
+    if (std.mem.find(u8, plan_json, "ix_track_tag_records_tags") == null) std.debug.print("tag query plan: {s}\n", .{plan_json});
+    try std.testing.expect(std.mem.find(u8, plan_json, "ix_track_tag_records_tags") != null);
     try plan.deinit();
     _ = try pool.exec("INSERT INTO plyr_index.legacy_track_tags(record_uri,observed_record_cid,tag,source_track_id,source_observed_at) SELECT record_uri,record_cid,'annotation-noise',1,now() FROM plyr_index.track_records WHERE rkey LIKE 'noise-%'", .{});
     _ = try pool.exec("INSERT INTO plyr_index.legacy_track_tags(record_uri,observed_record_cid,tag,source_track_id,source_observed_at) VALUES ($1,$2,'legacy-target',1,now())", .{ pds_only_uri, record_cid });
@@ -1892,13 +1901,13 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     _ = try pool.exec("ANALYZE plyr_index.legacy_track_tags", .{});
     var legacy_plan = (try pool.row("EXPLAIN (ANALYZE, FORMAT JSON) " ++ discovery_query, .{ "fm.plyr.dev.track", "fm.plyr.dev.actor.profile", "fm.plyr.dev.like", &[_][]const u8{"legacy-target"}, &[_][]const u8{}, @as(i64, 2) })).?;
     const legacy_plan_json = try legacy_plan.get([]const u8, 0);
-    if (std.mem.indexOf(u8, legacy_plan_json, "ix_legacy_track_tags_tag") == null) std.debug.print("legacy tag query plan: {s}\n", .{legacy_plan_json});
-    try std.testing.expect(std.mem.indexOf(u8, legacy_plan_json, "ix_legacy_track_tags_tag") != null);
+    if (std.mem.find(u8, legacy_plan_json, "ix_legacy_track_tags_tag") == null) std.debug.print("legacy tag query plan: {s}\n", .{legacy_plan_json});
+    try std.testing.expect(std.mem.find(u8, legacy_plan_json, "ix_legacy_track_tags_tag") != null);
     try legacy_plan.deinit();
     var unfiltered_plan = (try pool.row("EXPLAIN (FORMAT JSON) " ++ discovery_query, .{ "fm.plyr.dev.track", "fm.plyr.dev.actor.profile", "fm.plyr.dev.like", &[_][]const u8{}, &[_][]const u8{}, @as(i64, 2) })).?;
     const unfiltered_json = try unfiltered_plan.get([]const u8, 0);
-    try std.testing.expect(std.mem.indexOf(u8, unfiltered_json, "legacy_track_tags") == null);
-    try std.testing.expect(std.mem.indexOf(u8, unfiltered_json, "track_tag_records") == null);
+    try std.testing.expect(std.mem.find(u8, unfiltered_json, "legacy_track_tags") == null);
+    try std.testing.expect(std.mem.find(u8, unfiltered_json, "track_tag_records") == null);
     try unfiltered_plan.deinit();
 
     for (0..8) |_| {

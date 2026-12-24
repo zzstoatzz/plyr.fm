@@ -134,10 +134,12 @@ pub fn allows(a: std.mem.Allocator, policies: []const Policy, reader: []const u8
         for (fetched.items) |entry| {
             if (sameBrokers(entry.brokers, brokers)) cached = entry.payments;
         }
-        const payments = cached orelse evidence.payments(a, reader, authority, brokers) catch |err| {
-            if (err == error.OutOfMemory or err == error.Canceled) return err;
-            failure = err;
-            continue;
+        const payments = cached orelse evidence.payments(a, reader, authority, brokers) catch |err| switch (err) {
+            error.OutOfMemory, error.Canceled => return err,
+            else => {
+                failure = err;
+                continue;
+            },
         };
         if (cached == null) try fetched.append(a, .{ .brokers = brokers, .payments = payments });
         if (satisfied(policy, payments)) return true;
@@ -147,10 +149,12 @@ pub fn allows(a: std.mem.Allocator, policies: []const Policy, reader: []const u8
             .receipt => |receipt| receipt,
             else => continue,
         };
-        const held = evidence.holds(a, reader, authority, receipt) catch |err| {
-            if (err == error.OutOfMemory or err == error.Canceled) return err;
-            failure = err;
-            continue;
+        const held = evidence.holds(a, reader, authority, receipt) catch |err| switch (err) {
+            error.OutOfMemory, error.Canceled => return err,
+            else => {
+                failure = err;
+                continue;
+            },
         };
         if (held) return true;
     }
@@ -202,7 +206,7 @@ pub fn parse(a: std.mem.Allocator, item: std.json.Value, collection: []const u8,
     const rule_value = value.object.get("rule") orelse return null;
     const rule_type = stringField(rule_value, "$type") orelse return null;
     const kind = if (isReceiptType(rule_type, collection)) "receipt" else blk: {
-        const hash = std.mem.indexOfScalar(u8, rule_type, '#') orelse return null;
+        const hash = std.mem.findScalar(u8, rule_type, '#') orelse return null;
         if (!std.mem.eql(u8, rule_type[0..hash], collection)) return null;
         const local = rule_type[hash + 1 ..];
         // receipts are only read from the experimental type, never `#receipt`

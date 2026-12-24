@@ -44,12 +44,12 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
     };
     var download_auth = context.auth_config;
     if (!std.mem.endsWith(u8, settings.track_collection, ".track")) return error.InvalidDownloadSettings;
-    download_auth.method = try std.fmt.allocPrint(a, "{s}.download.authorize", .{settings.track_collection[0 .. settings.track_collection.len - ".track".len]});
+    download_auth.method = try a.print("{s}.download.authorize", .{settings.track_collection[0 .. settings.track_collection.len - ".track".len]});
     const budget_ms = if (env("DOWNLOAD_AUTH_BUDGET_MS")) |text| try std.fmt.parseInt(u64, text, 10) else 15_000;
     if (budget_ms == 0 or budget_ms > 15_000) return error.InvalidDownloadSettings;
     // settings writes may also name their own method, so a consent screen says "update settings", not "join jams"
     context.settings_auth = context.auth_config;
-    context.settings_auth.method = try std.fmt.allocPrint(a, "{s}.settings.update", .{settings.track_collection[0 .. settings.track_collection.len - ".track".len]});
+    context.settings_auth.method = try a.print("{s}.settings.update", .{settings.track_collection[0 .. settings.track_collection.len - ".track".len]});
     context.download_settings = .{ .identity = download_auth.identity(), .track_collection = settings.track_collection, .audio_space_type = env("SPACE_TYPE_NSID"), .budget_ns = budget_ms * std.time.ns_per_ms };
     // takedowns gate downloads like checkAccess
     if (context.records) |records| {
@@ -368,7 +368,7 @@ const Handler = struct {
     fn lifecycle(self: *Handler, action: model.Action, state: model.State, original: protocol.Client) !room_store.Applied {
         var client = original;
         client.internal = true;
-        const id = try std.fmt.allocPrint(allocator, "{s}-{s}", .{ @tagName(action), client.connection });
+        const id = try allocator.print("{s}-{s}", .{ @tagName(action), client.connection });
         defer allocator.free(id);
         return self.peer.context.store.applyAsClient(allocator, self.peer.ticket.admission.room, self.peer.ticket.admission.actor, self.peer.ticket.admission.host, .{ .id = id, .epoch = state.epoch, .expectedRevision = state.revision, .occurrence = state.occurrence, .action = action }, client);
     }
@@ -450,8 +450,8 @@ const Handler = struct {
             defer _ = context.upload_admissions.fetchSub(1, .acq_rel);
             return upload(conn, a, body, origin, context, upload_settings, if (upload_inspect) .inspect else if (legacy_gated) .legacy_gated else .authorize) catch |err| {
                 traced.failed(err);
-                if (err == error.TermsRequired) return http(conn, a, 403, terms_required, origin);
                 http(conn, a, switch (err) {
+                    error.TermsRequired => return http(conn, a, 403, terms_required, origin),
                     error.InvalidUpload => 400,
                     error.InvalidIdentity, error.UploadPaused => 403,
                     else => 503,
@@ -470,8 +470,8 @@ const Handler = struct {
         if (terms_request) return termsStatus(conn, a, body, origin, context) catch |err| {
             traced.failed(err);
             std.log.warn("terms request failed: {s}", .{@errorName(err)});
-            if (err == error.StaleTerms) return http(conn, a, 409, std.json.Stringify.valueAlloc(a, .{ .@"error" = "StaleTerms", .current = account_terms.current_version }, .{}) catch return, origin);
             http(conn, a, switch (err) {
+                error.StaleTerms => return http(conn, a, 409, std.json.Stringify.valueAlloc(a, .{ .@"error" = "StaleTerms", .current = account_terms.current_version }, .{}) catch return, origin),
                 error.InvalidRequest => 400,
                 error.InvalidIdentity => 403,
                 else => 503,
@@ -489,7 +489,10 @@ const Handler = struct {
         join(conn, a, body, origin, context, personal_join) catch |err| {
             traced.failed(err);
             std.log.warn("Jam admission failed: {s}", .{@errorName(err)});
-            const result = std.json.Stringify.valueAlloc(a, .{ .@"error" = .{ .message = if (personal_join) "Could not open your queue" else if (err == error.RoomNotStarted) "The host needs to start this Jam" else "Could not authorize this Jam" } }, .{}) catch return;
+            const result = std.json.Stringify.valueAlloc(a, .{ .@"error" = .{ .message = if (personal_join) "Could not open your queue" else switch (err) {
+                error.RoomNotStarted => "The host needs to start this Jam",
+                else => "Could not authorize this Jam",
+            } } }, .{}) catch return;
             const status: u16 = switch (err) {
                 error.RoomNotStarted => 409,
                 error.InvalidClient, error.InvalidRequest => 400,
@@ -503,7 +506,10 @@ const Handler = struct {
 
 fn preferences(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context) !void {
     const Request = struct { serviceToken: []const u8, patch: account_preferences.Patch = .{} };
-    const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.InvalidRequest;
+    const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return error.InvalidRequest,
+    };
     const records = context.records orelse return error.PreferencesUnavailable;
     const owner = auth.admitOwner(a, context.io, context.settings_auth, request.serviceToken) catch |err| switch (err) {
         error.OutOfMemory => return err,
@@ -512,7 +518,7 @@ fn preferences(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, or
     };
     const store: account_preferences.Preferences = .{ .pool = records.pool };
     const value = if (request.patch.empty()) try store.read(a, owner.actor) else try store.merge(a, owner.actor, request.patch);
-    http(conn, a, 200, try std.fmt.allocPrint(a, "{{\"preferences\":{s}}}", .{value}), origin);
+    http(conn, a, 200, try a.print("{{\"preferences\":{s}}}", .{value}), origin);
 }
 
 const terms_required =
@@ -523,7 +529,10 @@ const terms_required =
 /// `accept`, first records that the account accepts that (current) version.
 fn termsStatus(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context) !void {
     const Request = struct { serviceToken: []const u8, accept: ?[]const u8 = null, source: account_terms.Source = .web };
-    const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.InvalidRequest;
+    const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return error.InvalidRequest,
+    };
     const records = context.records orelse return error.TermsUnavailable;
     const owner = auth.admitOwner(a, context.io, context.settings_auth, request.serviceToken) catch |err| switch (err) {
         error.OutOfMemory => return err,
@@ -550,14 +559,17 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
         resumePlaying: bool = false,
         initial: ?Initial = null,
     };
-    const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.InvalidRequest;
+    const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return error.InvalidRequest,
+    };
     if (personal_join and !model.boundedId(request.clientId orelse "")) return error.InvalidClient;
     const admission = if (personal_join) try auth.admitOwner(a, context.io, context.auth_config, request.serviceToken) else try auth.admit(a, context.io, context.auth_config, request.host, request.key, request.serviceToken, request.delegationToken);
     var client: ?protocol.Client = null;
     if (personal_join) {
         var bytes: [16]u8 = undefined;
         context.io.random(&bytes);
-        client = .{ .id = request.clientId.?, .connection = try std.fmt.allocPrint(a, "{x}", .{bytes}), .resumePlaying = request.resumePlaying, .label = if (protocol.deviceLabel(request.device)) request.device else "" };
+        client = .{ .id = request.clientId.?, .connection = try a.print("{x}", .{bytes}), .resumePlaying = request.resumePlaying, .label = if (protocol.deviceLabel(request.device)) request.device else "" };
     }
     var snapshot = try context.store.read(a, admission.room);
     defer if (snapshot) |*value| value.deinit();
@@ -579,7 +591,7 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
         const initial = request.initial orelse if (personal_join) Initial{ .queue = &.{} } else return error.RoomNotStarted;
         var bytes: [16]u8 = undefined;
         context.io.random(&bytes);
-        const epoch = try std.fmt.allocPrint(a, "{x}", .{bytes});
+        const epoch = try a.print("{x}", .{bytes});
         snapshot = context.store.createAt(a, admission.room, .{
             .epoch = epoch,
             .revision = 0,
@@ -596,7 +608,10 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
                 value.disconnected = false;
                 break :blk value;
             } else null,
-        }) catch |err| return if (err == error.InvalidRoom) error.InvalidRequest else err;
+        }) catch |err| switch (err) {
+            error.InvalidRoom => return error.InvalidRequest,
+            else => return err,
+        };
     }
     if ((snapshot.?.state.personal != null) != personal_join) return error.AccessDenied;
     const token = try context.tickets.issueForClient(a, admission, origin, client);
@@ -620,7 +635,7 @@ fn restoreRoom(a: std.mem.Allocator, context: *Context, records: *queue_record.R
 
 fn http(conn: *websocket.Conn, a: std.mem.Allocator, status: u16, body: []const u8, origin: []const u8) void {
     response_status = status;
-    const headers = std.fmt.allocPrint(a, "HTTP/1.1 {d} OK\r\nContent-Type: application/json\r\nContent-Length: {d}\r\nConnection: close\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: {s}\r\nVary: Origin\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: content-type\r\n\r\n", .{ status, body.len, origin }) catch return;
+    const headers = a.print("HTTP/1.1 {d} OK\r\nContent-Type: application/json\r\nContent-Length: {d}\r\nConnection: close\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: {s}\r\nVary: Origin\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: content-type\r\n\r\n", .{ status, body.len, origin }) catch return;
     var buffer: [4096]u8 = undefined;
     var writer = conn.stream.writer(conn.io, &buffer);
     writer.interface.writeAll(headers) catch return;
@@ -629,10 +644,10 @@ fn http(conn: *websocket.Conn, a: std.mem.Allocator, status: u16, body: []const 
 }
 
 fn query(url: []const u8, key: []const u8) ?[]const u8 {
-    const start = (std.mem.indexOfScalar(u8, url, '?') orelse return null) + 1;
+    const start = (std.mem.findScalar(u8, url, '?') orelse return null) + 1;
     var parts = std.mem.splitScalar(u8, url[start..], '&');
     while (parts.next()) |part| {
-        const equal = std.mem.indexOfScalar(u8, part, '=') orelse continue;
+        const equal = std.mem.findScalar(u8, part, '=') orelse continue;
         if (std.mem.eql(u8, part[0..equal], key)) return part[equal + 1 ..];
     }
     return null;

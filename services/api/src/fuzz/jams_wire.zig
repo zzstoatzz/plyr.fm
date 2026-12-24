@@ -38,8 +38,8 @@ fn defectOf(case: *hegel.TestCase) !Defect {
 fn track(a: std.mem.Allocator, case: *hegel.TestCase, defect: Defect) !protocol.Track {
     const rkey = try gen.pick(case, []const u8, &.{ "one", "two", "3m2k5i7xyzq2a" });
     const nsid = if (defect == .other_collection) "fm.plyr.dev.list" else collection;
-    const uri = try std.fmt.allocPrint(a, "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/{s}/{s}", .{ nsid, rkey });
-    const id_uri = if (defect == .id_mismatch) try std.fmt.allocPrint(a, "{s}x", .{uri}) else uri;
+    const uri = try a.print("at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/{s}/{s}", .{ nsid, rkey });
+    const id_uri = if (defect == .id_mismatch) try a.print("{s}x", .{uri}) else uri;
     const id_buffer = try a.alloc(u8, track_id.encodedLength(id_uri));
     return .{
         .id = try track_id.encode(id_buffer, id_uri),

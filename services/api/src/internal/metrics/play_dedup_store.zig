@@ -1,5 +1,3 @@
-const std = @import("std");
-
 /// Ephemeral admission for a listener/record/window tuple. A failure is not a
 /// correctness failure: the application deliberately counts rather than
 /// making Redis part of playback availability.

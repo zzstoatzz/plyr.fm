@@ -36,7 +36,7 @@ pub fn execute(
     };
     const artist_did = options.artist_did orelse return .invalid_request;
     if (zat.Did.parse(artist_did) == null) return .invalid_request;
-    const scope = std.fmt.allocPrint(allocator, "artist:{s}", .{artist_did}) catch
+    const scope = allocator.print("artist:{s}", .{artist_did}) catch
         return .unavailable;
 
     const after: ?scoped_record_cursor.Cursor = if (options.cursor) |token| blk: {
@@ -165,8 +165,7 @@ test "album collection cursor is bound to the canonical artist scope" {
         "artist:did:plc:other",
         .{ .created_at_us = 42, .at_uri = uri },
     ) catch unreachable;
-    const target = std.fmt.allocPrint(
-        arena.allocator(),
+    const target = arena.allocator().print(
         "/v1/albums?artist_did=did:plc:artist&cursor={s}",
         .{cursor},
     ) catch unreachable;

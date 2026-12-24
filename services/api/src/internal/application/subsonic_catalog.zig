@@ -138,7 +138,7 @@ pub const ArtistEntry = struct {
 /// album-shaped; a track on no album is reached through search and shuffle.
 pub fn artists(allocator: std.mem.Allocator, store: VerifiedListStore, collections: Collections) Error![]ArtistEntry {
     const albums = try lists(allocator, store, collections, .album, null, 0, max_window);
-    var by_did: std.StringArrayHashMapUnmanaged(ArtistEntry) = .empty;
+    var by_did: std.array_hash_map.String(ArtistEntry) = .empty;
     for (albums) |album| {
         const entry = try by_did.getOrPut(allocator, album.owner.did);
         if (entry.found_existing) {
@@ -296,7 +296,7 @@ test "track windows walk cursor pages and skip what is not listenable" {
     const a = arena.allocator();
     const all = try a.alloc(track.Track, 1203);
     for (all, 0..) |*value, index| {
-        value.* = fixture(try std.fmt.allocPrint(a, "at://did:plc:a/fm.plyr.track/{d}", .{index}));
+        value.* = fixture(try a.print("at://did:plc:a/fm.plyr.track/{d}", .{index}));
         if (index % 10 == 0) value.*.access.gate = .{ .type = "any" };
     }
     var fake: FakeTracks = .{ .all = all };

@@ -63,7 +63,7 @@ pub fn verify(
     if (!oneOf(payload.aud, expectation.audiences)) return error.BadAudience;
     const lxm = payload.lxm orelse return error.BadMethod;
     if (!std.mem.eql(u8, lxm, expectation.method)) return error.BadMethod;
-    const issuer = if (std.mem.indexOfScalar(u8, payload.iss, '#')) |hash| payload.iss[0..hash] else payload.iss;
+    const issuer = if (std.mem.findScalar(u8, payload.iss, '#')) |hash| payload.iss[0..hash] else payload.iss;
     if (zat.Did.parse(issuer) == null) return error.BadIssuer;
     if (now_seconds > payload.exp + expiry_skew_seconds) return error.Expired;
     if (payload.exp - now_seconds > max_lifetime_seconds + expiry_skew_seconds) return error.Expired;
@@ -129,7 +129,10 @@ const DocumentKeys = struct {
         const self: *DocumentKeys = @ptrCast(@alignCast(context));
         const did = zat.Did.parse(did_text) orelse return error.InvalidIdentity;
         var document = self.resolver.resolve(did) catch |err| {
-            self.unresolved = err != error.DidDocumentIdMismatch;
+            self.unresolved = switch (err) {
+                error.DidDocumentIdMismatch => false,
+                else => true,
+            };
             return err;
         };
         defer document.deinit();
@@ -142,7 +145,7 @@ const DocumentKeys = struct {
 };
 
 fn declaresJwt(allocator: std.mem.Allocator, token: []const u8) bool {
-    const end = std.mem.indexOfScalar(u8, token, '.') orelse return false;
+    const end = std.mem.findScalar(u8, token, '.') orelse return false;
     const bytes = zat.jwt.base64UrlDecode(allocator, token[0..end]) catch return false;
     defer allocator.free(bytes);
     const header = std.json.parseFromSlice(std.json.Value, allocator, bytes, .{}) catch return false;
@@ -187,10 +190,10 @@ pub fn signTestToken(arena: std.mem.Allocator, keypair: zat.Keypair, claims: any
     try std.json.Stringify.value(claims, .{ .emit_null_optional_fields = false }, &payload.writer);
     const header = try zat.jwt.base64UrlEncode(arena, "{\"alg\":\"ES256K\",\"typ\":\"JWT\"}");
     const body = try zat.jwt.base64UrlEncode(arena, payload.written());
-    const signed_input = try std.fmt.allocPrint(arena, "{s}.{s}", .{ header, body });
+    const signed_input = try arena.print("{s}.{s}", .{ header, body });
     const signature = try keypair.sign(signed_input);
     const encoded = try zat.jwt.base64UrlEncode(arena, &signature.bytes);
-    return std.fmt.allocPrint(arena, "{s}.{s}", .{ signed_input, encoded });
+    return arena.print("{s}.{s}", .{ signed_input, encoded });
 }
 
 test "service JWTs bind audience, method, lifetime and the issuer's key" {
@@ -278,7 +281,7 @@ test "a DID document naming another DID is an invalid identity, not an unavailab
     const config: Resolved = .{
         .audience = "did:web:api.example",
         .method = "fm.plyr.upload",
-        .plc_url = try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}", .{listener.socket.address.getPort()}),
+        .plc_url = try arena.print("http://127.0.0.1:{d}", .{listener.socket.address.getPort()}),
     };
     const token = try signTestToken(arena, keypair, .{
         .iss = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",

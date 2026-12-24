@@ -65,7 +65,7 @@ pub const RedisPlayDedupStore = struct {
         const key = dedupKey(&key_buffer, listener_key, record_uri) catch
             return error.DedupUnavailable;
         var ttl_buffer: [10]u8 = undefined;
-        const ttl = std.fmt.bufPrint(&ttl_buffer, "{d}", .{ttl_seconds}) catch
+        const ttl = std.mem.print(&ttl_buffer, "{d}", .{ttl_seconds}) catch
             return error.DedupUnavailable;
 
         self.mutex.lockUncancelable(self.io);
@@ -104,7 +104,7 @@ fn dedupKey(
     hasher.update(&.{0});
     hasher.update(record_uri);
     hasher.final(&digest);
-    return std.fmt.bufPrint(destination, "plyr:play-count:v1:{x}", .{digest});
+    return std.mem.print(destination, "plyr:play-count:v1:{x}", .{digest});
 }
 
 test "dedup keys are bounded and domain separated" {
@@ -115,7 +115,7 @@ test "dedup keys are bounded and domain separated" {
     try std.testing.expect(std.mem.startsWith(u8, first, "plyr:play-count:v1:"));
     try std.testing.expectEqual(@as(usize, 83), first.len);
     try std.testing.expect(!std.mem.eql(u8, first, second));
-    try std.testing.expect(std.mem.indexOf(u8, first, "anon:a") == null);
+    try std.testing.expect(std.mem.find(u8, first, "anon:a") == null);
 }
 
 test "Redis atomically admits one play per listener and record window" {
@@ -132,7 +132,7 @@ test "Redis atomically admits one play per listener and record window" {
 
     var nonce: [16]u8 = undefined;
     io.random(&nonce);
-    const listener = try std.fmt.allocPrint(allocator, "integration:{x}", .{nonce});
+    const listener = try allocator.print("integration:{x}", .{nonce});
     defer allocator.free(listener);
     const record_uri = "at://did:plc:test/fm.plyr.dev.track/redis-integration";
 

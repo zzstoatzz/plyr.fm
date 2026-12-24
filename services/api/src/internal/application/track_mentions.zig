@@ -185,7 +185,7 @@ const Ref = struct {
     key: []const u8,
 
     fn did(self: Ref) []const u8 {
-        return self.key[0 .. std.mem.indexOfScalar(u8, self.key, '/') orelse self.key.len];
+        return self.key[0 .. std.mem.findScalar(u8, self.key, '/') orelse self.key.len];
     }
 
     /// record keys are timestamps in nearly every app, so they sort by age
@@ -202,10 +202,10 @@ const Ref = struct {
 
 fn page(allocator: std.mem.Allocator, refs: []Ref, group: Group, total: u64, offset: usize, limit: usize) !Page {
     std.mem.sort(Ref, refs, {}, Ref.newer);
-    var rows: std.StringArrayHashMapUnmanaged(struct { ref: Ref, count: u64 }) = .empty;
+    var rows: std.array_hash_map.String(struct { ref: Ref, count: u64 }) = .empty;
     for (refs) |ref| {
         const key = switch (group) {
-            .record => try std.fmt.allocPrint(allocator, "{s} {s}", .{ ref.collection, ref.key }),
+            .record => try allocator.print("{s} {s}", .{ ref.collection, ref.key }),
             .account => ref.did(),
         };
         const slot = try rows.getOrPut(allocator, key);
@@ -222,13 +222,13 @@ fn page(allocator: std.mem.Allocator, refs: []Ref, group: Group, total: u64, off
     return .{
         .total = total,
         .data = data,
-        .cursor = if (end < rows.count()) try std.fmt.allocPrint(allocator, "{d}", .{end}) else null,
+        .cursor = if (end < rows.count()) try allocator.print("{d}", .{end}) else null,
     };
 }
 
 fn recordUri(allocator: std.mem.Allocator, collection: []const u8, key: []const u8) ![]const u8 {
-    const slash = std.mem.indexOfScalar(u8, key, '/') orelse return error.ConstellationShape;
-    return std.fmt.allocPrint(allocator, "at://{s}/{s}/{s}", .{ key[0..slash], collection, key[slash + 1 ..] });
+    const slash = std.mem.findScalar(u8, key, '/') orelse return error.ConstellationShape;
+    return allocator.print("at://{s}/{s}/{s}", .{ key[0..slash], collection, key[slash + 1 ..] });
 }
 
 fn sourcesOf(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collection: []const u8, track: track_domain.Track, now: i64) ![]const Source {
@@ -236,11 +236,11 @@ fn sourcesOf(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collecti
         return std.json.parseFromSliceLeaky([]const Source, allocator, kept, .{});
     var targets: std.ArrayList([]const u8) = .empty;
     try targets.append(allocator, track.record.uri);
-    try targets.append(allocator, try std.fmt.allocPrint(allocator, "{s}{s}", .{ page_origin, track.id }));
-    if (track.legacy_id) |legacy| try targets.append(allocator, try std.fmt.allocPrint(allocator, "{s}{d}", .{ page_origin, legacy }));
+    try targets.append(allocator, try allocator.print("{s}{s}", .{ page_origin, track.id }));
+    if (track.legacy_id) |legacy| try targets.append(allocator, try allocator.print("{s}{d}", .{ page_origin, legacy }));
     var found: std.ArrayList(Source) = .empty;
     for (targets.items) |target| {
-        const url = try std.fmt.allocPrint(allocator, "{s}/links/all?target={s}", .{ constellation_url, try escape(allocator, target) });
+        const url = try allocator.print("{s}/links/all?target={s}", .{ constellation_url, try escape(allocator, target) });
         try add(allocator, &found, collection, target, try fetch(allocator, io, url));
     }
     self.sources.put(track.record.uri, try std.json.Stringify.valueAlloc(allocator, found.items, .{}), now + ttl_seconds, now);
@@ -250,20 +250,20 @@ fn sourcesOf(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collecti
 /// `{did}/{rkey}` of the newest records in `collection`, each once however
 /// many places in it name the track.
 fn recordsOf(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, track_uri: []const u8, sources: []const Source, collection: []const u8, now: i64) ![]const []const u8 {
-    const cache_key = try std.fmt.allocPrint(allocator, "{s} {s}", .{ track_uri, collection });
+    const cache_key = try allocator.print("{s} {s}", .{ track_uri, collection });
     if (try self.records.get(allocator, cache_key, now)) |kept|
         return std.json.parseFromSliceLeaky([]const []const u8, allocator, kept, .{});
-    var found: std.StringArrayHashMapUnmanaged(void) = .empty;
+    var found: std.array_hash_map.String(void) = .empty;
     var pages: usize = 0;
     for (sources) |source| {
         if (!std.mem.eql(u8, source.collection, collection)) continue;
         var cursor: ?[]const u8 = null;
         while (pages < max_pages) {
             pages += 1;
-            const url = try std.fmt.allocPrint(allocator, "{s}/xrpc/blue.microcosm.links.getBacklinks?subject={s}&source={s}&limit={d}{s}{s}", .{
+            const url = try allocator.print("{s}/xrpc/blue.microcosm.links.getBacklinks?subject={s}&source={s}&limit={d}{s}{s}", .{
                 constellation_url,
                 try escape(allocator, source.target),
-                try escape(allocator, try std.fmt.allocPrint(allocator, "{s}:{s}", .{ collection, std.mem.trimStart(u8, source.path, ".") })),
+                try escape(allocator, try allocator.print("{s}:{s}", .{ collection, std.mem.trimStart(u8, source.path, ".") })),
                 page_size,
                 if (cursor == null) "" else "&cursor=",
                 if (cursor) |value| try escape(allocator, value) else "",
@@ -325,7 +325,7 @@ pub fn add(allocator: std.mem.Allocator, found: *std.ArrayList(Source), track_co
 }
 
 /// Adds the records in one `getBacklinks` answer; returns its cursor.
-fn addRecords(allocator: std.mem.Allocator, found: *std.StringArrayHashMapUnmanaged(void), collection: []const u8, body: []const u8) !?[]const u8 {
+fn addRecords(allocator: std.mem.Allocator, found: *std.array_hash_map.String(void), collection: []const u8, body: []const u8) !?[]const u8 {
     const Answer = struct {
         records: []const struct { did: []const u8, collection: []const u8, rkey: []const u8 },
         cursor: ?[]const u8 = null,
@@ -336,7 +336,7 @@ fn addRecords(allocator: std.mem.Allocator, found: *std.StringArrayHashMapUnmana
     };
     for (answer.records) |record| {
         if (!std.mem.eql(u8, record.collection, collection) or zat.Did.parse(record.did) == null or zat.Rkey.parse(record.rkey) == null) continue;
-        try found.put(allocator, try std.fmt.allocPrint(allocator, "{s}/{s}", .{ record.did, record.rkey }), {});
+        try found.put(allocator, try allocator.print("{s}/{s}", .{ record.did, record.rkey }), {});
     }
     // an empty page with a cursor is constellation skipping records that are gone
     return if (answer.records.len == 0) null else answer.cursor;
@@ -344,7 +344,7 @@ fn addRecords(allocator: std.mem.Allocator, found: *std.StringArrayHashMapUnmana
 
 /// The sources summed per collection, most first.
 pub fn count(allocator: std.mem.Allocator, sources: []const Source) ![]Mention {
-    var totals: std.StringArrayHashMapUnmanaged(u64) = .empty;
+    var totals: std.array_hash_map.String(u64) = .empty;
     for (sources) |source| {
         const slot = try totals.getOrPutValue(allocator, source.collection, 0);
         slot.value_ptr.* += source.records;
@@ -373,7 +373,7 @@ fn sort(list: []Mention) void {
 
 /// `fm.plyr.` for `fm.plyr.track`
 fn ownNamespace(track_collection: []const u8) []const u8 {
-    const last = std.mem.lastIndexOfScalar(u8, track_collection, '.') orelse return track_collection;
+    const last = std.mem.findScalarLast(u8, track_collection, '.') orelse return track_collection;
     return track_collection[0 .. last + 1];
 }
 
@@ -421,7 +421,7 @@ test "a reply that isn't constellation's shape is refused" {
     var found: std.ArrayList(Source) = .empty;
     try std.testing.expectError(error.ConstellationShape, add(a, &found, "fm.plyr.track", "t", "[]"));
     try std.testing.expectError(error.ConstellationShape, add(a, &found, "fm.plyr.track", "t", "{\"links\":[]}"));
-    var records: std.StringArrayHashMapUnmanaged(void) = .empty;
+    var records: std.array_hash_map.String(void) = .empty;
     try std.testing.expectError(error.ConstellationShape, addRecords(a, &records, "app.bsky.feed.post", "{\"links\":[]}"));
 }
 
@@ -430,7 +430,7 @@ test "a post naming a track in its card and its text is one record" {
     defer arena_state.deinit();
     const a = arena_state.allocator();
     const post = "app.bsky.feed.post";
-    var found: std.StringArrayHashMapUnmanaged(void) = .empty;
+    var found: std.array_hash_map.String(void) = .empty;
     try std.testing.expectEqualStrings("060001", (try addRecords(a, &found, post,
         \\{"total":3,"records":[{"did":"did:plc:a","collection":"app.bsky.feed.post","rkey":"3mzwglgeivk2b"},
         \\{"did":"did:plc:b","collection":"app.bsky.feed.post","rkey":"3mbjwld44cc2m"}],"cursor":"060001"}

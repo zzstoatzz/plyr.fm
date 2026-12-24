@@ -187,7 +187,7 @@ test "a verified issuer gets a no-store assertion until the address runs out of 
     const ok = try post(arena, &signer, "https://plyr.fm", "203.0.113.9", "{\"aud\":\"https://bsky.social\"}");
     const answer = ok.response.?;
     try std.testing.expectEqual(http.Status.ok, answer.status);
-    try std.testing.expect(std.mem.indexOf(u8, answer.body, "\"client_assertion_type\":\"urn:ietf:params:oauth:client-assertion-type:jwt-bearer\"") != null);
+    try std.testing.expect(std.mem.find(u8, answer.body, "\"client_assertion_type\":\"urn:ietf:params:oauth:client-assertion-type:jwt-bearer\"") != null);
     var no_store = false;
     for (answer.headers) |header| {
         if (std.ascii.eqlIgnoreCase(header.name, "cache-control") and std.mem.eql(u8, header.value, "no-store")) no_store = true;
@@ -225,6 +225,6 @@ test "the jwks is the public half of the signing key" {
     var exchange = Exchange.initTest(arena_state.allocator(), .GET, "/oauth/jwks.json", &.{}, "");
     try jwks(&exchange, &signer, .{ .allowed_origins = "" }, "req_test");
     const body = exchange.response.?.body;
-    try std.testing.expect(std.mem.indexOf(u8, body, "\"kty\":\"EC\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, body, "\"d\"") == null);
+    try std.testing.expect(std.mem.find(u8, body, "\"kty\":\"EC\"") != null);
+    try std.testing.expect(std.mem.find(u8, body, "\"d\"") == null);
 }

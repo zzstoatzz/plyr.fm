@@ -29,7 +29,7 @@ pub const SpaceUri = struct {
 
     /// the form a space PDS accepts
     pub fn wire(self: SpaceUri, a: std.mem.Allocator) ![]const u8 {
-        return std.fmt.allocPrint(a, "at:space/{s}/{s}/{s}", .{ self.authority, self.space_type, self.skey });
+        return a.print("at:space/{s}/{s}/{s}", .{ self.authority, self.space_type, self.skey });
     }
 };
 
@@ -61,7 +61,7 @@ pub const SpaceRecordUri = struct {
         var cut: usize = "at://".len;
         var seen: usize = 0;
         while (seen < 4) : (seen += 1) {
-            const slash = std.mem.indexOfScalarPos(u8, text, cut, '/') orelse return null;
+            const slash = std.mem.findScalarPos(u8, text, cut, '/') orelse return null;
             cut = slash + 1;
         }
         const space_uri = text[0 .. cut - 1];

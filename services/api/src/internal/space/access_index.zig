@@ -50,7 +50,7 @@ pub const PostgresAccessIndex = struct {
             const cid = (try row.get(?[]const u8, 1)) orelse continue;
             const json = (try row.get(?[]const u8, 2)) orelse continue;
             var entry: std.json.ObjectMap = .empty;
-            try entry.put(a, "uri", .{ .string = try std.fmt.allocPrint(a, "at://{s}/{s}/{s}", .{ owner, collection, rkey }) });
+            try entry.put(a, "uri", .{ .string = try a.print("at://{s}/{s}/{s}", .{ owner, collection, rkey }) });
             try entry.put(a, "cid", .{ .string = try a.dupe(u8, cid) });
             try entry.put(a, "value", try std.json.parseFromSliceLeaky(std.json.Value, a, try a.dupe(u8, json), .{}));
             try out.append(a, .{ .object = entry });

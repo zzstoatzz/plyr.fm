@@ -143,11 +143,13 @@ fn refresh(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, config: Ref
     for (owners) |did| {
         var per_owner = std.heap.ArenaAllocator.init(allocator);
         defer per_owner.deinit();
-        const kept = refreshOwner(per_owner.allocator(), index, &repositories, keys.port(), did, io) catch |err| {
-            if (err == error.OutOfMemory or err == error.ProjectionUnavailable) return err;
-            log.warn("access copy of {s} not refreshed: {}", .{ did, err });
-            failed += 1;
-            continue;
+        const kept = refreshOwner(per_owner.allocator(), index, &repositories, keys.port(), did, io) catch |err| switch (err) {
+            error.OutOfMemory, error.ProjectionUnavailable => return err,
+            else => {
+                log.warn("access copy of {s} not refreshed: {}", .{ did, err });
+                failed += 1;
+                continue;
+            },
         };
         totals.changed += kept.changed;
         totals.deleted += kept.deleted;
@@ -166,10 +168,12 @@ fn refreshOwner(
     const fetched = try repositories.fetchCollections(arena, did);
     defer fetched.release();
     const key = try keys.resolve(arena, did, false);
-    const state = record_proof_verifier.verifyCollections(arena, fetched.bytes, did, key.publicKey(), index.collections) catch |err| blk: {
-        if (err != error.SignatureVerificationFailed) return err;
-        const fresh = try keys.resolve(arena, did, true);
-        break :blk try record_proof_verifier.verifyCollections(arena, fetched.bytes, did, fresh.publicKey(), index.collections);
+    const state = record_proof_verifier.verifyCollections(arena, fetched.bytes, did, key.publicKey(), index.collections) catch |err| switch (err) {
+        error.SignatureVerificationFailed => blk: {
+            const fresh = try keys.resolve(arena, did, true);
+            break :blk try record_proof_verifier.verifyCollections(arena, fetched.bytes, did, fresh.publicKey(), index.collections);
+        },
+        else => return err,
     };
     return keepCollections(index, arena, did, state, try nowMicros(io));
 }
@@ -177,7 +181,7 @@ fn refreshOwner(
 /// Artists (for policies), whoever the relay saw write a receipt, and
 /// everyone the copy already holds records for.
 fn ownersToRefresh(arena: std.mem.Allocator, io: std.Io, pool: *pg.Pool, index: access_index.PostgresAccessIndex, config: RefreshConfig) ![]const []const u8 {
-    var seen: std.StringArrayHashMapUnmanaged(void) = .empty;
+    var seen: std.array_hash_map.String(void) = .empty;
     for (index.collections) |collection| {
         for (try index.owners(arena, collection)) |did| try seen.put(arena, did, {});
     }

@@ -18,7 +18,6 @@ const list_change = @import("../internal/projection/list_change.zig");
 const track_change = @import("../internal/projection/track_change.zig");
 const profile_change = @import("../internal/projection/profile_change.zig");
 const like_change = @import("../internal/projection/like_change.zig");
-const verified_commit = @import("../internal/projection/verified_commit.zig");
 const verified_snapshot = @import("../internal/projection/verified_snapshot.zig");
 const commit_store = @import("../internal/projection/postgres_verified_commit_store.zig");
 const snapshot_store = @import("../internal/projection/postgres_verified_snapshot_store.zig");
@@ -179,7 +178,7 @@ fn commitsMatchSnapshot(pool: *pg.Pool, case: *hegel.TestCase) !void {
                 },
             }
         }
-        const next_data = try zat.Cid.forDagCbor(a, try std.fmt.allocPrint(a, "data-{d}", .{seq}));
+        const next_data = try zat.Cid.forDagCbor(a, try a.print("data-{d}", .{seq}));
         const result = try commits.apply(a, .{
             .repo_did = repo,
             .commit_rev = at.commit_rev,
@@ -227,7 +226,7 @@ fn commitsMatchSnapshot(pool: *pg.Pool, case: *hegel.TestCase) !void {
 fn point(a: std.mem.Allocator, seq: u64) !list_change.Proof {
     const rev = zat.Tid.fromTimestamp(seq * 1_000, 1);
     return .{
-        .commit_cid = try zat.Cid.forDagCbor(a, try std.fmt.allocPrint(a, "commit-{d}", .{seq})),
+        .commit_cid = try zat.Cid.forDagCbor(a, try a.print("commit-{d}", .{seq})),
         .commit_rev = try a.dupe(u8, &rev.str()),
         .indexed_at_us = @intCast(seq * 1_000),
     };
@@ -252,7 +251,7 @@ fn snapshotOf(a: std.mem.Allocator, state: State, seq: u64) !verified_snapshot.S
         .repo_did = repo,
         .commit_rev = at.commit_rev,
         .commit_cid = at.commit_cid.?,
-        .data_cid = try zat.Cid.forDagCbor(a, try std.fmt.allocPrint(a, "data-{d}", .{seq})),
+        .data_cid = try zat.Cid.forDagCbor(a, try a.print("data-{d}", .{seq})),
         .list_collection = list_nsid,
         .track_collection = track_nsid,
         .profile_collection = profile_nsid,
@@ -267,11 +266,11 @@ fn snapshotOf(a: std.mem.Allocator, state: State, seq: u64) !verified_snapshot.S
 }
 
 fn recordUri(a: std.mem.Allocator, collection: []const u8, rkey: []const u8) ![]const u8 {
-    return std.fmt.allocPrint(a, "at://" ++ repo ++ "/{s}/{s}", .{ collection, rkey });
+    return a.print("at://" ++ repo ++ "/{s}/{s}", .{ collection, rkey });
 }
 
 fn recordCid(a: std.mem.Allocator, rkey: []const u8, variant: u8) ![]const u8 {
-    const cid = try zat.Cid.forDagCbor(a, try std.fmt.allocPrint(a, "{s}-{d}", .{ rkey, variant }));
+    const cid = try zat.Cid.forDagCbor(a, try a.print("{s}-{d}", .{ rkey, variant }));
     return cid.toString(a);
 }
 

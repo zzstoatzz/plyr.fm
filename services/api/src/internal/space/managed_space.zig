@@ -46,7 +46,7 @@ pub const Config = struct {
     pub fn publicDocument(self: Config, allocator: std.mem.Allocator, host: []const u8) !?[]const u8 {
         const did = self.public_did orelse return null;
         if (!std.mem.startsWith(u8, did, "did:web:") or !std.mem.eql(u8, did["did:web:".len..], host)) return null;
-        const endpoint = try std.fmt.allocPrint(allocator, "https://{s}", .{host});
+        const endpoint = try allocator.print("https://{s}", .{host});
         if (self.jams_endpoint) |jams| return try std.json.Stringify.valueAlloc(allocator, .{
             .@"@context" = .{"https://www.w3.org/ns/did/v1"},
             .id = did,
@@ -65,7 +65,7 @@ pub const Config = struct {
     /// The managingApp value artists put in their space policy, and the aud
     /// every checkAccess JWT must carry (fragment included).
     pub fn managingApp(self: Config, allocator: std.mem.Allocator) ![]const u8 {
-        return std.fmt.allocPrint(allocator, "{s}#{s}", .{ self.service_did, self.service_id });
+        return allocator.print("{s}#{s}", .{ self.service_did, self.service_id });
     }
 
     pub fn didDocument(self: Config, allocator: std.mem.Allocator) ![]const u8 {
@@ -80,7 +80,7 @@ pub const Config = struct {
             // what a reader checks queryLabels signatures against
             try json.objectField("verificationMethod");
             try json.write(.{.{
-                .id = try std.fmt.allocPrint(allocator, "{s}#atproto_label", .{self.service_did}),
+                .id = try allocator.print("{s}#atproto_label", .{self.service_did}),
                 .type = "Multikey",
                 .controller = self.service_did,
                 .publicKeyMultibase = key,
@@ -89,7 +89,7 @@ pub const Config = struct {
         try json.objectField("service");
         try json.beginArray();
         try json.write(.{
-            .id = try std.fmt.allocPrint(allocator, "#{s}", .{self.service_id}),
+            .id = try allocator.print("#{s}", .{self.service_id}),
             .type = "PlyrManagedSpace",
             .serviceEndpoint = self.service_endpoint,
         });
@@ -219,10 +219,10 @@ fn signToken(arena: std.mem.Allocator, keypair: zat.Keypair, claims: anytype) ![
     try std.json.Stringify.value(claims, .{ .emit_null_optional_fields = false }, &payload.writer);
     const header = try zat.jwt.base64UrlEncode(arena, "{\"alg\":\"ES256K\",\"typ\":\"JWT\"}");
     const body = try zat.jwt.base64UrlEncode(arena, payload.written());
-    const signed_input = try std.fmt.allocPrint(arena, "{s}.{s}", .{ header, body });
+    const signed_input = try arena.print("{s}.{s}", .{ header, body });
     const signature = try keypair.sign(signed_input);
     const encoded = try zat.jwt.base64UrlEncode(arena, &signature.bytes);
-    return std.fmt.allocPrint(arena, "{s}.{s}", .{ signed_input, encoded });
+    return arena.print("{s}.{s}", .{ signed_input, encoded });
 }
 
 test "service JWTs are bound to the managing app, method, authority and key" {

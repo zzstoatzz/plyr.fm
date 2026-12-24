@@ -36,7 +36,7 @@ pub const PostgresRepositoryCandidates = struct {
         };
         defer result.deinit();
 
-        var items: std.ArrayListUnmanaged([]u8) = .empty;
+        var items: std.ArrayList([]u8) = .empty;
         errdefer {
             for (items.items) |item| allocator.free(item);
             items.deinit(allocator);

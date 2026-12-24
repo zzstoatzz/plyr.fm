@@ -129,16 +129,14 @@ fn buildFixture(allocator: std.mem.Allocator) !Fixture {
     const profile_cid = try zat.Cid.forDagCbor(allocator, profile_bytes);
     var tree = zat.mst.Mst.init(allocator);
     for (0..list_record_count) |index| {
-        const path = try std.fmt.allocPrint(
-            allocator,
+        const path = try allocator.print(
             "fm.plyr.dev.list/bench-{d:0>8}",
             .{index},
         );
         try tree.put(path, record_cid);
     }
     for (0..track_record_count) |index| {
-        const path = try std.fmt.allocPrint(
-            allocator,
+        const path = try allocator.print(
             "fm.plyr.dev.track/bench-{d:0>8}",
             .{index},
         );

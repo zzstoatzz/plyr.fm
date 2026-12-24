@@ -50,7 +50,7 @@ pub fn create(pool: *pg.Pool, allocator: std.mem.Allocator, io: std.Io, operator
     var secret: [secret_bytes]u8 = undefined;
     io.random(&secret);
     const hex = std.fmt.bytesToHex(secret, .lower);
-    const key = std.fmt.allocPrint(allocator, prefix ++ "{s}", .{&hex}) catch return error.OutOfMemory;
+    const key = allocator.print(prefix ++ "{s}", .{&hex}) catch return error.OutOfMemory;
     const hash = hashHex(key);
 
     const conn = pool.acquire() catch return error.Unavailable;

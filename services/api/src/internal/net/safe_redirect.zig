@@ -80,13 +80,13 @@ fn origin(allocator: std.mem.Allocator, url: []const u8) ![]u8 {
         return error.RedirectLocationInvalid;
     const host = switch (uri.host orelse return error.RedirectLocationInvalid) {
         .raw => |value| value,
-        .percent_encoded => |value| if (std.mem.indexOfScalar(u8, value, '%') == null) value else return error.RedirectLocationInvalid,
+        .percent_encoded => |value| if (std.mem.findScalar(u8, value, '%') == null) value else return error.RedirectLocationInvalid,
     };
     if (host.len == 0) return error.RedirectLocationInvalid;
     return if (uri.port) |port|
-        std.fmt.allocPrint(allocator, "https://{s}:{d}", .{ host, port })
+        allocator.print("https://{s}:{d}", .{ host, port })
     else
-        std.fmt.allocPrint(allocator, "https://{s}", .{host});
+        allocator.print("https://{s}", .{host});
 }
 
 test "a redirect to a presigned blob store keeps its query and vets its host" {

@@ -121,7 +121,7 @@ pub fn parseOptions(allocator: std.mem.Allocator, target: []const u8) !Options {
             saw_artist_did = true;
             result.artist_did = pair.value;
         } else if (std.mem.eql(u8, pair.name, "tag")) {
-            if (pair.value.len == 0 or pair.value.len > max_tag_filter_bytes or std.mem.indexOfScalar(u8, pair.value, 0) != null or !std.unicode.utf8ValidateSlice(pair.value)) return error.InvalidQuery;
+            if (pair.value.len == 0 or pair.value.len > max_tag_filter_bytes or std.mem.findScalar(u8, pair.value, 0) != null or !std.unicode.utf8ValidateSlice(pair.value)) return error.InvalidQuery;
             const normalized = try tag_filter.normalize(allocator, pair.value);
             if (normalized.len == 0) return error.InvalidQuery;
             var seen = false;
@@ -158,12 +158,12 @@ fn filterPrefix(allocator: std.mem.Allocator, options: Options, collection: []co
     const encoded = try std.json.Stringify.valueAlloc(allocator, .{ collection, options.artist_did, options.tags, if (options.artist_did == null) options.hidden_tags else &.{} }, .{});
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(encoded, &digest, .{});
-    return std.fmt.allocPrint(allocator, "trkfilter_{s}_", .{std.fmt.bytesToHex(digest, .lower)});
+    return allocator.print("trkfilter_{s}_", .{std.fmt.bytesToHex(digest, .lower)});
 }
 
 fn encodeCursor(allocator: std.mem.Allocator, prefix: []const u8, cursor: track_cursor.Cursor) ![]const u8 {
     const encoded = try track_cursor.encode(allocator, cursor);
-    return std.fmt.allocPrint(allocator, "{s}{s}", .{ prefix, encoded });
+    return allocator.print("{s}{s}", .{ prefix, encoded });
 }
 
 fn classifyStoreError(err: TrackStore.Error) Result {
@@ -353,11 +353,11 @@ test "tag selections are bounded normalized sets and cursors bind their filters"
     var fake = FakeStore{ .items = &items, .expected_collection = "fm.plyr.dev.track" };
     const result = execute(a, fake.asStore(), "fm.plyr.dev.track", "/v1/tracks?tag=ambient&tag=hip-hop&limit=1");
     const cursor = result.found.next_cursor.?;
-    const same = try std.fmt.allocPrint(a, "/v1/tracks?tag=HIP-HOP&tag=ambient&cursor={s}", .{cursor});
+    const same = try a.print("/v1/tracks?tag=HIP-HOP&tag=ambient&cursor={s}", .{cursor});
     try std.testing.expect(execute(a, fake.asStore(), "fm.plyr.dev.track", same) == .found);
-    const changed = try std.fmt.allocPrint(a, "/v1/tracks?tag=ambient&cursor={s}", .{cursor});
+    const changed = try a.print("/v1/tracks?tag=ambient&cursor={s}", .{cursor});
     try std.testing.expectEqual(Result.invalid_request, execute(a, fake.asStore(), "fm.plyr.dev.track", changed));
-    const artist_changed = try std.fmt.allocPrint(a, "/v1/tracks?tag=ambient&tag=hip-hop&artist_did=did:plc:artist&cursor={s}", .{cursor});
+    const artist_changed = try a.print("/v1/tracks?tag=ambient&tag=hip-hop&artist_did=did:plc:artist&cursor={s}", .{cursor});
     try std.testing.expectEqual(Result.invalid_request, execute(a, fake.asStore(), "fm.plyr.dev.track", artist_changed));
 }
 
@@ -372,13 +372,13 @@ test "derived tag names normalize idempotently within their filter bound" {
     try std.testing.expectEqualStrings("ambient", try tag_filter.normalize(a, " - ambient - "));
     var expanded: std.ArrayList(u8) = .empty;
     for (0..25) |_| try expanded.appendSlice(a, "ⱥ");
-    const selected = try parseOptions(a, try std.fmt.allocPrint(a, "/v1/tracks?tag={s}", .{expanded.items}));
+    const selected = try parseOptions(a, try a.print("/v1/tracks?tag={s}", .{expanded.items}));
     try std.testing.expectEqualStrings(expanded.items, selected.tags[0]);
     var boundary: [200]u8 = undefined;
     @memset(&boundary, 'a');
-    const accepted = try std.fmt.allocPrint(a, "/v1/tracks?tag={s}", .{boundary});
+    const accepted = try a.print("/v1/tracks?tag={s}", .{boundary});
     _ = try parseOptions(a, accepted);
-    try std.testing.expectError(error.InvalidQuery, parseOptions(a, try std.fmt.allocPrint(a, "{s}a", .{accepted})));
+    try std.testing.expectError(error.InvalidQuery, parseOptions(a, try a.print("{s}a", .{accepted})));
 }
 
 test "discovery hidden tags default normalize and bind cursors" {

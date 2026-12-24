@@ -1,0 +1,6 @@
+repos:
+  - repo: https://tangled.org/zzstoatzz.io/tidy
+    rev: v0.2.1
+    hooks:
+      - id: zig-fmt
+      - id: tidy

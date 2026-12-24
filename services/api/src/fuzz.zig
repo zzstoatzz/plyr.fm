@@ -39,6 +39,6 @@ pub fn main() !void {
 
 fn selected(filter: ?[]const u8, name: []const u8) bool {
     var parts = std.mem.splitScalar(u8, filter orelse return true, ',');
-    while (parts.next()) |part| if (std.mem.indexOf(u8, name, part) != null) return true;
+    while (parts.next()) |part| if (std.mem.find(u8, name, part) != null) return true;
     return false;
 }

@@ -84,8 +84,7 @@ pub const ZatCurrentPdsStatusSource = struct {
         const encoded_did = encodeQueryValue(allocator, did_text) catch
             return error.OutOfMemory;
         defer allocator.free(encoded_did);
-        const url = std.fmt.allocPrint(
-            allocator,
+        const url = allocator.print(
             "{s}/xrpc/com.atproto.sync.getRepoStatus?did={s}",
             .{ endpoint.base_url, encoded_did },
         ) catch return error.OutOfMemory;

@@ -4,12 +4,12 @@ const pg = @import("pg");
 pub const Error = error{ IndexUnavailable, CorruptProjection, OutOfMemory, ReadConnectionLost };
 
 pub fn run(comptime Result: type, operation: anytype, arguments: anytype) Result {
-    return @call(.auto, operation, arguments) catch |err| {
-        if (err != error.ReadConnectionLost) return @errorCast(err);
-        return @call(.auto, operation, arguments) catch |retry_error| switch (retry_error) {
+    return @call(.auto, operation, arguments) catch |err| switch (err) {
+        error.ReadConnectionLost => @call(.auto, operation, arguments) catch |retry_error| switch (retry_error) {
             error.ReadConnectionLost => error.IndexUnavailable,
             else => @errorCast(retry_error),
-        };
+        },
+        else => @errorCast(err),
     };
 }
 
@@ -19,7 +19,10 @@ pub fn failure(conn: *pg.Conn, err: anyerror) Error {
         conn._state = .fail;
         return error.ReadConnectionLost;
     }
-    return if (err == error.OutOfMemory) error.OutOfMemory else error.IndexUnavailable;
+    return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        else => error.IndexUnavailable,
+    };
 }
 
 fn connectionLost(err: anyerror, code: ?[]const u8) bool {

@@ -40,7 +40,7 @@ steps:
     command: |
       .tangled/ci/box run '
         node scripts/check-track-identity.mjs
-        cd services/api && zig fmt --check build.zig src
+        cd services/api && uvx prek@0.6.2 run -a --show-diff-on-failure
         scripts/fetch-interop-fixtures && scripts/fetch-deps && zig build
       '
   - name: test

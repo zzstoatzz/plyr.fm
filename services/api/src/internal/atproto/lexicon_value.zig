@@ -30,7 +30,7 @@ pub fn validUri(value: []const u8) bool {
 /// most 81 characters, then printable non-space ASCII.
 fn atprotoUriSyntax(value: []const u8) bool {
     if (value.len > 8192) return false;
-    const colon = std.mem.indexOfScalar(u8, value, ':') orelse return false;
+    const colon = std.mem.findScalar(u8, value, ':') orelse return false;
     if (colon == 0 or colon > 81 or colon + 1 == value.len) return false;
     if (!std.ascii.isLower(value[0])) return false;
     for (value[1..colon]) |c| if (!std.ascii.isLower(c) and c != '.' and c != '-') return false;

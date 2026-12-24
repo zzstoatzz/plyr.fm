@@ -245,7 +245,7 @@ pub const IssuerCache = struct {
 pub fn clientBucket(buffer: *[32]u8, address: []const u8) []const u8 {
     const ip6 = std.Io.net.Ip6Address.parse(address, 0) catch return address;
     const b = ip6.bytes;
-    return std.fmt.bufPrint(buffer, "{x:0>2}{x:0>2}:{x:0>2}{x:0>2}:{x:0>2}{x:0>2}:{x:0>2}{x:0>2}::/64", .{
+    return std.mem.print(buffer, "{x:0>2}{x:0>2}:{x:0>2}{x:0>2}:{x:0>2}{x:0>2}:{x:0>2}{x:0>2}::/64", .{
         b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
     }) catch address;
 }
@@ -304,7 +304,7 @@ test "a full rate table drops rolled windows and never resets live ones" {
     var name_buffer: [16]u8 = undefined;
     var index: usize = 0;
     while (index < rate_table_capacity) : (index += 1) {
-        const name = try std.fmt.bufPrint(&name_buffer, "c{d}", .{index});
+        const name = try std.mem.print(&name_buffer, "c{d}", .{index});
         try std.testing.expect(limiter.allow(std.testing.allocator, io, name, if (index == 0) 0 else 100));
     }
     var spent: u32 = 1;
@@ -363,7 +363,7 @@ test "a full issuer cache keeps live verified servers" {
     var name_buffer: [32]u8 = undefined;
     var index: usize = 0;
     while (index < issuer_cache_capacity * 2) : (index += 1) {
-        cache.remember(gpa, io, try std.fmt.bufPrint(&name_buffer, "https://x{d}.example", .{index}), false, 0);
+        cache.remember(gpa, io, try std.mem.print(&name_buffer, "https://x{d}.example", .{index}), false, 0);
     }
     try std.testing.expectEqual(IssuerCache.Verdict.verified, cache.lookup(io, "https://bsky.social", 1));
 }
@@ -387,12 +387,12 @@ test "assertions carry the client id, audience and the published key id" {
 
     const kid = try keypair.jwkThumbprint(std.testing.allocator);
     defer std.testing.allocator.free(kid);
-    try std.testing.expect(std.mem.indexOf(u8, header, kid) != null);
-    try std.testing.expect(std.mem.indexOf(u8, header, "\"alg\":\"ES256\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, signer.jwks, kid) != null);
-    try std.testing.expect(std.mem.indexOf(u8, payload, "\"aud\":\"https://bsky.social\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, payload, "\"iss\":\"https://plyr.fm/oauth-confidential-client-metadata.json\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, payload, "\"sub\":\"https://plyr.fm/oauth-confidential-client-metadata.json\"") != null);
+    try std.testing.expect(std.mem.find(u8, header, kid) != null);
+    try std.testing.expect(std.mem.find(u8, header, "\"alg\":\"ES256\"") != null);
+    try std.testing.expect(std.mem.find(u8, signer.jwks, kid) != null);
+    try std.testing.expect(std.mem.find(u8, payload, "\"aud\":\"https://bsky.social\"") != null);
+    try std.testing.expect(std.mem.find(u8, payload, "\"iss\":\"https://plyr.fm/oauth-confidential-client-metadata.json\"") != null);
+    try std.testing.expect(std.mem.find(u8, payload, "\"sub\":\"https://plyr.fm/oauth-confidential-client-metadata.json\"") != null);
 
     const second = try signer.sign(std.testing.allocator, "https://bsky.social");
     defer std.testing.allocator.free(second);

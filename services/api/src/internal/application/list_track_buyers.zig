@@ -34,13 +34,15 @@ pub fn execute(
     const empty: buyers.Page = .{ .data = &.{}, .goods = &.{} };
     const space = current.access.space_uri orelse return .{ .found = empty };
     // only the artist's own space: its policies are the artist's to set
-    const prefix = std.fmt.allocPrint(allocator, "at://{s}/space/", .{current.artist.did}) catch return .unavailable;
+    const prefix = allocator.print("at://{s}/space/", .{current.artist.did}) catch return .unavailable;
     if (!std.mem.startsWith(u8, space, prefix)) return .{ .found = empty };
     const wired = sources orelse return .{ .found = empty };
-    const page = buyers.list(allocator, wired, current.artist.did, space) catch |err| {
-        if (err == error.OutOfMemory) return .unavailable;
-        std.log.warn("buyers of {s} unavailable: {}", .{ uri, err });
-        return .unavailable;
+    const page = buyers.list(allocator, wired, current.artist.did, space) catch |err| switch (err) {
+        error.OutOfMemory => return .unavailable,
+        else => {
+            std.log.warn("buyers of {s} unavailable: {}", .{ uri, err });
+            return .unavailable;
+        },
     };
     return .{ .found = page };
 }

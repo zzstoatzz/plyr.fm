@@ -52,11 +52,10 @@ pub fn fromVerifiedOperation(
         return error.InvalidIdentity;
     try validateProof(proof);
     if (op.path.len != 0) {
-        const expected = try std.fmt.allocPrint(allocator, "{s}/self", .{profile_collection});
+        const expected = try allocator.print("{s}/self", .{profile_collection});
         if (!std.mem.eql(u8, op.path, expected)) return error.InvalidIdentity;
     }
-    const record_uri = try std.fmt.allocPrint(
-        allocator,
+    const record_uri = try allocator.print(
         "at://{s}/{s}/self",
         .{ repo_did, profile_collection },
     );

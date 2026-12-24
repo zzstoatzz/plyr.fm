@@ -269,7 +269,7 @@ fn fileType(media_type: []const u8) []const u8 {
 fn thumbnail(arena: std.mem.Allocator, url: []const u8) ![]const u8 {
     const host = "https://images.plyr.fm/";
     if (!std.mem.startsWith(u8, url, host) or std.mem.startsWith(u8, url, host ++ "cdn-cgi/")) return url;
-    return std.fmt.allocPrint(arena, "{s}cdn-cgi/image/width=300,quality=82,format=auto/{s}", .{ host, url[host.len..] });
+    return arena.print("{s}cdn-cgi/image/width=300,quality=82,format=auto/{s}", .{ host, url[host.len..] });
 }
 
 /// RFC 3339 in UTC with microseconds.
@@ -280,7 +280,7 @@ pub fn formatTimestamp(arena: std.mem.Allocator, us: i64) ![]const u8 {
     const day = epoch.getEpochDay().calculateYearDay();
     const month_day = day.calculateMonthDay();
     const time = epoch.getDaySeconds();
-    return std.fmt.allocPrint(arena, "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}.{d:0>6}Z", .{
+    return arena.print("{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}.{d:0>6}Z", .{
         day.year,
         month_day.month.numeric(),
         month_day.day_index + 1,
@@ -388,8 +388,8 @@ const FakeStore = struct {
 fn fakeCorpus(allocator: std.mem.Allocator, count: usize, duration: i64) ![]station_module.Candidate {
     const pool = try allocator.alloc(station_module.Candidate, count);
     for (pool, 0..) |*candidate, index| candidate.* = .{
-        .uri = try std.fmt.allocPrint(allocator, "at://did:plc:{d}/fm.plyr.track/{d}", .{ index, index }),
-        .owner_did = try std.fmt.allocPrint(allocator, "did:plc:{d}", .{index}),
+        .uri = try allocator.print("at://did:plc:{d}/fm.plyr.track/{d}", .{ index, index }),
+        .owner_did = try allocator.print("did:plc:{d}", .{index}),
         .handle = "someone.test",
         .duration_seconds = duration,
         .created_at_us = @intCast(count - index),

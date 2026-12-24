@@ -46,7 +46,7 @@ pub const Params = struct {
 /// `application/x-www-form-urlencoded` body, or null.
 pub fn parse(allocator: std.mem.Allocator, target: []const u8, form: ?[]const u8) !Params {
     var pairs: std.ArrayList(Pair) = .empty;
-    if (std.mem.indexOfScalar(u8, target, '?')) |index| try collect(allocator, &pairs, target[index + 1 ..]);
+    if (std.mem.findScalar(u8, target, '?')) |index| try collect(allocator, &pairs, target[index + 1 ..]);
     if (form) |body| try collect(allocator, &pairs, body);
     return .{ .pairs = try pairs.toOwnedSlice(allocator) };
 }
@@ -56,7 +56,7 @@ fn collect(allocator: std.mem.Allocator, pairs: *std.ArrayList(Pair), encoded: [
     while (parts.next()) |part| {
         if (part.len == 0) continue;
         if (pairs.items.len >= max_pairs) return;
-        const equals = std.mem.indexOfScalar(u8, part, '=');
+        const equals = std.mem.findScalar(u8, part, '=');
         const raw_name = if (equals) |index| part[0..index] else part;
         if (raw_name.len == 0) continue;
         try pairs.append(allocator, .{
@@ -68,7 +68,7 @@ fn collect(allocator: std.mem.Allocator, pairs: *std.ArrayList(Pair), encoded: [
 
 /// form decoding: `+` is a space, `%XX` a byte; a broken escape stays literal
 pub fn decode(allocator: std.mem.Allocator, encoded: []const u8) ![]const u8 {
-    if (std.mem.indexOfAny(u8, encoded, "%+") == null) return encoded;
+    if (std.mem.findAny(u8, encoded, "%+") == null) return encoded;
     var out = try allocator.alloc(u8, encoded.len);
     var read: usize = 0;
     var write: usize = 0;

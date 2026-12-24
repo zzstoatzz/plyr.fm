@@ -25,8 +25,8 @@ pub const Tickets = struct {
     pub fn issueForClient(self: *Tickets, allocator: std.mem.Allocator, admission: Admission, origin: []const u8, client: ?protocol.Client) ![]const u8 {
         var random: [32]u8 = undefined;
         self.io.random(&random);
-        const token = try std.fmt.allocPrint(allocator, "{x}", .{random});
-        const key = try std.fmt.allocPrint(allocator, "plyr:next:jam-ticket:{s}", .{token});
+        const token = try allocator.print("{x}", .{random});
+        const key = try allocator.print("plyr:next:jam-ticket:{s}", .{token});
         const body = if (client) |value| try std.json.Stringify.valueAlloc(allocator, Ticket{ .admission = admission, .origin = origin, .client = value }, .{}) else try std.json.Stringify.valueAlloc(allocator, .{ .admission = admission, .origin = origin }, .{});
         _ = try self.command(allocator, &.{ "SET", key, body, "EX", "30", "NX" });
         return token;
@@ -34,7 +34,7 @@ pub const Tickets = struct {
     pub fn consume(self: *Tickets, allocator: std.mem.Allocator, token: []const u8) !Ticket {
         if (token.len != 64) return error.InvalidTicket;
         for (token) |byte| if (!std.ascii.isHex(byte)) return error.InvalidTicket;
-        const key = try std.fmt.allocPrint(allocator, "plyr:next:jam-ticket:{s}", .{token});
+        const key = try allocator.print("plyr:next:jam-ticket:{s}", .{token});
         const body = try self.command(allocator, &.{ "GETDEL", key }) orelse return error.InvalidTicket;
         return std.json.parseFromSliceLeaky(Ticket, allocator, body, .{ .ignore_unknown_fields = true });
     }

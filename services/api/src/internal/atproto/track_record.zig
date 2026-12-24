@@ -130,7 +130,7 @@ fn parseTags(allocator: std.mem.Allocator, value: zat.cbor.Value) Error![]const 
             else => return error.InvalidTags,
         };
         try validateString(text, 0, 50);
-        if (std.mem.indexOfScalar(u8, text, 0) != null) return error.InvalidTags;
+        if (std.mem.findScalar(u8, text, 0) != null) return error.InvalidTags;
         tag.* = text;
     }
     return tags;

@@ -120,7 +120,7 @@ pub fn run(io: Io, port: u16, limits: Limits, app: router.App) !void {
 fn makeRequestId(io: Io, buffer: []u8) ![]const u8 {
     const timestamp = Io.Timestamp.now(io, .real).toMicroseconds();
     const sequence = request_sequence.fetchAdd(1, .monotonic);
-    return std.fmt.bufPrint(buffer, "req_{x}_{x}", .{ timestamp, sequence });
+    return std.mem.print(buffer, "req_{x}_{x}", .{ timestamp, sequence });
 }
 
 test {

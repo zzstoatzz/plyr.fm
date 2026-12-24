@@ -87,7 +87,7 @@ pub const Core = struct {
         if (!std.mem.eql(u8, space.space_type, self.space_type)) return false;
         if (std.mem.eql(u8, request.user, space.authority)) return true;
         if (request.access == .write) return false;
-        const space_uri = try std.fmt.allocPrint(a, "at://{s}/space/{s}/{s}", .{ space.authority, space.space_type, space.skey });
+        const space_uri = try a.print("at://{s}/space/{s}/{s}", .{ space.authority, space.space_type, space.skey });
         if (self.restrictions) |restrictions| {
             if (try restrictions.closed(a, space.authority, space_uri)) return false;
         }
@@ -107,7 +107,7 @@ pub const Core = struct {
 /// `fm.plyr.dev.track` → `fm.plyr.dev.policy`: policies sit beside the tracks.
 pub fn policyCollection(a: std.mem.Allocator, track_collection: []const u8) ![]const u8 {
     if (!std.mem.endsWith(u8, track_collection, ".track")) return error.InvalidTrackCollection;
-    return std.fmt.allocPrint(a, "{s}.policy", .{track_collection[0 .. track_collection.len - ".track".len]});
+    return a.print("{s}.policy", .{track_collection[0 .. track_collection.len - ".track".len]});
 }
 
 // --- tests -----------------------------------------------------------------

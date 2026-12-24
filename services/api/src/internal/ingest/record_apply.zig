@@ -82,7 +82,10 @@ pub fn applyOperation(
     var rejected: []const record_rejection.Rejection = &.{};
     build: {
         const built = buildChange(arena, collections, did, operation, proof) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
+            switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => {},
+            }
             const record_cid = operation.cid orelse return error.InvalidStreamEvent;
             rejections[0] = record_rejection.init(
                 arena,
@@ -107,7 +110,7 @@ pub fn applyOperation(
     var open = true;
     defer if (open) conn.rollback() catch {};
     repository_lock.acquire(conn, did) catch return error.ProjectionUnavailable;
-    const uri = try std.fmt.allocPrint(arena, "at://{s}/{s}/{s}", .{ did, operation.collection, operation.rkey });
+    const uri = try arena.print("at://{s}/{s}/{s}", .{ did, operation.collection, operation.rkey });
     switch (change) {
         inline else => |value, tag| {
             var store = storeFor(tag, pool);

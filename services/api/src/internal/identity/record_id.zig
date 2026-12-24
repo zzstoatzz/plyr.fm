@@ -107,7 +107,7 @@ fn decodeShort(prefix: []const u8, destination: []u8, payload: []const u8) ![]co
     const plc = payload[0..plc_id_len];
     const rkey = payload[plc_id_len + 1 ..];
     if (!isPlcId(plc) or !isShortRkey(rkey)) return error.InvalidRecordId;
-    const at_uri = std.fmt.bufPrint(destination, uri_scheme ++ plc_authority ++ "{s}/{s}/{s}", .{ plc, collection, rkey }) catch
+    const at_uri = std.mem.print(destination, uri_scheme ++ plc_authority ++ "{s}/{s}/{s}", .{ plc, collection, rkey }) catch
         return error.NoSpaceLeft;
     validateRecordUri(at_uri) catch return error.InvalidRecordId;
     if (shortParts(prefix, at_uri) == null) return error.InvalidRecordId;
@@ -142,7 +142,7 @@ test "resource prefixes share one canonical record identifier codec" {
     var id_buffer: [256]u8 = undefined;
     const id = try encode("alb_", &id_buffer, uri);
     try std.testing.expect(std.mem.startsWith(u8, id, "alb_"));
-    try std.testing.expect(std.mem.indexOfAny(u8, id, "/+=") == null);
+    try std.testing.expect(std.mem.findAny(u8, id, "/+=") == null);
 
     var uri_buffer: [256]u8 = undefined;
     try std.testing.expectEqualStrings(uri, try decode("alb_", &uri_buffer, id));
@@ -186,7 +186,7 @@ test "other accounts and collections keep the long id" {
         "at://did:plc:short/fm.plyr.track/3n2zqt7q3v522",
     }) |uri| {
         const id = try encode("trk_", &id_buffer, uri);
-        try std.testing.expect(std.mem.indexOfScalar(u8, id, '.') == null);
+        try std.testing.expect(std.mem.findScalar(u8, id, '.') == null);
         try std.testing.expectEqualStrings(uri, try decode("trk_", &uri_buffer, id));
     }
     // a short id for a key the short form does not cover is not one we issue

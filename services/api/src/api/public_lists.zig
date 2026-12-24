@@ -54,7 +54,7 @@ const List = enum { tracks, tags };
 
 pub fn tracks(request: *Exchange, allocator: std.mem.Allocator, io: std.Io, copies: ?*Copies, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !void {
     // an artist who just published reads their own list back, so that one is never a copy
-    const own = std.mem.indexOf(u8, request.target, "artist_did=") != null;
+    const own = std.mem.find(u8, request.target, "artist_did=") != null;
     if (!own) if (copies) |shared| if (try fromCatalog(request, allocator, io, shared, store, collection, cors, request_id)) return;
     return answer(.tracks, request, allocator, io, if (own) null else copies, store, collection, cors, request_id);
 }
@@ -82,8 +82,8 @@ pub fn tags(request: *Exchange, allocator: std.mem.Allocator, io: std.Io, copies
 fn answer(comptime which: List, request: *Exchange, allocator: std.mem.Allocator, io: std.Io, copies: ?*Copies, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !void {
     const kept = if (copies) |shared| (if (shared.ttl_seconds > 0) shared else null) else null;
     const now = std.Io.Clock.real.now(io).toSeconds();
-    const query = if (std.mem.indexOfScalar(u8, request.target, '?')) |at| request.target[at + 1 ..] else "";
-    const key = try std.fmt.allocPrint(allocator, "{s}?{s}", .{ @tagName(which), query });
+    const query = if (std.mem.findScalar(u8, request.target, '?')) |at| request.target[at + 1 ..] else "";
+    const key = try allocator.print("{s}?{s}", .{ @tagName(which), query });
     const old = if (kept) |shared| try shared.cache.getStale(allocator, key, now, stale_seconds) else null;
     if (old) |copy| if (!copy.stale) return response.json(request, .ok, copy.text, request_id, cors);
 

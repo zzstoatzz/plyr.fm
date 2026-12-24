@@ -97,8 +97,7 @@ pub fn fromAddresses(
     errdefer allocator.free(owned_base);
     const owned_host = allocator.dupe(u8, parsed.host) catch return error.OutOfMemory;
     errdefer allocator.free(owned_host);
-    const dial_host = std.fmt.allocPrint(
-        allocator,
+    const dial_host = allocator.print(
         "{d}.{d}.{d}.{d}",
         .{ ip[0], ip[1], ip[2], ip[3] },
     ) catch return error.OutOfMemory;
@@ -125,7 +124,7 @@ fn parseOrigin(raw_url: []const u8) !ParsedOrigin {
         return error.InvalidEndpoint;
     const host = switch (uri.host orelse return error.InvalidEndpoint) {
         .raw => |value| value,
-        .percent_encoded => |value| if (std.mem.indexOfScalar(u8, value, '%') == null)
+        .percent_encoded => |value| if (std.mem.findScalar(u8, value, '%') == null)
             value
         else
             return error.InvalidEndpoint,

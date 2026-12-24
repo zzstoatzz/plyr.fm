@@ -71,7 +71,7 @@ pub const Query = struct {
 fn isDid(value: []const u8) bool {
     if (value.len > 2048 or !std.mem.startsWith(u8, value, "did:")) return false;
     const rest = value[4..];
-    const colon = std.mem.indexOfScalar(u8, rest, ':') orelse return false;
+    const colon = std.mem.findScalar(u8, rest, ':') orelse return false;
     if (colon == 0 or colon + 1 == rest.len) return false;
     for (rest) |c| switch (c) {
         'a'...'z', 'A'...'Z', '0'...'9', '.', '_', '-', ':', '%' => {},
@@ -534,10 +534,10 @@ test "stats people dates likes and playlist adds and names who did them" {
     try std.testing.expectEqualStrings("faves", week.value.playlists[0].name);
     try std.testing.expectEqualStrings("t3", week.value.playlists[0].cover);
     try std.testing.expectEqualStrings("at://fan/fm.plyr.list/q", week.value.people[0].made[0]);
-    try std.testing.expect(std.mem.indexOf(u8, week_json, "\"display_name\":\"DJ\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, week_json, "late night") != null);
-    try std.testing.expect(std.mem.indexOf(u8, week_json, "https://media.plyr.fm/images/bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?did=did:plc:a") != null);
-    try std.testing.expect(std.mem.indexOf(u8, week_json, "getBlob") == null);
+    try std.testing.expect(std.mem.find(u8, week_json, "\"display_name\":\"DJ\"") != null);
+    try std.testing.expect(std.mem.find(u8, week_json, "late night") != null);
+    try std.testing.expect(std.mem.find(u8, week_json, "https://media.plyr.fm/images/bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?did=did:plc:a") != null);
+    try std.testing.expect(std.mem.find(u8, week_json, "getBlob") == null);
 
     const month_json = try store.get(allocator, .{ .range = .month });
     defer allocator.free(month_json);

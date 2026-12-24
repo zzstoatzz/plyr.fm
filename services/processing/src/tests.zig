@@ -31,7 +31,7 @@ const Harness = struct {
 
     fn init(h: *Harness, origin: []const u8) !void {
         h.tmp = testing.tmpDir(.{ .iterate = true });
-        const scratch = try std.fmt.bufPrint(&h.scratch_buffer, ".zig-cache/tmp/{s}", .{h.tmp.sub_path});
+        const scratch = try std.mem.print(&h.scratch_buffer, ".zig-cache/tmp/{s}", .{h.tmp.sub_path});
         h.client = .{ .allocator = testing.allocator, .io = io };
         h.runner = .{ .io = io, .gpa = testing.allocator, .origin = origin, .auth = "fixture-key", .client = &h.client, .scratch = scratch };
     }
@@ -153,7 +153,7 @@ test "the real encoder honors the output budget across every admitted format" {
 
     for ([_][]const u8{ "mp3", "flac", "ogg", "m4a", "aac", "aif", "aiff", "webm" }) |extension| {
         var name_buffer: [32]u8 = undefined;
-        const name = try std.fmt.bufPrint(&name_buffer, "source.{s}", .{extension});
+        const name = try std.mem.print(&name_buffer, "source.{s}", .{extension});
         try ffmpeg(tmp.dir, &.{ "-i", "source.wav", name });
         transfer.encode(io, tmp.dir, name, "output.mp3", 100_000) catch |err| {
             std.debug.print("{s}: {s}\n", .{ extension, @errorName(err) });
@@ -279,7 +279,7 @@ test "manifests cannot open external or sibling sources" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     var manifest_buffer: [256]u8 = undefined;
-    const manifest = try std.fmt.bufPrint(&manifest_buffer, "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\n{s}/segment.wav\n#EXT-X-ENDLIST\n", .{server.origin()});
+    const manifest = try std.mem.print(&manifest_buffer, "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\n{s}/segment.wav\n#EXT-X-ENDLIST\n", .{server.origin()});
     try tmp.dir.writeFile(io, .{ .sub_path = "manifest", .data = manifest });
     try testing.expectError(error.EncodingFailed, transfer.encode(io, tmp.dir, "manifest", "output.mp3", 100_000));
     try testing.expectEqual(@as(usize, 0), context.reads.load(.monotonic));
@@ -413,7 +413,7 @@ test "a dispatched attempt runs end to end and frees the slot" {
     try h.init(server.origin());
     defer h.deinit();
     var body_buffer: [512]u8 = undefined;
-    const body = try std.fmt.bufPrint(&body_buffer,
+    const body = try std.mem.print(&body_buffer,
         \\{{"uploadId":"12345678-1234-1234-1234-123456789abc","generation":3,"sourceBytes":{d},"outputBudget":1000000,"recipe":"mp3-320k-44100-v1","capability":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
     , .{source.len});
     // a clock read long ago, as on a machine up since before the origin's certificate renewed

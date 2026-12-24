@@ -114,7 +114,7 @@ fn followOnce(io: std.Io, allocator: std.mem.Allocator, account: *Account, proje
     const host = account.settings.stream_host;
     var client = try websocket.Client.init(io, allocator, .{ .host = host, .port = 443, .tls = true, .max_size = 4 * 1024 * 1024 });
     defer client.deinit();
-    const host_header = try std.fmt.allocPrint(a, "Host: {s}\r\n", .{host});
+    const host_header = try a.print("Host: {s}\r\n", .{host});
     try client.handshake(path.written(), .{ .headers = host_header });
     configureKeepalive(&client);
 

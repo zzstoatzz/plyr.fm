@@ -17,7 +17,7 @@ pub const Config = struct {
     pub fn didDocument(self: Config, allocator: std.mem.Allocator, host: []const u8, endpoint: []const u8) !?[]const u8 {
         for ([_]?[]const u8{ self.audience, self.previous_audience }) |candidate| {
             const audience = candidate orelse continue;
-            const did = audience[0 .. std.mem.indexOfScalar(u8, audience, '#') orelse audience.len];
+            const did = audience[0 .. std.mem.findScalar(u8, audience, '#') orelse audience.len];
             if (!std.mem.startsWith(u8, did, "did:web:") or !std.ascii.eqlIgnoreCase(did["did:web:".len..], host)) continue;
             return try std.json.Stringify.valueAlloc(allocator, .{ .id = did, .service = .{.{ .id = audience[did.len..], .type = "PlyrJamCoordinator", .serviceEndpoint = endpoint }} }, .{});
         }
@@ -45,7 +45,7 @@ fn identify(allocator: std.mem.Allocator, io: std.Io, config: Config, service: [
 const queue_prefix = "queue:";
 
 pub fn queueRoom(allocator: std.mem.Allocator, owner: []const u8) ![]const u8 {
-    return std.fmt.allocPrint(allocator, queue_prefix ++ "{s}", .{owner});
+    return allocator.print(queue_prefix ++ "{s}", .{owner});
 }
 
 pub fn queueOwner(room: []const u8) ?[]const u8 {
@@ -68,11 +68,11 @@ pub fn admit(allocator: std.mem.Allocator, io: std.Io, config: Config, host: []c
     const member = try identify(allocator, io, config, service);
     const actor = member.issuer;
     // the PDS form (zds 0.18.3): the delegation names it and authorizeSpaceSync takes it
-    const space = try std.fmt.allocPrint(allocator, "at:space/{s}/{s}/{s}", .{ host, config.space_type, key });
+    const space = try allocator.print("at:space/{s}/{s}/{s}", .{ host, config.space_type, key });
     var delegated = zat.Jwt.parse(allocator, delegation) catch return error.InvalidDelegation;
     defer delegated.deinit();
     if (!std.mem.eql(u8, try tokenType(allocator, delegation), "atproto-space-delegation+jwt") or !std.mem.eql(u8, delegated.payload.iss, actor) or
-        !std.mem.eql(u8, delegated.payload.aud, try std.fmt.allocPrint(allocator, "{s}#atproto_pds", .{host})) or
+        !std.mem.eql(u8, delegated.payload.aud, try allocator.print("{s}#atproto_pds", .{host})) or
         delegated.payload.exp <= now or delegated.payload.exp > now + 120) return error.InvalidDelegation;
     delegated.verify(member.public_key) catch return error.InvalidDelegation;
     const claims = try tokenClaims(allocator, delegation);
@@ -97,7 +97,7 @@ pub fn admit(allocator: std.mem.Allocator, io: std.Io, config: Config, host: []c
     if (endpoint != null) try pinned_tls.prepare(io, &transport);
     for ([_][]const u8{ "authorizeSpaceSync", "getSpaceCredential" }, 0..) |method, index| {
         var response = try transport.fetch(.{
-            .url = try std.fmt.allocPrint(allocator, "{s}/xrpc/com.atproto.space.{s}", .{ pds, method }),
+            .url = try allocator.print("{s}/xrpc/com.atproto.space.{s}", .{ pds, method }),
             .method = .POST,
             .content_type = "application/json",
             .payload = body,
@@ -118,7 +118,7 @@ pub fn admit(allocator: std.mem.Allocator, io: std.Io, config: Config, host: []c
         if (!std.mem.eql(u8, string(cnf, "kid") orelse "", kid)) return error.InvalidCredential;
         const exp = if (payload.object.get("exp")) |value| if (value == .integer) value.integer else return error.InvalidCredential else return error.InvalidCredential;
         if (exp <= now) return error.InvalidCredential;
-        return .{ .actor = try allocator.dupe(u8, actor), .host = try allocator.dupe(u8, host), .room = try std.fmt.allocPrint(allocator, "at://{s}/space/{s}/{s}", .{ host, config.space_type, key }), .expires_ms = @min(exp, now + 600) * 1000 };
+        return .{ .actor = try allocator.dupe(u8, actor), .host = try allocator.dupe(u8, host), .room = try allocator.print("at://{s}/space/{s}/{s}", .{ host, config.space_type, key }), .expires_ms = @min(exp, now + 600) * 1000 };
     }
     unreachable;
 }
@@ -143,7 +143,7 @@ pub fn string(value: std.json.Value, key: []const u8) ?[]const u8 {
 }
 
 fn tokenType(a: std.mem.Allocator, token: []const u8) ![]const u8 {
-    const end = std.mem.indexOfScalar(u8, token, '.') orelse return error.InvalidToken;
+    const end = std.mem.findScalar(u8, token, '.') orelse return error.InvalidToken;
     const bytes = try zat.jwt.base64UrlDecode(a, token[0..end]);
     const header = try std.json.parseFromSliceLeaky(std.json.Value, a, bytes, .{});
     return string(header, "typ") orelse return error.InvalidToken;

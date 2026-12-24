@@ -268,8 +268,8 @@ fn publicCors(cors: response.CorsPolicy) response.CorsPolicy {
 /// API host sends callers to plyr.fm.
 fn oembedLocation(allocator: std.mem.Allocator, host: ?[]const u8, target: []const u8) ![]const u8 {
     _ = host;
-    const query = if (mem.indexOfScalar(u8, target, '?')) |index| target[index..] else "";
-    return std.fmt.allocPrint(allocator, "https://plyr.fm/oembed{s}", .{query});
+    const query = if (mem.findScalar(u8, target, '?')) |index| target[index..] else "";
+    return allocator.print("https://plyr.fm/oembed{s}", .{query});
 }
 
 test "every api host sends oembed callers to plyr.fm" {
@@ -286,7 +286,7 @@ test "every api host sends oembed callers to plyr.fm" {
 }
 
 fn pathFromTarget(target: []const u8) []const u8 {
-    const index = mem.indexOfScalar(u8, target, '?') orelse return target;
+    const index = mem.findScalar(u8, target, '?') orelse return target;
     return target[0..index];
 }
 

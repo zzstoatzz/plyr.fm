@@ -78,7 +78,7 @@ pub fn match(path: []const u8) ?[]const u8 {
     if (!std.mem.startsWith(u8, path, prefix)) return null;
     const name = path[prefix.len..];
     const bare = if (std.mem.endsWith(u8, name, ".view")) name[0 .. name.len - ".view".len] else name;
-    if (bare.len == 0 or std.mem.indexOfScalar(u8, bare, '/') != null) return null;
+    if (bare.len == 0 or std.mem.findScalar(u8, bare, '/') != null) return null;
     return bare;
 }
 
@@ -96,7 +96,7 @@ pub fn handle(request: *Exchange, allocator: Allocator, app: router.App, name: [
             else => .{ .failure = unavailable },
         }
     else
-        .{ .failure = .{ .code = .generic, .message = try std.fmt.allocPrint(allocator, "{s} is not implemented", .{name}) } };
+        .{ .failure = .{ .code = .generic, .message = try allocator.print("{s} is not implemented", .{name}) } };
     try send(request, allocator, params, outcome, request_id);
 }
 

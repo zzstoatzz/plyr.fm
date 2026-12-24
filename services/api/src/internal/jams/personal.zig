@@ -243,8 +243,9 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
             const from = @min(state.index + 1, state.queue.len);
             const entries = try a.dupe(p.Track, state.queue);
             const boundary = explicitEnd(state);
-            std.mem.copyForwards(p.Track, entries[from..], state.queue[boundary..]);
-            next.queue = entries[0 .. from + state.queue.len - boundary];
+            const kept = state.queue[boundary..];
+            @memmove(entries[from..][0..kept.len], kept);
+            next.queue = entries[0 .. from + kept.len];
             personal.explicitEnd = @intCast(from);
         },
         .setRepeat => personal.repeat = command.repeat orelse return .{ .outcome = .invalid, .state = state },
@@ -355,7 +356,7 @@ const test_collection = "fm.plyr.dev.track";
 const test_client: p.Client = .{ .id = "device-a", .connection = "socket-a" };
 
 fn testTrack(a: std.mem.Allocator, entry_key: []const u8, record_key: []const u8) !p.Track {
-    const uri = try std.fmt.allocPrint(a, "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/{s}/{s}", .{ test_collection, record_key });
+    const uri = try a.print("at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/{s}/{s}", .{ test_collection, record_key });
     var buffer: [2048]u8 = undefined;
     return .{ .id = try a.dupe(u8, try track_id.encode(&buffer, uri)), .uri = uri, .cid = "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm", .durationMs = 60_000, .key = entry_key };
 }
@@ -467,7 +468,7 @@ test "continuation drops old history instead of stalling at the queue bound" {
     const a = arena.allocator();
     var state = try testState(a);
     const queue = try a.alloc(p.Track, p.max_tracks);
-    for (queue, 0..) |*entry, index| entry.* = try testTrack(a, try std.fmt.allocPrint(a, "key-{d}", .{index}), "same");
+    for (queue, 0..) |*entry, index| entry.* = try testTrack(a, try a.print("key-{d}", .{index}), "same");
     state.queue = queue;
     state.index = p.max_tracks - 1;
     state.personal.?.explicitEnd = p.max_tracks;
@@ -475,7 +476,7 @@ test "continuation drops old history instead of stalling at the queue bound" {
     state.personal.?.keepPlaying = true;
     var command = testCommand(state, .appendContinuation);
     const fresh = try a.alloc(p.Track, 5);
-    for (fresh, 0..) |*entry, index| entry.* = try testTrack(a, try std.fmt.allocPrint(a, "new-{d}", .{index}), try std.fmt.allocPrint(a, "new-{d}", .{index}));
+    for (fresh, 0..) |*entry, index| entry.* = try testTrack(a, try a.print("new-{d}", .{index}), try a.print("new-{d}", .{index}));
     command.queue = fresh;
     const next = try transition(a, state, command, test_client, 200, test_collection);
     try std.testing.expectEqual(p.Outcome.applied, next.outcome);
@@ -600,7 +601,7 @@ test "open clients are listed by name while connected and never twice" {
     state = (try transition(a, state, testCommand(state, .connected), odd, 170, test_collection)).state;
     try std.testing.expectEqualStrings("", state.personal.?.devices[1].label);
     for (0..p.max_devices) |at| {
-        var tab: p.Client = .{ .id = try std.fmt.allocPrint(a, "tab-{d}", .{at}), .connection = try std.fmt.allocPrint(a, "socket-tab-{d}", .{at}), .internal = true };
+        var tab: p.Client = .{ .id = try a.print("tab-{d}", .{at}), .connection = try a.print("socket-tab-{d}", .{at}), .internal = true };
         tab.label = "tab";
         state = (try transition(a, state, testCommand(state, .connected), tab, @intCast(200 + at), test_collection)).state;
     }

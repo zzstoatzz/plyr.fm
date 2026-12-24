@@ -145,7 +145,7 @@ fn header(value: exchange_module.Response, name: []const u8) ?[]const u8 {
 }
 
 fn contains(haystack: []const u8, needle: []const u8) bool {
-    return std.mem.indexOf(u8, haystack, needle) != null;
+    return std.mem.find(u8, haystack, needle) != null;
 }
 
 test "subsonic ping answers any credentials with an ok envelope any origin can read" {
@@ -171,10 +171,10 @@ test "subsonic stream redirects public audio and refuses space tracks" {
     const h = try Harness.init();
     defer h.deinit();
     const a = h.arena.allocator();
-    const open = try h.call(.GET, try std.fmt.allocPrint(a, "/rest/stream.view?id={s}", .{try h.id(open_uri)}), &.{}, "");
+    const open = try h.call(.GET, try a.print("/rest/stream.view?id={s}", .{try h.id(open_uri)}), &.{}, "");
     try testing.expectEqual(std.http.Status.see_other, open.status);
     try testing.expectEqualStrings("https://audio.plyr.fm/open.mp3", header(open, "location").?);
-    const closed = try h.call(.GET, try std.fmt.allocPrint(a, "/rest/stream.view?f=json&id={s}", .{try h.id(closed_uri)}), &.{}, "");
+    const closed = try h.call(.GET, try a.print("/rest/stream.view?f=json&id={s}", .{try h.id(closed_uri)}), &.{}, "");
     try testing.expectEqual(std.http.Status.ok, closed.status);
     try testing.expect(contains(closed.body, "\"code\":70"));
 }
@@ -183,7 +183,7 @@ test "subsonic download follows the artist's download setting" {
     const h = try Harness.init();
     defer h.deinit();
     const a = h.arena.allocator();
-    const target = try std.fmt.allocPrint(a, "/rest/download?f=json&id={s}", .{try h.id(open_uri)});
+    const target = try a.print("/rest/download?f=json&id={s}", .{try h.id(open_uri)});
     try testing.expectEqual(std.http.Status.see_other, (try h.call(.GET, target, &.{}, "")).status);
     h.world.open.access.download_policy = "supporters";
     const refused = try h.call(.GET, target, &.{}, "");
@@ -194,7 +194,7 @@ test "subsonic reads a POSTed form like a query" {
     const h = try Harness.init();
     defer h.deinit();
     const a = h.arena.allocator();
-    const body = try std.fmt.allocPrint(a, "u=x&t=abc&s=def&f=json&id={s}", .{try h.id(open_uri)});
+    const body = try a.print("u=x&t=abc&s=def&f=json&id={s}", .{try h.id(open_uri)});
     const reply = try h.call(.POST, "/rest/getSong.view", &.{.{ .name = "content-type", .value = "application/x-www-form-urlencoded" }}, body);
     try testing.expect(contains(reply.body, "\"title\":\"open\""));
     try testing.expect(contains(reply.body, "\"suffix\"") == false);
@@ -206,11 +206,11 @@ test "subsonic albums list only what a signed-out listener can play" {
     const a = h.arena.allocator();
     const id_buffer = try a.alloc(u8, album_id.encodedLength(album_uri));
     const id = try album_id.encode(id_buffer, album_uri);
-    const reply = try h.call(.GET, try std.fmt.allocPrint(a, "/rest/getAlbum.view?f=json&id={s}", .{id}), &.{}, "");
+    const reply = try h.call(.GET, try a.print("/rest/getAlbum.view?f=json&id={s}", .{id}), &.{}, "");
     try testing.expect(contains(reply.body, "\"songCount\":1,\"duration\":61"));
     try testing.expect(contains(reply.body, "\"title\":\"open\""));
     try testing.expect(!contains(reply.body, "\"title\":\"closed\""));
-    try testing.expect(contains(reply.body, try std.fmt.allocPrint(a, "\"albumId\":\"{s}\"", .{id})));
+    try testing.expect(contains(reply.body, try a.print("\"albumId\":\"{s}\"", .{id})));
 }
 
 test "navidrome sign-in answers with the given username" {

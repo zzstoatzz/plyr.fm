@@ -7,7 +7,7 @@ pub const Error = error{ InvalidPathSegment, OutOfMemory };
 
 pub fn decode(allocator: std.mem.Allocator, encoded: []const u8) Error![]const u8 {
     if (encoded.len == 0 or containsForbiddenByte(encoded)) return error.InvalidPathSegment;
-    if (std.mem.indexOfScalar(u8, encoded, '%') == null) return encoded;
+    if (std.mem.findScalar(u8, encoded, '%') == null) return encoded;
 
     const decoded = try allocator.alloc(u8, encoded.len);
     var read: usize = 0;
@@ -32,7 +32,7 @@ pub fn decode(allocator: std.mem.Allocator, encoded: []const u8) Error![]const u
 }
 
 fn containsForbiddenByte(value: []const u8) bool {
-    return std.mem.indexOfAny(u8, value, "/\\\x00") != null;
+    return std.mem.findAny(u8, value, "/\\\x00") != null;
 }
 
 test "path segment decoding is strict and does not use form semantics" {

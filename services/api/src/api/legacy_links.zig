@@ -47,7 +47,7 @@ pub fn match(path: []const u8) ?Route {
         const rest = path["/users/".len..];
         if (std.mem.endsWith(u8, rest, "/likes")) {
             const actor = rest[0 .. rest.len - "/likes".len];
-            if (actor.len != 0 and std.mem.indexOfScalar(u8, actor, '/') == null)
+            if (actor.len != 0 and std.mem.findScalar(u8, actor, '/') == null)
                 return .{ .moved = .{ .method = "getActorLikes", .param = "actor", .value = actor, .carry = page_carry } };
         }
     }
@@ -73,7 +73,7 @@ pub fn match(path: []const u8) ?Route {
 fn segment(path: []const u8, prefix: []const u8) ?[]const u8 {
     if (!std.mem.startsWith(u8, path, prefix)) return null;
     const rest = path[prefix.len..];
-    if (rest.len == 0 or std.mem.indexOfScalar(u8, rest, '/') != null) return null;
+    if (rest.len == 0 or std.mem.findScalar(u8, rest, '/') != null) return null;
     return rest;
 }
 
@@ -88,7 +88,7 @@ const play_gone =
 /// Where a moved path lives now: `/xrpc/{namespace}.unspecced.{method}` with the
 /// path segment and carried parameters, or the plyr.fm album page.
 pub fn location(allocator: std.mem.Allocator, moved: Moved, namespace: []const u8, target: []const u8) ![]const u8 {
-    if (moved.page) return std.fmt.allocPrint(allocator, "https://plyr.fm/u/{s}/album/{s}", .{ moved.method, moved.value });
+    if (moved.page) return allocator.print("https://plyr.fm/u/{s}/album/{s}", .{ moved.method, moved.value });
     var out: std.ArrayList(u8) = .empty;
     try out.print(allocator, "/xrpc/{s}.unspecced.{s}", .{ namespace, moved.method });
     var first = true;
@@ -135,12 +135,12 @@ pub fn handle(
         return response.json(request, .gone, play_gone, request_id, public);
     }
     if (request.method != .GET and request.method != .HEAD) return response.apiError(request, .method_not_allowed, request_id, cors);
-    const namespace = track_collection[0 .. std.mem.lastIndexOfScalar(u8, track_collection, '.') orelse track_collection.len];
+    const namespace = track_collection[0 .. std.mem.findScalarLast(u8, track_collection, '.') orelse track_collection.len];
     switch (route) {
         .play => unreachable,
         .moved => |moved| try response.redirectWithHeaders(request, try location(allocator, moved, namespace, request.target), request_id, public_headers),
         .track => |id| {
-            const target = try std.fmt.allocPrint(allocator, "/xrpc/{s}.unspecced.getTrack?legacyId={s}", .{ namespace, id });
+            const target = try allocator.print("/xrpc/{s}.unspecced.getTrack?legacyId={s}", .{ namespace, id });
             try response.redirectWithHeaders(request, target, request_id, public_headers);
         },
         .audio => |file_id| {

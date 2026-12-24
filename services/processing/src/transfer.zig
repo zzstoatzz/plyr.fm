@@ -44,7 +44,7 @@ pub fn process(r: *Runner, attempt: Attempt) anyerror!void {
     var name_buffer: [128]u8 = undefined;
     var random: [8]u8 = undefined;
     io.random(&random);
-    const name = try std.fmt.bufPrint(&name_buffer, "next-processing-{s}-{d}-{x}", .{ attempt.uploadId, attempt.generation, random });
+    const name = try std.mem.print(&name_buffer, "next-processing-{s}-{d}-{x}", .{ attempt.uploadId, attempt.generation, random });
     var parent = try Io.Dir.cwd().openDir(io, r.scratch, .{});
     defer parent.close(io);
     var directory = try parent.createDirPathOpen(io, name, .{});
@@ -130,7 +130,7 @@ fn pull(r: *Runner, attempt: Attempt, directory: Io.Dir, progress: *std.atomic.V
         .keep_alive = false,
         .redirect_behavior = .unhandled,
         .headers = .{
-            .authorization = .{ .override = try std.fmt.bufPrint(&bearer_buffer, "Bearer {s}", .{attempt.capability}) },
+            .authorization = .{ .override = try std.mem.print(&bearer_buffer, "Bearer {s}", .{attempt.capability}) },
             .accept_encoding = .omit,
         },
     });
@@ -267,7 +267,7 @@ pub fn upload(r: *Runner, attempt: Attempt, directory: Io.Dir, path: []const u8,
         const hex = try a.dupe(u8, &std.fmt.bytesToHex(digest, .lower));
         const number = parts.items.len + 1;
         var action_buffer: [32]u8 = undefined;
-        const action = try std.fmt.bufPrint(&action_buffer, "parts/{d}", .{number});
+        const action = try std.mem.print(&action_buffer, "parts/{d}", .{number});
         try runner_module.timed(io, part_timeout, Runner.callback, .{
             r,                                                               attempt, .PUT, action, bytes[0..length], "application/octet-stream",
             &[_]std.http.Header{.{ .name = "X-Part-SHA256", .value = hex }},

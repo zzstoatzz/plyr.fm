@@ -192,8 +192,7 @@ test "await returns once the exact cid is projected" {
         .{ .state = .indexed, .record_cid = old, .reason = null },
         .{ .state = .indexed, .record_cid = cid, .reason = null },
     } };
-    const target = try std.fmt.allocPrint(
-        a,
+    const target = try a.print(
         "/v1/records/await?uri=at://did:plc:a/fm.plyr.dev.like/3k&cid={s}&timeout_ms=2000",
         .{cid},
     );

@@ -5,7 +5,7 @@ pub const max_bytes = 200;
 pub const max_count = 10;
 
 pub fn valid(raw: []const u8) bool {
-    return std.mem.trim(u8, raw, " \t\r\n\x0b\x0c-").len > 0 and raw.len <= max_bytes and std.mem.indexOfScalar(u8, raw, 0) == null and std.unicode.utf8ValidateSlice(raw);
+    return std.mem.trim(u8, raw, " \t\r\n\x0b\x0c-").len > 0 and raw.len <= max_bytes and std.mem.findScalar(u8, raw, 0) == null and std.unicode.utf8ValidateSlice(raw);
 }
 
 pub fn normalize(allocator: std.mem.Allocator, raw: []const u8) ![]const u8 {

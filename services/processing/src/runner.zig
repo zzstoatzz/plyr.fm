@@ -109,7 +109,7 @@ pub const Runner = struct {
         var url_buffer: [1024]u8 = undefined;
         const target = try r.url(&url_buffer, attempt, action);
         var bearer_buffer: [4200]u8 = undefined;
-        const bearer = try std.fmt.bufPrint(&bearer_buffer, "Bearer {s}", .{attempt.capability});
+        const bearer = try std.mem.print(&bearer_buffer, "Bearer {s}", .{attempt.capability});
         const result = try r.client.fetch(.{
             .location = .{ .url = target },
             .method = method,
@@ -129,7 +129,7 @@ pub const Runner = struct {
     pub fn url(r: *Runner, buffer: []u8, attempt: Attempt, action: []const u8) ![]const u8 {
         var path_buffer: [256]u8 = undefined;
         const path = try attempt.path(&path_buffer, action);
-        return std.fmt.bufPrint(buffer, "{s}{s}", .{ r.origin, path });
+        return std.mem.print(buffer, "{s}{s}", .{ r.origin, path });
     }
 
     fn heartbeat(r: *Runner, attempt: Attempt) anyerror!void {
@@ -141,10 +141,13 @@ pub const Runner = struct {
 /// why it failed: only `output_budget_exceeded` or `executor_failed`.
 pub fn execute(r: *Runner, attempt: Attempt) anyerror!void {
     timed(r.io, job_timeout, run, .{ r, attempt }) catch |err| {
-        const reason = if (err == error.OutputBudgetExceeded) "output_budget_exceeded" else "executor_failed";
+        const reason = switch (err) {
+            error.OutputBudgetExceeded => "output_budget_exceeded",
+            else => "executor_failed",
+        };
         log.info("processing attempt failed upload_id={s} generation={d} error={s} reason={s}", .{ attempt.uploadId, attempt.generation, @errorName(err), reason });
         var body_buffer: [64]u8 = undefined;
-        const body = try std.fmt.bufPrint(&body_buffer, "{{\"reason\":\"{s}\"}}", .{reason});
+        const body = try std.mem.print(&body_buffer, "{{\"reason\":\"{s}\"}}", .{reason});
         timed(r.io, callback_timeout, Runner.callback, .{ r, attempt, .POST, "failed", body, "application/json", &.{} }) catch
             log.warn("processing failure acknowledgement unavailable upload_id={s} generation={d}", .{ attempt.uploadId, attempt.generation });
         return err;

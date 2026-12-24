@@ -157,7 +157,10 @@ fn peekWith(conn: *pg.Conn, allocator: std.mem.Allocator, key: store_module.Key)
 }
 
 fn failure(conn: *pg.Conn, what: []const u8, err: anyerror) Error {
-    if (err == error.OutOfMemory) return error.OutOfMemory;
+    switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => {},
+    }
     if (conn.err) |pg_err|
         log.err("{s} failed: {}: {s}", .{ what, err, pg_err.message })
     else

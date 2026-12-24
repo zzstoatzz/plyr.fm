@@ -386,7 +386,7 @@ test "artist resolution returns ordered visible music and current profile artwor
     _ = try postgres.pool.exec("ANALYZE plyr_index.track_records", .{});
     var plan = (try postgres.pool.row("EXPLAIN (ANALYZE, FORMAT JSON) " ++ resolve_query, .{ "fm.plyr.dev.track", &[_][]const u8{"did:plc:second"}, "fm.plyr.dev.actor.profile" })).?;
     const plan_json = try plan.get([]const u8, 0);
-    try std.testing.expect(std.mem.indexOf(u8, plan_json, "owner_page") != null);
+    try std.testing.expect(std.mem.find(u8, plan_json, "owner_page") != null);
     try plan.deinit();
     var implementation: PostgresArtistStore = .{ .pool = postgres.pool, .profile_collection = "fm.plyr.dev.actor.profile", .track_collection = "fm.plyr.dev.track" };
     var arena = std.heap.ArenaAllocator.init(allocator);

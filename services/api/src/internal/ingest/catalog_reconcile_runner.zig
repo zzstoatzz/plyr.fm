@@ -80,7 +80,7 @@ const Union = struct {
         defer second.deinit(allocator);
         var seen: std.StringHashMapUnmanaged(void) = .empty;
         defer seen.deinit(allocator);
-        var items: std.ArrayListUnmanaged([]u8) = .empty;
+        var items: std.ArrayList([]u8) = .empty;
         errdefer {
             for (items.items) |item| allocator.free(item);
             items.deinit(allocator);

@@ -27,7 +27,7 @@ fn inspectTraced(span: logfire.Span, a: std.mem.Allocator, io: std.Io, settings:
     span.setAttribute("upload.record_uri", request.recordUri);
     const key = try admission.recordKey(request.recordUri, request.owner, settings.track_collection);
     const hash = admission.ownerHash(request.owner);
-    const prefix = try std.fmt.allocPrint(a, "{s}/media/{s}/", .{ settings.base_url, hash });
+    const prefix = try a.print("{s}/media/{s}/", .{ settings.base_url, hash });
     if (!std.mem.startsWith(u8, request.audioUrl, prefix) or !admission.validId(request.audioUrl[prefix.len..])) return error.InvalidUpload;
     try admission.requireAllowed(a, request.owner);
     var resolver = zat.DidResolver.init(io, a);
@@ -39,7 +39,7 @@ fn inspectTraced(span: logfire.Span, a: std.mem.Allocator, io: std.Io, settings:
     const proof = try source.fetchRecordProof(a, request.owner, settings.track_collection, key) orelse return error.AuthorityUnavailable;
     var keys: Keys = .{ .resolver = &resolver };
     const signing = try keys.port().resolve(a, request.owner, true);
-    const path = try std.fmt.allocPrint(a, "{s}/{s}", .{ settings.track_collection, key });
+    const path = try a.print("{s}/{s}", .{ settings.track_collection, key });
     return inspectProof(a, proof, path, request.owner, signing.publicKey(), request.audioUrl, settings.track_collection);
 }
 
@@ -103,7 +103,10 @@ test "activation accepts signed owner proof and rejects incomplete or unauthoriz
 }
 
 pub fn publicRecord(a: std.mem.Allocator, value: zat.cbor.Value, url: []const u8, collection: []const u8) !bool {
-    _ = @import("../atproto/track_record.zig").parse(a, value, collection) catch |err| return if (err == error.OutOfMemory) err else false;
+    _ = @import("../atproto/track_record.zig").parse(a, value, collection) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return false,
+    };
     if (!std.mem.eql(u8, value.getString("$type") orelse "", collection) or
         !std.mem.eql(u8, value.getString("audioUrl") orelse "", url) or
         !std.mem.eql(u8, value.getString("downloadPolicy") orelse "", "open")) return false;

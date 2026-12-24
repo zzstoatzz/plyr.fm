@@ -86,7 +86,7 @@ fn exampleTrack(uri: []const u8) track.Track {
 }
 
 fn walk(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -97,7 +97,7 @@ fn walk(_: void, case: *hegel.TestCase) !void {
     var seen: std.StringHashMapUnmanaged(void) = .empty;
     for (0..n) |_| {
         const rkey = try gen.string(case, a, "abcz234", 1, 3);
-        const uri = try std.fmt.allocPrint(a, "at://did:plc:artist/{s}/{s}", .{ collection, rkey });
+        const uri = try a.print("at://did:plc:artist/{s}/{s}", .{ collection, rkey });
         if ((try seen.getOrPut(a, uri)).found_existing) continue;
         const created = try gen.pick(case, i64, &.{ 0, 1, 2, 1_786_196_523_123_456, 253_402_300_799_999_999 });
         try items.append(a, .{ .value = exampleTrack(uri), .created_at_us = created });
@@ -112,9 +112,9 @@ fn walk(_: void, case: *hegel.TestCase) !void {
     var pages: usize = 0;
     while (true) {
         const target = if (cursor) |c|
-            try std.fmt.allocPrint(a, "/v1/tracks?limit={d}&cursor={s}", .{ limit, c })
+            try a.print("/v1/tracks?limit={d}&cursor={s}", .{ limit, c })
         else
-            try std.fmt.allocPrint(a, "/v1/tracks?limit={d}", .{limit});
+            try a.print("/v1/tracks?limit={d}", .{limit});
         const page = switch (list_tracks.execute(a, store.asStore(), collection, target)) {
             .found => |page| page,
             else => |other| {
@@ -145,7 +145,7 @@ fn walk(_: void, case: *hegel.TestCase) !void {
 /// any request target must yield a response, never a crash, and a refused
 /// request must not reach the store
 fn targets(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();

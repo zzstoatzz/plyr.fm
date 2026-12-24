@@ -49,7 +49,7 @@ migrate:
     scripts/migrate
 
 check:
-    zig fmt --check build.zig src
+    prek run -a
     zig build
     zig build test
 

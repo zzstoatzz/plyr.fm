@@ -113,7 +113,7 @@ pub fn validSubject(subject: []const u8) bool {
     for (subject) |byte| if (byte <= ' ' or byte == 0x7f) return false;
     if (std.mem.startsWith(u8, subject, "did:")) return subject.len > "did:x:".len;
     if (!std.mem.startsWith(u8, subject, "at://did:")) return false;
-    return std.mem.indexOfScalarPos(u8, subject, "at://".len, '/') != null;
+    return std.mem.findScalarPos(u8, subject, "at://".len, '/') != null;
 }
 
 /// The track record a subject names, when it names one in `track_collection`.
@@ -138,13 +138,13 @@ pub fn takesDecisions(subject: []const u8, track_collection: []const u8) bool {
 fn inCollection(subject: []const u8, prefix: []const u8, suffix: []const u8) bool {
     if (!std.mem.startsWith(u8, subject, "at://")) return false;
     const rest = subject["at://".len..];
-    const slash = std.mem.indexOfScalar(u8, rest, '/') orelse return false;
+    const slash = std.mem.findScalar(u8, rest, '/') orelse return false;
     var tail = rest[slash + 1 ..];
     if (!std.mem.startsWith(u8, tail, prefix)) return false;
     tail = tail[prefix.len..];
     if (!std.mem.startsWith(u8, tail, suffix)) return false;
     const after = tail[suffix.len..];
-    return after.len > 1 and after[0] == '/' and std.mem.indexOfScalar(u8, after[1..], '/') == null;
+    return after.len > 1 and after[0] == '/' and std.mem.findScalar(u8, after[1..], '/') == null;
 }
 
 test "decisions apply to tracks and to the albums and playlists beside them" {
@@ -162,7 +162,7 @@ test "decisions apply to tracks and to the albums and playlists beside them" {
 /// Reasons are free text a person reads in the queue: valid UTF-8, bounded.
 pub fn validReason(reason: []const u8) bool {
     return reason.len <= max_reason_bytes and std.unicode.utf8ValidateSlice(reason) and
-        std.mem.indexOfScalar(u8, reason, 0) == null;
+        std.mem.findScalar(u8, reason, 0) == null;
 }
 
 test "opening and closing entries match prod's event log" {
@@ -192,8 +192,8 @@ test "labels match their subject kind" {
 test "the SQL action sets agree with the enum" {
     inline for (comptime std.enums.values(Action)) |action| {
         const quoted = "'" ++ @tagName(action) ++ "'";
-        try std.testing.expectEqual(action.opensReview(), std.mem.indexOf(u8, SQL_OPENING, quoted) != null);
-        try std.testing.expectEqual(action.closesReview(), std.mem.indexOf(u8, SQL_CLOSING, quoted) != null);
+        try std.testing.expectEqual(action.opensReview(), std.mem.find(u8, SQL_OPENING, quoted) != null);
+        try std.testing.expectEqual(action.closesReview(), std.mem.find(u8, SQL_CLOSING, quoted) != null);
     }
 }
 

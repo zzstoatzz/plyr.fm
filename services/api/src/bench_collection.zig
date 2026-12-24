@@ -18,11 +18,11 @@ pub fn main() !void {
         var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
         defer arena.deinit();
         const a = arena.allocator();
-        const track = try std.fmt.allocPrint(a, "{s}.track", .{prefix});
-        const list = try std.fmt.allocPrint(a, "{s}.list", .{prefix});
-        const profile = try std.fmt.allocPrint(a, "{s}.actor.profile", .{prefix});
-        const like = try std.fmt.allocPrint(a, "{s}.like", .{prefix});
-        const comment = try std.fmt.allocPrint(a, "{s}.comment", .{prefix});
+        const track = try a.print("{s}.track", .{prefix});
+        const list = try a.print("{s}.list", .{prefix});
+        const profile = try a.print("{s}.actor.profile", .{prefix});
+        const like = try a.print("{s}.like", .{prefix});
+        const comment = try a.print("{s}.comment", .{prefix});
         const started = std.Io.Timestamp.now(io, .awake);
         var keys: signing_key.ZatSigningKeyResolver = .{ .resolver = &resolver };
         const key = try keys.port().resolve(a, did, true);

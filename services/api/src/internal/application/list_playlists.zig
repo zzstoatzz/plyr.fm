@@ -38,7 +38,7 @@ pub fn execute(
         if (zat.Did.parse(owner_did) == null) return .invalid_request;
     }
     const scope = if (options.owner_did) |owner_did|
-        std.fmt.allocPrint(allocator, "owner:{s}", .{owner_did}) catch return .unavailable
+        allocator.print("owner:{s}", .{owner_did}) catch return .unavailable
     else
         "global";
 

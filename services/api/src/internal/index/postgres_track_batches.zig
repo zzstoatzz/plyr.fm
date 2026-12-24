@@ -21,7 +21,10 @@ fn resolveOnce(context: *anyopaque, allocator: std.mem.Allocator, uris: []const 
     var values: std.ArrayList(track.Track) = .empty;
     errdefer values.deinit(allocator);
     while (result.next() catch |err| return postgres_read.failure(conn, err)) |row| {
-        const value = composed.decodeRow(allocator, row) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.CorruptProjection;
+        const value = composed.decodeRow(allocator, row) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return error.CorruptProjection,
+        };
         values.append(allocator, value) catch return error.OutOfMemory;
     }
     return values.toOwnedSlice(allocator) catch return error.OutOfMemory;
@@ -50,7 +53,10 @@ fn latestByArtistsOnce(context: *anyopaque, allocator: std.mem.Allocator, collec
     var values: std.ArrayList(track.Track) = .empty;
     errdefer values.deinit(allocator);
     while (result.next() catch |err| return postgres_read.failure(conn, err)) |row| {
-        const value = composed.decodeRow(allocator, row) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.CorruptProjection;
+        const value = composed.decodeRow(allocator, row) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return error.CorruptProjection,
+        };
         values.append(allocator, value) catch return error.OutOfMemory;
     }
     return values.toOwnedSlice(allocator) catch return error.OutOfMemory;

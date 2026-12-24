@@ -31,16 +31,16 @@ pub const Config = struct {
         // sessions granted before plyr's services moved to `public_did` still sign for `service_did`
         const audiences = try allocator.alloc([]const u8, if (public_did != null) 4 else 2);
         audiences[0] = service_did;
-        audiences[1] = try std.fmt.allocPrint(allocator, "{s}#{s}", .{ service_did, appview_service_id });
+        audiences[1] = try allocator.print("{s}#{s}", .{ service_did, appview_service_id });
         if (public_did) |did| {
             audiences[2] = did;
-            audiences[3] = try std.fmt.allocPrint(allocator, "{s}#{s}", .{ did, appview_service_id });
+            audiences[3] = try allocator.print("{s}#{s}", .{ did, appview_service_id });
         }
         return .{
             .audiences = audiences,
-            .list_method = try std.fmt.allocPrint(allocator, "{s}.notification.listNotifications", .{prefix}),
-            .count_method = try std.fmt.allocPrint(allocator, "{s}.notification.getUnreadCount", .{prefix}),
-            .seen_method = try std.fmt.allocPrint(allocator, "{s}.notification.updateSeen", .{prefix}),
+            .list_method = try allocator.print("{s}.notification.listNotifications", .{prefix}),
+            .count_method = try allocator.print("{s}.notification.getUnreadCount", .{prefix}),
+            .seen_method = try allocator.print("{s}.notification.updateSeen", .{prefix}),
             .plc_url = plc_url,
             .collections = collections,
         };

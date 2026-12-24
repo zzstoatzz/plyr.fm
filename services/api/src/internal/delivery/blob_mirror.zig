@@ -185,7 +185,7 @@ const Worker = struct {
     /// Fetch, verify, upload.
     fn mirror(self: *Worker, candidate: store_module.Candidate) !Mirrored {
         if (candidate.byte_length) |size| if (size < 0 or size > max_blob_bytes) return error.BlobTooLarge;
-        const key = try std.fmt.allocPrint(self.allocator, "{s}/{s}", .{ self.settings.key_prefix, candidate.blob_cid });
+        const key = try self.allocator.print("{s}/{s}", .{ self.settings.key_prefix, candidate.blob_cid });
         defer self.allocator.free(key);
         // the uploading client usually stored it already; the key fixes the digest
         const format = if (try self.storedHead(key)) |head| sniffed: {
@@ -200,7 +200,7 @@ const Worker = struct {
             break :fetched format;
         };
         return .{
-            .url = try std.fmt.allocPrint(self.allocator, "{s}/{s}", .{ self.settings.base_url, key }),
+            .url = try self.allocator.print("{s}/{s}", .{ self.settings.base_url, key }),
             // bytes that name no container keep the record's claim, as before
             .media_type = if (format) |f| f.container.contentType() else canonicalClaim(candidate.media_type),
         };
@@ -224,10 +224,10 @@ const Worker = struct {
 
     fn storedHeadOnce(self: *Worker, key: []const u8) !?[]u8 {
         try pinned_tls.prepare(self.io, self.bucket_transport);
-        const url = try std.fmt.allocPrint(self.allocator, "{s}/{s}", .{ self.settings.base_url, key });
+        const url = try self.allocator.print("{s}/{s}", .{ self.settings.base_url, key });
         defer self.allocator.free(url);
         var range_buffer: [32]u8 = undefined;
-        const range = try std.fmt.bufPrint(&range_buffer, "bytes=0-{d}", .{audio_format.head_bytes - 1});
+        const range = try std.mem.print(&range_buffer, "bytes=0-{d}", .{audio_format.head_bytes - 1});
         const result = self.bucket_transport.fetch(.{
             .url = url,
             .accept_encoding = "identity",
@@ -261,8 +261,7 @@ const Worker = struct {
         const pds_url = document.pdsEndpoint() orelse return error.EndpointMissing;
         var endpoint = try safe_endpoint.resolve(self.io, self.allocator, pds_url);
         defer endpoint.deinit(self.allocator);
-        const url = try std.fmt.allocPrint(
-            self.allocator,
+        const url = try self.allocator.print(
             "{s}/xrpc/com.atproto.sync.getBlob?did={s}&cid={s}",
             .{ endpoint.base_url, candidate.owner_did, candidate.blob_cid },
         );
@@ -296,10 +295,10 @@ const Worker = struct {
     }
 
     fn putOnce(self: *Worker, key: []const u8, media_type: []const u8, body: []const u8) !void {
-        const url = try std.fmt.allocPrint(self.allocator, "{s}/{s}", .{ self.settings.base_url, key });
+        const url = try self.allocator.print("{s}/{s}", .{ self.settings.base_url, key });
         defer self.allocator.free(url);
         try pinned_tls.prepare(self.io, self.bucket_transport);
-        const auth = try std.fmt.allocPrint(self.allocator, "Bearer {s}", .{self.settings.upload_token});
+        const auth = try self.allocator.print("Bearer {s}", .{self.settings.upload_token});
         defer self.allocator.free(auth);
         var digest: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(body, &digest, .{});
@@ -457,7 +456,7 @@ test "a bucket connection closed while idle doesn't fail the next read" {
     var serving = try io.concurrent(Bucket.serve, .{ &bucket, io });
     defer serving.cancel(io) catch {};
 
-    const base_url = try std.fmt.allocPrint(allocator, "http://127.0.0.1:{d}", .{bucket.listener.socket.address.getPort()});
+    const base_url = try allocator.print("http://127.0.0.1:{d}", .{bucket.listener.socket.address.getPort()});
     defer allocator.free(base_url);
     var transport = zat.HttpTransport.initWithUserAgent(io, allocator, user_agent);
     defer transport.deinit();

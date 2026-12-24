@@ -66,7 +66,7 @@ pub fn handle(
         },
         .count => switch (application.unreadCount(store, recipient, config.collections)) {
             .found => |count| {
-                const body = try std.fmt.allocPrint(allocator, "{{\"count\":{d}}}", .{count});
+                const body = try allocator.print("{{\"count\":{d}}}", .{count});
                 try response.json(request, .ok, body, request_id, response_cors);
             },
             .internal_error => try xrpcError(request, .internal_server_error, "InternalServerError", "notifications could not be read", request_id, response_cors),

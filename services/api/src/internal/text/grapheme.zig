@@ -98,9 +98,9 @@ pub const Iterator = struct {
     i: usize = 0,
 
     fn decodeAt(self: *const Iterator, at: usize) struct { cp: u21, len: usize } {
-        const len = std.unicode.utf8ByteSequenceLength(self.bytes[at]) catch unreachable;
-        const cp = std.unicode.utf8Decode(self.bytes[at..][0..len]) catch unreachable;
-        return .{ .cp = cp, .len = len };
+        var codepoints: std.unicode.Utf8Iterator = .{ .bytes = self.bytes, .i = at };
+        const cp = codepoints.nextCodepoint().?;
+        return .{ .cp = cp, .len = codepoints.i - at };
     }
 
     pub fn next(self: *Iterator) ?Grapheme {

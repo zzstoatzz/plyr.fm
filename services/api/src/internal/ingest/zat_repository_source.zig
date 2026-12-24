@@ -23,8 +23,7 @@ pub const ZatRepositorySource = struct {
         did: []const u8,
     ) repository_source.Error!repository_source.Repo {
         const self: *ZatRepositorySource = @ptrCast(@alignCast(context));
-        const url = std.fmt.allocPrint(
-            request_allocator,
+        const url = request_allocator.print(
             "{s}/xrpc/com.atproto.sync.getRepo?did={s}",
             .{ std.mem.trimEnd(u8, self.base_url, "/"), did },
         ) catch return error.OutOfMemory;

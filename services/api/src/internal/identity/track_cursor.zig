@@ -28,7 +28,7 @@ test "track collection cursors preserve the complete stable sort key" {
     const encoded = try encode(allocator, expected);
     defer allocator.free(encoded);
     try std.testing.expect(std.mem.startsWith(u8, encoded, prefix));
-    try std.testing.expect(std.mem.indexOfAny(u8, encoded, "/+=") == null);
+    try std.testing.expect(std.mem.findAny(u8, encoded, "/+=") == null);
 
     const storage = try allocator.alloc(u8, encoded.len);
     defer allocator.free(storage);

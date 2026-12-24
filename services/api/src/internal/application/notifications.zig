@@ -312,7 +312,7 @@ test "notifications page newest first with a recipient-bound cursor and a read w
     try std.testing.expectEqualStrings("1970-01-01T00:00:03.000000Z", first.notifications[0].indexedAt);
     try std.testing.expectEqualStrings("1970-01-01T00:00:02.000000Z", first.seenAt.?);
 
-    const next_target = try std.fmt.allocPrint(arena, "/xrpc/x?limit=2&cursor={s}", .{first.cursor.?});
+    const next_target = try arena.print("/xrpc/x?limit=2&cursor={s}", .{first.cursor.?});
     const second = list(arena, fake.store(), "did:plc:artist", test_collections, next_target).found;
     try std.testing.expectEqual(@as(usize, 1), second.notifications.len);
     try std.testing.expectEqualStrings("at://did:plc:fan/fm.plyr.dev.like/a", second.notifications[0].uri);

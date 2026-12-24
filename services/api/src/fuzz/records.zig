@@ -228,7 +228,7 @@ fn trackFields(case: *hegel.TestCase, a: std.mem.Allocator) !std.ArrayList(Field
 }
 
 fn trackModel(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -275,7 +275,7 @@ fn parseAll(a: std.mem.Allocator, value: cbor.Value) void {
 }
 
 fn cborBytes(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -318,7 +318,7 @@ fn randomValue(case: *hegel.TestCase, a: std.mem.Allocator, depth: u8) !cbor.Val
 }
 
 fn cborValues(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -367,7 +367,7 @@ fn writeJson(a: std.mem.Allocator, out: *std.ArrayList(u8), value: cbor.Value) !
 }
 
 fn jetstreamJson(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();

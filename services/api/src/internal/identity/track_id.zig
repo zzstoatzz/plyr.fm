@@ -47,7 +47,7 @@ test "track IDs round trip a canonical record URI" {
     var id_buffer: [256]u8 = undefined;
     const id = try encode(&id_buffer, uri);
     try std.testing.expect(std.mem.startsWith(u8, id, prefix));
-    try std.testing.expect(std.mem.indexOfAny(u8, id, "/+=") == null);
+    try std.testing.expect(std.mem.findAny(u8, id, "/+=") == null);
 
     var uri_buffer: [256]u8 = undefined;
     try std.testing.expectEqualStrings(uri, try decode(&uri_buffer, id));

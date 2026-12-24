@@ -68,12 +68,11 @@ pub fn fromVerifiedOperation(
         return error.InvalidIdentity;
     try validateProof(proof);
     if (op.path.len != 0) {
-        const expected_path = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ list_collection, op.rkey });
+        const expected_path = try allocator.print("{s}/{s}", .{ list_collection, op.rkey });
         if (!std.mem.eql(u8, op.path, expected_path)) return error.InvalidIdentity;
     }
 
-    const record_uri = try std.fmt.allocPrint(
-        allocator,
+    const record_uri = try allocator.print(
         "at://{s}/{s}/{s}",
         .{ repo_did, list_collection, op.rkey },
     );

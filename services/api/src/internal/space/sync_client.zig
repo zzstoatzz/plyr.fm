@@ -29,7 +29,7 @@ pub const Config = struct {
     keypair: zat.Keypair,
 
     pub fn clientId(self: Config, a: std.mem.Allocator) ![]u8 {
-        return std.fmt.allocPrint(a, "{s}{s}", .{ self.origin, metadata_path });
+        return a.print("{s}{s}", .{ self.origin, metadata_path });
     }
 };
 
@@ -42,7 +42,7 @@ pub fn metadataJson(a: std.mem.Allocator, config: Config) ![]u8 {
         .client_id = try config.clientId(a),
         .client_name = "plyr.fm space sync",
         .client_uri = config.origin,
-        .redirect_uris = &.{try std.fmt.allocPrint(a, "{s}/", .{config.origin})},
+        .redirect_uris = &.{try a.print("{s}/", .{config.origin})},
         .scope = "atproto",
         .keypair = &config.keypair,
     });
@@ -54,16 +54,16 @@ pub fn attestation(a: std.mem.Allocator, io: std.Io, config: Config, authority: 
     var jti_bytes: [16]u8 = undefined;
     io.random(&jti_bytes);
     const now = std.Io.Timestamp.now(io, .real).toSeconds();
-    const header = try std.fmt.allocPrint(a, "{{\"typ\":\"{s}\",\"alg\":\"{s}\",\"kid\":{f}}}", .{
+    const header = try a.print("{{\"typ\":\"{s}\",\"alg\":\"{s}\",\"kid\":{f}}}", .{
         attestation_typ,
         @tagName(config.keypair.algorithm()),
         std.json.fmt(try config.keypair.jwkThumbprint(a), .{}),
     });
     const client_id = try config.clientId(a);
-    const payload = try std.fmt.allocPrint(a, "{{\"iss\":{f},\"sub\":{f},\"aud\":{f},\"jti\":\"{x}\",\"iat\":{d},\"exp\":{d}}}", .{
+    const payload = try a.print("{{\"iss\":{f},\"sub\":{f},\"aud\":{f},\"jti\":\"{x}\",\"iat\":{d},\"exp\":{d}}}", .{
         std.json.fmt(client_id, .{}),
         std.json.fmt(client_id, .{}),
-        std.json.fmt(try std.fmt.allocPrint(a, "{s}#atproto_pds", .{authority}), .{}),
+        std.json.fmt(try a.print("{s}#atproto_pds", .{authority}), .{}),
         &jti_bytes,
         now,
         now + attestation_ttl_seconds,

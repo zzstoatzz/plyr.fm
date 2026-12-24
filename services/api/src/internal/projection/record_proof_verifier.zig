@@ -199,7 +199,7 @@ pub fn verifyCollections(
     if (selected.missing.len != 0) return error.IncompleteRepo;
     var records: std.ArrayList(ProvenRecord) = .empty;
     for (selected.entries) |entry| {
-        const separator = std.mem.indexOfScalar(u8, entry.key, '/') orelse return error.InvalidRepoPath;
+        const separator = std.mem.findScalar(u8, entry.key, '/') orelse return error.InvalidRepoPath;
         const rkey = entry.key[separator + 1 ..];
         if (zat.Rkey.parse(rkey) == null) return error.InvalidRepoPath;
         const bytes = zat.car.findBlock(cars[0], entry.value.raw) orelse return error.IncompleteRepo;
@@ -254,7 +254,7 @@ test "a single record proof yields the record, or proven absence, at the signed 
     const a = arena.allocator();
     const fixture = try snapshot_verifier.buildFixture(a, true, false);
     const full = try snapshot_verifier.verify(a, fixture.car_bytes, fixture.did, fixture.public_key, "fm.plyr.dev.list", "fm.plyr.dev.track", "fm.plyr.dev.actor.profile", "fm.plyr.dev.like", "fm.plyr.dev.comment", 42);
-    const track_path = try std.fmt.allocPrint(a, "fm.plyr.dev.track/{s}", .{full.track_changes[0].upsert.rkey});
+    const track_path = try a.print("fm.plyr.dev.track/{s}", .{full.track_changes[0].upsert.rkey});
     const present = try verifyRecord(a, fixture.car_bytes, track_path, fixture.did, fixture.public_key);
     try std.testing.expectEqualStrings(full.commit_rev, present.commit_rev);
     try std.testing.expectEqualStrings("Verified", present.record.?.value.getString("title").?);

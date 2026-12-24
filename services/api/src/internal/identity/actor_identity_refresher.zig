@@ -204,8 +204,7 @@ const Worker = struct {
     fn fetchProfile(self: *Worker, arena: std.mem.Allocator, did: []const u8, pds_url: []const u8) !Profile {
         var endpoint = try safe_endpoint.resolve(self.io, self.allocator, pds_url);
         defer endpoint.deinit(self.allocator);
-        const url = try std.fmt.allocPrint(
-            arena,
+        const url = try arena.print(
             "{s}/xrpc/com.atproto.repo.getRecord?repo={s}&collection=app.bsky.actor.profile&rkey=self",
             .{ endpoint.base_url, did },
         );
@@ -250,7 +249,7 @@ pub fn parseProfile(arena: std.mem.Allocator, did: []const u8, body: []const u8)
             if (ref.object.get("$link")) |link| if (link == .string) {
                 const cid = zat.Cid.fromString(arena, link.string) catch null;
                 if (cid != null)
-                    avatar_url = try std.fmt.allocPrint(arena, "{s}/{s}/{s}@jpeg", .{ avatar_cdn, did, link.string });
+                    avatar_url = try arena.print("{s}/{s}/{s}@jpeg", .{ avatar_cdn, did, link.string });
             };
         };
     };
@@ -324,13 +323,13 @@ test "bsky profile parsing keeps a trimmed name and a CDN avatar" {
     const a = arena.allocator();
     const blob = try zat.Cid.create(a, 1, 0x55, 0x12, "avatar");
     const cid = try blob.toString(a);
-    const body = try std.fmt.allocPrint(a,
+    const body = try a.print(
         \\{{"uri":"at://did:plc:x/app.bsky.actor.profile/self","value":{{"$type":"app.bsky.actor.profile",
         \\"displayName":"  zzstoatzz  ","avatar":{{"$type":"blob","ref":{{"$link":"{s}"}},"mimeType":"image/jpeg","size":1}}}}}}
     , .{cid});
     const profile = try parseProfile(a, "did:plc:x", body);
     try std.testing.expectEqualStrings("zzstoatzz", profile.display_name.?);
-    const expected = try std.fmt.allocPrint(a, "{s}/did:plc:x/{s}@jpeg", .{ avatar_cdn, cid });
+    const expected = try a.print("{s}/did:plc:x/{s}@jpeg", .{ avatar_cdn, cid });
     try std.testing.expectEqualStrings(expected, profile.avatar_url.?);
 
     const bare = try parseProfile(a, "did:plc:x", "{\"value\":{\"displayName\":\"   \",\"avatar\":{\"ref\":{\"$link\":\"nope\"}}}}");

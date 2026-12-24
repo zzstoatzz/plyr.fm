@@ -63,7 +63,7 @@ fn modelDecode(a: std.mem.Allocator, encoded: []const u8, plus_is_space: bool) !
 }
 
 fn queryComponent(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -84,7 +84,7 @@ fn queryComponent(_: void, case: *hegel.TestCase) !void {
 }
 
 fn queryPairs(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -107,7 +107,7 @@ fn queryPairs(_: void, case: *hegel.TestCase) !void {
 }
 
 fn pathSegment(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -115,9 +115,9 @@ fn pathSegment(_: void, case: *hegel.TestCase) !void {
     const encoded = if (try case.boolean()) try encodedText(case, a) else try gen.string(case, a, "ab:/\\\x00", 0, 4);
     case.note("path_segment.decode({x})", .{encoded});
     const expected: ?[]u8 = blk: {
-        if (encoded.len == 0 or std.mem.indexOfAny(u8, encoded, "/\\") != null) break :blk null;
+        if (encoded.len == 0 or std.mem.findAny(u8, encoded, "/\\") != null) break :blk null;
         const decoded = (try modelDecode(a, encoded, false)) orelse break :blk null;
-        if (std.mem.indexOfAny(u8, decoded, "\x00/\\") != null) break :blk null;
+        if (std.mem.findAny(u8, decoded, "\x00/\\") != null) break :blk null;
         break :blk decoded;
     };
     if (path_segment.decode(a, encoded)) |actual| {
@@ -129,7 +129,7 @@ fn pathSegment(_: void, case: *hegel.TestCase) !void {
 }
 
 fn encodeDecode(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -158,9 +158,9 @@ fn decimal(_: void, case: *hegel.TestCase) !void {
     case.note("text {s}", .{text});
     var digits_only = text.len > 0;
     for (text) |c| digits_only = digits_only and std.ascii.isDigit(c);
-    const parsed = query.parseDecimal(u64, text) catch |err| {
-        if (digits_only and err != error.Overflow) return case.fail("digits were refused");
-        return;
+    const parsed = query.parseDecimal(u64, text) catch |err| switch (err) {
+        error.Overflow => return,
+        else => return if (digits_only) case.fail("digits were refused"),
     };
     if (!digits_only) return case.fail("a non-digit was accepted");
     var expected: u64 = 0;

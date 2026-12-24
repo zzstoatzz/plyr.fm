@@ -102,22 +102,25 @@ const Worker = struct {
         var name_buffer: [64]u8 = undefined;
         var random: [8]u8 = undefined;
         self.io.random(&random);
-        const name = try std.fmt.bufPrint(&name_buffer, "plyr-waveform-{x}", .{random});
+        const name = try std.mem.print(&name_buffer, "plyr-waveform-{x}", .{random});
         var scratch = try Io.Dir.cwd().openDir(self.io, if (std.c.getenv("TMPDIR")) |raw| std.mem.span(raw) else "/tmp", .{});
         defer scratch.close(self.io);
         defer scratch.deleteFile(self.io, name) catch |err| log.err("waveform scratch cleanup failed: {}", .{err});
         var report_buffer: [72]u8 = undefined;
-        const report = try std.fmt.bufPrint(&report_buffer, "{s}.err", .{name});
+        const report = try std.mem.print(&report_buffer, "{s}.err", .{name});
         defer scratch.deleteFile(self.io, report) catch {};
         const size = try self.download(url, scratch, name);
-        return decode(self.io, self.allocator, scratch, name, report) catch |err| {
-            // ffmpeg says why in its first line of stderr
-            var said: [512]u8 = undefined;
-            if (err == error.DecodeFailed) if (scratch.readFile(self.io, report, &said)) |text| {
-                const line = std.mem.trim(u8, text[0 .. std.mem.indexOfScalar(u8, text, '\n') orelse text.len], " \r");
-                log.warn("ffmpeg could not decode {s} ({d} bytes): {s}", .{ url, size, line });
-            } else |_| {};
-            return err;
+        return decode(self.io, self.allocator, scratch, name, report) catch |err| switch (err) {
+            error.DecodeFailed => {
+                // ffmpeg says why in its first line of stderr
+                var said: [512]u8 = undefined;
+                if (scratch.readFile(self.io, report, &said)) |text| {
+                    const line = std.mem.trim(u8, text[0 .. std.mem.findScalar(u8, text, '\n') orelse text.len], " \r");
+                    log.warn("ffmpeg could not decode {s} ({d} bytes): {s}", .{ url, size, line });
+                } else |_| {}
+                return err;
+            },
+            else => return err,
         };
     }
 
@@ -147,7 +150,7 @@ const Worker = struct {
 
     fn read(self: *Worker, url: []const u8, endpoint: safe_endpoint.Endpoint, offset: u64) !Window {
         var range_buffer: [64]u8 = undefined;
-        const range = try std.fmt.bufPrint(&range_buffer, "bytes={d}-{d}", .{ offset, offset + window_bytes - 1 });
+        const range = try std.mem.print(&range_buffer, "bytes={d}-{d}", .{ offset, offset + window_bytes - 1 });
         var result = self.transport.fetch(.{
             .url = url,
             .accept = "*/*",

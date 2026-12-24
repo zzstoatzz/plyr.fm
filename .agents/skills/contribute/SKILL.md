@@ -39,7 +39,7 @@ run the ones your change reaches:
 ```bash
 just check        # the site and the code it shares with the iOS app
 just check-app    # the iOS app
-just check-api    # the api (needs zig)
+just check-api    # the api (needs zig and prek)
 ```
 
 ## step 5: open a PR

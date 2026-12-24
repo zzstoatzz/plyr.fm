@@ -29,7 +29,7 @@ pub fn trackMentions(
         .unavailable => return response.apiError(request, .service_unavailable, request_id, cors),
     };
     const list = if (mentions) |shared| try track_mentions.forTrack(shared, allocator, io, collection, track) else "[]";
-    const body = try std.fmt.allocPrint(allocator, "{{\"mentions\":{s}}}", .{list});
+    const body = try allocator.print("{{\"mentions\":{s}}}", .{list});
     try response.json(request, .ok, body, request_id, cors);
 }
 

@@ -48,7 +48,7 @@ const suffixes = [_]struct { media_type: []const u8, suffix: []const u8 }{
 /// Records uploaded by the legacy app carry a bare file type ("mp3") where a
 /// MIME type belongs; clients expect `contentType` to be MIME.
 fn normalize(media_type: []const u8) ?[]const u8 {
-    if (std.mem.indexOfScalar(u8, media_type, '/') != null) return media_type;
+    if (std.mem.findScalar(u8, media_type, '/') != null) return media_type;
     for (suffixes) |entry| if (std.ascii.eqlIgnoreCase(entry.suffix, media_type)) return entry.media_type;
     return null;
 }

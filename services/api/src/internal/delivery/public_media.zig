@@ -68,7 +68,7 @@ pub fn canonicalImage(allocator: std.mem.Allocator, url: []const u8) std.mem.All
     const plain = try std.mem.replaceOwned(u8, allocator, did, "%3a", ":");
     defer allocator.free(plain);
     if (!plainDid(plain)) return canonical(allocator, url);
-    return std.fmt.allocPrint(allocator, "{s}{s}?did={s}", .{ image_origin, blob.cid, plain });
+    return allocator.print("{s}{s}?did={s}", .{ image_origin, blob.cid, plain });
 }
 
 /// Like `canonicalImage` for a URL the caller allocated with `allocator`.
@@ -85,8 +85,8 @@ const Blob = struct { did: []const u8, cid: []const u8 };
 fn getBlob(url: []const u8) ?Blob {
     if (!std.mem.startsWith(u8, url, "https://")) return null;
     const marker = "/xrpc/com.atproto.sync.getBlob?";
-    const at = std.mem.indexOf(u8, url, marker) orelse return null;
-    if (std.mem.indexOfAny(u8, url["https://".len..at], "/?#@") != null) return null;
+    const at = std.mem.find(u8, url, marker) orelse return null;
+    if (std.mem.findAny(u8, url["https://".len..at], "/?#@") != null) return null;
     var did: ?[]const u8 = null;
     var cid: ?[]const u8 = null;
     var params = std.mem.splitScalar(u8, url[at + marker.len ..], '&');

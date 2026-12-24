@@ -66,7 +66,7 @@ fn execute(a: std.mem.Allocator, io: std.Io, settings: Settings, request: Reques
     var keys: Keys = .{ .resolver = &network.resolver };
     const signing = try keys.port().resolve(a, at.authority(), true);
     try network.checkDeadline();
-    const path = try std.fmt.allocPrint(a, "{s}/{s}", .{ settings.track_collection, at.rkey().? });
+    const path = try a.print("{s}/{s}", .{ settings.track_collection, at.rkey().? });
     const state = try verifier.verifyRecord(a, proof, path, at.authority(), signing.publicKey());
     // a taken-down track is refused by itself: its album's space may still be open
     if (settings.restrictions) |restrictions| {

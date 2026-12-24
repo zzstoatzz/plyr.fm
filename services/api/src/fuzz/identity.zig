@@ -26,7 +26,7 @@ pub fn run() error{PropertyFailed}!void {
 }
 
 fn idRoundTrip(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -48,7 +48,7 @@ fn idRoundTrip(_: void, case: *hegel.TestCase) !void {
             return;
     };
     case.event("uri accepted");
-    if (std.mem.indexOfAny(u8, id, "/+=") != null) return case.fail("id is not url-safe");
+    if (std.mem.findAny(u8, id, "/+=") != null) return case.fail("id is not url-safe");
     const out = try a.alloc(u8, uri.len);
     const decoded = record_id.decode(prefix, out, id) catch return case.fail("an issued id does not decode");
     if (!std.mem.eql(u8, decoded, uri)) return case.fail("id does not round-trip");
@@ -102,7 +102,7 @@ fn mutatedIssued(case: *hegel.TestCase, a: std.mem.Allocator, prefix: []const u8
 }
 
 fn idCanonical(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -127,11 +127,11 @@ fn idCanonical(_: void, case: *hegel.TestCase) !void {
 fn legacyTrackAlias(_: void, case: *hegel.TestCase) !void {
     const value = try case.int(i32, 1, std.math.maxInt(i32));
     var buffer: [32]u8 = undefined;
-    const text = try std.fmt.bufPrint(&buffer, "{d}", .{value});
+    const text = try std.mem.print(&buffer, "{d}", .{value});
     if (track_id.parseLegacy(text) != value) return case.fail("numeric track alias does not round-trip");
     const prefix: u8 = try gen.pick(case, u8, &.{ '+', '-', '0', ' ', '_' });
     var mutated: [32]u8 = undefined;
-    const malformed = try std.fmt.bufPrint(&mutated, "{c}{s}", .{ prefix, text });
+    const malformed = try std.mem.print(&mutated, "{c}{s}", .{ prefix, text });
     if (track_id.parseLegacy(malformed) != null) return case.fail("non-canonical numeric track alias accepted");
 }
 
@@ -144,7 +144,7 @@ fn timestamp(case: *hegel.TestCase) !i64 {
 }
 
 fn cursorRoundTrip(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -163,7 +163,7 @@ fn cursorRoundTrip(_: void, case: *hegel.TestCase) !void {
 }
 
 fn cursorCanonical(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -188,7 +188,7 @@ fn cursorCanonical(_: void, case: *hegel.TestCase) !void {
 }
 
 fn scopedCursor(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -207,7 +207,10 @@ fn scopedCursor(_: void, case: *hegel.TestCase) !void {
             return case.fail("scoped cursor does not round-trip");
     } else |err| {
         if (std.mem.eql(u8, expected, scope)) return case.fail("an issued scoped cursor does not decode");
-        if (err != error.CursorScopeMismatch) return case.fail("cross-scope decode fails with the wrong error");
+        switch (err) {
+            error.CursorScopeMismatch => {},
+            else => return case.fail("cross-scope decode fails with the wrong error"),
+        }
     }
 
     // arbitrary tokens under the prefix must not crash the decoder

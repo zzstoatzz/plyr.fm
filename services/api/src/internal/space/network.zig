@@ -149,7 +149,7 @@ pub const Network = struct {
     fn refreshAside(self: *Network, kind: Aside, did_text: []const u8) void {
         const caches = self.caches orelse return;
         const now = self.clock();
-        const key = std.fmt.allocPrint(std.heap.smp_allocator, "{s}|{s}", .{ @tagName(kind), did_text }) catch return;
+        const key = std.heap.smp_allocator.print("{s}|{s}", .{ @tagName(kind), did_text }) catch return;
         defer std.heap.smp_allocator.free(key);
         if (caches.refreshing.get(std.heap.smp_allocator, key, now) catch null) |held| {
             std.heap.smp_allocator.free(held);
@@ -195,9 +195,9 @@ pub const Network = struct {
             var page: usize = 0;
             while (page < max_pages) : (page += 1) {
                 const path = if (page_cursor) |c|
-                    try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100&cursor={f}", .{ payer, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
+                    try allocator.print("/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100&cursor={f}", .{ payer, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
                 else
-                    try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100", .{ payer, collection });
+                    try allocator.print("/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100", .{ payer, collection });
                 const body = (try self.repoJson(allocator, payer, pds, path)) orelse break;
                 const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
                 try validatePage(parsed);
@@ -231,7 +231,10 @@ pub const Network = struct {
         if (zat.Did.parse(repo) == null) return error.InvalidIdentity;
         if (zat.Nsid.parse(collection) == null) return error.InvalidCollection;
         if (self.index) |index| if (index.covers(collection)) {
-            if (index.list(allocator, repo, collection)) |rows| return rows else |err| if (err != error.CopyUnproven) return err;
+            if (index.list(allocator, repo, collection)) |rows| return rows else |err| switch (err) {
+                error.CopyUnproven => {},
+                else => return err,
+            }
         };
         const pds = try self.pdsOf(allocator, repo);
         var out: std.ArrayList(std.json.Value) = .empty;
@@ -239,9 +242,9 @@ pub const Network = struct {
         var page: usize = 0;
         while (page < max_pages) : (page += 1) {
             const path = if (page_cursor) |c|
-                try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100&cursor={f}", .{ repo, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
+                try allocator.print("/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100&cursor={f}", .{ repo, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
             else
-                try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100", .{ repo, collection });
+                try allocator.print("/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100", .{ repo, collection });
             const body = (try self.repoJson(allocator, repo, pds, path)) orelse break;
             const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
             try validatePage(parsed);
@@ -262,7 +265,7 @@ pub const Network = struct {
         const rkey = at.rkey() orelse return error.InvalidRecordUri;
         if (zat.Rkey.parse(rkey) == null) return error.InvalidRecordUri;
         const pds = try self.pdsOf(allocator, repo);
-        const path = try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.getRecord?repo={s}&collection={s}&rkey={s}", .{ repo, collection, rkey });
+        const path = try allocator.print("/xrpc/com.atproto.repo.getRecord?repo={s}&collection={s}&rkey={s}", .{ repo, collection, rkey });
         const body = (try self.repoJson(allocator, repo, pds, path)) orelse return null;
         const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
         if (parsed != .object or parsed.object.get("value") == null) return error.InvalidRecordResponse;
@@ -284,11 +287,11 @@ pub const Network = struct {
         const plc = "did:plc:";
         const body = if (std.mem.startsWith(u8, did_text, web)) blk: {
             const host = did_text[web.len..];
-            if (host.len == 0 or std.mem.indexOfAny(u8, host, ":%/") != null) return error.InvalidIdentity;
-            const base = try std.fmt.allocPrint(allocator, "https://{s}", .{host});
+            if (host.len == 0 or std.mem.findAny(u8, host, ":%/") != null) return error.InvalidIdentity;
+            const base = try allocator.print("https://{s}", .{host});
             break :blk try self.getJson(allocator, base, "/.well-known/did.json");
         } else if (std.mem.startsWith(u8, did_text, plc))
-            try self.getJson(allocator, self.resolver.plc_url, try std.fmt.allocPrint(allocator, "/{s}", .{did_text}))
+            try self.getJson(allocator, self.resolver.plc_url, try allocator.print("/{s}", .{did_text}))
         else
             return error.InvalidIdentity;
         const text = body orelse return null;
@@ -317,9 +320,9 @@ pub const Network = struct {
         if (zat.Nsid.parse(collection) == null) return error.InvalidPolicyCollection;
         var out: std.ArrayList(policy.Policy) = .empty;
         if (self.index) |index| if (index.covers(collection)) copy: {
-            const rows = index.list(allocator, authority, collection) catch |err| {
-                if (err == error.CopyUnproven) break :copy;
-                return err;
+            const rows = index.list(allocator, authority, collection) catch |err| switch (err) {
+                error.CopyUnproven => break :copy,
+                else => return err,
             };
             for (rows) |item| {
                 if (try policy.parse(allocator, item, collection, space_type)) |entry| try out.append(allocator, entry);
@@ -331,9 +334,9 @@ pub const Network = struct {
         var page: usize = 0;
         while (page < max_pages) : (page += 1) {
             const path = if (page_cursor) |c|
-                try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100&cursor={f}", .{ authority, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
+                try allocator.print("/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100&cursor={f}", .{ authority, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
             else
-                try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100", .{ authority, collection });
+                try allocator.print("/xrpc/com.atproto.repo.listRecords?repo={s}&collection={s}&limit=100", .{ authority, collection });
             const body = (try self.repoJson(allocator, authority, pds, path)) orelse break;
             const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
             try validatePage(parsed);
@@ -349,7 +352,7 @@ pub const Network = struct {
     fn proofVerified(self: *Network, allocator: std.mem.Allocator, proof: attested.ProofRef) !bool {
         if (zat.Rkey.parse(proof.rkey) == null) return false;
         const pds = try self.pdsOf(allocator, proof.broker);
-        const path = try std.fmt.allocPrint(allocator, "/xrpc/com.atproto.repo.getRecord?repo={s}&collection={s}&rkey={s}", .{ proof.broker, attested.proof_collection, proof.rkey });
+        const path = try allocator.print("/xrpc/com.atproto.repo.getRecord?repo={s}&collection={s}&rkey={s}", .{ proof.broker, attested.proof_collection, proof.rkey });
         const body = (try self.repoJson(allocator, proof.broker, pds, path)) orelse return false;
         const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
         return attested.proofVerifies(allocator, parsed, proof);
@@ -373,11 +376,11 @@ pub const Network = struct {
     /// 404; any other non-200 answer is an error, never an empty result.
     fn getJson(self: *Network, allocator: std.mem.Allocator, pds: []const u8, path: []const u8) !?[]const u8 {
         try self.checkDeadline();
-        const span = logfire.span("space.fetch", .{ .@"server.address" = pds, .@"url.path" = path[0 .. std.mem.indexOfScalar(u8, path, '?') orelse path.len] });
+        const span = logfire.span("space.fetch", .{ .@"server.address" = pds, .@"url.path" = path[0 .. std.mem.findScalar(u8, path, '?') orelse path.len] });
         defer span.end();
         var endpoint = try safe_endpoint.resolve(self.io, allocator, pds);
         defer endpoint.deinit(allocator);
-        const url = try std.fmt.allocPrint(allocator, "{s}{s}", .{ endpoint.base_url, path });
+        const url = try allocator.print("{s}{s}", .{ endpoint.base_url, path });
         try pinned_tls.prepare(self.io, &self.transport);
         var result = try self.transport.fetch(.{
             .url = url,

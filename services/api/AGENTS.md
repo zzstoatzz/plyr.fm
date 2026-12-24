@@ -26,7 +26,9 @@
 
 ## checks
 
-From the repository root, run `just backend check` and, for HTTP or
+From the repository root, run `just backend check` (it needs
+[prek](https://github.com/j178/prek), which runs `zig fmt` and
+[tidy](https://tangled.org/zzstoatzz.io/tidy)) and, for HTTP or
 `scripts/` changes, `just backend check-scripts`. Changes to Postgres adapters
 also require `just backend test-postgres`; Redis coordination requires
 `just backend test-redis` and `just backend test-play-http`. Use the dedicated disposable

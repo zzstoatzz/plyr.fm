@@ -19,7 +19,7 @@ pub fn run() error{PropertyFailed}!void {
 }
 
 fn graphemeTiling(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -107,7 +107,7 @@ fn pictBeforeZwj(before: []const Symbol) bool {
 }
 
 fn graphemeModel(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -132,13 +132,13 @@ fn graphemeModel(_: void, case: *hegel.TestCase) !void {
     const expected = modelCount(symbols);
     const actual = grapheme.count(text.items);
     case.note("model {d}, count {d}", .{ expected, actual });
-    if (std.mem.indexOf(Symbol, symbols, &.{ .flag, .flag, .flag }) != null) case.event("three flags in a row");
-    if (std.mem.indexOf(Symbol, symbols, &.{ .pict, .zwj, .pict }) != null) case.event("emoji zwj sequence");
+    if (std.mem.find(Symbol, symbols, &.{ .flag, .flag, .flag }) != null) case.event("three flags in a row");
+    if (std.mem.find(Symbol, symbols, &.{ .pict, .zwj, .pict }) != null) case.event("emoji zwj sequence");
     if (expected != actual) return case.fail("grapheme count disagrees with the UAX #29 model");
 }
 
 fn lexiconString(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -151,21 +151,30 @@ fn lexiconString(_: void, case: *hegel.TestCase) !void {
     const valid_utf8 = std.unicode.utf8ValidateSlice(text);
     const result = lexicon_string.validate(text, max_bytes, max_graphemes);
     if (text.len > max_bytes) {
-        if (result != error.TooManyBytes) return case.fail("byte limit not enforced first");
+        if (result) |_| return case.fail("byte limit not enforced first") else |err| switch (err) {
+            error.TooManyBytes => {},
+            else => return case.fail("byte limit not enforced first"),
+        }
         return;
     }
     if (!valid_utf8) {
-        if (result != error.InvalidUtf8) return case.fail("invalid utf-8 accepted");
+        if (result) |_| return case.fail("invalid utf-8 accepted") else |err| switch (err) {
+            error.InvalidUtf8 => {},
+            else => return case.fail("invalid utf-8 accepted"),
+        }
         return;
     }
     const clusters = grapheme.count(text);
     if (clusters > max_graphemes) {
-        if (result != error.TooManyGraphemes) return case.fail("grapheme limit not enforced");
+        if (result) |_| return case.fail("grapheme limit not enforced") else |err| switch (err) {
+            error.TooManyGraphemes => {},
+            else => return case.fail("grapheme limit not enforced"),
+        }
     } else if (result) |_| {} else |_| return case.fail("valid string rejected");
 }
 
 fn uri(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();
@@ -177,6 +186,6 @@ fn uri(_: void, case: *hegel.TestCase) !void {
     if (lexicon_value.validUri(text.items)) {
         case.event("uri accepted");
         if (!std.unicode.utf8ValidateSlice(text.items)) return case.fail("uri with invalid utf-8 accepted");
-        if (std.mem.indexOfScalar(u8, text.items, ':') == null) return case.fail("uri without a scheme accepted");
+        if (std.mem.findScalar(u8, text.items, ':') == null) return case.fail("uri without a scheme accepted");
     }
 }

@@ -81,7 +81,7 @@ fn parseOptions(allocator: std.mem.Allocator, target: []const u8) !Options {
 
 pub fn appendUri(allocator: std.mem.Allocator, list: *std.ArrayList([]const u8), value: []const u8, max: usize) !void {
     if (value.len == 0 or value.len > max_uri_bytes or !std.mem.startsWith(u8, value, "at://") or
-        std.mem.indexOfScalar(u8, value, 0) != null or !std.unicode.utf8ValidateSlice(value))
+        std.mem.findScalar(u8, value, 0) != null or !std.unicode.utf8ValidateSlice(value))
         return error.InvalidQuery;
     for (list.items) |existing| if (std.mem.eql(u8, existing, value)) return;
     if (list.items.len == max) return error.InvalidQuery;

@@ -28,7 +28,7 @@ const Statements = struct {
         var len: usize = 0;
         var in_body = false;
         while (self.rest.len > 0) {
-            const end = std.mem.indexOfScalar(u8, self.rest, '\n') orelse self.rest.len;
+            const end = std.mem.findScalar(u8, self.rest, '\n') orelse self.rest.len;
             const line = self.rest[0..end];
             self.rest = if (end < self.rest.len) self.rest[end + 1 ..] else "";
             const trimmed = std.mem.trim(u8, line, " \t\r");

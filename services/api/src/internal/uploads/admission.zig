@@ -42,7 +42,7 @@ pub const Settings = struct {
 };
 
 pub fn validId(id: []const u8) bool {
-    if (id.len != 36 or id[14] != '4' or std.mem.indexOfScalar(u8, "89ab", id[19]) == null) return false;
+    if (id.len != 36 or id[14] != '4' or std.mem.findScalar(u8, "89ab", id[19]) == null) return false;
     for (id, 0..) |char, index| {
         if (index == 8 or index == 13 or index == 18 or index == 23) {
             if (char != '-') return false;
@@ -96,7 +96,7 @@ pub fn sign(a: std.mem.Allocator, claim: anytype, secret: []const u8) ![]const u
     std.crypto.auth.hmac.sha2.HmacSha256.create(&digest, payload, secret);
     var signature: [43]u8 = undefined;
     _ = encoder.encode(&signature, &digest);
-    return std.fmt.allocPrint(a, "{s}.{s}", .{ payload, signature });
+    return a.print("{s}.{s}", .{ payload, signature });
 }
 
 pub fn authorize(a: std.mem.Allocator, io: std.Io, settings: Settings, body: []const u8) ![]const u8 {
@@ -138,7 +138,7 @@ fn authorizeTraced(span: logfire.Span, a: std.mem.Allocator, io: std.Io, setting
     };
     const hash = ownerHash(owner);
     return std.json.Stringify.valueAlloc(a, .{
-        .uploadUrl = try std.fmt.allocPrint(a, "{s}/v1/uploads/{s}/{s}", .{ settings.base_url, hash, request.uploadId }),
+        .uploadUrl = try a.print("{s}/v1/uploads/{s}/{s}", .{ settings.base_url, hash, request.uploadId }),
         .capability = try sign(a, claim, settings.secret),
         .expiresAt = expiry,
     }, .{});
@@ -173,7 +173,7 @@ fn authorizeLegacyTraced(span: logfire.Span, a: std.mem.Allocator, io: std.Io, s
     const expiry = (std.Io.Timestamp.now(io, .real).toSeconds() + 300) * 1000;
     const hash = ownerHash(owner);
     return std.json.Stringify.valueAlloc(a, .{
-        .url = try std.fmt.allocPrint(a, "{s}/v1/legacy-gated/{s}/{s}", .{ settings.base_url, hash, key }),
+        .url = try a.print("{s}/v1/legacy-gated/{s}/{s}", .{ settings.base_url, hash, key }),
         .capability = try sign(a, LegacyClaim{ .owner = owner, .recordUri = request.recordUri, .expiresAt = expiry }, settings.secret),
         .expiresAt = expiry,
     }, .{});
@@ -241,7 +241,7 @@ pub fn fromEnvironment(a: std.mem.Allocator, track_collection: []const u8, ident
     const parsed = std.Uri.parse(base) catch return error.InvalidUploadSettings;
     if (!std.mem.eql(u8, parsed.scheme, "https") or parsed.host == null or secret.len < 32 or !std.mem.endsWith(u8, track_collection, ".track")) return error.InvalidUploadSettings;
     var upload_auth = identity;
-    upload_auth.method = try std.fmt.allocPrint(a, "{s}.upload.authorize", .{track_collection[0 .. track_collection.len - ".track".len]});
+    upload_auth.method = try a.print("{s}.upload.authorize", .{track_collection[0 .. track_collection.len - ".track".len]});
     return .{ .base_url = std.mem.trimEnd(u8, base, "/"), .secret = secret, .track_collection = track_collection, .identity = upload_auth, .processing_enabled = std.mem.eql(u8, env("UPLOAD_PROCESSING_ENABLED") orelse "", "true") };
 }
 

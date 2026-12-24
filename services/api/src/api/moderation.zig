@@ -74,13 +74,13 @@ pub const Config = struct {
             .plc_url = plc_url,
             .operators = operators,
             .track_collection = track_collection,
-            .create_report = try std.fmt.allocPrint(allocator, "{s}.moderation.createReport", .{prefix}),
-            .get_queue = try std.fmt.allocPrint(allocator, "{s}.moderation.getQueue", .{prefix}),
-            .get_subject = try std.fmt.allocPrint(allocator, "{s}.moderation.getSubject", .{prefix}),
-            .emit_event = try std.fmt.allocPrint(allocator, "{s}.moderation.emitEvent", .{prefix}),
-            .create_agent_key = try std.fmt.allocPrint(allocator, "{s}.moderation.createAgentKey", .{prefix}),
-            .list_agent_keys = try std.fmt.allocPrint(allocator, "{s}.moderation.listAgentKeys", .{prefix}),
-            .revoke_agent_key = try std.fmt.allocPrint(allocator, "{s}.moderation.revokeAgentKey", .{prefix}),
+            .create_report = try allocator.print("{s}.moderation.createReport", .{prefix}),
+            .get_queue = try allocator.print("{s}.moderation.getQueue", .{prefix}),
+            .get_subject = try allocator.print("{s}.moderation.getSubject", .{prefix}),
+            .emit_event = try allocator.print("{s}.moderation.emitEvent", .{prefix}),
+            .create_agent_key = try allocator.print("{s}.moderation.createAgentKey", .{prefix}),
+            .list_agent_keys = try allocator.print("{s}.moderation.listAgentKeys", .{prefix}),
+            .revoke_agent_key = try allocator.print("{s}.moderation.revokeAgentKey", .{prefix}),
         };
     }
 
@@ -230,7 +230,7 @@ pub fn handle(
                 },
                 else => return unavailable(request, err, request_id, response_cors),
             };
-            const out = try std.fmt.allocPrint(allocator, "{{\"id\":{d}}}", .{id});
+            const out = try allocator.print("{{\"id\":{d}}}", .{id});
             try response.json(request, .ok, out, request_id, response_cors);
         },
         .get_queue => {
@@ -239,7 +239,7 @@ pub fn handle(
                 return;
             };
             const items = moderation.queue(allocator, page) catch |err| return unavailable(request, err, request_id, response_cors);
-            const cursor: ?[]const u8 = if (items.len == page.limit) try std.fmt.allocPrint(allocator, "{d}", .{items[items.len - 1].cursor}) else null;
+            const cursor: ?[]const u8 = if (items.len == page.limit) try allocator.print("{d}", .{items[items.len - 1].cursor}) else null;
             // the first page carries the filter counts
             const counts = if (page.after == 0 and page.subject == null)
                 moderation.queueCounts() catch |err| return unavailable(request, err, request_id, response_cors)
@@ -375,7 +375,10 @@ fn subjectParam(allocator: std.mem.Allocator, target: []const u8) ?[]const u8 {
 }
 
 fn unavailable(request: *Exchange, err: anyerror, request_id: []const u8, cors: response.CorsPolicy) !void {
-    if (err == error.OutOfMemory) return error.OutOfMemory;
+    switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => {},
+    }
     try xrpcError(request, .service_unavailable, "ServiceUnavailable", "moderation is temporarily unavailable", request_id, cors);
 }
 
@@ -470,7 +473,7 @@ test "reports and events reject what the log cannot hold" {
     try std.testing.expectEqual(@as(?EventInput, null), parseEvent(arena, "{\"subject\":\"" ++ subject ++ "\",\"action\":\"acknowledged\",\"value\":\"porn\"}"));
     const long = try arena.alloc(u8, log.max_reason_bytes + 1);
     @memset(long, 'x');
-    const body = try std.fmt.allocPrint(arena, "{{\"subject\":\"{s}\",\"action\":\"acknowledged\",\"reason\":\"{s}\"}}", .{ subject, long });
+    const body = try arena.print("{{\"subject\":\"{s}\",\"action\":\"acknowledged\",\"reason\":\"{s}\"}}", .{ subject, long });
     try std.testing.expectEqual(@as(?EventInput, null), parseEvent(arena, body));
 }
 

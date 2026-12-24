@@ -73,11 +73,10 @@ pub fn fromVerifiedOperation(
         return error.InvalidIdentity;
     try validateProof(proof);
     if (op.path.len != 0) {
-        const expected = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ track_collection, op.rkey });
+        const expected = try allocator.print("{s}/{s}", .{ track_collection, op.rkey });
         if (!std.mem.eql(u8, op.path, expected)) return error.InvalidIdentity;
     }
-    const record_uri = try std.fmt.allocPrint(
-        allocator,
+    const record_uri = try allocator.print(
         "at://{s}/{s}/{s}",
         .{ repo_did, track_collection, op.rkey },
     );
@@ -132,7 +131,7 @@ pub fn fromVerifiedOperation(
         .support_gate_type = parsed.support_gate_type,
         .download_policy = parsed.download_policy,
         .audio_space = if (parsed.audio_space) |space|
-            try std.fmt.allocPrint(allocator, "{s}/{s}/{s}/{s}", .{ space.space_uri, space.repo, space.collection, space.rkey })
+            try allocator.print("{s}/{s}/{s}/{s}", .{ space.space_uri, space.repo, space.collection, space.rkey })
         else
             null,
         .description = parsed.description,

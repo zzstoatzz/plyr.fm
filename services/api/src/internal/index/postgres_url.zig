@@ -18,7 +18,7 @@ pub const Normalized = struct {
 
 pub fn normalize(allocator: std.mem.Allocator, raw: []const u8) !Normalized {
     const separator = "://";
-    const scheme_end = std.mem.indexOf(u8, raw, separator) orelse
+    const scheme_end = std.mem.find(u8, raw, separator) orelse
         return error.InvalidDatabaseUrl;
     const scheme = raw[0..scheme_end];
 
@@ -37,7 +37,7 @@ pub fn normalize(allocator: std.mem.Allocator, raw: []const u8) !Normalized {
     }
 
     const payload = raw[scheme_end + separator.len ..];
-    const value = try std.fmt.allocPrint(allocator, "postgresql://{s}", .{payload});
+    const value = try allocator.print("postgresql://{s}", .{payload});
     return .{ .value = value, .owned = value };
 }
 

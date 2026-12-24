@@ -150,10 +150,10 @@ pub fn utf8(case: *TestCase, allocator: std.mem.Allocator, max_codepoints: usize
     return out.toOwnedSlice(allocator);
 }
 
-pub const Debug = std.heap.DebugAllocator(.{});
+pub const Debug = std.heap.SafeAllocator;
 
 pub fn noLeaks(debug: *Debug) void {
-    if (debug.deinit() == .leak) @panic("the case leaked memory");
+    if (debug.deinit() > 0) @panic("the case leaked memory");
 }
 
 /// run every `.{ key, property }`, so one failure does not hide the rest

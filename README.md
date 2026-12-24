@@ -33,7 +33,7 @@ just check-app  # check the iOS app
 just check-api  # check the API
 ```
 
-the iOS app also needs Xcode and Node.js. the API needs Zig.
+the iOS app also needs Xcode and Node.js. the API needs Zig and [prek](https://github.com/j178/prek).
 
 the local site uses the live API, so what you do signed in is real. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 

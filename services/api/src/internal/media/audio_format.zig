@@ -129,7 +129,7 @@ pub const Container = enum {
 
     /// A claimed content type (`"audio/x-wav; codecs=1"`), or null when it names no container.
     pub fn fromContentType(text: []const u8) ?Container {
-        const essence = std.mem.trim(u8, text[0 .. std.mem.indexOfScalar(u8, text, ';') orelse text.len], " \t");
+        const essence = std.mem.trim(u8, text[0 .. std.mem.findScalar(u8, text, ';') orelse text.len], " \t");
         inline for (comptime std.enums.values(Container)) |container| {
             if (std.ascii.eqlIgnoreCase(essence, container.contentType())) return container;
             for (container.contentTypeAliases()) |alias| if (std.ascii.eqlIgnoreCase(essence, alias)) return container;
@@ -224,8 +224,8 @@ fn oggCodec(bytes: []const u8) Codec {
 
 fn webmCodec(bytes: []const u8) Codec {
     // the codec ID is a plain string in the track entry near the start
-    if (std.mem.indexOf(u8, bytes, "A_OPUS") != null) return .opus;
-    if (std.mem.indexOf(u8, bytes, "A_VORBIS") != null) return .vorbis;
+    if (std.mem.find(u8, bytes, "A_OPUS") != null) return .opus;
+    if (std.mem.find(u8, bytes, "A_VORBIS") != null) return .vorbis;
     return .unknown;
 }
 

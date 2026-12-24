@@ -26,7 +26,7 @@ pub const RelayRepositoryCandidates = struct {
         var transport = zat.HttpTransport.initWithUserAgent(self.io, allocator, user_agent);
         defer transport.deinit();
 
-        var seen: std.StringArrayHashMapUnmanaged(void) = .empty;
+        var seen: std.array_hash_map.String(void) = .empty;
         defer seen.deinit(allocator);
         errdefer for (seen.keys()) |key| allocator.free(key);
 
@@ -39,9 +39,9 @@ pub const RelayRepositoryCandidates = struct {
                 defer arena_state.deinit();
                 const arena = arena_state.allocator();
                 const url = (if (cursor) |c|
-                    std.fmt.allocPrint(arena, "{s}/xrpc/com.atproto.sync.listReposByCollection?collection={s}&limit=2000&cursor={f}", .{ self.relay, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
+                    arena.print("{s}/xrpc/com.atproto.sync.listReposByCollection?collection={s}&limit=2000&cursor={f}", .{ self.relay, collection, std.fmt.alt(std.Uri.Component{ .raw = c }, .formatQuery) })
                 else
-                    std.fmt.allocPrint(arena, "{s}/xrpc/com.atproto.sync.listReposByCollection?collection={s}&limit=2000", .{ self.relay, collection })) catch return error.OutOfMemory;
+                    arena.print("{s}/xrpc/com.atproto.sync.listReposByCollection?collection={s}&limit=2000", .{ self.relay, collection })) catch return error.OutOfMemory;
                 var result = transport.fetch(.{
                     .url = url,
                     .accept = "application/json",
@@ -75,7 +75,7 @@ fn collectPage(
     allocator: std.mem.Allocator,
     arena: std.mem.Allocator,
     body: []const u8,
-    seen: *std.StringArrayHashMapUnmanaged(void),
+    seen: *std.array_hash_map.String(void),
 ) candidates.Error!?[]u8 {
     const parsed = std.json.parseFromSliceLeaky(std.json.Value, arena, body, .{}) catch return error.CorruptSource;
     if (parsed != .object) return error.CorruptSource;
@@ -103,7 +103,7 @@ test "relay pages dedupe DIDs and follow cursors" {
     const allocator = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(allocator);
     defer arena_state.deinit();
-    var seen: std.StringArrayHashMapUnmanaged(void) = .empty;
+    var seen: std.array_hash_map.String(void) = .empty;
     defer {
         for (seen.keys()) |key| allocator.free(key);
         seen.deinit(allocator);

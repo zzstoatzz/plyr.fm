@@ -10,7 +10,7 @@ pub fn run() error{PropertyFailed}!void {
 /// One field of a real receipt changed by one byte, or the buyer swapped: the
 /// receipt verifies exactly when only an unsigned field changed.
 fn receiptBinding(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena.deinit();

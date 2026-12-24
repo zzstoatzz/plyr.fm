@@ -59,7 +59,7 @@ pub const Attempt = struct {
 
     /// `/v1/processing/{uploadId}/{generation}/{action}`
     pub fn path(a: Attempt, buffer: []u8, action: []const u8) ![]const u8 {
-        return std.fmt.bufPrint(buffer, "/v1/processing/{s}/{d}/{s}", .{ a.uploadId, a.generation, action });
+        return std.mem.print(buffer, "/v1/processing/{s}/{d}/{s}", .{ a.uploadId, a.generation, action });
     }
 };
 

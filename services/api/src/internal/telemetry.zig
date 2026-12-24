@@ -70,10 +70,10 @@ pub const Request = struct {
     span: ?logfire.Span,
 
     pub fn begin(a: std.mem.Allocator, method: []const u8, target: []const u8, request_id: ?[]const u8) Request {
-        const path = target[0 .. std.mem.indexOfScalar(u8, target, '?') orelse target.len];
+        const path = target[0 .. std.mem.findScalar(u8, target, '?') orelse target.len];
         if (!traced(path)) return .{ .span = null };
         const route = routeOf(a, path) catch path;
-        const name = std.fmt.allocPrint(a, "{s} {s}", .{ method, route }) catch "http request";
+        const name = a.print("{s} {s}", .{ method, route }) catch "http request";
         const span = logfire.span(name, .{
             .@"http.request.method" = method,
             .@"http.route" = route,
@@ -83,7 +83,7 @@ pub const Request = struct {
         // a label consumer's cursor says whether it is catching up or tailing; these queries
         // carry only public cursors and patterns
         if (std.mem.startsWith(u8, path, "/xrpc/com.atproto.label.")) {
-            if (std.mem.indexOfScalar(u8, target, '?')) |at| span.setAttribute("url.query", target[at + 1 ..]);
+            if (std.mem.findScalar(u8, target, '?')) |at| span.setAttribute("url.query", target[at + 1 ..]);
         }
         return .{ .span = span };
     }
@@ -99,7 +99,7 @@ pub const Request = struct {
     /// What is paging a public list: its query, program and site, never its address.
     pub fn listClient(self: *const Request, target: []const u8, user_agent: ?[]const u8, origin: ?[]const u8) void {
         const span = self.span orelse return;
-        if (std.mem.indexOfScalar(u8, target, '?')) |at| span.setAttribute("url.query", target[at + 1 ..]);
+        if (std.mem.findScalar(u8, target, '?')) |at| span.setAttribute("url.query", target[at + 1 ..]);
         if (user_agent) |value| span.setAttribute("user_agent.original", value);
         if (origin) |value| span.setAttribute("http.request.header.origin", value);
     }

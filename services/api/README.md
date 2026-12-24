@@ -7,10 +7,11 @@ the API holds no sign-in for them.
 
 ## develop
 
-From the repository root, with [just](https://just.systems), Zig, uv and Docker:
+From the repository root, with [just](https://just.systems), Zig,
+[prek](https://github.com/j178/prek), uv and Docker:
 
 ```sh
-just check-api               # build, test
+just check-api               # hooks, build, test
 just backend test-postgres   # SQL
 just backend test-redis      # jams
 just backend test-read-http  # HTTP

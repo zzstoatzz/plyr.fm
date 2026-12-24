@@ -145,9 +145,9 @@ pub const Collector = struct {
 
     pub fn entry(context: *anyopaque, item: zat.mst.WalkEntry) anyerror!void {
         const self: *Collector = @ptrCast(@alignCast(context));
-        const separator = std.mem.indexOfScalar(u8, item.key, '/') orelse
+        const separator = std.mem.findScalar(u8, item.key, '/') orelse
             return error.InvalidRepoPath;
-        if (std.mem.indexOfScalar(u8, item.key[separator + 1 ..], '/') != null)
+        if (std.mem.findScalar(u8, item.key[separator + 1 ..], '/') != null)
             return error.InvalidRepoPath;
         const collection = item.key[0..separator];
         if (!std.mem.eql(u8, collection, self.list_collection) and
@@ -396,8 +396,7 @@ pub fn buildFixture(
     } };
     const profile_bytes = try zat.cbor.encodeAlloc(allocator, profile_record);
     const profile_cid = try zat.Cid.forDagCbor(allocator, profile_bytes);
-    const subject_uri = try std.fmt.allocPrint(
-        allocator,
+    const subject_uri = try allocator.print(
         "at://{s}/fm.plyr.dev.track/3m123abd",
         .{did},
     );

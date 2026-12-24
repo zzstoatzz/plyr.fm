@@ -46,7 +46,7 @@ pub fn queryLabels(
     try json.beginObject();
     if (labels.len == params.limit) {
         try json.objectField("cursor");
-        try json.write(try std.fmt.allocPrint(allocator, "{d}", .{labels[labels.len - 1].seq}));
+        try json.write(try allocator.print("{d}", .{labels[labels.len - 1].seq}));
     }
     try json.objectField("labels");
     try json.beginArray();
@@ -106,10 +106,10 @@ fn parseParams(allocator: std.mem.Allocator, target: []const u8) !LabelQuery {
             if (std.mem.endsWith(u8, value, "*")) {
                 const prefix = value[0 .. value.len - 1];
                 if (prefix.len == 0) return error.InvalidQuery;
-                if (std.mem.indexOfScalar(u8, prefix, '*') != null) return error.InvalidQuery;
+                if (std.mem.findScalar(u8, prefix, '*') != null) return error.InvalidQuery;
                 try prefixes.append(allocator, prefix);
             } else {
-                if (std.mem.indexOfScalar(u8, value, '*') != null) return error.InvalidQuery;
+                if (std.mem.findScalar(u8, value, '*') != null) return error.InvalidQuery;
                 try exact.append(allocator, value);
             }
         } else if (std.mem.eql(u8, pair.name, "sources")) {

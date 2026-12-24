@@ -223,11 +223,11 @@ pub fn apiErrorWithHeaders(
 
 /// XRPC's error body: a PascalCase name and a message.
 fn formatXrpcError(buffer: []u8, kind: ApiError) ![]const u8 {
-    return std.fmt.bufPrint(buffer, "{{\"error\":\"{s}\",\"message\":\"{s}\"}}", .{ kind.xrpcName(), kind.message() });
+    return std.mem.print(buffer, "{{\"error\":\"{s}\",\"message\":\"{s}\"}}", .{ kind.xrpcName(), kind.message() });
 }
 
 fn formatError(buffer: []u8, kind: ApiError, request_id: []const u8) ![]const u8 {
-    return std.fmt.bufPrint(
+    return std.mem.print(
         buffer,
         "{{\"error\":{{\"code\":\"{s}\",\"message\":\"{s}\",\"request_id\":\"{s}\"}}}}",
         .{ @tagName(kind), kind.message(), request_id },

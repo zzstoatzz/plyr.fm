@@ -77,15 +77,15 @@ fn attemptParse(_: void, case: *hegel.TestCase) !void {
     if (parsed.sourceBytes + parsed.outputBudget > 2 * attempt.max_bytes) return case.fail("reservation over twice the admission");
     var path_buffer: [256]u8 = undefined;
     const path = parsed.path(&path_buffer, "heartbeat") catch return case.fail("callback path overflowed");
-    if (std.mem.indexOf(u8, path, "..") != null or std.mem.count(u8, path, "/") != 5) return case.fail("callback path escapes its attempt");
+    if (std.mem.find(u8, path, "..") != null or std.mem.count(u8, path, "/") != 5) return case.fail("callback path escapes its attempt");
 }
 
 fn validValue(case: *hegel.TestCase, a: std.mem.Allocator, name: []const u8) ![]const u8 {
     if (std.mem.eql(u8, name, "uploadId")) return "\"12345678-1234-1234-1234-123456789abc\"";
     if (std.mem.eql(u8, name, "recipe")) return "\"" ++ attempt.recipe ++ "\"";
     if (std.mem.eql(u8, name, "capability")) return "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"";
-    if (std.mem.eql(u8, name, "generation")) return std.fmt.allocPrint(a, "{d}", .{try case.int(u32, 1, std.math.maxInt(u32))});
-    return std.fmt.allocPrint(a, "{d}", .{try case.int(u64, 1, 2 * attempt.max_bytes)});
+    if (std.mem.eql(u8, name, "generation")) return a.print("{d}", .{try case.int(u32, 1, std.math.maxInt(u32))});
+    return a.print("{d}", .{try case.int(u64, 1, 2 * attempt.max_bytes)});
 }
 
 /// Every attempt inside the bounds survives serialization and parses back equal.
@@ -143,7 +143,7 @@ fn probeSeconds(_: void, case: *hegel.TestCase) !void {
     const text = if (try case.boolean())
         try noise(case, a, "0123456789.eE+-naifNAI/ \n\r\t", 64)
     else
-        try std.fmt.allocPrint(a, "{d}.{d:0>6}\n", .{ try case.int(u64, 0, 1 << 33), try case.int(u32, 0, 999_999) });
+        try a.print("{d}.{d:0>6}\n", .{ try case.int(u64, 0, 1 << 33), try case.int(u32, 0, 999_999) });
     const seconds = transfer.parseSeconds(text) catch return;
     case.event("parsed");
     const value = std.fmt.parseFloat(f64, std.mem.trim(u8, text, " \t\r\n")) catch return case.fail("accepted unparseable output");

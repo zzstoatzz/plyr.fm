@@ -134,7 +134,7 @@ pub fn payload(a: std.mem.Allocator, value: std.json.Value, buyer: []const u8, d
 pub fn itemsDigest(a: std.mem.Allocator, items: []const std.json.Value, sort_by_uri: bool) !?[]const u8 {
     const lines = try a.alloc([]const u8, items.len);
     for (items, lines) |item, *line| {
-        line.* = try std.fmt.allocPrint(a, "{s}|{s}", .{ string(item, "uri") orelse return null, string(item, "cid") orelse return null });
+        line.* = try a.print("{s}|{s}", .{ string(item, "uri") orelse return null, string(item, "cid") orelse return null });
     }
     if (sort_by_uri) std.mem.sort([]const u8, lines, {}, lessThan);
     var hash: [32]u8 = undefined;

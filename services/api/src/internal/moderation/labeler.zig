@@ -61,7 +61,7 @@ pub fn formatTimestamp(allocator: std.mem.Allocator, ms: i64) ![]const u8 {
     const day = epoch.getEpochDay().calculateYearDay();
     const month = day.calculateMonthDay();
     const clock = epoch.getDaySeconds();
-    return std.fmt.allocPrint(allocator, "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}.{d:0>3}Z", .{
+    return allocator.print("{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}.{d:0>3}Z", .{
         day.year,
         month.month.numeric(),
         month.day_index + 1,

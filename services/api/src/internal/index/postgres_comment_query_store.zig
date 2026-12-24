@@ -192,7 +192,7 @@ test "PostgreSQL comments come back in playback order across track versions, fro
     for (seeds, 0..) |seed, index| {
         const at: i64 = @intCast(1_000 + index);
         _ = try comments.store().apply(a, .{ .upsert = .{
-            .record_uri = try std.fmt.allocPrint(a, "at://{s}/fm.plyr.dev.comment/{s}", .{ seed.did, seed.rkey }),
+            .record_uri = try a.print("at://{s}/fm.plyr.dev.comment/{s}", .{ seed.did, seed.rkey }),
             .record_cid = try (try zat.Cid.forDagCbor(a, seed.rkey)).toString(a),
             .owner_did = seed.did,
             .collection = "fm.plyr.dev.comment",

@@ -17,7 +17,7 @@ pub const Request = struct {
         var lines = std.mem.splitSequence(u8, r.head, "\r\n");
         _ = lines.next();
         while (lines.next()) |line| {
-            const colon = std.mem.indexOfScalar(u8, line, ':') orelse continue;
+            const colon = std.mem.findScalar(u8, line, ':') orelse continue;
             if (std.ascii.eqlIgnoreCase(line[0..colon], name)) return std.mem.trim(u8, line[colon + 1 ..], " ");
         }
         return null;
@@ -79,7 +79,7 @@ pub fn Server(comptime Context: type) type {
             const address = try Io.net.IpAddress.parse("127.0.0.1", 0);
             self.* = .{ .io = io, .gpa = gpa, .context = context, .listener = try address.listen(io, .{ .reuse_address = true }), .thread = undefined };
             const port = self.listener.socket.address.getPort();
-            self.origin_len = (try std.fmt.bufPrint(&self.origin_buffer, "http://127.0.0.1:{d}", .{port})).len;
+            self.origin_len = (try std.mem.print(&self.origin_buffer, "http://127.0.0.1:{d}", .{port})).len;
             self.thread = try std.Thread.spawn(.{}, acceptLoop, .{self});
         }
 
@@ -123,7 +123,7 @@ pub fn Server(comptime Context: type) type {
                 head.append(self.gpa, byte) catch return;
             }
             var request: Request = .{ .method = "", .path = "", .head = head.items[0 .. head.items.len - 4], .body = "" };
-            var first = std.mem.splitScalar(u8, request.head[0 .. std.mem.indexOf(u8, request.head, "\r\n") orelse request.head.len], ' ');
+            var first = std.mem.splitScalar(u8, request.head[0 .. std.mem.find(u8, request.head, "\r\n") orelse request.head.len], ' ');
             request.method = first.next() orelse return;
             request.path = first.next() orelse return;
             const length = std.fmt.parseInt(usize, request.header("content-length") orelse "0", 10) catch return;

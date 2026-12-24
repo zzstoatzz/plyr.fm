@@ -29,7 +29,7 @@ steps:
   - name: box
     command: .tangled/ci/box up processing.yml
   - name: test
-    command: .tangled/ci/box run 'cd services/processing && zig fmt --check build.zig src && zig build test --summary all && zig build fuzz -Dhegel -Dfuzz-cases=500'
+    command: .tangled/ci/box run 'cd services/processing && uvx prek@0.6.2 run -a --show-diff-on-failure && zig build test --summary all && zig build fuzz -Dhegel -Dfuzz-cases=500'
   - name: deploy
     command: .tangled/ci/box run -e FLY_API_TOKEN_PROCESSING_NEXT -e PLYR_NEXT_PROCESSING_AUTH_TOKEN .tangled/ci/deploy/processing
   - name: process one real upload

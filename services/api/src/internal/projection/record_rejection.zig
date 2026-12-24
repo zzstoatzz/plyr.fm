@@ -107,8 +107,7 @@ pub fn init(
     proof: list_change.Proof,
 ) !Rejection {
     const rejection: Rejection = .{
-        .record_uri = try std.fmt.allocPrint(
-            allocator,
+        .record_uri = try allocator.print(
             "at://{s}/{s}/{s}",
             .{ owner_did, collection, rkey },
         ),

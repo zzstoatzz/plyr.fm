@@ -30,7 +30,7 @@ const cids = [_][]const u8{
 
 fn track(arena: std.mem.Allocator, case: *hegel.TestCase) !model.Track {
     const rkey = try gen.pick(case, []const u8, &.{ "one", "two", "three", "four" });
-    const uri = try std.fmt.allocPrint(arena, "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/{s}/{s}", .{ collection, rkey });
+    const uri = try arena.print("at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/{s}/{s}", .{ collection, rkey });
     const id_buffer = try arena.alloc(u8, track_id.encodedLength(uri));
     return .{
         .id = try track_id.encode(id_buffer, uri),
@@ -73,7 +73,7 @@ fn near(case: *hegel.TestCase, value: u64) !u64 {
 fn command(arena: std.mem.Allocator, case: *hegel.TestCase, state: model.State, n: usize) !model.Command {
     const action = try gen.pick(case, model.Action, &.{ .play, .pause, .seek, .replaceQueue, .selectTrack, .enqueue });
     var c: model.Command = .{
-        .id = try std.fmt.allocPrint(arena, "cmd{d}", .{n}),
+        .id = try arena.print("cmd{d}", .{n}),
         .epoch = if (try case.int(u8, 0, 9) == 0) "e0" else state.epoch,
         .expectedRevision = try near(case, state.revision),
         .occurrence = try near(case, state.occurrence),
@@ -114,7 +114,7 @@ fn sameTrack(a: ?model.Track, b: ?model.Track) bool {
 }
 
 fn transition(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena_state = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena_state.deinit();
@@ -171,7 +171,7 @@ fn transition(_: void, case: *hegel.TestCase) !void {
 }
 
 fn position(_: void, case: *hegel.TestCase) !void {
-    var debug: gen.Debug = .init;
+    var debug: gen.Debug = .init(std.heap.page_allocator, .{});
     defer gen.noLeaks(&debug);
     var arena_state = std.heap.ArenaAllocator.init(debug.allocator());
     defer arena_state.deinit();

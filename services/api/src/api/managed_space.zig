@@ -104,12 +104,13 @@ pub fn checkAccess(
 
     const now = std.Io.Timestamp.now(io, .real).toSeconds();
     const managing_app = try config.managingApp(allocator);
-    managed_space.verifyServiceAuth(allocator, now, token, managing_app, params.space.authority, network.keys()) catch |first| blk: {
+    managed_space.verifyServiceAuth(allocator, now, token, managing_app, params.space.authority, network.keys()) catch |first| switch (first) {
         // a cached key may have rotated: read the authority's document again once
-        if (first == error.BadSignature and network.forget(params.space.authority)) {
-            break :blk managed_space.verifyServiceAuth(allocator, now, token, managing_app, params.space.authority, network.keys());
-        }
-        break :blk first;
+        error.BadSignature => if (network.forget(params.space.authority))
+            managed_space.verifyServiceAuth(allocator, now, token, managing_app, params.space.authority, network.keys())
+        else
+            first,
+        else => first,
     } catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.BadAudience => {
@@ -158,7 +159,7 @@ pub fn checkAccess(
         read = try decideTraced(allocator, &core, params.space, repo, "live");
     }
     const write = try decide(allocator, &core, params.space, repo, .write);
-    const body = try std.fmt.allocPrint(allocator, "{{\"read\":{},\"write\":{}}}", .{ read, write });
+    const body = try allocator.print("{{\"read\":{},\"write\":{}}}", .{ read, write });
     try response.json(request, .ok, body, request_id, cors);
 }
 
@@ -176,10 +177,12 @@ fn decideTraced(allocator: std.mem.Allocator, core: *space_access.Core, space: m
 }
 
 fn decide(allocator: std.mem.Allocator, core: *space_access.Core, space: managed_space.SpaceUri, repo: []const u8, access: managed_space.Access) !bool {
-    return core.decider().decide(allocator, .{ .space = space, .user = repo, .access = access }) catch |err| {
-        if (err == error.OutOfMemory) return err;
-        std.log.warn("access check failed: {s}", .{@errorName(err)});
-        return false;
+    return core.decider().decide(allocator, .{ .space = space, .user = repo, .access = access }) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => {
+            std.log.warn("access check failed: {s}", .{@errorName(err)});
+            return false;
+        },
     };
 }
 

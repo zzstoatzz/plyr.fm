@@ -137,7 +137,7 @@ test "a queue record keeps the newest revision of an epoch and rests paused" {
     try records.save(allocator, owner, restarted, 15_000);
     const replaced = (try records.load(allocator, owner)).?;
     defer allocator.free(replaced);
-    try std.testing.expect(std.mem.indexOf(u8, replaced, "\"second\"") != null);
+    try std.testing.expect(std.mem.find(u8, replaced, "\"second\"") != null);
 }
 
 test "a Jam room record keeps its whole queue, paused where it was" {

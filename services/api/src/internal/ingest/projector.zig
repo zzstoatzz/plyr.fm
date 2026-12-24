@@ -56,10 +56,13 @@ pub const Projector = struct {
         defer fetched.release();
 
         const snapshot = self.verifyFetched(allocator, fetched, did, key.publicKey(), indexed_at_us) catch |first_error| blk: {
-            if (first_error != error.SignatureVerificationFailed) {
-                if (!builtin.is_test)
-                    log.warn("repository snapshot for {s} was rejected: {}", .{ did, first_error });
-                return classifySnapshotVerification(first_error);
+            switch (first_error) {
+                error.SignatureVerificationFailed => {},
+                else => {
+                    if (!builtin.is_test)
+                        log.warn("repository snapshot for {s} was rejected: {}", .{ did, first_error });
+                    return classifySnapshotVerification(first_error);
+                },
             }
             key = self.keys.resolve(allocator, did, true) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
@@ -144,8 +147,8 @@ pub const Error = error{
 };
 
 fn classifySnapshotVerification(err: anyerror) Error!RepairOutcome {
-    if (err == error.OutOfMemory) return error.OutOfMemory;
     return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
         error.SignatureVerificationFailed => .invalid_signature,
         error.RepositoryTooLarge => .too_large,
         // the host sent a repo or proof missing blocks: its fault, not the record's, so ask again later

@@ -20,8 +20,8 @@ pub fn inspect(
     for (collections, ranges) |collection, *range| {
         if (zat.Nsid.parse(collection) == null) return error.InvalidCollection;
         range.* = .{
-            .start = try std.fmt.allocPrint(allocator, "{s}/", .{collection}),
-            .end = try std.fmt.allocPrint(allocator, "{s}0", .{collection}),
+            .start = try allocator.print("{s}/", .{collection}),
+            .end = try allocator.print("{s}0", .{collection}),
         };
     }
     var scan: Scan = .{ .allocator = allocator, .reader = reader, .ranges = ranges };
@@ -137,9 +137,9 @@ const Fixture = struct {
         var blocks: std.ArrayList(zat.car.Block) = .empty;
         for (0..302) |index| {
             const key = if (index < 300)
-                try std.fmt.allocPrint(a, "app.bsky.feed.post/{d:0>5}", .{index})
+                try a.print("app.bsky.feed.post/{d:0>5}", .{index})
             else
-                try std.fmt.allocPrint(a, "fm.plyr.track/{d}", .{index});
+                try a.print("fm.plyr.track/{d}", .{index});
             const bytes = try zat.cbor.encodeAlloc(a, .{ .text = key });
             const cid = try zat.Cid.forDagCbor(a, bytes);
             try blocks.append(a, .{ .cid_raw = cid.raw, .data = bytes });

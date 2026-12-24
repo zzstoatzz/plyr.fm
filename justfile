@@ -33,8 +33,10 @@ check-shared: install
     for name in boundaries type-scale play-controls like-state track-identity pagination error-copy parity motion; do bun run --bun "check:$name" || exit 1; done
     cd packages/core && bun run --bun check && bun test ./tests
 
-# verify shared agent entrypoints (skill symlinks are checked into git)
+# older branches have no hook config, and worktrees share the hook
+# verify the skill symlinks checked into git, and run the Zig hooks before each commit (needs prek)
 setup:
     test -f AGENTS.md && test ! -L AGENTS.md
     test -d .agents/skills
     for skill in .agents/skills/*; do test -L ".claude/skills/$(basename "$skill")" && test -f ".claude/skills/$(basename "$skill")/SKILL.md" || exit 1; done
+    prek install --allow-missing-config

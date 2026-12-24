@@ -33,8 +33,7 @@ pub const ZatPdsRepositorySource = struct {
         var endpoint = try self.resolveEndpoint(request_allocator, did_text);
         defer endpoint.deinit(request_allocator);
 
-        const url = std.fmt.allocPrint(
-            request_allocator,
+        const url = request_allocator.print(
             "{s}/xrpc/com.atproto.sync.getRepo?did={s}",
             .{ endpoint.base_url, did_text },
         ) catch return error.OutOfMemory;
@@ -116,8 +115,7 @@ pub const ZatPdsRepositorySource = struct {
     ) repository_source.Error!?[]const u8 {
         var endpoint = try self.resolveEndpoint(allocator, did);
         defer endpoint.deinit(allocator);
-        const url = std.fmt.allocPrint(
-            allocator,
+        const url = allocator.print(
             "{s}/xrpc/com.atproto.sync.getRecord?did={s}&collection={s}&rkey={s}",
             .{ endpoint.base_url, did, collection, rkey },
         ) catch return error.OutOfMemory;
@@ -137,7 +135,7 @@ pub const ZatPdsRepositorySource = struct {
         did: []const u8,
     ) repository_source.Error!repository_source.Repo {
         if (self.collections.len == 0) return error.RepositoryTooLarge;
-        const url = try std.fmt.allocPrint(allocator, "{s}/xrpc/com.atproto.sync.getLatestCommit?did={s}", .{ endpoint.base_url, did });
+        const url = try allocator.print("{s}/xrpc/com.atproto.sync.getLatestCommit?did={s}", .{ endpoint.base_url, did });
         const body = (try self.get(allocator, endpoint, url, "application/json", 4096)) orelse return error.RepositoryUnavailable;
         const parsed = std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{}) catch return error.RepositoryUnavailable;
         if (parsed != .object) return error.RepositoryUnavailable;

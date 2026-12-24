@@ -158,7 +158,7 @@ test "jetstream JSON round-trips to the record CID" {
     const encoded = try cbor.encodeAlloc(arena, record);
     const cid_text = try (try zat.Cid.forDagCbor(arena, encoded)).toString(arena);
     const link = try (try zat.Cid.forDagCbor(arena, "audio")).toString(arena);
-    const json_text = try std.fmt.allocPrint(arena,
+    const json_text = try arena.print(
         \\{{"title":"a song","$type":"fm.plyr.dev.track","duration":180,"offset":-3,
         \\"explicit":false,"sig":{{"$bytes":"AQID"}},
         \\"audioBlob":{{"$type":"blob","ref":{{"$link":"{s}"}},"mimeType":"audio/mpeg","size":1234}}}}
@@ -178,7 +178,7 @@ test "records render back to the atproto JSON they came from" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const link = try (try zat.Cid.forDagCbor(arena, "audio")).toString(arena);
-    const json_text = try std.fmt.allocPrint(arena,
+    const json_text = try arena.print(
         \\{{"$type":"fm.plyr.track","title":"a \"song\"","duration":180,"offset":-3,"explicit":false,"note":null,"sig":{{"$bytes":"AQID"}},"tags":["ambient","ai"],"audioBlob":{{"$type":"blob","ref":{{"$link":"{s}"}},"mimeType":"audio/mpeg","size":1234}}}}
     , .{link});
     const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena, json_text, .{});

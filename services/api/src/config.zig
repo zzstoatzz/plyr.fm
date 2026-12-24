@@ -292,8 +292,8 @@ var comment_collection_buffer: [317]u8 = undefined;
 
 /// The collection named `name` beside `collection`: fm.plyr.like → fm.plyr.comment.
 fn siblingCollection(buffer: []u8, collection: []const u8, name: []const u8) ![]const u8 {
-    const dot = std.mem.lastIndexOfScalar(u8, collection, '.') orelse return error.InvalidCommentCollection;
-    return std.fmt.bufPrint(buffer, "{s}.{s}", .{ collection[0..dot], name }) catch error.InvalidCommentCollection;
+    const dot = std.mem.findScalarLast(u8, collection, '.') orelse return error.InvalidCommentCollection;
+    return std.mem.print(buffer, "{s}.{s}", .{ collection[0..dot], name }) catch error.InvalidCommentCollection;
 }
 
 fn validateDistinctCollections(collections: [5][]const u8) !void {

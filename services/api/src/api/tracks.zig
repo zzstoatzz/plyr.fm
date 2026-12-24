@@ -238,7 +238,7 @@ fn listenerIdentity(
     client_listener: ?[]const u8,
 ) !ListenerIdentity {
     if (client_listener) |listener| return .{
-        .listener = try std.fmt.allocPrint(allocator, "client:{s}", .{listener}),
+        .listener = try allocator.print("client:{s}", .{listener}),
         .set_cookie = null,
     };
     if (playCookie(request)) |cookie| return .{
@@ -253,8 +253,7 @@ fn listenerIdentity(
     const token = std.base64.url_safe_no_pad.Encoder.encode(token_buffer, &random);
     return .{
         .listener = token,
-        .set_cookie = try std.fmt.allocPrint(
-            allocator,
+        .set_cookie = try allocator.print(
             "plyr_play_id={s}; Max-Age=15552000; Path=/; HttpOnly; Secure; SameSite=Lax",
             .{token},
         ),

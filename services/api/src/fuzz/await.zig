@@ -3,7 +3,6 @@
 //! the schedule must bound the queries one wait costs, never sleep past the
 //! deadline, and notice a settled record within one capped interval.
 
-const std = @import("std");
 const hegel = @import("hegel");
 const gen = @import("gen.zig");
 const await_record = @import("../internal/application/await_record.zig");

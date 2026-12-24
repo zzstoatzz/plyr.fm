@@ -150,15 +150,15 @@ pub const Store = struct {
         const keys = try roomKeys(a, room);
         const command_json = try commandJson(a, command);
         const fingerprint = try digest(a, command_json);
-        const identity = try std.fmt.allocPrint(a, "{s}\x00{s}", .{ actor_did, command.id });
+        const identity = try a.print("{s}\x00{s}", .{ actor_did, command.id });
         const dedup = try digest(a, identity);
         for (0..8) |_| {
             var current = try self.read(allocator, room) orelse return error.RoomNotFound;
             defer current.deinit();
             const decision = try model.transitionAsClient(a, current.state, command, actor_did, host_did, @max(current.serverTimeMs, current.state.updatedAtMs), self.collection, client);
             const candidate = try std.json.Stringify.valueAlloc(a, decision.state, .{});
-            const revision = try std.fmt.allocPrint(a, "{d}", .{current.state.revision});
-            const occurrence = try std.fmt.allocPrint(a, "{d}", .{command.occurrence});
+            const revision = try a.print("{d}", .{current.state.revision});
+            const occurrence = try a.print("{d}", .{command.occurrence});
             const reply = try self.send(a, &.{ "EVAL", apply_script, "5", keys[0], keys[1], keys[2], keys[3], self.event_stream, room, current.state.epoch, revision, dedup, fingerprint, @tagName(decision.outcome), candidate, @tagName(command.action), command.epoch, occurrence, if (current.state.personal != null and personal.canRebase(command.action)) "rebase" else "strict" }, false);
             const fields = try array(reply);
             if (fields.len == 1) {
@@ -178,7 +178,7 @@ pub const Store = struct {
         const a = arena.allocator();
         const keys = try roomKeys(a, room);
         if (!validCursor(after_id)) return error.InvalidCursor;
-        const start = try std.fmt.allocPrint(a, "({s}", .{after_id});
+        const start = try a.print("({s}", .{after_id});
         const reply = try self.send(a, &.{ "XRANGE", keys[3], start, "+", "COUNT", "1" }, true);
         return self.events(&arena, try array(reply), room, after_id);
     }
@@ -291,7 +291,7 @@ fn string(value: redis.Value) ![]const u8 {
 }
 fn validCursor(cursor: []const u8) bool {
     if (cursor.len == 0 or cursor.len > 41) return false;
-    const split = std.mem.indexOfScalar(u8, cursor, '-') orelse return false;
+    const split = std.mem.findScalar(u8, cursor, '-') orelse return false;
     if (split == 0 or split + 1 == cursor.len) return false;
     if ((split > 1 and cursor[0] == '0') or (cursor.len - split > 2 and cursor[split + 1] == '0')) return false;
     for (cursor[0..split]) |byte| if (!std.ascii.isDigit(byte)) return false;
@@ -325,7 +325,7 @@ fn copyReply(allocator: std.mem.Allocator, value: redis.Value) !redis.Value {
 fn digest(allocator: std.mem.Allocator, text: []const u8) ![]const u8 {
     var hash: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(text, &hash, .{});
-    return std.fmt.allocPrint(allocator, "{x}", .{hash});
+    return allocator.print("{x}", .{hash});
 }
 const LegacyTrack = struct { id: []const u8, uri: []const u8, cid: []const u8, durationMs: u64 };
 
@@ -379,7 +379,7 @@ fn roomKeys(allocator: std.mem.Allocator, room: []const u8) ![4][]const u8 {
     if (room.len == 0 or room.len > 2048) return error.InvalidRoom;
     const hash = try digest(allocator, room);
     var keys: [4][]const u8 = undefined;
-    for ([_][]const u8{ "state", "commands", "command-order", "events" }, 0..) |suffix, i| keys[i] = try std.fmt.allocPrint(allocator, "plyr:next:jam:{s}:{s}", .{ hash, suffix });
+    for ([_][]const u8{ "state", "commands", "command-order", "events" }, 0..) |suffix, i| keys[i] = try allocator.print("plyr:next:jam:{s}:{s}", .{ hash, suffix });
     return keys;
 }
 
@@ -472,7 +472,7 @@ const fixture_guest = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
 
 fn fixtureTrack(allocator: std.mem.Allocator, rkey: []const u8) !model.Track {
     const track_id = @import("../identity/track_id.zig");
-    const uri = try std.fmt.allocPrint(allocator, "at://{s}/{s}/{s}", .{ fixture_host, fixture_collection, rkey });
+    const uri = try allocator.print("at://{s}/{s}/{s}", .{ fixture_host, fixture_collection, rkey });
     const id = try allocator.alloc(u8, track_id.encodedLength(uri));
     return .{ .id = try track_id.encode(id, uri), .uri = uri, .cid = fixture_cid, .durationMs = 300_000 };
 }
@@ -514,11 +514,11 @@ test "Redis sequences two instances, deduplicates commands, and preserves epochs
     defer right.deinit();
     var random: [16]u8 = undefined;
     io.random(&random);
-    const room = try std.fmt.allocPrint(a, "integration:jam:{x}", .{random});
+    const room = try a.print("integration:jam:{x}", .{random});
     const keys = try roomKeys(a, room);
     defer _ = left.send(a, &.{ "DEL", keys[0], keys[1], keys[2], keys[3] }, false) catch {};
     const tracks = [_]model.Track{ try fixtureTrack(a, "first"), try fixtureTrack(a, "second") };
-    const at_room = try std.fmt.allocPrint(a, "{s}:initial", .{room});
+    const at_room = try a.print("{s}:initial", .{room});
     const at_keys = try roomKeys(a, at_room);
     defer _ = left.send(a, &.{ "DEL", at_keys[0], at_keys[1], at_keys[2], at_keys[3] }, false) catch {};
     const before_create = try left.nowMs();
@@ -659,7 +659,7 @@ test "Redis sequences two instances, deduplicates commands, and preserves epochs
     try std.testing.expect(remaining.integer > room_ttl_seconds - 10);
     _ = try left.send(a, &.{ "DEL", keys[1] }, false);
     for (0..270) |index| {
-        command.id = try std.fmt.allocPrint(a, "bounded-{d}", .{index});
+        command.id = try a.print("bounded-{d}", .{index});
         command.expectedRevision = 5 + index;
         command.positionMs = index;
         var result = try left.apply(allocator, room, fixture_host, fixture_host, command);
@@ -685,9 +685,9 @@ test "Redis reader resyncs trimmed and reset streams, reconnects, and rejects ex
     const io = threaded.io();
     var random: [16]u8 = undefined;
     io.random(&random);
-    const stream = try std.fmt.allocPrint(a, "integration:jam-events:{x}", .{random});
-    const room = try std.fmt.allocPrint(a, "integration:jam-quiet:{x}", .{random});
-    const noisy = try std.fmt.allocPrint(a, "integration:jam-noisy:{x}", .{random});
+    const stream = try a.print("integration:jam-events:{x}", .{random});
+    const room = try a.print("integration:jam-quiet:{x}", .{random});
+    const noisy = try a.print("integration:jam-noisy:{x}", .{random});
     var left = try Store.initWithStream(allocator, io, std.mem.span(url_z), fixture_collection, stream);
     defer left.deinit();
     var right = try Store.initWithStream(allocator, io, std.mem.span(url_z), fixture_collection, stream);
@@ -721,7 +721,7 @@ test "Redis reader resyncs trimmed and reset streams, reconnects, and rejects ex
     defer stale.deinit();
     try std.testing.expectEqual(model.Outcome.conflict, stale.outcome);
     const reader_id = try right.send(a, &.{ "CLIENT", "ID" }, true);
-    const reader_text = try std.fmt.allocPrint(a, "{d}", .{reader_id.integer});
+    const reader_text = try a.print("{d}", .{reader_id.integer});
     _ = try left.send(a, &.{ "CLIENT", "KILL", "ID", reader_text }, false);
     var disconnected = false;
     if (right.readGlobalEvents(allocator, trimmed.lastEventId)) |value| {
@@ -820,8 +820,8 @@ test "measure local Redis cross-store command to event and fresh-state latency" 
     for ([_]usize{ 1, 200 }) |track_count| {
         var random: [16]u8 = undefined;
         io.random(&random);
-        const room = try std.fmt.allocPrint(a, "integration:jam-latency:{x}", .{random});
-        const stream = try std.fmt.allocPrint(a, "integration:jam-latency-events:{x}", .{random});
+        const room = try a.print("integration:jam-latency:{x}", .{random});
+        const stream = try a.print("integration:jam-latency-events:{x}", .{random});
         var producer = try Store.initWithStream(allocator, io, std.mem.span(url_z), fixture_collection, stream);
         defer producer.deinit();
         var consumer = try Store.initWithStream(allocator, io, std.mem.span(url_z), fixture_collection, stream);
@@ -829,7 +829,7 @@ test "measure local Redis cross-store command to event and fresh-state latency" 
         const keys = try roomKeys(a, room);
         defer _ = producer.send(a, &.{ "DEL", keys[0], keys[1], keys[2], keys[3], stream }, false) catch {};
         const queue = try a.alloc(model.Track, track_count);
-        for (queue, 0..) |*track, index| track.* = try fixtureTrack(a, try std.fmt.allocPrint(a, "latency-{d}", .{index}));
+        for (queue, 0..) |*track, index| track.* = try fixtureTrack(a, try a.print("latency-{d}", .{index}));
         var initial = try producer.create(allocator, room, "latency", queue);
         defer initial.deinit();
         const tail = try producer.send(a, &.{ "XREVRANGE", stream, "+", "-", "COUNT", "1" }, false);
@@ -847,7 +847,7 @@ test "measure local Redis cross-store command to event and fresh-state latency" 
         var after_ack: [latency_samples]i64 = undefined;
         for (0..latency_samples) |index| {
             try std.Io.sleep(io, .fromMilliseconds(1), .awake);
-            const command: model.Command = .{ .id = try std.fmt.allocPrint(a, "latency-{d}", .{index}), .epoch = "latency", .expectedRevision = index, .occurrence = 1, .action = .seek, .positionMs = index * 1000 };
+            const command: model.Command = .{ .id = try a.print("latency-{d}", .{index}), .epoch = "latency", .expectedRevision = index, .occurrence = 1, .action = .seek, .positionMs = index * 1000 };
             const started = std.Io.Timestamp.now(io, .awake).toMicroseconds();
             var applied = try producer.apply(std.heap.smp_allocator, room, fixture_host, fixture_host, command);
             const acknowledged = std.Io.Timestamp.now(io, .awake).toMicroseconds();
@@ -882,7 +882,7 @@ test "personal queues persist idle state and merge concurrent edits across Redis
     defer right.deinit();
     var random: [16]u8 = undefined;
     io.random(&random);
-    const room = try std.fmt.allocPrint(a, "integration:personal:{x}", .{random});
+    const room = try a.print("integration:personal:{x}", .{random});
     const keys = try roomKeys(a, room);
     defer _ = left.send(a, &.{ "DEL", keys[0], keys[1], keys[2], keys[3] }, false) catch {};
     var current = try fixtureTrack(a, "current");
@@ -951,7 +951,7 @@ test "personal repeat-one queue edits preserve wrapped timeline position in Redi
     defer store.deinit();
     var random: [16]u8 = undefined;
     io.random(&random);
-    const room = try std.fmt.allocPrint(a, "integration:personal-loop:{x}", .{random});
+    const room = try a.print("integration:personal-loop:{x}", .{random});
     const keys = try roomKeys(a, room);
     defer _ = store.send(a, &.{ "DEL", keys[0], keys[1], keys[2], keys[3] }, false) catch {};
     var current = try fixtureTrack(a, "loop");
@@ -980,7 +980,7 @@ test "personal rooms written by a newer coordinator stay readable and keep their
     defer store.deinit();
     var random: [16]u8 = undefined;
     io.random(&random);
-    const room = try std.fmt.allocPrint(a, "integration:personal-newer:{x}", .{random});
+    const room = try a.print("integration:personal-newer:{x}", .{random});
     const keys = try roomKeys(a, room);
     defer _ = store.send(a, &.{ "DEL", keys[0], keys[1], keys[2], keys[3] }, false) catch {};
     var current = try fixtureTrack(a, "current");
@@ -997,7 +997,7 @@ test "personal rooms written by a newer coordinator stay readable and keep their
     defer applied.deinit();
     try std.testing.expectEqual(model.Outcome.applied, applied.outcome);
     const stored = (try store.send(a, &.{ "GET", keys[0] }, false)).bulk.?;
-    try std.testing.expect(std.mem.indexOf(u8, stored, "\"devices\":{}") == null);
+    try std.testing.expect(std.mem.find(u8, stored, "\"devices\":{}") == null);
 }
 
 test "open devices survive the trip through Redis, named and then gone" {
@@ -1013,7 +1013,7 @@ test "open devices survive the trip through Redis, named and then gone" {
     defer store.deinit();
     var random: [16]u8 = undefined;
     io.random(&random);
-    const room = try std.fmt.allocPrint(a, "integration:personal-devices:{x}", .{random});
+    const room = try a.print("integration:personal-devices:{x}", .{random});
     const keys = try roomKeys(a, room);
     defer _ = store.send(a, &.{ "DEL", keys[0], keys[1], keys[2], keys[3] }, false) catch {};
     var current = try fixtureTrack(a, "current");
