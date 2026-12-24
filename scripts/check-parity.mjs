@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 
 // Things people can see or do on one client only, on purpose.
 const webOnly = new Map([
+  ['icon-pack', 'icon packs are on the web first; the iOS screen comes next'],
   ['home-atlas', 'the atlas is a desktop-sized map; iOS has no atlas yet'],
   ['home-radio', 'radio rail on web home; iOS reaches radio from the queue'],
   ['home-tag-match', 'web home shows a "matches all tags" section; iOS filters the feed in place'],
