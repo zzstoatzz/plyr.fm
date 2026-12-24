@@ -84,7 +84,7 @@
 [data-accent='#f894b8'] { --palette-accent: light-dark(#9c3156, #f894b8); }
 
 @media (max-width: 720px) and (pointer: coarse) {
-	html:has(#main) { scrollbar-width: none; }
+	html { scrollbar-width: none; }
 }
 
 /* The window scrolls the page, and beside it the sidebar, home's rail and the docked queue are sticky. A trackpad's

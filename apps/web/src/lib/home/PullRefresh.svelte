@@ -156,6 +156,8 @@
 	}
 
 	onMount(() => {
+		const root = document.documentElement;
+		root.dataset.pullRefresh = '';
 		const motion = matchMedia(reducedMotionQuery);
 		reduced = motion.matches;
 		const changed = () => { reduced = motion.matches; };
@@ -166,6 +168,7 @@
 		window.addEventListener('touchend', onEnd);
 		window.addEventListener('touchcancel', onEnd);
 		return () => {
+			delete root.dataset.pullRefresh;
 			cancelAnimationFrame(frame);
 			motion.removeEventListener('change', changed);
 			window.removeEventListener('touchstart', onStart);
@@ -186,8 +189,8 @@
 </div>
 
 <style>
-	/* the browser's own pull-to-reload would fight this one, on the homepage only; wider layouts already stop the page at its ends (app.css) */
-	@media (max-width: 720px) { :global(html:has([data-testid='pull-refresh'])) { overscroll-behavior-y: contain; } }
+	/* the browser's own pull-to-reload would fight this one, on the homepage only; wider layouts already stop the page at its ends (app.css). an attribute, not html:has(…): the browser re-searches the whole page for a :has on html at every change, which froze long lists */
+	@media (max-width: 720px) { :global(html[data-pull-refresh]) { overscroll-behavior-y: contain; } }
 	.pull { position: relative; }
 	.gap { position: absolute; top: 0; left: 0; right: 0; height: 0; overflow: hidden; display: grid; place-items: center; opacity: 0; pointer-events: none; }
 	.gap > * { grid-area: 1 / 1; }

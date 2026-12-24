@@ -2,7 +2,7 @@
   import { resolve } from '$app/paths';
   import { downloadAllowed } from '@plyr/next-core/downloads/model';
   import { isPrivateTrack } from '@plyr/next-core/track-access';
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { flushSync, onDestroy, onMount, tick } from 'svelte';
   import type { Track } from '@plyr/next-core/api';
   import { auth } from '$lib/auth';
   import { player } from '$lib/player.svelte';
@@ -32,7 +32,10 @@
   onMount(() => auth.subscribe(() => { const next = auth.getAuth(); if (next.rpc !== account.rpc) { picking = false; } account = next; }));
   const owner = $derived(!!account.did && account.did === track.artist.did && !isPrivateTrack(track));
   const queueable = $derived(player.canEditPublicQueue && !player.liveStation);
+  // Its items are built the first time it opens, so a long list of rows does not carry a menu each.
+  let used = $state(false);
   function show(place: () => void) {
+    if (!used) flushSync(() => { used = true; });
     copied = error = false;
     if (!panel.matches(':popover-open')) panel.showPopover();
     place();
@@ -82,6 +85,7 @@
 <button bind:this={trigger} class="icon-button" aria-label={`More actions for ${track.metadata.title}`} aria-controls={id} aria-expanded={open} onclick={() => { if (open) panel.hidePopover(); else { letGo(); show(() => placePopover(panel, trigger)); } }}><Icon name="more" size={20} /></button>
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div bind:this={panel} {id} popover="auto" data-player-no-pull role="group" aria-label={`Actions for ${track.metadata.title}`} ontoggle={(event: ToggleEvent) => { open = event.newState === 'open'; if (!open) letGo(); }} onkeydown={step} onclick={event => { if ((event.target as Element).closest('a')) panel.hidePopover(); }} class="menu">
+{#if used}
   <button class="text-button" type="button" disabled={!queueable} onclick={() => pick(() => player.playNext(track))}><Icon name="play_next" size={18} />play next</button>
   <button class="text-button" type="button" disabled={!queueable} onclick={() => pick(() => player.enqueue(track))}><Icon name="add_to_queue" size={18} />add to queue</button>
   <hr>
@@ -105,6 +109,7 @@
     <BlockButton did={track.artist.did} name={artistName(track)} done={() => panel.hidePopover()} />
   {/if}
   {#if error}<p role="alert">could not share this track. try again.</p>{/if}
+{/if}
 </div>
 {#if picking}<PlaylistSheet bind:this={picker} {track} onclose={() => { picking = false; trigger.focus(); }} />{/if}
 {#if reporting}<ReportSheet bind:this={reporter} subject={track.record.uri} name={track.metadata.title} owner={artistName(track)} returnTo={trackHref(track)} onclose={() => { reporting = false; trigger.focus(); }} />{/if}

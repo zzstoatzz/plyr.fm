@@ -1,3 +1,17 @@
+<script module lang="ts">
+	// One observer tells every cover its width after the page is laid out. bind:clientWidth asks as each cover
+	// mounts, and each ask lays the whole page out again, so a long list got slower with every page of tracks.
+	const listeners = new WeakMap<Element, (width: number) => void>();
+	const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(entries => {
+		for (const entry of entries) listeners.get(entry.target)?.(Math.round(entry.contentRect.width));
+	});
+	function width(node: HTMLElement, listener: (width: number) => void) {
+		listeners.set(node, listener);
+		observer?.observe(node);
+		return { destroy() { observer?.unobserve(node); listeners.delete(node); } };
+	}
+</script>
+
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { artworkSources } from '@plyr/next-core/artwork';
@@ -21,7 +35,7 @@
   $effect(() => { if (candidates.length) failed = 0; });
 </script>
 
-<span class="artwork" bind:clientWidth={measured}>
+<span class="artwork" use:width={value => { measured = value; }}>
 	{#if image}
 		<img src={image} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onload={() => { shown = true; }} onerror={() => { failed = untrack(() => failed) + 1; }} />
 	{:else if drawn}
