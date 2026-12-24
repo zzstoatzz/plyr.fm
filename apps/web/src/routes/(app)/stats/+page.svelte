@@ -43,7 +43,7 @@
 <style>
 	.stats { position: relative; isolation: isolate; max-width: none; --add: light-dark(#c2551f, #ef8a54); }
 	header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem 1.5rem; margin-bottom: 2.25rem; }
-	.ranges { display: flex; gap: 1.4rem; padding-bottom: 0.35rem; }
+	.ranges { display: flex; flex-wrap: wrap; gap: 0 1.4rem; padding-bottom: 0.35rem; }
 	.ranges a { color: var(--faint); font-size: var(--t-16); white-space: nowrap; padding-block: 0.3rem; text-underline-offset: 0.45rem; text-decoration-thickness: 2px; }
 	.ranges a:hover { color: var(--text); }
 	.ranges a.on { color: var(--text); font-weight: 700; text-decoration-line: underline; text-decoration-color: var(--accent); }

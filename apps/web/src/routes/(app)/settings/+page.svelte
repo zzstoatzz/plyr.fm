@@ -244,7 +244,7 @@
 	.delete strong { font-weight: 600; }
 	.delete small { color: var(--muted); font-size: var(--t-13-6); }
 	.danger .detail { margin: 0.5rem 0.25rem 0; font-size: var(--t-14); }
-	.settings { max-width: 44rem; display: grid; gap: 1.4rem; }
+	.settings { max-width: 44rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
 	h2 { font-size: var(--t-18); margin-bottom: 0.55rem; }
 	.card { background: var(--surface); border: 1px solid var(--line); border-radius: 0.85rem; padding-inline: 1rem; }
 	fieldset { display: flex; align-items: center; position: relative; min-inline-size: 0; border: 0; margin: 0; padding: 2.25rem 0 0.75rem; }
@@ -269,8 +269,8 @@
 	[data-font='system'] { font-family: system-ui, -apple-system, sans-serif; }
 	[data-font='mono'] { font-family: ui-monospace, Menlo, Consolas, monospace; }
 	[data-font='serif'] { font-family: Georgia, 'Times New Roman', serif; }
-	.tags { display: grid; gap: 0.6rem; padding-block: 0.85rem; border-top: 1px solid var(--line); }
-	.tags label { display: grid; gap: 0.15rem; }
+	.tags { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; padding-block: 0.85rem; border-top: 1px solid var(--line); }
+	.tags label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
 	.tags small { color: var(--muted); }
 	.tags input[type='text'] { min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--line); border-radius: 0.55rem; background: var(--raised); }
 	.tags input[type='text']:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

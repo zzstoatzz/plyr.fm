@@ -259,8 +259,8 @@
 	.mobile-header { display: none; }
 	@media (max-width: 720px) { .mobile-header { padding: 0.35rem 0.85rem; display: flex; align-items: center; justify-content: space-between; font-weight: 700; border-bottom: 1px solid var(--line); background: var(--surface); } .mobile-header span { color: var(--accent); } }
 	/* the iOS track page, centred over the cover's blurred art; notes and comments in a column, related tracks side by side */
-	.detail { max-width: none; display: grid; gap: 2.5rem; padding-top: clamp(1rem, 4vh, 3rem); }
-	.stage { display: grid; justify-items: center; text-align: center; gap: 0.6rem; }
+	.detail { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-top: clamp(1rem, 4vh, 3rem); }
+	.stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: 0.6rem; }
 	.cover { width: min(24rem, 42vh, 100%); border-radius: 0.65rem; overflow: hidden; box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.3); margin-bottom: 0.6rem; }
 	h1 { font-size: clamp(1.75rem, 3.4vw, 3.1rem); line-height: 1.1; overflow-wrap: anywhere; letter-spacing: -0.04em; }
 	.credits { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; font-size: var(--t-16-8); }
@@ -276,14 +276,15 @@
 	.buy:hover { text-decoration: none; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 	.stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin: 0; font-size: var(--t-14); font-variant-numeric: tabular-nums; }
 	.utilities { color: var(--muted); }
-	.column { display: grid; gap: 2rem; width: min(40rem, 100%); margin: 0 auto; }
+	.column { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; width: min(40rem, 100%); margin: 0 auto; }
 	.related { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 2.5rem; width: min(72rem, 100%); margin: 0 auto; align-items: start; }
-	.block { display: grid; gap: 0.65rem; min-width: 0; }
+	.block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; min-width: 0; }
 	.block header { display: flex; justify-content: space-between; align-items: baseline; gap: 0.65rem; }
 	.block header a { color: var(--muted); font-size: var(--t-12-8); }
 	h2 { font-size: var(--t-16-8); }
 	h2 .count { margin-left: 0.35rem; color: var(--faint); font-weight: 400; }
 	.liked { display: flex; align-items: center; justify-content: center; gap: 0.6rem; margin: 0; color: var(--muted); font-size: var(--t-14); }
+	.liked > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 	.liked b { color: var(--text); font-weight: 650; }
 	.faces { display: flex; }
 	.faces > :global(*) { width: 1.75rem; border-radius: 50%; overflow: hidden; margin-left: -0.45rem; box-shadow: 0 0 0 2px var(--bg, var(--surface)); }

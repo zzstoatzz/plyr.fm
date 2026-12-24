@@ -158,6 +158,7 @@
 	{#if backdrop.kind === 'image'}<ImmersiveWash mode="image" src={backdrop.image} />
 	{:else if backdrop.kind === 'color'}<ImmersiveWash mode="color" color={backdrop.color} />
 	{:else if backdrop.kind === 'photo' && artist.avatar_url}<ImmersiveWash src={artist.avatar_url} />{/if}
+	<div class="fit"><div class="layout">
 	<div class="profile">
 	<header>
 		<div class="avatar"><Artwork src={artist.avatar_url ?? undefined} eager /></div>
@@ -278,15 +279,17 @@
 	{/if}
 	</div>
 	{/if}
+	</div></div>
 </article>
 
 <style>
 	/* the avatar washes the whole content area (ImmersiveWash), not just the header */
-	.artist { --pad: clamp(1rem, 3vw, 2.25rem); position: relative; isolation: isolate; max-width: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+	.artist { --pad: clamp(1rem, 3vw, 2.25rem); position: relative; isolation: isolate; max-width: none; }
+	.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
 	.profile { display: grid; gap: 1.25rem; min-width: 0; }
 	header { display: flex; align-items: center; gap: 2.25rem; padding-block: 1.25rem 0.75rem; }
 	.avatar { width: clamp(11rem, 14vw, 15rem); flex: none; border-radius: 50%; overflow: hidden; box-shadow: 0 0.7rem 2rem rgb(0 0 0 / 0.3); }
-	.identity { min-width: 0; display: grid; justify-items: start; gap: 0.35rem; overflow-wrap: anywhere; }
+	.identity { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 0.35rem; overflow-wrap: anywhere; }
 	h1 { font-size: clamp(1.75rem, 5vw, 4rem); line-height: 1.05; letter-spacing: -0.035em; }
 	.handle { color: var(--muted); text-decoration: none; }
 	.handle:hover { color: var(--text); text-decoration: underline; }
@@ -297,7 +300,7 @@
 	.links .link:hover { background: var(--hover); }
 	.links .link :global(svg) { color: var(--muted); }
 	.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
-	.actions { display: flex; align-items: center; gap: 0.6rem; margin-top: 1rem; }
+	.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 1rem; }
 	.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0.6rem; align-content: center; }
 	.card { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; min-height: 3.75rem; padding: 0.6rem 0.75rem; border-radius: 0.75rem; background: color-mix(in srgb, var(--raised) 82%, transparent); color: var(--text); text-decoration: none; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 	.card:hover { background: var(--hover); }
@@ -325,9 +328,9 @@
 	.collection { display: grid; grid-template-columns: min(3.25rem, 16vw) minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; min-height: 4.65rem; padding-inline: 0.75rem; margin-inline: -0.75rem; border-radius: 0.6rem; color: var(--text); overflow-wrap: anywhere; }
 	.collection:hover { background: var(--hover); text-decoration: none; }
 	.collection > :global(svg) { color: var(--faint); }
-	@media (min-width: 1100px) {
+	@container page (min-width: 51rem) {
 		/* desktop: a profile column on the left; the catalog takes the rest */
-		.artist { grid-template-columns: clamp(19rem, 24%, 24rem) minmax(0, 1fr); column-gap: 3rem; align-items: start; }
+		.layout { grid-template-columns: clamp(19rem, 24%, 24rem) minmax(0, 1fr); column-gap: 3rem; align-items: start; }
 		/* the profile stays in view while the catalog scrolls, so its column never runs empty */
 		@media (min-height: 760px) { .profile { position: sticky; top: var(--pad); } }
 		header { flex-direction: column; align-items: start; gap: 1.5rem; padding-top: 1rem; }
@@ -335,13 +338,13 @@
 		.cards { grid-template-columns: minmax(0, 1fr); }
 		.catalog { padding-top: 1rem; }
 	}
-	@media (max-width: 720px) {
+	@container page (max-width: 44rem) {
 		header { flex-direction: column; text-align: center; gap: 1rem; padding-top: 0.5rem; }
 		.avatar { width: min(7.25rem, 36vw); }
 		.identity { width: 100%; justify-items: center; }
 		h1 { font-size: 1.85rem; }
 		.chips, .links { justify-content: center; }
-		.actions { display: flex; flex-wrap: wrap; width: 100%; }
+		.actions { width: 100%; justify-content: center; }
 		.actions :global(.hero-pill) { flex: 1 1 auto; }
 		.cards { grid-template-columns: minmax(0, 1fr); }
 	}

@@ -143,7 +143,7 @@
   .who { color: var(--muted); }
   .duration { color: var(--faint); font-size: var(--t-12-8); font-variant-numeric: tabular-nums; }
   @media (hover: none), (max-width: 720px) { .pager { display: none; } }
-  @media (max-width: 900px) {
+  @container page (max-width: 759px) {
     /* exactly the top tracks shelf below it: same card width, height, padding, cover and type */
     .releases { grid-auto-columns: min(14rem, 78vw); gap: 0.65rem; min-height: 4.75rem; margin-inline: 0; }
     article { --pad: 0; gap: 0.75rem; padding: 0 0.7rem; border: 1px solid var(--line); background: var(--surface); }

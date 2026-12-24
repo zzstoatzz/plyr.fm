@@ -41,7 +41,7 @@
 	});
 </script>
 
-<div class="view" class:busy aria-busy={busy}>
+<div class="view fit" class:busy aria-busy={busy}>
 <section class="hero" aria-label="likes and playlist adds">
 	<div class="fig like">
 		<p class="big" aria-live="polite">{people.likes.toLocaleString()}</p>
@@ -252,19 +252,21 @@
 	.by { display: flex; align-items: center; gap: 0.35rem; color: var(--faint); font-size: var(--t-13-6); }
 	.tiny { width: 1.1rem; flex: none; }
 	.shelf small { color: var(--faint); font-size: var(--t-12-8); }
-	@media (max-width: 1100px) {
+	@container page (max-width: 51rem) {
+		.day-rows { grid-template-columns: minmax(0, 1fr); }
 		.columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 		.columns:not(.two) section:last-child { grid-column: 1 / -1; }
 	}
-	@media (max-width: 720px) {
+	@container page (max-width: 44rem) {
 		.hero { gap: 1.1rem; }
 		.big { font-size: 3.6rem; }
 		.quiet { font-size: var(--t-14); gap: 0.15rem 0.9rem; }
 		.quiet :global(b) { font-size: var(--t-16); }
-		.day-rows, .columns, .columns.two { grid-template-columns: minmax(0, 1fr); }
+		.columns, .columns.two { grid-template-columns: minmax(0, 1fr); }
 		.day-rows .strip .cover:nth-child(n + 4), .face:nth-child(n + 3) { display: none; }
 		.columns { gap: 2.25rem; margin-top: 2.5rem; }
 		.block { margin-top: 2.5rem; }
 		.shelf { grid-auto-columns: 8rem; gap: 0.85rem; }
 	}
+	@container page (max-width: 18rem) { .day-rows .strip { display: none; } }
 </style>

@@ -157,6 +157,9 @@ input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px colo
 .truncate { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .page-content { max-width: 84rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2.25rem); }
 .state { color: var(--muted); margin: 1rem 0; }
+/* wraps a page's layout, so its breakpoints (@container page) follow the room the page has: the window less the
+   sidebar and a docked queue, in rem so larger text counts too. ImmersiveWash stays outside: it is fixed to the window. */
+.fit { container: page / inline-size; }
 /* album, playlist and artist heroes: stat chips and an even control row (the art wash is ui/ImmersiveWash) */
 /* pages over an ImmersiveWash: hovers and separators tint the art instead of painting solid theme greys over it */
 .immersive { --hover: color-mix(in srgb, var(--text) 9%, transparent); --line: color-mix(in srgb, var(--text) 13%, transparent); }

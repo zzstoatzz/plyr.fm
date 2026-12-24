@@ -8,23 +8,26 @@
 
   /** What each station is airing, read only while the rail shows it (phones have no rail). */
   let airing = $state.raw(radioStations.map(station => feeds.get(station.slug)?.getSnapshot()));
+  let section: HTMLElement;
   onMount(() => {
-    const wide = matchMedia('(min-width: 901px)');
     let stop: (() => void)[] = [];
-    const watch = () => {
+    let shown = false;
+    // no width means no rail: phones, and a page narrowed by the queue
+    const size = new ResizeObserver(() => {
+      if (section.offsetWidth > 0 === shown) return;
+      shown = !shown;
       stop.forEach(off => off());
-      stop = wide.matches ? radioStations.map((station, index) => {
+      stop = shown ? radioStations.map((station, index) => {
         const feed = feeds.get(station.slug);
         return feed?.subscribe(() => { airing = airing.map((state, at) => at === index ? feed.getSnapshot() : state); }) ?? (() => {});
       }) : [];
-    };
-    watch();
-    wide.addEventListener('change', watch);
-    return () => { wide.removeEventListener('change', watch); stop.forEach(off => off()); };
+    });
+    size.observe(section);
+    return () => { size.disconnect(); stop.forEach(off => off()); };
   });
 </script>
 
-<section class="radio" data-testid="home-radio" aria-labelledby="home-radio">
+<section class="radio" bind:this={section} data-testid="home-radio" aria-labelledby="home-radio">
   <header><h2 id="home-radio">on the radio</h2><a href={resolve('/(app)/radio/[[station]]', {})}>all stations</a></header>
   <ul>
     {#each radioStations as station, index (station.slug)}

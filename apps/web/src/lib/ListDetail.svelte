@@ -115,6 +115,7 @@
 
 <article class="page-content immersive" class:playlist={list.object === 'playlist'} class:album={list.object === 'album'}>
 	{#if covers[0] || list.media?.artwork}<ImmersiveWash src={list.media?.artwork?.url ?? covers[0]} />{/if}
+	<div class="fit"><div class="layout">
 	<header>
 		<div class="cover" class:collage>
 			{#if collage}
@@ -188,6 +189,7 @@
 		{/if}
 	{/if}
 	</div>
+	</div></div>
 </article>
 
 <style>
@@ -196,13 +198,13 @@
 	.cover { width: min(14.5rem, 38vw); flex: none; border-radius: 0.75rem; overflow: hidden; box-shadow: 0 1.1rem 2.5rem rgb(0 0 0 / 0.3); }
 	.collage { display: grid; grid-template-columns: 1fr 1fr; aspect-ratio: 1; }
 	.collage :global(.artwork) { border-radius: 0; }
-	.copy { min-width: 0; display: grid; justify-items: start; }
+	.copy { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
 	.kind { color: var(--faint); font-size: var(--t-12); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 	h1 { overflow-wrap: anywhere; line-height: 1.08; font-size: clamp(1.6rem, 4.5vw, 3.25rem); letter-spacing: -0.03em; margin-top: 0.3rem; }
 	.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.85rem; color: var(--muted); font-size: var(--t-14); }
 	.owner { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2rem; margin-right: 0.25rem; color: var(--text); font-weight: 600; font-size: var(--t-16); }
 	.owner :global(.artwork) { width: 1.375rem; border-radius: 50%; }
-	.actions { display: flex; align-items: center; gap: 0.6rem; margin-top: 1.25rem; }
+	.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; max-width: 100%; margin-top: 1.25rem; }
 	.short { display: none; }
 	.buy { border: 1.5px solid var(--accent); background: transparent; color: var(--accent); min-width: 0; }
 	.buy span { overflow: hidden; text-overflow: ellipsis; }
@@ -217,20 +219,23 @@
 	.album .members :global(.track:not(:last-child))::after { content: ''; position: absolute; inset: auto 0.75rem 0; height: 1px; background: var(--line); pointer-events: none; }
 	.album .unavailable { display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; margin: 0 -0.5rem; padding-inline: 0.5rem; border-bottom: 1px solid var(--line); }
 	.album .number { width: 2.25rem; text-align: center; color: var(--faint); font-variant-numeric: tabular-nums; }
-	@media (min-width: 1100px) {
+	/* stacked, or in the narrow column: the controls fill the width, wrapping when they have to */
+	@container page (max-width: 44rem) or (min-width: 51rem) {
+		.actions { gap: 0.5rem; width: 100%; justify-content: center; }
+		.actions :global(.hero-pill) { flex: 1 1 auto; padding-inline: 0.75rem; }
+		.actions .buy, .actions :global(.owned) { flex-basis: 100%; order: 1; justify-content: center; }
+		.long { display: none; }
+		.short { display: inline; }
+	}
+	@container page (min-width: 51rem) {
 		/* desktop: cover, title and controls in a left column that stays put; the tracks take the rest */
-		article { display: grid; grid-template-columns: clamp(19rem, 24%, 24rem) minmax(0, 1fr); column-gap: 3rem; align-items: start; }
+		.layout { display: grid; grid-template-columns: clamp(19rem, 24%, 24rem) minmax(0, 1fr); column-gap: 3rem; align-items: start; }
 		header { flex-direction: column; align-items: start; gap: 1.5rem; padding-block: 1rem 0; }
 		@media (min-height: 760px) { header { position: sticky; top: clamp(1rem, 3vw, 2.25rem); } }
 		.cover { width: 100%; max-width: 16rem; }
-		/* the controls fill the column as one even row, as on phones */
-		.actions { display: grid; grid-template-columns: 1fr 1fr auto auto; width: 100%; }
-		.actions .buy, .actions :global(.owned) { grid-column: 1 / -1; order: 1; justify-content: center; }
-		.long { display: none; }
-		.short { display: inline; }
 		.body { padding-top: 1rem; }
 	}
-	@media (max-width: 720px) {
+	@container page (max-width: 44rem) {
 		header { flex-direction: column; align-items: center; text-align: center; gap: 1.1rem; padding-top: 0.5rem; }
 		.cover { width: min(13rem, 56vw); }
 		.copy { width: 100%; justify-items: center; }
@@ -238,10 +243,6 @@
 		h1 { font-size: 1.65rem; margin-top: 0; }
 		.meta { justify-content: center; }
 		.owner { flex-basis: 100%; justify-content: center; margin: 0 0 0.25rem; }
-		.actions { display: grid; grid-template-columns: 1fr 1fr auto auto; width: 100%; }
-		.actions .buy, .actions :global(.owned) { grid-column: 1 / -1; order: 1; justify-content: center; }
-		.long { display: none; }
-		.short { display: inline; }
 		.edit { margin-left: 0; }
 	}
 </style>

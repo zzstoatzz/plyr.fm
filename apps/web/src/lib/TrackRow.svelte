@@ -94,12 +94,15 @@
 	.duration { grid-area: duration; text-align: end; font-variant-numeric: tabular-nums; }
 	.add { position: relative; z-index: 2; color: var(--muted); }
 	@media (hover: hover) { .track:not(:hover, :focus-within) .row-actions { opacity: 0; } }
-	/* where a list opts in (.one-line-rows) and there's room: one line, the stats in columns beside the length */
-	@media (min-width: 1240px) {
+	/* where a list opts in (.one-line-rows) and has the room itself: one line, the stats in columns beside the length */
+	:global(.one-line-rows) { container: rows / inline-size; }
+	@container rows (min-width: 38rem) {
 		:global(.one-line-rows) .track { min-height: 4rem; grid-template-columns: 3.25rem minmax(0, 1fr) auto auto 3rem; grid-template-areas: "cover name actions metrics duration"; }
 		:global(.one-line-rows) .numbered { grid-template-columns: 2.25rem minmax(0, 1fr) auto auto 3rem; }
 		:global(.one-line-rows) .name, :global(.one-line-rows) .metrics { align-self: center; }
 		:global(.one-line-rows) .metrics { display: grid; grid-template-columns: 3.25rem 3.25rem 4.5rem; gap: 0.5rem; font-size: var(--t-12-8); }
 	}
 	@media (max-width: 520px) { .track { grid-template-columns: 3.25rem minmax(0, 1fr) auto; grid-template-areas: "cover name actions" "cover metrics actions"; padding-inline: 0.5rem; margin-inline: -0.5rem; } .numbered { grid-template-columns: 2.25rem minmax(0, 1fr) auto 2.75rem; grid-template-areas: "cover name actions duration" "cover metrics actions duration"; } .numbered .metrics, .numbered .row-actions > :global(:nth-child(1)) { display: none; } .numbered .duration { display: block; } .duration, .metrics time { display: none; } }
+	/* a small phone at the largest text: the title keeps its room, and adding to the queue is in the ⋯ menu */
+	@container rows (max-width: 17rem) { .row-actions > .add { display: none; } }
 </style>

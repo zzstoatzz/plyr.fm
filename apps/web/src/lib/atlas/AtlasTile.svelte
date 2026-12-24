@@ -9,11 +9,12 @@
 	let summary = $state('');
 
 	onMount(() => {
-		const desktop = matchMedia('(min-width: 1240px)');
+		// hidden (no box) where the rail has no room for it
+		const shown = () => tile.offsetWidth > 0;
 		let live = true;
 		let destroy: (() => void) | undefined;
 		const observer = new IntersectionObserver(entries => {
-			if (!desktop.matches || !entries.some(entry => entry.isIntersecting)) return;
+			if (!entries.some(entry => entry.isIntersecting)) return;
 			observer.disconnect();
 			void paint();
 		}, { rootMargin: '32px 0px' });
@@ -22,9 +23,9 @@
 		async function paint() {
 			try {
 				const [{ mountAtlas }, { loadAtlas, atlasSummary }] = await Promise.all([import('./canvas'), import('./catalog')]);
-				if (!live || !desktop.matches) { if (live) observer.observe(tile); return; }
+				if (!live || !shown()) { if (live) observer.observe(tile); return; }
 				const atlas = await loadAtlas();
-				if (!live || !desktop.matches) { if (live) observer.observe(tile); return; }
+				if (!live || !shown()) { if (live) observer.observe(tile); return; }
 				const view = mountAtlas(canvas);
 				destroy = view.destroy;
 				view.renderer.setOverlays({ bottom: caption.offsetHeight * 0.7 });
@@ -50,7 +51,7 @@
 
 <style>
 	.tile { display: none; }
-	@media (min-width: 1240px) {
+	@container page (min-width: 1024px) {
 		.tile { display: flex; grid-area: atlas; position: relative; isolation: isolate; align-items: end; min-height: 17rem; overflow: hidden; border: 1px solid var(--line); border-radius: 1.15rem; background: var(--surface); }
 		canvas { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 		.caption { display: flex; align-items: end; justify-content: space-between; gap: 0.5rem; width: 100%; padding: 1.2rem 1rem 0.85rem; background: linear-gradient(transparent, var(--surface) 52%); }

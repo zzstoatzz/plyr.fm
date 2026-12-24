@@ -12,7 +12,7 @@ restoration|node scripts/check-desktop-restoration.cjs && node scripts/check-res
 embed|bun run check:embed-live && bun run check:embed
 radio|bun run check:radio
 player-transition|bun run check:player-transition
-player-presentation|bun run check:player-presentation && bun run check:likers && bun run check:track-row && bun run check:playing-levels && node scripts/check-listen-blocked.cjs && node scripts/check-track-mentions.cjs
+player-presentation|bun run check:player-presentation && bun run check:likers && bun run check:track-row && bun run check:page-fit && bun run check:playing-levels && node scripts/check-listen-blocked.cjs && node scripts/check-track-mentions.cjs
 artist-catalog-phone|CATALOG_WIDTHS=390 bun run check:artist-catalog
 artist-catalog-desktop|CATALOG_WIDTHS=1280 bun run check:artist-catalog
 atlas|bun run check:atlas

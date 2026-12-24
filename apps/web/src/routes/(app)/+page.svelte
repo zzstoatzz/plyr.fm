@@ -252,6 +252,7 @@
 {/snippet}
 
 <PullRefresh onrefresh={refresh}>
+<div class="fit">
 <div class="page-content home" class:filtered={data.tags.length > 0} bind:this={home}>
 	<header class="mobile-brand"><LinksMenu /><h1>plyr.fm</h1></header>
 	<div class="main">
@@ -333,11 +334,12 @@
 	</div>
 	{#if !data.tags.length}<aside class="rail" aria-label="explore" bind:clientHeight={railHeight} style:--pin={`${Math.min(24, viewHeight - railHeight - below)}px`}>{@render rail()}<RailRadio /></aside>{/if}
 </div>
+</div>
 </PullRefresh>
 
 <style>
 	/* desktop: one main column (spotlight, people you know, latest) beside a rail (atlas, top tracks, tags) */
-	.home { max-width: 118rem; display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(12rem, 1fr); gap: 2.2rem; align-items: start; }
+	.home { max-width: 118rem; display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(15rem, 1fr); gap: 2.2rem; align-items: start; }
 	.main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.2rem; min-width: 0; }
 	.rail { display: grid; gap: 1.6rem; min-width: 0; }
 	.home.filtered { grid-template-columns: minmax(0, 1fr); }
@@ -391,21 +393,21 @@
 	.tag-list a:hover { background: var(--hover); color: var(--text); }
 	.tag-list i { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--dot); }
 	.tag-list small { margin-left: auto; color: var(--faint); font-size: var(--t-12); font-variant-numeric: tabular-nums; }
-	@media (min-width: 901px) {
+	@container page (min-width: 760px) {
 		.main > :global(.following), .rail > :global(.tile) { grid-area: auto; }
 		.home:not(.filtered) .tag-shelf { display: none; }
 		.rail { position: sticky; top: var(--pin); }
 		.chart :global(.track) { gap: 0.7rem; padding-inline: 0.375rem; margin-inline: 0; }
 	}
-	@media (min-width: 901px) and (max-width: 1239px) {
+	@container page (min-width: 760px) and (max-width: 1023px) {
 		/* the narrower rail has room for one tag per row */
 		.tag-list { grid-template-columns: minmax(0, 1fr); }
 	}
-	@media (min-width: 1240px) {
+	@container page (min-width: 1024px) {
 		.home { grid-template-columns: minmax(0, 1fr) clamp(19rem, 25%, 25rem); column-gap: 2.75rem; }
 		.rail > :global(.tile) { min-height: 9.5rem; }
 	}
-	@media (max-width: 900px) {
+	@container page (max-width: 759px) {
 		.main, .rail { display: contents; }
 		.tags, .rail > :global(.radio) { display: none; }
 		.featured { grid-area: featured; min-height: 17rem; }

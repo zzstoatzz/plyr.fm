@@ -56,6 +56,7 @@
 
 <article class="page-content immersive" class:empty={!tracks.length}>
 	{#if covers[0]}<ImmersiveWash src={covers[0]} />{/if}
+	<div class="fit"><div class="layout">
 	<header>
 		<div class="cover" class:collage={covers.length === 4} class:blank={!covers.length}>
 			{#if covers.length === 4}{#each covers as cover (cover)}<Artwork src={cover} eager />{/each}
@@ -102,6 +103,7 @@
 			<PlaylistAdd {did} {tracks} name={list.name} onlyYou={list.onlyYou} id={list.made?.id} add={maker.add} />
 		{/if}
 	</div>
+	</div></div>
 </article>
 
 <style>
@@ -127,8 +129,8 @@
 	.actions :global(.primary) { flex: 1; min-width: 6.5rem; }
 	.members { display: grid; gap: 0.15rem; }
 	@media (max-width: 720px) { .long { display: none; } article:not(.empty) .title { font-size: 1.4rem; } }
-	@media (min-width: 1100px) {
-		article { display: grid; grid-template-columns: clamp(19rem, 24%, 24rem) minmax(0, 1fr); column-gap: 3rem; align-items: start; }
+	@container page (min-width: 51rem) {
+		.layout { display: grid; grid-template-columns: clamp(19rem, 24%, 24rem) minmax(0, 1fr); column-gap: 3rem; align-items: start; }
 		header { flex-direction: column; align-items: start; gap: 1.5rem; padding-block: 1rem 0; }
 		@media (min-height: 760px) { header { position: sticky; top: clamp(1rem, 3vw, 2.25rem); } }
 		.cover { width: 100%; max-width: 16rem; }
