@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Dumps the database to R2, encrypted, then downloads that file, restores it into a
+# scratch Postgres on this machine and compares every row with what was dumped.
+# Only a backup that passes logs "postgres backup verified", and an alert fires
+# when a day goes by without that log. See README.md.
+set -Eeuo pipefail
+
+: "${BACKUP_DATABASE_URL:?}" "${R2_ENDPOINT:?}" "${R2_ACCESS_KEY_ID:?}" "${R2_SECRET_ACCESS_KEY:?}"
+bucket="${R2_BUCKET:-plyr-db-backups}"
+# a direct Neon host; a pooled one can't hold the snapshot open
+[[ "$BACKUP_DATABASE_URL" != *-pooler.* ]] || { echo "use the direct database host" >&2; exit 1; }
+
+here="$(cd "$(dirname "$0")" && pwd)"
+work="$(mktemp -d)"
+step="start"
+started=$SECONDS
+name="plyr-$(date -u +%Y-%m-%dT%H%M%SZ).dump.age"
+key="daily/$name"
+
+# say <info|error> <message> [json attributes]: to the machine's log and to Logfire
+say() {
+  echo "$2 ${3:-}"
+  [[ -n "${LOGFIRE_WRITE_TOKEN:-}" ]] || return 0
+  local number=9
+  [[ "$1" != error ]] || number=17
+  jq -n --arg level "$1" --argjson number "$number" --arg body "$2" --argjson attributes "${3:-"{}"}" --arg now "$(date +%s%N)" '
+    {resourceLogs: [{
+      resource: {attributes: [{key: "service.name", value: {stringValue: "plyr-db-backup"}}]},
+      scopeLogs: [{scope: {name: "backup"}, logRecords: [{
+        timeUnixNano: $now, severityNumber: $number, severityText: $level, body: {stringValue: $body},
+        attributes: [$attributes | to_entries[] | {key, value: (if (.value | type) == "number" then {intValue: (.value | tostring)} else {stringValue: (.value | tostring)} end)}]
+      }]}]
+    }]}' |
+    curl -fsS --retry 5 --retry-all-errors --max-time 30 -o /dev/null -H "Authorization: $LOGFIRE_WRITE_TOKEN" \
+      -H 'content-type: application/json' --data-binary @- "${LOGFIRE_LOGS_URL:-https://logfire-us.pydantic.dev/v1/logs}"
+}
+
+failed() {
+  trap - ERR
+  say error "postgres backup failed" "$(jq -nc --arg step "$step" --arg key "$key" '{step: $step, key: $key}')" || true
+  exit 1
+}
+trap failed ERR
+finish() {
+  [[ ! -f "$work/data/postmaster.pid" ]] || pg_ctl -D "$work/data" -m immediate stop > /dev/null || true
+  rm -rf "$work"
+}
+trap finish EXIT
+
+export RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare RCLONE_CONFIG_R2_ENDPOINT="$R2_ENDPOINT" \
+  RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+  RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true RCLONE_CONFIG=/dev/null
+
+# The dump and the list it is compared with read one snapshot, held open by this session.
+step="snapshot"
+coproc holder { psql "$BACKUP_DATABASE_URL" -XqAt -v ON_ERROR_STOP=1; }
+# shellcheck disable=SC2154 # coproc sets holder_PID
+holder_pid=$holder_PID
+echo "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SELECT pg_export_snapshot();" >&"${holder[1]}"
+IFS= read -r -t 60 -u "${holder[0]}" snapshot
+[[ "$snapshot" =~ ^[0-9A-F-]+$ ]]
+
+# Encrypted to the keys in recipients.txt, plus one made for this run so that it
+# can open the file it downloads.
+step="dump"
+age-keygen -o "$work/key" 2> /dev/null
+pg_dump "$BACKUP_DATABASE_URL" --format=custom --compress=zstd:9 --snapshot="$snapshot" --lock-wait-timeout=60s |
+  age -R "$here/recipients.txt" -r "$(age-keygen -y "$work/key")" -o "$work/$name"
+
+step="read"
+{ echo "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET TRANSACTION SNAPSHOT '$snapshot';"; cat "$here/contents.sql"; echo "COMMIT;"; } |
+  psql "$BACKUP_DATABASE_URL" -Xq -v ON_ERROR_STOP=1 > "$work/source.txt"
+echo "COMMIT;" >&"${holder[1]}"
+# shellcheck disable=SC1083,SC2093
+exec {holder[1]}>&-
+wait "$holder_pid"
+grep -q '^table ' "$work/source.txt"
+
+step="upload"
+rclone copyto "$work/$name" "r2:$bucket/$key"
+want="$(sha256sum < "$work/$name")"
+bytes="$(stat -c %s "$work/$name")"
+rm "$work/$name"
+
+step="download"
+rclone copyto "r2:$bucket/$key" "$work/$name"
+[[ "$(sha256sum < "$work/$name")" == "$want" ]]
+
+step="restore"
+initdb -D "$work/data" -U postgres --auth=trust --encoding=UTF8 --locale=C.UTF-8 > /dev/null
+pg_ctl -D "$work/data" -w -l "$work/postgres.log" \
+  -o "-c listen_addresses='' -c unix_socket_directories='$work' -c fsync=off -c full_page_writes=off -c max_wal_size=256MB" start > /dev/null
+scratch="host=$work user=postgres"
+createdb -h "$work" -U postgres restored
+# pg_dump leaves roles out, so nothing here can be owned by or granted to them
+age -d -i "$work/key" "$work/$name" | pg_restore --dbname="$scratch dbname=restored" --no-owner --no-acl --exit-on-error
+
+step="compare"
+psql "$scratch dbname=restored" -Xq -v ON_ERROR_STOP=1 -f "$here/contents.sql" > "$work/restored.txt"
+diff "$work/source.txt" "$work/restored.txt" > "$work/diff.txt" || { cut -d' ' -f1-4 "$work/diff.txt" | head -20; false; }
+
+# The first good backup of a month is kept for a year. No monthly folder yet is an
+# error to rclone, hence the listing of the whole bucket.
+step="monthly"
+kept="$(rclone lsf "r2:$bucket" --recursive --include "/monthly/plyr-$(date -u +%Y-%m)-*")"
+[[ -n "$kept" ]] || rclone copyto "r2:$bucket/$key" "r2:$bucket/monthly/$name"
+
+step="report"
+tables="$(grep -c '^table ' "$work/source.txt")"
+rows="$(awk '$1 == "table" {rows += $3} END {printf "%d", rows}' "$work/source.txt")"
+say info "postgres backup verified" "$(jq -nc --arg key "$key" --argjson bytes "$bytes" --argjson tables "$tables" \
+  --argjson rows "$rows" --argjson seconds "$((SECONDS - started))" '{key: $key, bytes: $bytes, tables: $tables, rows: $rows, seconds: $seconds}')"

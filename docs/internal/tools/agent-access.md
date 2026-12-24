@@ -47,6 +47,7 @@ There is no staging; a merge to `main` ships to production. See
 | `plyr-jams-next`, `plyr-redis-jams-next` | jams coordinator and its redis |
 | `plyr-next-processing` | upload processing |
 | `plyr-radio` | radio syndication |
+| `plyr-db-backup` | nightly database backup, one machine that runs once a day |
 | `zds-plyr-fm` | pds.plyr.fm |
 
 ### Cloudflare Pages

@@ -34,10 +34,13 @@ hand: `.tangled/workflows/*` on
 | docs | `.tangled/workflows/docs.yml` | docs.plyr.fm (wisp.place on pds.plyr.fm) |
 | lexicons + permission sets | `.tangled/workflows/lexicons.yml` | plyr.fm's PDS |
 | radio | `.tangled/workflows/radio.yml` (by hand) | Fly `plyr-radio` |
+| nightly database backup (`services/backup`) | `.tangled/workflows/backup.yml` | Fly `plyr-db-backup` → R2 `plyr-db-backups` |
 
 The database is the Neon branch marked `plyr-zig-next` (Neon project `plyr`,
 named `plyr-stg` until 2026-12-21). `scripts/migrate` in
-`services/api` refuses any database without that marker.
+`services/api` refuses any database without that marker. Neon can restore it to any moment in
+the last 7 days; older than that, or without Neon, see
+[the nightly backup](../../../services/backup/README.md).
 
 After a deploy, `.tangled/workflows/live.yml` checks plyr.fm as the dedicated
 live-check accounts on pds.plyr.fm and deletes the test tracks it uploads. Run

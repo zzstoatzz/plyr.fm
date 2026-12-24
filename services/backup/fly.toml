@@ -1,0 +1,3 @@
+# Only for building the image: .tangled/ci/deploy/backup runs it once a day.
+app = "plyr-db-backup"
+primary_region = "sjc"

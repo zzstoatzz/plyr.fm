@@ -53,6 +53,7 @@ Earlier audits: [June to November 2026](research/2026-06-to-11-costs.md).
 - The live feed itself: `https://hub.waow.tech/api/costs.json` (filter `project=="plyr.fm"`).
 
 ## changelog
+- **2026-12-24** — nightly Postgres backups (`services/backup`): one Fly machine that runs a few minutes a day, ~2.5 GB in R2 `plyr-db-backups`, Neon restore window 6 hours → 7 days (history is billed on root branches only, and the live one is a child). Under $1/mo together.
 - **2026-12-21** — staging + dev leftovers deleted (no staging from now on; merge = production): Pages `plyr-fm-stg`, `plyr-fm`, `plyr-fm-next-svelte`; R2 `images-staging`, `audio-dev`, `audio-private-dev`, `images-dev`; Neon `plyr-dev` + 9 archived branches (back under Launch's 10); Fly `plyr-radio-preview`. Neon `plyr-stg` renamed `plyr`. Backups on nate's mac (`~/tangled.org/_backups/`).
 - **2026-12-20** — legacy deleted (see summary): ~$96/mo before the 12-13 stop, ~$61 now (+$4.76 PDS). dead legacy workflows removed from `.github/workflows`.
 - **2026-10-22** — staging is on demand (#2202): the `app` scales to zero and `worker` +

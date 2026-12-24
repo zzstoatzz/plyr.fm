@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# The nightly database backup: one Fly machine that starts itself once a day.
+# Deploying it also takes a backup, and fails if that backup does.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+source .tangled/ci/lib.sh
+ship backup.yml
+export FLY_API_TOKEN="${FLY_API_TOKEN_DB_BACKUP:?}"
+app=plyr-db-backup
+image="registry.fly.io/$app:$TANGLED_SHA"
+
+machine() { flyctl machine list --app "$app" --json | jq -r "first(.[] | select(.name == \"nightly\")) | $1"; }
+
+(cd services/backup && flyctl deploy --remote-only --app "$app" --build-only --push --image-label "$TANGLED_SHA")
+since="$(date +%s)000"
+id="$(machine .id)"
+if [[ -n "$id" ]]; then
+  flyctl machine update "$id" --app "$app" --image "$image" --schedule daily --restart no --skip-health-checks --yes
+else
+  flyctl machine run "$image" --app "$app" --name nightly --region sjc --schedule daily --restart no \
+    --vm-size shared-cpu-1x --vm-memory 1024 --skip-dns-registration --detach
+fi
+
+for _ in $(seq 60); do
+  code="$(machine "first(.events[] | select(.type == \"exit\" and .timestamp > $since)) | .request.exit_event.exit_code")"
+  if [[ -n "$code" ]]; then
+    echo "the backup exited with $code"
+    exit "$code"
+  fi
+  sleep 10
+done
+echo "the backup is still running after 10 minutes" >&2
+exit 1

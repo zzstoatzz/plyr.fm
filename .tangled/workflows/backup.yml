@@ -1,0 +1,20 @@
+# The nightly database backup (services/backup). It only talks to Fly, so it skips
+# the 0.7 GB box the other workflows run in.
+when:
+  - event: push
+    branch: main
+    paths:
+      - "services/backup/**"
+      - ".tangled/ci/deploy/backup"
+      - ".tangled/workflows/backup.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+clone:
+  tags: false
+dependencies: [curl, flyctl, jq]
+
+steps:
+  - name: deploy
+    command: .tangled/ci/deploy/backup
