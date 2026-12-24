@@ -1,6 +1,6 @@
 import { Text } from './Text';
 import { PlayingWave } from './PlayingWave';
-import { Users, X, Repeat, RepeatOnce as Repeat1, Shuffle, Trash, SpeakerHigh as Volume2 } from './icons';
+import { Users, Remove, Repeat, RepeatOnce as Repeat1, Shuffle, Trash, SpeakerHigh as Volume2 } from './icons';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import { useAuth } from './auth';
@@ -62,7 +62,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
             }}><Users size={20} color={theme.text} /></IconButton>}
             <IconButton label={`Repeat: ${player.repeat}`} disabled={!!player.jam} selected={player.repeat !== 'off'}
               onPress={() => player.setRepeat(player.repeat === 'off' ? 'all' : player.repeat === 'all' ? 'one' : 'off')}>
-              <RepeatIcon size={20} color={player.repeat === 'off' ? theme.muted : theme.accent} />
+              <RepeatIcon size={20} off={player.repeat === 'off'} color={player.repeat === 'off' ? theme.muted : theme.accent} />
             </IconButton>
             <IconButton label="Volume" onPress={() => setDialog('volume')}><Volume2 size={20} color={theme.muted} /></IconButton>
           </View>
@@ -156,7 +156,7 @@ function QueueTrack({ track, play, remove }: { track: Track; play?: () => void; 
     {play ? <Pressable accessibilityRole="button" accessibilityLabel={`Play ${title} by ${artist}`} onPress={play}
       style={({ pressed }) => [styles.track, { opacity: pressed ? 0.65 : 1 }]}>{contents}</Pressable>
       : <View style={styles.track}>{contents}</View>}
-    {remove && <IconButton label={`Remove ${title} from queue`} onPress={remove}><X size={18} color={theme.muted} /></IconButton>}
+    {remove && <IconButton label={`Remove ${title} from queue`} onPress={remove}><Remove size={18} color={theme.muted} /></IconButton>}
   </View>;
 }
 

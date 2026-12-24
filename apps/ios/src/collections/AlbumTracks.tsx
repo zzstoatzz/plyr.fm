@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { Play, PencilSimple, X } from '../icons';
+import { Play, PencilSimple, Remove, type Icon } from '../icons';
 import { Pressable, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { api } from '../api-client';
 import { type Track } from '@plyr/next-core/api';
@@ -87,7 +87,7 @@ function AlbumTrackRow({ entry, index, disabled, open, playing, time, duration, 
       </Pressable>}
       {playable && !renaming ? <Pressable accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden onPress={onPlay} style={{ flex: 1, minWidth: 0 }}>{title}</Pressable> : title}
       {!!entry.explicit && <ExplicitMark />}
-      {!playable && <PlayerControl icon={X} label={`Remove ${name}`} disabled={disabled} onPress={dismiss} />}
+      {!playable && <PlayerControl icon={Remove} label={`Remove ${name}`} disabled={disabled} onPress={dismiss} />}
     </View>
     {open && <View style={{ gap: 10, paddingLeft: 56, paddingRight: 4, paddingTop: 6, paddingBottom: 6 }}>
       <Wave bars={wave} progress={duration ? time / duration : 0} />
@@ -99,7 +99,7 @@ function AlbumTrackRow({ entry, index, disabled, open, playing, time, duration, 
         {toggleExplicit && <LabelChip label="explicit" a11y={`Explicit, ${name}`} on={!!entry.explicit} disabled={disabled} onPress={toggleExplicit} />}
         {toggleSexual && <LabelChip label="sexual content" a11y={`Sexual content, ${name}`} on={!!entry.sexual} disabled={disabled} onPress={toggleSexual} />}
         {rename && <LabelChip label="rename" icon={PencilSimple} a11y={`Rename ${name}`} on={renaming} disabled={disabled} onPress={() => setRenaming(!renaming)} />}
-        <LabelChip label="remove" icon={X} a11y={`Remove ${name}`} on={false} disabled={disabled} onPress={dismiss} />
+        <LabelChip label="remove" icon={Remove} a11y={`Remove ${name}`} on={false} disabled={disabled} onPress={dismiss} />
       </View>
     </View>}
   </View>;
@@ -120,12 +120,12 @@ function Wave({ bars, progress }: { bars?: number[]; progress: number }) {
   </View>;
 }
 
-function LabelChip({ label, a11y, on, disabled, onPress, icon: Icon }: { label: string; a11y: string; on: boolean; disabled?: boolean; onPress: () => void; icon?: typeof X }) {
+function LabelChip({ label, a11y, on, disabled, onPress, icon: Mark }: { label: string; a11y: string; on: boolean; disabled?: boolean; onPress: () => void; icon?: Icon }) {
   const theme = useAppearance();
   return <Pressable accessibilityRole="button" accessibilityState={{ selected: on, disabled }} accessibilityLabel={a11y} disabled={disabled} onPress={onPress} hitSlop={6}
     style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1,
       borderColor: on ? theme.text : theme.line, backgroundColor: on ? theme.text : pressed ? theme.hover : 'transparent', opacity: disabled ? 0.5 : 1 })}>
-    {Icon && <Icon size={13} color={on ? theme.background : theme.muted} />}
+    {Mark && <Mark size={13} color={on ? theme.background : theme.muted} />}
     <Text style={{ color: on ? theme.background : theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{label}</Text>
   </Pressable>;
 }

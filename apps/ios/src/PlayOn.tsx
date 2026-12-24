@@ -48,7 +48,7 @@ export function PlayingElsewhereBar({ openList }: { openList: () => void }) {
   return <View testID="playing-elsewhere" style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: theme.accent }}>
     <Pressable accessibilityRole="button" accessibilityLabel={`${state} on ${name}. choose where to listen`} onPress={openList}
       style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14 }}>
-      <Devices size={20} color={theme.onAccent} />
+      <Devices size={20} color={theme.onAccent} flat />
       <Text numberOfLines={1} style={{ flex: 1, color: theme.onAccent, fontSize: 15 * theme.scale }}>{state} on <Text style={{ fontWeight: '700', color: theme.onAccent }}>{name}</Text></Text>
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel="listen here" onPress={player.listenHere} hitSlop={4}

@@ -3,6 +3,7 @@ import { withHiddenTagsRecord, type PreferenceRecord } from '@plyr/next-core/fee
 import type { Agent } from './auth-state';
 import { JAM_COORDINATOR_URL, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE } from './auth-config';
 import { hiddenTags } from '@plyr/next-core/hidden-tags';
+import { isIconPackUri } from '@plyr/next-core/icon-packs';
 import { isAtClient, type AtClientName } from '@plyr/next-core/at-clients';
 
 export interface PersonalPreferences {
@@ -18,6 +19,9 @@ export interface PersonalPreferences {
 	hiddenTags: string[];
 	/** the app profile links open in */
 	atprotoClient: AtClientName;
+	/** the icon pack worn in place of plyr.fm's icons; '' for plyr.fm's own */
+	iconPack: string;
+	iconColors: 'accent' | 'drawn';
 }
 
 export function decodePreferences(value: unknown): Partial<PersonalPreferences> {
@@ -32,6 +36,8 @@ export function decodePreferences(value: unknown): Partial<PersonalPreferences> 
 	if (typeof v.tealScrobbling === 'boolean') prefs.tealScrobbling = v.tealScrobbling;
 	if (typeof v.allowComments === 'boolean') prefs.allowComments = v.allowComments;
 	if (isAtClient(v.atprotoClient)) prefs.atprotoClient = v.atprotoClient;
+	if (v.iconPack === '' || isIconPackUri(v.iconPack)) prefs.iconPack = v.iconPack;
+	if (v.iconColors === 'accent' || v.iconColors === 'drawn') prefs.iconColors = v.iconColors;
 	const hidden = hiddenTags(v.hiddenTags);
 	if (hidden) prefs.hiddenTags = hidden;
 	if (v.scale === 90 || v.scale === 100 || v.scale === 115 || v.scale === 130) prefs.scale = v.scale / 100;

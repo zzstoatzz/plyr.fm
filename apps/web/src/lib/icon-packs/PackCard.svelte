@@ -1,15 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { ICON_FACE, ICON_SLOTS } from '@plyr/next-core/icon-packs';
+	import { packFace } from '@plyr/next-core/icon-packs';
 	import type { SwappableIcon } from '@plyr/next-core/icons';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Drawing from './Drawing.svelte';
-	import type { Picture } from './paint';
+	import type { Picture } from '@plyr/next-core/icon-pack-wearing';
 
 	/** the whole card puts the pack on; the one you're wearing offers to change it */
 	let { name, note, icons, on, href, onwear }: { name: string; note: string; icons: Partial<Record<SwappableIcon, Picture>>; on: boolean; href?: string; onwear: () => void } = $props();
-	// a pack with a few icons leads with those
-	const face = $derived([...ICON_FACE.filter(slot => icons[slot]), ...ICON_SLOTS.filter(slot => icons[slot] && !ICON_FACE.includes(slot)), ...ICON_FACE.filter(slot => !icons[slot])].slice(0, 15));
+	const face = $derived(packFace(icons));
 </script>
 
 <li class:on data-testid="icon-pack">

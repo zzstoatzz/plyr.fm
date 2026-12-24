@@ -8,7 +8,7 @@ import { Action, Copy, Field } from '../controls';
 import { toast } from '../toast';
 import { moderation } from './client';
 
-export type ReportKind = 'track' | 'comment' | 'artist';
+export type ReportKind = 'track' | 'comment' | 'artist' | 'pack';
 
 export function reportTitle(kind: ReportKind, name: string) {
   return kind === 'comment' ? `report ${name}'s comment` : kind === 'artist' ? `report ${name}` : `report "${name}"`;

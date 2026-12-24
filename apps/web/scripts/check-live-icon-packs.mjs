@@ -81,16 +81,7 @@ try {
   if (await Promise.race([allow.waitFor().then(() => 'ask', () => null), shared.catch(() => null)]) === 'ask') {
     stage = 'allowing plyr.fm to save packs';
     await allow.click();
-    await page.waitForURL(url => url.origin === account.pds.origin);
-    const typed = page.locator('input[name=password]:visible'), approve = page.getByRole('button', { name: /^(authorize|allow)$/i });
-    await typed.or(approve).first().waitFor();
-    if (await typed.isVisible()) {
-      await typed.fill(password);
-      const next = page.getByRole('button', { name: 'Sign in', exact: true });
-      if (await next.isVisible()) await next.click();
-      await approve.waitFor();
-    }
-    await approve.click();
+    await account.approve(page);
     stage = 'sharing it after allowing that';
   }
   await page.waitForURL(/\/icon-packs\/did/, { timeout: 60_000 });

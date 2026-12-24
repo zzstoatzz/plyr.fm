@@ -1,6 +1,7 @@
-import { draftFrom, ICON_SLOTS, loadIconPack, type Doodle, type FreshDoodle, type PackDraft } from '@plyr/next-core/icon-packs';
+import { ICON_SLOTS, type Doodle, type FreshDoodle, type PackDraft } from '@plyr/next-core/icon-packs';
 import type { SwappableIcon } from '@plyr/next-core/icons';
-import { dropLocalPack, isLocalPack, keepLocalPack, localPack, localPacks, newLocalId, type LocalPack } from '$lib/storage/icon-pack-storage';
+import { draftOf, newLocalId } from '@plyr/next-core/icon-pack-wearing';
+import { dropLocalPack, keepLocalPack, localPacks } from '$lib/storage/icon-pack-storage';
 import { wearDraft, wearing } from './wearing';
 
 /**
@@ -16,25 +17,9 @@ export class PackEditor {
 	readonly count = $derived(ICON_SLOTS.filter(slot => this.draft?.icons[slot]).length);
 
 	async open(did: string | null) {
-		const on = wearing();
-		if (!on) { this.draft = { name: 'my icons', icons: {} }; return; }
-		if (isLocalPack(on)) {
-			const kept = await localPack(on);
-			if (kept) this.#take(kept);
-			else this.gone = true;
-			return;
-		}
-		// changes to a published pack that weren't shared yet
-		const kept = (await localPacks().catch(() => [])).find(pack => pack.editing?.uri === on);
-		if (kept) { this.#take(kept); return; }
-		const pack = await loadIconPack(on);
-		if (pack) this.draft = draftFrom(pack, pack.did === did);
+		const found = await draftOf(wearing(), did, localPacks);
+		if (found) ({ id: this.id, draft: this.draft } = found);
 		else this.gone = true;
-	}
-
-	#take({ id, ...draft }: LocalPack) {
-		this.id = id;
-		this.draft = draft;
 	}
 
 	set(slot: SwappableIcon, icon?: Doodle | FreshDoodle) {

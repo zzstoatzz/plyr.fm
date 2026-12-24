@@ -1,4 +1,4 @@
-import type { PackDraft } from '@plyr/next-core/icon-packs';
+import type { LocalPack } from '@plyr/next-core/icon-pack-wearing';
 import { databaseFor } from './database';
 
 // packs nobody else has seen live on this device, drawings and all. localStorage is too small for thirty drawings.
@@ -13,10 +13,6 @@ async function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => 
 	});
 }
 
-/** `id` is how the device says it's wearing one: `draft:` and a time */
-export type LocalPack = PackDraft & { id: string };
-export const isLocalPack = (id: string) => id.startsWith('draft:');
-export const newLocalId = () => `draft:${Date.now()}`;
 export const localPacks = () => run<LocalPack[]>('readonly', store => store.getAll()).then(packs => packs.reverse());
 export const localPack = (id: string) => run<LocalPack | undefined>('readonly', store => store.get(id));
 export const keepLocalPack = (pack: LocalPack) => run('readwrite', store => store.put(pack, pack.id)).then(() => undefined);

@@ -1,5 +1,5 @@
 import { Text } from '../src/Text';
-import { type Icon, ArrowLeft, House, MagnifyingGlass as Search, Books as Library, UserCircle as UserRound, PlusCircle as CirclePlus, Radio, ChartBar, GlobeHemisphereWest, GearSix as Settings, SignIn } from '../src/icons';
+import { type Icon, ArrowLeft, House, MagnifyingGlass as Search, Books as Library, UserCircle as UserRound, UploadTab as CirclePlus, Radio, ChartBar, GlobeHemisphereWest, GearSix as Settings, SignIn } from '../src/icons';
 import { Link, Stack, router, usePathname, useSegments, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useFonts } from 'expo-font';
@@ -20,6 +20,7 @@ import { Cover } from '../src/CatalogPieces';
 import { useFinishPendingLike } from '../src/RowActions';
 import { useMyAvatar } from '../src/use-my-avatar';
 import { usePreferences } from '../src/preferences';
+import { useWearPack } from '../src/icon-packs/use-wear-pack';
 import { usesLiquidTabs } from '../src/tab-platform';
 import { UploadQueueHost } from '../src/publishing/UploadQueue';
 import { PdsAudioHost } from '../src/PdsAudio';
@@ -37,6 +38,7 @@ export default function RootLayout() {
   });
   const auth = useAuth();
   const prefs = usePreferences(auth);
+  useWearPack(prefs.preferences);
   useEffect(() => { void restoreAuth(); }, []);
   if (!fontsLoaded && !fontError) return null;
   return <GestureHandlerRootView style={{ flex: 1 }}><PreferencesProvider value={prefs}>

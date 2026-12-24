@@ -10,7 +10,7 @@ import { Cover } from './CatalogPieces';
 import { ListeningNowStatus } from './ListeningNow';
 import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 import { compactCount } from './home-state';
-import { ArrowSquareOut, CaretRight, DotsThree, Heart, PencilSimple, ShareNetwork, Shuffle } from './icons';
+import { ArrowSquareOut, CaretRight, DotsThree, PencilSimple, ShareNetwork, Shuffle, Supporter } from './icons';
 import { linkName, readBackdrop, readLinks } from '@plyr/next-core/artist-page';
 import { Prose, Text } from './Text';
 import { toast } from './toast';
@@ -87,7 +87,7 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
     {support || top ? <View style={styles.cards}>
       {support ? <InfoCard eyebrow={`support ${name}`} title={supportLabel(support)} accessibilityLabel={`Support ${name} at ${supportLabel(support)}`}
         onPress={() => void Linking.openURL(support).catch(() => toast.error('couldn’t open that link'))}
-        lead={<View style={[styles.lead, { borderRadius: 20, backgroundColor: theme.accent + '26' }]}><Heart size={20} color={theme.accent} /></View>} />
+        lead={<View style={[styles.lead, { borderRadius: 20, backgroundColor: theme.accent + '26' }]}><Supporter size={20} color={theme.accent} /></View>} />
         : null}
       {top ? <InfoCard eyebrow="most played" title={top.title} meta={`${compactCount(top.play_count)} ${top.play_count === 1 ? 'play' : 'plays'}`}
         href={{ pathname: '/track/[id]', params: { id: top.id } }} accessibilityLabel={`Most played: ${top.title}`}

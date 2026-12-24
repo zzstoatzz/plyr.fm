@@ -1,5 +1,5 @@
 import { trackArtwork } from '@plyr/next-core/artwork';
-import { ChatCircle, CaretDown as ChevronDown, Devices, Playlist as ListMusic, Radio as RadioTower } from './icons';
+import { ChatCircle, CaretDown as ChevronDown, Devices, UpNext as ListMusic, Radio as RadioTower } from './icons';
 import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
 import { Text } from './Text';
 import { Marquee } from './Marquee';
@@ -288,7 +288,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                   {({ hovered }: { pressed: boolean; hovered?: boolean }) => {
                     const tint = commentsOpen ? theme.accent : hovered ? theme.text : theme.muted;
                     return <>
-                      <ChatCircle size={22} color={tint} weight={commentsOpen ? 'fill' : undefined} />
+                      <ChatCircle size={22} off={!commentsOpen} color={tint} weight={commentsOpen ? 'fill' : undefined} />
                       {comments.comments.length > 0 && <Text style={[caption, styles.numeric, { color: tint }]}>{comments.comments.length}</Text>}
                     </>;
                   }}

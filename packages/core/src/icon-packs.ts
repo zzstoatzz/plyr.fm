@@ -29,7 +29,11 @@ export const ICON_PAIRS: readonly (readonly [SwappableIcon, SwappableIcon])[] = 
 /** buttons that are on or off: their drawing loses its color while off */
 export const ICON_SWITCHES: readonly SwappableIcon[] = ['repeat', 'queue', 'comment'];
 /** the icons on a pack's card */
-export const ICON_FACE: readonly SwappableIcon[] = ['home', 'search', 'library', 'radio', 'atlas', 'stats', 'settings', 'play', 'pause', 'liked', 'comment', 'share', 'repeat', 'edit', 'close'];
+const FACE: readonly SwappableIcon[] = ['home', 'search', 'library', 'radio', 'atlas', 'stats', 'settings', 'play', 'pause', 'liked', 'comment', 'share', 'repeat', 'edit', 'close'];
+/** the fifteen on this pack's card: one with a few icons leads with those */
+export const packFace = (icons: Partial<Record<SwappableIcon, unknown>>) =>
+	[...FACE.filter(slot => icons[slot]), ...ICON_SLOTS.filter(slot => icons[slot] && !FACE.includes(slot)), ...FACE.filter(slot => !icons[slot])].slice(0, 15);
+export const packSize = (count: number) => count === ICON_SLOTS.length ? 'every icon' : count === 1 ? '1 icon' : `${count} icons`;
 
 type StrongRef = { uri: string; cid: string };
 export type PackIcon = { slot: SwappableIcon; drawing: StrongRef; image: string };
@@ -83,6 +87,21 @@ export const doodleOriginal = blobUrl;
 
 /** Whether doodl's drawing pad is there to draw on. Its site answers any address it doesn't have with the app itself, so the page has to say what it is. */
 export const hasDoodlePad = () => fetch(DOODL_PAD).then(async response => response.ok && (await response.text()).includes('<title>doodl pad</title>')).catch(() => false);
+
+/** The pad for an app's own colors, each `#` and six hex digits. */
+export const padUrl = ({ theme, accent, onAccent }: { theme: string; accent: string; onAccent: string }) =>
+	`${DOODL_PAD}?${new URLSearchParams({ theme, accent: accent.slice(1), 'on-accent': onAccent.slice(1) })}`;
+
+/** What the pad just said: it's ready, or here's a drawing. It signs nobody in and saves nothing (doodl's docs/pad.md). */
+export function padMessage(data: unknown): 'ready' | FreshDoodle | undefined {
+	if (typeof data !== 'string') return;
+	let message: unknown;
+	try { message = JSON.parse(data); } catch { return; }
+	if (!object(message)) return;
+	const { type, png, source } = message;
+	if (type === 'doodl.pad.ready') return 'ready';
+	if (type === 'doodl.pad.drawing' && typeof png === 'string' && typeof source === 'string') return { png, source };
+}
 
 type Stored = { uri: string; cid: string; value: Record<string, unknown> };
 

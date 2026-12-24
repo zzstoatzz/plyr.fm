@@ -67,7 +67,7 @@ export function PlayPill({ context, name, start, iconSize }: { context: PlayCont
   const theme = useAppearance();
   const { pause, press } = usePlayContext(context);
   const Glyph = pause ? PauseIcon : PlayIcon;
-  return <Pill primary testID="hero-play" icon={<Glyph size={iconSize} color={theme.onAccent} fill={theme.onAccent} />} label={pause ? 'Pause' : 'Play'}
+  return <Pill primary testID="hero-play" icon={<Glyph size={iconSize} color={theme.onAccent} flat fill={theme.onAccent} />} label={pause ? 'Pause' : 'Play'}
     accessibilityLabel={`${pause ? 'Pause' : 'Play'} ${name}`} onPress={() => press(start)} />;
 }
 

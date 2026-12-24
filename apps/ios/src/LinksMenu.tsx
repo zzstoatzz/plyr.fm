@@ -6,7 +6,7 @@ import { ActionRow } from './ActionRow';
 import { api } from './api-client';
 import { useAppearance } from './appearance';
 import { InlineLink } from './controls';
-import { Books, ChartBar, GlobeHemisphereWest, Info, LinkSimple, Radio, UserCircle } from './icons';
+import { Docs, ChartBar, GlobeHemisphereWest, Info, LinkSimple, Radio, UserCircle } from './icons';
 import { useAppPreferences } from './preference-context';
 import { Sheet } from './Sheet';
 import { Text } from './Text';
@@ -35,7 +35,7 @@ export function LinksMenu() {
       <ActionRow icon={UserCircle} label={`@plyr.fm on ${atClient(preferences.atprotoClient).label}`} href={profileUrl('plyr.fm', preferences.atprotoClient)} onPress={close} />
       <ActionRow icon={Info} label="status page" href="https://status.zzstoatzz.io/@plyr.fm" onPress={close} />
       <ActionRow icon={LinkSimple} label={source.title} href={source.href} onPress={close} />
-      <ActionRow icon={Books} label="documentation" href="https://docs.plyr.fm" onPress={close} />
+      <ActionRow icon={Docs} label="documentation" href="https://docs.plyr.fm" onPress={close} />
       <ActionRow icon={Info} label={bug.title} href={bug.href} onPress={close} />
       <View style={{ paddingHorizontal: 8, paddingVertical: 14, gap: 8 }}>
         {totals && <Text style={{ color: theme.muted, fontSize: 13 * theme.scale }}>{totals.tracks.toLocaleString()} tracks · {totals.artists.toLocaleString()} artists</Text>}

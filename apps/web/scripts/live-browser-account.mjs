@@ -62,6 +62,11 @@ export async function browserAccount(handle, password, pdsUrl) {
     // by id, so copy changes to the label don't break live sign-in mid-deploy
     await page.locator('#account-handle').fill(handle);
     await page.locator('main form button[type=submit]').click();
+    await approve(page, step);
+  }
+
+  /** on the account host's own pages: the password if it wants one, then yes to what plyr.fm asked for */
+  async function approve(page, step = () => {}) {
     step('redirecting to the dedicated PDS');
     await page.waitForURL(url => url.origin + url.pathname === authorize);
     step('opening the PDS password prompt');
@@ -77,9 +82,9 @@ export async function browserAccount(handle, password, pdsUrl) {
     if (await providerSignIn.isVisible()) await providerSignIn.click();
     step('approving the PDS consent');
     // a PDS that remembers an earlier approval for this client returns straight to the app
-    const approve = page.getByRole('button', { name: /^(authorize|allow)$/i });
+    const allow = page.getByRole('button', { name: /^(authorize|allow)$/i });
     const returned = page.waitForURL(url => url.origin === app, { waitUntil: 'commit' }).then(() => 'returned', () => null);
-    if (await Promise.race([approve.waitFor().then(() => 'consent', () => null), returned]) === 'consent') await approve.click();
+    if (await Promise.race([allow.waitFor().then(() => 'consent', () => null), returned]) === 'consent') await allow.click();
   }
 
   async function signOut(page, destination) {
@@ -109,5 +114,5 @@ export async function browserAccount(handle, password, pdsUrl) {
     await page.getByRole('link', { name: 'sign in', exact: true }).first().waitFor();
   }
 
-  return { pds, signIn, signOut };
+  return { pds, signIn, approve, signOut };
 }

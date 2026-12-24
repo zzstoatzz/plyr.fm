@@ -13,6 +13,7 @@ import { compactCount, distinctTracks, formatDuration, rankedArtists, weekNumber
 import { artistContext } from '@plyr/next-core/play-context';
 import { Play as PlayIcon, Shuffle } from './icons';
 import { usePlayContext } from './playback-context';
+import { useBareDrawing } from './icon-packs/worn';
 import { PauseGlyph } from './PlayerGlyph';
 import { cardSurface } from './materials';
 import { Prose, Text } from './Text';
@@ -71,6 +72,7 @@ const GAP = 14;
 
 export function HomeFeatured({ featured, onPlay }: { featured: Featured; onPlay: Play }) {
   const theme = useAppearance();
+  const bare = useBareDrawing('play');
   const { pause: playing, press } = usePlayContext(artistContext(featured.status === 'ready' ? featured.tracks[0].artist.did : ''));
   const { width, ref, onLayout } = useWidth();
   if (featured.status === 'empty') return null;
@@ -123,8 +125,8 @@ export function HomeFeatured({ featured, onPlay }: { featured: Featured; onPlay:
       {artist.profile.bio ? <Prose links numberOfLines={2} style={{ fontSize: 14.5 * theme.scale, lineHeight: 21 * theme.scale }}>{artist.profile.bio}</Prose> : null}
       <View style={styles.play}>
         <Pressable accessibilityRole="button" accessibilityLabel={playing ? `Pause ${name}` : `Play ${tracks.length === 1 ? '' : 'all '}${tracks.length} by ${name}`}
-          testID="hero-play" onPress={() => press(() => onPlay(tracks[0], tracks, name))} style={[styles.bigPlay, { backgroundColor: theme.accent }]}>
-          {playing ? <PauseGlyph size={22} color={theme.onAccent} /> : <PlayIcon size={22} color={theme.onAccent} fill={theme.onAccent} />}
+          testID="hero-play" onPress={() => press(() => onPlay(tracks[0], tracks, name))} style={[styles.bigPlay, { backgroundColor: bare ? 'transparent' : theme.accent }]}>
+          {playing ? <PauseGlyph size={bare ? 34 : 22} color={theme.onAccent} /> : <PlayIcon size={bare ? 34 : 22} color={theme.onAccent} fill={theme.onAccent} />}
         </Pressable>
         {tracks.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={`Shuffle ${name}`} onPress={() => { const order = shuffled(tracks); onPlay(order[0], order, name); }} style={[styles.shuffle, { borderColor: theme.border }]}>
           <Shuffle size={18} color={theme.text} />

@@ -7,6 +7,7 @@ import { useMyAvatar } from '../../src/use-my-avatar';
 import { useTrackPlaybackState } from '../../src/playback-context';
 import { PlayerBar } from '../../src/PlayerBar';
 import { RadioPlayback, useRadio } from '../../src/radio-session';
+import { useTabIcons } from '../../src/icon-packs/tab-icons';
 import { usesLiquidTabs } from '../../src/tab-platform';
 
 export default function MainLayout() {
@@ -17,6 +18,7 @@ export default function MainLayout() {
 function LiquidTabs() {
   const theme = useAppearance();
   const { did } = useAuth();
+  const tabIcon = useTabIcons();
   const avatar = useMyAvatar(did);
   const { current } = useTrackPlaybackState();
   const radio = useRadio();
@@ -28,19 +30,19 @@ function LiquidTabs() {
       unstable_nativeProps={{ ios: { bottomAccessoryHidden: !hasPlayer } }}>
       <NativeTabs.BottomAccessory><LiquidPlayerAccessory /></NativeTabs.BottomAccessory>
       <NativeTabs.Trigger name="(home)" contentStyle={contentStyle}>
-        <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
+        <NativeTabs.Trigger.Icon {...tabIcon('home', { default: 'house', selected: 'house.fill' })} />
         <NativeTabs.Trigger.Label>home</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(search)" contentStyle={contentStyle}>
-        <NativeTabs.Trigger.Icon sf="magnifyingglass" />
+        <NativeTabs.Trigger.Icon {...tabIcon('search', 'magnifyingglass')} />
         <NativeTabs.Trigger.Label>search</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(library)" contentStyle={contentStyle}>
-        <NativeTabs.Trigger.Icon sf="books.vertical" />
+        <NativeTabs.Trigger.Icon {...tabIcon('library', 'books.vertical')} />
         <NativeTabs.Trigger.Label>library</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(publish)" hidden={!did} contentStyle={contentStyle}>
-        <NativeTabs.Trigger.Icon sf="plus.circle" />
+        <NativeTabs.Trigger.Icon {...tabIcon('upload', 'plus.circle')} />
         <NativeTabs.Trigger.Label>upload</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(you)" contentStyle={contentStyle}>

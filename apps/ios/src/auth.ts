@@ -1,6 +1,7 @@
 import { PlainError } from '@plyr/next-core/plain-error';
 import { ExpoOAuthClient, TokenInvalidError, TokenRefreshError, TokenRevokedError, type OAuthSession } from '@atproto/oauth-client-expo';
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
+import { hasIconPackGrant, ICON_PACK_SCOPE_PARTS } from '@plyr/next-core/icon-packs';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
 import { createKeptGrants } from '@plyr/next-core/kept-grants';
 import { ACTIVE_SETS, ALIAS_SCOPE_PARTS, AUDIENCE_ALIASES, BASE_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, GRANULAR_SCOPE_PARTS, NATIVE_REDIRECT_URI, MODERATOR_SCOPE_PARTS, PERMISSION_SETS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
@@ -164,19 +165,24 @@ export async function authorizeScrobbling() {
 /** asks the account host to let plyr.fm save hidden tags and blocks to the account's own preferences record */
 export function authorizeFeedPreferences() {
 	const part = `repo:${NSID.preferences}`;
-	return authorizeGrant(part, scope => scope.split(' ').includes(part), 'sign in to save hidden tags');
+	return authorizeGrant([part], scope => scope.split(' ').includes(part), 'sign in to save hidden tags');
 }
 
 /** asks the account host to let plyr.fm send reports for this account */
 export function authorizeReports() {
-	return authorizeGrant(REPORT_SCOPE, hasReportGrant, 'sign in to send reports');
+	return authorizeGrant([REPORT_SCOPE], hasReportGrant, 'sign in to send reports');
 }
 
-async function authorizeGrant(part: string, granted: (scope: string) => boolean, signedOut: string) {
+/** asks the account host to let plyr.fm save drawings and icon packs to the account */
+export function authorizeIconPacks() {
+	return authorizeGrant(ICON_PACK_SCOPE_PARTS, hasIconPackGrant, 'sign in to share an icon pack');
+}
+
+async function authorizeGrant(parts: readonly string[], granted: (scope: string) => boolean, signedOut: string) {
 	const { did, agent } = getAuth();
 	if (!did) throw new Error(signedOut);
 	if (granted(grantedScope)) return;
-	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, [part], did, ACTIVE_SETS, AUDIENCE_ALIASES);
+	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, parts, did, ACTIVE_SETS, AUDIENCE_ALIASES);
 	await prepareQueueLogin();
 	if (getAuth().agent !== agent) throw new PlainError('account changed');
 	const session = await signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });

@@ -68,7 +68,8 @@ const PAPER = toLab(219, 217, 209);
 export function unlit(pixels: Pixels): Pixels {
 	return repaint(pixels, color => {
 		const ink = colored(color);
-		return color.map((value, at) => value * (1 - ink) + PAPER[at] * ink) as Lab;
+		// even a pale ink gives up all its color; only how dark it is stays
+		return [color[0] * (1 - ink) + PAPER[0] * ink, PAPER[1], PAPER[2]];
 	});
 }
 
@@ -105,4 +106,57 @@ export function drawnBox({ data, width, height }: Pixels): { x: number; y: numbe
 		bottom = y;
 	}
 	return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+/** How much of each old pixel goes into each new one along one side: where to start, and the shares. */
+function shares(start: number, step: number, size: number, limit: number): { from: number; parts: number[] }[] {
+	// a new pixel is as wide as the ones it covers, or reaches its neighbors when the drawing grows
+	const reach = Math.max(step, 1);
+	return Array.from({ length: size }, (_, at) => {
+		const middle = start + (at + 0.5) * step, low = middle - reach / 2, high = middle + reach / 2;
+		const from = Math.max(0, Math.floor(low)), parts: number[] = [];
+		for (let old = from; old < Math.min(limit, high); old++) parts.push((Math.min(high, old + 1) - Math.max(low, old)) / reach);
+		return { from, parts };
+	});
+}
+
+/**
+ * The drawing without the empty paper around it, centered in a square `size` wide; null for a blank one.
+ * For apps without a canvas to do it. One side at a time, since phones run this without a compiler.
+ */
+export function fitted(pixels: Pixels, size: number): Pixels | null {
+	const box = drawnBox(pixels);
+	if (!box) return null;
+	const { data: old, width, height } = pixels;
+	const step = Math.max(box.width, box.height) / size;
+	const columns = shares(box.x + (box.width - size * step) / 2, step, size, width);
+	const rows = shares(box.y + (box.height - size * step) / 2, step, size, height);
+	// colors count for as much as they are solid, so edges don't pick up the color of empty paper
+	const wide = new Float32Array(size * box.height * 4);
+	for (let y = 0, to = 0; y < box.height; y++) for (let x = 0; x < size; x++, to += 4) {
+		const { from, parts } = columns[x];
+		let red = 0, green = 0, blue = 0, solid = 0, at = ((y + box.y) * width + from) * 4;
+		for (let part = 0; part < parts.length; part++, at += 4) {
+			const share = old[at + 3] * parts[part];
+			if (!share) continue;
+			red += old[at] * share; green += old[at + 1] * share; blue += old[at + 2] * share; solid += share;
+		}
+		wide[to] = red; wide[to + 1] = green; wide[to + 2] = blue; wide[to + 3] = solid;
+	}
+	const data = new Uint8ClampedArray(size * size * 4);
+	for (let y = 0, to = 0; y < size; y++) {
+		const { from, parts } = rows[y];
+		for (let x = 0; x < size; x++, to += 4) {
+			let red = 0, green = 0, blue = 0, solid = 0;
+			for (let part = 0; part < parts.length; part++) {
+				const row = from + part - box.y;
+				if (row < 0 || row >= box.height) continue;
+				const at = (row * size + x) * 4, share = parts[part];
+				red += wide[at] * share; green += wide[at + 1] * share; blue += wide[at + 2] * share; solid += wide[at + 3] * share;
+			}
+			if (!solid) continue;
+			data[to] = red / solid; data[to + 1] = green / solid; data[to + 2] = blue / solid; data[to + 3] = solid;
+		}
+	}
+	return { data, width: size, height: size };
 }

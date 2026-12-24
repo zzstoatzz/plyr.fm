@@ -63,7 +63,7 @@ function MoveButton({ label, onPress }: { label: string; onPress: () => void }) 
   const theme = useAppearance();
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
     style={({ pressed }) => ({ flex: 1, minHeight: 46, borderRadius: 12, backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 })}>
-    <UploadSimple size={18} color={theme.onAccent} />
+    <UploadSimple size={18} color={theme.onAccent} flat />
     <Text style={{ color: theme.onAccent, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, fontWeight: '700' }}>{label}</Text>
   </Pressable>;
 }

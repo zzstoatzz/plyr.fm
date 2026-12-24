@@ -1,5 +1,8 @@
 import type { ComponentType } from 'react';
 import type { IconProps as PhosphorProps, IconWeight } from 'phosphor-react-native';
+import type { SwappableIcon } from '@plyr/next-core/icons';
+import { Doodle } from './icon-packs/Doodle';
+import { useWornIcon } from './icon-packs/worn';
 import { ArrowClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowClockwise';
 import { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise';
 import { ArrowDownIcon } from 'phosphor-react-native/src/icons/ArrowDown';
@@ -81,92 +84,101 @@ import { MoonIcon } from 'phosphor-react-native/src/icons/Moon';
 import { TimerIcon } from 'phosphor-react-native/src/icons/Timer';
 
 /** Lucide-shaped props: a filled `fill` draws the solid weight and a heavy `strokeWidth` the bold one, so active states read at a glance. */
-export interface IconProps { size?: number; color?: string; fill?: string; strokeWidth?: number; weight?: IconWeight; style?: PhosphorProps['style'] }
+export interface IconProps { size?: number; color?: string; fill?: string; strokeWidth?: number; weight?: IconWeight; style?: PhosphorProps['style']; /** a button that can be on or off, and isn't on: an icon pack's drawing loses its color */ off?: boolean; /** sits on an accent button with words: a pack's drawing is one color there */ flat?: boolean }
 export type Icon = ComponentType<IconProps>;
 
-function icon(Base: ComponentType<PhosphorProps>): Icon {
-  return function PlyrIcon({ size = 24, color, fill, strokeWidth, weight, style }: IconProps) {
+/** `job` is what the icon stands for when an icon pack may draw it, `filled` its job in the solid weight. Under 17 points a drawing is mud, so plyr.fm's icon stays. */
+function icon(Base: ComponentType<PhosphorProps>, job?: SwappableIcon, filled = job): Icon {
+  return function PlyrIcon({ size = 24, color, fill, strokeWidth, weight, style, off, flat }: IconProps) {
     const chosen = weight ?? (fill && fill !== 'none' && fill !== 'transparent' ? 'fill' : (strokeWidth ?? 2) >= 2.3 ? 'bold' : 'regular');
-    return <Base size={size} color={color} weight={chosen} style={style} />;
+    const drawing = useWornIcon(size < 17 ? undefined : chosen === 'fill' ? filled : job);
+    return drawing ? <Doodle icon={drawing} size={size} color={color} off={off} flat={flat} style={style} /> : <Base size={size} color={color} weight={chosen} style={style} />;
   };
 }
 
-export const ArrowClockwise = icon(ArrowClockwiseIcon);
+export const ArrowClockwise = icon(ArrowClockwiseIcon, 'refresh');
 export const ArrowCounterClockwise = icon(ArrowCounterClockwiseIcon);
 export const ArrowDown = icon(ArrowDownIcon);
 export const ArrowLeft = icon(ArrowLeftIcon);
 export const ArrowRight = icon(ArrowRightIcon);
 export const ArrowUp = icon(ArrowUpIcon);
-export const ArrowsClockwise = icon(ArrowsClockwiseIcon);
+export const ArrowsClockwise = icon(ArrowsClockwiseIcon, 'refresh');
 export const ArrowsDownUp = icon(ArrowsDownUpIcon);
 export const ArrowSquareOut = icon(ArrowSquareOutIcon);
 export const Tag = icon(TagIcon);
-export const Books = icon(BooksIcon);
+export const Books = icon(BooksIcon, 'library');
 export const CaretDown = icon(CaretDownIcon);
 export const CaretLeft = icon(CaretLeftIcon);
 export const CaretRight = icon(CaretRightIcon);
 export const CaretUp = icon(CaretUpIcon);
 export const Plugs = icon(PlugsIcon);
-export const ChartBar = icon(ChartBarIcon);
-export const ChatCircle = icon(ChatCircleIcon);
-export const Check = icon(CheckIcon);
+export const ChartBar = icon(ChartBarIcon, 'stats');
+export const ChatCircle = icon(ChatCircleIcon, 'comment');
+export const Check = icon(CheckIcon, 'done');
 export const Clock = icon(ClockIcon);
 export const Compass = icon(CompassIcon);
 export const CornersOut = icon(CornersOutIcon);
 export const CurrencyCircleDollar = icon(CurrencyCircleDollarIcon);
 export const Disc = icon(DiscIcon);
 export const DotsSix = icon(DotsSixIcon);
-export const DotsThree = icon(DotsThreeIcon);
-export const DownloadSimple = icon(DownloadSimpleIcon);
+export const DotsThree = icon(DotsThreeIcon, 'more');
+export const DownloadSimple = icon(DownloadSimpleIcon, 'download');
 export const FileAudio = icon(FileAudioIcon);
-export const GearSix = icon(GearSixIcon);
+export const GearSix = icon(GearSixIcon, 'settings');
 export const Globe = icon(GlobeIcon);
-export const GlobeHemisphereWest = icon(GlobeHemisphereWestIcon);
+export const GlobeHemisphereWest = icon(GlobeHemisphereWestIcon, 'atlas');
 export const Graph = icon(GraphIcon);
 export const Headphones = icon(HeadphonesIcon);
-export const Heart = icon(HeartIcon);
-export const House = icon(HouseIcon);
+export const Heart = icon(HeartIcon, 'like', 'liked');
+export const House = icon(HouseIcon, 'home');
 export const ImageSquare = icon(ImageSquareIcon);
 export const Camera = icon(CameraIcon);
 export const Info = icon(InfoIcon);
 export const CloudArrowUp = icon(CloudArrowUpIcon);
-export const ListPlus = icon(ListPlusIcon);
+export const ListPlus = icon(ListPlusIcon, 'add_to_queue');
 export const LinkSimple = icon(LinkSimpleIcon);
 export const Lock = icon(LockIcon);
-export const MagnifyingGlass = icon(MagnifyingGlassIcon);
+export const MagnifyingGlass = icon(MagnifyingGlassIcon, 'search');
 export const MusicNote = icon(MusicNoteIcon);
 export const Palette = icon(PaletteIcon);
-export const PencilSimple = icon(PencilSimpleIcon);
-export const Pause = icon(PauseIcon);
-export const Play = icon(PlayIcon);
-export const Playlist = icon(PlaylistIcon);
+export const PencilSimple = icon(PencilSimpleIcon, 'edit');
+export const Pause = icon(PauseIcon, 'pause');
+export const Play = icon(PlayIcon, 'play');
+export const Playlist = icon(PlaylistIcon, 'add_to_playlist');
 export const Minus = icon(MinusIcon);
-export const Plus = icon(PlusIcon);
+export const Plus = icon(PlusIcon, 'add');
 export const PlusCircle = icon(PlusCircleIcon);
-export const Queue = icon(QueueIcon);
-export const Radio = icon(RadioIcon);
-export const Repeat = icon(RepeatIcon);
-export const RepeatOnce = icon(RepeatOnceIcon);
+export const Queue = icon(QueueIcon, 'add_to_queue');
+export const Radio = icon(RadioIcon, 'radio');
+export const Repeat = icon(RepeatIcon, 'repeat');
+export const RepeatOnce = icon(RepeatOnceIcon, 'repeat');
 export const Screencast = icon(ScreencastIcon);
-export const ShareNetwork = icon(ShareNetworkIcon);
-export const Shuffle = icon(ShuffleIcon);
-export const SkipForward = icon(SkipForwardIcon);
+export const ShareNetwork = icon(ShareNetworkIcon, 'share');
+export const Shuffle = icon(ShuffleIcon, 'shuffle');
+export const SkipForward = icon(SkipForwardIcon, 'next');
 export const SignIn = icon(SignInIcon);
 export const SignOut = icon(SignOutIcon);
 export const Sparkle = icon(SparkleIcon);
-export const SpeakerHigh = icon(SpeakerHighIcon);
+export const SpeakerHigh = icon(SpeakerHighIcon, 'volume');
 export const DeviceMobile = icon(DeviceMobileIcon);
-export const Devices = icon(DevicesIcon);
+export const Devices = icon(DevicesIcon, 'devices');
 export const Laptop = icon(LaptopIcon);
-export const SpeakerX = icon(SpeakerXIcon);
+export const SpeakerX = icon(SpeakerXIcon, 'muted');
 export const Trash = icon(TrashIcon);
 export const Flag = icon(FlagIcon);
 export const Prohibit = icon(ProhibitIcon);
-export const UploadSimple = icon(UploadSimpleIcon);
+export const UploadSimple = icon(UploadSimpleIcon, 'upload');
 export const UserCircle = icon(UserCircleIcon);
 export const Users = icon(UsersIcon);
 export const Warning = icon(WarningIcon);
 export const Waveform = icon(WaveformIcon);
-export const X = icon(XIcon);
+export const X = icon(XIcon, 'close');
 export const Moon = icon(MoonIcon);
 export const Timer = icon(TimerIcon);
+
+// the same pictures doing another job. Packs never draw the ones for removing, selling or support.
+export const Remove = icon(XIcon);
+export const Supporter = icon(HeartIcon);
+export const Docs = icon(BooksIcon);
+export const UploadTab = icon(PlusCircleIcon, 'upload');
+export const UpNext = icon(PlaylistIcon, 'queue');

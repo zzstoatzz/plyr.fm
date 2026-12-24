@@ -1,6 +1,6 @@
+import { isLocalPack, type LocalPack } from '@plyr/next-core/icon-pack-wearing';
 import type { IconPack } from '@plyr/next-core/icon-packs';
 import { prefs, setPrefs } from '$lib/prefs.svelte';
-import { isLocalPack, type LocalPack } from '$lib/storage/icon-pack-storage';
 import { takeOff, wear, wearLocal } from './wear';
 import { wornPack } from './worn.svelte';
 

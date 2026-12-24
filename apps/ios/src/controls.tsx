@@ -23,7 +23,7 @@ export function Action({ label, onPress, href, disabled, selected, primary, dest
     disabled={disabled} onPointerDown={press.onPointerDown} onPress={press.onPress} onPressIn={() => { press.onPressIn(); setPressed(true); }} onPressOut={() => { press.onPressOut(); setPressed(false); }}
     style={{ ...styles.button, backgroundColor: fill ?? (onAccentFill ? pressed ? theme.onAccent + '26' : 'transparent' : onArtwork ? pressed ? '#ffffff33' : '#00000059' : pressed ? theme.hover : selected ? theme.surface : 'transparent'), opacity: disabled ? 0.5 : pressed && fill ? 0.85 : 1,
       borderColor: fill ?? (onAccentFill ? theme.onAccent : onArtwork ? '#ffffff80' : selected ? theme.accent : theme.line) }}>
-    {Icon && <Icon size={18} color={ink} fill={primary ? ink : 'none'} />}
+    {Icon && <Icon size={18} color={ink} flat={!!fill} fill={primary ? ink : 'none'} />}
     <Text style={{ color: ink, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: '600', textAlign: 'center', textTransform: 'lowercase', flexShrink: 1 }}>{label}</Text>
   </Pressable>;
   return href ? <Link href={href} asChild>{control}</Link> : control;

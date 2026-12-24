@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { accountDoodles, doodleImage, DOODL, DOODL_PAD, exploreDoodles, hasDoodlePad, PLYR_DID, settleDoodle, type Doodle, type FreshDoodle } from '@plyr/next-core/icon-packs';
+	import { accountDoodles, doodleImage, DOODL, exploreDoodles, hasDoodlePad, padMessage, padUrl, PLYR_DID, settleDoodle, type Doodle, type FreshDoodle } from '@plyr/next-core/icon-packs';
 	import { sayFailure } from '@plyr/next-core/plain-error';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import LoadMore from '$lib/ui/LoadMore.svelte';
 	import type { SwappableIcon } from '@plyr/next-core/icons';
+	import { prefs } from '$lib/prefs.svelte';
+	import { paint } from './paint';
 	import { faces, lookUp } from '$lib/account/faces.svelte';
 
 	/** any drawing in doodl, or a new one from doodl's own pad */
@@ -55,8 +57,10 @@
 		failed = '';
 		try {
 			const settled = await settleDoodle(doodle);
-			if (settled) onpick(settled);
-			else failed = 'that drawing was just deleted. pick another.';
+			if (!settled) failed = 'that drawing was just deleted. pick another.';
+			// painted first, so a pick is only taken once there's something to show
+			else if (await paint(settled, slot, prefs)) onpick(settled);
+			else failed = 'that drawing is blank. pick another.';
 		} catch (error) { failed = sayFailure(error, "couldn't get that drawing. try again."); }
 		finally { picking = ''; }
 	}
@@ -74,13 +78,11 @@
 		setTimeout(() => { padSlow = !padReady; }, 8000);
 	}
 
-	// the pad signs nobody in and saves nothing: it hands the drawing over (doodl's docs/pad.md)
 	function received(event: MessageEvent) {
-		if (event.origin !== DOODL || !frame || event.source !== frame.contentWindow || typeof event.data !== 'string') return;
-		let message: { type?: unknown; png?: unknown; source?: unknown } | null;
-		try { message = JSON.parse(event.data); } catch { return; }
-		if (message?.type === 'doodl.pad.ready') padReady = true;
-		if (message?.type === 'doodl.pad.drawing' && typeof message.png === 'string' && typeof message.source === 'string') { drawing = false; onpick({ png: message.png, source: message.source }); }
+		if (event.origin !== DOODL || !frame || event.source !== frame.contentWindow) return;
+		const said = padMessage(event.data);
+		if (said === 'ready') padReady = true;
+		else if (said) { drawing = false; onpick(said); }
 	}
 
 	function hex(variable: string) {
@@ -90,11 +92,11 @@
 		context.fillStyle = getComputedStyle(probe).color;
 		context.fillRect(0, 0, 1, 1);
 		probe.remove();
-		return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(value => value.toString(16).padStart(2, '0')).join('');
+		return '#' + [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(value => value.toString(16).padStart(2, '0')).join('');
 	}
 	function pad() {
 		const theme = document.documentElement.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-		return `${DOODL_PAD}?${new URLSearchParams({ theme, accent: hex('--accent'), 'on-accent': hex('--on-accent') })}`;
+		return padUrl({ theme, accent: hex('--accent'), onAccent: hex('--on-accent') });
 	}
 </script>
 

@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { accountIconPacks, browseIconPacks, ICON_SLOTS, packPictures, PLYR_DID, type IconPack } from '@plyr/next-core/icon-packs';
+	import { accountIconPacks, browseIconPacks, packPictures, packSize, PLYR_DID, type IconPack } from '@plyr/next-core/icon-packs';
 	import { auth } from '$lib/auth';
 	import { faces, lookUp } from '$lib/account/faces.svelte';
 	import PagedListing from '$lib/catalog/PagedListing.svelte';
 	import IconColors from '$lib/icon-packs/IconColors.svelte';
 	import PackCard from '$lib/icon-packs/PackCard.svelte';
 	import { wearDraft, wearing, wearOurs, wearPack } from '$lib/icon-packs/wearing';
-	import { localPacks, type LocalPack } from '$lib/storage/icon-pack-storage';
+	import type { LocalPack } from '@plyr/next-core/icon-pack-wearing';
+	import { localPacks } from '$lib/storage/icon-pack-storage';
 
 	let account = $state.raw(auth.getAuth());
 	let drafts = $state.raw<LocalPack[]>([]);
@@ -22,7 +23,6 @@
 		const { did } = account;
 		void Promise.all([did, PLYR_DID].map(maker => maker ? accountIconPacks(maker).catch(() => []) : [])).then(found => { if (account.did === did) firsts = found.flat(); });
 	});
-	const size = (count: number) => count === ICON_SLOTS.length ? 'every icon' : count === 1 ? '1 icon' : `${count} icons`;
 	function by(did: string) {
 		if (did === account.did) return 'you';
 		if (did === PLYR_DID) return 'plyr.fm';
@@ -37,7 +37,7 @@
 
 <svelte:head><title>icon packs · plyr.fm</title></svelte:head>
 {#snippet card(pack: IconPack)}
-	<PackCard name={pack.name} note={[by(pack.did), size(pack.icons.length)].filter(Boolean).join(' · ')} icons={packPictures(pack)} on={wearing() === pack.uri}
+	<PackCard name={pack.name} note={[by(pack.did), packSize(pack.icons.length)].filter(Boolean).join(' · ')} icons={packPictures(pack)} on={wearing() === pack.uri}
 		href={resolve('/(app)/icon-packs/[did]/[rkey]', { did: pack.did, rkey: pack.rkey })} onwear={() => wearPack(pack)} />
 {/snippet}
 {#snippet everyone(packs: IconPack[])}

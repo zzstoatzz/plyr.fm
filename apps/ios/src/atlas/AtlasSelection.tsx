@@ -41,7 +41,7 @@ export function AtlasSelection({ point, maker, onClose }: { point: AtlasPoint; /
     </Round>}
     {maker && !track.error ? <Pressable accessibilityRole="button" accessibilityLabel={inside ? `${point.title} is in this playlist` : `Add ${point.title}`} disabled={!track.data || inside}
       onPress={() => track.data && maker.add(track.data)} style={({ pressed }) => [styles.add, { backgroundColor: theme.accent, opacity: !track.data || inside || pressed ? 0.7 : 1 }]}>
-      {inside ? <Check size={20} color={theme.onAccent} weight="bold" /> : <Plus size={20} color={theme.onAccent} weight="bold" />}
+      {inside ? <Check size={20} color={theme.onAccent} flat weight="bold" /> : <Plus size={20} color={theme.onAccent} flat weight="bold" />}
     </Pressable> : <Pressable accessibilityRole="button" accessibilityLabel="Close track" onPress={onClose} style={styles.close}>
       <X size={18} color={theme.muted} />
     </Pressable>}

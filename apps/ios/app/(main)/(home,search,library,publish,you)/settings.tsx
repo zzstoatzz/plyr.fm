@@ -17,6 +17,7 @@ import { useAppPreferences } from '../../../src/preference-context';
 import { DiscoverySettings } from '../../../src/discovery/DiscoverySettings';
 import { TealSettings } from '../../../src/TealSettings';
 import { refreshComments } from '../../../src/track-comments';
+import { useWornPack } from '../../../src/icon-packs/worn';
 import { sharePlaybackLog } from '../../../src/share-playback-log';
 
 const themes = ['system', 'light', 'dark'] as const;
@@ -30,6 +31,7 @@ export default function Settings() {
   const player = usePlayback();
   const { preferences, setPreferences, status, sync } = useAppPreferences();
   const theme = useAppearance();
+  const worn = useWornPack();
   const [picker, setPicker] = useState<Picker>();
   const [accent, setAccent] = useState<string>();
   const [error, setError] = useState<string>();
@@ -60,6 +62,7 @@ export default function Settings() {
       <SettingsRow label="accent color" value={accents.find(([, hex]) => hex === preferences.accent)?.[0] ?? preferences.accent} onPress={() => { setAccent(undefined); setPicker('accent'); }}>
         <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: preferences.accent }} />
       </SettingsRow>
+      <SettingsRow label="icons" value={preferences.iconPack ? worn?.name ?? 'an icon pack' : 'plyr.fm'} href="/icon-packs" />
     </SettingsSection>
     <SettingsSection title="playback" icon={Headphones}>
       {([

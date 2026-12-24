@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawnBox, inkOf, matchAccent, unlit, type Pixels } from '../src/icon-pack-pixels.ts';
-import { DOODL_ICON_PACK, draftFrom, hasIconPackGrant, ICON_PACK_SCOPE_PARTS, ICON_SLOTS, iconPackRecord, isIconPackUri, parseIconPack, PLYR_ICON_APP, saveIconPack, wearableIcons, type Doodle } from '../src/icon-packs.ts';
+import { drawnBox, fitted, inkOf, matchAccent, unlit, type Pixels } from '../src/icon-pack-pixels.ts';
+import { DOODL_ICON_PACK, draftFrom, hasIconPackGrant, ICON_PACK_SCOPE_PARTS, ICON_SLOTS, iconPackRecord, iconPackUri, isIconPackUri, padMessage, padUrl, parseIconPack, PLYR_ICON_APP, saveIconPack, wearableIcons, type Doodle } from '../src/icon-packs.ts';
+import { draftOf } from '../src/icon-pack-wearing.ts';
 import type { SwappableIcon } from '../src/icons.ts';
 import type { RepoRpc } from '../src/publishing/repo-rpc.ts';
 
@@ -100,4 +101,33 @@ test('the empty paper around a drawing is found', () => {
 	assert.deepEqual(drawnBox(image), { x: 1, y: 1, width: 3, height: 2 });
 	assert.equal(drawnBox({ ...image, data: new Uint8ClampedArray(80) }), null);
 	assert.equal(ICON_SLOTS.length, 31);
+});
+
+test('a drawing fills its square without the paper around it, and its edges keep their color', () => {
+	const red = [200, 30, 40, 255] as const, none = [255, 255, 255, 0] as const;
+	const drawn = pixels(...Array.from({ length: 36 }, (_, at) => [...(at % 6 >= 1 && at % 6 < 5 && at >= 12 && at < 24 ? red : none)] as [number, number, number, number]));
+	const icon = fitted({ ...drawn, width: 6, height: 6 }, 8)!;
+	assert.deepEqual([icon.width, icon.height], [8, 8]);
+	assert.deepEqual(drawnBox(icon)?.width, 8);
+	for (let index = 0; index < 64; index++) if (at(icon, index)[3]) assert.deepEqual(at(icon, index).slice(0, 3), [200, 30, 40]);
+	assert.equal(at(icon, 3)[3], 0);
+	assert.equal(at(icon, 3 * 8 + 3)[3], 255);
+	assert.equal(fitted(pixels([255, 255, 255, 0]), 8), null);
+});
+
+test('the pad is heard only when it says something plyr.fm knows', () => {
+	assert.equal(padMessage('{"type":"doodl.pad.ready"}'), 'ready');
+	assert.deepEqual(padMessage('{"type":"doodl.pad.drawing","png":"a","source":"{}","more":1}'), { png: 'a', source: '{}' });
+	for (const other of ['{"type":"doodl.pad.drawing","png":"a"}', '{"type":"hello"}', 'null', 'not json', { type: 'doodl.pad.ready' }]) assert.equal(padMessage(other), undefined);
+	assert.equal(padUrl({ theme: 'dark', accent: '#6a9fff', onAccent: '#0a0a0a' }), 'https://doodl.waow.tech/pad.html?theme=dark&accent=6a9fff&on-accent=0a0a0a');
+});
+
+test('changing icons goes on with what this device kept', async () => {
+	const mine = { id: 'draft:1', name: 'mine', icons: {} }, edited = { id: 'draft:2', name: 'gouache', icons: {}, editing: { uri: iconPackUri('did:plc:me', 'abc'), cid: 'c' } };
+	const kept = async () => [mine, edited];
+	assert.deepEqual(await draftOf('draft:1', null, kept), { id: 'draft:1', draft: { name: 'mine', icons: {} } });
+	assert.equal((await draftOf(edited.editing.uri, 'did:plc:me', kept))?.id, 'draft:2');
+	assert.equal((await draftOf('', null, kept))?.id, '');
+	assert.equal(await draftOf('draft:9', null, kept), null);
+	await assert.rejects(draftOf('draft:1', null, async () => { throw new Error('no storage'); }));
 });

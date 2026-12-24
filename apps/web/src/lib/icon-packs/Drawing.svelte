@@ -2,7 +2,8 @@
 		import type { SwappableIcon } from '@plyr/next-core/icons';
 	import { prefs } from '$lib/prefs.svelte';
 	import Doodle from '$lib/ui/Doodle.svelte';
-	import { paint, type Picture } from './paint';
+	import type { Picture } from '@plyr/next-core/icon-pack-wearing';
+	import { paint } from './paint';
 
 	/** a doodl drawing the way you'd wear it: in your accent color, or as drawn */
 	let { picture, slot, size = 34 }: { picture: Picture; slot?: SwappableIcon; size?: number } = $props();

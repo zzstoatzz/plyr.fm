@@ -7,14 +7,14 @@ import { NO_STORES, productLine, productsFor, singleInstead, singleInsteadLine, 
 import { accessProblem, downloadChoices, downloadsFor, onlyYou, sameProduct, sellProblem, setReceipt, setWay, wayProblem, type AccessDraft, type UploadOptions, type WayDraft } from '@plyr/next-core/publishing/upload-access';
 import { useAppearance } from '../appearance';
 import { Action, InlineLink, inputFontSize } from '../controls';
-import { CaretDown, Check, Globe, Heart, Lock, Plus, Tag, UserCircle, Users, X, type Icon } from '../icons';
+import { CaretDown, Check, Globe, Lock, Plus, Tag, UserCircle, Users, Remove, Supporter, type Icon } from '../icons';
 import { Sheet } from '../Sheet';
 import { Text } from '../Text';
 import { myStores } from '../access/stores';
 import { useRadioGroup } from '../behaviors/use-radio-group';
 import { FieldError, SwitchRow } from './UploadPieces';
 
-const ICONS: Record<Choice, Icon> = { bought: Tag, supporter: Heart, signedIn: UserCircle, members: Users };
+const ICONS: Record<Choice, Icon> = { bought: Tag, supporter: Supporter, signedIn: UserCircle, members: Users };
 
 /** who can listen, one list: everyone or only you on their own, or any mix of the people between them. the same section in upload, album upload and edit track. */
 export function AccessSection({ access, onChange, options, onOptions, plyrStorage, needsSettings, title, disabled, checked, needsSignIn, selling = true, warning, locked, returnTo = '/upload', album, shared = !!album, onStores }: {
@@ -99,7 +99,7 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
             <Text style={type(14, theme.accent, '600')}>plyr.fm $</Text>
             <TextInput accessibilityLabel="price, in US dollars" value={purchase.price} placeholder="5" placeholderTextColor={theme.faint} keyboardType="decimal-pad" editable={!disabled}
               onChangeText={price => update({ kind: 'purchase', price })} style={{ minWidth: 40, color: theme.accent, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale) }} />
-            <Pressable accessibilityRole="button" accessibilityLabel="stop selling on plyr.fm" disabled={disabled} hitSlop={12} onPress={() => onChange(setWay(access, 'purchase', false))}><X size={16} color={theme.accent} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="stop selling on plyr.fm" disabled={disabled} hitSlop={12} onPress={() => onChange(setWay(access, 'purchase', false))}><Remove size={16} color={theme.accent} /></Pressable>
           </View>}
           {!!stores.open.length && !stores.stores.length && <Text style={type(14, theme.muted)}><InlineLink href="/get-paid">connect your store</InlineLink></Text>}
           {instead && <Text style={type(13, theme.muted)}>{singleInsteadLine(instead, formatPrice)} <Text accessibilityRole="button" disabled={disabled} onPress={pickSingle} style={{ color: theme.accent, textDecorationLine: 'underline' }}>pick it</Text></Text>}
@@ -132,7 +132,7 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
           <TextInput ref={node => { fields.current.sell = node; }} accessibilityLabel="where else you sell it, a link" value={options.sell.url} placeholder="https://you.bandcamp.com/track/…"
             placeholderTextColor={theme.faint} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!disabled}
             onChangeText={url => onOptions({ ...options, sell: { ...options.sell!, url } })} style={[line(!!sellIssue), { flexBasis: 0, minWidth: 0 }]} />
-          <Pressable accessibilityRole="button" accessibilityLabel="remove where else you sell it" disabled={disabled} hitSlop={13} onPress={() => onOptions({ ...options, sell: undefined })}><X size={18} color={theme.muted} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="remove where else you sell it" disabled={disabled} hitSlop={13} onPress={() => onOptions({ ...options, sell: undefined })}><Remove size={18} color={theme.muted} /></Pressable>
         </View>
         {sellIssue && <FieldError>{sellIssue}</FieldError>}
         {needsSettings && <><FieldError>sign in again to save buy links.</FieldError><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: returnTo } }} /></>}

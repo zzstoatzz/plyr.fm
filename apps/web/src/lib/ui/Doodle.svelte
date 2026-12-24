@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Painted } from '$lib/icon-packs/worn.svelte';
+	import type { Painted } from '@plyr/next-core/icon-pack-wearing';
 
 	/** a drawing in the box one of plyr.fm's icons would take, a little larger since drawings carry less weight */
 	let { icon, size = 22, name }: { icon: Painted; size?: number; name?: string } = $props();

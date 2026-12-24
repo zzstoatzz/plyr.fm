@@ -54,7 +54,7 @@ export function PinnedCollection({ title, href, tracks, failed, liked = false, o
     <Pressable accessibilityRole="button" accessibilityLabel={`${pause ? 'Pause' : 'Play'} ${title}`} disabled={!list.length}
       onPress={() => press(() => onPlay(list[0], list, title))}
       style={({ pressed }) => [styles.round, { backgroundColor: theme.accent, opacity: !list.length ? 0.45 : pressed ? 0.8 : 1 }]}>
-      <Glyph size={20} weight="fill" color={theme.onAccent} />
+      <Glyph size={20} weight="fill" color={theme.onAccent} flat />
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={`Shuffle ${title}`} disabled={list.length < 2}
       onPress={() => { const order = shuffled(list); onPlay(order[0], order, title); }}
