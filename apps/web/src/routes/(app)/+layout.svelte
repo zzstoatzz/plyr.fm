@@ -468,12 +468,10 @@
 		.brand-row, .nav-spacer, aside, nav .desktop-only { display: none; }
 		nav { z-index: 9; position: fixed; inset: auto 0.75rem var(--tab-gap); min-height: 0; height: 4rem; flex-direction: row; align-items: center; gap: 0; padding: 0 0.375rem; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 2rem; background: color-mix(in srgb, var(--surface) 72%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); box-shadow: 0 0.625rem 1.875rem rgb(0 0 0 / 0.18); }
 		nav :is(a, button) { flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 0.125rem; height: 3.375rem; min-height: 0; padding: 0.125rem; border-radius: 1.6875rem; font: 600 var(--t-10-5)/1.2 system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
-		nav :is(a, button) :global(svg) { width: 1.5rem; height: 1.5rem; }
 		nav :is(a, button) span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 		nav :is(a, button):hover { background: none; }
 		nav :is(a, button).active, nav :is(a, button).active:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 700; }
 		nav :is(a, button):focus-visible { outline-offset: -3px; }
-		nav .account .profile-avatar, nav .account .profile-avatar :global(svg) { width: 1.5rem; height: 1.5rem; }
 		nav a.account { -webkit-touch-callout: none; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
 		dialog:not(.shortcuts) { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
 		dialog.now-sheet { overscroll-behavior: contain; }

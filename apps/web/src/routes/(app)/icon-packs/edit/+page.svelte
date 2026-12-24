@@ -130,7 +130,7 @@
 						{#each group.icons as item (item)}
 							{@const drawn = editor.draft.icons[item]}
 							<button type="button" data-slot={item} class:drawn aria-pressed={slot === item} aria-label={`change ${iconLabel(item)}`} onclick={() => { slot = item; }}>
-								<span class="mark">{#if drawn}<Drawing picture={drawn} slot={item} />{:else}<Icon name={item} size={26} own />{/if}</span>
+								<span class="mark">{#if drawn}<Drawing picture={drawn} slot={item} size={44} />{:else}<Icon name={item} size={26} own />{/if}</span>
 								<span class="truncate">{iconLabel(item)}</span>
 							</button>
 						{/each}
@@ -139,7 +139,7 @@
 			</div>
 			<section class="tray" aria-label={`drawings for ${iconLabel(slot)}`}>
 				<header>
-					{#if picture}<Drawing {picture} {slot} size={26} />{:else}<Icon name={slot} size={24} own />{/if}
+					{#if picture}<Drawing {picture} {slot} size={32} />{:else}<Icon name={slot} size={24} own />{/if}
 					<strong>{iconLabel(slot)}</strong>
 					<button type="button" class="icon-button" aria-label="previous icon" onclick={() => step(-1)}><Icon name="back" size={19} /></button>
 					<button type="button" class="icon-button" aria-label="next icon" onclick={() => step(1)}><Icon name="chevron" size={19} /></button>
@@ -174,11 +174,11 @@
 	.work { display: grid; grid-template-columns: minmax(0, 1fr) 21.5rem; gap: 1.6rem; align-items: start; }
 	h2 { margin: 0 0 0.5rem; color: var(--faint); font-size: var(--t-14); }
 	.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); gap: 0.5rem; margin-bottom: 1.2rem; }
-	.cells button { display: grid; justify-items: center; align-content: start; gap: 0.5rem; min-width: 0; padding: 0.9rem 0.2rem 0.55rem; border: 1px solid var(--line); border-radius: 0.85rem; background: none; color: var(--faint); font-size: var(--t-12-8); }
+	.cells button { display: grid; justify-items: center; align-content: start; gap: 0.3rem; min-width: 0; padding: 0.7rem 0.2rem 0.55rem; border: 1px solid var(--line); border-radius: 0.85rem; background: none; color: var(--faint); font-size: var(--t-12-8); }
 	.cells .drawn { background: var(--surface); color: var(--text); }
 	.cells [aria-pressed='true'] { box-shadow: 0 0 0 2px var(--accent); }
 	.cells .truncate { max-width: 100%; }
-	.mark { display: grid; place-items: center; height: 2.25rem; }
+	.mark { display: grid; place-items: center; height: 2.75rem; }
 	.tray { position: sticky; top: 1rem; display: flex; flex-direction: column; height: min(37rem, calc(100dvh - var(--dock) - 3rem)); border: 1px solid var(--line); border-radius: 1.1rem; background: var(--surface); }
 	.tray header { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.5rem 0.2rem 1rem; }
 	.tray strong { flex: 1; font-size: var(--t-17-6); }

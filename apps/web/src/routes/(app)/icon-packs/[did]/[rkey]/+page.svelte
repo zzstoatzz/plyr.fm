@@ -83,7 +83,7 @@
 				{#each drawn as slot (slot)}
 					{@const icon = icons.get(slot)!}
 					<li>
-						<Drawing picture={{ did: artistOf(icon.drawing.uri), image: icon.image }} {slot} size={40} />
+						<Drawing picture={{ did: artistOf(icon.drawing.uri), image: icon.image }} {slot} size={50} />
 						<span class="truncate">{iconLabel(slot)}</span>
 						{#if lonely(slot)}<small>needs {iconLabel(lonely(slot)!)} too</small>{/if}
 					</li>
@@ -109,7 +109,7 @@
 	.actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1rem; }
 	h2 { margin: 1.6rem 0 0.6rem; font-size: var(--t-16); }
 	ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.4rem, 1fr)); gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
-	li { display: grid; justify-items: center; align-content: start; gap: 0.6rem; min-width: 0; padding: 1rem 0.3rem 0.6rem; border-radius: 0.85rem; background: var(--surface); font-size: var(--t-12-8); }
+	li { display: grid; justify-items: center; align-content: start; gap: 0.35rem; min-width: 0; padding: 0.8rem 0.3rem 0.6rem; border-radius: 0.85rem; background: var(--surface); font-size: var(--t-12-8); }
 	li .truncate { max-width: 100%; }
 	li small { color: var(--faint); text-align: center; }
 	.confirm { display: grid; gap: 1rem; justify-items: start; padding: 0.2rem 1.25rem 0.75rem; }

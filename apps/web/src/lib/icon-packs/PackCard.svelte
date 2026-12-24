@@ -16,7 +16,7 @@
 	<div class="face" aria-hidden="true">
 		{#each face as slot (slot)}
 			{@const picture = icons[slot]}
-			{#if picture}<Drawing {picture} {slot} size={38} />{:else}<span class="ours"><Icon name={slot} size={30} own /></span>{/if}
+			{#if picture}<Drawing {picture} {slot} size={50} />{:else}<span class="ours"><Icon name={slot} size={30} own /></span>{/if}
 		{/each}
 	</div>
 	<div class="foot">
@@ -31,8 +31,8 @@
 	li.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 	.wear { position: absolute; inset: 0; border: 0; border-radius: inherit; background: none; }
 	.wear:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
-	.face { display: grid; grid-template-columns: repeat(5, 1fr); place-items: center; gap: 1.25rem 0.4rem; padding: 1.6rem 1.1rem; background: var(--raised); pointer-events: none; }
-	.ours { display: grid; place-items: center; width: 2.375rem; height: 2.375rem; color: var(--faint); }
+	.face { display: grid; grid-template-columns: repeat(5, 1fr); place-items: center; gap: 0.6rem 0.2rem; padding: 1.2rem 0.8rem; background: var(--raised); pointer-events: none; }
+	.ours { display: grid; place-items: center; width: 3.125rem; height: 3.125rem; color: var(--faint); }
 	.foot { display: flex; align-items: center; gap: 0.75rem; min-height: 4.25rem; padding: 0.7rem 0.8rem 0.7rem 1.1rem; pointer-events: none; }
 	.foot a { position: relative; pointer-events: auto; }
 	.text { display: grid; flex: 1; justify-items: start; min-width: 0; }

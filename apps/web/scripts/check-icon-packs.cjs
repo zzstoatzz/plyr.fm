@@ -128,6 +128,8 @@ async function doodl(page) {
       const atlas = page.locator('nav a[href="/atlas"]').filter({ visible: true });
       if (await atlas.count()) assert.equal(await atlas.first().locator('.doodle').count(), 0, 'a deleted drawing is not worn');
       await shoot(page, `home-${size}`);
+      // a drawing stays inside its icon's box, so it can't spill over a button or into the words under it
+      assert.deepEqual(await page.locator('.doodle').filter({ visible: true }).evaluateAll(nodes => nodes.filter(node => parseFloat(getComputedStyle(node, '::before').width) > node.offsetWidth).map(node => node.dataset.icon)), []);
 
       // someone else's pack, from its link, then changed: that makes it yours
       await page.goto(origin + `/icon-packs/${drawer}/3n5cyluqj562q`);
