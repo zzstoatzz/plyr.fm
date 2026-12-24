@@ -18,12 +18,15 @@
 	import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 	import { compactCount } from './listening/format';
 	import { api } from './api';
-	import { offerFor, offerLabel, type Offer } from '@plyr/next-core/selling';
+	import { offerFor, offerLabel, supportLink, type Offer } from '@plyr/next-core/selling';
 	import { releaseOwned } from '$lib/ownership.svelte';
 	import { page } from '$app/state';
 	import { withAdded } from '@plyr/next-core/collections/playlist-making';
 	import PlaylistAdd from './collections/PlaylistAdd.svelte';
 	import { addingTo, doneAdding, live } from './collections/playlist-making';
+	import { closedRelease } from '@plyr/next-core/access/policy';
+	import { authConfig } from '$lib/auth-config';
+	import WaysIn from '$lib/access/WaysIn.svelte';
 	import OwnedLine from '$lib/access/OwnedLine.svelte';
 	import { shareLink } from '$lib/share';
 
@@ -51,12 +54,13 @@
 		untrack(() => { void (onlyYou ? reload?.() : invalidateAll()); });
 	});
 	let offer = $state.raw<Offer>();
+	let support = $state<string>();
 	// a receipt for this release (or being its artist) replaces the buy link with "you bought this"
 	const bought = releaseOwned(() => onlyYou ? undefined : { uri: indexed.record.uri, artist: indexed.owner.did, track: tracks[0]?.id });
 	onMount(() => {
 		if (onlyYou) return;
 		const controller = new AbortController();
-		api.artist(indexed.owner.did, controller.signal).then(artist => { offer = offerFor(artist, [indexed.record.uri]); }).catch(() => {});
+		api.artist(indexed.owner.did, controller.signal).then(artist => { offer = offerFor(artist, [indexed.record.uri]); support = supportLink(artist); }).catch(() => {});
 		return () => controller.abort();
 	});
 	onMount(() => auth.subscribe(() => {
@@ -88,6 +92,9 @@
 	// the play label goes to plyr.fm's queue service, so an only-you playlist's name never does
 	const playLabel = $derived(onlyYou ? 'playlist' : title);
 	const tracks = $derived(list.members.flatMap(member => member.track ? [member.track] : []));
+	// an album closed to this listener says how to get in, as its tracks' own pages do; that covers the buy link too
+	const closed = $derived(!onlyYou && list.object === 'album' && account.did !== list.owner.did ? closedRelease(tracks, authConfig.AUDIO_SPACE_TYPE) : undefined);
+	let admitted = $state(false);
 	const seconds = $derived(tracks.reduce((total, track) => total + (track.metadata.duration_seconds ?? 0), 0));
 	const year = $derived(list.object === 'album' ? new Date(list.metadata.created_at).getFullYear() : NaN);
 	const owner = $derived(list.owner.profile);
@@ -139,11 +146,12 @@
 			<div class="actions">
 				<PlayButton class="hero-pill primary" text name={title} context={tracksContext(tracks)} disabled={!tracks.length} start={() => player.play(tracks[0], tracks, playLabel)} />
 				{#if bought.current}<OwnedLine owned={bought.current} />
-				{:else if offer}<a class="hero-pill buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" /> <span>buy · {offerLabel(offer)}</span></a>{/if}
+				{:else if offer && (!closed || admitted)}<a class="hero-pill buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" /> <span>buy · {offerLabel(offer)}</span></a>{/if}
 				<button type="button" class="hero-pill" aria-label={`Add ${title} to queue`} disabled={!tracks.length || !player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={addToQueue}><Icon name="add_to_queue" /> <span class="long">Add to queue</span><span class="short">Queue</span></button>
 				{#if tracks.length > 1}<button type="button" class="hero-round" aria-label={`Shuffle ${title}`} onclick={shuffle}><Icon name="shuffle" /></button>{/if}
 				{#if !onlyYou}<button type="button" class="hero-round" aria-label={`Share ${title}`} onclick={share}><Icon name="share" /></button>{/if}
 			</div>
+			{#if closed && !bought.current}<WaysIn track={closed} {offer} {support} bind:admitted />{/if}
 			{#if owned && !editing}<button type="button" class="text-button edit" disabled={saving} onclick={() => { editing = true; }}>edit {list.object}</button>{/if}
 			{#if copied}<p role="status" class="subtle">link copied</p>{/if}
 			{#if queueRequest === list.record.uri && player.snapshot.queueError}<p role="status" class="state">{player.snapshot.queueError}</p>{/if}

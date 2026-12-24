@@ -10,13 +10,16 @@
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import PlayButton from '$lib/ui/PlayButton.svelte';
+  import ClosedLine from './ClosedLine.svelte';
   import PlayingWave from '$lib/ui/PlayingWave.svelte';
 
-  import { canEmbed, embedArtwork, type catalogEmbed } from './catalog';
+  import { canEmbed, closedEmbed, embedArtwork, type catalogEmbed } from './catalog';
 
   let { data }: { data: Awaited<ReturnType<typeof catalogEmbed>> } = $props();
   const playable = $derived(data.tracks.filter(canEmbed));
-  const cover = $derived(!data.tracks[0] || canEmbed(data.tracks[0]) ? data.artwork ?? undefined : undefined);
+  const cover = $derived(!data.tracks[0] || canEmbed(data.tracks[0]) || closedEmbed(data.tracks[0]) ? data.artwork ?? undefined : undefined);
+  // nothing here plays for everyone: the bar says why and shows the way in
+  const closed = $derived(playable.length ? undefined : data.tracks.find(closedEmbed));
   const context = $derived(tracksContext(playable));
   const started = $derived(contextState(context) !== 'idle');
   // what the bar shows: the track that is on, or the one its play button starts with
@@ -50,9 +53,10 @@
         <span class="thumb"><Artwork src={embedArtwork(track)} /></span>
         <span class="name">
           <span class="truncate">{track.metadata.title}</span>
-          <span class="by truncate">{canEmbed(track) ? artistName(track) : 'playback unavailable'}</span>
+          <span class="by truncate">{canEmbed(track) || closedEmbed(track) ? artistName(track) : 'playback unavailable'}</span>
         </span>
-        {#if canEmbed(track)}<span class="state">{#if playState === 'playing'}<PlayingWave />{:else}<Icon name={showsPause(playState) ? 'pause' : 'play'} size={16} />{/if}</span>{/if}
+        {#if canEmbed(track)}<span class="state">{#if playState === 'playing'}<PlayingWave />{:else}<Icon name={showsPause(playState) ? 'pause' : 'play'} size={16} />{/if}</span>
+        {:else if closedEmbed(track)}<span class="state"><Icon name="lock" size={14} /></span>{/if}
       </button>
     {:else}<p class="empty subtle">no tracks available.</p>{/each}
   </div>
@@ -71,6 +75,8 @@
         <button class="icon-button" type="button" aria-label="Next track" disabled={!started || player.index + 1 >= player.queue.length} onclick={() => player.next()}><Icon name="next" size={18} /></button>
       </div>
     </div>
+  {:else if closed}
+    <div class="bar closed" data-testid="embed-closed"><ClosedLine track={closed} href={data.href} /></div>
   {/if}
 </section>
 
@@ -100,6 +106,7 @@
 
   /* the seek bar is the line between the list and the player */
   .bar { min-width: 0; }
+  .closed { padding-top: 0.6rem; border-top: 1px solid var(--line); }
   .now { display: flex; gap: 0.15rem; align-items: center; }
   .now .name { padding-inline: 0.5rem 0.25rem; }
   .now .name a { font-weight: 700; }

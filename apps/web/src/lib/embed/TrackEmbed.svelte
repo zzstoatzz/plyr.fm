@@ -8,7 +8,8 @@
   import { artistName, trackHref } from '$lib/tracks';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon from '$lib/ui/Icon.svelte';
-  import { canEmbed, embedArtwork } from './catalog';
+  import ClosedLine from './ClosedLine.svelte';
+  import { canEmbed, closedEmbed, embedArtwork } from './catalog';
 
   let { track, autoplay }: { track: Track; autoplay: boolean } = $props();
   let context = $derived(tracksContext([track]));
@@ -40,7 +41,8 @@
     </button>
     <div class="meta">
       <a class="title truncate" href={trackHref(track)} target="_blank" rel="noopener">{track.metadata.title}</a>
-      <span class="subtle truncate">{!allowed ? 'playback unavailable in this embed' : problem || artistName(track)}</span>
+      {#if closedEmbed(track)}<ClosedLine {track} href={trackHref(track)} />
+      {:else}<span class="subtle truncate">{!allowed ? 'playback unavailable in this embed' : problem || artistName(track)}</span>{/if}
       {#if active && allowed}<Scrub />{/if}
     </div>
     <a class="brand" href="/" target="_blank" rel="noopener">plyr.fm</a>

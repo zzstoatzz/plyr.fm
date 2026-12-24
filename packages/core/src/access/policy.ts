@@ -44,6 +44,11 @@ export function isOpen(track: Track): boolean {
   return !track.access.space_uri && !track.access.gate && (track.access.visibility === 'public' || track.access.visibility === 'unlisted');
 }
 
+/** the first track of an album whose every track is closed: its rules are the album's. undefined when any of it plays for everyone */
+export function closedRelease(tracks: Track[], audioSpaceType: string): Track | undefined {
+  return tracks.length && tracks.every(track => trackSpace(track, audioSpaceType)) ? tracks[0] : undefined;
+}
+
 /** spaces named by their legacy gate keep working until the artist writes a policy */
 export function implicitRule(space: string): Rule | undefined {
   const skey = spaceParts(space)?.skey;

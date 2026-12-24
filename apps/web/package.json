@@ -34,6 +34,7 @@
     "check:track-row": "node scripts/check-track-row.cjs",
     "check:page-fit": "node scripts/check-page-fit.cjs",
     "check:lost": "node scripts/check-lost.cjs",
+    "check:sold-album": "node scripts/check-sold-album.cjs",
     "check:handle-typeahead": "node scripts/check-handle-typeahead.cjs"
   },
   "devDependencies": {

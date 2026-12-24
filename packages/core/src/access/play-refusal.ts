@@ -30,11 +30,13 @@ export function buyWay(ways: WayIn[]): WayIn | undefined {
  */
 export function playRefusal(error: string, artist: string, ways?: WayIn[]): PlayRefusal {
   const block = listenBlock(error);
+  const buy = ways && buyWay(ways);
+  // signing in alone wouldn't open it, so a listener who hasn't is told it's sold, not only that it wants an account
+  if (block === 'sign-in' && buy?.url) return { message: `${artist} sells this one. sign in if you own it`, type: 'info', action: { kind: 'buy', label: 'buy it', url: buy.url } };
   if (block === 'sign-in') return { message: 'this track requires an account', type: 'info', action: { kind: 'sign-in', label: 'sign in' } };
   if (block === 'reconnect') return { message: 'your sign-in is out of date', type: 'info', action: { kind: 'sign-in', label: 'sign in again' } };
   if (block === 'unsupported-host') return { message: 'your hosting provider can’t open private tracks yet', type: 'info' };
   if (block === 'no-access') {
-    const buy = ways && buyWay(ways);
     return {
       message: `${artist} shares this one with some people`,
       type: 'info',

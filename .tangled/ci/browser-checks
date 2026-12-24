@@ -9,7 +9,7 @@ checks="
 shell|node scripts/check-shell.cjs
 queue|node scripts/check-queue-gestures.cjs && node scripts/check-queue-suggestions.cjs
 restoration|node scripts/check-desktop-restoration.cjs && node scripts/check-restored-listening.cjs
-embed|bun run check:embed-live && bun run check:embed
+embed|bun run check:sold-album && bun run check:embed-live && bun run check:embed
 radio|bun run check:radio
 player-transition|bun run check:player-transition
 player-presentation|bun run check:player-presentation && bun run check:likers && bun run check:track-row && bun run check:page-fit && bun run check:playing-levels && node scripts/check-listen-blocked.cjs && node scripts/check-track-mentions.cjs

@@ -2,13 +2,19 @@ import { PlainError } from '@plyr/next-core/plain-error';
 import type { Track } from '@plyr/next-core/api';
 import { collectionArtwork, trackArtwork } from '@plyr/next-core/artwork';
 import { resolve } from '$app/paths';
+import { isOpen } from '@plyr/next-core/access/policy';
 import { api } from '$lib/api';
 
+const adult = (track: Track) => [track.moderation?.self_labels, track.moderation?.operator_labels]
+  .some(labels => labels?.some(label => label === 'sexual' || label === 'porn'));
+
 export function canEmbed(track: Track) {
-  return track.access.visibility === 'public'
-    && !track.access.space_uri && !track.access.gate
-    && ![track.moderation?.self_labels, track.moderation?.operator_labels]
-      .some(labels => labels?.some(label => label === 'sexual' || label === 'porn'));
+  return isOpen(track) && track.access.visibility === 'public' && !adult(track);
+}
+
+/** listed for everyone, playing only for some: its embed says so and shows the way in */
+export function closedEmbed(track: Track) {
+  return !!track.access.space_uri && !adult(track);
 }
 
 interface EmbedCatalog {
@@ -39,5 +45,5 @@ export async function catalogEmbed(kind: 'album' | 'playlist' | 'artist', id: st
 }
 
 export function embedArtwork(track: Track) {
-  return canEmbed(track) ? trackArtwork(track) : undefined;
+  return canEmbed(track) || closedEmbed(track) ? trackArtwork(track) : undefined;
 }

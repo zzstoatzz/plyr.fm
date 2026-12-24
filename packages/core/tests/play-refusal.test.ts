@@ -29,6 +29,11 @@ test('sign-in blocks say so once, the action carries the words', () => {
   const signIn = playRefusal(new ListenBlocked('sign-in').message, 'x');
   assert.equal(signIn.action?.kind, 'sign-in');
   assert.doesNotMatch(signIn.message, /sign in/);
+  const sold = playRefusal(new ListenBlocked('sign-in').message, 'incognitothief', [way('receipt', 'https://bazaar.example/item/1')]);
+  assert.equal(sold.message, 'incognitothief sells this one. sign in if you own it');
+  assert.equal(sold.action?.kind, 'buy');
+  // a plain buy link doesn't open it, so signing in is still the thing to do
+  assert.equal(playRefusal(new ListenBlocked('sign-in').message, 'x', [way('buy', 'https://shop.example/link')]).action?.kind, 'sign-in');
   const reconnect = playRefusal(new ListenBlocked('reconnect').message, 'x');
   assert.equal(reconnect.action?.label, 'sign in again');
   assert.doesNotMatch(reconnect.message, /sign in/);
