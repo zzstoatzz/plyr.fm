@@ -1,5 +1,6 @@
 // Live: two tabs of one signed-in account. The tab that isn't playing names the one that is, shows its play state,
-// its pause steers that tab, and "listen here" brings the sound over. Media elements are muted; the check pauses at the end.
+// its pause steers that tab, and "listen here" brings the sound over. A track pressed while the account queue is slow
+// shows its own start, not where the last one was. Media elements are muted; the check pauses at the end.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -19,6 +20,12 @@ function recordMedia() {
 		this.muted = true;
 		if (!window.__media.includes(this)) window.__media.push(this);
 		return play.call(this);
+	};
+	// while `__held` is a list, a pressed track waits in it instead of reaching the account queue
+	const send = WebSocket.prototype.send;
+	WebSocket.prototype.send = function (data) {
+		if (window.__held && String(data).includes('"playContext"')) window.__held.push(() => send.call(this, data));
+		else send.call(this, data);
 	};
 }
 // every play either tab reports, with what the api made of it
@@ -145,6 +152,20 @@ try {
 	assert.equal(again.occurrence, counted.occurrence, 'one listen across two tabs must be one play');
 	assert.equal(again.status, 'duplicate');
 	console.log('one listen across two tabs: one play');
+
+	const scrubber = dock.getByRole('slider', { name: 'Playback position' });
+	assert.ok(Number(await scrubber.inputValue()) > 10, 'the last track is well under way');
+	const next = await firstOpenPlay(second.locator('main').getByRole('button', { name: /^Play / }), new Set([...await closedTrackTitles(), title]));
+	await second.evaluate(() => { window.__held = []; });
+	await next.control.click();
+	await second.waitForFunction(() => window.__held.length > 0, null, { timeout: 10_000 });
+	await dock.getByText(next.title, { exact: true }).first().waitFor();
+	assert.equal(Number(await scrubber.inputValue()), 0, 'a pressed track must not show where the last one was');
+	await second.screenshot({ path: path.join(output, 'pressed-while-slow.png') });
+	await second.evaluate(() => { const held = window.__held; window.__held = undefined; for (const go of held) go(); });
+	await heard(second, 'the pressed track once the queue answers');
+	assert.ok(Number(await scrubber.inputValue()) < 10, 'the pressed track plays from its start');
+	console.log(`pressed "${next.title}" with the queue slow: the scrubber waited at the start`);
 } finally {
 	for (const page of [second, first]) {
 		const pause = page?.getByTestId('player-dock').getByRole('button', { name: 'Pause', exact: true });
