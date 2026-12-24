@@ -27,8 +27,8 @@ async function main() {
   const port = probe.address().port;
   await new Promise(resolve => probe.close(resolve));
   const secret = randomBytes(32).toString('hex');
-  const environment = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', PORT: String(port), DOCKET_URL: process.env.UPLOAD_TEST_REDIS_URL || 'redis://127.0.0.1:6380/0', TRACK_COLLECTION_NSID: 'fm.plyr.dev.track', LIST_COLLECTION_NSID: 'fm.plyr.dev.list', PROFILE_COLLECTION_NSID: 'fm.plyr.dev.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.dev.like', PLC_DIRECTORY_URL: `http://127.0.0.1:${directory.address().port}`, UPLOAD_BASE_URL: 'https://audio.example', UPLOAD_CAPABILITY_SECRET: secret };
-  assert.equal(new URL(environment.DOCKET_URL).hostname, '127.0.0.1');
+  const environment = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', PORT: String(port), JAM_REDIS_URL: process.env.UPLOAD_TEST_REDIS_URL || 'redis://127.0.0.1:6380/0', TRACK_COLLECTION_NSID: 'fm.plyr.dev.track', LIST_COLLECTION_NSID: 'fm.plyr.dev.list', PROFILE_COLLECTION_NSID: 'fm.plyr.dev.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.dev.like', PLC_DIRECTORY_URL: `http://127.0.0.1:${directory.address().port}`, UPLOAD_BASE_URL: 'https://audio.example', UPLOAD_CAPABILITY_SECRET: secret };
+  assert.equal(new URL(environment.JAM_REDIS_URL).hostname, '127.0.0.1');
   for (const key of ['DATABASE_URL', 'WORKER_DATABASE_URL', 'FLY_APP_NAME', 'FLY_PROCESS_GROUP', 'JAM_TEST_MODE', 'JAM_TEST_PDS_ORIGIN']) delete environment[key];
   const child = spawn(path.resolve(__dirname, '../zig-out/bin/plyr-backend'), [], { env: environment, stdio: ['ignore', 'ignore', 'inherit'] });
   const base = `http://127.0.0.1:${port}`;

@@ -58,7 +58,7 @@ secrets are set on the Fly apps.
 
 | variable | purpose |
 |---|---|
-| `DOCKET_URL` | Redis, which holds the live rooms and queues |
+| `JAM_REDIS_URL` | Redis, which holds the live rooms and queues |
 | `JAM_SERVICE_AUDIENCE`, `JAM_PREVIOUS_SERVICE_AUDIENCE` | the names it accepts in service JWTs |
 | `JAM_JOIN_METHOD`, `JAM_SPACE_TYPE`, `JAM_PUBLIC_URL` | the join method, the space type for rooms, and its own address |
 | `UPLOAD_BASE_URL`, `UPLOAD_CAPABILITY_SECRET`, `UPLOAD_PROCESSING_ENABLED` | [large uploads](large-upload.md) and [processing](upload-processing.md) |

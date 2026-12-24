@@ -56,7 +56,7 @@ function remotePresent(pid, localPort) {
   return output.includes(`127.0.0.1:5312->127.0.0.1:${localPort}`);
 }
 (async () => {
-  const env = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', DOCKET_URL: process.env.PLYR_ZIG_TEST_REDIS_URL || 'redis://:jam-fixture-pass@127.0.0.1:6393/0', TRACK_COLLECTION_NSID: 'fm.plyr.track', LIST_COLLECTION_NSID: 'fm.plyr.list', PROFILE_COLLECTION_NSID: 'fm.plyr.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.like', CORS_ALLOWED_ORIGINS: 'https://plyr.fm', PLC_DIRECTORY_URL: 'http://127.0.0.1:5296', JAM_TEST_MODE: '1', JAM_TEST_PDS_ORIGIN: pds };
+  const env = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', JAM_REDIS_URL: process.env.PLYR_ZIG_TEST_REDIS_URL || 'redis://:jam-fixture-pass@127.0.0.1:6393/0', TRACK_COLLECTION_NSID: 'fm.plyr.track', LIST_COLLECTION_NSID: 'fm.plyr.list', PROFILE_COLLECTION_NSID: 'fm.plyr.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.like', CORS_ALLOWED_ORIGINS: 'https://plyr.fm', PLC_DIRECTORY_URL: 'http://127.0.0.1:5296', JAM_TEST_MODE: '1', JAM_TEST_PDS_ORIGIN: pds };
   const children = ports.map(port => spawn(path.join(root, 'services/api/zig-out/bin/plyr-backend'), [], { env: { ...env, PORT: String(port) }, stdio: ['ignore', 'ignore', 'pipe'] }));
   for (const child of children) {
     child.stderr.on('data', data => process.stderr.write(data));

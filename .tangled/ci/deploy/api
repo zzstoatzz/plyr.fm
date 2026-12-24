@@ -11,9 +11,14 @@ image="registry.fly.io/$app:$TANGLED_SHA"
 
 # LABELER_SIGNING_KEY and OAUTH_CLIENT_SIGNING_KEY exist only as Fly secrets and
 # are never replaced: labels and signed-in sessions are bound to them.
-missing="$(flyctl secrets list --app "$app" --json | jq -r '
-  ["DATABASE_URL", "DOCKET_URL", "LABELER_SIGNING_KEY", "OAUTH_CLIENT_SIGNING_KEY"] - [.[] | .Name // .name] | join(", ")')"
-[[ -z "$missing" ]] || { echo "$app is missing secrets: $missing" >&2; exit 1; }
+has_secrets() {
+  local on="$1" missing
+  shift
+  missing="$(flyctl secrets list --app "$on" --json | jq -r '$ARGS.positional - [.[] | .Name // .name] | join(", ")' --args "$@")"
+  [[ -z "$missing" ]] || { echo "$on is missing secrets: $missing" >&2; return 1; }
+}
+has_secrets "$app" DATABASE_URL LABELER_SIGNING_KEY OAUTH_CLIENT_SIGNING_KEY
+FLY_API_TOKEN="$FLY_API_TOKEN_JAMS_NEXT" has_secrets plyr-jams-next JAM_REDIS_URL
 # what is live now, to see below whether the catalog has to be read again
 live="$(flyctl machines list --app "$app" --json | jq -r 'first(.[] | select(.config.metadata.fly_process_group == "app") | .image_ref.tag) // ""')"
 
