@@ -26,6 +26,7 @@ import { toast } from './toast';
 import { playbackFor, useWarmUpcoming } from './playback-lookup';
 import { FailureReports, reportPlaybackProblem, reportSlowGatedStart, STILL_PREPARING, useStallReports } from './playback-problem-report';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
+import { streamUrl } from '@plyr/next-core/stream-url';
 import { PlaybackScope, type PlaybackSource } from './playback-context';
 
 const viewQueue = { label: 'view queue', href: '/queue' } as const;
@@ -203,7 +204,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         url = await gatedAudioUrl(space.record, getAuth()); preloaded = tookPreload(url);
         recordPlayback("gated", { request, elapsedMs: Date.now() - startedAt });
       } else if (availability === 'available' && delivery?.url) {
-        url = delivery.url;
+        url = streamUrl(delivery.url);
       } else if (availability === 'available' && artifact?.cid && Platform.OS !== 'ios') {
         // AVPlayer refuses a PDS getBlob that ignores Range, so iOS plays only delivery URLs
         url = await blobUrl(track.artist.did, artifact.cid);

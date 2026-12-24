@@ -5,11 +5,13 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { routeImages, cidDigestHex } from "./images.ts";
 import { verifyCapability } from "./upload-capability.ts";
 import { SNIFF_BYTES, sniffAudioType } from "./audio-sniff.ts";
+import { requestedSpan, streamStart } from "./stream-start.ts";
 export { OwnerUploads } from "./upload-worker.ts";
 
 // Content-addressed audio for next.plyr.fm (cover art: images.ts).
 //
 //   GET/HEAD /audio/{cid}  public, Range-capable, immutable
+//            ?stream       the same from its first audio frame, for players (stream-start.ts)
 //   PUT      /audio/{cid}  bearer UPLOAD_TOKEN (the backend mirror) or an upload
 //                          capability (the uploading client); body must hash to the cid
 //
@@ -72,6 +74,10 @@ export default {
 };
 
 async function read(request, env, key, cid, ctx) {
+  if (new URL(request.url).searchParams.has("stream")) {
+    const start = await streamStart(env.AUDIO, key);
+    if (start) return readFrom(start, request, env, key, cid, ctx);
+  }
   if (request.method === "HEAD") {
     const head = await env.AUDIO.head(key);
     if (!head) return text(404, "not found");
@@ -99,6 +105,29 @@ async function read(request, env, key, cid, ctx) {
   headers.set("content-range", `bytes ${start}-${end}/${object.size}`);
   headers.set("content-length", String(end - start + 1));
   return new Response(object.body, { status: 206, headers });
+}
+
+/** `read` for the object without its first `skip` bytes, as if they weren't there. */
+async function readFrom(skip, request, env, key, cid, ctx) {
+  const head = await env.AUDIO.head(key);
+  if (!head) return text(404, "not found");
+  const size = head.size - skip;
+  const headers = objectHeaders(head, await servedType(env, key, cid, head, ctx));
+  const etag = `"${head.etag}-stream"`;
+  headers.set("etag", etag);
+  if (request.headers.get("if-none-match")?.split(",").some(tag => tag.trim().replace(/^W\//, "") === etag))
+    return new Response(null, { status: 304, headers });
+  const since = request.headers.get("if-range");
+  const asked = !since || since === etag ? requestedSpan(request.headers.get("range"), size) : undefined;
+  if (asked === null) return text(416, "range not satisfiable", { "content-range": `bytes */${size}` });
+  const { start, end } = asked ?? { start: 0, end: size - 1 };
+  headers.set("content-length", String(end - start + 1));
+  if (asked) headers.set("content-range", `bytes ${start}-${end}/${size}`);
+  const status = asked ? 206 : 200;
+  if (request.method === "HEAD") return new Response(null, { status, headers });
+  const object = await env.AUDIO.get(key, { range: { offset: skip + start, length: end - start + 1 }, onlyIf: { etagMatches: head.etag } });
+  if (!object || !("body" in object)) return text(404, "not found");
+  return new Response(object.body, { status, headers });
 }
 
 async function write(request, env, key, cid) {
