@@ -24,7 +24,9 @@ The native tuner continues to show only plyr stations.
 
 The adapter reads production `/radio/state?station=…&catalog_only=true`; it does
 not select tracks or maintain a competing queue. Audio requests validate catalog
-membership and redirect to the existing plyr audio endpoint/CDN. Byte ranges and
+membership and redirect to the existing plyr audio endpoint/CDN. Only the hosts in
+`PLYR_AUDIO_HOSTS` are accepted; a track served from anywhere else is left off the
+air and logged, so add a new audio host to the fork's list when plyr.fm gets one. Byte ranges and
 cross-origin playback remain supported without proxying audio through the adapter.
 Artwork is still proxied. All non-read HTTP methods are blocked, including uploads,
 URL imports, queue/control mutations, and chat writes. CLI imports are disabled.
