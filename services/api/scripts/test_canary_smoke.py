@@ -131,8 +131,8 @@ def test_real_product_reads_traverse_projected_track_and_artist() -> None:
         },
         "metadata": {"title": "Verified Song "},
         "artist": {"did": "did:plc:artist"},
-        "metrics": {"play_count": 7},
-        "sources": {"record": "verified_repo", "metrics": "application_metrics"},
+        "metrics": {"play_count": 0},
+        "sources": {"record": "verified_repo", "metrics": "derived"},
         "projection": {"verification": "verified_repo"},
     }
     responses = {
@@ -142,6 +142,9 @@ def test_real_product_reads_traverse_projected_track_and_artist() -> None:
         "/xrpc/fm.plyr.unspecced.getTrack?uri=at%3A%2F%2Fdid%3Aplc%3Aartist%2Ffm.plyr.track%2Fone": _response(
             {
                 **track,
+                # its first play landed after the list was read
+                "metrics": {"play_count": 1},
+                "sources": {"record": "verified_repo", "metrics": "application_metrics"},
                 "metadata": {**track["metadata"], "tags": ["ambient"], "features": []},
             }
         ),
