@@ -3,8 +3,6 @@ const Exchange = @import("exchange.zig").Exchange;
 const response = @import("response.zig");
 const managed_space = @import("managed_space.zig");
 const oauth_client = @import("oauth_client.zig");
-const space_sync = @import("space_sync.zig");
-const sync_client = @import("../internal/space/sync_client.zig");
 const managed_space_core = @import("../internal/space/managed_space.zig");
 const ClientSigner = @import("../internal/oauth/client_signer.zig").Signer;
 const notifications = @import("notifications.zig");
@@ -90,8 +88,6 @@ pub const App = struct {
     /// Signs client assertions for the confidential web client; null keeps
     /// the web app public-only.
     oauth_signer: ?*ClientSigner = null,
-    /// plyr's space syncer client; null serves no client metadata for it
-    space_sync: ?sync_client.Config = null,
 };
 
 pub fn handle(
@@ -135,10 +131,6 @@ pub fn handle(
         const signer = app.oauth_signer orelse return response.apiError(request, .not_found, request_id, app.cors);
         if (request.method != .POST) return response.apiError(request, .method_not_allowed, request_id, app.cors);
         try oauth_client.clientAssertion(request, allocator, app.io, signer, app.cors, request_id);
-    } else if (mem.eql(u8, path, sync_client.metadata_path)) {
-        const config = app.space_sync orelse return response.apiError(request, .not_found, request_id, app.cors);
-        if (request.method != .GET) return response.apiError(request, .method_not_allowed, request_id, app.cors);
-        try space_sync.metadata(request, allocator, config, app.cors, request_id);
     } else if (mem.eql(u8, path, "/.well-known/did.json")) {
         const config = app.managed_space orelse {
             try response.apiError(request, .not_found, request_id, app.cors);
@@ -239,8 +231,6 @@ fn isPublicPath(track_collection: []const u8, path: []const u8) bool {
 test {
     _ = oauth_client;
     _ = subsonic;
-    _ = space_sync;
-    _ = sync_client;
 }
 
 test "public reads preflight for any origin; credentialed paths do not" {

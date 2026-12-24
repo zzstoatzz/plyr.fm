@@ -1,7 +1,6 @@
 const std = @import("std");
 const ManagedSpace = @import("internal/space/managed_space.zig").Config;
 const ClientSigner = @import("internal/oauth/client_signer.zig").Config;
-const SpaceSync = @import("internal/space/sync_client.zig").Config;
 const policyCollection = @import("internal/space/access.zig").policyCollection;
 const zat = @import("zat");
 
@@ -13,15 +12,10 @@ pub const Role = enum {
     ingester,
     mirror,
     repair,
-    space_consumer,
 
     pub fn parse(value: []const u8) !Role {
         return std.meta.stringToEnum(Role, value) orelse error.InvalidRole;
     }
-};
-
-pub const SpaceConsumer = struct {
-    stream_host: []const u8,
 };
 
 pub const IndexMode = enum {
@@ -65,11 +59,6 @@ pub const Config = struct {
     /// confidential web client authentication; null serves no jwks and
     /// signs nothing, so the web app can only run as a public client.
     oauth_signer: ?ClientSigner,
-    /// where MODE=space_consumer reads plyr's space-stream
-    space_consumer: ?SpaceConsumer,
-    /// plyr's space syncer client: the api serves its metadata and admits it
-    /// in checkAccess; the consumer reads spaces with its attestations
-    space_sync: ?SpaceSync,
     account_check_interval_us: i64,
     account_check_retry_us: i64,
     account_check_lease_us: i64,
@@ -141,16 +130,6 @@ pub const Config = struct {
             return error.MirrorDatabaseRequired;
         if (role == .catalog_reconciler and (database_url == null or index_mode != .required))
             return error.CatalogReconcilerDatabaseRequired;
-        const space_consumer: ?SpaceConsumer = if (role == .space_consumer) blk: {
-            if (database_url == null or index_mode != .required) return error.SpaceConsumerDatabaseRequired;
-            if (getenv("SPACE_SERVICE_DID") == null) return error.SpaceServiceDidRequired;
-            break :blk .{
-                .stream_host = getenv("SPACE_STREAM_HOST") orelse return error.SpaceStreamHostRequired,
-            };
-        } else null;
-        const oauth_signer = try oauthSigner();
-        const space_sync = try spaceSync(oauth_signer);
-        if (space_consumer != null and space_sync == null) return error.SpaceSyncRequired;
 
         return .{
             .role = role,
@@ -186,12 +165,8 @@ pub const Config = struct {
                 .plc_url = getenv("PLC_DIRECTORY_URL") orelse "https://plc.directory",
                 .public_did = getenv("PUBLIC_SERVICE_DID"),
                 .jams_endpoint = getenv("JAM_PUBLIC_URL"),
-                // lives as long as the process
-                .sync_client_id = if (space_sync) |sync| try sync.clientId(std.heap.page_allocator) else null,
             } else null,
-            .space_consumer = space_consumer,
-            .space_sync = space_sync,
-            .oauth_signer = oauth_signer,
+            .oauth_signer = try oauthSigner(),
             .account_check_interval_us = try parseSecondsMicros(
                 getenv("ACCOUNT_CHECK_INTERVAL_SECONDS") orelse "21600",
             ),
@@ -226,18 +201,6 @@ fn oauthSigner() !?ClientSigner {
         .client_id = client_id,
         .origin = origin,
         .keypair = try ClientSigner.parseSecretKey(key),
-    };
-}
-
-/// SPACE_SYNC_CLIENT_ORIGIN (the api's public origin) turns on plyr's space
-/// syncer client. It signs attestations with the confidential client's key.
-fn spaceSync(signer: ?ClientSigner) !?SpaceSync {
-    const origin = getenv("SPACE_SYNC_CLIENT_ORIGIN") orelse return null;
-    if (!std.mem.startsWith(u8, origin, "https://") or std.mem.endsWith(u8, origin, "/"))
-        return error.InvalidSpaceSyncClientOrigin;
-    return .{
-        .origin = origin,
-        .keypair = (signer orelse return error.SpaceSyncNeedsClientSigningKey).keypair,
     };
 }
 

@@ -152,7 +152,7 @@ test "queryLabels takes exact URIs and trailing-star prefixes" {
     try std.testing.expectEqualStrings("did:plc:b", params.exact[0]);
     try std.testing.expectEqual(@as(u16, 10), params.limit);
     try std.testing.expectEqual(@as(i64, 7), params.after_seq);
-    // label_sync's own pattern ("at://*" and "did:*") stays valid
+    // a labeler's subscriber asks for everything
     const wide = try parseParams(arena, "/xrpc/x?uriPatterns=at%3A%2F%2F*&uriPatterns=did%3A*");
     try std.testing.expectEqual(@as(usize, 2), wide.prefixes.len);
     try std.testing.expectError(error.InvalidQuery, parseParams(arena, "/xrpc/x"));

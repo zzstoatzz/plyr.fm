@@ -147,7 +147,7 @@ fn env(key: [:0]const u8) ?[]const u8 {
 test "each role reports under its own service name" {
     try std.testing.expectEqualStrings("plyr-next-api", serviceName(.api));
     try std.testing.expectEqualStrings("plyr-next-jams", serviceName(.jams));
-    try std.testing.expectEqualStrings("plyr-next-space-consumer", serviceName(.space_consumer));
+    try std.testing.expectEqualStrings("plyr-next-catalog-reconciler", serviceName(.catalog_reconciler));
 }
 
 test "routes keep their shape and drop identifiers" {

@@ -103,8 +103,6 @@ pub fn insert(conn: *pg.Conn, label: zat.Label, event_id: ?i64) Error!void {
     };
 }
 
-/// What the label means for listeners, written where label_sync writes the
-/// same values from prod's labeler.
 /// Signs, as `labeler`, every label the policy tables hold whose newest label
 /// from that DID is missing or a negation. When the labeler's DID changes
 /// (moderation.plyr.fm taking over from did:web:api.next.plyr.fm), this
@@ -154,6 +152,7 @@ fn run(conn: *pg.Conn, sql: []const u8) Error!void {
     };
 }
 
+/// What the label means for listeners, written on the policy tables reads join.
 pub fn project(conn: *pg.Conn, subject: []const u8, value: []const u8, active: bool, now_us: i64) Error!void {
     const account = std.mem.startsWith(u8, subject, "did:");
     const steps: []const []const u8 = if (account)

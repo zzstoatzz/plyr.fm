@@ -132,13 +132,10 @@ pub fn checkAccess(
         },
     };
 
-    // An app syncing as itself: plyr's own syncer may read plyr's audio spaces,
-    // and nothing else reads without an account. Every other type plyr manages
-    // (only-you playlists) is read by its authority alone, never synced.
+    // an app syncing as itself; nothing reads without an account
     const repo = params.repo orelse {
-        const ours = anonymousReadAllowed(config, params);
-        if (!ours) std.log.info("checkAccess: refused an anonymous read for client {s}", .{params.client_id orelse "(none)"});
-        try response.json(request, .ok, if (ours) "{\"read\":true,\"write\":false}" else "{\"read\":false,\"write\":false}", request_id, cors);
+        std.log.info("checkAccess: refused an anonymous read for client {s}", .{params.client_id orelse "(none)"});
+        try response.json(request, .ok, "{\"read\":false,\"write\":false}", request_id, cors);
         return;
     };
 
@@ -161,13 +158,6 @@ pub fn checkAccess(
     const write = try decide(allocator, &core, params.space, repo, .write);
     const body = try allocator.print("{{\"read\":{},\"write\":{}}}", .{ read, write });
     try response.json(request, .ok, body, request_id, cors);
-}
-
-fn anonymousReadAllowed(config: managed_space.Config, params: Params) bool {
-    if (!std.mem.eql(u8, params.space.space_type, config.space_type)) return false;
-    const id = config.sync_client_id orelse return false;
-    const asked = params.client_id orelse return false;
-    return std.mem.eql(u8, id, asked);
 }
 
 fn decideTraced(allocator: std.mem.Allocator, core: *space_access.Core, space: managed_space.SpaceUri, repo: []const u8, source: []const u8) !bool {
@@ -194,29 +184,10 @@ test "checkAccess params" {
     try std.testing.expectEqualStrings("did:plc:artist", params.space.authority);
     try std.testing.expectEqualStrings("did:plc:fan", params.repo.?);
     try std.testing.expectEqualStrings("https://plyr.fm", params.client_id.?);
-    const anonymous = try parseParams(arena, "/xrpc/x?space=at:space/did:plc:a/fm.plyr.next.audio/s&clientId=https%3A%2F%2Fapi.next.plyr.fm%2Foauth%2Fspace-sync%2Fclient-metadata.json");
+    const anonymous = try parseParams(arena, "/xrpc/x?space=at:space/did:plc:a/fm.plyr.next.audio/s&clientId=https%3A%2F%2Fapp.example%2Fclient-metadata.json");
     try std.testing.expect(anonymous.repo == null);
-    try std.testing.expectEqualStrings("https://api.next.plyr.fm/oauth/space-sync/client-metadata.json", anonymous.client_id.?);
+    try std.testing.expectEqualStrings("https://app.example/client-metadata.json", anonymous.client_id.?);
     try std.testing.expectError(error.InvalidQuery, parseParams(arena, "/xrpc/x?repo=did:plc:fan"));
     try std.testing.expectError(error.InvalidQuery, parseParams(arena, "/xrpc/x?space=at:space/did:plc:a/fm.plyr.next.audio/s&repo=nope"));
     try std.testing.expectError(error.InvalidQuery, parseParams(arena, "/xrpc/x?space=at:space/did:plc:a/fm.plyr.next.audio/s&repo=did:plc:b&repo=did:plc:c"));
-}
-
-test "only plyr's syncer reads without an account, and only audio spaces" {
-    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    const config: managed_space.Config = .{
-        .service_did = "did:web:api.plyr.fm",
-        .service_id = "plyr_space",
-        .service_endpoint = "https://api.plyr.fm",
-        .space_type = "fm.plyr.next.audio",
-        .sync_client_id = "https://api.plyr.fm/oauth/space-sync/client-metadata.json",
-    };
-    const audio = try parseParams(arena, "/xrpc/x?space=at:space/did:plc:a/fm.plyr.next.audio/s&clientId=https%3A%2F%2Fapi.plyr.fm%2Foauth%2Fspace-sync%2Fclient-metadata.json");
-    try std.testing.expect(anonymousReadAllowed(config, audio));
-    const playlist = try parseParams(arena, "/xrpc/x?space=at:space/did:plc:a/fm.plyr.next.playlist/s&clientId=https%3A%2F%2Fapi.plyr.fm%2Foauth%2Fspace-sync%2Fclient-metadata.json");
-    try std.testing.expect(!anonymousReadAllowed(config, playlist));
-    const stranger = try parseParams(arena, "/xrpc/x?space=at:space/did:plc:a/fm.plyr.next.audio/s&clientId=https%3A%2F%2Fevil.example");
-    try std.testing.expect(!anonymousReadAllowed(config, stranger));
 }

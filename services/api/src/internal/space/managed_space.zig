@@ -28,9 +28,6 @@ pub const Config = struct {
     space_type: []const u8,
     /// where artists publish space policies, e.g. `fm.plyr.policy`
     policy_collection: []const u8 = "fm.plyr.policy",
-    /// plyr's space syncer's client_id; an anonymous read attested as this
-    /// client may read plyr's audio spaces (see sync_client.zig)
-    sync_client_id: ?[]const u8 = null,
     /// where did:plc documents resolve (a local stub in dev/e2e)
     plc_url: []const u8 = "https://plc.directory",
     /// the labeler's `#atproto_label` key (`z…` multibase), when labels are

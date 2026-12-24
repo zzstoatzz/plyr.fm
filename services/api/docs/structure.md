@@ -6,7 +6,6 @@ tables (listed below).
 ```mermaid
 flowchart LR
   net{{jetstream}} --> ingester
-  hosts{{space hosts}} --> stream[space-stream worker] --> space_consumer
   subgraph pg["Postgres"]
     index[plyr_index]
     playback[plyr_playback]
@@ -15,7 +14,6 @@ flowchart LR
     quota[plyr_quota]
   end
   ingester --> index
-  space_consumer --> index
   account_reconciler --> index
   api --> account
   api --> index
@@ -48,8 +46,6 @@ table has one writing module; everything else reads.
 | ingester | `internal/ingest` | `plyr_index.relay_cursors` (stream sources) |
 | ingester (side thread) / mirror | `internal/delivery` | `plyr_index.track_delivery_origins`, `track_mirror_attempts`, `track_measured_durations` (duration prober), `track_waveforms` (waveform prober) |
 | ingester (side thread) | `internal/identity` | `plyr_index.actor_identities` |
-| ingester (side thread) | `internal/moderation` | `plyr_index.track_policies`, `account_label_policies`, the labeler's `relay_cursors` row |
-| space_consumer (off in production) | `internal/space` (`postgres_sync_store`) | `plyr_index.space_records`, `space_cursors` |
 | ingester (+ side thread refresh) | `internal/space` (`access_index`) | `plyr_index.access_records` (copies of artists' policies and storefront receipts that checkAccess reads first) |
 | account_reconciler | `internal/account` | `plyr_index.account_availability`, `account_status_checks` |
 | api | `internal/metrics` | `plyr_index.track_metrics` through `plyr_index.record_play()` |
@@ -60,7 +56,7 @@ table has one writing module; everything else reads.
 | jams (coordinator) | `internal/account/terms.zig` | `plyr_account.terms_acceptances` (insert only: which terms version each account accepted, and when; the upload admission reads it) |
 | api, Osprey worker | `internal/quota` (migration 0064's functions) | `plyr_quota.usage`, `standing` |
 | Osprey worker (`services/osprey`) | its store | `plyr_moderation.rule_cursors`, `scans`, `image_scans`, `scan_holds`, flag rows in `events` |
-| api, rules runner (`services/moderation`) | `plyr_moderation.record_entry()` (migration 0075) | decision rows in `events`, and their projection on `track_policies` / `list_policies` |
+| api, rules runner (`services/moderation`) | `plyr_moderation.record_entry()` (migration 0075) | decision rows in `events`, and their projection on `track_policies` / `list_policies` / `account_label_policies` |
 | api | `internal/moderation` (`postgres_agent_keys`) | `plyr_moderation.agent_keys` |
 | rules runner (`services/moderation`) | its store | `plyr_moderation.rule_verdicts` |
 

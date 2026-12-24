@@ -11,17 +11,10 @@ pub const Status = struct {
     stream_checkpointed_at_us: ?i64,
     /// when the last complete catalog reconciliation finished
     reconciled_at_us: ?i64,
-    /// highest label sequence applied, over every labeler
-    label_seq: ?i64,
-    label_synced_at_us: ?i64,
     /// track versions the mirror still has to copy, at most `backlog_cap`
     mirror_pending: u64,
     /// of those, the ones that failed at least once
     mirror_retrying: u64,
-    /// plyr spaces the space consumer holds a copy of
-    spaces_synced: u64,
-    /// when the space consumer last applied a space event
-    space_synced_at_us: ?i64,
 };
 
 pub const backlog_cap: u64 = 10_000;

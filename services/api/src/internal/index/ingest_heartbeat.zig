@@ -44,7 +44,6 @@ fn beat(io: std.Io, store: IngestStatusStore) void {
     const now_us: i64 = @intCast(@divFloor(std.Io.Timestamp.now(io, .real).nanoseconds, std.time.ns_per_us));
     if (status.stream_cursor_us) |at| span.setAttribute("stream.lag_seconds", @divFloor(now_us - at, std.time.us_per_s));
     if (status.stream_checkpointed_at_us) |at| span.setAttribute("stream.checkpoint_age_seconds", @divFloor(now_us - at, std.time.us_per_s));
-    if (status.label_synced_at_us) |at| span.setAttribute("labels.sync_age_seconds", @divFloor(now_us - at, std.time.us_per_s));
     span.setAttribute("mirror.pending", @as(i64, @intCast(status.mirror_pending)));
     span.setAttribute("mirror.retrying", @as(i64, @intCast(status.mirror_retrying)));
 }

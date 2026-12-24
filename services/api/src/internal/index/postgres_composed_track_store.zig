@@ -1629,10 +1629,9 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     }
     _ = try pool.exec("DELETE FROM plyr_index.track_records WHERE record_uri=$1", .{quiet.upsert.record_uri});
 
-    const label_sync = @import("../moderation/label_sync.zig");
-    const account_label = try label_sync.parsePage(a, "{\"labels\":[{\"uri\":\"did:plc:artist\",\"val\":\"ai\"}]}", "fm.plyr.dev.track", 0);
+    const labels = @import("../moderation/postgres_labels.zig");
     const label_conn = try pool.acquire();
-    try label_sync.applyPage(label_conn, account_label, 100);
+    try labels.project(label_conn, "did:plc:artist", "ai", true, 100);
     pool.release(label_conn);
     const list_api = @import("../application/list_tracks.zig");
     try std.testing.expectEqual(@as(usize, 0), list_api.execute(a, implementation.store(), "fm.plyr.dev.track", "/v1/tracks").found.data.len);
@@ -1642,9 +1641,8 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     for ([_][]const []const u8{ &.{}, &.{"ai"} }) |hidden| try expectSamePages(a, implementation.store(), "fm.plyr.dev.track", &.{}, hidden);
     try std.testing.expectEqual(track.Source.moderation_service, shown.data[0].sources.account_labels);
     try std.testing.expect(list_api.execute(a, implementation.store(), "fm.plyr.dev.track", "/v1/tracks?artist_did=did:plc:artist").found.data.len > 0);
-    const negative = try label_sync.parsePage(a, "{\"labels\":[{\"uri\":\"did:plc:artist\",\"val\":\"ai\",\"neg\":true}]}", "fm.plyr.dev.track", 0);
     const negative_conn = try pool.acquire();
-    try label_sync.applyPage(negative_conn, negative, 101);
+    try labels.project(negative_conn, "did:plc:artist", "ai", false, 101);
     pool.release(negative_conn);
     try std.testing.expect(list_api.execute(a, implementation.store(), "fm.plyr.dev.track", "/v1/tracks").found.data.len > 0);
     try @import("postgres_track_chart_store.zig").expectAiArtistsLeftOut(pool, a, "did:plc:artist", record_uri);

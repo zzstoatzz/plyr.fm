@@ -327,7 +327,7 @@ open; DMCA notice and counter-notice pages (#1715).
 - `apps/web`: SvelteKit static build on Cloudflare Pages (plyr.fm), deploys on merge to main; an edge worker for link previews, oembed and old-link redirects; browser-owned OAuth, DPoP and PDS writes; optional confidential-client assertions from the api
 - `apps/ios`: Expo / React Native for iOS, native OAuth, expo-audio, Siri, Voice Memos share extension, background uploads, OTA JS updates from CI, TestFlight builds from nate's mac; `apps/desktop` is the desktop shell
 - `packages/core`: plain TypeScript shared by both clients (api client, PDS writes, queue and sync, personal playback across devices, Jams, play accounting, upload queue, access and ownership rules, motion); no UI framework, no platform code; a CI parity check keeps the two clients' features level
-- `services`: jams coordinator, the space-stream consumer, processing (conversion), osprey (copyright and image rules), moderation (written rules, triage, the moderators' MCP), herald (moderation.plyr.fm posts and DMs); audio and image workers on Cloudflare with R2, served at media.plyr.fm
+- `services`: jams coordinator, processing (conversion), osprey (copyright and image rules), moderation (written rules, triage, the moderators' MCP), herald (moderation.plyr.fm posts and DMs); audio and image workers on Cloudflare with R2, served at media.plyr.fm
 - `packages/python`: the `plyrfm` SDK, CLI and MCP; `docs/site`: docs.plyr.fm on wisp.place; `packages/artist-agent`: the artist setup skill and helper
 - `services/infrastructure/pds`: plyr's own zds PDS at pds.plyr.fm (Fly, R2 backups), home of the plyr.fm account and the live-check accounts
 

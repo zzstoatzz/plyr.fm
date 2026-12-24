@@ -34,12 +34,10 @@ const blob_mirror = @import("internal/delivery/blob_mirror.zig");
 const duration_probe = @import("internal/delivery/duration_probe.zig");
 const waveform_probe = @import("internal/delivery/waveform_probe.zig");
 const ingest_heartbeat = @import("internal/index/ingest_heartbeat.zig");
-const label_sync = @import("internal/moderation/label_sync.zig");
 const moderation_api = @import("api/moderation.zig");
 const postgres_moderation = @import("internal/moderation/postgres_log.zig");
 const Labeler = @import("internal/moderation/labeler.zig").Labeler;
 const actor_identity_refresher = @import("internal/identity/actor_identity_refresher.zig");
-const space_consumer = @import("internal/space/consumer.zig");
 const postgres_restrictions = @import("internal/space/postgres_restrictions.zig");
 const telemetry = @import("internal/telemetry.zig");
 
@@ -278,7 +276,6 @@ pub fn main() !void {
                 .cors = .{ .allowed_origins = settings.cors_allowed_origins },
                 .managed_space = managed_space,
                 .oauth_signer = try @import("internal/oauth/client_signer.zig").Signer.create(allocator, io, settings.oauth_signer),
-                .space_sync = settings.space_sync,
                 .notifications = notification_service,
                 .notification_store = notification_store,
                 .moderation = moderation_service,
@@ -289,14 +286,6 @@ pub fn main() !void {
                 .list_copies = &list_copies,
                 .space_index = if (space_index) |*value| value else null,
             });
-        },
-        .space_consumer => {
-            const store = if (postgres_store) |*value| value else return error.SpaceConsumerDatabaseRequired;
-            const consumer = settings.space_consumer.?;
-            try space_consumer.run(io, allocator, store.pool, .{
-                .stream_host = consumer.stream_host,
-                .space_type = settings.managed_space.?.space_type,
-            }, settings.space_sync.?);
         },
         .mirror => {
             const store = if (postgres_store) |*value| value else return error.MirrorDatabaseRequired;
@@ -345,7 +334,6 @@ pub fn main() !void {
             waveform_probe.spawnBeside(io, allocator, store.pool);
             ingest_heartbeat.spawnBeside(io, store.pool);
             actor_identity_refresher.spawnBeside(io, allocator, store.pool);
-            label_sync.spawnBeside(io, allocator, store.pool, settings.track_collection);
             try stream_runner.run(io, allocator, store.pool, settings.stream_hosts, .{
                 .list = settings.list_collection,
                 .track = settings.track_collection,
@@ -400,10 +388,7 @@ test {
     _ = @import("internal/space/attested.zig");
     _ = @import("internal/space/access.zig");
     _ = @import("internal/space/policy.zig");
-    _ = @import("internal/space/sync.zig");
-    _ = @import("internal/space/postgres_sync_store.zig");
     _ = @import("internal/space/postgres_restrictions.zig");
-    _ = @import("internal/space/consumer.zig");
     _ = @import("internal/ingest/relay_repository_candidates.zig");
     _ = @import("api/artists.zig");
     _ = @import("api/charts.zig");
@@ -480,7 +465,6 @@ test {
     _ = @import("internal/delivery/duration_probe.zig");
     _ = @import("internal/delivery/waveform_probe.zig");
     _ = @import("api/waveforms.zig");
-    _ = @import("internal/moderation/label_sync.zig");
     _ = @import("internal/moderation/log.zig");
     _ = @import("internal/moderation/postgres_log.zig");
     _ = @import("internal/moderation/postgres_agent_keys.zig");

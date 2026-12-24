@@ -1,8 +1,0 @@
-{
-  "ignorePatterns": [
-    ".agents/**",
-    ".claude/**",
-    ".wrangler/**"
-  ],
-  "rules": {}
-}
