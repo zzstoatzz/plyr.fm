@@ -575,7 +575,10 @@ const TestIndex = struct {
             const stream = self.listener.accept(self.io) catch return;
             defer stream.close(self.io);
             _ = self.connections.fetchAdd(1, .acq_rel);
-            self.answer(stream) catch continue;
+            self.answer(stream) catch |err| switch (err) {
+                error.Canceled => return,
+                else => continue,
+            };
         }
     }
 
@@ -585,7 +588,13 @@ const TestIndex = struct {
         var write_buffer: [512]u8 = undefined;
         var writer = stream.writer(self.io, &write_buffer);
         while (true) {
-            while (!std.mem.eql(u8, try reader.interface.takeDelimiterInclusive('\n'), "\r\n")) {}
+            while (true) {
+                const line = reader.interface.takeDelimiterInclusive('\n') catch |err| return switch (err) {
+                    error.ReadFailed => reader.err.?,
+                    else => |e| e,
+                };
+                if (std.mem.eql(u8, line, "\r\n")) break;
+            }
             const reads = self.reads.fetchAdd(1, .acq_rel) + 1;
             var body_buffer: [256]u8 = undefined;
             const body = try std.mem.print(&body_buffer, "{{\"links\":{{\"app.bsky.feed.post\":{{\".embed.external.uri\":{{\"records\":{d}}}}}}}}}", .{reads + 100});

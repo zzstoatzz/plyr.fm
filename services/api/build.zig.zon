@@ -7,8 +7,8 @@
             .hash = "websocket-0.3.1-ZPISdY4GBgCV6E0z5xiczMG06C8dJNJ9n5m2ede9vYBz",
         },
         .zat = .{
-            .url = "https://tangled.org/zat.dev/zat/archive/v0.7.0-beta.3.tar.gz",
-            .hash = "zat-0.7.0-beta.3-5PuC7lHcFQC5iwR59pV3BTd1neasPMJZQbhUt4eNighn",
+            .url = "https://tangled.org/zat.dev/zat/archive/v0.7.0-beta.7.tar.gz",
+            .hash = "zat-0.7.0-beta.7-5PuC7tIdFgAeAgtRv6GCCcxPUS49VvVrnFW99VvYqm7P",
         },
         .pg = .{
             .url = "https://tangled.org/zzstoatzz.io/pg.zig/archive/957d5b3.tar.gz",
