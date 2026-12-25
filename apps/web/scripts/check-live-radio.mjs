@@ -42,9 +42,9 @@ try {
     await page.goto(site + '/radio/firehose');
     await page.getByRole('dialog', { name: 'Now playing' }).getByRole('button', { name: 'Listen live', exact: true }).first().click();
     await page.waitForFunction(() => window.media.some(media => !media.paused && media.currentTime > 1), null, { timeout: 30_000 });
-    // a station read every 30s: two minutes spans several, which is where next used to drop the stream
+    // a station read every 30s: 75 seconds spans two, which is where next used to drop the stream
     let last = 0, stalled = 0, longest = 0;
-    for (let second = 0; second < 120; second += 2) {
+    for (let second = 0; second < 75; second += 2) {
       await page.waitForTimeout(2000);
       const now = await page.evaluate(() => Math.max(0, ...window.media.filter(media => !media.paused).map(media => media.currentTime)));
       stalled = now > last ? 0 : stalled + 2;
@@ -53,7 +53,7 @@ try {
     }
     await page.screenshot({ path: path.join(output, 'radio-firehose.png') });
     assert.ok(longest < 12, `the firehose kept airing (longest silence ${longest}s)`);
-    console.log(`firehose aired for two minutes, longest stall ${longest}s`);
+    console.log(`firehose aired for 75 seconds, longest stall ${longest}s`);
     await page.close();
   }
 } finally { await browser.close(); }

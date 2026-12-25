@@ -41,7 +41,7 @@ steps:
     command: .tangled/ci/box up web.yml browser
   - name: install
     command: .tangled/ci/box run 'bun install --frozen-lockfile'
-  - name: check
+  - name: build
     command: |
       .tangled/ci/box run '
         for check in boundaries type-scale play-controls like-state track-identity pagination error-copy parity motion; do bun run check:$check; done
@@ -49,10 +49,9 @@ steps:
         if on_main && checked_on_branch web.yml apps/web packages/core package.json bun.lock packages/vendor scripts; then
           touch /tmp/checked; cd apps/web; bun run build; exit 0
         fi
-        (cd packages/core && bun run check && bun run test)
-        cd apps/web && bun run check && bun run build && bun run test
+        cd apps/web && bun run build
       '
-  - name: browser
+  - name: check
     command: |
       .tangled/ci/box run '
         [[ -e /tmp/checked ]] || .tangled/ci/browser-checks

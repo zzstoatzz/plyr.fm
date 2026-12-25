@@ -1,22 +1,31 @@
 #!/usr/bin/env bash
-# Every browser check of a built apps/web/build, four at a time. A failure never
-# stops the others; the logs of the ones that failed are printed at the end.
+# Every browser check of a built apps/web/build, side by side, longest first, beside the types and
+# unit tests that don't need the build. A failure never stops the others; the logs of the ones that
+# failed are printed at the end.
 set -uo pipefail
 cd "$(dirname "$0")/../../apps/web"
 checks="
-shell|node scripts/check-shell.cjs
-queue|node scripts/check-queue-gestures.cjs && node scripts/check-queue-suggestions.cjs
-restoration|node scripts/check-desktop-restoration.cjs && node scripts/check-restored-listening.cjs
-embed|bun run check:sold-album && bun run check:embed-live && bun run check:embed
-radio|bun run check:radio
-player-transition|bun run check:player-transition
-player-presentation|bun run check:player-presentation && bun run check:likers && bun run check:track-row && bun run check:page-fit && bun run check:playing-levels && node scripts/check-listen-blocked.cjs && node scripts/check-track-mentions.cjs
 artist-catalog-phone|CATALOG_WIDTHS=390 bun run check:artist-catalog
 artist-catalog-desktop|CATALOG_WIDTHS=1280 bun run check:artist-catalog
-atlas|bun run check:atlas
-icon-packs|node scripts/check-icon-packs.cjs
-paged-lists|bun run check:lost && bun run check:paged-lists && bun run check:tab-reads && bun run check:first-screen
-handle-typeahead|bun run check:handle-typeahead
+shell|node scripts/check-shell.cjs
+sold-album|bun run check:sold-album
+embed-live|bun run check:embed-live
+embed|bun run check:embed
+player-presentation|bun run check:player-presentation && node scripts/check-listen-blocked.cjs
+player-rows|bun run check:likers && bun run check:track-row && node scripts/check-track-mentions.cjs
+page-fit|bun run check:page-fit && bun run check:playing-levels
+queue|node scripts/check-queue-gestures.cjs && node scripts/check-queue-suggestions.cjs
+restoration|node scripts/check-desktop-restoration.cjs
+restored-listening|node scripts/check-restored-listening.cjs
+radio|bun run check:radio
 home-rail-scroll|RAIL_SITE=live node scripts/probe-home-rail-scroll.mjs; RAIL_STRICT=1 node scripts/probe-home-rail-scroll.mjs && node scripts/check-live-home-rail.mjs
+types|bun run check
+unit|bun run test
+core|cd ../../packages/core && bun run check && bun run test
+player-transition|bun run check:player-transition
+paged-lists|bun run check:lost && bun run check:paged-lists && bun run check:tab-reads && bun run check:first-screen
+icon-packs|node scripts/check-icon-packs.cjs
+handle-typeahead|bun run check:handle-typeahead
+atlas|bun run check:atlas
 "
-../../.tangled/ci/lanes "${BROWSER_JOBS:-4}" <<< "$checks"
+../../.tangled/ci/lanes "${BROWSER_JOBS:-6}" <<< "$checks"

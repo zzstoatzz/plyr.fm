@@ -64,8 +64,10 @@ const actors = [
       assert.equal(new URL(page.url()).pathname, '/login', 'picking did not start sign-in');
       assert.ok(await list.isHidden(), 'the list shut after the pick');
 
-      await page.getByRole('button', { name: 'clear handle' }).tap();
-      assert.equal(await input.inputValue(), '', 'clear empties the field');
+      // by its place, like the rows: the button leaves as soon as it works, and locator.tap() then taps again
+      const clear = await page.getByRole('button', { name: 'clear handle' }).boundingBox();
+      await page.touchscreen.tap(clear.x + clear.width / 2, clear.y + clear.height / 2);
+      await page.waitForFunction(() => document.querySelector('#account-handle').value === '', null, { timeout: 5_000 });
       await input.pressSequentially('waowinusa.bsky.social');
       await options.first().waitFor();
       assert.ok(await list.isVisible(), 'typing the picked handle again opens the list');

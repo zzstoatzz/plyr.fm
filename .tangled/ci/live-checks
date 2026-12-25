@@ -6,17 +6,23 @@ source .tangled/ci/lib.sh
 on_main || { echo "not main; plyr.fm is checked from main only"; exit 0; }
 my_turn live.yml
 case "${1:?}" in
-  web) checks=(owned playback playing-elsewhere closed-owner access-picker terms not-found short-links home-rail
-    artist-page images upload-page radio upload-steps album-upload) ;;
+  web) checks=(playback playing-elsewhere upload-page owned album-upload radio upload-steps closed-owner home-rail
+    terms images access-picker artist-page not-found short-links) ;;
   audio | processing) checks=(album-upload) ;;
   nightly) checks=(upload-consent playlist-making icon-packs jam like publish album-upload) ;;
   *) read -ra checks <<< "$1" ;; # any of apps/web/scripts/check-live-<name>.mjs
 esac
 bun install --frozen-lockfile
 cd apps/web
-# owned looks at every surface, WebKit included; publish plays AAC, which only branded Chrome decodes
-[[ " ${checks[*]} " != *" owned "* ]] || bun run playwright install --with-deps webkit
-[[ " ${checks[*]} " != *" publish "* ]] || bun run playwright install --with-deps chrome
+# owned looks at every surface, WebKit included; publish plays AAC, which only branded Chrome decodes.
+# These take most of a minute to install, so the other checks start meanwhile
+export extra=/tmp/extra-browsers
+{
+  installed=0
+  [[ " ${checks[*]} " != *" owned "* ]] || bun run playwright install --with-deps webkit || installed=1
+  [[ " ${checks[*]} " != *" publish "* ]] || bun run playwright install --with-deps chrome || installed=1
+  echo "$installed" > "$extra"
+} &
 # when a check times out, this says which of these stood still at the time
 (while sleep 5; do
   for url in https://plyr.fm/robots.txt https://api.plyr.fm/health https://pds.plyr.fm/xrpc/_health https://one.one.one.one/cdn-cgi/trace; do
@@ -26,14 +32,38 @@ cd apps/web
 done) &
 watcher=$!
 trap 'kill "$watcher" 2> /dev/null || true' EXIT
-failed=()
+one_check() {
+  if [[ "$1" == owned || "$1" == publish ]]; then
+    for _ in {1..300}; do [[ ! -s "$extra" ]] || break; sleep 1; done
+    [[ "$(cat "$extra")" == 0 ]] || { echo "the browser for $1 did not install"; return 1; }
+  fi
+  [[ "$1" != publish ]] || export PLAYWRIGHT_CHANNEL=chrome
+  timeout 1500 node "scripts/check-live-$1.mjs"
+}
+# every one runs even when an earlier one fails, so one failure never hides another
+in_turn() {
+  unset SCREENS_OUTPUT
+  local failed=() start
+  for check in "$@"; do
+    start=$SECONDS
+    echo "== $check"
+    (one_check "$check") || failed+=("$check")
+    echo "== $check took $((SECONDS - start))s"
+  done
+  [[ ${#failed[@]} == 0 ]] || { echo "failed: ${failed[*]}"; return 1; }
+}
+export -f one_check in_turn
+# These sign out or keep out of the account's shared queue (they refuse /v1/playback/join) and only touch
+# tracks they made, so they run side by side. Every other check plays on the one account and takes its turn.
+apart=" not-found short-links home-rail artist-page images radio closed-owner access-picker terms upload-steps album-upload "
+turns=()
+lanes=()
 for check in "${checks[@]}"; do
-  echo "== $check"
-  channel=()
-  [[ "$check" != publish ]] || channel=(PLAYWRIGHT_CHANNEL=chrome)
-  # every check runs even when an earlier one fails, so one failure never hides another
-  env "${channel[@]}" timeout 1500 node "scripts/check-live-$check.mjs" || failed+=("$check")
+  if [[ "$apart" == *" $check "* ]]; then lanes+=("$check|one_check $check"); else turns+=("$check"); fi
 done
+[[ ${#turns[@]} == 0 ]] || lanes=("in-turn|in_turn ${turns[*]}" "${lanes[@]}")
+failed=()
+LANE_TIMEOUT=6000 ../../.tangled/ci/lanes 6 < <(printf '%s\n' "${lanes[@]}") || failed+=(checks)
 # whatever happened above, no test track stays on the account
 node scripts/sweep-live-test-tracks.mjs || failed+=(sweep)
 [[ ${#failed[@]} == 0 ]] || { echo "failed: ${failed[*]}" >&2; exit 1; }
