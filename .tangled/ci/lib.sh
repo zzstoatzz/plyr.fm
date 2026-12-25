@@ -50,12 +50,18 @@ superseded() {
 }
 
 # caught_up <workflow>: true when a scheduled run waited so long for a machine that
-# another run of this workflow started, and passed, after it was queued.
+# another run of this workflow started, and passed, after it was queued. A run that
+# left through here passed without doing the work, so it can't excuse another one:
+# `did` keeps only the runs that had no such run to leave to.
 caught_up() {
   [[ ! "$TANGLED_PIPELINE_KIND" =~ ^(push|pull_request|manual)$ ]] || return 1
   _pipelines | jq -e --arg me "$TANGLED_PIPELINE_ID" --arg name "$1" '
-    (.pipelines[] | select(.id == $me).createdAt) as $queued
-    | any(.pipelines[].workflows[]; .name == $name and .status == "success" and .startedAt > $queued)' > /dev/null
+    def after($did): .createdAt as $queued | any($did[]; .startedAt > $queued);
+    [.pipelines[] | {id, createdAt, kind: .trigger["$type"]} + (.workflows[] | select(.name == $name) | {status, startedAt})]
+    | (map(select(.id != $me and .status == "success")) | sort_by(.startedAt)
+        | reduce .[] as $run ([]; . as $did
+          | if $run.kind == "org.tangled.ci.trigger.schedule" and ($run | after($did)) then . else . + [$run] end)) as $did
+    | any(.[] | select(.id == $me); after($did))' > /dev/null
 }
 
 # checked_on_branch <workflow> <path>...: true when this workflow already passed on a branch
