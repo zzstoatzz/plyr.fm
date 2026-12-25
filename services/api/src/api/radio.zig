@@ -2,8 +2,7 @@
 //! are next's methods; `/radio/state`, `/radio/state.json` and
 //! `/radio/stations` answer the same at production's paths, for the external
 //! clients, games and the plyr-radio adapter that already read them, so they
-//! keep working when api.plyr.fm moves here. `/radio/{station}/listeners` is who
-//! is tuned in: anyone may read it, and a playing player posts to be counted.
+//! keep working when api.plyr.fm moves here. Public, credential-free reads.
 
 const std = @import("std");
 const Exchange = @import("exchange.zig").Exchange;
@@ -11,35 +10,17 @@ const response = @import("response.zig");
 const query = @import("../internal/http/query.zig");
 const radio = @import("../internal/radio/service.zig");
 const station_module = @import("../internal/radio/station.zig");
-const listeners_module = @import("../internal/radio/listeners.zig");
-const service_auth = @import("../internal/atproto/service_auth.zig");
 const xrpc = @import("xrpc.zig");
 
-const log = std.log.scoped(.radio);
-/// a session id and a service token
-const maximum_beat_bytes = 8 * 1024;
-
-pub const Presence = struct {
-    listeners: *listeners_module.Listeners,
-    /// how a signed-in player proves its account; null counts everyone as a guest
-    identity: ?service_auth.Resolved,
-};
-
-pub const Route = union(enum) { state, stations, xrpc_state, xrpc_stations, listeners: *const station_module.Station };
+pub const Route = enum { state, stations, xrpc_state, xrpc_stations };
 
 pub fn match(track_collection: []const u8, path: []const u8) ?Route {
     if (std.mem.eql(u8, path, "/radio/state") or std.mem.eql(u8, path, "/radio/state.json")) return .state;
     if (std.mem.eql(u8, path, "/radio/stations")) return .stations;
-    if (listenersStation(path)) |station| return .{ .listeners = station };
     const name = xrpc.unspeccedName(track_collection, path) orelse return null;
     if (std.mem.eql(u8, name, "getRadioState")) return .xrpc_state;
     if (std.mem.eql(u8, name, "getRadioStations")) return .xrpc_stations;
     return null;
-}
-
-fn listenersStation(path: []const u8) ?*const station_module.Station {
-    const slug = std.mem.cutSuffix(u8, std.mem.cutPrefix(u8, path, "/radio/") orelse return null, "/listeners") orelse return null;
-    return station_module.get(slug);
 }
 
 pub fn handle(
@@ -47,15 +28,12 @@ pub fn handle(
     allocator: std.mem.Allocator,
     io: std.Io,
     service: ?radio.Service,
-    presence: ?Presence,
     route: Route,
     cors: response.CorsPolicy,
     request_id: []const u8,
 ) !void {
-    if (route == .listeners) return handleListeners(request, allocator, io, presence, route.listeners, cors, request_id);
     if (request.method != .GET) return response.apiError(request, .method_not_allowed, request_id, cors);
     switch (route) {
-        .listeners => unreachable,
         .stations, .xrpc_stations => {
             const body = try std.json.Stringify.valueAlloc(allocator, try radio.lineup(allocator), .{});
             return response.json(request, .ok, body, request_id, cors);
@@ -79,52 +57,6 @@ pub fn handle(
             });
         },
     }
-}
-
-fn handleListeners(
-    request: *Exchange,
-    allocator: std.mem.Allocator,
-    io: std.Io,
-    configured: ?Presence,
-    station: *const station_module.Station,
-    cors: response.CorsPolicy,
-    request_id: []const u8,
-) !void {
-    const presence = configured orelse return response.apiError(request, .service_unavailable, request_id, cors);
-    const now_s = std.Io.Timestamp.now(io, .real).toSeconds();
-    var signed_in = false;
-    switch (request.method) {
-        .GET => {},
-        .POST => {
-            const body = request.readBody(maximum_beat_bytes) catch return response.apiError(request, .invalid_request, request_id, cors);
-            const beat = std.json.parseFromSliceLeaky(Beat, allocator, body, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => return response.apiError(request, .invalid_request, request_id, cors),
-            };
-            if (beat.session.len != 36) return response.apiError(request, .invalid_request, request_id, cors);
-            const did = try account(allocator, io, presence, beat.serviceToken);
-            signed_in = presence.listeners.beat(beat.session[0..36].*, station, did, now_s);
-        },
-        else => return response.apiError(request, .method_not_allowed, request_id, cors),
-    }
-    var answer = try presence.listeners.answer(allocator, station, now_s);
-    answer.signed_in = signed_in;
-    return response.json(request, .ok, try std.json.Stringify.valueAlloc(allocator, answer, .{}), request_id, cors);
-}
-
-const Beat = struct { session: []const u8, serviceToken: ?[]const u8 = null };
-
-/// The account a beat proved, or null: one that can't be checked still listens, as a guest.
-fn account(allocator: std.mem.Allocator, io: std.Io, presence: Presence, token: ?[]const u8) !?[]const u8 {
-    const identity = presence.identity orelse return null;
-    const verified = service_auth.verifyResolved(allocator, io, token orelse return null, identity) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => {
-            log.info("a listener's account wasn't accepted: {t}", .{err});
-            return null;
-        },
-    };
-    return verified.issuer;
 }
 
 fn notFound(request: *Exchange, route: Route, request_id: []const u8, cors: response.CorsPolicy) !void {
@@ -174,8 +106,6 @@ test "radio answers at production's paths and as XRPC methods" {
     try std.testing.expectEqual(Route.stations, match("fm.plyr.track", "/radio/stations").?);
     try std.testing.expectEqual(Route.xrpc_state, match("fm.plyr.track", "/xrpc/fm.plyr.unspecced.getRadioState").?);
     try std.testing.expectEqual(Route.xrpc_stations, match("fm.plyr.track", "/xrpc/fm.plyr.unspecced.getRadioStations").?);
-    try std.testing.expectEqualStrings("deep-cuts", match("fm.plyr.track", "/radio/deep-cuts/listeners").?.listeners.slug);
-    try std.testing.expect(match("fm.plyr.track", "/radio/jazz/listeners") == null);
     try std.testing.expect(match("fm.plyr.track", "/radio/loved/listen") == null);
     try std.testing.expect(match("fm.plyr.track", "/xrpc/fm.plyr.dev.unspecced.getRadioState") == null);
 }
@@ -207,6 +137,5 @@ test {
     _ = @import("../internal/radio/live.zig");
     _ = @import("../internal/radio/service.zig");
     _ = @import("../internal/radio/memory.zig");
-    _ = @import("../internal/radio/listeners.zig");
     _ = @import("../internal/radio/postgres_store.zig");
 }

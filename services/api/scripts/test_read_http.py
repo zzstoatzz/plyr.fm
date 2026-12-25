@@ -21,12 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 ADMIN_URL = "postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test"
 
 
-def _request(
-    target: HttpTarget, path: str, method: str = "GET", body: bytes | None = None
-) -> tuple[int, bytes]:
+def _request(target: HttpTarget, path: str) -> tuple[int, bytes]:
     connection = target.connect()
     try:
-        connection.request(method, path, body)
+        connection.request("GET", path)
         response = connection.getresponse()
         return response.status, response.read()
     finally:

@@ -84,7 +84,6 @@ pub const App = struct {
     /// short-lived answers to listTracks and getTags
     list_copies: ?*@import("public_lists.zig").Copies = null,
     radio: ?RadioService = null,
-    radio_presence: ?radio.Presence = null,
     waveform_store: ?@import("../internal/delivery/postgres_waveform_store.zig").PostgresWaveformStore = null,
     /// Signs client assertions for the confidential web client; null keeps
     /// the web app public-only.
@@ -163,7 +162,7 @@ pub fn handle(
             .like = app.like_collection,
         }, publicCors(app.cors), request_id);
     } else if (radio.match(app.track_collection, path)) |route| {
-        try radio.handle(request, allocator, app.io, app.radio, app.radio_presence, route, publicCors(app.cors), request_id);
+        try radio.handle(request, allocator, app.io, app.radio, route, publicCors(app.cors), request_id);
     } else if (xrpc.match(app.track_collection, path)) |method| {
         try xrpc.handle(request, allocator, app, method, request_id);
     } else if (if (app.notifications) |config| notifications.match(config, path) else null) |method| {

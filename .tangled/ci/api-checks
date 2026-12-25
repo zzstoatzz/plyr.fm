@@ -18,6 +18,7 @@ tests() {
   uv run --no-project python scripts/test_http.py
   node scripts/test-download-authorization.cjs
   node scripts/test-upload-admission.cjs
+  node scripts/test-radio-listeners.cjs
   for contract in play read discovery label_stream suggestions playlist_suggestions radio; do
     uv run --project scripts --locked python scripts/test_${contract}_http.py
   done

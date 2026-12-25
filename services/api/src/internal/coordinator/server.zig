@@ -13,6 +13,8 @@ const download_authorization = @import("../downloads/authorization.zig");
 const PostgresRestrictions = @import("../space/postgres_restrictions.zig").PostgresRestrictions;
 const upload_inspection = @import("../uploads/inspection.zig");
 const tickets = @import("../jams/tickets.zig");
+const radio_listeners = @import("../radio/listeners.zig");
+const radio_station = @import("../radio/station.zig");
 const config = @import("../../config.zig");
 const telemetry = @import("../telemetry.zig");
 const logfire = @import("logfire");
@@ -26,6 +28,8 @@ const idle_timeout_ms = 30_000;
 /// three together. half the pool's threads stay free for the sockets.
 const max_admissions = 8;
 const pool_threads = 2 * max_admissions;
+/// listener counts answered at once: they wait their turn rather than a queue's
+const max_radio_admissions = 3;
 threadlocal var response_status: u16 = 0;
 
 pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
@@ -39,10 +43,11 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
         .io = io,
         .store = try room_store.Store.init(a, io, url, settings.track_collection),
         .tickets = try tickets.Tickets.init(a, io, url),
+        .radio = try radio_listeners.Listeners.init(a, io, url),
         .auth_config = .{
-            .audience = env("JAM_SERVICE_AUDIENCE") orelse auth.default_audience,
-            .previous_audience = env("JAM_PREVIOUS_SERVICE_AUDIENCE") orelse auth.default_previous_audience,
-            .method = env("JAM_JOIN_METHOD") orelse auth.default_method,
+            .audience = env("JAM_SERVICE_AUDIENCE") orelse "did:web:api.plyr.fm#plyr_jams",
+            .previous_audience = env("JAM_PREVIOUS_SERVICE_AUDIENCE") orelse "did:web:jams.next.plyr.fm#jams",
+            .method = env("JAM_JOIN_METHOD") orelse "fm.plyr.next.jam.join",
             .space_type = env("JAM_SPACE_TYPE") orelse "fm.plyr.next.jam",
             .plc_url = plc_url,
             .keys = &signing_keys,
@@ -104,6 +109,7 @@ const Context = struct {
     io: std.Io,
     store: room_store.Store,
     tickets: tickets.Tickets,
+    radio: radio_listeners.Listeners,
     auth_config: auth.Config,
     settings_auth: auth.Config = undefined,
     upload_settings: ?upload_admission.Settings = null,
@@ -116,6 +122,7 @@ const Context = struct {
     unrecorded_mutex: std.Io.Mutex = .init,
     admissions: std.atomic.Value(u8) = .init(0),
     upload_admissions: std.atomic.Value(u8) = .init(0),
+    radio_admissions: std.atomic.Value(u8) = .init(0),
     peers: std.ArrayList(*Peer) = .empty,
     mutex: std.Io.Mutex = .init,
     stopping: std.atomic.Value(bool) = .init(false),
@@ -446,6 +453,20 @@ const Handler = struct {
             };
             return http(conn, a, 200, response, origin);
         }
+        if (listenersStation(url)) |station| {
+            if (context.radio_admissions.fetchAdd(1, .acq_rel) >= max_radio_admissions) {
+                _ = context.radio_admissions.fetchSub(1, .acq_rel);
+                return http(conn, a, 503, "{}", origin);
+            }
+            defer _ = context.radio_admissions.fetchSub(1, .acq_rel);
+            return listeners(conn, a, method, body, origin, context, station) catch |err| {
+                traced.failed(err);
+                http(conn, a, switch (err) {
+                    error.InvalidRequest => 400,
+                    else => 503,
+                }, "{}", origin);
+            };
+        }
         const upload_inspect = std.mem.eql(u8, url, "/internal/uploads/inspect");
         const legacy_gated = std.mem.eql(u8, url, "/v1/legacy-gated/authorize");
         if (upload_inspect or legacy_gated or std.mem.eql(u8, url, "/v1/uploads/authorize")) {
@@ -528,6 +549,31 @@ fn preferences(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, or
     const store: account_preferences.Preferences = .{ .pool = records.pool };
     const value = if (request.patch.empty()) try store.read(a, owner.actor) else try store.merge(a, owner.actor, request.patch);
     http(conn, a, 200, try a.print("{{\"preferences\":{s}}}", .{value}), origin);
+}
+
+fn listenersStation(url: []const u8) ?*const radio_station.Station {
+    const slug = std.mem.cutSuffix(u8, std.mem.cutPrefix(u8, url, "/v1/radio/") orelse return null, "/listeners") orelse return null;
+    return radio_station.get(slug);
+}
+
+/// Who is tuned in to a station. A playing player posts every so often to be counted.
+fn listeners(conn: *websocket.Conn, a: std.mem.Allocator, method: []const u8, body: []const u8, origin: []const u8, context: *Context, station: *const radio_station.Station) !void {
+    const Beat = struct { session: []const u8, serviceToken: ?[]const u8 = null };
+    const answer = if (std.mem.eql(u8, method, "GET")) try context.radio.answer(a, station) else if (std.mem.eql(u8, method, "POST") and body.len <= 8192) blk: {
+        const beat = std.json.parseFromSliceLeaky(Beat, a, body, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => return error.InvalidRequest,
+        };
+        if (beat.session.len != 36) return error.InvalidRequest;
+        for (beat.session) |byte| if (!std.ascii.isHex(byte) and byte != '-') return error.InvalidRequest;
+        // an account that can't be checked still listens, as a guest
+        const did = if (beat.serviceToken) |token| if (auth.admitOwner(a, context.io, context.auth_config, token)) |owner| owner.actor else |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => null,
+        } else null;
+        break :blk try context.radio.beat(a, beat.session, station, did);
+    } else return error.InvalidRequest;
+    http(conn, a, 200, try std.json.Stringify.valueAlloc(a, answer, .{}), origin);
 }
 
 const terms_required =

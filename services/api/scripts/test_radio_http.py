@@ -264,29 +264,6 @@ def exercise(database_url: str) -> None:
             assert empty["rotation"] == [] and empty["current"] is None
             assert empty["current_started_at"] is None
 
-            def beat(session: str, station: str, **more: str) -> dict:
-                status, body = _request(
-                    target,
-                    f"/radio/{station}/listeners",
-                    method="POST",
-                    body=json.dumps({"session": session, **more}).encode(),
-                )
-                assert status == 200, (status, body)
-                return json.loads(body)
-
-            # a playing player is counted once however often it says so, follows
-            # its station, and is a guest until it proves an account
-            assert get("/radio/loved/listeners")["count"] == 0
-            first, second = str(uuid.uuid4()), str(uuid.uuid4())
-            beat(first, "loved")
-            answer = beat(first, "loved", did="did:plc:claimed", serviceToken="made-up")
-            assert answer["count"] == 1 and answer["listeners"] == []
-            assert answer["signed_in"] is False and answer["beat_seconds"] == 20
-            assert beat(second, "loved")["count"] == 2
-            assert beat(second, "fresh")["count"] == 1
-            assert get("/radio/loved/listeners")["count"] == 1
-            get("/radio/jazz/listeners", 404)
-
             get("/radio/state?station=jazz", 404)
             get("/xrpc/fm.plyr.dev.unspecced.getRadioState?station=jazz", 400)
             for bad in ("limit=0", "limit=76", "catalog_only=maybe"):
