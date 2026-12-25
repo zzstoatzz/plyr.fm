@@ -35,7 +35,8 @@ skip() { echo "$1"; touch "$skip"; rm -rf "${image%/*}" "$cache" "$whole"; exit 
 case "$1" in
   checked)
     shift
-    if (source .tangled/ci/lib.sh; on_main && checked_on_branch "$@"); then
+    # a scheduled run is there to run again
+    if [[ "$TANGLED_PIPELINE_KIND" =~ ^(push|manual)$ ]] && (source .tangled/ci/lib.sh; on_main && checked_on_branch "$@"); then
       skip "a branch passed this on the same contents"
     fi
     ;;

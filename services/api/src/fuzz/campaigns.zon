@@ -9,7 +9,7 @@
             .root = "services/api",
             .build = .{ "zig", "build", "install-fuzz", "-Dhegel" },
             .command = .{"zig-out/bin/fuzz"},
-            .seeds = .{ 1, 2 },
+            .seeds = .{1},
             .cases = 200,
             .timeout_seconds = 900,
             .env = .{.{ .name = "PLYR_ZIG_TEST_DATABASE_URL", .value = "postgresql://zig_test:zig_test@127.0.0.1:5436/zig_test" }},

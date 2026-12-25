@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# What services/api builds on: zig's packages, and what zig compiles from them. That is zig's own
+# build runner, the Hegel engine and pg's openssl bindings, minutes of work that our code never changes.
+# It is saved with /cache; the checks build in a copy, so what they add isn't.
+set -euo pipefail
+cd "$(dirname "$0")/../../services/api"
+
+# every edit of build.zig leaves another build runner behind
+[[ ! -d /cache/zig ]] || (( $(du -scm /cache/zig /cache/zig-local | tail -1 | cut -f1) < 700 )) || rm -rf /cache/zig /cache/zig-local
+export ZIG_GLOBAL_CACHE_DIR=/cache/zig ZIG_LOCAL_CACHE_DIR=/cache/zig-local
+scripts/fetch-interop-fixtures
+scripts/fetch-deps
+zig build dependencies -Dhegel
+cp -a /cache/zig /cache/zig-local /tmp/
+du -shc /cache/*

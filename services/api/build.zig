@@ -242,6 +242,18 @@ pub fn build(b: *std.Build) void {
             // an option, not only the environment: zig caches the configured
             // graph with the environment it was built under
             if (only) |name| run_fuzz.setEnvironmentVariable("FUZZ_ONLY", name);
+            // CI saves what this compiles (.tangled/ci/api-packages): the Hegel engine and pg's openssl
+            // bindings take most of a clean build and only change with build.zig.zon
+            const dependencies = b.addExecutable(.{ .name = "dependencies", .root_module = b.createModule(.{
+                .root_source_file = b.addWriteFiles().add("dependencies.zig", "comptime {\n    _ = @import(\"hegel\");\n    _ = @import(\"pg\");\n}\npub fn main() void {}\n"),
+                .target = target,
+                .optimize = optimize,
+                .imports = &.{
+                    .{ .name = "hegel", .module = hegel.module("hegel") },
+                    .{ .name = "pg", .module = root_module.import_table.get("pg").? },
+                },
+            }) });
+            b.step("dependencies", "compile what only changes with build.zig.zon").dependOn(&dependencies.step);
             b.step("fuzz", "run the property harnesses over untrusted-input parsers").dependOn(&run_fuzz.step);
             b.step("install-fuzz", "build the property harnesses for hegel-campaign").dependOn(&b.addInstallArtifact(fuzz, .{}).step);
             b.step("install-campaign", "install the pinned Hegel campaign runner").dependOn(&b.addInstallArtifact(hegel.artifact("hegel-campaign"), .{}).step);

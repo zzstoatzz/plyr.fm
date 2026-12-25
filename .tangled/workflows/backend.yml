@@ -19,6 +19,10 @@ when:
       - "packages/core/src/audio-format.gen.ts"
       - "packages/core/tests/fixtures/audio/**"
       - ".tangled/workflows/backend.yml"
+  # everything again on main each night, with new random property cases: a failure here is a flake or an old bug
+  - event: schedule
+    schedule:
+      - cron: "17 8 * * *"
   - event: manual
 
 engine: microvm
@@ -28,7 +32,7 @@ clone:
 virtualisation:
   docker: true
 cache:
-  # what zig and uv download; box goes last (see moderate.yml)
+  # what zig and uv download, and what zig compiles from it; box goes last (see moderate.yml)
   - key: packages
     hash: [services/api/build.zig.zon, services/api/scripts/uv.lock]
     paths: [/var/tmp/cache, /var/tmp/cache-whole]
@@ -48,7 +52,7 @@ steps:
   - name: start the image main will deploy
     command: .tangled/ci/box run -e FLY_API_TOKEN_ZIG_NEXT 'on_main || setsid bash -c "(.tangled/ci/api-image build; touch /tmp/api-image.done) > /tmp/api-image.log 2>&1" &'
   - name: packages
-    command: .tangled/ci/box run 'cd services/api && scripts/fetch-interop-fixtures && scripts/fetch-deps' && .tangled/ci/box keep
+    command: .tangled/ci/box run .tangled/ci/api-packages && .tangled/ci/box keep
   - name: check
     command: .tangled/ci/box run .tangled/ci/api-checks
   - name: the image main will deploy

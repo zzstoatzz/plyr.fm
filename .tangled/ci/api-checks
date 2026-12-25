@@ -2,6 +2,8 @@
 # Every check of services/api, side by side. Wants postgres on 5435 and 5436 and redis on 6380.
 set -euo pipefail
 cd "$(dirname "$0")/../../services/api"
+# the copy .tangled/ci/api-packages made
+export ZIG_GLOBAL_CACHE_DIR=/tmp/zig ZIG_LOCAL_CACHE_DIR=/tmp/zig-local
 
 source_checks() {
   (cd ../.. && node scripts/check-track-identity.mjs && node scripts/check-settings.mjs)
@@ -36,8 +38,12 @@ migrations() {
   if DATABASE_URL="$admin" scripts/migrate; then echo "migrate ran against an unmarked database" >&2; exit 1; fi
 }
 
+# A change gets one fixed seed, so a failure is about the change. The nightly run on main gets a new
+# seed each day and five times the cases, which is where bugs nobody's change caused turn up.
 properties() {
-  scripts/campaign run properties --out /tmp/properties || { tail -n 40 /tmp/properties/*.stderr.log; exit 1; }
+  local budget=()
+  [[ "${TANGLED_PIPELINE_KIND:-manual}" =~ ^(push|pull_request|manual)$ ]] || budget=(--seed "$(date -u +%Y%m%d)" --cases 1000)
+  scripts/campaign run properties --out /tmp/properties "${budget[@]}" || { tail -n 40 /tmp/properties/*.stderr.log; exit 1; }
 }
 
 export -f source_checks tests migrations properties

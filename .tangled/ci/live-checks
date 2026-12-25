@@ -3,7 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source .tangled/ci/lib.sh
-on_main || { echo "not main; plyr.fm is checked from main only"; exit 0; }
+# the checks sign in with the test account, so only code that is on main runs them; a typed-in ref isn't proof
+git fetch -q --depth=100 origin main
+if ! on_main || ! git rev-list FETCH_HEAD | grep -qx "$TANGLED_SHA"; then
+  echo "nothing was checked: only commits on main check plyr.fm" >&2
+  exit 1
+fi
 my_turn live.yml
 case "${1:?}" in
   web) checks=(playback playing-elsewhere upload-page owned album-upload radio upload-steps closed-owner home-rail
