@@ -18,6 +18,12 @@
     sheet.show();
   }
 
+  /** Leaves without asking, for a press that already says so. */
+  export async function leave(then: () => void | Promise<void>) {
+    leaving = true;
+    try { await then(); } finally { leaving = false; }
+  }
+
   beforeNavigate(navigation => {
     const { delta, from, to, type } = navigation;
     // closing the tab can't be answered here, and a jump within the page loses nothing

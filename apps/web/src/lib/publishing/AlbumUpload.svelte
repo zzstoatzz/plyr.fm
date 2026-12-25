@@ -48,7 +48,7 @@
 
   // files and cover arrive from the upload page when several files were dropped at once
   let { account, owner, files, cover: dropped, startOver }: {
-    account: Account; owner: NonNullable<Account['did']>; files?: File[]; cover?: File; startOver: () => void;
+    account: Account; owner: NonNullable<Account['did']>; files?: File[]; cover?: File; startOver: () => void | Promise<void>;
   } = $props();
   const pds = untrack(() => createPds(account));
   const organization = untrack(() => pds.albumOrganization());
@@ -95,6 +95,7 @@
   let problem = $state('');
   let selectionProblem = $state('');
   let statusProblem = $state('');
+  let guard: LeaveGuard;
   let savedUri = $state('');
   let confirming = $state(false);
   let stopping = $state(false);
@@ -436,7 +437,7 @@
   }
 </script>
 
-<LeaveGuard when={!!selections.length && !plan && !saving && !savedUri} question="leave without uploading this album?" discard="discard it" keep="keep working on it" />
+<LeaveGuard bind:this={guard} when={!!selections.length && !plan && !saving && !savedUri} question="leave without uploading this album?" discard="discard it" keep="keep working on it" />
 {#snippet coverSlot(disabled: boolean)}
   <div class="cover-slot">
     <button type="button" class="cover" class:empty={!coverPreview} {disabled} onclick={() => coverInput?.click()} aria-label={cover ? 'change album cover' : 'choose album cover'}>
@@ -555,7 +556,7 @@
         {@render coverSlot(saving)}
         <div class="meta">
           <span class="chip strong">{selections.length} {selections.length === 1 ? 'track' : 'tracks'}</span>
-          <button type="button" class="chip action" onclick={startOver}><Icon name="remove" size={15} />start over</button>
+          <button type="button" class="chip action" onclick={() => guard.leave(startOver)}><Icon name="remove" size={15} />start over</button>
         </div>
         {#if usesStorage}
           {#if soleCopies}<p class="held"><Icon name="info" size={15} />files over 100 MB are too big for your account, so plyr.fm will hold those for you.</p>{/if}
