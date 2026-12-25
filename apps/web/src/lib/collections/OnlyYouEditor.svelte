@@ -5,12 +5,14 @@
 	import { sayFailure } from '@plyr/next-core/plain-error';
 	import { auth } from '$lib/auth';
 	import Icon from '$lib/ui/Icon.svelte';
+	import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
 	import { onlyYou, playlistSpace } from './only-you';
 
 	// rename, take tracks out, or delete an only-you playlist; every write goes to the owner's space
 	let { account, list, saved, close }: { account: ReturnType<typeof auth.getAuth>; list: ListDetail; saved: () => Promise<void>; close: () => void } = $props();
 	const pds = untrack(() => playlistSpace(account));
 	const rkey = untrack(() => list.record.rkey);
+	let guard: LeaveGuard;
 	let name = $state(untrack(() => list.metadata.name ?? ''));
 	let removed = $state<string[]>([]);
 	let confirming = $state(false);
@@ -50,6 +52,7 @@
 	}
 </script>
 
+<LeaveGuard bind:this={guard} when={changed && !busy} />
 <form class="editor" onsubmit={save}>
 	<label>playlist name <input bind:value={name} required maxlength="64" disabled={busy} /></label>
 	{#if list.members.length}
@@ -69,7 +72,7 @@
 	{#if error}<p class="state" role="alert">{error}</p>{/if}
 	<div class="buttons">
 		<button type="submit" class="text-button save" disabled={busy || !changed || !name.trim()}>{busy ? 'saving…' : 'save'}</button>
-		<button type="button" class="text-button" disabled={busy} onclick={close}>cancel</button>
+		<button type="button" class="text-button" disabled={busy} onclick={() => guard.ask(close)}>cancel</button>
 		{#if confirming}
 			<button type="button" class="text-button danger" disabled={busy} onclick={remove}>delete it for good</button>
 		{:else}

@@ -18,6 +18,7 @@
   import { toast } from '$lib/toast.svelte';
   import { trackMoves } from '$lib/access/track-choice';
   import AccessPicker from '$lib/publishing/AccessPicker.svelte';
+  import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import EditorPanel from './EditorPanel.svelte';
 
@@ -115,6 +116,7 @@
   }
 </script>
 
+<LeaveGuard when={(detailsChanged || audience !== 'only-you') && !busy} />
 <EditorPanel title="edit track" {close} {busy}>
   {#if loading}
     <Loading label="loading track" inline />

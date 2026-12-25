@@ -31,6 +31,7 @@
   import { coverImage } from '$lib/media/cover-image';
   import { createPds } from '$lib/pds';
   import { albumUploads, queuedDrafts, uploadStorage } from '$lib/storage/upload-storage';
+  import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import Loading from '$lib/ui/Loading.svelte';
@@ -435,6 +436,7 @@
   }
 </script>
 
+<LeaveGuard when={!!selections.length && !plan && !saving && !savedUri} question="leave without uploading this album?" discard="discard it" keep="keep working on it" />
 {#snippet coverSlot(disabled: boolean)}
   <div class="cover-slot">
     <button type="button" class="cover" class:empty={!coverPreview} {disabled} onclick={() => coverInput?.click()} aria-label={cover ? 'change album cover' : 'choose album cover'}>

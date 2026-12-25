@@ -5,21 +5,27 @@
   // A bottom sheet on phones and a centered panel on wider screens.
   let { title, subtitle, children, onclose, busy = false }: { title: string; subtitle?: string; children: Snippet; onclose?: () => void; busy?: boolean } = $props();
   let dialog: HTMLDialogElement;
+  let closer: HTMLButtonElement;
   let open = $state(false);
-  export function show() { if (!dialog.open) dialog.showModal(); open = true; }
+  export function show() {
+    if (!dialog.open) dialog.showModal();
+    open = true;
+    // Safari starts on the close button and rings it even after a tap: start on the sheet, one Tab before it
+    if (closer === document.activeElement) dialog.focus();
+  }
   export function close() { dialog.close(); }
   const titleId = $props.id();
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dialog} class="sheet" aria-labelledby={titleId} data-player-no-pull
+<dialog bind:this={dialog} class="sheet" tabindex="-1" aria-labelledby={titleId} data-player-no-pull
   onclose={() => { open = false; onclose?.(); }}
   oncancel={event => { if (busy) event.preventDefault(); }}
   onclick={event => { if (event.target === dialog && !busy) dialog.close(); }}>
   <div class="body">
     <header>
       <div class="titles"><h2 id={titleId}>{title}</h2>{#if subtitle}<p class="truncate">{subtitle}</p>{/if}</div>
-      <button class="icon-button" type="button" aria-label={`Close ${title}`} disabled={busy} onclick={() => dialog.close()}><Icon name="close" size={20} /></button>
+      <button bind:this={closer} class="icon-button" type="button" aria-label={`Close ${title}`} disabled={busy} onclick={() => dialog.close()}><Icon name="close" size={20} /></button>
     </header>
     {#if open}{@render children()}{/if}
   </div>
@@ -27,6 +33,7 @@
 
 <style>
   .sheet { width: min(28rem, calc(100% - 2rem)); max-height: min(40rem, calc(100dvh - 2rem)); padding: 0; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); color: var(--text); box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.25); }
+  .sheet:focus { outline: none; }
   .sheet::backdrop { background: rgb(0 0 0 / 0.5); }
   .body { display: flex; flex-direction: column; max-height: inherit; padding: 0.4rem 0 0.75rem; text-align: start; }
   header { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.6rem 0.5rem 1.25rem; }

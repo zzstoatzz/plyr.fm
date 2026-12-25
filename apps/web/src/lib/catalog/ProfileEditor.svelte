@@ -1,7 +1,8 @@
 <script lang="ts">
   import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
   import { onMount, untrack } from 'svelte';
-  import { beforeNavigate, goto } from '$app/navigation';
+  import { toast } from '$lib/toast.svelte';
+  import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
   import { resolve } from '$app/paths';
   import type { AwaitStatus } from '@plyr/next-core/api';
   import { BIO_GRAPHEMES, blueskyFace, graphemes, shownAvatar, type BlueskyFace } from '@plyr/next-core/profile-avatar';
@@ -39,7 +40,6 @@
   let busy = $state(false);
   let saved = $state<AwaitStatus>();
   let latestRead = $state(false);
-  let leaving = $state<string>();
   let menu = $state(false);
   let input = $state<HTMLInputElement>();
   let avatarField = $state<HTMLElement>();
@@ -91,13 +91,7 @@
     if (account.did) blueskyFace(account.did, controller.signal).then(result => { if (current()) face = result; }, () => undefined);
     if (account.did) api.artist(account.did, controller.signal).then(artist => { if (current()) shownName = artist.display_name; }, () => undefined);
     void loadPage();
-    return () => { live = false; generation += 1; controller.abort(); settingsRequest?.abort(); };
-  });
-
-  beforeNavigate(navigation => {
-    if (!changed || saved || busy || leaving || navigation.type === 'leave') return;
-    navigation.cancel();
-    leaving = navigation.to?.url.href;
+    return () => { live = false; generation += 1; controller.abort(); if (!busy) settingsRequest?.abort(); };
   });
 
   async function load() {
@@ -219,10 +213,12 @@
     if (patch && !linksOk()) return;
     busy = true;
     writeError = '';
+    // a save goes through whole even when the page is left meanwhile, unless the account changed
+    const theirs = () => auth.getAuth().rpc === account.rpc;
     try {
       if (patch) {
         const value = readArtistPage(await settings()(patch));
-        if (!current()) return;
+        if (!theirs()) return;
         showPage(value);
       }
       const status = profileChanged ? await pds.saveProfile({ bio, displayName: name.edit, ...(file !== undefined ? { avatarFile: file } : {}) }, profile) : 'indexed';
@@ -231,18 +227,10 @@
       if (name.edit === '') shownName = undefined;
       if (profileChanged) await load();
     } catch (failure) {
-      if (current()) writeError = sayFailure(failure, 'could not save profile.');
+      const said = sayFailure(failure, 'could not save profile.');
+      if (current()) writeError = said;
+      else if (theirs()) toast.error(said);
     } finally { if (current()) busy = false; }
-  }
-
-  function discard() {
-    const to = leaving;
-    leaving = undefined;
-    file = undefined;
-    typedName = undefined;
-    bio = typeof profile?.value?.bio === 'string' ? profile.value.bio : '';
-    if (page) showPage(page);
-    if (to) void goto(to);
   }
 
   function outside(event: PointerEvent) {
@@ -252,6 +240,7 @@
 
 <svelte:window onpointerdown={outside} onkeydown={event => { if (event.key === 'Escape') closeMenu(); }} />
 
+<LeaveGuard when={changed && !saved && !busy} question="discard your unsaved profile changes?" />
 <div class="editor">
   <header class="top">
     <h1>edit profile</h1>
@@ -380,13 +369,6 @@
           </label>
         </section>
       {/if}
-      {#if leaving}
-        <div class="discard" role="alert">
-          <p>discard your unsaved profile changes?</p>
-          <button type="button" class="text-button" onclick={discard}>discard changes</button>
-          <button type="button" class="text-button" onclick={() => { leaving = undefined; }}>keep editing</button>
-        </div>
-      {/if}
       {#if writeError}<p role="alert" class="error">{writeError}</p>{/if}
       <footer>
         <span class="source" class:fresh={file !== undefined}>{sourceNote}</span>
@@ -395,7 +377,7 @@
             <button class="text-button" type="button" onclick={() => { saved = undefined; }}>edit again</button>
             <a class="text-button" href={profilePath}>view your profile</a>
           {:else if !saved}
-            <a class="text-button" href={profilePath} aria-disabled={busy}>cancel</a>
+            {#if !busy}<a class="text-button" href={profilePath}>cancel</a>{/if}
             <button class="hero-pill primary" type="submit" disabled={busy || pending || !changed || tooLong}>{busy ? 'saving…' : 'save profile'}</button>
           {/if}
         </span>
@@ -479,8 +461,6 @@
   textarea[aria-invalid="true"] { border-color: var(--danger); border-style: solid; }
   .count { max-width: 44rem; text-align: right; color: var(--faint); font-size: var(--t-12-8); font-variant-numeric: tabular-nums; }
   .count.over { color: var(--danger); }
-  .discard { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.75rem; border: 1px solid var(--line); border-radius: 0.7rem; background: var(--raised); }
-  .discard p { flex: 1 1 100%; }
   footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
   .source { padding: 0.3rem 0.75rem; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: var(--t-13-6); }
   .source.fresh { color: var(--text); background: color-mix(in srgb, var(--accent) 16%, var(--raised)); }

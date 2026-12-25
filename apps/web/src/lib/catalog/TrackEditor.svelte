@@ -17,6 +17,7 @@
   import { coverImage } from '$lib/media/cover-image';
   import { uploadQueue } from '$lib/upload';
   import { createPds } from '$lib/pds';
+  import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import { clock, fileSize } from '$lib/media/format';
   import Icon from '$lib/ui/Icon.svelte';
@@ -79,6 +80,10 @@
   const cover = $derived(artwork === null ? undefined : artworkPreview ?? track?.media.artwork?.url ?? undefined);
   const coverShown = $derived(cover ? displayUrl(cover, 240, window.devicePixelRatio) : undefined);
   const locked = $derived(busy || imageBusy || confirm);
+  // what the form held once it was filled in, to tell an edit from a look
+  const form = () => JSON.stringify([title, album, description, tags, explicit, sexual, access, options]);
+  let filled = $state<string>();
+  const edited = $derived(filled !== undefined && (!!audio || artwork !== undefined || form() !== filled));
   const canReplace = $derived(!!track && isOpen(track) && !!revision && canReplaceTrackAudio(revision.value));
 
   onMount(() => {
@@ -122,6 +127,7 @@
       track = item;
       revision = record;
       conflict = confirm = false;
+      filled = form();
     } catch {
       if (current()) failure = 'could not load this track.';
     } finally { if (current()) loading = false; }
@@ -196,6 +202,7 @@
       const next = trackPathAfter(account.did!, track.record.rkey, trackPath, to);
       if (to === 'only-you' || status === 'indexed' || status === 'deleted' || status === 'absent') await goto(next, { replaceState: true, invalidateAll: true });
     } catch (error) {
+      if (!live && auth.getAuth().rpc === account.rpc) toast.error(sayFailure(error, 'could not update this track.'));
       if (!current()) return;
       conflict = error instanceof TrackRevisionConflict || error instanceof TrackWriteUnconfirmed;
       failure = sayFailure(error, 'could not update this track.');
@@ -207,6 +214,7 @@
   }
 </script>
 
+<LeaveGuard when={edited && !busy && !saved} />
 {#if loading || !revision || saved}
   <EditorPanel title="edit track" {close} busy={busy || imageBusy}>
     {#if loading}

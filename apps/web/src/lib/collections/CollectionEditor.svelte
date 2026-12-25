@@ -9,6 +9,8 @@
   import { api } from '$lib/api';
   import { auth } from '$lib/auth';
   import { createPds } from '$lib/pds';
+  import { toast } from '$lib/toast.svelte';
+  import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import AlbumCoverPicker from './AlbumCoverPicker.svelte';
   import AlbumTrackPicker from './AlbumTrackPicker.svelte';
@@ -24,6 +26,7 @@
   const pds = untrack(() => createPds(account));
   const ordering = untrack(() => pds.collectionOrder(list.object));
   let live = false;
+  let guard: LeaveGuard;
   let reader: AbortController | undefined;
   let revision = $state.raw<CollectionRevision>();
   let known = $state.raw<Track[]>([]);
@@ -113,6 +116,7 @@
       const additions = entries.filter((entry): entry is Track => typeof entry !== 'number');
       saved(result.revision, result.status, [...known, ...additions]);
     } catch (failure) {
+      if (!live && auth.getAuth().rpc === account.rpc) toast.error(sayFailure(failure, `could not save your ${list.object}.`));
       if (!current()) return;
       conflict = failure instanceof CollectionOrderConflict || failure instanceof CollectionOrderUnconfirmed;
       error = sayFailure(failure, 'could not save this collection.');
@@ -144,6 +148,7 @@
   }
 </script>
 
+<LeaveGuard bind:this={guard} when={changed && !busy && !deleted} />
 <section class="editing" aria-labelledby="edit-collection">
   {#if loading}
     <h2 id="edit-collection">edit {list.object}</h2>
@@ -163,7 +168,7 @@
   {:else}
     <form onsubmit={save}>
       <header>
-        <button type="button" class="text-button" disabled={busy} onclick={close}>cancel</button>
+        <button type="button" class="text-button" disabled={busy} onclick={() => guard.ask(close)}>cancel</button>
         <h2 id="edit-collection">edit {list.object}</h2>
         <button type="submit" class="text-button save" disabled={busy || imagePending || conflict || confirming || !changed || !name.trim()}>{busy && !confirming ? 'saving…' : 'save'}</button>
       </header>
