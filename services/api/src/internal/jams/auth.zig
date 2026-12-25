@@ -4,6 +4,12 @@ const safe_endpoint = @import("../net/safe_endpoint.zig");
 const pinned_tls = @import("../net/pinned_tls.zig");
 const service_auth = @import("../atproto/service_auth.zig");
 
+/// What every sign-in is granted, so a token naming these says who is asking.
+pub const default_audience = "did:web:api.plyr.fm#plyr_jams";
+/// sessions granted before the move still sign for the old name
+pub const default_previous_audience = "did:web:jams.next.plyr.fm#jams";
+pub const default_method = "fm.plyr.next.jam.join";
+
 pub const Config = struct {
     audience: []const u8,
     previous_audience: ?[]const u8 = null,

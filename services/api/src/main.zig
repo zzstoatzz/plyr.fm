@@ -11,6 +11,8 @@ const postgres_radio = @import("internal/radio/postgres_store.zig");
 const radio_live = @import("internal/radio/live.zig");
 const radio_memory_module = @import("internal/radio/memory.zig");
 const radio_service = @import("internal/radio/service.zig");
+const radio_listeners_module = @import("internal/radio/listeners.zig");
+const jam_auth = @import("internal/jams/auth.zig");
 const track_record_json = @import("internal/index/track_record_json_store.zig");
 const postgres_likes = @import("internal/index/postgres_like_query_store.zig");
 const postgres_comments = @import("internal/index/postgres_comment_query_store.zig");
@@ -116,6 +118,7 @@ pub fn main() !void {
         .probe = &radio_probe,
         .memory = &radio_memory,
     } else null;
+    var radio_listeners: radio_listeners_module.Listeners = .{ .io = io };
     var postgres_track_record_json_store: ?track_record_json.PostgresStore = if (postgres_store) |*store|
         .{ .pool = store.pool }
     else
@@ -179,6 +182,13 @@ pub fn main() !void {
     // notifications answer to the same service DID as the managed spaces
     // the space's PLC directory, once for everything that checks who is asking
     var signing_keys: ?service_auth.SigningKeys = if (settings.managed_space) |space| .init(allocator, io, space.plc_url) else null;
+    // a player proves its account the way it does for its queue: every sign-in already holds that grant
+    const listener_identity: ?service_auth.Resolved = if (signing_keys) |*keys| .{
+        .audience = jam_auth.default_audience,
+        .previous_audience = jam_auth.default_previous_audience,
+        .method = jam_auth.default_method,
+        .keys = keys,
+    } else null;
     const notification_service: ?notification_service_config.Config = if (settings.managed_space) |space|
         try notification_service_config.Config.init(allocator, space.service_did, space.public_did, &signing_keys.?, .{
             .track = settings.track_collection,
@@ -254,6 +264,7 @@ pub fn main() !void {
                 .track_suggestion_store = track_suggestion_store,
                 .playlist_suggestion_store = playlist_suggestion_store,
                 .radio = radio,
+                .radio_presence = .{ .listeners = &radio_listeners, .identity = listener_identity },
                 .track_record_json_store = track_record_json_store,
                 .like_store = like_store,
                 .comment_store = comment_store,

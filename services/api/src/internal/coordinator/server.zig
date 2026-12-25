@@ -40,9 +40,9 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
         .store = try room_store.Store.init(a, io, url, settings.track_collection),
         .tickets = try tickets.Tickets.init(a, io, url),
         .auth_config = .{
-            .audience = env("JAM_SERVICE_AUDIENCE") orelse "did:web:api.plyr.fm#plyr_jams",
-            .previous_audience = env("JAM_PREVIOUS_SERVICE_AUDIENCE") orelse "did:web:jams.next.plyr.fm#jams",
-            .method = env("JAM_JOIN_METHOD") orelse "fm.plyr.next.jam.join",
+            .audience = env("JAM_SERVICE_AUDIENCE") orelse auth.default_audience,
+            .previous_audience = env("JAM_PREVIOUS_SERVICE_AUDIENCE") orelse auth.default_previous_audience,
+            .method = env("JAM_JOIN_METHOD") orelse auth.default_method,
             .space_type = env("JAM_SPACE_TYPE") orelse "fm.plyr.next.jam",
             .plc_url = plc_url,
             .keys = &signing_keys,
