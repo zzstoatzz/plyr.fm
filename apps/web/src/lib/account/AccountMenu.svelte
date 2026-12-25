@@ -237,7 +237,7 @@
 	.inline:hover { text-decoration: underline; }
 	.remove { display: grid; place-items: center; width: 2rem; height: 2rem; flex: none; padding: 0; border: 0; border-radius: 0.5rem; background: none; color: var(--muted); cursor: pointer; }
 	.remove:hover { background: var(--raised); }
-	.out, .out :global(svg), .out strong { color: var(--danger, #e5534b); }
+	.out, .out :global(svg), .out strong { color: var(--danger); }
 	.failure { margin: 0; padding: 0 0.6rem 0.4rem; color: var(--muted); font-size: var(--t-13-6); }
 	.add { display: grid; gap: 0.45rem; padding: 0.35rem 0.6rem 0.6rem; }
 	.add label { color: var(--muted); font-size: var(--t-12-8); }

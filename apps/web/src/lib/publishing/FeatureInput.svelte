@@ -130,5 +130,5 @@
   ul button:hover, ul button.active { background: var(--hover); }
   ul small { color: var(--muted); font-size: var(--t-12-8); white-space: nowrap; }
   .hint { margin: 0; color: var(--muted); font-size: var(--t-12-8); }
-  .problem { margin: 0; color: light-dark(#a3271f, #ff8f87); font-size: var(--t-13-6); }
+  .problem { margin: 0; color: var(--danger); font-size: var(--t-13-6); }
 </style>

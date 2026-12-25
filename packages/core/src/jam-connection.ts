@@ -174,7 +174,7 @@ export class JamConnection {
     if (this.closed) return;
     const generation = ++this.generation;
     this.awaitingSnapshot = true;
-    this.options.onPhase(this.reconnectAttempt ? 'reconnecting' : 'connecting');
+    this.options.onPhase(this.state ? 'reconnecting' : 'connecting');
     try {
       const admission = await this.options.admit();
       if (this.closed || generation !== this.generation) return;
@@ -244,7 +244,7 @@ export class JamConnection {
         this.options.onClose?.(event?.code ?? 0, event?.reason ?? '', opened);
         this.clearSocket();
         if (this.closed) return;
-        this.options.onPhase('reconnecting');
+        this.options.onPhase(this.state ? 'reconnecting' : 'connecting');
         const delay = Math.min(10_000, 250 * 2 ** this.reconnectAttempt++) * (0.5 + Math.random() * 0.5);
         this.reconnectTimer = setTimeout(() => void this.connect(), delay);
       };

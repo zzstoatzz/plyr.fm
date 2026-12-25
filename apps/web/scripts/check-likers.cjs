@@ -52,6 +52,16 @@ async function verify(browser, origin, width) {
     await page.mouse.move(glyph.x + glyph.width / 2, glyph.y + glyph.height / 2);
     await people.getByText('A Fan').waitFor();
     await page.screenshot({ path: path.join(output, `${width}-now-playing-likers.png`) });
+    await page.mouse.move(1, 1);
+    await people.waitFor({ state: 'hidden' });
+    // tabbing past it, then asking for it
+    await count.focus();
+    await page.waitForTimeout(500);
+    assert.equal(await people.isVisible(), false, 'tabbing onto the count must not open liked by');
+    await page.keyboard.press('Enter');
+    await people.getByText('A Fan').waitFor();
+    await page.keyboard.press('Enter');
+    await people.waitFor({ state: 'hidden' });
     assert.deepEqual(errors, []);
     console.log(`liked by opens only from the count at ${width}px`);
   } finally { await page.context().close(); }

@@ -82,7 +82,6 @@
 </form>
 
 <style>
-	.editor { --danger: light-dark(#a3271f, #ff8f87); }
 	.editor, label { display: grid; gap: 0.65rem; }
 	input { width: 100%; height: 2.8rem; padding: 0.6rem; border: 1px solid var(--line); border-radius: 0.45rem; background: var(--bg); }
 	ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }

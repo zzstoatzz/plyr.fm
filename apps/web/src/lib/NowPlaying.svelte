@@ -222,7 +222,7 @@
 			{#if player.privateMode}<a class="track-link" href={trackHref(current)}>about this track <span aria-hidden="true">→</span></a>
 			{:else if !player.liveStation || current.id.startsWith('trk_')}
 				{#if !player.liveStation}<a class="artist-card" data-testid="now-playing-artist" href={resolve('/(app)/u/[actor]', { actor: current.artist.profile.handle || current.artist.did })}>
-					<div class="avatar"><Artwork src={current.artist.profile.avatar_url ?? undefined} /></div>
+					<div class="avatar"><Artwork src={current.artist.profile.avatar_url ?? undefined} fallbackIcon="user" /></div>
 					<span><strong>{artistName(current)}</strong><small>@{current.artist.profile.handle}</small></span><Icon name="chevron" size={19} />
 				</a>
 				{#if current.artist.profile.bio}<p class="artist-bio" data-testid="now-playing-artist-bio"><LinkedText text={current.artist.profile.bio} /></p>{/if}{/if}
@@ -337,6 +337,9 @@
 	@media (max-width: 720px) {
 		.sheet { min-height: 100dvh; }
 		.sheet header { touch-action: none; }
+		/* the words in the middle, whatever sits either side */
+		.sheet header:not(:has(.condensed)) { display: grid; grid-template-columns: 1fr auto 1fr; justify-items: start; }
+		.sheet .end-controls { justify-self: end; }
 		.sheet .hero { height: calc(100dvh - 3.5rem); min-height: min-content; display: grid; grid-template-rows: minmax(64px, 1fr) auto auto; }
 		.sheet .artwork-frame { container-type: size; display: grid; place-items: center; }
 		.sheet .cover { width: 100cqmin; }

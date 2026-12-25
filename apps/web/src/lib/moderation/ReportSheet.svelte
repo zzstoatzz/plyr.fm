@@ -101,7 +101,7 @@
   .reason strong { font-weight: 550; font-size: var(--t-14-4); }
   .reason small, footer small { color: var(--faint); font-size: var(--t-12-8); }
   textarea { width: 100%; font: inherit; font-size: 16px; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: 0.7rem; background: var(--bg); color: var(--text); resize: vertical; }
-  .error { color: light-dark(#b42318, #ff8a80); font-size: var(--t-13-6); }
+  .error { color: var(--danger); font-size: var(--t-13-6); }
   footer { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-top: 0.25rem; }
   footer .hero-pill { margin-inline-start: auto; }
   .grant .hero-pill { align-self: start; }

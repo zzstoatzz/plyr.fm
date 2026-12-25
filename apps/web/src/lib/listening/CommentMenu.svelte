@@ -35,5 +35,5 @@
   .more:hover, .more[aria-expanded='true'] { color: var(--text); }
   .menu { position: fixed; inset: auto; margin: 0; width: min(15rem, calc(100vw - 1rem)); background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.4rem; box-shadow: 0 0.4rem 1.4rem rgb(0 0 0 / 0.13); }
   .menu button { width: 100%; justify-content: start; gap: 0.6rem; font-size: var(--t-14); }
-  .danger { color: #ef4444; }
+  .danger { color: var(--danger); }
 </style>

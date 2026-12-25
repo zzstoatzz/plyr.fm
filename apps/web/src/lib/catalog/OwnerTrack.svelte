@@ -122,5 +122,5 @@
 <style>
 	.track-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.25rem 0.5rem; margin-top: 0.5rem; }
 	.track-actions p { flex-basis: 100%; margin: 0; }
-	.danger { color: var(--danger, #ad2424); }
+	.danger { color: var(--danger); }
 </style>

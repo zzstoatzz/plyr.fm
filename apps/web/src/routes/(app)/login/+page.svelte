@@ -129,7 +129,7 @@
 				{#if failure || account.error}<p class="failure" role="alert">{failure || account.error}</p>{/if}
 				<div class="go">
 					<button class="submit" type="submit" disabled={busy || !handle.trim()}>{busy ? (signInHost ? `taking you to ${signInHost}…` : 'redirecting…') : signInHost ? `continue at ${signInHost}` : 'sign in'}{#if signInHost && !busy}<Icon name="external" size={15} />{/if}</button>
-					<!-- held open before there's a host, so the centred card doesn't shift when it appears -->
+					<!-- held open before there's a host, so nothing below shifts when it appears -->
 					<p class="hint" class:unset={!signInHost} aria-hidden={!signInHost}>{signInCopy.password}</p>
 					{#if account.scopeRejected}
 						<button type="button" class="link" disabled={busy || !handle.trim()} onclick={() => submit(handle, true)}>sign in on this device</button>
@@ -145,7 +145,8 @@
 </section>
 
 <style>
-	.login { min-height: min(42rem, 85dvh); display: grid; align-items: center; }
+	/* held from the top, so suggestions and errors push down and never move the field under a thumb */
+	.login { padding-top: clamp(1rem, 12dvh, 7rem); }
 	.stack { width: min(100%, 25rem); margin-inline: auto; display: grid; gap: 0.85rem; }
 	form { display: grid; gap: 1.25rem; padding: clamp(1.25rem, 5vw, 1.75rem); background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
 	header { display: grid; justify-items: center; gap: 0.35rem; text-align: center; }
@@ -160,7 +161,7 @@
 	.works { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.works span { color: var(--muted); white-space: nowrap; }
 	.works svg { vertical-align: -1px; }
-	.failure { color: var(--danger, #bd2727); }
+	.failure { color: var(--danger); }
 	.hosts { border: 0; margin: 0; padding: 0; display: grid; gap: 0.5rem; min-inline-size: 0; }
 	.hosts legend { font-weight: 650; font-size: var(--t-14); color: var(--muted); margin-bottom: 0.5rem; padding: 0; }
 	.host { display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; padding: 0.6rem 0.85rem; border: 1px solid var(--line); border-radius: 0.65rem; cursor: pointer; color: var(--text); font-size: var(--t-16); }

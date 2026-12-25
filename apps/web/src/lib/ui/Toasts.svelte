@@ -51,7 +51,7 @@
 	.message { min-width: 0; overflow-wrap: anywhere; }
 	.icon { display: grid; flex: none; color: var(--muted); }
 	.icon.success { color: var(--accent); }
-	.icon.error, .icon.warning { color: #ef4444; }
+	.icon.error, .icon.warning { color: var(--danger); }
 	.action { flex: none; color: var(--accent); font-weight: 650; white-space: nowrap; }
 	@media (max-width: 720px) {
 		.toasts { left: 0.75rem; right: 0.75rem; max-width: none; justify-items: stretch; bottom: calc(var(--tabs) + var(--toast-dock, 0px) + 0.6rem); }

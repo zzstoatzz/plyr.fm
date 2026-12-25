@@ -483,7 +483,7 @@
       <h2><span class="wide">drop audio here</span><span class="narrow">add audio</span></h2>
       <p class="subtle">{onAlbum ? 'one file makes a track. several make an album.' : 'the title comes from the file name. everything else is optional.'}</p>
       <button type="button" class="pill primary" onclick={() => openPicker()}><Icon name="add" size={18} />choose audio</button>
-      <p class="formats">{PUBLIC_AUDIO_FORMATS.toLowerCase()} · up to 1.5 GB each</p>
+      <p class="formats">{PUBLIC_AUDIO_FORMATS.toLowerCase()}, up to 1.5 GB each</p>
       {#if onAlbum}<a class="text-button" href={resolve('/(app)/create-album')}>make an album from tracks you've posted</a>{/if}
       {#if audioProblem}<p class="problem" role="alert">{audioProblem}</p>{/if}
     </div>
@@ -568,7 +568,7 @@
 <style>
   form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; border-radius: 1.25rem; }
   form.dragging .door, form.dragging .sheet .cover { outline: 3px solid var(--accent); outline-offset: 4px; }
-  .problem { color: light-dark(#a3271f, #ff8f87); font-size: var(--t-14-4); }
+  .problem { color: var(--danger); font-size: var(--t-14-4); }
   .problem a { color: inherit; text-decoration: underline; }
   .pill { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1.35rem; border: 0; border-radius: 999px; background: var(--raised); font-weight: 700; }
   .pill.primary { background: var(--accent); color: var(--on-accent); }

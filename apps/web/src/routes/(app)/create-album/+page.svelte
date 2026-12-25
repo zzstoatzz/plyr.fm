@@ -61,7 +61,7 @@
         <h2><span class="wide">drop your audio files here</span><span class="narrow">choose your audio files</span></h2>
         <p class="subtle">select everything in the folder. each file becomes a track, in order.</p>
         <button type="button" class="pill primary" onclick={() => input?.click()}><Icon name="add" size={18} />choose files</button>
-        <p class="formats">{PUBLIC_AUDIO_FORMATS.toLowerCase()} · up to 1.5 GB each</p>
+        <p class="formats">{PUBLIC_AUDIO_FORMATS.toLowerCase()}, up to 1.5 GB each</p>
         <input type="file" aria-label="audio files" hidden multiple accept={audioAccept()} bind:this={input} onchange={event => { take(event.currentTarget.files); event.currentTarget.value = ''; }} />
       </div>
       <p class="side">already posted some of it? <button type="button" class="link" onclick={() => { posted = true; }}>add those tracks</button></p>

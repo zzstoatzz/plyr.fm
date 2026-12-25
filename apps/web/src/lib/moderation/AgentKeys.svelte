@@ -130,5 +130,5 @@
 	form { display: flex; gap: 0.6rem; align-items: end; flex-wrap: wrap; }
 	label { display: flex; flex-direction: column; gap: 0.3rem; flex: 1; min-width: 12rem; font-size: var(--t-13-6); color: var(--muted); }
 	input { font: inherit; font-size: 16px; padding: 0.55rem 0.7rem; min-height: 2.75rem; border: 1px solid var(--line); border-radius: 0.65rem; background: var(--bg); color: var(--text); }
-	.error { color: light-dark(#b42318, #ff8a80); font-size: var(--t-13-6); }
+	.error { color: var(--danger); font-size: var(--t-13-6); }
 </style>

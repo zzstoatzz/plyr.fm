@@ -117,7 +117,7 @@
 	.inline { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 650; }
 	.inline:hover { text-decoration: underline; }
 	.remove { flex: none; display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--muted); }
-	.out { color: var(--danger, #e5534b); }
+	.out { color: var(--danger); }
 	.out strong { color: inherit; }
 	.failure { margin: 0; padding: 0 1rem 0.6rem; color: var(--muted); font-size: var(--t-14); }
 </style>

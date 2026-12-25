@@ -190,6 +190,6 @@
   .note { width: 100%; margin: 0; color: var(--faint); font-size: var(--t-13-6); line-height: 1.4; }
   .link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
   .warning { margin: 0.6rem 0 0; padding: 0.7rem 0.85rem; border-radius: 0.8rem; background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: var(--t-14); line-height: 1.4; }
-  .problem { width: 100%; margin: 0.2rem 0 0; color: light-dark(#a3271f, #ff8f87); font-size: var(--t-13-6); }
+  .problem { width: 100%; margin: 0.2rem 0 0; color: var(--danger); font-size: var(--t-13-6); }
   .problem a { color: inherit; text-decoration: underline; }
 </style>

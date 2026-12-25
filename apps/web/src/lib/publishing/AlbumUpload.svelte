@@ -632,7 +632,7 @@
 {/if}
 
 <style>
-  .problem { color: light-dark(#a3271f, #ff8f87); font-size: var(--t-14-4); overflow-wrap: anywhere; }
+  .problem { color: var(--danger); font-size: var(--t-14-4); overflow-wrap: anywhere; }
   .subtle { color: var(--muted); margin: 0; }
   .small { font-size: var(--t-13-6); }
   .album-form { display: grid; gap: 1rem; }

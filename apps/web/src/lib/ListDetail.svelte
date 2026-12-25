@@ -136,7 +136,7 @@
 			<h1>{title}</h1>
 			<div class="meta">
 				{#if onlyYou}<span class="hero-chip"><Icon name="lock" size={14} /> only you</span>{/if}
-				{#if owner}<a class="owner" href={`/u/${list.owner.did}`}><Artwork src={owner.avatar_url ?? undefined} />{owner.display_name || owner.handle}</a>{/if}
+				{#if owner}<a class="owner" href={`/u/${list.owner.did}`}><Artwork src={owner.avatar_url ?? undefined} fallbackIcon="user" />{owner.display_name || owner.handle}</a>{/if}
 				<span class="hero-chip"><b>{tracks.length.toLocaleString()}</b> {tracks.length === 1 ? 'track' : 'tracks'}</span>
 				{#if seconds > 0}<span class="hero-chip"><b>{catalogRuntime(seconds)}</b></span>{/if}
 				{#if list.metrics.total_plays > 0}<span class="hero-chip"><b>{compactCount(list.metrics.total_plays)}</b> {list.metrics.total_plays === 1 ? 'play' : 'plays'}</span>{/if}

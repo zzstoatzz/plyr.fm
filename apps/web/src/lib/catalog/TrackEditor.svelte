@@ -317,7 +317,7 @@
 {/if}
 
 <style>
-  .editor { --danger: light-dark(#a3271f, #ff8f87); max-width: 69rem; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .editor { max-width: 69rem; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .problem { color: var(--danger); font-size: var(--t-14-4); }
   .subtle { color: var(--muted); }
   .note { font-size: var(--t-13-6); line-height: 1.4; }

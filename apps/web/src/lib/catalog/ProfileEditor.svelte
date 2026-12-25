@@ -387,7 +387,7 @@
 </div>
 
 <style>
-  .editor { --danger: light-dark(#c0392b, #ff8f8f); max-width: 69rem; margin: 0 auto; display: grid; gap: 1rem; }
+  .editor { max-width: 69rem; margin: 0 auto; display: grid; gap: 1rem; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   h1 { font-size: var(--t-17-6); color: var(--muted); }
   form { display: grid; gap: 1rem; }

@@ -34,7 +34,7 @@
 </div>
 
 <style>
-  .problem { color: light-dark(#a3271f, #ff8f87); font-size: var(--t-14-4); }
+  .problem { color: var(--danger); font-size: var(--t-14-4); }
   .subtle { color: var(--muted); }
   .note { margin: 0; font-size: var(--t-13-6); line-height: 1.4; }
   .details { display: grid; }

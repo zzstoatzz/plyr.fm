@@ -185,7 +185,7 @@
   <header class="head">
     <a class="avatar" href={publicPath} aria-label={`${name}, view your page`}><Artwork src={profile?.avatar_url ?? undefined} eager fallbackIcon="user" /></a>
     <div class="who">
-      <h1><button type="button" class="name" aria-haspopup="dialog" aria-label={`${name}, your accounts`} onclick={() => accounts?.show()}>{name}<Icon name="down" size={20} /></button></h1>
+      <h1><button type="button" class="name" aria-haspopup="dialog" aria-label={`${name}, your accounts`} onclick={() => accounts?.show()}>{name}&nbsp;<Icon name="down" size={20} /></button></h1>
       <p class="subtle">{#if account.handle}<span>@{account.handle}</span>{' '}<span aria-hidden="true">·</span>{' '}{/if}<a href={publicPath}>view your page</a></p>
     </div>
     <a class="edit-profile" href="/edit-profile"><Icon name="edit" size={15} />edit profile</a>
@@ -329,7 +329,7 @@
   .who { flex: 1; min-width: 0; }
   .accounts { padding: 0 0.6rem; }
   .name { display: inline; padding: 0; outline-offset: -2px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-  .name :global(svg) { margin-inline-start: 0.25rem; color: var(--muted); vertical-align: middle; }
+  .name :global(svg) { color: var(--muted); vertical-align: middle; }
   h1 { font-size: clamp(1.4rem, 4vw, 2rem); line-height: 1.15; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .who p { margin-top: 0.15rem; }
   .who a { color: var(--accent); }
@@ -359,6 +359,7 @@
   .search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font-size: max(16px, 1rem); outline: none; padding: 0.5rem 0; }
   .search input::-webkit-search-cancel-button { display: none; }
   .key { font-family: inherit; font-size: var(--t-12); color: var(--muted); border: 1px solid var(--line); border-radius: 0.3rem; padding: 0 0.4rem; }
+  @media (hover: none), (max-width: 720px) { .key { display: none; } }
   .clear { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%; background: none; color: var(--muted); }
   .clear:hover { background: var(--hover); }
   .chip.sort { margin-inline-start: auto; color: var(--text); }

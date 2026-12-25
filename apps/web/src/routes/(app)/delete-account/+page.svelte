@@ -69,7 +69,7 @@
 	.delete-account { max-width: 40rem; display: grid; gap: 1rem; }
 	header { display: flex; align-items: center; justify-content: space-between; }
 	.actions { display: grid; gap: 0.75rem; justify-items: start; }
-	.danger { min-height: 2.75rem; padding: 0 1.1rem; border: 1.5px solid var(--danger, #e5534b); border-radius: 999px; background: none; color: var(--danger, #e5534b); font-weight: 650; }
-	.danger.primary { background: var(--danger, #e5534b); color: white; }
+	.danger { min-height: 2.75rem; padding: 0 1.1rem; border: 1.5px solid var(--danger); border-radius: 999px; background: none; color: var(--danger); font-weight: 650; }
+	.danger.primary { background: var(--danger); color: var(--on-accent); }
 	.danger:disabled { opacity: 0.7; }
 </style>

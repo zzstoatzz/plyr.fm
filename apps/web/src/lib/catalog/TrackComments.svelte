@@ -147,5 +147,5 @@
 	.all:hover { background: var(--hover); }
 	.state { color: var(--muted); }
 	.confirm { display: flex; align-items: center; gap: 0.75rem; color: var(--muted); font-size: var(--t-13-6); }
-	.danger { color: #ef4444; }
+	.danger { color: var(--danger); }
 </style>

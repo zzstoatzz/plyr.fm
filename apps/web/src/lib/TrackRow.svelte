@@ -86,8 +86,8 @@
 	/* the stats heart is the like itself; the count beside it opens liked by */
 	.metrics .like { gap: 0.3rem; }
 	.metrics .like :global(.icon-button) { position: relative; min-width: 0; min-height: 1.4rem; padding: 0; border-radius: 0.3rem; color: inherit; background: none; }
-	/* for a finger: a target that reaches up, down and left, never over the count beside it */
-	@media (pointer: coarse) { .metrics .like :global(.icon-button)::after { content: ''; position: absolute; inset: -0.75rem 0 -0.75rem -0.75rem; } }
+	/* for a finger: 44px, reaching up, down and left over the play count, never over the like count beside it */
+	@media (pointer: coarse) { .metrics .like :global(.icon-button)::after { content: ''; position: absolute; inset: -0.75rem 0 -0.75rem -2rem; } }
 	.metrics .like :global(.icon-button.liked) { color: var(--accent); }
 	.metrics .like :global(.icon-button:hover) { color: var(--text); background: none; }
 	.row-actions { grid-area: actions; position: relative; z-index: 2; display: flex; justify-content: flex-end; align-items: center; }
@@ -103,7 +103,7 @@
 		:global(.one-line-rows) .name, :global(.one-line-rows) .metrics { align-self: center; }
 		:global(.one-line-rows) .metrics { display: grid; grid-template-columns: 3.25rem 3.25rem 4.5rem; gap: 0.5rem; font-size: var(--t-12-8); }
 	}
-	@media (max-width: 520px) { .track { grid-template-columns: 3.25rem minmax(0, 1fr) auto; grid-template-areas: "cover name actions" "cover metrics actions"; padding-inline: 0.5rem; margin-inline: -0.5rem; } .numbered { grid-template-columns: 2.25rem minmax(0, 1fr) auto 2.75rem; grid-template-areas: "cover name actions duration" "cover metrics actions duration"; } .numbered .metrics, .numbered .row-actions > :global(:nth-child(1)) { display: none; } .numbered .duration { display: block; } .duration, .metrics time { display: none; } }
+	@media (max-width: 520px) { .track { grid-template-columns: 3.25rem minmax(0, 1fr) auto; grid-template-areas: "cover name actions" "cover metrics actions"; padding-inline: 0.5rem; margin-inline: -0.5rem; } .numbered { grid-template-columns: 2.25rem minmax(0, 1fr) auto 2.75rem; grid-template-areas: "cover name actions duration" "cover metrics actions duration"; } .numbered .name { grid-row: 1 / -1; align-self: center; } .numbered .metrics, .numbered .row-actions > :global(:nth-child(1)) { display: none; } .numbered .duration { display: block; } .duration, .metrics time { display: none; } }
 	/* a small phone at the largest text: the title keeps its room, and adding to the queue is in the ⋯ menu */
 	@container rows (max-width: 17rem) { .row-actions > .add { display: none; } }
 </style>

@@ -233,12 +233,13 @@
 </div>
 
 <style>
-	.icons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
-	.icons .now { flex: 1; min-width: 0; color: var(--faint); }
+	.icons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding-block: 0.75rem; border-top: 1px solid var(--line); }
+	.icons .now { flex: 1 1 auto; min-width: 0; color: var(--faint); }
+	.icons .hero-pill { margin-left: auto; }
 	.danger { margin-top: 2.5rem; }
-	.danger h2 { color: var(--danger, #e5534b); }
-	.danger .card { border-color: color-mix(in srgb, var(--danger, #e5534b) 55%, var(--line)); padding-inline: 0; }
-	.delete { display: flex; align-items: center; gap: 0.8rem; min-height: 3.5rem; padding: 0.55rem 1rem; color: var(--danger, #e5534b); border-radius: inherit; }
+	.danger h2 { color: var(--danger); }
+	.danger .card { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); padding-inline: 0; }
+	.delete { display: flex; align-items: center; gap: 0.8rem; min-height: 3.5rem; padding: 0.55rem 1rem; color: var(--danger); border-radius: inherit; }
 	.delete:hover { background: var(--hover); text-decoration: none; }
 	.delete span { display: grid; flex: 1; min-width: 0; }
 	.delete strong { font-weight: 600; }
@@ -274,8 +275,8 @@
 	.tags small { color: var(--muted); }
 	.tags input[type='text'] { min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--line); border-radius: 0.55rem; background: var(--raised); }
 	.tags input[type='text']:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-	.tags input[aria-invalid='true'] { border-color: #ef4444; }
-	.tag-error { margin: 0; color: #ef4444; }
+	.tags input[aria-invalid='true'] { border-color: var(--danger); }
+	.tag-error { margin: 0; color: var(--danger); }
 	.tag-actions .save { color: var(--accent); font-weight: 620; }
 	.tag-actions { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
 	.swatch i { width: 1.1rem; height: 1.1rem; background: var(--palette-accent); border-radius: 50%; }

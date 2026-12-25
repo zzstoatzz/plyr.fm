@@ -415,7 +415,7 @@
 	nav .brand:hover { background: none; }
 	.profile-avatar { width: 1.375rem; flex: none; border-radius: 50%; overflow: hidden; }
 	.profile-avatar :global(svg) { width: 1.375rem; height: 1.375rem; }
-	.group-label { padding: 1.1rem 0.75rem 0.35rem; color: var(--faint); font: 600 var(--t-12-8)/1 system-ui, sans-serif; }
+	.group-label { padding: 1.1rem 0.75rem 0.35rem; color: var(--faint); font-size: var(--t-12-8); font-weight: 600; line-height: 1; }
 	.who { display: none; }
 	main { min-width: 0; }
 	aside { position: sticky; top: 0; align-self: start; min-width: 0; height: calc(100dvh - var(--dock)); overflow-y: auto; border-left: 1px solid var(--line); background: var(--surface); }

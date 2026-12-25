@@ -1,6 +1,7 @@
 // Live, signed in as the test account: a track someone bought shows "you bought this on bazaar" and no buy link on
-// every surface (track page, now playing, album page), on desktop Chromium and WebKit as an iPhone. The buyers list
-// is the only thing faked: it answers with the test account as a buyer, the way the server answers for a real one.
+// every surface (track page, now playing, album page), and the track page's buttons keep their places, on desktop
+// Chromium and WebKit as an iPhone. The buyers list is the only thing faked: it answers with the test account as a
+// buyer, the way the server answers for a real one.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium, webkit, devices } from 'playwright';
@@ -64,6 +65,15 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 	await check(`${name}: track page says you bought it`, () => article.getByTestId('owned-line').filter({ hasText: 'you bought this on bazaar' }).first().waitFor());
 	await check(`${name}: track page has no buy link`, async () => assert.equal(await article.getByRole('link', { name: /^Buy utter disbelief/ }).count(), 0));
 	await check(`${name}: track page has no ways-in panel`, async () => assert.equal(await page.getByText('shares this one with some people').count(), 0));
+	await check(`${name}: like, play and queue share a line, and the bought line is centred under it`, async () => {
+		const [stage, play, like, queue, line] = await Promise.all(['.stage', '.stage .play', '.stage .like-control', '.stage [aria-label="Add to queue"]', '.stage .owned'].map(async selector => {
+			const { x, y, width, height } = await page.locator(selector).boundingBox();
+			return { x: x + width / 2, y: y + height / 2, top: y, bottom: y + height };
+		}));
+		assert.ok(Math.abs(play.x - stage.x) < 1, 'play is centred');
+		for (const button of [like, queue]) assert.ok(Math.abs(button.y - play.y) < 1, 'one line');
+		assert.ok(line.top >= play.bottom && Math.abs(line.x - play.x) < 1, 'the bought line is centred below');
+	});
 	await page.screenshot({ path: `${output}/track-${name.replace(' ', '-')}.png` });
 
 	await check(`${name}: now playing says you bought it`, async () => {

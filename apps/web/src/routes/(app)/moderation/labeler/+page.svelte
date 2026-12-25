@@ -106,5 +106,5 @@
 	label { display: flex; flex-direction: column; gap: 0.3rem; width: 100%; color: var(--muted); font-size: var(--t-13-6); }
 	input { width: 100%; font: inherit; font-size: 16px; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: 0.65rem; background: var(--bg); color: var(--text); letter-spacing: 0.05em; }
 	.row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
-	.error { color: light-dark(#b42318, #ff8a80); font-size: var(--t-13-6); margin-top: 0.75rem; }
+	.error { color: var(--danger); font-size: var(--t-13-6); margin-top: 0.75rem; }
 </style>

@@ -221,7 +221,7 @@
   .line { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
   input { min-height: 2.75rem; min-width: 0; padding-inline: 0.7rem; border-radius: 0.6rem; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: var(--t-16); }
   .line input { flex: 1; }
-  .error { color: var(--danger, var(--text)); font-size: var(--t-13-6); }
+  .error { color: var(--danger); font-size: var(--t-13-6); }
   ul { list-style: none; padding: 0; margin: 0.4rem 0 0; }
   li { border-top: 1px solid var(--line); }
   .release { display: flex; align-items: center; gap: 0.7rem; width: 100%; min-height: 3.5rem; padding: 0.45rem 0; border: 0; background: none; color: inherit; text-align: start; font: inherit; }

@@ -447,7 +447,7 @@
 	.choice:hover:not(:disabled) { border-color: var(--accent); }
 	.note { display: flex; flex-direction: column; gap: 0.3rem; font-size: var(--t-13-6); color: var(--muted); }
 	textarea { width: 100%; font: inherit; font-size: 16px; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: 0.65rem; background: var(--bg); color: var(--text); resize: vertical; }
-	.error { color: light-dark(#b42318, #ff8a80); font-size: var(--t-13-6); }
+	.error { color: var(--danger); font-size: var(--t-13-6); }
 	.back { align-self: start; color: var(--accent); }
 	@media (min-width: 900px) { .back { display: none; } }
 </style>

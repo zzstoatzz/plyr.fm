@@ -33,8 +33,10 @@ const actors = [
       await page.waitForTimeout(400);
       assert.deepEqual(asked, [], 'one character asks nothing');
 
+      const before = await input.boundingBox();
       await input.pressSequentially('aow');
       await options.first().waitFor();
+      assert.equal((await input.boundingBox()).y, before.y, 'the field stays put when the list opens');
       const shown = [];
       const watch = setInterval(() => { void list.isVisible().then(visible => shown.push(visible)).catch(() => {}); }, 20);
       await input.pressSequentially('in', { delay: 60 });

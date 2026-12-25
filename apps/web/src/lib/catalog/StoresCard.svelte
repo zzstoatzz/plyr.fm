@@ -150,6 +150,6 @@
   .line { display: flex; gap: 0.5rem; }
   input { flex: 1; min-height: 2.75rem; min-width: 0; padding-inline: 0.7rem; border-radius: 0.6rem; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: max(16px, 1rem); }
   .products { max-height: min(20rem, 45dvh); overflow-y: auto; margin: 0; }
-  .error { color: var(--danger, var(--text)); font-size: var(--t-13-6); }
+  .error { color: var(--danger); font-size: var(--t-13-6); }
   .connect > .text-button { justify-self: start; }
 </style>

@@ -83,7 +83,7 @@ export interface ArtistMetrics {
 	object: 'artist_metrics';
 	artist_did: string;
 	totals: { plays: number; tracks: number; duration_seconds: number };
-	top_track: { id: string; title: string; play_count: number } | null;
+	top_track: { id: string; title: string; image?: string | null; play_count: number } | null;
 }
 
 export type StatsRange = 'week' | 'month' | 'year' | 'all';

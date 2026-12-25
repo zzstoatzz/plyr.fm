@@ -26,6 +26,7 @@
 	--muted: light-dark(#525252, #b0b0b0);
 	--faint: light-dark(#737373, #8f8f8f);
 	--line: light-dark(#e1e1e1, #282828);
+	--danger: light-dark(#a3271f, #ff8f87);
 	--accent: var(--palette-accent, var(--adapted-accent));
 	--custom-accent: #6a9fff;
 	--adapted-accent: light-dark(color-mix(in srgb, var(--custom-accent) 48%, black), color-mix(in srgb, var(--custom-accent) 50%, white));

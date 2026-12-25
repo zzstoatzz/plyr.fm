@@ -64,5 +64,5 @@
   .options a, .options button { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 3rem; padding: 0; border: 0; background: none; color: var(--text); font-weight: 700; text-align: start; }
   .options a:hover { text-decoration: none; }
   .options :global(svg) { color: var(--muted); }
-  .options .danger, .options .danger :global(svg) { color: light-dark(#a3271f, #ff8f87); }
+  .options .danger, .options .danger :global(svg) { color: var(--danger); }
 </style>

@@ -16,7 +16,6 @@
 	import PlayButton from '$lib/ui/PlayButton.svelte';
 	import TrackRow from '$lib/TrackRow.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
-	import { trackArtwork } from '@plyr/next-core/artwork';
 	import Icon from '$lib/ui/Icon.svelte';
 	import ImmersiveWash from '$lib/ui/ImmersiveWash.svelte';
 	import LoadFailed from '$lib/ui/LoadFailed.svelte';
@@ -162,7 +161,7 @@
 	<div class="fit"><div class="layout">
 	<div class="profile">
 	<header>
-		<div class="avatar"><Artwork src={artist.avatar_url ?? undefined} eager /></div>
+		<div class="avatar"><Artwork src={artist.avatar_url ?? undefined} fallbackIcon="user" eager /></div>
 		<div class="identity">
 			<h1>{name}</h1>
 			{#if artist.handle}<a class="handle" href={profileLink(artist.handle)} target="_blank" rel="noopener noreferrer" aria-label={`@${artist.handle} on ${profileApp()}`}>@{artist.handle}</a>{/if}
@@ -212,9 +211,8 @@
 				{/if}
 				{#if topTrack}
 					{@const top = topTrack}
-					{@const art = views.tracks.data.find(track => track.id === top.id)}
 					<a class="card" href={trackHref({ id: top.id })} aria-label={`Most played: ${top.title}`}>
-						<span class="lead"><Artwork src={art ? trackArtwork(art) : undefined} /></span>
+						<span class="lead"><Artwork src={top.image ?? artist.avatar_url ?? undefined} /></span>
 						<span class="card-copy"><small>most played</small><strong class="truncate">{top.title}</strong></span>
 						<span class="meta">{compactCount(top.play_count)} {top.play_count === 1 ? 'play' : 'plays'}</span>
 						<Icon name="chevron" size={16} />
@@ -335,6 +333,8 @@
 		@media (min-height: 760px) { .profile { position: sticky; top: var(--pad); } }
 		header { flex-direction: column; align-items: start; gap: 1.5rem; padding-top: 1rem; }
 		.avatar { width: 100%; max-width: 16rem; }
+		/* one long word fits the column whole */
+		h1 { font-size: clamp(1.75rem, 5vw, 3rem); }
 		.cards { grid-template-columns: minmax(0, 1fr); }
 		.catalog { padding-top: 1rem; }
 	}

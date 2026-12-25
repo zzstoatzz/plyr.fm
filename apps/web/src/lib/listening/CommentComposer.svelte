@@ -87,6 +87,6 @@
   .send:disabled { background: var(--raised); color: var(--faint); cursor: default; }
   .sign-in { padding: 0 1rem; color: var(--muted); font-size: var(--t-14); }
   .sign-in:hover { color: var(--text); }
-  .state { color: #ef4444; font-size: var(--t-13-6); padding: 0.35rem 0.75rem 0; }
+  .state { color: var(--danger); font-size: var(--t-13-6); padding: 0.35rem 0.75rem 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

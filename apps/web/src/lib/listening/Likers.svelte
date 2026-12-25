@@ -42,9 +42,11 @@
   onDestroy(() => clearTimeout(timer));
   function show(pin = false) {
     clearTimeout(timer);
-    if (pin && open && pinned) { panel.hidePopover(); return; }
+    // asked of the panel: `open` only hears about it a moment later, too late for a quick second press
+    const shown = panel.matches(':popover-open');
+    if (pin && shown && pinned) { panel.hidePopover(); return; }
     pinned ||= pin;
-    if (!open) panel.showPopover();
+    if (!shown) panel.showPopover();
     placePopover(panel, trigger);
     void likes.loadLikers(track);
   }
@@ -62,13 +64,13 @@
     pointing = false;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!pinned && open && !panel.matches(':hover, :focus-within') && !trigger.matches(':focus-visible')) panel.hidePopover();
+      if (!pinned && open && !panel.matches(':hover, :focus-within')) panel.hidePopover();
     }, 150);
   }
 </script>
 
 <button bind:this={trigger} class="likers" type="button" aria-label={`${snapshot.count} ${snapshot.count === 1 ? 'like' : 'likes'} on ${track.metadata.title}`} aria-expanded={open} aria-controls={id}
-  onpointermove={point} onpointerleave={leave} onfocus={event => { if (event.currentTarget.matches(':focus-visible')) show(); }} onblur={leave} onclick={() => show(true)}><span class="glyph">{#if icon}<Icon name="like" size={11} />{/if}<span>{compactCount(snapshot.count)}</span></span></button>
+  onpointermove={point} onpointerleave={leave} onblur={leave} onclick={() => show(true)}><span class="glyph">{#if icon}<Icon name="like" size={11} />{/if}<span>{compactCount(snapshot.count)}</span></span></button>
 <div bind:this={panel} {id} popover="auto" data-player-no-pull role="group" aria-label="People who liked this track" class="people" ontoggle={(event: ToggleEvent) => { open = event.newState === 'open'; if (!open) pinned = pointing = false; }} onpointerenter={() => clearTimeout(timer)} onpointerleave={leave} onfocusout={leave}>
   <header><strong>liked by</strong><button class="icon-button" type="button" aria-label="Close likes" onclick={() => panel.hidePopover()}><Icon name="close" size={16} /></button></header>
   {#each list.people as person (person.did)}

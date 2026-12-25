@@ -161,7 +161,7 @@
 	<article class="page-content detail" class:alone={!canDiscuss}>
 		<section class="stage">
 			<div class="cover"><Artwork src={trackArtwork(track)} eager /></div>
-			<h1>{track.metadata.title}{#if isExplicit(track)}<ExplicitMark large />{/if}</h1>
+			<h1 class:long={track.metadata.title.length > 60}>{track.metadata.title}{#if isExplicit(track)}<ExplicitMark large />{/if}</h1>
 			<div class="credits">
 				<a class="artist" href={resolve('/(app)/u/[actor]', { actor: track.artist.did })}>{artistName(track)}</a>
 				{#if track.metadata.features?.length}<span>feat. {#each track.metadata.features as guest, index (guest.did)}{index ? ', ' : ''}<a href={resolve('/(app)/u/[actor]', { actor: guest.handle || guest.did })}>{guest.display_name || guest.handle}</a>{/each}</span>{/if}
@@ -207,7 +207,7 @@
 					{@const first = likedBy.people[0]}
 					{@const rest = Math.max(likeCount, likedBy.people.length) - 1}
 					<p class="liked">
-						<span class="faces" aria-hidden="true">{#each likedBy.people.slice(0, 5) as liker (liker.did)}<Artwork src={liker.profile?.avatar_url ?? undefined} />{/each}</span>
+						<span class="faces" aria-hidden="true">{#each likedBy.people.slice(0, 5) as liker (liker.did)}<Artwork src={liker.profile?.avatar_url ?? undefined} fallbackIcon="user" />{/each}</span>
 						<span>liked by <b>{first.profile?.display_name || first.profile?.handle || 'someone'}</b>{#if rest > 0}{` and ${rest} ${rest === 1 ? 'other' : 'others'}`}{/if}</span>
 					</p>
 				{/if}
@@ -269,6 +269,8 @@
 	.stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: 0.6rem; }
 	.cover { width: min(24rem, 42vh, 100%); border-radius: 0.65rem; overflow: hidden; box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.3); margin-bottom: 0.6rem; }
 	h1 { font-size: clamp(1.75rem, 3.4vw, 3.1rem); line-height: 1.1; overflow-wrap: anywhere; letter-spacing: -0.04em; }
+	/* a title this long at full size pushes play off the screen */
+	h1.long { font-size: clamp(1.2rem, 2vw, 1.7rem); letter-spacing: -0.02em; }
 	.credits { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; font-size: var(--t-16-8); }
 	.credits, .stats { color: var(--muted); }
 	.credits a:hover { text-decoration: underline; }
