@@ -205,7 +205,9 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   const railed = tab === 'tracks' && rail.length > 1 && spot.pinned;
 
   // an only-you album has no page of its own: it opens as its tracks
-  const openAlbum = (name: string) => { setQuery(''); setAccess(undefined); setTag(undefined); setBare(false); setAlbum(name); setTab('tracks'); };
+  const chipRow = useRef<ScrollViewInstance>(null);
+  const showAlbumChip = useRef(false);
+  const openAlbum = (name: string) => { showAlbumChip.current = true; setQuery(''); setAccess(undefined); setTag(undefined); setBare(false); setAlbum(name); setTab('tracks'); };
   const ownAlbumRows = (rows: OnlyYouAlbum[]) => rows.map(own => <Row key={own.name} title={own.name} image={own.cover}
     subtitle={`${trackCount(own.count)} · only you`} onPress={() => openAlbum(own.name)} />);
 
@@ -214,7 +216,13 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
     {options.access.length > 1 && <Chip menu icon={access === 'everyone' || !access ? Globe : access === 'link' ? LinkSimple : Lock}
       label={access ? accessGroups.find(group => group.value === access)!.label : 'who can listen'} accessibilityLabel={`who can listen: ${access ? accessGroups.find(group => group.value === access)!.label : 'anyone'}`}
       selected={!!access} onPress={() => setPicker('access')} />}
-    {options.albums.length > 0 && <Chip menu icon={Disc} label={album ?? 'album'} accessibilityLabel={`album: ${album ?? 'any'}`} selected={!!album} onPress={() => setPicker('album')} />}
+    {options.albums.length > 0 && <View onLayout={event => {
+      // the chip starts off screen, and it's what says these are one album's tracks
+      if (!showAlbumChip.current) return;
+      showAlbumChip.current = false;
+      const { x } = event.nativeEvent.layout;
+      requestAnimationFrame(() => chipRow.current?.scrollTo({ x: Math.max(0, x - 20), animated: false }));
+    }}><Chip menu icon={Disc} label={album ?? 'album'} accessibilityLabel={`album: ${album ?? 'any'}`} selected={!!album} onPress={() => setPicker('album')} /></View>}
     {options.tags.length > 0 && <Chip menu icon={Tag} label={tag ?? 'tag'} accessibilityLabel={`tag: ${tag ?? 'any'}`} selected={!!tag} onPress={() => setPicker('tag')} />}
     {coverless > 0 && <Chip icon={ImageSquare} label={`no cover · ${coverless}`} accessibilityLabel={`only tracks with no cover, ${coverless}`} selected={bare} onPress={() => setBare(!bare)} />}
   </>;
@@ -281,7 +289,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
         {query ? <Pressable accessibilityRole="button" accessibilityLabel="clear search" onPress={() => setQuery('')} hitSlop={8}
           style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}><X size={16} color={theme.muted} /></Pressable> : null}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -20, marginTop: 10 }} contentContainerStyle={styles.filters}>
+      <ScrollView ref={chipRow} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -20, marginTop: 10 }} contentContainerStyle={styles.filters}>
         <View {...catalogTabs.list} style={[styles.segments, { backgroundColor: theme.surface, borderColor: theme.hairline }]}>
           <Segment {...catalogTabs.tab('tracks')} label={`tracks${everything ? ' · ' + everything.length : ''}`} />
           <Segment {...catalogTabs.tab('albums')} label={`albums${albumCount !== undefined ? ' · ' + albumCount : ''}`} />

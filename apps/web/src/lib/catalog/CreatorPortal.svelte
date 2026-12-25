@@ -49,6 +49,7 @@
   let loading = $state(false);
   let search: HTMLInputElement;
   let tracksTab: HTMLButtonElement;
+  let albumFilter = $state<HTMLSelectElement>();
   let albumsTab: HTMLButtonElement;
   let deleteSheet: DeleteTrackSheet;
   let trackSheet: PortalTrackSheet;
@@ -147,10 +148,12 @@
   }
 
   /** an only-you album has no page of its own: it opens as its tracks */
-  function openAlbum(name: string) {
+  async function openAlbum(name: string) {
     clearFilters();
     album = name;
-    void selectTab('tracks', true);
+    await selectTab('tracks', true);
+    // on a phone the album filter sits off screen, and it's what says these are one album's tracks
+    albumFilter?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
   const share = () => shareLink(name, publicPath);
@@ -239,7 +242,7 @@
             {/each}
           {/if}
           {#if options.albums.length}
-            <select class="chip" class:on={album} aria-label="filter by album" bind:value={album}>
+            <select class="chip" class:on={album} bind:this={albumFilter} aria-label="filter by album" bind:value={album}>
               <option value="">album</option>
               {#each options.albums as option (option.name)}<option value={option.name}>{option.name}</option>{/each}
             </select>

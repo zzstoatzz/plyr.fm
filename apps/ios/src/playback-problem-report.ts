@@ -3,7 +3,7 @@ import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import type { PlaybackProblemReport, Track } from '@plyr/next-core/api';
-import { playbackEvents, playbackTrail, recordPlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
+import { playbackEvents, playbackTrail, recordPlayback, unnamed, urlHost, withoutAddresses } from '@plyr/next-core/playback-diagnostics';
 import { api } from './api-client';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { listenBlock } from '@plyr/next-core/listen-blocked';
@@ -11,17 +11,18 @@ import { describeStall, StallWatch } from './stall-watch';
 
 export const STILL_PREPARING = 'this track is still being prepared. try again in a moment.';
 
-/** Sends a failed play of a public track, with the device's recent playback events, to the appview's logs; private tracks stay on the device. */
+/** Sends a failed play, with the device's recent playback events, to the appview's logs. An only-you track's report names neither the track nor its server. */
 export function reportPlaybackProblem(track: Track, stage: PlaybackProblemReport['stage'], error: string, audio: { url?: string | null; media?: string | null } = {}) {
-  void api.reportPlaybackProblem(track.record.uri, {
+  const onlyYou = isPrivateTrack(track), events = playbackEvents();
+  void api.reportPlaybackProblem(onlyYou ? null : track.record.uri, {
     stage,
-    error,
-    host: urlHost(audio.url),
+    error: onlyYou ? withoutAddresses(error) : error,
+    host: onlyYou ? null : urlHost(audio.url),
     media: audio.media ?? null,
     platform: `${Platform.OS} ${Platform.Version}`,
     version: Constants.expoConfig?.version ?? 'unknown',
     build: Updates.updateId ?? 'embedded',
-    trail: playbackTrail(playbackEvents()),
+    trail: playbackTrail(onlyYou ? unnamed(events) : events),
   });
 }
 
@@ -33,8 +34,8 @@ export function reportSlowGatedStart(track: Track, startedAt: number, audio: { u
 
 /**
  * Reports each failure the listener sees once per attempt, whichever path gave up: audio that never started, a seek,
- * or the account queue (load and player errors report where they happen). Access refusals, a track still being
- * prepared and private tracks stay on the device.
+ * or the account queue (load and player errors report where they happen). Access refusals and a track still being
+ * prepared stay on the device.
  */
 export class FailureReports {
   private readonly sent = new Set<string>();
@@ -44,7 +45,7 @@ export class FailureReports {
   audio(track: Track, audio: { url?: string | null; media?: string | null }) { this.last = { track, ...audio }; }
 
   report(track: Track | undefined, stage: 'startup' | 'seek' | 'queue', message: string, attempt: number) {
-    if (!track || isPrivateTrack(track) || listenBlock(message) || message === STILL_PREPARING) return;
+    if (!track || listenBlock(message) || message === STILL_PREPARING) return;
     const key = `${attempt}/${track.id}/${stage}/${message}`;
     if (this.sent.has(key)) return;
     this.sent.add(key);

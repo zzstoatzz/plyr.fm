@@ -322,8 +322,9 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		/** the atlas map, rebuilt daily; its shape is core's atlas/types.ts */
 		atlas: (signal?: AbortSignal) => get<unknown>(xrpc('getAtlas'), undefined, signal),
 		/** Tells the appview a play failed on this device, so the failure reaches its logs. Never throws. */
-		reportPlaybackProblem: (uri: string, problem: PlaybackProblemReport) => request<unknown>(`${origin}${xrpc('reportPlaybackProblem')}?${new URLSearchParams({ uri })}`, 10_000, undefined,
-			{ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(problem) }).then(() => {}, () => {}),
+		/** Without a `uri` the report is about an only-you track, which it must not name. */
+		reportPlaybackProblem: (uri: string | null, problem: PlaybackProblemReport) => request<unknown>(`${origin}${xrpc('reportPlaybackProblem')}${uri ? `?${new URLSearchParams({ uri })}` : ''}`, 10_000, undefined,
+			{ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(uri ? problem : { ...problem, onlyYou: true }) }).then(() => {}, () => {}),
 		recordPlay: async (play: PlayId): Promise<PlayReceipt> => {
 			const url = new URL(origin + xrpc('recordPlay'));
 			for (const [key, value] of Object.entries(trackSubject(play.trackId))) url.searchParams.set(key, value);
@@ -366,8 +367,8 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		/** whether `storefront` (a DID) is a storefront that can sign `provider`'s receipts */
 		checkStorefront: (provider: string, storefront: string, signal?: AbortSignal) =>
 			get<{ result: StorefrontCheck }>(xrpc('checkStorefront'), { provider, storefront }, signal).then(body => body.result),
-		/** null until the track's public audio has been measured */
-		trackWaveform: (uri: string, signal?: AbortSignal) => get<TrackWaveformBody>(xrpc('getTrackWaveform'), { uri }, signal)
+		/** null until the track's public audio has been measured. An only-you track never is, so its address isn't sent */
+		trackWaveform: async (uri: string, signal?: AbortSignal) => uri.includes('/space/') ? null : get<TrackWaveformBody>(xrpc('getTrackWaveform'), { uri }, signal)
 			.then(parseTrackWaveform, error => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
 		artist: (didOrHandle: string, signal?: AbortSignal) => get<Artist>(xrpc('getArtist'), { actor: didOrHandle }, signal),
 		artistMetrics: (did: string, signal?: AbortSignal) => get<ArtistMetrics>(xrpc('getArtistMetrics'), { actor: did }, signal),

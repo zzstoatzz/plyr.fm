@@ -1,8 +1,8 @@
 /**
  * A short on-device record of recent playback attempts, so a failure on a phone
  * can be read without a cable: settings shares it as text. A failed play of a
- * public track sends its tail (`playbackTrail`) with the failure report; the
- * events hold hosts, never full URLs, and private tracks are only "private".
+ * track sends its tail (`playbackTrail`) with the failure report; the events hold
+ * hosts, never full URLs, and an only-you track's tail holds neither (`unnamed`).
  */
 export type DiagnosticFields = Record<string, string | number | boolean | null | undefined>;
 export interface DiagnosticEvent { at: number; event: string; fields: DiagnosticFields }
@@ -57,4 +57,15 @@ export function playbackTrail(list: readonly DiagnosticEvent[], now = Date.now()
     length += next.length + 3;
   }
   return kept.join(' | ');
+}
+
+/** Text without any address or account in it: an only-you track's record, file and server stay out of a failure report. */
+export function withoutAddresses(text: string): string {
+  return text.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, '(address)').replace(/\bdid:[a-z0-9]+:[\w.:%|-]+/gi, '(account)');
+}
+
+/** The events an only-you track's report may carry: no host, and no first bytes, which can hold its title. */
+export function unnamed(list: readonly DiagnosticEvent[]): DiagnosticEvent[] {
+  return list.map(({ at, event, fields: { host, head, ...fields } }) => ({ at, event,
+    fields: Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, typeof value === 'string' ? withoutAddresses(value) : value])) }));
 }

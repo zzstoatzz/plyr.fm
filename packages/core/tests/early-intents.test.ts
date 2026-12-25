@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EarlyIntents, EARLY_PLAY_LIMIT_MS } from '../src/early-intents.ts';
 import type { Track } from '../src/api.ts';
 
-const track = (id: string) => ({ id }) as Track;
+const track = (id: string) => ({ id, access: { visibility: 'public' }, record: { uri: `at://did:plc:a/fm.plyr.track/${id}` } }) as Track;
 
 test('a play the account queue never picks up expires instead of waiting forever', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearPlaybackEvents, formatPlaybackEvents, playbackEvents, playbackTrail, recordPlayback, urlHost } from '../src/playback-diagnostics.ts';
+import { clearPlaybackEvents, formatPlaybackEvents, playbackEvents, playbackTrail, recordPlayback, unnamed, urlHost } from '../src/playback-diagnostics.ts';
 
 test('keeps only the most recent playback events', () => {
   clearPlaybackEvents();
@@ -26,6 +26,17 @@ test('formats a header line and one line per event, leaving out unset fields', (
     '2026-11-13T04:00:00.000Z load request=1 signedIn=true',
     '2026-11-13T04:00:06.000Z early play expired',
   ].join('\n'));
+});
+
+test('an only-you track\'s events name no server, record, file or title', () => {
+  const text = playbackTrail(unnamed([
+    { at: 0, event: 'load', fields: { request: 1, track: 'private' } },
+    { at: 0, event: 'source attached', fields: { host: 'pds.example', elapsedMs: 5 } },
+    { at: 0, event: 'gated answer', fields: { status: 200, host: 'pds.example', head: '49443303' } },
+    { at: 0, event: 'load failed', fields: { error: 'Error: no file at file:///var/did:plc:abc/3k.wav for did:plc:abc|3k' } },
+  ]), 0);
+  assert.equal(text, '-0.0s load request=1 track=private | -0.0s source attached elapsedMs=5 | -0.0s gated answer status=200'
+    + ' | -0.0s load failed error=Error: no file at (address) for (account)');
 });
 
 test('a trail is the newest events on one line, timed back from now, cut from the oldest end', () => {

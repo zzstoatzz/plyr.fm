@@ -70,7 +70,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   const current = queue[index];
   useStallReports(current, emittedStatus.playing);
   // a failure the listener sees is reported once, whichever path gave up (load and player errors report in `load`)
-  const failures = useRef(new FailureReports()).current, fail = (stage: 'startup' | 'seek' | 'queue', message: string) => { setError(message); if (!privateMode.current) failures.report(privateQueue.current.queue[privateQueue.current.index], stage, message, sequence.current); };
+  const failures = useRef(new FailureReports()).current, fail = (stage: 'startup' | 'seek' | 'queue', message: string) => { setError(message); failures.report(privateQueue.current.queue[privateQueue.current.index], stage, message, sequence.current); };
   const status = ready ? emittedStatus : { ...emittedStatus, playing: false, isLoaded: false, didJustFinish: false,
     currentTime: 0, duration: current?.metadata.duration_seconds ?? 0, isBuffering: resolving, error: null };
   useEffect(() => {
@@ -243,7 +243,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         if (event.error) {
           recordPlayback("player error", { request, error: String(event.error), elapsedMs: Date.now() - startedAt });
           again = !settled && (preloaded || availability === 'gated' && refusedWhileDownloading(url));
-          if (!privateTrack && !reported && !(again && preloaded)) {
+          if (!reported && !(again && preloaded)) {
             reported = true;
             const message = String(event.error), asked = availability === 'gated' ? recordGatedAnswer(url) : Promise.resolve();
             void asked.then(() => reportPlaybackProblem(track, 'player', message, audio));
@@ -300,7 +300,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       recordPlayback("load failed", { request, error: cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), elapsedMs: Date.now() - startedAt });
       if (request === sequence.current) {
         // a player error was already reported from the status listener; a track still copying is not a fault
-        if (!privateTrack && !(cause instanceof Error && (cause.message === 'audio changed while loading' || cause.message === STILL_PREPARING))) reportPlaybackProblem(track, 'load', cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), audio);
+        if (!(cause instanceof Error && (cause.message === 'audio changed while loading' || cause.message === STILL_PREPARING))) reportPlaybackProblem(track, 'load', cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), audio);
         setStarting(null);
         setError(sayFailure(cause, 'could not play audio'));
       }

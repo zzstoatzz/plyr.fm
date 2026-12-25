@@ -1,6 +1,7 @@
 import type { Track } from './api.ts';
 import { recordPlayback, type DiagnosticFields } from './playback-diagnostics.ts';
 import { MAX_QUEUE_TRACKS } from './queue-state.ts';
+import { isPrivateTrack } from './track-access.ts';
 
 export type EarlyIntent = { kind: 'play'; track: Track; collection?: Track[]; label?: string }
   | { kind: 'enqueue'; track: Track } | { kind: 'enqueueCollection'; tracks: Track[]; owner?: string };
@@ -41,7 +42,7 @@ export class EarlyIntents {
       this.timer = undefined;
       if (!this.intents.includes(play)) return;
       this.intents = this.intents.filter(item => item !== play);
-      recordPlayback('early play expired', { track: play.track.id, ...this.context() });
+      recordPlayback('early play expired', { track: isPrivateTrack(play.track) ? 'private' : play.track.id, ...this.context() });
       this.expire(play);
     }, this.limit);
   }
