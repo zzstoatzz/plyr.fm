@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# The nightly database backup: one Fly machine that starts itself once a day.
-# Deploying it also takes a backup, and fails if that backup does.
+# Takes a database backup on Fly and fails if it does. A push or a manual run
+# first ships services/backup; the nightly run uses what was last shipped.
+# Fly's own schedules aren't used: they drift, start over on every update, and
+# don't make up a run they missed.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
@@ -9,17 +11,21 @@ export FLY_API_TOKEN="${FLY_API_TOKEN_DB_BACKUP:?}"
 app=plyr-db-backup
 image="registry.fly.io/$app:$TANGLED_SHA"
 
-machine() { flyctl machine list --app "$app" --json | jq -r "first(.[] | select(.name == \"nightly\")) | $1"; }
+machine() { flyctl machine list --app "$app" --json | jq -r "first(.[] | select(.name == \"backup\")) | $1"; }
 
-(cd services/backup && flyctl deploy --remote-only --app "$app" --build-only --push --image-label "$TANGLED_SHA")
-since="$(date +%s)000"
 id="$(machine .id)"
-if [[ -n "$id" ]]; then
-  flyctl machine update "$id" --app "$app" --image "$image" --schedule daily --restart no --skip-health-checks --yes
-else
-  flyctl machine run "$image" --app "$app" --name nightly --region sjc --schedule daily --restart no \
-    --vm-size shared-cpu-1x --vm-memory 1024 --skip-dns-registration --detach
+since="$(date +%s)000"
+if [[ "$TANGLED_PIPELINE_KIND" =~ ^(push|manual)$ ]]; then
+  (cd services/backup && flyctl deploy --remote-only --app "$app" --build-only --push --image-label "$TANGLED_SHA")
+  if [[ -n "$id" ]]; then
+    flyctl machine update "$id" --app "$app" --image "$image" --restart no --skip-start --yes
+  else
+    flyctl machine run "$image" --app "$app" --name backup --region sjc --restart no \
+      --vm-size shared-cpu-1x --vm-memory 1024 --skip-dns-registration --detach
+  fi
 fi
+# a new machine starts by itself
+[[ -z "$id" ]] || flyctl machine start "$id" --app "$app"
 
 for _ in $(seq 60); do
   # Fly leaves exit_code out when it is 0

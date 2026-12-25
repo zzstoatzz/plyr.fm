@@ -7,6 +7,9 @@ when:
       - "services/backup/**"
       - ".tangled/ci/deploy/backup"
       - ".tangled/workflows/backup.yml"
+  - event: schedule
+    schedule:
+      - cron: "53 8 * * *"
   - event: manual
 
 engine: microvm

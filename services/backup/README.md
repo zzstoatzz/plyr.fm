@@ -1,6 +1,7 @@
 # backup
 
-Once a day a Fly machine (`plyr-db-backup`) copies the whole database to the
+Every night at 08:53 UTC `.tangled/workflows/backup.yml` starts a Fly machine
+(`plyr-db-backup`) that copies the whole database to the
 private R2 bucket `plyr-db-backups`, then proves the copy works: it downloads
 the file, restores it into an empty Postgres and compares every row with what it
 dumped. Everything it does is in [`backup`](backup).
