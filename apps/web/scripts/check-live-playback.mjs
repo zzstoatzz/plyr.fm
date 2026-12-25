@@ -105,7 +105,8 @@ async function run(browser, { width, height, signIn }) {
 			await page.goto(app + '/upload', { waitUntil: 'domcontentloaded' });
 			await (await browserAccount(handle, password, pdsUrl)).signIn(page, () => {});
 			signedInHere = true;
-			await page.waitForURL(url => url.origin === app);
+			// the callback page is on plyr.fm too: leaving it before it hands over to /upload drops the sign-in
+			await page.waitForURL(app + '/upload');
 		}
 		await page.goto(app + '/');
 		await page.locator('#app #main').getByTestId('home-track-row').first().waitFor();
