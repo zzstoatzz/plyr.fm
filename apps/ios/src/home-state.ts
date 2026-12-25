@@ -1,3 +1,4 @@
+import { clock } from '@plyr/next-core/chapters';
 import { shortDate } from '@plyr/next-core/dates';
 
 export const HOME_PAGE_SIZE = 24;
@@ -64,10 +65,7 @@ export function dayGroup(iso: string, now = Date.now()): string {
 }
 
 export function formatDuration(seconds: number | null | undefined): string {
-  if (!seconds || seconds < 1) return '';
-  const whole = Math.round(seconds);
-  const h = Math.floor(whole / 3600), m = Math.floor(whole % 3600 / 60), s = whole % 60;
-  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+  return seconds && seconds >= 1 ? clock(seconds) : '';
 }
 
 /** Weeks since the epoch, Monday-aligned, so a pick holds from Monday to Sunday everywhere. */

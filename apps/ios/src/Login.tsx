@@ -70,7 +70,7 @@ export default function Login() {
       else await login(identifier, localOnly, destination);
       finish();
     } catch (failure) {
-      setError(sayFailure(failure, 'could not continue. please try again.'));
+      setError(sayFailure(failure, creating ? 'could not reach that host. try again.' : 'could not sign in. check your handle and try again.'));
     } finally {
       pending.current = false;
       setBusy(false);

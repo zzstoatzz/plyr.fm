@@ -31,6 +31,10 @@ test('a PDS refusal becomes plain words, never its error name', () => {
 test('a dropped connection says so, on every browser and on iOS', () => {
   for (const message of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.', 'Network request failed', 'The network connection was lost.'])
     assert.equal(plainMessage(new TypeError(message)), "plyr.fm can't be reached. check your connection and try again.");
+  // the iPhone app's fetch throws a plain Error with iOS's reason
+  for (const reason of ['The Internet connection appears to be offline.', 'Could not connect to the server.', 'A server with the specified hostname could not be found.'])
+    assert.equal(plainMessage(new Error(`fetch failed: ${reason}`)), "plyr.fm can't be reached. check your connection and try again.");
+  assert.equal(plainMessage(new Error('fetch failed: The operation was aborted.')), undefined);
   assert.equal(plainMessage(new TypeError("Cannot read properties of undefined (reading 'x')")), undefined);
   // the same drop through an OAuth session's fetch, which wraps it in a FetchRequestError
   assert.equal(plainMessage(Object.assign(new Error('Network request failed'), { statusCode: 500, request: {} })), "plyr.fm can't be reached. check your connection and try again.");

@@ -89,7 +89,7 @@
         {:else}<span class="artist truncate">{song.artist}</span>{/if}
       {:else}
         <strong class="title truncate">{station.label} radio</strong>
-        <span class="artist truncate">{feedState?.error ? 'off air for a moment' : 'tuning in…'}</span>
+        <span class="artist truncate">{feedState?.error || 'tuning in…'}</span>
       {/if}
       {#if player.error && playing}<span class="artist truncate">{player.error}</span>{/if}
       {#if playing && song && !song.live}<LiveProgress />{/if}

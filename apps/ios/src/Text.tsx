@@ -13,6 +13,9 @@ export function useTextStyle(style: TextProps['style'], base?: TextStyle) {
   return [{ color: theme.text, fontFamily: theme.fontFamily }, base, style, comic && { fontFamily: bold ? 'PlyrComicBold' : 'PlyrComic', fontWeight: '400' as const }];
 }
 
+/** How far the system's text size grows words in a bar of fixed height, about where iOS stops growing its own titles. */
+export const HEADER_SCALE = 1.35;
+
 export function Text({ style, ...props }: TextProps) {
   return <NativeText {...props} style={useTextStyle(style)} />;
 }

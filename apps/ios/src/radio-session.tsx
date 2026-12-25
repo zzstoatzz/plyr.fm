@@ -15,7 +15,6 @@ interface Radio {
   station: RadioStation | null;
   snapshot: RadioSnapshot | undefined;
   song: RadioSong | null;
-  feedError: string;
   listening: boolean;
   status: ReturnType<typeof useAudioPlayerStatus>;
   /** Tunes in and starts listening, pausing whatever else was playing on this device. */
@@ -37,7 +36,7 @@ export function useRadio(): Radio {
 export function RadioProvider({ children }: { children: ReactNode }) {
   const [station, setStation] = useState<RadioStation | null>(null);
   const [listening, setListening] = useState(false);
-  const { snapshot, error: feedError } = useRadioFeed(station);
+  const { snapshot } = useRadioFeed(station);
   const audio = useOutputPlayer();
   const status = useAudioPlayerStatus(audio);
   const accounting = usePlayerAccounting(audio);
@@ -114,7 +113,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   } : solo.status.playing || solo.loading ? 'yielded' : null);
 
   const value = useMemo<Radio>(() => ({
-    station, snapshot, song, feedError, listening, status,
+    station, snapshot, song, listening, status,
     tune: next => {
       if (solo.jam) solo.leaveJam(false); else solo.pauseLocal();
       setStation(next);
@@ -122,7 +121,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
     },
     stop: () => { setListening(false); setStation(null); },
     setListening,
-  }), [station, snapshot, song, feedError, listening, status, solo]);
+  }), [station, snapshot, song, listening, status, solo]);
   return <RadioContext.Provider value={value}>{children}</RadioContext.Provider>;
 }
 

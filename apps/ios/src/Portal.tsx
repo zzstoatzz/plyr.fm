@@ -18,7 +18,7 @@ import { keepPrivateCovers, loadPrivateTracks } from '@plyr/next-core/publishing
 import { useAuth } from './auth';
 import { useAppearance } from './appearance';
 import { AUDIO_SPACE_TYPE } from './auth-config';
-import { Action, Copy, inputFontSize, pageFrame, row } from './controls';
+import { Action, Copy, inputFontSize, pageFrame, row, SignInPrompt } from './controls';
 import { Cover, Row, trackCount } from './CatalogPieces';
 import { MonthRail } from './MonthRail';
 import { PortalWall, type Badge } from './PortalWall';
@@ -45,8 +45,7 @@ export function Portal() {
   const auth = useAuth();
   if (!auth.ready) return <PortalPage><WaveLoading label="Loading account" /></PortalPage>;
   if (!auth.did) return <PortalPage>
-    <Copy>sign in to manage your uploads.</Copy>
-    <View style={row}><Action label="sign in" href={{ pathname: '/login', params: { return_to: '/portal' } }} /></View>
+    <SignInPrompt to="/portal">sign in to manage your uploads.</SignInPrompt>
   </PortalPage>;
   return <AccountPortal key={auth.did} did={auth.did} handle={auth.handle} />;
 }

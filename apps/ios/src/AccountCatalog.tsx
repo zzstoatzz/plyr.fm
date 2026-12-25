@@ -13,7 +13,7 @@ import { useAuth } from './auth';
 import {
   Heading, Status, usePages, type Play,
 } from './CatalogPieces';
-import { Action, Copy } from './controls';
+import { SignInPrompt } from './controls';
 import { CreateRecovery, EarlierCreates, useCreateRecovery } from './publishing/CreateRecovery';
 import { LoadMore } from './LoadMore';
 
@@ -24,8 +24,7 @@ export function Library({ likesOnly, onPlay }: { likesOnly: boolean; onPlay: Pla
   if (!ready) return <Status loading />;
   if (!did) return <>
     {likesOnly && <Heading main>liked tracks</Heading>}
-    <Copy>sign in to see your liked tracks and playlists.</Copy>
-    <View style={styles.actions}><Action primary label="Sign in" href="/login" /></View>
+    <SignInPrompt to="/library">sign in to see your liked tracks and playlists.</SignInPrompt>
   </>;
   return <AccountLibrary key={`${did}:${session.version}`} did={did} likesOnly={likesOnly} onPlay={onPlay} />;
 }
@@ -101,7 +100,6 @@ export function CollectionRows({ list, tracks, onPlay }: { list: ListDetail; tra
 const styles = StyleSheet.create({
   group: { gap: 8 },
   wide: { flexBasis: '100%', gap: 8 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
   pinned: { gap: 10 },
   input: { padding: 13, minHeight: 46, borderRadius: 9 },
 });

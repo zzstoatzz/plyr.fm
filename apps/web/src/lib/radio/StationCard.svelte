@@ -29,7 +29,7 @@
   <span class="info">
     <strong><span class="dot" class:on={active && player.liveListening}></span>{station.label}</strong>
     {#if 'about' in station}<span class="subtle about">{station.about}</span>{/if}
-    <span class="subtle truncate">{song?.live ? 'on air now' : song ? song.title + ' · ' + song.artist : feedState?.error ? 'off air for a moment' : 'tuning in…'}</span>
+    <span class="subtle truncate">{song?.live ? 'on air now' : song ? song.title + ' · ' + song.artist : feedState?.error || 'tuning in…'}</span>
   </span>
 </button>
 

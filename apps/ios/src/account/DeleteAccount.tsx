@@ -5,7 +5,7 @@ import { eraseRecords, erasureOrder } from '@plyr/next-core/erase-account';
 import { playlistSpace } from '../collections/only-you';
 import { logout, useAuth } from '../auth';
 import { NSID } from '../auth-config';
-import { Action, Copy, Page } from '../controls';
+import { Action, Copy, Page, SignInPrompt } from '../controls';
 import { toast } from '../toast';
 
 /**
@@ -34,7 +34,7 @@ export function DeleteAccount() {
     }
   }
 
-  if (!auth.did) return <Page title="delete account"><Copy>you’re signed out. sign in to delete your plyr.fm account.</Copy><Action label="sign in" href={{ pathname: '/login', params: { return_to: '/delete-account' } }} /></Page>;
+  if (!auth.did) return <Page title="delete account"><SignInPrompt to="/delete-account">you’re signed out. sign in to delete your plyr.fm account.</SignInPrompt></Page>;
   return <Page title="delete account" testID="delete-account-page">
     <Copy>this deletes your plyr.fm account: your tracks, albums, playlists, likes, comments and settings come off plyr.fm for good. it can’t be undone.</Copy>
     <Copy>your @{auth.handle ?? 'handle'} login stays with whoever hosts it, since other apps may use it too. to delete that as well, ask your host after this.</Copy>

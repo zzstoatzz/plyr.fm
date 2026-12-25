@@ -9,7 +9,7 @@ import { useAuth } from '../auth';
 import { getAuth, type Auth } from '../auth-state';
 import { createPds, type MediaFile } from '../pds';
 import { useAppearance } from '../appearance';
-import { Action, Copy, Field, inputFontSize, Page, row } from '../controls';
+import { Action, Copy, Field, inputFontSize, Page, row, SignInPrompt } from '../controls';
 import { Text } from '../Text';
 import { errorMessage, Status } from '../CatalogPieces';
 import { Disc, ImageSquare as ImagePlus, PlusCircle, Waveform, X } from '../icons';
@@ -41,7 +41,7 @@ export default function CreateAlbum() {
   const [session, setSession] = useState({ rpc: auth.rpc, version: 0 });
   if (session.rpc !== auth.rpc) setSession({ rpc: auth.rpc, version: session.version + 1 });
   return <Page title="upload album">
-    {!auth.ready ? <Status loading /> : !auth.did ? <Action label="Sign in" href={{ pathname: '/login', params: { return_to: '/create-album' } }} />
+    {!auth.ready ? <Status loading /> : !auth.did ? <SignInPrompt to="/create-album">sign in to upload an album.</SignInPrompt>
       : <NewAlbum key={`${auth.did}:${session.version}`} auth={auth} did={auth.did} />}
   </Page>;
 }

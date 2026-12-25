@@ -9,7 +9,7 @@ import { InlineLink } from './controls';
 import { Docs, ChartBar, GlobeHemisphereWest, Info, LinkSimple, Radio, UserCircle } from './icons';
 import { useAppPreferences } from './preference-context';
 import { Sheet } from './Sheet';
-import { Text } from './Text';
+import { HEADER_SCALE, Text } from './Text';
 
 /** The ✻ beside plyr.fm on home, with the same places as the web's links menu. */
 export function LinksMenu() {
@@ -26,7 +26,7 @@ export function LinksMenu() {
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel="Open links menu" onPress={show}
       style={{ width: 44, height: 44, marginLeft: -14, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: theme.accent, fontSize: 24 * theme.scale }}>✻</Text>
+      <Text maxFontSizeMultiplier={HEADER_SCALE} style={{ color: theme.accent, fontSize: 24 * theme.scale }}>✻</Text>
     </Pressable>
     {open && <Sheet title="links" close={close}>
       <ActionRow icon={Radio} label="radio" href="/radio" onPress={close} />

@@ -4,14 +4,16 @@ import { RepoResponseError } from './publishing/repo-rpc.ts';
 export class PlainError extends Error {}
 
 export const OFFLINE = "plyr.fm can't be reached. check your connection and try again.";
-const offline = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline/i;
+const offline = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|^fetch failed: |internet connection appears to be offline/i;
 
 /**
- * A request that got no answer at all. fetch throws a TypeError; an OAuth session's fetch wraps that same
+ * A request that got no answer at all. fetch throws a TypeError, or in the iPhone app an Error reading "fetch failed: "
+ * and iOS's reason, which also covers a request the app itself cancelled; an OAuth session's fetch wraps that same
  * failure in a FetchRequestError (a numeric statusCode and the request, no `status`), so both count.
  */
 export function noAnswer(failure: unknown): failure is Error {
   if (failure instanceof TypeError) return true;
+  if (failure instanceof Error && failure.message.startsWith('fetch failed: ')) return !/abort|cancel/i.test(failure.message);
   return failure instanceof Error && 'request' in failure && typeof (failure as { statusCode?: unknown }).statusCode === 'number';
 }
 

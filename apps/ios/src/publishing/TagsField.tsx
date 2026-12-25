@@ -53,7 +53,7 @@ export function TagsField({ value, onChange, disabled }: { value: string; onChan
 
   const label = { color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale };
   return <View style={{ gap: 6, minWidth: 0 }}>
-    <Text nativeID={id} style={label}>Tags</Text>
+    <Text nativeID={id} style={label}>tags</Text>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, minHeight: 48, padding: 8, borderRadius: 8, borderWidth: 1,
       borderColor: focused ? theme.accent : theme.border, backgroundColor: theme.surface, opacity: disabled ? 0.6 : 1 }}>
       {tags.map(tag => <View key={tag} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 10, borderRadius: 14,

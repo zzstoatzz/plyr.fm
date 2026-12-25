@@ -2,7 +2,6 @@ import { Link, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { Artist, ArtistMetrics, Track } from '@plyr/next-core/api';
-import { trackArtwork } from '@plyr/next-core/artwork';
 import { useAppearance } from './appearance';
 import { BLEED, Chip, HeroBackdrop, Pill, PlayPill, Round, TOP, shuffled } from './HeroPieces';
 import { artistContext } from '@plyr/next-core/play-context';
@@ -37,7 +36,6 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
   const buyLinks = useBuyLinks();
   const support = buyLinks && /^https?:\/\//i.test(artist.support_url ?? '') ? artist.support_url! : null;
   const top = metrics?.top_track ?? null;
-  const topArt = top ? tracks.find(track => track.id === top.id) : undefined;
   const totals = metrics?.totals;
   const backdrop = Math.round(TOP + 28 + AVATAR * 1.6);
   const backdropChoice = readBackdrop(artist.backdrop);
@@ -91,7 +89,7 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
         : null}
       {top ? <InfoCard eyebrow="most played" title={top.title} meta={`${compactCount(top.play_count)} ${top.play_count === 1 ? 'play' : 'plays'}`}
         href={{ pathname: '/track/[id]', params: { id: top.id } }} accessibilityLabel={`Most played: ${top.title}`}
-        lead={<Cover uri={topArt ? trackArtwork(topArt) : null} size={40} radius={6} />} /> : null}
+        lead={<Cover uri={top.image ?? artist.avatar_url} size={40} radius={6} />} /> : null}
     </View> : null}
     {footer}
   </View>;

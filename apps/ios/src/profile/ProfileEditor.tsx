@@ -43,7 +43,7 @@ export function ProfileEditor() {
   if (!ready) return <Sheet title="edit profile" close={close} visible={focused}><WaveLoading label="Loading account" /></Sheet>;
   if (!did || !rpc) return <Sheet title="edit profile" close={close} visible={focused}>
     <Copy>sign in to edit your profile.</Copy>
-    <Action label="Sign in" onPress={() => router.replace({ pathname: '/login', params: { return_to: '/edit-profile' } })} />
+    <Action primary label="sign in" onPress={() => router.replace({ pathname: '/login', params: { return_to: '/edit-profile' } })} />
   </Sheet>;
   return <AccountProfileEditor key={`${did}:${session.version}`} did={did} rpc={rpc} handle={handle} />;
 }

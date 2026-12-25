@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   about: { paddingVertical: 4, gap: 14 },
   artist: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 10, marginHorizontal: -6, paddingHorizontal: 6 },
   text: { flex: 1, minWidth: 0, gap: 2 },
-  facts: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 14, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   fact: { gap: 4 },
   likers: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24 },
   faces: { flexDirection: 'row' },

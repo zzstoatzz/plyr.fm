@@ -1,4 +1,4 @@
-import { Text } from '../src/Text';
+import { HEADER_SCALE, Text } from '../src/Text';
 import { type Icon, ArrowLeft, House, MagnifyingGlass as Search, Books as Library, UserCircle as UserRound, UploadTab as CirclePlus, Radio, ChartBar, GlobeHemisphereWest, GearSix as Settings, SignIn } from '../src/icons';
 import { Link, Stack, router, usePathname, useSegments, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -113,9 +113,9 @@ function Shell() {
             onPress={() => router.canGoBack() ? router.back() : router.replace('/')}
             style={{ width: 44, minHeight: 44, justifyContent: 'center' }}><ArrowLeft color={theme.text} size={22} /></Pressable>}
           {path === '/' && <LinksMenu />}
-          {tabTitle ? <Text accessibilityRole="header" aria-level={1} numberOfLines={1}
+          {tabTitle ? <Text accessibilityRole="header" aria-level={1} numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE}
             style={{ flex: 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 26 * theme.scale, fontWeight: '800', letterSpacing: -0.8, textTransform: 'lowercase' }}>{tabTitle}</Text>
-            : detail ? <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', color: theme.muted, fontSize: 14 * theme.scale, fontWeight: '600', textTransform: 'lowercase' }}>{detailTitle}</Text>
+            : detail ? <Text numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE} style={{ flex: 1, textAlign: 'center', color: theme.muted, fontSize: 14 * theme.scale, fontWeight: '600', textTransform: 'lowercase' }}>{detailTitle}</Text>
             : <View style={{ flex: 1 }} />}
           {path === '/' && <Link href="/radio" asChild><Pressable accessibilityRole="link" accessibilityLabel="Radio"
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>

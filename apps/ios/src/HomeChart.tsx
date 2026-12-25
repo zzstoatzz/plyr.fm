@@ -13,9 +13,8 @@ import { PlayingArtworkOverlay } from './PlayingWave';
 import { useTrackPlayback } from './playback-context';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useTrackPress } from './TrackPress';
-import type { Track } from '@plyr/next-core/api';
+import type { ChartEntry } from '@plyr/next-core/api';
 import type { StyleProp, ViewStyle } from 'react-native';
-import { useTrackLike } from './likes';
 
 export function HomeChart({ onPlay, refreshKey = 0 }: { onPlay: Play; refreshKey?: number }) {
   const colors = useAppearance();
@@ -41,15 +40,14 @@ export function HomeChart({ onPlay, refreshKey = 0 }: { onPlay: Play; refreshKey
       {loading && !tracks.length ? [0, 1, 2].map(index => <View key={index} accessibilityRole={index ? undefined : 'progressbar'} accessibilityLabel={index ? undefined : 'loading top tracks...'} style={card}>
         <View style={{ width: 48, height: 48, borderRadius: 6, backgroundColor: colors.raised }} />
         <View style={{ flex: 1, height: lines[0] + lines[1] + lines[2] + 2, justifyContent: 'center' }}><View style={{ width: '70%', height: 10 * colors.scale, borderRadius: 5, backgroundColor: colors.raised }} /></View>
-      </View>) : tracks.map(track => <ChartTrack key={track.id} track={track} onPlay={onPlay} card={card} lines={lines} />)}
+      </View>) : tracks.map(entry => <ChartTrack key={entry.track.id} entry={entry} onPlay={onPlay} card={card} lines={lines} />)}
     </HomeShelf>
     {!loading && <Status error={error} retry={retry}
       empty={!tracks.length ? period === 'all_time' ? 'nothing liked yet' : `nothing liked in the ${periodLabels[period]}` : undefined} />}
   </View>;
 }
 
-function ChartTrack({ track, onPlay, card, lines }: { track: Track; onPlay: Play; card: StyleProp<ViewStyle>; lines: number[] }) {
-  const { count: likes } = useTrackLike(track);
+function ChartTrack({ entry: { track, period_like_count: likes }, onPlay, card, lines }: { entry: ChartEntry; onPlay: Play; card: StyleProp<ViewStyle>; lines: number[] }) {
   const colors = useAppearance();
   const { playing, toggle } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track);

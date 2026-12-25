@@ -1,7 +1,9 @@
+import { OFFLINE, plainMessage } from './plain-error.ts';
 import { nextRead, radioStations, readRadio, type RadioSnapshot } from './radio.ts';
 
 export interface RadioFeedState {
 	readonly snapshot: RadioSnapshot | undefined;
+	/** why there's nothing to show, in the words a station's card shows; the feed keeps trying by itself */
 	readonly error: string;
 }
 
@@ -68,9 +70,9 @@ export class RadioFeed {
 			this.state = Object.freeze({ snapshot, error: '' });
 			delay = nextRead(snapshot, this.intervalMs);
 			this.notify();
-		} catch {
+		} catch (cause) {
 			if (!this.active(generation)) return;
-			this.state = Object.freeze({ snapshot: this.state.snapshot, error: 'could not reach this station. retrying…' });
+			this.state = Object.freeze({ snapshot: this.state.snapshot, error: plainMessage(cause) === OFFLINE ? 'no connection' : 'off air for a moment' });
 			this.notify();
 		} finally {
 			clearTimeout(deadline);

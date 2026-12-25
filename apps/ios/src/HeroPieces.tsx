@@ -82,7 +82,7 @@ export function Pill({ icon, label, accessibilityLabel, onPress, primary, outlin
     style={({ pressed }) => [styles.pill, outline ? { borderWidth: 1.5, borderColor: theme.accent, flexShrink: 1 } : null,
       { backgroundColor: primary ? theme.accent : outline ? 'transparent' : theme.raised, opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
     {icon}
-    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flexShrink: 1, color, fontFamily: theme.fontFamily, fontSize: 17 * theme.scale, fontWeight: '700' }}>{label}</Text>
+    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flexShrink: 1, color, fontFamily: theme.fontFamily, fontSize: 17 * theme.scale, fontWeight: '700', textTransform: 'lowercase' }}>{label}</Text>
   </Pressable>;
 }
 

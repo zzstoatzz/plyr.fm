@@ -206,7 +206,7 @@ export async function settleDoodle(doodle: Doodle): Promise<Doodle | null> {
 export const isFresh = (icon: Doodle | FreshDoodle): icon is FreshDoodle => 'png' in icon;
 
 /** each icon's drawing, for showing a pack */
-export const packPictures = (pack: IconPack): Partial<Record<SwappableIcon, Pick<Doodle, 'did' | 'image'>>> =>
+export const packPictures = (pack: Pick<IconPack, 'icons'>): Partial<Record<SwappableIcon, Pick<Doodle, 'did' | 'image'>>> =>
 	Object.fromEntries(pack.icons.map(({ slot, drawing, image }) => [slot, { did: didOf(drawing.uri), image }]));
 
 export function draftFrom(pack: IconPack, mine: boolean): PackDraft {

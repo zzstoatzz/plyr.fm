@@ -29,6 +29,14 @@ export function Action({ label, onPress, href, disabled, selected, primary, dest
   return href ? <Link href={href} asChild>{control}</Link> : control;
 }
 
+/** What a page that needs an account shows without one. `to` is where signing in comes back to. */
+export function SignInPrompt({ to, children }: { to: string; children: ReactNode }) {
+  return <>
+    <Copy>{children}</Copy>
+    <View style={{ flexDirection: 'row' }}><Action primary label="sign in" href={{ pathname: '/login', params: { return_to: to } }} /></View>
+  </>;
+}
+
 /** The page's scroll view, for a list inside it that drags rows (it scrolls the page near an edge and holds it still while dragging). */
 export interface PageScroll { scrollRef: RefObject<ScrollViewInstance | null>; scrollMetrics: RefObject<{ offset: number; height: number; contentHeight: number }>; onDragging(value: boolean): void }
 const PageScrollContext = createContext<PageScroll | null>(null);
@@ -89,7 +97,7 @@ export function Field({ label, style, onFocus, onBlur, onContentSizeChange, mult
     borderColor: focused ? theme.accent : theme.border, opacity: props.editable === false ? 0.6 : 1 },
     multiline && { minHeight: 112, maxHeight: 240, textAlignVertical: 'top' }, style]);
   return <View style={{ gap: 6, minWidth: 0 }}>
-    <Text nativeID={id} style={{ color: theme.text, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale }}>{label}</Text>
+    <Text nativeID={id} style={{ color: theme.text, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textTransform: 'lowercase' }}>{label}</Text>
     <TextInput {...props} ref={input} accessibilityLabel={label} aria-labelledby={id} placeholderTextColor={theme.muted} multiline={multiline}
       onFocus={event => { setFocused(true); onFocus?.(event); }} onBlur={event => { setFocused(false); onBlur?.(event); }}
       onContentSizeChange={event => { if (follow && input.current) follow(input.current); onContentSizeChange?.(event); }}

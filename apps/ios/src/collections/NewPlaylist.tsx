@@ -10,7 +10,7 @@ import { useAuth } from '../auth';
 import type { Auth } from '../auth-state';
 import { ActionRow } from '../ActionRow';
 import { Cover, Status, type Play } from '../CatalogPieces';
-import { Action, Copy, inputFontSize } from '../controls';
+import { Copy, inputFontSize, SignInPrompt } from '../controls';
 import { BLEED, Chip, HeroBackdrop, PlayPill, Round, TOP, shuffled } from '../HeroPieces';
 import { CaretDown, Globe, Lock, MusicNote, PencilSimple, ShareNetwork, Shuffle } from '../icons';
 import { CreateRecovery, useCreateRecovery } from '../publishing/CreateRecovery';
@@ -29,10 +29,7 @@ export function NewPlaylist({ onPlay }: { onPlay: Play }) {
   const [session, setSession] = useState({ rpc: auth.rpc, version: 0 });
   if (session.rpc !== auth.rpc) setSession({ rpc: auth.rpc, version: session.version + 1 });
   if (!auth.ready) return <Status loading />;
-  if (!auth.did || !auth.rpc) return <>
-    <Copy>sign in to make a playlist.</Copy>
-    <View style={{ flexDirection: 'row' }}><Action primary label="Sign in" href="/login" /></View>
-  </>;
+  if (!auth.did || !auth.rpc) return <SignInPrompt to="/playlist/new">sign in to make a playlist.</SignInPrompt>;
   return <Making key={`${auth.did}:${session.version}`} auth={auth} did={auth.did} onPlay={onPlay} />;
 }
 

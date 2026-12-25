@@ -16,7 +16,7 @@ import { useAuth } from '../auth';
 import { playlistFor, usePlaylistMaker } from '../collections/playlist-making';
 import { CornersOut, Minus, Plus } from '../icons';
 import { glassSurface } from '../materials';
-import { Text } from '../Text';
+import { HEADER_SCALE, Text } from '../Text';
 import { AtlasLayers, createCamera, pointCamera, prefetch } from './AtlasLayers';
 import { AtlasSelection } from './AtlasSelection';
 import { between, keepOnMap, panBy, pinchBy, strayed } from './camera';
@@ -81,8 +81,8 @@ export default function Atlas() {
       setHeader(old => old?.x === x && old.y === y && old.w === w && old.h === h ? old : { x, y, w, h });
     }}>
       <View style={[StyleSheet.absoluteFill, styles.chip, { backgroundColor: theme.background }]} />
-      <Text accessibilityRole="header" aria-level={1} numberOfLines={1} style={[styles.title, { color: theme.text, fontSize: (name ? 22 : 28) * theme.scale, textShadowColor: theme.background }]}>{name ? `add to ${name}` : 'atlas'}</Text>
-      <Text style={{ color: theme.muted, fontSize: 13 * theme.scale, textShadowColor: theme.background, textShadowRadius: 8 }}>
+      <Text accessibilityRole="header" aria-level={1} numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE} style={[styles.title, { color: theme.text, fontSize: (name ? 22 : 28) * theme.scale, textShadowColor: theme.background }]}>{name ? `add to ${name}` : 'atlas'}</Text>
+      <Text maxFontSizeMultiplier={HEADER_SCALE} style={{ color: theme.muted, fontSize: 13 * theme.scale, textShadowColor: theme.background, textShadowRadius: 8 }}>
         {name ? 'tap a track to hear it or add it.' : result.data ? atlasSummary(result.data) : 'the catalog, mapped by sound'}
       </Text>
     </View>

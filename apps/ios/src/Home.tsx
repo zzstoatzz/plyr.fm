@@ -1,7 +1,7 @@
 import { useAppearance } from './appearance';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Animated, FlatList, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, FlatList, Pressable, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { HomeTrackRow } from './HomeTrackRow';
 import { HomeChart } from './HomeChart';
 import { HomeArtists } from './HomeArtists';
@@ -46,10 +46,12 @@ function HomeFeed({ onPlay, hiddenTags }: { onPlay: Play; hiddenTags: string[] }
     list.current?.scrollToOffset({ offset: latestTop, animated: false });
   }, [tag]);
   const [headerHeight, setHeaderHeight] = useState(0);
-  const rowHeight = Math.max(96, Math.ceil(64 * colors.scale + 32));
+  // the app's own text size and the phone's
+  const textScale = colors.scale * useWindowDimensions().fontScale;
+  const rowHeight = Math.max(96, Math.ceil(64 * textScale + 32));
   // with several tags the api lists tracks carrying more of them first: the ones with every tag share one tinted card,
   // then each smaller count is one run under its own header
-  const cardHeadHeight = Math.ceil(40 * colors.scale), runHeadHeight = Math.ceil(64 * colors.scale);
+  const cardHeadHeight = Math.ceil(40 * textScale), runHeadHeight = Math.ceil(64 * textScale);
   const cells = useMemo(() => {
     if (selected.length < 2) return [];
     const hits = (track: Track) => selected.filter(tag => track.metadata.tags?.includes(tag)).length;

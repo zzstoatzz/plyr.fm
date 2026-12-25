@@ -1,7 +1,8 @@
+import { clock } from '@plyr/next-core/chapters';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { ChatCircle, CaretDown as ChevronDown, Devices, UpNext as ListMusic, Radio as RadioTower } from './icons';
 import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
-import { Text } from './Text';
+import { HEADER_SCALE, Text } from './Text';
 import { Marquee } from './Marquee';
 import Slider from './Slider';
 import { usePathname, type Href } from 'expo-router';
@@ -42,11 +43,6 @@ import { springTiming } from './motion';
 const AnimatedSafeAreaView = Animated.createAnimatedComponent(SafeAreaView);
 const titleOriginFade = [0.05, 0.25] as const;
 const titleFade = [0.6, 0.8] as const;
-
-function time(value: number) {
-  const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
 
 export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   track: Track; close: () => void; navigate: (target: Href) => void;
@@ -203,14 +199,14 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
         <View style={[styles.header, condensed && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.line }]}>
           {compact && <View><PlayerControl icon={ChevronDown} label="Close" onPress={close} /></View>}
           <View testID="now-playing-dismiss-region" style={styles.dismissRegion}>
-          <Animated.View style={{ opacity: headerTitle }}><Text accessibilityRole="header"
+          <Animated.View style={{ opacity: headerTitle }}><Text accessibilityRole="header" maxFontSizeMultiplier={HEADER_SCALE}
             style={[styles.headerTitle, compact && styles.centerTitle,
               { color: theme.muted, fontSize: 14 * theme.scale, fontFamily: theme.fontFamily }]}>{player.live ? `${player.live.station.label} radio · live` : 'now playing'}</Text></Animated.View>
           <Animated.View testID="now-playing-condensed" pointerEvents="none" aria-hidden={!condensed} style={[StyleSheet.absoluteFill, styles.condensed, { opacity: condense }]}>
             <Cover instant uri={art} size={36} radius={6} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '700' }}>{track.metadata.title}</Text>
-              <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale }}>{artistName(track)}</Text>
+              <Text numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '700' }}>{track.metadata.title}</Text>
+              <Text numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale }}>{artistName(track)}</Text>
             </View>
           </Animated.View>
           </View>
@@ -263,10 +259,10 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                   onSlidingComplete={(seconds) => { player.seek(seconds); setScrub(null); }} /></View>
                   {wheelPreview !== undefined && duration > 0 && <View pointerEvents="none" style={[styles.ghost, { left: `${Math.min(100, wheelPreview / duration * 100)}%`, backgroundColor: theme.text }]} />}</View>}
                 <View testID="now-playing-time" style={styles.time}>
-                  <Text style={[caption, styles.numeric]}>{time(position)}</Text>
+                  <Text style={[caption, styles.numeric]}>{clock(position)}</Text>
                   {!error && chapterIndex >= 0 ? <ChapterWheel chapters={chapters} current={chapterIndex} seek={seek} onPreview={setWheelPreview} onActive={setWheelActive} guard={dismiss.protectSlider} blocks={wheelBlocks} outside={wheelOutside} />
                     : <Text accessibilityLiveRegion="polite" style={[caption, styles.status]}>{error && !block ? 'couldn’t play this track' : player.preparing ? 'preparing…' : ''}</Text>}
-                  <Text style={[caption, styles.numeric]}>{time(duration)}</Text>
+                  <Text style={[caption, styles.numeric]}>{clock(duration)}</Text>
                 </View>
                 {block && (signIn ? <Pressable testID="now-playing-sign-in" accessibilityRole="link" hitSlop={8} style={styles.block}
                   onPress={() => navigate({ pathname: '/login', params: { return_to: `/track/${track.id}` } })}>
