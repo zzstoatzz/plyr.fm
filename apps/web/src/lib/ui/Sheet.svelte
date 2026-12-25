@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { holdPage } from './hold-page';
   import Icon from './Icon.svelte';
 
   // A bottom sheet on phones and a centered panel on wider screens.
@@ -7,6 +8,7 @@
   let dialog: HTMLDialogElement;
   let closer: HTMLButtonElement;
   let open = $state(false);
+  $effect(() => { if (open) return holdPage(); });
   export function show() {
     if (!dialog.open) dialog.showModal();
     open = true;

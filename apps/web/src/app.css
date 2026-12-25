@@ -154,6 +154,7 @@ input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px colo
 /* a drawing keeps its colors on the disc the player bar has; on the accent they could vanish */
 .primary-button:has(> .doodle:not(.shape)) { background: var(--text); color: var(--bg); box-shadow: none; }
 .subtle { color: var(--muted); }
+@media (pointer: coarse) { html.held { overflow: hidden; } }
 .truncate { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .page-content { max-width: 84rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2.25rem); }
 .state { color: var(--muted); margin: 1rem 0; }

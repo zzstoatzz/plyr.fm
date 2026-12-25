@@ -14,7 +14,7 @@ embed|bun run check:embed
 player-presentation|bun run check:player-presentation && node scripts/check-listen-blocked.cjs
 player-rows|bun run check:likers && node scripts/check-failed-reads.cjs && bun run check:track-row && node scripts/check-track-mentions.cjs
 page-fit|bun run check:page-fit && bun run check:playing-levels
-queue|node scripts/check-queue-gestures.cjs && node scripts/check-queue-suggestions.cjs
+queue|node scripts/check-queue-gestures.cjs && node scripts/check-player-controls.cjs && node scripts/check-queue-suggestions.cjs
 restoration|node scripts/check-desktop-restoration.cjs
 restored-listening|node scripts/check-restored-listening.cjs
 radio|bun run check:radio

@@ -144,7 +144,7 @@ class Player {
 			loaded: () => this.#ready(),
 			seek: seconds => this.#seekMedia(seconds),
 			play: () => this.#playMedia(),
-			pause: () => this.#audio?.pause(),
+			pause: () => this.#pause(),
 			setQueue: (tracks, index) => { if (!this.localMode && !this.#embedded) { this.queue = tracks; this.index = index; } },
 			suspended: this.localMode,
 			repeat: this.repeat,
@@ -355,7 +355,7 @@ class Player {
 					try { await this.#ready(); }
 					finally { if (source === this.#audioSource) this.loading = false; }
 				},
-				seek: seconds => this.#seekMedia(seconds), play: () => this.#playMedia(), pause: () => this.#audio?.pause(),
+				seek: seconds => this.#seekMedia(seconds), play: () => this.#playMedia(), pause: () => this.#pause(),
 				setQueue: (tracks, index) => { this.queue = tracks; this.index = index; },
 				clear: () => this.#resetOutput()
 			})
@@ -457,7 +457,7 @@ class Player {
 		if (value) void this.#resumeRadio();
 		else {
 			this.#liveSync++;
-			this.#audio?.pause();
+			this.#pause();
 			this.loading = false;
 		}
 	}
@@ -517,12 +517,12 @@ class Player {
 		const pause = this.playing && !this.outputElsewhere || this.starting;
 		this.#wantsPlay = !pause;
 		if (this.privateMode || this.#embedded) {
-			if (pause) this.#audio?.pause();
+			if (pause) this.#pause();
 			else if (this.#mediaTrack && this.#audio?.src) this.#playMedia();
 			else this.#startLocal(this.queue, this.index);
 			return;
 		}
-		if (pause) { this.#model.checkpoint(); this.#audio?.pause(); }
+		if (pause) { this.#model.checkpoint(); this.#pause(); }
 		if (this.#model.command({ action: pause ? 'pause' : 'play' }) || pause) return;
 		if (!this.#model.resume()) {
 			const current = this.current;
@@ -684,11 +684,17 @@ class Player {
 			audio.addEventListener(event, observe);
 		}
 		audio.addEventListener('playing', () => { this.#liveReconnects = 0; this.#seekToStart(); this.#wantsPlay = false; this.loading = false; this.error = undefined; this.#updateMediaStatus(); });
-		audio.addEventListener('pause', () => { this.#updateMediaStatus(); });
+		audio.addEventListener('play', () => { this.#sounding = !audio.paused; });
+		audio.addEventListener('pause', () => {
+			const outside = this.#sounding && audio.paused && !audio.ended;
+			this.#sounding = false;
+			if (outside) this.#pausedOutside();
+			this.#updateMediaStatus();
+		});
 		audio.addEventListener('waiting', () => { if (!audio.paused) this.loading = true; });
 		audio.addEventListener('timeupdate', () => this.#setMediaPosition(audio));
 		audio.addEventListener('seeked', () => { this.#listening.settle(this.#token); this.#setMediaPosition(audio); });
-		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (audio.src) this.error = 'could not load this audio'; this.loading = false; audio.pause(); }); // a failed element still counts as playing until it's paused
+		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (audio.src) this.error = 'could not load this audio'; this.loading = false; this.#pause(); }); // a failed element still counts as playing until it's paused
 		audio.addEventListener('ended', () => {
 			if (this.liveStation) { if (!(this.#liveBroadcast && this.#reconnectBroadcast())) this.loading = this.liveListening; return; }
 			if (this.jam) { if (this.jam.canSeek) void this.next(); return; }
@@ -721,7 +727,7 @@ class Player {
 		this.#embedAnalysis?.reset();
 		this.#audioSource?.abort();
 		if (this.#audio?.hasAttribute('src')) {
-			this.#audio.pause();
+			this.#pause();
 			this.#audio.removeAttribute('src');
 			this.#audio.load();
 		}
@@ -796,6 +802,23 @@ class Player {
 			audio.addEventListener('error', () => finish('could not load this audio'), { signal: events.signal });
 			signal.addEventListener('abort', () => finish('audio changed while loading'), { signal: events.signal });
 		});
+	}
+
+	/** playing, and nothing here has asked it to stop */
+	#sounding = false;
+	#pause() {
+		this.#sounding = false;
+		this.#audio?.pause();
+	}
+
+	/** Headphones came out, a call came in, another app took the sound: the queue hears about it, or it would start itself again. */
+	#pausedOutside() {
+		if (this.jam) return;
+		if (this.liveStation) { this.setRadioListening(false); return; }
+		this.#wantsPlay = false;
+		if (this.localMode || !this.#model.ownsOutput()) return;
+		this.#model.checkpoint();
+		this.#model.command({ action: 'pause' });
 	}
 
 	#playMedia() {

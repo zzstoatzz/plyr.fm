@@ -7,6 +7,8 @@
 	import { auth, restoreAuth, returningAccount } from '$lib/auth';
 	import { player } from '$lib/player.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
+	import { holdPage } from '$lib/ui/hold-page';
+	import { closeOnlyTap } from '$lib/listening/popover';
 	import Toasts from '$lib/ui/Toasts.svelte';
 	import PlayRefusalToast from '$lib/listening/PlayRefusalToast.svelte';
 	import LinksMenu from '$lib/LinksMenu.svelte';
@@ -43,6 +45,7 @@
 			.catch(hideNowPlaying)
 			.finally(() => { loadingNowPlaying = undefined; });
 	}
+	$effect(() => { if (player.nowPlaying) return holdPage(); });
 	const pull = createDockPull(() => player.openNowPlaying(), preloadNowPlaying);
 	let account = $state.raw(auth.getAuth());
 	// a saved sign-in takes a moment to restore: until then the sidebar shows whose it is, not "sign in"
@@ -256,9 +259,15 @@
 		}
 	}
 
+	// a control reached with Tab takes the space bar; one that was only clicked leaves it to play and pause
+	let tabbing = true;
 	function shortcuts(event: KeyboardEvent) {
-		if (event.defaultPrevented || event.isComposing || event.altKey || document.querySelector('dialog[open], :popover-open')) return;
+		if (event.key === 'Tab') tabbing = true;
+		if (event.defaultPrevented || event.isComposing || event.altKey || document.querySelector('dialog[open]:not(.now-sheet), [popover=auto]:popover-open, .menu:popover-open')) return;
 		const key = event.key.toLowerCase();
+		// now playing covers the page, so only the keys that play are for it
+		const covered = !!dialog?.open;
+		if (covered && !/^( |arrowleft|arrowright|j|l|m)$/.test(key)) return;
 		if (event.repeat && key !== 'arrowleft' && key !== 'arrowright') return;
 		if (event.ctrlKey || event.metaKey) {
 			if (key === 'k') { event.preventDefault(); void toggleSearch(); }
@@ -274,13 +283,19 @@
 		const target = event.target;
 		// The browser can dispatch a key from a just-closed dialog before restoring focus.
 		const focused = target instanceof Element && !target.closest('dialog:not([open])') ? target : undefined;
-		if (focused?.closest('input, select, textarea, [role="slider"], [contenteditable]:not([contenteditable=false])')) return;
+		// a slider has no use for the space bar, so it still plays and pauses
+		if (focused?.closest('input[type=range], [role=slider]')) { if (key !== ' ') return; }
+		else if (focused?.closest('input, select, textarea, [contenteditable]:not([contenteditable=false])')) return;
 		if (key === '?') { event.preventDefault(); openShortcuts(); return; }
 		if (key === 'q') { event.preventDefault(); toggleQueue(); return; }
 		if (key === '/') { event.preventDefault(); void toggleSearch(false); return; }
 		if (!player.current && !player.liveStation) return;
 		if (event.code === 'Space' || key === ' ') {
-			if (!focused?.closest('button, a, summary')) { event.preventDefault(); player.toggle(); }
+			if (tabbing && focused?.closest('button, a, summary')) return;
+			event.preventDefault();
+			// Firefox presses a focused button as the key comes back up
+			addEventListener('keyup', up => up.preventDefault(), { capture: true, once: true });
+			player.toggle();
 			return;
 		}
 		if (player.liveStation) return;
@@ -294,7 +309,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={shortcuts} onresize={() => { if (accountMenuOpen) accountMenu?.hidePopover(); }} />
+<svelte:window onkeydown={shortcuts} onpointerdowncapture={event => { tabbing = false; closeOnlyTap(event); }} onresize={() => { if (accountMenuOpen) accountMenu?.hidePopover(); }} />
 <a class="skip" href="#main">skip to content</a>
 <input bind:this={keyboardProxy} class="keyboard-proxy" type="search" tabindex="-1" aria-hidden="true" autocomplete="off" />
 

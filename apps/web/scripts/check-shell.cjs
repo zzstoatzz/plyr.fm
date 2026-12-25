@@ -660,6 +660,10 @@ async function keyboard(browser, phone, scheme) {
       await volume.focus();
       await press('m');
       assert.equal(await volume.inputValue(), '0.35', 'volume slider keeps its focus');
+      await press('Space');
+      await dock.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+      await press('Space');
+      await dock.getByRole('button', { name: 'Play', exact: true }).waitFor();
     }
     const beforeMute = await volume.inputValue();
     await dock.getByRole('button', { name: 'Play', exact: true }).focus();
