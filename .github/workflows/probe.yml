@@ -1,0 +1,21 @@
+name: probe
+on: { push: { branches: ['probe/gated-wav'] } }
+permissions: { contents: read }
+jobs:
+  play:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sw_vers; xcodebuild -version; xcrun simctl list runtimes; ls /Applications | grep -i xcode
+          python3 serve.py & sleep 2
+          swiftc -O Loader.swift main.swift -o mac
+          for v in now wait zeros; do for m in 40 200; do echo "== mac $m"; ./mac http://127.0.0.1:8123/$m.wav $v; done; done
+          swiftc -O -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios17.0-simulator Loader.swift main.swift -o sim
+          for rt in $(xcrun simctl list runtimes -j | jq -r '.runtimes[]|select(.platform=="iOS" and .isAvailable)|.identifier' | sort -r | awk 'NR==1; {l=$0} END{print l}' | uniq); do
+            dev=$(xcrun simctl list devicetypes -j | jq -r '.devicetypes[]|select(.name=="iPhone 17")|.identifier')
+            id=$(xcrun simctl create probe "$dev" "$rt") && xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" >/dev/null
+            for v in now wait zeros; do for m in 40 200; do echo "== $rt $m"; xcrun simctl spawn "$id" "$PWD/sim" http://127.0.0.1:8123/$m.wav $v; done; done
+            xcrun simctl shutdown "$id"; xcrun simctl delete "$id"
+          done
