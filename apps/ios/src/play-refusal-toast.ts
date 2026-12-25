@@ -40,7 +40,8 @@ export function usePlayRefusalToast(error: string | null | undefined, track: Tra
     const said = listenBlock(error) ? error : 'couldn’t play this track';
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
     if (shown) return;
-    if (listenBlock(said) !== 'no-access') { show(said, track); return; }
+    const block = listenBlock(said);
+    if (block !== 'no-access' && block !== 'sign-in') { show(said, track); return; }
     // one toast, with the buy already in it: wait briefly for the artist's rules, then point at all the ways in
     let live = true;
     const late = new Promise<undefined>(done => setTimeout(done, 1200));

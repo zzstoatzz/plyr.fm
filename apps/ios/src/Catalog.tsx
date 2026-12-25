@@ -46,7 +46,7 @@ import { NewPlaylist } from './collections/NewPlaylist';
 import { PlaylistAdd } from './collections/PlaylistAdd';
 import { useAdding } from './collections/playlist-making';
 import { useCollectionOrder } from './collections/use-collection-order';
-import { offerFor } from '@plyr/next-core/selling';
+import { offerFor, supportLink } from '@plyr/next-core/selling';
 import { useSeller } from './selling/use-selling';
 import { TrackSelling } from './selling/TrackSelling';
 import { BlockedNotice } from './moderation/BlockedNotice';
@@ -92,7 +92,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
   if (rkey && (!account.ready || !owner || !rpc || track === null || track && track.artist.did !== owner)) {
     return account.ready ? <Status error="couldn't find this track." /> : <Status loading />;
   }
-  if (!track) return <Status loading={!result.error} error={result.gone ? "this track isn't on plyr.fm anymore. it may have been deleted." : result.error} retry={result.gone ? undefined : result.retry} />;
+  if (!track) return <Status loading={!result.error} error={result.error} retry={result.gone ? undefined : result.retry} />;
   if (pds) {
     const loaded = collection.data ?? [];
     const queue = loaded.some(item => item.record.uri === track.record.uri) ? loaded : [track, ...loaded];
@@ -163,7 +163,7 @@ function Collection({ id, album, edit, onPlay }: { id: string; album: boolean; e
   const missing = known.metrics.member_count - known.members.filter(member => member.track).length;
   return <>
     <CollectionHero list={list} tracks={tracks} title={title}
-      offer={offerFor(seller, [list.record.uri])}
+      offer={offerFor(seller, [list.record.uri])} support={supportLink(seller)}
       onPlay={(track, queue) => onPlay(track, queue, title)}
       onEnqueue={() => player.enqueueAll(tracks, title)}
       onShare={() => void shareLink(`/${album ? 'album' : 'playlist'}/${encodeURIComponent(id)}`)}

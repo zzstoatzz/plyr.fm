@@ -1,4 +1,5 @@
-import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
+import { OFFLINE, PlainError, sayFailure } from '@plyr/next-core/plain-error';
+import { readableError } from '@plyr/next-core/api-errors';
 import { useUnblocked, useUnblocks, useWithoutBlocked } from './moderation/blocking';
 import { artworkSources, collectionArtwork } from '@plyr/next-core/artwork';
 import { MusicNote as Music2, UserCircle as UserRound } from './icons';
@@ -25,6 +26,11 @@ export function errorMessage(error: unknown) {
   return sayFailure(error, 'could not load the catalog.');
 }
 
+/** a screen's own words for a failed read, except with no connection, which every screen says the same way */
+export function sayUnlessOffline(error: string | undefined, words: string) {
+  return error && error !== OFFLINE ? words : error;
+}
+
 export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetry = false) {
   const [result, setResult] = useState<Result<T>>({});
   const [attempt, setAttempt] = useState(0);
@@ -40,7 +46,11 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
     const timer = setTimeout(() => {
       void load().then(
         (data) => { if (current) setResult({ data }); },
-        (error: unknown) => { if (current) setResult({ error: errorMessage(error), gone: error instanceof ApiError && error.status === 404 }); },
+        (error: unknown) => {
+          // a link that was never one of ours (400) is as gone as a deleted page: asking again can't help
+          const gone = error instanceof ApiError && (error.status === 404 || error.status === 400);
+          if (current) setResult({ error: gone && error.status === 400 ? readableError(404, undefined) : errorMessage(error), gone });
+        },
       );
     }, delay);
     return () => {

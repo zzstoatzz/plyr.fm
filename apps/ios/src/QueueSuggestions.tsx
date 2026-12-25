@@ -52,7 +52,7 @@ export function QueueSuggestionStrips() {
   return <>
     {shownPicks.length > 0 && <View style={styles.section}>
       <View style={styles.head}>
-        <Text accessibilityRole="header" style={[styles.heading, { color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale }]}>add to your queue</Text>
+        <Text accessibilityRole="header" style={[styles.heading, { flexShrink: 1, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale }]}>add to your queue</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Show other suggestions" onPress={() => queueSuggestions.refresh()} hitSlop={4}
           style={({ pressed }) => [styles.icon, { opacity: pressed ? 0.6 : 1 }]}>
           <ArrowClockwise size={18} color={theme.muted} />

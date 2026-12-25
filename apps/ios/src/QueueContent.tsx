@@ -19,7 +19,7 @@ import { Sheet } from './Sheet';
 import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
 import { QueueReorder, type ScrollMetrics } from './QueueReorder';
 import { QueueStarters, QueueSuggestionStrips } from './QueueSuggestions';
-import { BLEED, HeroBackdrop, TOP } from './HeroPieces';
+import { BLEED, HeroBackdrop } from './HeroPieces';
 import { Coachmark } from './Coachmark';
 import { markHintSeen, useHintPending } from './hints';
 
@@ -48,8 +48,8 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
   return <>
     {player.queueError && <Copy>{player.queueError}</Copy>}
     {player.current ? <>
-      {trackArtwork(player.current) ? <View pointerEvents="none" style={{ position: 'absolute', zIndex: -1, top: -TOP - 60, left: -BLEED, right: -BLEED }}>
-        <HeroBackdrop uri={trackArtwork(player.current)!} height={460} />
+      {trackArtwork(player.current) ? <View pointerEvents="none" style={{ position: 'absolute', zIndex: -1, top: 0, left: -BLEED, right: -BLEED }}>
+        <HeroBackdrop uri={trackArtwork(player.current)!} height={400} under="text" />
       </View> : null}
       <View style={styles.section}>
         <View style={styles.header}>
@@ -171,8 +171,9 @@ function IconButton({ label, selected, disabled, onPress, children }: {
 
 const styles = StyleSheet.create({
   section: { gap: 4 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  actions: { flexDirection: 'row' },
+  // the largest text sizes leave no room beside the heading: the buttons take the next line instead of leaving the screen
+  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto' },
   trackRow: { flexDirection: 'row', alignItems: 'center' },
   track: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, paddingHorizontal: 8 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

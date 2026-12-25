@@ -11,6 +11,10 @@ import { ArrowSquareOut, ListPlus, PencilSimple, ShareNetwork, Shuffle } from '.
 import { tracksContext } from '@plyr/next-core/play-context';
 import { offerLabel, type Offer } from '@plyr/next-core/selling';
 import { OwnedLine, useReleaseOwnership } from './ownership';
+import { ReleaseWaysIn } from './access/WaysIn';
+import { closedRelease } from '@plyr/next-core/access/policy';
+import { AUDIO_SPACE_TYPE } from './auth-config';
+import { useAuth } from './auth';
 import { useBuyLinks } from './selling/storefront';
 import { toast } from './toast';
 import { Text } from './Text';
@@ -24,8 +28,8 @@ function collage(list: ListDetail, tracks: Track[]) {
   return covers.length >= 4 ? covers.slice(0, 4) : null;
 }
 
-export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, onShare, onEdit, editDisabled, onlyYou }: {
-  list: ListDetail; tracks: Track[]; title: string; offer?: Offer;
+export function CollectionHero({ list, tracks, title, offer, support, onPlay, onEnqueue, onShare, onEdit, editDisabled, onlyYou }: {
+  list: ListDetail; tracks: Track[]; title: string; offer?: Offer; support?: string;
   /** absent for an only-you playlist, which has no link to share */
   onShare?: () => void;
   /** the owner's way into the editor */
@@ -45,6 +49,14 @@ export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, 
   const owner = list.owner.profile;
   // a receipt for this release (or being its artist) replaces the buy link with "you bought this"
   const bought = useReleaseOwnership({ uri: list.record.uri, artist: list.owner.did, track: onlyYou ? undefined : tracks[0]?.id });
+  const viewer = useAuth().did;
+  // an album closed to this listener says how to get in, as its tracks' own pages do; that covers the buy link too
+  const closed = !onlyYou && list.object === 'album' && viewer !== list.owner.did ? closedRelease(tracks, AUDIO_SPACE_TYPE) : undefined;
+  const buy = offer && buyLinks ? <View style={styles.buy}>
+    <Pill outline role="link" icon={<ArrowSquareOut size={icon(18)} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}
+      accessibilityLabel={`Buy ${title}, ${offerLabel(offer)}, opens your browser`}
+      onPress={() => void Linking.openURL(offer.url).catch(() => toast.error('couldn’t open that link'))} />
+  </View> : null;
   const ownerName = owner ? owner.display_name || owner.handle : null;
   const seconds = tracks.reduce((total, track) => total + (track.metadata.duration_seconds ?? 0), 0);
   const plays = list.metrics.total_plays;
@@ -90,11 +102,9 @@ export function CollectionHero({ list, tracks, title, offer, onPlay, onEnqueue, 
     </View> : onEdit ? <View style={styles.controls}>
       <Pill icon={<PencilSimple size={icon(18)} color={theme.text} />} label={`Edit ${list.object}`} accessibilityLabel={`Edit ${title}`} onPress={onEdit} />
     </View> : null}
-    {bought ? <View style={styles.buy}><OwnedLine owned={bought} /></View> : offer && buyLinks ? <View style={styles.buy}>
-      <Pill outline role="link" icon={<ArrowSquareOut size={icon(18)} color={theme.accent} />} label={`buy · ${offerLabel(offer)}`}
-        accessibilityLabel={`Buy ${title}, ${offerLabel(offer)}, opens your browser`}
-        onPress={() => void Linking.openURL(offer.url).catch(() => toast.error('couldn’t open that link'))} />
-    </View> : null}
+    {bought ? <View style={styles.buy}><OwnedLine owned={bought} /></View>
+      : closed ? <View style={styles.buy}><ReleaseWaysIn track={closed} offer={offer} support={support} signIn={`/album/${encodeURIComponent(list.id)}`}>{buy}</ReleaseWaysIn></View>
+        : buy}
   </View>;
 }
 

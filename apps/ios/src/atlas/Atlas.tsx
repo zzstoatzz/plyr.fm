@@ -9,7 +9,7 @@ import { api } from '../api-client';
 import { flight } from '@plyr/next-core/atlas/flight';
 import { clampZoom, fitView, type AtlasView } from '@plyr/next-core/atlas/view';
 import { useAppearance } from '../appearance';
-import { Status, useResource } from '../CatalogPieces';
+import { Status, sayUnlessOffline, useResource } from '../CatalogPieces';
 import { Round } from '../HeroPieces';
 import type { PlaylistMaker } from '@plyr/next-core/collections/playlist-maker';
 import { useAuth } from '../auth';
@@ -58,7 +58,7 @@ export default function Atlas() {
   };
   return <View style={[styles.fill, { backgroundColor: theme.background }]} onLayout={onLayout}>
     {atlas && size && clear ? <AtlasMap key={`${size.width}x${size.height}`} atlas={atlas} width={size.width} height={size.height} clear={clear} maker={maker} />
-      : <View style={styles.notice}><Status loading={!result.error} error={result.error && 'could not load the atlas.'} retry={result.retry} /></View>}
+      : <View style={styles.notice}><Status loading={!result.error} error={sayUnlessOffline(result.error, 'could not load the atlas.')} retry={result.retry} /></View>}
     {/* the map fades out under the navigation bar instead of stopping at it */}
     <View pointerEvents="none" style={styles.edge}>
       <Svg width="100%" height="100%">

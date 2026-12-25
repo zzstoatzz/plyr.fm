@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'expo-router';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
@@ -37,11 +38,17 @@ export function useWaysIn(track: Track, offer?: Offer, support?: string) {
 }
 
 /** a closed track, seen by someone the rules don't let in: who can listen and how to get in */
-export function WaysIn({ track, view }: { track: Track; view: ReturnType<typeof useWaysIn> & { policies?: Policy[] } }) {
+export function WaysIn({ track, view, signIn = `/track/${track.id}` }: { track: Track; signIn?: string; view: ReturnType<typeof useWaysIn> & { policies?: Policy[] } }) {
   const { space, ways, note, policies, admitted, granted, owned } = view;
   // someone who owns it sees that where the buy link would be (OwnedLine), never this panel
   if (!space || owned || admitted || granted === undefined) return null;
-  return <WaysInList artist={artistName(track)} ways={ways} note={note} empty={!!policies} signIn={`/track/${track.id}`} />;
+  return <WaysInList artist={artistName(track)} ways={ways} note={note} empty={!!policies} signIn={signIn} />;
+}
+
+/** a closed album's ways in, read from its first track; `children` when the rules already let this listener in */
+export function ReleaseWaysIn({ track, offer, support, signIn, children }: { track: Track; offer?: Offer; support?: string; signIn: string; children: ReactNode }) {
+  const view = useWaysIn(track, offer, support);
+  return view.admitted ? children : <WaysIn track={track} view={view} signIn={signIn} />;
 }
 
 /** the panel itself */

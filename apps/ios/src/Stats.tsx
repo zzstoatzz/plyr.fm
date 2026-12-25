@@ -7,7 +7,7 @@ import { busiestBar, didWhat, foldPlays, leftOut, personName } from '@plyr/next-
 import { api } from './api-client';
 import { useAppearance } from './appearance';
 import { useTabs } from './behaviors/use-tabs';
-import { Cover, Heading, Status, useResource } from './CatalogPieces';
+import { Cover, Heading, Status, sayUnlessOffline, useResource } from './CatalogPieces';
 import { Action, Copy, Field, Page, row } from './controls';
 import { compactCount } from './home-state';
 import { StatsChart, barDetail } from './StatsChart';
@@ -58,14 +58,14 @@ export default function Stats() {
         </Pressable>;
       })}</View>
     </View>
-    {people && !result.data && result.error && <Status error={`couldn’t load ${artist ? `stats for ${artist.name}` : span.label}.`} retry={result.retry} />}
+    {people && !result.data && result.error && <Status error={sayUnlessOffline(result.error, `couldn’t load ${artist ? `stats for ${artist.name}` : span.label}.`)} retry={result.retry} />}
     {people ? <View style={{ gap: 28, opacity: result.data ? 1 : 0.55 }}>
       <PeopleView key={`${people.range}${artist?.did ?? ''}`} people={people} artist={artist}
         plays={overview?.range === people.range ? foldPlays(overview, people) : undefined} phrase={span.phrase} />
       {!artist && overview && overview.range === people.range && <Text style={{ color: theme.muted, fontSize: 14 * theme.scale }}>
         {plural(overview.plays, 'play')}{range === 'all' ? '' : ` ${span.phrase}`} · {plural(overview.uploads, 'new track')}
       </Text>}
-    </View> : <Status loading={!result.error} error={result.error && `couldn’t load ${artist ? `stats for ${artist.name}` : 'stats'}.`} retry={result.retry} />}
+    </View> : <Status loading={!result.error} error={sayUnlessOffline(result.error, `couldn’t load ${artist ? `stats for ${artist.name}` : 'stats'}.`)} retry={result.retry} />}
   </Page>;
 }
 
@@ -73,7 +73,7 @@ function ArtistMatches({ term, pick }: { term: string; pick: (artist: Artist) =>
   const theme = useAppearance();
   const load = useCallback(() => api.search(term, { types: 'artist', limit: 6 }), [term]);
   const matches = useResource(load, 180);
-  if (!matches.data) return <Status loading={!matches.error} error={matches.error && 'couldn’t find artists.'} retry={matches.retry} />;
+  if (!matches.data) return <Status loading={!matches.error} error={sayUnlessOffline(matches.error, 'couldn’t find artists.')} retry={matches.retry} />;
   if (!matches.data.data.length) return <Copy live>no artists found for “{term}”.</Copy>;
   return <View>{matches.data.data.map(hit => <Pressable key={hit.id} accessibilityRole="button"
     accessibilityLabel={`show stats for ${hit.title}, @${hit.owner.handle}`}
@@ -219,7 +219,7 @@ function Ranked({ title, rows, people }: {
       const name = info?.title || 'untitled';
       return <Link key={entry.uri} href={{ pathname: '/track/[id]', params: { id: trackIdFromUri(entry.uri) } }} asChild>
         <Pressable accessibilityRole="link" accessibilityLabel={`${name}${info?.artist ? ` by ${info.artist}` : ''}, ${entry.spoken}`}
-          style={[styles.line, { borderColor: theme.hairline }]}>
+          style={{ ...styles.line, borderColor: theme.hairline }}>{/* one object: Link asChild drops a style array */}
           <Cover uri={info?.image} size={40} radius={6} />
           <View style={styles.name}>
             <Text numberOfLines={stacked ? undefined : 2} style={{ color: theme.text, fontWeight: '700', fontSize: 15 * theme.scale }}>{name}</Text>

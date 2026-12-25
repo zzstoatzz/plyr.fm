@@ -3,7 +3,7 @@ import { PlayDeliveryError, type PlayId, type PlayReceipt } from './play-outbox.
 import { canonicalId, uriFromId } from './record-ids.ts';
 import { readableError } from './api-errors.ts';
 import { parseTrackWaveform, type TrackWaveformBody } from './track-waveform.ts';
-import { PlainError } from './plain-error.ts';
+import { OFFLINE, PlainError } from './plain-error.ts';
 import type { TrackBuyers } from './track-buyers.ts';
 import type { TrackMention } from './track-mentions.ts';
 import { MENTION_PAGE, type MentionRecords } from './track-mention-list.ts';
@@ -303,7 +303,7 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 				return await request<T>(url.toString(), 20_000, signal);
 			} catch (error) {
 				if (signal?.aborted || error instanceof ApiError) throw error;
-				throw new ApiError(0, "couldn't reach plyr.fm, try again in a moment");
+				throw new ApiError(0, OFFLINE);
 			}
 		}
 	}

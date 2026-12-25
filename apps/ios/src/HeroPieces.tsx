@@ -24,7 +24,7 @@ export function shuffled<T>(items: T[]): T[] {
 }
 
 /** Blurred artwork behind a hero, fading into the page at the top and bottom. */
-export function HeroBackdrop({ uri, color, height }: { uri?: string; height: number; /** a plain wash in the artist's chosen color instead of artwork */ color?: string }) {
+export function HeroBackdrop({ uri, color, height, under }: { /** headings sit right on it, not on a cover: the artwork is held back so they read over any of it */ under?: 'text'; uri?: string; height: number; /** a plain wash in the artist's chosen color instead of artwork */ color?: string }) {
   const theme = useAppearance();
   return <View aria-hidden pointerEvents="none" style={[styles.backdrop, { height }]}>
     {uri ? <Backdrop key={uri} uri={uri} opacity={theme.dark ? 0.6 : 0.7} />
@@ -37,6 +37,7 @@ export function HeroBackdrop({ uri, color, height }: { uri?: string; height: num
         <Stop offset={0.72} stopColor={theme.background} stopOpacity={0.8} />
         <Stop offset={1} stopColor={theme.background} stopOpacity={1} />
       </LinearGradient></Defs>
+      {under === 'text' ? <Rect width="100%" height="100%" fill={theme.background} fillOpacity={0.55} /> : null}
       <Rect width="100%" height="100%" fill="url(#hero-fade)" />
     </Svg>
   </View>;

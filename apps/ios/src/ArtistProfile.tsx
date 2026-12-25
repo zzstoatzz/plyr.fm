@@ -35,7 +35,7 @@ export function ArtistProfile({ handle, onPlay }: { handle: string; onPlay: Play
     if (visited.current) retry();
     visited.current = true;
   }, [retry]));
-  if (!result.data) return <Status loading={!result.error} error={result.error} retry={result.retry} />;
+  if (!result.data) return <Status loading={!result.error} error={result.error} retry={result.gone ? undefined : result.retry} />;
   return <ArtistCatalog key={result.data.did} artist={result.data} onPlay={onPlay} />;
 }
 

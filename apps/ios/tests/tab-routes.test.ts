@@ -42,6 +42,11 @@ test('an upload link works while the Upload tab is hidden', () => {
   assert.deepEqual(focusedRoutes('/(main)/(publish)/upload'), ['(main)', '(publish)', 'upload']);
 });
 
+test('an address with no screen stays inside the tabs', () => {
+  assert.deepEqual(focusedRoutes('/no-such-screen/at-all'), ['(main)', '(home)', '[...missing]']);
+  assert.deepEqual(focusedRoutes('/nope', ['(main)', '(library)', 'library']), ['(main)', '(library)', '[...missing]']);
+});
+
 test('the OAuth callback stays reachable above the tabs', () => {
   assert.deepEqual(focusedRoutes('/oauth/callback'), ['oauth/callback']);
 });
