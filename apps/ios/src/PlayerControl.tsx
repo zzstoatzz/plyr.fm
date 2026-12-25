@@ -24,8 +24,8 @@ export function PlayerControl({ icon: Icon, label, onPress, primary, large, busy
   const size = primary ? large ? 72 : 44 : large ? 56 : 44;
   const disc = primary ? large ? 72 : 36 : size;
   const glyph = primary ? large ? 38 : 20 : large ? 34 : 24;
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy, disabled: busy || disabled }}
-    disabled={busy || disabled} {...press}
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy, disabled }}
+    disabled={disabled} {...press}
     onPressIn={() => { press.onPressIn(); squeeze(primary ? 0.92 : 0.86); }} onPressOut={() => { press.onPressOut(); squeeze(1); }}
     style={{ width: size, height: size, opacity: disabled ? 0.38 : 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>
     {({ pressed }) => <Animated.View style={[{ width: disc, height: disc, borderRadius: disc / 2, alignItems: 'center', justifyContent: 'center',

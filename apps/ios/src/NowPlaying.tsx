@@ -17,7 +17,7 @@ import { TrackLikes } from './TrackLikes';
 import { isBroadcast, radioStationPath } from '@plyr/next-core/radio';
 import { usePlayCount } from './use-play-count';
 import { PlayerControl } from './PlayerControl';
-import { usePlayback, usePlaybackTime } from './playback';
+import { playerShowsPause, usePlayback, usePlaybackTime } from './playback';
 import { usePlayerDismiss } from './use-player-dismiss';
 import { PullDetector, PullRoot, usePlayerPull } from './player-pull';
 import { PlayerFlight } from './PlayerFlight';
@@ -96,6 +96,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const position = Math.max(0, Math.min(duration, scrub?.id === track.id ? scrub.seconds : player.seekPreview ?? heard));
   const updateScrub = (seconds: number) => setScrub({ id: track.id, seconds });
   const playing = player.playingAnywhere;
+  const pause = playerShowsPause(player);
   const [playOn, setPlayOn] = useState(false);
   useEffect(() => {
     if (!morph) { setRects(undefined); setMeasured(true); return; }
@@ -218,7 +219,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
           {compact ? <View>
             <Animated.View pointerEvents={condensed ? 'none' : 'auto'} aria-hidden={condensed} style={{ opacity: headerTitle }}><NowPlayingMenu track={track} /></Animated.View>
             <Animated.View pointerEvents={condensed ? 'auto' : 'none'} aria-hidden={!condensed} style={[StyleSheet.absoluteFill, { opacity: condense }]}>
-              <PlayerControl primary icon={playing ? Pause : Play} label={playing ? 'Pause' : 'Play'} onPress={() => player.setPlaying(!playing)} busy={player.loading} />
+              <PlayerControl primary icon={pause ? Pause : Play} label={pause ? 'Pause' : 'Play'} onPress={() => player.setPlaying(!pause)} busy={player.loading} />
             </Animated.View>
           </View> : <><NowPlayingMenu track={track} /><View><PlayerControl icon={ChevronDown} label="Close" onPress={close} /></View></>}
         </View>
@@ -275,8 +276,8 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
               </View>
               <View style={styles.transport}>
                 {!player.live && <View><PlayerControl large icon={SkipBack} label="Previous" onPress={player.previous} /></View>}
-                <View><PlayerControl icon={playing ? Pause : Play} label={playing ? 'Pause' : 'Play'}
-                  onPress={() => player.setPlaying(!playing)} primary large busy={player.loading} /></View>
+                <View><PlayerControl icon={pause ? Pause : Play} label={pause ? 'Pause' : 'Play'}
+                  onPress={() => player.setPlaying(!pause)} primary large busy={player.loading} /></View>
                 {!player.live && <View><PlayerControl large icon={SkipForward} label="Next" onPress={() => void player.next()} /></View>}
               </View>
               {!player.live && <PlayingElsewhereBar openList={() => setPlayOn(true)} />}

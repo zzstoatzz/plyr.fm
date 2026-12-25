@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { jamPosition } from '../src/jam-connection.ts';
 import { slowQueue, song, turn } from './fixtures/slow-queue.ts';
 
 // What a listener sees between a press and the account queue's answer, when that answer is slow, old, or lost.
@@ -13,8 +14,7 @@ function check(name: string, options: Parameters<typeof slowQueue>[1], body: (ta
     finally { tab.stop(); }
   });
 }
-/** A drag of the scrubber, as the web player does it. */
-function drag(tab: Tab, seconds: number) { tab.hear(seconds); tab.model.checkpoint(seconds); tab.model.command({ action: 'seek', positionMs: seconds * 1000 }); }
+function drag(tab: Tab, seconds: number) { tab.drag(seconds); }
 function shows(tab: Tab, title: string, position: number, playing: boolean) {
   const screen = tab.screen();
   assert.deepEqual([screen.title, screen.position, screen.playing], [title, position, playing]);
@@ -53,6 +53,20 @@ check('two quick skips while paused stay paused', { positionMs: 90_000, playing:
   void tab.model.next(); await turn();
   await tab.settle();
   shows(tab, 'three', 0, false);
+});
+
+check('a report of where the sound was never pulls it back', { positionMs: 40_000 }, async tab => {
+  tab.hear(20); tab.model.tick(); await turn();
+  tab.hear(24);
+  await tab.settle();
+  assert.deepEqual([tab.seeks, tab.target.position()], [[], 24]);
+});
+
+check('a seek made on another device moves the sound here', { positionMs: 40_000 }, async tab => {
+  tab.model.tick(); await turn(); await tab.settle();
+  tab.elsewhere({ positionMs: 90_000 });
+  await tab.settle();
+  assert.equal(Math.round(tab.target.position()), 90);
 });
 
 check('a pause then a skip, before the pause is answered, stays paused', { positionMs: 90_000 }, async tab => {
@@ -105,12 +119,138 @@ check('a report from before a drag does not pull the sound back', { positionMs: 
   assert.deepEqual(tab.seeks, []);
 });
 
+for (const [name, press] of Object.entries({
+  'a song just started': tab => { tab.model.play(song('new', 200)); },
+  'a skip': tab => { void tab.model.next(); },
+  'there and back between two tracks': tab => { tab.model.select(1); tab.model.select(3); tab.model.select(1); },
+} satisfies Record<string, (tab: Tab) => void>)) check(`a drag before the queue answers is where it plays from: ${name}`, { positionMs: 10_000 }, async tab => {
+  press(tab); await turn();
+  tab.drag(77); await turn();
+  await tab.settle();
+  assert.deepEqual([tab.screen().position, tab.target.position(), tab.target.playing()], [77, 77, true]);
+  assert.ok(Math.abs(jamPosition(tab.remote(), Date.now()) / 1000 - 77) < 2);
+});
+
+check('a skip made here while the queue is away: the bar follows the sound, not where the other device had it', { output: 'phone', playing: false, positionMs: 40_000 }, async tab => {
+  tab.drop(); await turn();
+  tab.model.transfer(); await turn();
+  tab.model.select(1); await turn();
+  tab.hear(5);
+  shows(tab, 'two', 5, true);
+  tab.drag(77); await turn();
+  shows(tab, 'two', 77, true);
+  await tab.reconnect(); await tab.settle();
+  shows(tab, 'two', 77, true);
+  assert.equal(tab.target.position(), 77);
+});
+
+check('a skip on another device while this one hands over what it played stays with that device', { positionMs: 40_000 }, async tab => {
+  tab.drop(); await turn();
+  tab.model.select(1); await turn();
+  tab.hear(30);
+  await tab.reconnect();
+  await tab.answer(1);
+  const { queue, occurrence } = tab.remote();
+  tab.elsewhere({ index: 3, occurrence: occurrence + 1, positionMs: 0 });
+  await tab.settle();
+  assert.equal(tab.remote().queue[tab.remote().index].key, queue[3].key);
+  shows(tab, 'four', 0, true);
+});
+
+check('play pressed on a paused track shows at once, before the queue answers', { positionMs: 40_000, playing: false }, async tab => {
+  tab.model.command({ action: 'play' }); await turn();
+  assert.equal(tab.model.getSnapshot().waiting, true);
+  await tab.answer();
+  assert.equal(tab.model.getSnapshot().waiting, false);
+  assert.equal(tab.target.playing(), true);
+});
+
+check('a pick paused before the queue answers waits at its beginning, however long the answer took', { positionMs: 90_000 }, async tab => {
+  tab.model.select(2); await turn();
+  tab.target.pause(); tab.model.command({ action: 'pause' });
+  await new Promise(resolve => setTimeout(resolve, 900));
+  await tab.settle();
+  shows(tab, 'three', 0, false);
+  assert.equal(tab.remote().positionMs, 0);
+  tab.model.command({ action: 'play' }); await turn(); await tab.settle();
+  shows(tab, 'three', 0, true);
+});
+
+check('a play waiting behind slow answers is no failure', { positionMs: 40_000 }, async tab => {
+  const { setTimeout: real } = globalThis;
+  globalThis.setTimeout = ((run: () => void, wait?: number) => real(run, wait === 10_000 ? 5 : wait)) as typeof setTimeout;
+  try {
+    tab.model.tick(); tab.target.pause(); tab.model.command({ action: 'pause' }); tab.model.command({ action: 'play' });
+    await new Promise(resolve => real(resolve, 40));
+    assert.deepEqual(tab.errors, []);
+    await tab.settle();
+    shows(tab, 'one', 40, true);
+    assert.deepEqual(tab.errors, []);
+  } finally { globalThis.setTimeout = real; }
+});
+
+check('play pressed right after pause is not undone by the answer to the pause', { positionMs: 40_000 }, async tab => {
+  tab.model.tick();
+  tab.target.pause(); tab.model.command({ action: 'pause' }); await turn();
+  tab.model.command({ action: 'play' }); await turn();
+  await tab.answer(2);
+  assert.equal(tab.target.playing(), true);
+  let stopped = 0;
+  const { pause } = tab.target;
+  tab.target.pause = () => { stopped++; pause(); };
+  await tab.settle();
+  assert.equal(stopped, 0, 'the sound goes on');
+  shows(tab, 'one', 40, true);
+  assert.equal(tab.remote().playing, true);
+});
+
 check('a drag made while paused and offline is kept', { positionMs: 10_000, playing: false }, async tab => {
   tab.drop(); await turn();
   drag(tab, 150); await turn();
   await tab.reconnect(); await tab.settle();
   shows(tab, 'one', 150, false);
   assert.equal(tab.remote().positionMs, 150_000);
+});
+
+for (const output of ['tab', 'phone'] as const) check(`a drag moves a song started here while the queue was away (the sound was last on the ${output})`, { output, positionMs: 50_000 }, async tab => {
+  tab.drop(); await turn();
+  tab.model.play(song('new', 200));
+  await new Promise(resolve => setTimeout(resolve, 5_050)); // it waits this long for the queue before playing on its own
+  tab.hear(86); tab.drag(77); await turn();
+  shows(tab, 'new', 77, true);
+  assert.equal(tab.target.position(), 77, 'the sound moved, not just the scrubber');
+  await tab.reconnect(); await tab.settle();
+  shows(tab, 'new', 77, true);
+  assert.equal(tab.target.position(), 77);
+  assert.equal(Math.round(tab.remote().positionMs / 1000), 77);
+});
+
+for (const away of [false, true]) check(`a drag made while the track is still loading is where it starts${away ? ', offline too' : ''}`, { positionMs: 50_000 }, async tab => {
+  if (away) { tab.drop(); await turn(); }
+  const loaded = tab.holdAudio();
+  tab.model.select(2); await turn();
+  tab.drag(120); await turn();
+  shows(tab, 'three', 120, false);
+  await tab.settle(); await loaded(); await tab.settle();
+  shows(tab, 'three', 120, true);
+  assert.equal(Math.round(tab.target.position()), 120);
+  if (away) { await tab.reconnect(); await tab.settle(); }
+  assert.equal(Math.round(tab.remote().positionMs / 1000), 120);
+});
+
+check('pause, play and next work on a song started here while the queue was away', { output: 'phone', positionMs: 50_000 }, async tab => {
+  tab.drop(); await turn();
+  tab.model.play(song('new', 200));
+  await new Promise(resolve => setTimeout(resolve, 5_050));
+  tab.model.command({ action: 'pause' });
+  shows(tab, 'new', 0, false);
+  tab.model.command({ action: 'play' });
+  shows(tab, 'new', 0, true);
+  void tab.model.next(); await turn();
+  shows(tab, 'two', 0, true);
+  assert.deepEqual(tab.errors, []);
+  await tab.reconnect(); await tab.settle();
+  shows(tab, 'two', 0, true);
 });
 
 check('a track picked offline keeps playing from where it got to once the queue is back', { positionMs: 90_000 }, async tab => {
@@ -249,6 +389,25 @@ check('a track whose details are on their way is loading, not unavailable', { ou
   assert.equal(tab.screen().title, 'one');
 });
 
+check('a track pressed here while the phone holds a paused one is this tab’s from the press', { positionMs: 40_000, playing: false, output: 'phone' }, async tab => {
+  assert.equal(tab.model.getSnapshot().elsewhere?.playing, false);
+  tab.model.play(song('new', 400)); await turn();
+  assert.deepEqual([tab.model.getSnapshot().elsewhere, tab.screen().waiting], [undefined, true]);
+  assert.equal(tab.model.steer('pause'), false);
+  tab.model.command({ action: 'pause' });
+  await tab.settle();
+  shows(tab, 'new', 0, false);
+  assert.equal(tab.mineIs(tab.remote().personal!.output?.clientId), true);
+});
+
+check('sound asked for here shows here at once, and on the phone again if the phone takes it back', { positionMs: 40_000, output: 'phone' }, async tab => {
+  tab.model.transfer(); await turn();
+  assert.equal(tab.model.getSnapshot().elsewhere, undefined);
+  tab.elsewhere({}, { output: { clientId: 'phone', connectionId: 'phone-1' } });
+  await tab.settle();
+  assert.deepEqual([tab.model.getSnapshot().elsewhere?.clientId, tab.screen().waiting], ['phone', false]);
+});
+
 test('any mix of presses, late answers and drops ends with the screen on what the queue holds', async () => {
   const mix = async (seed: number) => {
     let state = seed;
@@ -256,6 +415,8 @@ test('any mix of presses, late answers and drops ends with the screen on what th
     const tab = slowQueue(tracks(), { output: upTo(4) ? 'tab' : 'phone', positionMs: 40_000, playing: upTo(3) > 0 });
     const { model } = tab;
     let away = false;
+    let dragged: number | undefined, on: string | undefined; // where the last drag went, and the entry it was on
+    const showing = () => { const { entries, index } = model.getSnapshot().state; return entries[index]?.key; };
     const presses: Record<string, () => unknown> = {
       next: () => void model.next(), ended: () => { if (tab.target.playing()) void model.next(false); },
       pick: () => model.select(upTo(model.getSnapshot().state.entries.length)), song: () => model.play(song(`new-${state}`, 300)),
@@ -263,19 +424,24 @@ test('any mix of presses, late answers and drops ends with the screen on what th
       pause: () => { if (!model.steer('pause')) { tab.target.pause(); model.command({ action: 'pause' }); } },
       here: () => model.getSnapshot().elsewhere && model.transfer(),
       answer: () => tab.answer(1), settle: () => away || tab.settle(),
+      drag: () => { dragged = 60 + upTo(30); on = showing(); tab.drag(dragged); },
       drop: () => { if (!away) tab.drop(); away = true; }, reconnect: () => { if (away) { away = false; return tab.reconnect(); } },
     };
     const names = Object.keys(presses);
     const made: string[] = [];
     await tab.start(); tab.hear(40);
-    for (let step = 0; step < 14; step++) { const name = names[upTo(names.length)]; made.push(name); await presses[name](); if (upTo(3)) await turn(3); }
+    for (let step = 0; step < 14; step++) { const name = names[upTo(names.length)]; made.push(name); if (['next', 'ended', 'pick', 'song'].includes(name)) dragged = undefined; await presses[name](); if (upTo(3)) await turn(3); }
     if (away) await tab.reconnect();
     await tab.settle(); await edits(); await tab.settle();
-    const { queue, index, playing } = tab.remote();
+    const { queue, index, playing, personal } = tab.remote();
     const { state: shown } = model.getSnapshot();
     const { waiting, playing: sounding } = tab.screen();
     tab.stop();
     assert.deepEqual([shown.entries[shown.index]?.key, sounding, waiting], [queue[index].key, playing, false], `${seed}: ${made.join(', ')}`);
+    if (dragged === undefined || queue[index].key !== on) return; // a drag on a track that was just ending goes with it
+    const { position } = tab.screen(), held = tab.mineIs(personal!.output?.clientId) ? tab.target.position() : dragged;
+    for (const [what, at] of Object.entries({ screen: position, sound: held, queue: jamPosition(tab.remote(), Date.now()) / 1000 }))
+      assert.ok(Math.abs(at - dragged) < 3, `${seed}: dragged to ${dragged}, the ${what} is at ${at}: ${made.join(', ')}`);
   };
   await Promise.all(Array.from({ length: 150 }, (_, seed) => mix(seed + 1)));
 });

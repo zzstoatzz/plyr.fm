@@ -108,7 +108,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   const audioIntent = useRef(0), wantsAudio = useRef(false);
   function startAudio() {
     wantsAudio.current = true;
-    audioIntent.current++; clearTimeout(handoff.current); if (startupOver.current !== sequence.current && player.isLoaded) setStarting(sequence.current);
+    audioIntent.current++; clearTimeout(handoff.current); if (player.isLoaded && !player.playing) setStarting(sequence.current);
     // a finished player stays at its end and play does nothing there, so play starts the track over
     if (player.isLoaded && player.duration > 0 && player.currentTime >= player.duration - 0.25) { const source = sequence.current, intent = audioIntent.current; void accounting.seekTo(0).then(() => { if (source === sequence.current && intent === audioIntent.current) player.play(); }); return; }
     player.play();
@@ -160,6 +160,13 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     setStarting(null);
     setError(null);
   }, [auth.did, auth.rpc, player]);
+  // Sound heard before starts again in a moment. The status says when, and the timer covers one that never does.
+  useEffect(() => {
+    if (starting === null || startupOver.current !== starting) return;
+    if (emittedStatus.playing) { setStarting(null); return; }
+    const timer = setTimeout(() => setStarting(null), 1_000);
+    return () => clearTimeout(timer);
+  }, [starting, emittedStatus.playing]);
   useEffect(() => { player.volume = volume; }, [player, volume]);
   useEffect(() => { player.loop = !jam.jam && repeat === 'one'; }, [player, repeat, !!jam.jam]);
 
@@ -397,7 +404,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
 
   function toggle() {
     if (!privateMode.current && jam.toggle()) return;
-    setPlaying(!privateMode.current && personal.elsewhere ? !personal.elsewhere.playing : !player.playing);
+    setPlaying(!privateMode.current && personal.elsewhere ? !personal.elsewhere.playing : !(player.playing || shownLoading));
   }
 
   function landSeek(source: number, target: number) {
@@ -427,7 +434,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     if (personal.remote) {
       const request = ++seekRequest.current;
       const source = sequence.current;
-      if (!personal.ownsOutput() || !ready) setPendingSeek(null);
+      if (!personal.seeksHere() || !ready) setPendingSeek(null);
       else {
         setPendingSeek({ source, seconds: target });
         void accounting.seekTo(target).then(() => {
@@ -557,4 +564,4 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   return <PlaybackScope value={value}>{children}</PlaybackScope>;
 }
 
-export { usePlayback, usePlaybackClock, usePlaybackTime } from './playback-context';
+export { playerShowsPause, usePlayback, usePlaybackClock, usePlaybackTime } from './playback-context';

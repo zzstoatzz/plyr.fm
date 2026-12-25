@@ -101,10 +101,11 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
   if (pds) {
     const loaded = collection.data ?? [];
     const queue = loaded.some(item => item.record.uri === track.record.uri) ? loaded : [track, ...loaded];
+    const opening = state === 'idle' && !collection.data && !collection.error;
     const waiting = !!pending.data?.some(upload => upload.uri === track.record.uri);
     return <TrackPresentation track={track}
       controls={<PlayerControl primary large glow={playing} icon={playing ? PauseIcon : PlayIcon} label={playing ? 'Pause' : 'Play'}
-        busy={state === 'starting' || state === 'idle' && !collection.data && !collection.error} onPress={() => press(() => onPlay(track, queue))} />}
+        busy={state === 'starting' || opening} onPress={() => { if (!opening) press(() => onPlay(track, queue)); }} />}
       stats={<Copy>only you</Copy>}
       utilities={waiting
         ? <InlineLink href={{ pathname: '/upload', params: { visibility: 'only-you' } }}>finish upload</InlineLink>

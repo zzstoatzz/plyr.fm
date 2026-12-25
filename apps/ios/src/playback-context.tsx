@@ -78,6 +78,9 @@ export interface Playback {
 /** What a player hands its scope: the full status, position included. */
 export type PlaybackSource = Omit<Playback, 'status'> & { status: AudioStatus };
 
+/** The player's own button shows and does pause from the press on, sound or not yet: a second press stops it. */
+export const playerShowsPause = (player: Pick<Playback, 'playingAnywhere' | 'loading'>) => player.playingAnywhere || player.loading;
+
 const PlaybackContext = createContext<Playback | null>(null);
 const ClockContext = createContext<PlaybackClock | null>(null);
 const TrackPlaybackContext = createContext<{

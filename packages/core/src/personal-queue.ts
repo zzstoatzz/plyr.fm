@@ -238,11 +238,15 @@ export class PersonalQueue {
     const wire = this.wire;
     return new Promise(resolve => {
       recordPlayback('queue dispatch', { action: intent.action });
-      const timer = setTimeout(() => { this.commands.delete(id); recordPlayback('queue dispatch timed out', { action: intent.action }); resolve(false); }, 10_000);
-      this.commands.set(id, { finish: resolve, timer });
+      // one answer at a time: a command behind slow ones keeps its turn, and a socket that stops answering ends them all
+      const wait = () => { this.commands.set(id, { finish: resolve, timer: setTimeout(() => {
+        if (this.connection?.holds(id)) { wait(); return; }
+        this.commands.delete(id); recordPlayback('queue dispatch timed out', { action: intent.action }); resolve(false);
+      }, 10_000) }); };
+      wait();
       if (!this.connection!.enqueuePrepared({ ...intent, id, epoch: wire.epoch, expectedRevision: wire.revision,
         occurrence: wire.occurrence, expectedOutput: wire.personal?.output?.connectionId ?? null })) {
-        clearTimeout(timer); this.commands.delete(id); resolve(false);
+        clearTimeout(this.commands.get(id)?.timer); this.commands.delete(id); resolve(false);
       }
     });
   }

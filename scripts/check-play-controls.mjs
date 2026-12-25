@@ -32,6 +32,7 @@ const failures = [];
 const fail = (file, message) => failures.push(`${file}: ${message}`);
 
 for (const file of filesIn('apps/web/src', /\.(svelte|ts)$/)) {
+  if (playerSurfaces.has(file) && file !== 'apps/web/src/lib/publishing/AudioPreview.svelte' && /playing\w*\s*\?\s*'pause'/i.test(readFileSync(path.join(root, file), 'utf8'))) fail(file, 'draws pause from the sound alone, so it disagrees with the page while a start is on its way; use player.showsPause');
   if (file === 'apps/web/src/lib/play-control.svelte.ts' || file === 'apps/web/src/lib/player.svelte.ts' || playerSurfaces.has(file)) continue;
   const source = readFileSync(path.join(root, file), 'utf8');
   const usesSeam = /play-control\.svelte|ui\/PlayButton\.svelte|PlayButton\.svelte'/.test(source);

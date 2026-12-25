@@ -132,6 +132,11 @@ export function slowQueue(tracks: Track[], { index = 0, positionMs = 0, playing 
     /** Someone else (or an earlier report) changes the queue. */
     elsewhere: change,
     hear(seconds: number) { time = seconds; },
+    /** A drag of the scrubber, as the players do it: they move the sound themselves only when it is here. */
+    drag(seconds: number) {
+      if (model.seeksHere() && ready) { time = seconds; model.checkpoint(seconds); }
+      model.command({ action: 'seek', positionMs: seconds * 1000 });
+    },
     remote: () => state,
     mineIs,
     /** What a listener sees, worked out as the web player does. */

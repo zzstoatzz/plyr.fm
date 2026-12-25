@@ -8,7 +8,7 @@ import { Image, PixelRatio, Pressable, View, useWindowDimensions, type ViewInsta
 import { playerSheet, useFlying } from './player-sheet';
 import { NextGlyph as SkipForward, PauseGlyph as Pause, PlayGlyph as Play } from './PlayerGlyph';
 import { useAppearance } from './appearance';
-import { usePlayback } from './playback';
+import { playerShowsPause, usePlayback } from './playback';
 import { Cover, artistName } from './CatalogPieces';
 import { glassSurface } from './materials';
 import { TrackLikes } from './TrackLikes';
@@ -59,9 +59,9 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
   const carried = flying ? { opacity: 0 } : undefined;
   if (!player.current) return null;
   const track = player.current;
-  const playing = player.playingAnywhere;
-  const play = <PlayerControl primary label={playing ? 'Pause' : 'Play'} icon={playing ? Pause : Play}
-    onPress={() => player.setPlaying(!playing)} busy={player.loading} />;
+  const pause = playerShowsPause(player);
+  const play = <PlayerControl primary label={pause ? 'Pause' : 'Play'} icon={pause ? Pause : Play}
+    onPress={() => player.setPlaying(!pause)} busy={player.loading} />;
   const error = player.error ?? player.status.error;
   const stopRadio = <PlayerControl label="Stop radio" icon={X} onPress={radio.stop} />;
   const artist = artistName(track);

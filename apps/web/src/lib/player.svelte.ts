@@ -41,7 +41,7 @@ class Player {
 	playing = $state(false);
 	loading = $state(false);
 	#wantsPlay = $state(false); // a press asked for sound and none came yet; a queue load or restore alone does not count
-	get starting() { return this.#wantsPlay && !this.error && (this.loading || this.snapshot.waiting); }
+	get starting() { return this.#wantsPlay && !this.error && !this.liveStation && (this.loading || this.snapshot.waiting); }
 	/** the track's audio is still being copied to the streaming origin */
 	preparing = $state(false);
 	time = $state(0);
@@ -144,7 +144,8 @@ class Player {
 			loaded: () => this.#ready(),
 			seek: seconds => this.#seekMedia(seconds),
 			play: () => this.#playMedia(),
-			pause: () => this.#pause(),
+			// paused with no press on its way: nothing here is about to play any more
+			pause: () => { this.#pause(); if (!this.snapshot.waiting) this.#wantsPlay = false; },
 			setQueue: (tracks, index) => { if (!this.localMode && !this.#embedded) { this.queue = tracks; this.index = index; } },
 			suspended: this.localMode,
 			repeat: this.repeat,
@@ -539,7 +540,7 @@ class Player {
 		if (this.#jam?.command({ action: 'seek', positionMs: Math.round(position * 1000) })) return;
 		if (this.privateMode || this.#embedded) { this.#setPosition(position); return; }
 		if (this.snapshot.remote) {
-			if (this.#model.ownsOutput()) this.#setPosition(position);
+			if (this.#model.seeksHere()) this.#setPosition(position);
 			this.#model.command({ action: 'seek', positionMs: Math.round(position * 1000) });
 		} else if (!this.#model.defer(position)) this.#setPosition(position);
 	}
@@ -573,7 +574,7 @@ class Player {
 			else this.#jam?.command({ action: 'pause' });
 			return;
 		}
-		if (!this.privateMode && !this.#embedded) return this.#model.next();
+		if (!this.privateMode && !this.#embedded) { if (this.playing) this.#wantsPlay = true; return this.#model.next(); }
 		if (this.index + 1 < this.queue.length) this.jump(this.index + 1);
 		else if (this.repeat === 'all' && this.queue.length) this.jump(0);
 	}
@@ -581,7 +582,7 @@ class Player {
 		this.#startAt = undefined;
 		if (this.liveStation) return;
 		if (this.#jam?.command({ action: 'selectTrack', index, playing })) return;
-		if (!this.privateMode && !this.#embedded) this.#model.select(index);
+		if (!this.privateMode && !this.#embedded) { this.#wantsPlay = true; this.#model.select(index); }
 		else if (this.queue[index]) this.#startLocal(this.queue, index);
 	}
 	/** quiet: the caller already shows the track as added, so skip the toast */

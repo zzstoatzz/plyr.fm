@@ -146,6 +146,8 @@ export class JamConnection {
   private socket: JamSocket | undefined;
   private closed = false;
   private awaitingSnapshot = true;
+  /** Where this device last told the queue its sound was. */
+  private reported: number | undefined;
   private generation = 0;
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -209,8 +211,9 @@ export class JamConnection {
             const previous = this.state;
             if (!first && previous && next.epoch !== previous.epoch) { socket.close(); return; }
             if (first || !previous || next.revision >= previous.revision) {
+              // this device's own report coming back is older than its sound by the trip there and back: never a place to go to
               const force = first || previous?.epoch !== next.epoch || previous?.occurrence !== next.occurrence
-                || Math.abs(next.positionMs - (previous ? jamPosition(previous, next.updatedAtMs) : next.positionMs)) > 50;
+                || next.positionMs !== this.reported && Math.abs(next.positionMs - (previous ? jamPosition(previous, next.updatedAtMs) : next.positionMs)) > 50;
               this.state = next;
               if (first || !previous || previous.epoch !== next.epoch || previous.revision !== next.revision) this.options.onState(next, force);
               first = false;
@@ -295,6 +298,9 @@ export class JamConnection {
     return true;
   }
 
+  /** A command still on its way: sent and not answered, or waiting its turn behind one that is. */
+  holds(id: string) { return this.inFlight?.id === id || this.pending.some(command => command.id === id); }
+
   close() {
     this.closed = true;
     this.generation++;
@@ -333,6 +339,7 @@ export class JamConnection {
       Object.assign(next, edit.apply(queue.slice(), index));
     }
     this.inFlight = next;
+    if (next.action === 'progress') this.reported = next.positionMs;
     this.socket.send(JSON.stringify(next));
     this.commandTimer = setTimeout(() => this.socket?.close(), 8_000);
   }
