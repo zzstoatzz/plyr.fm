@@ -113,7 +113,7 @@
 	let waysRules = $state.raw<OwnershipEvidence['rules']>();
 	// a buyer (or the artist) is never offered what they already have
 	const owned = ownership(() => track, () => waysRules);
-	const closedToMe = $derived(!isPrivateTrack(track) && !isOpen(track) && !!track.access.space_uri && auth.getAuth().did !== track.artist.did);
+	const closedToMe = $derived(!isPrivateTrack(track) && !isOpen(track) && !!track.access.space_uri && account.did !== track.artist.did);
 	const chapterList = $derived(parseChapters(track.metadata.description ?? '', track.metadata.duration_seconds ?? undefined));
 
 	function play() {
@@ -146,9 +146,12 @@
 
 {#snippet transport()}
 	<button class="primary-button play" type="button" data-play-state={playState} aria-label={pause ? 'Pause' : 'Play'} onclick={play}><Icon name={pause ? 'pause' : 'play'} size={30} /></button>
+	{#if canDiscuss}<button class="icon-button" type="button" aria-label="Add to queue" disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="add_to_queue" /></button>{/if}
+{/snippet}
+
+{#snippet purchase()}
 	{#if owned.current}<OwnedLine owned={owned.current} />
 	{:else if offer && (!closedToMe || waysAdmitted)}<a class="buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${track.metadata.title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" size={16} /> <span>buy · {offerLabel(offer)}</span></a>{/if}
-	{#if canDiscuss}<button class="icon-button" type="button" aria-label="Add to queue" disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="add_to_queue" /></button>{/if}
 {/snippet}
 
 {#key track.id}
@@ -166,8 +169,8 @@
 					{:else}<span>{track.metadata.album}</span>{/if}
 				{/if}
 			</div>
-			{#if canDiscuss}<TrackCollections {track} {transport} />{:else}<div class="actions">{@render transport()}</div>{/if}
-			{#if closedToMe}<WaysIn {track} {offer} {support} bind:admitted={waysAdmitted} bind:rules={waysRules} />{/if}
+			{#if canDiscuss}<TrackCollections {track} {transport} {purchase} />{:else}<div class="actions">{@render transport()}</div>{/if}
+			{#if closedToMe && !owned.current}<WaysIn {track} {offer} {support} bind:admitted={waysAdmitted} bind:rules={waysRules} />{/if}
 			{#if track.metadata.tags?.length}
 				<nav class="tags" aria-label="Tags" data-testid="track-tags">
 					{#each track.metadata.tags as tag (tag)}
@@ -270,7 +273,7 @@
 	.tags { margin: 0.2rem 0; }
 	.tags a { display: grid; align-items: center; min-height: 2.75rem; padding-inline: 0.65rem; max-width: 100%; overflow-wrap: anywhere; border-radius: 0.6rem; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); font-size: var(--t-13-6); font-weight: 650; }
 	@media (hover: hover) { .tags a:hover { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); } }
-	.play { width: 4.5rem; height: 4.5rem; margin-inline: 0.6rem; box-shadow: 0 0 2.5rem color-mix(in srgb, var(--accent) 40%, transparent); }
+	.play { width: 4.5rem; height: 4.5rem; margin-inline: min(0.6rem, 2vw); box-shadow: 0 0 2.5rem color-mix(in srgb, var(--accent) 40%, transparent); }
 	.buy { display: inline-flex; align-items: center; gap: 0.45rem; height: 2.75rem; padding: 0 1.1rem; border: 1.5px solid var(--accent); border-radius: 999px; color: var(--accent); font-weight: 700; max-width: 100%; }
 	.buy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.buy:hover { text-decoration: none; background: color-mix(in srgb, var(--accent) 10%, transparent); }

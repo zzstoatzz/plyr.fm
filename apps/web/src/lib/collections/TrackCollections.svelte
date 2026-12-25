@@ -11,7 +11,7 @@
   import Icon from '$lib/ui/Icon.svelte';
   import PlaylistSheet from './PlaylistSheet.svelte';
 
-  let { track, transport, compact = false }: { track: Track; transport: Snippet; compact?: boolean } = $props();
+  let { track, transport, purchase, compact = false }: { track: Track; transport: Snippet; /** buying it, or having bought it: a line of its own under the buttons */ purchase?: Snippet; compact?: boolean } = $props();
   let account = $state.raw(auth.getAuth());
   let picking = $state(false);
   let picker = $state<PlaylistSheet>();
@@ -23,10 +23,11 @@
   const signIn = $derived(`${resolve('/(app)/login')}?${new URLSearchParams({ return_to: trackHref(track) })}`);
 </script>
 
-<div class="actions" class:compact>
+<div class="actions" class:compact class:row={!compact}>
   {#if compact}<span class="like"><LikeButton {track} count={false} /><Likers {track} icon={false} /></span>{:else}<LikeButton {track} />{/if}
   {@render transport()}
 </div>
+{@render purchase?.()}
 {#if !compact && account.ready}
   <div class="actions chips">
     {#if account.rpc}
@@ -47,6 +48,10 @@
 
 <style>
   .actions { display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; }
+  /* like, play, queue: play sits in the middle whatever the count beside the heart */
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); width: 100%; }
+  .row > :global(:first-child) { justify-self: end; }
+  .row > :global(:last-child) { justify-self: start; }
   .compact { justify-content: space-between; }
   .like { display: inline-flex; align-items: center; }
   /* the count sits beside the heart, never under its tile, so each pixel belongs to one control */
