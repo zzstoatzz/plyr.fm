@@ -58,15 +58,19 @@ caught_up() {
     | any(.pipelines[].workflows[]; .name == $name and .status == "success" and .startedAt > $queued)' > /dev/null
 }
 
-# checked_on_pr <workflow> <path>...: true when a pull request pipeline already
-# passed this workflow on the exact contents these paths have now.
-checked_on_pr() {
+# checked_on_branch <workflow> <path>...: true when this workflow already passed on a branch
+# or a pull request, on the exact contents these paths have now. The workflow file and
+# .tangled/ci always count as paths. Runs on main don't: they may have skipped for this reason.
+checked_on_branch() {
   local name="$1" want sha
   shift
+  set -- "$@" .tangled/ci ".tangled/workflows/$name"
   want="$(git ls-tree HEAD -- "$@")"
   for sha in $(_pipelines | jq -r --arg name "$name" '
-    .pipelines[] | select(.trigger["$type"] == "org.tangled.event.pullRequest")
-    | select(any(.workflows[]; .name == $name and .status == "success")) | .commit' | head -20); do
+    [.pipelines[] | select(any(.workflows[]; .name == $name and .status == "success"))
+      | select(.trigger["$type"] == "org.tangled.event.pullRequest"
+        or (.trigger["$type"] == "org.tangled.ci.trigger.manual" and .trigger.ref != "refs/heads/main"))
+      | .commit] | reduce .[] as $c ([]; if index($c) then . else . + [$c] end) | .[:10][]'); do
     git cat-file -e "$sha^{commit}" 2> /dev/null || git fetch -q --depth=1 origin "$sha" 2> /dev/null || continue
     [[ "$(git ls-tree "$sha" -- "$@")" == "$want" ]] && return 0
   done

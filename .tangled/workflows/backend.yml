@@ -35,7 +35,12 @@ cache:
 
 steps:
   - name: box
-    command: .tangled/ci/box up backend.yml
+    command: |
+      .tangled/ci/box checked backend.yml services/api packages/core scripts
+      .tangled/ci/box up backend.yml
+  # compiled off this machine, while the tests run, so main only has to start it
+  - name: start the image main will deploy
+    command: .tangled/ci/box run -e FLY_API_TOKEN_ZIG_NEXT 'on_main || setsid bash -c "(.tangled/ci/api-image build; touch /tmp/api-image.done) > /tmp/api-image.log 2>&1" &'
   - name: postgres and redis
     command: .tangled/ci/box postgres 5435 zig_test && .tangled/ci/box redis 6380
   - name: build
@@ -83,4 +88,12 @@ steps:
       .tangled/ci/box run '
         cd services/api
         scripts/campaign run properties --out /tmp/properties || { tail -n 40 /tmp/properties/*.stderr.log; exit 1; }
+      '
+  - name: the image main will deploy
+    command: |
+      .tangled/ci/box run '
+        on_main && exit 0
+        # it never fails the checks: main builds the image itself when this one is missing
+        for _ in {1..120}; do [[ ! -e /tmp/api-image.done ]] || break; sleep 5; done
+        cat /tmp/api-image.log
       '

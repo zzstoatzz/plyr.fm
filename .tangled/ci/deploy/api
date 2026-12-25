@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The api, its workers and the Jam coordinator: migrate, build one image, deploy it to both apps.
+# The api, its workers and the Jam coordinator: migrate, take the image the branch's checks built, deploy it to both apps.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
@@ -22,7 +22,7 @@ FLY_API_TOKEN="$FLY_API_TOKEN_JAMS_NEXT" has_secrets plyr-jams-next JAM_REDIS_UR
 # what is live now, to see below whether the catalog has to be read again
 live="$(flyctl machines list --app "$app" --json | jq -r 'first(.[] | select(.config.metadata.fly_process_group == "app") | .image_ref.tag) // ""')"
 
-(cd services/api && flyctl deploy --config fly.canary.toml --remote-only --app "$app" --build-only --push --image-label "$TANGLED_SHA") &
+.tangled/ci/api-image take &
 build=$!
 services/api/scripts/deploy_database || { kill "$build"; exit 1; }
 wait "$build"
@@ -34,6 +34,10 @@ cd services/api
 uv run --no-project python scripts/canary_smoke.py "https://$app.fly.dev"
 timeout 480 uv run --no-project python scripts/canary_placement.py
 uv run --no-project python scripts/canary_smoke.py "https://$app.fly.dev"
+
+# the checks of what just went live take most of a minute, the coordinator's deploy as long
+(cd ../.. && services/api/scripts/deploy_verify) > /tmp/deploy-verify.log 2>&1 &
+verify=$!
 
 # the coordinator reads WORKER_DATABASE_URL before DATABASE_URL (services/api/src/config.zig):
 # stage the writer login under both, so no older secret on the app can shadow it
@@ -50,7 +54,8 @@ uv run --no-project python scripts/canary_smoke.py "https://$app.fly.dev"
 )
 curl -fsS --retry 8 --retry-delay 2 --retry-all-errors https://jams.next.plyr.fm/ready
 cd ../..
-services/api/scripts/deploy_verify
+wait "$verify" || { cat /tmp/deploy-verify.log; exit 1; }
+cat /tmp/deploy-verify.log
 
 # Records a parser rejected are not offered again by the firehose, so when what
 # next accepts changes, the catalog is re-read to pick them up. A repository at an

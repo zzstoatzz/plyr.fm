@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# The api's image, built once per source. A branch's checks build it on Fly's remote builder,
+# tagged by a hash of everything it is made from; main gives that image its commit's tag.
+#   api-image build   build and push it, unless this source has one already
+#   api-image take    tag it with $TANGLED_SHA; builds that tag when there is nothing to take
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+app=plyr-api-zig-canary
+registry="https://registry.fly.io/v2/$app/manifests"
+if [[ -z "${FLY_API_TOKEN_ZIG_NEXT:-}" ]]; then echo "no Fly token here; main builds the image"; exit 0; fi
+export FLY_API_TOKEN="$FLY_API_TOKEN_ZIG_NEXT"
+source_tag="src-$(git ls-tree -r HEAD -- services/api/{Dockerfile,.dockerignore,build.zig,build.zig.zon,upload_contract.json,src} \
+  services/api/scripts/{fetch-interop-fixtures,canary-resource-snapshot} | sha256sum | cut -c1-40)"
+
+types=application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json
+types+=,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json
+# the token goes in on a pipe, never in the arguments
+registry() { curl -fsS --retry 3 -m 60 -K <(printf 'user = "x:%s"\n' "$FLY_API_TOKEN") "$@"; }
+has_source() { registry -o /dev/null -H "Accept: $types" "$registry/$source_tag" 2> /dev/null; }
+build() {
+  (cd services/api && flyctl deploy --config fly.canary.toml --remote-only --app "$app" --build-only --push --image-label "$1")
+}
+# a copy inside the registry: the same manifest under another tag, nothing is pulled
+tag() {
+  local got
+  got="$(mktemp -d)"
+  registry -D "$got/headers" -o "$got/manifest" -H "Accept: $types" "$registry/$source_tag" &&
+    registry -X PUT -H "$(tr -d '\r' < "$got/headers" | grep -i '^content-type:' | tail -1)" \
+      --data-binary "@$got/manifest" -o /dev/null "$registry/$TANGLED_SHA"
+}
+
+case "$1" in
+  build)
+    if has_source; then echo "already built: $source_tag"; else build "$source_tag"; fi
+    ;;
+  take)
+    if tag; then echo "took $source_tag"; else echo "nothing to take for $source_tag; building"; build "$TANGLED_SHA"; fi
+    ;;
+  *) exit 64 ;;
+esac

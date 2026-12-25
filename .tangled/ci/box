@@ -5,6 +5,8 @@
 #                                commit on main has queued the same workflow, or a scheduled
 #                                run waited while another one ran, the work is done elsewhere
 #                                and every later box command here does nothing
+#   box checked <workflow> <path>...   before `up`: on main, when a branch already passed this
+#                                workflow on the same contents, skip the whole run the same way
 #   box postgres <port> <db>     a pgvector postgres 16, user and password = <db>
 #   box redis <port>
 #   box run [-e NAME]... <cmd>   run bash in it; only the named variables go in
@@ -30,6 +32,12 @@ skip=/tmp/box-skip
 skip() { echo "$1"; touch "$skip"; rm -rf "${image%/*}" "$cache" "$whole"; exit 0; }
 
 case "$1" in
+  checked)
+    shift
+    if (source .tangled/ci/lib.sh; on_main && checked_on_branch "$@"); then
+      skip "a branch passed this on the same contents"
+    fi
+    ;;
   up)
     if (source .tangled/ci/lib.sh; superseded "$2"); then
       skip "a newer commit on main runs this"
