@@ -11,6 +11,10 @@ pub const room_event_limit = 8;
 pub const command_limit = 256;
 /// changes read from the global stream at once
 const event_batch = 128;
+/// rooms one machine takes to save at once
+const save_batch = 32;
+/// how long a machine has to save what it took before another machine may take it
+const save_lease_ms = 10_000;
 pub const Snapshot = struct {
     arena: std.heap.ArenaAllocator,
     state: model.State,
@@ -38,6 +42,18 @@ pub const Events = struct {
     }
 };
 
+/// Changed rooms this machine took to save. Nobody else takes them until the lease runs out.
+pub const Unsaved = struct {
+    pub const Room = struct { name: []const u8, state: ?model.State };
+    arena: std.heap.ArenaAllocator,
+    lease: []const u8,
+    serverTimeMs: i64,
+    rooms: []const Room,
+    pub fn deinit(self: *Unsaved) void {
+        self.arena.deinit();
+    }
+};
+
 pub const GlobalEvent = struct { id: []const u8, room: []const u8, epoch: []const u8, revision: u64, serverTimeMs: i64 };
 pub const GlobalEvents = struct {
     needsResync: bool = false,
@@ -56,6 +72,8 @@ pub const Store = struct {
     connection: ConnectionConfig,
     collection: []const u8,
     event_stream: []const u8,
+    /// rooms changed since they were last saved, by when they may be taken
+    unsaved: []const u8,
     writer: ?redis.Client = null,
     reader: ?redis.Client = null,
     write_mutex: std.Io.Mutex = .init,
@@ -70,7 +88,9 @@ pub const Store = struct {
         errdefer connection.deinit();
         const owned_collection = try allocator.dupe(u8, collection);
         errdefer allocator.free(owned_collection);
-        return .{ .allocator = allocator, .io = io, .connection = connection, .collection = owned_collection, .event_stream = try allocator.dupe(u8, stream) };
+        const event_stream = try allocator.dupe(u8, stream);
+        errdefer allocator.free(event_stream);
+        return .{ .allocator = allocator, .io = io, .connection = connection, .collection = owned_collection, .event_stream = event_stream, .unsaved = try allocator.print("{s}:unsaved", .{stream}) };
     }
     pub fn deinit(self: *Store) void {
         if (self.writer) |*client| client.close();
@@ -78,6 +98,7 @@ pub const Store = struct {
         self.connection.deinit();
         self.allocator.free(self.collection);
         self.allocator.free(self.event_stream);
+        self.allocator.free(self.unsaved);
     }
     /// Gives every room state that has no expiry the standard one. Returns how many it changed.
     pub fn expireUnbounded(self: *Store) !usize {
@@ -143,7 +164,7 @@ pub const Store = struct {
         const a = arena.allocator();
         const json = try std.json.Stringify.valueAlloc(a, state, .{});
         const keys = try roomKeys(a, room);
-        const reply = try self.send(a, &.{ "EVAL", create_script, "5", keys[0], keys[1], keys[2], keys[3], self.event_stream, room, json }, false);
+        const reply = try self.send(a, &.{ "EVAL", create_script, "6", keys[0], keys[1], keys[2], keys[3], self.event_stream, self.unsaved, room, json }, false);
         return self.snapshot(&arena, reply);
     }
     pub fn apply(self: *Store, allocator: std.mem.Allocator, room: []const u8, actor_did: []const u8, host_did: []const u8, command: model.Command) !Applied {
@@ -166,7 +187,7 @@ pub const Store = struct {
             const candidate = try std.json.Stringify.valueAlloc(a, decision.state, .{});
             const revision = try a.print("{d}", .{current.state.revision});
             const occurrence = try a.print("{d}", .{command.occurrence});
-            const reply = try self.send(a, &.{ "EVAL", apply_script, "5", keys[0], keys[1], keys[2], keys[3], self.event_stream, room, current.state.epoch, revision, dedup, fingerprint, @tagName(decision.outcome), candidate, @tagName(command.action), command.epoch, occurrence, if (current.state.personal != null and personal.canRebase(command.action)) "rebase" else "strict" }, false);
+            const reply = try self.send(a, &.{ "EVAL", apply_script, "6", keys[0], keys[1], keys[2], keys[3], self.event_stream, self.unsaved, room, current.state.epoch, revision, dedup, fingerprint, @tagName(decision.outcome), candidate, @tagName(command.action), command.epoch, occurrence, if (current.state.personal != null and personal.canRebase(command.action)) "rebase" else "strict" }, false);
             const fields = try array(reply);
             if (fields.len == 1) {
                 if (std.mem.eql(u8, try string(fields[0]), "missing")) return error.RoomNotFound;
@@ -178,6 +199,42 @@ pub const Store = struct {
             return .{ .snapshot = value, .outcome = outcome, .commandRevision = try std.fmt.parseInt(u64, try string(fields[4]), 10) };
         }
         return error.RoomBusy;
+    }
+    /// Takes changed rooms to save, a batch at a time. Follow with `saved` once they are.
+    pub fn takeUnsaved(self: *Store, allocator: std.mem.Allocator) !Unsaved {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        errdefer arena.deinit();
+        const a = arena.allocator();
+        const taken = try array(try self.send(a, &.{ "EVAL", take_script, "1", self.unsaved, std.fmt.comptimePrint("{d}", .{save_batch}), std.fmt.comptimePrint("{d}", .{save_lease_ms}) }, false));
+        if (taken.len != 3) return error.InvalidRedisReply;
+        const names = try array(taken[2]);
+        const rooms = try a.alloc(Unsaved.Room, names.len);
+        const result: Unsaved = .{ .arena = undefined, .serverTimeMs = try std.fmt.parseInt(i64, try string(taken[0]), 10), .lease = try string(taken[1]), .rooms = rooms };
+        if (names.len > 0) {
+            const args = try a.alloc([]const u8, names.len + 1);
+            args[0] = "MGET";
+            for (names, args[1..]) |name, *key| key.* = (try roomKeys(a, try string(name)))[0];
+            const states = try array(try self.send(a, args, false));
+            if (states.len != names.len) return error.InvalidRedisReply;
+            for (rooms, names, states) |*room, name, state| room.* = .{ .name = try string(name), .state = self.decode(a, state) };
+        }
+        var owned = result;
+        owned.arena = arena;
+        return owned;
+    }
+    fn decode(self: *Store, a: std.mem.Allocator, reply: redis.Value) ?model.State {
+        const json = string(reply) catch return null; // the room expired
+        const state = std.json.parseFromSliceLeaky(model.State, a, json, .{ .ignore_unknown_fields = true }) catch return null;
+        return if (model.validateState(a, state, self.collection) catch false) state else null;
+    }
+    /// Lets go of a room taken with `lease`, unless it changed or was taken again since.
+    pub fn saved(self: *Store, allocator: std.mem.Allocator, lease: []const u8, rooms: []const []const u8) !void {
+        if (rooms.len == 0) return;
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const head = [_][]const u8{ "EVAL", saved_script, "1", self.unsaved, lease };
+        _ = try self.send(a, try std.mem.concat(a, []const u8, &.{ &head, rooms }), false);
     }
     pub fn readEvents(self: *Store, allocator: std.mem.Allocator, room: []const u8, after_id: []const u8) !Events {
         var arena = std.heap.ArenaAllocator.init(allocator);
@@ -405,6 +462,18 @@ const global_read_script =
     \\local cursor=ARGV[1]; if #entries>0 then cursor=entries[#entries][1] end; return {'events',cursor,entries}
 ;
 
+const take_script =
+    \\local t=redis.call('TIME'); local now=tonumber(t[1])*1000+math.floor(tonumber(t[2])/1000)
+    \\local lease=string.format('%.0f',now+tonumber(ARGV[2]))
+    \\local rooms=redis.call('ZRANGEBYSCORE',KEYS[1],'-inf',string.format('%.0f',now),'LIMIT',0,ARGV[1])
+    \\for _,room in ipairs(rooms) do redis.call('ZADD',KEYS[1],lease,room) end
+    \\return {string.format('%.0f',now),lease,rooms}
+;
+const saved_script =
+    \\for i=2,#ARGV do local due=redis.call('ZSCORE',KEYS[1],ARGV[i]); if due and tonumber(due)==tonumber(ARGV[1]) then redis.call('ZREM',KEYS[1],ARGV[i]) end end
+    \\return 1
+;
+
 // Redis cjson loses empty-array shape; encode the state envelope explicitly. An empty device
 // list is left out (it would come back as {}), so it reads as the default.
 const lua_common =
@@ -415,7 +484,7 @@ const lua_common =
     \\ local e=redis.call('XREVRANGE',key,'+','-','COUNT',1); if #e==0 then return '0-0' end; return e[1][1]
     \\end
     \\local function typesok()
-    \\ local expected={'string','hash','list','stream','stream'}
+    \\ local expected={'string','hash','list','stream','stream','zset'}
     \\ for i,key in ipairs(KEYS) do local t=redis.call('TYPE',key).ok; if t~='none' and t~=expected[i] then return false end end
     \\ return true
     \\end
@@ -444,6 +513,7 @@ const create_script = lua_common ++
     \\local id=redis.call('XADD',KEYS[4],'MAXLEN',8,'*','state',raw,'time',tostring(s.updatedAtMs))
     \\redis.call('EXPIRE',KEYS[4],86400)
     \\redis.call('XADD',KEYS[5],'MAXLEN',1024,'*','room',ARGV[1],'epoch',s.epoch,'revision',string.format('%.0f',s.revision),'time',tostring(s.updatedAtMs))
+    \\redis.call('ZADD',KEYS[6],s.updatedAtMs,ARGV[1])
     \\return {raw,tostring(s.updatedAtMs),id}
 ;
 const apply_script = lua_common ++
@@ -466,6 +536,7 @@ const apply_script = lua_common ++
     \\ n.updatedAtMs=now; raw=encode(n); s=n; redis.call('SET',KEYS[1],raw,'EX',86400)
     \\ redis.call('XADD',KEYS[4],'MAXLEN',8,'*','state',raw,'time',tostring(now)); redis.call('EXPIRE',KEYS[4],86400)
     \\ redis.call('XADD',KEYS[5],'MAXLEN',1024,'*','room',ARGV[1],'epoch',s.epoch,'revision',string.format('%.0f',s.revision),'time',tostring(now))
+    \\ redis.call('ZADD',KEYS[6],now,ARGV[1])
     \\end
     \\redis.call('HSET',KEYS[2],ARGV[4],ARGV[5]..'|'..outcome..'|'..string.format('%.0f',s.revision)); redis.call('RPUSH',KEYS[3],ARGV[4])
     \\while redis.call('LLEN',KEYS[3])>256 do redis.call('HDEL',KEYS[2],redis.call('LPOP',KEYS[3])) end
@@ -1046,4 +1117,57 @@ test "open devices survive the trip through Redis, named and then gone" {
     var empty = (try store.read(allocator, room)).?;
     defer empty.deinit();
     try std.testing.expectEqual(@as(usize, 0), empty.state.personal.?.devices.len);
+}
+
+test "one machine takes a changed room to save, and a later change or a dead machine leaves it for another" {
+    const url_z = std.c.getenv("PLYR_ZIG_TEST_REDIS_URL") orelse return error.SkipZigTest;
+    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var threaded = std.Io.Threaded.init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var random: [16]u8 = undefined;
+    io.random(&random);
+    const stream = try a.print("integration:jam-unsaved-events:{x}", .{random});
+    var left = try Store.initWithStream(allocator, io, std.mem.span(url_z), fixture_collection, stream);
+    defer left.deinit();
+    var right = try Store.initWithStream(allocator, io, std.mem.span(url_z), fixture_collection, stream);
+    defer right.deinit();
+    const room = try a.print("integration:jam-unsaved:{x}", .{random});
+    const gone = try a.print("integration:jam-unsaved-gone:{x}", .{random});
+    const keys = try roomKeys(a, room);
+    const gone_keys = try roomKeys(a, gone);
+    defer _ = left.send(a, &.{ "DEL", keys[0], keys[1], keys[2], keys[3], gone_keys[0], gone_keys[1], gone_keys[2], gone_keys[3], stream, left.unsaved }, false) catch {};
+    var created = try left.create(allocator, room, "unsaved", &.{try fixtureTrack(a, "first")});
+    defer created.deinit();
+    var expired = try left.create(allocator, gone, "gone", &.{});
+    defer expired.deinit();
+    _ = try left.send(a, &.{ "DEL", gone_keys[0] }, false);
+
+    var taken = try left.takeUnsaved(allocator);
+    defer taken.deinit();
+    try std.testing.expectEqual(@as(usize, 2), taken.rooms.len);
+    for (taken.rooms) |taken_room| try std.testing.expectEqual(std.mem.eql(u8, taken_room.name, room), taken_room.state != null);
+    var others = try right.takeUnsaved(allocator);
+    defer others.deinit();
+    try std.testing.expectEqual(@as(usize, 0), others.rooms.len);
+
+    // a change while the first machine is saving outlives that save
+    var applied = try right.apply(allocator, room, fixture_host, fixture_host, .{ .id = "seek", .epoch = "unsaved", .expectedRevision = 0, .occurrence = 1, .action = .seek, .positionMs = 1000 });
+    defer applied.deinit();
+    try left.saved(allocator, taken.lease, &.{ room, gone });
+    var changed = try right.takeUnsaved(allocator);
+    defer changed.deinit();
+    try std.testing.expectEqual(@as(usize, 1), changed.rooms.len);
+    try std.testing.expectEqual(@as(u64, 1), changed.rooms[0].state.?.revision);
+
+    // that machine dies before saving: once its lease is over, another takes the room
+    _ = try left.send(a, &.{ "ZADD", left.unsaved, "1", room }, false);
+    var retaken = try left.takeUnsaved(allocator);
+    defer retaken.deinit();
+    try std.testing.expectEqual(@as(usize, 1), retaken.rooms.len);
+    try left.saved(allocator, retaken.lease, &.{room});
+    try std.testing.expectEqual(@as(i64, 0), (try left.send(a, &.{ "ZCARD", left.unsaved }, false)).integer);
 }

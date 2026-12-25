@@ -118,8 +118,6 @@ const Context = struct {
     download_admissions: std.atomic.Value(u8) = .init(0),
     origins: []const u8,
     records: ?queue_record.Records,
-    unrecorded: std.StringHashMapUnmanaged(void) = .empty,
-    unrecorded_mutex: std.Io.Mutex = .init,
     admissions: std.atomic.Value(u8) = .init(0),
     upload_admissions: std.atomic.Value(u8) = .init(0),
     radio_admissions: std.atomic.Value(u8) = .init(0),
@@ -149,44 +147,38 @@ const Context = struct {
     fn nowMs(self: *Context) i64 {
         return std.Io.Timestamp.now(self.io, .real).toMilliseconds();
     }
-    /// Notes that a personal queue or Jam room changed, for the recorder to copy to PostgreSQL.
-    fn changed(self: *Context, room: []const u8) void {
-        if (self.records == null) return;
-        self.unrecorded_mutex.lockUncancelable(self.io);
-        defer self.unrecorded_mutex.unlock(self.io);
-        if (self.unrecorded.contains(room)) return;
-        const owned = allocator.dupe(u8, room) catch return;
-        self.unrecorded.put(allocator, owned, {}) catch allocator.free(owned);
-    }
+    /// Copies changed queues and Jam rooms to PostgreSQL. Any machine may take any room; one takes each.
+    /// What is still unsaved when this machine stops stays in Redis for the others, or the next one.
     fn record(self: *Context) void {
         while (!self.stopping.load(.acquire)) {
             std.Io.sleep(self.io, .fromMilliseconds(1000), .awake) catch {};
             self.recordChanged();
         }
-        self.recordChanged();
     }
     fn recordChanged(self: *Context) void {
-        self.unrecorded_mutex.lockUncancelable(self.io);
-        var rooms = self.unrecorded;
-        self.unrecorded = .empty;
-        self.unrecorded_mutex.unlock(self.io);
-        defer rooms.deinit(allocator);
-        var keys = rooms.keyIterator();
-        while (keys.next()) |key| {
-            const room = key.*;
-            defer allocator.free(room);
-            self.recordRoom(room) catch |err| {
-                std.log.warn("queue record write failed: {s}", .{@errorName(err)});
-                self.changed(room);
-            };
+        const records = if (self.records) |*value| value else return;
+        while (!self.stopping.load(.acquire)) {
+            var taken = self.store.takeUnsaved(allocator) catch |err| return std.log.warn("changed queues not read: {s}", .{@errorName(err)});
+            defer taken.deinit();
+            if (taken.rooms.len == 0) return;
+            self.saveTaken(records, &taken) catch |err| return std.log.warn("queue record write failed: {s}", .{@errorName(err)});
         }
     }
-    fn recordRoom(self: *Context, room: []const u8) !void {
-        var snapshot = (try self.store.read(allocator, room)) orelse return;
-        defer snapshot.deinit();
-        const owner = auth.queueOwner(room);
-        if ((owner != null) != (snapshot.state.personal != null)) return;
-        if (owner) |did| try self.records.?.save(allocator, did, snapshot.state, snapshot.serverTimeMs) else try self.records.?.saveRoom(allocator, room, snapshot.state, snapshot.serverTimeMs);
+    fn saveTaken(self: *Context, records: *queue_record.Records, taken: *room_store.Unsaved) !void {
+        const a = taken.arena.allocator();
+        var queues: std.ArrayList(queue_record.Records.Entry) = .empty;
+        var rooms: std.ArrayList(queue_record.Records.Entry) = .empty;
+        const names = try a.alloc([]const u8, taken.rooms.len);
+        for (taken.rooms, names) |room, *name| {
+            name.* = room.name;
+            const state = room.state orelse continue;
+            const owner = auth.queueOwner(room.name);
+            if ((owner != null) != (state.personal != null)) continue;
+            try (if (owner == null) &rooms else &queues).append(a, .{ .name = owner orelse room.name, .state = state });
+        }
+        try saveAll(records, .queues, queues.items, taken.serverTimeMs);
+        try saveAll(records, .rooms, rooms.items, taken.serverTimeMs);
+        try self.store.saved(allocator, taken.lease, names);
     }
     fn expire(self: *Context) void {
         const now = self.nowMs();
@@ -213,7 +205,6 @@ const Context = struct {
             defer events.deinit();
             if (events.needsResync) self.resync();
             for (events.events, 1..) |event, following| {
-                self.changed(event.room);
                 // one read covers every change to a room in this batch, and every machine sees every room's changes
                 const again = for (events.events[following..]) |later| {
                     if (std.mem.eql(u8, later.room, event.room)) break true;
@@ -639,19 +630,17 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
     }
     var snapshot = try context.store.read(a, admission.room);
     defer if (snapshot) |*value| value.deinit();
-    if (personal_join) {
-        if (snapshot != null) context.changed(admission.room) else if (context.records) |*records| {
-            if (try records.load(a, admission.actor)) |json| {
-                const recorded = std.json.parseFromSliceLeaky(model.State, a, json, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch null;
-                if (recorded) |state| snapshot = context.store.restore(a, admission.room, state) catch |err| switch (err) {
-                    error.InvalidRoom => null,
-                    else => return err,
-                };
-            }
+    if (snapshot == null) if (context.records) |*records| {
+        if (!personal_join) {
+            snapshot = restoreRoom(a, context, records, admission.room);
+        } else if (try records.load(a, admission.actor)) |json| {
+            const recorded = std.json.parseFromSliceLeaky(model.State, a, json, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch null;
+            if (recorded) |state| snapshot = context.store.restore(a, admission.room, state) catch |err| switch (err) {
+                error.InvalidRoom => null,
+                else => return err,
+            };
         }
-    } else if (snapshot == null) {
-        if (context.records) |*records| snapshot = restoreRoom(a, context, records, admission.room);
-    }
+    };
     if (snapshot == null) {
         if (!std.mem.eql(u8, admission.actor, admission.host)) return error.RoomNotStarted;
         const initial = request.initial orelse if (personal_join) Initial{ .queue = &.{} } else return error.RoomNotStarted;
@@ -729,6 +718,17 @@ fn upload(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin:
         .authorize => try upload_admission.authorize(a, context.io, settings, body),
         .legacy_gated => try upload_admission.authorizeLegacy(a, context.io, settings, body),
     }, origin);
+}
+
+/// One state PostgreSQL refuses must not keep the rest of its batch from being saved.
+fn saveAll(records: *queue_record.Records, kind: queue_record.Records.Kind, entries: []const queue_record.Records.Entry, now_ms: i64) !void {
+    records.save(allocator, kind, entries, now_ms) catch |refused| switch (refused) {
+        error.PG => for (entries) |entry| records.save(allocator, kind, &.{entry}, now_ms) catch |err| switch (err) {
+            error.PG => std.log.warn("PostgreSQL refused a queue record", .{}),
+            else => return err,
+        },
+        else => return refused,
+    };
 }
 
 /// Where an account's sound went: moved to another device, or stopped because the playing one dropped.

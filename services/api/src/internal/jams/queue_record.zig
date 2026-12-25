@@ -27,12 +27,6 @@ pub const Records = struct {
         return try allocator.dupe(u8, try row.get([]const u8, 0));
     }
 
-    pub fn save(self: *Records, allocator: std.mem.Allocator, owner: []const u8, state: model.State, now_ms: i64) !void {
-        const json = try std.json.Stringify.valueAlloc(allocator, resting(state, now_ms), .{});
-        defer allocator.free(json);
-        _ = try self.pool.exec(save_sql, .{ owner, state.epoch, @as(i64, @intCast(state.revision)), json });
-    }
-
     /// A Jam room's stored state as JSON, owned by `allocator`. `room` is its space uri.
     pub fn loadRoom(self: *Records, allocator: std.mem.Allocator, room: []const u8) !?[]const u8 {
         var row = try self.pool.row(load_room_sql, .{room}) orelse return null;
@@ -40,10 +34,29 @@ pub const Records = struct {
         return try allocator.dupe(u8, try row.get([]const u8, 0));
     }
 
-    pub fn saveRoom(self: *Records, allocator: std.mem.Allocator, room: []const u8, state: model.State, now_ms: i64) !void {
-        const json = try std.json.Stringify.valueAlloc(allocator, resting(state, now_ms), .{});
-        defer allocator.free(json);
-        _ = try self.pool.exec(save_room_sql, .{ room, state.epoch, @as(i64, @intCast(state.revision)), json });
+    pub const Kind = enum { queues, rooms };
+    pub const Entry = struct { name: []const u8, state: model.State };
+
+    /// Saves many queues (by owner DID) or many Jam rooms (by space uri) in one round trip.
+    pub fn save(self: *Records, allocator: std.mem.Allocator, kind: Kind, entries: []const Entry, now_ms: i64) !void {
+        if (entries.len == 0) return;
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const names = try a.alloc([]const u8, entries.len);
+        const epochs = try a.alloc([]const u8, entries.len);
+        const revisions = try a.alloc(i64, entries.len);
+        const states = try a.alloc([]const u8, entries.len);
+        for (entries, names, epochs, revisions, states) |entry, *name, *epoch, *revision, *state| {
+            name.* = entry.name;
+            epoch.* = entry.state.epoch;
+            revision.* = @intCast(entry.state.revision);
+            state.* = try std.json.Stringify.valueAlloc(a, resting(entry.state, now_ms), .{});
+        }
+        _ = try self.pool.exec(switch (kind) {
+            .queues => save_sql,
+            .rooms => save_rooms_sql,
+        }, .{ names, epochs, revisions, states });
     }
 };
 
@@ -66,7 +79,9 @@ const load_sql =
 
 const save_sql =
     \\INSERT INTO plyr_playback.queue_records (owner_did, epoch, revision, state)
-    \\VALUES ($1, $2, $3, $4::jsonb)
+    \\SELECT name, epoch, revision, state::jsonb
+    \\FROM unnest($1::text[], $2::text[], $3::bigint[], $4::text[]) AS changed (name, epoch, revision, state)
+    \\ORDER BY name
     \\ON CONFLICT (owner_did) DO UPDATE SET
     \\  epoch = EXCLUDED.epoch,
     \\  revision = EXCLUDED.revision,
@@ -80,9 +95,11 @@ const load_room_sql =
     \\SELECT state::text FROM plyr_playback.jam_room_records WHERE room = $1
 ;
 
-const save_room_sql =
+const save_rooms_sql =
     \\INSERT INTO plyr_playback.jam_room_records (room, epoch, revision, state)
-    \\VALUES ($1, $2, $3, $4::jsonb)
+    \\SELECT name, epoch, revision, state::jsonb
+    \\FROM unnest($1::text[], $2::text[], $3::bigint[], $4::text[]) AS changed (name, epoch, revision, state)
+    \\ORDER BY name
     \\ON CONFLICT (room) DO UPDATE SET
     \\  epoch = EXCLUDED.epoch,
     \\  revision = EXCLUDED.revision,
@@ -116,11 +133,11 @@ test "a queue record keeps the newest revision of an epoch and rests paused" {
     try std.testing.expect(try records.load(allocator, owner) == null);
     const track: model.Track = .{ .id = "trk_YXQ6Ly9kaWQ6cGxjOmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEvZm0ucGx5ci50cmFjay8zazI", .uri = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/fm.plyr.track/3k2", .cid = "bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae", .durationMs = 60_000, .key = "current" };
     const playing: model.State = .{ .epoch = "first", .revision = 4, .queue = &.{track}, .index = 0, .occurrence = 1, .playing = true, .positionMs = 1_000, .updatedAtMs = 10_000, .personal = .{ .explicitEnd = 1, .output = .{ .clientId = "device", .connectionId = "connection" } } };
-    try records.save(allocator, owner, playing, 15_000);
+    try records.save(allocator, .queues, &.{.{ .name = owner, .state = playing }}, 15_000);
     var older = playing;
     older.revision = 3;
     older.positionMs = 50_000;
-    try records.save(allocator, owner, older, 15_000);
+    try records.save(allocator, .queues, &.{.{ .name = owner, .state = older }}, 15_000);
 
     const stored = (try records.load(allocator, owner)).?;
     defer allocator.free(stored);
@@ -134,7 +151,7 @@ test "a queue record keeps the newest revision of an epoch and rests paused" {
     var restarted = playing;
     restarted.epoch = "second";
     restarted.revision = 0;
-    try records.save(allocator, owner, restarted, 15_000);
+    try records.save(allocator, .queues, &.{.{ .name = owner, .state = restarted }}, 15_000);
     const replaced = (try records.load(allocator, owner)).?;
     defer allocator.free(replaced);
     try std.testing.expect(std.mem.find(u8, replaced, "\"second\"") != null);
@@ -166,12 +183,12 @@ test "a Jam room record keeps its whole queue, paused where it was" {
     const first: model.Track = .{ .id = "trk_first", .uri = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/fm.plyr.track/3k2", .cid = "bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae", .durationMs = 60_000, .key = "a" };
     const second: model.Track = .{ .id = "trk_second", .uri = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/fm.plyr.track/3k3", .cid = "bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae", .durationMs = 90_000, .key = "b" };
     const playing: model.State = .{ .epoch = "room-epoch", .revision = 7, .queue = &.{ first, second }, .index = 1, .occurrence = 2, .playing = true, .positionMs = 1_000, .updatedAtMs = 10_000 };
-    try records.saveRoom(allocator, room, playing, 15_000);
+    try records.save(allocator, .rooms, &.{.{ .name = room, .state = playing }}, 15_000);
     var older = playing;
     older.revision = 6;
     older.queue = &.{first};
     older.index = 0;
-    try records.saveRoom(allocator, room, older, 15_000);
+    try records.save(allocator, .rooms, &.{.{ .name = room, .state = older }}, 15_000);
 
     const stored = (try records.loadRoom(allocator, room)).?;
     defer allocator.free(stored);
