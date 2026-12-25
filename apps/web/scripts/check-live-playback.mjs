@@ -1,6 +1,7 @@
 // Live: a press actually makes sound on plyr.fm — signed out and signed in (account queue), on a phone and a desktop.
 // Each step taps the way a person does and passes only when an <audio> element is playing and its clock moves.
-// It covers a row press, the dock's next, and the dock's play after a reload (the restored queue).
+// It covers a row press, the dock's next, and the dock's play after a reload (the restored queue), on the home each
+// of them gets: drawn ahead of the app when signed out (src/lib/first-screen.ts), the app's own when signed in.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,6 +16,7 @@ const signedIn = !!(handle && password && pdsUrl);
 if (!signedIn) console.log('no dedicated account in this environment: running the signed-out checks only');
 
 function recordMedia() {
+	new MutationObserver(() => { window.__painted ||= 'painted' in document.documentElement.dataset; }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-painted'] });
 	window.__media = [];
 	window.__mediaLog = [];
 	const t0 = performance.now();
@@ -87,7 +89,9 @@ async function dockPlay(page) {
 
 async function run(browser, { width, height, signIn }) {
 	const label = `${width}px ${signIn ? 'signed in' : 'signed out'}`;
-	const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 720, isMobile: width < 720, serviceWorkers: 'block' });
+	// the edge takes a browser that calls itself headless for a link-preview bot
+	const userAgent = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36`;
+	const context = await browser.newContext({ userAgent, viewport: { width, height }, hasTouch: width < 720, isMobile: width < 720, serviceWorkers: 'block' });
 	await context.addInitScript(recordMedia);
 	const page = await context.newPage();
 	page.setDefaultTimeout(20_000);
@@ -104,6 +108,10 @@ async function run(browser, { width, height, signIn }) {
 			await page.waitForURL(url => url.origin === app);
 		}
 		await page.goto(app + '/');
+		await page.locator('#app #main').getByTestId('home-track-row').first().waitFor();
+		await page.waitForFunction(() => !document.getElementById('first-screen'));
+		assert.equal(await page.evaluate(() => !!window.__painted), !signIn, `${label}: home is drawn ahead of the app only when signed out`);
+		if (signIn) assert.equal(await page.getByRole('link', { name: 'sign in', exact: true }).count(), 0, `${label}: home knows you're signed in`);
 		// a shelf can lead with a track the listener can't hear (a new gated release, a closed track the account pressed before):
 		// this check is about sound, so it presses the first row anyone can hear
 		const { control: row, title: name } = await firstOpenPlay(page.locator('main').getByRole('button', { name: /^Play / }), await closedTrackTitles());
