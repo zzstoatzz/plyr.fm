@@ -138,6 +138,14 @@ export async function forgetAccount(did: Did) {
 }
 const currentSubKey = '@@atproto/oauth-client-browser(sub)';
 
+/** Whose sign-in this browser is about to restore, known before the session itself is. */
+export function returningAccount(): AccountIdentity | null {
+	try {
+		const did = localStorage.getItem(currentSubKey) as Did | null;
+		return did && { did, handle: knownAccounts().find(item => item.did === did)?.handle ?? null };
+	} catch { return null; }
+}
+
 /**
  * Two client ids share one SDK store: the public client (the default) and the
  * opt-in confidential one (remembered-sign-in.svelte.ts). A session must be

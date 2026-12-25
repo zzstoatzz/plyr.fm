@@ -437,6 +437,30 @@ async function loginScreen(browser) {
   } finally { await context.close(); }
 }
 
+// restoring a sign-in takes a moment: the sidebar shows whose it is meanwhile, and "sign in" only once there's none to restore
+async function returning(browser, phone) {
+  const { context, page, errors } = await setup(browser, phone ? 390 : 1280, 844, { phone });
+  try {
+    await page.addInitScript(() => {
+      localStorage.setItem('@@atproto/oauth-client-browser(sub)', 'did:plc:returning');
+      localStorage.setItem('plyr-next:recent-accounts', JSON.stringify([{ did: 'did:plc:returning', handle: 'returning.test' }]));
+      const list = indexedDB.databases.bind(indexedDB);
+      const held = new Promise(done => { window.finishRestoring = done; });
+      indexedDB.databases = () => held.then(list);
+    });
+    await page.goto(origin);
+    await page.getByTestId('home-track-row').first().waitFor();
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    const signIn = nav.getByRole('link', { name: 'sign in', exact: true });
+    assert.equal(await signIn.count(), 0, 'no "sign in" while a sign-in is restored');
+    await nav.locator('.account').filter({ visible: true, hasText: phone ? 'you' : '@returning.test' }).waitFor();
+    await page.screenshot({ path: path.join(output, `returning-${phone ? 'phone' : 'desktop'}.png`) });
+    await page.evaluate(() => window.finishRestoring());
+    await signIn.waitFor();
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+}
+
 async function keyboard(browser, phone, scheme) {
   const width = phone ? 390 : 1280;
   const { context, page, errors } = await setup(browser, width, phone ? 844 : 960, { phone, scheme });
@@ -678,7 +702,7 @@ async function textFields(browser) {
   const browser = await chromium.launch();
   try {
     // Each width and scheme has its own contexts, so they run side by side.
-    await Promise.all([textFields(browser), homePagination(browser, origin), require('./home-pull-refresh.cjs')(browser, origin, output), require('./theme-boot.cjs')(browser, origin), require('./sidebar-collapse.cjs')(browser, origin), loginScreen(browser),
+    await Promise.all([textFields(browser), homePagination(browser, origin), require('./home-pull-refresh.cjs')(browser, origin, output), require('./theme-boot.cjs')(browser, origin), require('./sidebar-collapse.cjs')(browser, origin), loginScreen(browser), returning(browser, true), returning(browser, false),
       ...[true, false].flatMap(phone => ['light', 'dark'].map(async scheme => {
         await screen(browser, phone, scheme);
         await queueGroups(browser, phone, scheme);

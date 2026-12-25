@@ -4,7 +4,7 @@
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { auth, restoreAuth } from '$lib/auth';
+	import { auth, restoreAuth, returningAccount } from '$lib/auth';
 	import { player } from '$lib/player.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Toasts from '$lib/ui/Toasts.svelte';
@@ -45,7 +45,10 @@
 	}
 	const pull = createDockPull(() => player.openNowPlaying(), preloadNowPlaying);
 	let account = $state.raw(auth.getAuth());
-	const did = $derived(account.did);
+	// a saved sign-in takes a moment to restore: until then the sidebar shows whose it is, not "sign in"
+	const returning = auth.getAuth().ready ? null : returningAccount();
+	const who = $derived(account.ready || account.did ? account : returning ?? account);
+	const did = $derived(who.did);
 	const identity = $derived(did ? faces[did] : undefined);
 	$effect(() => { if (did) lookUp(did); });
 	// the desktop account chip opens the account menu above itself (beside it when the sidebar is collapsed)
@@ -53,6 +56,9 @@
 	let accountMenu = $state<HTMLDivElement>();
 	let accountMenuOpen = $state(false);
 	$effect(() => { if (!did) accountMenuOpen = false; });
+	// pressed while the sign-in is restored: the menu opens once there's a session for it
+	let menuWanted = false;
+	$effect(() => { if (accountMenu && menuWanted) { menuWanted = false; accountMenu.showPopover(); } });
 	function placeAccountMenu(event: ToggleEvent) {
 		if (event.newState !== 'open' || !accountButton || !accountMenu) return;
 		const at = accountButton.getBoundingClientRect();
@@ -309,7 +315,7 @@
 				<Icon name={link.icon} filled={active} size={22} /> <span class="label">{link.label}</span>
 			</a>
 		{/each}
-		{#if account.did}
+		{#if did}
 			<a href="/upload" class:active={page.url.pathname === '/upload'} aria-current={page.url.pathname === '/upload' ? 'page' : undefined}>
 				<Icon name="upload" filled={page.url.pathname === '/upload'} size={22} /><span class="label">upload</span>
 			</a>
@@ -322,14 +328,14 @@
 			</a>
 		{/each}
 		<div class="nav-spacer" aria-hidden="true"></div>
-		{#if account.did}
+		{#if did}
 			{#snippet chip()}
 				<span class="profile-avatar"><Artwork src={identity?.avatar} fallbackIcon="user" eager /></span>
 				<span class="tab-label label">you</span>
-				<span class="who"><strong>{identity?.name || (account.handle ? '@' + account.handle : 'your account')}</strong>{#if account.handle && identity?.name}<small>@{account.handle}</small>{/if}</span>
+				<span class="who"><strong>{identity?.name || (who.handle ? '@' + who.handle : 'your account')}</strong>{#if who.handle && identity?.name}<small>@{who.handle}</small>{/if}</span>
 			{/snippet}
 			<a href={resolve('/(app)/portal')} class="account phone-only" use:pressMenu={() => { holdHint.dismiss(); accountSheet?.show(); }} oncontextmenu={event => event.preventDefault()} draggable="false" class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined}>{@render chip()}</a>
-			<button bind:this={accountButton} type="button" class="account desktop-only" class:open={accountMenuOpen} class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined} popovertarget="account-menu" aria-expanded={accountMenuOpen}>
+			<button bind:this={accountButton} type="button" class="account desktop-only" class:open={accountMenuOpen} class:active={accountPaths.includes(page.url.pathname)} aria-current={accountPaths.includes(page.url.pathname) ? 'page' : undefined} popovertarget="account-menu" onclick={() => { menuWanted = !accountMenu; }} aria-expanded={accountMenuOpen}>
 				{@render chip()}<span class="updown"><Icon name="switch" size={14} /></span>
 			</button>
 		{:else}
