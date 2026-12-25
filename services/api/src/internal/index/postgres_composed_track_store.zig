@@ -745,10 +745,11 @@ const artist_query = pagedQuery(artist_policy ++ track_tag_sql.filter, "$6::bigi
 
 const artist_after_query = pagedQuery(artist_policy ++ track_tag_sql.filter ++ afterCursor("$6", "$7"), "$8::bigint");
 
+/// Starts from the person's likes: with more joins than Postgres will reorder
+/// (join_collapse_limit), it otherwise reads the whole catalog to find them.
 const liked_joined_projection = "SELECT\n" ++ projected_columns ++
     \\, viewer_like.liked_at_us, viewer_like.like_uri
-++ "\n" ++ projected_from ++ "\n" ++
-    \\JOIN (
+    \\FROM (
     \\  SELECT DISTINCT ON (likes.subject_uri)
     \\    likes.subject_uri, likes.record_uri AS like_uri,
     \\    likes.record_created_at_us AS liked_at_us
@@ -758,8 +759,9 @@ const liked_joined_projection = "SELECT\n" ++ projected_columns ++
     \\  ORDER BY likes.subject_uri,
     \\    likes.record_created_at_us DESC, likes.record_uri DESC
     \\) AS viewer_like
-    \\  ON viewer_like.subject_uri = v.record_uri
-;
+    \\JOIN plyr_index.track_records AS v
+    \\  ON v.record_uri = viewer_like.subject_uri
+++ "\n" ++ projected_joins;
 
 const liked_policy = common_policy ++
     \\  AND v.collection = $1

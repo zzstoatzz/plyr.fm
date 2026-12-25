@@ -11,6 +11,8 @@ const TrackStore = track_store.TrackStore;
 /// about 3 KB each, and a reread briefly holds two sets on a 256 MB machine.
 /// a larger catalog is listed from the database again
 pub const max_tracks = 10_000;
+/// how long to leave a catalog that was too large before reading it again
+const too_large_seconds = 10 * 60;
 /// how long past its time a set still answers while the database can't
 const stale_seconds = 5 * 60;
 
@@ -120,6 +122,8 @@ pub const Catalog = struct {
     mutex: std.Io.Mutex = .init,
     current: ?*Snapshot = null,
     loading: bool = false,
+    /// the last read found more than `max_tracks`
+    too_large: bool = false,
     next_load: i64 = std.math.minInt(i64),
 
     pub fn init(allocator: std.mem.Allocator, io: std.Io) Catalog {
@@ -142,7 +146,7 @@ pub const Catalog = struct {
             self.mutex.lockUncancelable(self.io);
             self.loading = false;
             // a failed read waits its turn too, so a struggling database isn't asked again at once
-            self.next_load = now + ttl_seconds;
+            self.next_load = now + if (self.too_large) too_large_seconds else ttl_seconds;
             if (loaded) |snapshot| {
                 if (self.current) |old| {
                     old.replaced = true;
@@ -172,7 +176,8 @@ pub const Catalog = struct {
             self.destroy(snapshot);
             return null;
         };
-        if (entries.len > max_tracks) {
+        self.too_large = entries.len > max_tracks;
+        if (self.too_large) {
             std.log.warn("catalog is past {d} tracks; listing from the database", .{max_tracks});
             self.destroy(snapshot);
             return null;
@@ -218,14 +223,15 @@ pub fn expectSamePages(allocator: std.mem.Allocator, source: TrackStore, collect
 const FakeSource = struct {
     reads: usize = 0,
     down: bool = false,
+    tracks: usize = 0,
 
     fn store(self: *FakeSource) TrackStore {
         return .{ .context = self, .get_by_uri_fn = Snapshot.noTrack, .list_public_fn = Snapshot.listOpaque, .ready_fn = Snapshot.isReady, .catalog_fn = read };
     }
-    fn read(context: *anyopaque, _: std.mem.Allocator, _: []const u8, _: usize) TrackStore.Error![]track_store.CatalogEntry {
+    fn read(context: *anyopaque, allocator: std.mem.Allocator, _: []const u8, _: usize) TrackStore.Error![]track_store.CatalogEntry {
         const self: *FakeSource = @ptrCast(@alignCast(context));
         self.reads += 1;
-        return if (self.down) error.IndexUnavailable else &.{};
+        return if (self.down) error.IndexUnavailable else allocator.alloc(track_store.CatalogEntry, self.tracks);
     }
 };
 
@@ -247,6 +253,18 @@ test "the catalog is reread when due, and an old one answers while the database 
     for (0..3) |_| catalog.release(catalog.acquire(fake.store(), "c", 140, 20).?);
     try std.testing.expectEqual(3, fake.reads);
     try std.testing.expect(catalog.acquire(fake.store(), "c", 120 + 20 + stale_seconds, 20) == null);
+}
+
+test "a catalog too large to hold is left alone for a while" {
+    var fake: FakeSource = .{ .tracks = max_tracks + 1 };
+    var catalog: Catalog = .init(std.testing.allocator, std.testing.io);
+    defer catalog.deinit();
+    for ([_]i64{ 100, 120, 100 + too_large_seconds - 1 }) |now| try std.testing.expect(catalog.acquire(fake.store(), "c", now, 20) == null);
+    try std.testing.expectEqual(1, fake.reads);
+    fake.tracks = 0;
+    catalog.release(catalog.acquire(fake.store(), "c", 100 + too_large_seconds, 20).?);
+    catalog.release(catalog.acquire(fake.store(), "c", 120 + too_large_seconds, 20).?);
+    try std.testing.expectEqual(3, fake.reads);
 }
 
 test "tags beyond ASCII are left to the database" {

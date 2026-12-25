@@ -94,27 +94,32 @@ const ai_artist_filter =
 
 // Ranked by weighted likes (see like_weight_sql.zig), so one person liking
 // the whole catalog can't flatten the chart; ties fall to the raw counts.
+//
+// The page walks tracks from the top score down, looking each one up, and
+// stops at the limit. OFFSET 0 keeps Postgres from turning that into a join:
+// it takes the listing rules to leave one track when they leave nearly all,
+// and then compares every track with every liked track (38 s at 15,000).
 const chart_query =
     \\WITH like_days AS MATERIALIZED (
-++ like_weight.dailyCounts("$3", "$4::bigint") ++ "\n" ++
+++ like_weight.overBudgetDays("$3", "$4::bigint") ++ "\n" ++
     \\),
     \\weighted_likes AS MATERIALIZED (
-    \\  SELECT DISTINCT ON (likes.owner_did, likes.subject_uri) likes.owner_did, likes.subject_uri,
-++ "    " ++ like_weight.weight("like_days") ++ " AS weight\n" ++
+    \\  SELECT likes.owner_did, likes.subject_uri,
+++ "    max(" ++ like_weight.weight("like_days") ++ ") AS weight\n" ++
     \\  FROM plyr_index.like_records AS likes
 ++ "\n  " ++ like_weight.joinDay("like_days", "likes.owner_did", like_weight.datedUs("likes")) ++ "\n" ++
     \\  JOIN plyr_index.account_availability AS liker_account
     \\    ON liker_account.repo_did = likes.owner_did AND liker_account.available
     \\  WHERE likes.collection = $3 AND NOT likes.deleted AND likes.record_created_at_us IS NOT NULL
 ++ "\n    AND ($4::bigint IS NULL OR " ++ like_weight.datedUs("likes") ++ " >= $4::bigint)\n" ++
-    \\  ORDER BY likes.owner_did, likes.subject_uri, weight DESC
+    \\  GROUP BY likes.owner_did, likes.subject_uri
     \\),
     \\period_likes AS MATERIALIZED (
     \\  SELECT subject_uri, count(*)::bigint AS like_count, sum(weight) AS score
     \\  FROM weighted_likes GROUP BY subject_uri
     \\),
     \\ranked_likes AS MATERIALIZED (
-    \\  SELECT counts.subject_uri,
+    \\  SELECT counts.subject_uri AS record_uri,
     \\    CASE WHEN $4::bigint IS NULL THEN counts.like_count
     \\      ELSE COALESCE(period_likes.like_count, 0) END AS period_like_count,
     \\    counts.like_count AS all_time_like_count,
@@ -125,13 +130,19 @@ const chart_query =
     \\  WHERE counts.collection = $3
     \\),
     \\page AS MATERIALIZED (
-    \\  SELECT v.record_uri, ranked_likes.score, ranked_likes.period_like_count, ranked_likes.all_time_like_count
+    \\  SELECT ranked.*
+    \\  FROM (
+    \\    SELECT * FROM ranked_likes WHERE period_like_count > 0
+    \\    ORDER BY score DESC, period_like_count DESC, all_time_like_count DESC, record_uri ASC
+    \\  ) AS ranked
+    \\  CROSS JOIN LATERAL (
+    \\    SELECT 1
 ++ "\n" ++ composed.page_from ++ "\n" ++
-    \\JOIN ranked_likes ON ranked_likes.subject_uri = v.record_uri
-    \\WHERE ranked_likes.period_like_count > 0
+    \\WHERE v.record_uri = ranked.record_uri
 ++ "\n" ++ composed.discovery_policy ++ "\n" ++ ai_artist_filter ++ "\n" ++
-    \\ORDER BY ranked_likes.score DESC, ranked_likes.period_like_count DESC,
-    \\  ranked_likes.all_time_like_count DESC, v.record_uri ASC
+    \\    OFFSET 0
+    \\  ) AS listed
+    \\ORDER BY ranked.score DESC, ranked.period_like_count DESC, ranked.all_time_like_count DESC, ranked.record_uri ASC
     \\LIMIT $5::bigint
     \\)
     \\SELECT

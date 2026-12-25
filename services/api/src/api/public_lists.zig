@@ -1,8 +1,10 @@
-//! `listTracks` and `getTags`, answered from a short-lived copy: the tag list
-//! as text, and tracks for any mix of tags from the catalog held in memory
-//! (catalog.zig). Both read the same for everyone, and on 2026-12-22 a crawler opening every combination of
-//! tags on the site, about thirty reads a second, took every database
-//! connection and stopped the api.
+//! Lists that read the same for everyone, answered from a short-lived copy:
+//! tags, charts, playlists and suggestions as text, and tracks for any mix of
+//! tags from the catalog held in memory (catalog.zig). On 2026-12-22 a crawler
+//! opening every combination of tags on the site, about thirty reads a second,
+//! took every database connection and stopped the api. The charts do it with
+//! listeners alone: with ten times the tracks and likes of 2026-12 the home
+//! page's two take over a second of a database core each time they are read.
 
 const std = @import("std");
 const Exchange = @import("exchange.zig").Exchange;
@@ -25,6 +27,10 @@ const max_reading = 16;
 
 pub const Copies = struct {
     cache: TextCache,
+    /// one per seed, so they are kept apart and can't push the shared lists out
+    suggestions: TextCache,
+    /// held across a read: however many ask, one list of each kind is read at a time
+    loading: std.enums.EnumArray(List, std.Io.Mutex) = .initFill(.init),
     catalog: catalog_module.Catalog,
     /// 0 keeps nothing, as local runs and tests expect to list what they just wrote
     ttl_seconds: i64,
@@ -41,23 +47,57 @@ pub const Copies = struct {
     }
 
     pub fn init(allocator: std.mem.Allocator, io: std.Io, ttl_seconds: i64) Copies {
-        return .{ .cache = .init(allocator, io, capacity), .catalog = .init(allocator, io), .ttl_seconds = ttl_seconds };
+        return .{ .cache = .init(allocator, io, capacity), .suggestions = .init(allocator, io, capacity), .catalog = .init(allocator, io), .ttl_seconds = ttl_seconds };
     }
 
     pub fn deinit(self: *Copies) void {
         self.cache.deinit();
+        self.suggestions.deinit();
         self.catalog.deinit();
     }
 };
 
-const List = enum { tracks, tags };
+pub const List = enum {
+    tracks,
+    tags,
+    chart,
+    playlists,
+    suggestions,
+
+    /// how many times `ttl_seconds` a copy is kept: longer for what costs more
+    /// to read. It is also how long a track taken down can still be listed
+    fn lifetimes(self: List) i64 {
+        return switch (self) {
+            .tracks, .playlists => 1,
+            .tags, .chart, .suggestions => 3,
+        };
+    }
+};
 
 pub fn tracks(request: *Exchange, allocator: std.mem.Allocator, io: std.Io, copies: ?*Copies, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !void {
     // an artist who just published reads their own list back, so that one is never a copy
     const own = std.mem.find(u8, request.target, "artist_did=") != null;
     if (!own) if (copies) |shared| if (try fromCatalog(request, allocator, io, shared, store, collection, cors, request_id)) return;
-    return answer(.tracks, request, allocator, io, if (own) null else copies, store, collection, cors, request_id);
+    return answer(.tracks, request, allocator, io, if (own) null else copies, Tracks{ .store = store, .collection = collection }, cors, request_id);
 }
+
+const Tracks = struct {
+    store: ?TrackStore,
+    collection: []const u8,
+
+    pub fn read(self: Tracks, allocator: std.mem.Allocator, target: []const u8) list_tracks.Result {
+        return list_tracks.execute(allocator, self.store, self.collection, target);
+    }
+};
+
+const Tags = struct {
+    store: ?TrackStore,
+    collection: []const u8,
+
+    pub fn read(self: Tags, allocator: std.mem.Allocator, target: []const u8) list_tags.Result {
+        return list_tags.execute(allocator, self.store, self.collection, target);
+    }
+};
 
 /// false when the catalog can't answer this one and the database has to
 fn fromCatalog(request: *Exchange, allocator: std.mem.Allocator, io: std.Io, shared: *Copies, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !bool {
@@ -76,28 +116,37 @@ fn fromCatalog(request: *Exchange, allocator: std.mem.Allocator, io: std.Io, sha
 }
 
 pub fn tags(request: *Exchange, allocator: std.mem.Allocator, io: std.Io, copies: ?*Copies, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !void {
-    return answer(.tags, request, allocator, io, copies, store, collection, cors, request_id);
+    return answer(.tags, request, allocator, io, copies, Tags{ .store = store, .collection = collection }, cors, request_id);
 }
 
-fn answer(comptime which: List, request: *Exchange, allocator: std.mem.Allocator, io: std.Io, copies: ?*Copies, store: ?TrackStore, collection: []const u8, cors: response.CorsPolicy, request_id: []const u8) !void {
+/// Answers from the copy of this list when there is one, else from
+/// `source.read`. An out-of-date copy keeps answering while one request
+/// rereads it. Only for lists that don't depend on who asks.
+pub fn answer(comptime which: List, request: *Exchange, allocator: std.mem.Allocator, io: std.Io, copies: ?*Copies, source: anytype, cors: response.CorsPolicy, request_id: []const u8) !void {
     const kept = if (copies) |shared| (if (shared.ttl_seconds > 0) shared else null) else null;
     const now = std.Io.Clock.real.now(io).toSeconds();
     const query = if (std.mem.findScalar(u8, request.target, '?')) |at| request.target[at + 1 ..] else "";
     const key = try allocator.print("{s}?{s}", .{ @tagName(which), query });
-    const old = if (kept) |shared| try shared.cache.getStale(allocator, key, now, stale_seconds) else null;
+    const cache = if (kept) |shared| (if (which == .suggestions) &shared.suggestions else &shared.cache) else null;
+    const old = if (cache) |texts| try texts.getStale(allocator, key, now, stale_seconds) else null;
     if (old) |copy| if (!copy.stale) return response.json(request, .ok, copy.text, request_id, cors);
 
     if (kept) |shared| if (!shared.startReading()) return unavailable(request, old, cors, request_id);
     defer if (kept) |shared| shared.doneReading();
 
-    const result = switch (which) {
-        .tracks => list_tracks.execute(allocator, store, collection, request.target),
-        .tags => list_tags.execute(allocator, store, collection, request.target),
+    const loading = if (kept) |shared| shared.loading.getPtr(which) else null;
+    if (loading) |mutex| if (!mutex.tryLock()) {
+        if (old) |copy| return response.json(request, .ok, copy.text, request_id, cors);
+        mutex.lockUncancelable(io);
     };
-    switch (result) {
+    defer if (loading) |mutex| mutex.unlock(io);
+    // another request may have read it while this one waited
+    if (cache) |texts| if (try texts.get(allocator, key, now)) |text| return response.json(request, .ok, text, request_id, cors);
+
+    switch (source.read(allocator, request.target)) {
         .found => |value| {
             const body = try std.json.Stringify.valueAlloc(allocator, value, .{});
-            if (kept) |shared| if (body.len <= max_kept_bytes) shared.cache.put(key, body, now + shared.ttl_seconds, now);
+            if (kept) |shared| if (body.len <= max_kept_bytes) cache.?.put(key, body, now + shared.ttl_seconds * which.lifetimes(), now);
             try response.json(request, .ok, body, request_id, cors);
         },
         .invalid_request => try response.apiError(request, .invalid_request, request_id, cors),
@@ -179,6 +228,24 @@ test "an expired copy answers while the database can't" {
     try std.testing.expectEqual(.ok, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=5"));
     try std.testing.expectEqual(1, fake.reads);
     try std.testing.expectEqual(.service_unavailable, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=6"));
+}
+
+test "while one request rereads a list the rest get the old copy" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var copies: Copies = .init(std.testing.allocator, std.testing.io, 60);
+    defer copies.deinit();
+    const now = std.Io.Clock.real.now(std.testing.io).toSeconds();
+    copies.cache.put("tags?limit=5", "{}", now - 1, now - 61);
+    var fake: FakeStore = .{};
+    const reading = copies.loading.getPtr(.tags);
+    reading.lockUncancelable(std.testing.io);
+    try std.testing.expectEqual(.ok, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=5"));
+    try std.testing.expectEqual(0, fake.reads);
+    reading.unlock(std.testing.io);
+    for (0..2) |_| try std.testing.expectEqual(.ok, try ask(arena, .tags, &copies, &fake, "/xrpc?limit=5"));
+    try std.testing.expectEqual(1, fake.reads);
 }
 
 test "past the limit a list answers from its old copy or not at all, and an artist's own list still reads" {

@@ -238,7 +238,7 @@ const sql =
     \\  SELECT * FROM likes WHERE $2::int IS NULL OR at >= (SELECT start_at FROM bounds)
     \\),
     \\like_days AS MATERIALIZED (
-++ like_weight.dailyCounts("$4", "(SELECT min(dated_us) FROM in_likes)") ++ "\n" ++
+++ like_weight.overBudgetDays("$4", "(SELECT min(dated_us) FROM in_likes)") ++ "\n" ++
     \\),
     \\in_adds AS (
     \\  SELECT * FROM adds WHERE $2::int IS NULL OR at >= (SELECT start_at FROM bounds)

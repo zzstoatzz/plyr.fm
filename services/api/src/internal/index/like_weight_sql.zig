@@ -15,26 +15,28 @@ pub fn datedUs(comptime alias: []const u8) []const u8 {
     return "LEAST(" ++ alias ++ ".record_created_at_us, " ++ alias ++ ".indexed_at_us)";
 }
 
-/// A CTE body: live likes per person per UTC day, for `collection`, from the
-/// day holding `since_us` (a bigint SQL expression, NULL for all time).
+/// A CTE body: the UTC days on which a person went past `daily_budget`, with
+/// how many live likes they made, for `collection`, from the day holding
+/// `since_us` (a bigint SQL expression, NULL for all time). Most people never
+/// have such a day, so joining it back costs next to nothing.
 /// createdAt bounds the scan too, since a like is never dated after it.
-pub fn dailyCounts(comptime collection: []const u8, comptime since_us: []const u8) []const u8 {
+pub fn overBudgetDays(comptime collection: []const u8, comptime since_us: []const u8) []const u8 {
     const day_start = "(" ++ since_us ++ ") / 86400000000 * 86400000000";
     return "SELECT d.owner_did, " ++ datedUs("d") ++ " / 86400000000 AS day, count(*)::float8 AS likes\n" ++
         "  FROM plyr_index.like_records AS d\n" ++
         "  WHERE d.collection = " ++ collection ++ " AND NOT d.deleted AND d.record_created_at_us IS NOT NULL\n" ++
         "    AND (" ++ since_us ++ " IS NULL OR (d.record_created_at_us >= " ++ day_start ++
         " AND " ++ datedUs("d") ++ " >= " ++ day_start ++ "))\n" ++
-        "  GROUP BY 1, 2";
+        "  GROUP BY 1, 2 HAVING count(*) > " ++ daily_most;
 }
 
-/// Joins `days` (a dailyCounts CTE) to a like by its owner and datedUs.
+/// Joins `days` (an overBudgetDays CTE) to a like by its owner and datedUs.
 pub fn joinDay(comptime days: []const u8, comptime owner: []const u8, comptime dated_us: []const u8) []const u8 {
-    return "JOIN " ++ days ++ " ON " ++ days ++ ".owner_did = " ++ owner ++ " AND " ++
+    return "LEFT JOIN " ++ days ++ " ON " ++ days ++ ".owner_did = " ++ owner ++ " AND " ++
         days ++ ".day = " ++ dated_us ++ " / 86400000000";
 }
 
-/// Weight of one like, from its joined day.
+/// Weight of one like, from its joined day if that went over.
 pub fn weight(comptime days: []const u8) []const u8 {
-    return "LEAST(1.0, " ++ daily_budget ++ " / " ++ days ++ ".likes)";
+    return "COALESCE(" ++ daily_budget ++ " / " ++ days ++ ".likes, 1.0)";
 }

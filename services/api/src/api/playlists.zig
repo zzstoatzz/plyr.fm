@@ -4,32 +4,37 @@ const get_playlist = @import("../internal/application/get_playlist.zig");
 const list_playlists = @import("../internal/application/list_playlists.zig");
 const VerifiedListStore = @import("../internal/index/verified_list_store.zig").VerifiedListStore;
 const response = @import("response.zig");
+const public_lists = @import("public_lists.zig");
 
 pub fn list(
     request: *Exchange,
     allocator: std.mem.Allocator,
+    io: std.Io,
+    copies: ?*public_lists.Copies,
     store: ?VerifiedListStore,
     list_collection: []const u8,
     profile_collection: []const u8,
     cors: response.CorsPolicy,
     request_id: []const u8,
 ) !void {
-    switch (list_playlists.execute(
-        allocator,
-        store,
-        list_collection,
-        profile_collection,
-        request.target,
-    )) {
-        .found => |value| {
-            const body = try std.json.Stringify.valueAlloc(allocator, value, .{});
-            try response.json(request, .ok, body, request_id, cors);
-        },
-        .invalid_request => try response.apiError(request, .invalid_request, request_id, cors),
-        .internal_error => try response.apiError(request, .internal_error, request_id, cors),
-        .unavailable => try response.apiError(request, .service_unavailable, request_id, cors),
-    }
+    // someone's own page reads back the playlist they just made, so that one is never a copy
+    const own = std.mem.find(u8, request.target, "owner_did=") != null;
+    try public_lists.answer(.playlists, request, allocator, io, if (own) null else copies, Playlists{
+        .store = store,
+        .list_collection = list_collection,
+        .profile_collection = profile_collection,
+    }, cors, request_id);
 }
+
+const Playlists = struct {
+    store: ?VerifiedListStore,
+    list_collection: []const u8,
+    profile_collection: []const u8,
+
+    pub fn read(self: Playlists, allocator: std.mem.Allocator, target: []const u8) list_playlists.Result {
+        return list_playlists.execute(allocator, self.store, self.list_collection, self.profile_collection, target);
+    }
+};
 
 pub fn get(
     request: *Exchange,

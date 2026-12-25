@@ -418,14 +418,12 @@ const header_columns =
 ;
 
 const collection_joins =
-    \\FROM plyr_index.list_records AS records
+    \\FROM page
+    \\JOIN plyr_index.list_records AS records ON records.record_uri = page.record_uri
     \\LEFT JOIN plyr_index.legacy_album_covers AS legacy_cover
     \\  ON records.list_type = 'album' AND legacy_cover.record_uri = records.record_uri
     \\JOIN plyr_index.account_availability AS owner_aa
-    \\  ON owner_aa.repo_did = records.owner_did AND owner_aa.available
-    \\  -- kept off listings by a moderator (postgres_log.zig); its page still works
-    \\  AND NOT EXISTS (SELECT 1 FROM plyr_index.list_policies AS list_pol
-    \\    WHERE list_pol.record_uri = records.record_uri AND list_pol.moderation_decision = 'exclude')
+    \\  ON owner_aa.repo_did = records.owner_did
     \\LEFT JOIN plyr_index.actor_identities AS owner_a
     \\  ON owner_a.did = records.owner_did
     \\LEFT JOIN plyr_index.profile_records AS owner_p
@@ -464,7 +462,14 @@ const collection_select = "SELECT\n" ++ header_columns ++ "\n" ++
     \\  , (array_agg(v.image_url ORDER BY members.position) FILTER (WHERE v.image_url IS NOT NULL AND aa.repo_did IS NOT NULL AND a.did IS NOT NULL))[1]
 ;
 
-const collection_where =
+const collection_page =
+    \\SELECT records.record_uri
+    \\FROM plyr_index.list_records AS records
+    \\JOIN plyr_index.account_availability AS owner_aa
+    \\  ON owner_aa.repo_did = records.owner_did AND owner_aa.available
+    \\  -- kept off listings by a moderator (postgres_log.zig); its page still works
+    \\  AND NOT EXISTS (SELECT 1 FROM plyr_index.list_policies AS list_pol
+    \\    WHERE list_pol.record_uri = records.record_uri AND list_pol.moderation_decision = 'exclude')
     \\WHERE records.collection = $1 AND records.list_type = $3
     \\  AND ($4::text IS NULL OR records.owner_did = $4) AND NOT records.deleted
     \\  AND records.record_created_at_us IS NOT NULL
@@ -474,23 +479,25 @@ const collection_group =
     \\GROUP BY records.record_uri, owner_aa.evidence_source, owner_a.did, owner_p.record_uri, legacy_cover.cover_url
 ;
 
-const collection_query = collection_select ++ "\n" ++ collection_joins ++ "\n" ++
-    collection_where ++ "\n" ++ collection_group ++ "\n" ++
-    \\ORDER BY records.record_created_at_us DESC, records.record_uri DESC
-    \\LIMIT $5::bigint
-;
+const collection_order = "ORDER BY records.record_created_at_us DESC, records.record_uri DESC";
 
-const collection_after_query = collection_select ++ "\n" ++ collection_joins ++ "\n" ++
-    collection_where ++ "\n" ++
+/// Picks the page before opening each list, so a page costs its own lists'
+/// tracks and not every list's.
+fn collectionQuery(comptime after: []const u8, comptime limit: []const u8) []const u8 {
+    return "WITH page AS MATERIALIZED (\n" ++ collection_page ++ after ++ "\n" ++ collection_order ++ "\nLIMIT " ++ limit ++ "::bigint\n)\n" ++
+        collection_select ++ "\n" ++ collection_joins ++ "\n" ++ collection_group ++ "\n" ++ collection_order;
+}
+
+const collection_query = collectionQuery("", "$5");
+
+const collection_after_query = collectionQuery(
+    \\
     \\  AND (
     \\    records.record_created_at_us < $5::bigint
     \\    OR (records.record_created_at_us = $5::bigint
     \\      AND records.record_uri < $6)
     \\  )
-++ "\n" ++ collection_group ++ "\n" ++
-    \\ORDER BY records.record_created_at_us DESC, records.record_uri DESC
-    \\LIMIT $7::bigint
-;
+, "$7");
 
 const detail_query = "SELECT\n" ++ header_columns ++ "\n" ++
     \\  , members.position
