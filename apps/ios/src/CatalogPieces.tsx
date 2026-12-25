@@ -1,7 +1,8 @@
 import { OFFLINE, PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { readableError } from '@plyr/next-core/api-errors';
 import { useUnblocked, useUnblocks, useWithoutBlocked } from './moderation/blocking';
-import { artworkSources, collectionArtwork } from '@plyr/next-core/artwork';
+import { collectionArtwork } from '@plyr/next-core/artwork';
+import { coverSources } from './cover-sources';
 import { MusicNote as Music2, UserCircle as UserRound } from './icons';
 import { Text } from './Text';
 import { Link, type Href } from 'expo-router';
@@ -208,7 +209,7 @@ export function Cover({ uri, size = 48, round = false, radius = 8, instant = fal
   const waits = useContext(CoverWaits);
   const asked = useRef(false);
   if (!waits) asked.current = true;
-  const sources = uri && /^https?:\/\//i.test(uri) ? artworkSources(uri, size, PixelRatio.get()) : [];
+  const sources = coverSources(uri, size, PixelRatio.get());
   // A resized or thumbnail rendition that fails falls back to the original, and the first rendition
   // is asked for once more past any cached failure, before the placeholder.
   const [failed, setFailed] = useState<{ uri?: string | null; count: number }>({ count: 0 });
