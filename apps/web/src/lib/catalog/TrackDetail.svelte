@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import TrackCollections from '$lib/collections/TrackCollections.svelte';
 	import type { Track } from '@plyr/next-core/api';
+	import { listenBlock } from '@plyr/next-core/listen-blocked';
 	import type { Snippet } from 'svelte';
 	import { accessLabel } from '@plyr/next-core/access/label';
 	import { authConfig } from '$lib/auth-config';
@@ -170,6 +171,7 @@
 				{/if}
 			</div>
 			{#if canDiscuss}<TrackCollections {track} {transport} {purchase} />{:else}<div class="actions">{@render transport()}</div>{/if}
+			{#if active && player.error && listenBlock(player.error)}<p class="state" role="status"><PlaybackProblem message={player.error} {track} /></p>{:else if active && player.preparing}<p class="state" role="status">preparing…</p>{/if}
 			{#if closedToMe && !owned.current}<WaysIn {track} {offer} {support} bind:admitted={waysAdmitted} bind:rules={waysRules} />{/if}
 			{#if track.metadata.tags?.length}
 				<nav class="tags" aria-label="Tags" data-testid="track-tags">
@@ -195,7 +197,6 @@
 				{@render ownerActions()}
 			{/if}
 			{#if sharedTrack === track.id}<p role="status">link copied</p>{/if}
-			{#if active && player.error}<p class="state" role="status"><PlaybackProblem message={player.error} {track} /></p>{:else if active && player.preparing}<p class="state" role="status">preparing…</p>{/if}
 		</section>
 
 		{#if (canDiscuss && likedBy.people.length) || track.metadata.description || (canDiscuss && commentsEnabled)}

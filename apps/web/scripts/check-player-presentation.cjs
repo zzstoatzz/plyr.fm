@@ -60,6 +60,50 @@ async function dockAtTextSizes(browser, origin) {
   console.log('390px larger text sizes: the dock keeps its title readable beside the heart');
 }
 
+// the row and the dock agree about a press: pause while its audio is on its way, play after it failed, and the next press tries again
+async function dockFollowsPress(browser, origin) {
+  const { context, page, errors } = await setup(browser, 390, 760, { phone: true, scheme: 'light' });
+  let answer;
+  const arrives = () => new Promise(resolve => { answer = resolve; });
+  let next = arrives();
+  try {
+    await page.route(url => url.pathname === '/audio.wav', async route => { if (await next) await route.fallback(); else await route.fulfill({ status: 403 }); });
+    await page.goto(origin);
+    const row = page.getByTestId('home-track-row').first();
+    const dock = page.getByTestId('player-dock');
+    const agree = async (name, when) => {
+      await row.getByRole('button', { name: new RegExp(`^${name} `) }).waitFor();
+      assert.equal(await dock.locator('.toggle').getAttribute('aria-label'), name, `the dock says ${name} like the row does ${when}`);
+    };
+    await row.getByRole('button', { name: /^Play / }).click();
+    await dock.waitFor();
+    await agree('Pause', 'while a pressed track loads');
+    await dock.locator('.toggle').click();
+    await agree('Play', 'after a pause before it started');
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByText('could not start playback').count(), 0, 'a pause before the first sound is not a failure');
+    await dock.locator('.toggle').click();
+    await agree('Pause', 'when it is pressed again');
+    answer(false);
+    await agree('Play', 'after it failed to load');
+    next = Promise.resolve(true);
+    await dock.locator('.toggle').click();
+    await page.waitForFunction(() => /0:0[1-9]/.test(document.querySelector('.mobile-time')?.textContent ?? ''));
+    await agree('Pause', 'once the next press plays it');
+    await page.getByTestId('toast').waitFor({ state: 'detached', timeout: 1000 });
+    // a phone's player bar covers the end of a long track page, so a failure there is told in the toast too
+    next = Promise.resolve(false);
+    await page.goto(`${origin}/track/${tracks[0].id}`);
+    await page.locator('.play[data-play-state]').click();
+    await page.getByTestId('toast').getByText(/^could not/).click({ trial: true });
+    assert.deepEqual(errors, []);
+  } finally {
+    answer(true);
+    await context.close();
+  }
+  console.log('390px: the dock and the row agree while a pressed track loads, is paused, fails and is tried again');
+}
+
 async function verify(browser, origin, width, scheme) {
   const phone = width === 390;
   const height = phone ? 760 : 900;
@@ -348,6 +392,7 @@ async function verify(browser, origin, width, scheme) {
   const browser = await chromium.launch();
   try {
     await dockAtTextSizes(browser, origin);
+    await dockFollowsPress(browser, origin);
     for (const width of [390, 1280]) for (const scheme of ['light', 'dark']) await verify(browser, origin, width, scheme);
   } finally {
     await browser.close();

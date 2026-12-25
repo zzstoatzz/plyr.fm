@@ -332,9 +332,9 @@
 		{@const now = player.current}
 		{@const nowPlaying = player.playingAnywhere}
 		<section class="hero" aria-labelledby="queue-current">
-			<button class="hero-cover" class:playing={nowPlaying} type="button" aria-label={`${nowPlaying ? 'Pause' : 'Play'} ${now.metadata.title}`} onclick={() => player.toggle()}>
+			<button class="hero-cover" class:playing={nowPlaying} type="button" aria-label={`${player.showsPause ? 'Pause' : 'Play'} ${now.metadata.title}`} onclick={() => player.toggle()}>
 				<Artwork src={trackArtwork(now)} eager />
-				<span class="play hero-play"><Icon name={nowPlaying ? 'pause' : 'play'} size={26} /></span>
+				<span class="play hero-play"><Icon name={player.showsPause ? 'pause' : 'play'} size={26} /></span>
 			</button>
 			<div class="hero-meta">
 				<h2 id="queue-current">{#if nowPlaying}<PlayingWave />{/if}now playing</h2>

@@ -147,7 +147,7 @@
 				<div class="condensed" data-testid="now-playing-condensed">
 					<div class="mini"><Artwork src={trackArtwork(current)} /></div>
 					<div class="mini-copy"><strong class="truncate">{current.metadata.title}</strong><span class="truncate">{artistName(current)}</span></div>
-					<button type="button" class="icon-button" aria-label={playing ? 'Pause' : player.liveStation ? 'Listen live' : 'Play'} onclick={() => player.toggle()}><Icon name={playing ? 'pause' : 'play'} size={18} /></button>
+					<button type="button" class="icon-button" aria-label={player.showsPause ? 'Pause' : player.liveStation ? 'Listen live' : 'Play'} onclick={() => player.toggle()}><Icon name={player.showsPause ? 'pause' : 'play'} size={18} /></button>
 				</div>
 			{:else}<span>{player.liveStation ? `live · ${player.liveStation.label} radio` : 'now playing'}</span>{/if}
 			<span class="end-controls">

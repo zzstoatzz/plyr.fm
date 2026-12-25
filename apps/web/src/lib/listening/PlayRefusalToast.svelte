@@ -14,7 +14,7 @@
 
 	// every failed play says why in one toast, with the one thing to do about it: rows and the dock stay their size
 	const KEY = 'play-refusal';
-
+	let failed: string | undefined; // the track the toast is about
 	function run(action: PlayRefusalAction, track: Track) {
 		if (action.kind === 'buy') window.open(action.url, '_blank', 'noopener,noreferrer');
 		else if (action.kind === 'sign-in') void goto(resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: trackHref(track) }));
@@ -22,6 +22,7 @@
 	}
 
 	function show(error: string, track: Track, found?: WayIn[]) {
+		failed = track.id;
 		const refusal = playRefusal(error, artistName(track), found);
 		toast.add(refusal.message, refusal.type, refusal.action ? 6000 : undefined, refusal.action && { label: refusal.action.label, run: () => run(refusal.action!, track) }, KEY);
 	}
@@ -29,10 +30,14 @@
 	$effect(() => {
 		const error = player.error;
 		const track = player.current;
+		if (!error && track && track.id === failed) { // pressed again: the old reason goes, a new one comes back if it fails again
+			failed = undefined;
+			untrack(() => toast.dismissKey(KEY));
+		}
 		if (!error || !track) return;
-		// now playing, the track's own page and the radio page already show the reason (and every way in)
-		if (untrack(() => player.nowPlaying || !!player.liveStation || page.url.pathname === trackHref(track))) return;
 		const block = listenBlock(error);
+		// now playing and the radio page show the reason themselves; the track's own page shows what a listener needs to get in
+		if (untrack(() => player.nowPlaying || !!player.liveStation || (block && page.url.pathname === trackHref(track)))) return;
 		if (block !== 'no-access' && block !== 'sign-in') {
 			untrack(() => show(error, track));
 			return;

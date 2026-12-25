@@ -90,6 +90,8 @@ class Player {
 	get elsewhere() { return this.localMode || this.#embedded ? undefined : this.snapshot.elsewhere; }
 	/** What play buttons show: sound here, or sound on the device that holds it. */
 	get playingAnywhere() { return this.elsewhere ? this.elsewhere.playing : this.playing; }
+	/** Whether the player's own play button shows pause: on air, or a press still starting, which a second press stops. */
+	get showsPause() { return this.liveStation ? this.liveListening : this.playingAnywhere || this.starting; }
 	get devices() { return this.localMode || this.#embedded ? [] : this.snapshot.devices; }
 	get clientId() { return this.#model.clientId; }
 	/** The open device that makes the sound, this one included. */
@@ -686,7 +688,7 @@ class Player {
 		audio.addEventListener('waiting', () => { if (!audio.paused) this.loading = true; });
 		audio.addEventListener('timeupdate', () => this.#setMediaPosition(audio));
 		audio.addEventListener('seeked', () => { this.#listening.settle(this.#token); this.#setMediaPosition(audio); });
-		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (audio.src) this.error = 'could not load this audio'; this.loading = false; });
+		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (audio.src) this.error = 'could not load this audio'; this.loading = false; audio.pause(); }); // a failed element still counts as playing until it's paused
 		audio.addEventListener('ended', () => {
 			if (this.liveStation) { if (!(this.#liveBroadcast && this.#reconnectBroadcast())) this.loading = this.liveListening; return; }
 			if (this.jam) { if (this.jam.canSeek) void this.next(); return; }
@@ -800,15 +802,23 @@ class Player {
 		this.#embedAnalysis?.activate();
 		const audio = this.#audio;
 		if (!audio?.src || !this.#mediaTrack) return;
+		if (audio.error) { // a failed element refuses every play until its source is loaded again
+			const at = audio.currentTime;
+			audio.load();
+			audio.currentTime = at;
+			this.loading = true;
+			this.error = undefined;
+		}
 		const source = this.#audioSource;
 		const playing = this.#startAt ? this.#ready().then(() => {
 			source?.signal.throwIfAborted();
 			this.#seekToStart();
 			return audio.play();
 		}) : audio.play();
-		void playing.catch(() => {
+		void playing.catch((cause: unknown) => {
 			if (source?.signal.aborted || (this.liveStation && !this.liveListening)) return;
 			this.loading = false;
+			if (!this.liveStation && cause instanceof DOMException && cause.name === 'AbortError') return; // paused before it started
 			if (this.liveStation) this.liveListening = false;
 			this.error = 'could not start playback. press play to try again.';
 		});
