@@ -36,6 +36,10 @@ RecentUploads: int = ResolveOptional(optional_value=UploadsInDay, default_value=
 StepFlagged: Optional[int] = JsonData(path='$.volume_step', required=False)
 VolumeStep: int = ResolveOptional(optional_value=StepFlagged, default_value=0)
 
+# the worker's first time meeting this track, by its own memory (plyr_moderation.uploads)
+MetFirst: Optional[bool] = JsonData(path='$.first_seen', required=False)
+FirstSeen: bool = ResolveOptional(optional_value=MetFirst, default_value=False)
+
 # this track was held for scan budget and has come round again to try
 HeldBefore: Optional[bool] = JsonData(path='$.held', required=False)
 Held: bool = ResolveOptional(optional_value=HeldBefore, default_value=False)

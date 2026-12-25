@@ -96,7 +96,10 @@ with `OSPREY_DRAIN_ONCE=true`.
 
 `rules/rules/index.sml` scans audio in plyr.fm's own store (`plyr-next-audio`):
 uploads, and its copies of blobs from records written straight to a PDS. Audio
-hosted anywhere else is scanned where it is, once, when the track is new (its
-record made in the day before the worker first sees it). Older tracks aren't,
-even when they are edited or indexed again. A link that can't be scanned is
-passed over at once, so it can't hold up other tracks.
+hosted anywhere else is scanned where it is, once, when the worker first meets
+the track. Tracks it already knows aren't, even when they are indexed again, nor
+are old uploads in the first plyr.fm's store, which it scanned itself. A link
+that can't be scanned is passed over at once, so it can't hold up other tracks.
+
+Whatever is passed over without a scan opens a review (`rule:unscanned`), once
+per record, that only a person closes. It stays in feeds meanwhile.

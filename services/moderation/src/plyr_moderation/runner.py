@@ -14,7 +14,7 @@ from collections import Counter
 from dataclasses import replace
 
 from .aliases import Aliases, Deferred
-from .rules import SCAN, Item, Rule, Verdict, judge
+from .rules import SCAN, UNSCANNED, Item, Rule, Verdict, judge
 from .store import Store
 from .triage import Config, Reader
 from .triage import verdict as read_verdict
@@ -24,8 +24,9 @@ log = logging.getLogger(__name__)
 
 def closable(item: Item) -> bool:
     """Triage may close only what the checks raised; a report someone made
-    always reaches a person, with Claude's read beside it."""
-    return all(o.action in ('flagged_by_scan', 'flagged_by_rule') for o in item.openings)
+    always reaches a person, with Claude's read beside it, and so does something
+    no check could get through, since Claude can't hear it either."""
+    return all(o.action in ('flagged_by_scan', 'flagged_by_rule') and o.actor != UNSCANNED for o in item.openings)
 
 
 def asks_about_alias(item: Item, rules: list[Rule], said: Verdict | None) -> bool:

@@ -189,6 +189,15 @@ INSERT INTO plyr_moderation.events (subject_uri, action, actor, reason)
 VALUES (%s, %s, %s, %s)
 """
 
+# one review per record, however often it comes round and fails again. flagged as a
+# rule's, not a scan's: nothing was heard, so the scan rules have nothing to judge
+INSERT_UNSCANNED = """
+INSERT INTO plyr_moderation.events (subject_uri, action, actor, reason)
+SELECT %(uri)s, 'flagged_by_rule', 'rule:unscanned', %(reason)s
+WHERE NOT EXISTS (SELECT 1 FROM plyr_moderation.events
+                  WHERE subject_uri = %(uri)s AND actor = 'rule:unscanned')
+"""
+
 INSERT_SCAN = """
 INSERT INTO plyr_moderation.scans (record_uri, record_cid, audio_url, recordings_found)
 VALUES (%s, %s, %s, %s)
@@ -240,6 +249,8 @@ class IndexedTrack:
     awaiting_copy: bool = False
     # the highest volume step already flagged on the account in the day
     volume_step: int = 0
+    # the worker has no record of this track from before, whatever date it carries
+    first_seen: bool = False
     # how this track counts toward its account's uploads, once weighed:
     # (seen_at_us, counted), recorded with the rest when it's finished
     upload: tuple[int, bool] | None = None
@@ -261,6 +272,7 @@ class IndexedTrack:
             'duration_seconds': self.duration_seconds,
             'recent_uploads': self.recent_uploads,
             'volume_step': self.volume_step,
+            'first_seen': self.first_seen,
             'artist_name': self.artist_name,
             'held': self.held,
             'awaiting_copy': self.awaiting_copy,
@@ -354,6 +366,12 @@ def plain_dsn(url: str) -> str:
     return f'{scheme.split("+", 1)[0]}{sep}{rest}'
 
 
+def unscanned(item: Indexed, attempts: int) -> dict[str, str]:
+    what = 'cover' if isinstance(item, IndexedCover) else 'audio'
+    tries = '1 try' if attempts == 1 else f'{attempts} tries'
+    return {'uri': item.uri, 'reason': f"its {what} couldn't be checked after {tries}"}
+
+
 class Store:
     def __init__(self, dsn: str, collection: str, list_collection: str = 'fm.plyr.list') -> None:
         self._dsn = plain_dsn(dsn)
@@ -430,7 +448,10 @@ class Store:
         record next meets late (a backfill, an account indexed for the first time)
         or meets again (a reconcile, a reprojection, an edit) isn't an upload burst.
         weighed as the track comes up, so the count includes every track recorded
-        before it."""
+        before it.
+
+        `first_seen` is the worker's own memory, not the record's date: it decides
+        whether audio hosted elsewhere is scanned (rules/index.sml)."""
         if track.held:
             return track
         now = now_us if now_us is not None else time.time_ns() // 1000
@@ -441,14 +462,14 @@ class Store:
                 return replace(track, recent_uploads=0)
             made = track.created_at_us if track.created_at_us is not None else tid_us(track.uri)
             if made is None or made <= now - DAY_US:
-                return replace(track, recent_uploads=0, upload=(now, False))
+                return replace(track, recent_uploads=0, first_seen=True, upload=(now, False))
             cur.execute(COUNT_UPLOADS, (track.did, now - DAY_US, track.uri))
             row = cur.fetchone()
             earlier = int(row[0]) if row else 0
             cur.execute(FLAGGED_STEP, (track.did,))
             row = cur.fetchone()
             step = int(row[0]) if row else 0
-        return replace(track, recent_uploads=earlier + 1, volume_step=step, upload=(now, True))
+        return replace(track, recent_uploads=earlier + 1, volume_step=step, first_seen=True, upload=(now, True))
 
     def covers_after(self, position: tuple[int, str], limit: int) -> list[IndexedCover]:
         conn = self._connection()
@@ -503,7 +524,8 @@ class Store:
         """count a failed run on the record at its cursor. returns whether it was passed over.
 
         a held track that keeps failing loses its hold, like a track passed over
-        on the walk: it isn't scanned, and discovery no longer waits for it."""
+        on the walk: it isn't scanned, and discovery no longer waits for it. either
+        way a review opens, so a person can look at what no scan could."""
         conn = self._connection()
         with conn, conn.cursor() as cur:
             if isinstance(item, HeldTrack):
@@ -512,6 +534,7 @@ class Store:
                 if row and int(row[0]) < MAX_ATTEMPTS:
                     return False
                 cur.execute(RELEASE_HOLD, (item.uri,))
+                cur.execute(INSERT_UNSCANNED, unscanned(item, int(row[0]) if row else 0))
                 return True
             cur.execute(COUNT_ATTEMPT, (item.cursor,))
             row = cur.fetchone()
@@ -520,4 +543,5 @@ class Store:
             if attempts < (1 if elsewhere else MAX_ATTEMPTS):
                 return False
             cur.execute(ADVANCE, (item.ready_at_us, item.uri, item.cursor))
+            cur.execute(INSERT_UNSCANNED, unscanned(item, attempts))
         return True

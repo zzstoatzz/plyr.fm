@@ -18,6 +18,8 @@ Mode = Literal['off', 'dry_run', 'on']
 # what each rule's `do` records in the moderation log
 ACTIONS = {'nothing wrong': 'acknowledged', 'allow': 'override_allow', 'keep off feeds': 'override_exclude'}
 SCAN = 'scan:audd'
+# osprey gave up on scanning it (services/osprey store.INSERT_UNSCANNED)
+UNSCANNED = 'rule:unscanned'
 MIX_SECONDS = 20 * 60
 FULL_SHARE = 0.9
 MIX_SHARE = 0.25
@@ -225,6 +227,8 @@ def what_to_decide(item: Item) -> str:
         return 'the cover check flagged its cover'
     if newest.actor == 'rule:volume':
         return 'lots of uploads from one account at once'
+    if newest.actor == UNSCANNED:
+        return f'{newest.reason or "it could not be checked"}, so nothing has checked it'
     return 'flagged automatically; no rule covers it'
 
 

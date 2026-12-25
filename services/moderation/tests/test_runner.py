@@ -332,6 +332,20 @@ def test_triage_never_closes_a_report(conn):
     assert verdict(conn, PART) == ('triage', 'acknowledged', 'dry_run', False)
 
 
+def test_what_no_scan_could_check_is_left_for_a_person(conn):
+    kye(conn)
+    conn.execute(
+        'INSERT INTO plyr_moderation.events (subject_uri, action, actor, reason) '
+        "VALUES (%s,'flagged_by_rule','rule:unscanned','its audio couldn''t be checked after 3 tries')",
+        (KYE_A,),
+    )
+    conn.commit()
+    reader = FakeReader({KYE_A: triage.Answer('nothing_wrong', True, 'fine')})
+    run(Store(conn), rules.load(), reader, triage.Config(mode='on'))
+    assert events(conn, KYE_A)[-1][:2] == ('flagged_by_rule', 'rule:unscanned')
+    assert verdict(conn, KYE_A) == ('triage', 'acknowledged', 'dry_run', False)
+
+
 def test_a_flag_after_the_allow_clears_nothing(conn):
     kye(conn)
     flag(conn, KYE_A, 'Vibrafox - Wonder (0:00-4:24)')

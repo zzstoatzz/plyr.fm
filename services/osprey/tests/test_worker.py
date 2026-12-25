@@ -11,7 +11,7 @@ from plyr_osprey.budget import PostgresBudget
 from plyr_osprey.image_scan import Verdict
 from plyr_osprey.store import MAX_ATTEMPTS, IndexedCover, Store
 from plyr_osprey.tracks import CURSORS, ModerationLogSink, TrackInputStream, Walk
-from tests.conftest import TEST_DATABASE_URL
+from tests.conftest import MIGRATIONS, TEST_DATABASE_URL
 from tests.test_rules import NEXT_AUDIO, played_through
 
 OTHER_AUDIO = 'https://plyr-next-audio.n8-3e9.workers.dev/audio/other.mp3'
@@ -142,7 +142,14 @@ def test_a_failing_scan_is_retried_then_passed_over(db, engine, fingerprinter) -
     drain(engine)  # the last attempt passes it over; the next run moves on
     drain(engine)
     assert rows(db, 'SELECT record_uri FROM plyr_moderation.scans') == [(stuck.replace('/1', '/2'),)]
-    assert rows(db, 'SELECT count(*) FROM plyr_moderation.events') == [(0,)]
+    review = [(stuck, 'flagged_by_rule', 'rule:unscanned', "its audio couldn't be checked after 3 tries")]
+    assert rows(db, 'SELECT subject_uri, action, actor, reason FROM plyr_moderation.events') == review
+
+    # coming round and failing again doesn't open another
+    add_track(db, 1, NEXT_AUDIO, 30)
+    for _ in range(MAX_ATTEMPTS):
+        drain(engine)
+    assert rows(db, 'SELECT subject_uri, action, actor, reason FROM plyr_moderation.events') == review
 
 
 def test_a_track_written_straight_to_its_pds_is_scanned_once_next_holds_its_audio(db, engine, fingerprinter) -> None:
@@ -171,18 +178,32 @@ def test_a_track_written_straight_to_its_pds_is_scanned_once_next_holds_its_audi
     assert len(fingerprinter.scanned) == 2
 
 
-def test_a_new_track_hosted_elsewhere_is_scanned_and_an_old_one_never_is(db, engine, fingerprinter) -> None:
+def test_a_track_hosted_elsewhere_is_scanned_when_first_met_whatever_its_date(db, engine, fingerprinter) -> None:
     new, old = 'https://songs.example/new.mp3', 'https://songs.example/old.mp3'
-    fingerprinter.by_url[new] = fingerprinter.by_url[old] = played_through('Beartooth', 5)
-    uri = add_track(db, 1, new, 10)
-    add_track(db, 2, old, 20, created_at_us=1)
+    fingerprinter.by_url[old] = played_through('Beartooth', 5)
+    add_track(db, 1, new, 10)
+    uri = add_track(db, 2, old, 20, created_at_us=1)
     drain(engine)
     # both come round again
     add_track(db, 1, new, 30)
     add_track(db, 2, old, 40, created_at_us=1)
     drain(engine)
-    assert fingerprinter.scanned == [new]
+    assert fingerprinter.scanned == [new, old]
     assert rows(db, 'SELECT subject_uri, actor FROM plyr_moderation.events') == [(uri, 'scan:audd')]
+    # an old record isn't a new upload: not in the volume count, not told as one
+    assert rows(db, 'SELECT counted FROM plyr_moderation.uploads WHERE record_uri = ' + f"'{uri}'") == [(False,)]
+
+
+def test_tracks_walked_before_uploads_were_remembered_are_not_new(db, engine, fingerprinter) -> None:
+    add_track(db, 1, 'https://songs.example/walked.mp3', 10, created_at_us=1)
+    drain(engine, start_at_us=50)  # the walk starts past it, so it has no row
+    waiting = add_track(db, 2, 'https://songs.example/waiting.mp3', 60, created_at_us=1)
+    with db.cursor() as cur:
+        cur.execute((MIGRATIONS / '0084_remember_walked_tracks.sql').read_text())
+    assert waiting not in {uri for (uri,) in rows(db, 'SELECT record_uri FROM plyr_moderation.uploads')}
+    add_track(db, 1, 'https://songs.example/walked.mp3', 70, created_at_us=1)
+    drain(engine)
+    assert fingerprinter.scanned == ['https://songs.example/waiting.mp3']
 
 
 def test_a_dead_link_elsewhere_does_not_make_other_tracks_wait(db, engine, fingerprinter) -> None:
@@ -192,6 +213,9 @@ def test_a_dead_link_elsewhere_does_not_make_other_tracks_wait(db, engine, finge
     add_track(db, 2, NEXT_AUDIO, 20)
     drain(engine)
     assert fingerprinter.scanned == [dead, NEXT_AUDIO]
+    assert rows(db, 'SELECT actor, reason FROM plyr_moderation.events') == [
+        ('rule:unscanned', "its audio couldn't be checked after 1 try")
+    ]
 
 
 def add_cover(db, n: int, image_url: str | None, at_us: int) -> str:
@@ -321,6 +345,9 @@ def test_a_held_track_that_keeps_failing_loses_its_hold(db, engine, fingerprinte
     for _ in range(MAX_ATTEMPTS):
         drain(engine, start_at_us=100)
     assert rows(db, 'SELECT count(*) FROM plyr_moderation.scan_holds') == [(0,)]
+    assert rows(db, 'SELECT subject_uri, actor, reason FROM plyr_moderation.events') == [
+        (held, 'rule:unscanned', "its audio couldn't be checked after 3 tries")
+    ]
 
 
 def test_an_upload_burst_opens_one_review_of_the_account(db, engine, fingerprinter) -> None:
