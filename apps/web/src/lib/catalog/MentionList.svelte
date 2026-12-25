@@ -9,7 +9,8 @@
 	import LoadMore from '$lib/ui/LoadMore.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 
-	let { id, part }: { id: string; part: MentionPart } = $props();
+	/** `minHeight`: the app list this took over from, so the sheet doesn't drop and grow again while it loads. */
+	let { id, part, minHeight = 0 }: { id: string; part: MentionPart; minHeight?: number } = $props();
 	const pager = createCatalogPages<MentionRow>(cursor => mentionRows(part, (...read) => api.trackMentionRecords(id, ...read), cursor), () => 0);
 	let view = $state.raw(pager.snapshot());
 
@@ -26,7 +27,7 @@
 	<span class="words"><span class="top"><b>{item.name}</b>{#if item.date}<time>{item.date}</time>{/if}</span>{#if item.detail}<span class="detail">{item.detail}</span>{/if}</span>
 {/snippet}
 
-<div class="list" data-testid="mention-list">
+<div class="list" data-testid="mention-list" style:min-height={minHeight ? `${minHeight}px` : undefined}>
 	{#each view.data as item (item.key)}
 		{#if item.href}<a href={item.href} target="_blank" rel="noopener noreferrer">{@render row(item)}</a>
 		{:else}<a href={resolve('/(app)/u/[actor]', { actor: item.handle ?? item.did })}>{@render row(item)}</a>{/if}

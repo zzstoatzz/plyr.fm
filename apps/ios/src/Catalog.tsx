@@ -35,6 +35,7 @@ import { usePlayback } from './playback';
 import { usePlayContext } from './playback-context';
 import { TrackLikes } from './TrackLikes';
 import { TrackMentions } from './TrackMentions';
+import { trackMentions } from './track-extras';
 import { InlineLink, pageFrame, Copy, PageScrollProvider, usePageScrollHost } from './controls';
 import { ArtistProfile } from './ArtistProfile';
 import { ShareLink, shareLink } from './ShareLink';
@@ -68,7 +69,11 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
   const rpc = owner ? account.rpc : null;
   const pds = useMemo(() => owner && rpc ? privatePds(account) : undefined, [owner, rpc]);
   const load = useCallback(async () => {
-    if (!rkey) return await api.track(id);
+    if (!rkey) {
+      // asked for beside the track, so the button is there when the page is instead of pushing it down after
+      if (id.startsWith('trk_')) void trackMentions.load(id).catch(() => {});
+      return await api.track(id);
+    }
     return pds ? (await pds.track(rkey)) ?? null : null;
   }, [id, rkey, pds]);
   const result = useResource(load, 0, true);

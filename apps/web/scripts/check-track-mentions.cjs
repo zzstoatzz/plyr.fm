@@ -1,4 +1,5 @@
-// The line under a track's stats: one mention opens its own page, more open a list that loads as it scrolls.
+// The "in the atmosphere" button: a row per app with its icon there before the press; one mention opens its own page,
+// more open a list that loads as it scrolls.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -12,9 +13,10 @@ async function verify(browser, origin, width) {
   const asked = [];
   // 60 posts, the 3rd gone from bluesky
   const uri = index => `at://did:plc:fan${index}/app.bsky.feed.post/3mdvhgetwx${'234567abcdefghijklmnopqrstuvwxyz'[index % 32]}2${index < 32 ? 'u' : 'v'}`;
-  await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'getTrackMentionRecords', route => {
+  await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'getTrackMentionRecords', async route => {
     const query = new URL(route.request().url()).searchParams, from = Number(query.get('cursor') || 0);
     asked.push(`${query.get('group')} ${from}`);
+    await new Promise(done => setTimeout(done, 300));
     const all = query.get('group') === 'account' ? [{ uri: 'at://did:plc:fan1/fm.teal.alpha.feed.play/3mszjkvunu622', count: 112 }] : Array.from({ length: 60 }, (_, index) => ({ uri: uri(index), count: 1 }));
     return route.fulfill({ json: { total: all.length, data: all.slice(from, from + 25), ...(from + 25 < all.length ? { cursor: String(from + 25) } : {}) } });
   });
@@ -26,12 +28,26 @@ async function verify(browser, origin, width) {
   try {
     await page.goto(origin);
     const track = await page.getByTestId('home-track-row').first().locator('a[href^="/track/"]').first().getAttribute('href');
+    const icons = [];
+    await page.route('https://media.plyr.fm/apps/**', route => {
+      icons.push(new URL(route.request().url()).pathname);
+      return route.request().url().endsWith('/pub.leaflet') ? route.fulfill({ status: 404 })
+        : route.fulfill({ contentType: 'image/svg+xml', headers: { 'cache-control': 'max-age=600' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="teal"/></svg>' });
+    });
     await page.goto(origin + track);
-    const line = page.locator('.mentions');
+    const button = page.getByRole('button', { name: '115 in the atmosphere' }), line = page.getByTestId('mention-apps');
+    await button.waitFor();
+    await page.waitForFunction(() => performance.getEntriesByType('resource').filter(entry => entry.name.includes('media.plyr.fm/apps/')).length === 3);
+    assert.deepEqual(icons.toSorted(), ['/apps/app.bsky', '/apps/fm.teal', '/apps/pub.leaflet'], 'icons are here before the press');
+    await button.click();
     await line.waitFor();
-    assert.equal(await line.getByRole('link', { name: '1 document on leaflet.pub' }).getAttribute('href'), 'https://leaflet.pub/p/did:plc:listener/3mbuatofkdk2i');
-    await line.getByRole('button', { name: '2 posts on bsky.app' }).click();
+    assert.deepEqual(await line.locator('.app-icon').evaluateAll(all => all.map(icon => !!icon.querySelector('img')?.naturalWidth)), [true, true, false], 'an app without an icon keeps its letter');
+    await page.screenshot({ path: path.join(output, `${width}-mention-apps.png`) });
+    assert.equal(await line.getByRole('link', { name: /leaflet\.pub/ }).getAttribute('href'), 'https://leaflet.pub/p/did:plc:listener/3mbuatofkdk2i');
+    const sheet = page.locator('dialog.sheet[open]'), before = (await sheet.boundingBox()).height;
+    await line.getByRole('button', { name: /bsky\.app/ }).click();
     const list = page.getByTestId('mention-list'), rows = list.getByRole('link');
+    assert.ok((await sheet.boundingBox()).height >= before - 1, 'the sheet keeps its height while a list loads');
     await rows.first().waitFor();
     assert.equal(await rows.first().getAttribute('href'), `https://bsky.app/profile/did:plc:fan0/post/${uri(0).split('/').pop()}`);
     assert.equal(await list.evaluate(node => node.scrollWidth <= node.clientWidth), true, 'a long name stays inside the sheet');
@@ -42,7 +58,8 @@ async function verify(browser, origin, width) {
     await rows.nth(58).waitFor();
     assert.equal(await rows.count(), 59, 'every post but the one bluesky no longer has');
     await page.keyboard.press('Escape');
-    await line.getByRole('button', { name: '112 plays on teal.fm' }).click();
+    await button.click();
+    await line.getByRole('button', { name: /teal\.fm/ }).click();
     await rows.getByText('112 plays').waitFor();
     assert.equal(await rows.first().getAttribute('href'), '/u/fan1.test');
     assert.deepEqual(errors, []);

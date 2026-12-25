@@ -1,19 +1,21 @@
+import { audioOrigin } from './downloads/manifest.ts';
+
 /** Records in other apps that point at a track, per collection, from `getTrackMentions`. `uri` names the record when there is one. */
 export type TrackMention = { collection: string; count: number; uri?: string };
 
 /**
- * One "129 plays on teal.fm" piece of the line under a track's stats. `href` is the record's own page when there
+ * One "129 plays" on teal.fm in the list behind a track's "in the atmosphere" button. `href` is the record's own page when there
  * is one record and its app has pages; anything else opens a list of `collections`' records (track-mention-list.ts).
  */
-export type MentionPart = { domain: string; noun: string; label: string; collections: string[]; href?: string };
+export type MentionPart = { domain: string; /** the app's small icon; a 404 when it has none, so keep a letter behind it */ icon: string; noun: string; label: string; collections: string[]; href?: string };
 
 /**
  * Names each app by its collection's NSID authority read as a domain
  * (`fm.teal.feed.play` is teal.fm) and the thing by the NSID's last part, so
- * no app needs code of its own. Most first, at most `limit` pieces.
+ * no app needs code of its own. Most first.
  */
-export function mentionParts(mentions: readonly TrackMention[], limit = 3): MentionPart[] {
-	const merged = new Map<string, { domain: string; noun: string; count: number; uri?: string; collections: string[] }>();
+export function mentionParts(mentions: readonly TrackMention[]): MentionPart[] {
+	const merged = new Map<string, { domain: string; icon: string; noun: string; count: number; uri?: string; collections: string[] }>();
 	for (const { collection, count, uri } of mentions) {
 		const parts = collection.toLowerCase().split('.');
 		if (parts.length < 3 || !Number.isSafeInteger(count) || count <= 0) continue;
@@ -21,15 +23,19 @@ export function mentionParts(mentions: readonly TrackMention[], limit = 3): Ment
 		const key = `${domain} ${noun}`;
 		const found = merged.get(key);
 		if (found) { found.count += count; found.collections.push(collection); }
-		else merged.set(key, { domain, noun, count, uri, collections: [collection] });
+		else merged.set(key, { domain, icon: `${audioOrigin}/apps/${parts[0]}.${parts[1]}`, noun, count, uri, collections: [collection] });
 	}
 	return [...merged.values()]
 		.sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain))
-		.slice(0, limit)
-		.map(({ domain, noun, count, uri, collections }) => {
+		.map(({ domain, icon, noun, count, uri, collections }) => {
 			const href = count === 1 && uri ? recordPage(uri) : null;
-			return { domain, noun, label: countLabel(count, noun), collections, ...(href ? { href } : {}) };
+			return { domain, icon, noun, label: countLabel(count, noun), collections, ...(href ? { href } : {}) };
 		});
+}
+
+/** "40" for the button: everything in every app. */
+export function mentionTotal(mentions: readonly TrackMention[]): string {
+	return compactCount(mentions.reduce((sum, { count }) => sum + (Number.isSafeInteger(count) && count > 0 ? count : 0), 0));
 }
 
 /**

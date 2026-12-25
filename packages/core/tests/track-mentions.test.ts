@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mentionParts, recordPage } from '../src/track-mentions.ts';
+import { mentionParts, mentionTotal, recordPage } from '../src/track-mentions.ts';
 
 const post = 'app.bsky.feed.post', play = 'fm.teal.feed.play', oldPlay = 'fm.teal.alpha.feed.play';
 
@@ -12,10 +12,17 @@ test('names apps by their NSID and merges collections that read the same', () =>
 		{ collection: 'computer.localnetwork.dj.set', count: 1 },
 		{ collection: 'place.hud.app.entry', count: 3 },
 	]), [
-		{ domain: 'teal.fm', noun: 'play', label: '129 plays', collections: [oldPlay, play] },
-		{ domain: 'hud.place', noun: 'entry', label: '3 entries', collections: ['place.hud.app.entry'] },
-		{ domain: 'bsky.app', noun: 'post', label: '2 posts', collections: [post] },
+		{ domain: 'teal.fm', icon: 'https://media.plyr.fm/apps/fm.teal', noun: 'play', label: '129 plays', collections: [oldPlay, play] },
+		{ domain: 'hud.place', icon: 'https://media.plyr.fm/apps/place.hud', noun: 'entry', label: '3 entries', collections: ['place.hud.app.entry'] },
+		{ domain: 'bsky.app', icon: 'https://media.plyr.fm/apps/app.bsky', noun: 'post', label: '2 posts', collections: [post] },
+		{ domain: 'localnetwork.computer', icon: 'https://media.plyr.fm/apps/computer.localnetwork', noun: 'set', label: '1 set', collections: ['computer.localnetwork.dj.set'] },
 	]);
+});
+
+test('the button counts everything, junk aside', () => {
+	assert.equal(mentionTotal([{ collection: oldPlay, count: 34 }, { collection: play, count: 4 }, { collection: post, count: 1 }, { collection: post, count: -3 }]), '39');
+	assert.equal(mentionTotal([{ collection: play, count: 1234 }]), '1.2k');
+	assert.equal(mentionTotal([]), '0');
 });
 
 test('one is singular, big counts are short, and junk is skipped', () => {

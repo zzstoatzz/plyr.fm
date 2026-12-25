@@ -9,3 +9,6 @@ export const sellers = createKeyedCache(did => api.artist(did), { freshFor: 5 * 
 
 /** Who bought each track, from store receipts. A new purchase shows within a few minutes. */
 export const trackBuyers = createKeyedCache(id => api.trackBuyers(id), { freshFor: 5 * 60_000 });
+
+/** Other apps' records that point at each track (teal.fm plays, bluesky posts); the api keeps them an hour. */
+export const trackMentions = createKeyedCache(id => api.trackMentions(id), { freshFor: 30 * 60_000 });
