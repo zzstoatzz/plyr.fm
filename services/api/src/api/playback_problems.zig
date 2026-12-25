@@ -3,7 +3,8 @@
 //! player), so the app reports it here and it ships to Logfire as a warning.
 //! Only what explains the failure is kept: the track, where the app stopped,
 //! the player's message, the audio host, the app build and the device's
-//! recent playback events (hosts only, private tracks unnamed). No account,
+//! recent playback events (hosts only). A track only its artist can play is
+//! never named, and neither is the server it sits on. No account,
 //! no full URL (signed URLs carry secrets), no listener ID.
 
 const std = @import("std");
@@ -30,6 +31,8 @@ const Stage = enum { load, player, startup, seek, queue, stall, crash };
 
 const Report = struct {
     stage: Stage,
+    /// A track only its artist can play: the appview does not know it, so the report must not name it.
+    onlyYou: bool = false,
     @"error": ?[]const u8 = null,
     host: ?[]const u8 = null,
     media: ?[]const u8 = null,
@@ -56,8 +59,9 @@ pub fn report(
         else => return response.apiError(request, .invalid_request, request_id, cors),
     };
     const message = parsed.@"error" orelse return response.apiError(request, .invalid_request, request_id, cors);
+    if (parsed.onlyYou and id.len > 0) return response.apiError(request, .invalid_request, request_id, cors);
     if (id.len == 0) {
-        if (parsed.stage != .crash) return response.apiError(request, .invalid_request, request_id, cors);
+        if (parsed.stage != .crash and !parsed.onlyYou) return response.apiError(request, .invalid_request, request_id, cors);
     } else switch (get_playback.execute(allocator, store, collection, id)) {
         .found => {},
         .not_found, .invalid_id => return response.apiError(request, .not_found, request_id, cors),
@@ -67,10 +71,10 @@ pub fn report(
     const trail = try cleanTo(allocator, parsed.trail, trail_limit);
     const parts = trailParts(trail);
     const fields = .{
-        .track = if (id.len == 0) "-" else id,
+        .track = if (parsed.onlyYou) "only-you" else if (id.len == 0) "-" else id,
         .stage = @tagName(parsed.stage),
         .@"error" = try clean(allocator, message),
-        .host = try clean(allocator, parsed.host),
+        .host = try clean(allocator, if (parsed.onlyYou) null else parsed.host),
         .media = try clean(allocator, parsed.media),
         .platform = try clean(allocator, parsed.platform),
         .version = try clean(allocator, parsed.version),
@@ -188,6 +192,7 @@ test "a report needs a known stage, an error and a known track" {
         .{ .body = "{\"stage\":\"player\",\"error\":\"boom\",\"extra\":1}", .status = 404 },
         .{ .body = "{\"stage\":\"startup\",\"error\":\"slow\",\"trail\":\"-1.0s load\"}", .status = 404 },
         .{ .body = "{\"stage\":\"queue\",\"error\":\"gone\"}", .status = 404 },
+        .{ .body = "{\"stage\":\"player\",\"error\":\"boom\",\"onlyYou\":true}", .status = 400 },
         .{ .body = "{\"stage\":\"stall\",\"error\":\"app busy 6.1s of 10s\"}", .status = 404 },
     };
     for (cases) |case| {
@@ -197,7 +202,7 @@ test "a report needs a known stage, an error and a known track" {
     }
 }
 
-test "only a crash may come without a track" {
+test "only a crash or an only-you track may come without a track" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -206,6 +211,7 @@ test "only a crash may come without a track" {
     const cases = [_]struct { body: []const u8, status: u16 }{
         .{ .body = "{\"stage\":\"crash\",\"error\":\"boom\",\"trail\":\"stack tick@1:20\"}", .status = 200 },
         .{ .body = "{\"stage\":\"player\",\"error\":\"boom\"}", .status = 400 },
+        .{ .body = "{\"stage\":\"player\",\"error\":\"boom\",\"onlyYou\":true}", .status = 200 },
     };
     for (cases) |case| {
         var exchange = Exchange.initTest(arena, .POST, "/xrpc/x", &.{}, case.body);

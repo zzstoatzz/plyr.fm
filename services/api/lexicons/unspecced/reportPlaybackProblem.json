@@ -11,7 +11,7 @@
           "uri": {
             "type": "string",
             "format": "at-uri",
-            "description": "AT-URI of the fm.plyr.track record. Only a crash report may leave it out."
+            "description": "AT-URI of the fm.plyr.track record. Left out for a crash and for an only-you track."
           }
         }
       },
@@ -22,6 +22,7 @@
           "required": ["stage", "error"],
           "properties": {
             "stage": { "type": "string", "knownValues": ["load", "player", "startup", "seek", "queue", "stall", "crash"], "description": "Where the play stopped." },
+            "onlyYou": { "type": "boolean", "description": "The track is one only its artist can play. Such a report leaves out the uri and the host." },
             "error": { "type": "string", "maxLength": 240, "description": "The player's or app's error message." },
             "host": { "type": "string", "maxLength": 240, "description": "Host of the audio URL, never the full URL." },
             "media": { "type": "string", "maxLength": 240 },
