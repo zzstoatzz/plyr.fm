@@ -1,4 +1,4 @@
-import { ApiError } from '@plyr/next-core/api';
+import { ApiError, type SearchHit, type StatsRange } from '@plyr/next-core/api';
 import { createKeyedCache as createCache, createUnkeptCache } from '@plyr/next-core/keyed-cache';
 import { catalogRevision, catalogSequence, type CatalogScope } from '@plyr/next-core/catalog/changes';
 import { loadAll } from '@plyr/next-core/catalog/owned';
@@ -21,6 +21,8 @@ const own = (scope: CatalogScope) => (did: string) => `${catalogRevision(did, sc
 
 type TrackQuery = { tags: string[]; hidden?: string[] };
 export const homeKey = (query: TrackQuery) => JSON.stringify(query);
+type SearchQuery = { query: string; type?: SearchHit['type'] };
+export const searchKey = (query: string, type?: SearchHit['type']) => JSON.stringify({ query, type } satisfies SearchQuery);
 
 export const reads = {
   /** keyed by limit, '' for the api's default */
@@ -36,6 +38,13 @@ export const reads = {
   }, { freshFor: FRESH, revision: everyone }),
   featured: createKeyedCache(() => api.chart('all_time', 24, undefined, { excludeAiArtists: true }).then(value => value.data.map(item => item.track)), { freshFor: FRESH, revision: everyone }),
   explorePlaylists: createKeyedCache(() => api.playlists({ limit: 8 }).then(page => page.data), { freshFor: FRESH, revision: everyone }),
+  /** keyed by `searchKey` */
+  search: createKeyedCache(key => {
+    const { query, type } = JSON.parse(key) as SearchQuery;
+    return api.search(query, { limit: 40, types: type }).then(result => result.data);
+  }, { freshFor: FRESH, max: 20, revision: everyone }),
+  statsPeople: createKeyedCache(range => api.statsPeople(range as StatsRange), { freshFor: FRESH }),
+  statsOverview: createKeyedCache(range => api.statsOverview(range as StatsRange), { freshFor: FRESH }),
   likes: createKeyedCache(did => loadAll(cursor => api.actorLikes(did, { limit: 100, cursor })), { freshFor: FRESH, max: 4, revision: own('likes') }),
   uploads: createKeyedCache(did => loadAll(cursor => api.tracks({ artist_did: did, limit: 100, cursor })), { freshFor: FRESH, max: 4, revision: own('tracks') }),
   playlists: createKeyedCache(did => loadAll(cursor => api.playlists({ owner_did: did, limit: 100, cursor })), { freshFor: FRESH, max: 4, revision: own('collections') }),

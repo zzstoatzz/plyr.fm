@@ -6,7 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { disableScrollHandling, goto } from '$app/navigation';
 	import type { Snapshot } from '@sveltejs/kit';
-	import type { Track } from '@plyr/next-core/api';
+	import type { ChartEntry, Track } from '@plyr/next-core/api';
 	import { api } from '$lib/api';
 	import { homeKey, reads } from '$lib/session-reads';
 	import { inScript, painting, takeOver, type FirstAnswers } from '$lib/first-screen';
@@ -79,6 +79,9 @@
 	const nextPeriod = $derived(chartPeriods[(chartPeriods.indexOf(period) + 1) % chartPeriods.length]);
 	let selectedChart = $state.raw<typeof data.chart>();
 	const chart = $derived(selectedChart ?? data.chart);
+	// another period's tracks replace these when they are in; an empty list would let the page jump
+	let lastChart = $state.raw<ChartEntry[] | null>();
+	$effect(() => { void chart.then(entries => { lastChart = entries; }, () => {}); });
 	let chartRequest: AbortController | undefined;
 	let periodButton = $state<HTMLButtonElement>();
 
@@ -221,6 +224,15 @@
 {#if painting}{@html `<script type="application/json" id="first-answers">${inScript(firstReads())}</${'script'}>`}{/if}
 <svelte:window bind:innerHeight={viewHeight} />
 
+{#snippet chartRows(entries: ChartEntry[])}
+	{@const tracks = entries.map(item => item.track)}
+	<ol>
+		{#each entries as item (item.track.id)}
+			<li><TrackRow track={item.track} collection={tracks} label="top tracks" /></li>
+		{/each}
+	</ol>
+{/snippet}
+
 {#snippet rail()}
 <AtlasTile />
 <section class="chart" data-testid="home-chart" aria-labelledby="home-top-tracks">
@@ -231,15 +243,10 @@
 		</button>
 	</header>
 	{#await chart}
-		<div class="chart-loading"><Loading label="loading top tracks" inline /></div>
+		{#if lastChart?.length}<div class="waiting">{@render chartRows(lastChart)}</div>{:else}<div class="chart-loading"><Loading label="loading top tracks" inline /></div>{/if}
 	{:then entries}
 		{#if entries?.length}
-			{@const tracks = entries.map(item => item.track)}
-			<ol>
-				{#each entries as item (item.track.id)}
-					<li><TrackRow track={item.track} collection={tracks} label="top tracks" /></li>
-				{/each}
-			</ol>
+			{@render chartRows(entries)}
 		{:else if entries}
 			<p class="chart-empty" role="status">no top tracks for this period</p>
 		{:else}
@@ -389,6 +396,8 @@
 	@media (hover: hover) { .tag-shelf .tag-pill:hover { filter: brightness(1.12); } }
 	.chart, .tags { min-width: 0; }
 	.chart-loading, .chart-empty { display: grid; align-items: center; min-height: 4.75rem; color: var(--muted); }
+	.waiting { animation: wait 0.15s 0.15s forwards; }
+	@keyframes wait { to { opacity: 0.5; } }
 	.chart-period { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.2rem; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--accent); white-space: nowrap; }
 	.chart-period:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 	.latest header, .chart header, .tags header { display: flex; justify-content: space-between; align-items: baseline; gap: 0.65rem; padding-bottom: 0.65rem; }

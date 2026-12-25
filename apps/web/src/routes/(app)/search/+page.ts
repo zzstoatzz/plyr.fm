@@ -1,4 +1,4 @@
-import { api } from '$lib/api';
+import { reads, searchKey } from '$lib/session-reads';
 import type { PageLoad } from './$types';
 
 const resultTypes = ['track', 'artist', 'album', 'playlist'] as const;
@@ -8,5 +8,8 @@ export const load: PageLoad = ({ url, depends }) => {
 	const query = url.searchParams.get('q')?.trim() ?? '';
 	const requested = url.searchParams.get('type');
 	const type = resultTypes.find(value => value === requested);
-	return { query, type, results: [...query].length >= 2 ? api.search(query, { limit: 40, types: type }).then(page => page.data) : Promise.resolve([]) };
+	if ([...query].length < 2) return { query, type, results: [], stale: false };
+	// coming back to a search draws its last results at once, so the page keeps its place
+	const key = searchKey(query, type);
+	return { query, type, results: reads.search.peek(key) ?? reads.search.load(key), stale: !reads.search.fresh(key) };
 };

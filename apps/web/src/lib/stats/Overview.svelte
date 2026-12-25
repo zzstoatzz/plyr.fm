@@ -1,10 +1,11 @@
 <script lang="ts">
 	/** Stats for everyone: the same page whoever is looking, signed in or not. The range drives who liked and added
 	 *  what, with plays as a quiet line; sounds and tags below are all time. */
+	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import type { StatsOverview, StatsPeople, StatsRange } from '@plyr/next-core/api';
-	import { api } from '$lib/api';
-	import { loadAtlas } from '$lib/atlas/catalog';
+	import { kept, reads } from '$lib/session-reads';
+	import { lastAtlas, loadAtlas } from '$lib/atlas/catalog';
 	import type { AtlasData } from '@plyr/next-core/atlas/types';
 	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
@@ -16,33 +17,38 @@
 
 	let { range }: { range: StatsRange } = $props();
 
-	let people = $state.raw<StatsPeople>();
-	let overview = $state.raw<StatsOverview>();
-	let tags = $state.raw<{ name: string; track_count: number; total_plays: number }[]>();
-	let atlas = $state.raw<AtlasData>();
+	type Tags = { name: string; track_count: number; total_plays: number }[];
+	const byPlays = (tags?: Tags) => tags && [...tags].sort((a, b) => b.total_plays - a.total_plays);
+	// coming back draws all of it at once, so the page keeps its place
+	let people = $state.raw<StatsPeople | undefined>(untrack(() => reads.statsPeople.peek(range)));
+	let overview = $state.raw<StatsOverview | undefined>(untrack(() => reads.statsOverview.peek(range)));
+	let tags = $state.raw(byPlays(reads.tags.peek('12')));
+	let atlas = $state.raw<AtlasData | undefined>(lastAtlas());
 	let failed = $state(false);
 	let retry = $state(0);
 
 	// all-time pieces load once
 	$effect(() => {
 		retry;
-		const request = new AbortController();
-		void api.tags(12, request.signal).then(page => { tags = [...page.data].sort((a, b) => b.total_plays - a.total_plays); }, () => {});
-		void loadAtlas().then(value => { if (!request.signal.aborted) atlas = value; }, () => {});
-		return () => request.abort();
+		let live = true;
+		const show = (value: Tags) => { if (live) tags = byPlays(value); };
+		void kept(reads.tags, '12', show).then(show, () => {});
+		void loadAtlas().then(value => { if (live) atlas = value; }, () => {});
+		return () => { live = false; };
 	});
 
 	// the range drives the rest; plays are the quiet part, so the page doesn't wait on them
 	$effect(() => {
 		retry;
 		const chosen = range;
-		const request = new AbortController();
+		let live = true;
 		failed = false;
-		overview = undefined;
-		void api.statsPeople(chosen, undefined, request.signal).then(value => { if (!request.signal.aborted) people = value; },
-			() => { if (!request.signal.aborted) failed = true; });
-		void api.statsOverview(chosen, request.signal).then(value => { if (!request.signal.aborted) overview = value; }, () => {});
-		return () => request.abort();
+		overview = reads.statsOverview.peek(chosen);
+		const showPeople = (value: StatsPeople) => { if (live) people = value; };
+		const showOverview = (value: StatsOverview) => { if (live) overview = value; };
+		void kept(reads.statsPeople, chosen, showPeople).then(showPeople, () => { if (live) failed = true; });
+		void kept(reads.statsOverview, chosen, showOverview).then(showOverview, () => {});
+		return () => { live = false; };
 	});
 
 	const plays = $derived(people && overview?.range === people.range ? foldPlays(overview, people) : undefined);

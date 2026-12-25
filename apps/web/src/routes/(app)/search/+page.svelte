@@ -1,19 +1,18 @@
 <script lang="ts">
 	import { RECENT_SEARCHES_KEY, matchingTags as tagsMatching, readRecentSearches, rememberSearch } from '@plyr/next-core/search/explore';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import type { SearchHit } from '@plyr/next-core/api';
-	import { api } from '$lib/api';
-	import { kept, reads } from '$lib/session-reads';
+	import { kept, reads, searchKey } from '$lib/session-reads';
 	import { trackHref } from '$lib/tracks';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import SearchExplore from '$lib/search/SearchExplore.svelte';
 	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
-	import type { PageProps } from './$types';
+	import type { PageProps, Snapshot } from './$types';
 
 	let { data }: PageProps = $props();
 	let query = $derived(data.query);
@@ -27,6 +26,22 @@
 		void kept(reads.tags, '100', show).then(show, () => {});
 		return () => { live = false; };
 	});
+	let renewed = $state.raw<{ source: typeof data.results; value: SearchHit[] }>();
+	const results = $derived(renewed?.source === data.results ? renewed.value : data.results);
+	$effect(() => {
+		if (!data.stale || data.results instanceof Promise) return;
+		const source = data.results;
+		void reads.search.load(searchKey(data.query, data.type)).then(value => { renewed = { source, value }; }, () => {});
+	});
+	// what was typed but not submitted isn't in the address, so it is kept with the page
+	export const snapshot: Snapshot<{ query: string; y: number }> = {
+		capture: () => ({ query, y: window.scrollY }),
+		restore: saved => {
+			if (saved.query === data.query) return;
+			query = saved.query;
+			void tick().then(() => window.scrollTo(0, saved.y));
+		}
+	};
 	const filters = [[undefined, 'all'], ['track', 'tracks'], ['artist', 'artists'], ['album', 'albums'], ['playlist', 'playlists']] as const;
 	const type = $derived(data.type);
 	const resultIcons = { track: 'music', artist: 'user', album: 'library', playlist: 'queue' } as const;
@@ -59,19 +74,23 @@
 	const length = $derived([...term].length);
 	const matchingTags = $derived(tagsMatching(browseTags, term));
 	const matching = $derived(preview?.query === term && preview.type === type ? preview : undefined);
-	const suggestionCount = $derived(matching && 'results' in matching ? matching.results.length : 0);
+	// the last suggestions stay up until the next ones are in, so the list doesn't blink with every letter
+	const holding = $derived(preview && 'results' in preview && preview.type === type ? preview.results.slice(0, 8) : []);
+	const suggestionCount = $derived(matching && 'results' in matching ? Math.min(matching.results.length, 8) : 0);
 
 	let again = $state(0);
 	$effect(() => {
 		again;
 		const value = term;
 		const kind = type;
-		preview = undefined;
-		if (length < 2 || value === data.query) return;
+		if (length < 2) { preview = undefined; return; }
+		if (value === data.query) return;
+		const key = searchKey(value, kind), last = reads.search.fresh(key) && reads.search.peek(key);
+		if (last) { preview = { query: value, type: kind, results: last }; return; }
 		const request = new AbortController();
 		const timer = setTimeout(() => {
-			void api.search(value, { limit: 8, types: kind, signal: request.signal }).then(
-				({ data: results }) => { if (!request.signal.aborted) preview = { query: value, type: kind, results }; },
+			void reads.search.load(key).then(
+				results => { if (!request.signal.aborted) preview = { query: value, type: kind, results }; },
 				() => { if (!request.signal.aborted) preview = { query: value, type: kind, error: true }; }
 			);
 		}, 180);
@@ -152,7 +171,11 @@
 			<input id="search-query" autofocus={!data.query} aria-label="Search tracks, artists, albums and playlists" type="search" name="q" enterkeyhint="search"
 				bind:this={input} bind:value={query} autocomplete="off" maxlength="100" placeholder="tracks, artists, albums and playlists"
 				onkeydown={event => moveFocus(event, -1)} />
-			{#if query}<button class="erase" type="button" aria-label="clear search" onclick={() => { query = ''; input.focus(); }}><Icon name="remove" size={16} /></button>
+			{#if query}<button class="erase" type="button" aria-label="clear search" onclick={() => {
+				query = '';
+				input.focus();
+				if (data.query) void goto(resolve('/search'), { replaceState: true, keepFocus: true, noScroll: true, state: { shortcutSearch: page.state.shortcutSearch } });
+			}}><Icon name="remove" size={16} /></button>
 			{:else}<kbd aria-hidden="true">/</kbd>{/if}
 		</label>
 	</form>
@@ -174,8 +197,8 @@
 		{#if length === 1}<p class="subtle" role="status">type at least two characters to search.</p>{/if}
 		<SearchExplore {recent} {searchHref} {selectRecent} clear={clearRecent} />
 	{:else if term === data.query}
-		{#await data.results}
-			<Loading label="searching" />
+		{#await results}
+			{#if holding.length}{@render hits(holding, true)}{:else}<Loading label="searching" />{/if}
 		{:then results}
 			{@render hits(results, false)}
 		{:catch}<LoadFailed message="could not search." retry={() => submitSearch(term)} />{/await}
@@ -183,8 +206,10 @@
 		{#if 'error' in matching}
 			<LoadFailed message="could not search." retry={() => { again++; }} />
 		{:else}
-			{@render hits(matching.results, true)}
+			{@render hits(matching.results.slice(0, 8), true)}
 		{/if}
+	{:else if holding.length}
+		{@render hits(holding, true)}
 	{:else}
 		<Loading label="searching" />
 	{/if}

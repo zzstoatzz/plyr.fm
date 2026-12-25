@@ -24,6 +24,8 @@ async function fixtureAccounts(names) {
 async function fixturePage(browser,accounts,options={}) {
   const origin=options.origin||'https://plyr.fm';
   const context=await browser.newContext(options.context);
+  // Made-up accounts mean nothing to the real queue service, and asking it sets off its alerts. A check answers what it needs over this.
+  await context.route('https://jams.next.plyr.fm/**',route=>route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':origin}}));
   const dist = process.env.NEXT_WEB_FIXTURE_HOSTED === '1' ? undefined : options.dist;
   if(dist) await context.route(origin+'/**',async route=>{
    const pathname=decodeURIComponent(new URL(route.request().url()).pathname);
