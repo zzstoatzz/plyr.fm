@@ -166,7 +166,12 @@ const Worker = struct {
             else => return error.AudioUnavailable,
         };
         errdefer result.deinit(self.transport.allocator);
-        if (result.status != .partial_content) return error.RangeUnsupported;
+        switch (result.status) {
+            .partial_content => {},
+            // a verdict on the file, like a failed decode (broken_audio.zig)
+            .not_found, .gone => return error.AudioGone,
+            else => return error.RangeUnsupported,
+        }
         const content_range = for (result.headers.entries) |header| {
             if (std.ascii.eqlIgnoreCase(header.name, "content-range")) break header.value;
         } else return error.RangeUnsupported;
@@ -216,7 +221,17 @@ fn decodeInto(io: Io, allocator: std.mem.Allocator, directory: Io.Dir, name: []c
         };
         try analyzer.feed(allocator, buffer[0..count]);
     }
-    if (!(try child.wait(io)).success()) return error.DecodeFailed;
+    // "decode failed" is a verdict on the file and takes the track out of
+    // rotation (broken_audio.zig), so an ffmpeg that was killed or never
+    // started must not count: `nice` exits 126 or 127 when it can't run it
+    switch (try child.wait(io)) {
+        .exited => |code| switch (code) {
+            0 => {},
+            126, 127 => return error.DecoderUnavailable,
+            else => return error.DecodeFailed,
+        },
+        else => return error.DecoderKilled,
+    }
     out.* = try analyzer.finish(allocator);
 }
 

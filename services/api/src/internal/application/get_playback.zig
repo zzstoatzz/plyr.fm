@@ -60,6 +60,22 @@ pub fn execute(
     if (candidate.visibility == .supporters or candidate.gate_type != null)
         return .not_found;
 
+    if (candidate.broken) |broken| return .{ .found = .{
+        .track_id = id,
+        .record = .{
+            .uri = candidate.record_uri,
+            .cid = candidate.record_cid,
+            .revision = candidate.revision,
+        },
+        .availability = .{
+            .status = switch (broken) {
+                .damaged => .damaged,
+                .gone => .unavailable,
+            },
+            .artifact = candidate.artifact,
+        },
+    } };
+
     const selected = candidate.verified_delivery orelse candidate.authored_delivery;
     const copying = selected == null and candidate.artifact != null and candidate.copy_attempts < max_copy_attempts;
     return .{ .found = .{
@@ -165,6 +181,22 @@ test "legacy gates hide playback and missing delivery is represented" {
     const unavailable = execute(arena.allocator(), fake.store(), "fm.plyr.dev.track", id);
     try std.testing.expectEqual(playback.AvailabilityStatus.unavailable, unavailable.found.availability.status);
     try std.testing.expect(unavailable.found.availability.delivery == null);
+}
+
+test "a broken file is said to be damaged or unavailable, not handed out" {
+    const uri = "at://did:plc:artist/fm.plyr.dev.track/track";
+    var id_buffer: [256]u8 = undefined;
+    const id = try track_id.encode(&id_buffer, uri);
+    var value = fixtureCandidate(uri);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    inline for (.{ .{ .damaged, .damaged }, .{ .gone, .unavailable } }) |case| {
+        value.broken = case[0];
+        var fake: FakeStore = .{ .expected_uri = uri, .candidate = value };
+        const result = execute(arena.allocator(), fake.store(), "fm.plyr.dev.track", id);
+        try std.testing.expectEqual(@as(playback.AvailabilityStatus, case[1]), result.found.availability.status);
+        try std.testing.expect(result.found.availability.delivery == null);
+    }
 }
 
 test "gated playback points at the artist's space instead of denying" {

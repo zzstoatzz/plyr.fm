@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const public_media = @import("../delivery/public_media.zig");
+const broken_audio = @import("../delivery/broken_audio.zig");
 const pg = @import("pg");
 const zat = @import("zat");
 const playback = @import("../domain/playback.zig");
@@ -139,6 +140,10 @@ fn decode(
         .gate_type = gate_type,
         .audio_space = try duplicateOptional(allocator, try row.get(?[]const u8, 13)),
         .copy_attempts = try row.get(i32, 14),
+        .broken = if (try row.get(?[]const u8, 15)) |text|
+            std.meta.stringToEnum(playback.Broken, text) orelse return error.CorruptVerdict
+        else
+            null,
         .artifact = artifact,
         .verified_delivery = verified_delivery,
         .authored_delivery = authored_delivery,
@@ -201,7 +206,8 @@ const query =
     \\  d.media_type,
     \\  d.artifact_cid,
     \\  v.audio_space,
-    \\  COALESCE(m.attempts, 0)
+    \\  COALESCE(m.attempts, 0),
+++ "\n  " ++ broken_audio.verdict("v", "w") ++ "\n" ++
     \\FROM plyr_index.track_records AS v
     \\JOIN plyr_index.account_availability AS aa
     \\  ON aa.repo_did = v.owner_did AND aa.available
@@ -212,6 +218,7 @@ const query =
     \\  AND d.service = 'r2' AND d.verification = 'verified_blob_cid'
     \\LEFT JOIN plyr_index.track_mirror_attempts AS m
     \\  ON m.record_uri = v.record_uri AND m.record_cid = v.record_cid
+    \\LEFT JOIN plyr_index.track_waveforms AS w ON w.record_uri = v.record_uri
     \\WHERE v.record_uri = $1
     \\  AND NOT v.deleted
     \\  AND COALESCE(pol.visibility, 'public') <> 'private'

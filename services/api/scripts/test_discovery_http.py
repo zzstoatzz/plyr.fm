@@ -161,8 +161,35 @@ def exercise(database_url: str) -> None:
                 == "track-100"
             )
             db.execute("DELETE FROM plyr_moderation.scan_holds")
+
+            # a track whose file is damaged or gone leaves discovery, not its
+            # artist's page or its link
+            def first(query: str) -> str:
+                tracks = get(f"/xrpc/fm.plyr.dev.unspecced.listTracks?limit=1&{query}")
+                return tracks["data"][0]["record"]["rkey"]
+
+            uri = quote(newest["record"]["uri"], safe="")
+            assert first("hiddenTag=") == "track-100"
+            db.execute(
+                "INSERT INTO plyr_index.track_waveforms (record_uri, record_cid, audio_key, attempts, observed_at_us) "
+                "SELECT record_uri, record_cid, COALESCE(audio_blob_cid, audio_url), 3, 1 "
+                "FROM plyr_index.track_records WHERE record_uri LIKE '%/track-100'"
+            )
+            for error, listed in (
+                ("DecodeFailed", False),
+                ("AudioGone", False),
+                ("AudioUnavailable", True),
+            ):
+                db.execute(
+                    "UPDATE plyr_index.track_waveforms SET last_error = %s", (error,)
+                )
+                assert (first("hiddenTag=") == "track-100") is listed, error
+                assert first("artistDid=did:plc:bench") == "track-100", error
+                link = get(f"/xrpc/fm.plyr.dev.unspecced.getTrack?uri={uri}")
+                assert link["record"]["rkey"] == "track-100", error
+            db.execute("DELETE FROM plyr_index.track_waveforms")
             print(
-                "account labels, tag defaults, show-all, artist/detail visibility, scan holds and cursor filtering passed"
+                "account labels, tag defaults, show-all, artist/detail visibility, scan holds, damaged audio and cursor filtering passed"
             )
         finally:
             process.terminate()

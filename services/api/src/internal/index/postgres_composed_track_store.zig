@@ -9,6 +9,7 @@
 
 const tag_cursor = @import("../identity/tag_cursor.zig");
 const scan_holds = @import("../moderation/scan_holds.zig");
+const broken_audio = @import("../delivery/broken_audio.zig");
 const check_accounts = @import("check_accounts.zig");
 const std = @import("std");
 const public_media = @import("../delivery/public_media.zig");
@@ -706,7 +707,7 @@ pub const discovery_policy = common_policy ++ published_policy ++
     \\    v.self_labels && ARRAY['sexual', 'porn']::text[]
     \\    OR COALESCE(pol.operator_labels, '[]'::jsonb) ?| ARRAY['sexual', 'porn']
     \\  )
-++ "\n" ++ scan_holds.not_held ++ "\n" ++ check_accounts.excluded("v.owner_did");
+++ "\n" ++ scan_holds.not_held ++ "\n" ++ broken_audio.playable ++ check_accounts.excluded("v.owner_did");
 
 const artist_policy = common_policy ++ published_policy ++
     \\  AND v.collection = $1
@@ -861,6 +862,7 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     _ = try pool.exec("CREATE SCHEMA plyr_index", .{});
     _ = try pool.exec("CREATE EXTENSION IF NOT EXISTS pg_trgm", .{});
     try scan_holds.createTestTable(pool);
+    try broken_audio.createTestTable(pool);
     try projected_tracks.createTestTable(pool);
     _ = try pool.exec(@embedFile("migration_0044_legacy_track_links"), .{});
     _ = try pool.exec(@embedFile("migration_0071_legacy_audio_copies"), .{});
@@ -1435,6 +1437,29 @@ test "composed PostgreSQL reads use verified records and authoritative account s
     })).len);
     try std.testing.expect((try implementation.store().getByUri(a, pds_only_uri)) != null);
     _ = try pool.exec("DELETE FROM plyr_moderation.scan_holds", .{});
+    // so does one whose file is damaged or gone, but not before the third failure, for a host that didn't answer, or once the file is replaced
+    const Broken = @import("../domain/playback.zig").Broken;
+    inline for (.{ .{ "DecodeFailed", 3, "", 0, .damaged }, .{ "AudioGone", 3, "", 0, .gone }, .{ "AudioGone", 2, "", 1, null }, .{ "AudioUnavailable", 9, "", 1, null }, .{ "DecodeFailed", 9, "-before", 1, null } }) |case| {
+        _ = try pool.exec(
+            \\INSERT INTO plyr_index.track_waveforms (record_uri, record_cid, audio_key, attempts, last_error, observed_at_us)
+            \\SELECT record_uri, 'cid', COALESCE(audio_blob_cid, audio_url) || $4, $3, $2, 1 FROM plyr_index.track_records WHERE record_uri = $1
+        , .{ pds_only_uri, case[0], @as(i32, case[1]), case[2] });
+        try std.testing.expectEqual(@as(usize, case[3]), (try implementation.store().listPublic(a, .{
+            .collection = "fm.plyr.dev.track",
+            .scope = .discovery,
+            .limit = 2,
+            .after = null,
+        })).len);
+        try std.testing.expectEqual(@as(usize, 2), (try implementation.store().listPublic(a, .{
+            .collection = "fm.plyr.dev.track",
+            .scope = .{ .artist = did },
+            .limit = 2,
+            .after = null,
+        })).len);
+        try std.testing.expect((try implementation.store().getByUri(a, pds_only_uri)) != null);
+        try std.testing.expectEqual(@as(?Broken, case[4]), (try playback_implementation.store().getByUri(a, pds_only_uri)).?.broken);
+        _ = try pool.exec("DELETE FROM plyr_index.track_waveforms", .{});
+    }
     // a live-check account's track plays from its link and page but never reaches discovery
     const check_did = "did:plc:mztj7zist7lpmn535vyd535u";
     const check_uri = "at://" ++ check_did ++ "/fm.plyr.dev.track/check";

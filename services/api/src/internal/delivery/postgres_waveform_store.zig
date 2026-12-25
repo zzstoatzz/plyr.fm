@@ -168,7 +168,10 @@ const measured_query =
     \\  observed_at_us = EXCLUDED.observed_at_us
 ;
 
-// Exponential backoff from ten minutes, capped at a week; new audio starts over.
+// Exponential backoff from ten minutes, capped at a week, or at a day for a
+// file that is gone, which costs nothing to ask for. `attempts` counts the same
+// failure of the same audio in a row, so another failure or new audio starts
+// over: broken_audio.zig takes three alike as a verdict.
 const failure_query =
     \\INSERT INTO plyr_index.track_waveforms (
     \\  record_uri, record_cid, audio_key, fps, bands, levels, attempts, next_attempt_us, last_error, observed_at_us
@@ -180,10 +183,12 @@ const failure_query =
     \\  bands = NULL,
     \\  levels = NULL,
     \\  attempts = CASE WHEN track_waveforms.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key
+    \\      AND track_waveforms.last_error IS NOT DISTINCT FROM EXCLUDED.last_error
     \\    THEN track_waveforms.attempts + 1 ELSE 1 END,
     \\  next_attempt_us = $4::bigint + LEAST(
-    \\    604800000000,
+    \\    CASE EXCLUDED.last_error WHEN 'AudioGone' THEN 86400000000 ELSE 604800000000 END,
     \\    600000000 * power(2, LEAST(16, CASE WHEN track_waveforms.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key
+    \\        AND track_waveforms.last_error IS NOT DISTINCT FROM EXCLUDED.last_error
     \\      THEN track_waveforms.attempts ELSE 0 END))::bigint
     \\  ),
     \\  last_error = EXCLUDED.last_error,
@@ -268,6 +273,21 @@ test "the prober measures new tracks first, backs off, and starts over for new a
     try std.testing.expectEqualStrings("at://a/old", second[0].record_uri);
     const later = try store.candidates(arena, 1000 + 600000000, 10);
     try std.testing.expectEqual(@as(usize, 2), later.len);
+
+    // the same failure in a row counts up, another one starts over
+    const attempts = struct {
+        fn of(p: *pg.Pool) !i32 {
+            var row = (try p.row("SELECT attempts FROM plyr_index.track_waveforms WHERE record_uri = 'at://a/blob'", .{})).?;
+            defer row.deinit() catch {};
+            return row.get(i32, 0);
+        }
+    }.of;
+    try store.recordFailure(first[1], "AudioGone", 1000);
+    try std.testing.expectEqual(@as(i32, 1), try attempts(pool));
+    try store.recordFailure(first[1], "AudioGone", 1000);
+    try std.testing.expectEqual(@as(i32, 2), try attempts(pool));
+    try store.recordFailure(first[1], "AudioUnavailable", 1000);
+    try std.testing.expectEqual(@as(i32, 1), try attempts(pool));
 
     // an edit that keeps the audio keeps the levels
     _ = try pool.exec("UPDATE plyr_index.track_records SET record_cid = 'cidn2' WHERE record_uri = 'at://a/new'", .{});

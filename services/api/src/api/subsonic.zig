@@ -281,6 +281,7 @@ fn run(allocator: Allocator, app: router.App, method: Method, params: Params, re
                     .preparing => .{ .failure = .{ .code = .generic, .message = "this track's audio is still being prepared; try again shortly" } },
                     .gated => .{ .failure = .{ .code = .not_authorized, .message = "this track plays only on plyr.fm" } },
                     .unavailable => notFound("this track's audio is unavailable"),
+                    .damaged => notFound("this track's file is damaged"),
                 },
                 .invalid_id, .not_found => notFound("song not found"),
                 .internal_error, .unavailable => .{ .failure = unavailable },

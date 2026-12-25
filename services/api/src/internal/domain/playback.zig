@@ -37,7 +37,8 @@ pub const Availability = struct {
 
 /// `preparing`: the record is verified and its audio blob is being copied to
 /// the streaming origin; ask again shortly. `unavailable`: nothing can play it.
-pub const AvailabilityStatus = enum { available, preparing, unavailable, gated };
+/// `damaged`: the file is there but can't be decoded, until the artist replaces it.
+pub const AvailabilityStatus = enum { available, preparing, unavailable, gated, damaged };
 
 /// Gated audio held in a space on the artist's PDS. The listener mints a
 /// space credential (the PDS asks plyr whether they pass `gate`) and reads
@@ -87,6 +88,10 @@ pub const Candidate = struct {
     authored_delivery: ?Delivery,
     /// failed attempts to copy this version's blob to the streaming origin
     copy_attempts: i32 = 0,
+    /// the prober's verdict on the file it plays (delivery/broken_audio.zig)
+    broken: ?Broken = null,
 };
+
+pub const Broken = enum { damaged, gone };
 
 pub const Visibility = enum { public, unlisted, supporters };
