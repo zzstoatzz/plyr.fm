@@ -55,10 +55,12 @@ pub fn spawnBeside(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool) voi
 }
 
 fn backgroundMain(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool) void {
-    run(io, allocator, pool) catch |err| log.err("identity refresher stopped: {}", .{err});
+    run(io, allocator, pool, .keep_fresh) catch |err| log.err("identity refresher stopped: {}", .{err});
 }
 
-pub fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool) !void {
+pub const Until = enum { keep_fresh, none_due };
+
+pub fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, until: Until) !void {
     const settings = Settings.fromEnvironment();
     var did_resolver = zat.DidResolver.init(io, allocator);
     defer did_resolver.deinit();
@@ -85,9 +87,11 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool) !void {
     });
     while (true) {
         const refreshed = worker.batch() catch |err| blk: {
+            if (until == .none_due) return err;
             log.err("identity batch failed: {}", .{err});
             break :blk 0;
         };
+        if (refreshed == 0 and until == .none_due) return;
         if (refreshed == 0) try io.sleep(std.Io.Duration.fromMilliseconds(settings.idle_ms), .awake);
     }
 }

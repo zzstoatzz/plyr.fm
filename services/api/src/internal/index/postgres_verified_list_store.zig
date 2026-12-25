@@ -471,7 +471,7 @@ const collection_where =
 ;
 
 const collection_group =
-    \\GROUP BY records.record_uri, owner_aa.evidence_source, owner_a.did, owner_p.record_uri, legacy_cover.record_uri
+    \\GROUP BY records.record_uri, owner_aa.evidence_source, owner_a.did, owner_p.record_uri, legacy_cover.cover_url
 ;
 
 const collection_query = collection_select ++ "\n" ++ collection_joins ++ "\n" ++

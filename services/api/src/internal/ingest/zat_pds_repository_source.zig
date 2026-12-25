@@ -12,6 +12,11 @@ const pinned_tls = @import("../net/pinned_tls.zig");
 const snapshot_verifier = @import("../projection/snapshot_verifier.zig");
 const collection_repository = @import("collection_repository.zig");
 
+/// The ingester reads one repository at a time on the stream's own thread, so
+/// a PDS that stalls mid-answer must not hold up everyone else's records.
+const whole_repo_deadline_ns = 60 * std.time.ns_per_s;
+const request_deadline_ns = 20 * std.time.ns_per_s;
+
 pub const ZatPdsRepositorySource = struct {
     io: std.Io,
     identity_resolver: *zat.DidResolver,
@@ -48,8 +53,10 @@ pub const ZatPdsRepositorySource = struct {
             .max_response_size = snapshot_verifier.max_repo_bytes,
             .on_redirect = .refuse,
             .resolved_connection = endpoint.connection(),
+            .deadline_ns = whole_repo_deadline_ns,
         }) catch |err| switch (err) {
-            error.ResponseTooLarge => return self.fetchProofs(request_allocator, &endpoint, did_text),
+            // plyr's own records are a sliver of a repository this slow or big
+            error.ResponseTooLarge, error.RequestDeadlineExceeded, error.ResponseHeadTimeout => return self.fetchProofs(request_allocator, &endpoint, did_text),
             error.OutOfMemory => return error.OutOfMemory,
             else => return error.RepositoryUnavailable,
         };
@@ -189,6 +196,7 @@ pub const ZatPdsRepositorySource = struct {
             .max_response_size = max_bytes,
             .on_redirect = .refuse,
             .resolved_connection = endpoint.connection(),
+            .deadline_ns = request_deadline_ns,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return error.RepositoryUnavailable,

@@ -311,6 +311,8 @@ pub fn main() !void {
                 "catalog reconciliation: {d} candidates, {d} verified, {d} absent, {d} retryable, {d} untrusted, {d} rejected",
                 .{ report.candidates, report.verified, report.absent, report.retryable, report.untrusted, report.rejected },
             );
+            // an account's records can't be served until it has a handle
+            try actor_identity_refresher.run(io, allocator, store.pool, .none_due);
             if (report.failed()) return error.CatalogReconciliationFailed;
         },
         .repair => {
