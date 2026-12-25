@@ -49,7 +49,7 @@
 <style>
   .actions { display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; }
   /* like, play, queue: play sits in the middle whatever the count beside the heart */
-  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); width: 100%; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: min(0.5rem, 1.5vw); width: 100%; }
   .row > :global(:first-child) { justify-self: end; }
   .row > :global(:last-child) { justify-self: start; }
   .compact { justify-content: space-between; }

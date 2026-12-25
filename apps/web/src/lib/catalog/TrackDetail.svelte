@@ -274,7 +274,7 @@
 	.tags { margin: 0.2rem 0; }
 	.tags a { display: grid; align-items: center; min-height: 2.75rem; padding-inline: 0.65rem; max-width: 100%; overflow-wrap: anywhere; border-radius: 0.6rem; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); font-size: var(--t-13-6); font-weight: 650; }
 	@media (hover: hover) { .tags a:hover { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); } }
-	.play { width: 4.5rem; height: 4.5rem; margin-inline: min(0.6rem, 2vw); box-shadow: 0 0 2.5rem color-mix(in srgb, var(--accent) 40%, transparent); }
+	.play { width: min(4.5rem, 20vw); height: auto; aspect-ratio: 1; margin-inline: min(0.6rem, 2vw); box-shadow: 0 0 2.5rem color-mix(in srgb, var(--accent) 40%, transparent); }
 	.buy { display: inline-flex; align-items: center; gap: 0.45rem; height: 2.75rem; padding: 0 1.1rem; border: 1.5px solid var(--accent); border-radius: 999px; color: var(--accent); font-weight: 700; max-width: 100%; }
 	.buy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.buy:hover { text-decoration: none; background: color-mix(in srgb, var(--accent) 10%, transparent); }

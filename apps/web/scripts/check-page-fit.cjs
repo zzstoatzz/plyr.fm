@@ -76,8 +76,8 @@ const signIn = (page, did) => page.evaluate(async did => {
   auth.setAuth(did, { handle: async () => new Response('{"records":[]}', { headers: { 'content-type': 'application/json' } }) }, 'atproto');
 }, did);
 
-async function verifyLookers(browser, origin, { width, scale = 1 }) {
-  const { context, page, errors } = await setup(browser, width, 844, { phone: width < 500, scale });
+async function verifyLookers(browser, origin, { width, scale = 1, font }) {
+  const { context, page, errors } = await setup(browser, width, 844, { phone: width < 500, scale, font });
   let looker;
   await page.route('https://api.plyr.fm/**', route => {
     const call = method(new URL(route.request().url()));
@@ -90,14 +90,14 @@ async function verifyLookers(browser, origin, { width, scale = 1 }) {
   });
   try {
     for (looker of lookers) {
-      const at = `${looker.name} at ${width}px${scale > 1 ? `, text ×${scale}` : ''}`;
+      const at = `${looker.name} at ${width}px${scale > 1 ? `, text ×${scale}` : ''}${font ? `, ${font}` : ''}`;
       await page.goto(`${origin}/track/${tracks[1].id}`);
       await page.locator('.stage .play').waitFor();
       if (looker.viewer) await signIn(page, looker.viewer);
       if (looker.line) await page.locator(`.stage ${looker.line}`).waitFor();
       await page.locator('.stage .chips').waitFor();
       await page.waitForTimeout(200);
-      await page.screenshot({ path: path.join(output, `${width}-${scale}-track-${looker.name.replace(/\W+/g, '-')}.png`) });
+      await page.screenshot({ path: path.join(output, `${width}-${scale}-track${font ? `-${font}` : ''}-${looker.name.replace(/\W+/g, '-')}.png`) });
       const [stage, play, like, queue, chips, line] = await page.evaluate(selectors => selectors.map(selector => {
         const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect();
         return { left, right, top, bottom, x: (left + right) / 2, y: (top + bottom) / 2 };
@@ -112,7 +112,7 @@ async function verifyLookers(browser, origin, { width, scale = 1 }) {
       assert.deepEqual(await page.evaluate(past), [], `${at}: everything stays inside the page`);
     }
     assert.deepEqual(errors, []);
-    console.log(`the track page's buttons keep their places at ${width}px${scale > 1 ? `, text ×${scale}` : ''}, for ${lookers.length} lookers`);
+    console.log(`the track page's buttons keep their places at ${width}px${scale > 1 ? `, text ×${scale}` : ''}${font ? `, ${font}` : ''}, for ${lookers.length} lookers`);
   } finally { await context.close(); }
 }
 
@@ -123,6 +123,7 @@ async function verifyLookers(browser, origin, { width, scale = 1 }) {
   try {
     await Promise.all([{ width: 320 }, { width: 320, scale: 1.3 }, { width: 390, scale: 1.15 }, { width: 390, scale: 1.3 }].map(size => verify(browser, origin, size)));
     await Promise.all([{ width: 800 }, { width: 1280, queue: true }, { width: 1366, queue: true }, { width: 1440, queue: true, scale: 1.3 }].map(size => verify(browser, origin, size)));
-    await Promise.all([{ width: 320 }, { width: 320, scale: 1.3 }, { width: 390 }, { width: 1280 }].map(size => verifyLookers(browser, origin, size)));
+    // mono has wider numbers than any font a runner falls back to
+    await Promise.all([{ width: 320 }, { width: 320, scale: 1.3 }, { width: 320, scale: 1.3, font: 'mono' }, { width: 390 }, { width: 1280 }].map(size => verifyLookers(browser, origin, size)));
   } finally { await browser.close(); close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
