@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { player } from '$lib/player.svelte';
-	import { clock } from '$lib/media/format';
+	import { clock } from '$lib/tracks';
 	import { waveformPeaks } from '$lib/media/waveform';
 	import Icon from '$lib/ui/Icon.svelte';
 

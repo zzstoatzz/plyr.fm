@@ -14,5 +14,5 @@
 </script>
 
 <button type="button" class={className} data-play-state={playState} aria-label={`${pause ? 'Pause' : 'Play'} ${name}`} {disabled} onclick={() => pressContext(context, start)}>
-	<Icon name={pause ? 'pause' : 'play'} {size} />{#if text}{' '}{pause ? 'Pause' : 'Play'}{/if}
+	<Icon name={pause ? 'pause' : 'play'} {size} />{#if text}{' '}{pause ? 'pause' : 'play'}{/if}
 </button>

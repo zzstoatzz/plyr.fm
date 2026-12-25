@@ -35,11 +35,7 @@
 	let deleting = $state(false);
 	let failed = $state('');
 
-	async function share() {
-		const done = await shareLink(pack.name, page.url);
-		if (done === 'copied') toast.success('link copied');
-		else if (done === 'failed') toast.error("couldn't share that. copy the address instead.");
-	}
+	const share = () => shareLink(pack.name, page.url);
 
 	async function change() {
 		if (!on) await wearPack(pack);

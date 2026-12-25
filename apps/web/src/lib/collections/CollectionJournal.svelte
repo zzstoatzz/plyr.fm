@@ -18,7 +18,7 @@
 {#if loading}<Loading label="checking earlier attempts" inline />{/if}
 {#if error}
   <p class="state" role="alert">{error}</p>
-  <button type="button" class="text-button" onclick={refresh}>retry recovery</button>
+  <button type="button" class="text-button" onclick={refresh}>try again</button>
 {/if}
 {#each operations.filter(operation => !operation.archived) as operation (operation.rkey)}
   <CreateRecovery {operation} {pds} {refresh} kind={kind(operation)} />

@@ -9,6 +9,7 @@
 	import { toast } from '$lib/toast.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
+	import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
 
 	// Deleting a plyr.fm account, as in the iOS app: every plyr.fm record in the listener's own account goes,
 	// then this browser signs out. The account itself belongs to its host and other apps.
@@ -47,8 +48,7 @@
 	{#if !account.ready}
 		<Loading label="loading account" inline />
 	{:else if !account.did}
-		<p class="state">you’re signed out. sign in to delete your plyr.fm account.</p>
-		<a class="text-button" href="/login?return_to=%2Fdelete-account">sign in</a>
+		<SignInPrompt to="delete your plyr.fm account" />
 	{:else}
 		<p>this deletes your plyr.fm account: your tracks, albums, playlists, likes, comments and settings come off plyr.fm for good. it can’t be undone.</p>
 		<p class="subtle">your @{account.handle ?? 'handle'} login stays with whoever hosts it, since other apps may use it too. to delete that as well, ask your host after this.</p>

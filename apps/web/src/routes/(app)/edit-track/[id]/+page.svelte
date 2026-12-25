@@ -7,6 +7,7 @@
   import PrivateTrackEditor from '$lib/catalog/PrivateTrackEditor.svelte';
   import { ownerTrackAddress } from '@plyr/next-core/track-access';
   import Loading from '$lib/ui/Loading.svelte';
+  import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
   import { focusClear } from '$lib/ui/focus-clear';
 
   let account = $state.raw(auth.getAuth());
@@ -28,8 +29,7 @@
     {:else}
       <EditorPanel title="edit track" close={returnTo ?? `/track/${encodeURIComponent(id)}`}>
         {#if account.ready}
-          <p class="state">sign in to edit your track.</p>
-          <a class="text-button" href={'/login?' + new URLSearchParams({ return_to: page.url.pathname + page.url.search })} data-sveltekit-replacestate>sign in</a>
+          <SignInPrompt to="edit your track" replace />
         {:else}
           <Loading label="loading account" inline />
         {/if}

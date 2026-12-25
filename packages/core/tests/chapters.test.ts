@@ -53,4 +53,5 @@ test('a seek that lands a frame short of a chapter still shows that chapter', ()
 
 test('clock drops leading zeros and grows hours', () => {
   assert.deepEqual([clock(0), clock(95), clock(3910), clock(-3)], ['0:00', '1:35', '1:05:10', '0:00']);
+  assert.deepEqual([clock(null), clock(undefined), clock(NaN)], ['–:––', '–:––', '–:––']);
 });

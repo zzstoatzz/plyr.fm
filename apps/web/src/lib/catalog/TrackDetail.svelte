@@ -47,7 +47,6 @@
 	const active = $derived(playState !== 'idle');
 	const pause = $derived(showsPause(playState));
 	const canDiscuss = $derived(!isPrivateTrack(track));
-	let sharedTrack = $state<string>();
 	let account = $state.raw(auth.getAuth());
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 	// an open gated track page readies its press (credential, record, first bytes) for whoever may play it
@@ -132,11 +131,10 @@
 		player.playFrom(track, seconds);
 	}
 
-	async function share(seconds?: number) {
+	function share(seconds?: number) {
 		const url = new URL(trackHref(track), location.origin);
 		if (seconds !== undefined) url.searchParams.set('t', String(Math.floor(seconds)));
-		const id = track.id;
-		if (await shareLink(track.metadata.title, url) === 'copied') sharedTrack = id;
+		void shareLink(track.metadata.title, url);
 	}
 </script>
 
@@ -183,7 +181,7 @@
 				</nav>
 			{/if}
 			<p class="stats">
-				{#if canDiscuss}<span>{compactCount(track.metrics.play_count)} {track.metrics.play_count === 1 ? 'listen' : 'listens'}</span>{:else}<span>{accessLabel(track, authConfig.AUDIO_SPACE_TYPE)}</span>{/if}
+				{#if canDiscuss}<span>{compactCount(track.metrics.play_count)} {track.metrics.play_count === 1 ? 'play' : 'plays'}</span>{:else}<span>{accessLabel(track, authConfig.AUDIO_SPACE_TYPE)}</span>{/if}
 				{#if track.metadata.duration_seconds}<span aria-hidden="true">·</span><span>{clock(track.metadata.duration_seconds)}</span>{/if}
 				<span aria-hidden="true">·</span><time datetime={track.metadata.created_at}>{postedAt(track.metadata.created_at)}</time>
 			</p>
@@ -198,7 +196,6 @@
 			{:else if ownerActions}
 				{@render ownerActions()}
 			{/if}
-			{#if sharedTrack === track.id}<p role="status">link copied</p>{/if}
 		</section>
 
 		{#if (canDiscuss && likedBy.people.length) || track.metadata.description || (canDiscuss && commentsEnabled)}

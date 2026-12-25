@@ -3,6 +3,7 @@
   import { auth } from '$lib/auth';
   import CreatorPortal from '$lib/catalog/CreatorPortal.svelte';
   import Loading from '$lib/ui/Loading.svelte';
+  import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
 
   let account = $state.raw(auth.getAuth());
   onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
@@ -17,11 +18,6 @@
     {#key account.rpc}<CreatorPortal account={{ ...account, did: account.did, rpc: account.rpc }} />{/key}
   {:else}
     <h1>your uploads</h1>
-    <p class="state">sign in to manage your uploads.</p>
-    <a class="text-button sign-in" href="/login?return_to=%2Fportal">sign in</a>
+    <SignInPrompt to="manage your uploads" />
   {/if}
 </section>
-
-<style>
-  .sign-in { border: 1px solid var(--line); padding-inline: 1rem; border-radius: 2rem; }
-</style>

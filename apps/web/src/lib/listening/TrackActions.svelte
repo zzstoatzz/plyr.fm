@@ -25,8 +25,6 @@
   let downloader = $state<TrackDownload>();
   let reporting = $state(false);
   let reporter = $state<ReportSheet>();
-  let copied = $state(false);
-  let error = $state(false);
   let account = $state.raw(auth.getAuth());
   const id = $props.id();
   onMount(() => auth.subscribe(() => { const next = auth.getAuth(); if (next.rpc !== account.rpc) { picking = false; } account = next; }));
@@ -36,7 +34,6 @@
   let used = $state(false);
   function show(place: () => void) {
     if (!used) flushSync(() => { used = true; });
-    copied = error = false;
     if (!panel.matches(':popover-open')) panel.showPopover();
     place();
     panel.querySelector<HTMLElement>('button:not(:disabled), a')?.focus();
@@ -74,11 +71,9 @@
     event.preventDefault();
     items[to]?.focus();
   }
-  async function share() {
-    const current = track, done = await shareLink(current.metadata.title, trackHref(current));
-    if (track !== current) return;
-    copied = done === 'copied';
-    error = done === 'failed';
+  function share() {
+    panel.hidePopover();
+    void shareLink(track.metadata.title, trackHref(track));
   }
 </script>
 
@@ -95,7 +90,7 @@
   {#if downloadAllowed(track)}
     <button class="text-button" type="button" onclick={async () => { downloading = true; panel.hidePopover(); await tick(); await downloader?.start(); if (!document.querySelector('dialog[open]')) trigger.focus(); }}><Icon name="download" size={18} />download</button>
   {/if}
-  <button class="text-button" type="button" onclick={share}><Icon name="share" size={18} />{copied ? 'link copied' : 'share track'}</button>
+  <button class="text-button" type="button" onclick={share}><Icon name="share" size={18} />share track</button>
   {#if owner}
     <hr>
     <a class="text-button" href={resolve('/(app)/edit-track/[id]', { id: track.id })}><Icon name="edit" size={18} />edit track</a>
@@ -108,7 +103,6 @@
     {#if account.agent}<button class="text-button" type="button" onclick={async () => { reporting = true; panel.hidePopover(); await tick(); reporter?.show(); }}><Icon name="report" size={18} />report this track</button>{/if}
     <BlockButton did={track.artist.did} name={artistName(track)} done={() => panel.hidePopover()} />
   {/if}
-  {#if error}<p role="alert">could not share this track. try again.</p>{/if}
 {/if}
 </div>
 {#if picking}<PlaylistSheet bind:this={picker} {track} onclose={() => { picking = false; trigger.focus(); }} />{/if}
@@ -119,5 +113,4 @@
   .menu { position: fixed; inset: auto; margin: 0; width: min(15rem, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.4rem; box-shadow: 0 0.4rem 1.4rem rgb(0 0 0 / 0.13); }
   .menu :is(button, a) { width: 100%; justify-content: start; gap: 0.6rem; font-size: var(--t-14); }
   hr { border: 0; border-top: 1px solid var(--line); margin: 0.3rem 0.2rem; }
-  p { padding: 0.4rem; font-size: var(--t-14); color: var(--muted); }
 </style>

@@ -19,7 +19,8 @@
   import { createPds } from '$lib/pds';
   import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
   import Loading from '$lib/ui/Loading.svelte';
-  import { clock, fileSize } from '$lib/media/format';
+  import { fileSize } from '$lib/media/format';
+  import { clock } from '$lib/tracks';
   import Icon from '$lib/ui/Icon.svelte';
   import { displayUrl } from '@plyr/next-core/artwork';
   import EditorPanel from './EditorPanel.svelte';
@@ -224,7 +225,7 @@
       <a class="text-button" href={trackPath}>view track</a>
     {:else}
       <p role="alert" class="editor-error">{failure}</p>
-      <button class="text-button" onclick={load}>retry loading track</button>
+      <button class="text-button" onclick={load}>try again</button>
     {/if}
   </EditorPanel>
 {:else}

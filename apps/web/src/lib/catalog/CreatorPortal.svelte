@@ -47,7 +47,6 @@
   let privateSettled = $state(untrack(() => cached.tracks !== undefined));
   let privateError = $state(false);
   let loading = $state(false);
-  let copied = $state(false);
   let search: HTMLInputElement;
   let tracksTab: HTMLButtonElement;
   let albumsTab: HTMLButtonElement;
@@ -154,7 +153,7 @@
     void selectTab('tracks', true);
   }
 
-  async function share() { copied = await shareLink(name, publicPath) === 'copied'; }
+  const share = () => shareLink(name, publicPath);
 
   function parts(text: string) {
     const range = matchRange(text, query);
@@ -207,7 +206,7 @@
       <Icon name="coin" size={20} /><span>get paid</span>
       {#if paidStatus}<small class="status"><i class="dot" aria-hidden="true"></i><span class="long">{paidStatus}</span></small>{/if}
     </a>
-    <button class="action" type="button" onclick={share}><Icon name="share" size={20} /><span>{copied ? 'copied' : 'share'}</span></button>
+    <button class="action" type="button" onclick={share}><Icon name="share" size={20} /><span>share</span></button>
   </nav>
   <PdsAudioCard />
   {#if profileError}

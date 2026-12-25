@@ -8,6 +8,7 @@
   import { albumUploads } from '$lib/storage/upload-storage';
   import { focusClear } from '$lib/ui/focus-clear';
   import Loading from '$lib/ui/Loading.svelte';
+  import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
   import TrackUpload from '$lib/publishing/TrackUpload.svelte';
 
   // one page: a single file makes a track, several make an album, and an album upload in progress takes the page until it's done
@@ -50,7 +51,7 @@
         {:else}<TrackUpload {account} {onlyYou} onAlbum={startAlbum} />{/if}
       {/key}
     {:else}
-      <a class="text-button" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: uploadPath + page.url.search })}>sign in</a>
+      <SignInPrompt to="upload" />
     {/if}
   </div>
 </section>
@@ -59,7 +60,6 @@
   .upload { --glass: light-dark(rgb(255 255 255 / 0.72), rgb(20 20 20 / 0.66)); display: grid; gap: 1rem; }
   .upload > :global(*) { min-width: 0; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-  h1 { font-size: 1.5rem; letter-spacing: -0.02em; }
   :global(.frame.hasPlayer) .upload { --bar-offset: var(--dock); }
   @media (max-width: 720px) {
     .upload { --bar-offset: var(--tabs); }

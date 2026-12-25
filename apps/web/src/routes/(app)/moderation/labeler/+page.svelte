@@ -100,7 +100,7 @@
 </div>
 
 <style>
-	h1 { font-size: 1.6rem; margin-bottom: 0.4rem; }
+	h1 { margin-bottom: 0.4rem; }
 	.subtle { margin-bottom: 1.25rem; }
 	.step { display: flex; flex-direction: column; align-items: start; gap: 0.75rem; max-width: 32rem; }
 	label { display: flex; flex-direction: column; gap: 0.3rem; width: 100%; color: var(--muted); font-size: var(--t-13-6); }

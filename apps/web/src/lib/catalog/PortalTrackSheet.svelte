@@ -4,7 +4,6 @@
   import { shortDate } from '@plyr/next-core/dates';
   import { isPrivateTrack } from '@plyr/next-core/track-access';
   import { player } from '$lib/player.svelte';
-  import { toast } from '$lib/toast.svelte';
   import { trackHref } from '$lib/tracks';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon from '$lib/ui/Icon.svelte';
@@ -27,11 +26,10 @@
     player.play(track, list.some(item => item.record.uri === track!.record.uri) ? list : [track], 'your uploads');
     sheet.close();
   }
-  async function share() {
+  function share() {
     if (!track) return;
-    const done = await shareLink(track.metadata.title, trackHref(track));
-    if (done === 'copied') toast.add('link copied', 'success');
-    else if (done === 'failed') toast.add('could not copy the link', 'error');
+    sheet.close();
+    void shareLink(track.metadata.title, trackHref(track));
   }
 </script>
 

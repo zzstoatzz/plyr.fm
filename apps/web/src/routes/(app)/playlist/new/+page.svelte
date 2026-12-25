@@ -3,6 +3,7 @@
 	import { auth } from '$lib/auth';
 	import NewPlaylist from '$lib/collections/NewPlaylist.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
+	import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
 
 	let account = $state.raw(auth.getAuth());
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
@@ -16,7 +17,6 @@
 {:else}
 	<section class="page-content">
 		<h1>new playlist</h1>
-		<p class="state">sign in to make a playlist.</p>
-		<a class="text-button" href={'/login?' + new URLSearchParams({ return_to: '/playlist/new' })}>sign in</a>
+		<SignInPrompt to="make a playlist" />
 	</section>
 {/if}

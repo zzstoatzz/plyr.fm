@@ -208,7 +208,7 @@ async function run(browser, accounts, width, theme, mp3) {
     await tile('late recording').scrollIntoViewIfNeeded();
     const previousScroll = await page.evaluate(() => scrollY);
     await fromSheet('late recording', 'edit details');
-    const retryTrack = main.getByRole('button', { name: 'retry loading track', exact: true });
+    const retryTrack = main.getByRole('button', { name: 'try again', exact: true });
     await retryTrack.waitFor();
     assert.equal(await main.getByRole('alert').innerText(), 'could not load this track.');
     await retryTrack.click();
@@ -292,7 +292,7 @@ async function run(browser, accounts, width, theme, mp3) {
     await main.getByRole('button', { name: 'save profile' }).click();
     await main.getByText('your changes are saved, but the latest profile could not be loaded.').waitFor();
     assert.equal(profileWrites, 1);
-    await main.getByRole('button', { name: 'retry loading profile' }).click();
+    await main.getByRole('button', { name: 'try again' }).click();
     await main.getByRole('button', { name: 'edit again' }).waitFor();
     assert.equal(await bio.inputValue(), 'bio saved in Svelte');
     const savedProfile = (await pdsRecord(profileCollection, 'self')).value;

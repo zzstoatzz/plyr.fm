@@ -462,7 +462,7 @@
 {#if journalReady}<CollectionJournal {...journal.view} {pds} refresh={refresh} />{/if}
 {#if statusProblem}
   <p class="problem" role="alert">{statusProblem}</p>
-  {#if !plan}<button type="button" class="text-button" onclick={() => refresh(true)}>retry</button>{/if}
+  {#if !plan}<button type="button" class="text-button" onclick={() => refresh(true)}>try again</button>{/if}
 {/if}
 {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 {#if loading}

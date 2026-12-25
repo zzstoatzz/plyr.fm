@@ -53,7 +53,6 @@
 	let asVisitor = $state(false);
 	// your only-you playlists, on your own page for you alone; never part of what visitors see or count
 	let hidden = $state.raw(onlyYou.snapshot(auth.getAuth().did, auth.getAuth().playlistSpaces));
-	let copied = $state(false);
 	let retriedMetrics = $state.raw<Promise<Metrics>>();
 	const name = $derived(artist.display_name?.trim() || artist.handle || artist.did);
 	const owner = $derived(account.did === artist.did);
@@ -141,7 +140,7 @@
 		if (order[0]) player.play(order[0], order, name);
 	}
 
-	async function share() { copied = await shareLink(name, profilePath) === 'copied'; }
+	const share = () => shareLink(name, profilePath);
 </script>
 
 {#snippet lists(entries: ListSummary[])}
@@ -188,14 +187,13 @@
 			<div class="actions">
 				{#if views.tracks.data[0]}
 					<PlayButton class="hero-pill primary" text {name} context={artistContext(artist.did)} start={() => player.play(views.tracks.data[0], views.tracks.data, name)} />
-					{#if views.tracks.data.length > 1}<button class="hero-pill" type="button" aria-label={`Shuffle ${name}`} onclick={shuffle}><Icon name="shuffle" /> Shuffle</button>{/if}
+					{#if views.tracks.data.length > 1}<button class="hero-pill" type="button" aria-label={`Shuffle ${name}`} onclick={shuffle}><Icon name="shuffle" /> shuffle</button>{/if}
 				{/if}
 				{#if owner}<a class="hero-round" href={resolve('/(app)/edit-profile')} aria-label="edit profile"><Icon name="edit" /></a>{/if}
 				<button class="hero-round" type="button" aria-label="Share artist" onclick={share}><Icon name="share" /></button>
 				{#if reportable}<ArtistMenu did={artist.did} {name} report={async trigger => { reportButton = trigger; reporting = true; await tick(); reporter?.show(); }} />{/if}
 			</div>
 			{#if reporting}<ReportSheet bind:this={reporter} subject={artist.did} kind="artist" {name} owner={name} returnTo={profilePath} onclose={() => { reporting = false; reportButton?.focus(); }} />{/if}
-			{#if copied}<p role="status" class="subtle">link copied</p>{/if}
 		</div>
 	</header>
 	{#await visibleMetrics then result}

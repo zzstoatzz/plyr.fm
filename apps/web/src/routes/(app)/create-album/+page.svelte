@@ -9,6 +9,7 @@
   import { PUBLIC_AUDIO_FORMATS } from '@plyr/next-core/publishing/upload-model';
   import Icon from '$lib/ui/Icon.svelte';
   import Loading from '$lib/ui/Loading.svelte';
+  import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
 
   // a new album starts from the audio files; tracks already posted are the side path
   let account = $state.raw(auth.getAuth());
@@ -46,7 +47,7 @@
     {#if !account.ready}
       <Loading label="loading your account" inline />
     {:else if !account.did || !account.rpc}
-      <a class="text-button" href="/login?return_to=%2Fcreate-album">sign in</a>
+      <SignInPrompt to="make an album" />
     {:else if posted}
       {#key account.rpc}<AlbumCreate account={{ ...account, did: account.did }} back={() => { posted = false; }} />{/key}
     {:else if files || saved}
@@ -73,7 +74,6 @@
   .upload { --glass: light-dark(rgb(255 255 255 / 0.72), rgb(20 20 20 / 0.66)); display: grid; gap: 1rem; }
   .upload > :global(*) { min-width: 0; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-  h1 { font-size: 1.5rem; letter-spacing: -0.02em; }
   :global(.frame.hasPlayer) .upload { --bar-offset: var(--dock); }
   .door { display: grid; justify-items: center; align-content: center; gap: 0.8rem; min-height: 22rem; padding: 2rem 1.25rem; text-align: center; border-radius: 1.25rem; border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--line)); background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%), var(--surface); }
   .door.dragging { outline: 3px solid var(--accent); outline-offset: 4px; }

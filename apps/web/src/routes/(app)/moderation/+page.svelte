@@ -15,6 +15,7 @@
 	import { toast } from '$lib/toast.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
+	import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
 	import LoadMore from '$lib/ui/LoadMore.svelte';
 	import PlayButton from '$lib/ui/PlayButton.svelte';
 	import AgentKeys from '$lib/moderation/AgentKeys.svelte';
@@ -248,7 +249,7 @@
 	{#if !account.ready}
 		<Loading label="loading" />
 	{:else if !account.did}
-		<p class="state">sign in to see this page. <a href={`${resolve('/(app)/login')}?return_to=${encodeURIComponent(`/moderation${page.url.search}`)}`}>sign in</a></p>
+		<SignInPrompt to="see this page" />
 	{:else if !allowed}
 		<p class="state">only moderators can see this page.</p>
 	{:else if !granted}
@@ -398,7 +399,6 @@
 
 <style>
 	.top { margin-bottom: 1rem; }
-	h1 { font-size: 1.6rem; }
 	h1:focus, h2:focus { outline: none; }
 	.grant { display: flex; flex-direction: column; align-items: start; gap: 0.5rem; }
 	.bar { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }

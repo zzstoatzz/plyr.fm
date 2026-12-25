@@ -3,6 +3,7 @@
   import { monthRail, railStops, wallKey, wallMonths, wallTiles, type WallItem } from '@plyr/next-core/catalog/wall';
   import Icon, { type IconName } from '$lib/ui/Icon.svelte';
   import { fade } from '$lib/motion';
+  import { clock } from '$lib/tracks';
   import WallTile from './WallTile.svelte';
 
   // The you page's uploads as covers by month, with a rail of every month since the first upload beside them.
@@ -27,8 +28,6 @@
   let leaving: ReturnType<typeof setTimeout> | undefined;
   let wall: HTMLElement;
   let railEl = $state<HTMLElement>();
-
-  const fmt = (seconds: number | null | undefined) => seconds ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '';
 
   const label = $derived(rail.find(month => month.key === current));
 
@@ -94,7 +93,7 @@
               <ol>
                 {#each item.tracks as track, index (track.record.uri)}
                   {@const mark = badge(track)}
-                  <li><button type="button" onclick={() => onpick(track)}><i aria-hidden="true">{index + 1}</i><span>{track.metadata.title}</span>{#if mark}<span class="mark" role="img" aria-label={mark.label}><Icon name={mark.icon} size={14} /></span>{/if}<small>{fmt(track.metadata.duration_seconds)}</small></button></li>
+                  <li><button type="button" onclick={() => onpick(track)}><i aria-hidden="true">{index + 1}</i><span>{track.metadata.title}</span>{#if mark}<span class="mark" role="img" aria-label={mark.label}><Icon name={mark.icon} size={14} /></span>{/if}<small>{clock(track.metadata.duration_seconds)}</small></button></li>
                 {/each}
               </ol>
             </li>

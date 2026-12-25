@@ -1,10 +1,3 @@
-export function clock(seconds = 0) {
-	const whole = Math.floor(seconds);
-	const hours = Math.floor(whole / 3600);
-	const rest = `${Math.floor(whole / 60) % 60}:${String(whole % 60).padStart(2, '0')}`;
-	return hours ? `${hours}:${rest.padStart(5, '0')}` : rest;
-}
-
 export function fileSize(bytes: number) {
 	const units = ['KB', 'MB', 'GB'];
 	let value = bytes / 1024;

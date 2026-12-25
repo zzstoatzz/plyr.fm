@@ -120,6 +120,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
    never draw a ring: on iOS Safari, main's ring ran edge to edge across the top of the player dock. */
 :is(main, section, h1, p, div:not([role]))[tabindex='-1']:focus { outline: none; }
 h1, h2, h3, p { margin: 0; }
+/* a page's title; a name in a hero (a track, an artist, an album) sets its own */
+h1 { font-size: clamp(1.5rem, 4.5vw, 1.95rem); line-height: 1.15; letter-spacing: -0.02em; }
 img { display: block; max-width: 100%; }
 /* sliders: a thin rail filled to --fill (set by each slider), with a plain accent dot and no ring */
 input[type='range'] { --fill: 0%; --rail: color-mix(in srgb, var(--text) 22%, transparent); appearance: none; -webkit-appearance: none; height: 1.25rem; min-width: 0; width: 100%; margin: 0; background: transparent; cursor: pointer; }
@@ -159,6 +161,9 @@ input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px colo
 .truncate { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .page-content { max-width: 84rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2.25rem); }
 .state { color: var(--muted); margin: 1rem 0; }
+/* "could not load …" and the way to try again: reads as something to press */
+:is(.state, .subtle, [role='alert']) button.text-button, :is(.state, .subtle, [role='alert']) + button.text-button { color: var(--accent); font-weight: 650; }
+:is(.state, .subtle, [role='alert']) + button.text-button { margin-inline-start: -0.5rem; }
 /* wraps a page's layout, so its breakpoints (@container page) follow the room the page has: the window less the
    sidebar and a docked queue, in rem so larger text counts too. ImmersiveWash stays outside: it is fixed to the window. */
 .fit { container: page / inline-size; }

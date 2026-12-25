@@ -39,7 +39,6 @@
 
 <style>
   .everyone { max-width: 118rem; margin-inline: 0; }
-  h1 { margin: 0; }
   .lede { margin: 0.2rem 0 1rem; color: var(--faint); }
   .search { display: flex; align-items: center; gap: 0.6rem; max-width: 30rem; min-height: 2.9rem; margin-bottom: 1.4rem; padding: 0 0.6rem 0 0.85rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--surface); color: var(--muted); }
   .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }

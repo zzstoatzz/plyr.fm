@@ -8,7 +8,6 @@
 	import { auth } from '$lib/auth';
 	import { createPds } from '$lib/pds';
 	import { player } from '$lib/player.svelte';
-	import { toast } from '$lib/toast.svelte';
 	import TrackRow from '$lib/TrackRow.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
@@ -47,7 +46,7 @@
 		if (list.made && !list.saving) untrack(() => replaceState('/playlist/' + encodeURIComponent(list.made!.id), {}));
 	});
 
-	async function share() { if (await shareLink(title, '/playlist/' + list.made!.id) === 'copied') toast.success('link copied'); }
+	const share = () => shareLink(title, '/playlist/' + list.made!.id);
 	function shuffle() {
 		const order = tracks.map(track => ({ track, at: Math.random() })).sort((a, b) => a.at - b.at).map(item => item.track);
 		player.play(order[0], order, playLabel);

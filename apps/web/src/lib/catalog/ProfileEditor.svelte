@@ -256,7 +256,7 @@
   {:else if readError}
     <p role="alert" class="error">{saved ? 'your changes are saved, but the latest profile could not be loaded.' : 'could not load your profile.'}</p>
     <p class="subtle">{readError}</p>
-    <button class="text-button" onclick={load}>retry loading profile</button>
+    <button class="text-button" onclick={load}>try again</button>
   {:else if profile}
     <form onsubmit={save} novalidate>
       <div class="hero">
@@ -303,7 +303,7 @@
           <p class="subtle">sign in again to change your links and background.</p>
         {:else if pageError}
           <p role="alert" class="error">{pageError}</p>
-          <button type="button" class="text-button" onclick={loadPage}>retry</button>
+          <button type="button" class="text-button" onclick={loadPage}>try again</button>
         {:else if !page}
           <Loading label="loading your links" inline />
         {:else}

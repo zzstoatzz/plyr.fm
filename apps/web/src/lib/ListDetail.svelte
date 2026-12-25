@@ -34,7 +34,6 @@
 	let { list: indexed, onlyYou = false, reload }: { list: ListDetail; onlyYou?: boolean; reload?: () => Promise<void> } = $props();
 	let account = $state.raw(auth.getAuth());
 	let editing = $state(!!page.state.editPlaylist);
-	let copied = $state(false);
 	let queueRequest = $state<string>();
 	let pending = $state.raw<{ revision: CollectionRevision; baseline: string; tracks: Track[]; status: AwaitStatus; rpc: typeof account.rpc }>();
 	const owned = $derived(account.did === indexed.owner.did && !!account.rpc);
@@ -103,7 +102,7 @@
 		return artwork ? [artwork] : [];
 	}))].slice(0, 4));
 	const collage = $derived(list.object === 'playlist' && !list.metadata.cover_blob_cid && covers.length === 4);
-	async function share() { copied = await shareLink(title, location.href) === 'copied'; }
+	const share = () => shareLink(title, location.href);
 	function shuffle() {
 		const order = [...tracks];
 		for (let i = order.length - 1; i > 0; i--) {
@@ -147,13 +146,12 @@
 				<PlayButton class="hero-pill primary" text name={title} context={tracksContext(tracks)} disabled={!tracks.length} start={() => player.play(tracks[0], tracks, playLabel)} />
 				{#if bought.current}<OwnedLine owned={bought.current} />
 				{:else if offer && (!closed || admitted)}<a class="hero-pill buy" href={offer.url} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${title}, ${offerLabel(offer)} (opens in a new tab)`}><Icon name="external" /> <span>buy · {offerLabel(offer)}</span></a>{/if}
-				<button type="button" class="hero-pill" aria-label={`Add ${title} to queue`} disabled={!tracks.length || !player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={addToQueue}><Icon name="add_to_queue" /> <span class="long">Add to queue</span><span class="short">Queue</span></button>
+				<button type="button" class="hero-pill" aria-label={`Add ${title} to queue`} disabled={!tracks.length || !player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={addToQueue}><Icon name="add_to_queue" /> <span class="long">add to queue</span><span class="short">queue</span></button>
 				{#if tracks.length > 1}<button type="button" class="hero-round" aria-label={`Shuffle ${title}`} onclick={shuffle}><Icon name="shuffle" /></button>{/if}
 				{#if !onlyYou}<button type="button" class="hero-round" aria-label={`Share ${title}`} onclick={share}><Icon name="share" /></button>{/if}
 			</div>
 			{#if closed && !bought.current}<WaysIn track={closed} {offer} {support} bind:admitted />{/if}
 			{#if owned && !editing}<button type="button" class="text-button edit" disabled={saving} onclick={() => { editing = true; }}>edit {list.object}</button>{/if}
-			{#if copied}<p role="status" class="subtle">link copied</p>{/if}
 			{#if queueRequest === list.record.uri && player.snapshot.queueError}<p role="status" class="state">{player.snapshot.queueError}</p>{/if}
 		</div>
 	</header>

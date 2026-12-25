@@ -438,7 +438,7 @@
 <PrivateUploads bind:this={privateUploads} {account} bind:busy={privateBusy} bind:blocked={privateBlocked} />
 {#if queuedProblem}
   <p role="alert">{queuedProblem}</p>
-  <button class="text-button" onclick={refreshDrafts}>retry queued uploads</button>
+  <button class="text-button" onclick={refreshDrafts}>try again</button>
 {/if}
 {#each draftsToRecover as draft (draft.id)}
   <QueuedUpload {draft} refresh={refreshDrafts} />
@@ -447,7 +447,7 @@
 {#if loading}<Loading label="checking for earlier uploads" inline />{/if}
 {#if recoveryProblem}
   <p role="alert">{recoveryProblem}</p>
-  <button class="text-button" onclick={refresh}>retry recovery</button>
+  <button class="text-button" onclick={refresh}>try again</button>
 {/if}
 {#each transfersToRecover as operation (operation.uploadId)}
   <LargeUpload {operation} {account} {pds} {refresh} />

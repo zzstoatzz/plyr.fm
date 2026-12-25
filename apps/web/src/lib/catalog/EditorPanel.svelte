@@ -16,7 +16,6 @@
 <style>
   .editor { max-width: 36rem; padding: 1rem; border: 1px solid var(--line); border-radius: 0.85rem; background: var(--surface); margin: 0 auto; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
-  h1 { font-size: clamp(1.4rem, 4.5vw, 1.95rem); }
   .editor :global(form) { display: grid; gap: 0.85rem; }
   .editor :global(form label) { min-width: 0; display: grid; gap: 0.4rem; }
   .editor :global(form input), .editor :global(form textarea) {

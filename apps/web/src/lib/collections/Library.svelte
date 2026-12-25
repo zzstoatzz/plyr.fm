@@ -11,6 +11,7 @@
   import EveryonesPlaylists from './EveryonesPlaylists.svelte';
   import LoadFailed from '$lib/ui/LoadFailed.svelte';
   import Loading from '$lib/ui/Loading.svelte';
+  import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
   import { reads } from '$lib/session-reads';
   import PinnedCollection from './PinnedCollection.svelte';
   import PlaylistShelf from './PlaylistShelf.svelte';
@@ -96,8 +97,7 @@
   {#if !account.ready}
     <Loading label="loading account" inline />
   {:else if !account.did || !account.rpc}
-    <p class="state">sign in to see your {likesOnly ? 'liked tracks' : 'liked tracks and playlists'}.</p>
-    <a class="text-button primary" href={'/login?' + new URLSearchParams({ return_to: likesOnly ? '/liked' : '/library' })}>sign in</a>
+    <SignInPrompt to={`see your ${likesOnly ? 'liked tracks' : 'liked tracks and playlists'}`} />
   {:else if likesOnly}
     {@const did = account.did}
     {#key account.rpc}
@@ -134,11 +134,8 @@
   .library { max-width: 62rem; }
   .overview { max-width: 118rem; margin-inline: 0; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-  h1 { margin: 0; }
   .links { display: flex; align-items: center; gap: 0.25rem; }
   @media (min-width: 721px) { .queue-link { display: none; } }
-  .primary { background: var(--accent); color: var(--on-accent); padding-inline: 1rem; border-radius: 2rem; }
-  .primary:hover { background: var(--accent); filter: brightness(1.1); }
   .pinned { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; margin-top: 1.4rem; }
   h2 { display: flex; align-items: baseline; gap: 0.5rem; font-size: 1.2rem; margin: 2rem 0 0.9rem; }
   .count { color: var(--faint); font-weight: 400; }

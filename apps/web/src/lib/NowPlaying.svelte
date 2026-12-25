@@ -121,15 +121,11 @@
 		};
 	}
 
-	let copied = $state(false);
-	async function shareTrack() {
+	function shareTrack() {
 		if (!player.current) return;
 		// on the radio the station is what's shared: the song changes, the station keeps playing
 		const station = player.liveStation;
-		const done = station ? await shareLink(`${station.label} radio`, radioStationPath(station)) : await shareLink(player.current.metadata.title, trackHref(player.current));
-		if (done !== 'copied') return;
-		copied = true;
-		setTimeout(() => { copied = false; }, 2000);
+		void (station ? shareLink(`${station.label} radio`, radioStationPath(station)) : shareLink(player.current.metadata.title, trackHref(player.current)));
 	}
 </script>
 
@@ -194,7 +190,7 @@
 				{:else if player.error}<p class="state" role="status">{#if current}<PlaybackProblem message={player.error} track={current} />{:else}{player.error}{/if}</p>{:else if player.preparing}<p class="state" role="status">preparing…</p>{/if}
 				{#if player.liveStation}
 					<div class="radio-actions">
-						<button class="hero-pill" type="button" onclick={shareTrack}><Icon name="share" size={18} />{copied ? 'link copied' : 'share station'}</button>
+						<button class="hero-pill" type="button" onclick={shareTrack}><Icon name="share" size={18} />share station</button>
 						<button class="hero-pill" type="button" onclick={() => { player.stopRadio(); close?.(); }}>leave radio</button>
 					</div>
 				{/if}

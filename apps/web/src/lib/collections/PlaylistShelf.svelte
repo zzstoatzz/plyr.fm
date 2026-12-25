@@ -43,7 +43,7 @@
         <span class="art"><CollectionArtwork {list} /></span>
         <strong class="truncate">{#if spacePlaylists.isOnlyYou(list)}<span class="lock" role="img" aria-label="only you"><Icon name="lock" size={14} /></span>{/if}{name(list)}</strong>
         {#if owners && list.owner.profile}
-          <span class="by"><span class="face"><Artwork src={list.owner.profile.avatar_url ?? undefined} fallbackIcon="user" /></span><span class="truncate">{ownerName(list)}</span><span class="n">· {list.metrics.member_count}</span></span>
+          <span class="by"><span class="face"><Artwork src={list.owner.profile.avatar_url ?? undefined} fallbackIcon="user" /></span><span class="truncate">{ownerName(list)}</span><span class="n">· {list.metrics.member_count} {list.metrics.member_count === 1 ? 'track' : 'tracks'}</span></span>
         {:else}
           <span class="subtle">{list.metrics.member_count} {list.metrics.member_count === 1 ? 'track' : 'tracks'}</span>
         {/if}

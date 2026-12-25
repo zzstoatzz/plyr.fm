@@ -12,7 +12,6 @@
 	import { PackEditor } from '$lib/icon-packs/PackEditor.svelte';
 	import { wearOurs, wearPack } from '$lib/icon-packs/wearing';
 	import { shareLink } from '$lib/share';
-	import { toast } from '$lib/toast.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import Sheet from '$lib/ui/Sheet.svelte';
@@ -88,7 +87,7 @@
 			if (pack) await wearPack(pack);
 			const [, , did, , rkey] = uri.split('/'), path = resolve('/(app)/icon-packs/[did]/[rkey]', { did, rkey });
 			await goto(path);
-			if (await shareLink(name, path) === 'copied') toast.success('link copied. anyone can wear it now.');
+			await shareLink(name, path, 'link copied. anyone can wear it now.');
 		} catch (error) { failed = sayFailure(error, "couldn't share your pack. everything is still here. try again."); }
 		finally { busy = false; }
 	}

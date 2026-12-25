@@ -3,7 +3,7 @@
 	import LegalPage from '$lib/legal/LegalPage.svelte';
 </script>
 
-<LegalPage title="Privacy Policy" updated={TERMS_DATE} other={{ route: '/(app)/terms', label: 'terms of service' }}>
+<LegalPage title="privacy policy" updated={TERMS_DATE} other={{ route: '/(app)/terms', label: 'terms of service' }}>
 	<p>
 		plyr.fm ("we", "us", or "our") is an audio streaming app built on the <a href="https://atproto.com" target="_blank" rel="noopener">AT Protocol</a>.
 		This policy applies to the instance at <a href="https://plyr.fm">plyr.fm</a> and its apps. plyr.fm is open source under the MIT license;

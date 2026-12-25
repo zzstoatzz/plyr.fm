@@ -162,7 +162,7 @@
     <h2 id="edit-collection">edit {list.object}</h2>
     <p role="alert">{error}</p>
     <div class="actions">
-      <button type="button" class="text-button" onclick={load}>retry loading {list.object}</button>
+      <button type="button" class="text-button" onclick={load}>try again</button>
       <button type="button" class="text-button" onclick={close}>cancel</button>
     </div>
   {:else}

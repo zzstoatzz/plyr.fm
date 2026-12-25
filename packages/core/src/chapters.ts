@@ -36,7 +36,9 @@ export function currentChapter(chapters: Chapter[], position: number) {
   return at;
 }
 
-export function clock(value: number) {
+/** 3:04, or 1:02:03 from an hour up; dashes for a length nobody knows yet */
+export function clock(value: number | null | undefined) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '–:––';
   const total = Math.max(0, Math.floor(value));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor(total % 3600 / 60);
