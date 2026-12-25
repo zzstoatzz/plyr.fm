@@ -12,6 +12,7 @@
   import RowPlaybackProblem from './RowPlaybackProblem.svelte';
   import { artistName, clock, trackHref } from '$lib/tracks';
   import Icon from '$lib/ui/Icon.svelte';
+  import LoadFailed from '$lib/ui/LoadFailed.svelte';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import PlayingWave from '$lib/ui/PlayingWave.svelte';
@@ -112,7 +113,7 @@
         {/each}
       </div>
     {/if}
-    {#if failed}<p class="state">{tracks.length ? 'some new uploads could not load.' : 'could not load new uploads from people you know.'} <button class="text-button" type="button" onclick={() => { attempt++; }}>try again</button></p>{/if}
+    {#if failed}<LoadFailed message={tracks.length ? 'some new uploads could not load.' : 'could not load new uploads from people you know.'} retry={() => { attempt++; }} />{/if}
   </section>
 {/if}
 

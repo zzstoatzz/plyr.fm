@@ -10,6 +10,7 @@
 	import { comments } from '$lib/listening/comments';
 	import CommentComposer from '$lib/listening/CommentComposer.svelte';
 	import { auth } from '$lib/auth';
+	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import ReportSheet from '$lib/moderation/ReportSheet.svelte';
 	import CommentMenu from '$lib/listening/CommentMenu.svelte';
@@ -47,7 +48,7 @@
 		const id = track.id;
 		const unsubscribe = comments.subscribe(id, () => { snapshot = comments.snapshot(id); });
 		const stopAuth = auth.subscribe(() => { account = auth.getAuth(); confirmRemoval = undefined; });
-		comments.loadComments(id);
+		snapshot = comments.snapshot(id); // the page around this one reads them
 		return () => { unsubscribe(); stopAuth(); };
 	});
 
@@ -68,7 +69,7 @@
 {#if snapshot.loading}
 	<Loading label="loading comments" inline />
 {:else if snapshot.error}
-	<p class="state">could not load comments. <button class="text-button" type="button" onclick={() => comments.loadComments(track.id)}>try again</button></p>
+	<LoadFailed what="comments" retry={() => comments.loadComments(track.id)} />
 {/if}
 {#snippet stamp(ms: number, name: string)}
 	<button class="time" type="button" disabled={!playFrom} aria-label={`Play from ${clock(ms / 1000)}, comment by ${name}`} onclick={() => playFrom?.(ms / 1000)}>{clock(ms / 1000)}</button>

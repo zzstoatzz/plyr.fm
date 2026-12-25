@@ -11,6 +11,7 @@
   import Artwork from '$lib/ui/Artwork.svelte';
   import Sheet from '$lib/ui/Sheet.svelte';
   import StoresCard from './StoresCard.svelte';
+  import LoadFailed from '$lib/ui/LoadFailed.svelte';
   import { resolve } from '$app/paths';
 
   let { did }: { did: string } = $props();
@@ -135,8 +136,7 @@
     <p>reconnect to choose where listeners can pay you.</p>
     <a class="text-button strong" href={`${resolve('/(app)/login')}?${new URLSearchParams({ return_to: '/get-paid' })}`}>reconnect</a>
   {:else if loadError}
-    <p role="alert">{loadError}</p>
-    <button class="text-button" type="button" onclick={load}>try again</button>
+    <LoadFailed message={loadError} retry={load} />
   {:else if !settings}
     <p class="subtle" role="status">loading…</p>
   {:else}

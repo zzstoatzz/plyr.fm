@@ -171,8 +171,8 @@ async function run(browser, accounts, width, theme, mp3) {
     await page.waitForURL(origin + '/portal');
     await main.getByRole('heading', { name: author }).waitFor();
     // the portal loads every page so search covers the whole catalog; a failed page fails the load until retried
-    await main.getByRole('button', { name: 'retry', exact: true }).click();
-    await main.getByRole('button', { name: 'retry', exact: true }).click();
+    await main.getByRole('button', { name: 'try again', exact: true }).click();
+    await main.getByRole('button', { name: 'try again', exact: true }).click();
     await tile('late recording').waitFor();
     assert.equal(await tile('recording 24').count(), 1);
     const gatedCard = main.getByRole('region', { name: 'tracks that didn’t come over' });

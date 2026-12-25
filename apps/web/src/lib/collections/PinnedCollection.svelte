@@ -11,11 +11,11 @@
   import PlayButton from '$lib/ui/PlayButton.svelte';
 
   /** liked tracks or your uploads, collapsed to one tile: open it for the list, or play and shuffle from here. */
-  let { title, href, tracks, failed = false, liked = false }: {
+  let { title, href, tracks, failed = false, retry, liked = false }: {
     title: string; href: string;
     /** undefined while the first read is in flight */
     tracks: Track[] | undefined;
-    failed?: boolean; liked?: boolean;
+    failed?: boolean; retry?: () => void; liked?: boolean;
   } = $props();
 
   const list = $derived(tracks ?? []);
@@ -44,8 +44,10 @@
   </span>
   <span class="text"><strong>{title}</strong><span class="subtle">{summary}</span></span>
   <span class="actions">
+    {#if failed && retry}<button type="button" class="text-button" onclick={retry}>try again</button>{:else}
     <PlayButton class="hero-round play" name={title} context={tracksContext(list)} disabled={!list.length} start={() => player.play(list[0], list, title)} />
     <button type="button" class="hero-round" aria-label={`Shuffle ${title}`} title="shuffle" disabled={list.length < 2} onclick={shuffle}><Icon name="shuffle" /></button>
+    {/if}
   </span>
   <span class="chevron" aria-hidden="true"><Icon name="chevron" /></span>
 </div>

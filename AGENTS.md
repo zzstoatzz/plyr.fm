@@ -77,7 +77,9 @@ any new feature keeps its data.
 - A failure reaches the screen only through `sayFailure()` from
   `packages/core/src/plain-error.ts`; throw `PlainError` for copy written for people.
   `bun run check:error-copy` fails on a caught error's raw message. Toasts on
-  both clients come from `packages/core/src/toast-store.ts`.
+  both clients come from `packages/core/src/toast-store.ts`. Something
+  pressed that fails is a toast; a part of a web page that did not load is
+  `ui/LoadFailed.svelte`, in its place, with "try again".
 - Focusing a text field must never zoom the page on a phone. Every input,
   textarea, select and contenteditable renders at 16px or larger; iOS Safari
   zooms on anything smaller. Do not override the shared floor in

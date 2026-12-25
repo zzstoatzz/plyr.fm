@@ -99,8 +99,8 @@ async function verify(browser, origin, width, scheme) {
     const support = page.getByRole('link', { name: /^Support .+ at example\.test\/support$/ });
     assert.equal(await support.getAttribute('href'), 'https://example.test/support');
     assert.equal(await page.getByRole('link', { name: 'edit profile' }).count(), 0);
-    await page.getByText('couldn’t load totals.', { exact: false }).waitFor();
-    await page.getByRole('button', { name: 'retry totals' }).click();
+    await page.getByText('could not load totals.', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'try again' }).click();
     await page.getByText('of audio', { exact: false }).waitFor();
     assert.equal(await page.locator('.hero-chip').allTextContents().then(chips => chips.join(' | ')), '1 play | 2 tracks | 3m of audio');
     const tabs = page.getByRole('tablist', { name: 'Artist catalog' });
@@ -138,8 +138,8 @@ async function verify(browser, origin, width, scheme) {
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-tracks.png`) });
 
     await tab('albums').click();
-    await panel('albums').getByText('album catalog unavailable', { exact: true }).waitFor();
-    await panel('albums').getByRole('button', { name: 'retry', exact: true }).click();
+    await panel('albums').getByText('album catalog unavailable').waitFor();
+    await panel('albums').getByRole('button', { name: 'try again', exact: true }).click();
     await panel('albums').getByRole('link', { name: /Porch recordings/ }).waitFor();
     await reach(panel('albums').getByTestId('load-more'), panel('albums').getByRole('link', { name: /A second album/ }));
     assert.equal(await panel('albums').getByRole('link', { name: /A private draft|new album/ }).count(), 0);

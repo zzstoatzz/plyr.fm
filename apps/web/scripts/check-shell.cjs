@@ -276,7 +276,7 @@ async function statsScreen(browser, phone, scheme) {
     }
     await page.waitForURL('**/stats');
     await page.getByRole('heading', { name: 'stats for', exact: true }).waitFor();
-    await page.getByRole('alert').getByText('couldn’t load stats.').waitFor();
+    await page.getByRole('alert').getByText('could not load stats.').waitFor();
     await page.getByRole('button', { name: 'try again' }).click();
     const month = overview('month'), people = statsPeople('month', tracks);
     const hero = page.getByRole('region', { name: 'likes and playlist adds', exact: true });
@@ -570,8 +570,8 @@ async function keyboard(browser, phone, scheme) {
     assert.equal(await guide.isVisible(), false);
     await search.press('Enter');
     await page.waitForURL('**/search?q=q%3F');
-    await page.getByText('could not search. try again.').waitFor();
-    await search.press('Enter');
+    await page.getByText('could not search.').waitFor();
+    await page.getByRole('button', { name: 'try again' }).click();
     await page.getByText('no results for “q?”.').waitFor();
     await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getTrackChart?**', async route => {
       if (new URL(route.request().url()).searchParams.get('period') === 'month') {

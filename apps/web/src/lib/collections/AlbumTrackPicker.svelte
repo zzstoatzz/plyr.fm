@@ -4,6 +4,7 @@
   import { facets, filterTracks, loadAll } from '@plyr/next-core/catalog/owned';
   import { isPrivateTrack } from '@plyr/next-core/track-access';
   import { api } from '$lib/api';
+  import LoadFailed from '$lib/ui/LoadFailed.svelte';
   import Loading from '$lib/ui/Loading.svelte';
 
   // your tracks by search or tag, never one long list to scroll
@@ -17,12 +18,13 @@
   const searching = $derived(!!query.trim() || !!tag);
   const found = $derived(all && searching ? filterTracks(all, { query, sort: 'recent', tag }, noLabel).slice(0, 30) : []);
 
-  onMount(() => {
-    let live = true;
+  let live = true;
+  function load() {
+    failed = false;
     loadAll(cursor => api.tracks({ artist_did: did, limit: 100, cursor }))
       .then(tracks => { if (live) all = tracks.filter(track => track.artist.did === did && !isPrivateTrack(track)); }, () => { if (live) failed = true; });
-    return () => { live = false; };
-  });
+  }
+  onMount(() => { load(); return () => { live = false; }; });
 </script>
 
 <h3>add tracks you've posted</h3>
@@ -34,7 +36,7 @@
     {/each}
   </div>
 {/if}
-{#if failed}<p role="alert">could not load your tracks.</p>
+{#if failed}<LoadFailed what="your tracks" retry={load} />
 {:else if !all}<Loading label="loading your tracks" inline />
 {:else if searching}
   {#if found.length}

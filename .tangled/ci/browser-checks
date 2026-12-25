@@ -12,7 +12,7 @@ sold-album|bun run check:sold-album
 embed-live|bun run check:embed-live
 embed|bun run check:embed
 player-presentation|bun run check:player-presentation && node scripts/check-listen-blocked.cjs
-player-rows|bun run check:likers && bun run check:track-row && node scripts/check-track-mentions.cjs
+player-rows|bun run check:likers && node scripts/check-failed-reads.cjs && bun run check:track-row && node scripts/check-track-mentions.cjs
 page-fit|bun run check:page-fit && bun run check:playing-levels
 queue|node scripts/check-queue-gestures.cjs && node scripts/check-queue-suggestions.cjs
 restoration|node scripts/check-desktop-restoration.cjs

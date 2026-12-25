@@ -7,6 +7,7 @@
 	import { artistName, trackHref } from '$lib/tracks';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
+	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 
 	let { recent, searchHref, selectRecent, clear }: {
@@ -61,7 +62,7 @@
 	<section aria-labelledby="popular-tracks">
 		<header><h2 id="popular-tracks">popular tracks</h2><span>past month</span></header>
 		{#if chartError}
-			<p class="subtle">could not load popular tracks.</p><button class="text-button" type="button" onclick={loadChart}>retry popular tracks</button>
+			<LoadFailed what="popular tracks" retry={loadChart} />
 		{:else if !charts}
 			<Loading label="loading popular tracks" inline />
 		{:else if charts.length}
@@ -96,7 +97,7 @@
 	<section aria-labelledby="discover-playlists" data-testid="search-playlists">
 		<header><h2 id="discover-playlists">playlists</h2></header>
 		{#if listError}
-			<p class="subtle">could not load playlists.</p><button class="text-button" type="button" onclick={loadLists}>retry playlists</button>
+			<LoadFailed what="playlists" retry={loadLists} />
 		{:else if !lists}
 			<Loading label="loading playlists" inline />
 		{:else if lists.length}

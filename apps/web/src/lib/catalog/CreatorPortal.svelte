@@ -13,6 +13,7 @@
   import CollectionArtwork from '$lib/collections/CollectionArtwork.svelte';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon, { type IconName } from '$lib/ui/Icon.svelte';
+  import LoadFailed from '$lib/ui/LoadFailed.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import DeleteTrackSheet from './DeleteTrackSheet.svelte';
   import PdsAudioCard from '$lib/account/PdsAudioCard.svelte';
@@ -193,7 +194,7 @@
   </nav>
   <PdsAudioCard />
   {#if profileError}
-    <p class="state" role="alert">couldn’t load your profile. <button class="text-button" type="button" onclick={load} disabled={loading}>retry</button></p>
+    <LoadFailed what="your profile" retry={load} busy={loading} />
   {/if}
 
   <div class="body">
@@ -264,7 +265,7 @@
           <p class="state" role="status">nothing matches. <button class="text-button" type="button" onclick={clearFilters}>clear search and filters</button></p>
         {/if}
         {#if privateError}
-          <p class="state" role="alert">couldn’t load your private tracks. <button class="text-button" type="button" onclick={load} disabled={loading}>try again</button></p>
+          <LoadFailed what="your private tracks" retry={load} busy={loading} />
         {/if}
       </div>
 
@@ -278,14 +279,14 @@
             </a></li>
           {/each}
         </ul>
-        {#if albumsError}<p class="state" role="alert">couldn’t load your albums. <button class="text-button" type="button" onclick={load} disabled={loading}>retry</button></p>
+        {#if albumsError}<LoadFailed what="your albums" retry={load} busy={loading} />
         {:else if !albums}<Loading label="loading your albums" inline />
         {:else if !albums.length}<p class="state">no albums yet. <a href="/create-album">make one</a> from what you've uploaded.</p>
         {:else if !foundAlbums.length}<p class="state" role="status">no albums match “{query.trim()}”.</p>{/if}
       </div>
 
       {#if catalogError}
-        <p class="state" role="alert">couldn’t load your uploads. <button class="text-button" type="button" onclick={load} disabled={loading}>retry</button></p>
+        <LoadFailed what="your uploads" retry={load} busy={loading} />
       {:else if !everything}
         <Loading label="loading your uploads" inline />
       {:else if !everything.length && tab === 'tracks'}

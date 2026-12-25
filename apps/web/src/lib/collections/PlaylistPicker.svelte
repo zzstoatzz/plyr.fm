@@ -6,6 +6,7 @@
   import { playlistIdFromUri, type ListSummary, type Track } from '@plyr/next-core/api';
   import { playlistAddNotice, playlistName, playlistTrackCount, type PlaylistAddStatus } from '@plyr/next-core/collections/playlist-add';
   import { auth } from '$lib/auth';
+  import LoadFailed from '$lib/ui/LoadFailed.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import LoadMore from '$lib/ui/LoadMore.svelte';
   import { ownPlaylists } from './own-playlists';
@@ -146,8 +147,7 @@
     {:else if lists.data.length}
       <LoadMore cursor={lists.cursor} loading={lists.loading} error={lists.error} label="playlists" load={() => did && ownPlaylists.more(did)} retry={() => did && ownPlaylists.retry(did)} />
     {:else if lists.error}
-      <p class="state" role="alert">{lists.error}</p>
-      <button type="button" class="text-button" onclick={() => did && ownPlaylists.retry(did)}>retry your playlists</button>
+      <LoadFailed message={lists.error} retry={() => { if (did) ownPlaylists.retry(did); }} />
     {:else if lists.loading}
       <Loading label="loading your playlists" inline />
     {:else}

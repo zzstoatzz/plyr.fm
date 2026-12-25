@@ -19,6 +19,7 @@
 	import { trackArtwork } from '@plyr/next-core/artwork';
 	import Icon from '$lib/ui/Icon.svelte';
 	import ImmersiveWash from '$lib/ui/ImmersiveWash.svelte';
+	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import LoadMore from '$lib/ui/LoadMore.svelte';
 	import ReportSheet from '$lib/moderation/ReportSheet.svelte';
@@ -176,7 +177,7 @@
 			{/if}
 			{#await visibleMetrics then result}
 				{#if !result}
-					<p class="subtle">couldn’t load totals. <button type="button" class="text-button" onclick={retryMetrics}>retry totals</button></p>
+					<LoadFailed what="totals" retry={retryMetrics} />
 				{:else if result.totals.tracks > 0}
 					<div class="chips">
 						<span class="hero-chip"><b>{result.totals.plays.toLocaleString()}</b> {result.totals.plays === 1 ? 'play' : 'plays'}</span>
@@ -266,8 +267,7 @@
 					<LoadMore cursor={view.cursor} loading={view.loading} error={view.error} label={item} load={catalog[item].more} retry={catalog[item].retry} />
 					{#if !tracks.length && !collections.length && !view.cursor && !view.loading && !view.error}<p class="state">no {item} yet.</p>{/if}
 				{:else if view.error}
-					<p class="state" role="alert">{view.error}</p>
-					<button type="button" class="text-button" onclick={catalog[item].retry}>retry</button>
+					<LoadFailed message={view.error} retry={catalog[item].retry} />
 				{:else if view.loading}
 					<Loading label={`loading ${item}`} inline />
 				{:else if !collections.length}

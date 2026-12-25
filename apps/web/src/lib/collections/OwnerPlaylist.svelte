@@ -5,6 +5,7 @@
 	import { auth } from '$lib/auth';
 	import ListDetail from '$lib/ListDetail.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
+	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import { onlyYouDetail } from './only-you';
 
 	// an only-you playlist, read from the owner's own space by their own client
@@ -40,7 +41,7 @@
 {:else}
 	<div class="page-content">
 		<h1>{problem ? 'couldn’t load this playlist' : 'playlist not found'}</h1>
-		{#if problem}<p class="state" role="alert">{problem}</p><button type="button" class="text-button" onclick={() => { loading = true; void load(); }}>try again</button>
+		{#if problem}<LoadFailed message={problem} retry={() => { loading = true; void load(); }} />
 		{:else}<a href="/library">back to your library</a>{/if}
 	</div>
 {/if}

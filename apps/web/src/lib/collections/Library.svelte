@@ -9,6 +9,7 @@
   import TrackRow from '$lib/TrackRow.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import EveryonesPlaylists from './EveryonesPlaylists.svelte';
+  import LoadFailed from '$lib/ui/LoadFailed.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import { reads } from '$lib/session-reads';
   import PinnedCollection from './PinnedCollection.svelte';
@@ -21,6 +22,7 @@
   let written = $state(0);
   // re-read only when that scope changed, not on every write of this account
   const revision = (scope: 'likes' | 'collections') => { written; return account.did ? catalogRevision(account.did, scope) : 0; };
+  let again = $state(0);
   const likedVersion = $derived(revision('likes'));
   const listsVersion = $derived(revision('collections'));
 
@@ -57,7 +59,7 @@
   function read<T>(did: string, source: Source<T>, set: (value: Read<T>) => void, keep: Read<T>) {
     // a re-read keeps what is drawn until the new copy lands
     const items = keep.did === did ? keep.items : source.peek(did);
-    if (keep.did !== did) set({ did, items });
+    if (keep.did !== did || keep.failed) set({ did, items });
     let live = true;
     source.load(did).then(value => { if (live && value !== items) set({ did, items: value }); }, () => { if (live) set({ did, items, failed: true }); });
     return () => { live = false; };
@@ -65,7 +67,7 @@
   $effect(() => {
     const did = account.did;
     if (likesOnly || !did) return;
-    likedVersion;
+    likedVersion; again;
     return read(did, reads.likes, value => { liked = value; }, untrack(() => liked));
   });
   $effect(() => {
@@ -76,7 +78,7 @@
   $effect(() => {
     const did = account.did;
     if (likesOnly || !did) return;
-    listsVersion;
+    listsVersion; again;
     return read(did, reads.playlists, value => { lists = value; }, untrack(() => lists));
   });
 </script>
@@ -109,14 +111,14 @@
   {:else}
     {@const did = account.did}
     <div class="pinned">
-      <PinnedCollection liked title="liked tracks" href="/liked" tracks={liked.did === did ? liked.items : undefined} failed={liked.did === did && liked.failed && !liked.items} />
+      <PinnedCollection liked title="liked tracks" href="/liked" tracks={liked.did === did ? liked.items : undefined} failed={liked.did === did && liked.failed && !liked.items} retry={() => { again++; }} />
       {#if uploads.did === did && uploads.items?.length}
         <PinnedCollection title="your uploads" href="/portal" tracks={uploads.items} />
       {/if}
       <EveryonesPlaylists />
     </div>
     <h2>playlists {#if lists.did === did && lists.items}<span class="count">{shelf.length}</span>{/if}</h2>
-    {#if lists.did === did && lists.failed && !lists.items}<p class="state" role="alert">could not load your playlists.</p>{/if}
+    {#if lists.did === did && lists.failed && !lists.items}<LoadFailed what="your playlists" retry={() => { again++; }} />{/if}
     {#if hidden.error}<p class="state" role="alert">{hidden.error}</p>{/if}
     {#key account.rpc}
       <PlaylistShelf lists={shelf}>

@@ -4,7 +4,7 @@
 	import { tagColors } from '@plyr/next-core/tag-colors';
 	import { palettes } from '@plyr/next-core/colors';
 	import { resolve } from '$app/paths';
-	import { disableScrollHandling, goto, invalidateAll } from '$app/navigation';
+	import { disableScrollHandling, goto } from '$app/navigation';
 	import type { Snapshot } from '@sveltejs/kit';
 	import type { Track } from '@plyr/next-core/api';
 	import { api } from '$lib/api';
@@ -19,6 +19,7 @@
 	import AtlasTile from '$lib/atlas/AtlasTile.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import LinksMenu from '$lib/LinksMenu.svelte';
+	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import LoadMore from '$lib/ui/LoadMore.svelte';
 	import RailRadio from '$lib/home/RailRadio.svelte';
@@ -91,6 +92,10 @@
 	// A pull-to-refresh swaps in a fresh first page without reloading the route, so nothing flashes.
 	let refreshed = $state.raw<{ source: typeof data.latest; value: typeof data.latest }>();
 	const latest = $derived(refreshed?.source === data.latest ? refreshed.value : data.latest);
+	// asks for the list alone: the rest of the page is already drawn, and would empty and jump
+	function retryLatest() {
+		refreshed = { source: data.latest, value: reads.latest.load(homeKey({ tags: data.tags, hidden: data.hidden })) };
+	}
 	let following = $state<FollowingLatest>();
 
 	let home: HTMLDivElement;
@@ -239,11 +244,10 @@
 			<p class="chart-empty" role="status">no top tracks for this period</p>
 		{:else}
 			<div class="chart-empty">
-				<p role="status">could not load top tracks</p>
-				<button type="button" class="text-button" onclick={event => {
-					if (document.activeElement === event.currentTarget) periodButton?.focus({ preventScroll: true });
+				<LoadFailed what="top tracks" retry={() => {
+					if (document.activeElement?.closest('.chart-empty')) periodButton?.focus({ preventScroll: true });
 					showChart(period);
-				}}>try again</button>
+				}} />
 			</div>
 		{/if}
 	{/await}
@@ -338,8 +342,7 @@
 				<LoadMore {cursor} {loading} {error} label="tracks" load={button => more(cursor, button)} />
 			{/if}
 		{:catch}
-			<p role="status" class="state">could not load tracks.</p>
-			<button type="button" class="text-button" onclick={() => invalidateAll()}>try again</button>
+			<LoadFailed what="tracks" retry={retryLatest} />
 		{/await}
 	</section>
 	</div>
@@ -386,7 +389,6 @@
 	@media (hover: hover) { .tag-shelf .tag-pill:hover { filter: brightness(1.12); } }
 	.chart, .tags { min-width: 0; }
 	.chart-loading, .chart-empty { display: grid; align-items: center; min-height: 4.75rem; color: var(--muted); }
-	.chart-empty button { justify-self: start; }
 	.chart-period { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.2rem; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--accent); white-space: nowrap; }
 	.chart-period:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 	.latest header, .chart header, .tags header { display: flex; justify-content: space-between; align-items: baseline; gap: 0.65rem; padding-bottom: 0.65rem; }

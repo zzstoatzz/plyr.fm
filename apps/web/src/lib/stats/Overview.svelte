@@ -6,6 +6,7 @@
 	import { api } from '$lib/api';
 	import { loadAtlas } from '$lib/atlas/catalog';
 	import type { AtlasData } from '@plyr/next-core/atlas/types';
+	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import PeopleView from './PeopleView.svelte';
 	import SoundTable from './SoundTable.svelte';
@@ -51,14 +52,12 @@
 </script>
 
 {#if failed && !people}
-	<p role="alert" class="state">couldn’t load stats.</p>
-	<button type="button" class="text-button" onclick={() => { retry += 1; }}>try again</button>
+	<LoadFailed what="stats" retry={() => { retry += 1; }} />
 {:else if !people}
 	<Loading inline label="loading stats" />
 {:else}
 	{#if failed}
-		<p role="alert" class="state">couldn’t load {rangeSpan(range).short}.</p>
-		<button type="button" class="text-button" onclick={() => { retry += 1; }}>try again</button>
+		<LoadFailed what={rangeSpan(range).short} retry={() => { retry += 1; }} />
 	{/if}
 	{#key people.range}<PeopleView {people} {plays} span={rangeSpan(people.range)} busy={people.range !== range}>
 		{#snippet quiet()}

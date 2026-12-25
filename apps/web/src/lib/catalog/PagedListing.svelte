@@ -28,6 +28,7 @@
 <script lang="ts" generics="T">
   import { onMount, untrack, type Snippet } from 'svelte';
   import type { Page } from '@plyr/next-core/api';
+  import LoadFailed from '$lib/ui/LoadFailed.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import LoadMore from '$lib/ui/LoadMore.svelte';
 
@@ -67,8 +68,7 @@
   {@render items(view.data)}
   <LoadMore cursor={view.cursor} loading={view.loading} error={view.error} {label} load={pager.more} retry={pager.retry} />
 {:else if view.error}
-  <p class="state" role="alert">{view.error}</p>
-  <button type="button" class="text-button" onclick={pager.retry}>retry {label}</button>
+  <LoadFailed message={view.error} retry={pager.retry} />
 {:else if view.loading}
   <Loading label={`loading ${label}`} inline />
 {:else}

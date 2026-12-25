@@ -8,6 +8,7 @@
 	import { player } from '$lib/player.svelte';
 	import { privateMusic } from '$lib/private-library';
 	import Loading from '$lib/ui/Loading.svelte';
+	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import TrackDetail from './TrackDetail.svelte';
 
 	let { account, rkey }: { account: ReturnType<typeof auth.getAuth>; rkey: string } = $props();
@@ -110,8 +111,7 @@
 	<div class="page-content">
 		{#if problem}
 			<h1>track unavailable</h1>
-			<p class="state" role="alert">{problem}</p>
-			<button class="text-button" type="button" onclick={load}>try again</button>
+			<LoadFailed message={problem} retry={load} />
 		{:else}
 			<h1>track not found</h1>
 			<a class="text-button" href={resolve('/(app)/portal')}>your uploads</a>

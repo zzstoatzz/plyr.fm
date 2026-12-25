@@ -7,6 +7,7 @@
 	import { loadAtlas } from '$lib/atlas/catalog';
 	import type { AtlasData } from '@plyr/next-core/atlas/types';
 	import ImmersiveWash from '$lib/ui/ImmersiveWash.svelte';
+	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import LoadMore from '$lib/ui/LoadMore.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import PeopleView from './PeopleView.svelte';
@@ -97,8 +98,7 @@
 	<p role="alert" class="state">couldn’t find that artist on plyr.fm.</p>
 	<a class="text-button" href={resolve('/stats')}>back to stats for everyone</a>
 {:else if failed}
-	<p role="alert" class="state">couldn’t load this artist’s stats.</p>
-	<button type="button" class="text-button" onclick={() => { retry += 1; }}>try again</button>
+	<LoadFailed what="this artist’s stats" retry={() => { retry += 1; }} />
 {:else if !artist || !metrics || !tracks}
 	<Loading inline label="loading artist stats" />
 {:else}
@@ -110,8 +110,7 @@
 		{/snippet}
 	</PeopleView>{/key}
 	{:else if peopleFailed}
-		<p role="alert" class="state">couldn’t load who liked and added {name}.</p>
-		<button type="button" class="text-button" onclick={() => { peopleRetry += 1; }}>try again</button>
+		<LoadFailed what={`who liked and added ${name}`} retry={() => { peopleRetry += 1; }} />
 	{:else}
 		<Loading inline label="loading artist stats" />
 	{/if}

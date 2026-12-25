@@ -4,6 +4,7 @@
 	import { sayFailure } from '@plyr/next-core/plain-error';
 	import { api } from '$lib/api';
 	import Icon from '$lib/ui/Icon.svelte';
+	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import PickRow from './PickRow.svelte';
 	import { live, playlistPicks } from './playlist-making';
@@ -24,14 +25,16 @@
 	let search = $state('');
 	const term = $derived(search.trim());
 	let found = $state.raw<{ term: string; tracks?: Track[]; error?: string }>();
+	let again = $state(0);
 	$effect(() => {
 		const q = term;
+		again;
 		if (Array.from(q).length < 2) { found = undefined; return; }
 		const request = new AbortController();
 		const timer = setTimeout(() => {
 			api.findTracks(q, 8, request.signal).then(
 				page => { if (!request.signal.aborted) found = { term: q, tracks: page.data }; },
-				failure => { if (!request.signal.aborted) found = { term: q, error: sayFailure(failure, 'could not search. try again.') }; });
+				failure => { if (!request.signal.aborted) found = { term: q, error: sayFailure(failure, 'could not search.') }; });
 		}, 180);
 		return () => { clearTimeout(timer); request.abort(); };
 	});
@@ -56,7 +59,7 @@
 		{#if search}<button type="button" class="icon-button" aria-label="clear" onclick={() => { search = ''; }}><Icon name="remove" size={16} /></button>{/if}
 	</label>
 	{#if Array.from(term).length >= 2}
-		{#if found?.error}<p class="state" role="alert">{found.error}</p>
+		{#if found?.error}<LoadFailed message={found.error} retry={() => { found = undefined; again++; }} />
 		{:else if !found}<Loading label="searching" inline />
 		{:else if !found.tracks?.length}<p class="state" role="status">no tracks for “{found.term}”.</p>
 		{:else}
@@ -72,8 +75,7 @@
 			{#if view.current.more}<button type="button" class="text-button others" disabled={view.current.loading} onclick={picks.others}><Icon name="refresh" size={16} /> show others</button>{/if}
 		{:else if view.current.loading}<Loading label="finding tracks" inline />
 		{:else if view.current.error}
-			<p class="state" role="alert">{view.current.error}</p>
-			<button type="button" class="text-button" onclick={picks.retry}>try again</button>
+			<LoadFailed message={view.current.error} retry={picks.retry} />
 		{:else}<p class="state">nothing to suggest yet. search, or pick from the atlas.</p>{/if}
 	{/if}
 </section>

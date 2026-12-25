@@ -62,7 +62,9 @@
 	$effect(() => {
 		if (!canDiscuss) return;
 		const id = track.id;
-		const update = () => { const { enabled, error, comments } = trackComments.snapshot(id); commentsEnabled = enabled || error; commentCount = comments.length; };
+		commentsEnabled = false;
+		// a read in flight answers neither way: the panel stays as it is, or a failed read would open and close it forever
+		const update = () => { const { enabled, error, loading, comments } = trackComments.snapshot(id); if (!loading) commentsEnabled = enabled || error; commentCount = comments.length; };
 		const unsubscribe = trackComments.subscribe(id, update);
 		update();
 		if (!trackComments.hasLoaded(id)) trackComments.loadComments(id);

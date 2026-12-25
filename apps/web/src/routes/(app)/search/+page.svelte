@@ -11,6 +11,7 @@
 	import Icon from '$lib/ui/Icon.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import SearchExplore from '$lib/search/SearchExplore.svelte';
+	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import type { PageProps } from './$types';
 
@@ -60,7 +61,9 @@
 	const matching = $derived(preview?.query === term && preview.type === type ? preview : undefined);
 	const suggestionCount = $derived(matching && 'results' in matching ? matching.results.length : 0);
 
+	let again = $state(0);
 	$effect(() => {
+		again;
 		const value = term;
 		const kind = type;
 		preview = undefined;
@@ -175,10 +178,10 @@
 			<Loading label="searching" />
 		{:then results}
 			{@render hits(results, false)}
-		{:catch}<p class="state" role="status">could not search. try again.</p>{/await}
+		{:catch}<LoadFailed message="could not search." retry={() => submitSearch(term)} />{/await}
 	{:else if matching}
 		{#if 'error' in matching}
-			<p class="state" role="status">could not search. try again.</p>
+			<LoadFailed message="could not search." retry={() => { again++; }} />
 		{:else}
 			{@render hits(matching.results, true)}
 		{/if}
