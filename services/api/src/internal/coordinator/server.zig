@@ -556,24 +556,19 @@ fn listenersStation(url: []const u8) ?*const radio_station.Station {
     return radio_station.get(slug);
 }
 
-/// Who is tuned in to a station. A playing player posts every so often to be counted.
+/// How many are tuned in to a station. A playing player posts every so often to be counted.
 fn listeners(conn: *websocket.Conn, a: std.mem.Allocator, method: []const u8, body: []const u8, origin: []const u8, context: *Context, station: *const radio_station.Station) !void {
-    const Beat = struct { session: []const u8, serviceToken: ?[]const u8 = null };
-    const answer = if (std.mem.eql(u8, method, "GET")) try context.radio.answer(a, station) else if (std.mem.eql(u8, method, "POST") and body.len <= 8192) blk: {
+    const Beat = struct { session: []const u8 };
+    const count = if (std.mem.eql(u8, method, "GET")) try context.radio.count(a, station) else if (std.mem.eql(u8, method, "POST") and body.len <= 8192) blk: {
         const beat = std.json.parseFromSliceLeaky(Beat, a, body, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => return error.InvalidRequest,
         };
         if (beat.session.len != 36) return error.InvalidRequest;
         for (beat.session) |byte| if (!std.ascii.isHex(byte) and byte != '-') return error.InvalidRequest;
-        // an account that can't be checked still listens, as a guest
-        const did = if (beat.serviceToken) |token| if (auth.admitOwner(a, context.io, context.auth_config, token)) |owner| owner.actor else |err| switch (err) {
-            error.OutOfMemory => return err,
-            else => null,
-        } else null;
-        break :blk try context.radio.beat(a, beat.session, station, did);
+        break :blk try context.radio.beat(a, beat.session, station);
     } else return error.InvalidRequest;
-    http(conn, a, 200, try std.json.Stringify.valueAlloc(a, answer, .{}), origin);
+    http(conn, a, 200, try a.print("{{\"count\":{d}}}", .{count}), origin);
 }
 
 const terms_required =
