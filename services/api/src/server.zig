@@ -30,6 +30,31 @@ const Handler = struct {
     app: router.App,
     labels: ?*label_stream.Hub,
 
+    /// Threads of their own for requests that must not wait on, or hold up,
+    /// everything else.
+    const Lane = enum {
+        /// answered from memory, so they go on while every other thread waits
+        /// for the database
+        memory,
+        /// spend their time waiting, up to 10s, or on a query that takes seconds
+        waiting,
+
+        const threads = std.enums.EnumArray(Lane, u16).init(.{ .memory = 8, .waiting = 16 });
+
+        fn of(path: []const u8) ?Lane {
+            if (std.mem.eql(u8, path, "/health") or std.mem.startsWith(u8, path, "/radio/")) return .memory;
+            const name = path[if (std.mem.findScalarLast(u8, path, '.')) |dot| dot + 1 else 0..];
+            for ([_][]const u8{ "getRadioState", "getRadioStations" }) |known| if (std.mem.eql(u8, name, known)) return .memory;
+            for ([_][]const u8{ "awaitRecord", "getTrackMentions", "getTrackMentionRecords", "getStatsOverview", "getStatsPeople" }) |known|
+                if (std.mem.eql(u8, name, known)) return .waiting;
+            return null;
+        }
+    };
+
+    pub fn lane(_: *Handler, req: *const httpz.Request) ?usize {
+        return @backingInt(Lane.of(req.url.path) orelse return null);
+    }
+
     /// the one websocket the API serves: subscribeLabels
     pub const WebsocketHandler = label_stream.Subscriber;
 
@@ -102,11 +127,16 @@ pub fn run(io: Io, port: u16, limits: Limits, app: router.App) !void {
     var server = try httpz.Server(*Handler).init(io, std.heap.smp_allocator, .{
         .address = .all(port),
         .workers = .{ .max_conn = limits.max_connections },
-        .thread_pool = .{ .count = limits.handler_threads },
+        .thread_pool = .{
+            .count = limits.handler_threads,
+            .lanes = &.{ .{ .count = Handler.Lane.threads.get(.memory) }, .{ .count = Handler.Lane.threads.get(.waiting) } },
+        },
         .request = .{ .max_body_size = limits.max_body_bytes },
         .timeout = .{
             .request = limits.request_timeout_s,
             .keepalive = limits.keepalive_timeout_s,
+            // a client that stops reading its answer lets go of the thread
+            .send = 10,
         },
     }, &handler);
     defer server.deinit();
@@ -125,6 +155,14 @@ fn makeRequestId(io: Io, buffer: []u8) ![]const u8 {
 
 test {
     _ = label_stream;
+}
+
+test "radio and long waits run on threads of their own" {
+    try std.testing.expectEqual(.memory, Handler.Lane.of("/health").?);
+    try std.testing.expectEqual(.memory, Handler.Lane.of("/xrpc/fm.plyr.unspecced.getRadioState").?);
+    try std.testing.expectEqual(.waiting, Handler.Lane.of("/xrpc/fm.plyr.unspecced.awaitRecord").?);
+    for ([_][]const u8{ "/", "/ready", "/xrpc/fm.plyr.unspecced.getTrack", "/xrpc/fm.plyr.unspecced.recordPlay" }) |path|
+        try std.testing.expect(Handler.Lane.of(path) == null);
 }
 
 test "every httpz method maps to an exchange method of the same name" {

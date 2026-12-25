@@ -19,8 +19,8 @@
             .hash = "redis-0.2.0-NGPoviplAgBRUhJJ4KgOg9vdXMNmyPTu5yFHUuBVaqBo",
         },
         .httpz = .{
-            .url = "https://tangled.org/zzstoatzz.io/http.zig/archive/32df781d1a28743436ab5f2620d294d3287a5b0f.tar.gz",
-            .hash = "httpz-0.0.0-PNVzrIybCQDv1ZMj9sPAWoQYDc7d_peS_kGV-LaBP69N",
+            .url = "https://tangled.org/zzstoatzz.io/http.zig/archive/6668e38733e421173e12c040434bf5c727811586.tar.gz",
+            .hash = "httpz-0.1.0-PNVzrDv8CQAw_KXyzcWSCg86nKA2kXTTLj25kzgRWqdJ",
         },
         .metrics = .{
             .url = "https://tangled.org/zzstoatzz.io/metrics.zig/archive/428addbfc8f5744d274f07a79e578250bff2affa.tar.gz",

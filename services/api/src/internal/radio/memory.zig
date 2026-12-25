@@ -111,7 +111,11 @@ pub const Memory = struct {
     /// The loop for `request`, from memory when it is there.
     pub fn acquire(self: *Memory, service: Service, request: Service.Request, now_us: i64) !Held {
         if (self.hold(request, now_us, late_us)) |held| return held;
-        self.loading.lockUncancelable(self.io);
+        if (!self.loading.tryLock()) {
+            // a read is on its way but slow, and the station needn't stop for it
+            if (self.holdStale(request, now_us)) |held| return held;
+            self.loading.lockUncancelable(self.io);
+        }
         defer self.loading.unlock(self.io);
         // another request may have read it while this one waited
         if (self.hold(request, now_us, late_us)) |held| return held;

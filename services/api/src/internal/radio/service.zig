@@ -557,6 +557,11 @@ test "a station plays on while the database can't answer, into the next period t
         try std.testing.expectEqualStrings(before.rotation[0].atproto_record_uri, during.rotation[0].atproto_record_uri);
         try std.testing.expect(live.parseTimestampUs(during.current_ends_at.?).? > boundary + offset * s);
     }
+    // nor does it wait behind a read that is taking its time
+    memory.loading.lockUncancelable(std.testing.io);
+    const meanwhile = ask(service, a, request, boundary + 220 * s);
+    memory.loading.unlock(std.testing.io);
+    try std.testing.expectEqualStrings(before.rotation[0].atproto_record_uri, (try meanwhile).rotation[0].atproto_record_uri);
     // songs that can't be checked for takedowns don't play for ever
     try std.testing.expectError(error.IndexUnavailable, ask(service, a, request, boundary + 400 * s));
     fake.down = false;
