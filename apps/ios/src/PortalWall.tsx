@@ -2,7 +2,7 @@ import { memo, useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { trackCover } from '@plyr/next-core/artwork';
-import { monthLabel, packMonth, tileHue, wallKey, wallMonths, wallTiles, wallTracks, type WallItem, type WallMonth } from '@plyr/next-core/catalog/wall';
+import { monthLabel, packMonth, tileHue, wallKey, wallMark, wallMonths, wallTiles, wallTracks, type WallItem, type WallMonth } from '@plyr/next-core/catalog/wall';
 import { useAppearance } from './appearance';
 import { Cover } from './CatalogPieces';
 import { Plus, type Icon as IconGlyph } from './icons';
@@ -41,11 +41,15 @@ export const PortalWall = memo(function PortalWall({ tracks, months, badge, onPi
     return <View style={[styles.album, { borderColor: theme.line, backgroundColor: theme.surface }]}>
       <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '700' }}>{stack.kind === 'album' ? stack.name : `uploaded ${stack.label}`}</Text>
       <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{stack.kind === 'album' ? `album · ${stack.tracks.length} tracks this month` : `${stack.tracks.length} tracks at once`}</Text>
-      {stack.tracks.map((track, index) => <Pressable key={track.record.uri} accessibilityRole="button" accessibilityLabel={track.metadata.title} onPress={() => onPick(track)}
+      {stack.tracks.map((track, index) => {
+        const mark = badge(track);
+        return <Pressable key={track.record.uri} accessibilityRole="button" accessibilityLabel={[track.metadata.title, mark?.label].filter(Boolean).join(', ')} onPress={() => onPick(track)}
         style={({ pressed }) => [styles.albumRow, { borderColor: theme.hairline, opacity: pressed ? 0.6 : 1 }]}>
         <Text style={{ width: 28, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontVariant: ['tabular-nums'] }}>{index + 1}</Text>
         <Text numberOfLines={1} style={{ flex: 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale }}>{track.metadata.title}</Text>
-      </Pressable>)}
+        {mark && <mark.icon size={14} color={theme.muted} />}
+      </Pressable>;
+      })}
     </View>;
   };
   return <View onLayout={onLayout} style={{ gap: 8 }}>
@@ -79,11 +83,11 @@ function WallTile({ item, size, open, badge, onPress }: { item: WallItem; size: 
   const face = tracks.find(track => trackCover(track)) ?? tracks[0];
   const cover = face && trackCover(face);
   const title = item.kind === 'track' ? item.track.metadata.title : item.kind === 'album' ? item.name : item.kind === 'batch' ? item.label : 'show all';
-  const mark = item.kind === 'track' ? badge(item.track) : undefined;
+  const mark = wallMark(item, badge);
   const plays = item.kind === 'track' ? item.track.metrics.play_count : 0;
   const big = item.kind === 'track' && item.big;
-  const label = item.kind === 'album' ? `${item.name}, album, ${item.tracks.length} tracks`
-    : item.kind === 'batch' ? `${item.tracks.length} uploads on ${item.label}`
+  const label = item.kind === 'album' ? [item.name, 'album', `${item.tracks.length} tracks`, mark?.label].filter(Boolean).join(', ')
+    : item.kind === 'batch' ? [`${item.tracks.length} uploads on ${item.label}`, mark?.label].filter(Boolean).join(', ')
       : item.kind === 'more' ? `show ${item.count} more from ${monthLabel(item.month)}`
         : [title, mark?.label, plays && `${plays} ${plays === 1 ? 'play' : 'plays'}`].filter(Boolean).join(', ');
   const hue = tileHue(title);

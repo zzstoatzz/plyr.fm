@@ -31,6 +31,12 @@ export function wallKey(item: WallItem): string {
 }
 /** the tracks a tile stands for */
 export const wallTracks = (item: WallItem): Track[] => item.kind === 'track' ? [item.track] : item.kind === 'more' ? [] : item.tracks;
+/** A tile's access mark: a track's own, or the one every track in a stack shares. A mixed stack has none; its rows carry theirs. */
+export function wallMark<Mark extends { label: string }>(item: WallItem, badge: (track: Track) => Mark | undefined): Mark | undefined {
+  const [first, ...rest] = wallTracks(item);
+  const mark = first && badge(first);
+  return mark && rest.every(track => badge(track)?.label === mark.label) ? mark : undefined;
+}
 const dayKey = (date: Date) => `${monthKey(date)}-${String(date.getDate()).padStart(2, '0')}`;
 
 /** Months newest first, in the order the tracks are given (the you page passes them newest first). */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Track } from '../src/api.ts';
-import { monthRail, packMonth, railStops, tileHue, wallMonths, wallTiles, type WallItem } from '../src/catalog/wall.ts';
+import { monthRail, packMonth, railStops, tileHue, wallMark, wallMonths, wallTiles, type WallItem } from '../src/catalog/wall.ts';
 
 const track = (title: string, at: string, extra: { album?: string; plays?: number } = {}) => ({
   object: 'track', id: title, record: { uri: `at://did:plc:a/fm.plyr.track/${title}`, cid: null, revision: null, collection: 'fm.plyr.track', rkey: title },
@@ -81,6 +81,17 @@ test('packing puts the big tile first with two beside it, then rows of three', (
   const blocks = packMonth(wallTiles(month!));
   assert.deepEqual(blocks.map(block => block.kind === 'feature' ? ['feature', ...names([block.big]), ...names(block.side)] : ['row', ...names(block.items)]),
     [['feature', 'd*', 'a', 'b'], ['row', 'c', 'e', 'f']]);
+});
+
+test('a stack shows the access every track in it shares, and none when they differ', () => {
+  const badge = (item: Track) => item.metadata.title.startsWith('mine') ? { label: 'only you' } : item.metadata.title.startsWith('link') ? { label: 'with the link' } : undefined;
+  const mark = (...titles: string[]) => wallMark(wallMonths(titles.map((title, index) => track(title, `2026-05-0${index + 1}T12:00:00`, { album: 'lp' })))[0]!.items[0]!, badge)?.label;
+  assert.equal(mark('mine 1', 'mine 2'), 'only you');
+  assert.equal(mark('mine 1', 'open'), undefined);
+  assert.equal(mark('open', 'mine 1'), undefined);
+  assert.equal(mark('mine 1', 'link'), undefined);
+  assert.equal(mark('mine 1'), 'only you');
+  assert.equal(wallMark({ kind: 'more', month: '2026-05', count: 3 }, badge), undefined);
 });
 
 test('the lettered tile keeps the same colour for the same title', () => {

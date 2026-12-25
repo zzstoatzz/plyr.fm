@@ -11,7 +11,7 @@ import { api } from './api-client';
 import { ApiError, type Artist, type ListSummary, type Track } from '@plyr/next-core/api';
 import { accessLabel } from '@plyr/next-core/access/label';
 import { catalogRevision } from '@plyr/next-core/catalog/changes';
-import { accessGroup, accessGroups, catalogDuration, facets, filterAlbums, filterTracks, loadAll, type AccessGroup, type OwnedSort } from '@plyr/next-core/catalog/owned';
+import { accessGroup, accessGroups, catalogDuration, facets, filterAlbums, filterTracks, loadAll, onlyYouAlbums, type AccessGroup, type OnlyYouAlbum, type OwnedSort } from '@plyr/next-core/catalog/owned';
 import { artistOffers, storeName, supportLink } from '@plyr/next-core/selling';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { keepPrivateCovers, loadPrivateTracks } from '@plyr/next-core/publishing/private-music';
@@ -140,6 +140,8 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   const rail = useMemo(() => byMonth && everything ? monthRail(everything) : [], [byMonth, everything]);
   useEffect(() => { monthTops.current.clear(); }, [byMonth]);
   const foundAlbums = useMemo(() => albums ? filterAlbums(albums, query) : [], [albums, query]);
+  const ownAlbums = useMemo(() => albums && everything ? onlyYouAlbums(everything, albums, query) : [], [albums, everything, query]);
+  const albumCount = useMemo(() => albums && everything ? albums.length + onlyYouAlbums(everything, albums).length : albums?.length, [albums, everything]);
   const options = useMemo(() => facets(everything ?? [], label), [everything, label]);
   // a deleted or edited track can take the last album or tag with it; drop that filter rather than show nothing
   useEffect(() => {
@@ -201,6 +203,11 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   }, []);
   const drawn = useMemo(() => found.slice(0, shown), [found, shown]);
   const railed = tab === 'tracks' && rail.length > 1 && spot.pinned;
+
+  // an only-you album has no page of its own: it opens as its tracks
+  const openAlbum = (name: string) => { setQuery(''); setAccess(undefined); setTag(undefined); setBare(false); setAlbum(name); setTab('tracks'); };
+  const ownAlbumRows = (rows: OnlyYouAlbum[]) => rows.map(own => <Row key={own.name} title={own.name} image={own.cover}
+    subtitle={`${trackCount(own.count)} · only you`} onPress={() => openAlbum(own.name)} />);
 
   const filterChips = tab === 'tracks' && <>
     <Chip icon={ArrowsDownUp} label={sortLabel[sort]} accessibilityLabel={`sort: ${sortLabel[sort]}`} onPress={() => setSort(sorts[(sorts.indexOf(sort) + 1) % sorts.length])} />
@@ -277,7 +284,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -20, marginTop: 10 }} contentContainerStyle={styles.filters}>
         <View {...catalogTabs.list} style={[styles.segments, { backgroundColor: theme.surface, borderColor: theme.hairline }]}>
           <Segment {...catalogTabs.tab('tracks')} label={`tracks${everything ? ' · ' + everything.length : ''}`} />
-          <Segment {...catalogTabs.tab('albums')} label={`albums${albums ? ' · ' + albums.length : ''}`} />
+          <Segment {...catalogTabs.tab('albums')} label={`albums${albumCount !== undefined ? ' · ' + albumCount : ''}`} />
         </View>
         {filterChips}
       </ScrollView>
@@ -304,9 +311,10 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
       </Sheet>}
 
       {tab === 'tracks' ? <View {...catalogTabs.panel('tracks')} style={{ gap: 8 }}>
-        {query.trim() && foundAlbums.length > 0 && <>
+        {query.trim() && foundAlbums.length + ownAlbums.length > 0 && <>
           <Text style={text(13, theme.muted)}>albums</Text>
-          {foundAlbums.slice(0, 3).map(list => <Row key={list.record.uri} title={list.metadata.name || 'untitled album'} image={collectionArtwork(list)}
+          {ownAlbumRows(ownAlbums.slice(0, 3))}
+          {foundAlbums.slice(0, Math.max(0, 3 - ownAlbums.length)).map(list => <Row key={list.record.uri} title={list.metadata.name || 'untitled album'} image={collectionArtwork(list)}
             subtitle={`album · ${trackCount(list.metrics.member_count)}`} href={{ pathname: '/album/[id]', params: { id: list.id } }} />)}
           {everything && <Text style={[text(13, theme.muted), { marginTop: 6 }]}>tracks · {found.length} of {everything.length}</Text>}
         </>}
@@ -322,14 +330,15 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
           <View style={row}><Action primary label="upload your first track" href="/(main)/(publish)/upload" /></View>
         </View>}
       </View> : <View {...catalogTabs.panel('albums')} style={{ gap: 8 }}>
+        {ownAlbumRows(ownAlbums)}
         {foundAlbums.map(list => <Row key={list.record.uri} title={list.metadata.name || 'untitled album'} image={collectionArtwork(list)}
           subtitle={trackCount(list.metrics.member_count) + (list.metrics.total_plays ? ` · ${list.metrics.total_plays} ${list.metrics.total_plays === 1 ? 'play' : 'plays'}` : '')}
           href={{ pathname: '/album/[id]', params: { id: list.id } }} />)}
-        {albums && !albums.length && <View style={{ gap: 12, paddingVertical: 16 }}>
+        {albums && !albumCount && <View style={{ gap: 12, paddingVertical: 16 }}>
           <Copy>no albums yet. make one from what you've uploaded.</Copy>
           <View style={row}><Action label="new album" href="/create-album" /></View>
         </View>}
-        {albums && albums.length > 0 && !foundAlbums.length && <Copy live>no albums match “{query.trim()}”.</Copy>}
+        {!!albumCount && !foundAlbums.length && !ownAlbums.length && <Copy live>no albums match “{query.trim()}”.</Copy>}
         {errors.albums && <View style={row}><Copy live>couldn’t load your albums.</Copy><Action label="retry" onPress={() => void load()} /></View>}
         {!albums && !errors.albums && <WaveLoading label="Loading your albums" />}
       </View>}

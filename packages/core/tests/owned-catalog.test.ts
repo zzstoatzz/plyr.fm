@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Track } from '../src/api.ts';
-import { accessGroup, facets, filterTracks, loadAll, matchRange } from '../src/catalog/owned.ts';
+import type { ListSummary, Track } from '../src/api.ts';
+import { accessGroup, facets, filterTracks, loadAll, matchRange, onlyYouAlbums } from '../src/catalog/owned.ts';
 
 const track = (title: string, extra: { album?: string; tags?: string[]; plays?: number; at?: string; label?: string } = {}) => ({
   object: 'track', id: title, record: { uri: `at://did:plc:a/fm.plyr.track/${title}`, cid: null, revision: null, collection: 'fm.plyr.track', rkey: title },
@@ -56,4 +56,17 @@ test('match ranges point at the hit', () => {
   assert.deepEqual(matchRange('lake tapes', 'TAPE'), [5, 9]);
   assert.equal(matchRange('lake tapes', 'zzz'), undefined);
   assert.equal(matchRange('lake tapes', ' '), undefined);
+});
+
+test('only-you albums come from your own tracks and never repeat a public album', () => {
+  const mine = (title: string, album: string, at: string, cover?: string) => {
+    const base = track(title, { album, at });
+    return { ...base, access: { visibility: 'private' }, media: cover ? { artwork: { url: cover } } : {} } as Track;
+  };
+  const tracks = [...all, mine('old', 'soundcloud', '2019-07-22', 'old.jpg'), mine('newest', 'soundcloud', '2023-01-22'),
+    mine('newer', 'soundcloud', '2021-07-29', 'newer.jpg'), mine('extra', 'snacks', '2026-01-01'), mine('demo', 'covers', '2026-01-01')];
+  const albums = [{ object: 'album', metadata: { name: 'covers' } }] as ListSummary[];
+  assert.deepEqual(onlyYouAlbums(tracks, albums), [{ name: 'soundcloud', count: 3, cover: 'newer.jpg' }]);
+  assert.deepEqual(onlyYouAlbums(tracks, albums, 'SOUND').map(album => album.name), ['soundcloud']);
+  assert.deepEqual(onlyYouAlbums(tracks, albums, 'nope'), []);
 });

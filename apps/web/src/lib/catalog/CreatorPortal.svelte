@@ -4,7 +4,7 @@
   import { trackCover } from '@plyr/next-core/artwork';
   import { accessLabel } from '@plyr/next-core/access/label';
   import { catalogRevision, subscribeCatalogChanges } from '@plyr/next-core/catalog/changes';
-  import { accessGroup, catalogDuration, facets, filterAlbums, filterTracks, matchRange, type AccessGroup, type OwnedSort } from '@plyr/next-core/catalog/owned';
+  import { accessGroup, catalogDuration, facets, filterAlbums, filterTracks, matchRange, onlyYouAlbums, type AccessGroup, type OnlyYouAlbum, type OwnedSort } from '@plyr/next-core/catalog/owned';
   import { isPrivateTrack } from '@plyr/next-core/track-access';
   import { keepPrivateCovers } from '@plyr/next-core/publishing/private-music';
   import { artistOffers, storeName, supportLink } from '@plyr/next-core/selling';
@@ -64,6 +64,8 @@
   const found = $derived(everything ? filterTracks(everything, { query, sort, access, album: album || undefined, tag: tag || undefined }, label).filter(track => !bare || !trackCover(track)) : []);
   const coverless = $derived(everything?.filter(track => !trackCover(track)).length ?? 0);
   const foundAlbums = $derived(albums ? filterAlbums(albums, query) : []);
+  const ownAlbums = $derived(albums && everything ? onlyYouAlbums(everything, albums, query) : []);
+  const albumCount = $derived(albums && everything ? albums.length + onlyYouAlbums(everything, albums).length : albums?.length);
   const options = $derived(facets(everything ?? [], label));
   const filtered = $derived(!!(query.trim() || access || album || tag || bare));
   const totals = $derived(everything && {
@@ -145,6 +147,13 @@
     search?.focus();
   }
 
+  /** an only-you album has no page of its own: it opens as its tracks */
+  function openAlbum(name: string) {
+    clearFilters();
+    album = name;
+    void selectTab('tracks', true);
+  }
+
   async function share() { copied = await shareLink(name, publicPath) === 'copied'; }
 
   function parts(text: string) {
@@ -164,6 +173,14 @@
 
 {#snippet marked(text: string)}{@const [before, hit, after] = parts(text)}{before}{#if hit}<mark>{hit}</mark>{/if}{after}{/snippet}
 
+{#snippet ownAlbum(own: OnlyYouAlbum)}
+  <li><button type="button" onclick={() => openAlbum(own.name)}>
+    <span class="thumb"><Artwork src={own.cover} /></span>
+    <span class="names"><b>{@render marked(own.name)}</b><small>{count(own.count, 'track')} · only you</small></span>
+    <Icon name="chevron" size={18} />
+  </button></li>
+{/snippet}
+
 <div class="portal">
   <header class="head">
     <a class="avatar" href={publicPath} aria-label={`${name}, view your page`}><Artwork src={profile?.avatar_url ?? undefined} eager fallbackIcon="user" /></a>
@@ -178,7 +195,7 @@
     <p class="numbers">
       <span><b>{totals.plays.toLocaleString()}</b> plays</span>
       <span><b>{everything.length.toLocaleString()}</b> {everything.length === 1 ? 'track' : 'tracks'}</span>
-      {#if albums}<span><b>{albums.length.toLocaleString()}</b> {albums.length === 1 ? 'album' : 'albums'}</span>{/if}
+      {#if albumCount !== undefined}<span><b>{albumCount.toLocaleString()}</b> {albumCount === 1 ? 'album' : 'albums'}</span>{/if}
       <span><b>{catalogDuration(totals.seconds)}</b> of audio</span>
     </p>
   {/if}
@@ -212,7 +229,7 @@
       <div class="filters">
         <div class="tabs" role="tablist" aria-label="your catalog">
           <button id="creator-tracks-tab" bind:this={tracksTab} role="tab" aria-selected={tab === 'tracks'} aria-controls="creator-tracks" tabindex={tab === 'tracks' ? 0 : -1} onclick={() => selectTab('tracks')} onkeydown={tabKey}>tracks{#if everything}<span class="n">{' · '}{everything.length}</span>{/if}</button>
-          <button id="creator-albums-tab" bind:this={albumsTab} role="tab" aria-selected={tab === 'albums'} aria-controls="creator-albums" tabindex={tab === 'albums' ? 0 : -1} onclick={() => selectTab('albums')} onkeydown={tabKey}>albums{#if albums}<span class="n">{' · '}{albums.length}</span>{/if}</button>
+          <button id="creator-albums-tab" bind:this={albumsTab} role="tab" aria-selected={tab === 'albums'} aria-controls="creator-albums" tabindex={tab === 'albums' ? 0 : -1} onclick={() => selectTab('albums')} onkeydown={tabKey}>albums{#if albumCount !== undefined}<span class="n">{' · '}{albumCount}</span>{/if}</button>
         </div>
         {#if tab === 'tracks'}
           {#if options.access.length > 1}
@@ -245,10 +262,11 @@
       </div>
 
       <div id="creator-tracks" role="tabpanel" aria-labelledby="creator-tracks-tab" hidden={tab !== 'tracks'}>
-        {#if query.trim() && foundAlbums.length}
+        {#if query.trim() && (foundAlbums.length || ownAlbums.length)}
           <h2 class="group"><span>albums</span></h2>
           <ul class="hits" aria-label="matching albums">
-            {#each foundAlbums.slice(0, 3) as list (list.record.uri)}
+            {#each ownAlbums.slice(0, 3) as own (own.name)}{@render ownAlbum(own)}{/each}
+            {#each foundAlbums.slice(0, Math.max(0, 3 - ownAlbums.length)) as list (list.record.uri)}
               <li><a href={`/album/${list.id}`}>
                 <span class="thumb"><CollectionArtwork {list} /></span>
                 <span class="names"><b>{@render marked(list.metadata.name || 'untitled album')}</b><small>album · {count(list.metrics.member_count, 'track')}</small></span>
@@ -271,6 +289,7 @@
 
       <div id="creator-albums" role="tabpanel" aria-labelledby="creator-albums-tab" hidden={tab !== 'albums'}>
         <ul class="hits albums" aria-label="your albums">
+          {#each ownAlbums as own (own.name)}{@render ownAlbum(own)}{/each}
           {#each foundAlbums as list (list.record.uri)}
             <li><a href={`/album/${list.id}`}>
               <span class="thumb"><CollectionArtwork {list} /></span>
@@ -281,8 +300,8 @@
         </ul>
         {#if albumsError}<LoadFailed what="your albums" retry={load} busy={loading} />
         {:else if !albums}<Loading label="loading your albums" inline />
-        {:else if !albums.length}<p class="state">no albums yet. <a href="/create-album">make one</a> from what you've uploaded.</p>
-        {:else if !foundAlbums.length}<p class="state" role="status">no albums match “{query.trim()}”.</p>{/if}
+        {:else if !albumCount}<p class="state">no albums yet. <a href="/create-album">make one</a> from what you've uploaded.</p>
+        {:else if !foundAlbums.length && !ownAlbums.length}<p class="state" role="status">no albums match “{query.trim()}”.</p>{/if}
       </div>
 
       {#if catalogError}
@@ -357,8 +376,8 @@
 
   .group { display: flex; justify-content: space-between; font-size: var(--t-13-6); font-weight: 400; color: var(--muted); margin: 0.9rem 0.15rem 0.4rem; }
   .hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
-  .hits a { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.65rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--surface); color: var(--text); }
-  .hits a:hover { background: var(--hover); text-decoration: none; }
+  .hits a, .hits button { width: 100%; display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.65rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--surface); color: var(--text); font: inherit; text-align: start; }
+  .hits a:hover, .hits button:hover { background: var(--hover); text-decoration: none; }
   .hits.albums { margin-top: 0.6rem; }
   .names { display: grid; flex: 1; min-width: 0; }
   .names b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }

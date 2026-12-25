@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Track } from '@plyr/next-core/api';
   import { trackCover } from '@plyr/next-core/artwork';
-  import { monthLabel, tileHue, wallTracks, type WallItem } from '@plyr/next-core/catalog/wall';
+  import { monthLabel, tileHue, wallMark, wallTracks, type WallItem } from '@plyr/next-core/catalog/wall';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Icon, { type IconName } from '$lib/ui/Icon.svelte';
 
@@ -15,11 +15,11 @@
   const face = $derived(tracks.find(track => trackCover(track)) ?? tracks[0]);
   const cover = $derived(face && trackCover(face));
   const title = $derived(item.kind === 'track' ? item.track.metadata.title : item.kind === 'album' ? item.name : item.kind === 'batch' ? item.label : `${item.count} more`);
-  const mark = $derived(item.kind === 'track' ? badge?.(item.track) : undefined);
+  const mark = $derived(badge && wallMark(item, badge));
   const plays = $derived(item.kind === 'track' ? item.track.metrics.play_count : 0);
   const label = $derived(
-    item.kind === 'album' ? `${item.name}, album, ${item.tracks.length} tracks`
-      : item.kind === 'batch' ? `${item.tracks.length} uploads on ${item.label}`
+    item.kind === 'album' ? [item.name, 'album', `${item.tracks.length} tracks`, mark?.label].filter(Boolean).join(', ')
+      : item.kind === 'batch' ? [`${item.tracks.length} uploads on ${item.label}`, mark?.label].filter(Boolean).join(', ')
         : item.kind === 'more' ? `show ${item.count} more from ${monthLabel(item.month)}`
           : [title, mark?.label, plays && `${plays} ${plays === 1 ? 'play' : 'plays'}`].filter(Boolean).join(', '));
 </script>

@@ -1,4 +1,6 @@
 import type { ListSummary, Page, Track } from '../api.ts';
+import { trackCover } from '../artwork.ts';
+import { isPrivateTrack } from '../track-access.ts';
 
 /** Who can listen, grouped for the you page's filter chips. */
 export type AccessGroup = 'everyone' | 'link' | 'only you' | 'limited';
@@ -55,6 +57,24 @@ export function filterTracks(tracks: Track[], filter: OwnedFilter, label: (track
 
 export function filterAlbums(albums: ListSummary[], query: string): ListSummary[] {
   return query.trim() ? albums.filter(album => matches(album.metadata.name, query)) : albums;
+}
+
+export interface OnlyYouAlbum { name: string; count: number; cover?: string }
+
+/**
+ * Albums named by only-you tracks alone. They have no public album record, which would list
+ * the tracks for everyone, so your own tracks are the only place they can be read from.
+ */
+export function onlyYouAlbums(tracks: Track[], albums: ListSummary[], query = ''): OnlyYouAlbum[] {
+  const taken = new Set([...albums.map(album => album.metadata.name), ...tracks.filter(track => !isPrivateTrack(track)).map(track => track.metadata.album)]);
+  const found = new Map<string, OnlyYouAlbum>();
+  for (const track of filterTracks(tracks, { query: '', sort: 'recent' }, () => '')) {
+    const name = track.metadata.album;
+    if (!name || taken.has(name) || !matches(name, query)) continue;
+    const album = found.get(name) ?? { name, count: 0 };
+    found.set(name, { ...album, count: album.count + 1, cover: album.cover ?? trackCover(track) });
+  }
+  return [...found.values()];
 }
 
 /** The groups, albums and tags actually present, most used first, so a filter never offers an empty result. */

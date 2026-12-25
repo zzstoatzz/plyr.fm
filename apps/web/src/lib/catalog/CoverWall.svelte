@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Track } from '@plyr/next-core/api';
   import { monthRail, railStops, wallKey, wallMonths, wallTiles, type WallItem } from '@plyr/next-core/catalog/wall';
-  import type { IconName } from '$lib/ui/Icon.svelte';
+  import Icon, { type IconName } from '$lib/ui/Icon.svelte';
   import { fade } from '$lib/motion';
   import WallTile from './WallTile.svelte';
 
@@ -93,7 +93,8 @@
               {:else}<div><b>uploaded {item.label}</b><small>{item.tracks.length} tracks at once</small></div>{/if}
               <ol>
                 {#each item.tracks as track, index (track.record.uri)}
-                  <li><button type="button" onclick={() => onpick(track)}><i aria-hidden="true">{index + 1}</i><span>{track.metadata.title}</span><small>{fmt(track.metadata.duration_seconds)}</small></button></li>
+                  {@const mark = badge(track)}
+                  <li><button type="button" onclick={() => onpick(track)}><i aria-hidden="true">{index + 1}</i><span>{track.metadata.title}</span>{#if mark}<span class="mark" role="img" aria-label={mark.label}><Icon name={mark.icon} size={14} /></span>{/if}<small>{fmt(track.metadata.duration_seconds)}</small></button></li>
                 {/each}
               </ol>
             </li>
@@ -136,6 +137,7 @@
   .album-open ol li { border-bottom: 1px solid var(--line); color: var(--muted); }
   .album-open ol i { width: 1.6rem; flex: none; color: var(--muted); font-style: normal; font-variant-numeric: tabular-nums; }
   .album-open ol span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .album-open ol .mark { flex: none; display: flex; color: var(--muted); }
   .album-open ol button { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--text); font-weight: 650; text-align: start; }
   .album-open ol small { font-weight: 400; }
   /* wide: months flow on without row breaks, each starting with a label tile */
