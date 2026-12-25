@@ -140,3 +140,34 @@ test('an answer from before the setting changed is asked for again, not shown', 
   assert.equal(store.snapshot(track.id).enabled, true);
   stop();
 });
+
+test('an unsent comment stays with its track and its account until it is posted', async () => {
+  let did = listener.did, fails = true;
+  const store = createTrackComments({
+    api: { async artist() { return listener; }, async trackComments() { return { object: 'list', data: [], has_more: false, comments_enabled: true }; } },
+    getAuth: () => ({ did, handle: listener.handle, rpc: {} }),
+    createPds: () => ({ newCommentAttempt() { return { rkey: '1', createdAt: '' }; },
+      async comment() { if (fails) throw new Error('unavailable'); return { uri: commentUri, cid: 'bafycomment', rkey: 'comment', subject }; }, async deleteComment() {} })
+  });
+  let told = 0;
+  const stop = store.subscribe(track.id, () => { told++; });
+  store.loadComments(track.id);
+  await setImmediate();
+  told = 0;
+  store.setDraft(track.id, { text: 'great moment ', at: 14_000 });
+  assert.equal(told, 1);
+  assert.equal(store.draft('elsewhere').text, '');
+  await assert.rejects(store.addComment(track, 'great moment', 14_000), /unavailable/);
+  assert.deepEqual(store.draft(track.id), { text: 'great moment ', at: 14_000 });
+  did = 'did:plc:someone-else';
+  assert.equal(store.draft(track.id).text, '');
+  did = listener.did;
+  fails = false;
+  const sent = store.addComment(track, 'great moment', 14_000);
+  store.setDraft(track.id, { text: 'one more', at: 20_000 });
+  await sent;
+  assert.equal(store.draft(track.id).text, 'one more', 'words written while the last ones were on their way stay');
+  await store.addComment(track, 'one more', 20_000);
+  assert.equal(store.draft(track.id).text, '');
+  stop();
+});

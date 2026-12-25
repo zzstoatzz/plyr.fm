@@ -6,6 +6,10 @@ export const MAX_COMMENT_BYTES = 1000;
 /** `enabled` stays false until the server says the artist opted in, so nothing invites a comment the artist didn't ask for. */
 export interface Snapshot { comments: TrackComment[]; loading: boolean; error: boolean; enabled: boolean }
 
+/** A comment being written: its words, and the moment it is pinned to once there are any. */
+export interface CommentDraft { text: string; at?: number }
+
+const noDraft: CommentDraft = { text: '' };
 const empty: Snapshot = { comments: [], loading: true, error: false, enabled: false };
 type CommentAccount = { did: string | null; handle: string | null; rpc: unknown };
 type CommentWriter = Pick<ReturnType<typeof createPublicPds>, 'newCommentAttempt' | 'comment' | 'deleteComment'>;
@@ -26,6 +30,9 @@ export function createTrackComments<Account extends CommentAccount>({ api, getAu
   const profiles = new Map<string, Promise<Artist | undefined>>();
   const attempts = new Map<string, ReturnType<CommentWriter['newCommentAttempt']>>();
 
+  const drafts = new Map<string, CommentDraft>();
+  let writing: string | null = null;
+
   const byTime = (a: TrackComment, b: TrackComment) => a.timestamp_ms - b.timestamp_ms || a.created_at.localeCompare(b.created_at) || a.record.uri.localeCompare(b.record.uri);
 
   function entry(id: string) {
@@ -40,7 +47,19 @@ export function createTrackComments<Account extends CommentAccount>({ api, getAu
     current.mine = current.mine.filter(comment => !indexed.has(comment.record.uri));
     const comments = [...(current.server ?? []), ...current.mine].filter(comment => !current.removed.has(comment.record.uri)).sort(byTime);
     current.snapshot = { comments: current.enabled ? comments : [], loading: current.loading && !current.server, error: current.error && !current.server, enabled: current.enabled };
-    for (const listener of listeners.get(id) ?? []) listener();
+    tell(id);
+  }
+
+  function tell(id: string) { for (const listener of listeners.get(id) ?? []) listener(); }
+
+  /** What the listener has written for a track and not sent. It outlives the sheet it was written in, but not the account. */
+  function draft(id: string): CommentDraft { return writing === getAuth().did ? drafts.get(id) ?? noDraft : noDraft; }
+
+  function setDraft(id: string, next: CommentDraft) {
+    const { did } = getAuth();
+    if (writing !== did) { drafts.clear(); writing = did; }
+    if (next.text) drafts.set(id, next); else drafts.delete(id);
+    tell(id);
   }
 
   function loadComments(id: string) {
@@ -76,6 +95,7 @@ export function createTrackComments<Account extends CommentAccount>({ api, getAu
     attempts.set(key, attempt);
     const [written, profile] = await Promise.all([writer.comment(track, text, moment, attempt), viewerProfile(auth.did)]);
     attempts.delete(key);
+    if (getAuth().did === auth.did && draft(track.id).text.trim() === text) setDraft(track.id, noDraft);
     const current = entry(track.id);
     if (current.mine.some(comment => comment.record.uri === written.uri)) return;
     current.mine.push({
@@ -117,5 +137,5 @@ export function createTrackComments<Account extends CommentAccount>({ api, getAu
   }
 
   return { subscribe, snapshot: (id?: string) => id ? entry(id).snapshot : empty,
-    hasLoaded: (id: string) => !!entry(id).server, loadComments, addComment, removeComment, refresh };
+    hasLoaded: (id: string) => !!entry(id).server, loadComments, addComment, removeComment, refresh, draft, setDraft };
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { resolve } from '$app/paths';
   import type { Track } from '@plyr/next-core/api';
   import { MAX_COMMENT_BYTES } from '@plyr/next-core/track-comments';
@@ -7,26 +7,27 @@
   import { player } from '$lib/player.svelte';
   import { clock, trackHref } from '$lib/tracks';
   import Icon from '$lib/ui/Icon.svelte';
+  import { toast } from '$lib/toast.svelte';
   import { comments } from './comments';
 
   let { track }: { track: Track } = $props();
   let account = $state.raw(auth.getAuth());
   let enabled = $state(false);
-  let draft = $state('');
-  let pinned = $state<number>();
+  let writing = $state.raw(comments.draft(untrack(() => track.id)));
   let busy = $state(false);
   let error = $state('');
   let live = false;
   const id = $props.id();
   const position = $derived(!player.liveStation && player.current?.id === track.id ? player.position : 0);
-  const seconds = $derived(pinned ?? position);
+  const draft = $derived(writing.text);
+  const seconds = $derived(writing.at === undefined ? position : writing.at / 1000);
   const tooLong = $derived(new TextEncoder().encode(draft.trim()).length > MAX_COMMENT_BYTES);
   const signIn = $derived(resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: trackHref(track) }));
   onMount(() => {
     live = true;
     const stop = auth.subscribe(() => {
       const next = auth.getAuth();
-      if (next.rpc !== account.rpc) { draft = ''; pinned = undefined; busy = false; error = ''; }
+      if (next.rpc !== account.rpc) { busy = false; error = ''; writing = comments.draft(track.id); }
       account = next;
     });
     return () => { live = false; stop(); };
@@ -34,7 +35,7 @@
   // Only artists who turned comments on get a composer.
   $effect(() => {
     const id = track.id;
-    const update = () => { enabled = comments.snapshot(id).enabled; };
+    const update = () => { enabled = comments.snapshot(id).enabled; writing = comments.draft(id); };
     const unsubscribe = comments.subscribe(id, update);
     update();
     if (!comments.hasLoaded(id)) comments.loadComments(id);
@@ -54,8 +55,10 @@
     busy = true;
     try {
       await comments.addComment(target, draft.trim(), seconds * 1000);
-      if (current()) { draft = ''; pinned = undefined; }
-    } catch { if (current()) error = 'could not post your comment. try again.'; }
+    } catch {
+      if (current()) error = 'could not post your comment. try again.';
+      else if (auth.getAuth().rpc === session) toast.add(`could not post your comment. it’s kept on ${target.metadata.title}.`, 'error');
+    }
     finally { if (current()) busy = false; }
   }
 </script>
@@ -63,11 +66,11 @@
 {#if enabled && account.commenting && track.record.cid}
   <form onsubmit={event => { event.preventDefault(); void post(); }}>
     <label for={id} class="sr-only">add a comment</label>
-    <textarea {@attach grow} {id} rows={1} placeholder={`comment at ${clock(seconds)}`} maxlength={MAX_COMMENT_BYTES} bind:value={draft} disabled={busy}
+    <textarea {@attach grow} {id} rows={1} placeholder={`comment at ${clock(seconds)}`} maxlength={MAX_COMMENT_BYTES} value={draft} disabled={busy}
       onkeydown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); void post(); } }}
-      oninput={event => { if (event.currentTarget.value.trim()) pinned ??= position; else pinned = undefined; error = ''; }}></textarea>
+      oninput={event => { const text = event.currentTarget.value; comments.setDraft(track.id, { text, at: text.trim() ? writing.at ?? position * 1000 : undefined }); error = ''; }}></textarea>
     <!-- the placeholder names the moment while empty; once there is a draft the chip holds it, tap to move it to now -->
-    {#if draft.trim()}<button type="button" class="chip" aria-label={`Comment at ${clock(seconds)}, move to now`} onclick={() => { pinned = position; }}>at {clock(seconds)}</button>{/if}
+    {#if draft.trim()}<button type="button" class="chip" aria-label={`Comment at ${clock(seconds)}, move to now`} onclick={() => comments.setDraft(track.id, { text: draft, at: position * 1000 })}>at {clock(seconds)}</button>{/if}
     <button type="submit" class="send" aria-label="Post comment" disabled={busy || !draft.trim() || tooLong}><Icon name={busy ? 'clock' : 'arrow_up'} size={16} /></button>
   </form>
 {:else if enabled && track.record.cid}

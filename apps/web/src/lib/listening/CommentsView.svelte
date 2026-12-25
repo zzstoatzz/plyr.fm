@@ -46,7 +46,7 @@
       <li class="empty">no comments yet.</li>
     {/each}
   </ol>
-  <div class="composer"><CommentComposer {track} /></div>
+  {#key track.id}<div class="composer"><CommentComposer {track} /></div>{/key}
 </section>
 
 <style>

@@ -175,7 +175,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const [inComments, setInComments] = useState(false);
   useEffect(() => { setCommentsOpen(false); }, [track.id]);
   const showComments = commentable && comments.enabled;
-  const composer = <View><CommentComposer track={track} positionMs={position * 1000} returnTo={returnTo} /></View>;
+  const composer = <View><CommentComposer key={track.id} track={track} positionMs={position * 1000} returnTo={returnTo} /></View>;
   const details = <NowPlayingDetails track={track} plays={plays} navigate={navigate} position={position} playing={playing} seek={seek} />;
   const chapters = useMemo(() => parseChapters(track.metadata.description, track.metadata.duration_seconds ?? undefined).chapters, [track.metadata.description, track.metadata.duration_seconds]);
   const chapterIndex = player.live ? -1 : currentChapter(chapters, position);
