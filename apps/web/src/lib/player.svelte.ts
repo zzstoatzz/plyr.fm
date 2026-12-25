@@ -671,7 +671,8 @@ class Player {
 		audio.addEventListener('seeking', () => { this.#embedDiscontinuity++; });
 		audio.volume = this.volume;
 		const observe = () => {
-			this.time = audio.currentTime;
+			// on its way to a new place, WebKit can still say the old one
+			if (!this.#early && !audio.seeking) this.time = audio.currentTime;
 			this.length = Number.isFinite(audio.duration) ? audio.duration : 0;
 			this.playing = !audio.paused && !audio.ended;
 			const play = this.#listening.observe(this.#token, {
@@ -791,21 +792,33 @@ class Player {
 		}
 	}
 
+	/** WebKit can say a track has loaded while its length is still 0; moved then, it forgets the place or loads broken */
+	#lengthKnown() {
+		return !!this.#audio?.readyState && (this.#liveBroadcast || this.#audio.duration > 0);
+	}
 	#ready(): Promise<void> {
 		const audio = this.#audio;
 		const signal = this.#audioSource?.signal;
 		if (!audio?.src || !signal || signal.aborted) return Promise.reject(new Error('audio changed while loading'));
-		if (audio.readyState >= 1) return Promise.resolve();
+		if (this.#lengthKnown()) return Promise.resolve();
 		return new Promise((resolve, reject) => {
 			const events = new AbortController();
+			let look: ReturnType<typeof setTimeout> | undefined, looks = 0;
 			const finish = (error?: string) => {
 				clearTimeout(timer);
+				clearTimeout(look);
 				events.abort();
 				if (error) reject(new Error(error));
 				else resolve();
 			};
 			const timer = setTimeout(() => finish('audio took too long to load'), 15_000);
-			audio.addEventListener('loadedmetadata', () => finish(), { signal: events.signal });
+			// no event says when the length comes in later, so look for it, for a second at most
+			const loaded = () => {
+				if (this.#lengthKnown() || ++looks > 20) finish();
+				else look = setTimeout(loaded, 50);
+			};
+			if (audio.readyState) loaded();
+			else audio.addEventListener('loadedmetadata', loaded, { signal: events.signal });
 			audio.addEventListener('error', () => finish('could not load this audio'), { signal: events.signal });
 			signal.addEventListener('abort', () => finish('audio changed while loading'), { signal: events.signal });
 		});
@@ -863,9 +876,12 @@ class Player {
 		await this.#ready();
 		this.#setPosition(position);
 	}
-	#setPosition(position: number) {
+	#early: { position: number } | undefined;
+	#setPosition(position: number, ready = this.#lengthKnown()) {
 		if (!this.#audio?.src) return;
-		if (Math.abs(this.#audio.currentTime - position) > 0.001) {
+		const early = this.#early = ready ? undefined : { position };
+		if (early) void this.#ready().then(() => { if (this.#early === early) this.#setPosition(position, true); }, () => { if (this.#early === early) this.#early = undefined; });
+		else if (Math.abs(this.#audio.currentTime - position) > 0.001) {
 			this.#listening.discontinue(this.#token);
 			this.#audio.currentTime = position;
 		}
