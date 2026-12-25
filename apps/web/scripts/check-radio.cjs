@@ -116,6 +116,8 @@ async function stationFlow(browser, origin, width, scheme) {
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
     if (width < 720) {
       await nav.getByRole('link', { name: 'home', exact: true }).click();
+      // arriving on home closes the menu, so it's opened once home is there
+      await page.waitForURL(origin + '/');
       await page.getByText('✻', { exact: true }).filter({ visible: true }).click();
       await page.getByRole('navigation', { name: 'Explore' }).getByRole('link', { name: 'radio' }).click();
     } else await nav.getByRole('link', { name: 'radio', exact: true }).click();

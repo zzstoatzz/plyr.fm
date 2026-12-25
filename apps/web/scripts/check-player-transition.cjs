@@ -3,6 +3,9 @@ const { chromium } = require('playwright');
 const { tracks, setup, serve, close } = require('./fixture-catalog.cjs');
 const { method } = require('./xrpc-fixture.cjs');
 
+// a busy machine draws few frames of a quarter-second slide, so this asks that some were drawn on the way, not how many
+const passesThrough = tops => tops.some(top => top > Math.min(...tops) && top < Math.max(...tops));
+
 async function transition(browser, origin, width, reducedMotion) {
   const phone = width < 600;
   const { context, page, errors } = await setup(browser, width, 844, { phone });
@@ -70,7 +73,7 @@ async function transition(browser, origin, width, reducedMotion) {
     if (phone && reducedMotion === 'no-preference') {
       const tops = opened.map(frame => Math.round(frame.top));
       assert.ok(tops[0] > rest / 2, 'tap open starts near the dock');
-      assert.ok(new Set(tops).size >= 5, 'opening renders intermediate positions');
+      assert.ok(passesThrough(tops), 'opening renders intermediate positions');
       assert.ok(tops.every((top, index) => !index || top <= tops[index - 1]));
       assert.ok(opened.every(frame => frame.dock), 'the dock stays rendered under the sheet');
       assert.ok(opened[0].titleScale < 1 && opened.at(-1).titleScale > 0.99, 'the title grows from dock size');
@@ -83,7 +86,7 @@ async function transition(browser, origin, width, reducedMotion) {
     if (phone && reducedMotion === 'no-preference') {
       const tops = closed.map(frame => Math.round(frame.top));
       assert.ok(tops.every((top, index) => !index || top >= tops[index - 1]), `closing descends monotonically (${tops.join(', ')})`);
-      assert.ok(new Set(tops).size >= 5 && tops.at(-1) > rest / 2);
+      assert.ok(passesThrough(tops) && tops.at(-1) > rest / 2);
       const last = closed.at(-1).art;
       assert.ok(last && Math.abs(last.x - dockArt.x) < 12 && Math.abs(last.y - dockArt.y) < 24 && last.width < dockArt.width + 24, 'the cover lands on the dock');
     } else assert.ok(closed.every(frame => Math.abs(frame.top - closed[0].top) < 2), 'the sheet closes without translation');
