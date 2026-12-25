@@ -94,6 +94,8 @@ const ai_artist_filter =
 
 // Ranked by weighted likes (see like_weight_sql.zig), so one person liking
 // the whole catalog can't flatten the chart; ties fall to the raw counts.
+// Scores are rounded because adding fractions in another order changes the
+// last digit, which would settle ties by chance.
 //
 // The page walks tracks from the top score down, looking each one up, and
 // stops at the limit. OFFSET 0 keeps Postgres from turning that into a join:
@@ -115,7 +117,7 @@ const chart_query =
     \\  GROUP BY likes.owner_did, likes.subject_uri
     \\),
     \\period_likes AS MATERIALIZED (
-    \\  SELECT subject_uri, count(*)::bigint AS like_count, sum(weight) AS score
+    \\  SELECT subject_uri, count(*)::bigint AS like_count, round(sum(weight)::numeric, 6) AS score
     \\  FROM weighted_likes GROUP BY subject_uri
     \\),
     \\ranked_likes AS MATERIALIZED (

@@ -4,6 +4,7 @@ const list_track_suggestions = @import("../internal/application/list_track_sugge
 const TrackSuggestionStore = @import("../internal/index/track_suggestion_store.zig").TrackSuggestionStore;
 const list_playlist_suggestions = @import("../internal/application/list_playlist_suggestions.zig");
 const PlaylistSuggestionStore = @import("../internal/index/playlist_suggestion_store.zig").PlaylistSuggestionStore;
+const TrackStore = @import("../internal/index/track_store.zig").TrackStore;
 const response = @import("response.zig");
 const public_lists = @import("public_lists.zig");
 
@@ -13,15 +14,21 @@ pub fn tracks(
     io: std.Io,
     copies: ?*public_lists.Copies,
     store: ?TrackSuggestionStore,
+    track_store: ?TrackStore,
     collections: list_track_suggestions.Collections,
     cors: response.CorsPolicy,
     request_id: []const u8,
 ) !void {
-    try public_lists.answer(.suggestions, request, allocator, io, copies, Suggestions{ .store = store, .collections = collections }, cors, request_id);
+    try public_lists.answer(.suggestions, request, allocator, io, copies, Suggestions{
+        .store = store,
+        .named_tracks = .{ .store = track_store, .collection = collections.track },
+        .collections = collections,
+    }, cors, request_id);
 }
 
 const Suggestions = struct {
     store: ?TrackSuggestionStore,
+    named_tracks: public_lists.NamedTracks,
     collections: list_track_suggestions.Collections,
 
     pub fn read(self: Suggestions, allocator: std.mem.Allocator, target: []const u8) list_track_suggestions.Result {

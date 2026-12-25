@@ -49,7 +49,14 @@ pub const TrackStore = struct {
 
     latest_by_artists_fn: ?*const fn (*anyopaque, std.mem.Allocator, []const u8, []const []const u8, usize) Error![]const track.Track = null,
 
+    still_listed_fn: ?*const fn (*anyopaque, std.mem.Allocator, []const u8, []const []const u8) Error![]const []const u8 = null,
+
     catalog_fn: ?*const fn (*anyopaque, std.mem.Allocator, []const u8, usize) Error![]CatalogEntry = null,
+
+    /// Those of `uris` the discovery listing can still show, in any order.
+    pub fn stillListed(self: TrackStore, allocator: std.mem.Allocator, collection: []const u8, uris: []const []const u8) Error![]const []const u8 {
+        return (self.still_listed_fn orelse return error.IndexUnavailable)(self.context, allocator, collection, uris);
+    }
 
     /// Every track the discovery listing can show, at most `limit` of them.
     pub fn catalog(self: TrackStore, allocator: std.mem.Allocator, collection: []const u8, limit: usize) Error![]CatalogEntry {

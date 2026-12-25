@@ -61,6 +61,16 @@ pub const TextCache = struct {
             self.free(owned_key, .{ .expires = expires, .text = owned_text });
     }
 
+    /// Swap the text at `key`, if there is one, leaving when it expires alone.
+    pub fn amend(self: *TextCache, key: []const u8, text: []const u8) !void {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        const entry = self.entries.getPtr(key) orelse return;
+        const owned = try self.allocator.dupe(u8, text);
+        self.allocator.free(entry.text);
+        entry.text = owned;
+    }
+
     pub fn forget(self: *TextCache, key: []const u8) void {
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);

@@ -52,6 +52,7 @@ pub const PostgresComposedTrackStore = struct {
             .ready_fn = readyOpaque,
             .tags_fn = tagsOpaque,
             .catalog_fn = catalogOpaque,
+            .still_listed_fn = stillListedOpaque,
             .resolve_fn = batches.resolve,
             .latest_by_artists_fn = batches.latestByArtists,
         };
@@ -90,6 +91,25 @@ pub const PostgresComposedTrackStore = struct {
             });
         }
         return entries.toOwnedSlice(allocator);
+    }
+
+    fn stillListedOpaque(context: *anyopaque, allocator: std.mem.Allocator, collection: []const u8, uris: []const []const u8) TrackStore.Error![]const []const u8 {
+        return postgres_read.run(TrackStore.Error![]const []const u8, stillListedOnce, .{ context, allocator, collection, uris });
+    }
+
+    fn stillListedOnce(context: *anyopaque, allocator: std.mem.Allocator, collection: []const u8, uris: []const []const u8) postgres_read.Error![]const []const u8 {
+        const self: *PostgresComposedTrackStore = @ptrCast(@alignCast(context));
+        const conn = self.pool.acquire() catch return error.IndexUnavailable;
+        defer self.pool.release(conn);
+        var result = conn.query(still_listed_query, .{ collection, uris }) catch |err| {
+            logQueryError(conn, "listed tracks query failed", err);
+            return postgres_read.failure(conn, err);
+        };
+        defer result.deinit();
+        var listed: std.ArrayList([]const u8) = .empty;
+        while (result.next() catch |err| return postgres_read.failure(conn, err)) |row|
+            try listed.append(allocator, try allocator.dupe(u8, row.get([]const u8, 0) catch return error.CorruptProjection));
+        return listed.toOwnedSlice(allocator);
     }
 
     fn tagsOpaque(context: *anyopaque, allocator: std.mem.Allocator, collection: []const u8, limit: usize, after: ?tag_cursor.Cursor) TrackStore.Error![]const store_module.Tag {
@@ -739,6 +759,8 @@ fn afterCursor(comptime at: []const u8, comptime uri: []const u8) []const u8 {
 
 const catalog_query = "SELECT\n" ++ projected_columns ++ ",\n" ++ track_tag_sql.catalog_tags ++ "\n" ++ projected_from ++
     "\nWHERE v.record_created_at_us IS NOT NULL\n" ++ discovery_policy ++ "\nLIMIT $4::bigint";
+const still_listed_query = "SELECT v.record_uri\n" ++ page_from ++
+    "\nWHERE v.record_uri = ANY($2::text[]) AND v.record_created_at_us IS NOT NULL\n" ++ discovery_policy;
 const discovery_query = pagedQuery(discovery_policy ++ track_tag_sql.filter ++ track_tag_sql.hidden_filter, "$6::bigint");
 const discovery_after_query = pagedQuery(discovery_policy ++ track_tag_sql.filter ++ track_tag_sql.hidden_filter ++ afterCursor("$6", "$7"), "$8::bigint");
 const artist_query = pagedQuery(artist_policy ++ track_tag_sql.filter, "$6::bigint");
@@ -1566,11 +1588,13 @@ test "composed PostgreSQL reads use verified records and authoritative account s
         .{record_uri},
     );
     try std.testing.expect((try implementation.store().getByUri(a, record_uri)) != null);
+    try std.testing.expectEqual(@as(usize, 1), (try implementation.store().stillListed(a, "fm.plyr.dev.track", &.{record_uri})).len);
     _ = try pool.exec(
         "UPDATE plyr_index.track_policies SET operator_labels = '[]', moderation_decision = 'exclude' WHERE record_uri = $1",
         .{record_uri},
     );
     // kept off feeds: gone from every list, while its own link opens and plays
+    try std.testing.expectEqual(@as(usize, 0), (try implementation.store().stillListed(a, "fm.plyr.dev.track", &.{record_uri})).len);
     try std.testing.expect((try implementation.store().getByUri(a, record_uri)) != null);
     try std.testing.expect((try implementation.store().getDetail(a, record_uri)) != null);
     try std.testing.expectEqual(@as(usize, 1), (try implementation.store().resolve(a, &.{record_uri})).len);

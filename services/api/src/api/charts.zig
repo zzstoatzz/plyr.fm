@@ -2,6 +2,7 @@ const std = @import("std");
 const Exchange = @import("exchange.zig").Exchange;
 const list_track_chart = @import("../internal/application/list_track_chart.zig");
 const TrackChartStore = @import("../internal/index/track_chart_store.zig").TrackChartStore;
+const TrackStore = @import("../internal/index/track_store.zig").TrackStore;
 const response = @import("response.zig");
 const public_lists = @import("public_lists.zig");
 
@@ -10,6 +11,7 @@ pub fn tracks(
     allocator: std.mem.Allocator,
     copies: ?*public_lists.Copies,
     store: ?TrackChartStore,
+    track_store: ?TrackStore,
     track_collection: []const u8,
     profile_collection: []const u8,
     like_collection: []const u8,
@@ -19,6 +21,7 @@ pub fn tracks(
 ) !void {
     try public_lists.answer(.chart, request, allocator, io, copies, Chart{
         .store = store,
+        .named_tracks = .{ .store = track_store, .collection = track_collection },
         .track_collection = track_collection,
         .profile_collection = profile_collection,
         .like_collection = like_collection,
@@ -28,6 +31,7 @@ pub fn tracks(
 
 const Chart = struct {
     store: ?TrackChartStore,
+    named_tracks: public_lists.NamedTracks,
     track_collection: []const u8,
     profile_collection: []const u8,
     like_collection: []const u8,

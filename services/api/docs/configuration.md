@@ -25,6 +25,7 @@ secrets are set on the Fly apps.
 |---|---|
 | `MAX_CONNECTIONS`, `HANDLER_THREADS` | open connections (1024) and handler threads (64) |
 | `REQUEST_TIMEOUT_SECONDS`, `KEEPALIVE_TIMEOUT_SECONDS` | time to send one request (10) and to sit idle (75) |
+| `LIST_TTL_SECONDS` | how long each server keeps the lists everyone shares (0, never). See [how long a removal takes](moderation.md#how-long-a-removal-takes-to-show) |
 | `CORS_ALLOWED_ORIGINS` | exact origins for credentialed and service-authed calls. Public reads answer any origin |
 | `PUBLIC_SERVICE_DID` | the service name sign-in grants use |
 | `OAUTH_CLIENT_SIGNING_KEY`, `OAUTH_CONFIDENTIAL_CLIENT_ID`, `OAUTH_SIGNER_ORIGIN` | signs client assertions for [remembered sign-in](https://docs.plyr.fm/remembered-sign-in/). Never replace the key: sessions are bound to it |

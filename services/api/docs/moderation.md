@@ -31,6 +31,26 @@ search, radio and stats already read. `allow` lifts copyright de-listing;
 it off feeds, search, radio and its artist's page, while its own page, playback
 and play counts carry on. Only the copyright label takes the link down.
 
+## how long a removal takes to show
+
+A track's page and its playback read the database every time, so a deletion, a
+copyright label or a switch to private counts there at once. Lists that are the
+same for everyone are answered from a copy each server keeps in memory
+(`public_lists.zig`, `radio/memory.zig`), so a track can stay listed a little
+longer:
+
+| where | longest |
+|---|---|
+| radio, charts, suggestions | about 5 seconds |
+| other track lists on home and tag pages, playlists | about 40 seconds |
+
+While the database can't answer, a copy stays up for 5 minutes past its time.
+An artist's own page is never a copy, nor is a person's own playlists. A copy
+holds what the list shows (title, artist, cover), never the audio.
+Charts and suggestions are kept longer than that, but every few seconds the
+tracks in them are looked up and any that are gone are taken out.
+`LIST_TTL_SECONDS` sets the rest: 20 in production.
+
 ## who may write
 
 Every method takes the caller's service JWT, minted by their PDS for this
