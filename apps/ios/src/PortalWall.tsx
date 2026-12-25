@@ -1,21 +1,20 @@
-import { useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { memo, useState } from 'react';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { trackCover } from '@plyr/next-core/artwork';
-import { monthLabel, packMonth, tileHue, wallKey, wallMonths, wallTiles, wallTracks, type RailMonth, type WallItem, type WallMonth } from '@plyr/next-core/catalog/wall';
+import { monthLabel, packMonth, tileHue, wallKey, wallMonths, wallTiles, wallTracks, type WallItem, type WallMonth } from '@plyr/next-core/catalog/wall';
 import { useAppearance } from './appearance';
 import { Cover } from './CatalogPieces';
 import { Plus, type Icon as IconGlyph } from './icons';
 import { Text } from './Text';
 import { useWidth } from './use-width';
-import { useAdjustable } from './behaviors/use-adjustable';
 
 const GAP = 6;
 const ROW = 12;
 export type Badge = { icon: IconGlyph; label: string };
 
 /** The you tab's uploads as covers by month; `months` off (a search, a filter or another sort) is one flat wall. */
-export function PortalWall({ tracks, months, badge, onPick, onMonth }: {
+export const PortalWall = memo(function PortalWall({ tracks, months, badge, onPick, onMonth }: {
   tracks: Track[]; months: boolean; badge: (track: Track) => Badge | undefined; onPick: (track: Track) => void;
   /** where each month's heading sits inside the wall, for the rail */
   onMonth?: (key: string, y: number) => void;
@@ -70,7 +69,7 @@ export function PortalWall({ tracks, months, badge, onPick, onMonth }: {
         </View>)}
     </View>)}
   </View>;
-}
+});
 
 /** One cover with its name under it; nothing sits on the picture but small marks. */
 function WallTile({ item, size, open, badge, onPress }: { item: WallItem; size: number; open: boolean; badge: (track: Track) => Badge | undefined; onPress: () => void }) {
@@ -122,50 +121,6 @@ function WallTile({ item, size, open, badge, onPress }: { item: WallItem; size: 
   </Pressable>;
 }
 
-/** Every month since the first upload down the screen's edge; press or drag to jump. Notch length is how busy the month was. */
-export function MonthRail({ rail, current, onJump }: { rail: RailMonth[]; current?: string; onJump: (key: string) => void }) {
-  const theme = useAppearance();
-  const height = useRef(0);
-  const [dragging, setDragging] = useState<string>();
-  const latest = useRef({ rail, onJump });
-  latest.current = { rail, onJump };
-  const at = (y: number) => {
-    const { rail: months } = latest.current;
-    const index = Math.max(0, Math.min(months.length - 1, Math.floor(y / Math.max(1, height.current) * months.length)));
-    // empty months have nothing to show: land on the nearest busy one above
-    return months.slice(0, index + 1).reverse().find(month => month.count) ?? months.find(month => month.count);
-  };
-  const move = (y: number) => {
-    const month = at(y);
-    if (!month) return;
-    setDragging(month.key);
-    latest.current.onJump(month.key);
-  };
-  const responder = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderGrant: event => move(event.nativeEvent.locationY),
-    onPanResponderMove: event => move(event.nativeEvent.locationY),
-    onPanResponderRelease: () => setDragging(undefined),
-    onPanResponderTerminate: () => setDragging(undefined),
-  })).current;
-  const shown = dragging ?? current;
-  const bubble = dragging && rail.find(month => month.key === dragging);
-  const busy = rail.filter(month => month.count);
-  const place = Math.max(0, busy.findIndex(month => month.key === shown));
-  // newest month first on screen; swiping up moves to a newer month
-  const adjustable = useAdjustable({ label: 'jump to a month', value: busy.length - 1 - place, min: 0, max: Math.max(0, busy.length - 1), step: 1,
-    text: busy[place]?.label ?? '', onChange: value => { const month = busy[busy.length - 1 - value]; if (month) onJump(month.key); } });
-  return <View {...adjustable}
-    onLayout={event => { height.current = event.nativeEvent.layout.height; }} {...responder.panHandlers} style={styles.rail}>
-    {rail.map(month => <View key={month.key} pointerEvents="none" style={styles.notch}>
-      <View style={{ height: 4, borderRadius: 2, width: month.count ? 4 + month.weight * 18 : 2, backgroundColor: month.key === shown ? theme.accent : theme.muted, opacity: month.key === shown ? 1 : 0.55 }} />
-    </View>)}
-    {bubble && <View pointerEvents="none" style={[styles.bubble, { top: `${rail.indexOf(bubble) / rail.length * 100}%`, backgroundColor: theme.accent }]}>
-      <Text numberOfLines={1} style={{ color: theme.onAccent, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: '800' }}>{bubble.label}</Text>
-    </View>}
-  </View>;
-}
-
 const styles = StyleSheet.create({
   heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingTop: 10, paddingBottom: 2 },
   face: { borderRadius: 8, overflow: 'hidden' },
@@ -176,7 +131,4 @@ const styles = StyleSheet.create({
   badge: { position: 'absolute', right: 5, bottom: 5, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   album: { gap: 4, padding: 12, borderWidth: 1, borderRadius: 12, marginVertical: 2 },
   albumRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
-  rail: { position: 'absolute', right: 2, top: 150, bottom: 140, width: 34, justifyContent: 'space-between' },
-  notch: { flex: 1, alignItems: 'flex-end', justifyContent: 'center', paddingRight: 6 },
-  bubble: { position: 'absolute', right: 40, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
 });

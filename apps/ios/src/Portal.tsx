@@ -4,6 +4,7 @@ import { Link, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { LoadMore } from './LoadMore';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewProps, type ScrollViewInstance } from 'react-native';
 import { monthKey, monthRail } from '@plyr/next-core/catalog/wall';
 import { api } from './api-client';
@@ -19,7 +20,8 @@ import { useAppearance } from './appearance';
 import { AUDIO_SPACE_TYPE } from './auth-config';
 import { Action, Copy, inputFontSize, pageFrame, row } from './controls';
 import { Cover, Row, trackCount } from './CatalogPieces';
-import { MonthRail, PortalWall, type Badge } from './PortalWall';
+import { MonthRail } from './MonthRail';
+import { PortalWall, type Badge } from './PortalWall';
 import { PortalTrackSheet } from './PortalTrackSheet';
 import { privatePds } from './publishing/private-pds';
 import { Text } from './Text';
@@ -49,14 +51,14 @@ export function Portal() {
 }
 
 /** `sticky`: indexes of direct children that pin to the top as the page scrolls; `overlay` floats above it. */
-function PortalPage({ children, scrollRef, onScroll, onContentSizeChange, sticky, overlay }: {
+function PortalPage({ children, scrollRef, onScroll, onContentSizeChange, sticky, overlay, ...scrolling }: {
   children: ReactNode; scrollRef?: Ref<ScrollViewInstance>; sticky?: number[]; overlay?: ReactNode;
-} & Pick<ScrollViewProps, 'onScroll' | 'onContentSizeChange'>) {
+} & Pick<ScrollViewProps, 'onScroll' | 'onContentSizeChange' | 'onScrollBeginDrag' | 'onScrollToTop' | 'scrollToOverflowEnabled' | 'showsVerticalScrollIndicator'>) {
   const theme = useAppearance();
   const edge = useScrollEdge();
   // the provider sits outside the scroll view so its children stay direct children, which sticky headers count
   return <ScrollEdgeProvider edge={edge.edge}><View style={{ flex: 1, backgroundColor: theme.background }}>
-    <ScrollView ref={scrollRef} {...edge.props} onScroll={event => { edge.props.onScroll(event); onScroll?.(event); }}
+    <ScrollView ref={scrollRef} {...scrolling} {...edge.props} onScroll={event => { edge.props.onScroll(event); onScroll?.(event); }}
       onContentSizeChange={(width, height) => { edge.props.onContentSizeChange(width, height); onContentSizeChange?.(width, height); }}
       stickyHeaderIndices={sticky} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
       style={{ backgroundColor: theme.background }} contentContainerStyle={{ ...pageFrame, gap: 16, paddingTop: 16, paddingBottom: 32 }}>
@@ -92,9 +94,13 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   const scroll = useRef<ScrollViewInstance>(null);
   const wallTop = useRef(0);
   const monthTops = useRef(new Map<string, number>());
-  const [scrolled, setScrolled] = useState(0);
-  const inset = useRef(0);
+  // the month on screen, and whether the search has pinned to the top (the rail starts under it)
+  const [spot, setSpot] = useState<{ month?: string; pinned: boolean }>({ pinned: false });
+  // the month last jumped to stays the current one until a finger scrolls: a short last month can't reach the top
+  const landed = useRef<string | undefined>(undefined);
   const pinnedHeight = useRef(100);
+  const extent = useRef({ content: 0, page: 0 });
+  const insets = useSafeAreaInsets();
   const pendingJump = useRef<string | undefined>(undefined);
   const pds = useMemo(() => auth.did === did && (auth.privatePublishing || auth.privateDeleting) ? privatePds(auth) : undefined,
     [auth.did, auth.rpc, auth.privatePublishing, auth.privateDeleting, did]);
@@ -166,28 +172,35 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
     const group = accessGroup(label(track));
     return group === 'everyone' ? undefined : { icon: group === 'link' ? LinkSimple : Lock, label: label(track) === 'anyone with the link' ? 'with the link' : label(track) };
   }, [label]);
-  // the visible top sits under the nav bar inset and the pinned search
-  const under = () => inset.current + pinnedHeight.current;
-  const current = useMemo(() => {
+  const monthAt = (y: number) => {
     let key: string | undefined, best = -Infinity;
-    for (const month of rail) {
-      const top = monthTops.current.get(month.key);
-      if (top !== undefined && wallTop.current + top <= scrolled + under() + 24 && top > best) { key = month.key; best = top; }
-    }
-    // before the first heading reaches the top, the newest month is the one on screen
+    for (const [month, top] of monthTops.current) if (wallTop.current + top <= y + pinnedHeight.current + 120 && top > best) { key = month; best = top; }
+    // a heading counts once it is near the top; until then the newest month is the one on screen
     return key ?? rail.find(month => month.count)?.key;
-  }, [scrolled, rail]);
+  };
   // a month past the covers drawn so far draws them first, then scrolls once its heading has a place
   const jump = (key: string) => {
+    landed.current = key;
+    setSpot(previous => ({ ...previous, month: key }));
     const top = monthTops.current.get(key);
-    if (top !== undefined) { scroll.current?.scrollTo({ y: wallTop.current + top - under() - 4, animated: false }); return; }
+    pendingJump.current = top === undefined ? key : undefined;
+    if (top !== undefined) {
+      const end = extent.current.content + insets.bottom - extent.current.page;
+      scroll.current?.scrollTo({ y: Math.max(0, Math.min(end, wallTop.current + top - pinnedHeight.current - 4)), animated: false });
+      return;
+    }
     const last = found.findLastIndex(track => monthKey(new Date(track.metadata.created_at)) === key);
-    if (last >= 0) { pendingJump.current = key; setShown(Math.max(shown, last + 1)); }
+    if (last >= 0) setShown(Math.max(shown, last + 1));
   };
-  const placeMonth = (key: string, y: number) => {
+  const latestJump = useRef(jump);
+  latestJump.current = jump;
+  const placeMonth = useCallback((key: string, y: number) => {
     monthTops.current.set(key, y);
-    if (pendingJump.current === key) { pendingJump.current = undefined; jump(key); }
-  };
+    // a frame later, once the page knows how much taller these covers made it
+    if (pendingJump.current === key) requestAnimationFrame(() => { if (pendingJump.current === key) latestJump.current(key); });
+  }, []);
+  const drawn = useMemo(() => found.slice(0, shown), [found, shown]);
+  const railed = tab === 'tracks' && rail.length > 1 && spot.pinned;
 
   const filterChips = tab === 'tracks' && <>
     <Chip icon={ArrowsDownUp} label={sortLabel[sort]} accessibilityLabel={`sort: ${sortLabel[sort]}`} onPress={() => setSort(sorts[(sorts.indexOf(sort) + 1) % sorts.length])} />
@@ -199,12 +212,17 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
     {coverless > 0 && <Chip icon={ImageSquare} label={`no cover · ${coverless}`} accessibilityLabel={`only tracks with no cover, ${coverless}`} selected={bare} onPress={() => setBare(!bare)} />}
   </>;
 
-  return <PortalPage scrollRef={scroll} sticky={[1]} onScroll={event => {
-    const y = event.nativeEvent.contentOffset.y;
-    inset.current = event.nativeEvent.contentInset.top;
-    // the rail and its current month only need a coarse position
-    if (Math.abs(y - scrolled) > 40) setScrolled(y);
-  }} overlay={tab === 'tracks' && rail.length > 1 && scrolled > wallTop.current - 200 && <MonthRail rail={rail} current={current} onJump={jump} />}>
+  // iOS stops a scroll short by the tab bar's height unless overflow is allowed, so `jump` works out the end itself
+  return <PortalPage scrollRef={scroll} sticky={[1]} scrollToOverflowEnabled showsVerticalScrollIndicator={!railed}
+    onContentSizeChange={(_, height) => { extent.current.content = height; }}
+    onScrollBeginDrag={() => { landed.current = undefined; }} onScrollToTop={() => { landed.current = undefined; }}
+    onScroll={event => {
+      const y = event.nativeEvent.contentOffset.y;
+      extent.current.page = event.nativeEvent.layoutMeasurement.height;
+      const pinned = y >= wallTop.current - pinnedHeight.current - 24;
+      const month = landed.current ?? monthAt(y);
+      setSpot(previous => previous.month === month && previous.pinned === pinned ? previous : { month, pinned });
+    }} overlay={tab === 'tracks' && rail.length > 1 && <MonthRail rail={rail} current={spot.month} shown={railed} top={pinnedHeight.current} onJump={jump} />}>
     <View style={{ gap: 16 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 4 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${name}, your accounts`} onPress={() => setAccounts(true)}
@@ -292,10 +310,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
             subtitle={`album · ${trackCount(list.metrics.member_count)}`} href={{ pathname: '/album/[id]', params: { id: list.id } }} />)}
           {everything && <Text style={[text(13, theme.muted), { marginTop: 6 }]}>tracks · {found.length} of {everything.length}</Text>}
         </>}
-        {/* room on the right for the month rail, so it never covers a tile */}
-        <View style={{ paddingRight: rail.length > 1 ? 18 : 0 }}>
-          <PortalWall tracks={found.slice(0, shown)} months={byMonth} badge={badge} onPick={setPicked} onMonth={placeMonth} />
-        </View>
+        <PortalWall tracks={drawn} months={byMonth} badge={badge} onPick={setPicked} onMonth={placeMonth} />
         <LoadMore more={found.length > shown} load={() => setShown(shown + PAGE)} />
         {everything && everything.length > 0 && !found.length && <View style={[row, { paddingVertical: 12 }]}>
           <Copy live>nothing matches.</Copy>

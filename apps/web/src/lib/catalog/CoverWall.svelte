@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Track } from '@plyr/next-core/api';
-  import { monthRail, wallKey, wallMonths, wallTiles, type WallItem } from '@plyr/next-core/catalog/wall';
+  import { monthRail, railStops, wallKey, wallMonths, wallTiles, type WallItem } from '@plyr/next-core/catalog/wall';
   import type { IconName } from '$lib/ui/Icon.svelte';
+  import { fade } from '$lib/motion';
   import WallTile from './WallTile.svelte';
 
   // The you page's uploads as covers by month, with a rail of every month since the first upload beside them.
@@ -15,25 +16,47 @@
   let opened = $state<string>();
   // months opened past their first three rows
   let full = $state<string[]>([]);
+  const stops = $derived(railStops(rail));
   let current = $state<string>();
+  // where the pointer is down the rail while dragging, and how tall the rail is
+  let finger = $state(0);
+  let railHeight = $state(0);
   let dragging = $state(false);
+  // on a phone the rail waits until the page is scrolled into the wall, so it never runs behind the player
+  let pinned = $state(false);
+  let leaving: ReturnType<typeof setTimeout> | undefined;
   let wall: HTMLElement;
   let railEl = $state<HTMLElement>();
 
   const fmt = (seconds: number | null | undefined) => seconds ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '';
 
-  function jump(key: string) {
-    const target = rail.find(month => month.key <= key && month.count) ?? rail.findLast(month => month.count);
-    if (!target) return;
+  const label = $derived(rail.find(month => month.key === current));
+
+  function jump(index: number) {
+    const target = rail[stops[index]!]!;
+    if (dragging && target.key === current) return;
     current = target.key;
     wall.querySelector(`[data-month="${target.key}"]`)?.scrollIntoView({ block: 'start', behavior: dragging ? 'instant' : 'smooth' });
   }
   function fromPointer(event: PointerEvent) {
     if (!railEl) return;
-    const box = railEl.getBoundingClientRect();
-    const index = Math.min(rail.length - 1, Math.max(0, Math.floor((event.clientY - box.top) / box.height * rail.length)));
-    jump(rail[index]!.key);
+    const y = event.clientY - railEl.getBoundingClientRect().top;
+    finger = Math.min(railHeight, Math.max(0, y));
+    jump(Math.min(rail.length - 1, Math.floor(finger / railHeight * rail.length)));
   }
+  // The card leaves on its own timer: a moment after the finger lifts, or once it stops moving. Safari can drop
+  // the event that says the finger lifted, so nothing waits for that alone.
+  function hold(ms: number) {
+    dragging = true;
+    clearTimeout(leaving);
+    leaving = setTimeout(leave, ms);
+  }
+  function leave() { clearTimeout(leaving); dragging = false; }
+  const lift = () => { if (dragging) hold(600); };
+  const place = () => { if (railEl) pinned = railEl.getBoundingClientRect().top <= parseFloat(getComputedStyle(railEl).top) + 1; };
+  $effect(() => { if (railEl) place(); return () => clearTimeout(leaving); });
+  // notches grow near the finger
+  const swell = (index: number) => dragging ? Math.exp(-(((finger - (index + 0.5) / rail.length * railHeight) / 34) ** 2)) : 0;
 
   $effect(() => {
     if (!months) return;
@@ -45,6 +68,9 @@
     return () => seen.disconnect();
   });
 </script>
+
+<svelte:window onscroll={place} onresize={place} onwheel={leave}
+  onpointerdowncapture={event => { if (dragging && !railEl?.contains(event.target as Node)) leave(); }} />
 
 <div class="wall-row">
   <div class="months" class:flat={!months} bind:this={wall}>
@@ -77,25 +103,28 @@
     {/each}
   </div>
   {#if rail.length > 1}
-    <nav class="rail" aria-label="jump to a month" bind:this={railEl}
-      onpointerdown={event => { dragging = true; railEl?.setPointerCapture(event.pointerId); fromPointer(event); }}
-      onpointermove={event => { if (dragging) fromPointer(event); }}
-      onpointerup={() => { dragging = false; }} onpointercancel={() => { dragging = false; }}>
-      {#each rail as month (month.key)}
+    <nav class="rail" class:pinned aria-label="jump to a month" bind:this={railEl} bind:clientHeight={railHeight}
+      onpointerdown={event => { railEl?.setPointerCapture(event.pointerId); hold(1500); fromPointer(event); }}
+      onpointermove={event => { if (railEl?.hasPointerCapture(event.pointerId)) { hold(1500); fromPointer(event); } }}
+      onlostpointercapture={lift} ontouchend={lift} ontouchcancel={lift}>
+      {#each rail as month, index (month.key)}
         <button type="button" class="notch" class:on={current === month.key} class:year={month.key.endsWith('-01')} disabled={!month.count} tabindex={month.count ? 0 : -1}
-          aria-label={`${month.label}, ${month.count} ${month.count === 1 ? 'upload' : 'uploads'}`} onclick={() => jump(month.key)}>
+          aria-label={`${month.label}, ${month.count} ${month.count === 1 ? 'upload' : 'uploads'}`} onclick={() => jump(index)}>
           <span class="name">{month.key.endsWith('-01') ? `${month.year} ` : ''}{month.short}</span>
-          <i style:width={`${month.count ? 4 + month.weight * 22 : 2}px`}></i>
+          <i style:--weight={month.count ? month.weight : undefined} style:--near={swell(index)}></i>
         </button>
       {/each}
-      {#if dragging && current}<span class="bubble" aria-hidden="true" style:top={`${rail.findIndex(month => month.key === current) / rail.length * 100}%`}>{rail.find(month => month.key === current)?.label}</span>{/if}
+      {#if dragging && label}
+        <span class="label" aria-hidden="true" out:fade={{ fade: 'quick' }} style:top={`${finger}px`}><b>{label.label.split(' ')[0]}</b><small>{label.year} · {label.count} {label.count === 1 ? 'upload' : 'uploads'}</small></span>
+      {/if}
     </nav>
   {/if}
 </div>
 
 <style>
-  .wall-row { container: wall / inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; align-items: start; }
-  .months { min-width: 0; }
+  .wall-row { container: wall / inline-size; display: grid; grid-template-columns: minmax(0, 1fr) 0; align-items: start; }
+  /* keeps tile badges under the month card */
+  .months { min-width: 0; isolation: isolate; }
   .month { display: flex; justify-content: space-between; align-items: baseline; margin: 1rem 0.1rem 0.4rem; font-size: var(--t-15); scroll-margin-top: 7.5rem; }
   .month small { color: var(--muted); font-weight: 400; font-size: var(--t-13-6); }
   .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 0.4rem; align-items: start; }
@@ -118,16 +147,25 @@
     .months:not(.flat) .month span { font-size: var(--t-18-4); line-height: 1.1; }
     .flat .grid { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.75rem 0.4rem; }
   }
-  .rail { position: sticky; top: 7rem; height: calc(100dvh - 13rem); max-height: 34rem; width: 1.9rem; display: flex; flex-direction: column; justify-content: space-between; touch-action: none; user-select: none; }
-  .notch { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 0.3rem; min-height: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--t-10-5); cursor: pointer; }
+  .rail { position: sticky; top: 9rem; height: calc(100svh - 10rem - var(--chrome-bottom, 0rem)); max-height: 34rem; width: clamp(1rem, 3vw, 2.25rem); justify-self: end; margin-inline-end: calc(-1 * clamp(1rem, 3vw, 2.25rem)); display: flex; flex-direction: column; justify-content: space-between; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .rail { transition: opacity var(--fade-quick); }
+  .rail:not(.pinned) { opacity: 0; pointer-events: none; }
+  .notch { position: relative; flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 0.3rem; min-height: 0; padding: 0 0.2rem 0 0; border: 0; background: none; color: var(--muted); font-size: var(--t-10-5); cursor: pointer; }
   .notch:disabled { cursor: default; }
   .notch .name { display: none; white-space: nowrap; }
-  .notch i { display: block; height: 4px; border-radius: 2px; background: currentColor; opacity: 0.55; }
+  .notch i { display: block; flex: none; width: calc(4px + var(--weight, 0) * 4px + var(--near, 0) * 5px); height: 3px; border-radius: 2px; background: currentColor; opacity: 0.6; }
+  .notch:disabled i { width: 3px; opacity: 0.3; }
   .notch.on { color: var(--accent); font-weight: 800; }
-  .notch.on i { opacity: 1; height: 6px; }
-  .bubble { position: absolute; right: calc(100% + 0.5rem); transform: translateY(-30%); padding: 0.3rem 0.65rem; border-radius: 0.75rem; background: var(--accent); color: var(--on-accent); font-size: var(--t-13-6); font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); pointer-events: none; }
+  .notch.on i { opacity: 1; }
+  .label { position: absolute; z-index: 4; right: calc(100% + 4.5rem); transform: translateY(-50%); display: grid; align-content: center; width: 10.5rem; height: 4.5rem; padding: 0 1.1rem; border: 1px solid color-mix(in srgb, var(--text) 28%, transparent); border-radius: 1.1rem; background: var(--raised); color: var(--text); box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); white-space: nowrap; pointer-events: none; }
+  .label b { font-size: 1.55rem; line-height: 1.2; font-weight: 800; }
+  .label small { color: var(--muted); font-size: var(--t-14); font-variant-numeric: tabular-nums; }
   @media (min-width: 64rem) {
-    .rail { width: 4.25rem; }
+    .wall-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; }
+    .rail:not(.pinned) { opacity: 1; pointer-events: auto; }
+    .rail { top: 7rem; height: calc(100dvh - 13rem); width: 4.5rem; margin-inline-end: 0; }
+    .notch i { width: calc(4px + var(--weight, 0) * 18px + var(--near, 0) * 8px); }
     .notch .name { display: inline; }
+    .label { right: calc(100% + 0.75rem); width: 12rem; }
   }
 </style>

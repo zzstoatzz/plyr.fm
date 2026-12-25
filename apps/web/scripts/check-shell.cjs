@@ -145,11 +145,14 @@ async function screen(browser, phone, scheme) {
     await remove.waitFor({ state: 'detached' });
     const queueButton = dock.getByRole('button', { name: 'Queue', exact: true }); assert.equal(await queueButton.getAttribute('aria-pressed'), 'true', 'the dock queue button shows the open queue');
     await queueButton.click(); await queue.waitFor({ state: 'hidden' }); assert.equal(await queueButton.getAttribute('aria-pressed'), 'false'); if (phone) assert.equal(new URL(page.url()).pathname, '/library', 'tapping queue again goes back to where you were');
+    // the track plays on until the reload, however long the steps above took
+    const left = Number(await slider.inputValue()), leaving = Date.now();
     await page.reload();
+    const latest = left + (Date.now() - leaving) / 1000 + 1;
     await dock.getByRole('button', { name: 'Open now playing' }).waitFor();
     await dock.getByRole('button', { name: 'Play', exact: true }).waitFor();
     const position = Number(await dock.getByRole('slider', { name: 'Playback position' }).inputValue());
-    assert.ok(position >= 11 && position < 18, 'reload restores the seek position without autoplay');
+    assert.ok(left >= 11 && position >= left - 1 && position <= latest, `reload restores the seek position without autoplay: left at ${left}, back at ${position}`);
     await page.goto(origin); const hero = page.getByTestId('home-featured'), heroPlay = hero.getByRole('button', { name: /^Play / }), heroPause = hero.getByRole('button', { name: /^Pause / }); await heroPlay.click(); await heroPause.click(); await heroPlay.waitFor({ timeout: 5000 }); const heroBox = await hero.boundingBox(); await page.mouse.click(heroBox.x + heroBox.width - 24, heroBox.y + heroBox.height - 24); await page.waitForURL(url => url.pathname.startsWith('/u/'));
     for (const [path, thing] of [['/u/missing.example', 'artist'], ['/album/alb_missing', 'album'], ['/playlist/pls_missing', 'playlist'], ['/track/missing-track', 'track']]) {
       await page.goto(origin + path); await page.getByRole('heading', { name: '404', exact: true }).waitFor();

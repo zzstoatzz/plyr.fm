@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Track } from '../src/api.ts';
-import { monthRail, packMonth, tileHue, wallMonths, wallTiles, type WallItem } from '../src/catalog/wall.ts';
+import { monthRail, packMonth, railStops, tileHue, wallMonths, wallTiles, type WallItem } from '../src/catalog/wall.ts';
 
 const track = (title: string, at: string, extra: { album?: string; plays?: number } = {}) => ({
   object: 'track', id: title, record: { uri: `at://did:plc:a/fm.plyr.track/${title}`, cid: null, revision: null, collection: 'fm.plyr.track', rkey: title },
@@ -86,4 +86,12 @@ test('packing puts the big tile first with two beside it, then rows of three', (
 test('the lettered tile keeps the same colour for the same title', () => {
   assert.equal(tileHue('freight train'), tileHue('freight train'));
   assert.ok(tileHue('freight train') >= 0 && tileHue('freight train') < 360);
+});
+
+test('a press on an empty month lands on the closest one with uploads', () => {
+  const rail = monthRail([track('a', '2026-11-02T12:00:00'), track('b', '2026-07-02T12:00:00')], new Date(2026, 11, 20));
+  assert.deepEqual(rail.map(month => month.short), ['dec', 'nov', 'oct', 'sep', 'aug', 'jul']);
+  // september sits two from both; it goes to the newer
+  assert.deepEqual(railStops(rail), [1, 1, 1, 1, 5, 5]);
+  assert.deepEqual(railStops([]), []);
 });

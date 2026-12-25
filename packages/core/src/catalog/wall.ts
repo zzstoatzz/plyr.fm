@@ -110,6 +110,12 @@ export function monthRail(tracks: Track[], now = new Date()): RailMonth[] {
   return rail;
 }
 
+/** For each month on the rail, the index of the closest one with uploads (the newer of two as close): where a press there lands. */
+export function railStops(rail: RailMonth[]): number[] {
+  const busy = rail.flatMap((month, index) => month.count ? [index] : []);
+  return rail.map((_, index) => busy.reduce((best, stop) => Math.abs(stop - index) < Math.abs(best - index) ? stop : best, busy[0] ?? 0));
+}
+
 /** Rows of `columns` tiles; a big tile takes two columns and two rows with up to two tiles stacked beside it. */
 export function packMonth(items: WallItem[], columns = 3): WallBlock[] {
   const blocks: WallBlock[] = [];

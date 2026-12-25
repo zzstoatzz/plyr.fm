@@ -55,9 +55,12 @@ const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-embed-screens';
     const child = page.frames().find(frame => frame.url().includes('/embed/track/'));
     await child.evaluate(() => { window.media[0].playbackRate = 1.5; });
     await page.waitForFunction(() => window.messages.at(-1).rate === 1.5);
-    const before = await page.evaluate(() => window.messages.length);
-    await page.waitForTimeout(520);
-    assert.ok((await page.evaluate(() => window.messages.length)) - before <= 6, 'bounded updates');
+    // counted against the time that really passed, so a busy machine's late timer doesn't read as too many updates
+    const { before, sent, elapsed } = await page.evaluate(() => new Promise(resolve => {
+      const before = window.messages.length, start = performance.now();
+      setTimeout(() => resolve({ before, sent: window.messages.length - before, elapsed: performance.now() - start }), 520);
+    }));
+    assert.ok(sent <= elapsed / 100 + 1, `bounded updates: ${sent} in ${Math.round(elapsed)}ms`);
     await post({ protocol, type: 'unsubscribe', subscription: 'wrong' });
     await page.waitForTimeout(150);
     assert.ok((await page.evaluate(() => window.messages.length)) > before);
