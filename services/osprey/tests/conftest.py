@@ -159,6 +159,7 @@ def db() -> Iterator[psycopg2.extensions.connection]:
             '0064_add_quota.sql',
             '0065_add_scan_holds.sql',
             '0076_count_uploads_once.sql',
+            '0087_remember_audio_walked.sql',
         ):
             cur.execute((MIGRATIONS / name).read_text())
     yield conn

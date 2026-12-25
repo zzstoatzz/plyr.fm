@@ -139,7 +139,7 @@ RECORD_OUTCOME = 'SELECT plyr_quota.record_outcome(%s, %s)'
 # the volume rule counts each track once, when the worker first sees it
 # (plyr_moderation.uploads, migration 0076), never by when next last indexed it:
 # a reconcile or reprojection moves indexed_at_us on every track it touches
-SEEN_UPLOAD = 'SELECT 1 FROM plyr_moderation.uploads WHERE record_uri = %s'
+SEEN_UPLOAD = 'SELECT audio_url FROM plyr_moderation.uploads WHERE record_uri = %s'
 
 COUNT_UPLOADS = """
 SELECT count(*) FROM plyr_moderation.uploads
@@ -157,6 +157,13 @@ WHERE subject_uri = %s AND actor = 'rule:volume' AND action = 'flagged_by_rule'
 RECORD_UPLOAD = """
 INSERT INTO plyr_moderation.uploads (record_uri, owner_did, seen_at_us, counted)
 VALUES (%s, %s, %s, %s) ON CONFLICT (record_uri) DO NOTHING
+"""
+
+# the audio the rules last settled for the track, so an edit that swaps it is told
+# from one that doesn't (migration 0087)
+SETTLE_AUDIO = """
+UPDATE plyr_moderation.uploads SET audio_url = %(audio)s
+WHERE record_uri = %(uri)s AND audio_url IS DISTINCT FROM %(audio)s
 """
 
 DAY_US = 86_400_000_000
@@ -255,6 +262,8 @@ class IndexedTrack:
     volume_step: int = 0
     # the worker has no record of this track from before, whatever date it carries
     first_seen: bool = False
+    # the worker knows this track, but not with this audio
+    audio_changed: bool = False
     # how this track counts toward its account's uploads, once weighed:
     # (seen_at_us, counted), recorded with the rest when it's finished
     upload: tuple[int, bool] | None = None
@@ -277,6 +286,7 @@ class IndexedTrack:
             'recent_uploads': self.recent_uploads,
             'volume_step': self.volume_step,
             'first_seen': self.first_seen,
+            'audio_changed': self.audio_changed,
             'artist_name': self.artist_name,
             'held': self.held,
             'awaiting_copy': self.awaiting_copy,
@@ -461,16 +471,17 @@ class Store:
         weighed as the track comes up, so the count includes every track recorded
         before it.
 
-        `first_seen` is the worker's own memory, not the record's date: it decides
-        whether audio hosted elsewhere is scanned (rules/index.sml)."""
+        `first_seen` and `audio_changed` are the worker's own memory, not the record's
+        word: they decide whether audio hosted elsewhere is scanned (rules/index.sml)."""
         if track.held:
             return track
         now = now_us if now_us is not None else time.time_ns() // 1000
         conn = self._connection()
         with conn, conn.cursor() as cur:
             cur.execute(SEEN_UPLOAD, (track.uri,))
-            if cur.fetchone() is not None:
-                return replace(track, recent_uploads=0)
+            known = cur.fetchone()
+            if known is not None:
+                return replace(track, recent_uploads=0, audio_changed=known[0] != track.audio_url)
             made = track.created_at_us if track.created_at_us is not None else tid_us(track.uri)
             if made is None or made <= now - DAY_US:
                 return replace(track, recent_uploads=0, first_seen=True, upload=(now, False))
@@ -531,6 +542,8 @@ class Store:
                     cur.execute(HOLD, (item.uri, item.did))
                 else:
                     cur.execute(RELEASE_HOLD, (item.uri,))
+                    if item.audio_url and not item.awaiting_copy:
+                        cur.execute(SETTLE_AUDIO, {'uri': item.uri, 'audio': item.audio_url})
             if not isinstance(item, HeldTrack):
                 cur.execute(ADVANCE, (item.ready_at_us, item.uri, item.cursor))
 

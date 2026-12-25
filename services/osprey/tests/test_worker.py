@@ -213,11 +213,80 @@ def test_tracks_walked_before_uploads_were_remembered_are_not_new(db, engine, fi
     drain(engine, start_at_us=50)  # the walk starts past it, so it has no row
     waiting = add_track(db, 2, 'https://songs.example/waiting.mp3', 60, created_at_us=1)
     with db.cursor() as cur:
-        cur.execute((MIGRATIONS / '0084_remember_walked_tracks.sql').read_text())
+        for name in ('0084_remember_walked_tracks.sql', '0087_remember_audio_walked.sql'):
+            cur.execute((MIGRATIONS / name).read_text())
     assert waiting not in {uri for (uri,) in rows(db, 'SELECT record_uri FROM plyr_moderation.uploads')}
     add_track(db, 1, 'https://songs.example/walked.mp3', 70, created_at_us=1)
     drain(engine)
     assert fingerprinter.scanned == ['https://songs.example/waiting.mp3']
+
+
+def test_a_known_track_is_scanned_again_when_its_audio_changes(db, engine, fingerprinter) -> None:
+    first, second, third = (f'https://songs.example/{n}.mp3' for n in ('first', 'second', 'third'))
+    elsewhere = add_track(db, 1, first, 10)
+    stored = add_track(db, 2, NEXT_AUDIO, 20)
+    drain(engine)
+    assert fingerprinter.scanned == [first, NEXT_AUDIO]
+
+    # an edit that keeps the audio changes nothing; one that points it at another file does
+    add_track(db, 1, first, 30)
+    add_track(db, 2, NEXT_AUDIO, 40)
+    drain(engine)
+    assert len(fingerprinter.scanned) == 2
+    fingerprinter.by_url[second] = played_through('Beartooth', 5)
+    add_track(db, 1, second, 50)
+    add_track(db, 2, third, 60)
+    drain(engine)
+    add_track(db, 1, second, 70)
+    add_track(db, 2, third, 80)
+    drain(engine)
+    assert fingerprinter.scanned[2:] == [second, third]
+    assert rows(db, 'SELECT subject_uri, actor FROM plyr_moderation.events') == [(elsewhere, 'scan:audd')]
+    # it still counts as one upload
+    assert rows(db, 'SELECT record_uri, counted FROM plyr_moderation.uploads ORDER BY 1') == [
+        (elsewhere, True),
+        (stored, True),
+    ]
+
+
+def test_an_old_track_is_scanned_only_if_its_audio_changes(db, engine, fingerprinter) -> None:
+    kept, swapped = 'https://audio.plyr.fm/kept.mp3', 'https://audio.plyr.fm/swapped.mp3'
+    add_track(db, 1, kept, 10, created_at_us=1)
+    add_track(db, 2, swapped, 20, created_at_us=1)
+    drain(engine, start_at_us=50)  # walked before the worker remembered tracks
+    with db.cursor() as cur:
+        for name in ('0084_remember_walked_tracks.sql', '0087_remember_audio_walked.sql'):
+            cur.execute((MIGRATIONS / name).read_text())
+    add_track(db, 1, kept, 70, created_at_us=1)
+    add_track(db, 2, 'https://songs.example/other.mp3', 80, created_at_us=1)
+    drain(engine)
+    assert fingerprinter.scanned == ['https://songs.example/other.mp3']
+
+
+def test_audio_changed_while_its_blob_waits_for_a_copy_is_not_taken_as_scanned(db, engine, fingerprinter) -> None:
+    link = 'https://songs.example/link.mp3'
+    add_track(db, 1, link, 10, blob_cid='bafkreiblob1')
+    drain(engine)
+    assert fingerprinter.scanned == []
+    # the blob is dropped before it was ever copied: the link is what plays
+    add_track(db, 1, link, 20)
+    drain(engine)
+    assert fingerprinter.scanned == [link]
+
+
+def test_an_edit_does_not_free_a_track_held_for_scan_budget(db, engine, fingerprinter, prober, monkeypatch) -> None:
+    link = 'https://songs.example/long.mp3'
+    prober.lengths.update({NEXT_AUDIO: 200, link: 250})
+    monkeypatch.setattr(udfs, 'budget', PostgresBudget(TEST_DATABASE_URL))
+    with db.cursor() as cur:
+        cur.execute("UPDATE plyr_quota.allowances SET amount = 300 WHERE tier = 'new' AND meter = 'scan_seconds'")
+    add_track(db, 1, NEXT_AUDIO, 10)
+    uri = add_track(db, 2, link, 20)
+    drain(engine)
+    add_track(db, 2, link, 30)
+    drain(engine)
+    assert fingerprinter.scanned == [NEXT_AUDIO]
+    assert rows(db, 'SELECT record_uri FROM plyr_moderation.scan_holds') == [(uri,)]
 
 
 def test_a_dead_link_elsewhere_does_not_make_other_tracks_wait(db, engine, fingerprinter) -> None:

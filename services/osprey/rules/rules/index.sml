@@ -6,12 +6,12 @@ Import(rules=['models/track.sml'])
 InStore = AudioHost == 'plyr-next-audio.n8-3e9.workers.dev'
 
 # Audio anywhere else is scanned where it is, once, when the worker first meets
-# the track. Tracks it knows come round again whenever they're indexed again,
-# and the first plyr.fm scanned its own uploads, so an old one in its store
-# isn't paid for here. With a copy on its way, the track comes round again when
-# the copy lands.
+# the track or an edit points the track at other audio. Tracks it knows come
+# round again whenever they're indexed again, and the first plyr.fm scanned its
+# own uploads, so an old one in its store isn't paid for here. With a copy on
+# its way, the track comes round again when the copy lands.
 FromFirstPlyr = AudioHost == 'audio.plyr.fm' or AudioHost == 'api.plyr.fm'
-NewElsewhere = AudioHost != '' and (RecentUploads > 0 or Held or (FirstSeen and not FromFirstPlyr)) and not AwaitingCopy
+NewElsewhere = AudioHost != '' and (RecentUploads > 0 or Held or ((FirstSeen or AudioChanged) and not FromFirstPlyr)) and not AwaitingCopy
 
 Require(rule='rules/copyright.sml', require_if=ActionName == 'track' and (InStore or NewElsewhere) and not ScannedBefore)
 
