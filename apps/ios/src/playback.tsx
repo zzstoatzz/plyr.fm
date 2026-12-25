@@ -16,7 +16,7 @@ import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { editPrivateQueue, withoutPrivateTrack } from '@plyr/next-core/publishing/private-music';
 import { privateLibrary } from './publishing/private-config';
 import { blobUrl } from '@plyr/next-core/identity';
-import { gatedAudioSource, gatedAudioUrl, releaseGatedAudioUrl, tookPreload } from './gated-audio';
+import { gatedAudioSource, gatedAudioUrl, recordGatedAnswer, releaseGatedAudioUrl, tookPreload } from './gated-audio';
 import { useJamPlayback } from './use-jam-playback';
 import { usePersonalQueue } from './use-personal-queue';
 import { usePlayerAccounting } from './use-player-accounting';
@@ -228,7 +228,11 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         if (request !== sequence.current) return;
         if (event.error) {
           recordPlayback("player error", { request, error: String(event.error), elapsedMs: Date.now() - startedAt });
-          if (!privateTrack && !reported) { reported = true; reportPlaybackProblem(track, 'player', String(event.error), audio); }
+          if (!privateTrack && !reported) {
+            reported = true;
+            const message = String(event.error), asked = availability === 'gated' ? recordGatedAnswer(url) : Promise.resolve();
+            void asked.then(() => reportPlaybackProblem(track, 'player', message, audio));
+          }
           startupOver.current = request;
           setStarting((pending) => pending === request ? null : pending);
           setReady(false);

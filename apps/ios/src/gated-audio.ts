@@ -4,7 +4,7 @@ import { getRandomBytesAsync, randomUUID } from 'expo-crypto';
 import { fetch } from 'expo/fetch';
 import { clearPreloadedSource, preload } from 'expo-audio';
 import type { Auth } from './auth-state';
-import { recordPlayback } from '@plyr/next-core/playback-diagnostics';
+import { recordPlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
 import { resolveGatedAudio, warmGatedAudio, type SpaceAudioTransport } from './gated-audio-shared';
 
 /** The header the patched expo-audio reads to play a source while it downloads (ProgressiveLoader.swift). */
@@ -63,6 +63,36 @@ export function gatedAudioSource(key: string): { uri: string; headers: Record<st
 	const source = sources.get(key);
 	if (!source) throw new PlainError('this track has no audio');
 	return source;
+}
+
+/**
+ * AVPlayer says "The operation could not be completed" whether the artist's host refused the download or the file won't
+ * decode. This asks the host for the same audio once more and records what it answered (status, error name, size, the
+ * file's first bytes) for the failure report; it gives up after 5 seconds.
+ */
+export async function recordGatedAnswer(key: string): Promise<void> {
+	const source = sources.get(key);
+	if (!source) return;
+	const { [PROGRESSIVE]: mime, ...headers } = source.headers;
+	const stop = new AbortController(), startedAt = Date.now();
+	const timer = setTimeout(() => stop.abort(), 5_000);
+	try {
+		const response = await fetch(source.uri, { headers, signal: stop.signal });
+		const answer = { mime, status: response.status, type: response.headers.get('content-type'), length: response.headers.get('content-length'),
+			encoding: response.headers.get('content-encoding'), host: urlHost(response.url), elapsedMs: Date.now() - startedAt };
+		if (!response.ok) {
+			const failure: { error?: unknown } | null = await response.json().catch(() => null);
+			recordPlayback('gated answer', { ...answer, error: String(failure?.error ?? 'unnamed').slice(0, 60) });
+			return;
+		}
+		const first = (await response.body?.getReader().read())?.value;
+		recordPlayback('gated answer', { ...answer, head: first && [...first.slice(0, 48)].map(byte => byte.toString(16).padStart(2, '0')).join('') });
+	} catch (cause) {
+		recordPlayback('gated answer', { error: cause instanceof Error ? cause.name : 'unknown', elapsedMs: Date.now() - startedAt });
+	} finally {
+		clearTimeout(timer);
+		stop.abort();
+	}
 }
 
 /** true once for a source the player took from a preload, so a press that failed on it can try a fresh download */
