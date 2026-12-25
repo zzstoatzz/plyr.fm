@@ -3,7 +3,7 @@ on: { push: { branches: ['probe/gated-wav'] } }
 permissions: { contents: read }
 jobs:
   play:
-    strategy: { fail-fast: false, matrix: { ios: ['27.0', '27.3', '27.4'] } }
+    strategy: { fail-fast: false, matrix: { ios: ['27.2', '27.3'] } }
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
@@ -13,13 +13,14 @@ jobs:
         run: |
           set -x
           sudo xcode-select -s /Applications/Xcode_27.3.app
-          if [ "$IOS" = 27.4 ]; then xcodebuild -downloadPlatform iOS -buildVersion 27.4 2>&1 | tail -5 | cut -c1-300; fi
+          if [ "$IOS" = 27.3 ]; then xcodebuild -downloadPlatform iOS -buildVersion 27.3 2>&1 | tail -c 300; fi
           xcrun simctl list runtimes
           xcrun simctl list devices available | head -40
           set +x
           python3 serve.py 2>/dev/null & sleep 2
           swiftc -O -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios17.0-simulator Loader.swift main.swift -o sim
           id=$(xcrun simctl list devices available -j | jq -r --arg v "iOS-${IOS/./-}" '.devices|to_entries[]|select(.key|endswith($v))|.value[]|select(.name|startswith("iPhone"))|.udid' | head -1)
+          if [ -z "$id" ]; then id=$(xcrun simctl create probe "iPhone 17" "com.apple.CoreSimulator.SimRuntime.iOS-${IOS/./-}"); fi
           [ -n "$id" ] || { echo "RESULT no device for $IOS"; exit 0; }
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" >/dev/null
           for n in 1 2; do for v in now wait zeros; do for m in 40 200; do echo "== $IOS $m"; xcrun simctl spawn "$id" "$PWD/sim" http://127.0.0.1:8123/$m.wav $v; done; done; done
