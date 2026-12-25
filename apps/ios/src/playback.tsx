@@ -50,7 +50,10 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   // `starting` holds the loading state from a source being ready until its audio is heard, so play never shows in between.
   const loading = resolving || starting !== null;
   const startupOver = useRef(0), handoff = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const [ready, setReady] = useState(false);
+  const [ready, showReady] = useState(false);
+  // the screen hears that the audio is ready a moment after it is, and a drag in between must still move it
+  const readyNow = useRef(false);
+  function setReady(value: boolean) { readyNow.current = value; showReady(value); }
   const [lockScreenSuspended, setLockScreenSuspended] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
@@ -434,7 +437,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     if (personal.remote) {
       const request = ++seekRequest.current;
       const source = sequence.current;
-      if (!personal.seeksHere() || !ready) setPendingSeek(null);
+      if (!personal.seeksHere() || !readyNow.current) setPendingSeek(null);
       else {
         setPendingSeek({ source, seconds: target });
         void accounting.seekTo(target).then(() => {
@@ -449,7 +452,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       personal.command({ action: 'seek', positionMs: Math.round(target * 1000) });
       return;
     }
-    if (!ready) { personal.defer(target); return; }
+    if (!readyNow.current) { personal.defer(target); return; }
     const request = ++seekRequest.current;
     const source = sequence.current;
     setPendingSeek({ source, seconds: target });

@@ -125,8 +125,20 @@ export function createPersonalPlayback(options: Options) {
     const at = Math.max(0, tracks.findIndex(item => item.id === intent.track.id));
     update('waiting', false);
     playback().setQueue(tracks, at);
-    void playback().load(tracks, at).then(ready => { if (ready) playback().play(); });
+    void playback().load(tracks, at).then(async ready => {
+      if (!ready) return;
+      const position = takeDrag();
+      if (position !== undefined) { await playback().loaded(); await playback().seek(position); }
+      playback().play();
+    }).catch(error => playback().error(sayFailure(error, 'could not start playback')));
   }, undefined, () => ({ account: source === 'anonymous' ? 'signed out' : source ? 'signed in' : 'not started' }));
+  /** Where a play made before the account queue starts was dragged to. */
+  let earlyDrag: number | undefined;
+  function takeDrag() {
+    const position = earlyDrag;
+    if (position !== undefined) { earlyDrag = undefined; update('restoredPosition', undefined); }
+    return position;
+  }
   const continuation = new QueueContinuation(options.recent);
   let continuing: Promise<void> | undefined;
   let mirrored: boolean | undefined;
@@ -139,6 +151,8 @@ export function createPersonalPlayback(options: Options) {
   /** The press of play on a paused track that the queue has yet to answer. */
   let replaying = 0;
   let playRequest = 0;
+  /** The play that ended here, until the queue answers the move past it: an older state still says it plays. */
+  let finished = '';
   /** A press the account queue has yet to answer: the entry, and whether it plays or waits. Only its own answer ends it: a
    *  state on the same entry may be from a press before it. */
   let pressed: { key: string; playing: boolean } | undefined;
@@ -180,7 +194,7 @@ export function createPersonalPlayback(options: Options) {
     update('outputElsewhere', false);
     update('elsewhere', undefined);
     update('devices', []);
-    opening = ''; ahead = undefined; sought = undefined; steered = undefined; arriving = ''; deferred = undefined; update('restoredPosition', undefined); update('keepPlaying', undefined);
+    opening = ''; ahead = undefined; sought = undefined; steered = undefined; arriving = ''; deferred = undefined; update('restoredPosition', earlyDrag); update('keepPlaying', undefined);
     let skipped = ''; const skip = (reason: string) => { if (reason !== skipped) recordPlayback('queue apply skipped', { reason }); skipped = reason; };
 
     async function apply(wire: JamState, force: boolean) {
@@ -207,6 +221,7 @@ export function createPersonalPlayback(options: Options) {
       if (!mine || wire.playing) playAsked = false;
       // the queue as it was before the play pressed here: the sound goes on, and the play's own answer settles it
       if (mine && !wire.playing && replaying && replaying === playRequest && loaded === playOf(wire)) return skip('play on its way');
+      if (mine && wire.playing && finished === playOf(wire)) return skip('finished here');
       const becameOwner = mine && !owned;
       owned = mine;
       takeover = mine && (takeover || becameOwner);
@@ -364,7 +379,11 @@ export function createPersonalPlayback(options: Options) {
     void Promise.resolve(starting).catch(() => {}).then(() => {
       if (stale()) return;
       for (const intent of early.drain()) {
-        if (intent.kind === 'play') play(intent.track, intent.collection, intent.label);
+        if (intent.kind === 'play') {
+          const position = takeDrag();
+          play(intent.track, intent.collection, intent.label);
+          if (position !== undefined) seek(position);
+        }
         else if (intent.kind === 'enqueue') enqueue(intent.track);
         else if (intent.owner === undefined || intent.owner === account) enqueueCollection(intent.tracks);
       }
@@ -471,11 +490,11 @@ export function createPersonalPlayback(options: Options) {
     if (!current) return;
     // what plays here ahead of the queue is not the queue's to move: it hears where the sound is once it is back
     if (ahead && !arriving) return;
-    const key = pressed?.key ?? ahead?.key ?? current.wire?.queue[current.wire.index]?.key;
+    const key = pressed?.key ?? ahead?.key ?? (arriving || current.wire?.queue[current.wire.index]?.key);
     if (!key) return;
     sought = { key, position };
     if (pressed || ahead || !owned || snapshot.restoredPosition !== undefined) update('restoredPosition', position);
-    if (!pressed && !ahead) void send(current);
+    if (!pressed && !ahead && !arriving) void send(current);
   }
   /** Whether a seek moves sound that is here now: not sound on another device, nor a track still on its way. */
   function seeksHere() { return (owned || !!ahead) && !pressed && !arriving; }
@@ -516,6 +535,7 @@ export function createPersonalPlayback(options: Options) {
     update('restoredPosition', undefined);
   }
   function defer(position: number) {
+    if (early.hasPlay()) { earlyDrag = position; update('restoredPosition', position); return true; }
     if (pressed || arriving) { seek(position); return true; }
     const pending = deferred;
     const current = session;
@@ -606,7 +626,13 @@ export function createPersonalPlayback(options: Options) {
     if (following < 0 && playback().repeat !== 'all') await ensureContinuation(explicit);
     if (!live(current) || (playback().suspended || held)) return;
     const request = playRequest;
-    if (current.wire && current.online && await current.dispatch({ action: 'advance' })) return;
+    if (current.wire && current.online) {
+      const over = explicit ? '' : playOf(current.wire);
+      if (over) finished = over;
+      const accepted = await current.dispatch({ action: 'advance' });
+      if (over && finished === over) finished = '';
+      if (accepted) return;
+    }
     if (request !== playRequest) return; // a press since then says what plays
     // the queue heard it and said no: something newer happened there
     if (current.online && current.wire || !live(current) || (playback().suspended || held)) return;
@@ -637,7 +663,9 @@ export function createPersonalPlayback(options: Options) {
     if (intent.action === 'play' && current?.synchronized) {
       const request = replaying = ++playRequest;
       const still = () => request === playRequest && live(current);
-      update('waiting', true);
+      // paused sound that is here goes on at once: the queue is only told
+      const here = owned && playback().ready && !!current.wire && loaded === playOf(current.wire);
+      if (here) playback().play(); else update('waiting', true);
       const sent = current.online ? current.dispatch(intent) : current.whenConnected().then(connected => connected && still() && current.dispatch(intent));
       void sent.then(accepted => {
         if (!still()) return;
@@ -671,7 +699,7 @@ export function createPersonalPlayback(options: Options) {
       arriving = '';
       if (sought?.key === key) {
         update('restoredPosition', undefined);
-        if (!ahead && session?.synchronized) void send(session); else sought = undefined;
+        if (!ahead && session?.synchronized && session.wire?.queue[session.wire.index]?.key === key) void send(session); else sought = undefined;
       }
       if (ready && !pausedHere) playback().play();
     }).catch(error => {
@@ -725,6 +753,7 @@ export function createPersonalPlayback(options: Options) {
     forget();
     const current = session;
     if (!current || source !== (options.account().did ?? 'anonymous')) {
+      takeDrag();
       early.play({ track, collection, label });
       update('waiting', true);
       playback().setQueue([track], 0);
@@ -770,7 +799,7 @@ export function createPersonalPlayback(options: Options) {
     }
     update('waiting', false);
     local(state);
-    void playback().load(state.entries.map(entry => entry.track), state.index).then(ready => { if (ready) playback().play(); });
+    playHere(state.entries, state.index);
     return true;
   }
   function enqueue(track: Track) {
@@ -838,7 +867,8 @@ export function createPersonalPlayback(options: Options) {
     if (!elsewhere) playback().pause();
     void (elsewhere ? whenOnline(current, intent, () => request === playRequest) : current.dispatch(intent)).then(accepted => {
       if (request !== playRequest || !live(current)) return;
-      if (!accepted && !elsewhere && !current.online) { const dragged = sought; select(at); if (dragged) seek(dragged.position); return; }
+      const now = showing(current).entries.findIndex(item => item.key === entry.key); // the queue may have changed around it
+      if (!accepted && !elsewhere && !current.online && now >= 0) { const dragged = sought; select(now); if (dragged) seek(dragged.position); return; }
       settle(current, entry.key);
     });
   }

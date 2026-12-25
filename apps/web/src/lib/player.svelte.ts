@@ -538,7 +538,12 @@ class Player {
 		const position = Math.min(Math.max(0, seconds), duration);
 		if (!Number.isFinite(position) || duration <= 0) return;
 		if (this.#jam?.command({ action: 'seek', positionMs: Math.round(position * 1000) })) return;
-		if (this.privateMode || this.#embedded) { this.#setPosition(position); return; }
+		if (this.privateMode || this.#embedded) {
+			// audio still loading has nowhere to go yet: it starts there
+			if (this.current && !this.#audio?.readyState) { this.#startAt = { uri: this.current.record.uri, seconds: position }; this.time = position; }
+			else this.#setPosition(position);
+			return;
+		}
 		if (this.snapshot.remote) {
 			if (this.#model.seeksHere()) this.#setPosition(position);
 			this.#model.command({ action: 'seek', positionMs: Math.round(position * 1000) });

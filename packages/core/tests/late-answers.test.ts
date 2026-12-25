@@ -157,12 +157,44 @@ check('a skip on another device while this one hands over what it played stays w
   shows(tab, 'four', 0, true);
 });
 
-check('play pressed on a paused track shows at once, before the queue answers', { positionMs: 40_000, playing: false }, async tab => {
+check('play pressed on a paused track sounds at once, before the queue answers', { positionMs: 40_000, playing: false }, async tab => {
   tab.model.command({ action: 'play' }); await turn();
-  assert.equal(tab.model.getSnapshot().waiting, true);
-  await tab.answer();
-  assert.equal(tab.model.getSnapshot().waiting, false);
-  assert.equal(tab.target.playing(), true);
+  shows(tab, 'one', 40, true);
+  assert.equal(tab.model.getSnapshot().waiting, false, 'nothing left to load');
+  await tab.settle();
+  shows(tab, 'one', 40, true);
+  assert.equal(tab.remote().playing, true);
+});
+
+check('a track that ends while older answers are on their way does not start over', { positionMs: 190_000 }, async tab => {
+  tab.hear(195); tab.model.tick(); await turn();
+  tab.target.pause(); tab.model.command({ action: 'pause' }); tab.model.command({ action: 'play' }); await turn();
+  tab.hear(200); tab.target.pause(); // the end: the player stops by itself
+  let again = 0;
+  const { play } = tab.target;
+  tab.target.play = () => { if (tab.model.getSnapshot().state.index === 0) again++; play(); };
+  void tab.model.next(false); await turn();
+  await tab.settle();
+  assert.equal(again, 0, 'the finished track stays finished');
+  shows(tab, 'two', 0, true);
+});
+
+check('a pick whose place in the queue moved before the connection dropped still plays', { positionMs: 190_000 }, async tab => {
+  void tab.model.next(false); await turn();
+  tab.model.play(song('new', 200)); await turn();
+  tab.model.select(tab.model.getSnapshot().state.entries.findIndex(entry => entry.track.metadata.title === 'four')); await turn();
+  await tab.answer(3); tab.drop(); await turn();
+  assert.equal(tab.screen().title, 'four');
+  await tab.reconnect(); await tab.settle();
+  shows(tab, 'four', 0, true);
+  assert.equal(tab.remote().queue[tab.remote().index].key, 'four');
+});
+
+check('play pressed here just as the phone takes over stops here again', { positionMs: 40_000, playing: false }, async tab => {
+  tab.elsewhere({ playing: true }, { output: { clientId: 'phone', connectionId: 'phone-1' } });
+  tab.model.command({ action: 'play' }); await turn();
+  await tab.settle();
+  assert.equal(tab.target.playing(), tab.mineIs(tab.remote().personal!.output?.clientId) && tab.remote().playing);
 });
 
 check('a pick paused before the queue answers waits at its beginning, however long the answer took', { positionMs: 90_000 }, async tab => {

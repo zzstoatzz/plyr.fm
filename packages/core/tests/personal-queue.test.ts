@@ -377,6 +377,40 @@ test('a suspended device-only queue restores its own position and ignores the ot
   assert.deepEqual(saved, [9, 9]);
 });
 
+for (const when of ['signed out', 'before the account is known', 'when the account never comes back'] as const) test(`a drag made while the first song loads is where it starts: ${when}`, async context => {
+  if (when === 'when the account never comes back') context.mock.timers.enable({ apis: ['setTimeout'] });
+  let position = 0, playing = false, known = when === 'signed out', release = () => {};
+  const loading = new Promise<void>(resolve => { release = resolve; });
+  const target: PersonalPlaybackTarget = {
+    ready: false, suspended: false, repeat: 'off', keepPlaying: false,
+    position: () => position, duration: () => 60, listen: () => undefined, carry: () => {}, playing: () => playing,
+    load: async () => { position = 0; await loading; return true; }, loaded: async () => {}, seek: async seconds => { position = seconds; },
+    play: () => { playing = true; }, pause: () => { playing = false; }, setQueue: () => {}, setRepeat: () => {}, error: assert.fail,
+  };
+  const model = createPersonalPlayback({
+    target: () => target, account: () => ({ ready: known, did: null, accountSync: false }), id: () => 'key',
+    storage: { load: async () => null, loadMutations: async () => [], saveMutations: async (_, entries) => entries, save: async () => {}, progress: async () => {} },
+    consumeLogin: () => false, socket: () => new Socket(),
+    resolve: async () => ({ data: [track], missing: [] }), recent: async () => ({ object: 'list', data: [], has_more: false }),
+  });
+  const settled = async () => { for (let at = 0; at < 20; at++) await Promise.resolve(); await new Promise(resolve => setImmediate(resolve)); };
+  let stop = model.start();
+  try {
+    await settled();
+    model.play(track);
+    assert.equal(model.defer(20), true);
+    assert.equal(model.defer(41), true, 'the last drag wins');
+    assert.equal(model.getSnapshot().restoredPosition, 41);
+    if (when === 'before the account is known') { known = true; stop = model.start(); }
+    if (when === 'when the account never comes back') context.mock.timers.tick(6_000);
+    await settled();
+    assert.equal(playing, false);
+    release();
+    await settled();
+    assert.deepEqual([position, playing, model.getSnapshot().restoredPosition], [41, true, undefined]);
+  } finally { stop?.(); }
+});
+
 test('a skip while the account queue reconnects plays here and the queue hears it once back', async () => {
   const socket = new Socket();
   const otherUri = track.record.uri + '-other';
