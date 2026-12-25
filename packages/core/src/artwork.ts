@@ -43,7 +43,8 @@ export function thumbnailUrl(uri: string): string {
   return uri;
 }
 
-const legacyBucket = /^https:\/\/pub-7ea7ea9a6f224f4f8c0321a2bb008c5a\.r2\.dev\/images\//;
+// production's, the first bucket's (files at its root) and staging's; images.plyr.fm serves the same files
+const legacyBucket = /^https:\/\/pub-(?:7ea7ea9a6f224f4f8c0321a2bb008c5a|308b393655d9474fa790a0ff4200a3ca|148bea22ba8645d5b056ad9980e6f752)\.r2\.dev\//;
 const resizable = /^(https:\/\/images(?:-stg)?\.plyr\.fm)(\/(?!cdn-cgi\/)[^?#]+)$/;
 // Bluesky serves an avatar as a ~128px thumbnail or the ~1000px original, nothing between
 const bskyAvatarBlob = /^https:\/\/cdn\.bsky\.app\/img\/avatar\/plain\/(did:[A-Za-z0-9:.-]+)\/(b[a-z2-7]{58})(?:@jpeg)?$/;
@@ -59,7 +60,7 @@ const widths = [192, 320, 640, 1280];
  * bucket through `images.plyr.fm`.
  */
 export function displayUrl(uri: string, size: number, density: number): string {
-  const canonical = uri.replace(legacyBucket, 'https://images.plyr.fm/images/');
+  const canonical = uri.replace(legacyBucket, 'https://images.plyr.fm/');
   const pixels = size * density;
   if (pixels <= THUMBNAIL_MAX_SIZE) {
     const thumbnail = thumbnailUrl(canonical);
@@ -85,7 +86,7 @@ export function displayUrl(uri: string, size: number, density: number): string {
 export function artworkSources(uri: string, size: number, density: number): string[] {
   const avatar = bskyAvatarBlob.exec(uri);
   if (!avatar) {
-    const canonical = uri.replace(legacyBucket, 'https://images.plyr.fm/images/');
+    const canonical = uri.replace(legacyBucket, 'https://images.plyr.fm/');
     return [...new Set([displayUrl(uri, size, density), uri, ...(plyrImage.test(canonical) ? [thumbnailUrl(canonical)] : [])])];
   }
   const pixels = size * density;

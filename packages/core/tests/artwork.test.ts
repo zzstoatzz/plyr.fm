@@ -33,6 +33,11 @@ test('legacy r2.dev artwork loads through images.plyr.fm', () => {
     'https://images.plyr.fm/images/398147982ab1d2b0_thumb.webp');
   assert.equal(displayUrl('https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/images/398147982ab1d2b0.png', 300, 2),
     'https://images.plyr.fm/cdn-cgi/image/width=640,quality=82,format=auto/images/398147982ab1d2b0.png');
+  // the first bucket kept its files at the root, staging kept them under images/
+  assert.deepEqual(artworkSources('https://pub-308b393655d9474fa790a0ff4200a3ca.r2.dev/f12af1808fa2ae1e.png', 40, 2),
+    ['https://images.plyr.fm/cdn-cgi/image/width=192,quality=82,format=auto/f12af1808fa2ae1e.png', 'https://pub-308b393655d9474fa790a0ff4200a3ca.r2.dev/f12af1808fa2ae1e.png']);
+  assert.equal(displayUrl('https://pub-148bea22ba8645d5b056ad9980e6f752.r2.dev/images/d1fba814dcfc9578.jpeg', 160, 2),
+    'https://images.plyr.fm/cdn-cgi/image/width=320,quality=82,format=auto/images/d1fba814dcfc9578.jpeg');
 });
 
 test('other hosts and transformed urls are unchanged', () => {
