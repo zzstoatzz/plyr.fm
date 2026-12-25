@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { countListener } from '../src/lib/radio/count-listener.ts';
+import { countListener } from '../src/count-listener.ts';
 
 test('a player keeps saying it is listening, through a failed beat, until it stops', async t => {
 	t.mock.timers.enable({ apis: ['setInterval'] });

@@ -1,9 +1,12 @@
 import { useAudioPlayerStatus } from 'expo-audio';
+import { randomUUID } from 'expo-crypto';
 import { useOutputPlayer } from './audio-output';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PlaybackScope, usePlayback, usePlaybackTime } from './playback-context';
 import { useAppPreferences } from './preference-context';
 import { radioPosition, type RadioSnapshot, type RadioSong, type RadioStation } from '@plyr/next-core/radio';
+import { countListener } from '@plyr/next-core/count-listener';
+import { JAM_COORDINATOR_URL } from './auth-config';
 import { usePlayerAccounting } from './use-player-accounting';
 import { useRadioFeed } from './use-radio-feed';
 import { useRemoteTrackControls } from './use-remote-track-controls';
@@ -69,6 +72,10 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   }, [accounting, listening, song]);
 
   useEffect(() => { if (status.error) setListening(false); }, [status.error]);
+
+  const session = useRef<string>(undefined);
+  const heard = listening ? station?.slug : undefined;
+  useEffect(() => heard ? countListener(JAM_COORDINATOR_URL, heard, session.current ??= randomUUID()) : undefined, [heard]);
 
   const before = useRef({ playing: solo.status.playing, loading: solo.loading });
   useEffect(() => {

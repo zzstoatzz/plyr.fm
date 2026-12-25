@@ -1,4 +1,4 @@
-import { countListener } from './count-listener';
+import { countListener } from '@plyr/next-core/count-listener';
 import { authConfig } from '$lib/auth-config';
 import { player } from '$lib/player.svelte';
 
