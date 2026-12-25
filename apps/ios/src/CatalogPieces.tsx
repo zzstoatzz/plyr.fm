@@ -17,6 +17,7 @@ import { CompactRows } from './ActionRow';
 import { artworkShadow, cardSurface } from './materials';
 import { ExplicitMark } from './ExplicitMark';
 import { fade } from './motion';
+import { LoadFailed } from './LoadFailed';
 
 export type Play = (track: Track, queue?: Track[], label?: string) => void;
 export type TrackActions = (track: Track) => ReactNode;
@@ -295,10 +296,7 @@ export function ListRows({ lists, includeEmpty = false }: { lists: ListSummary[]
 
 export function Status({ loading, error, retry, empty }: { loading?: boolean; error?: string; retry?: () => void; empty?: string }) {
   if (loading) return <WaveLoading label="Loading catalog" />;
-  if (error) return <View accessibilityRole="alert" style={styles.group}>
-    <Copy>{error}</Copy>
-    {retry ? <Button label="Retry" onPress={retry} /> : null}
-  </View>;
+  if (error) return retry ? <LoadFailed message={error} retry={retry} /> : <Copy live>{error}</Copy>;
   return empty ? <Copy>{empty}</Copy> : null;
 }
 

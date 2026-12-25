@@ -13,6 +13,7 @@ import { createPds, type MediaFile } from '../pds';
 import { useAppearance } from '../appearance';
 import { BarButton, Sheet } from '../Sheet';
 import { Action, Copy, Field } from '../controls';
+import { LoadFailed } from '../LoadFailed';
 import { ActionRow } from '../ActionRow';
 import { Text } from '../Text';
 import { toast } from '../toast';
@@ -178,11 +179,11 @@ export function CollectionEditor({ auth, list, onlyYouList = false, close, saved
   return <Sheet title={`edit ${noun}`} close={leave} bar={{
     leading: <BarButton label="Cancel" onPress={leave} />,
     trailing: <BarButton strong label={busy ? 'Saving…' : 'Save'} disabled={!changed || locked || !name.trim()} onPress={() => void save()} />,
-  }} notice={error ? <>
+  }} notice={error && ready ? <>
     <Copy live>{error}</Copy>
     {conflict && <Action label={`Reload the latest ${noun}`} disabled={busy} onPress={() => void load()} />}
   </> : undefined}>
-    {loading ? <WaveLoading label={`Loading ${noun}`} /> : !ready ? <Action label={`Retry loading ${noun}`} onPress={() => void load()} /> : <>
+    {loading ? <WaveLoading label={`Loading ${noun}`} /> : !ready ? <LoadFailed message={error || `could not load this ${noun}.`} retry={() => void load()} /> : <>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14 }}>
         {album && <Pressable accessibilityRole="button" accessibilityLabel={cover ? 'Change cover' : 'Add a cover'} disabled={locked} onPress={chooseCover}
           style={({ pressed }) => ({ width: 84, height: 84, borderRadius: 12, overflow: 'hidden', opacity: pressed ? 0.8 : 1,

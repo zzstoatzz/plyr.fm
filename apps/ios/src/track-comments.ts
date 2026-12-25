@@ -7,9 +7,15 @@ import { createPds } from './pds';
 const { subscribe, snapshot, hasLoaded, loadComments, addComment, removeComment, refresh: refreshComments } = createTrackComments({ api, getAuth, createPds });
 export { addComment, removeComment, refreshComments };
 
-export function useTrackComments(id: string | undefined): Snapshot & { retry: () => void } {
+/** What is known about a track's comments, without asking for them. For anything drawn inside a view that already asks:
+ *  a second ask on mount clears a failure, which takes the view away, and it all starts over. */
+export function useKnownComments(id: string | undefined): Snapshot {
   const listen = useCallback((listener: () => void) => id ? subscribe(id, listener) : () => {}, [id]);
-  const current = useSyncExternalStore(listen, () => snapshot(id));
+  return useSyncExternalStore(listen, () => snapshot(id));
+}
+
+export function useTrackComments(id: string | undefined): Snapshot & { retry: () => void } {
+  const current = useKnownComments(id);
   useEffect(() => { if (id && !hasLoaded(id)) loadComments(id); }, [id]);
   const retry = useCallback(() => { if (id) loadComments(id); }, [id]);
   return { ...current, retry };

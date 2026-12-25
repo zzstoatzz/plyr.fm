@@ -22,6 +22,7 @@ import { Text } from '../Text';
 import { WaveLoading } from '../WaveLoading';
 import { pickAvatar } from './avatar';
 import { LikesOnPage, usePageSettings } from './LikesOnPage';
+import { LoadFailed } from '../LoadFailed';
 
 type Profile = Awaited<ReturnType<ReturnType<typeof createPds>['myProfile']>>;
 /** `file`: undefined keeps the saved photo, null drops the plyr.fm photo, a file replaces it. */
@@ -136,11 +137,7 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
     leading: <BarButton label="Cancel" onPress={leave} />,
     trailing: data && !saved ? <BarButton strong label={busy ? 'Saving…' : 'Save'} disabled={busy || !changed || tooLong} onPress={() => void save()} /> : null
   }}>
-    {profile.error ? <>
-      <Copy live>{saved ? 'your changes are saved, but the latest profile could not be loaded.' : 'could not load your profile.'}</Copy>
-      <Copy>{profile.error}</Copy>
-      <Action label="Retry loading profile" onPress={profile.retry} />
-    </> : !data ? <WaveLoading label="Loading profile" /> : <>
+    {profile.error ? <LoadFailed message={saved ? 'your changes are saved, but the latest profile could not be loaded.' : profile.error} retry={profile.retry} /> : !data ? <WaveLoading label="Loading profile" /> : <>
       <View style={{ borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, paddingHorizontal: 16, paddingTop: 24, paddingBottom: 16, gap: 4, alignItems: 'center' }}>
         {shown.url ? <HeroBackdrop uri={shown.url} height={AVATAR + 120} /> : null}
         <Pressable accessibilityRole="button" accessibilityLabel={shown.url ? 'Change photo' : 'Add a photo'} disabled={disabled} onPress={changePhoto}

@@ -36,6 +36,7 @@ import { queuedDrafts } from './upload-storage';
 import { draftInRecovery, type QueuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
 import type { AlbumPick } from '@plyr/next-core/publishing/album-picks';
 import { AlbumPicker, useMyAlbums } from './AlbumPicker';
+import { LoadFailed } from '../LoadFailed';
 
 export default function Upload() {
   const auth = useAuth();
@@ -287,7 +288,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
 
   return <>
     <UploadQueueList onEdit={saving ? undefined : id => void editAgain(id)} />
-    {!!queuedProblem && <><Copy live>{queuedProblem}</Copy><Action label="Retry queued uploads" onPress={() => void refreshDrafts()} /></>}
+    {!!queuedProblem && <LoadFailed message={queuedProblem} retry={() => void refreshDrafts()} />}
     {savedDrafts.filter(draft => !draftInRecovery(draft, recovery.operations, recovery.archived, uploads.operations) &&
       !queue.some(job => job.id === draft.id)).map(draft =>
       <QueuedUpload key={draft.id} draft={draft} refresh={refreshDrafts} />)}

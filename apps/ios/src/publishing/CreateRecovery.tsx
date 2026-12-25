@@ -5,6 +5,7 @@ import { albumIdFromUri, playlistIdFromUri, trackIdFromUri } from '@plyr/next-co
 import { Action, Copy } from '../controls';
 import { createPds } from '../pds';
 import { WaveLoading } from '../WaveLoading';
+import { LoadFailed } from '../LoadFailed';
 import type { CreateOperation } from '@plyr/next-core/publishing/create-operation';
 import { applyGenreTags } from '@plyr/next-core/publishing/genre-tags';
 
@@ -42,7 +43,7 @@ type Recovery = ReturnType<typeof useCreateRecovery>;
 export function CreateRecovery({ recovery, auth, kind, onDismiss }: { recovery: Recovery; auth: Auth; kind: 'track' | 'playlist' | 'album'; onDismiss: (operation: CreateOperation) => void }) {
   return <>
     {recovery.loading && <WaveLoading label="Loading creation recovery" />}
-    {recovery.error && <><Copy live>{recovery.error}</Copy><Action label="Retry loading recovery" onPress={() => void recovery.refresh()} /></>}
+    {recovery.error && <LoadFailed message={recovery.error} retry={() => void recovery.refresh()} />}
     {recovery.operations.map(operation => <PendingCreate key={operation.rkey} operation={operation} auth={auth} kind={kind} recovery={recovery} onDismiss={onDismiss} />)}
   </>;
 }

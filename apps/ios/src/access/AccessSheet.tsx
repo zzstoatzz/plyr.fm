@@ -13,6 +13,7 @@ import { addPolicy, memberDid, removePolicy } from './policy-pds';
 import { trackAccess } from './close-pds';
 import { describePolicy, describeRule, isOpen, parsePrice, trackSpace, type Rule } from './policy';
 import { useSpacePolicies } from './use-track-access';
+import { LoadFailed } from '../LoadFailed';
 
 type Draft = 'members' | 'purchase' | undefined;
 const CURRENCY = 'USD';
@@ -85,7 +86,7 @@ export function AccessSheet({ subject, close, leave }: { subject: AccessSubject;
   </Sheet>;
 
   return <Sheet title="who can listen" close={close}>
-    {error ? <View style={{ gap: 10 }}><Copy live>{error}</Copy><Action label="try again" onPress={reload} /></View>
+    {error ? <LoadFailed message={error} retry={reload} />
       : !policies ? <Copy live>reading who can listen…</Copy>
       : policies.length ? <View>
         {policies.map(policy => <ActionRow key={policy.uri} icon={Trash} disabled={busy}

@@ -11,7 +11,7 @@ import { inputFontSize } from './controls';
 import { ArrowUp } from './icons';
 import { Text } from './Text';
 import { toast } from './toast';
-import { addComment, useTrackComments } from './track-comments';
+import { addComment, useKnownComments } from './track-comments';
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 
@@ -25,7 +25,7 @@ export function CommentComposer({ track, positionMs, returnTo }: { track: Track;
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   const [focused, setFocused] = useState(false);
-  const { enabled } = useTrackComments(track.id);
+  const { enabled } = useKnownComments(track.id);
   const moment = pinned ?? positionMs;
   const size = bytes(text.trim());
   const tooLong = size > MAX_COMMENT_BYTES;

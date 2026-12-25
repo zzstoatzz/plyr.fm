@@ -5,12 +5,13 @@ import type { Track } from '@plyr/next-core/api';
 import { api } from '../api-client';
 import { useAppearance } from '../appearance';
 import { Heading, Status, useResource } from '../CatalogPieces';
-import { Action, Copy, inputFontSize, usePageScroll } from '../controls';
+import { Copy, inputFontSize, usePageScroll } from '../controls';
 import { ArrowsClockwise, CaretRight, Graph, MagnifyingGlass, X } from '../icons';
 import { Text } from '../Text';
 import { WaveLoading } from '../WaveLoading';
 import { PickRow } from './PickRow';
 import { playlistPicks } from './playlist-making';
+import { LoadFailed } from '../LoadFailed';
 
 const headings = { you: 'start with one of these', name: 'goes with that name', tracks: 'goes with these' };
 
@@ -93,7 +94,7 @@ export function PlaylistAdd({ did, tracks, name, onlyYou, id = 'new', add }: {
           <Text style={{ color: theme.muted, fontSize: 15 * theme.scale, fontWeight: '600' }}>show others</Text>
         </Pressable> : null}
       </> : view.loading ? <WaveLoading label="finding tracks" />
-        : view.error ? <><Copy live>{view.error}</Copy><View style={{ flexDirection: 'row' }}><Action label="try again" onPress={picks.retry} /></View></>
+        : view.error ? <LoadFailed message={view.error} retry={picks.retry} />
           : <Copy>nothing to suggest yet. search, or pick from the atlas.</Copy>}
     </>}
   </View>;

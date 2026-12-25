@@ -38,6 +38,7 @@ import { trackIdAfter, trackMoves } from '../access/track-choice';
 import { RevealContext } from '../behaviors/keep-in-view';
 import { AccessSection } from './AccessSection';
 import { PrivateTrackForm } from './PrivateTrackForm';
+import { LoadFailed } from '../LoadFailed';
 
 function close(id: string) { router.canGoBack() ? router.back() : router.replace({ pathname: '/track/[id]', params: { id } }); }
 
@@ -100,7 +101,7 @@ function EditorSession({ id, auth, feedback, deleted, reveal }: { id: string; au
   const reload = useCallback(() => retry.current(), []);
   if (resource.data) return <TrackForm key={resource.data.revision.cid} auth={auth} data={resource.data} reload={reload} feedback={feedback} deleted={deleted} reveal={reveal} />;
   return <>
-    {resource.error ? <><Copy live>{resource.error}</Copy>{!resource.gone && <Action label="Retry loading track" onPress={resource.retry} />}</>
+    {resource.error ? resource.gone ? <Copy live>{resource.error}</Copy> : <LoadFailed message={resource.error} retry={resource.retry} />
       : <Copy>loading track…</Copy>}
   </>;
 }

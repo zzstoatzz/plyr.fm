@@ -3,17 +3,17 @@ import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { createCatalogPages } from '@plyr/next-core/catalog/pages';
 import { mentionRows, type MentionRow } from '@plyr/next-core/track-mention-list';
 import { mentionParts, mentionTotal, type MentionPart } from '@plyr/next-core/track-mentions';
-import { ActionRow } from './ActionRow';
 import { api } from './api-client';
 import { useAppearance } from './appearance';
 import { Cover, useResource } from './CatalogPieces';
-import { ArrowsClockwise, ArrowSquareOut, At, CaretRight } from './icons';
+import { ArrowSquareOut, At, CaretRight } from './icons';
 import { LoadMore } from './LoadMore';
 import { Sheet } from './Sheet';
 import { Text as Words } from './Text';
 import { toast } from './toast';
 import { trackMentions } from './track-extras';
 import { WaveLoading } from './WaveLoading';
+import { LoadFailed } from './LoadFailed';
 import { useRouter } from 'expo-router';
 
 const openUrl = (url: string) => void Linking.openURL(url).catch(() => toast.error('couldn’t open that link'));
@@ -107,7 +107,7 @@ function MentionList({ id, part, close, minHeight }: { id: string; part: Mention
       </View>
     </Pressable>)}
     {view.loading && <WaveLoading label="Loading mentions" />}
-    {view.error && !view.loading && <><Words style={{ color: theme.muted }}>couldn’t load these</Words><ActionRow label="retry" icon={ArrowsClockwise} onPress={() => void pager.retry()} /></>}
+    {view.error && !view.loading && <LoadFailed what="these" retry={() => void pager.retry()} />}
     {!view.loading && !view.error && !view.cursor && !view.data.length && <Words style={{ color: theme.muted }}>nothing here anymore.</Words>}
     <LoadMore more={view.cursor} loading={view.loading} error={view.error} load={() => pager.more()} />
   </View>;

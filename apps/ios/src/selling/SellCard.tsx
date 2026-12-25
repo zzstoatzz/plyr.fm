@@ -15,6 +15,7 @@ import { accountSettings } from '../preference-sync';
 import { Text } from '../Text';
 import { toast } from '../toast';
 import { StoresCard } from './StoresCard';
+import { LoadFailed } from '../LoadFailed';
 
 const SHOWN = 50;
 const GROUPS = [{ label: 'all', value: undefined }, { label: 'albums', value: 'album' }, { label: 'tracks', value: 'track' }] as const;
@@ -96,10 +97,7 @@ export function SellCard({ did, alwaysOpen = false }: { did: string; alwaysOpen?
       {!auth.accountSync ? <View style={{ gap: 8 }}>
         <Copy>reconnect to choose where listeners can pay you.</Copy>
         <View style={row}><Action primary label="reconnect" href={{ pathname: '/login', params: { return_to: alwaysOpen ? '/get-paid' : '/portal' } }} /></View>
-      </View> : loadError ? <View style={{ gap: 8 }}>
-        <Copy live>{loadError}</Copy>
-        <View style={row}><Action label="try again" onPress={() => void load()} /></View>
-      </View> : !settings || !releases ? <Copy live>loading…</Copy> : <>
+      </View> : loadError ? <LoadFailed message={loadError} retry={() => void load()} /> : !settings || !releases ? <Copy live>loading…</Copy> : <>
         <View style={{ gap: 8 }}>
           <Field label="support link" value={support} onChangeText={setSupport} placeholder="https://ko-fi.com/you" autoCapitalize="none" autoCorrect={false}
             keyboardType="url" textContentType="URL" returnKeyType="done" onSubmitEditing={() => void saveSupport()} />

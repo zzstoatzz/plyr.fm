@@ -24,6 +24,7 @@ import { AccessSection } from './AccessSection';
 import { FieldError } from './UploadPieces';
 import { privatePds } from './private-pds';
 import type { EditorFeedback } from './TrackEditor';
+import { LoadFailed } from '../LoadFailed';
 
 /** an only-you track lives in the private space: its cover and title are rewritten there, and who can listen moves it out */
 export function PrivateTrackForm({ id, auth, feedback }: { id: string; auth: Auth; feedback: EditorFeedback }) {
@@ -120,7 +121,7 @@ export function PrivateTrackForm({ id, auth, feedback }: { id: string; auth: Aut
   }
 
   if (!track) return resource.error
-    ? <><Copy live>{resource.error}</Copy>{!resource.gone && <Action label="Retry loading track" onPress={resource.retry} />}</>
+    ? resource.gone ? <Copy live>{resource.error}</Copy> : <LoadFailed message={resource.error} retry={resource.retry} />
     : <Copy>loading track…</Copy>;
   return <>
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14 }}>

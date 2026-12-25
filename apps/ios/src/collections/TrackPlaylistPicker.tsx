@@ -9,14 +9,14 @@ import { Cover, errorMessage } from '../CatalogPieces';
 import { ownPlaylists, useOwnPlaylists } from './own-playlists';
 import { onlyYou, playlistSpace, spacePlaylists, useOnlyYou } from './only-you';
 import { Copy, inputFontSize } from '../controls';
-import { ArrowsClockwise, Lock, Plus } from '../icons';
-import { ActionRow } from '../ActionRow';
+import { Lock, Plus } from '../icons';
 import { CreateRecovery, useCreateRecovery } from '../publishing/CreateRecovery';
 import { Text } from '../Text';
 import { toast } from '../toast';
 import { useAppearance } from '../appearance';
 import { WaveLoading } from '../WaveLoading';
 import { LoadMore } from '../LoadMore';
+import { LoadFailed } from '../LoadFailed';
 
 /** New playlist first, then the account's playlists. A tap adds, closes the menu and says where the track went. */
 export function TrackPlaylistPicker({ track, done }: { track: Track; done: () => void }) {
@@ -127,7 +127,7 @@ export function TrackPlaylistPicker({ track, done }: { track: Track; done: () =>
     {closedTrack ? <>{!auth.playlistSpaces ? <Copy>only-you tracks go in playlists only you can see. sign in again to make one.</Copy>
       : !hidden.data.length && !hidden.loading && <Copy>only-you tracks go in playlists only you can see. make one from your library.</Copy>}</> : <>
     {lists.loading && <WaveLoading label="Loading playlists" />}
-    {lists.error && <><Copy>{lists.error}</Copy><ActionRow icon={ArrowsClockwise} label="retry" onPress={() => auth.did && ownPlaylists.retry(auth.did)} /></>}
+    {lists.error && <LoadFailed message={lists.error} retry={() => auth.did && ownPlaylists.retry(auth.did)} />}
     {!lists.loading && !lists.error && !lists.data.length && <Copy>no playlists yet. start one above.</Copy>}
     <LoadMore more={lists.cursor} loading={lists.loading} error={lists.error} load={() => auth.did && ownPlaylists.more(auth.did)} />
     </>}

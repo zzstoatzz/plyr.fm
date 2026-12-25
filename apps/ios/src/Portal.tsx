@@ -34,6 +34,7 @@ import { Sheet } from './Sheet';
 import { usePlayback } from './playback';
 import { PdsAudioCard } from './PdsAudio';
 import { AccountSheet } from './account/AccountSheet';
+import { LoadFailed } from './LoadFailed';
 
 const portalTabs = ['tracks', 'albums'] as const;
 /** covers drawn at once; a big catalog grows as it scrolls instead of mounting hundreds of images */
@@ -269,7 +270,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
         <Tool icon={ShareNetwork} label="share" accessibilityLabel="share your page" onPress={() => void shareLink(publicPath)} />
       </View>
       <PdsAudioCard />
-      {errors.profile && <View style={row}><Copy>couldn’t load your profile.</Copy><Action label="retry" onPress={() => void load()} /></View>}
+      {errors.profile && <LoadFailed what="your profile" retry={() => void load()} />}
     </View>
 
     <View onLayout={event => { pinnedHeight.current = event.nativeEvent.layout.height; }} style={[styles.pinned, { backgroundColor: theme.background }]}>
@@ -324,7 +325,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
           <Copy live>nothing matches.</Copy>
           <Action label="clear search and filters" onPress={() => { setQuery(''); setAccess(undefined); setAlbum(undefined); setTag(undefined); setBare(false); }} />
         </View>}
-        {errors.private && <View style={row}><Copy>couldn’t load your private tracks.</Copy><Action label="try again" onPress={() => void load()} /></View>}
+        {errors.private && <LoadFailed what="your private tracks" retry={() => void load()} />}
         {everything && !everything.length && !errors.catalog && <View style={{ gap: 12, paddingVertical: 16 }}>
           <Copy>nothing uploaded yet.</Copy>
           <View style={row}><Action primary label="upload your first track" href="/(main)/(publish)/upload" /></View>
@@ -339,10 +340,10 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
           <View style={row}><Action label="new album" href="/create-album" /></View>
         </View>}
         {!!albumCount && !foundAlbums.length && !ownAlbums.length && <Copy live>no albums match “{query.trim()}”.</Copy>}
-        {errors.albums && <View style={row}><Copy live>couldn’t load your albums.</Copy><Action label="retry" onPress={() => void load()} /></View>}
+        {errors.albums && <LoadFailed what="your albums" retry={() => void load()} />}
         {!albums && !errors.albums && <WaveLoading label="Loading your albums" />}
       </View>}
-      {errors.catalog ? <View style={{ gap: 10 }}><Copy live>couldn’t load your uploads.</Copy><View style={row}><Action label="retry" onPress={() => void load()} /></View></View>
+      {errors.catalog ? <LoadFailed what="your uploads" retry={() => void load()} />
         : tab === 'tracks' && !everything ? <WaveLoading label="Loading your uploads" /> : null}
     </View>
   </PortalPage>;

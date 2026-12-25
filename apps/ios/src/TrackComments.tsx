@@ -19,6 +19,8 @@ import { ReportForm, reportTitle } from './moderation/ReportForm';
 import { BlockRow, ReportRow } from './moderation/SafetyRows';
 import { Sheet } from './Sheet';
 import { ActionRow } from './ActionRow';
+import { LoadFailed } from './LoadFailed';
+import { WaveLoading } from './WaveLoading';
 
 export function TrackComments({ track, heading = true }: { track: Track; heading?: boolean }) {
   const theme = useAppearance();
@@ -26,6 +28,7 @@ export function TrackComments({ track, heading = true }: { track: Track; heading
   const all = useTrackComments(track.id);
   const blocked = useBlocked();
   const [everything, setEverything] = useState(false);
+  const [retried, setRetried] = useState(false);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const comments = blocked.size ? { ...all, comments: all.comments.filter(comment => !blocked.has(comment.author.did)) } : all;
   const current = player.current?.id === track.id;
@@ -39,18 +42,16 @@ export function TrackComments({ track, heading = true }: { track: Track; heading
     .flatMap(row => row.kind === 'pile' && opened.has(row.key) ? row.items.map(item => ({ kind: 'one' as const, key: item.record.uri, item })) : [row]);
   const shown = everything ? rows : rows.slice(0, PREVIEW_ROWS);
   // Comments are the artist's choice: no section at all until they've turned them on.
-  if (!comments.enabled && !comments.error) return null;
+  // While they're asked for again after a failure, the section stays.
+  const retrying = retried && comments.loading;
+  if (!comments.enabled && !comments.error && !retrying) return null;
   return <View style={styles.section}>
     {heading && <Text accessibilityRole="header" aria-level={2} style={{ color: theme.text, fontSize: 17 * theme.scale, fontWeight: '700' }}>
       comments{count ? <Text style={{ color: theme.faint, fontWeight: '400' }}> {count}</Text> : null}
     </Text>}
     <CommentComposer track={track} positionMs={positionMs} returnTo={`/track/${track.id}`} />
-    {comments.error ? <View style={styles.status}>
-        <Text style={{ color: theme.muted, fontSize: 14 * theme.scale }}>couldn’t load comments.</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Retry loading comments" onPress={comments.retry} style={styles.retry}>
-          <Text style={{ color: theme.accent, fontSize: 14 * theme.scale, fontWeight: '600' }}>try again</Text>
-        </Pressable>
-      </View>
+    {retrying ? <WaveLoading label="Loading comments" />
+      : comments.error ? <LoadFailed what="comments" retry={() => { setRetried(true); comments.retry(); }} />
       : !count ? <Text style={{ color: theme.muted, fontSize: 14 * theme.scale }}>no comments yet.</Text>
       : <View>
         {shown.map(row => row.kind === 'one'
@@ -167,8 +168,6 @@ function CommentRow({ track, comment, passing, seek }: { track: Track; comment: 
 const styles = StyleSheet.create({
   section: { alignSelf: 'stretch', gap: 12, marginTop: 12 },
   numeric: { fontVariant: ['tabular-nums'] },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  retry: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   row: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 9 },
   face: { borderRadius: 20, borderWidth: 2, borderColor: 'transparent', margin: -2 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 20 },

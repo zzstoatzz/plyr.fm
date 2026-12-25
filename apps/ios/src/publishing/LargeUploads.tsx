@@ -12,6 +12,7 @@ import { recoverUpload, type UploadRecoveryAction, type UploadRecoveryView } fro
 import { uploadQueue } from './upload-queue';
 import { uploadStorage } from './upload-storage';
 import { createUploadTransport } from './upload-transport';
+import { LoadFailed } from '../LoadFailed';
 
 export function useLargeUploads(auth: Auth, onChange: () => Promise<unknown>, onDismiss: (operation: CreateReservation) => void) {
   const pds = useMemo(() => createPds(auth), [auth.did, auth.rpc]);
@@ -57,7 +58,7 @@ export function useLargeUploads(auth: Auth, onChange: () => Promise<unknown>, on
 /** Saved plyr-storage uploads the queue isn't driving: a transfer that needs its file again, or one that needs a decision. */
 export function LargeUploads({ uploads, skip }: { uploads: ReturnType<typeof useLargeUploads>; skip: Set<string> }) {
   return <>
-    {uploads.error && <><Copy live>{uploads.error}</Copy><Action label="Retry large upload recovery" onPress={() => void uploads.refresh()} /></>}
+    {uploads.error && <LoadFailed message={uploads.error} retry={() => void uploads.refresh()} />}
     {uploads.operations.filter(operation => !skip.has(operation.uploadId)).map(operation => <LargeUpload key={operation.uploadId} operation={operation} uploads={uploads} disabled={false} />)}
   </>;
 }

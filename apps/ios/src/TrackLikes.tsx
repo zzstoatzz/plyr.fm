@@ -1,4 +1,4 @@
-import { Heart, ArrowsClockwise as RefreshCw } from './icons';
+import { Heart } from './icons';
 import { Text } from './Text';
 import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -14,6 +14,7 @@ import { toast } from './toast';
 import { LikeHeart } from './LikeHeart';
 import { likes, useLikers, useTrackLike } from './likes';
 import { LoadMore } from './LoadMore';
+import { LoadFailed } from './LoadFailed';
 
 export function TrackLikes({ track, compact = false, returnTo, menu = false, iconOnly = false, onNavigate }: { track: Track; compact?: boolean; returnTo?: string; menu?: boolean; iconOnly?: boolean; onNavigate?: () => void }) {
   const [open, setOpen] = useState(false);
@@ -74,7 +75,7 @@ export function People({ track, close }: { track: Track; close: () => void }) {
       subtitle={actor.profile?.handle ? `@${actor.profile.handle}` : undefined}
       href={{ pathname: '/u/[handle]', params: { handle: actor.profile?.handle || actor.did } }} onNavigate={close} />)}
     {list.loading && <WaveLoading label="Loading likes" />}
-    {list.error && !list.loading && <><Text style={{ color: theme.muted }}>couldn’t load who liked this</Text><ActionRow label="retry" icon={RefreshCw} onPress={() => void likes.loadLikers(track)} /></>}
+    {list.error && !list.loading && <LoadFailed what="likes" retry={() => void likes.loadLikers(track)} />}
     {list.loaded && !list.loading && !list.error && !list.people.length && <Text style={{ color: theme.muted }}>no likes yet.</Text>}
     <LoadMore more={list.more} loading={list.loading} error={list.error} load={() => likes.loadLikers(track, { more: true })} />
   </>;

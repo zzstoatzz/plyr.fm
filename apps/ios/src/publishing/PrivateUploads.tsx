@@ -13,6 +13,7 @@ import type { UploadIsland } from '@plyr/next-core/publishing/upload-island';
 import { reasonWord } from '@plyr/next-core/publishing/upload-pill';
 import { endUploadActivity, reportUploadActivity } from './upload-activity';
 import { setDirectJob } from '../job-pill';
+import { LoadFailed } from '../LoadFailed';
 
 export interface PrivateTrack { file: MediaFile; artwork: MediaFile | null; title: string; artist: string; description: string; tags: string[] }
 
@@ -86,7 +87,7 @@ export function usePrivateUploads(auth: Auth) {
   });
   const view = <>
     {notice?.area === 'recovery' && <Copy live>{notice.text}</Copy>}
-    {recoveryError && <><Copy live>{recoveryError}</Copy><Action label="Try again" onPress={() => void refresh()} /></>}
+    {recoveryError && <LoadFailed message={recoveryError} retry={() => void refresh()} />}
     {pending.map(operation => {
       const state = results[operation.rkey]?.state;
       return <View key={operation.rkey} style={{ gap: 10 }}>

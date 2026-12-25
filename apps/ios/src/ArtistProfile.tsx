@@ -20,6 +20,7 @@ import { ReportForm, reportTitle } from './moderation/ReportForm';
 import { BlockRow, ReportRow } from './moderation/SafetyRows';
 import { useBlocked } from './moderation/blocking';
 import { BlockedNotice } from './moderation/BlockedNotice';
+import { LoadFailed } from './LoadFailed';
 
 type Section = ProfileSection;
 const nothing: Page<Track> = { object: 'list', data: [], has_more: false };
@@ -83,7 +84,7 @@ function ArtistCatalog({ artist, onPlay }: { artist: Artist; onPlay: Play }) {
       onPlay={(track, queue) => onPlay(track, queue, name)}
       onShare={() => void shareLink(`/u/${encodeURIComponent(artist.handle || artist.did)}`)}
       onMore={signedInOther ? () => setMenu('options') : undefined}
-      footer={metrics.error ? <View style={[styles.actions, { marginTop: 12 }]}><Copy>couldn’t load totals.</Copy><Action label="Retry totals" onPress={metrics.retry} /></View> : null} />
+      footer={metrics.error ? <LoadFailed what="totals" retry={metrics.retry} /> : null} />
     {menu === 'options' && <Sheet title={name} close={() => setMenu(undefined)}>
       <ReportRow label={`report ${name}`} onPress={() => setMenu('report')} />
       <BlockRow did={artist.did} name={name} done={() => setMenu(undefined)} />
