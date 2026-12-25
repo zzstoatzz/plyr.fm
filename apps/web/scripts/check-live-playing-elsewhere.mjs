@@ -163,8 +163,9 @@ try {
 	assert.equal(Number(await scrubber.inputValue()), 0, 'a pressed track must not show where the last one was');
 	await second.screenshot({ path: path.join(output, 'pressed-while-slow.png') });
 	await second.evaluate(() => { const held = window.__held; window.__held = undefined; for (const go of held) go(); });
-	await heard(second, 'the pressed track once the queue answers');
-	assert.ok(Number(await scrubber.inputValue()) < 10, 'the pressed track plays from its start');
+	await second.waitForFunction(() => window.__media.some(element => !element.paused && element.readyState >= 2 && element.currentTime >= 1.5 && element.currentTime < 10), null, { timeout: 25_000, polling: 250 })
+		.catch(error => { throw new Error('the pressed track never played from its start once the queue answered', { cause: error }); });
+	assert.ok(Number(await scrubber.inputValue()) < 10, 'the scrubber follows the pressed track');
 	console.log(`pressed "${next.title}" with the queue slow: the scrubber waited at the start`);
 } finally {
 	for (const page of [second, first]) {
