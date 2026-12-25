@@ -104,7 +104,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     current, ready, duration: () => player.duration, listen: accounting.listen, carry: accounting.carry,
     position: () => player.currentTime, playing: () => player.playing,
     load: (tracks, at) => privateMode.current ? Promise.resolve(false) : load(tracks, at, false), loaded: waitForMedia,
-    seek: seconds => privateMode.current ? Promise.resolve() : seekTo(seconds), play: () => { if (!privateMode.current) startAudio(); }, pause: () => { if (!privateMode.current) stopAudio(); },
+    seek: seconds => privateMode.current ? Promise.resolve() : seekShown(seconds), play: () => { if (!privateMode.current) startAudio(); }, pause: () => { if (!privateMode.current) stopAudio(); },
     setQueue: (tracks, at) => { if (privateMode.current) return; setQueue(previous => previous.length === tracks.length && previous.every((track, index) => track === tracks[index]) ? previous : tracks); setIndex(at); },
     suspended: !!jam.jam || privatePlayback, repeat, keepPlaying, setRepeat, error: message => fail('queue', message),
   }, hiddenTags);
@@ -120,6 +120,13 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   function stopAudio() { wantsAudio.current = false; audioIntent.current++; clearTimeout(handoff.current); setStarting(null); player.pause(); }
   const sought = useRef<{ source: number; seconds: number } | null>(null);
   function seekTo(seconds: number) { sought.current = { source: sequence.current, seconds }; return accounting.seekTo(seconds); }
+  /** A seek the account queue asks for: the next status can still read the start of the track, so the target shows until the audio is there. */
+  async function seekShown(seconds: number) {
+    const source = sequence.current;
+    setPendingSeek({ source, seconds });
+    try { await seekTo(seconds); landSeek(source, seconds); }
+    catch (cause) { setPendingSeek(pending => pending?.source === source && pending.seconds === seconds ? null : pending); throw cause; }
+  }
   async function waitForMedia() {
     if (player.isLoaded) return;
     const request = sequence.current;

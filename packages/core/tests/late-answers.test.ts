@@ -532,3 +532,30 @@ test('a drag, then play, both before the first answer: it starts at the drag', a
     assert.ok(Math.abs(jamPosition(tab.remote(), Date.now()) / 1000 - 120) < 1);
   } finally { tab.stop(); }
 });
+
+test('just opened, the bar waits where the track was left, and closing again keeps it', async () => {
+  const tab = slowQueue(tracks(), { playing: false, positionMs: 50_000, saved: 0 });
+  try {
+    await tab.start(() => {
+      assert.equal(tab.model.getSnapshot().restoredPosition, 50);
+      assert.equal(tab.model.position(), 50);
+    });
+    await tab.settle();
+    assert.equal(Math.round(tab.model.position()), 50);
+  } finally { tab.stop(); }
+});
+
+for (const dragged of [true, false]) test(`play pressed before the first answer starts ${dragged ? 'at the drag' : 'where it was left'}, however long the audio takes`, async () => {
+  const tab = slowQueue(tracks(), { playing: false, positionMs: 50_000, saved: 0 });
+  const release = tab.holdAudio();
+  try {
+    await tab.start(() => { if (dragged) tab.model.defer(120); tab.model.command({ action: 'play' }); });
+    await tab.settle();
+    await new Promise(resolve => setTimeout(resolve, 1_300));
+    await release();
+    await tab.settle();
+    assert.deepEqual([tab.target.playing(), Math.round(tab.target.position()), tab.errors.length], [true, dragged ? 120 : 50, 0]);
+    assert.ok(Math.abs(jamPosition(tab.remote(), Date.now()) / 1000 - (dragged ? 120 : 50)) < 1, 'the queue hears where it started');
+    assert.deepEqual(tab.seeks, [dragged ? 120 : 50]);
+  } finally { tab.stop(); }
+});

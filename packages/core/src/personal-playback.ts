@@ -258,6 +258,7 @@ export function createPersonalPlayback(options: Options) {
       skip(''); recordPlayback('queue apply', { newSource, playing: wire.playing });
       const request = ++synchronization;
       const reapply = synchronizing.requested;
+      let started: JamState | undefined; // the state new audio took its start from
       try {
         const position = sought?.position ?? (newSource ? wire.positionMs : jamPosition(wire, current.position(Date.now()))) / 1000;
         opening = '';
@@ -270,9 +271,9 @@ export function createPersonalPlayback(options: Options) {
         if (stale() || request !== synchronization || (playback().suspended || held)) return;
         const latest = current.wire;
         if (!latest || latest.occurrence !== wire.occurrence) return;
-        // nothing was heard while the audio loaded, so an edit that only carried the clock along doesn't move the start
-        const unmoved = latest.revision === wire.revision || Math.abs(latest.positionMs - jamPosition(wire, latest.updatedAtMs)) < 1_000;
-        const at = sought ? sought.position : newSource && unmoved ? wire.positionMs / 1000 : jamPosition(latest, current.position(Date.now())) / 1000;
+        // nothing was heard while the audio loaded, so the queue's clock running on, alone or carried by an edit, doesn't move the start
+        const at = sought ? sought.position : newSource ? (carried(wire, latest) ? wire : latest).positionMs / 1000 : jamPosition(latest, current.position(Date.now())) / 1000;
+        if (newSource) started = latest;
         if (newSource || Math.abs(playback().position() - at) > 0.75) await playback().seek(at);
         if (stale() || request !== synchronization || (playback().suspended || held)) return;
         const settled = current.wire;
@@ -291,7 +292,7 @@ export function createPersonalPlayback(options: Options) {
       } catch (error) { if (!stale()) playback().error(sayFailure(error, 'could not restore playback')); }
       finally {
         synchronizing.key = '';
-        if (!stale() && (reapply !== synchronizing.requested || current.wire?.occurrence !== wire.occurrence) && current.wire) void apply(current.wire, true);
+        if (!stale() && (reapply !== synchronizing.requested || current.wire?.occurrence !== wire.occurrence) && current.wire) void apply(current.wire, takeover || !started || !carried(started, current.wire));
       }
     }
 
@@ -321,7 +322,7 @@ export function createPersonalPlayback(options: Options) {
           const position = length && checkpoint.position > length - 5 ? 0 : checkpoint.position;
           deferred = { key: entry.key, position };
           update('restoredPosition', position);
-        }
+        } else if (checkpoint && !adopting && !playback().ready && awaited(current)) update('restoredPosition', checkpoint.position); // the queue's first answer has the last word
       },
       connected: async wire => {
         update('queueError', undefined);
@@ -516,6 +517,10 @@ export function createPersonalPlayback(options: Options) {
     if (!accepted && waits) playback().error('couldn’t reach your other devices. try again.');
     if (!owned || !accepted) current.refresh();
   }
+  /** Whether a later state of the same play only carried its clock along: nobody moved the sound. */
+  function carried(before: JamState, after: JamState) {
+    return after.occurrence === before.occurrence && (after.revision === before.revision || Math.abs(after.positionMs - jamPosition(before, after.updatedAtMs)) < 1_000);
+  }
   /** Names the play a state is in; `loaded` holds the one whose sound is here. */
   function playOf(wire: JamState) { return `${wire.epoch}/${wire.occurrence}/${wire.queue[wire.index]?.key}/${wire.queue[wire.index]?.cid}`; }
   function hasRemoteClock() {
@@ -532,7 +537,8 @@ export function createPersonalPlayback(options: Options) {
   function localPosition() {
     const pending = deferred;
     const state = session?.state;
-    return pending && state?.entries[state.index]?.key === pending.key ? pending.position : playback().position();
+    if (pending && state?.entries[state.index]?.key === pending.key) return pending.position;
+    return !playback().ready && awaited(session) ? snapshot.restoredPosition ?? playback().position() : playback().position();
   }
   function forget() {
     if (!deferred) return;
