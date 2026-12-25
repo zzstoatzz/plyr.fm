@@ -1,6 +1,6 @@
 // A closed track a listener can't hear says exactly why, and when signing in is the fix, the words "sign in" are the way
 // there and back to the track: on the track and in now playing, and from a row as one toast that leaves the row and the
-// dock their size, on a phone and a desktop.
+// dock their size, on a phone and a desktop. A track whose file is damaged says that instead, in the same places.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -10,6 +10,7 @@ const { method, names } = require('./xrpc-fixture.cjs');
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-listen-blocked';
 const closed = tracks[0];
 const space = `at://${closed.artist.did}/space/fm.plyr.next.audio/supporters/${closed.artist.did}/fm.plyr.track/${closed.record.rkey}`;
+const gated = { status: 'gated', space: { record: space } };
 const unsupported = 'your account’s hosting provider doesn’t support private tracks yet, so this track can’t play for you.';
 
 (async () => {
@@ -21,11 +22,12 @@ const unsupported = 'your account’s hosting provider doesn’t support private
       for (const scheme of ['light', 'dark']) {
         const label = `${width} ${scheme}`;
         const { context, page, errors } = await setup(browser, width, height, { phone, scheme });
+        let availability = gated;
         try {
           await page.route('https://api.plyr.fm/**', async route => {
             const url = new URL(route.request().url());
             if (method(url) !== 'getPlayback' || !names(url, closed.id)) return route.fallback();
-            await route.fulfill({ json: { object: 'playback', track_id: closed.id, record: closed.record, availability: { status: 'gated', space: { record: space } } } });
+            await route.fulfill({ json: { object: 'playback', track_id: closed.id, record: closed.record, availability } });
           });
           await page.goto(`${base}/track/${closed.id}`);
           await page.locator('article').getByRole('button', { name: 'Play', exact: true }).click();
@@ -77,6 +79,19 @@ const unsupported = 'your account’s hosting provider doesn’t support private
           await toast.getByRole('button').click();
           await page.waitForURL(url => url.pathname === '/login');
           assert.equal(new URL(page.url()).searchParams.get('return_to'), `/track/${closed.id}`, `${label}: the toast's sign in comes back to the track`);
+          availability = { status: 'damaged' };
+          await page.goto(`${base}/track/${closed.id}`);
+          await page.locator('article').getByRole('button', { name: 'Play', exact: true }).click();
+          const damaged = page.locator('main').getByRole('status').filter({ hasText: 'this track’s file is damaged, so it can’t play' });
+          await damaged.waitFor();
+          assert.equal(await page.getByTestId('toast').count(), 0, `${label}: the damaged track's own page says why, so no toast`);
+          await damaged.evaluate(node => node.scrollIntoView({ block: 'center' }));
+          await page.screenshot({ path: path.join(output, `damaged-track-${width}-${scheme}.png`) });
+          await page.goto(`${base}/u/${closed.artist.did}`);
+          await row.getByTestId('track-play-control').click();
+          await page.getByTestId('toast').filter({ hasText: 'this track’s file is damaged' }).waitFor();
+          assert.equal((await row.boundingBox()).height, before, `${label}: a damaged track's row keeps its height`);
+          await page.screenshot({ path: path.join(output, `damaged-row-toast-${width}-${scheme}.png`) });
           assert.deepEqual(errors, [], `${label}: no page errors`);
           console.log(`${label}: a signed-out press says why on the track, and from a row in one toast with sign in, rows and dock unchanged`);
         } catch (error) {

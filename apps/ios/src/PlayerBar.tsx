@@ -27,7 +27,7 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
   const { width, height, fontScale } = useWindowDimensions();
   const [expanded, setExpanded] = useState(false);
   useEffect(() => { setExpanded(false); }, [path]);
-  usePlayRefusalToast(player.error ?? player.status.error, player.current ?? undefined, expanded || !!player.current && path === `/track/${player.current.id}`);
+  usePlayRefusalToast(player.error ?? player.status.error, player.current ?? undefined, { open: expanded, onPage: !!player.current && path === `/track/${player.current.id}` });
   const flying = useFlying();
   const [scrub, setScrub] = useState<number>();
   const dock = useRef<ViewInstance>(null);

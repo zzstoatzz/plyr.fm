@@ -25,6 +25,7 @@ import { lockScreenMetadata } from './remote-track-controls';
 import { toast } from './toast';
 import { playbackFor, useWarmUpcoming } from './playback-lookup';
 import { FailureReports, reportPlaybackProblem, reportSlowGatedStart, STILL_PREPARING, useStallReports } from './playback-problem-report';
+import { ListenBlocked } from '@plyr/next-core/listen-blocked';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
 import { streamUrl } from '@plyr/next-core/stream-url';
 import { PlaybackScope, type PlaybackSource } from './playback-context';
@@ -218,6 +219,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       } else if (availability === 'available' && artifact?.cid && Platform.OS !== 'ios') {
         // AVPlayer refuses a PDS getBlob that ignores Range, so iOS plays only delivery URLs
         url = await blobUrl(track.artist.did, artifact.cid);
+      } else if (availability === 'damaged') {
+        throw new ListenBlocked('damaged');
       } else {
         throw new PlainError(availability === 'preparing' ? STILL_PREPARING : 'audio unavailable');
       }
@@ -299,8 +302,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       if (!privateTrack) console.warn("[playback] load failed", { request, track: track.id, error: cause instanceof Error ? cause.name : "unknown", elapsedMs: Date.now() - startedAt });
       recordPlayback("load failed", { request, error: cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), elapsedMs: Date.now() - startedAt });
       if (request === sequence.current) {
-        // a player error was already reported from the status listener; a track still copying is not a fault
-        if (!(cause instanceof Error && (cause.message === 'audio changed while loading' || cause.message === STILL_PREPARING))) reportPlaybackProblem(track, 'load', cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), audio);
+        // a player error was already reported from the status listener; a track still copying is not a fault, and a damaged file is already known
+        if (!(cause instanceof Error && (cause.message === 'audio changed while loading' || cause.message === STILL_PREPARING || cause instanceof ListenBlocked))) reportPlaybackProblem(track, 'load', cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), audio);
         setStarting(null);
         setError(sayFailure(cause, 'could not play audio'));
       }

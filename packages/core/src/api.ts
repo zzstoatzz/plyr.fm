@@ -47,8 +47,8 @@ export interface Playback {
 	track_id: string;
 	record: { uri: string; cid: string };
 	availability: {
-		/** `preparing`: verified, and its audio is still being copied to the streaming origin; ask again shortly */
-		status: 'available' | 'preparing' | 'unavailable' | 'gated';
+		/** `preparing`: verified, and its audio is still being copied to the streaming origin; ask again shortly. `damaged`: the file can't be decoded */
+		status: 'available' | 'preparing' | 'unavailable' | 'gated' | 'damaged';
 		/** gated audio: read it from the artist's space with a space credential */
 		space?: { uri: string; record: string; gate: 'supporters' | 'signed-in' | string } | null;
 		/** the audio blob the signed record points at, if any */

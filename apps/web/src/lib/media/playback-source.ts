@@ -1,5 +1,6 @@
 import { PlainError } from '@plyr/next-core/plain-error';
 import type { Track } from '@plyr/next-core/api';
+import { ListenBlocked } from '@plyr/next-core/listen-blocked';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { blobUrl } from '@plyr/next-core/identity';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
@@ -25,5 +26,6 @@ export async function playbackSource(track: Track, signal: AbortSignal, onPrepar
 		if (availability.delivery?.url) return { url: streamUrl(availability.delivery.url) };
 		if (availability.artifact?.cid) return { url: await blobUrl(track.artist.did, availability.artifact.cid) };
 	}
+	if (availability.status === 'damaged') throw new ListenBlocked('damaged');
 	throw new PlainError(availability.status === 'preparing' ? 'this track is still being prepared. try again in a moment.' : 'audio unavailable');
 }

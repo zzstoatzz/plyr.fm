@@ -36,6 +36,7 @@ export function playRefusal(error: string, artist: string, ways?: WayIn[]): Play
   if (block === 'sign-in') return { message: 'this track requires an account', type: 'info', action: { kind: 'sign-in', label: 'sign in' } };
   if (block === 'reconnect') return { message: 'your sign-in is out of date', type: 'info', action: { kind: 'sign-in', label: 'sign in again' } };
   if (block === 'unsupported-host') return { message: 'your hosting provider can’t open private tracks yet', type: 'info' };
+  if (block === 'damaged') return { message: 'this track’s file is damaged', type: 'error' };
   if (block === 'no-access') {
     return {
       message: `${artist} shares this one with some people`,

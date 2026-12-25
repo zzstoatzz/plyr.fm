@@ -31,17 +31,19 @@ function show(error: string, track: Track, found?: WayIn[]) {
 
 /**
  * Every failed play says why in one toast, with the one thing to do about it, and a buzz where the press was: rows and
- * the player bar keep their own words. Now playing and the track's own screen already show the reason and the ways in.
+ * the player bar keep their own words. Now playing (`open`) already shows every reason; the track's own screen
+ * (`onPage`) shows only the ways into a closed track, so any other reason is still said there.
  */
-export function usePlayRefusalToast(error: string | null | undefined, track: Track | undefined, shown: boolean) {
+export function usePlayRefusalToast(error: string | null | undefined, track: Track | undefined, { open, onPage }: { open: boolean; onPage: boolean }) {
   useEffect(() => {
     if (!error || !track) return;
     // the audio element's own errors aren't written for people
     const said = listenBlock(error) ? error : 'couldn’t play this track';
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-    if (shown) return;
+    if (open) return;
     const block = listenBlock(said);
     if (block !== 'no-access' && block !== 'sign-in') { show(said, track); return; }
+    if (onPage) return;
     // one toast, with the buy already in it: wait briefly for the artist's rules, then point at all the ways in
     let live = true;
     const late = new Promise<undefined>(done => setTimeout(done, 1200));

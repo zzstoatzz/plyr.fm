@@ -42,6 +42,10 @@ test('sign-in blocks say so once, the action carries the words', () => {
   assert.ok(host.message.split(' ').length <= 10);
 });
 
+test('a damaged file says so, with nothing for the listener to do', () => {
+  assert.deepEqual(playRefusal(new ListenBlocked('damaged').message, 'x'), { message: 'this track’s file is damaged', type: 'error' });
+});
+
 test('any other failure is an error that says what happened', () => {
   assert.deepEqual(playRefusal('could not load this audio', 'x'), { message: 'could not load this audio', type: 'error' });
 });
