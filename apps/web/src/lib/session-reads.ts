@@ -1,9 +1,10 @@
 import { ApiError } from '@plyr/next-core/api';
-import { createKeyedCache } from '@plyr/next-core/keyed-cache';
+import { createKeyedCache as createCache, createUnkeptCache } from '@plyr/next-core/keyed-cache';
 import { catalogRevision, catalogSequence, type CatalogScope } from '@plyr/next-core/catalog/changes';
 import { loadAll } from '@plyr/next-core/catalog/owned';
 import { api } from '$lib/api';
 import { auth } from '$lib/auth';
+import { firstAnswers, painting } from '$lib/first-screen';
 import { subscribeBlocked } from '$lib/blocked-accounts';
 
 /**
@@ -11,6 +12,7 @@ import { subscribeBlocked } from '$lib/blocked-accounts';
  * shows what was there instead of loading it all again. An answer is used as is for a minute and until a
  * write made here or a block changes it; after that the page shows the last copy and swaps the new one in.
  */
+const createKeyedCache: typeof createCache = painting ? createUnkeptCache : createCache;
 const FRESH = 60_000;
 let blocks = 0;
 subscribeBlocked(() => { blocks++; });
@@ -52,6 +54,9 @@ export function kept<V>(cache: { peek: (key: string) => V | undefined; fresh: (k
   if (!cache.fresh(key)) void cache.load(key).then(value => update?.(value), () => {});
   return Promise.resolve(last);
 }
+
+for (const { name, key, value } of firstAnswers()?.reads ?? [])
+  if (name in reads) (reads[name as keyof typeof reads] as { prime(key: string, value: unknown, at: number): void }).prime(key, value, firstAnswers()!.at);
 
 let signedIn = auth.getAuth().did;
 auth.subscribe(() => {

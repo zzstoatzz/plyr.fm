@@ -14,7 +14,8 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { artworkSources } from '@plyr/next-core/artwork';
+	import { ARTWORK_WIDTHS, artworkSources } from '@plyr/next-core/artwork';
+	import { painting } from '$lib/first-screen';
 	import Icon, { type IconName } from './Icon.svelte';
 
 	let { src, fallback, eager = false, fallbackIcon = 'music' }: { src?: string; fallback?: string; eager?: boolean; fallbackIcon?: IconName } = $props();
@@ -27,6 +28,8 @@
 	let drawn = $state(0);
 	let shown = $state(false);
 	$effect(() => { if (measured && (shown ? measured > drawn : measured !== drawn)) drawn = measured; });
+	// drawn on the server, where the box has no width yet: every size, for the browser to pick the one the app would (edge/first-screen-browser.js)
+	const choices = $derived(painting && (src || fallback) ? ARTWORK_WIDTHS.map(size => [size, artworkSources((src || fallback)!, size, 1)[0]]) : []);
 	const density = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 	const candidates = $derived(drawn ? [...new Set([
     ...(src ? artworkSources(src, drawn, density) : []),
@@ -36,7 +39,9 @@
 </script>
 
 <span class="artwork" use:width={value => { measured = value; }}>
-	{#if image}
+	{#if choices.length}
+		<img data-covers={JSON.stringify(choices)} alt="" loading="lazy" decoding="async" />
+	{:else if image}
 		<img src={image} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onload={() => { shown = true; }} onerror={() => { failed = untrack(() => failed) + 1; }} />
 	{:else if drawn}
 		<span class="fallback"><Icon name={fallbackIcon} size={24} /></span>

@@ -1,7 +1,12 @@
 // Adds the link-preview worker to the static build: `build/_worker.js` (Cloudflare
 // Pages "advanced mode") and `build/_routes.json`, which sends only the shareable
-// pages and /oembed through it. Everything else stays a plain static asset.
-import { readFile, writeFile } from 'node:fs/promises';
+// pages and /oembed through it. Everything else stays a plain static asset. The worker also
+// carries the first-screen build, which draws home ahead of the app (edge/first-screen.js).
+import { createHash } from 'node:crypto';
+import { cp, readFile, writeFile } from 'node:fs/promises';
+import { extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 
 const api = (process.env.PUBLIC_API_URL || 'https://api.plyr.fm').replace(/\/$/, '');
 const site = (process.env.PUBLIC_SITE_URL || 'https://plyr.fm').replace(/\/$/, '');
@@ -11,10 +16,20 @@ const llms = await readFile(new URL('../edge/llms.txt', import.meta.url), 'utf8'
 for (const placeholder of ["'__PLYR_API_ORIGIN__'", "'__PLYR_SITE_ORIGIN__'", '/* legacy-playlists */ {}', "/* llms-txt */ ''"]) {
   if (!source.includes(placeholder)) throw new Error(`link-preview.js lost its ${placeholder} placeholder`);
 }
-await writeFile(
-  new URL('../build/_worker.js', import.meta.url),
-  source.replace("'__PLYR_API_ORIGIN__'", () => JSON.stringify(api)).replace("'__PLYR_SITE_ORIGIN__'", () => JSON.stringify(site)).replace('/* legacy-playlists */ {}', () => JSON.stringify(playlists)).replace("/* llms-txt */ ''", () => JSON.stringify(llms))
-);
+const preview = source.replace("'__PLYR_API_ORIGIN__'", () => JSON.stringify(api)).replace("'__PLYR_SITE_ORIGIN__'", () => JSON.stringify(site)).replace('/* legacy-playlists */ {}', () => JSON.stringify(playlists)).replace("/* llms-txt */ ''", () => JSON.stringify(llms));
+
+// the first-screen build names its styles by content too; put in any the app's own build doesn't have
+const styles = new URL('../.svelte-kit/first-screen/output/client/_app/immutable/assets/', import.meta.url);
+await cp(styles, new URL('../build/_app/immutable/assets/', import.meta.url), { recursive: true, filter: file => !extname(file) || file.endsWith('.css') });
+const version = createHash('sha256').update(await readFile(new URL('../build/index.html', import.meta.url))).digest('hex').slice(0, 12);
+await build({
+  stdin: {
+    contents: `${preview}\nimport { render } from './first-screen-render.js';\nuseFirstScreen(render, ${JSON.stringify(version)});\n`,
+    resolveDir: fileURLToPath(new URL('../edge', import.meta.url))
+  },
+  outfile: fileURLToPath(new URL('../build/_worker.js', import.meta.url)),
+  bundle: true, format: 'esm', target: 'es2022', minify: true, external: ['node:*', 'cloudflare:*'], logLevel: 'warning'
+});
 await writeFile(
   new URL('../build/_routes.json', import.meta.url),
   JSON.stringify({ version: 1, include: ['/', '/atlas', '/radio', '/radio/*', '/track/*', '/u/*', '/album/*', '/playlist/*', '/tag/*', '/jam/*', '/oembed', '/og/*', '/embed/playlist/*', '/embed/album/*', '/robots.txt', '/sitemap.xml', '/llms.txt', '/liked/*', '/for-you', '/activity', '/record', '/costs', '/profile/*', '/portal/*', '/at/*', '/oauth-native-client-metadata.json'], exclude: [] }, null, 2) + '\n'

@@ -37,9 +37,16 @@ export function createKeyedCache<V>(fetch: (key: string) => Promise<V>, options:
       pending.set(key, { request, revision: at });
       return request;
     },
+    /** Puts in an answer that came another way (with the page's own HTML), read at `at`. */
+    prime(key: string, value: V, at: number) { values.set(key, { value, at: Math.min(at, now()), revision: revision(key) }); },
     /** Drops one key, or everything (on sign-out). */
     forget(key?: string) {
       if (key === undefined) { values.clear(); pending.clear(); } else { values.delete(key); pending.delete(key); }
     }
   };
+}
+
+/** The same shape with no memory: for pages drawn on a server, where a kept answer would go to everyone and a shared request belongs to one visitor. */
+export function createUnkeptCache<V>(fetch: (key: string) => Promise<V>): ReturnType<typeof createKeyedCache<V>> {
+  return { peek: () => undefined, fresh: () => false, load: fetch, prime() {}, forget() {} };
 }

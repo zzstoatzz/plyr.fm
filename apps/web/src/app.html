@@ -135,7 +135,7 @@
 				place-items: center;
 			}
 			/* gone the moment the app shell renders; no script needed */
-			body:has(#main) #boot { display: none; }
+			body:has(#app #main) #boot { display: none; }
 		</style>
 		%sveltekit.head%
 	</head>
@@ -143,6 +143,7 @@
 		<div id="boot" role="status" aria-label="loading plyr.fm">
 			<span class="wave lg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
 		</div>
-		<div style="display: contents">%sveltekit.body%</div>
+		<div id="app" style="display: contents">%sveltekit.body%</div>
+		<!-- first-screen -->
 	</body>
 </html>

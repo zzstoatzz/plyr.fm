@@ -3,7 +3,7 @@
 const key = 'plyr-next:nav';
 
 export function navCollapsed() {
-	return document.documentElement.dataset.nav === 'collapsed';
+	return typeof document !== 'undefined' && document.documentElement.dataset.nav === 'collapsed';
 }
 
 export function setNavCollapsed(collapsed: boolean) {

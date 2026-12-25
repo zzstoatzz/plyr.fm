@@ -49,6 +49,8 @@ const resizable = /^(https:\/\/images(?:-stg)?\.plyr\.fm)(\/(?!cdn-cgi\/)[^?#]+)
 // Bluesky serves an avatar as a ~128px thumbnail or the ~1000px original, nothing between
 const bskyAvatarBlob = /^https:\/\/cdn\.bsky\.app\/img\/avatar\/plain\/(did:[A-Za-z0-9:.-]+)\/(b[a-z2-7]{58})(?:@jpeg)?$/;
 const widths = [192, 320, 640, 1280];
+/** Every width a cover is asked for in. */
+export const ARTWORK_WIDTHS = [THUMBNAIL_MAX_SIZE, ...widths];
 
 /**
  * The URL to load for artwork drawn `size` points wide at `density` pixels per

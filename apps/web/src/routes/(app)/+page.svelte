@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { reducedMotion } from '$lib/motion';
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { tagColors } from '@plyr/next-core/tag-colors';
 	import { palettes } from '@plyr/next-core/colors';
 	import { resolve } from '$app/paths';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { disableScrollHandling, goto, invalidateAll } from '$app/navigation';
 	import type { Snapshot } from '@sveltejs/kit';
 	import type { Track } from '@plyr/next-core/api';
 	import { api } from '$lib/api';
 	import { homeKey, reads } from '$lib/session-reads';
+	import { inScript, painting, takeOver, type FirstAnswers } from '$lib/first-screen';
 	import { player } from '$lib/player.svelte';
 	import { artistContext } from '@plyr/next-core/play-context';
 	import PlayButton from '$lib/ui/PlayButton.svelte';
@@ -28,6 +29,15 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	// the painted page may already be scrolled, and Kit starts every page at the top
+	onMount(() => { if ('painted' in document.documentElement.dataset) disableScrollHandling(); });
+	$effect(() => { void Promise.allSettled([data.latest, data.chart, data.featured, data.discovery]).then(() => tick()).then(takeOver); });
+	const firstReads = (): FirstAnswers => ({ at: Date.now(), reads: [
+		{ name: 'latest', key: homeKey({ tags: data.tags, hidden: data.hidden }), value: data.latest },
+		{ name: 'chart', key: 'month:10', value: data.chart },
+		{ name: 'featured', key: '', value: data.featured },
+		{ name: 'tags', key: '', value: data.discovery }
+	] });
 	// a pill adds its tag to the ones picked, or takes it away; the list then shows tracks with any of them
 	const maxTags = 10;
 	const picks = (name: string) => data.tags.includes(name) ? data.tags.filter(tag => tag !== name) : [...data.tags, name];
@@ -203,6 +213,7 @@
 </script>
 
 <svelte:head><title>plyr.fm</title></svelte:head>
+{#if painting}{@html `<script type="application/json" id="first-answers">${inScript(firstReads())}</${'script'}>`}{/if}
 <svelte:window bind:innerHeight={viewHeight} />
 
 {#snippet rail()}

@@ -45,6 +45,13 @@ for client in oauth-client-metadata.json oauth-confidential-client-metadata.json
   jq -S . "build/$client" | diff - "$got/$client"
 done
 curl -fsS https://api.plyr.fm/health -o /dev/null
+# home arrives with its tracks drawn (apps/web/edge/first-screen.js); without them the page still works, only slower
+for _ in {1..6}; do
+  drawn="$(curl -fsS -A Mozilla/5.0 -H 'Sec-Fetch-Mode: navigate' "$site/" | grep -c home-track-row || true)"
+  [[ "$drawn" != 0 ]] && break
+  sleep 5
+done
+[[ "$drawn" != 0 ]] || { echo "home is served without its first screen" >&2; exit 1; }
 # next.plyr.fm keeps the native client installed iOS builds signed in with
 curl -fsS https://next.plyr.fm/oauth-native-client-metadata.json |
   jq -e '.client_id == "https://next.plyr.fm/oauth-native-client-metadata.json"'

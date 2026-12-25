@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createKeyedCache } from '../src/keyed-cache.ts';
+import { createKeyedCache, createUnkeptCache } from '../src/keyed-cache.ts';
 
 test('a key is asked for once, shared while in flight, and kept', async () => {
   let calls = 0;
@@ -67,4 +67,26 @@ test('an answer forgotten while in flight is not kept over a newer one', async (
   waits[1]('new'); await fresh;
   waits[0]('old'); await old;
   assert.equal(cache.peek('a'), 'new');
+});
+
+test('an answer that came with the page counts from when it was read, never from the future', () => {
+  let clock = 100;
+  const cache = createKeyedCache(async () => 'asked', { freshFor: 10, now: () => clock });
+  cache.prime('a', 'given', 95);
+  assert.equal(cache.peek('a'), 'given');
+  assert.equal(cache.fresh('a'), true);
+  clock = 106;
+  assert.equal(cache.fresh('a'), false);
+  // a clock that runs behind the server's would keep it fresh for as long as it is behind
+  cache.prime('b', 'given', 5000);
+  clock = 120;
+  assert.equal(cache.fresh('b'), false);
+});
+
+test('an unkept cache asks every time and shares nothing', async () => {
+  let calls = 0;
+  const cache = createUnkeptCache(async () => ++calls);
+  assert.deepEqual(await Promise.all([cache.load('a'), cache.load('a')]), [1, 2]);
+  assert.equal(cache.peek('a'), undefined);
+  assert.equal(cache.fresh('a'), false);
 });

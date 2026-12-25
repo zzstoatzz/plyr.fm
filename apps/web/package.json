@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && node scripts/build-edge.mjs",
+    "build": "vite build && VITE_FIRST_SCREEN=1 vite build && node scripts/build-edge.mjs",
     "preview": "vite preview",
     "check:account": "node scripts/check-account.cjs",
     "check:jams": "node scripts/check-jams.cjs",
@@ -30,6 +30,7 @@
     "check:likers": "node scripts/check-likers.cjs",
     "check:playing-levels": "node scripts/check-playing-levels.cjs",
     "check:paged-lists": "node scripts/check-paged-lists.cjs",
+    "check:first-screen": "node scripts/check-first-screen.cjs",
     "check:tab-reads": "node scripts/check-tab-reads.cjs",
     "check:track-row": "node scripts/check-track-row.cjs",
     "check:page-fit": "node scripts/check-page-fit.cjs",
@@ -38,6 +39,7 @@
     "check:handle-typeahead": "node scripts/check-handle-typeahead.cjs"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "@sveltejs/adapter-static": "^3.0.10",
     "@sveltejs/kit": "^2.43.2",
     "@sveltejs/vite-plugin-svelte": "^6.2.0",

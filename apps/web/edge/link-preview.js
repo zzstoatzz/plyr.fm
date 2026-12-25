@@ -11,6 +11,8 @@
 // Only the routes in `_routes.json` reach this worker; everything else is served
 // straight from the static assets.
 
+import { withFirstScreen } from './first-screen.js';
+
 const SITE_NAME = 'plyr.fm';
 const SITE_DESCRIPTION = 'discover and stream audio on the AT Protocol with plyr.fm';
 const API_TIMEOUT_MS = 6_000;
@@ -587,8 +589,14 @@ export function oldHost(url, siteOrigin) {
   return { redirect: siteOrigin + url.pathname + url.search };
 }
 
+// what draws the pages that go out with their first screen, set by the built worker (scripts/build-edge.mjs)
+let drawn = null;
+export function useFirstScreen(render, version) { drawn = { render, version }; }
+/** the pages drawn ahead of the app, without anything that would make them someone's own */
+const drawnAhead = (request, url, page) => drawn && request.method === 'GET' && page?.kind === 'home' && !url.search;
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (TURNED_AWAY.test(request.headers.get('user-agent') || '') && url.pathname !== '/robots.txt') {
       return new Response('automated crawling is not allowed here\n', { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
@@ -630,6 +638,15 @@ export default {
       const moved = await preview(url, api).catch(() => null);
       if (moved?.redirect) return Response.redirect(moved.redirect, 301);
       return env.ASSETS.fetch(request);
+    }
+    if (!wantsPreview(request) && drawnAhead(request, url, page)) {
+      const shell = await env.ASSETS.fetch(new Request(new URL('/', url)));
+      return shell.ok ? withFirstScreen(shell, url, drawn.version, drawn.render, ctx, async href => {
+        const sheet = await env.ASSETS.fetch(new Request(new URL(href, url)));
+        if (!sheet.ok || !sheet.headers.get('content-type')?.includes('css')) throw new Error(`no stylesheet at ${href}`);
+        // its own addresses are relative to the file it was in
+        return (await sheet.text()).replace(/url\((["']?)(?!data:|https?:|\/|#)([^"')]+)\1\)/g, (_, quote, path) => `url(${new URL(path, new URL(href, url)).pathname})`);
+      }) : shell;
     }
     if (!page || !wantsPreview(request)) return env.ASSETS.fetch(request);
 
