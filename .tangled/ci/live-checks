@@ -20,6 +20,8 @@ case "${1:?}" in
 esac
 bun install --frozen-lockfile
 cd apps/web
+# a host with an IPv6 address gets 250 ms per try by default, and the machine has no IPv6 to fall back on
+export NODE_OPTIONS=--network-family-autoselection-attempt-timeout=5000
 # owned looks at every surface, WebKit included; publish plays AAC, which only branded Chrome decodes.
 # These take most of a minute to install, so the other checks start meanwhile
 export extra=/tmp/extra-browsers
