@@ -108,10 +108,15 @@ async function run(browser, { width, height, signIn }) {
 			// the callback page is on plyr.fm too: leaving it before it hands over to /upload drops the sign-in
 			await page.waitForURL(app + '/upload');
 		}
-		await page.goto(app + '/');
-		await page.locator('#app #main').getByTestId('home-track-row').first().waitFor();
-		await page.waitForFunction(() => !document.getElementById('first-screen'));
-		assert.equal(await page.evaluate(() => !!window.__painted), !signIn, `${label}: home is drawn ahead of the app only when signed out`);
+		const drawnAhead = async () => {
+			await page.goto(app + '/');
+			await page.locator('#app #main').getByTestId('home-track-row').first().waitFor();
+			await page.waitForFunction(() => !document.getElementById('first-screen'));
+			return page.evaluate(() => !!window.__painted);
+		};
+		// the first visit after a deploy or a quiet spell gets the plain app when drawing home takes too long
+		// (edge/first-screen.js); the drawing is kept, so the next one has it
+		assert.equal(await drawnAhead() || (!signIn && await drawnAhead()), !signIn, `${label}: home is drawn ahead of the app only when signed out`);
 		if (signIn) assert.equal(await page.getByRole('link', { name: 'sign in', exact: true }).count(), 0, `${label}: home knows you're signed in`);
 		// a shelf can lead with a track the listener can't hear (a new gated release, a closed track the account pressed before):
 		// this check is about sound, so it presses the first row anyone can hear
