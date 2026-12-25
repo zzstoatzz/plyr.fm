@@ -21,7 +21,7 @@ UUID when the track loads.
 3. A retry with the same UUID gets the first answer back. Unsent plays retry
    with backoff and are dropped after 24 hours.
 
-| table (`plyr_index`) | holds |
+| table (`plyr_playback`) | holds |
 |---|---|
 | `play_receipts` | one row per play, counted or not. Kept forever, because pruning it would let old retries count again |
 | `play_cooldowns` | hashed listener key and track, until it expires |

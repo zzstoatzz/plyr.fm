@@ -55,7 +55,7 @@ events on the stream only make a check due sooner.
 ## which name is shown
 
 An artist's name is the `displayName` in their `fm.plyr.actor.profile` record,
-then the name they typed on the old plyr.fm (`plyr_index.restored_artist_names`,
+then the name they typed on the old plyr.fm (`plyr_catalog.restored_artist_names`,
 filled by migration 0080), then their Bluesky name, then their handle.
 
 ## fetching from other people's servers

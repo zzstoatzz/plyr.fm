@@ -34,4 +34,4 @@ harness and the OpenSSL flags a Mac needs.
 - [notifications](docs/notifications.md)
 - [moderation](docs/moderation.md)
 - [collection proofs](docs/collection-proofs.md)
-- [tables a replay can't rebuild](docs/legacy-track-links.md)
+- [rebuilding the index](docs/rebuild-index.md)

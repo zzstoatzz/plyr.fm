@@ -9,6 +9,7 @@ containers and refuse any database that isn't theirs.
 | `just backend test-redis` | jam and queue coordination |
 | `just backend test-http` | the HTTP contract without a database |
 | `just backend test-read-http` | catalog reads over HTTP, including a lost connection |
+| `just backend rehearse-rebuild` | the public index dropped and read back from people's repositories ([how](rebuild-index.md)) |
 | `just backend test-play-http` | plays, from request to stored count |
 | `just backend test-upload-http`, `test-download-http`, `test-discovery-http` | those routes |
 | `just backend smoke-next` | the live API, read-only |

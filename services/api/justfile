@@ -102,6 +102,10 @@ bench-snapshot:
 bench-collection DID:
     PROOF_BENCH_DID={{ DID }} zig build bench-collection -Doptimize=ReleaseFast
 
+# Drops and rebuilds the public index in a scratch Postgres, then compares it with plyr.fm.
+rehearse-rebuild *ARGS: build
+    uv run --project scripts python scripts/rehearse_rebuild.py "$@"
+
 # Uses a unique database and read-only login on the dedicated local test Postgres.
 test-read-http: build
     docker compose -f compose.yaml up -d --wait zig-db

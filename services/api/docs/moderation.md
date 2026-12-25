@@ -24,7 +24,7 @@ an action, and an actor.
 
 A subject is in the queue when its newest opening entry has no closing entry
 after it, so a new report on an acknowledged track reopens it. Decisions on a
-track are written to `plyr_index.track_policies` in the same transaction as
+track are written to `plyr_moderation.track_policies` in the same transaction as
 the entry (`moderation_write_source = 'moderation_log'`), which is what feeds,
 search, radio and stats already read. `allow` lifts copyright de-listing;
 `exclude` keeps

@@ -8,12 +8,14 @@ flowchart LR
   net{{jetstream}} --> ingester
   subgraph pg["Postgres"]
     index[plyr_index]
+    catalog[plyr_catalog]
     playback[plyr_playback]
     account[plyr_account]
     moderation[plyr_moderation]
     quota[plyr_quota]
   end
   ingester --> index
+  ingester --> catalog
   account_reconciler --> index
   api --> account
   api --> index
@@ -42,13 +44,13 @@ table has one writing module; everything else reads.
 
 | role | module | writes |
 | --- | --- | --- |
-| ingester | `internal/projection` | `plyr_index.track_records`, `track_tag_records`, `list_records`, `list_members` (its triggers stamp `list_first_seen` and `list_member_adds`, when each track first showed up in a list; not rebuilt by replay, which dates members by their list's createdAt), `like_records`, `profile_records`, `comment_records`, `repo_heads`, `record_rejections` |
+| ingester | `internal/projection` | `plyr_index.track_records`, `track_tag_records`, `list_records`, `list_members` (its triggers stamp `plyr_catalog.list_first_seen` and `list_member_adds`, when each track first showed up in a list), `like_records`, `profile_records`, `comment_records`, `repo_heads`, `record_rejections` |
 | ingester | `internal/ingest` | `plyr_index.relay_cursors` (stream sources) |
-| ingester (side thread) / mirror | `internal/delivery` | `plyr_index.track_delivery_origins`, `track_mirror_attempts`, `track_measured_durations` (duration prober), `track_waveforms` (waveform prober) |
+| ingester (side thread) / mirror | `internal/delivery` | `plyr_catalog.track_delivery_origins`, `plyr_index.track_mirror_attempts`, `track_measured_durations` (duration prober), `track_waveforms` (waveform prober) |
 | ingester (side thread) | `internal/identity` | `plyr_index.actor_identities` |
 | ingester (+ side thread refresh) | `internal/space` (`access_index`) | `plyr_index.access_records` (copies of artists' policies and storefront receipts that checkAccess reads first) |
 | account_reconciler | `internal/account` | `plyr_index.account_availability`, `account_status_checks` |
-| api | `internal/metrics` | `plyr_index.track_metrics` through `plyr_index.record_play()` |
+| api | `internal/metrics` | `plyr_playback.track_metrics`, `play_receipts`, `play_cooldowns` through `plyr_playback.record_play()` |
 | api | `internal/notification` | `plyr_account.notification_seen` |
 | api | `internal/radio` | `plyr_playback.radio_rotations` (pinned loops; pruned as new periods are written) |
 | jams (coordinator) | `internal/jams` | `plyr_playback.queue_records`, `plyr_playback.jam_room_records` (Redis holds the live copy) |
@@ -56,12 +58,23 @@ table has one writing module; everything else reads.
 | jams (coordinator) | `internal/account/terms.zig` | `plyr_account.terms_acceptances` (insert only: which terms version each account accepted, and when; the upload admission reads it) |
 | api, Osprey worker | `internal/quota` (migration 0064's functions) | `plyr_quota.usage`, `standing` |
 | Osprey worker (`services/osprey`) | its store | `plyr_moderation.rule_cursors`, `scans`, `image_scans`, `scan_holds`, flag rows in `events` |
-| api, rules runner (`services/moderation`) | `plyr_moderation.record_entry()` (migration 0075) | decision rows in `events`, and their projection on `track_policies` / `list_policies` / `account_label_policies` |
+| api, rules runner (`services/moderation`) | `plyr_moderation.record_entry()` (migration 0075) | decision rows in `events`, and their projection on `plyr_moderation.track_policies` / `list_policies` / `account_label_policies` |
 | api | `internal/moderation` (`postgres_agent_keys`) | `plyr_moderation.agent_keys` |
 | rules runner (`services/moderation`) | its store | `plyr_moderation.rule_verdicts` |
 
 `catalog_reconciler` and `repair` write through `internal/projection` like the
 ingester. A new writer for an existing table belongs in that table's module.
+
+## the index can be dropped
+
+`plyr_index` holds only what comes back from people's repositories, or from
+their public audio (`track_measured_durations`, `track_waveforms`,
+`track_embeddings`, `atlas_snapshots`). Everything nobody else knows lives in
+another schema, so a new table goes in `plyr_index` only if losing it is fine.
+[Rebuilding the index](rebuild-index.md) has the rehearsal that checks this.
+
+Tables that moved out in migration 0086 still answer to their old `plyr_index`
+names, through views, until nothing uses those.
 
 ## source layout
 
