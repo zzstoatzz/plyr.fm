@@ -282,11 +282,14 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
             const order = command.queue orelse return .{ .outcome = .invalid, .state = state };
             const from = @min(state.index + 1, state.queue.len);
             const boundary = explicitEnd(state);
-            if (order.len != boundary - from) return .{ .outcome = .invalid, .state = state };
+            const picks = boundary - from;
+            // Older apps send the picks alone. The rest of an album or playlist may follow them; suggestions never do.
+            const whole = old.tailKind == .collection and order.len == state.queue.len - from;
+            if (order.len != picks and !whole) return .{ .outcome = .invalid, .state = state };
             const entries = try a.dupe(p.Track, state.queue);
             for (order, 0..) |entry, offset| {
                 const at = find(state.queue, entry.key orelse return .{ .outcome = .invalid, .state = state }) orelse return .{ .outcome = .invalid, .state = state };
-                if (at < from or at >= boundary) return .{ .outcome = .invalid, .state = state };
+                if (at < from or (at < boundary) != (offset < picks)) return .{ .outcome = .invalid, .state = state };
                 entries[from + offset] = state.queue[at];
             }
             next.queue = entries;
@@ -554,6 +557,36 @@ test "personal repeat and continuation settings survive concurrent track transit
     result = try transition(a, state, setting, test_client, 220, test_collection);
     try std.testing.expectEqual(p.Outcome.applied, result.outcome);
     try std.testing.expect(result.state.personal.?.keepPlaying);
+}
+
+test "shuffle orders picks and the rest of an album each among themselves" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var state = try testState(a);
+    const tracks = try a.alloc(p.Track, 5);
+    for (tracks, [_][]const u8{ "current", "pick-a", "pick-b", "tail-a", "tail-b" }) |*track, name| track.* = try testTrack(a, name, name);
+    state.queue = tracks;
+    state.personal.?.explicitEnd = 3;
+    var command = testCommand(state, .shufflePicks);
+    command.queue = &.{ tracks[2], tracks[1], tracks[4], tracks[3] };
+    const whole = try transition(a, state, command, test_client, 200, test_collection);
+    try std.testing.expectEqual(p.Outcome.applied, whole.outcome);
+    for (whole.state.queue, [_][]const u8{ "current", "pick-b", "pick-a", "tail-b", "tail-a" }) |track, name| try std.testing.expectEqualStrings(name, track.key.?);
+    try std.testing.expectEqual(@as(u32, 3), whole.state.personal.?.explicitEnd);
+    // the picks alone, as older apps send them
+    command.queue = &.{ tracks[2], tracks[1] };
+    const picks = try transition(a, state, command, test_client, 200, test_collection);
+    try std.testing.expectEqual(p.Outcome.applied, picks.outcome);
+    try std.testing.expectEqualStrings("tail-a", picks.state.queue[3].key.?);
+    // a pick can't move behind the album, a track can't be named twice, and suggestions keep their order
+    command.queue = &.{ tracks[1], tracks[3], tracks[2], tracks[4] };
+    try std.testing.expectEqual(p.Outcome.invalid, (try transition(a, state, command, test_client, 200, test_collection)).outcome);
+    command.queue = &.{ tracks[1], tracks[2], tracks[3], tracks[3] };
+    try std.testing.expectEqual(p.Outcome.invalid, (try transition(a, state, command, test_client, 200, test_collection)).outcome);
+    state.personal.?.tailKind = .generated;
+    command.queue = &.{ tracks[2], tracks[1], tracks[4], tracks[3] };
+    try std.testing.expectEqual(p.Outcome.invalid, (try transition(a, state, command, test_client, 200, test_collection)).outcome);
 }
 
 test "dragging the first tail boundary promotes a pick when no explicit future picks exist" {
