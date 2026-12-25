@@ -248,7 +248,9 @@ export function createPersonalPlayback(options: Options) {
         if (stale() || request !== synchronization || (playback().suspended || held)) return;
         const latest = current.wire;
         if (!latest || latest.occurrence !== wire.occurrence) return;
-        const at = sought ? sought.position : newSource && latest.revision === wire.revision ? wire.positionMs / 1000 : jamPosition(latest, current.position(Date.now())) / 1000;
+        // nothing was heard while the audio loaded, so an edit that only carried the clock along doesn't move the start
+        const unmoved = latest.revision === wire.revision || Math.abs(latest.positionMs - jamPosition(wire, latest.updatedAtMs)) < 1_000;
+        const at = sought ? sought.position : newSource && unmoved ? wire.positionMs / 1000 : jamPosition(latest, current.position(Date.now())) / 1000;
         if (newSource || Math.abs(playback().position() - at) > 0.75) await playback().seek(at);
         if (stale() || request !== synchronization || (playback().suspended || held)) return;
         const settled = current.wire;

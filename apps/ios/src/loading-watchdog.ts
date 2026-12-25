@@ -23,5 +23,8 @@ export class LoadingWatchdog {
     this.timer = setTimeout(() => { this.timer = undefined; this.stuck(); }, this.limit);
   }
 
+  /** The wait is getting somewhere: the clock starts over. */
+  moving() { if (this.timer !== undefined) { this.dispose(); this.update(true); } }
+
   dispose() { clearTimeout(this.timer); this.timer = undefined; }
 }

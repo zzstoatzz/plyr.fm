@@ -279,3 +279,19 @@ test('any mix of presses, late answers and drops ends with the screen on what th
   };
   await Promise.all(Array.from({ length: 150 }, (_, seed) => mix(seed + 1)));
 });
+
+test('an edit while a song loads leaves its start alone, and a seek elsewhere still lands', async () => {
+  for (const moved of [undefined, 90_000]) {
+    const tab = slowQueue(tracks());
+    await tab.start(); await tab.settle();
+    const release = tab.holdAudio();
+    tab.model.select(1); await tab.settle();
+    tab.seeks.length = 0;
+    await new Promise(resolve => setTimeout(resolve, 100));
+    tab.elsewhere(moved === undefined ? {} : { positionMs: moved }); await tab.answer();
+    await release(); await tab.settle();
+    const [start] = tab.seeks;
+    tab.stop();
+    if (moved === undefined) assert.equal(start, 0); else assert.ok(start >= 90, String(start));
+  }
+});

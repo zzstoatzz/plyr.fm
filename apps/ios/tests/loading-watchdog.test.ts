@@ -39,3 +39,17 @@ test('dispose cancels a pending fire', t => {
   t.mock.timers.tick(500);
   assert.equal(fired, 0);
 });
+
+test('a wait that keeps moving is never stuck, and one that stops moving is', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let fired = 0;
+  const watchdog = new LoadingWatchdog(() => fired++, 100);
+  watchdog.moving();
+  t.mock.timers.tick(500);
+  assert.equal(fired, 0);
+  watchdog.update(true);
+  for (let i = 0; i < 5; i++) { t.mock.timers.tick(90); watchdog.moving(); }
+  assert.equal(fired, 0);
+  t.mock.timers.tick(100);
+  assert.equal(fired, 1);
+});

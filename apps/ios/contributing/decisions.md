@@ -27,6 +27,10 @@ nate first. Add an entry when a PR settles something.
   listener's account (nate, 2026-12-02). No record means the defaults; an
   account without one is given the device's value on its first sync.
   `packages/core/src/feed-preferences.ts` is the only place that splits the two.
+- **A gated track is on disk only while it plays, and only when AVPlayer
+  refuses it as it downloads** (nate, 2026-12-25). `gated-audio.ts` writes that
+  track to a temporary file, plays it, and deletes it when the player lets go;
+  anything left by a crash goes at the next launch.
 - **Shared controls first.** `Action`, `Field`, `Page`, `Copy` in
   `controls.tsx`, `Text`, `ActionRow`, `Sheet` and `useAppearance` before a
   new styled element.
