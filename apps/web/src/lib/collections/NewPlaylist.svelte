@@ -97,7 +97,7 @@
 			<section class="members one-line-rows" aria-label={`${title} tracks`}>{#each tracks as track (track.id)}<TrackRow {track} collection={tracks} label={playLabel} />{/each}</section>
 		{/if}
 		{#if unconfirmed.length || journal.view.error}
-			<CollectionJournal operations={unconfirmed} error={journal.view.error} loading={false} {pds} refresh={journal.refresh} />
+			<CollectionJournal operations={unconfirmed} error={journal.view.error} loading={false} {pds} refresh={journal.refresh} finished={path => goto(path, { replaceState: true })} />
 		{:else}
 			<PlaylistAdd {did} {tracks} name={list.name} onlyYou={list.onlyYou} id={list.made?.id} add={maker.add} />
 		{/if}

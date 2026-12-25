@@ -540,11 +540,11 @@ async function keyboard(browser, phone, scheme) {
       owner: { did: tracks[0].artist.did, ...tracks[0].artist.profile }
     };
     const artistHit = { ...hit, type: 'artist', id: hit.owner.did, title: hit.owner.display_name, image_url: hit.owner.avatar_url };
-    let submitted = 0;
+    let searchDown = true;
     await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.search?**', route => {
       const params = new URL(route.request().url()).searchParams;
       const term = params.get('q');
-      if (term === 'q?' && params.get('limit') === '40' && ++submitted === 1) {
+      if (term === 'q?' && searchDown) {
         return route.fulfill({ status: 503, json: { error: 'temporarily unavailable' } });
       }
       return route.fulfill({ json: { object: 'list', data: term === 'sketch' ? [hit, artistHit] : [], has_more: false } });
@@ -574,6 +574,7 @@ async function keyboard(browser, phone, scheme) {
     await search.press('Enter');
     await page.waitForURL('**/search?q=q%3F');
     await page.getByText('could not search.').waitFor();
+    searchDown = false;
     await page.getByRole('button', { name: 'try again' }).click();
     await page.getByText('no results for “q?”.').waitFor();
     await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getTrackChart?**', async route => {

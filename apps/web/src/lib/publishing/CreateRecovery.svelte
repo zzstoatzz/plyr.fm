@@ -6,11 +6,13 @@
   import { applyGenreTags } from '@plyr/next-core/publishing/genre-tags';
   import type { createPds } from '$lib/pds';
 
-  let { operation, pds, kind, refresh }: {
+  let { operation, pds, kind, refresh, finished }: {
     operation: CreateOperation;
     pds: ReturnType<typeof createPds>;
     kind: 'track' | 'playlist' | 'album';
     refresh: () => Promise<void>;
+    /** what 'done' does once it's saved, where the screen has something better than clearing this away */
+    finished?: (path: string) => void;
   } = $props();
 
   let result = $state<CreateResult>();
@@ -40,7 +42,8 @@
         if (kind === 'track' && known?.state === 'accepted' && operation.autoTag) {
           void applyGenreTags(() => pds, operation.uri).catch(() => undefined);
         }
-        await refresh();
+        if (finished && known?.state === 'accepted') finished(view());
+        else await refresh();
       } else {
         result = await pds.recoverCreate(operation, action === 'retry');
       }

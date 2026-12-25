@@ -5,7 +5,11 @@
 	import Loading from '$lib/ui/Loading.svelte';
 
 	onMount(() => {
-		void restoreAuth().then(() => goto(auth.getAuth().did ? takeLoginIntent() ?? '/portal' : '/login', { replaceState: true }));
+		void restoreAuth().then(() => {
+			const intent = takeLoginIntent();
+			const login = '/login' + (intent ? '?' + new URLSearchParams({ return_to: intent }) : '');
+			return goto(auth.getAuth().did ? intent ?? '/portal' : login, { replaceState: true });
+		});
 	});
 </script>
 

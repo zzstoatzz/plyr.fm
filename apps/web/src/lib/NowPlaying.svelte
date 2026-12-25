@@ -104,7 +104,8 @@
 			// The observer only says when to look. Its own rects disagree while the sheet slides in (rootBounds ignores the
 			// transform the title moves with), which left the compact header stuck on at rest, so measure both live.
 			titleShown = new IntersectionObserver(() => {
-				condensed = title.getBoundingClientRect().bottom <= dialog.getBoundingClientRect().top + header.offsetHeight;
+				// on its way up from the player bar, the title is above its place on a sheet nobody scrolled
+				condensed = dialog.scrollTop > 0 && title.getBoundingClientRect().bottom <= dialog.getBoundingClientRect().top + header.offsetHeight;
 			}, { root: dialog, rootMargin: `-${header.offsetHeight}px 0px 0px 0px` });
 			titleShown.observe(title);
 		};

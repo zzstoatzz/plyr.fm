@@ -104,6 +104,14 @@ const coordinator = 'https://jams.next.plyr.fm';
     assert.equal(await page.evaluate(async () => (await indexedDB.databases()).some(database => database.name === '@atproto-oauth-client')), false);
     assert.equal(oauthLoads, 0, 'cold public pages skip the OAuth client');
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'sign in' }).click();
+    // changing your mind at the account host keeps the page you were on
+    await page.waitForURL('**/login?return_to=*');
+    const login = page.url();
+    await page.getByLabel('your handle', { exact: true }).fill(handle);
+    await page.locator('section.login button[type=submit]').click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('alert').getByText('sign-in was cancelled.').waitFor();
+    assert.equal(page.url(), login, 'a cancelled sign-in still knows where it came from');
     await authorizeFixture(page, accounts, handle);
     await page.waitForURL(origin + trackPath);
     const dock = page.getByTestId('player-dock');

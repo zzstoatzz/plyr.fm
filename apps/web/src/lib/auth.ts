@@ -261,14 +261,16 @@ async function initialize() {
 				if (approved) setPrefs({ tealScrobbling: true });
 				callbackIntent = approved ? '/settings' : '/settings?teal=permission';
 			}
-		} catch {
+		} catch (failure) {
 			completeQueueLogin(false);
+			// the page the sign-in started from, which the account host sends back with a refusal too
+			callbackIntent = typeof failure === 'object' && failure && 'state' in failure ? returnPath(failure.state) : undefined;
 			// a declined upgrade keeps the session it started from
 			const restoreDid = tealUpgrade ?? grantUpgrade?.did ?? previousAccount;
 			if (restoreDid) {
 				try {
 					await activate(await (await oauthClient(clientForSession(restoreDid))).restore(restoreDid));
-					callbackIntent = tealUpgrade ? '/settings?teal=permission' : grantUpgrade ? returnPath(grantUpgrade.returnTo) ?? '/' : '/settings';
+					callbackIntent = tealUpgrade ? '/settings?teal=permission' : grantUpgrade ? returnPath(grantUpgrade.returnTo) ?? '/' : callbackIntent ?? '/settings';
 					return;
 				} catch {}
 			}
