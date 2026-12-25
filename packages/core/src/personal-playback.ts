@@ -490,20 +490,25 @@ export function createPersonalPlayback(options: Options) {
     if (!current) return;
     // what plays here ahead of the queue is not the queue's to move: it hears where the sound is once it is back
     if (ahead && !arriving) return;
-    const key = pressed?.key ?? ahead?.key ?? (arriving || current.wire?.queue[current.wire.index]?.key);
+    const key = pressed?.key ?? ahead?.key ?? (arriving || (current.wire ? current.wire.queue[current.wire.index]?.key : awaited(current)));
     if (!key) return;
     sought = { key, position };
     if (pressed || ahead || !owned || snapshot.restoredPosition !== undefined) update('restoredPosition', position);
     if (!pressed && !ahead && !arriving) void send(current);
+  }
+  /** The saved track on screen until the account queue first answers: a drag on it goes out once the queue is there. */
+  function awaited(current: PersonalQueue | undefined) {
+    return current?.synchronized && !current.wire ? current.state.entries[current.state.index]?.key : undefined;
   }
   /** Whether a seek moves sound that is here now: not sound on another device, nor a track still on its way. */
   function seeksHere() { return (owned || !!ahead) && !pressed && !arriving; }
   async function send(current: PersonalQueue) {
     const seeking = sought;
     if (!seeking) return;
-    const waits = !owned;
+    const waits = !owned && !!current.wire;
     const connected = current.online || await current.whenConnected(waits ? 10_000 : 120_000);
     if (sought !== seeking || !live(current)) return;
+    if (current.wire && current.wire.queue[current.wire.index]?.key !== seeking.key) { sought = undefined; current.refresh(); return; } // the queue is on another track
     const accepted = connected && await current.dispatch({ action: 'seek', positionMs: Math.round(seeking.position * 1000) });
     if (sought !== seeking || !live(current)) return;
     if (!accepted && !current.online && connected) { void send(current); return; }
@@ -536,7 +541,7 @@ export function createPersonalPlayback(options: Options) {
   }
   function defer(position: number) {
     if (early.hasPlay()) { earlyDrag = position; update('restoredPosition', position); return true; }
-    if (pressed || arriving) { seek(position); return true; }
+    if (pressed || arriving || !playback().ready && awaited(session)) { seek(position); return true; }
     const pending = deferred;
     const current = session;
     if (!pending || !current || current.state.entries[current.state.index]?.key !== pending.key) return false;

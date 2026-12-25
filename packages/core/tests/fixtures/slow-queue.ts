@@ -37,7 +37,7 @@ class Socket implements JamSocket {
  * The queue follows the coordinator's rules (services/api/src/internal/jams/personal.zig): a command names the play it
  * was made in, and only some may land in a later one.
  */
-export function slowQueue(tracks: Track[], { index = 0, positionMs = 0, playing = true, output = 'tab' as 'tab' | 'phone', known = tracks, repeat = 'off' as 'off' | 'all' | 'one' } = {}) {
+export function slowQueue(tracks: Track[], { index = 0, positionMs = 0, playing = true, output = 'tab' as 'tab' | 'phone', known = tracks, repeat = 'off' as 'off' | 'all' | 'one', saved = -1 } = {}) {
   let state: JamState = { epoch: 'personal', revision: 1, occurrence: 1, queue: tracks.map(entryOf), index, playing, positionMs, updatedAtMs: Date.now(),
     personal: { explicitEnd: tracks.length, tailKind: null, label: null, repeat, keepPlaying: false, cursor: null,
       output: output === 'tab' ? { clientId: 'tab', connectionId: 'tab-1' } : { clientId: 'phone', connectionId: 'phone-1' }, disconnected: false, devices: [phone, here] } };
@@ -102,7 +102,8 @@ export function slowQueue(tracks: Track[], { index = 0, positionMs = 0, playing 
     target: () => target,
     account: () => ({ did, ready: true, accountSync: true, join: async () => { await admissions; return { ticket: 'test', websocketUrl: 'wss://test', connectionId: 'tab-1' }; } }),
     id: () => crypto.randomUUID(),
-    storage: { load: async () => null, loadMutations: async () => [], saveMutations: async (_, entries) => entries, save: async () => {}, progress: async () => {} },
+    storage: { load: async () => saved < 0 ? null : { version: 1, owner: did, updatedAt: Date.now(), position: positionMs / 1000, repeat, keepPlaying: false,
+      state: { entries: tracks.map(track => ({ key: track.metadata.title, track })), index: saved, explicitEnd: tracks.length } }, loadMutations: async () => [], saveMutations: async (_, entries) => entries, save: async () => {}, progress: async () => {} },
     consumeLogin: () => false, socket: open,
     resolve: async ids => { if (resolving) await new Promise<void>(resolve => resolving!.push(resolve)); return { data: tracks.filter(track => ids.includes(track.id)), missing: [] }; },
     recent: async () => ({ object: 'list', data: [], has_more: false }),
@@ -116,7 +117,8 @@ export function slowQueue(tracks: Track[], { index = 0, positionMs = 0, playing 
 
   return {
     model, target, seeks, loads, errors, outcomes, commands,
-    async start() { if (known !== tracks) resolving = []; stop = model.start(); await turn(); outbox.push(message()); await this.answer(); },
+    /** `before` runs with the saved queue on screen (`saved` is the index it was left at), ahead of the queue's first answer. */
+    async start(before = () => {}) { if (known !== tracks) resolving = []; stop = model.start(); await turn(); before(); outbox.push(message()); await this.answer(); },
     stop() { stop?.(); },
     /** The queue's answers so far reach the tab. `count` lets only the oldest through. */
     async answer(count = Infinity) {

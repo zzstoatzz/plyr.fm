@@ -493,3 +493,42 @@ test('an edit while a song loads leaves its start alone, and a seek elsewhere st
     if (moved === undefined) assert.equal(start, 0); else assert.ok(start >= 90, String(start));
   }
 });
+
+// Just opened: the saved queue is on screen and the account queue has yet to say anything.
+for (const output of ['tab', 'phone'] as const) for (const playing of [false, true]) test(`a drag before the queue's first answer lands: ${playing ? 'playing' : 'paused'}, sound last ${output === 'tab' ? 'here' : 'on the phone'}`, async () => {
+  const tab = slowQueue(tracks(), { output, playing, positionMs: 50_000, saved: 0 });
+  try {
+    await tab.start(() => {
+      assert.equal(tab.model.defer(90), true);
+      assert.equal(tab.model.defer(120), true, 'the last drag wins');
+      assert.equal(tab.model.getSnapshot().restoredPosition, 120);
+    });
+    await tab.settle();
+    assert.equal(Math.round(jamPosition(tab.remote(), Date.now()) / 1000), 120);
+    assert.equal(Math.round(tab.model.position()), 120);
+    assert.deepEqual(tab.errors, []);
+    tab.model.command({ action: 'play' });
+    await tab.settle();
+    assert.deepEqual([tab.target.current?.metadata.title, tab.target.playing(), Math.round(tab.target.position())], ['one', true, 120]);
+  } finally { tab.stop(); }
+});
+
+test('a drag before the first answer never moves the track the queue went on to', async () => {
+  const tab = slowQueue(tracks(), { index: 1, playing: false, positionMs: 50_000, saved: 0 });
+  try {
+    await tab.start(() => { assert.equal(tab.model.defer(120), true); });
+    await tab.settle();
+    assert.equal(tab.remote().positionMs, 50_000);
+    assert.deepEqual([tab.target.current?.metadata.title, Math.round(tab.model.position()), tab.errors.length], ['two', 50, 0]);
+  } finally { tab.stop(); }
+});
+
+test('a drag, then play, both before the first answer: it starts at the drag', async () => {
+  const tab = slowQueue(tracks(), { playing: false, positionMs: 50_000, saved: 0 });
+  try {
+    await tab.start(() => { tab.model.defer(120); tab.model.command({ action: 'play' }); });
+    await tab.settle();
+    assert.deepEqual([tab.target.playing(), Math.round(tab.target.position()), tab.errors.length], [true, 120, 0]);
+    assert.ok(Math.abs(jamPosition(tab.remote(), Date.now()) / 1000 - 120) < 1);
+  } finally { tab.stop(); }
+});
