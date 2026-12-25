@@ -4,7 +4,7 @@ import { keepPlayingSource, savedKeepPlaying } from '../src/keep-playing.ts';
 import { QueueContinuation } from '../src/queue-continuation.ts';
 import type { Track } from '../src/api.ts';
 
-const track = (id: string, tags: string[] = []) => ({ id, record: { uri: `at://did:plc:a/fm.plyr.track/${id}` }, metadata: { tags } }) as unknown as Track;
+const track = (id: string, tags: string[] = []) => ({ id, record: { uri: `at://did:plc:a/fm.plyr.track/${id}` }, metadata: { tags }, access: { visibility: 'public' } }) as unknown as Track;
 
 function fakeApi(calls: string[]) {
   return {
@@ -45,6 +45,18 @@ test('your hidden tags hold at every stage, and showing ai lets it through', asy
   assert.deepEqual((await shown('top:week')).data.map(item => item.id).sort(), ['ai-week', 'top-week']);
   await shown('latest:');
   assert.equal(calls.at(-1), 'latest - ["rock"]');
+});
+
+test('a track sold or shared with some people is never queued, at any stage', async () => {
+  const closed = { ...track('closed'), access: { visibility: 'public', space_uri: 'at://did:plc:a/space/fm.plyr.next.audio/closed' } } as Track;
+  const entry = (item: Track) => ({ rank: 1, period_like_count: 0, all_time_like_count: 0, track: item });
+  const source = keepPlayingSource({
+    ...fakeApi([]),
+    suggestions: async () => ({ object: 'track_suggestions', data: [closed, track('open')] }),
+    chart: async period => ({ period, data: [entry(closed), entry(track('open'))] }),
+    tracks: async () => ({ object: 'list', data: [closed, track('open')], has_more: false })
+  } as Parameters<typeof keepPlayingSource>[0], { did: () => 'did:plc:me', hiddenTags: () => undefined });
+  for (const stage of ['for-you', 'top:week', 'top:all', 'latest:']) assert.deepEqual((await source(stage)).data.map(item => item.id), ['open'], stage);
 });
 
 test('a newest-first cursor saved before the stages existed keeps paging', async () => {

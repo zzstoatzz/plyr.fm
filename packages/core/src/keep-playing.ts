@@ -1,3 +1,4 @@
+import { isOpen } from './access/policy.ts';
 import type { createApi, Page, Track } from './api.ts';
 import { madeByBlocked } from './blocked-accounts.ts';
 import { DEFAULT_HIDDEN_TAGS, discoveryFilter, hiddenTags } from './hidden-tags.ts';
@@ -26,14 +27,15 @@ function normalized(tag: string) {
  * Where keep playing finds tracks once the queue runs out, one stage per page:
  * tracks close to your likes when signed in, then this week's top tracks, the all-time
  * top tracks, then everything newest first. Signed out starts at the top tracks, so
- * nothing about it depends on who is listening. Hidden tags and blocks hold at every stage.
+ * nothing about it depends on who is listening. Hidden tags and blocks hold at every stage,
+ * and a track not everyone can play stays out: nobody chose it, so it would only stop the queue.
  */
 export function keepPlayingSource(api: Api, options: KeepPlayingOptions) {
   const random = options.random ?? Math.random;
   return async (cursor: string | undefined, signal?: AbortSignal): Promise<Page<Track>> => {
     const hidden = hiddenTags(options.hiddenTags()) ?? DEFAULT_HIDDEN_TAGS;
     const blocked = options.blocked?.() ?? new Set<string>();
-    const shown = (tracks: Track[]) => tracks.filter(track => !madeByBlocked(track, blocked) && !track.metadata.tags?.some(tag => hidden.includes(normalized(tag))));
+    const shown = (tracks: Track[]) => tracks.filter(track => isOpen(track) && !madeByBlocked(track, blocked) && !track.metadata.tags?.some(tag => hidden.includes(normalized(tag))));
     // a stage that fails hands over to the next one rather than holding keep playing at it
     const page = async (load: () => Promise<Track[]>, next: string): Promise<Page<Track>> => {
       let data: Track[] = [];
