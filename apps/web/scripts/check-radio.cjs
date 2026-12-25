@@ -34,6 +34,7 @@ async function fixture(browser, width, scheme, fastChange = false) {
   const reads = new Map();
   const receipts = [];
   const appViewWrites = [];
+  const beats = [];
   const broadcast = { offAir: false };
   // a numeric production id resolves through the appview's legacy links
   await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getTrack?legacyId=42', route => route.fulfill({ json: tracks[0] }));
@@ -96,11 +97,15 @@ async function fixture(browser, width, scheme, fastChange = false) {
       dedup: { status: 'claimed', window_seconds: 30 }
     } });
   });
-  return { context, page, errors, reads, receipts, appViewWrites, broadcast };
+  await context.route('https://jams.next.plyr.fm/v1/radio/*/listeners', route => {
+    beats.push({ station: new URL(route.request().url()).pathname.split('/')[3], ...route.request().postDataJSON() });
+    return route.fulfill({ json: { count: 1, listeners: [] } });
+  });
+  return { context, page, errors, reads, receipts, appViewWrites, beats, broadcast };
 }
 
 async function stationFlow(browser, origin, width, scheme) {
-  const { context, page, errors, reads, appViewWrites } = await fixture(browser, width, scheme);
+  const { context, page, errors, reads, appViewWrites, beats } = await fixture(browser, width, scheme);
   try {
     await page.goto(origin + '/track/' + tracks[0].id);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -144,6 +149,9 @@ async function stationFlow(browser, origin, width, scheme) {
     await page.waitForFunction(() => window.media.every(media => media.paused));
     await now.getByRole('button', { name: 'Listen live', exact: true }).click();
     await page.waitForFunction(() => window.media.some(media => !media.paused));
+    assert.equal(beats.length, 2, 'counted on tuning in, and again after the pause');
+    assert.equal(new Set(beats.map(beat => beat.session)).size, 1, 'the same listener both times');
+    assert.deepEqual([beats[0].station, Object.keys(beats[0])], ['fresh', ['station', 'session']], 'counted on the station they hear, and nothing says who they are');
     await now.getByRole('link', { name: 'Fixture radio artist' }).click();
     await page.waitForURL('**/u/**');
     assert.ok(await page.evaluate(() => window.media.some(media => !media.paused && media.src.includes('fresh-first'))));
@@ -176,7 +184,7 @@ async function stationFlow(browser, origin, width, scheme) {
 }
 
 async function linkedStationFlow(browser, origin, width) {
-  const { context, page, errors } = await fixture(browser, width, 'dark');
+  const { context, page, errors, beats } = await fixture(browser, width, 'dark');
   try {
     await page.goto(origin + '/radio/deep-cuts');
     // a station link lands in now playing for that station, waiting on the tap browsers need before audio
@@ -186,6 +194,7 @@ async function linkedStationFlow(browser, origin, width) {
     assert.equal(await page.title(), 'deep cuts radio · plyr.fm');
     await now.getByRole('button', { name: 'Listen live', exact: true }).first().waitFor();
     assert.ok(await page.evaluate(() => window.media.every(media => media.paused)), 'a link waits for a tap before it plays');
+    assert.deepEqual(beats, [], 'nobody is counted before they listen');
     await now.getByRole('button', { name: 'share station' }).waitFor();
     await now.getByRole('button', { name: 'leave radio' }).waitFor();
     await page.waitForTimeout(700); // let the sheet finish rising for the screenshot
@@ -256,7 +265,7 @@ async function broadcastFlow(browser, origin, width) {
 }
 
 async function accountingAndEmbeds(browser, origin) {
-  const { context, page, errors, receipts } = await fixture(browser, 600, 'dark', true);
+  const { context, page, errors, receipts, beats } = await fixture(browser, 600, 'dark', true);
   try {
     await page.goto(origin + '/embed/radio?station=loved&autoplay=1');
     const card = page.getByTestId('radio-embed');
@@ -268,6 +277,7 @@ async function accountingAndEmbeds(browser, origin) {
     await page.waitForFunction(() => window.media.some(media => !media.paused && media.src.includes('loved-next')));
     assert.equal(receipts.filter(item => item.trackId === id(radioUri('loved'))).length, 1, 'first airing earns one canonical play');
     assert.match(receipts[0].occurrence, /^[a-f0-9-]+$/i);
+    assert.deepEqual(beats.map(beat => beat.station), ['loved'], 'an embed counts its listener too, once across songs');
     await card.getByRole('button', { name: 'Pause' }).click();
     await page.waitForFunction(() => window.media.every(media => media.paused));
     assert.equal(await page.evaluate(async () => (await indexedDB.databases()).some(db => db.name === 'plyr-next-queue')), false);

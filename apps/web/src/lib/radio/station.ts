@@ -2,6 +2,7 @@ import { createRadioFeeds } from '@plyr/next-core/radio-feed';
 import { radioPosition, type RadioSnapshot, type RadioStation } from '@plyr/next-core/radio';
 import { apiOrigin } from '$lib/api';
 import { player } from '$lib/player.svelte';
+import './presence.svelte';
 
 export const feeds = createRadioFeeds(apiOrigin);
 
