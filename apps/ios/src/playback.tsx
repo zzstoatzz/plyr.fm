@@ -82,11 +82,11 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       status.currentTime >= landed - 0.05 && status.currentTime < landed + 1.5) setPendingSeek(null);
   }, [pendingSeek, status.currentTime, status.isBuffering, status.error, current]);
   useEffect(() => {
-    if (!pendingSeek) return;
+    if (!pendingSeek || !ready) return;
     // Failsafe: a status that skips the landing window (a lock-screen scrub, a long stall) must not freeze the preview.
     const timer = setTimeout(() => setPendingSeek(pending => pending === pendingSeek ? null : pending), 4_000);
     return () => clearTimeout(timer);
-  }, [pendingSeek]);
+  }, [pendingSeek, ready]);
   const jam = useJamPlayback({
     queue, index, current, ready, buffering: status.isBuffering, observedPosition: status.currentTime,
     position: () => player.currentTime,
@@ -289,6 +289,12 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       recordPlayback("source attached", { request, host: urlHost(url), elapsedMs: Date.now() - startedAt });
       await waitForMedia();
       if (request !== sequence.current) return false;
+      // an only-you track has no queue model to keep a drag made while it loaded
+      for (let dragged = privateTrack ? sought.current : null, done: number | undefined; dragged?.source === request && dragged.seconds !== done; dragged = sought.current) {
+        done = dragged.seconds;
+        await seekShown(done).catch(() => setPendingSeek(null));
+        if (request !== sequence.current) return false;
+      }
       attached = true;
       setReady(true);
       recordPlayback("media ready", { request, elapsedMs: Date.now() - startedAt });
@@ -429,10 +435,15 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
 
   function seek(seconds: number) {
     if (!Number.isFinite(seconds)) return;
-    const duration = !privateMode.current && !jam.active() && personal.remote ? personal.duration() : player.duration;
+    // until this track's audio is here, the player still has the length of the one before
+    const duration = !privateMode.current && !jam.active() && personal.remote ? personal.duration() : readyNow.current ? player.duration : current?.metadata.duration_seconds;
     const target = Math.max(0, Math.min(duration || seconds, seconds));
     if (privateMode.current) {
-      if (!ready) return;
+      if (!readyNow.current) {
+        // nothing to move yet: the track starts here once its audio has loaded
+        if (resolving) { sought.current = { source: sequence.current, seconds: target }; setPendingSeek({ source: sequence.current, seconds: target }); }
+        return;
+      }
       const request = ++seekRequest.current;
       const source = sequence.current;
       setPendingSeek({ source, seconds: target });
