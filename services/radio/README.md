@@ -31,9 +31,10 @@ cross-origin playback remain supported without proxying audio through the adapte
 Artwork is still proxied. All non-read HTTP methods are blocked, including uploads,
 URL imports, queue/control mutations, and chat writes. CLI imports are disabled.
 
-Remote viewer hello/keepalive messages maintain anonymous native presence sockets.
-Native cookie-authenticated listeners supply the public avatars. The adapter
-ignores remote client-supplied DIDs; it does not share or mint login sessions.
+While a remote viewer is connected, the adapter counts it with
+`POST /v1/radio/{station}/listeners` on `jams.next.plyr.fm` every 20 seconds. plyr.fm's own players do the
+same, so the number in Ana's player covers both. It is only a number: the adapter
+ignores remote client-supplied DIDs and passes on no avatars.
 Presence snapshots are cached per station for five seconds. Clients that only
 fetch audio do not register presence, and listener counts are not analytics.
 
@@ -59,7 +60,7 @@ alone does not deploy it, and neither the api nor the site has to ship with it.
 From a checkout of the pinned fork, run `node scripts/smoke-syndication.mjs` with
 Node 22+. It checks actual directory discovery, all four signed repository exports,
 current catalog tracks and clock positions, CDN byte ranges, rejected writes,
-and native WebSocket presence with an untrusted DID. It briefly registers one
+and that a listener with an untrusted DID counts as a guest. It briefly registers one
 anonymous listener. Also verify playback in Ana’s deployed player:
 `https://radio.wisp.place/embed?station=https%3A%2F%2Fradio.plyr.fm`.
 

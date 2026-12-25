@@ -19,7 +19,6 @@ primary_region = "ord"
   STATION_ANNOUNCE_RELAYS = "https://relay.fire.hose.cam"
   STATION_ANNOUNCE_WORKERS = "https://syndication.sharkgirl.pet"
   ADMIN_DIDS = ""
-  PLYR_PRESENCE = "off"
 
 [[mounts]]
   source = "radio_data"
