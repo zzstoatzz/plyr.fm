@@ -32,6 +32,10 @@ const deadline_ns = 4 * std.time.ns_per_s;
 /// track pages share links in these forms; the numeric one is from before
 /// the move to record ids
 const page_origin = "https://plyr.fm/track/";
+/// moderation.plyr.fm posts its decisions on Bluesky with a link to each
+/// track. Those are plyr's own, not a mention.
+const moderation_did = "did:plc:xnk7t5cvnnvzkmbf7wpss527";
+const post_collection = "app.bsky.feed.post";
 
 pub const Mentions = struct {
     /// the counts answered per track
@@ -165,7 +169,7 @@ fn summarize(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, no
     var kept: std.ArrayList(Mention) = .empty;
     for (list) |mention| {
         const places = placesOf(sources, mention.collection);
-        if (!refine(mention.count, places) or reads + places > max_refine_reads) {
+        if (!refine(mention, places) or reads + places > max_refine_reads) {
             try kept.append(allocator, mention);
             continue;
         }
@@ -191,9 +195,11 @@ fn summarize(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, no
 
 /// Whether to read the records behind a count. One is linked directly. A few
 /// found in several places may be one record counted twice: a bluesky post
-/// names a track in both its link card and its text.
-fn refine(total: u64, places: usize) bool {
-    return total == 1 or (places > 1 and total <= page_size);
+/// names a track in both its link card and its text. Posts are always read,
+/// since only their records say which are plyr's own.
+fn refine(mention: Mention, places: usize) bool {
+    return mention.count == 1 or
+        (mention.count <= page_size and (places > 1 or std.mem.eql(u8, mention.collection, post_collection)));
 }
 
 pub const Group = enum { record, account };
@@ -372,7 +378,8 @@ pub fn add(allocator: std.mem.Allocator, found: *std.ArrayList(Source), track_co
     }
 }
 
-/// Adds the records in one `getBacklinks` answer; returns its cursor.
+/// Adds the records in one `getBacklinks` answer, without plyr's own posts;
+/// returns its cursor.
 fn addRecords(allocator: std.mem.Allocator, found: *std.array_hash_map.String(void), collection: []const u8, body: []const u8) !?[]const u8 {
     const Answer = struct {
         records: []const struct { did: []const u8, collection: []const u8, rkey: []const u8 },
@@ -384,6 +391,7 @@ fn addRecords(allocator: std.mem.Allocator, found: *std.array_hash_map.String(vo
     };
     for (answer.records) |record| {
         if (!std.mem.eql(u8, record.collection, collection) or zat.Did.parse(record.did) == null or zat.Rkey.parse(record.rkey) == null) continue;
+        if (std.mem.eql(u8, record.did, moderation_did)) continue;
         try found.put(allocator, try allocator.print("{s}/{s}", .{ record.did, record.rkey }), {});
     }
     // an empty page with a cursor is constellation skipping records that are gone
@@ -493,11 +501,32 @@ test "a post naming a track in its card and its text is one record" {
     try std.testing.expectEqual(@as(usize, 2), found.count());
 }
 
-test "small or doubled counts read their records; large ones stay sums" {
-    try std.testing.expect(refine(1, 1));
-    try std.testing.expect(refine(11, 3));
-    try std.testing.expect(!refine(11, 1));
-    try std.testing.expect(!refine(500, 2));
+test "small or doubled counts and posts read their records; large ones stay sums" {
+    const play = "fm.teal.feed.play";
+    try std.testing.expect(refine(.{ .collection = play, .count = 1 }, 1));
+    try std.testing.expect(refine(.{ .collection = play, .count = 11 }, 3));
+    try std.testing.expect(!refine(.{ .collection = play, .count = 11 }, 1));
+    try std.testing.expect(!refine(.{ .collection = play, .count = 500 }, 2));
+    try std.testing.expect(refine(.{ .collection = post_collection, .count = 11 }, 1));
+    try std.testing.expect(!refine(.{ .collection = post_collection, .count = 500 }, 1));
+}
+
+test "a post by plyr's moderation account isn't a mention" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var found: std.array_hash_map.String(void) = .empty;
+    // a page of nothing else still says where the next one is
+    try std.testing.expectEqualStrings("01", (try addRecords(a, &found, post_collection,
+        \\{"records":[{"did":"did:plc:xnk7t5cvnnvzkmbf7wpss527","collection":"app.bsky.feed.post","rkey":"3n5hgssvahi2d"}],"cursor":"01"}
+    )).?);
+    try std.testing.expectEqual(@as(usize, 0), found.count());
+    _ = try addRecords(a, &found, post_collection,
+        \\{"records":[{"did":"did:plc:a","collection":"app.bsky.feed.post","rkey":"3n5h3wtgdq226"},
+        \\{"did":"did:plc:xnk7t5cvnnvzkmbf7wpss527","collection":"app.bsky.feed.post","rkey":"3n5hgssvahi2e"}],"cursor":null}
+    );
+    try std.testing.expectEqualStrings("did:plc:a/3n5h3wtgdq226", found.keys()[0]);
+    try std.testing.expectEqual(@as(usize, 1), found.count());
 }
 
 test "records page newest first, one per record or one per account" {
