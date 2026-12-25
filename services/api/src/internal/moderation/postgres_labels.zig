@@ -96,7 +96,10 @@ fn collect(allocator: std.mem.Allocator, result: *pg.Result) Error![]StoredLabel
 }
 
 /// `event_id` is the log entry that decided the label; null for a re-issue.
+/// Subscribers page by seq, so labels commit in seq order: the lock is held to
+/// the end of the caller's transaction, whichever server it runs on.
 pub fn insert(conn: *pg.Conn, label: zat.Label, event_id: ?i64) Error!void {
+    try run(conn, "SELECT pg_advisory_xact_lock(hashtext('moderation-label-seq'))");
     _ = conn.exec(insert_label, .{ label.src, label.uri, label.cid, label.val, label.neg, label.cts, label.exp, label.sig.?, event_id }) catch |err| {
         logQueryError(conn, err);
         return error.Unavailable;
@@ -365,4 +368,21 @@ test "operator labels are signed, projected, negated and served in seq order" {
     try std.testing.expectEqualStrings("sexual", carried[1].val);
     try std.testing.expect(!carried[0].neg);
     try std.testing.expectEqual(carried[1].seq, try head(pool, successor.did));
+
+    // a label can't take a later seq while an earlier one is uncommitted, or a
+    // subscriber would move past the earlier one and never see it
+    const one_server = try pool.acquire();
+    defer pool.release(one_server);
+    const another = try pool.acquire();
+    defer pool.release(another);
+    const free = "SELECT pg_try_advisory_xact_lock(hashtext('moderation-label-seq'))";
+    _ = try one_server.exec("BEGIN READ WRITE", .{});
+    try insert(one_server, try labeler.sign(arena, cover, "sexual", false, 8_000), null);
+    var during = (try another.row(free, .{})).?;
+    try std.testing.expect(!try during.get(bool, 0));
+    try during.deinit();
+    _ = try one_server.exec("COMMIT", .{});
+    var done = (try another.row(free, .{})).?;
+    try std.testing.expect(try done.get(bool, 0));
+    try done.deinit();
 }

@@ -1,4 +1,7 @@
-"""Keep Next's single stateless API Machine near its us-west-2 database."""
+"""Keep the stateless API Machines near their us-west-2 database.
+
+Any number of them may run in the region. Only a lone Machine outside it is
+moved; anything else elsewhere is left for a person to sort out."""
 
 from __future__ import annotations
 
@@ -217,12 +220,14 @@ def ensure_next_api(
     if not re.fullmatch(r"next-api-sjc-[a-z0-9]+", name):
         raise PlacementError("replacement name must identify the CI run")
     machines = _api_machines(runner)
-    if len(machines) != 1:
-        raise PlacementError("expected exactly one API Machine before relocation")
-    source = machines[0]
-    if source.region == REGION:
-        print(f"Next API already in {REGION}; no Machine changes")
+    if not machines:
+        raise PlacementError("no API Machine is running")
+    if all(machine.region == REGION for machine in machines):
+        print(f"{len(machines)} API Machine(s), all in {REGION}; no changes")
         return
+    if len(machines) != 1:
+        raise PlacementError(f"several API Machines, not all in {REGION}")
+    source = machines[0]
     if source.name == name:
         raise PlacementError("replacement name already belongs to the source")
     _require_active_region(runner)
@@ -271,7 +276,7 @@ def ensure_next_api(
         or remaining[0].region != REGION
     ):
         raise PlacementError("retirement did not leave exactly the replacement API")
-    print(f"Next API relocated to {REGION}; one API Machine remains")
+    print(f"API relocated to {REGION}")
 
 
 def main() -> None:

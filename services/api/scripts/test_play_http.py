@@ -1,4 +1,4 @@
-"""Exercise durable play receipts over HTTP against disposable Postgres."""
+"""Exercise durable play receipts over HTTP, on two servers sharing a disposable Postgres."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import concurrent.futures
 import json
 import os
 import socket
-import subprocess
 import tempfile
 import time
 import urllib.error
@@ -18,18 +17,14 @@ from typing import Any
 
 import psycopg
 
+from two_servers import two_servers
+
 ROOT = Path(__file__).resolve().parents[1]
 DATABASE_URL = "postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test"
 COLLECTION = "fm.plyr.dev.track"
 RECORD_URI = f"at://did:plc:artist/{COLLECTION}/play-http"
 SECOND_URI = f"at://did:plc:artist/{COLLECTION}/second"
 COOKIE = "plyr_play_id=abcdefghijklmnopqrstuv"
-
-
-def _unused_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
 
 
 def _prepare_database() -> None:
@@ -126,19 +121,6 @@ def _request(
             {key.lower(): value for key, value in response.headers.items()},
             json.loads(response.read()),
         )
-
-
-def _wait_until_ready(base_url: str, process: subprocess.Popen[bytes]) -> None:
-    for _ in range(100):
-        if process.poll() is not None:
-            raise RuntimeError("server exited before readiness")
-        try:
-            with urllib.request.urlopen(f"{base_url}/health", timeout=1) as response:
-                if response.status == 200:
-                    return
-        except OSError:
-            time.sleep(0.02)
-    raise TimeoutError("Zig play API did not become ready")
 
 
 def _path(occurrence: str, uri: str = RECORD_URI) -> str:
@@ -345,12 +327,9 @@ def _exercise(base_url: str) -> None:
 
 def main() -> None:
     _prepare_database()
-    port = _unused_port()
-    base_url = f"http://127.0.0.1:{port}"
     environment = {
         **os.environ,
         "MODE": "api",
-        "PORT": str(port),
         "TRACK_COLLECTION_NSID": COLLECTION,
         "LIST_COLLECTION_NSID": "fm.plyr.dev.list",
         "PROFILE_COLLECTION_NSID": "fm.plyr.dev.actor.profile",
@@ -361,27 +340,15 @@ def main() -> None:
         "DATABASE_POOL_SIZE": "4",
     }
     with tempfile.TemporaryFile() as logs:
-        process = subprocess.Popen(
-            [ROOT / "zig-out/bin/plyr-backend"],
-            cwd=ROOT,
-            env=environment,
-            stdout=subprocess.DEVNULL,
-            stderr=logs,
-        )
         try:
-            _wait_until_ready(base_url, process)
-            _exercise(base_url)
+            with two_servers(
+                ROOT / "zig-out/bin/plyr-backend", environment, logs
+            ) as port:
+                _exercise(f"http://127.0.0.1:{port}")
         except BaseException:
             logs.seek(0)
             print(logs.read().decode())
             raise
-        finally:
-            process.terminate()
-            try:
-                process.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=2)
 
 
 if __name__ == "__main__":

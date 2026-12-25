@@ -12,6 +12,11 @@
   model/protocol in `src/internal/jams/` and its persistence modules;
   do not put queue transition
   rules in socket handlers or implement them again in a store.
+- Never assume one server, in any service: what must be true lives in Postgres,
+  Redis or a Durable Object, never in one process's memory, and background work
+  is claimed or safe to run twice. Read
+  [many servers](docs/design.md#many-servers) before adding a cache, a counter,
+  a limit, a lock, a timer or a cursor.
 - Keep discovery, verification and projection distinct. Ingestion transports
   supply candidates and proofs; the projection verifier establishes authority
   before a store applies changes. Preserve atomic commit/snapshot application.
@@ -33,6 +38,9 @@ From the repository root, run `just backend check` (it needs
 also require `just backend test-postgres`; Redis coordination requires
 `just backend test-redis` and `just backend test-play-http`. Use the dedicated disposable
 services these recipes configure, never a deployment database for tests.
+
+A contract about shared state is tested on two servers at once: wrap it in
+`scripts/two_servers.py`, as `scripts/test_play_http.py` does.
 
 Test application outcomes through store interfaces and persistence semantics
 against the real adapters. For untrusted-input or state-machine changes,

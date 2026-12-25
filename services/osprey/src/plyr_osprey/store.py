@@ -15,7 +15,10 @@ holds:
   walks take on anything new.
 
 the flags for a record, its scan and the cursor move in one transaction, so a
-crash re-runs a record rather than skipping it. a record that keeps failing is
+crash re-runs a record rather than skipping it. index times are read before the
+row commits, and more than one process writes them, so a walk leaves the last
+SETTLE_US alone: past that, no earlier row can still turn up behind the cursor.
+a record that keeps failing is
 passed over after MAX_ATTEMPTS runs, so one bad file can't stall the queue. audio
 on someone else's server gets one: a dead link there must not make others wait.
 """
@@ -32,6 +35,7 @@ import psycopg2.extensions
 from plyr_osprey.image_scan import NEXT_IMAGES
 
 MAX_ATTEMPTS = 3
+SETTLE_US = 120_000_000
 
 # prod's image bucket: only prod's upload API puts covers there, and it scans them
 PROD_IMAGES = ('https://images.plyr.fm/', 'https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/')
@@ -94,7 +98,7 @@ LEFT JOIN plyr_index.actor_identities a ON a.did = r.owner_did
 SELECT_TRACKS = (
     READY_TRACKS
     + """
-WHERE (r.ready_at_us, r.record_uri) > (%(at)s, %(uri)s)
+WHERE (r.ready_at_us, r.record_uri) > (%(at)s, %(uri)s) AND r.ready_at_us <= %(settled)s
 ORDER BY r.ready_at_us, r.record_uri
 LIMIT %(limit)s
 """
@@ -174,7 +178,7 @@ SELECT c.record_uri, c.record_cid, c.owner_did, c.title, c.image_url, c.blob_cid
        coalesce(a.handle, ''), coalesce(a.display_name, '')
 FROM covers c
 LEFT JOIN plyr_index.actor_identities a ON a.did = c.owner_did
-WHERE (c.indexed_at_us, c.record_uri) > (%s, %s)
+WHERE (c.indexed_at_us, c.record_uri) > (%s, %s) AND c.indexed_at_us <= %s
 ORDER BY c.indexed_at_us, c.record_uri
 LIMIT %s
 """
@@ -373,7 +377,10 @@ def unscanned(item: Indexed, attempts: int) -> dict[str, str]:
 
 
 class Store:
-    def __init__(self, dsn: str, collection: str, list_collection: str = 'fm.plyr.list') -> None:
+    def __init__(
+        self, dsn: str, collection: str, list_collection: str = 'fm.plyr.list', settle_us: int = SETTLE_US
+    ) -> None:
+        self._settle_us = settle_us
         self._dsn = plain_dsn(dsn)
         self._collection = collection
         self._list_collection = list_collection
@@ -395,6 +402,9 @@ class Store:
     def close(self) -> None:
         if self._conn is not None and not self._conn.closed:
             self._conn.close()
+
+    def _settled(self) -> int:
+        return time.time_ns() // 1000 - self._settle_us
 
     def cursor_position(self, name: str, start_at_us: int | None = None) -> tuple[int, str]:
         """where a walk resumes. a first run starts now (or at start_at_us), not at the
@@ -418,6 +428,7 @@ class Store:
                     'held_audio': HELD_AUDIO,
                     'at': position[0],
                     'uri': position[1],
+                    'settled': self._settled(),
                     'limit': limit,
                 },
             )
@@ -474,7 +485,10 @@ class Store:
     def covers_after(self, position: tuple[int, str], limit: int) -> list[IndexedCover]:
         conn = self._connection()
         with conn, conn.cursor() as cur:
-            cur.execute(SELECT_COVERS, (self._collection, self._list_collection, position[0], position[1], limit))
+            cur.execute(
+                SELECT_COVERS,
+                (self._collection, self._list_collection, position[0], position[1], self._settled(), limit),
+            )
             rows = cur.fetchall()
             found = [
                 (uri, cid, did, title, cover_url(image, blob, did), at, handle, name)

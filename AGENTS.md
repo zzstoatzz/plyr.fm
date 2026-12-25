@@ -57,6 +57,9 @@ any new feature keeps its data.
   one exception, see [decisions](apps/ios/contributing/decisions.md)), metrics,
   moderation. Each such store needs a named owner and a recovery rule, since
   replay will not bring it back.
+- Never assume one server. Every backend service must be right with many copies
+  of it running, whichever one answers. What that allows in memory is in
+  [many servers](services/api/docs/design.md#many-servers).
 - A capability only some PDSes offer must not decide whether a basic feature
   works for an account.
 - The appview serves `fm.plyr.*` and nothing else. Add a service, store or

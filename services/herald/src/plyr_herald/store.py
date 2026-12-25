@@ -12,6 +12,10 @@ from .uploads import Upload
 
 CURSOR = 'decisions'
 BATCH = 50
+# entries are numbered before they commit, and several servers write them: one this
+# old has nothing earlier still on its way, so a cursor can't step over an entry
+SETTLED = 'e.created_at < clock_timestamp() - make_interval(secs => %s)'
+SETTLE_SECONDS = 10.0
 UPLOADS_CURSOR = 'uploads'
 # the live checks' own accounts, as services/api/src/internal/index/check_accounts.zig lists them
 CHECK_DIDS = ['did:plc:mztj7zist7lpmn535vyd535u', 'did:plc:okjj4uukiw5mzizt34xlso7p']
@@ -26,8 +30,9 @@ class Ref:
 
 
 class Store:
-    def __init__(self, conn: psycopg.Connection, dry_run: bool = False) -> None:
+    def __init__(self, conn: psycopg.Connection, dry_run: bool = False, settle_seconds: float = SETTLE_SECONDS) -> None:
         self.conn = conn
+        self.settle_seconds = settle_seconds
         self.dry_run = dry_run
 
     def commit(self) -> None:
@@ -105,19 +110,19 @@ class Store:
             'LEFT JOIN plyr_index.actor_identities si ON si.did = e.subject_uri '
             'LEFT JOIN plyr_index.actor_identities oi ON oi.did = coalesce(t.owner_did, l.owner_did) '
             'LEFT JOIN plyr_index.actor_identities ri ON ri.did = e.actor '
-            'WHERE e.id > %s AND e.action = ANY(%s) ORDER BY e.id LIMIT %s',
-            (event_id, sorted(QUEUED), BATCH),
+            f'WHERE e.id > %s AND e.action = ANY(%s) AND {SETTLED} ORDER BY e.id LIMIT %s',
+            (event_id, sorted(QUEUED), self.settle_seconds, BATCH),
         ).fetchall()
         return [Entry(*row) for row in rows]
 
     def rule_closings_after(self, event_id: int) -> tuple[list[tuple[str, int]], int]:
         """What the written rules closed since the entry, most first, and the newest entry counted."""
         rows = self.conn.execute(
-            'SELECT substr(actor, 6), count(*), max(id) FROM plyr_moderation.events '
-            "WHERE id > %s AND actor LIKE 'rule:%%' "
-            "AND action IN ('acknowledged', 'override_allow', 'override_exclude') "
+            'SELECT substr(e.actor, 6), count(*), max(e.id) FROM plyr_moderation.events e '
+            "WHERE e.id > %s AND e.actor LIKE 'rule:%%' "
+            f"AND e.action IN ('acknowledged', 'override_allow', 'override_exclude') AND {SETTLED} "
             'GROUP BY 1 ORDER BY 2 DESC, 1',
-            (event_id,),
+            (event_id, self.settle_seconds),
         ).fetchall()
         return [(rule, int(count)) for rule, count, _ in rows], max((int(r[2]) for r in rows), default=event_id)
 
@@ -138,8 +143,8 @@ class Store:
             # the decision a clear withdraws: the subject's newest decision before it
             '  (SELECT p.action FROM plyr_moderation.events p WHERE p.subject_uri = e.subject_uri AND p.id < e.id '
             "   AND p.action IN ('override_allow', 'override_exclude', 'override_clear') ORDER BY p.id DESC LIMIT 1) "
-            'FROM plyr_moderation.events e WHERE e.id > %s AND e.action = ANY(%s) ORDER BY e.id LIMIT %s',
-            (event_id, sorted(ANNOUNCED | FOLLOW_UPS), BATCH),
+            f'FROM plyr_moderation.events e WHERE e.id > %s AND e.action = ANY(%s) AND {SETTLED} ORDER BY e.id LIMIT %s',
+            (event_id, sorted(ANNOUNCED | FOLLOW_UPS), self.settle_seconds, BATCH),
         ).fetchall()
         return [
             Event(

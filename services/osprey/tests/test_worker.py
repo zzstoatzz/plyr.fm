@@ -9,7 +9,7 @@ from osprey.worker.sinks.sink.rules_sink import RulesSink
 from plyr_osprey import udfs
 from plyr_osprey.budget import PostgresBudget
 from plyr_osprey.image_scan import Verdict
-from plyr_osprey.store import MAX_ATTEMPTS, IndexedCover, Store
+from plyr_osprey.store import MAX_ATTEMPTS, SETTLE_US, IndexedCover, Store
 from plyr_osprey.tracks import CURSORS, ModerationLogSink, TrackInputStream, Walk
 from tests.conftest import MIGRATIONS, TEST_DATABASE_URL
 from tests.test_rules import NEXT_AUDIO, played_through
@@ -125,6 +125,20 @@ def test_a_first_run_starts_from_now_not_the_whole_catalog(db, engine, fingerpri
     add_track(db, 2, NEXT_AUDIO, 200)
     drain(engine, start_at_us=100)
     assert fingerprinter.scanned == [NEXT_AUDIO]
+
+
+def test_the_newest_rows_wait_for_earlier_ones_still_being_written(db, engine, fingerprinter) -> None:
+    now = time.time_ns() // 1000
+    settled = add_track(db, 1, NEXT_AUDIO, now - SETTLE_US - 1)
+    add_track(db, 2, OTHER_AUDIO, now)
+    drain(engine)
+    assert fingerprinter.scanned == [NEXT_AUDIO]
+    # indexed by a slower process, committed after the newer one: still ahead of the cursor
+    add_track(db, 3, OTHER_AUDIO, now - 1_000_000)
+    store = Store(TEST_DATABASE_URL, 'fm.plyr.track', settle_us=0)
+    found = [t.uri for t in store.tracks_after(store.cursor_position('tracks'), 10)]
+    store.close()
+    assert settled not in found and len(found) == 2
 
 
 def test_a_failing_scan_is_retried_then_passed_over(db, engine, fingerprinter) -> None:

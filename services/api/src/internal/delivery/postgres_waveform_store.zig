@@ -5,10 +5,14 @@
 //! upload gets its levels before the backfill reaches older ones. Levels
 //! belong to the audio, not the record version: an edit that keeps the audio
 //! keeps them, and one that swaps the audio mid-probe drops them.
+//!
+//! Taking a candidate claims it, as in postgres_duration_store.zig, so probers
+//! on several machines split the work.
 
 const std = @import("std");
 const pg = @import("pg");
 const audioKey = @import("postgres_duration_store.zig").audioKey;
+const claim_us = @import("postgres_duration_store.zig").claim_us;
 
 pub const Candidate = struct {
     record_uri: []const u8,
@@ -30,11 +34,12 @@ pub const Error = error{ StoreUnavailable, CorruptProjection, OutOfMemory };
 pub const PostgresWaveformStore = struct {
     pool: *pg.Pool,
 
-    /// Allocations belong to `allocator` (use an arena per batch).
+    /// Claims up to `limit` tracks for the caller. Allocations belong to
+    /// `allocator` (use an arena per batch).
     pub fn candidates(self: PostgresWaveformStore, allocator: std.mem.Allocator, now_us: i64, limit: u32) Error![]Candidate {
         const conn = self.pool.acquire() catch return error.StoreUnavailable;
         defer self.pool.release(conn);
-        var result = conn.query(candidate_query, .{ now_us, @as(i64, limit) }) catch |err| {
+        var result = conn.query(candidate_query, .{ now_us, @as(i64, limit), claim_us }) catch |err| {
             logError(conn, "waveform candidate query failed", err);
             return error.StoreUnavailable;
         };
@@ -75,10 +80,9 @@ pub const PostgresWaveformStore = struct {
         defer self.pool.release(conn);
         _ = conn.exec(failure_query, .{
             candidate.record_uri,
-            candidate.record_cid,
+            candidate.audio_key,
             reason[0..@min(reason.len, 255)],
             now_us,
-            candidate.audio_key,
         }) catch |err| {
             logError(conn, "waveform failure write failed", err);
             return error.StoreUnavailable;
@@ -123,8 +127,11 @@ fn logError(conn: *pg.Conn, message: []const u8, err: anyerror) void {
 // Private (space) audio is never fetched: only versions that play from a
 // public URL, the mirrored copy first.
 const candidate_query =
-    \\SELECT v.record_uri, v.record_cid, COALESCE(d.origin_url, v.audio_url),
-++ " " ++ audioKey("v") ++ "\n" ++
+    \\WITH due AS (
+    \\SELECT v.record_uri, v.record_cid, COALESCE(d.origin_url, v.audio_url) AS audio_url,
+++ " " ++ audioKey("v") ++ " AS audio_key, v.indexed_at_us,\n" ++
+    \\  (w.record_uri IS NOT NULL AND w.audio_key IS NOT DISTINCT FROM
+++ " " ++ audioKey("v") ++ ") AS tried\n" ++
     \\FROM plyr_index.track_records AS v
     \\JOIN plyr_index.account_availability AS aa
     \\  ON aa.repo_did = v.owner_did AND aa.available
@@ -142,9 +149,29 @@ const candidate_query =
     \\  AND (w.record_uri IS NULL OR w.audio_key IS DISTINCT FROM
 ++ " " ++ audioKey("v") ++ "\n" ++
     \\    OR (w.levels IS NULL AND w.next_attempt_us <= $1))
-    \\ORDER BY (w.record_uri IS NOT NULL AND w.audio_key IS NOT DISTINCT FROM
-++ " " ++ audioKey("v") ++ "), v.indexed_at_us DESC, v.record_uri\n" ++
+    \\ORDER BY tried, v.indexed_at_us DESC, v.record_uri
     \\LIMIT $2
+    \\), claimed AS (
+    \\  INSERT INTO plyr_index.track_waveforms AS kept (
+    \\    record_uri, record_cid, audio_key, attempts, next_attempt_us, observed_at_us
+    \\  )
+    \\  SELECT record_uri, record_cid, audio_key, 0, $1::bigint + $3::bigint, $1 FROM due ORDER BY record_uri
+    \\  ON CONFLICT (record_uri) DO UPDATE SET
+    \\    record_cid = EXCLUDED.record_cid,
+    \\    audio_key = EXCLUDED.audio_key,
+    \\    fps = NULL,
+    \\    bands = NULL,
+    \\    levels = NULL,
+    \\    attempts = CASE WHEN kept.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key THEN kept.attempts ELSE 0 END,
+    \\    next_attempt_us = EXCLUDED.next_attempt_us,
+    \\    observed_at_us = EXCLUDED.observed_at_us
+    \\  WHERE kept.audio_key IS DISTINCT FROM EXCLUDED.audio_key
+    \\    OR (kept.levels IS NULL AND kept.next_attempt_us <= $1)
+    \\  RETURNING record_uri
+    \\)
+    \\SELECT due.record_uri, due.record_cid, due.audio_url, due.audio_key
+    \\FROM due JOIN claimed USING (record_uri)
+    \\ORDER BY due.tried, due.indexed_at_us DESC, due.record_uri
 ;
 
 // Writes only while the measured audio is still the track's audio.
@@ -170,29 +197,19 @@ const measured_query =
 
 // Exponential backoff from ten minutes, capped at a week, or at a day for a
 // file that is gone, which costs nothing to ask for. `attempts` counts the same
-// failure of the same audio in a row, so another failure or new audio starts
-// over: broken_audio.zig takes three alike as a verdict.
+// failure of the same audio in a row, so another failure starts over:
+// broken_audio.zig takes three alike as a verdict. The candidate's claim made
+// the row; levels or newer audio that landed since stay.
 const failure_query =
-    \\INSERT INTO plyr_index.track_waveforms (
-    \\  record_uri, record_cid, audio_key, fps, bands, levels, attempts, next_attempt_us, last_error, observed_at_us
-    \\) VALUES ($1, $2, $5, NULL, NULL, NULL, 1, $4::bigint + 600000000, $3, $4)
-    \\ON CONFLICT (record_uri) DO UPDATE SET
-    \\  record_cid = EXCLUDED.record_cid,
-    \\  audio_key = EXCLUDED.audio_key,
-    \\  fps = NULL,
-    \\  bands = NULL,
-    \\  levels = NULL,
-    \\  attempts = CASE WHEN track_waveforms.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key
-    \\      AND track_waveforms.last_error IS NOT DISTINCT FROM EXCLUDED.last_error
-    \\    THEN track_waveforms.attempts + 1 ELSE 1 END,
+    \\UPDATE plyr_index.track_waveforms SET
+    \\  attempts = CASE WHEN last_error = $3 THEN attempts + 1 ELSE 1 END,
     \\  next_attempt_us = $4::bigint + LEAST(
-    \\    CASE EXCLUDED.last_error WHEN 'AudioGone' THEN 86400000000 ELSE 604800000000 END,
-    \\    600000000 * power(2, LEAST(16, CASE WHEN track_waveforms.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key
-    \\        AND track_waveforms.last_error IS NOT DISTINCT FROM EXCLUDED.last_error
-    \\      THEN track_waveforms.attempts ELSE 0 END))::bigint
+    \\    CASE $3::text WHEN 'AudioGone' THEN 86400000000 ELSE 604800000000 END,
+    \\    600000000 * power(2, LEAST(16, CASE WHEN last_error = $3 THEN attempts ELSE 0 END))::bigint
     \\  ),
-    \\  last_error = EXCLUDED.last_error,
-    \\  observed_at_us = EXCLUDED.observed_at_us
+    \\  last_error = $3,
+    \\  observed_at_us = $4
+    \\WHERE record_uri = $1 AND audio_key = $2 AND levels IS NULL
 ;
 
 // Only levels measured from the audio the track plays now.
@@ -261,14 +278,17 @@ test "the prober measures new tracks first, backs off, and starts over for new a
     try std.testing.expectEqualStrings("at://a/old", first[2].record_uri);
 
     try std.testing.expect(try store.recordMeasured(first[0], .{ .fps = 20, .bands = 4, .levels = &.{ 1, 2, 3, 4 } }, 1000));
+    // a slower prober's failure doesn't undo another's levels
+    try store.recordFailure(first[0], "AudioUnavailable", 1000);
     try store.recordFailure(first[1], "AudioUnavailable", 1000);
     const read = (try store.get(arena, "at://a/new")).?;
     try std.testing.expectEqualStrings("cidn", read.cid);
     try std.testing.expectEqualSlices(u8, &.{ 1, 2, 3, 4 }, read.waveform.levels);
     try std.testing.expect((try store.get(arena, "at://a/blob")) == null);
 
-    // measured and backing-off versions wait; the rest come round again
-    const second = try store.candidates(arena, 2000, 10);
+    // measured, claimed and backing-off versions wait; a claim nobody finished lapses
+    try std.testing.expectEqual(@as(usize, 0), (try store.candidates(arena, 2000, 10)).len);
+    const second = try store.candidates(arena, 1000 + claim_us, 10);
     try std.testing.expectEqual(@as(usize, 1), second.len);
     try std.testing.expectEqualStrings("at://a/old", second[0].record_uri);
     const later = try store.candidates(arena, 1000 + 600000000, 10);

@@ -128,6 +128,13 @@ def test_already_placed_is_a_read_only_noop() -> None:
     assert len(runner.calls) == 1
 
 
+def test_several_machines_in_the_region_are_left_alone() -> None:
+    runner = FakeRunner()
+    runner.machines = deepcopy([NEW, _machine("spare", "sjc"), INGESTER])
+    ensure_next_api(NAME, runner)
+    assert len(runner.calls) == 1
+
+
 @pytest.mark.parametrize("failure", ["unhealthy", "clone", "flap"])
 def test_failed_replacement_is_removed_with_original_retained(failure: str) -> None:
     runner = FakeRunner(failure=failure)
@@ -150,11 +157,13 @@ def test_failed_retirement_keeps_healthy_replacement_for_recovery() -> None:
 
 
 @pytest.mark.parametrize(
-    "case", ["multiple", "volume", "metadata", "no-service", "malformed"]
+    "case", ["none", "multiple", "volume", "metadata", "no-service", "malformed"]
 )
 def test_unsafe_topology_is_rejected_before_any_mutation(case: str) -> None:
     runner = FakeRunner()
-    if case == "multiple":
+    if case == "none":
+        runner.machines = [deepcopy(INGESTER)]
+    elif case == "multiple":
         runner.machines.append(deepcopy(NEW))
     elif case == "volume":
         runner.machines[0]["config"]["mounts"] = [{"volume": "stateful"}]

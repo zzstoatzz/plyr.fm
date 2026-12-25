@@ -1,16 +1,15 @@
 """Verify com.atproto.label.subscribeLabels through the real API on a disposable database.
 
 A consumer (Bluesky's appview, say) gets the labeler's labels as #labels
-frames in seq order, only those signed as the labeler's DID; a new label
-arrives without reconnecting; a cursor past the newest label is refused with
-FutureCursor.
+frames in seq order, only those signed as the labeler's DID, from whichever of
+two servers it reaches; a new label arrives without reconnecting; a cursor
+past the newest label is refused with FutureCursor.
 """
 
 from __future__ import annotations
 
 import asyncio
 import os
-import subprocess
 import tempfile
 import uuid
 from urllib.parse import urlsplit, urlunsplit
@@ -20,8 +19,8 @@ import psycopg
 import websockets
 from psycopg import sql
 
-from bench_http import _unused_port, _wait_until_ready
 from test_read_http import ADMIN_URL, ROOT, _prepare
+from two_servers import two_servers
 
 ADMIN = os.environ.get("PLYR_ZIG_ADMIN_URL", ADMIN_URL)
 LABELER = "did:web:labels.test"
@@ -113,11 +112,9 @@ async def scenario(port: int, db: psycopg.Connection) -> None:
 
 
 def exercise(database_url: str) -> None:
-    port = _unused_port()
     environment = {
         **os.environ,
         "MODE": "api",
-        "PORT": str(port),
         "INDEX_MODE": "required",
         "DATABASE_URL": database_url,
         "DATABASE_POOL_SIZE": "2",
@@ -137,17 +134,13 @@ def exercise(database_url: str) -> None:
         tempfile.TemporaryFile() as logs,
         psycopg.connect(database_url, autocommit=True) as db,
     ):
-        process = subprocess.Popen([binary], env=environment, stdout=logs, stderr=logs)
         try:
-            _wait_until_ready(port, process)
-            asyncio.run(scenario(port, db))
+            with two_servers(binary, environment, logs) as port:
+                asyncio.run(scenario(port, db))
         except BaseException:
             logs.seek(0)
             print(logs.read().decode(errors="replace")[-4000:])
             raise
-        finally:
-            process.terminate()
-            process.wait(timeout=10)
     print("label stream contract passed")
 
 

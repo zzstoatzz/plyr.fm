@@ -70,7 +70,7 @@ def store():
         for name in ('0066_add_herald_posts.sql', '0076_count_uploads_once.sql'):
             conn.execute((MIGRATIONS / name).read_text())
         conn.commit()
-        yield Store(conn)
+        yield Store(conn, settle_seconds=0)
 
 
 def log(store: Store, action: str, subject: str = TRACK, **fields: Any) -> None:
@@ -79,6 +79,16 @@ def log(store: Store, action: str, subject: str = TRACK, **fields: Any) -> None:
         (subject, action, fields.get('reason'), fields.get('label_value'), fields.get('actor', 'did:plc:op')),
     )
     store.conn.commit()
+
+
+def test_an_entry_waits_until_nothing_earlier_can_still_commit(store):
+    store.cursor()
+    store.settle_seconds = 30
+    log(store, 'override_exclude')
+    log(store, 'reported')
+    assert store.events_after(0) == [] and store.queue_entries_after(0) == []
+    store.conn.execute("UPDATE plyr_moderation.events SET created_at = created_at - interval '31 seconds'")
+    assert len(store.events_after(0)) == 1 and len(store.queue_entries_after(0)) == 1
 
 
 def test_first_run_starts_at_the_newest_entry(store):

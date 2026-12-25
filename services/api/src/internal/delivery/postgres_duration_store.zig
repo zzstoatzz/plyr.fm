@@ -5,6 +5,9 @@
 //! still backing off. A measurement belongs to the audio, not the record
 //! version: an edit that keeps the audio keeps it, and one that swaps the
 //! audio mid-probe drops it.
+//!
+//! Taking a candidate claims it for `claim_us`, so probers on several machines
+//! split the work. A prober that dies leaves claims that lapse.
 
 const std = @import("std");
 const pg = @import("pg");
@@ -26,6 +29,10 @@ pub fn audioKey(comptime t: []const u8) []const u8 {
 
 pub const Error = error{ StoreUnavailable, CorruptProjection, OutOfMemory };
 
+/// Longer than a batch usually takes. One that outlives its claim is only
+/// measured twice: results are written per audio, whoever has them first.
+pub const claim_us: i64 = 2 * std.time.us_per_min;
+
 /// The running time reads use for track alias `t`: the record's own, else the
 /// prober's measurement of the same audio.
 pub fn effectiveDuration(comptime t: []const u8) []const u8 {
@@ -37,11 +44,12 @@ pub fn effectiveDuration(comptime t: []const u8) []const u8 {
 pub const PostgresDurationStore = struct {
     pool: *pg.Pool,
 
-    /// Allocations belong to `allocator` (use an arena per batch).
+    /// Claims up to `limit` tracks for the caller. Allocations belong to
+    /// `allocator` (use an arena per batch).
     pub fn candidates(self: PostgresDurationStore, allocator: std.mem.Allocator, now_us: i64, limit: u32) Error![]Candidate {
         const conn = self.pool.acquire() catch return error.StoreUnavailable;
         defer self.pool.release(conn);
-        var result = conn.query(candidate_query, .{ now_us, @as(i64, limit) }) catch |err| {
+        var result = conn.query(candidate_query, .{ now_us, @as(i64, limit), claim_us }) catch |err| {
             logError(conn, "duration candidate query failed", err);
             return error.StoreUnavailable;
         };
@@ -80,10 +88,9 @@ pub const PostgresDurationStore = struct {
         defer self.pool.release(conn);
         _ = conn.exec(failure_query, .{
             candidate.record_uri,
-            candidate.record_cid,
+            candidate.audio_key,
             reason[0..@min(reason.len, 255)],
             now_us,
-            candidate.audio_key,
         }) catch |err| {
             logError(conn, "duration failure write failed", err);
             return error.StoreUnavailable;
@@ -104,10 +111,12 @@ fn logError(conn: *pg.Conn, message: []const u8, err: anyerror) void {
 }
 
 // Private (space) audio is never fetched: only versions that play from a
-// public URL, the mirrored copy first.
+// public URL, the mirrored copy first. The claim checks again that the row is
+// due: a caller that waited on another's claim finds it taken and drops it.
 const candidate_query =
-    \\SELECT v.record_uri, v.record_cid, COALESCE(d.origin_url, v.audio_url),
-++ " " ++ audioKey("v") ++ "\n" ++
+    \\WITH due AS (
+    \\SELECT v.record_uri, v.record_cid, COALESCE(d.origin_url, v.audio_url) AS audio_url,
+++ " " ++ audioKey("v") ++ " AS audio_key, m.attempts\n" ++
     \\FROM plyr_index.track_records AS v
     \\JOIN plyr_index.account_availability AS aa
     \\  ON aa.repo_did = v.owner_did AND aa.available
@@ -128,6 +137,25 @@ const candidate_query =
     \\    OR (m.duration_seconds IS NULL AND m.next_attempt_us <= $1))
     \\ORDER BY m.attempts NULLS FIRST, v.record_uri
     \\LIMIT $2
+    \\), claimed AS (
+    \\  INSERT INTO plyr_index.track_measured_durations AS kept (
+    \\    record_uri, record_cid, audio_key, attempts, next_attempt_us, observed_at_us
+    \\  )
+    \\  SELECT record_uri, record_cid, audio_key, 0, $1::bigint + $3::bigint, $1 FROM due ORDER BY record_uri
+    \\  ON CONFLICT (record_uri) DO UPDATE SET
+    \\    record_cid = EXCLUDED.record_cid,
+    \\    audio_key = EXCLUDED.audio_key,
+    \\    duration_seconds = NULL,
+    \\    attempts = CASE WHEN kept.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key THEN kept.attempts ELSE 0 END,
+    \\    next_attempt_us = EXCLUDED.next_attempt_us,
+    \\    observed_at_us = EXCLUDED.observed_at_us
+    \\  WHERE kept.audio_key IS DISTINCT FROM EXCLUDED.audio_key
+    \\    OR (kept.duration_seconds IS NULL AND kept.next_attempt_us <= $1)
+    \\  RETURNING record_uri
+    \\)
+    \\SELECT due.record_uri, due.record_cid, due.audio_url, due.audio_key
+    \\FROM due JOIN claimed USING (record_uri)
+    \\ORDER BY due.attempts NULLS FIRST, due.record_uri
 ;
 
 // Writes only while the measured audio is still the track's audio.
@@ -149,24 +177,15 @@ const measured_query =
     \\  observed_at_us = EXCLUDED.observed_at_us
 ;
 
-// Exponential backoff from ten minutes, capped at a week; new audio starts over.
+// Exponential backoff from ten minutes, capped at a week. The candidate's
+// claim made the row; a measurement or newer audio that landed since stays.
 const failure_query =
-    \\INSERT INTO plyr_index.track_measured_durations (
-    \\  record_uri, record_cid, audio_key, duration_seconds, attempts, next_attempt_us, last_error, observed_at_us
-    \\) VALUES ($1, $2, $5, NULL, 1, $4::bigint + 600000000, $3, $4)
-    \\ON CONFLICT (record_uri) DO UPDATE SET
-    \\  record_cid = EXCLUDED.record_cid,
-    \\  audio_key = EXCLUDED.audio_key,
-    \\  duration_seconds = NULL,
-    \\  attempts = CASE WHEN track_measured_durations.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key
-    \\    THEN track_measured_durations.attempts + 1 ELSE 1 END,
-    \\  next_attempt_us = $4::bigint + LEAST(
-    \\    604800000000,
-    \\    600000000 * power(2, LEAST(16, CASE WHEN track_measured_durations.audio_key IS NOT DISTINCT FROM EXCLUDED.audio_key
-    \\      THEN track_measured_durations.attempts ELSE 0 END))::bigint
-    \\  ),
-    \\  last_error = EXCLUDED.last_error,
-    \\  observed_at_us = EXCLUDED.observed_at_us
+    \\UPDATE plyr_index.track_measured_durations SET
+    \\  attempts = attempts + 1,
+    \\  next_attempt_us = $4::bigint + LEAST(604800000000, 600000000 * power(2, LEAST(16, attempts))::bigint),
+    \\  last_error = $3,
+    \\  observed_at_us = $4
+    \\WHERE record_uri = $1 AND audio_key = $2 AND duration_seconds IS NULL
 ;
 
 /// The measured-duration table, for tests whose queries read a track's running time.
@@ -226,13 +245,21 @@ test "the prober measures, backs off, and starts over for new audio" {
     try std.testing.expectEqualStrings("at://a/blob", first[1].record_uri);
     try std.testing.expectEqualStrings("https://cdn.example/audio/bafyblob2", first[1].audio_url);
 
+    // a second machine asking now gets nothing: these are claimed
+    try std.testing.expectEqual(@as(usize, 0), (try store.candidates(arena.allocator(), 1_500, 10)).len);
+
     try std.testing.expect(try store.recordMeasured(first[0], 3766, 2_000));
+    // a slower prober's failure doesn't undo a measurement
+    try store.recordFailure(first[0], "AudioUnavailable", 2_100);
     try store.recordFailure(first[1], "Unsupported", 2_000);
     try std.testing.expectEqual(@as(usize, 0), (try store.candidates(arena.allocator(), 3_000, 10)).len);
     // the failure comes due after its backoff
     const retry = try store.candidates(arena.allocator(), 2_000 + 600_000_000, 10);
     try std.testing.expectEqual(@as(usize, 1), retry.len);
     try std.testing.expectEqualStrings("at://a/blob", retry[0].record_uri);
+    // a prober that died with it leaves a claim that lapses
+    const lapsed = try store.candidates(arena.allocator(), 2_000 + 600_000_000 + claim_us, 10);
+    try std.testing.expectEqual(@as(usize, 1), lapsed.len);
 
     var read = (try pool.row("SELECT " ++ comptime effectiveDuration("v") ++ " FROM plyr_index.track_records AS v WHERE v.record_uri = 'at://a/1'", .{})).?;
     try std.testing.expectEqual(@as(?i64, 3766), try read.get(?i64, 0));

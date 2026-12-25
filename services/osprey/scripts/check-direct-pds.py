@@ -28,6 +28,8 @@ from pathlib import Path
 
 import psycopg2
 
+from plyr_osprey.store import SETTLE_US
+
 HERE = Path(__file__).parent
 COLLECTION = 'fm.plyr.track'
 WAIT_SECONDS = 600
@@ -146,6 +148,8 @@ def main() -> None:
             (uri,),
             'verified copy',
         )
+        # the worker leaves what was indexed this recently for its next run
+        time.sleep(SETTLE_US / 1_000_000 + 5)
         subprocess.run([str(HERE / 'run')], check=True, env={**os.environ, 'OSPREY_DRAIN_ONCE': 'true'})
         with conn, conn.cursor() as cur:
             cur.execute('SELECT audio_url, recordings_found FROM plyr_moderation.scans WHERE record_uri = %s', (uri,))

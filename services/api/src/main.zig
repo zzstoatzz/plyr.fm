@@ -454,13 +454,11 @@ test {
     _ = @import("internal/index/search_store.zig");
     _ = @import("internal/index/postgres_search_store.zig");
     _ = @import("internal/index/postgres_verified_list_store.zig");
-    _ = @import("internal/metrics/play_dedup_store.zig");
     _ = @import("internal/metrics/play_metric_store.zig");
     _ = @import("internal/metrics/artist_metric_store.zig");
     _ = @import("internal/metrics/postgres_play_metric_store.zig");
     _ = @import("internal/metrics/postgres_artist_metric_store.zig");
     _ = @import("internal/metrics/postgres_platform_stats_store.zig");
-    _ = @import("internal/metrics/redis_play_dedup_store.zig");
     _ = @import("internal/identity/playlist_id.zig");
     _ = @import("internal/identity/scoped_record_cursor.zig");
     _ = @import("internal/cache/lru.zig");

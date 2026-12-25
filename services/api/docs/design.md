@@ -70,10 +70,39 @@ The ingester process also runs the audio mirror, the duration and waveform
 probes, the handle and avatar refresher, the access-record refresh and the label
 sync. [Structure](structure.md) says which tables each one writes.
 
+## many servers
+
+Every service, not only this one, must be right with any number of copies
+running, whichever one a request reaches. Two versions also run side by side
+during every deploy.
+
+| | where it may live |
+|---|---|
+| counts, locks, who is present, once-only checks, limits on a person | Postgres, Redis or a Durable Object |
+| a copy kept to answer faster | memory, if every server may be behind by a stated time and nobody is harmed meanwhile. The comment beside it says how long |
+| a cap that protects the machine itself (connections, uploads at once) | memory. It is never a promise about a person: with N servers it allows N times as much |
+| a live connection's own state | memory, if a client that reconnects to another server loses nothing |
+
+A cached yes is not good enough where a no matters: a refused sign-in key, a
+takedown or a withdrawn purchase is read again, or the wait is short and written
+down.
+
+- Background work claims its rows with a lease that lapses, as
+  `account_reconciler` and the duration and waveform probes do, or does no harm
+  when two servers do it at once, as the audio mirror does. A late failure never
+  overwrites another server's success.
+- A cursor over a sequence or a clock can step over a row that was numbered
+  first and committed last. Commit in order under a lock, as labels do, or leave
+  the newest rows for the next pass, as the rules worker and the herald do.
+- Deploy scripts and health checks accept any number of machines.
+
+Postgres, Redis, the PDS and the radio gateway's own database are stores: one of
+each is fine, and a service that needs one says what happens when it is down.
+
 ## the api
 
 Reads are XRPC methods under `fm.plyr.unspecced.*`. They answer any origin and
 need no sign-in. Notifications, moderation, space access and uploads take a
 service JWT that the caller's own PDS signed for that method.
 
-`/health` means the process is up. `/ready` also needs the index. Fly checks `/health`: there is one machine, so failing a check only takes the api away.
+`/health` means the process is up. `/ready` also needs the index. Fly checks `/health`: every server shares the database, so failing `/ready` would take them all out at once.
