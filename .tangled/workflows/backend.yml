@@ -45,7 +45,8 @@ cache:
 steps:
   - name: box
     command: |
-      .tangled/ci/box checked backend.yml services/api packages/core scripts
+      # new branches start from the packages main saved, so main doesn't skip before it has some to save
+      [[ ! -d /var/tmp/cache/zig-local ]] || .tangled/ci/box checked backend.yml services/api packages/core scripts
       # the harnesses have a database of their own, so they run beside the tests
       .tangled/ci/box each "up backend.yml" "postgres 5435 zig_test" "postgres 5436 zig_test" "redis 6380"
   # compiled off this machine, while the tests run, so main only has to start it
