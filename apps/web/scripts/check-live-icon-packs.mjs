@@ -61,6 +61,8 @@ try {
     await main.getByRole('button', { name: 'change search', exact: true }).click();
     await main.getByRole('button', { name: 'draw one' }).click();
     const pad = page.frameLocator('iframe[title="drawing pad"]');
+    // until the pad has loaded, its paper is full size and takes no strokes
+    await (await (await page.locator('iframe[title="drawing pad"]').elementHandle()).contentFrame()).waitForLoadState();
     const paper = await pad.locator('#pad').boundingBox();
     await page.mouse.move(paper.x + paper.width * 0.2, paper.y + paper.height * 0.2);
     await page.mouse.down();
