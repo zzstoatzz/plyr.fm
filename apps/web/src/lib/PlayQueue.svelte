@@ -317,7 +317,7 @@
 				<button class="icon-button" type="button" aria-label={player.jam ? 'Open Jam' : 'Start a Jam'} title={player.jam ? 'Open Jam' : 'Start a Jam'} onclick={openJam}><Icon name="users" size={18} /></button>
 			{/if}
 			{#if player.current && !player.liveStation}
-				{#if picks.length > 1}<button class="icon-button" type="button" aria-label="shuffle up next" title="shuffle up next" onclick={() => player.shuffle()}><Icon name="shuffle" size={18} /></button>{/if}
+				{#if player.canShuffle}<button class="icon-button" type="button" aria-label="shuffle up next" title="shuffle up next" onclick={() => player.shuffle()}><Icon name="shuffle" size={18} /></button>{/if}
 				{#if picks.length}
 					<button class="icon-button" type="button" aria-label="clear your queued tracks" title="clear your queued tracks" onclick={() => player.clear()}><Icon name="trash" size={18} /></button>
 				{/if}

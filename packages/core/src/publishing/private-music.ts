@@ -40,7 +40,7 @@ export function editPrivateQueue(tracks: Track[], index: number, edit: { action:
   const state = { entries: tracks.map((track, at) => ({ key: String(at), track })), index };
   const next = edit.action === 'remove' ? queue.removeEntry(state, edit.at)
     : edit.action === 'move' ? queue.moveEntry(state, edit.from, edit.to)
-      : edit.action === 'clear' ? queue.clearPicks(state) : queue.shufflePicks(state);
+      : edit.action === 'clear' ? queue.clearPicks(state) : queue.shuffleChosen(state);
   return next.entries.map(entry => entry.track);
 }
 

@@ -331,10 +331,14 @@ export class PersonalQueue {
       }
       case 'clearPicks': return queue.clearPicks(state);
       case 'shufflePicks': {
-        const picks = state.entries.slice(state.index + 1, queue.explicitEnd(state));
-        const byKey = new Map(picks.map(entry => [entry.key, entry]));
-        const ordered = intent.queue.flatMap(ref => { const entry = byKey.get(ref.key); byKey.delete(ref.key); return entry ? [entry] : []; });
-        return { ...state, entries: [...state.entries.slice(0, state.index + 1), ...ordered, ...byKey.values(), ...state.entries.slice(queue.explicitEnd(state))] };
+        const picks = queue.explicitEnd(state), end = queue.chosenEnd(state);
+        const inOrder = (entries: queue.QueueEntry<Track>[]) => {
+          const byKey = new Map(entries.map(entry => [entry.key, entry]));
+          const ordered = intent.queue.flatMap(ref => { const entry = byKey.get(ref.key); byKey.delete(ref.key); return entry ? [entry] : []; });
+          return [...ordered, ...byKey.values()];
+        };
+        return { ...state, entries: [...state.entries.slice(0, state.index + 1), ...inOrder(state.entries.slice(state.index + 1, picks)),
+          ...inOrder(state.entries.slice(picks, end)), ...state.entries.slice(end)] };
       }
       case 'setContinuation': return intent.keepPlaying ? state : queue.trimGenerated(state);
       default: return state;

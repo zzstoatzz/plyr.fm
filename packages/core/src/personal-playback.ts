@@ -932,7 +932,7 @@ export function createPersonalPlayback(options: Options) {
       edit({ action: 'moveEntry', entryKey: entries[from].key, beforeKey: entries[from < to ? to + 1 : to]?.key ?? null });
     },
     clear: () => edit({ action: 'clearPicks' }),
-    shuffle: () => { const current = session; if (current) edit({ action: 'shufflePicks', queue: queue.shufflePicks(current.state).entries.slice(current.state.index + 1, queue.explicitEnd(current.state)).map(entry => queueReference(entry.track, entry.key)) }); },
+    shuffle: () => { const current = session; if (current && queue.canShuffle(current.state)) edit({ action: 'shufflePicks', queue: queue.shuffleChosen(current.state).entries.slice(current.state.index + 1, queue.chosenEnd(current.state)).map(entry => queueReference(entry.track, entry.key)) }); },
     setRepeat: (repeat: QueueCheckpoint['repeat']) => { playback().setRepeat(repeat); edit({ action: 'setRepeat', repeat }); },
     suspend, restore,
   };

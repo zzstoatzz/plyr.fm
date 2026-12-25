@@ -184,6 +184,30 @@ async function sections(browser, origin) {
   await context.close();
 }
 
+// shuffle reaches the rest of the album you started, and isn't offered when only suggestions are left
+async function shuffle(browser, origin) {
+  const { context, page } = await setup(browser, 1280, 900, { scheme: 'dark' });
+  await page.goto(`${origin}/u/${tracks[0].artist.did}`);
+  await page.getByRole('button', { name: /^play /i }).first().click();
+  await page.getByTestId('player-dock').getByRole('button', { name: 'Open now playing' }).click();
+  const button = page.getByRole('dialog').getByRole('button', { name: 'Shuffle queue' }).first();
+  await button.waitFor();
+  assert.equal(await button.isEnabled(), true, 'an album has an order to change');
+  await button.click();
+  await page.waitForTimeout(300);
+  await page.goto(`${origin}/queue`);
+  const rows = page.locator('li.upcoming');
+  await rows.nth(1).waitFor();
+  await page.getByRole('button', { name: /^show \d+ more/ }).click();
+  const before = await titles(rows);
+  await page.getByRole('button', { name: 'shuffle up next' }).first().click();
+  for (let press = 0; press < 5 && String(await titles(rows)) === String(before); press++) await page.getByRole('button', { name: 'shuffle up next' }).first().click();
+  const after = await titles(rows);
+  assert.notDeepEqual(after, before, 'the album plays in a new order');
+  assert.deepEqual([...after].sort(), [...before].sort(), 'and nothing is lost');
+  await context.close();
+}
+
 (async()=>{
  const browser = await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});
  try {
@@ -192,6 +216,8 @@ async function sections(browser, origin) {
   console.log('phone: queued toast opens the queue, handle drag, hold-and-drag and swipe removal passed');
   await sections(browser, origin);
   console.log('phone: rows cross the keep playing label without covering it and land where the drag showed');
+  await shuffle(browser, origin);
+  console.log('desktop: shuffle reaches the rest of an album or artist page');
   await desktop(browser, origin);
   console.log('desktop: right-click menu, play next, toast opens the panel, row drag passed');
  } finally {await close();await browser.close();}

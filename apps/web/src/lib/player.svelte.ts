@@ -7,6 +7,7 @@ import { ListeningSession } from '@plyr/next-core/listening-session';
 import { createPersonalPlayback, type PersonalPlaybackTarget } from '@plyr/next-core/personal-playback';
 import { createQueueAdmission } from '@plyr/next-core/personal-queue-join';
 import { deviceLabel } from '@plyr/next-core/device-label';
+import { canShuffle } from '@plyr/next-core/queue-state';
 import { keepPlayingSource } from '@plyr/next-core/keep-playing';
 import { blockedSet } from './blocked-accounts';
 import type { createJamPlayback, ActiveJam } from '@plyr/next-core/jam-playback';
@@ -639,6 +640,9 @@ class Player {
 		if (this.#jam?.editQueue((items, index) => ({ queue: items.slice(0, index + 1), index }))) return;
 		if (this.privateMode) this.queue = editPrivateQueue(this.queue, this.index, { action: 'clear' });
 		else this.#model.clear();
+	}
+	get canShuffle() {
+		return !this.liveStation && canShuffle({ entries: this.queue, index: this.index, tail: this.localMode ? undefined : this.snapshot.state.tail });
 	}
 	shuffle() {
 		if (this.liveStation) return;

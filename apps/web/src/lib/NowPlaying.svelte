@@ -172,7 +172,7 @@
 				{#if !player.privateMode && !player.liveStation}<p class="meta" data-testid="now-playing-meta">{compactCount(current.metrics.play_count)} {current.metrics.play_count === 1 ? 'play' : 'plays'} · added {shortDate(current.metadata.created_at)}</p>{/if}
 				<div class="position">{#if player.liveStation}<LiveProgress />{:else}<Scrub stacked chapters={chapters.chapters} {chapter} />{/if}</div>
 				<div class="commands" class:live={!!player.liveStation}>
-					{#if !player.liveStation}<button class="icon-button flank" type="button" aria-label="Shuffle queue" onclick={() => player.shuffle()}><Icon name="shuffle" size={20} /></button>{/if}
+					{#if !player.liveStation}<button class="icon-button flank" type="button" aria-label="Shuffle queue" disabled={!player.canShuffle} onclick={() => player.shuffle()}><Icon name="shuffle" size={20} /></button>{/if}
 					<Transport />
 					{#if !player.liveStation}<button class="icon-button flank" type="button" aria-label={`Repeat ${player.repeat}`} aria-pressed={player.repeat !== 'off'} onclick={() => player.cycleRepeat()}><Icon name="repeat" size={20} /></button>{/if}
 				</div>
@@ -212,7 +212,7 @@
 			{/if}
 			{#if !player.liveStation}
 				<div class="options">
-					<button class="icon-button" type="button" aria-label="Shuffle queue" onclick={() => player.shuffle()}><Icon name="shuffle" size={20} /></button>
+					<button class="icon-button" type="button" aria-label="Shuffle queue" disabled={!player.canShuffle} onclick={() => player.shuffle()}><Icon name="shuffle" size={20} /></button>
 					<button class="icon-button" type="button" aria-label={`Repeat ${player.repeat}`} aria-pressed={player.repeat !== 'off'} onclick={() => player.cycleRepeat()}><Icon name="repeat" size={20} /></button>
 				</div>
 			{/if}

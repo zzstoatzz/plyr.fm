@@ -6,7 +6,10 @@ export const MAX_QUEUE_TRACKS = 200;
 
 export function emptyQueue<T>(): QueueState<T> { return { entries: [], index: -1 }; }
 
-export function explicitEnd<T>(state: QueueState<T>): number {
+/** Enough of a queue to tell where its parts end. */
+type QueueShape = { entries: readonly unknown[]; index: number; tail?: QueueTail };
+
+export function explicitEnd(state: QueueShape): number {
   return Math.max(state.index + 1, state.tail?.from ?? state.entries.length);
 }
 
@@ -72,11 +75,25 @@ export function moveEntry<T>(state: QueueState<T>, from: number, to: number): Qu
   return { ...state, entries, ...(state.tail ? { tail: { ...state.tail, from: boundary + Number(from >= boundary && to <= boundary) } } : {}) };
 }
 
-export function shufflePicks<T>(state: QueueState<T>, random: () => number = Math.random): QueueState<T> {
-  const entries = state.entries.slice();
-  for (let at = explicitEnd(state) - 1; at > state.index + 1; at--) {
-    const to = state.index + 1 + Math.floor(random() * (at - state.index));
-    [entries[at], entries[to]] = [entries[to], entries[at]];
+/** Where the tracks the listener chose end: their picks, and the rest of the album or playlist they started. Suggestions come after. */
+export function chosenEnd(state: QueueShape): number {
+  return state.tail?.kind === 'collection' ? state.entries.length : explicitEnd(state);
+}
+
+/** Whether the picks, or the collection behind them, have an order to change. */
+export function canShuffle(state: QueueShape): boolean {
+  const picks = explicitEnd(state);
+  return picks - state.index > 2 || chosenEnd(state) - picks > 1;
+}
+
+/** Picks still play before the rest of the collection; each is shuffled among itself. */
+export function shuffleChosen<T>(state: QueueState<T>, random: () => number = Math.random): QueueState<T> {
+  const entries = state.entries.slice(), picks = explicitEnd(state);
+  for (const [from, end] of [[state.index + 1, picks], [picks, chosenEnd(state)]]) {
+    for (let at = end - 1; at > from; at--) {
+      const to = from + Math.floor(random() * (at - from + 1));
+      [entries[at], entries[to]] = [entries[to], entries[at]];
+    }
   }
   return { ...state, entries };
 }

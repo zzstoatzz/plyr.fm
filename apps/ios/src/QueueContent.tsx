@@ -9,6 +9,7 @@ import { useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
+import { canShuffle } from '@plyr/next-core/queue-state';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { artistName, Cover, Heading } from './CatalogPieces';
 import { formatDuration } from './home-state';
@@ -76,7 +77,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
         {(upcoming.length > 0 || player.jam) && <View style={styles.header}>
           <Heading>up next</Heading>
           <View style={styles.actions}>
-            <IconButton label="Shuffle upcoming" disabled={picks < 2 && !player.jam} onPress={player.shuffle}>
+            <IconButton label="Shuffle upcoming" disabled={!canShuffle({ entries: player.queue, index: player.index, tail: player.tail })} onPress={player.shuffle}>
               <Shuffle size={20} color={theme.muted} />
             </IconButton>
             <IconButton label="Clear upcoming" disabled={!(player.jam ? upcoming.length : picks)} onPress={() => setDialog('clear')}>

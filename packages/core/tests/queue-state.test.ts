@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendContinuation, clearPicks, emptyQueue, enqueue, moveEntry, removeEntry, shufflePicks, shuffled, switchContext, trimGenerated, type QueueState } from '../src/queue-state.ts';
+import { appendContinuation, canShuffle, clearPicks, emptyQueue, enqueue, moveEntry, removeEntry, shuffleChosen, shuffled, switchContext, trimGenerated, type QueueState } from '../src/queue-state.ts';
 
 let sequence = 0;
 const entry = (id: string) => ({ key: String(++sequence), track: { id } });
@@ -33,7 +33,7 @@ test('hand-queued duplicates stay distinct and play before generated music', () 
 test('clear and shuffle affect conscious picks without vetoing continuation', () => {
   let state = switchContext(emptyQueue(), ['current', 'album-tail'].map(entry), 0, 'Album');
   state = enqueue(enqueue(state, entry('pick-a')), entry('pick-b'));
-  state = shufflePicks(state, () => 0);
+  state = shuffleChosen(state, () => 0);
   assert.deepEqual(ids(state), ['current', 'pick-b', 'pick-a', 'album-tail']);
   assert.deepEqual(ids(clearPicks(state)), ['current', 'album-tail']);
   assert.equal(trimGenerated(state), state);
@@ -41,6 +41,18 @@ test('clear and shuffle affect conscious picks without vetoing continuation', ()
   state = { ...state, index: state.entries.length - 1 };
   state = appendContinuation(state, [entry('suggested')]);
   assert.deepEqual(ids(trimGenerated(state)), ['current', 'pick-b', 'pick-a', 'album-tail']);
+});
+
+test('shuffle reaches the rest of an album, after the picks, and never the suggestions', () => {
+  let state = switchContext(emptyQueue(), ['current', 'a', 'b', 'c'].map(entry), 0, 'Album');
+  assert.equal(canShuffle(state), true);
+  assert.deepEqual(ids(shuffleChosen(state, () => 0)), ['current', 'b', 'c', 'a']);
+  state = enqueue(state, entry('pick'));
+  assert.deepEqual(ids(shuffleChosen(state, () => 0)), ['current', 'pick', 'b', 'c', 'a']);
+  assert.equal(shuffleChosen(state, () => 0).tail?.from, 2);
+  const radio = appendContinuation(switchContext(emptyQueue(), [entry('current')], 0), ['x', 'y', 'z'].map(entry));
+  assert.equal(canShuffle(radio), false);
+  assert.deepEqual(ids(shuffleChosen(radio, () => 0)), ['current', 'x', 'y', 'z']);
 });
 
 test('dragging promotes a tail entry to a pick without burying existing picks', () => {
