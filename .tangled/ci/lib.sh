@@ -40,13 +40,14 @@ my_turn() {
   done
 }
 
-# superseded <workflow>: true when a newer push to main started this workflow too.
-# That run has everything this one does, so this one has nothing left to do.
+# superseded <workflow>: true when a newer push to main is already running this workflow.
+# That run has everything this one does. One that only waits for a machine doesn't count:
+# newer pushes kept joining the queue, so each deploy left it to the next and none shipped.
 superseded() {
   on_main && [[ "$TANGLED_PIPELINE_KIND" == push ]] || return 1
   _pipelines | jq -e --arg me "$TANGLED_PIPELINE_ID" --arg name "$1" '
     any(.pipelines[]; .id > $me and .trigger["$type"] == "org.tangled.event.push" and .trigger.ref == "refs/heads/main"
-      and any(.workflows[]; .name == $name and (.status | IN("pending", "running", "success"))))' > /dev/null
+      and any(.workflows[]; .name == $name and .status == "running"))' > /dev/null
 }
 
 # caught_up <workflow>: true when a scheduled run waited so long for a machine that
@@ -83,12 +84,11 @@ checked_on_branch() {
   return 1
 }
 
-# ship <workflow>: the start of every deploy. Only main ships, one deploy at a
-# time, and only when no newer commit is about to ship the same thing.
+# ship <workflow>: the start of every deploy. Only main ships, one deploy at a time, oldest
+# first. A run that got this far always ships: a newer one waits for it in my_turn.
 ship() {
   on_main || { echo "not main; nothing to deploy"; exit 0; }
   my_turn "$1"
-  if superseded "$1"; then echo "a newer commit on main ships this"; exit 0; fi
 }
 
 # sign_in: lets git push to plyr.fm's repo, and the cli open pull requests, as plyr.fm.

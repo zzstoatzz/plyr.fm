@@ -9,7 +9,8 @@ when:
       - "bun.lock"
       - "packages/vendor/**"
       - "scripts/check-*.mjs"
-      - ".tangled/ci/**"
+      - ".tangled/ci/*"
+      - ".tangled/ci/deploy/web"
       - ".tangled/workflows/web.yml"
   - event: push
     branch: main
@@ -20,7 +21,8 @@ when:
       - "bun.lock"
       - "packages/vendor/**"
       - "scripts/check-*.mjs"
-      - ".tangled/ci/**"
+      - ".tangled/ci/*"
+      - ".tangled/ci/deploy/web"
       - ".tangled/workflows/web.yml"
   - event: manual
 
