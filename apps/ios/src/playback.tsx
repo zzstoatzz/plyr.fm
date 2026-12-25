@@ -60,9 +60,9 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   const sourceEvents = useRef<{ remove(): void } | null>(null);
   const sequence = useRef(0);
   const seekRequest = useRef(0);
-  // A seek shows its target until the audio is heard there. `local` seeks wait for this player to land (`landed` is where
-  // it did); a seek sent to another device's output waits for the queue's echo instead.
-  const [pendingSeek, setPendingSeek] = useState<{ source: number; seconds: number; local: boolean; landed?: number } | null>(null);
+  // A seek shows its target until the audio is heard there (`landed` is where it did). The account queue's model holds the
+  // target of a seek that sounds elsewhere, or before the audio is ready.
+  const [pendingSeek, setPendingSeek] = useState<{ source: number; seconds: number; landed?: number } | null>(null);
   const objectUrl = useRef<string | null>(null);
   const current = queue[index];
   useStallReports(current, emittedStatus.playing);
@@ -78,7 +78,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       status.currentTime >= landed - 0.05 && status.currentTime < landed + 1.5) setPendingSeek(null);
   }, [pendingSeek, status.currentTime, status.isBuffering, status.error, current]);
   useEffect(() => {
-    if (!pendingSeek?.local) return;
+    if (!pendingSeek) return;
     // Failsafe: a status that skips the landing window (a lock-screen scrub, a long stall) must not freeze the preview.
     const timer = setTimeout(() => setPendingSeek(pending => pending === pendingSeek ? null : pending), 4_000);
     return () => clearTimeout(timer);
@@ -104,10 +104,6 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     setQueue: (tracks, at) => { if (privateMode.current) return; setQueue(previous => previous.length === tracks.length && previous.every((track, index) => track === tracks[index]) ? previous : tracks); setIndex(at); },
     suspended: !!jam.jam || privatePlayback, repeat, keepPlaying, setRepeat, error: message => fail('queue', message),
   }, hiddenTags);
-
-  useEffect(() => {
-    if (pendingSeek && !pendingSeek.local && personal.remote && Math.abs(personal.remote.positionMs / 1000 - pendingSeek.seconds) < 0.5) setPendingSeek(null);
-  }, [personal.remote, pendingSeek]);
 
   const audioIntent = useRef(0);
   function startAudio() {
@@ -394,7 +390,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       if (!ready) return;
       const request = ++seekRequest.current;
       const source = sequence.current;
-      setPendingSeek({ source, seconds: target, local: true });
+      setPendingSeek({ source, seconds: target });
       void accounting.seekTo(target).then(() => { if (source === sequence.current && request === seekRequest.current) landSeek(source, target); }).catch(() => {
         if (request === seekRequest.current) setPendingSeek(null);
         fail('seek', 'could not seek audio');
@@ -403,11 +399,11 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     }
     if (jam.command({ action: 'seek', positionMs: Math.round(target * 1000) })) return;
     if (personal.remote) {
-      const local = personal.ownsOutput() && ready;
       const request = ++seekRequest.current;
       const source = sequence.current;
-      setPendingSeek({ source, seconds: target, local });
-      if (local) {
+      if (!personal.ownsOutput() || !ready) setPendingSeek(null);
+      else {
+        setPendingSeek({ source, seconds: target });
         void accounting.seekTo(target).then(() => {
           if (source !== sequence.current) return;
           personal.checkpoint(target);
@@ -423,7 +419,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     if (!ready) { personal.defer(target); return; }
     const request = ++seekRequest.current;
     const source = sequence.current;
-    setPendingSeek({ source, seconds: target, local: true });
+    setPendingSeek({ source, seconds: target });
     void accounting.seekTo(target).then(() => {
       if (source !== sequence.current || request !== seekRequest.current) return;
       personal.checkpoint(target);
@@ -448,7 +444,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     playOn: (clientId: string) => { if (!privateMode.current && clientId !== personalOutput) personal.transfer(clientId === personal.clientId ? undefined : clientId); },
   };
   const presentationStatus = remoteOutput ? { ...status, playing: false, isLoaded: false, isBuffering: false, didJustFinish: false,
-    currentTime: personal.position(), duration: personal.duration(), error: null } : status;
+    currentTime: personal.position(), duration: personal.duration(), error: null } : shared && personal.remote ? { ...status, duration: personal.duration() } : status;
   useEffect(() => { if (remoteOutput) setError(null); }, [personal.remote?.personal?.output?.clientId, current?.id]);
   const accountVisible = (previousAccount.current === null || previousAccount.current === auth.did) && (!privatePlayback || previousRpc.current === auth.rpc);
   const value: PlaybackSource = {

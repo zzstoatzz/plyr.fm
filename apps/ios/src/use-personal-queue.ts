@@ -66,7 +66,7 @@ export function usePersonalQueue(target: PersonalPlaybackTarget, hiddenTags: rea
   return {
     ...model,
     ...snapshot,
-    keepPlaying: remote?.personal?.keepPlaying ?? target.keepPlaying,
+    keepPlaying: snapshot.keepPlaying ?? target.keepPlaying,
     deviceOnly: !!auth.did && !auth.accountSync,
   };
 }

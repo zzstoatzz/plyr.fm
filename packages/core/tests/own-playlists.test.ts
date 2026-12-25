@@ -109,3 +109,18 @@ test('a playlist made here is not listed twice when a later page brings it back'
   assert.equal(page, 2);
   assert.deepEqual(store.snapshot(did).data.map(item => item.record.uri).filter(uri => uri === made).length, 1);
 });
+
+test('a playlist made or added to while the list is being read stays, though the answer is from before', async () => {
+  let revision = 0;
+  let answer = () => {};
+  const store = createOwnPlaylists({ revision: () => revision, now: () => 0,
+    fetch: () => new Promise(resolve => { answer = () => resolve({ object: 'list', data: [list(1), list(2)], has_more: false }); }) });
+  store.open(did); answer(); await tick();
+  revision++;
+  store.open(did); // checks again, quietly
+  revision++;
+  store.created(did, `at://${did}/fm.plyr.list/9`, 'new one', track);
+  store.added(did, list(2).record.uri, track);
+  answer(); await tick();
+  assert.deepEqual(store.snapshot(did).data.map(item => [item.metadata.name, item.metrics.member_count]), [['new one', 1], ['list 1', 2], ['list 2', 3]]);
+});

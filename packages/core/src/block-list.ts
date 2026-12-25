@@ -22,11 +22,24 @@ export function createBlockList(options: {
   let owner: string | null = null;
   let readFor: string | null = null;
   let blocked = EMPTY;
+  /** as last read from the account, or kept on this device */
+  let saved: readonly string[] = [];
+  /** changes made here that the account has yet to take; any answer on its way is from before them */
+  const changes = new Map<string, { block: boolean }>();
+  /** one at a time: each save rewrites the whole list, and a read from before it would undo it */
+  let turn: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(work: () => Promise<T>) {
+    const next = turn.then(work, work);
+    turn = next;
+    return next;
+  }
   let unblocks = 0;
   const listeners = new Set<() => void>();
 
-  function publish(did: string, dids: string[]) {
+  function publish(did: string, account: readonly string[] = saved) {
     if (owner !== did) return;
+    saved = account;
+    const dids = [...account.filter(item => changes.get(item)?.block !== false), ...[...changes].flatMap(([item, { block }]) => block && !account.includes(item) ? item : [])];
     const next = new Set(dids);
     if ([...blocked].some(item => !next.has(item))) unblocks++;
     blocked = next;
@@ -45,13 +58,15 @@ export function createBlockList(options: {
     if (did !== owner) {
       owner = did;
       readFor = null;
-      blocked = did ? new Set(cached(did)) : EMPTY;
+      changes.clear();
+      saved = did ? cached(did) : [];
+      blocked = did ? new Set(saved) : EMPTY;
       for (const listener of listeners) listener();
     }
     const where = record();
     if (!did || !where || !feedPreferences || readFor === did) return;
     readFor = did;
-    readBlocked(where).then(dids => publish(did, dids), () => { readFor = null; });
+    inTurn(() => readBlocked(where)).then(dids => publish(did, dids), () => { readFor = null; });
   }
   options.subscribeAuth(follow);
   follow();
@@ -69,22 +84,25 @@ export function createBlockList(options: {
       const { did } = options.getAuth();
       if (!did) throw new PlainError('sign in to block accounts');
       if (target === did) throw new PlainError('you can’t block yourself');
-      const before = [...blocked];
-      const after = block ? [...new Set([...before, target])] : before.filter(item => item !== target);
-      if (after.length > BLOCK_LIMIT) throw new PlainError(`you can block up to ${BLOCK_LIMIT} accounts`);
-      publish(did, after);
+      if (block && !blocked.has(target) && blocked.size >= BLOCK_LIMIT) throw new PlainError(`you can block up to ${BLOCK_LIMIT} accounts`);
+      const change = { block };
+      changes.set(target, change);
+      publish(did);
+      let account: string[] | undefined;
       try {
-        if (!options.getAuth().feedPreferences) await options.authorize();
-        const where = record();
-        if (!where || options.getAuth().did !== did) throw new PlainError('account changed');
-        // read first so a block saved from another device isn't lost
-        const saved = await readBlocked(where);
-        const merged = block ? [...new Set([...saved, target])] : saved.filter(item => item !== target);
-        await writeBlocked(where, merged);
-        publish(did, merged);
-      } catch (failure) {
-        publish(did, before);
-        throw failure;
+        account = await inTurn(async () => {
+          if (!options.getAuth().feedPreferences) await options.authorize();
+          const where = record();
+          if (!where || options.getAuth().did !== did) throw new PlainError('account changed');
+          // read first so a block saved from another device isn't lost
+          const current = await readBlocked(where);
+          const merged = block ? [...new Set([...current, target])] : current.filter(item => item !== target);
+          await writeBlocked(where, merged);
+          return merged;
+        });
+      } finally {
+        if (changes.get(target) === change) changes.delete(target);
+        publish(did, account);
       }
     },
   };

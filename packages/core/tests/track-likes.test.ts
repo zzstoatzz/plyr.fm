@@ -39,6 +39,29 @@ test('a like shows at once, and taps during the write move the target instead of
   assert.deepEqual(model.snapshot(track), { liked: false, count: 5, known: true, loading: false, busy: false, error: '' });
 });
 
+for (const already of [false, true]) test(`a tap on the heart while your likes are still loading is a like${already ? ', even when you liked the track before' : ''}`, async () => {
+  const saved = deferred<Map<string, LikeRef>>();
+  const writes: string[] = [];
+  const account = { did: 'did:plc:me', rpc: {} };
+  const model = createTrackLikes({ getAuth: () => account, createPds: () => ({ myLikes: () => saved.promise,
+    like: async () => { writes.push('like'); return 'pending' as const; }, unlike: async () => { writes.push('unlike'); return 'absent' as const; } }) });
+  void model.load(track);
+  const tap = model.toggle(track);
+  assert.deepEqual([model.snapshot(track).liked, model.snapshot(track).count], [true, 6]);
+  saved.resolve(new Map(already ? [[track.record.uri, {} as LikeRef]] : []));
+  await tap;
+  assert.deepEqual(model.snapshot(track), { liked: true, count: already ? 5 : 6, known: true, loading: false, busy: false, error: '' });
+  assert.deepEqual(writes, already ? [] : ['like']);
+});
+
+test('a tap takes itself back when your likes can not load', async () => {
+  const account = { did: 'did:plc:me', rpc: {} };
+  const model = createTrackLikes({ getAuth: () => account, createPds: () => ({ myLikes: () => Promise.reject(new Error('offline')), like: async () => 'pending' as const, unlike: async () => 'absent' as const }) });
+  await model.toggle(track);
+  const { liked, count, error } = model.snapshot(track);
+  assert.deepEqual([liked, count, error], [false, 5, 'could not load your like. try again.']);
+});
+
 test('a late like receipt never changes a different account', async () => {
   const receipt = deferred<'pending'>();
   let account = { did: 'did:plc:first', rpc: {} };

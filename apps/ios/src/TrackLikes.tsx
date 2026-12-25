@@ -37,7 +37,7 @@ export function TrackLikes({ track, compact = false, returnTo, menu = false, ico
   </>;
 }
 
-/** Likes or unlikes at once and toasts where the write settled; a tap before your like has loaded loads it and retries. */
+/** Likes or unlikes at once and toasts where the write settled; a tap before your likes have loaded shows too, and is saved once they have. */
 export async function toggleLike(track: Track) {
   const before = likes.snapshot(track);
   // "retry like status" only reads it again; it never flips a like the label didn't offer
@@ -52,13 +52,13 @@ export async function toggleLike(track: Track) {
 export function LikeButton({ track, menu, small = false }: { track: Track; menu?: boolean; small?: boolean }) {
   const state = useTrackLike(track);
   useEffect(() => { void likes.load(track); }, [track]);
-  const liked = state.known ? state.liked : undefined;
+  const liked = state.known || state.liked ? state.liked : undefined;
   const retry = !state.known && !!state.error;
   const loading = !state.known && !state.error;
-  return menu ? <ActionRow icon={Heart} label={retry ? 'retry like status' : liked ? 'unlike' : 'like'} disabled={loading} onPress={() => void toggleLike(track)} />
+  return menu ? <ActionRow icon={Heart} label={retry ? 'retry like status' : liked ? 'unlike' : 'like'} onPress={() => void toggleLike(track)} />
     : <Pressable accessibilityRole="button" accessibilityLabel={retry ? 'retry like status' : liked ? 'Unlike' : 'Like'}
-      accessibilityState={{ selected: liked ?? false, busy: loading, disabled: loading }}
-      disabled={loading} onPress={() => void toggleLike(track)} style={[small ? smallTarget : target, { opacity: liked === undefined ? 0.5 : 1 }]}>
+      accessibilityState={{ selected: liked ?? false, busy: loading }}
+      onPress={() => void toggleLike(track)} style={[small ? smallTarget : target, { opacity: liked === undefined ? 0.5 : 1 }]}>
       <LikeHeart liked={liked} size={small ? 18 : 21} />
     </Pressable>;
 }

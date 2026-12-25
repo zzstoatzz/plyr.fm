@@ -4,7 +4,9 @@ import { playlistIdFromUri } from '../record-ids.ts';
 
 export interface OwnPlaylistsView { data: readonly ListSummary[]; cursor?: string; loading: boolean; error?: string }
 
-type Entry = OwnPlaylistsView & { at: number; revision: number; request: number; busy: boolean };
+type Edit = (data: readonly ListSummary[]) => ListSummary[];
+/** `edits` are those made while a read is on its way: its answer is from before them. */
+type Entry = OwnPlaylistsView & { at: number; revision: number; request: number; busy: boolean; edits: readonly Edit[] };
 let requests = 0;
 
 const empty: OwnPlaylistsView = { data: [], loading: true };
@@ -39,25 +41,25 @@ export function createOwnPlaylists(options: {
     const request = ++requests;
     const revision = options.revision(did);
     // A first load shows that it is loading; checking again behind a list it already has does not.
-    patch(did, { request, busy: true, loading: !entry.data.length || !!cursor, error: undefined });
+    patch(did, { request, busy: true, edits: [], loading: !entry.data.length || !!cursor, error: undefined });
     try {
       const page = await options.fetch(did, cursor);
       if (entries.get(did)?.request !== request) return;
-      const had = entries.get(did)!.data;
+      const { data: had, edits, revision: latest } = entries.get(did)!;
       // A playlist made here can come back on a later page too (its date is the device's), so it is never listed twice.
-      const data = cursor ? [...had, ...page.data.filter(list => !had.some(item => item.record.uri === list.record.uri))] : page.data;
-      patch(did, { data, cursor: page.has_more ? page.next_cursor ?? undefined : undefined, loading: false, busy: false, at: cursor ? entries.get(did)!.at : now(), revision });
+      const data = cursor ? [...had, ...page.data.filter(list => !had.some(item => item.record.uri === list.record.uri))] : edits.reduce<readonly ListSummary[]>((data, edit) => edit(data), page.data);
+      patch(did, { data, cursor: page.has_more ? page.next_cursor ?? undefined : undefined, loading: false, busy: false, at: cursor ? entries.get(did)!.at : now(), revision: edits.length ? latest : revision });
     } catch (failure) {
       if (entries.get(did)?.request !== request) return;
       patch(did, { loading: false, busy: false, error: entries.get(did)!.data.length && !cursor ? undefined : sayFailure(failure, 'could not load your playlists.') });
     }
   }
 
-  function edit(did: string, change: (data: readonly ListSummary[]) => ListSummary[]) {
+  function edit(did: string, change: Edit) {
     const entry = entries.get(did);
     if (!entry) return;
     // This was the account's latest change, and it is already applied here.
-    patch(did, { data: change(entry.data), revision: options.revision(did) });
+    patch(did, { data: change(entry.data), revision: options.revision(did), ...(entry.busy ? { edits: [...entry.edits, change] } : {}) });
   }
 
   return {
@@ -67,7 +69,7 @@ export function createOwnPlaylists(options: {
     /** The picker opened. */
     open(did: string) {
       const entry = entries.get(did);
-      if (!entry) { entries.set(did, { ...empty, at: 0, revision: 0, request: 0, busy: false }); void load(did); return; }
+      if (!entry) { entries.set(did, { ...empty, at: 0, revision: 0, request: 0, busy: false, edits: [] }); void load(did); return; }
       if (entry.busy) return;
       if (entry.error || options.revision(did) !== entry.revision || now() - entry.at > freshFor) void load(did);
     },
@@ -83,7 +85,8 @@ export function createOwnPlaylists(options: {
 
     /** The track went into `uri`; 'present' changes nothing. */
     added(did: string, uri: string, track: Track) {
-      edit(did, data => data.map(list => list.record.uri !== uri ? list : {
+      const before = entries.get(did)?.data.find(list => list.record.uri === uri)?.metrics.member_count;
+      edit(did, data => data.map(list => list.record.uri !== uri || before !== undefined && list.metrics.member_count > before ? list : {
         ...list,
         media: list.media?.artwork ? list.media : { artwork: cover(track) },
         metrics: { ...list.metrics, member_count: list.metrics.member_count + 1, available_count: list.metrics.available_count + 1 }

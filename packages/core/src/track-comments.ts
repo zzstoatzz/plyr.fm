@@ -20,7 +20,7 @@ interface Options<Account extends CommentAccount> {
 }
 
 export function createTrackComments<Account extends CommentAccount>({ api, getAuth, createPds }: Options<Account>) {
-  interface Entry { server?: TrackComment[]; enabled: boolean; error: boolean; loading: boolean; mine: TrackComment[]; removed: Set<string>; snapshot: Snapshot }
+  interface Entry { server?: TrackComment[]; enabled: boolean; error: boolean; loading: boolean; again?: boolean; mine: TrackComment[]; removed: Set<string>; snapshot: Snapshot }
   const entries = new Map<string, Entry>();
   const listeners = new Map<string, Set<() => void>>();
   const profiles = new Map<string, Promise<Artist | undefined>>();
@@ -49,8 +49,9 @@ export function createTrackComments<Account extends CommentAccount>({ api, getAu
     current.loading = true;
     current.error = false;
     publish(id);
-    api.trackComments(id).then(page => { current.server = page.data; current.enabled = page.comments_enabled === true; }, () => { current.error = true; }).finally(() => {
+    api.trackComments(id).then(page => { if (current.again) return; current.server = page.data; current.enabled = page.comments_enabled === true; }, () => { current.error = true; }).finally(() => {
       current.loading = false;
+      if (current.again) { current.again = false; if (listeners.has(id)) { loadComments(id); return; } }
       publish(id);
     });
   }
@@ -103,6 +104,7 @@ export function createTrackComments<Account extends CommentAccount>({ api, getAu
     for (const [id, current] of entries) {
       current.server = undefined;
       current.enabled = false;
+      current.again = current.loading; // an answer already on its way is from before the change
       if (listeners.has(id)) loadComments(id); else publish(id);
     }
   }

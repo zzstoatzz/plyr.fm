@@ -56,6 +56,19 @@ test('a block shows at once, asks for the grant when missing, and merges with wh
   assert.ok(!list.blocked().has('did:plc:troll'));
 });
 
+test('a list read before a block, or another block on its way, never brings a blocked account back', async () => {
+  const { list, remote } = setup({ did: 'did:plc:me', feedPreferences: true }, ['did:plc:old']);
+  const seen: string[][] = [];
+  list.subscribe(() => { seen.push([...list.blocked()]); });
+  const first = list.set('did:plc:a', true); // the list's first read is still on its way
+  const second = list.set('did:plc:b', true);
+  await Promise.all([first, second]);
+  await settle();
+  assert.ok(seen.slice(1).every(blocked => blocked.includes('did:plc:a') && blocked.includes('did:plc:b')), JSON.stringify(seen));
+  assert.deepEqual(remote.saved(), ['did:plc:old', 'did:plc:a', 'did:plc:b'], 'both are saved');
+  assert.deepEqual([...list.blocked()], ['did:plc:old', 'did:plc:a', 'did:plc:b']);
+});
+
 test('signed out or blocking yourself is refused, and a failed save goes back', async () => {
   const signedOut = setup({ did: null, feedPreferences: false });
   await assert.rejects(signedOut.list.set('did:plc:troll', true), /sign in to block/);

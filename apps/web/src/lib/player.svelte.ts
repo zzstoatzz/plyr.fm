@@ -51,7 +51,7 @@ class Player {
 	error = $state<string>();
 	repeat = $state<PersonalPlaybackTarget['repeat']>('off');
 	get keepPlaying() { return prefs.keepPlaying; }
-	get continuesPlaying() { return this.snapshot.remote?.personal?.keepPlaying ?? this.keepPlaying; }
+	get continuesPlaying() { return this.snapshot.keepPlaying ?? this.keepPlaying; }
 	setKeepPlaying(value: boolean) {
 		setPrefs({ keepPlaying: value });
 		this.#model.setKeepPlaying(value);

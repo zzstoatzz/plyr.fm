@@ -42,11 +42,15 @@ export class PersonalQueue {
   private mutations: QueueMutation[] = [];
   private sent?: string;
   private lastEditSentAt = -Infinity;
-  private closed = false;
+  closed = false;
   private connected = false;
   private readonly waiters = new Set<(connected: boolean) => void>();
   private writes: Promise<void> = Promise.resolve();
   private pumping = false;
+  /** Edits made here and not yet in `mutations`: they are being written to storage. */
+  private storing: DurableQueueEdit[] = [];
+  private hydrateRetry?: ReturnType<typeof setTimeout>;
+  private hydrateDelay = 3_000;
   private commands = new Map<string, { finish(value: boolean): void; timer: ReturnType<typeof setTimeout> }>();
   private checkpoint?: QueueCheckpoint;
   private localVersion = 0;
@@ -104,8 +108,12 @@ export class PersonalQueue {
         if (phase !== 'connected' || !previous) recordPlayback('queue ' + phase, { attempts });
         if (!previous && this.connected && this.wire) this.options.connected?.(this.wire);
         if (this.connected) for (const finish of this.waiters) finish(true);
-        if (!this.connected) this.sent = undefined;
-        else void this.pump();
+        if (!this.connected) {
+          this.sent = undefined;
+          // the socket took their answers with it
+          for (const command of this.commands.values()) { clearTimeout(command.timer); command.finish(false); }
+          this.commands.clear();
+        } else void this.pump();
       },
       onClose: (code, reason, opened) => recordPlayback('queue socket closed', { code, reason: reason || undefined, opened }),
       onError: message => this.options.error(message.replaceAll('the jam', 'your queue').replaceAll('the Jam', 'your queue')),
@@ -156,6 +164,12 @@ export class PersonalQueue {
     this.options.changed(state);
   }
 
+  /** A setting changed here that the coordinator has yet to take, so an older state can't show the old one. */
+  setting<Action extends 'setRepeat' | 'setContinuation'>(action: Action) {
+    return [...this.mutations.map(mutation => mutation.intent), ...this.storing]
+      .findLast((intent): intent is Extract<DurableQueueEdit, { action: Action }> => intent.action === action);
+  }
+
   edit(intent: DurableQueueEdit) { return this.editMany([intent]); }
 
   async editMany(intents: DurableQueueEdit[]) {
@@ -164,6 +178,8 @@ export class PersonalQueue {
       if (this.canAdd(intents)) this.applyLocal(intents);
       return;
     }
+    this.storing.push(...intents);
+    const stored = () => { this.storing = this.storing.filter(intent => !intents.includes(intent)); };
     const write = this.writes.catch(() => {}).then(async () => {
       if (this.closed || !this.canAdd(intents)) return;
       if (this.mutations.length + intents.length > queue.MAX_QUEUE_TRACKS) {
@@ -174,11 +190,13 @@ export class PersonalQueue {
       await this.options.storage.saveMutations(this.options.owner, entries, []);
       if (this.closed) return;
       this.mutations.push(...entries);
+      stored();
       if (this.wire) this.project(); else this.applyLocal(intents);
     });
     this.writes = write;
     try { await write; }
     catch { if (!this.closed) this.options.error('could not save your queue change'); return; }
+    finally { stored(); }
     await this.pump();
   }
 
@@ -252,6 +270,7 @@ export class PersonalQueue {
 
   close() {
     this.closed = true;
+    clearTimeout(this.hydrateRetry);
     this.requests.abort();
     this.connection?.close();
     for (const command of this.commands.values()) { clearTimeout(command.timer); command.finish(false); }
@@ -326,7 +345,7 @@ export class PersonalQueue {
       const track = this.cache.get(ref.id);
       if (track && track.metadata.duration_seconds === null && ref.durationMs > 0) this.cache.set(ref.id, { ...track, metadata: { ...track.metadata, duration_seconds: ref.durationMs / 1000 } });
     }
-    let state: queue.QueueState<Track> = { entries: wire.queue.map(ref => ({ key: ref.key!, track: this.cache.get(ref.id) ?? unavailable(ref) })),
+    let state: queue.QueueState<Track> = { entries: wire.queue.map(ref => ({ key: ref.key!, track: this.cache.get(ref.id) ?? unavailable(ref, this.missing.has(ref.id)) })),
       index: wire.queue.length ? wire.index : -1, ...(personal.tailKind ? { tail: { from: personal.explicitEnd, kind: personal.tailKind, label: personal.label ?? 'keep playing' } } : {}) };
     for (const mutation of this.mutations) state = this.reduce(state, mutation.intent);
     const chosen = this.chosen ? state.entries.findIndex(entry => entry.key === this.chosen) : -1;
@@ -338,6 +357,8 @@ export class PersonalQueue {
     if (!same) { this.state = state; this.options.changed(state); }
   }
 
+  /** Hands the state on again, without moving the sound that already plays it. */
+  reapply() { if (this.wire) { this.project(); this.options.remote(this.wire, false); } }
   refresh() { if (this.wire) { this.project(); this.options.remote(this.wire, true); } }
 
   private async hydrate() {
@@ -351,19 +372,27 @@ export class PersonalQueue {
       try {
         const result = await this.options.resolve(ids, this.requests.signal);
         if (this.closed) return;
+        this.hydrateDelay = 3_000;
         this.remember(result.data);
         for (const id of result.missing) { this.missing.add(id); this.cache.delete(id); }
         this.project();
         if (this.wire) this.options.remote(this.wire, false);
-      } catch { if (!this.closed) this.options.error('could not load your queue'); }
+      } catch {
+        if (this.closed) return;
+        this.options.error('could not load your queue');
+        clearTimeout(this.hydrateRetry);
+        this.hydrateRetry = setTimeout(() => { void this.hydrate(); }, this.hydrateDelay);
+        this.hydrateDelay = Math.min(60_000, this.hydrateDelay * 2);
+      }
       finally { for (const id of ids) this.fetching.delete(id); }
     }));
   }
 }
 
-function unavailable(ref: JamTrack): Track {
+/** Stands in for a track whose details are still on their way, or that is gone. */
+function unavailable(ref: JamTrack, gone: boolean): Track {
   const parts = ref.uri.slice(5).split('/');
   return { object: 'track', id: ref.id, record: { uri: ref.uri, cid: ref.cid, revision: null, collection: parts[1] ?? '', rkey: parts[2] ?? '' },
-    metadata: { title: 'unavailable track', description: null, album: null, duration_seconds: ref.durationMs / 1000, created_at: '' },
+    metadata: { title: gone ? 'unavailable track' : 'loading…', description: null, album: null, duration_seconds: ref.durationMs / 1000, created_at: '' },
     artist: { did: parts[0] ?? '', profile: { handle: '', display_name: '', avatar_url: null } }, media: {}, access: { visibility: 'public' }, metrics: { play_count: 0, like_count: 0 } };
 }

@@ -120,3 +120,23 @@ test('changing the setting rereads tracks on screen and forgets the rest', async
   assert.equal(reads, 3);
   stop();
 });
+
+test('an answer from before the setting changed is asked for again, not shown', async () => {
+  const answers: ((enabled: boolean) => void)[] = [];
+  const store = createTrackComments({
+    api: { async artist() { return listener; },
+      trackComments: () => new Promise(resolve => { answers.push(enabled => resolve({ object: 'list', data: [], has_more: false, comments_enabled: enabled })); }) },
+    getAuth: () => ({ did: listener.did, handle: listener.handle, rpc: {} }),
+    createPds: () => ({ newCommentAttempt() { return { rkey: '1', createdAt: '' }; }, async comment() { throw new Error('unused'); }, async deleteComment() {} })
+  });
+  const stop = store.subscribe(track.id, () => {});
+  store.loadComments(track.id);
+  store.refresh();
+  answers[0](false);
+  await setImmediate();
+  assert.equal(store.snapshot(track.id).loading, true);
+  answers[1](true);
+  await setImmediate();
+  assert.equal(store.snapshot(track.id).enabled, true);
+  stop();
+});

@@ -149,13 +149,14 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
                     };
                 },
                 .advance => {
-                    if (state.index + 1 < state.queue.len) next.index += 1 else if (old.repeat == .all) next.index = 0 else {
-                        next.playing = false;
-                        next.positionMs = duration(state.queue[state.index]);
-                    }
-                    if (next.playing) {
+                    if (state.index + 1 < state.queue.len or old.repeat == .all) {
+                        // the track it moves to starts at its own beginning, playing or not
+                        next.index = if (state.index + 1 < state.queue.len) state.index + 1 else 0;
                         next.positionMs = 0;
                         next.occurrence += 1;
+                    } else {
+                        next.playing = false;
+                        next.positionMs = duration(state.queue[state.index]);
                     }
                 },
                 else => unreachable,
@@ -460,6 +461,23 @@ test "advancing repeated records creates a new occurrence exactly once" {
     try std.testing.expectEqual(@as(u64, 2), next.state.occurrence);
     try std.testing.expectEqualStrings("second", next.state.queue[next.state.index].key.?);
     try std.testing.expectEqual(p.Outcome.conflict, (try transition(a, next.state, command, test_client, 210, test_collection)).outcome);
+}
+
+test "skipping while paused starts the next track at its beginning" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var state = try testState(a);
+    state.queue = try a.dupe(p.Track, &.{ try testTrack(a, "first", "same"), try testTrack(a, "second", "same") });
+    state.personal.?.explicitEnd = 2;
+    state.personal.?.tailKind = null;
+    state.playing = false;
+    state.positionMs = 90;
+    const next = try transition(a, state, testCommand(state, .advance), test_client, 200, test_collection);
+    try std.testing.expectEqual(@as(usize, 1), next.state.index);
+    try std.testing.expectEqual(@as(u64, 0), next.state.positionMs);
+    try std.testing.expectEqual(state.occurrence + 1, next.state.occurrence);
+    try std.testing.expect(!next.state.playing);
 }
 
 test "continuation drops old history instead of stalling at the queue bound" {

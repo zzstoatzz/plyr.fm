@@ -32,6 +32,9 @@ export function createTrackLikes<Session extends Account>({ getAuth, createPds, 
 }) {
   const entries = new Map<string, LikeSnapshot>();
   const lists = new Map<string, Likers>();
+  // a tap made before your likes have loaded, what they said once they had, and the load it waits for
+  const early = new WeakMap<LikeSnapshot, { wanted: boolean; saved: boolean }>();
+  const loads = new WeakMap<LikeSnapshot, Promise<void>>();
   const listeners = new Set<() => void>();
   let session = getAuth().rpc;
   let writer = createLatestWriter();
@@ -88,19 +91,32 @@ export function createTrackLikes<Session extends Account>({ getAuth, createPds, 
     bases.get(state)!.read = true;
     if (rebase(state, count)) emit();
   }
-  async function load(track: Track) {
-    const account = getAuth();
+  function load(track: Track): Promise<void> {
     const state = entry(track);
-    if (!account.rpc || state.known || state.loading) return;
+    if (!getAuth().rpc || state.known) return Promise.resolve();
+    const running = state.loading && loads.get(state);
+    if (running) return running;
+    const reading = read(track, state);
+    loads.set(state, reading);
+    return reading;
+  }
+  async function read(track: Track, state: LikeSnapshot) {
+    const account = getAuth();
     const current = () => getAuth().rpc === account.rpc && entries.get(track.record.uri) === state;
     state.loading = true;
     state.error = '';
     emit();
     try {
       const likes = await createPds(account).myLikes();
-      if (current()) { state.liked = likes.has(track.record.uri); state.known = true; }
+      if (current()) {
+        const tapped = early.get(state);
+        show(state, false); // the tap counted itself on top of a count that may include you already
+        state.liked = likes.has(track.record.uri);
+        state.known = true;
+        if (tapped) { tapped.saved = state.liked; show(state, tapped.wanted); }
+      }
     } catch {
-      if (current()) state.error = 'could not load your like. try again.';
+      if (current()) { show(state, false); state.error = 'could not load your like. try again.'; }
     } finally { if (current()) { state.loading = false; emit(); } }
   }
   /** You as a liker; `ask` fetches your profile once, which only a write or a load does, never a read during render. */
@@ -117,14 +133,25 @@ export function createTrackLikes<Session extends Account>({ getAuth, createPds, 
   /** Shows the change at once; the write follows, and a failed write puts back what was last saved. */
   async function toggle(track: Track) {
     const account = getAuth();
-    let state = entry(track);
-    if (!account.rpc || state.loading) return;
-    if (!state.known) { await load(track); state = entry(track); if (!state.known) return; }
+    const state = entry(track);
+    if (!account.rpc) return;
     const uri = track.record.uri;
     const current = () => getAuth().rpc === account.rpc && entries.get(uri) === state;
-    if (!current()) return;
-    const from = state.liked;
-    show(state, !from);
+    let from = state.liked;
+    if (!state.known) {
+      // An empty heart was tapped, so this asks for a like, even if it turns out you liked the track before.
+      const waiting = early.get(state);
+      const tap = waiting ?? { wanted: !from, saved: false };
+      tap.wanted = !from;
+      early.set(state, tap);
+      show(state, tap.wanted);
+      emit();
+      if (waiting) return;
+      await load(track);
+      early.delete(state);
+      if (!current() || !state.known) return;
+      from = tap.saved;
+    } else show(state, !from);
     state.busy = true;
     state.error = '';
     if (state.liked) own(account, true);

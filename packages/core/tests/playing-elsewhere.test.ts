@@ -94,9 +94,7 @@ test('controls on a quiet tab steer the device that plays instead of taking the 
     answer(socket);
     void model.next();
     await tick();
-    assert.deepEqual(sent(socket, 'advance').map(frame => frame.moveOutput), [false]);
-    answer(socket);
-    model.select(1);
+    assert.equal(model.getSnapshot().state.index, 1, 'the skip shows before the phone answers');
     assert.deepEqual(sent(socket, 'selectTrack').map(frame => [frame.entryKey, frame.moveOutput]), [['second', false]]);
     assert.deepEqual(loads, [], 'nothing loads here while another device holds the sound');
   } finally { stop?.(); }
