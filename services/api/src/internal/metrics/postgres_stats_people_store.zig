@@ -172,6 +172,9 @@ pub const PostgresStatsPeopleStore = struct {
     }
 };
 
+/// an account's photo, from identity `a` and profile record `pr`
+const avatar = "CASE WHEN a.did IS NULL THEN NULLIF(pr.avatar, '') WHEN a.avatar_url IS NOT NULL AND pr.avatar LIKE 'https://cdn.bsky.app/img/avatar/plain/%' THEN a.avatar_url ELSE COALESCE(NULLIF(pr.avatar, ''), a.avatar_url) END";
+
 // $1 track collection, $2 range length in days (NULL = all time), $3 hours
 // per bar, $4 like collection, $5 artist DID (NULL = everyone), $6 list
 // collection, $7 range name, $8 profile collection.
@@ -389,16 +392,19 @@ const sql =
     \\    WHERE p.uri IN (SELECT uri FROM ref_lists UNION SELECT uri FROM people_made)),
     \\  'profiles', (SELECT COALESCE(json_object_agg(d.did, json_build_object(
     \\      'handle', lower(a.handle), 'display_name', a.display_name,
-    \\      'avatar', CASE WHEN a.did IS NULL THEN NULLIF(pr.avatar, '') WHEN a.avatar_url IS NOT NULL AND pr.avatar LIKE 'https://cdn.bsky.app/img/avatar/plain/%' THEN a.avatar_url ELSE COALESCE(NULLIF(pr.avatar, ''), a.avatar_url) END
+++ "\n      'avatar', " ++ avatar ++ "\n" ++
     \\    )), '{}')
     \\    FROM ref_dids AS d
     \\    LEFT JOIN plyr_index.actor_identities AS a ON a.did = d.did
     \\    LEFT JOIN plyr_index.profile_records AS pr ON pr.owner_did = d.did AND pr.collection = $8 AND pr.rkey = 'self' AND NOT pr.deleted),
     \\  'track_info', (SELECT COALESCE(json_object_agg(l.record_uri, json_build_object(
-    \\      'title', l.title, 'artist', COALESCE(a.display_name, l.artist_name), 'did', l.owner_did, 'image', l.image_url
+    \\      'title', l.title, 'did', l.owner_did,
+    \\      'artist', COALESCE(NULLIF(NULLIF(trim(a.display_name), a.handle), a.did), NULLIF(trim(l.artist_name), ''), a.handle),
+++ "\n      'image', COALESCE(l.image_url, " ++ avatar ++ ")\n" ++
     \\    )), '{}')
     \\    FROM ref_uris AS r JOIN listed AS l ON l.record_uri = r.uri
-    \\    LEFT JOIN plyr_index.actor_identities AS a ON a.did = l.owner_did)
+    \\    LEFT JOIN plyr_index.actor_identities AS a ON a.did = l.owner_did
+    \\    LEFT JOIN plyr_index.profile_records AS pr ON pr.owner_did = l.owner_did AND pr.collection = $8 AND pr.rkey = 'self' AND NOT pr.deleted)
     \\)::text
 ;
 
@@ -452,7 +458,8 @@ test "stats people dates likes and playlist adds and names who did them" {
         \\('t3','b','fm.plyr.track','three','https://img/3'),('hidden','a','fm.plyr.track','h',null)
     , .{});
     _ = try pool.exec("INSERT INTO plyr_index.track_policies VALUES ('hidden','private',null,'[]')", .{});
-    _ = try pool.exec("INSERT INTO plyr_index.actor_identities VALUES ('fan','fan.example','Fan',null),('dj','dj.example','DJ','https://av/dj')", .{});
+    _ = try pool.exec("INSERT INTO plyr_index.actor_identities VALUES ('fan','fan.example','Fan',null),('dj','dj.example','DJ','https://av/dj'),('a','a.example','a.example','https://av/a')", .{});
+    _ = try pool.exec("UPDATE plyr_index.track_records SET artist_name = 'Ay' WHERE owner_did = 'a'", .{});
     // fan liked t1 twice (counts once) and t3 today (seconds ago: hours ago is yesterday just after midnight); dj liked t1 ten days ago; a gone account and a private track never count
     _ = try pool.exec(
         \\INSERT INTO plyr_index.like_records (record_uri, owner_did, collection, subject_uri, record_created_at_us) VALUES
@@ -504,6 +511,7 @@ test "stats people dates likes and playlist adds and names who did them" {
         added_tracks: []const struct { uri: []const u8, lists: i64 },
         people: []const struct { did: []const u8, likes: i64, adds: i64, made: []const []const u8 },
         playlists: []const struct { uri: []const u8, name: []const u8, tracks: i64, cover: []const u8 },
+        track_info: struct { t2: ?struct { artist: []const u8, image: []const u8 } = null },
     };
 
     const week_json = try store.get(allocator, .{ .range = .week });
@@ -534,6 +542,9 @@ test "stats people dates likes and playlist adds and names who did them" {
     try std.testing.expectEqualStrings("faves", week.value.playlists[0].name);
     try std.testing.expectEqualStrings("t3", week.value.playlists[0].cover);
     try std.testing.expectEqualStrings("at://fan/fm.plyr.list/q", week.value.people[0].made[0]);
+    // no cover of its own, and an account whose name is only its handle: what its track shows everywhere else
+    try std.testing.expectEqualStrings("https://av/a", week.value.track_info.t2.?.image);
+    try std.testing.expectEqualStrings("Ay", week.value.track_info.t2.?.artist);
     try std.testing.expect(std.mem.find(u8, week_json, "\"display_name\":\"DJ\"") != null);
     try std.testing.expect(std.mem.find(u8, week_json, "late night") != null);
     try std.testing.expect(std.mem.find(u8, week_json, "https://media.plyr.fm/images/bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?did=did:plc:a") != null);

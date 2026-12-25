@@ -19,6 +19,8 @@ pub const TrackReference = struct {
     id: []const u8,
     record: Record,
     title: []const u8,
+    /// its own cover; null when it has none
+    image: ?[]const u8 = null,
     play_count: i64,
 };
 

@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const pg = @import("pg");
+const public_media = @import("../delivery/public_media.zig");
 const duration_store = @import("../delivery/postgres_duration_store.zig");
 const zat = @import("zat");
 const artist_metrics = @import("../domain/artist_metrics.zig");
@@ -93,6 +94,7 @@ pub const PostgresArtistMetricStore = struct {
                     .cid = try allocator.dupe(u8, cid),
                 },
                 .title = try allocator.dupe(u8, title),
+                .image = try public_media.canonicalImageOwned(allocator, if (try row.get(?[]const u8, 7)) |url| try allocator.dupe(u8, url) else null),
                 .play_count = plays,
             };
         } else blk: {
@@ -119,6 +121,7 @@ const metrics_query =
     \\    v.record_uri,
     \\    v.record_cid,
     \\    v.title,
+    \\    v.image_url,
 ++ "\n    COALESCE(" ++ duration_store.effectiveDuration("v") ++ ", 0)::bigint AS duration_seconds,\n" ++
     \\    COALESCE(metrics.play_count, 0)::bigint AS play_count,
     \\    v.record_created_at
@@ -150,7 +153,7 @@ const metrics_query =
     \\    COALESCE(sum(play_count), 0)::bigint AS total_plays
     \\  FROM admitted
     \\), top_track AS (
-    \\  SELECT record_uri, record_cid, title, play_count
+    \\  SELECT record_uri, record_cid, title, image_url, play_count
     \\  FROM admitted
     \\  ORDER BY play_count DESC, record_created_at DESC, record_uri DESC
     \\  LIMIT 1
@@ -162,7 +165,8 @@ const metrics_query =
     \\  top_track.record_uri,
     \\  top_track.record_cid,
     \\  top_track.title,
-    \\  top_track.play_count
+    \\  top_track.play_count,
+    \\  top_track.image_url
     \\FROM aggregate
     \\LEFT JOIN top_track ON true
 ;
@@ -216,6 +220,7 @@ test "PostgreSQL artist metrics aggregate only admitted canonical tracks" {
         \\  owner_did text NOT NULL,
         \\  collection text NOT NULL,
         \\  title text NOT NULL,
+        \\  image_url text,
         \\  duration_seconds bigint,
         \\  support_gate_type text,
         \\  record_created_at timestamptz NOT NULL,
@@ -268,6 +273,7 @@ test "PostgreSQL artist metrics aggregate only admitted canonical tracks" {
     _ = try postgres.pool.exec("UPDATE plyr_index.track_records SET support_gate_type='owner' WHERE record_uri=$1", .{owner_uri});
     _ = try postgres.pool.exec("INSERT INTO plyr_index.track_metrics VALUES ($1, 300)", .{owner_uri});
 
+    _ = try postgres.pool.exec("UPDATE plyr_index.track_records SET image_url = 'https://images.example/s.png' WHERE record_uri = $1", .{supporters_uri});
     _ = try postgres.pool.exec("INSERT INTO plyr_index.track_policies VALUES ($1, 'supporters', NULL, '[]')", .{supporters_uri});
     _ = try postgres.pool.exec("INSERT INTO plyr_index.track_policies VALUES ($1, 'public', 'allow', '[]')", .{allowed_uri});
     _ = try postgres.pool.exec("INSERT INTO plyr_index.track_policies VALUES ($1, 'private', NULL, '[]')", .{private_uri});
@@ -290,6 +296,7 @@ test "PostgreSQL artist metrics aggregate only admitted canonical tracks" {
     try std.testing.expectEqual(@as(i64, 21), value.totals.plays);
     try std.testing.expectEqualStrings(supporters_uri, value.top_track.?.record.uri);
     try std.testing.expectEqual(@as(i64, 11), value.top_track.?.play_count);
+    try std.testing.expectEqualStrings("https://images.example/s.png", value.top_track.?.image.?);
 
     const empty = try store.get(
         arena.allocator(),
