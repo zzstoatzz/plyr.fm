@@ -55,7 +55,7 @@
 	<button class="icon-button add" type="button" aria-label={`Add ${title} to queue`} disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="add_to_queue" size={20} /></button>
 	<TrackActions bind:this={actions} {track} />
 	</div>
-	<div class="metrics"><span aria-label={`${track.metrics.play_count} ${track.metrics.play_count === 1 ? 'play' : 'plays'}`}><Icon name="play" size={10} />{compactCount(track.metrics.play_count)}</span><span class="like"><LikeButton {track} count={false} named size={12} /><Likers {track} icon={false} /></span><time datetime={track.metadata.created_at}>{postedAt(track.metadata.created_at)}</time></div>
+	<div class="metrics"><span aria-label={`${track.metrics.play_count} ${track.metrics.play_count === 1 ? 'play' : 'plays'}`}><Icon name="play" size={10} />{compactCount(track.metrics.play_count)}</span><span class="like"><LikeButton {track} count={false} named row size={12} /><Likers {track} icon={false} /></span><time datetime={track.metadata.created_at}>{postedAt(track.metadata.created_at)}</time></div>
 	<span class="duration">{clock(track.metadata.duration_seconds)}</span>
 </div>
 {/if}
