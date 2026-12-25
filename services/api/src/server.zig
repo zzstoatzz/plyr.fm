@@ -131,7 +131,8 @@ pub fn run(io: Io, port: u16, limits: Limits, app: router.App) !void {
             .count = limits.handler_threads,
             .lanes = &.{ .{ .count = Handler.Lane.threads.get(.memory) }, .{ .count = Handler.Lane.threads.get(.waiting) } },
         },
-        .request = .{ .max_body_size = limits.max_body_bytes },
+        // buffer_size bounds the whole request line and headers. Suggestions name up to 80 records, about 7 KB.
+        .request = .{ .max_body_size = limits.max_body_bytes, .buffer_size = 16 * 1024 },
         .timeout = .{
             .request = limits.request_timeout_s,
             .keepalive = limits.keepalive_timeout_s,

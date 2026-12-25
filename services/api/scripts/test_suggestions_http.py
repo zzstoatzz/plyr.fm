@@ -140,6 +140,13 @@ def exercise(database_url: str) -> None:
                 numbers(f"seed={quote('at://did:plc:nobody/fm.plyr.dev.track/x')}")
                 == []
             )
+            # the longest list the apps send: 20 seeds and 60 to leave out
+            longest = "&".join(
+                f"{'seed' if n < 20 else 'exclude'}="
+                + quote(f"at://did:plc:{n:024}/fm.plyr.dev.track/{n:013}", safe="")
+                for n in range(80)
+            )
+            assert numbers(f"{longest}&limit=24") == []
             for bad in (
                 "",
                 "limit=3",
