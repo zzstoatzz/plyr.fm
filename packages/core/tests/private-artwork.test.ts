@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAuthConfig } from '../src/auth-config.ts';
 import { artistName } from '../src/artist-name.ts';
-import { createPrivateLibrary, keepPrivateCovers, loadPrivateTracks, type PrivateCreate } from '../src/publishing/private-music.ts';
+import { createPrivateLibrary, drawPrivateCovers, keepPrivateCovers, loadPrivateTracks, type PrivateCreate } from '../src/publishing/private-music.ts';
 
 const library = createPrivateLibrary(createAuthConfig());
 const owner = 'did:plc:fixture', space = library.privateSpace(owner);
@@ -136,11 +136,35 @@ test('your private tracks list as soon as the records are in, and covers follow 
   assert.ok(withCovers.every(track => track.media.artwork?.url === 'blob:cover'));
 });
 
+test('covers are read a few at a time and drawn as they arrive', async () => {
+  const { records, auth, storage } = fixture();
+  for (let at = 0; at < 20; at++) records.set(`3jzfcijpj2z${String(at).padStart(3, 'a')}`, { $type: 'fm.plyr.track', title: `song ${at}`, artist: 'me', createdAt: '2026-12-16T00:00:00Z', audioBlob: {},
+    imageBlob: { $type: 'blob', ref: { $link: imageCid }, mimeType: 'image/jpeg', size: 1 } });
+  let reading = 0, most = 0;
+  const pds = library.privatePds(auth, () => auth, storage, () => '3jzfcijpj2z2a', async () => {
+    most = Math.max(most, ++reading);
+    await new Promise(resolve => setTimeout(resolve, 1));
+    reading--;
+    return 'blob:cover';
+  });
+  const drawn: number[] = [];
+  const { covered } = await pds.list(undefined, some => { assert.ok(some.every(track => track.media.artwork)); drawn.push(some.length); });
+  assert.equal((await covered).length, 20);
+  assert.equal(most, 8);
+  assert.deepEqual(drawn, [8, 8, 4]);
+});
+
 test('a reload keeps covers already drawn for the same records', () => {
   const track = (cid: string, url?: string) => ({ record: { cid }, media: url ? { artwork: { url } } : {} }) as never;
   const [kept, fresh] = keepPrivateCovers([track('a'), track('b')], [track('a', 'blob:a'), track('c', 'blob:c')]);
   assert.equal((kept as { media: { artwork?: { url: string } } }).media.artwork?.url, 'blob:a');
   assert.equal((fresh as { media: { artwork?: unknown } }).media.artwork, undefined);
+});
+
+test('covers that arrive late draw into the list as it is now', () => {
+  const track = (cid: string, url?: string) => ({ record: { cid }, media: url ? { artwork: { url } } : {} }) as never;
+  const drawn = drawPrivateCovers([track('a'), track('b', 'blob:b'), track('edited')], [track('a', 'blob:a'), track('b'), track('deleted', 'blob:c')]);
+  assert.deepEqual(drawn.map(item => [item.record.cid, item.media.artwork?.url]), [['a', 'blob:a'], ['b', 'blob:b'], ['edited', undefined]]);
 });
 
 test('adding a cover to an only-you track rewrites its record in place and keeps every other field', async () => {

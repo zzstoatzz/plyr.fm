@@ -37,8 +37,8 @@ export const loadAlbums = (did: string) => reads.albums.load(did);
 
 /** Tracks that live only on your own PDS (private or space uploads), which the catalog can't list. Read on
  * every visit, behind what the page already shows: writes to them don't all pass through the catalog's revision. */
-export function loadPrivateTracks(account: Account) {
+export function loadPrivateTracks(account: Account, onCovers: (some: Track[]) => void) {
   if (!account.privatePublishing && !account.privateDeleting) return Promise.resolve({ tracks: [] as Track[], covered: Promise.resolve([] as Track[]) });
   const library = privateMusic(account);
-  return readPrivateTracks(cursor => library.list(cursor));
+  return readPrivateTracks(cursor => library.list(cursor, onCovers));
 }

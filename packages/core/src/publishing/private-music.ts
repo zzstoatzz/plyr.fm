@@ -51,6 +51,9 @@ export function withoutPrivateTrack(tracks: Track[], index: number, uri: string)
   return { queue, index: queue.length ? Math.min(Math.max(0, index - before), queue.length - 1) : -1, currentRemoved };
 }
 
+/** Covers read at once: each has 5 seconds, which a whole library read together would run out of on a phone's connection. */
+const COVERS_AT_ONCE = 8;
+
 type PrivatePage = { tracks: Track[]; cursor: string | undefined; covered: Promise<Track[]> };
 
 /**
@@ -77,6 +80,12 @@ export function keepPrivateCovers(next: Track[], shown: Track[]): Track[] {
     const artwork = track.media.artwork ?? covers.get(track.record.cid);
     return artwork === track.media.artwork ? track : { ...track, media: { ...track.media, artwork } };
   });
+}
+
+/** The list on screen with these covers drawn in; a track deleted or edited since they were asked for stays as it is. */
+export function drawPrivateCovers(shown: Track[], covered: Track[]): Track[] {
+  const found = new Map(keepPrivateCovers(covered, shown).map(track => [track.record.cid, track]));
+  return shown.map(track => found.get(track.record.cid) ?? track);
 }
 
 export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConfig, 'NSID' | 'PRIVATE_SPACE_TYPE'>) {
@@ -296,8 +305,20 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
       prepared(operation);
       return { operation, result: await recover(operation, true) };
     }
-    /** One page of your private tracks, drawn without waiting on covers; `covered` is the same page once its covers are read. */
-    async function list(cursor?: string): Promise<PrivatePage> {
+    async function dressAll(page: { track: Track; value: unknown }[], onCovers?: (some: Track[]) => void): Promise<Track[]> {
+      const done: Track[] = [];
+      for (let at = 0; at < page.length; at += COVERS_AT_ONCE) {
+        const some = await Promise.all(page.slice(at, at + COVERS_AT_ONCE).map(item => dressed(item.track, item.value)));
+        done.push(...some);
+        onCovers?.(some);
+      }
+      return done;
+    }
+    /**
+     * One page of your private tracks, drawn without waiting on covers; `covered` is the same page once its covers are
+     * read, and `onCovers` hears of them a few at a time as they arrive.
+     */
+    async function list(cursor?: string, onCovers?: (some: Track[]) => void): Promise<PrivatePage> {
       const did = current();
       try {
         // a cursor only comes from a first page that already passed the policy check
@@ -309,7 +330,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
           return { track: privateTrack(did, item.rkey, item.cid, item.value), value: item.value };
         });
         const tracks = page.map(item => item.track);
-        return { tracks, cursor: result.cursor, covered: Promise.all(page.map(item => dressed(item.track, item.value))) };
+        return { tracks, cursor: result.cursor, covered: dressAll(page, onCovers) };
       } catch (error) {
         if (error instanceof PrivateRequestError && ['SpaceNotFound', 'RepoNotFound'].includes(error.code)) return { tracks: [], cursor: undefined, covered: Promise.resolve([]) };
         throw error;

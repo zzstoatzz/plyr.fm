@@ -6,7 +6,7 @@
   import { catalogRevision, subscribeCatalogChanges } from '@plyr/next-core/catalog/changes';
   import { accessGroup, catalogDuration, facets, filterAlbums, filterTracks, matchRange, onlyYouAlbums, type AccessGroup, type OnlyYouAlbum, type OwnedSort } from '@plyr/next-core/catalog/owned';
   import { isPrivateTrack } from '@plyr/next-core/track-access';
-  import { keepPrivateCovers } from '@plyr/next-core/publishing/private-music';
+  import { drawPrivateCovers, keepPrivateCovers } from '@plyr/next-core/publishing/private-music';
   import { artistOffers, storeName, supportLink } from '@plyr/next-core/selling';
   import { auth } from '$lib/auth';
   import { authConfig } from '$lib/auth-config';
@@ -102,12 +102,12 @@
       loadProfile(did).then(value => { if (current()) { profile = cached.profile = value; profileError = false; } }, () => { if (current()) profileError = true; }),
       loadTracks(did).then(value => { if (current()) { tracks = cached.tracks = value; catalogError = false; } }, () => { if (current()) catalogError = true; }),
       loadAlbums(did).then(value => { if (current()) { albums = cached.albums = value; albumsError = false; } }, () => { if (current()) albumsError = true; }),
-      loadPrivateTracks(account).then(({ tracks: value, covered }) => {
+      loadPrivateTracks(account, some => { if (current()) privateTracks = cached.privateTracks = drawPrivateCovers(privateTracks, some); }).then(({ tracks: value, covered }) => {
         if (!current()) return;
         privateTracks = cached.privateTracks = keepPrivateCovers(value, privateTracks);
         privateError = false;
         privateSettled = true;
-        void covered.then(withCovers => { if (current()) privateTracks = cached.privateTracks = withCovers; });
+        void covered.then(withCovers => { if (current()) privateTracks = cached.privateTracks = drawPrivateCovers(privateTracks, withCovers); });
       }, () => { if (current()) { privateError = true; privateSettled = true; } })
     ]);
     if (current()) loading = false;
