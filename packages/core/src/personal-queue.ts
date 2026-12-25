@@ -137,6 +137,17 @@ export class PersonalQueue {
     if (tracks.some(isPrivateTrack)) throw new PlainError('private tracks stay in the private queue.');
     for (const track of tracks) { this.cache.set(track.id, track); this.validated.add(track.id); this.missing.delete(track.id); }
   }
+
+  /** An artist changed their tracks or their name: the queue asks for theirs again, and shows what it had until the answer is in. */
+  async reread(artist: string) {
+    const ids = [...new Set(this.state.entries.filter(entry => entry.track.artist.did === artist).map(entry => entry.track.id))];
+    for (let at = 0; at < ids.length; at += 100) {
+      const found = await this.options.resolve(ids.slice(at, at + 100), this.requests.signal).catch(() => undefined);
+      if (!found || this.closed) return;
+      this.remember(found.data);
+      this.project();
+    }
+  }
   isMissing(id: string) { return this.missing.has(id); }
 
   seed() {

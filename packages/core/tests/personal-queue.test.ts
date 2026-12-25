@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createPersonalPlayback, type PersonalPlaybackTarget } from '../src/personal-playback.ts';
 import { PersonalQueue } from '../src/personal-queue.ts';
 import type { Track } from '../src/api.ts';
+import { catalogChanged } from '../src/catalog/changes.ts';
 import type { JamSocket, JamState } from '../src/jam-connection.ts';
 import { mergeQueueMutations, queueMutations, type QueueMutation } from '../src/queue-mutation.ts';
 import type { QueueStorage } from '../src/queue-checkpoint.ts';
@@ -277,6 +278,8 @@ test('shared playback restores the server position and waits for output ownershi
   let active = false;
   let position = 0;
   let visible: Track | undefined;
+  let answer = track;
+  const asked: string[][] = [];
   const actions: string[] = [];
   const target: PersonalPlaybackTarget = {
     ready: false,
@@ -307,7 +310,7 @@ test('shared playback restores the server position and waits for output ownershi
     storage,
     consumeLogin: () => false,
     socket: () => socket,
-    resolve: async () => ({ data: [track], missing: [] }),
+    resolve: async ids => { asked.push(ids); return { data: [answer], missing: [] }; },
     recent: async () => ({ object: 'list', data: [], has_more: false }),
   });
   const stop = model.start();
@@ -332,6 +335,14 @@ test('shared playback restores the server position and waits for output ownershi
     assert.equal(model.ownsOutput(), true);
     assert.equal(position, 1.234);
     assert.deepEqual(actions, ['load', 'loaded', 'seek', 'play']);
+    answer = { ...track, metadata: { ...track.metadata, title: 'B' } };
+    catalogChanged(track.artist.did, 'likes');
+    assert.equal(asked.length, 1);
+    catalogChanged(track.artist.did, 'tracks');
+    await tick();
+    assert.equal(asked.length, 2);
+    assert.equal(visible?.metadata.title, 'B', 'a new title shows on the track that is playing');
+    assert.deepEqual(actions, ['load', 'loaded', 'seek', 'play'], 'and the sound goes on');
   } finally { stop?.(); }
 });
 

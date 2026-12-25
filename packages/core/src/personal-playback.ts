@@ -1,5 +1,6 @@
 import { sayFailure } from './plain-error.ts';
 import type { Page, Track } from './api.ts';
+import { catalogRevision, subscribeCatalogChanges } from './catalog/changes.ts';
 import { EarlyIntents } from './early-intents.ts';
 import { jamPosition, type JamConnectionOptions, type JamState, type PersonalDevice, type PlaybackIntent } from './jam-connection.ts';
 import { isListen, type Listen } from './listening-session.ts';
@@ -373,6 +374,13 @@ export function createPersonalPlayback(options: Options) {
       } } } : {}),
     });
     session = current;
+    const shown = () => auth.did ? `${catalogRevision(auth.did, 'tracks')}|${catalogRevision(auth.did, 'profile')}` : '';
+    let seen = shown();
+    const stopChanges = auth.did ? subscribeCatalogChanges(auth.did, () => {
+      if (seen === shown()) return;
+      seen = shown();
+      void current.reread(auth.did!);
+    }) : undefined;
     const starting = returning ? options.storage.load('anonymous').then(value => {
       const checkpoint = queueCheckpoint(value, 'anonymous');
       if (checkpoint) adopt = { ...checkpoint, owner: account };
@@ -392,6 +400,7 @@ export function createPersonalPlayback(options: Options) {
     });
 
     return () => {
+      stopChanges?.();
       if (stale()) return;
       synchronization++;
       playRequest++;
