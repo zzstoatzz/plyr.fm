@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { playlistIdFromUri } from '@plyr/next-core/api';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 import { UNTITLED_PLAYLIST } from '@plyr/next-core/collections/playlist-maker';
@@ -90,7 +91,8 @@ function Making({ auth, did, onPlay }: { auth: Auth; did: string; onPlay: Play }
       </View> : null}
     </View>
     {tracks.length ? <TrackRows tracks={queue} onPlay={(track, from) => onPlay(track, from, playLabel)} /> : null}
-    {unconfirmed.length || recovery.error ? <CreateRecovery auth={auth} recovery={{ ...recovery, operations: unconfirmed, loading: false }} kind="playlist" onDismiss={() => {}} />
+    {unconfirmed.length || recovery.error ? <CreateRecovery auth={auth} recovery={{ ...recovery, operations: unconfirmed, loading: false }} kind="playlist" onDismiss={() => {}}
+      finished={operation => router.replace({ pathname: '/playlist/[id]', params: { id: playlistIdFromUri(operation.uri) } })} />
       : <PlaylistAdd did={did} tracks={tracks} name={list.name} onlyYou={list.onlyYou} id={made?.id} add={maker.add} />}
     {choosing ? <Sheet title="who can see it" close={() => setChoosing(false)}>
       <ActionRow icon={Globe} label="everyone" selected={!list.onlyYou} onPress={() => choose(false)} />

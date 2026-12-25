@@ -88,6 +88,10 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   useEffect(() => { if (hintPending && compact) setHintRoom(true); }, [hintPending, compact]);
   const hintSlot = 68 * theme.scale;
   const artwork = Math.max(1, Math.min(width - 40, 560));
+  // A phone's cover and controls already fill the screen, so the hint's room comes out of the cover.
+  const [bodyHeight, setBodyHeight] = useState(0);
+  const coverSize = hintRoom && viewport > 0 && bodyHeight > 0
+    ? Math.min(artwork, Math.max(140, Math.floor(viewport - bodyHeight - hintSlot - styles.content.paddingTop - 2 * styles.hero.gap - 4))) : artwork;
   const duration = player.status.duration || track.metadata.duration_seconds || 0;
   const position = Math.max(0, Math.min(duration, scrub?.id === track.id ? scrub.seconds : player.seekPreview ?? heard));
   const updateScrub = (seconds: number) => setScrub({ id: track.id, seconds });
@@ -110,7 +114,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
       setRects({ art: { from: docked(dockArt), to: open(art) }, title: { from: docked(dockTitle), to: open(title) } });
     })());
     return () => { cancelled = true; cancelAnimationFrame(frame); };
-  }, [morph, shown, track.id, track.metadata.title, width, height, theme.scale, artwork, viewport]);
+  }, [morph, shown, track.id, track.metadata.title, width, height, theme.scale, coverSize, viewport]);
   const flights = morph && rects && dismiss.atTop ? rects : undefined;
   const [condensed, setCondensed] = useState(false);
   const titleEnd = useRef({ hero: 0, body: 0, meta: 0 });
@@ -225,14 +229,15 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
             <View testID="now-playing-hero" onLayout={event => { titleEnd.current.hero = event.nativeEvent.layout.y; }}
               style={[styles.hero, viewport > 0 && { minHeight: viewport - 36 }]}>
             <Animated.View testID="now-playing-artwork" style={[styles.art, artCarried]}>
-              <View ref={artRef}><Cover uri={art} size={artwork} radius={16} onSettle={() => setSettledArt(art)} />
-                {showComments && (commentsOpen ? <View style={StyleSheet.absoluteFill} onTouchStart={() => setInComments(true)} onTouchEnd={() => setInComments(false)} onTouchCancel={() => setInComments(false)}><CommentsView track={track} comments={comments.comments} art={art} positionMs={position * 1000} size={artwork}
+              <View ref={artRef}><Cover uri={art} size={coverSize} radius={16} onSettle={() => setSettledArt(art)} />
+                {showComments && (commentsOpen ? <View style={StyleSheet.absoluteFill} onTouchStart={() => setInComments(true)} onTouchEnd={() => setInComments(false)} onTouchCancel={() => setInComments(false)}><CommentsView track={track} comments={comments.comments} art={art} positionMs={position * 1000} size={coverSize}
                   seek={seek} close={() => setCommentsOpen(false)} returnTo={returnTo} /></View>
-                  : playing && !scrub && <CoverComments comments={comments.comments} positionMs={position * 1000} size={artwork} open={() => setCommentsOpen(true)} />)}
+                  : playing && !scrub && <CoverComments comments={comments.comments} positionMs={position * 1000} size={coverSize} open={() => setCommentsOpen(true)} />)}
               </View>
             </Animated.View>
             <View onLayout={event => {
               titleEnd.current.body = event.nativeEvent.layout.y;
+              setBodyHeight(event.nativeEvent.layout.height);
             }} style={[styles.body, { width: artwork }]}>
               <View onLayout={event => { titleEnd.current.meta = event.nativeEvent.layout.y + event.nativeEvent.layout.height; }} style={styles.meta}>
                 <Animated.View ref={titleRef} style={carried}><Marquee testID="now-playing-title" accessibilityRole="header" text={track.metadata.title} style={titleStyle} /></Animated.View>

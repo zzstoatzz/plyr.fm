@@ -40,15 +40,16 @@ export function EarlierCreates({ recovery, auth, kind }: { recovery: Recovery; a
 }
 
 type Recovery = ReturnType<typeof useCreateRecovery>;
-export function CreateRecovery({ recovery, auth, kind, onDismiss }: { recovery: Recovery; auth: Auth; kind: 'track' | 'playlist' | 'album'; onDismiss: (operation: CreateOperation) => void }) {
+export function CreateRecovery({ recovery, auth, kind, onDismiss, finished }: { recovery: Recovery; auth: Auth; kind: 'track' | 'playlist' | 'album'; onDismiss: (operation: CreateOperation) => void;
+  /** what 'done' does once it's saved, where the screen has something better than clearing this away */ finished?: (operation: CreateOperation) => void }) {
   return <>
     {recovery.loading && <WaveLoading label="Loading creation recovery" />}
     {recovery.error && <LoadFailed message={recovery.error} retry={() => void recovery.refresh()} />}
-    {recovery.operations.map(operation => <PendingCreate key={operation.rkey} operation={operation} auth={auth} kind={kind} recovery={recovery} onDismiss={onDismiss} />)}
+    {recovery.operations.map(operation => <PendingCreate key={operation.rkey} operation={operation} auth={auth} kind={kind} recovery={recovery} onDismiss={onDismiss} finished={finished} />)}
   </>;
 }
 
-function PendingCreate({ operation, auth, kind, recovery, onDismiss }: { operation: CreateOperation; auth: Auth; kind: 'track' | 'playlist' | 'album'; recovery: Recovery; onDismiss: (operation: CreateOperation) => void }) {
+function PendingCreate({ operation, auth, kind, recovery, onDismiss, finished }: { operation: CreateOperation; auth: Auth; kind: 'track' | 'playlist' | 'album'; recovery: Recovery; onDismiss: (operation: CreateOperation) => void; finished?: (operation: CreateOperation) => void }) {
   const [result, setResult] = useState<Awaited<ReturnType<typeof recovery.pds.recoverCreate>> | undefined>(() => operation.cid
     ? { state: 'accepted', uri: operation.uri, cid: operation.cid, status: 'pending' } : undefined);
   const [error, setError] = useState<string>();
@@ -73,6 +74,7 @@ function PendingCreate({ operation, auth, kind, recovery, onDismiss }: { operati
       if (kind === 'track' && result?.state === 'accepted' && operation.autoTag) {
         void applyGenreTags(() => recovery.pds, operation.uri).catch(() => undefined);
       }
+      if (finished && result?.state === 'accepted') { if (current()) finished(operation); return; }
       if (current()) { await recovery.refresh(); if (current()) onDismiss(operation); }
     }).catch(() => { if (current()) { setError('could not clear recovery. try again.'); setBusy(false); } }).finally(() => { locked.current = false; });
   }
