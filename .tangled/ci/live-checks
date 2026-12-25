@@ -5,7 +5,8 @@ cd "$(dirname "$0")/../.."
 source .tangled/ci/lib.sh
 # the checks sign in with the test account, so only code that is on main runs them; a typed-in ref isn't proof
 git fetch -q --depth=100 origin main
-if ! on_main || ! git rev-list FETCH_HEAD | grep -qx "$TANGLED_SHA"; then
+commits=" $(git rev-list FETCH_HEAD | tr '\n' ' ')"
+if ! on_main || [[ "$commits" != *" ${TANGLED_SHA:?} "* ]]; then
   echo "nothing was checked: only commits on main check plyr.fm" >&2
   exit 1
 fi
