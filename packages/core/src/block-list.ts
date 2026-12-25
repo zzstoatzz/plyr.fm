@@ -36,15 +36,20 @@ export function createBlockList(options: {
   let unblocks = 0;
   const listeners = new Set<() => void>();
 
+  /** Listeners ask for their lists again, so they hear only about a set that changed. */
+  function show(next: ReadonlySet<string>, unblocked = true) {
+    const lost = [...blocked].some(item => !next.has(item));
+    if (!lost && next.size === blocked.size) return;
+    if (lost && unblocked) unblocks++;
+    blocked = next;
+    for (const listener of listeners) listener();
+  }
   function publish(did: string, account: readonly string[] = saved) {
     if (owner !== did) return;
     saved = account;
     const dids = [...account.filter(item => changes.get(item)?.block !== false), ...[...changes].flatMap(([item, { block }]) => block && !account.includes(item) ? item : [])];
-    const next = new Set(dids);
-    if ([...blocked].some(item => !next.has(item))) unblocks++;
-    blocked = next;
     try { options.storage.write(`${KEY}:${did}`, JSON.stringify(dids)); } catch {}
-    for (const listener of listeners) listener();
+    show(new Set(dids));
   }
   function cached(did: string): string[] {
     try { return blockedAccounts(JSON.parse(options.storage.read(`${KEY}:${did}`) ?? '[]')) ?? []; } catch { return []; }
@@ -60,8 +65,7 @@ export function createBlockList(options: {
       readFor = null;
       changes.clear();
       saved = did ? cached(did) : [];
-      blocked = did ? new Set(saved) : EMPTY;
-      for (const listener of listeners) listener();
+      show(did ? new Set(saved) : EMPTY, false);
     }
     const where = record();
     if (!did || !where || !feedPreferences || readFor === did) return;

@@ -291,7 +291,8 @@ export function createPersonalPlayback(options: Options) {
         else playback().pause();
       } catch (error) { if (!stale()) playback().error(sayFailure(error, 'could not restore playback')); }
       finally {
-        synchronizing.key = '';
+        // a load that a newer skip overtook leaves the newer one's mark alone, or its track is loaded twice
+        if (synchronizing.key === key) synchronizing.key = '';
         if (!stale() && (reapply !== synchronizing.requested || current.wire?.occurrence !== wire.occurrence) && current.wire) void apply(current.wire, takeover || !started || !carried(started, current.wire));
       }
     }

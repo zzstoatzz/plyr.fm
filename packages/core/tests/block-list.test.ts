@@ -78,3 +78,13 @@ test('signed out or blocking yourself is refused, and a failed save goes back', 
   await assert.rejects(me.list.set('did:plc:troll', true), /offline/);
   assert.ok(!me.list.blocked().has('did:plc:troll'));
 });
+
+test('listeners hear about a list that changed, not one that was read again and is the same', async () => {
+  const { list } = setup({ did: 'did:plc:me', feedPreferences: true });
+  let heard = 0;
+  list.subscribe(() => { heard++; });
+  await settle();
+  assert.equal(heard, 0);
+  await list.set('did:plc:troll', true);
+  assert.equal(heard, 1);
+});

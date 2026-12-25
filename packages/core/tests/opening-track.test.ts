@@ -33,7 +33,7 @@ class Socket implements JamSocket {
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(resolve => setImmediate(resolve)); };
 
 /** A tab whose sound is halfway through `old`, reading its position the way the players do. */
-async function listeningTab() {
+async function listeningTab(opening?: () => Promise<void>) {
   const sockets: Socket[] = [];
   const loads: string[] = [];
   let sound = { uri: '', at: 0, playing: false };
@@ -41,7 +41,7 @@ async function listeningTab() {
   const target: PersonalPlaybackTarget = {
     ready: true, suspended: false, repeat: 'off', keepPlaying: false,
     position: () => sound.at, duration: () => 60, playing: () => sound.playing, listen: () => undefined, carry: () => {},
-    load: async (tracks, index) => { loads.push(tracks[index].metadata.title); sound = { uri: tracks[index].record.uri, at: 0, playing: false }; return true; },
+    load: async (tracks, index) => { loads.push(tracks[index].metadata.title); await opening?.(); sound = { uri: tracks[index].record.uri, at: 0, playing: false }; return true; },
     loaded: async () => {}, seek: async at => { sound.at = at; },
     play: () => { sound.playing = true; }, pause: () => { sound.playing = false; }, setQueue: () => {}, setRepeat: () => {}, error: () => {},
   };
@@ -156,4 +156,26 @@ test('a skip made while the account queue is away is the track the queue hears a
     assert.deepEqual([command.queue[command.index].id, command.positionMs], [later.id, 9_000]);
     assert.ok(!loads.slice(1).includes('old'), 'only the first load is the old track');
   } finally { t.mock.timers.reset(); stop(); }
+});
+
+test('two quick skips load the track that stays once, even when the first one lands late', async () => {
+  const waiting: (() => void)[] = [];
+  const { sockets, loads, stop } = await listeningTab(() => new Promise(resolve => { waiting.push(resolve); }));
+  try {
+    for (const open of waiting.splice(0)) open();
+    await settle();
+    sockets[0].receive({ type: 'result', id: sockets[0].sent.at(-1)!.id, outcome: 'noop' });
+    const before = loads.length;
+    const queue = [old, pressed, later].map(track => ({ id: track.id, uri: track.record.uri, cid: track.record.cid!, durationMs: 60_000, key: track.metadata.title }));
+    const at = (index: number, revision: number): JamState => ({ ...halfway(), queue, index, revision, occurrence: index + 1, positionMs: 0, personal: { ...halfway().personal!, explicitEnd: 3 } });
+    sockets[0].receive({ type: 'state', state: at(1, 4) });
+    await settle();
+    sockets[0].receive({ type: 'state', state: at(2, 5) });
+    await settle();
+    waiting.shift()!();
+    await settle();
+    sockets[0].receive({ type: 'state', state: at(2, 6) });
+    await settle();
+    assert.deepEqual(loads.slice(before), ['pressed', 'later']);
+  } finally { for (const open of waiting) open(); stop(); }
 });

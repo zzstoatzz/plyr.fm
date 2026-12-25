@@ -72,5 +72,6 @@ auth.subscribe(() => {
   const { did } = auth.getAuth();
   if (did === signedIn) return;
   signedIn = did;
-  for (const cache of Object.values(reads)) cache.forget();
+  // what everyone sees is the same whoever is looking, less the accounts they blocked, which are counted above
+  for (const cache of [reads.likes, reads.uploads, reads.playlists, reads.profile, reads.albums]) cache.forget();
 });
