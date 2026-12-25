@@ -1,6 +1,7 @@
 <script lang="ts">
   import { sayFailure } from '@plyr/next-core/plain-error';
-  import { goto } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
+  import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { onMount, tick, untrack } from 'svelte';
   import { playlistIdFromUri, type ListSummary, type Track } from '@plyr/next-core/api';
@@ -55,6 +56,9 @@
     done();
   }
 
+  /** The playlist added to may be the page underneath. */
+  function showOnPage(id: string) { if (page.params.id === id && page.route.id?.includes('/playlist/')) void invalidateAll(); }
+
   async function add(list: ListSummary) {
     if (!current() || busy) return;
     busy = true;
@@ -64,11 +68,13 @@
       if (spacePlaylists.isOnlyYou(list)) {
         const added = await playlistSpace(account).add(list.record.rkey, track);
         if (did && added === 'saved') void onlyYou.open(did, true);
+        if (added === 'saved') showOnPage(list.id);
         if (current()) announce(playlistName(list), added === 'present' ? 'present' : 'indexed', list.id);
         return;
       }
       const status = await pds.addToPlaylist(list.record.uri, track);
       if (did && (status === 'indexed' || status === 'pending')) ownPlaylists.added(did, list.record.uri, track);
+      if (status === 'indexed') showOnPage(list.id);
       if (current()) announce(playlistName(list), status, list.id);
     } catch (failure) {
       if (current()) error = sayFailure(failure, 'could not add this track. try again.');

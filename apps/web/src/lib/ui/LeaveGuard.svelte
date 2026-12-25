@@ -1,5 +1,6 @@
 <script lang="ts">
   import { beforeNavigate, goto } from '$app/navigation';
+  import { forDialog } from './back-closes';
   import Sheet from './Sheet.svelte';
 
   /** Asks before a page with unsaved work is left, by a link, a tab or the back button. */
@@ -27,7 +28,7 @@
   beforeNavigate(navigation => {
     const { delta, from, to, type } = navigation;
     // closing the tab can't be answered here, and a jump within the page loses nothing
-    if (!when || leaving || type === 'leave' || (to?.url.pathname === from?.url.pathname && to?.url.search === from?.url.search)) return;
+    if (!when || leaving || type === 'leave' || forDialog(navigation) || (to?.url.pathname === from?.url.pathname && to?.url.search === from?.url.search)) return;
     navigation.cancel();
     ask(() => {
       leaving = true;

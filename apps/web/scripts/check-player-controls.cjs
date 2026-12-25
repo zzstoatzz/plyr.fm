@@ -46,6 +46,20 @@ const { setup, serve, close } = require('./fixture-catalog.cjs');
     await page.evaluate(() => window.heard.forEach(audio => audio.pause()));
     await page.waitForTimeout(1000);
     assert.equal(await sounding(), false, 'a pause from outside sticks');
+
+    // back closes what covers the page, and only the next one leaves it
+    await open.getByRole('button', { name: 'Close', exact: true }).tap();
+    await open.waitFor({ state: 'hidden' });
+    const first = page.url();
+    await page.locator('a[href="/search"]').filter({ visible: true }).first().tap();
+    await page.waitForURL('**/search');
+    await page.getByRole('button', { name: 'Open now playing' }).tap();
+    await open.waitFor();
+    await page.evaluate(() => history.back());
+    await open.waitFor({ state: 'hidden' });
+    assert.equal(new URL(page.url()).pathname, '/search', 'back only closes now playing');
+    await page.evaluate(() => history.back());
+    await page.waitForURL(first);
     console.log('player controls answer once');
   } finally { await browser.close(); close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { backCloses } from './back-closes';
   import { holdPage } from './hold-page';
   import Icon from './Icon.svelte';
 
@@ -9,6 +10,7 @@
   let closer: HTMLButtonElement;
   let open = $state(false);
   $effect(() => { if (open) return holdPage(); });
+  backCloses(() => !!dialog?.open, () => { if (!busy) dialog.close(); });
   export function show() {
     if (!dialog.open) dialog.showModal();
     open = true;

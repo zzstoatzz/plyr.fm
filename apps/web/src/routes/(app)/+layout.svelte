@@ -24,6 +24,7 @@
 	import { pdsAudio } from '$lib/account/pds-audio.svelte';
 	import { createDockPull } from '$lib/dock-pull';
 	import { navCollapsed, setNavCollapsed } from '$lib/nav';
+	import { backCloses } from '$lib/ui/back-closes';
 	import '../../app.css';
 
 	let { children } = $props();
@@ -120,6 +121,8 @@
 	];
 
 	beforeNavigate(() => cancelFocusRestore?.());
+	// a sheet on top of now playing takes the press first
+	backCloses(() => !!dialog?.open && !document.querySelector('dialog[open]:not(.now-sheet)'), () => nowPlayingView?.dismiss());
 	let arrivedInApp = false;
 	afterNavigate(({ from, to }) => {
 		arrivedInApp = !!from;

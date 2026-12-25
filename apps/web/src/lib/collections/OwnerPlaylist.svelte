@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { ListDetail as Detail } from '@plyr/next-core/api';
 	import { sayFailure } from '@plyr/next-core/plain-error';
 	import { auth } from '$lib/auth';
@@ -9,7 +9,8 @@
 	import { onlyYouDetail } from './only-you';
 
 	// an only-you playlist, read from the owner's own space by their own client
-	let { account, rkey }: { account: ReturnType<typeof auth.getAuth>; rkey: string } = $props();
+	// asked: a new one each time the page is asked to read again
+	let { account, rkey, asked }: { account: ReturnType<typeof auth.getAuth>; rkey: string; asked: unknown } = $props();
 	let list = $state.raw<Detail>();
 	let loading = $state(true);
 	let problem = $state('');
@@ -29,9 +30,9 @@
 	}
 	onMount(() => {
 		live = true;
-		void load();
 		return () => { live = false; };
 	});
+	$effect(() => { void asked; untrack(() => { void load(); }); });
 </script>
 
 {#if loading}
