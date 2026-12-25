@@ -215,6 +215,31 @@ async function linkedStationFlow(browser, origin, width) {
   } finally { await context.close(); }
 }
 
+/** A station link shows its button before the code that plays the stream has arrived: a press then still starts it. */
+async function earlyPress(browser, origin, width) {
+  const { context, page, errors } = await fixture(browser, width, 'dark');
+  try {
+    let release, reached;
+    const released = new Promise(resolve => { release = resolve; });
+    const held = new Promise(resolve => { reached = resolve; });
+    await page.route('**/_app/immutable/chunks/*.js', async route => {
+      const response = await route.fetch();
+      if ((await response.text()).includes('MEDIA-SEQUENCE')) { reached(); await released; }
+      return route.fulfill({ response });
+    });
+    await page.goto(origin + '/radio/firehose');
+    const now = page.getByRole('dialog', { name: 'Now playing' });
+    await now.getByRole('button', { name: 'Listen live', exact: true }).click();
+    await now.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+    await held;
+    assert.equal(await now.getByText('could not play this station').count(), 0);
+    release();
+    await page.waitForFunction(() => window.media.some(media => !media.paused && media.currentTime > 0.5), null, { timeout: 15_000 });
+    assert.deepEqual(errors, []);
+    console.log(`a press before the stream arrives starts it at ${width}px`);
+  } finally { await context.close(); }
+}
+
 async function broadcastFlow(browser, origin, width) {
   const { context, page, errors, receipts, broadcast } = await fixture(browser, width, 'dark');
   try {
@@ -369,6 +394,7 @@ async function embedDial(browser, origin) {
         for (const width of [390, 1280]) for (const scheme of ['light', 'dark']) await stationFlow(browser, origin, width, scheme);
         await broadcastFlow(browser, origin, 390);
         for (const width of [390, 1280]) await linkedStationFlow(browser, origin, width);
+        for (const width of [390, 1280]) await earlyPress(browser, origin, width);
         await accountingAndEmbeds(browser, origin);
         await embedDial(browser, origin);
       })()

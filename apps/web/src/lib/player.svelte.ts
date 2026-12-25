@@ -487,6 +487,7 @@ class Player {
 		const current = () => !signal.aborted && request === this.#liveSync && this.liveListening;
 		this.loading = true;
 		this.error = undefined;
+		if (!signal.aborted && !this.#audio?.src) return; // pressed before the stream arrived: setRadioTrack starts it when it does
 		try {
 			await this.#ready();
 			if (!current()) return;
