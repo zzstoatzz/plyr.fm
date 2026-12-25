@@ -157,7 +157,11 @@ pub fn handle(
         .actor => rewritten.subject orelse return response.apiError(request, .invalid_request, request_id, app.cors),
         .track, .album, .playlist => blk: {
             if (rewritten.legacy) break :blk rewritten.subject.?;
-            const uri = rewritten.subject orelse return response.apiError(request, .invalid_request, request_id, app.cors);
+            const uri = rewritten.subject orelse {
+                // an app crash belongs to no track
+                if (method == .reportPlaybackProblem) break :blk "";
+                return response.apiError(request, .invalid_request, request_id, app.cors);
+            };
             break :blk encodeId(allocator, method_spec.subject, uri) catch |err| switch (err) {
                 error.OutOfMemory => return err,
                 else => return response.apiError(request, .invalid_request, request_id, app.cors),

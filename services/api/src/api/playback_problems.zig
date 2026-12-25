@@ -24,8 +24,9 @@ var window_minute = std.atomic.Value(i64).init(0);
 var window_count = std.atomic.Value(u32).init(0);
 
 /// Where the app gave up: looking up or attaching audio, the player's own
-/// error, audio that never started, a seek, or the account queue.
-const Stage = enum { load, player, startup, seek, queue, stall };
+/// error, audio that never started, a seek, or the account queue. `crash` is
+/// an uncaught error in the app itself, which belongs to no track.
+const Stage = enum { load, player, startup, seek, queue, stall, crash };
 
 const Report = struct {
     stage: Stage,
@@ -55,7 +56,9 @@ pub fn report(
         else => return response.apiError(request, .invalid_request, request_id, cors),
     };
     const message = parsed.@"error" orelse return response.apiError(request, .invalid_request, request_id, cors);
-    switch (get_playback.execute(allocator, store, collection, id)) {
+    if (id.len == 0) {
+        if (parsed.stage != .crash) return response.apiError(request, .invalid_request, request_id, cors);
+    } else switch (get_playback.execute(allocator, store, collection, id)) {
         .found => {},
         .not_found, .invalid_id => return response.apiError(request, .not_found, request_id, cors),
         else => return response.apiError(request, .service_unavailable, request_id, cors),
@@ -64,7 +67,7 @@ pub fn report(
     const trail = try cleanTo(allocator, parsed.trail, trail_limit);
     const parts = trailParts(trail);
     const fields = .{
-        .track = id,
+        .track = if (id.len == 0) "-" else id,
         .stage = @tagName(parsed.stage),
         .@"error" = try clean(allocator, message),
         .host = try clean(allocator, parsed.host),
@@ -190,6 +193,23 @@ test "a report needs a known stage, an error and a known track" {
     for (cases) |case| {
         var exchange = Exchange.initTest(arena, .POST, "/xrpc/x", &.{}, case.body);
         try report(&exchange, arena, store, "fm.plyr.track", cors, std.testing.io, id, "req_1");
+        try std.testing.expectEqual(case.status, @backingInt(exchange.response.?.status));
+    }
+}
+
+test "only a crash may come without a track" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const cors: response.CorsPolicy = .{ .allowed_origins = "" };
+    window_minute.store(0, .release);
+    const cases = [_]struct { body: []const u8, status: u16 }{
+        .{ .body = "{\"stage\":\"crash\",\"error\":\"boom\",\"trail\":\"stack tick@1:20\"}", .status = 200 },
+        .{ .body = "{\"stage\":\"player\",\"error\":\"boom\"}", .status = 400 },
+    };
+    for (cases) |case| {
+        var exchange = Exchange.initTest(arena, .POST, "/xrpc/x", &.{}, case.body);
+        try report(&exchange, arena, null, "fm.plyr.track", cors, std.testing.io, "", "req_1");
         try std.testing.expectEqual(case.status, @backingInt(exchange.response.?.status));
     }
 }

@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, View, StyleSheet } from 'react-native';
 import { AppearanceProvider, useAppearance } from '../src/appearance';
 import { restoreAuth, useAuth } from '../src/auth';
+import { useCrashReports } from '../src/use-crash-reports';
 import { PlaybackProvider } from '../src/playback';
 import { RadioPlayback, RadioProvider } from '../src/radio-session';
 import { PlayerBar } from '../src/PlayerBar';
@@ -39,6 +40,7 @@ export default function RootLayout() {
   const prefs = usePreferences(auth);
   useWearPack(prefs.preferences);
   useEffect(() => { void restoreAuth(); }, []);
+  useCrashReports();
   if (!fontsLoaded && !fontError) return null;
   return <GestureHandlerRootView style={{ flex: 1 }}><PreferencesProvider value={prefs}>
     <AppearanceProvider preferences={prefs.preferences}>
