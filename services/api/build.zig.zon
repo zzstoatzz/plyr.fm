@@ -11,8 +11,8 @@
             .hash = "zat-0.7.0-beta.3-5PuC7lHcFQC5iwR59pV3BTd1neasPMJZQbhUt4eNighn",
         },
         .pg = .{
-            .url = "https://tangled.org/zzstoatzz.io/pg.zig/archive/297809d.tar.gz",
-            .hash = "pg-0.0.0-Wp_7gbQmBwAT1gEFWxnPZ6b5jKF2YnWsmbdL4r6DvP6r",
+            .url = "https://tangled.org/zzstoatzz.io/pg.zig/archive/957d5b3.tar.gz",
+            .hash = "pg-0.0.0-Wp_7gdUpBwBvfuRkOHRw_15V269qpcwM-ftXGMz19RRo",
         },
         .redis = .{
             .url = "https://tangled.org/zzstoatzz.io/redis/archive/89b1157.tar.gz",
