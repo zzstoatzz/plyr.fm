@@ -65,17 +65,6 @@ fn mediaType(value: track.Track) ?[]const u8 {
     return null;
 }
 
-/// The account's name today. The name saved on the record is a copy from upload
-/// day, so it only stands in when the account has none, which the index stores
-/// as its handle or DID.
-pub fn artistName(value: track.Track) []const u8 {
-    const profile = value.artist.profile;
-    if (profile.display_name.len > 0 and !std.ascii.eqlIgnoreCase(profile.display_name, profile.handle) and
-        !std.mem.eql(u8, profile.display_name, value.artist.did)) return profile.display_name;
-    if (value.metadata.artist_name) |name| if (name.len > 0) return name;
-    return profile.handle;
-}
-
 /// A song (Subsonic `Child`). Offline-first clients (Amperfy) file songs under
 /// albums by `albumId`, so an album's own listing passes its ID.
 pub fn song(allocator: Allocator, value: track.Track, album_id: ?[]const u8) !Element {
@@ -87,7 +76,7 @@ pub fn song(allocator: Allocator, value: track.Track, album_id: ?[]const u8) !El
     try attrs.text("type", "music");
     try attrs.text("mediaType", "song");
     try attrs.text("title", value.metadata.title);
-    try attrs.text("artist", artistName(value));
+    try attrs.text("artist", track.artistName(value));
     try attrs.text("artistId", value.artist.did);
     try attrs.text("album", value.metadata.album);
     try attrs.int("duration", value.metadata.duration_seconds);
@@ -241,19 +230,6 @@ test "the artist index groups by initial" {
     try testing.expectEqualStrings("#", groups[0].attrs[0].value.string);
     try testing.expectEqualStrings("A", groups[1].attrs[0].value.string);
     try testing.expectEqual(@as(usize, 2), groups[1].children[0].items.len);
-}
-
-test "a song is by the account's current name, the record's copy only when it has none" {
-    var value: track.Track = undefined;
-    value.metadata.artist_name = "old name";
-    value.artist = .{ .did = "did:plc:a", .profile = .{ .handle = "a.example", .display_name = "new name", .avatar_url = null } };
-    try std.testing.expectEqualStrings("new name", artistName(value));
-    for ([_][]const u8{ "", "A.example", "did:plc:a" }) |unnamed| {
-        value.artist.profile.display_name = unnamed;
-        try std.testing.expectEqualStrings("old name", artistName(value));
-    }
-    value.metadata.artist_name = null;
-    try std.testing.expectEqualStrings("a.example", artistName(value));
 }
 
 test "suffix follows the delivered media type" {

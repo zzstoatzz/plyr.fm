@@ -241,7 +241,7 @@ fn render(arena: std.mem.Allocator, entry: Entry, hydrated: store_module.Hydrate
     return .{
         .id = if (value.legacy_id) |id| id else stableId(value.record.uri),
         .title = value.metadata.title,
-        .artist = value.artist.profile.display_name,
+        .artist = track.artistName(value),
         .artist_handle = value.artist.profile.handle,
         .artist_did = value.artist.did,
         .artist_avatar_url = value.artist.profile.avatar_url,

@@ -4,6 +4,8 @@
 //! This prevents delivery URLs, counters, and cached handles from quietly
 //! becoming part of the canonical music record.
 
+const std = @import("std");
+
 pub const Track = struct {
     object: []const u8 = "track",
     id: []const u8,
@@ -174,3 +176,27 @@ pub const Projection = struct {
 };
 
 pub const ProjectionVerification = enum { legacy_unverified, verified_repo };
+
+/// The account's name today. The name saved on the record is a copy from upload
+/// day, so it only stands in when the account has none, which the index stores
+/// as its handle or DID.
+pub fn artistName(value: Track) []const u8 {
+    const profile = value.artist.profile;
+    if (profile.display_name.len > 0 and !std.ascii.eqlIgnoreCase(profile.display_name, profile.handle) and
+        !std.mem.eql(u8, profile.display_name, value.artist.did)) return profile.display_name;
+    if (value.metadata.artist_name) |name| if (name.len > 0) return name;
+    return profile.handle;
+}
+
+test "a track is by the account's current name, the record's copy only when it has none" {
+    var value: Track = undefined;
+    value.metadata.artist_name = "old name";
+    value.artist = .{ .did = "did:plc:a", .profile = .{ .handle = "a.example", .display_name = "new name", .avatar_url = null } };
+    try std.testing.expectEqualStrings("new name", artistName(value));
+    for ([_][]const u8{ "", "A.example", "did:plc:a" }) |unnamed| {
+        value.artist.profile.display_name = unnamed;
+        try std.testing.expectEqualStrings("old name", artistName(value));
+    }
+    value.metadata.artist_name = null;
+    try std.testing.expectEqualStrings("a.example", artistName(value));
+}
