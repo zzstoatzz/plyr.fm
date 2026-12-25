@@ -138,6 +138,17 @@ const Context = struct {
         defer self.mutex.unlock(self.io);
         for (self.peers.items) |peer| if (std.mem.eql(u8, peer.ticket.admission.room, room)) peer.enqueue(body);
     }
+    /// Whether anyone on this machine is in the room.
+    fn present(self: *Context, room: []const u8) bool {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        for (self.peers.items) |peer| if (std.mem.eql(u8, peer.ticket.admission.room, room)) return true;
+        return false;
+    }
+    /// This machine's clock, for its own deadlines. Anything a client compares with a room's state uses the store's.
+    fn nowMs(self: *Context) i64 {
+        return std.Io.Timestamp.now(self.io, .real).toMilliseconds();
+    }
     /// Notes that a personal queue or Jam room changed, for the recorder to copy to PostgreSQL.
     fn changed(self: *Context, room: []const u8) void {
         if (self.records == null) return;
@@ -178,7 +189,7 @@ const Context = struct {
         if (owner) |did| try self.records.?.save(allocator, did, snapshot.state, snapshot.serverTimeMs) else try self.records.?.saveRoom(allocator, room, snapshot.state, snapshot.serverTimeMs);
     }
     fn expire(self: *Context) void {
-        const now = self.store.nowMs() catch return;
+        const now = self.nowMs();
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
         for (self.peers.items) |peer| {
@@ -201,9 +212,14 @@ const Context = struct {
             };
             defer events.deinit();
             if (events.needsResync) self.resync();
-            for (events.events) |event| {
+            for (events.events, 1..) |event, following| {
                 self.changed(event.room);
-                var snapshot = (self.store.read(allocator, event.room) catch continue) orelse continue;
+                // one read covers every change to a room in this batch, and every machine sees every room's changes
+                const again = for (events.events[following..]) |later| {
+                    if (std.mem.eql(u8, later.room, event.room)) break true;
+                } else false;
+                if (again or !self.present(event.room)) continue;
+                var snapshot = (self.store.follow(allocator, event.room) catch continue) orelse continue;
                 defer snapshot.deinit();
                 const body = std.json.Stringify.valueAlloc(allocator, .{ .type = "state", .state = snapshot.state, .serverTimeMs = snapshot.serverTimeMs }, .{}) catch continue;
                 defer allocator.free(body);
@@ -320,7 +336,7 @@ const Handler = struct {
         const a = arena.allocator();
         const token = query(handshake.url, "ticket") orelse return error.InvalidTicket;
         const ticket = try context.tickets.consume(a, token);
-        const now = try context.store.nowMs();
+        const now = context.nowMs();
         if (!std.mem.eql(u8, ticket.origin, origin) or ticket.admission.expires_ms <= now) return error.AccessDenied;
         const peer = try allocator.create(Peer);
         errdefer allocator.destroy(peer);
@@ -352,7 +368,7 @@ const Handler = struct {
     pub fn clientMessage(self: *Handler, data: []const u8) !void {
         const peer = self.peer;
         const context = peer.context;
-        const now = try context.store.nowMs();
+        const now = context.nowMs();
         peer.last_message_ms.store(now, .monotonic);
         if (now >= peer.ticket.admission.expires_ms) return error.AccessDenied;
         if (now - peer.window_ms >= 1000) {
@@ -370,7 +386,7 @@ const Handler = struct {
             defer snapshot.deinit();
             const current = try std.json.Stringify.valueAlloc(a, .{ .type = "state", .state = snapshot.state, .serverTimeMs = snapshot.serverTimeMs }, .{});
             peer.enqueue(current);
-            const body = try std.json.Stringify.valueAlloc(a, .{ .type = "pong", .id = auth.string(value, "id") orelse "", .serverTimeMs = now, .clientTimeMs = if (value == .object) value.object.get("clientTimeMs") else null }, .{});
+            const body = try std.json.Stringify.valueAlloc(a, .{ .type = "pong", .id = auth.string(value, "id") orelse "", .serverTimeMs = snapshot.serverTimeMs, .clientTimeMs = if (value == .object) value.object.get("clientTimeMs") else null }, .{});
             peer.enqueue(body);
             return;
         }

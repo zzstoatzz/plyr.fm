@@ -69,7 +69,7 @@ async function startQueueFixture(accounts, { port = Number(process.env.QUEUE_TES
       assert.ok(healthy, 'local coordinator ready');
     }
   } catch (error) { await stop(); throw error; }
-  return { bases, stop, forget, record };
+  return { bases, stop, forget, record, kill: at => children[at].kill('SIGKILL') };
 }
 
 module.exports = { identity, serviceToken, startQueueFixture };

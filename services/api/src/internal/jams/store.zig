@@ -9,6 +9,8 @@ pub const global_stream = "plyr:next:jams:events";
 pub const room_ttl_seconds = 24 * 60 * 60;
 pub const room_event_limit = 8;
 pub const command_limit = 256;
+/// changes read from the global stream at once
+const event_batch = 128;
 pub const Snapshot = struct {
     arena: std.heap.ArenaAllocator,
     state: model.State,
@@ -108,11 +110,18 @@ pub const Store = struct {
             @divTrunc(try std.fmt.parseInt(i64, try string(parts[1]), 10), 1000);
     }
     pub fn read(self: *Store, allocator: std.mem.Allocator, room: []const u8) !?Snapshot {
+        return self.readOver(allocator, room, false);
+    }
+    /// The same read for the event reader, on its own connection so it never waits behind commands.
+    pub fn follow(self: *Store, allocator: std.mem.Allocator, room: []const u8) !?Snapshot {
+        return self.readOver(allocator, room, true);
+    }
+    fn readOver(self: *Store, allocator: std.mem.Allocator, room: []const u8, reading: bool) !?Snapshot {
         var arena = std.heap.ArenaAllocator.init(allocator);
         errdefer arena.deinit();
         const a = arena.allocator();
         const keys = try roomKeys(a, room);
-        const reply = try self.send(a, &.{ "EVAL", read_script, "4", keys[0], keys[1], keys[2], keys[3] }, false);
+        const reply = try self.send(a, &.{ "EVAL", read_script, "4", keys[0], keys[1], keys[2], keys[3] }, reading);
         if (reply == .nil or (reply == .bulk and reply.bulk == null)) {
             arena.deinit();
             return null;
@@ -186,12 +195,13 @@ pub const Store = struct {
         errdefer arena.deinit();
         const a = arena.allocator();
         if (!validCursor(after_id)) return error.InvalidCursor;
-        var reply = try self.send(a, &.{ "EVAL", global_read_script, "1", self.event_stream, after_id }, true);
+        const limit = std.fmt.comptimePrint("{d}", .{event_batch});
+        var reply = try self.send(a, &.{ "EVAL", global_read_script, "1", self.event_stream, after_id, limit }, true);
         var parts = try array(reply);
         if (parts.len != 3) return error.InvalidRedisReply;
         if (std.mem.eql(u8, try string(parts[0]), "events") and (try array(parts[2])).len == 0) {
             _ = try self.send(a, &.{ "XREAD", "BLOCK", "250", "COUNT", "1", "STREAMS", self.event_stream, after_id }, true);
-            reply = try self.send(a, &.{ "EVAL", global_read_script, "1", self.event_stream, after_id }, true);
+            reply = try self.send(a, &.{ "EVAL", global_read_script, "1", self.event_stream, after_id, limit }, true);
             parts = try array(reply);
             if (parts.len != 3) return error.InvalidRedisReply;
         }
@@ -391,8 +401,8 @@ const global_read_script =
     \\ if #as~=#bs then return #as<#bs end; return as<bs
     \\end
     \\if smaller(ARGV[1],first[1][1]) or smaller(last,ARGV[1]) then return {'reset',last,{}} end
-    \\local entries=redis.call('XRANGE',KEYS[1],'('..ARGV[1],'+','COUNT',1)
-    \\local cursor=ARGV[1]; if #entries>0 then cursor=entries[1][1] end; return {'events',cursor,entries}
+    \\local entries=redis.call('XRANGE',KEYS[1],'('..ARGV[1],'+','COUNT',ARGV[2])
+    \\local cursor=ARGV[1]; if #entries>0 then cursor=entries[#entries][1] end; return {'events',cursor,entries}
 ;
 
 // Redis cjson loses empty-array shape; encode the state envelope explicitly. An empty device

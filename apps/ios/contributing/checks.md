@@ -11,5 +11,6 @@ Look at the change in a simulator or on a device: gestures, audio and lifecycle
 only show there. To check that the bundle builds for both platforms, run
 `bun run expo export --platform ios --platform android` in `apps/ios`.
 
-`scripts/check-jam-*.cjs` and `scripts/check-personal-queue-coordinator.cjs`
+`scripts/check-jam-*.cjs`, `scripts/check-personal-queue-coordinator.cjs` and
+`scripts/check-queue-machine-loss.cjs`
 need the local test services. Browser checks for the site live in `apps/web`.

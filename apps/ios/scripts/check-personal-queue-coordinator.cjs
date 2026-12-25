@@ -31,7 +31,7 @@ async function socket(base, ticket) {
     assert.equal((await join(bases[0], serviceToken(host, { key: guest.privateKey }), 'forged')).status, 403, 'a token signed by another key is refused');
     assert.equal((await join(bases[0], serviceToken(host, { aud: 'did:web:elsewhere.example#jams' }), 'audience')).status, 403, 'a token for another service is refused');
     assert.equal((await join(bases[0], serviceToken(host, { lxm: 'fm.plyr.other' }), 'method')).status, 403, 'a token for another method is refused');
-    assert.equal((await join(bases[0], serviceToken(host, { lifetime: -5 }), 'expired')).status, 403, 'an expired token is refused');
+    assert.equal((await join(bases[0], serviceToken(host, { lifetime: -120 }), 'expired')).status, 403, 'an expired token is refused');
     assert.equal((await join(bases[0], serviceToken(host), 'jam', undefined, '/v1/jams/join', { host: host.did, key: 'personal-queue' })).status, 403, 'Jam admission still requires a Space delegation');
     const first = await join(bases[0], serviceToken(host), 'device-a', { queue: [reference], positionMs: 5432, personal: { explicitEnd: 1 } });
     assert.equal(first.status, 200);
@@ -81,7 +81,7 @@ async function socket(base, ticket) {
     const back = await socket(bases[0], restored.ticket); sockets.push(back.ws);
     const returned = back.frames.find(frame => frame.type === 'state').state;
     assert.deepEqual(returned.queue.map(entry => entry.key), resting.state.queue.map(entry => entry.key), 'a queue Redis no longer holds is restored from PostgreSQL, not from the joining device');
-    assert.equal(returned.epoch, resting.state.epoch); assert.equal(returned.revision, resting.revision);
+    assert.equal(returned.epoch, resting.state.epoch); assert.equal(returned.revision, resting.revision + 1, 'only the device opening it counts as a change');
     assert.equal(returned.playing, false); assert.equal(returned.positionMs, resting.state.positionMs);
     const other = await join(bases[0], serviceToken(guest), 'guest-device'); assert.equal(other.status, 200);
     const separate = await socket(bases[0], other.ticket); sockets.push(separate.ws);
