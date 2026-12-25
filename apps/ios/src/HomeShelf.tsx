@@ -1,7 +1,8 @@
 import { useAppearance } from './appearance';
 import { CaretLeft as ChevronLeft, CaretRight as ChevronRight } from './icons';
-import { useRef, useState, type ReactNode } from 'react';
+import { Children, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { CoverWaits } from './CatalogPieces';
 import { PlayerControl } from './PlayerControl';
 
 export function HomeShelf({ testID, heading, label, busy = false, snap, children }: {
@@ -12,6 +13,8 @@ export function HomeShelf({ testID, heading, label, busy = false, snap, children
   const colors = useAppearance();
   const scroller = useRef<ScrollViewInstance>(null);
   const [view, setView] = useState({ width: 0, content: 0, offset: 0 });
+  // cards sit about 220 apart; one past the edge is ready before a swipe, the rest load once the shelf moves
+  const near = Math.ceil(view.width / 228) + 1;
   const overflow = view.content > view.width + 1;
   const page = (direction: 1 | -1) => scroller.current?.scrollTo({ x: Math.max(0, view.offset + direction * view.width * 0.8), animated: !colors.reduceMotion });
   return <View testID={testID} style={styles.section}>
@@ -28,7 +31,7 @@ export function HomeShelf({ testID, heading, label, busy = false, snap, children
       onLayout={event => { const { width } = event.nativeEvent.layout; setView(previous => ({ ...previous, width })); }}
       onContentSizeChange={content => setView(previous => ({ ...previous, content }))}
       onScroll={event => { const offset = event.nativeEvent.contentOffset.x; setView(previous => ({ ...previous, offset })); }}>
-      {children}
+      {Children.map(children, (card, index) => <CoverWaits.Provider value={index >= near && view.offset <= 0}>{card}</CoverWaits.Provider>)}
     </ScrollView>
   </View>;
 }

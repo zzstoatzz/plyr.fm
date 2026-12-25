@@ -43,10 +43,8 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
     return () => cancelAnimationFrame(frame);
   }, [present, width, height, theme.scale, path]);
   const art = player.current ? trackArtwork(player.current) : undefined;
-  useEffect(() => {
-    // Native mounts now playing on open; warm the size it draws the cover at.
-    if (art) Image.prefetch(displayUrl(art, Math.min(width - 40, 372), PixelRatio.get())).catch(() => {});
-  }, [art, width]);
+  // Native mounts now playing on open; warm the size it draws the cover at, once the bar's own small one is in.
+  const warm = () => { if (art) Image.prefetch(displayUrl(art, Math.min(width - 40, 372), PixelRatio.get())).catch(() => {}); };
   const [expandRequested, setExpandRequested] = useState(false);
   useEffect(() => {
     playerSheet.expand = () => setExpandRequested(true);
@@ -72,7 +70,7 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
   const titleMaxScale = accessory ? 2.2 / theme.scale : undefined;
   const identity = <Pressable accessibilityRole="button" accessibilityLabel={`Open now playing, ${track.metadata.title}, ${subtitle}`} onPress={() => setExpanded(true)}
     style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
-    <View ref={node => { playerSheet.dock.art = node; }} style={carried}><Cover uri={trackArtwork(track)} size={40} radius={6} /></View>
+    <View ref={node => { playerSheet.dock.art = node; }} style={carried}><Cover uri={art} size={40} radius={6} onSettle={warm} /></View>
     <View style={{ flex: 1, minWidth: 0 }}>
       <View ref={node => { playerSheet.dock.title = node; }} style={carried}><Text numberOfLines={1} maxFontSizeMultiplier={titleMaxScale}
         style={{ color: theme.text, fontSize: 14 * theme.scale, fontWeight: '700' }}>{track.metadata.title}</Text></View>

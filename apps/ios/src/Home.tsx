@@ -1,5 +1,5 @@
 import { useAppearance } from './appearance';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Animated, FlatList, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { HomeTrackRow } from './HomeTrackRow';
@@ -7,7 +7,7 @@ import { HomeChart } from './HomeChart';
 import { HomeArtists } from './HomeArtists';
 import type { Track } from '@plyr/next-core/api';
 import { useAuth } from './auth';
-import { Heading, Status, type Play } from './CatalogPieces';
+import { CoverWaits, Heading, Status, type Play } from './CatalogPieces';
 import { Text } from './Text';
 import { useNetworkArtists } from './use-network-artists';
 import { pageFrame } from './controls';
@@ -17,6 +17,14 @@ import { useLatestFeed } from './use-latest-feed';
 import { HomeTagBar } from './HomeTagBar';
 import { usePullRefresh } from './PullRefresh';
 import { newAtTop, type RefreshResult } from '@plyr/next-core/behaviors/pull-refresh';
+
+const Scrolled = createContext(false);
+
+/** Rows under the fold keep their covers back until the list moves, so the ones in sight and the player bar's come first. */
+function Fold({ under, children }: { under: boolean; children: ReactNode }) {
+  const scrolled = useContext(Scrolled);
+  return <CoverWaits.Provider value={under && !scrolled}>{children}</CoverWaits.Provider>;
+}
 
 export function Home({ onPlay }: { onPlay: Play }) {
   const { preferences } = useAppPreferences();
@@ -74,6 +82,8 @@ function HomeFeed({ onPlay, hiddenTags }: { onPlay: Play; hiddenTags: string[] }
     if (height > 0 && content > 0 && content - offset - height <= height * 1.5 && latest.cursor && !latest.loading && !latest.error) latest.more();
   }, [latest.cursor, latest.loading, latest.error, latest.more]);
   const [listHeight, setListHeight] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
+  const fold = Math.ceil(listHeight / rowHeight);
   const network = useNetworkArtists(did, ready);
   const [chartKey, setChartKey] = useState(0);
   const pull = usePullRefresh(useCallback(async (): Promise<RefreshResult> => {
@@ -83,6 +93,7 @@ function HomeFeed({ onPlay, hiddenTags }: { onPlay: Play; hiddenTags: string[] }
     return page ? { ok: true, fresh: newAtTop(before, page) } : { ok: false };
   }, [tracks, latest.refresh]), useCallback((offset: number) => list.current?.scrollToOffset({ offset, animated: false }), []), useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     viewport.current.offset = event.nativeEvent.contentOffset.y;
+    if (viewport.current.offset > 0) setScrolled(true);
     fillViewport();
   }, [fillViewport]));
   const header = useMemo(() => <View style={styles.home} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
@@ -102,11 +113,11 @@ function HomeFeed({ onPlay, hiddenTags }: { onPlay: Play; hiddenTags: string[] }
       <Text accessibilityRole="header" style={{ color: cell.card ? colors.text : colors.muted, fontSize: 17.6 * colors.scale, fontWeight: '700' }}>{cell.label}</Text>
     </View>;
     const row = <HomeTrackRow height={rowHeight} track={item} tracks={tracks} onPlay={onPlay} />;
-    return <View style={{ opacity: pending ? 0.5 : 1 }}>
+    return <Fold under={index >= fold}><View style={{ opacity: pending ? 0.5 : 1 }}>
       {cell?.card ? <View style={[styles.card, { borderColor: colors.line, backgroundColor: colors.accent + '12' }, cell.first && styles.cardFirst, cell.last && styles.cardLast]}>{heading}{row}</View> : <>{heading}{row}</>}
-    </View>;
-  }, [pending, rowHeight, tracks, onPlay, cells, cardHeadHeight, runHeadHeight, colors]);
-  return <View style={{ flex: 1, backgroundColor: colors.background }}><Animated.FlatList ref={list}
+    </View></Fold>;
+  }, [pending, rowHeight, tracks, onPlay, cells, cardHeadHeight, runHeadHeight, colors, fold]);
+  return <Scrolled.Provider value={scrolled}><View style={{ flex: 1, backgroundColor: colors.background }}><Animated.FlatList ref={list}
     onScrollBeginDrag={pull.onScrollBeginDrag} onScrollEndDrag={pull.onScrollEndDrag} testID="home-feed" data={tracks} keyExtractor={track => track.id} contentInsetAdjustmentBehavior="automatic"
     style={[{ flex: 1, backgroundColor: colors.background }, pull.listStyle]} contentContainerStyle={{ ...pageFrame, paddingTop: 16, paddingBottom: 24 }}
     onLayout={event => { setListHeight(event.nativeEvent.layout.height); viewport.current.height = event.nativeEvent.layout.height; fillViewport(); }}
@@ -122,7 +133,7 @@ function HomeFeed({ onPlay, hiddenTags }: { onPlay: Play; hiddenTags: string[] }
         <Status error={latest.error} retry={tracks.length ? undefined : latest.more} empty={!tracks.length ? selected.length ? 'no tracks match these tags' : 'no tracks yet' : undefined} />}
       {tracks.length > 0 && latest.error && <Pressable accessibilityRole="button" onPress={latest.more} style={styles.more}><Text style={{ color: colors.accent }}>retry loading tracks</Text></Pressable>}
       <Text accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', color: 'transparent' }}>{tracks.length} tracks loaded</Text>
-    </View></View>} />{pull.indicator}</View>;
+    </View></View>} />{pull.indicator}</View></Scrolled.Provider>;
 }
 
 const cardPad = 6;

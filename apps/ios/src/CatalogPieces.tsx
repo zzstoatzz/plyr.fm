@@ -5,7 +5,7 @@ import { artworkSources, collectionArtwork } from '@plyr/next-core/artwork';
 import { MusicNote as Music2, UserCircle as UserRound } from './icons';
 import { Text } from './Text';
 import { Link, type Href } from 'expo-router';
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Animated, PixelRatio, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { ApiError, type ListSummary, type Page, type Track } from '@plyr/next-core/api';
 import { Action, Copy } from './controls';
@@ -196,12 +196,18 @@ export function Button(props: Parameters<typeof Action>[0]) {
 
 const revealed = new Set<string>();
 
+/** True around covers that are out of sight: iOS loads four images at a time, in the order they ask, so these ask once they're near. */
+export const CoverWaits = createContext(false);
+
 export function Cover({ uri, size = 48, round = false, radius = 8, instant = false, onSettle }: {
   uri?: string | null; size?: number; round?: boolean; radius?: number; instant?: boolean;
   /** Called once the image is fully visible, or once every rendition failed and the placeholder shows. */
   onSettle?: () => void;
 }) {
   const colors = useAppearance();
+  const waits = useContext(CoverWaits);
+  const asked = useRef(false);
+  if (!waits) asked.current = true;
   const sources = uri && /^https?:\/\//i.test(uri) ? artworkSources(uri, size, PixelRatio.get()) : [];
   // A resized or thumbnail rendition that fails falls back to the original, and the first rendition
   // is asked for once more past any cached failure, before the placeholder.
@@ -222,6 +228,7 @@ export function Cover({ uri, size = 48, round = false, radius = 8, instant = fal
     setFailed({ uri, count });
     if (count > sources.length) onSettle?.();
   };
+  if (source && !asked.current) return <View style={style} />;
   return source ? <View style={style}>
     <Animated.Image accessibilityIgnoresInvertColors source={{ uri: source, cache: reloading ? 'reload' : 'default' }} style={{ width: size, height: size, borderRadius, opacity }} onLoad={reveal} onError={fail} />
   </View> : <View style={[style, { alignItems: 'center', justifyContent: 'center' }]}>

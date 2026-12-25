@@ -1,5 +1,7 @@
-import { Stack } from 'expo-router';
+import { useRef } from 'react';
+import { Stack, useIsFocused } from 'expo-router';
 import { useAppearance } from '../../../src/appearance';
+import { CoverWaits } from '../../../src/CatalogPieces';
 
 export const unstable_settings = {
   anchor: 'index',
@@ -11,5 +13,10 @@ export const unstable_settings = {
 
 export default function TabStack() {
   const theme = useAppearance();
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }} />;
+  // the system's tab bar mounts every tab at launch: one you haven't opened yet doesn't load covers ahead of the one you're looking at
+  const opened = useRef(false);
+  if (useIsFocused()) opened.current = true;
+  return <CoverWaits.Provider value={!opened.current}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }} />
+  </CoverWaits.Provider>;
 }
