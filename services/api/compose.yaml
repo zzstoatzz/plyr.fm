@@ -1,6 +1,6 @@
 # Disposable services for the Zig backend's tests only.
 services:
-  zig-db:
+  zig-db: &db
     image: pgvector/pgvector:pg16
     ports:
       - "5435:5432"
@@ -11,6 +11,12 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
     command: ["postgres", "-c", "max_connections=100"]
+
+  # the property harnesses' own, so they can run beside the tests
+  zig-fuzz-db:
+    <<: *db
+    ports:
+      - "5436:5432"
 
   test-redis:
     image: redis:7-alpine

@@ -3,8 +3,6 @@
 # stops the others; the logs of the ones that failed are printed at the end.
 set -uo pipefail
 cd "$(dirname "$0")/../../apps/web"
-logs="$(mktemp -d)"
-
 checks="
 shell|node scripts/check-shell.cjs
 queue|node scripts/check-queue-gestures.cjs && node scripts/check-queue-suggestions.cjs
@@ -21,21 +19,4 @@ paged-lists|bun run check:lost && bun run check:paged-lists && bun run check:tab
 handle-typeahead|bun run check:handle-typeahead
 home-rail-scroll|RAIL_SITE=live node scripts/probe-home-rail-scroll.mjs; RAIL_STRICT=1 node scripts/probe-home-rail-scroll.mjs && node scripts/check-live-home-rail.mjs
 "
-export logs
-one() {
-  local name="${1%%|*}" start=$SECONDS
-  if SCREENS_OUTPUT="$logs/screens-$name" timeout 600 bash -c "${1#*|}" > "$logs/$name.log" 2>&1; then
-    echo "ok   $name ($((SECONDS - start))s)"
-  else
-    echo "FAIL $name ($((SECONDS - start))s)"; touch "$logs/$name.failed"
-  fi
-}
-export -f one
-grep . <<< "$checks" | xargs -d '\n' -P "${BROWSER_JOBS:-4}" -I{} bash -c 'one "$1"' _ {}
-status=0
-for failed in "$logs"/*.failed; do
-  [ -e "$failed" ] || continue
-  status=1; name="$(basename "$failed" .failed)"
-  echo "--- $name"; tail -n 80 "$logs/$name.log"
-done
-exit $status
+../../.tangled/ci/lanes "${BROWSER_JOBS:-4}" <<< "$checks"

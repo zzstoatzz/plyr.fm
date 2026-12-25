@@ -3,6 +3,8 @@ set -euo pipefail
 
 # Preserve zat 0.6.4's pinned fixture hash while using curl for GitHub redirects.
 expected=N-V-__8AAIp5AQCe4JjGmPl8CplTkCis8PF1qvn7QX6GwDfu
+packages="${ZIG_LOCAL_PKG_DIR:-zig-pkg}"
+[[ ! -d "$packages/$expected" ]] || exit 0
 archive=$(mktemp "${TMPDIR:-/tmp}/plyr-interop.XXXXXX.tar.gz")
 package=
 trap 'rm -f "$archive"; if [[ -n "$package" ]]; then rm -rf "$package"; fi' EXIT
@@ -14,10 +16,10 @@ if [[ "$actual" != "$expected" ]]; then
   echo "interop fixture hash mismatch: expected $expected, got $actual" >&2
   exit 1
 fi
-mkdir -p zig-pkg
-if [[ ! -d "zig-pkg/$expected" ]]; then
-  package=$(mktemp -d zig-pkg/.interop.XXXXXX)
+mkdir -p "$packages"
+if [[ ! -d "$packages/$expected" ]]; then
+  package=$(mktemp -d "$packages/.interop.XXXXXX")
   tar -xzf "$archive" --strip-components=1 -C "$package"
-  mv "$package" "zig-pkg/$expected"
+  mv "$package" "$packages/$expected"
   package=
 fi

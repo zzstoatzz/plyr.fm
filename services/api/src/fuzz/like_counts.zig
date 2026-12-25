@@ -34,6 +34,7 @@ pub fn run() error{PropertyFailed}!void {
     defer pool.deinit();
     requireDisposable(pool);
 
+    reset(pool) catch |err| std.debug.panic("cannot create the test schema: {}", .{err});
     std.debug.print("-- like_counts.triggers\n", .{});
     const outcome = hegel.run(.{ .key = "like_counts.triggers" }, pool, triggers);
     tally.print();
@@ -55,8 +56,15 @@ fn reset(pool: *pg.Pool) !void {
     try like_counts.applyTestMigration(pool);
 }
 
+/// emptying the tables is far cheaper than rebuilding the schema per case
+fn clear(pool: *pg.Pool) !void {
+    _ = try pool.exec("DELETE FROM plyr_index.like_records", .{});
+    _ = try pool.exec("DELETE FROM plyr_index.account_availability", .{});
+    _ = try pool.exec("DELETE FROM plyr_index.track_like_counts", .{});
+}
+
 fn triggers(pool: *pg.Pool, case: *hegel.TestCase) !void {
-    try reset(pool);
+    try clear(pool);
     tally.case();
     var machine = try case.machine(Rule, &.{ 6, 2, 2, 1, 3, 1, 1 }, 24);
     defer machine.deinit();

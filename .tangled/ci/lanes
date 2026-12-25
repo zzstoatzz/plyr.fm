@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# lanes [jobs]: run the "name|command" lines on stdin side by side, `jobs` at a time (all at once
+# without it). A failure never stops the others; the logs of the ones that failed are printed at the end.
+set -uo pipefail
+logs="$(mktemp -d)"
+export logs
+one() {
+  local name="${1%%|*}" start=$SECONDS
+  if SCREENS_OUTPUT="$logs/screens-$name" timeout 600 bash -euo pipefail -c "${1#*|}" > "$logs/$name.log" 2>&1; then
+    echo "ok   $name ($((SECONDS - start))s)"
+  else
+    echo "FAIL $name ($((SECONDS - start))s)"; touch "$logs/$name.failed"
+  fi
+}
+export -f one
+grep . | xargs -d '\n' -P "${1:-0}" -I{} bash -c 'one "$1"' _ {}
+status=0
+for failed in "$logs"/*.failed; do
+  [ -e "$failed" ] || continue
+  status=1; name="$(basename "$failed" .failed)"
+  echo "--- $name"; tail -n 80 "$logs/$name.log"
+done
+exit $status

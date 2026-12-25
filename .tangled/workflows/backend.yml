@@ -28,6 +28,11 @@ clone:
 virtualisation:
   docker: true
 cache:
+  # what zig and uv download; box goes last (see moderate.yml)
+  - key: packages
+    hash: [services/api/build.zig.zon, services/api/scripts/uv.lock]
+    paths: [/var/tmp/cache, /var/tmp/cache-whole]
+    compression-level: 3
   - key: box
     hash: [.tangled/ci/Dockerfile]
     paths: [/var/tmp/box]
@@ -37,58 +42,15 @@ steps:
   - name: box
     command: |
       .tangled/ci/box checked backend.yml services/api packages/core scripts
-      .tangled/ci/box up backend.yml
+      # the harnesses have a database of their own, so they run beside the tests
+      .tangled/ci/box each "up backend.yml" "postgres 5435 zig_test" "postgres 5436 zig_test" "redis 6380"
   # compiled off this machine, while the tests run, so main only has to start it
   - name: start the image main will deploy
     command: .tangled/ci/box run -e FLY_API_TOKEN_ZIG_NEXT 'on_main || setsid bash -c "(.tangled/ci/api-image build; touch /tmp/api-image.done) > /tmp/api-image.log 2>&1" &'
-  - name: postgres and redis
-    command: .tangled/ci/box postgres 5435 zig_test && .tangled/ci/box redis 6380
-  - name: build
-    command: |
-      .tangled/ci/box run '
-        node scripts/check-track-identity.mjs && node scripts/check-settings.mjs
-        cd services/api && uvx prek@0.6.2 run -a --show-diff-on-failure
-        scripts/fetch-interop-fixtures && scripts/fetch-deps && zig build
-      '
-  - name: test
-    command: |
-      .tangled/ci/box run '
-        cd services/api
-        export PLYR_ZIG_TEST_DATABASE_URL=postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test PLYR_ZIG_TEST_REDIS_URL=redis://127.0.0.1:6380/0
-        zig build test
-      '
-  - name: migrations apply on the legacy schema, once
-    command: |
-      .tangled/ci/box run '
-        cd services/api
-        admin=postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test
-        export DATABASE_URL=postgresql://zig_test:zig_test@127.0.0.1:5435/next_ci
-        psql "$admin" -c "CREATE DATABASE next_ci"
-        psql "$admin" -c "COMMENT ON DATABASE next_ci IS \$\$plyr-zig-test\$\$"
-        psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f scripts/legacy_schema.sql
-        scripts/migrate
-        scripts/migrate | grep -q "applied 0 migration"
-        if DATABASE_URL="$admin" scripts/migrate; then echo "migrate ran against an unmarked database" >&2; exit 1; fi
-      '
-  - name: http contracts
-    command: |
-      .tangled/ci/box run '
-        cd services/api
-        uv run --no-project python scripts/test_http.py
-        node scripts/test-download-authorization.cjs
-        node scripts/test-upload-admission.cjs
-        for contract in play read discovery label_stream suggestions playlist_suggestions radio; do
-          uv run --project scripts --locked python scripts/test_${contract}_http.py
-        done
-        uv run --project scripts --locked ruff check scripts
-        uv run --project scripts --locked pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_smoke.py
-      '
-  - name: property harnesses
-    command: |
-      .tangled/ci/box run '
-        cd services/api
-        scripts/campaign run properties --out /tmp/properties || { tail -n 40 /tmp/properties/*.stderr.log; exit 1; }
-      '
+  - name: packages
+    command: .tangled/ci/box run 'cd services/api && scripts/fetch-interop-fixtures && scripts/fetch-deps' && .tangled/ci/box keep
+  - name: check
+    command: .tangled/ci/box run .tangled/ci/api-checks
   - name: the image main will deploy
     command: |
       .tangled/ci/box run '

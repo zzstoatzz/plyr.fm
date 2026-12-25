@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Every check of services/api, side by side. Wants postgres on 5435 and 5436 and redis on 6380.
+set -euo pipefail
+cd "$(dirname "$0")/../../services/api"
+
+source_checks() {
+  (cd ../.. && node scripts/check-track-identity.mjs && node scripts/check-settings.mjs)
+  uvx prek@0.6.2 run -a --show-diff-on-failure
+  uv run --project scripts --locked ruff check scripts
+  uv run --project scripts --locked pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_smoke.py
+}
+
+# the tests and the contracts share one database, so one follows the other
+tests() {
+  zig build
+  PLYR_ZIG_TEST_DATABASE_URL=postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test \
+    PLYR_ZIG_TEST_REDIS_URL=redis://127.0.0.1:6380/0 zig build test
+  uv run --no-project python scripts/test_http.py
+  node scripts/test-download-authorization.cjs
+  node scripts/test-upload-admission.cjs
+  for contract in play read discovery label_stream suggestions playlist_suggestions radio; do
+    uv run --project scripts --locked python scripts/test_${contract}_http.py
+  done
+}
+
+# every migration applies on the legacy schema, and only once
+migrations() {
+  admin=postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test
+  export DATABASE_URL=postgresql://zig_test:zig_test@127.0.0.1:5435/next_ci
+  psql "$admin" -c "CREATE DATABASE next_ci"
+  psql "$admin" -c "COMMENT ON DATABASE next_ci IS 'plyr-zig-test'"
+  psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f scripts/legacy_schema.sql
+  scripts/migrate
+  scripts/migrate | grep -q "applied 0 migration"
+  if DATABASE_URL="$admin" scripts/migrate; then echo "migrate ran against an unmarked database" >&2; exit 1; fi
+}
+
+properties() {
+  scripts/campaign run properties --out /tmp/properties || { tail -n 40 /tmp/properties/*.stderr.log; exit 1; }
+}
+
+export -f source_checks tests migrations properties
+../../.tangled/ci/lanes << 'LANES'
+source|source_checks
+tests|tests
+migrations|migrations
+properties|properties
+LANES

@@ -1,6 +1,6 @@
 // scripts/campaign wraps hegel-campaign; commands run in services/api.
-// it needs the disposable zig_test database that .tangled/workflows/backend.yml
-// provides on port 5435.
+// it needs a disposable zig_test database on port 5436 (compose.yaml, .tangled/workflows/backend.yml),
+// apart from the one the tests use, so both can run at once.
 .{
     .version = 1,
     .campaigns = .{
@@ -12,7 +12,7 @@
             .seeds = .{ 1, 2 },
             .cases = 200,
             .timeout_seconds = 900,
-            .env = .{.{ .name = "PLYR_ZIG_TEST_DATABASE_URL", .value = "postgresql://zig_test:zig_test@127.0.0.1:5435/zig_test" }},
+            .env = .{.{ .name = "PLYR_ZIG_TEST_DATABASE_URL", .value = "postgresql://zig_test:zig_test@127.0.0.1:5436/zig_test" }},
             .reach = .{
                 .{ .key = "identity.id_round_trip", .event = "uri refused" },
                 .{ .key = "identity.id_round_trip", .event = "uri accepted" },

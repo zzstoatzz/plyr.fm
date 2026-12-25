@@ -9,6 +9,7 @@
 #                                workflow on the same contents, skip the whole run the same way
 #   box postgres <port> <db>     a pgvector postgres 16, user and password = <db>
 #   box redis <port>
+#   box each <command>...        run these box commands side by side, e.g. "redis 6380"
 #   box run [-e NAME]... <cmd>   run bash in it; only the named variables go in
 #   box keep                     mark /cache as complete, the last thing before it is saved
 #
@@ -62,20 +63,31 @@ case "$1" in
     [[ -e "$whole" ]] || rm -rf "$cache"
     rm -f "$whole"
     mkdir -p "$cache"
-    args=(-e CI=true -e UV_CACHE_DIR=/cache/uv -e UV_PYTHON_INSTALL_DIR=/cache/python -v "$cache:/cache")
+    args=(-e CI=true -e ZIG_LOCAL_PKG_DIR=/cache/zig-pkg -e UV_CACHE_DIR=/cache/uv -e UV_PYTHON_INSTALL_DIR=/cache/python -v "$cache:/cache")
     while IFS= read -r name; do args+=(-e "$name"); done < <(compgen -e TANGLED_ | grep -v TANGLED_ID_TOKEN)
     docker run -d --name box --init --network host --ipc host -v "$PWD:/repo" -w /repo "${args[@]}" box sleep infinity > /dev/null
     ;;
   postgres)
     ready docker info
-    docker run -d --name postgres -e "POSTGRES_USER=$3" -e "POSTGRES_PASSWORD=$3" -e "POSTGRES_DB=$3" \
-      -p "$2:5432" "$mirror/pgvector/pgvector:pg16" > /dev/null
-    ready docker exec postgres pg_isready -h 127.0.0.1 -U "$3" -d "$3"
+    # thrown away with the run, so it lives in memory and never waits for a disk
+    docker run -d --name "postgres-$2" -e "POSTGRES_USER=$3" -e "POSTGRES_PASSWORD=$3" -e "POSTGRES_DB=$3" \
+      --tmpfs /var/lib/postgresql/data -p "$2:5432" "$mirror/pgvector/pgvector:pg16" \
+      -c fsync=off -c synchronous_commit=off -c full_page_writes=off > /dev/null
+    ready docker exec "postgres-$2" pg_isready -h 127.0.0.1 -U "$3" -d "$3"
     ;;
   redis)
     ready docker info
     docker run -d --name redis -p "$2:6379" "$mirror/library/redis:7" > /dev/null
     ready docker exec redis redis-cli ping
+    ;;
+  each)
+    shift
+    pids=()
+    # `up` may decide there is nothing to do; whatever started beside it goes away with the VM
+    for command in "$@"; do read -ra words <<< "$command"; .tangled/ci/box "${words[@]}" & pids+=($!); done
+    failed=0
+    for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+    exit "$failed"
     ;;
   run)
     shift
