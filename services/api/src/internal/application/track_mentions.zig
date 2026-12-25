@@ -3,8 +3,9 @@
 //! constellation (https://constellation.microcosm.blue), a public backlink
 //! index run on one small machine, so plyr asks it from here and never from
 //! browsers: once per track per hour, at most two at a time, with a user
-//! agent naming plyr.fm and how to reach it. The counts answer an empty list
-//! when anything goes wrong. The records behind one count are read only when
+//! agent naming plyr.fm and how to reach it. Older counts answer while they are
+//! read again on the side. With none kept, the counts answer an empty list when
+//! anything goes wrong. The records behind one count are read only when
 //! someone opens them, or when the count is too small to trust or to need a
 //! list (see `refine`).
 
@@ -16,6 +17,8 @@ const TextCache = @import("../space/text_cache.zig").TextCache;
 pub const constellation_url = "https://constellation.microcosm.blue";
 pub const user_agent = "plyr.fm (+https://plyr.fm; @plyr.fm)";
 pub const ttl_seconds: i64 = 60 * 60;
+/// how long past that an old count still answers, while it is read again
+const stale_seconds: i64 = 24 * 60 * 60;
 /// a failed or skipped read is not asked again for this long
 pub const retry_seconds: i64 = 10 * 60;
 const max_in_flight = 2;
@@ -37,6 +40,9 @@ pub const Mentions = struct {
     sources: TextCache,
     /// record keys per track and collection
     records: TextCache,
+    /// kept, so only the first read in a while makes a new connection
+    transport: zat.HttpTransport,
+    url: []const u8 = constellation_url,
     in_flight: std.atomic.Value(u32) = .init(0),
 
     pub fn init(allocator: std.mem.Allocator, io: std.Io) Mentions {
@@ -44,10 +50,12 @@ pub const Mentions = struct {
             .summaries = .init(allocator, io, 4096),
             .sources = .init(allocator, io, 4096),
             .records = .init(allocator, io, 512),
+            .transport = .initWithUserAgent(io, allocator, user_agent),
         };
     }
 
     pub fn deinit(self: *Mentions) void {
+        self.transport.deinit();
         self.summaries.deinit();
         self.sources.deinit();
         self.records.deinit();
@@ -62,6 +70,19 @@ pub const Mentions = struct {
     fn leave(self: *Mentions) void {
         _ = self.in_flight.fetchSub(1, .acq_rel);
     }
+
+    fn fetch(self: *Mentions, allocator: std.mem.Allocator, url: []const u8) ![]const u8 {
+        var result = try self.transport.fetch(.{
+            .url = url,
+            .accept = "application/json",
+            .max_response_size = max_response_bytes,
+            .on_redirect = .refuse,
+            .deadline_ns = deadline_ns,
+        });
+        defer result.deinit(self.transport.allocator);
+        if (result.status != .ok) return error.ConstellationRefused;
+        return allocator.dupe(u8, result.body);
+    }
 };
 
 /// `uri` names the record when there is exactly one
@@ -71,30 +92,74 @@ pub const Mention = struct { collection: []const u8, count: u64, uri: ?[]const u
 /// naming `target`.
 pub const Source = struct { collection: []const u8, path: []const u8, target: []const u8, records: u64 };
 
+/// The track whose mentions are read.
+const Subject = struct {
+    /// the collection it is in, whose namespace is plyr's own
+    collection: []const u8,
+    uri: []const u8,
+    id: []const u8,
+    legacy_id: ?i32,
+
+    fn of(collection: []const u8, track: track_domain.Track) Subject {
+        return .{ .collection = collection, .uri = track.record.uri, .id = track.id, .legacy_id = track.legacy_id };
+    }
+};
+
 /// The kept JSON array of mentions for `track`, read from constellation
 /// when nothing is kept. Never fails for constellation's sake: a failed or
-/// skipped read keeps and answers `[]` for `retry_seconds`.
+/// skipped read keeps and answers what was there, or `[]`, for `retry_seconds`.
 pub fn forTrack(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collection: []const u8, track: track_domain.Track) ![]const u8 {
+    const subject: Subject = .of(collection, track);
     const now = std.Io.Clock.real.now(io).toSeconds();
-    if (try self.summaries.get(allocator, track.record.uri, now)) |kept| return kept;
-    var body: []const u8 = "[]";
-    var keep_for = retry_seconds;
-    if (self.enter()) {
-        defer self.leave();
-        if (summarize(self, allocator, io, collection, track, now)) |found| {
-            body = found;
-            keep_for = ttl_seconds;
-        } else |err| switch (err) {
-            error.OutOfMemory => return err,
-            else => std.log.warn("constellation read failed for {s}: {s}", .{ track.record.uri, @errorName(err) }),
+    if (try self.summaries.getStale(allocator, subject.uri, now, stale_seconds)) |kept| {
+        if (kept.stale) {
+            // kept anew first, so one side read runs however many ask
+            self.summaries.put(subject.uri, kept.text, now + retry_seconds, now);
+            readAside(self, subject, now);
         }
+        return kept.text;
     }
-    self.summaries.put(track.record.uri, body, now + keep_for, now);
+    if (try read(self, allocator, subject, now)) |body| return body;
+    self.summaries.put(subject.uri, "[]", now + retry_seconds, now);
+    return "[]";
+}
+
+/// The counts in constellation now, kept for the next request; null when it
+/// can't be asked.
+fn read(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, now: i64) !?[]const u8 {
+    if (!self.enter()) return null;
+    defer self.leave();
+    const body = summarize(self, allocator, subject, now) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => {
+            std.log.warn("constellation read failed for {s}: {s}", .{ subject.uri, @errorName(err) });
+            return null;
+        },
+    };
+    self.summaries.put(subject.uri, body, now + ttl_seconds, now);
     return body;
 }
 
-fn summarize(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collection: []const u8, track: track_domain.Track, now: i64) ![]const u8 {
-    const sources = try sourcesOf(self, allocator, io, collection, track, now);
+fn readAside(self: *Mentions, subject: Subject, now: i64) void {
+    var arena: std.heap.ArenaAllocator = .init(std.heap.smp_allocator);
+    const thread = spawn: {
+        var owned = subject;
+        owned.collection = arena.allocator().dupe(u8, subject.collection) catch |err| break :spawn err;
+        owned.uri = arena.allocator().dupe(u8, subject.uri) catch |err| break :spawn err;
+        owned.id = arena.allocator().dupe(u8, subject.id) catch |err| break :spawn err;
+        break :spawn std.Thread.spawn(.{}, struct {
+            fn run(mentions: *Mentions, memory: std.heap.ArenaAllocator, wanted: Subject, at: i64) void {
+                var held = memory;
+                defer held.deinit();
+                _ = read(mentions, held.allocator(), wanted, at) catch |err| std.log.info("mentions of {s} not reread: {}", .{ wanted.uri, err });
+            }
+        }.run, .{ self, arena, owned, now });
+    } catch return arena.deinit();
+    thread.detach();
+}
+
+fn summarize(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, now: i64) ![]const u8 {
+    const sources = try sourcesOf(self, allocator, subject, now);
     const list = try count(allocator, sources);
     var reads: usize = 0;
     var kept: std.ArrayList(Mention) = .empty;
@@ -105,7 +170,7 @@ fn summarize(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collecti
             continue;
         }
         reads += places;
-        const found = recordsOf(self, allocator, io, track.record.uri, sources, mention.collection, now) catch |err| switch (err) {
+        const found = recordsOf(self, allocator, subject.uri, sources, mention.collection, now) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => {
                 try kept.append(allocator, mention);
@@ -163,11 +228,11 @@ pub fn listRecords(
     const now = std.Io.Clock.real.now(io).toSeconds();
     if (!self.enter()) return error.ConstellationBusy;
     defer self.leave();
-    const sources = try sourcesOf(self, allocator, io, track_collection, track, now);
+    const sources = try sourcesOf(self, allocator, .of(track_collection, track), now);
     var total: u64 = 0;
     var all: std.ArrayList(Ref) = .empty;
     for (collections) |collection| {
-        const found = try recordsOf(self, allocator, io, track.record.uri, sources, collection, now);
+        const found = try recordsOf(self, allocator, track.record.uri, sources, collection, now);
         for (found) |key| try all.append(allocator, .{ .collection = collection, .key = key });
         // a full read is exact; a cut one falls back to the count
         var counted: u64 = 0;
@@ -231,25 +296,25 @@ fn recordUri(allocator: std.mem.Allocator, collection: []const u8, key: []const 
     return allocator.print("at://{s}/{s}/{s}", .{ key[0..slash], collection, key[slash + 1 ..] });
 }
 
-fn sourcesOf(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collection: []const u8, track: track_domain.Track, now: i64) ![]const Source {
-    if (try self.sources.get(allocator, track.record.uri, now)) |kept|
+fn sourcesOf(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, now: i64) ![]const Source {
+    if (try self.sources.get(allocator, subject.uri, now)) |kept|
         return std.json.parseFromSliceLeaky([]const Source, allocator, kept, .{});
     var targets: std.ArrayList([]const u8) = .empty;
-    try targets.append(allocator, track.record.uri);
-    try targets.append(allocator, try allocator.print("{s}{s}", .{ page_origin, track.id }));
-    if (track.legacy_id) |legacy| try targets.append(allocator, try allocator.print("{s}{d}", .{ page_origin, legacy }));
+    try targets.append(allocator, subject.uri);
+    try targets.append(allocator, try allocator.print("{s}{s}", .{ page_origin, subject.id }));
+    if (subject.legacy_id) |legacy| try targets.append(allocator, try allocator.print("{s}{d}", .{ page_origin, legacy }));
     var found: std.ArrayList(Source) = .empty;
     for (targets.items) |target| {
-        const url = try allocator.print("{s}/links/all?target={s}", .{ constellation_url, try escape(allocator, target) });
-        try add(allocator, &found, collection, target, try fetch(allocator, io, url));
+        const url = try allocator.print("{s}/links/all?target={s}", .{ self.url, try escape(allocator, target) });
+        try add(allocator, &found, subject.collection, target, try self.fetch(allocator, url));
     }
-    self.sources.put(track.record.uri, try std.json.Stringify.valueAlloc(allocator, found.items, .{}), now + ttl_seconds, now);
+    self.sources.put(subject.uri, try std.json.Stringify.valueAlloc(allocator, found.items, .{}), now + ttl_seconds, now);
     return found.items;
 }
 
 /// `{did}/{rkey}` of the newest records in `collection`, each once however
 /// many places in it name the track.
-fn recordsOf(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, track_uri: []const u8, sources: []const Source, collection: []const u8, now: i64) ![]const []const u8 {
+fn recordsOf(self: *Mentions, allocator: std.mem.Allocator, track_uri: []const u8, sources: []const Source, collection: []const u8, now: i64) ![]const []const u8 {
     const cache_key = try allocator.print("{s} {s}", .{ track_uri, collection });
     if (try self.records.get(allocator, cache_key, now)) |kept|
         return std.json.parseFromSliceLeaky([]const []const u8, allocator, kept, .{});
@@ -261,36 +326,19 @@ fn recordsOf(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, track_ur
         while (pages < max_pages) {
             pages += 1;
             const url = try allocator.print("{s}/xrpc/blue.microcosm.links.getBacklinks?subject={s}&source={s}&limit={d}{s}{s}", .{
-                constellation_url,
+                self.url,
                 try escape(allocator, source.target),
                 try escape(allocator, try allocator.print("{s}:{s}", .{ collection, std.mem.trimStart(u8, source.path, ".") })),
                 page_size,
                 if (cursor == null) "" else "&cursor=",
                 if (cursor) |value| try escape(allocator, value) else "",
             });
-            cursor = try addRecords(allocator, &found, collection, try fetch(allocator, io, url));
+            cursor = try addRecords(allocator, &found, collection, try self.fetch(allocator, url));
             if (cursor == null) break;
         }
     }
     self.records.put(cache_key, try std.json.Stringify.valueAlloc(allocator, found.keys(), .{}), now + ttl_seconds, now);
     return found.keys();
-}
-
-fn fetch(allocator: std.mem.Allocator, io: std.Io, url: []const u8) ![]const u8 {
-    // a fresh client per read: std.http keeps the clock and roots of its
-    // first dial for its whole life (see net/pinned_tls.zig)
-    var transport = zat.HttpTransport.initWithUserAgent(io, allocator, user_agent);
-    defer transport.deinit();
-    var result = try transport.fetch(.{
-        .url = url,
-        .accept = "application/json",
-        .max_response_size = max_response_bytes,
-        .on_redirect = .refuse,
-        .deadline_ns = deadline_ns,
-    });
-    defer result.deinit(transport.allocator);
-    if (result.status != .ok) return error.ConstellationRefused;
-    return allocator.dupe(u8, result.body);
 }
 
 fn escape(allocator: std.mem.Allocator, value: []const u8) ![]const u8 {
@@ -484,4 +532,86 @@ test "a query value keeps nothing that could end it" {
 test "the namespace is the track collection's" {
     try std.testing.expectEqualStrings("fm.plyr.", ownNamespace("fm.plyr.track"));
     try std.testing.expectEqualStrings("fm.plyr.dev.", ownNamespace("fm.plyr.dev.track"));
+}
+
+/// A constellation where one more post links to every target each time it is asked.
+const TestIndex = struct {
+    io: std.Io,
+    listener: std.Io.net.Server,
+    connections: std.atomic.Value(u32) = .init(0),
+    reads: std.atomic.Value(u32) = .init(0),
+
+    fn serve(self: *TestIndex) void {
+        while (true) {
+            const stream = self.listener.accept(self.io) catch return;
+            defer stream.close(self.io);
+            _ = self.connections.fetchAdd(1, .acq_rel);
+            self.answer(stream) catch continue;
+        }
+    }
+
+    fn answer(self: *TestIndex, stream: std.Io.net.Stream) !void {
+        var read_buffer: [4096]u8 = undefined;
+        var reader = stream.reader(self.io, &read_buffer);
+        var write_buffer: [512]u8 = undefined;
+        var writer = stream.writer(self.io, &write_buffer);
+        while (true) {
+            while (!std.mem.eql(u8, try reader.interface.takeDelimiterInclusive('\n'), "\r\n")) {}
+            const reads = self.reads.fetchAdd(1, .acq_rel) + 1;
+            var body_buffer: [256]u8 = undefined;
+            const body = try std.mem.print(&body_buffer, "{{\"links\":{{\"app.bsky.feed.post\":{{\".embed.external.uri\":{{\"records\":{d}}}}}}}}}", .{reads + 100});
+            try writer.interface.print("HTTP/1.1 200 OK\r\nContent-Length: {d}\r\n\r\n{s}", .{ body.len, body });
+            try writer.interface.flush();
+        }
+    }
+};
+
+test "reads share a connection, and old counts answer while they are read again" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var threaded = std.Io.Threaded.init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var address = try std.Io.net.IpAddress.parse("127.0.0.1", 0);
+    var index: TestIndex = .{ .io = io, .listener = try address.listen(io, .{ .reuse_address = true }) };
+    defer index.listener.deinit(io);
+    var serving = try io.concurrent(TestIndex.serve, .{&index});
+    defer serving.cancel(io);
+    var mentions: Mentions = .init(std.heap.smp_allocator, io);
+    defer mentions.deinit();
+    mentions.url = try arena.print("http://127.0.0.1:{d}", .{index.listener.socket.address.getPort()});
+
+    var track: track_domain.Track = undefined;
+    track.record.uri = "at://did:plc:a/fm.plyr.track/3k";
+    track.id = "3k";
+    track.legacy_id = 76;
+    const first = try forTrack(&mentions, arena, io, "fm.plyr.track", track);
+    try std.testing.expectEqualStrings("[{\"collection\":\"app.bsky.feed.post\",\"count\":306}]", first);
+    try std.testing.expectEqualStrings(first, try forTrack(&mentions, arena, io, "fm.plyr.track", track));
+    try std.testing.expectEqual(@as(u32, 3), index.reads.load(.acquire));
+    try std.testing.expectEqual(@as(u32, 1), index.connections.load(.acquire));
+
+    // an hour later
+    const now = std.Io.Clock.real.now(io).toSeconds();
+    mentions.summaries.put(track.record.uri, first, now - 1, now);
+    mentions.sources.forget(track.record.uri);
+    for (0..3) |_| try std.testing.expectEqualStrings(first, try forTrack(&mentions, arena, io, "fm.plyr.track", track));
+    for (0..200) |_| {
+        if (!std.mem.eql(u8, first, try forTrack(&mentions, arena, io, "fm.plyr.track", track))) break;
+        try io.sleep(.fromMilliseconds(10), .awake);
+    }
+    try std.testing.expectEqualStrings("[{\"collection\":\"app.bsky.feed.post\",\"count\":315}]", try forTrack(&mentions, arena, io, "fm.plyr.track", track));
+    try std.testing.expectEqual(@as(u32, 6), index.reads.load(.acquire));
+    try std.testing.expectEqual(@as(u32, 1), index.connections.load(.acquire));
+    while (mentions.in_flight.load(.acquire) != 0) try io.sleep(.fromMilliseconds(1), .awake);
+
+    // when constellation is gone, the old counts stay
+    const last = try forTrack(&mentions, arena, io, "fm.plyr.track", track);
+    mentions.url = "http://127.0.0.1:1";
+    mentions.summaries.put(track.record.uri, last, now - 1, now);
+    mentions.sources.forget(track.record.uri);
+    try std.testing.expectEqual(null, try read(&mentions, arena, .of("fm.plyr.track", track), now));
+    try std.testing.expectEqualStrings(last, (try mentions.summaries.getStale(arena, track.record.uri, now, stale_seconds)).?.text);
 }
