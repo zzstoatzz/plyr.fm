@@ -3,12 +3,13 @@ import { routeLegacyGated } from "./legacy-gated.ts";
 import { routeGenres } from "./genres.ts";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { routeImages, cidDigestHex } from "./images.ts";
+import { routeAppIcons } from "./app-icons.ts";
 import { verifyCapability } from "./upload-capability.ts";
 import { SNIFF_BYTES, sniffAudioType } from "./audio-sniff.ts";
 import { requestedSpan, streamStart } from "./stream-start.ts";
 export { OwnerUploads } from "./upload-worker.ts";
 
-// Content-addressed audio for next.plyr.fm (cover art: images.ts).
+// Content-addressed audio for next.plyr.fm (cover art: images.ts, other apps' icons: app-icons.ts).
 //
 //   GET/HEAD /audio/{cid}  public, Range-capable, immutable
 //            ?stream       the same from its first audio frame, for players (stream-start.ts)
@@ -33,17 +34,17 @@ const CORS = {
     "accept-ranges, content-length, content-range, etag",
 };
 
-// Cover art goes through this entrypoint so Workers caching (wrangler.toml) answers
+// Cover art and app icons go through this entrypoint so Workers caching (wrangler.toml) answers
 // repeat requests at the edge without running the worker or reading R2.
 export class Images extends WorkerEntrypoint {
   async fetch(request) {
-    return await routeImages(request, this.env) ?? text(404, "not found");
+    return await routeImages(request, this.env) ?? await routeAppIcons(request, this.env, this.ctx) ?? text(404, "not found");
   }
 }
 
 export default {
   async fetch(request, env, ctx) {
-    if (new URL(request.url).pathname.startsWith("/images/")) return ctx.exports.Images.fetch(request);
+    if (/^\/(images|apps)\//.test(new URL(request.url).pathname)) return ctx.exports.Images.fetch(request);
     const upload = await routeUpload(request, env) ?? await routeLegacyGated(request, env) ?? await routeGenres(request, env);
     if (upload) return upload;
     const key = new URL(request.url).pathname.slice(1);

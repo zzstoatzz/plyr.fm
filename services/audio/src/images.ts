@@ -22,7 +22,7 @@ export interface ImageEnv {
 type Fetch = typeof fetch;
 
 /** track lexicon `imageBlob.maxSize` */
-const MAX_BYTES = 10_000_000;
+export const MAX_BYTES = 10_000_000;
 const MAX_REDIRECTS = 3;
 export const WIDTHS = [96, 192, 320, 640, 1280] as const;
 const PATH = /^\/images\/(b[a-z2-7]{58})$/;
@@ -139,7 +139,7 @@ async function fetchBlob(did: string, cid: string, get: Fetch): Promise<ArrayBuf
  * A PDS may answer getBlob with a redirect to its blob store: Bluesky's hosts send a 307 to a presigned R2 URL.
  * Followed over https only, a few hops at most; the bytes are checked against the CID either way.
  */
-async function followBlob(url: string, get: Fetch): Promise<Response | null> {
+export async function followBlob(url: string, get: Fetch): Promise<Response | null> {
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const response = await get(url, { redirect: "manual" });
     if (response.status < 300 || response.status >= 400) return response;
@@ -154,7 +154,7 @@ async function followBlob(url: string, get: Fetch): Promise<Response | null> {
 }
 
 /** A WebP `width` pixels wide, or null when Cloudflare Images can't make one (the original is served instead). */
-async function resize(env: ImageEnv, bytes: ArrayBuffer, width: number): Promise<ArrayBuffer | null> {
+export async function resize(env: ImageEnv, bytes: ArrayBuffer, width: number): Promise<ArrayBuffer | null> {
   if (!env.IMAGES_API) return null;
   try {
     const stream = new Response(bytes).body!;
