@@ -9,13 +9,12 @@ import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { restoreWithin, type RestoreOutcome } from './auth-restore';
 import { clearAuth, getAuth, scopeFor, setAuth, subscribeAuth } from './auth-state';
 import { prepareQueueLogin } from './queue-login';
-import { readLocal, removeLocal, storedSessionDids, writeLocal } from './storage';
+import { ACTIVE_KEY, readLocal, removeLocal, storedSessionDids, writeLocal } from './storage';
 import { createKnownAccounts, type OtherAccount } from './account/known-accounts';
 
 export type { OtherAccount } from './account/known-accounts';
 
 export { useAuth } from './auth-state';
-const ACTIVE_KEY = 'plyr-next:active-did';
 const RESTORE_DEADLINE_MS = 8000;
 
 // the same list the served native client metadata registers

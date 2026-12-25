@@ -2,19 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { Auth, Did } from './auth-state';
 import { accountPreferences, type PersonalPreferences } from './preference-sync';
-import { readLocal, writeLocal } from './storage';
-import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
-import { KEEP_PLAYING_CHOSEN, savedKeepPlaying } from '@plyr/next-core/keep-playing';
-import { DEFAULT_AT_CLIENT } from '@plyr/next-core/at-clients';
+import { accountPreferencesHere, devicePreferences, saveAccountPreferences, saveDevicePreferences, type Preferences } from './saved-preferences';
+import { returningDid, writeLocal } from './storage';
+import { KEEP_PLAYING_CHOSEN } from '@plyr/next-core/keep-playing';
 import { NSID } from './auth-config';
 
-export type Preferences = PersonalPreferences & { volume: number };
+export type { Preferences } from './saved-preferences';
 export type PreferenceStatus = 'local' | 'syncing' | 'synced' | 'error';
 
-const KEY = 'plyr-next:prefs';
-const DEFAULTS: Preferences = {
-	theme: 'system', accent: '#6a9fff', font: 'comic-sans', keepPlaying: true, playThrough: true, tealScrobbling: false, allowComments: false, volume: 1, scale: 1, hiddenTags: DEFAULT_HIDDEN_TAGS, atprotoClient: DEFAULT_AT_CLIENT, iconPack: '', iconColors: 'drawn'
-};
 type Account = {
 	did: string;
 	controller: AbortController;
@@ -24,25 +19,18 @@ type Account = {
 	timer?: ReturnType<typeof setTimeout>;
 };
 
-function keepPlayingChosen() {
-	return readLocal(KEEP_PLAYING_CHOSEN) === 'true';
-}
-
-function loadLocal(): Preferences {
-	try {
-		const local = JSON.parse(readLocal(KEY) ?? '{}');
-		return { ...DEFAULTS, ...local, tealScrobbling: false, allowComments: false, hiddenTags: hiddenTags(local?.hiddenTags) ?? DEFAULT_HIDDEN_TAGS, keepPlaying: savedKeepPlaying(local?.keepPlaying, keepPlayingChosen()) ?? DEFAULTS.keepPlaying };
-	} catch {
-		return DEFAULTS;
-	}
+/** what to start with: an account whose sign-in is still coming back already wears its own settings */
+function startingPreferences(): Preferences {
+	const did = returningDid();
+	return did ? accountPreferencesHere(did).preferences : devicePreferences();
 }
 
 export function usePreferences(auth: Auth) {
-	const [preferences, setState] = useState(loadLocal);
+	const [preferences, setState] = useState(startingPreferences);
 	const [status, setStatus] = useState<PreferenceStatus>('local');
 	const current = useRef(preferences);
 	const active = useRef<Account | null>(null);
-	const { did, agent, rpc, accountSync, feedPreferences } = auth;
+	const { did, ready, agent, rpc, accountSync, feedPreferences } = auth;
 
 	const apply = useCallback((value: Preferences) => {
 		current.current = value;
@@ -50,8 +38,7 @@ export function usePreferences(auth: Auth) {
 	}, []);
 
 	function cache(account: Account) {
-		const { volume: _, ...preferences } = current.current;
-		writeLocal(`${KEY}:${account.did}`, JSON.stringify({ preferences, pending: account.pending }));
+		saveAccountPreferences(account.did, current.current, account.pending);
 	}
 
 	const sync = useCallback(async function syncNow(): Promise<void> {
@@ -86,29 +73,20 @@ export function usePreferences(auth: Auth) {
 	}, [apply]);
 
 	useEffect(() => {
-		const local = loadLocal();
+		if (!ready) return;
 		setStatus('local');
 		if (!did) {
 			active.current = null;
-			apply(local);
+			apply(devicePreferences());
 			return;
 		}
 		const controller = new AbortController();
 		const record = rpc && feedPreferences ? { rpc, did, collection: NSID.preferences } : null;
 		const remote = agent && accountSync ? accountPreferences(agent, controller.signal, record, () => current.current.hiddenTags) : null;
-		const account: Account = { did, controller, remote, pending: {}, busy: false };
-		let value = local;
-		try {
-			const cached = JSON.parse(readLocal(`${KEY}:${did}`) ?? 'null');
-			if (cached) {
-				value = { ...local, ...cached.preferences, volume: local.volume, hiddenTags: hiddenTags(cached.preferences?.hiddenTags) ?? DEFAULT_HIDDEN_TAGS, keepPlaying: savedKeepPlaying(cached.preferences?.keepPlaying, keepPlayingChosen()) ?? local.keepPlaying };
-				account.pending = cached.pending ?? {};
-			}
-		} catch {
-			/* Discard unreadable preference cache. */
-		}
+		const saved = accountPreferencesHere(did);
+		const account: Account = { did, controller, remote, pending: saved.pending, busy: false };
 		active.current = account;
-		apply(value);
+		apply(saved.preferences);
 		void sync();
 
 		const resume = () => { void sync(); };
@@ -119,7 +97,7 @@ export function usePreferences(auth: Auth) {
 			if (active.current === account) active.current = null;
 			subscription.remove();
 		};
-	}, [agent, apply, did, rpc, accountSync, feedPreferences, sync]);
+	}, [agent, apply, did, ready, rpc, accountSync, feedPreferences, sync]);
 
 	function setPreferences(patch: Partial<Preferences>) {
 		if (patch.keepPlaying !== undefined) writeLocal(KEEP_PLAYING_CHOSEN, 'true');
@@ -127,10 +105,10 @@ export function usePreferences(auth: Auth) {
 		const { volume, ...fields } = patch;
 		const account = active.current;
 		if (!account) {
-			writeLocal(KEY, JSON.stringify(current.current));
+			saveDevicePreferences(patch);
 			return;
 		}
-		if (volume !== undefined) writeLocal(KEY, JSON.stringify({ ...loadLocal(), volume }));
+		if (volume !== undefined) saveDevicePreferences({ volume });
 		if (!Object.keys(fields).length) return;
 		account.pending = { ...account.pending, ...fields };
 		cache(account);

@@ -1,12 +1,12 @@
 import { useUnblocked, useUnblocks } from './moderation/blocking';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from './api-client';
+import { CHART_PERIOD, CHART_SIZE, loadChart } from './home-first';
 import { type Track } from '@plyr/next-core/api';
 import { errorMessage } from './CatalogPieces';
 import { nextPopulatedChart, type ChartPeriod } from './home-state';
 
 /** The most-liked tracks for a period; `cycle` moves on to the next period that has any. */
-export function useTopTracks(initial: ChartPeriod = 'month', limit = 10) {
+export function useTopTracks(initial: ChartPeriod = CHART_PERIOD, limit = CHART_SIZE) {
   const [period, setPeriod] = useState<ChartPeriod>(initial);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
@@ -20,7 +20,7 @@ export function useTopTracks(initial: ChartPeriod = 'month', limit = 10) {
     setLoading(true);
     setError(undefined);
     try {
-      const read = async (period: ChartPeriod) => (await api.chart(period, limit)).data.slice(0, limit).map(({ track }) => track);
+      const read = async (period: ChartPeriod) => (await loadChart(period, limit)).data.slice(0, limit).map(({ track }) => track);
       const result = cycle ? await nextPopulatedChart(candidate, read) : { period: candidate, tracks: await read(candidate) };
       if (request === generation.current) { setPeriod(result.period); setTracks(result.tracks); }
     } catch (cause) {
