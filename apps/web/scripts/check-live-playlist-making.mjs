@@ -65,11 +65,12 @@ async function make(hidden) {
   await main.getByRole('heading', { name, level: 1 }).waitFor();
   await held(2);
   const add = adding.getByRole('button', { name: /^Add / }).first();
-  await add.scrollIntoViewIfNeeded();
-  // the rows and covers above are still arriving on a slow machine: measure once the page stands still
+  // the rows and covers above are still arriving on a slow machine: measure once the page stands still.
+  // the trial click does the scrolling a real one would, so that isn't taken for the page moving
   let before, still = 0;
   for (const end = Date.now() + 25_000; still < 4; ) {
     assert.ok(Date.now() < end, 'the page never stood still');
+    await add.click({ trial: true });
     const y = (await adding.boundingBox()).y;
     still = y === before ? still + 1 : 0;
     before = y;
