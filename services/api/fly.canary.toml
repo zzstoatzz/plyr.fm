@@ -63,9 +63,12 @@ primary_region = "sjc"
   min_machines_running = 2
 
   [http_service.concurrency]
-    type = "connections"
-    soft_limit = 96
-    hard_limit = 128
+    # Fly sends requests to the nearest machine until it reaches soft_limit, then to the other.
+    # One machine's answers slow down between 8 and 16 at once.
+    type = "requests"
+    soft_limit = 12
+    # below MAX_CONNECTIONS: Fly also keeps idle connections open, and its checks need one
+    hard_limit = 96
 
   [[http_service.checks]]
     interval = "10s"
