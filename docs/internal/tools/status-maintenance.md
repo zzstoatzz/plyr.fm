@@ -1,6 +1,6 @@
 # status maintenance
 
-Every Monday at 14:00 UTC `.tangled/workflows/status.yml` archives old docs/STATUS.md
+On hold: the Monday 14:00 UTC schedule is off. Started by hand, `.tangled/workflows/status.yml` archives old docs/STATUS.md
 sections, writes a podcast script about what changed, and opens a pull request.
 Merging it is the go-ahead to voice the script: `status-episode.yml` turns the
 transcript into audio and publishes it as plyr.fm.

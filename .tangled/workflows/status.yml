@@ -1,8 +1,6 @@
-# The weekly status update, as a pull request. By hand: SINCE=<ISO time>, MODEL=<model>, REPORT_ONLY=true.
+# The status update, as a pull request. Its weekly run (cron "0 14 * * 1") is off while the podcast is on hold.
+# By hand: SINCE=<ISO time>, MODEL=<model>, REPORT_ONLY=true.
 when:
-  - event: schedule
-    schedule:
-      - cron: "0 14 * * 1"
   - event: manual
 
 engine: microvm
