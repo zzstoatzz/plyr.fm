@@ -33,6 +33,7 @@ flyctl secrets set --stage --app "$app" WORKER_DATABASE_URL="$ZIG_NEXT_MIGRATOR_
 cd services/api
 uv run --no-project python scripts/canary_smoke.py "https://$app.fly.dev"
 timeout 480 uv run --no-project python scripts/canary_placement.py
+flyctl scale count app=2 --region sjc --app "$app" --yes
 uv run --no-project python scripts/canary_smoke.py "https://$app.fly.dev"
 
 # the checks of what just went live take most of a minute, the coordinator's deploy as long

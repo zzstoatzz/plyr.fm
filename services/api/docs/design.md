@@ -95,6 +95,7 @@ down.
   first and committed last. Commit in order under a lock, as labels do, or leave
   the newest rows for the next pass, as the rules worker and the herald do.
 - Deploy scripts and health checks accept any number of machines.
+- Every request span says which machine answered (`service.instance.id`).
 
 Postgres, Redis, the PDS and the radio gateway's own database are stores: one of
 each is fine, and a service that needs one says what happens when it is down.

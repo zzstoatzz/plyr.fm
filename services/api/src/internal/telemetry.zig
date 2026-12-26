@@ -80,6 +80,9 @@ pub const Request = struct {
             .@"url.path" = path,
         });
         if (request_id) |id| span.setAttribute("request_id", id);
+        // which of several servers answered; Fly names each machine and its region
+        if (env("FLY_MACHINE_ID")) |id| span.setAttribute("service.instance.id", id);
+        if (env("FLY_REGION")) |region| span.setAttribute("cloud.region", region);
         // a label consumer's cursor says whether it is catching up or tailing; these queries
         // carry only public cursors and patterns
         if (std.mem.startsWith(u8, path, "/xrpc/com.atproto.label.")) {
