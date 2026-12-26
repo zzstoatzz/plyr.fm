@@ -49,8 +49,8 @@ export function usePersonalQueue(target: PersonalPlaybackTarget, hiddenTags: rea
   }, [model]);
   useEffect(() => registerQueueLogin(model.prepareLogin), [model]);
   useEffect(() => {
-    const save = () => model.checkpoint();
-    const subscription = AppState.addEventListener('change', state => { if (state !== 'active') save(); });
+    // back in the app: what another device plays may have moved on, and gets ready here again
+    const subscription = AppState.addEventListener('change', state => { if (state !== 'active') model.checkpoint(); else if (model.getSnapshot().elsewhere) model.refresh(); });
     return () => subscription.remove();
   }, [model]);
   useEffect(() => { model.refresh(); }, [model, target.suspended]);
