@@ -7,6 +7,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 import { closedTrackTitles, firstOpenPlay } from './live-open-tracks.mjs';
+import { markMoves, moveTimes } from './live-move-times.mjs';
 
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-live-playing-elsewhere';
 await mkdir(output, { recursive: true });
@@ -47,6 +48,7 @@ async function silent(page, step) {
 const browser = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
 const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
 await context.addInitScript(recordMedia);
+await context.addInitScript(markMoves);
 const started = Date.now();
 const since = () => `${((Date.now() - started) / 1000).toFixed(1)}s`;
 // when each tab joins the account queue: the bar can only show once both have
@@ -148,10 +150,30 @@ try {
 	await silent(first, 'first tab after listen here');
 	await first.getByTestId('playing-elsewhere').waitFor();
 	console.log('listen here: the second tab plays, the first names it');
+	console.log(await moveTimes(second, first));
 	const again = await reported('second', 'second tab after listen here');
 	assert.equal(again.occurrence, counted.occurrence, 'one listen across two tabs must be one play');
 	assert.equal(again.status, 'duplicate');
 	console.log('one listen across two tabs: one play');
+	// a tab someone is at has the song ready before the press; one out of sight waits for the press to load it
+	for (const ready of [false, true]) {
+		const tab = await context.newPage();
+		if (!ready) await tab.addInitScript(() => Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' }));
+		await tab.goto(app + '/');
+		const press = tab.getByTestId('playing-elsewhere').getByRole('button', { name: 'listen here', exact: true });
+		await press.waitFor({ timeout: 60_000 });
+		if (ready) await tab.waitForFunction(() => window.__moves.some(mark => mark.step === 'seeked'), null, { timeout: 25_000 })
+			.catch(error => { throw new Error('the quiet tab never got the song ready', { cause: error }); });
+		await press.click();
+		await heard(tab, 'listen here in a new tab');
+		await silent(second, 'the tab before it');
+		console.log(`${ready ? 'song ready' : 'nothing ready'}: ${await moveTimes(tab, second)}`);
+		await second.getByTestId('playing-elsewhere').getByRole('button', { name: 'listen here', exact: true }).click();
+		await heard(second, 'listen here, back again');
+		await silent(tab, 'the new tab');
+		console.log(`and back: ${await moveTimes(second, tab)}`);
+		await tab.close();
+	}
 
 	const scrubber = dock.getByRole('slider', { name: 'Playback position' });
 	assert.ok(Number(await scrubber.inputValue()) > 10, 'the last track is well under way');

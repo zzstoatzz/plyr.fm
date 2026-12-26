@@ -36,13 +36,14 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 function quietTab() {
   const socket = new Socket();
   const loads: number[] = [];
+  const prepared: [number, number][] = [];
   const listening = new ListeningSession();
   let active = false;
   const target: PersonalPlaybackTarget = {
     ready: true, suspended: false, repeat: 'off', keepPlaying: false,
     position: () => 0, duration: () => 60, playing: () => active,
     listen: () => listening.listen, carry: listen => listening.carry(listen),
-    load: async (_, index) => { loads.push(index); listening.begin(track.id, 'minted-here', 60); return true; }, loaded: async () => {}, seek: async () => {},
+    load: async (_, index) => { loads.push(index); listening.begin(track.id, 'minted-here', 60); return true; }, loaded: async () => {}, seek: async () => {}, prepare: (_, index, seconds) => { prepared.push([index, Math.round(seconds)]); },
     play: () => { active = true; }, pause: () => { active = false; }, setQueue: () => {}, setRepeat: () => {}, error: assert.fail,
   };
   const model = createPersonalPlayback({
@@ -54,7 +55,7 @@ function quietTab() {
     resolve: async () => ({ data: [track], missing: [] }),
     recent: async () => ({ object: 'list', data: [], has_more: false }),
   });
-  return { model, socket, loads, listening, playing: () => active };
+  return { model, socket, loads, prepared, listening, playing: () => active };
 }
 const sent = (socket: Socket, action: string) => socket.sent.filter(frame => frame.action === action);
 /** The coordinator answers one command at a time; answer the last one so the next goes out. */
@@ -112,6 +113,35 @@ test('listen here and play on move the sound with one transfer', async () => {
     answer(socket);
     model.transfer('phone');
     assert.equal(sent(socket, 'transfer')[1].target, 'phone');
+  } finally { stop?.(); }
+});
+
+test('a quiet tab has the sound ready where it plays, and follows it, until it is asked for', async () => {
+  const { model, socket, loads, prepared } = quietTab();
+  const stop = model.start();
+  try {
+    await tick();
+    const updatedAtMs = Date.now();
+    const moved = (change: Partial<JamState>, revision: number) => socket.receive({ type: 'state', serverTimeMs: updatedAtMs, state: { ...playingOnPhone, updatedAtMs, ...change, revision } });
+    moved({}, 4);
+    await tick();
+    assert.deepEqual(prepared.at(-1), [0, 10]);
+    moved({ positionMs: 15_000 }, 5);
+    await tick();
+    assert.deepEqual(prepared.at(-1), [0, 15], 'the place follows the sound');
+    moved({ index: 1, occurrence: 2, positionMs: 0 }, 6);
+    await tick();
+    assert.deepEqual(prepared.at(-1), [1, 0], 'and so does the track');
+    assert.deepEqual(loads, [], 'none of it is a load anyone sees');
+    model.transfer();
+    const asked = prepared.length;
+    moved({ index: 1, occurrence: 2, positionMs: 5_000 }, 7);
+    await tick();
+    assert.equal(prepared.length, asked, 'a press on its way leaves what is ready alone');
+    moved({ index: 1, occurrence: 2, positionMs: 6_000, personal: { ...playingOnPhone.personal!, output: { clientId: 'tab', connectionId: 'tab-socket' } } }, 8);
+    await tick();
+    assert.deepEqual(loads, [1]);
+    assert.equal(prepared.length, asked);
   } finally { stop?.(); }
 });
 

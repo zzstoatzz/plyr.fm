@@ -17,6 +17,9 @@ export interface PersonalPlaybackTarget {
   playing(): boolean;
   load(tracks: Track[], index: number): Promise<boolean>;
   loaded(): Promise<void>;
+  /** Gets the track's audio ready at `seconds` without a sound or a sign of it, so a `load` that follows has it at once.
+   *  Asked again as the sound moves on where it plays. */
+  prepare?(tracks: Track[], index: number, seconds: number): void;
   seek(seconds: number): Promise<void>;
   play(): void;
   pause(): void;
@@ -240,7 +243,13 @@ export function createPersonalPlayback(options: Options) {
         return skip(!ref ? 'no entry' : current.isMissing(ref.id) ? 'track missing' : 'track not resolved yet');
       }
       // while another device plays, the clock here runs on its own (hasRemoteClock); a paused one holds still
-      if (!mine) { opening = ''; update('restoredPosition', sought ? sought.position : steered ? snapshot.restoredPosition : wire.playing ? undefined : jamPosition(wire, current.position(Date.now())) / 1000); return skip('output elsewhere'); }
+      if (!mine) {
+        opening = '';
+        update('restoredPosition', sought ? sought.position : steered ? snapshot.restoredPosition : wire.playing ? undefined : jamPosition(wire, current.position(Date.now())) / 1000);
+        // the sound may be asked for here next: have it ready where it plays
+        if (snapshot.elsewhere && !snapshot.waiting && !ahead && !arriving) playback().prepare?.(current.state.entries.map(entry => entry.track), current.state.index, jamPosition(wire, current.position(Date.now())) / 1000);
+        return skip('output elsewhere');
+      }
       const key = playOf(wire);
       // the press this device went ahead with: its sound is here already, or on its way
       const mineAlready = arriving === ref.key || ahead?.key === ref.key && playback().ready && playback().current?.id === ref.id;

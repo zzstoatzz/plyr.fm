@@ -51,6 +51,7 @@ async function screen(browser, phone, scheme) {
     const artistPath = await featured.getByRole('link').getAttribute('href');
     const expectedCovers = featuredTracks.filter(track => artistPath === '/u/' + track.artist.did).map(track => track.media.artwork.url);
     assert.ok(expectedCovers.length > 0, 'the spotlight selected a fixture artist');
+    await featured.locator('img').first().waitFor();
     assert.deepEqual(await featured.locator('img').evaluateAll(images => images.map(image => image.src)), expectedCovers,
       'the artist spotlight only uses covers from the selected artist');
     await capture('home');

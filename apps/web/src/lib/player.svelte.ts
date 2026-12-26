@@ -22,6 +22,7 @@ import { privateLibrary } from './private-library';
 import { scrobble, showNowPlaying } from './teal';
 import { prefs, setPrefs } from './prefs.svelte';
 import { api } from './api';
+import { inUse, watchUse } from './in-use';
 import { auth } from './auth';
 import { authConfig } from './auth-config';
 import { playbackSource } from './media/playback-source';
@@ -141,8 +142,9 @@ class Player {
 			ready: !!this.#audio && !!this.#mediaTrack && this.#audio.readyState >= 1,
 			position: () => this.#audio?.currentTime ?? 0,
 			playing: () => !!this.#audio && !this.#audio.paused,
-			load: (tracks, index) => this.#load(tracks, index),
+			load: (tracks, index) => this.#takePrepared(tracks[index]) ? Promise.resolve(true) : this.#load(tracks, index),
 			loaded: () => this.#ready(),
+			prepare: (tracks, index, seconds) => { void this.#prepare(tracks[index], seconds); },
 			seek: seconds => this.#seekMedia(seconds),
 			play: () => this.#playMedia(),
 			// paused with no press on its way: nothing here is about to play any more
@@ -212,6 +214,7 @@ class Player {
 		}, 250);
 		window.addEventListener('pagehide', progress);
 		window.addEventListener('online', retry);
+		const unwatchUse = embedded ? undefined : watchUse(() => { if (this.elsewhere) this.#model.refresh(); });
 		const clearMediaSession = this.#setMediaSession();
 		return () => {
 			progress();
@@ -228,6 +231,7 @@ class Player {
 			clearMediaSession?.();
 			window.removeEventListener('pagehide', progress);
 			window.removeEventListener('online', retry);
+			unwatchUse?.();
 			clearInterval(sync);
 			clearInterval(clock);
 		};
@@ -667,6 +671,65 @@ class Player {
 		void this.#model.ensureContinuation();
 	}
 
+	/** The track whose audio waits here while another device plays it: silent, and not shown as loading, failed or anywhere. */
+	#prepared: Track | undefined;
+	async #prepare(track: Track, seconds: number) {
+		// a gated track's file comes whole from its artist's host every time: only a press asks for that
+		if (this.localMode || this.#embedded || !inUse() || isGatedTrack(track)) return;
+		const same = (other: Track | undefined) => other?.record.uri === track.record.uri;
+		if (!same(this.#prepared)) {
+			const here = same(this.#mediaTrack) && !this.#audio?.error;
+			const load = here || this.#loadMedia(track, signal => playbackSource(track, signal), true, true);
+			this.#prepared = track; // after the load let go of what was here
+			if (!await load) return;
+			await this.#ready().catch(() => {});
+		}
+		const audio = this.#audio;
+		if (!same(this.#prepared) || !audio || !this.#lengthKnown() || audio.seeking || Math.abs(audio.currentTime - seconds) < 0.25) return;
+		this.#listening.discontinue(this.#token);
+		audio.currentTime = seconds;
+	}
+	/** Whether the audio waiting here is this track's: from now on it is the player's own. */
+	#takePrepared(track: Track | undefined) {
+		const prepared = this.#prepared;
+		if (!track || !prepared || prepared.record.uri !== track.record.uri
+			|| this.#mediaTrack?.record.uri !== track.record.uri || !this.#lengthKnown() || this.#audio?.error) return false;
+		this.#token = this.#listening.begin(track.id, crypto.randomUUID(), track.metadata.duration_seconds);
+		this.loading = true;
+		this.error = undefined;
+		this.#showPrepared();
+		return true;
+	}
+	/** The audio that waited here is what plays now. */
+	#showPrepared() {
+		if (!this.#prepared) return;
+		this.#prepared = undefined;
+		this.#observe();
+	}
+
+	#observe() {
+		const audio = this.#audio;
+		if (!audio) return;
+		if (!this.#prepared) {
+			// on its way to a new place, WebKit can still say the old one
+			if (!this.#early && !audio.seeking) this.time = audio.currentTime;
+			this.length = Number.isFinite(audio.duration) ? audio.duration : 0;
+		}
+		this.playing = !audio.paused && !audio.ended;
+		const play = this.#listening.observe(this.#token, {
+			positionSeconds: audio.currentTime,
+			durationSeconds: Number.isFinite(audio.duration) ? audio.duration : 0,
+			playing: this.playing,
+			buffering: audio.readyState < 3,
+			monotonicMs: performance.now(),
+			playbackRate: audio.playbackRate
+		});
+		if (play) this.#outbox?.enqueue(play);
+		if (play && !this.#embedded && this.#mediaTrack) void scrobble(this.#mediaTrack, play);
+		if (!this.#embedded && !this.#liveBroadcast) showNowPlaying(this.#mediaTrack, this.playing, audio.currentTime);
+		this.#jam?.observe();
+	}
+
 	#audioElement() {
 		this.#embedAnalysis?.activate();
 		if (this.#audio) return this.#audio;
@@ -674,24 +737,7 @@ class Player {
 		audio.preload = 'auto';
 		audio.addEventListener('seeking', () => { this.#embedDiscontinuity++; });
 		audio.volume = this.volume;
-		const observe = () => {
-			// on its way to a new place, WebKit can still say the old one
-			if (!this.#early && !audio.seeking) this.time = audio.currentTime;
-			this.length = Number.isFinite(audio.duration) ? audio.duration : 0;
-			this.playing = !audio.paused && !audio.ended;
-			const play = this.#listening.observe(this.#token, {
-				positionSeconds: audio.currentTime,
-				durationSeconds: this.length,
-				playing: this.playing,
-				buffering: audio.readyState < 3,
-				monotonicMs: performance.now(),
-				playbackRate: audio.playbackRate
-			});
-			if (play) this.#outbox?.enqueue(play);
-			if (play && !this.#embedded && this.#mediaTrack) void scrobble(this.#mediaTrack, play);
-			if (!this.#embedded && !this.#liveBroadcast) showNowPlaying(this.#mediaTrack, this.playing, audio.currentTime);
-			this.#jam?.observe();
-		};
+		const observe = () => this.#observe();
 		for (const event of ['timeupdate', 'durationchange', 'play', 'pause', 'playing', 'waiting', 'ended']) {
 			audio.addEventListener(event, observe);
 		}
@@ -706,7 +752,7 @@ class Player {
 		audio.addEventListener('waiting', () => { if (!audio.paused) this.loading = true; });
 		audio.addEventListener('timeupdate', () => this.#setMediaPosition(audio));
 		audio.addEventListener('seeked', () => { this.#listening.settle(this.#token); this.#setMediaPosition(audio); });
-		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (audio.src) this.error = 'could not load this audio'; this.loading = false; this.#pause(); }); // a failed element still counts as playing until it's paused
+		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (this.#prepared) { this.#pause(); return; } if (audio.src) this.error = 'could not load this audio'; this.loading = false; this.#pause(); }); // a failed element still counts as playing until it's paused
 		audio.addEventListener('ended', () => {
 			if (this.liveStation) { if (!(this.#liveBroadcast && this.#reconnectBroadcast())) this.loading = this.liveListening; return; }
 			if (this.jam) { if (this.jam.canSeek) void this.next(); return; }
@@ -728,6 +774,7 @@ class Player {
 
 	/** Lets go of the current audio: its source, its play count and the embed's view of it. */
 	#dropMedia() {
+		this.#prepared = undefined;
 		this.#detachMedia();
 		this.#mediaTrack = undefined;
 		this.#embedInstance = crypto.randomUUID();
@@ -757,17 +804,19 @@ class Player {
 		return this.#loadMedia(track, signal => playbackSource(track, signal, () => { if (!signal.aborted) this.preparing = true; }), !this.privateMode);
 	}
 
-	async #loadMedia(track: Track, resolve: (signal: AbortSignal) => Promise<AudioSource>, count: boolean) {
-		if (this.#startAt?.uri !== track.record.uri) this.#startAt = undefined;
+	async #loadMedia(track: Track, resolve: (signal: AbortSignal) => Promise<AudioSource>, count: boolean, quietly = false) {
+		if (!quietly && this.#startAt?.uri !== track.record.uri) this.#startAt = undefined;
 		const audio = this.#audioElement();
 		this.#dropMedia();
 		const source = new AbortController();
 		this.#audioSource = source;
-		this.time = 0;
-		this.length = 0;
-		this.loading = true;
-		this.error = undefined;
-		this.preparing = false;
+		if (!quietly) {
+			this.time = 0;
+			this.length = 0;
+			this.loading = true;
+			this.error = undefined;
+			this.preparing = false;
+		}
 		let media: AudioSource | undefined;
 		const started = performance.now();
 		try {
@@ -786,6 +835,7 @@ class Player {
 			return true;
 		} catch (error) {
 			if (source.signal.aborted) media?.release?.();
+			else if (quietly) this.#detachMedia();
 			else {
 				this.#startAt = undefined;
 				this.#detachMedia();
@@ -846,6 +896,7 @@ class Player {
 	}
 
 	#playMedia() {
+		this.#showPrepared();
 		this.#embedAnalysis?.activate();
 		const audio = this.#audio;
 		if (!audio?.src || !this.#mediaTrack) return;
@@ -877,6 +928,7 @@ class Player {
 		this.seek(at.seconds);
 	}
 	async #seekMedia(position: number) {
+		this.#showPrepared();
 		await this.#ready();
 		this.#setPosition(position);
 	}
