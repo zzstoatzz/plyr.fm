@@ -29,6 +29,10 @@ search finds tracks, artists, albums, playlists and tags.
 sign in with an atmosphere account (the same one you might use for bluesky).
 your likes, comments and playlists are saved to that account.
 
+## scrobbling
+
+plyr.fm can log your listens to teal.fm. [turn it on in settings](/settings/#tealfm-scrobbling).
+
 ## jams
 
 a jam is a shared queue. everyone in it hears the same thing at the same spot.

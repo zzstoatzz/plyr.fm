@@ -58,6 +58,7 @@ export default defineConfig({
       social: [{ icon: 'seti:git', label: 'source', href: 'https://tangled.org/plyr.fm/plyr.fm' }],
       sidebar: [
         { slug: 'listeners' },
+        { slug: 'settings' },
         { slug: 'artists' },
         { slug: 'stores' },
         { slug: 'agents' },
