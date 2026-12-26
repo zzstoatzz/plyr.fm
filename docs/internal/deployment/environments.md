@@ -29,7 +29,7 @@ hand: `.tangled/workflows/*` on
 | upload processing | `.tangled/workflows/processing.yml` | Fly `plyr-next-processing` |
 | jams state | `.tangled/workflows/jams-redis.yml` | Fly `plyr-redis-jams-next` (jams coordinator: `plyr-jams-next`, jams.next.plyr.fm) |
 | moderation MCP | `.tangled/workflows/moderation.yml` | Fly `plyr-next-moderation-mcp` |
-| osprey, herald | `.tangled/workflows/moderate.yml` | one Tangled job, every 10 minutes |
+| osprey, herald, moderation rules | by hand (`services/moderation-worker`) | Fly `plyr-moderation-worker`, a pass every 10 minutes |
 | docs | `.tangled/workflows/docs.yml` | docs.plyr.fm (wisp.place on pds.plyr.fm) |
 | lexicons + permission sets | `.tangled/workflows/lexicons.yml` | plyr.fm's PDS |
 | radio | `.tangled/workflows/radio.yml` (by hand) | Fly `plyr-radio` |
@@ -49,6 +49,6 @@ fixed forward or reverted with another merge; the web deploy logs the
 previous Pages deployment ID for a rollback. There is no preview site either:
 check web changes locally.
 
-A run that dies with `microVM setup failed` never started: heavypad was too
-busy to boot it. Nothing shipped, so start that workflow again with
+A run that dies with `microVM setup failed` never started: the CI machine didn't
+boot. Nothing shipped, so start that workflow again with
 `tangled pipeline trigger -R plyr.fm/plyr.fm -r "$(git rev-parse origin/main)" --ref refs/heads/main -w <workflow>.yml`.

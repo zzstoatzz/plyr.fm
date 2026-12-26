@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 const homePagination = require('./home-pagination.cjs');
 const { method, names, xrpc } = require('./xrpc-fixture.cjs');
 process.env.PLAYER_DIST ??= path.resolve(__dirname, '../build');
-const { tracks, collectionTracks, setup, serve, close } = require('./fixture-catalog.cjs');
+const { tracks, collectionTracks, setup, serve, sideBySide, close } = require('./fixture-catalog.cjs');
 const { people: statsPeople } = require('./stats-fixture.cjs');
 
 let origin = process.env.NEXT_WEB_URL;
@@ -710,8 +710,8 @@ async function textFields(browser) {
   const browser = await chromium.launch();
   try {
     // Each width and scheme has its own contexts, so they run side by side.
-    await Promise.all([textFields(browser), homePagination(browser, origin), require('./home-pull-refresh.cjs')(browser, origin, output), require('./theme-boot.cjs')(browser, origin), require('./sidebar-collapse.cjs')(browser, origin), loginScreen(browser), returning(browser, true), returning(browser, false),
-      ...[true, false].flatMap(phone => ['light', 'dark'].map(async scheme => {
+    await sideBySide([() => textFields(browser), () => homePagination(browser, origin), () => require('./home-pull-refresh.cjs')(browser, origin, output), () => require('./theme-boot.cjs')(browser, origin), () => require('./sidebar-collapse.cjs')(browser, origin), () => loginScreen(browser), () => returning(browser, true), () => returning(browser, false),
+      ...[true, false].flatMap(phone => ['light', 'dark'].map(scheme => async () => {
         await screen(browser, phone, scheme);
         await queueGroups(browser, phone, scheme);
         await collectionControls(browser, phone, scheme);

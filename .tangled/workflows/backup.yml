@@ -1,5 +1,5 @@
 # The nightly database backup (services/backup). It only talks to Fly, so it skips
-# the 0.7 GB box the other workflows run in.
+# the box the other workflows run in.
 when:
   - event: push
     branch: main

@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# The Ubuntu container the workflows run in (see Dockerfile).
+# The tools the workflows run with (see box.nix).
 #
-#   box up <workflow> [target]   build and start it, with the repo at /repo. When a newer
-#                                commit on main has queued the same workflow, or a scheduled
-#                                run waited while another one ran, the work is done elsewhere
-#                                and every later box command here does nothing
+#   box up <workflow> [browser [live]]   build it. When a newer commit on main has queued the same
+#                                workflow, or a scheduled run waited while another one ran, the
+#                                work is done elsewhere and every later box command here does nothing
 #   box checked <workflow> <path>...   before `up`: on main, when a branch already passed this
 #                                workflow on the same contents, skip the whole run the same way
-#   box postgres <port> <db>     a pgvector postgres 16, user and password = <db>
+#   box postgres <port> <db>     a postgres 16 with pgvector, user and password = <db>
 #   box redis <port>
 #   box each <command>...        run these box commands side by side, e.g. "redis 6380"
 #   box run [-e NAME]... <cmd>   run bash in it; only the named variables go in
@@ -17,20 +16,30 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-# docker hub refuses runner pulls too often; google mirrors it
-mirror=mirror.gcr.io
-ready() { for _ in {1..60}; do "$@" > /dev/null 2>&1 && return 0; sleep 1; done; "$@"; }
-
-# A saved copy can come back cut off: the spindle logs the failed restore and carries on. So the
-# image counts only if docker loads it, and /cache only if the file saved after it is there too.
-# What was restored and is still good is deleted once used, which leaves its saved copy alone.
-image=/var/tmp/box/image.tar
+box=/var/tmp/box
+# A saved copy can come back cut off: the spindle logs the failed restore and carries on. So
+# /cache counts only if the file saved after it is there too.
 cache=/var/tmp/cache
 whole=/var/tmp/cache-whole
 
-skip=/tmp/box-skip
+built() { for _ in {1..300}; do [[ ! -e "$box/env" && ! -e "$skip" ]] || return 0; sleep 1; done; return 1; }
+
+skip="$box/skip"
 [[ ! -e "$skip" ]] || exit 0
-skip() { echo "$1"; touch "$skip"; rm -rf "${image%/*}" "$cache" "$whole"; exit 0; }
+skip() { echo "$1"; mkdir -p "$box"; touch "$skip"; rm -rf "$cache" "$whole"; exit 0; }
+
+# inside [-e NAME]... <command>: only the named variables and what the runner says about this run
+# go in. The rest are unset, so no other secret is there and none shows up as an argument.
+inside() (
+  keep=" CI "
+  while [[ "$1" == -e ]]; do keep+="$2 "; shift 2; done
+  for name in $(compgen -e); do
+    [[ "$keep" == *" $name "* || ( "$name" == TANGLED_* && "$name" != TANGLED_ID_TOKEN ) ]] || unset "$name"
+  done
+  export CI=true HOME="$box/home" PATH=/run/current-system/sw/bin LANG=C.UTF-8 \
+    ZIG_LOCAL_PKG_DIR=/cache/zig-pkg UV_CACHE_DIR=/cache/uv UV_PYTHON_INSTALL_DIR=/cache/python UV_LINK_MODE=copy
+  exec "$box/env/bin/box" -euo pipefail -c "$1"
+)
 
 case "$1" in
   checked)
@@ -47,44 +56,34 @@ case "$1" in
     if (source .tangled/ci/lib.sh; caught_up "$2"); then
       skip "another run did this while this one waited"
     fi
-    ready docker info
-    # the image is built once per Dockerfile and kept in the workflow's cache
-    # Any edit to the Dockerfile, a comment included, makes every workflow build and save a new
-    # 0.7 GB copy, and heavypad has room for one set: it refuses saves past 20 GiB and drops a
-    # copy only after 7 days unused. Without a saved copy each run downloads the image again.
-    if [[ -f "$image" ]] && docker load -q -i "$image"; then
-      rm -r "${image%/*}"
-    else
-      [[ ! -f "$image" ]] || echo "the saved image is damaged, building it again"
-      rm -f "$image"
-      docker build --progress plain --target "${3:-base}" -t box .tangled/ci
-      mkdir -p "${image%/*}" && docker save box -o "$image"
-    fi
-    # what uv downloads, for a workflow that saves /var/tmp/cache
     [[ -e "$whole" ]] || rm -rf "$cache"
     rm -f "$whole"
-    mkdir -p "$cache"
-    args=(-e CI=true -e ZIG_LOCAL_PKG_DIR=/cache/zig-pkg -e UV_CACHE_DIR=/cache/uv -e UV_PYTHON_INSTALL_DIR=/cache/python -v "$cache:/cache")
-    while IFS= read -r name; do args+=(-e "$name"); done < <(compgen -e TANGLED_ | grep -v TANGLED_ID_TOKEN)
-    docker run -d --name box --init --network host --ipc host -v "$PWD:/repo" -w /repo "${args[@]}" box sleep infinity > /dev/null
+    mkdir -p "$cache" "$box/tmp" "$box/home"
+    with=()
+    for extra in "${@:3}"; do with+=(--arg "$extra" true); done
+    nix-build .tangled/ci/box.nix "${with[@]}" -o "$box/env" > "$box/build.log" 2>&1 || { tail -n 60 "$box/build.log"; exit 1; }
     ;;
   postgres)
-    ready docker info
-    # thrown away with the run, so it lives in memory and never waits for a disk
-    docker run -d --name "postgres-$2" -e "POSTGRES_USER=$3" -e "POSTGRES_PASSWORD=$3" -e "POSTGRES_DB=$3" \
-      --tmpfs /var/lib/postgresql/data -p "$2:5432" "$mirror/pgvector/pgvector:pg16" \
-      -c fsync=off -c synchronous_commit=off -c full_page_writes=off > /dev/null
-    ready docker exec "postgres-$2" pg_isready -h 127.0.0.1 -U "$3" -d "$3"
+    # built by `up`, which may still be running beside this
+    built
+    [[ ! -e "$skip" ]] || exit 0
+    # thrown away with the run, so it never waits for a disk
+    export port="$2" db="$3"
+    inside -e port -e db '
+      data=/tmp/postgres-$port
+      initdb -D $data -U $db --auth=trust --encoding=UTF8 --locale=C.UTF-8 > $data.log
+      pg_ctl -D $data -l $data.log -w -o "-p $port -k /tmp -c fsync=off -c synchronous_commit=off -c full_page_writes=off" start > /dev/null
+      [[ $db == postgres ]] || createdb -h 127.0.0.1 -p $port -U $db $db'
     ;;
   redis)
-    ready docker info
-    docker run -d --name redis -p "$2:6379" "$mirror/library/redis:7" > /dev/null
-    ready docker exec redis redis-cli ping
+    built
+    [[ ! -e "$skip" ]] || exit 0
+    export port="$2"
+    inside -e port 'redis-server --port $port --save "" --daemonize yes > /dev/null'
     ;;
   each)
     shift
     pids=()
-    # `up` may decide there is nothing to do; whatever started beside it goes away with the VM
     for command in "$@"; do read -ra words <<< "$command"; .tangled/ci/box "${words[@]}" & pids+=($!); done
     failed=0
     for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
@@ -92,12 +91,11 @@ case "$1" in
     ;;
   run)
     shift
-    args=()
-    while [[ "$1" == -e ]]; do args+=(-e "$2"); shift 2; done
-    docker exec "${args[@]}" box bash -euo pipefail -c "source .tangled/ci/lib.sh; $1"
+    names=()
+    while [[ "$1" == -e ]]; do names+=(-e "$2"); shift 2; done
+    inside "${names[@]}" "source .tangled/ci/lib.sh; $1"
     ;;
   keep)
-    docker exec box chmod -R a+rX /cache
     touch "$whole"
     ;;
   *) echo "box: unknown command $1" >&2; exit 64 ;;

@@ -5,7 +5,7 @@
 # spindle's public pipeline list; no token involved.
 set -euo pipefail
 
-SPINDLE="${SPINDLE:-https://spindle.zzstoatzz.io}"
+SPINDLE="${SPINDLE:-https://spindle.tangled.network}"
 
 _pipelines() {
   curl -fsS --retry 6 --retry-delay 5 --retry-all-errors -G "$SPINDLE/xrpc/org.tangled.ci.queryPipelines" \
@@ -31,11 +31,32 @@ ahead() {
 
 # my_turn <workflow>...: wait until none are (a concurrency group). Only ever wait
 # on older pipelines: the runner starts them first. Two workflows of one pipeline
-# waiting on a third could hold every machine it needs.
+# waiting on a third could hold every machine it needs. The runner stops a workflow after about
+# 15 minutes, waiting included, so give up early rather than be stopped halfway through a deploy.
 my_turn() {
   local busy
   while busy="$(ahead "$@")" && [[ -n "$busy" ]]; do
+    (( SECONDS < 300 )) || { echo "gave up waiting for: $busy; start this again" >&2; exit 1; }
     echo "waiting for: $busy"
+    sleep 15
+  done
+}
+
+# beside <workflow>: wait for that workflow of this same pipeline, and fail unless it passes. The
+# machine is up for 15 minutes at most, and what comes after this needs the last few.
+beside() {
+  local status up
+  while true; do
+    status="$(_pipelines | jq -r --arg me "$TANGLED_PIPELINE_ID" --arg name "$1" '
+      first(.pipelines[] | select(.id == $me) | .workflows[] | select(.name == $name) | .status) // "missing"')"
+    case "$status" in
+      success) return 0 ;;
+      pending | running) ;;
+      *) echo "$1 of this pipeline is $status" >&2; return 1 ;;
+    esac
+    read -r up _ < /proc/uptime
+    (( ${up%.*} < 660 )) || { echo "gave up waiting for $1; start this again" >&2; return 1; }
+    echo "waiting for $1"
     sleep 15
   done
 }
@@ -82,6 +103,14 @@ checked_on_branch() {
     [[ "$(git ls-tree "$sha" -- "$@")" == "$want" ]] && return 0
   done
   return 1
+}
+
+# site_checked: true when both halves of the site's checks passed on a branch, on these contents.
+site_checked() {
+  local half
+  for half in web.yml web-checks.yml; do
+    checked_on_branch "$half" apps/web packages/core package.json bun.lock packages/vendor scripts || return 1
+  done
 }
 
 # ship <workflow>: the start of every deploy. Only main ships, one deploy at a time, oldest

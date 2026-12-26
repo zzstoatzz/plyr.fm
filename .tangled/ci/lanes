@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # lanes [jobs]: run the "name|command" lines on stdin side by side, `jobs` at a time (all at once
-# without it), each for at most LANE_TIMEOUT seconds. A failure never stops the others; the logs of the ones that failed are printed at the end.
+# without it), each for at most LANE_TIMEOUT seconds. A failure never stops the others,
+# and its log is printed right away: a run stopped for time still shows it.
 set -uo pipefail
 logs="$(mktemp -d)"
 export logs
@@ -9,15 +10,11 @@ one() {
   if SCREENS_OUTPUT="$logs/screens-$name" timeout "${LANE_TIMEOUT:-600}" bash -euo pipefail -c "${1#*|}" > "$logs/$name.log" 2>&1; then
     echo "ok   $name ($((SECONDS - start))s)"
   else
-    echo "FAIL $name ($((SECONDS - start))s)"; touch "$logs/$name.failed"
+    echo "FAIL $name ($((SECONDS - start))s)"
+    tail -n 400 "$logs/$name.log" | sed "s/^/$name: /"
+    touch "$logs/$name.failed"
   fi
 }
 export -f one
 grep . | xargs -d '\n' -P "${1:-0}" -I{} bash -c 'one "$1"' _ {}
-status=0
-for failed in "$logs"/*.failed; do
-  [ -e "$failed" ] || continue
-  status=1; name="$(basename "$failed" .failed)"
-  echo "--- $name"; tail -n 400 "$logs/$name.log"
-done
-exit $status
+! compgen -G "$logs/*.failed" > /dev/null

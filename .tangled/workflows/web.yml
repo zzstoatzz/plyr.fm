@@ -1,4 +1,6 @@
-# The site (web + core): types, unit tests, build and the browser checks.
+# The site (web + core): types, unit tests, build and half of the browser checks. The other half is in
+# web-checks.yml: both on one of Tangled's machines run past its time limit. Neither deploys alone.
+# To start this by hand on main: -w web.yml -w web-checks.yml
 when:
   - event: pull_request
     branch: main
@@ -12,6 +14,7 @@ when:
       - ".tangled/ci/*"
       - ".tangled/ci/deploy/web"
       - ".tangled/workflows/web.yml"
+      - ".tangled/workflows/web-checks.yml"
   - event: push
     branch: main
     paths:
@@ -24,19 +27,13 @@ when:
       - ".tangled/ci/*"
       - ".tangled/ci/deploy/web"
       - ".tangled/workflows/web.yml"
+      - ".tangled/workflows/web-checks.yml"
   - event: manual
 
 engine: microvm
 image: nixos
 clone:
   tags: false
-virtualisation:
-  docker: true
-cache:
-  - key: box
-    hash: [.tangled/ci/Dockerfile]
-    paths: [/var/tmp/box]
-    compression-level: 1
 
 steps:
   - name: box
@@ -48,7 +45,7 @@ steps:
       .tangled/ci/box run '
         for check in boundaries type-scale play-controls like-state track-identity pagination error-copy parity motion; do bun run check:$check; done
         # a merge of exactly what its branch already passed only needs the build
-        if on_main && checked_on_branch web.yml apps/web packages/core package.json bun.lock packages/vendor scripts; then
+        if on_main && site_checked; then
           touch /tmp/checked; cd apps/web; bun run build; exit 0
         fi
         cd apps/web && bun run build
@@ -56,7 +53,9 @@ steps:
   - name: check
     command: |
       .tangled/ci/box run '
-        [[ -e /tmp/checked ]] || .tangled/ci/browser-checks
+        [[ -e /tmp/checked ]] || .tangled/ci/browser-checks 1
+        # on main the other half has to pass too before anything ships
+        [[ -e /tmp/checked ]] || ! on_main || beside web-checks.yml
       '
   - name: deploy
     command: .tangled/ci/box run -e CLOUDFLARE_ACCOUNT_ID -e CLOUDFLARE_API_TOKEN .tangled/ci/deploy/web

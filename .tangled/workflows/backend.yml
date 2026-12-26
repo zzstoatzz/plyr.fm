@@ -29,18 +29,12 @@ engine: microvm
 image: nixos
 clone:
   tags: false
-virtualisation:
-  docker: true
 cache:
-  # what zig and uv download, and what zig compiles from it; box goes last (see moderate.yml)
+  # what zig and uv download, and what zig compiles from it
   - key: packages
     hash: [services/api/build.zig.zon, services/api/scripts/uv.lock]
     paths: [/var/tmp/cache, /var/tmp/cache-whole]
     compression-level: 3
-  - key: box
-    hash: [.tangled/ci/Dockerfile]
-    paths: [/var/tmp/box]
-    compression-level: 1
 
 steps:
   - name: box

@@ -5,7 +5,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { artistDid, setup, serve, close, tracks } = require('./fixture-catalog.cjs');
+const { artistDid, setup, serve, sideBySide, close, tracks } = require('./fixture-catalog.cjs');
 const { method } = require('./xrpc-fixture.cjs');
 
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-svelte-page-fit';
@@ -121,9 +121,9 @@ async function verifyLookers(browser, origin, { width, scale = 1, font }) {
   const origin = await serve();
   const browser = await chromium.launch();
   try {
-    await Promise.all([{ width: 320 }, { width: 320, scale: 1.3 }, { width: 390, scale: 1.15 }, { width: 390, scale: 1.3 }].map(size => verify(browser, origin, size)));
-    await Promise.all([{ width: 800 }, { width: 1280, queue: true }, { width: 1366, queue: true }, { width: 1440, queue: true, scale: 1.3 }].map(size => verify(browser, origin, size)));
+    await sideBySide([{ width: 320 }, { width: 320, scale: 1.3 }, { width: 390, scale: 1.15 }, { width: 390, scale: 1.3 }].map(size => () => verify(browser, origin, size)));
+    await sideBySide([{ width: 800 }, { width: 1280, queue: true }, { width: 1366, queue: true }, { width: 1440, queue: true, scale: 1.3 }].map(size => () => verify(browser, origin, size)));
     // mono has wider numbers than any font a runner falls back to
-    await Promise.all([{ width: 320 }, { width: 320, scale: 1.3 }, { width: 320, scale: 1.3, font: 'mono' }, { width: 390 }, { width: 1280 }].map(size => verifyLookers(browser, origin, size)));
+    await sideBySide([{ width: 320 }, { width: 320, scale: 1.3 }, { width: 320, scale: 1.3, font: 'mono' }, { width: 390 }, { width: 1280 }].map(size => () => verifyLookers(browser, origin, size)));
   } finally { await browser.close(); close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

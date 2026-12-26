@@ -1,7 +1,7 @@
 # herald (posts from @moderation.plyr.fm)
 
 Posts from plyr.fm's labeler account. It has four jobs, run every 10 minutes
-from `.tangled/workflows/moderate.yml`:
+by the [moderation worker](../moderation-worker/README.md):
 
 - **decisions**: every public moderation action in the log
   (`plyr_moderation.events`) becomes a post within about ten minutes: labels,

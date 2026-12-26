@@ -83,3 +83,17 @@ psql "$(plain "$MIGRATOR_DATABASE_URL")" -X -q -v ON_ERROR_STOP=1 -v role="$role
 GRANT USAGE ON SCHEMA plyr_index TO :"role";
 GRANT SELECT, INSERT, UPDATE ON plyr_index.track_embeddings, plyr_index.atlas_snapshots TO :"role";
 SQL
+
+# The moderation worker (services/moderation-worker) has its own login. Only it touches
+# where the scans and posts got to, so a job with the writer login can't repeat them.
+psql "$(plain "$MIGRATOR_DATABASE_URL")" -X -q -v ON_ERROR_STOP=1 -v role="$role" <<'SQL'
+SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'plyr_moderation_worker') AS has_worker \gset
+\if :has_worker
+BEGIN;
+GRANT SELECT, INSERT, UPDATE, DELETE ON plyr_moderation.rule_cursors, plyr_moderation.herald_cursor,
+    plyr_moderation.herald_posts, plyr_moderation.herald_digest_replies TO plyr_moderation_worker;
+REVOKE ALL ON plyr_moderation.rule_cursors, plyr_moderation.herald_cursor,
+    plyr_moderation.herald_posts, plyr_moderation.herald_digest_replies FROM :"role";
+COMMIT;
+\endif
+SQL

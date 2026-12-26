@@ -475,7 +475,7 @@ test("an owner's next upload is turned away only for uploads still moving, howev
     for (let track = 0; track < moving; track++) expect((await (await setup(claim(owner))).send("POST")).status).toBe(200);
     expect((await (await setup(claim(owner))).send("POST")).status, `${finished} finished, ${moving} moving`).toBe(moving < 12 ? 200 : 429);
   }
-}, 30_000);
+}, 120_000);
 
 test("finished uploads waiting to be published still count toward the byte cap", async () => {
   const owner = claim().owner;

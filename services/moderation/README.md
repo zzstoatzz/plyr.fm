@@ -20,11 +20,11 @@ small check per rule name. The runner gives every waiting review one verdict
 - anything no rule fits is handed to a person with what to decide.
 
 Rules never apply labels, and an item a person reopened is never decided by a
-rule again. It runs from `.tangled/workflows/moderate.yml` every ten
+rule again. The [moderation worker](../moderation-worker/README.md) runs it every ten
 minutes, just before the moderators are messaged, so the message only names
 what the rules left for a person.
 
-To change a rule's mode, edit `rules.toml` and merge; the next run uses it.
+To change a rule's mode, edit `rules.toml`, merge and deploy the worker.
 To add a rule, add its check to `CHECKS` in `rules.py` with a test.
 
 ## triage: Claude reads what no rule fits

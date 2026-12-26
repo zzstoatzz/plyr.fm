@@ -126,8 +126,8 @@ automated flags come from [services/osprey](../../osprey/README.md):
 ROOST's [Osprey](https://github.com/roostorg/osprey) engine running plyr's SML
 rules over every track the appview indexes. a rule that matches writes a
 `flagged_by_scan` or `flagged_by_rule` event, which opens a review; rules never
-hide or label anything themselves. the worker runs on a schedule
-(`.tangled/workflows/moderate.yml`) with the writer login, and keeps its
+hide or label anything themselves. it runs every ten minutes
+on Fly (`services/moderation-worker`) with a writer login, and keeps its
 cursor, its scan records and Osprey's entity labels in `plyr_moderation`
 (migration 0050).
 

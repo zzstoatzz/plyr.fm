@@ -1,0 +1,47 @@
+# The other half of the site's browser checks (see web.yml). It never deploys.
+when:
+  - event: pull_request
+    branch: main
+    paths:
+      - "apps/web/**"
+      - "packages/core/**"
+      - "package.json"
+      - "bun.lock"
+      - "packages/vendor/**"
+      - "scripts/check-*.mjs"
+      - ".tangled/ci/*"
+      - ".tangled/ci/deploy/web"
+      - ".tangled/workflows/web.yml"
+      - ".tangled/workflows/web-checks.yml"
+  - event: push
+    branch: main
+    paths:
+      - "apps/web/**"
+      - "packages/core/**"
+      - "package.json"
+      - "bun.lock"
+      - "packages/vendor/**"
+      - "scripts/check-*.mjs"
+      - ".tangled/ci/*"
+      - ".tangled/ci/deploy/web"
+      - ".tangled/workflows/web.yml"
+      - ".tangled/workflows/web-checks.yml"
+  - event: manual
+
+engine: microvm
+image: nixos
+clone:
+  tags: false
+
+steps:
+  # no name to stand aside for: web.yml only ships after this half really ran
+  - name: box
+    command: .tangled/ci/box up - browser
+  - name: check
+    command: |
+      .tangled/ci/box run '
+        ! { on_main && site_checked; } || { echo "a branch passed this on the same contents"; exit 0; }
+        bun install --frozen-lockfile
+        (cd apps/web && bun run build)
+        .tangled/ci/browser-checks 2
+      '

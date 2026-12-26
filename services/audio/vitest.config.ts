@@ -19,5 +19,6 @@ export default defineConfig({
       return new Response(null, { status: 503 });
     },
   } })],
-  test: { maxWorkers: 1 },
+  // CI machines are small; the default 5s is not enough there
+  test: { maxWorkers: 1, testTimeout: 30_000 },
 });

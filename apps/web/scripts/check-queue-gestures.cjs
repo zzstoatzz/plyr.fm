@@ -48,6 +48,7 @@ async function phone(browser, origin) {
   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await page.waitForFunction(title => document.querySelector('li.upcoming .labels a')?.textContent === title, tracks[1].metadata.title);
 
+  await settled(page);
   // a quick sideways swipe still removes
   const row=await queued.nth(0).boundingBox();
   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:row.x+180,y:row.y+2}]});

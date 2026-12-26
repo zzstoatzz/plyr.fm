@@ -3,6 +3,7 @@
 // otherwise every cover is a generated tile.
 const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const { method, names } = require('./xrpc-fixture.cjs');
 const dist = process.env.PLAYER_DIST || path.resolve(__dirname, '../build');
@@ -150,4 +151,11 @@ async function serve() {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-module.exports = { artistDid, atlas, tracks, collectionTracks, serveAudio, setup, serve, close: () => server.close() };
+/** Runs these at once, as many as the machine has cores for: more pages than that and each waits so long it times out. */
+async function sideBySide(tasks) {
+  const waiting = [...tasks];
+  const lane = async () => { while (waiting.length) await waiting.shift()(); };
+  await Promise.all(Array.from({ length: Math.max(2, os.availableParallelism()) }, lane));
+}
+
+module.exports = { artistDid, atlas, tracks, collectionTracks, serveAudio, setup, serve, sideBySide, close: () => server.close() };

@@ -1,0 +1,21 @@
+# The moderation worker: one machine, always on, with no public address.
+app = "plyr-moderation-worker"
+primary_region = "sjc"
+kill_signal = "SIGTERM"
+# long enough for a post under way to be sent and recorded
+kill_timeout = "300s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[processes]
+  worker = "herald/.venv/bin/python moderation-worker/worker.py loop"
+
+[[restart]]
+  policy = "always"
+
+# a cover may be up to 178 million pixels, which takes about 0.7 GB to open
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "1gb"
