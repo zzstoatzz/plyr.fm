@@ -351,8 +351,8 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		trackMentions: (id: string, signal?: AbortSignal) =>
 			get<{ mentions: TrackMention[] }>(xrpc('getTrackMentions'), { uri: uriFromId(id) }, signal).then(body => body.mentions),
 		/** the records behind those counts, newest first, one item per record or per account */
-		trackMentionRecords: (id: string, collection: string[], group: 'record' | 'account', cursor?: string, signal?: AbortSignal) =>
-			get<MentionRecords>(xrpc('getTrackMentionRecords'), { uri: uriFromId(id), collection, group, limit: MENTION_PAGE, cursor }, signal),
+		trackMentionRecords: (id: string, collection: string[], group: 'record' | 'account', cursor?: string, app?: string, signal?: AbortSignal) =>
+			get<MentionRecords>(xrpc('getTrackMentionRecords'), { uri: uriFromId(id), collection, app, group, limit: MENTION_PAGE, cursor }, signal),
 		trackComments: (id: string, signal?: AbortSignal) =>
 			get<TrackCommentPage>(xrpc('getTrackComments'), { uri: uriFromId(id) }, signal),
 		tracks: ({ artist_did, hidden_tag, ...p }: { limit?: number; cursor?: string; artist_did?: string; tag?: string[]; hidden_tag?: string[] } = {}, signal?: AbortSignal) =>

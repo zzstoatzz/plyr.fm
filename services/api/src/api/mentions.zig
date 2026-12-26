@@ -40,6 +40,7 @@ const max_collections = 8;
 
 const Options = struct {
     collections: []const []const u8,
+    app: ?[]const u8 = null,
     group: track_mentions.Group = .record,
     limit: usize = default_limit,
     offset: usize = 0,
@@ -68,7 +69,7 @@ pub fn records(
         .unavailable => return response.apiError(request, .service_unavailable, request_id, cors),
     };
     const shared = mentions orelse return response.apiError(request, .service_unavailable, request_id, cors);
-    const page = track_mentions.listRecords(shared, allocator, io, collection, track, options.collections, options.group, options.offset, options.limit) catch |err| switch (err) {
+    const page = track_mentions.listRecords(shared, allocator, io, collection, track, options.collections, options.app, options.group, options.offset, options.limit) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => {
             std.log.warn("mention records unavailable for {s}: {s}", .{ track.record.uri, @errorName(err) });
@@ -81,6 +82,7 @@ pub fn records(
 
 fn parseOptions(allocator: std.mem.Allocator, target: []const u8) !Options {
     var collections: std.ArrayList([]const u8) = .empty;
+    var app: ?[]const u8 = null;
     var group: ?track_mentions.Group = null;
     var limit: ?usize = null;
     var offset: ?usize = null;
@@ -90,6 +92,9 @@ fn parseOptions(allocator: std.mem.Allocator, target: []const u8) !Options {
             if (collections.items.len == max_collections or !track_mentions.validNsid(pair.value)) return error.InvalidQuery;
             for (collections.items) |seen| if (std.mem.eql(u8, seen, pair.value)) return error.InvalidQuery;
             try collections.append(allocator, pair.value);
+        } else if (std.mem.eql(u8, pair.name, "app")) {
+            if (app != null or pair.value.len == 0) return error.InvalidQuery;
+            app = pair.value;
         } else if (std.mem.eql(u8, pair.name, "group")) {
             if (group != null) return error.InvalidQuery;
             group = std.meta.stringToEnum(track_mentions.Group, pair.value) orelse return error.InvalidQuery;
@@ -106,6 +111,7 @@ fn parseOptions(allocator: std.mem.Allocator, target: []const u8) !Options {
     if (collections.items.len == 0) return error.InvalidQuery;
     return .{
         .collections = collections.items,
+        .app = app,
         .group = group orelse .record,
         .limit = limit orelse default_limit,
         .offset = offset orelse 0,
@@ -116,8 +122,9 @@ test "a record page names its collections and stays bounded" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    const options = try parseOptions(a, "/xrpc?collection=fm.teal.feed.play&collection=fm.teal.alpha.feed.play&group=account&cursor=25");
+    const options = try parseOptions(a, "/xrpc?collection=fm.teal.feed.play&collection=fm.teal.alpha.feed.play&app=fm.teal&group=account&cursor=25");
     try std.testing.expectEqual(@as(usize, 2), options.collections.len);
+    try std.testing.expectEqualStrings("fm.teal", options.app.?);
     try std.testing.expectEqual(track_mentions.Group.account, options.group);
     try std.testing.expectEqual(@as(usize, 25), options.offset);
     try std.testing.expectEqual(default_limit, options.limit);
@@ -126,6 +133,7 @@ test "a record page names its collections and stays bounded" {
         "/xrpc?collection=bad",
         "/xrpc?collection=a.b.c&collection=a.b.c",
         "/xrpc?collection=a.b.c&group=app",
+        "/xrpc?collection=a.b.c&app=",
         "/xrpc?collection=a.b.c&limit=101",
         "/xrpc?collection=a.b.c&cursor=x",
         "/xrpc?collection=a.b.c&other=1",

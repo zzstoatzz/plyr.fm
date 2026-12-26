@@ -1,5 +1,5 @@
 // The "in the atmosphere" button: a row per app with its icon there before the press; one mention opens its own page,
-// more open a list that loads as it scrolls.
+// more open a list that loads as it scrolls. A blog post is listed under the app it was written in.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -16,6 +16,7 @@ async function verify(browser, origin, width) {
   await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'getTrackMentionRecords', async route => {
     const query = new URL(route.request().url()).searchParams, from = Number(query.get('cursor') || 0);
     asked.push(`${query.get('group')} ${from}`);
+    if (query.get('app') === 'blog.pckt') return route.fulfill({ json: { total: 1, data: [{ uri: 'at://did:plc:fan2/site.standard.document/3mbuatofkdk2i', count: 1, title: 'songs for a long winter', url: 'https://fan2.pckt.blog/songs-for-a-long-winter' }] } });
     await new Promise(done => setTimeout(done, 300));
     const all = query.get('group') === 'account' ? [{ uri: 'at://did:plc:fan1/fm.teal.alpha.feed.play/3mszjkvunu622', count: 112 }] : Array.from({ length: 60 }, (_, index) => ({ uri: uri(index), count: 1 }));
     return route.fulfill({ json: { total: all.length, data: all.slice(from, from + 25), ...(from + 25 < all.length ? { cursor: String(from + 25) } : {}) } });
@@ -35,13 +36,13 @@ async function verify(browser, origin, width) {
         : route.fulfill({ contentType: 'image/svg+xml', headers: { 'cache-control': 'max-age=600' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="teal"/></svg>' });
     });
     await page.goto(origin + track);
-    const button = page.getByRole('button', { name: '115 in the atmosphere' }), line = page.getByTestId('mention-apps');
+    const button = page.getByRole('button', { name: '116 in the atmosphere' }), line = page.getByTestId('mention-apps');
     await button.waitFor();
-    await page.waitForFunction(() => performance.getEntriesByType('resource').filter(entry => entry.name.includes('media.plyr.fm/apps/')).length === 3);
-    assert.deepEqual(icons.toSorted(), ['/apps/app.bsky', '/apps/fm.teal', '/apps/pub.leaflet'], 'icons are here before the press');
+    await page.waitForFunction(() => performance.getEntriesByType('resource').filter(entry => entry.name.includes('media.plyr.fm/apps/')).length === 4);
+    assert.deepEqual(icons.toSorted(), ['/apps/app.bsky', '/apps/blog.pckt', '/apps/fm.teal', '/apps/pub.leaflet'], 'icons are here before the press');
     await button.click();
     await line.waitFor();
-    assert.deepEqual(await line.locator('.app-icon').evaluateAll(all => all.map(icon => !!icon.querySelector('img')?.naturalWidth)), [true, true, false], 'an app without an icon keeps its letter');
+    assert.deepEqual(await line.locator('.app-icon').evaluateAll(all => all.map(icon => !!icon.querySelector('img')?.naturalWidth)), [true, true, false, true], 'an app without an icon keeps its letter');
     await page.screenshot({ path: path.join(output, `${width}-mention-apps.png`) });
     assert.equal(await line.getByRole('link', { name: /leaflet\.pub/ }).getAttribute('href'), 'https://leaflet.pub/p/did:plc:listener/3mbuatofkdk2i');
     const sheet = page.locator('dialog.sheet[open]'), before = (await sheet.boundingBox()).height;
@@ -62,6 +63,12 @@ async function verify(browser, origin, width) {
     await line.getByRole('button', { name: /teal\.fm/ }).click();
     await rows.getByText('112 plays').waitFor();
     assert.equal(await rows.first().getAttribute('href'), '/u/fan1.test');
+    await page.keyboard.press('Escape');
+    await button.click();
+    await line.getByRole('button', { name: /pckt\.blog/ }).click();
+    await rows.getByText('songs for a long winter').waitFor();
+    assert.equal(await rows.first().getAttribute('href'), 'https://fan2.pckt.blog/songs-for-a-long-winter');
+    await page.screenshot({ path: path.join(output, `${width}-blog-mentions.png`) });
     assert.deepEqual(errors, []);
     console.log(`mentions open their page or their list at ${width}px`);
   } finally { await page.context().close(); }

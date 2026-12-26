@@ -8,6 +8,10 @@
 //! anything goes wrong. The records behind one count are read only when
 //! someone opens them, or when the count is too small to trust or to need a
 //! list (see `refine`).
+//!
+//! No app is named here: whatever links a track is counted under the app whose
+//! record it is (see `appOf`). A blog post's title and page are read from its
+//! record through slingshot, constellation's sibling.
 
 const std = @import("std");
 const zat = @import("zat");
@@ -15,6 +19,7 @@ const track_domain = @import("../domain/track.zig");
 const TextCache = @import("../space/text_cache.zig").TextCache;
 
 pub const constellation_url = "https://constellation.microcosm.blue";
+pub const slingshot_url = "https://slingshot.microcosm.blue";
 pub const user_agent = "plyr.fm (+https://plyr.fm; @plyr.fm)";
 pub const ttl_seconds: i64 = 60 * 60;
 /// how long past that an old count still answers, while it is read again
@@ -29,9 +34,15 @@ const max_pages = 10;
 /// record reads one summary may add to its `/links/all` reads
 const max_refine_reads = 8;
 const deadline_ns = 4 * std.time.ns_per_s;
-/// track pages share links in these forms; the numeric one is from before
-/// the move to record ids
-const page_origin = "https://plyr.fm/track/";
+const max_record_bytes = 1024 * 1024;
+/// a track's page, and the player that blogs and sites embed; each is linked
+/// by record id, or by number from before the move to record ids
+const page_forms = [_][]const u8{ "https://plyr.fm/track/", "https://plyr.fm/embed/track/" };
+/// standard.site's blog post, which many apps write; its `content` is in the
+/// writing app's own format
+const document_collection = "site.standard.document";
+/// posts described per page: each is a read of its own, and one more for its blog
+const max_documents = 10;
 /// moderation.plyr.fm posts its decisions on Bluesky with a link to each
 /// track. Those are plyr's own, not a mention.
 const moderation_did = "did:plc:xnk7t5cvnnvzkmbf7wpss527";
@@ -42,11 +53,14 @@ pub const Mentions = struct {
     summaries: TextCache,
     /// where each track's links are, by track
     sources: TextCache,
-    /// record keys per track and collection
+    /// record keys per track, collection and app
     records: TextCache,
+    /// titles and pages of blog posts, and the addresses of blogs, by uri
+    documents: TextCache,
     /// kept, so only the first read in a while makes a new connection
     transport: zat.HttpTransport,
     url: []const u8 = constellation_url,
+    records_url: []const u8 = slingshot_url,
     in_flight: std.atomic.Value(u32) = .init(0),
 
     pub fn init(allocator: std.mem.Allocator, io: std.Io) Mentions {
@@ -54,6 +68,7 @@ pub const Mentions = struct {
             .summaries = .init(allocator, io, 4096),
             .sources = .init(allocator, io, 4096),
             .records = .init(allocator, io, 512),
+            .documents = .init(allocator, io, 1024),
             .transport = .initWithUserAgent(io, allocator, user_agent),
         };
     }
@@ -63,6 +78,7 @@ pub const Mentions = struct {
         self.summaries.deinit();
         self.sources.deinit();
         self.records.deinit();
+        self.documents.deinit();
     }
 
     fn enter(self: *Mentions) bool {
@@ -75,11 +91,11 @@ pub const Mentions = struct {
         _ = self.in_flight.fetchSub(1, .acq_rel);
     }
 
-    fn fetch(self: *Mentions, allocator: std.mem.Allocator, url: []const u8) ![]const u8 {
+    fn fetch(self: *Mentions, allocator: std.mem.Allocator, url: []const u8, max_bytes: usize) ![]const u8 {
         var result = try self.transport.fetch(.{
             .url = url,
             .accept = "application/json",
-            .max_response_size = max_response_bytes,
+            .max_response_size = max_bytes,
             .on_redirect = .refuse,
             .deadline_ns = deadline_ns,
         });
@@ -89,12 +105,47 @@ pub const Mentions = struct {
     }
 };
 
-/// `uri` names the record when there is exactly one
-pub const Mention = struct { collection: []const u8, count: u64, uri: ?[]const u8 = null };
+/// `app` wrote the records, as the start of its NSIDs: `pub.leaflet`. `uri`
+/// names the record when there is exactly one.
+pub const Mention = struct { collection: []const u8, app: []const u8, count: u64, uri: ?[]const u8 = null };
 
 /// One place constellation found links: `path` in `collection`'s records,
 /// naming `target`.
-pub const Source = struct { collection: []const u8, path: []const u8, target: []const u8, records: u64 };
+pub const Source = struct {
+    collection: []const u8,
+    path: []const u8,
+    target: []const u8,
+    records: u64,
+
+    /// every app when `app` is null
+    fn in(self: Source, collection: []const u8, app: ?[]const u8) bool {
+        return std.mem.eql(u8, self.collection, collection) and
+            (app == null or std.mem.eql(u8, app.?, appOf(self.collection, self.path)));
+    }
+};
+
+/// The app that wrote a record, from where in it the link is: `app.bsky` for
+/// `app.bsky.feed.post`. A standard.site post names the app that wrote it by
+/// the types inside `content`, which constellation puts in the path:
+/// `.content.items[blog.pckt.block.iframe].url`.
+pub fn appOf(collection: []const u8, path: []const u8) []const u8 {
+    if (std.mem.eql(u8, collection, document_collection) and std.mem.startsWith(u8, path, ".content")) {
+        var rest = path;
+        while (std.mem.findScalar(u8, rest, '[')) |open| {
+            rest = rest[open + 1 ..];
+            const name = rest[0 .. std.mem.findAny(u8, rest, "#]") orelse rest.len];
+            if (validNsid(name)) return authority(name);
+        }
+    }
+    return authority(collection);
+}
+
+/// the first two parts of an NSID
+fn authority(nsid: []const u8) []const u8 {
+    const first = std.mem.findScalar(u8, nsid, '.') orelse return nsid;
+    const second = std.mem.findScalarPos(u8, nsid, first + 1, '.') orelse return nsid;
+    return nsid[0..second];
+}
 
 /// The track whose mentions are read.
 const Subject = struct {
@@ -168,13 +219,13 @@ fn summarize(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, no
     var reads: usize = 0;
     var kept: std.ArrayList(Mention) = .empty;
     for (list) |mention| {
-        const places = placesOf(sources, mention.collection);
+        const places = placesOf(sources, mention.collection, mention.app);
         if (!refine(mention, places) or reads + places > max_refine_reads) {
             try kept.append(allocator, mention);
             continue;
         }
         reads += places;
-        const found = recordsOf(self, allocator, subject.uri, sources, mention.collection, now) catch |err| switch (err) {
+        const found = recordsOf(self, allocator, subject.uri, sources, mention.collection, mention.app, now) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => {
                 try kept.append(allocator, mention);
@@ -185,6 +236,7 @@ fn summarize(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, no
         if (found.len == 0) continue;
         try kept.append(allocator, .{
             .collection = mention.collection,
+            .app = mention.app,
             .count = found.len,
             .uri = if (found.len == 1) try recordUri(allocator, mention.collection, found[0]) else null,
         });
@@ -208,17 +260,20 @@ pub const Item = struct {
     uri: []const u8,
     /// how many records this stands for: 1, or the account's own
     count: u64,
+    /// a blog post's
+    title: ?[]const u8 = null,
+    url: ?[]const u8 = null,
 };
 
 pub const Page = struct {
     /// every record, whatever the grouping
     total: u64,
-    data: []const Item,
+    data: []Item,
     cursor: ?[]const u8 = null,
 };
 
-/// One page of the records behind a track's counts in `collections`, newest
-/// first. Grouped by account, an account's newest record stands for all of
+/// One page of the records behind a track's counts in `collections`, by `app`
+/// when one is named, newest first. Grouped by account, an account's newest record stands for all of
 /// its records.
 pub fn listRecords(
     self: *Mentions,
@@ -227,23 +282,46 @@ pub fn listRecords(
     track_collection: []const u8,
     track: track_domain.Track,
     collections: []const []const u8,
+    app: ?[]const u8,
     group: Group,
     offset: usize,
     limit: usize,
 ) !Page {
     const now = std.Io.Clock.real.now(io).toSeconds();
+    const described = group == .record and collections.len == 1 and std.mem.eql(u8, collections[0], document_collection);
+    const found = try find(self, allocator, track_collection, track, collections, app, group, offset, if (described) @min(limit, max_documents) else limit, now);
+    if (described) for (found.data) |*item| {
+        const document = try documentOf(self, allocator, item.uri, now);
+        item.title = document.title;
+        item.url = document.url;
+    };
+    return found;
+}
+
+fn find(
+    self: *Mentions,
+    allocator: std.mem.Allocator,
+    track_collection: []const u8,
+    track: track_domain.Track,
+    collections: []const []const u8,
+    app: ?[]const u8,
+    group: Group,
+    offset: usize,
+    limit: usize,
+    now: i64,
+) !Page {
     if (!self.enter()) return error.ConstellationBusy;
     defer self.leave();
     const sources = try sourcesOf(self, allocator, .of(track_collection, track), now);
     var total: u64 = 0;
     var all: std.ArrayList(Ref) = .empty;
     for (collections) |collection| {
-        const found = try recordsOf(self, allocator, track.record.uri, sources, collection, now);
+        const found = try recordsOf(self, allocator, track.record.uri, sources, collection, app, now);
         for (found) |key| try all.append(allocator, .{ .collection = collection, .key = key });
         // a full read is exact; a cut one falls back to the count
         var counted: u64 = 0;
         for (sources) |source| {
-            if (std.mem.eql(u8, source.collection, collection)) counted += source.records;
+            if (source.in(collection, app)) counted += source.records;
         }
         total += if (found.len < max_pages * page_size) found.len else @max(counted, found.len);
     }
@@ -307,12 +385,14 @@ fn sourcesOf(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, no
         return std.json.parseFromSliceLeaky([]const Source, allocator, kept, .{});
     var targets: std.ArrayList([]const u8) = .empty;
     try targets.append(allocator, subject.uri);
-    try targets.append(allocator, try allocator.print("{s}{s}", .{ page_origin, subject.id }));
-    if (subject.legacy_id) |legacy| try targets.append(allocator, try allocator.print("{s}{d}", .{ page_origin, legacy }));
+    for (page_forms) |form| {
+        try targets.append(allocator, try allocator.print("{s}{s}", .{ form, subject.id }));
+        if (subject.legacy_id) |legacy| try targets.append(allocator, try allocator.print("{s}{d}", .{ form, legacy }));
+    }
     var found: std.ArrayList(Source) = .empty;
     for (targets.items) |target| {
         const url = try allocator.print("{s}/links/all?target={s}", .{ self.url, try escape(allocator, target) });
-        try add(allocator, &found, subject.collection, target, try self.fetch(allocator, url));
+        try add(allocator, &found, subject.collection, target, try self.fetch(allocator, url, max_response_bytes));
     }
     self.sources.put(subject.uri, try std.json.Stringify.valueAlloc(allocator, found.items, .{}), now + ttl_seconds, now);
     return found.items;
@@ -320,14 +400,14 @@ fn sourcesOf(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, no
 
 /// `{did}/{rkey}` of the newest records in `collection`, each once however
 /// many places in it name the track.
-fn recordsOf(self: *Mentions, allocator: std.mem.Allocator, track_uri: []const u8, sources: []const Source, collection: []const u8, now: i64) ![]const []const u8 {
-    const cache_key = try allocator.print("{s} {s}", .{ track_uri, collection });
+fn recordsOf(self: *Mentions, allocator: std.mem.Allocator, track_uri: []const u8, sources: []const Source, collection: []const u8, app: ?[]const u8, now: i64) ![]const []const u8 {
+    const cache_key = try allocator.print("{s} {s} {s}", .{ track_uri, collection, app orelse "" });
     if (try self.records.get(allocator, cache_key, now)) |kept|
         return std.json.parseFromSliceLeaky([]const []const u8, allocator, kept, .{});
     var found: std.array_hash_map.String(void) = .empty;
     var pages: usize = 0;
     for (sources) |source| {
-        if (!std.mem.eql(u8, source.collection, collection)) continue;
+        if (!source.in(collection, app)) continue;
         var cursor: ?[]const u8 = null;
         while (pages < max_pages) {
             pages += 1;
@@ -339,12 +419,77 @@ fn recordsOf(self: *Mentions, allocator: std.mem.Allocator, track_uri: []const u
                 if (cursor == null) "" else "&cursor=",
                 if (cursor) |value| try escape(allocator, value) else "",
             });
-            cursor = try addRecords(allocator, &found, collection, try self.fetch(allocator, url));
+            cursor = try addRecords(allocator, &found, collection, try self.fetch(allocator, url, max_response_bytes));
             if (cursor == null) break;
         }
     }
     self.records.put(cache_key, try std.json.Stringify.valueAlloc(allocator, found.keys(), .{}), now + ttl_seconds, now);
     return found.keys();
+}
+
+const Document = struct { title: ?[]const u8 = null, url: ?[]const u8 = null };
+
+/// A post's title and page. One that can't be read has neither, and is asked
+/// again after `retry_seconds`.
+fn documentOf(self: *Mentions, allocator: std.mem.Allocator, uri: []const u8, now: i64) !Document {
+    if (try self.documents.get(allocator, uri, now)) |kept| return std.json.parseFromSliceLeaky(Document, allocator, kept, .{});
+    var kept_for = ttl_seconds;
+    const document = readDocument(self, allocator, uri, now) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => failed: {
+            std.log.info("blog post {s} not read: {s}", .{ uri, @errorName(err) });
+            kept_for = retry_seconds;
+            break :failed Document{};
+        },
+    };
+    self.documents.put(uri, try std.json.Stringify.valueAlloc(allocator, document, .{}), now + kept_for, now);
+    return document;
+}
+
+fn readDocument(self: *Mentions, allocator: std.mem.Allocator, uri: []const u8, now: i64) !Document {
+    const post = try readRecord(self, allocator, uri);
+    const site = text(post, "site") orelse return describe(post, null);
+    if (!std.mem.startsWith(u8, site, "at://")) return .{ .title = describe(post, null).title, .url = try pageUrl(allocator, site, text(post, "path")) };
+    const base = try self.documents.get(allocator, site, now) orelse read: {
+        const address = text(try readRecord(self, allocator, site), "url") orelse return describe(post, null);
+        self.documents.put(site, address, now + ttl_seconds, now);
+        break :read address;
+    };
+    return describe(post, try pageUrl(allocator, base, text(post, "path")));
+}
+
+/// a labelled post is listed without its title
+fn describe(post: std.json.Value, url: ?[]const u8) Document {
+    const labels = post.object.get("labels");
+    const labelled = labels != null and labels.? == .object and if (labels.?.object.get("values")) |values| values == .array and values.array.items.len > 0 else false;
+    return .{ .title = if (labelled) null else text(post, "title"), .url = url };
+}
+
+/// standard.site: a post's page is its blog's address and its path
+fn pageUrl(allocator: std.mem.Allocator, site: []const u8, path: ?[]const u8) !?[]const u8 {
+    const rest = path orelse return null;
+    if (!std.mem.startsWith(u8, site, "https://") or site.len == "https://".len) return null;
+    for ([_][]const u8{ site, rest }) |part| for (part) |c| if (c <= ' ' or c == 127 or c == '\\') return null;
+    return try allocator.print("{s}/{s}", .{ std.mem.trimEnd(u8, site, "/"), std.mem.trimStart(u8, rest, "/") });
+}
+
+fn readRecord(self: *Mentions, allocator: std.mem.Allocator, uri: []const u8) !std.json.Value {
+    const at = zat.AtUri.parse(uri) orelse return error.RecordShape;
+    const url = try allocator.print("{s}/xrpc/com.atproto.repo.getRecord?repo={s}&collection={s}&rkey={s}", .{
+        self.records_url,
+        try escape(allocator, at.authority()),
+        try escape(allocator, at.collection() orelse return error.RecordShape),
+        try escape(allocator, at.rkey() orelse return error.RecordShape),
+    });
+    const answer = try std.json.parseFromSliceLeaky(std.json.Value, allocator, try self.fetch(allocator, url, max_record_bytes), .{});
+    if (answer != .object) return error.RecordShape;
+    const value = answer.object.get("value") orelse return error.RecordShape;
+    return if (value == .object) value else error.RecordShape;
+}
+
+fn text(record: std.json.Value, name: []const u8) ?[]const u8 {
+    const value = record.object.get(name) orelse return null;
+    return if (value == .string and value.string.len > 0) value.string else null;
 }
 
 fn escape(allocator: std.mem.Allocator, value: []const u8) ![]const u8 {
@@ -398,23 +543,25 @@ fn addRecords(allocator: std.mem.Allocator, found: *std.array_hash_map.String(vo
     return if (answer.records.len == 0) null else answer.cursor;
 }
 
-/// The sources summed per collection, most first.
+/// The sources summed per collection and app, most first.
 pub fn count(allocator: std.mem.Allocator, sources: []const Source) ![]Mention {
-    var totals: std.array_hash_map.String(u64) = .empty;
+    var list: std.ArrayList(Mention) = .empty;
     for (sources) |source| {
-        const slot = try totals.getOrPutValue(allocator, source.collection, 0);
-        slot.value_ptr.* += source.records;
+        const app = appOf(source.collection, source.path);
+        for (list.items) |*mention| {
+            if (!source.in(mention.collection, mention.app)) continue;
+            mention.count += source.records;
+            break;
+        } else try list.append(allocator, .{ .collection = source.collection, .app = app, .count = source.records });
     }
-    const list = try allocator.alloc(Mention, totals.count());
-    for (totals.keys(), totals.values(), list) |name, total, *item| item.* = .{ .collection = name, .count = total };
-    sort(list);
-    return list;
+    sort(list.items);
+    return list.items;
 }
 
-fn placesOf(sources: []const Source, collection: []const u8) usize {
+fn placesOf(sources: []const Source, collection: []const u8, app: ?[]const u8) usize {
     var places: usize = 0;
     for (sources) |source| {
-        if (std.mem.eql(u8, source.collection, collection)) places += 1;
+        if (source.in(collection, app)) places += 1;
     }
     return places;
 }
@@ -467,7 +614,7 @@ test "counts other apps' records per collection across targets, skipping plyr's 
     try std.testing.expectEqual(@as(u64, 17), list[0].count);
     try std.testing.expectEqualStrings("app.bsky.feed.post", list[1].collection);
     try std.testing.expectEqual(@as(u64, 2), list[1].count);
-    try std.testing.expectEqual(@as(usize, 2), placesOf(found.items, "app.bsky.feed.post"));
+    try std.testing.expectEqual(@as(usize, 2), placesOf(found.items, "app.bsky.feed.post", null));
 }
 
 test "a reply that isn't constellation's shape is refused" {
@@ -503,12 +650,12 @@ test "a post naming a track in its card and its text is one record" {
 
 test "small or doubled counts and posts read their records; large ones stay sums" {
     const play = "fm.teal.feed.play";
-    try std.testing.expect(refine(.{ .collection = play, .count = 1 }, 1));
-    try std.testing.expect(refine(.{ .collection = play, .count = 11 }, 3));
-    try std.testing.expect(!refine(.{ .collection = play, .count = 11 }, 1));
-    try std.testing.expect(!refine(.{ .collection = play, .count = 500 }, 2));
-    try std.testing.expect(refine(.{ .collection = post_collection, .count = 11 }, 1));
-    try std.testing.expect(!refine(.{ .collection = post_collection, .count = 500 }, 1));
+    try std.testing.expect(refine(.{ .collection = play, .app = "", .count = 1 }, 1));
+    try std.testing.expect(refine(.{ .collection = play, .app = "", .count = 11 }, 3));
+    try std.testing.expect(!refine(.{ .collection = play, .app = "", .count = 11 }, 1));
+    try std.testing.expect(!refine(.{ .collection = play, .app = "", .count = 500 }, 2));
+    try std.testing.expect(refine(.{ .collection = post_collection, .app = "", .count = 11 }, 1));
+    try std.testing.expect(!refine(.{ .collection = post_collection, .app = "", .count = 500 }, 1));
 }
 
 test "a post by plyr's moderation account isn't a mention" {
@@ -563,7 +710,45 @@ test "the namespace is the track collection's" {
     try std.testing.expectEqualStrings("fm.plyr.dev.", ownNamespace("fm.plyr.dev.track"));
 }
 
-/// A constellation where one more post links to every target each time it is asked.
+test "a blog post is counted under the app that wrote it" {
+    const pckt = ".content.items[blog.pckt.block.bulletList].content[blog.pckt.block.text].facets[].features[blog.pckt.richtext.facet#link].uri";
+    const leaflet = ".content.pages[pub.leaflet.pages.linearDocument].blocks[pub.leaflet.pages.linearDocument#block].block.url";
+    try std.testing.expectEqualStrings("blog.pckt", appOf(document_collection, pckt));
+    try std.testing.expectEqualStrings("pub.leaflet", appOf(document_collection, leaflet));
+    // no type in the path, or a link outside the app's own content
+    try std.testing.expectEqualStrings("site.standard", appOf(document_collection, ".content.uri"));
+    try std.testing.expectEqualStrings("site.standard", appOf(document_collection, ".links[app.example.link].uri"));
+    // borrowed rich text doesn't make a record another app's
+    try std.testing.expectEqualStrings("so.sprk", appOf("so.sprk.feed.post", ".facets[].features[app.bsky.richtext.facet#link].uri"));
+
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const sources = [_]Source{
+        .{ .collection = document_collection, .path = leaflet, .target = "a", .records = 2 },
+        .{ .collection = document_collection, .path = pckt, .target = "a", .records = 1 },
+        .{ .collection = document_collection, .path = leaflet, .target = "b", .records = 1 },
+    };
+    const list = try count(arena_state.allocator(), &sources);
+    try std.testing.expectEqual(@as(usize, 2), list.len);
+    try std.testing.expectEqualStrings("pub.leaflet", list[0].app);
+    try std.testing.expectEqual(@as(u64, 3), list[0].count);
+    try std.testing.expectEqual(@as(usize, 2), placesOf(&sources, document_collection, "pub.leaflet"));
+    try std.testing.expectEqual(@as(usize, 3), placesOf(&sources, document_collection, null));
+}
+
+test "a post's page is its blog's address and its path" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    try std.testing.expectEqualStrings("https://a.leaflet.pub/3k", (try pageUrl(a, "https://a.leaflet.pub", "/3k")).?);
+    try std.testing.expectEqualStrings("https://a.test/blog/3k", (try pageUrl(a, "https://a.test/blog/", "3k")).?);
+    try std.testing.expectEqual(null, try pageUrl(a, "https://a.test", null));
+    for ([_][]const u8{ "javascript:alert(1)", "http://a.test", "https://", "https://a.test/ b" }) |site|
+        try std.testing.expectEqual(null, try pageUrl(a, site, "/3k"));
+}
+
+/// A constellation where one more post links to every target each time it is
+/// asked, and a slingshot with one blog post.
 const TestIndex = struct {
     io: std.Io,
     listener: std.Io.net.Server,
@@ -588,16 +773,22 @@ const TestIndex = struct {
         var write_buffer: [512]u8 = undefined;
         var writer = stream.writer(self.io, &write_buffer);
         while (true) {
+            var record: ?[]const u8 = null;
             while (true) {
                 const line = reader.interface.takeDelimiterInclusive('\n') catch |err| return switch (err) {
                     error.ReadFailed => reader.err.?,
                     else => |e| e,
                 };
+                if (std.mem.find(u8, line, "collection=site.standard.document") != null) record =
+                    \\{"value":{"title":"a post","site":"at://did:plc:a/site.standard.publication/3p","path":"/3k"}}
+                else if (std.mem.find(u8, line, "collection=site.standard.publication") != null) record =
+                    \\{"value":{"name":"a blog","url":"https://a.leaflet.pub"}}
+                ;
                 if (std.mem.eql(u8, line, "\r\n")) break;
             }
             const reads = self.reads.fetchAdd(1, .acq_rel) + 1;
             var body_buffer: [256]u8 = undefined;
-            const body = try std.mem.print(&body_buffer, "{{\"links\":{{\"app.bsky.feed.post\":{{\".embed.external.uri\":{{\"records\":{d}}}}}}}}}", .{reads + 100});
+            const body = record orelse try std.mem.print(&body_buffer, "{{\"links\":{{\"app.bsky.feed.post\":{{\".embed.external.uri\":{{\"records\":{d}}}}}}}}}", .{reads + 100});
             try writer.interface.print("HTTP/1.1 200 OK\r\nContent-Length: {d}\r\n\r\n{s}", .{ body.len, body });
             try writer.interface.flush();
         }
@@ -626,9 +817,9 @@ test "reads share a connection, and old counts answer while they are read again"
     track.id = "3k";
     track.legacy_id = 76;
     const first = try forTrack(&mentions, arena, io, "fm.plyr.track", track);
-    try std.testing.expectEqualStrings("[{\"collection\":\"app.bsky.feed.post\",\"count\":306}]", first);
+    try std.testing.expectEqualStrings("[{\"collection\":\"app.bsky.feed.post\",\"app\":\"app.bsky\",\"count\":515}]", first);
     try std.testing.expectEqualStrings(first, try forTrack(&mentions, arena, io, "fm.plyr.track", track));
-    try std.testing.expectEqual(@as(u32, 3), index.reads.load(.acquire));
+    try std.testing.expectEqual(@as(u32, 5), index.reads.load(.acquire));
     try std.testing.expectEqual(@as(u32, 1), index.connections.load(.acquire));
 
     // an hour later
@@ -640,8 +831,8 @@ test "reads share a connection, and old counts answer while they are read again"
         if (!std.mem.eql(u8, first, try forTrack(&mentions, arena, io, "fm.plyr.track", track))) break;
         try io.sleep(.fromMilliseconds(10), .awake);
     }
-    try std.testing.expectEqualStrings("[{\"collection\":\"app.bsky.feed.post\",\"count\":315}]", try forTrack(&mentions, arena, io, "fm.plyr.track", track));
-    try std.testing.expectEqual(@as(u32, 6), index.reads.load(.acquire));
+    try std.testing.expectEqualStrings("[{\"collection\":\"app.bsky.feed.post\",\"app\":\"app.bsky\",\"count\":540}]", try forTrack(&mentions, arena, io, "fm.plyr.track", track));
+    try std.testing.expectEqual(@as(u32, 10), index.reads.load(.acquire));
     try std.testing.expectEqual(@as(u32, 1), index.connections.load(.acquire));
     while (mentions.in_flight.load(.acquire) != 0) try io.sleep(.fromMilliseconds(1), .awake);
 
@@ -652,4 +843,31 @@ test "reads share a connection, and old counts answer while they are read again"
     mentions.sources.forget(track.record.uri);
     try std.testing.expectEqual(null, try read(&mentions, arena, .of("fm.plyr.track", track), now));
     try std.testing.expectEqualStrings(last, (try mentions.summaries.getStale(arena, track.record.uri, now, stale_seconds)).?.text);
+}
+
+test "a blog post's title and page are read once" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var threaded = std.Io.Threaded.init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var address = try std.Io.net.IpAddress.parse("127.0.0.1", 0);
+    var index: TestIndex = .{ .io = io, .listener = try address.listen(io, .{ .reuse_address = true }) };
+    defer index.listener.deinit(io);
+    var serving = try io.concurrent(TestIndex.serve, .{&index});
+    defer serving.cancel(io);
+    var mentions: Mentions = .init(std.heap.smp_allocator, io);
+    defer mentions.deinit();
+    mentions.records_url = try arena.print("http://127.0.0.1:{d}", .{index.listener.socket.address.getPort()});
+
+    for (0..2) |_| {
+        const document = try documentOf(&mentions, arena, "at://did:plc:a/site.standard.document/3k", 0);
+        try std.testing.expectEqualStrings("a post", document.title.?);
+        try std.testing.expectEqualStrings("https://a.leaflet.pub/3k", document.url.?);
+    }
+    try std.testing.expectEqual(@as(u32, 2), index.reads.load(.acquire));
+    // a record that isn't there leaves the row without a title
+    try std.testing.expectEqual(null, (try documentOf(&mentions, arena, "at://did:plc:a/x.y.z/3k", 0)).title);
 }

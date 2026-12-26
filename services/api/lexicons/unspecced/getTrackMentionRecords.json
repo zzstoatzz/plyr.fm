@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "The records behind getTrackMentions' counts, newest first. Only the newest 1000 of a collection are listed. Read from constellation and kept for an hour.",
+      "description": "The records behind getTrackMentions' counts, newest first. Only the newest 1000 of a collection are listed. Read from constellation and kept for an hour. A page of blog posts (site.standard.document, one item per record) holds at most 10.",
       "parameters": {
         "type": "params",
         "properties": {
@@ -20,6 +20,7 @@
             "maxLength": 8,
             "items": { "type": "string", "format": "nsid" }
           },
+          "app": { "type": "string", "description": "Only records this app wrote, as named by getTrackMentions." },
           "group": {
             "type": "string",
             "enum": ["record", "account"],
@@ -52,7 +53,9 @@
       "required": ["uri", "count"],
       "properties": {
         "uri": { "type": "string", "format": "at-uri", "description": "The record, or the account's newest." },
-        "count": { "type": "integer", "minimum": 1 }
+        "count": { "type": "integer", "minimum": 1 },
+        "title": { "type": "string", "description": "A blog post's title." },
+        "url": { "type": "string", "format": "uri", "description": "A blog post's page." }
       }
     }
   }

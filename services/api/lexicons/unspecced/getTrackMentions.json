@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "How many records in other apps point at the track (by its AT-URI or its plyr.fm link), per collection, most first. Counts come from constellation (https://constellation.microcosm.blue), are kept for an hour, and are an empty list when it can't be read. plyr.fm's own collections are left out. getTrackMentionRecords lists the records.",
+      "description": "How many records in other apps point at the track (by its AT-URI, its plyr.fm link or its embedded player), per collection and the app that wrote them, most first. Counts come from constellation (https://constellation.microcosm.blue), are kept for an hour, and are an empty list when it can't be read. plyr.fm's own collections are left out. getTrackMentionRecords lists the records.",
       "parameters": {
         "type": "params",
         "properties": {
@@ -34,9 +34,10 @@
     },
     "mention": {
       "type": "object",
-      "required": ["collection", "count"],
+      "required": ["collection", "app", "count"],
       "properties": {
         "collection": { "type": "string", "format": "nsid" },
+        "app": { "type": "string", "description": "The app that wrote the records, as the start of its NSIDs: `pub.leaflet`. Differs from the collection's own when apps share one, as blogs do site.standard.document." },
         "count": { "type": "integer", "minimum": 1 },
         "uri": { "type": "string", "format": "at-uri", "description": "The record, when there is exactly one." }
       }

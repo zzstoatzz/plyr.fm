@@ -1,35 +1,40 @@
 import { audioOrigin } from './downloads/manifest.ts';
 
-/** Records in other apps that point at a track, per collection, from `getTrackMentions`. `uri` names the record when there is one. */
-export type TrackMention = { collection: string; count: number; uri?: string };
+/**
+ * Records in other apps that point at a track, per collection and app, from `getTrackMentions`. `app` is the start of the NSIDs
+ * of the app that wrote them (`pub.leaflet`), not always the collection's: many blogs write `site.standard.document`. `uri` names
+ * the record when there is one.
+ */
+export type TrackMention = { collection: string; app?: string; count: number; uri?: string };
 
 /**
  * One "129 plays" on teal.fm in the list behind a track's "in the atmosphere" button. `href` is the record's own page when there
  * is one record and its app has pages; anything else opens a list of `collections`' records (track-mention-list.ts).
  */
-export type MentionPart = { domain: string; /** the app's small icon; a 404 when it has none, so keep a letter behind it */ icon: string; noun: string; label: string; collections: string[]; href?: string };
+export type MentionPart = { domain: string; /** the app's small icon; a 404 when it has none, so keep a letter behind it */ icon: string; noun: string; label: string; collections: string[]; app?: string; href?: string };
 
 /**
- * Names each app by its collection's NSID authority read as a domain
- * (`fm.teal.feed.play` is teal.fm) and the thing by the NSID's last part, so
- * no app needs code of its own. Most first.
+ * Names each app by its NSID authority read as a domain (`fm.teal.feed.play`
+ * is teal.fm) and the thing by the NSID's last part (`publicationPage` is a
+ * publication page), so no app needs code of its own. Most first.
  */
 export function mentionParts(mentions: readonly TrackMention[]): MentionPart[] {
-	const merged = new Map<string, { domain: string; icon: string; noun: string; count: number; uri?: string; collections: string[] }>();
-	for (const { collection, count, uri } of mentions) {
-		const parts = collection.toLowerCase().split('.');
+	const merged = new Map<string, { domain: string; icon: string; noun: string; count: number; uri?: string; app?: string; collections: string[] }>();
+	for (const { collection, app, count, uri } of mentions) {
+		const parts = collection.split('.');
 		if (parts.length < 3 || !Number.isSafeInteger(count) || count <= 0) continue;
-		const domain = `${parts[1]}.${parts[0]}`, noun = parts[parts.length - 1];
+		const [top, name] = (app ?? collection).toLowerCase().split('.');
+		const domain = `${name}.${top}`, noun = parts[parts.length - 1].replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 		const key = `${domain} ${noun}`;
 		const found = merged.get(key);
 		if (found) { found.count += count; found.collections.push(collection); }
-		else merged.set(key, { domain, icon: `${audioOrigin}/apps/${parts[0]}.${parts[1]}`, noun, count, uri, collections: [collection] });
+		else merged.set(key, { domain, icon: `${audioOrigin}/apps/${top}.${name}`, noun, count, uri, app, collections: [collection] });
 	}
 	return [...merged.values()]
 		.sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain))
-		.map(({ domain, icon, noun, count, uri, collections }) => {
+		.map(({ domain, icon, noun, count, uri, app, collections }) => {
 			const href = count === 1 && uri ? recordPage(uri) : null;
-			return { domain, icon, noun, label: countLabel(count, noun), collections, ...(href ? { href } : {}) };
+			return { domain, icon, noun, label: countLabel(count, noun), collections, ...(app ? { app } : {}), ...(href ? { href } : {}) };
 		});
 }
 
@@ -41,6 +46,7 @@ export function mentionTotal(mentions: readonly TrackMention[]): string {
 /**
  * Where an app shows one of its records. AT Protocol has no way to ask, so
  * this lists the apps whose record pages are addressed by account and key.
+ * A standard.site post says where its page is, so it needs no line here.
  */
 const RECORD_PAGES: Record<string, (did: string, rkey: string) => string> = {
 	'app.bsky.feed.post': (did, rkey) => `https://bsky.app/profile/${did}/post/${rkey}`,

@@ -19,6 +19,21 @@ test('names apps by their NSID and merges collections that read the same', () =>
 	]);
 });
 
+test('blog posts in a shared collection are named by the app that wrote them', () => {
+	const collection = 'site.standard.document';
+	assert.deepEqual(mentionParts([
+		{ collection, app: 'pub.leaflet', count: 2 },
+		{ collection, app: 'blog.pckt', count: 1, uri: `at://did:plc:a/${collection}/3k` },
+		{ collection: 'pub.leaflet.publicationPage', app: 'pub.leaflet', count: 1 },
+	]).map(part => [part.domain, part.icon, part.label, part.app, part.href]), [
+		['leaflet.pub', 'https://media.plyr.fm/apps/pub.leaflet', '2 documents', 'pub.leaflet', undefined],
+		['leaflet.pub', 'https://media.plyr.fm/apps/pub.leaflet', '1 publication page', 'pub.leaflet', undefined],
+		['pckt.blog', 'https://media.plyr.fm/apps/blog.pckt', '1 document', 'blog.pckt', undefined],
+	]);
+	// a server from before `app` still names the collection's own
+	assert.equal(mentionParts([{ collection, count: 1 }])[0].domain, 'standard.site');
+});
+
 test('the button counts everything, junk aside', () => {
 	assert.equal(mentionTotal([{ collection: oldPlay, count: 34 }, { collection: play, count: 4 }, { collection: post, count: 1 }, { collection: post, count: -3 }]), '39');
 	assert.equal(mentionTotal([{ collection: play, count: 1234 }]), '1.2k');

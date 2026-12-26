@@ -3,7 +3,7 @@ import { shortDate } from './dates.ts';
 import { countLabel, hasRecordPages, recordPage, type MentionPart } from './track-mentions.ts';
 
 /** One page of `getTrackMentionRecords`. */
-export type MentionRecords = { total: number; data: { uri: string; count: number }[]; cursor?: string };
+export type MentionRecords = { total: number; data: { uri: string; count: number; /** a blog post's */ title?: string; url?: string }[]; cursor?: string };
 
 /**
  * A row in the list behind "129 plays on teal.fm". Records with pages of their own are a row each and link there;
@@ -11,20 +11,22 @@ export type MentionRecords = { total: number; data: { uri: string; count: number
  */
 export type MentionRow = { key: string; did: string; name: string; handle?: string; avatar?: string; detail: string; date: string; href?: string };
 
-type Read = (collections: string[], group: 'record' | 'account', cursor?: string) => Promise<MentionRecords>;
+type Read = (collections: string[], group: 'record' | 'account', cursor?: string, app?: string) => Promise<MentionRecords>;
 type Person = { name: string; handle?: string; avatar?: string };
 
 const POST = 'app.bsky.feed.post';
+/** standard.site's blog post, which many apps write and which says where its page is */
+const DOCUMENT = 'site.standard.document';
 /** the most getPosts and getProfiles take at once */
 export const MENTION_PAGE = 25;
 
 export async function mentionRows(part: MentionPart, read: Read, cursor?: string, request: typeof fetch = fetch): Promise<Page<MentionRow>> {
-	const linked = part.collections.every(hasRecordPages);
-	const found = await read(part.collections, linked ? 'record' : 'account', cursor);
+	const linked = part.collections.every(collection => collection === DOCUMENT || hasRecordPages(collection));
+	const found = await read(part.collections, linked ? 'record' : 'account', cursor, part.app);
 	const uris = found.data.map(item => item.uri);
 	const posts = part.collections.every(collection => collection === POST) ? await readPosts(uris, request) : null;
 	const people = posts ? null : await readPeople(uris.map(didOf), request);
-	const data = found.data.flatMap(({ uri, count }): MentionRow[] => {
+	const data = found.data.flatMap(({ uri, count, title, url }): MentionRow[] => {
 		const did = didOf(uri);
 		const post = posts?.get(uri);
 		// bluesky answered without it: deleted, or its account is gone
@@ -33,8 +35,8 @@ export async function mentionRows(part: MentionPart, read: Read, cursor?: string
 		const at = recordTime(uri);
 		const handle = person.handle ? `@${person.handle}` : '';
 		return [{ key: uri, did, name: person.name, handle: person.handle, avatar: person.avatar,
-			detail: linked ? post?.text || handle : countLabel(count, part.noun), date: at ? shortDate(at) : '',
-			...(linked ? { href: recordPage(uri) ?? undefined } : {}) }];
+			detail: linked ? post?.text || title || handle : countLabel(count, part.noun), date: at ? shortDate(at) : '',
+			...(linked ? { href: recordPage(uri) ?? (url?.startsWith('https://') ? url : undefined) } : {}) }];
 	});
 	return { object: 'list', data, has_more: !!found.cursor, next_cursor: found.cursor ?? null };
 }
