@@ -39,10 +39,12 @@ CREATE TABLE IF NOT EXISTS plyr_zig.schema_migrations (
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );'
 
+# asked once: a connection from CI to the database takes a second or more
+ran="$(psql_run -At -c 'SELECT version FROM plyr_zig.schema_migrations')"
 applied=0
 for file in "$here"/migrations/[0-9][0-9][0-9][0-9]_*.sql; do
     version="$(basename "$file" .sql)"
-    if [[ "$(psql_run -At -c "SELECT 1 FROM plyr_zig.schema_migrations WHERE version = '$version'")" == "1" ]]; then
+    if grep -qxF "$version" <<< "$ran"; then
         continue
     fi
     echo "applying $version"

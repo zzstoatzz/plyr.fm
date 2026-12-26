@@ -51,15 +51,20 @@ in_turn() {
 export -f one_check in_turn
 # These sign out or keep out of the account's shared queue (they refuse /v1/playback/join) and only touch
 # tracks they made, so they run side by side. Every other check plays on the one account and takes its turn.
-apart=" not-found short-links home-rail artist-page images radio closed-owner access-picker terms upload-steps album-upload "
+apart=" not-found short-links home-rail artist-page images radio closed-owner access-picker terms upload-steps "
+# album-upload times how long the page stands still, so nothing runs beside it.
 turns=()
 lanes=()
+alone=()
 for check in "${checks[@]}"; do
-  if [[ "$apart" == *" $check "* ]]; then lanes+=("$check|one_check $check"); else turns+=("$check"); fi
+  if [[ "$check" == album-upload ]]; then alone+=("$check|one_check $check")
+  elif [[ "$apart" == *" $check "* ]]; then lanes+=("$check|one_check $check"); else turns+=("$check"); fi
 done
 [[ ${#turns[@]} == 0 ]] || lanes=("in-turn|in_turn ${turns[*]}" "${lanes[@]}")
 failed=()
-LANE_TIMEOUT=6000 ../../.tangled/ci/lanes 6 < <(printf '%s\n' "${lanes[@]}") || failed+=(checks)
+export LANE_TIMEOUT=6000
+[[ ${#lanes[@]} == 0 ]] || ../../.tangled/ci/lanes 3 < <(printf '%s\n' "${lanes[@]}") || failed+=(checks)
+[[ ${#alone[@]} == 0 ]] || ../../.tangled/ci/lanes 1 < <(printf '%s\n' "${alone[@]}") || failed+=(album-upload)
 # whatever happened above, no test track stays on the account
 node scripts/sweep-live-test-tracks.mjs || failed+=(sweep)
 [[ ${#failed[@]} == 0 ]] || { echo "failed: ${failed[*]}" >&2; exit 1; }

@@ -27,9 +27,14 @@ by the [moderation worker](../moderation-worker/README.md):
   rules worker first counts it (`plyr_moderation.uploads`); unlisted and private
   tracks and the live checks' own are left out.
 
-A push to main also runs **profile**, which brings the account's name, bio,
-avatar, banner, pinned post and label wording in line with
-`src/plyr_herald/profile.py`, changing only what differs.
+**profile** brings the account's name, bio, avatar, banner, pinned post and label
+wording in line with `src/plyr_herald/profile.py`, changing only what differs. The
+moderation worker's machine is the only place with the account's password, so after
+a change there, deploy the worker and run it on that machine:
+
+```sh
+flyctl ssh console --app plyr-moderation-worker -C "sh -c 'cd /app/services/herald && .venv/bin/python -m plyr_herald profile'"
+```
 
 ## state
 

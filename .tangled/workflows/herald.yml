@@ -31,5 +31,3 @@ steps:
         cd services/herald && uvx ruff check src tests && uvx ruff format --check src tests
         TEST_DATABASE_URL=postgresql://herald_test:herald_test@127.0.0.1:5432/herald_test uv run --group dev pytest -q
       '
-  - name: profile and label wording
-    command: .tangled/ci/box run -e NOTIFY_BOT_HANDLE -e NOTIFY_BOT_PASSWORD -e ZIG_NEXT_WRITER_DATABASE_URL 'on_main || exit 0; cd services/herald && HERALD_HANDLE=$NOTIFY_BOT_HANDLE HERALD_APP_PASSWORD=$NOTIFY_BOT_PASSWORD DATABASE_URL=$ZIG_NEXT_WRITER_DATABASE_URL uv run python -m plyr_herald profile'

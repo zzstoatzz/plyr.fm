@@ -25,6 +25,14 @@ async function main() {
   const base = `http://127.0.0.1:${port}`;
   const request = { recordUri: `at://${viewer.did}/fm.plyr.dev.track/3abc`, recordCid: 'bafyreidc7zmv7lj6g63hax6koyclbsbmicrmsh6fqzgkfmg6ju7gxgvcmu', serviceToken: serviceToken(viewer, { lxm: 'fm.plyr.dev.download.authorize' }) };
   const post = body => fetch(`${base}/v1/downloads/authorize`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://plyr.fm' }, body: JSON.stringify(body), signal: AbortSignal.timeout(3000) });
+  // the one slot is given back just after a response is sent, so the next request can still find it taken
+  const next = async body => {
+    for (let n = 0; ; n++) {
+      const response = await post(body);
+      if (response.status !== 503 || n === 20) return response;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  };
   try {
     let ready = false;
     for (let n = 0; n < 100 && !ready; n++) {
@@ -43,11 +51,11 @@ async function main() {
     assert.equal(timedOut.headers.get('cache-control'), 'no-store');
     assert.ok(performance.now() - start < 2000, 'total budget cancels stalled identity lookup');
     hold = false;
-    assert.equal((await post({ ...request, serviceToken: serviceToken(viewer) })).status, 403, 'slot released; Jam token cannot authorize download');
-    assert.equal((await post({ ...request, serviceToken: serviceToken(viewer, { key: identity().privateKey, lxm: 'fm.plyr.dev.download.authorize' }) })).status, 403, 'forged viewer signature rejected');
-    assert.equal((await post({ ...request, viewer: viewer.did })).status, 400, 'supplied viewer is not accepted');
-    assert.equal((await post({ ...request, recordCid: 'invalid' })).status, 400);
-    assert.equal((await post({ ...request, serviceToken: serviceToken(viewer, { lxm: 'fm.plyr.dev.download.authorize', aud: 'did:web:other.example#jams' }) })).status, 403);
+    assert.equal((await next({ ...request, serviceToken: serviceToken(viewer) })).status, 403, 'slot released; Jam token cannot authorize download');
+    assert.equal((await next({ ...request, serviceToken: serviceToken(viewer, { key: identity().privateKey, lxm: 'fm.plyr.dev.download.authorize' }) })).status, 403, 'forged viewer signature rejected');
+    assert.equal((await next({ ...request, viewer: viewer.did })).status, 400, 'supplied viewer is not accepted');
+    assert.equal((await next({ ...request, recordCid: 'invalid' })).status, 400);
+    assert.equal((await next({ ...request, serviceToken: serviceToken(viewer, { lxm: 'fm.plyr.dev.download.authorize', aud: 'did:web:other.example#jams' }) })).status, 403);
     console.log('download authorization HTTP: signed viewer scope/audience, input binding, total deadline, isolation and released slot pass');
   } finally {
     if (child.exitCode === null) {
