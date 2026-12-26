@@ -35,6 +35,8 @@ const main = page.locator('main');
 const adding = main.getByRole('region', { name: 'add tracks' });
 const held = count => page.waitForFunction(wanted => document.querySelector('.hero-chip b')?.textContent === String(wanted)
   || [...document.querySelectorAll('.hero-chip')].some(chip => chip.textContent.trim().startsWith(wanted + ' track')), count);
+// a new count shows before it is saved; reloading then would cut the save off
+const saved = () => main.getByRole('button', { name: 'edit playlist' }).and(page.locator(':enabled')).waitFor();
 
 async function make(hidden) {
   const kind = hidden ? 'only-you' : 'public';
@@ -55,15 +57,17 @@ async function make(hidden) {
   await adding.getByRole('button', { name: /^Add / }).first().click();
   await held(2);
   await page.waitForURL(url => /^\/playlist\/(?!new$)/.test(url.pathname));
+  await saved();
   await shot(kind + '-2-two-tracks');
   const records = await left();
   if (hidden) assert.deepEqual(records, [], 'an only-you playlist must not be a public record');
   else assert.deepEqual(records.map(record => [record.value.name, record.value.items.length]), [[name, 2]]);
 
-  stage = `adding on the ${kind} playlist's own page`;
+  stage = `reloading the ${kind} playlist with two tracks`;
   await page.reload();
   await main.getByRole('heading', { name, level: 1 }).waitFor();
   await held(2);
+  stage = `adding on the ${kind} playlist's own page`;
   const add = adding.getByRole('button', { name: /^Add / }).first();
   // the rows and covers above are still arriving on a slow machine: measure once the page stands still.
   // the trial click does the scrolling a real one would, so that isn't taken for the page moving
@@ -80,8 +84,9 @@ async function make(hidden) {
   await held(3);
   const moved = Math.abs((await adding.boundingBox()).y - before);
   assert.ok(moved < 4, `the suggestions moved ${Math.round(moved)}px under the finger`);
-  await main.getByRole('button', { name: 'edit playlist' }).and(page.locator(':enabled')).waitFor();
+  await saved();
   await page.waitForTimeout(1500);
+  stage = `reloading the ${kind} playlist with three tracks`;
   await page.reload();
   await held(3);
   await shot(kind + '-3-own-page');
