@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 
 // Lines that read a raw message for telemetry or to recognize one, never to show it.
 const allowed = new Map([
-  ['apps/web/src/hooks.client.ts', 'recognizes a stale-chunk import failure to reload'],
+  ['apps/web/src/lib/stale-build.ts', 'recognizes a stale-chunk import failure to reload'],
   ['apps/ios/src/playback.tsx', 'playback trail and problem reports, not shown'],
   ['packages/core/src/personal-queue.ts', 'playback trail, not shown'],
   ['packages/core/src/plain-error.ts', 'the one place that decides what is shown'],

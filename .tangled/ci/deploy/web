@@ -40,6 +40,8 @@ for _ in {1..12}; do
   sleep 5
 done
 [[ "$missing" == 0 ]] || { echo "chunks of this build are not served yet" >&2; exit 1; }
+# a missing script must never come back as a page: a browser would keep that in its place
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "$site/_app/immutable/nodes/missing-$TANGLED_SHA.js")" == 404 ]]
 for client in oauth-client-metadata.json oauth-confidential-client-metadata.json oauth-native-client-metadata.json; do
   curl -fsS "$site/$client?commit=$TANGLED_SHA" | jq -S . > "$got/$client"
   jq -S . "build/$client" | diff - "$got/$client"

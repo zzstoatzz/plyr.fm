@@ -30,6 +30,8 @@ await build({
   outfile: fileURLToPath(new URL('../build/_worker.js', import.meta.url)),
   bundle: true, format: 'esm', target: 'es2022', minify: true, external: ['node:*', 'cloudflare:*'], logLevel: 'warning'
 });
+// a missing app file answers 404 here. without this Pages sends the app's own page with a 200, and browsers keep it as the script
+await writeFile(new URL('../build/_app/404.html', import.meta.url), '<!doctype html><title>not found</title>not found\n');
 await writeFile(
   new URL('../build/_routes.json', import.meta.url),
   JSON.stringify({ version: 1, include: ['/', '/atlas', '/radio', '/radio/*', '/track/*', '/u/*', '/album/*', '/playlist/*', '/tag/*', '/jam/*', '/oembed', '/og/*', '/embed/playlist/*', '/embed/album/*', '/robots.txt', '/sitemap.xml', '/llms.txt', '/liked/*', '/for-you', '/activity', '/record', '/costs', '/profile/*', '/portal/*', '/at/*', '/oauth-native-client-metadata.json'], exclude: [] }, null, 2) + '\n'
