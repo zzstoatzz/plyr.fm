@@ -150,7 +150,7 @@ try {
 	await silent(first, 'first tab after listen here');
 	await first.getByTestId('playing-elsewhere').waitFor();
 	console.log('listen here: the second tab plays, the first names it');
-	console.log(await moveTimes(second, first));
+	console.log(`measured: first ${await moveTimes(second, first)}`);
 	const again = await reported('second', 'second tab after listen here');
 	assert.equal(again.occurrence, counted.occurrence, 'one listen across two tabs must be one play');
 	assert.equal(again.status, 'duplicate');
@@ -159,7 +159,12 @@ try {
 	for (const ready of [false, true]) {
 		const tab = await context.newPage();
 		if (!ready) await tab.addInitScript(() => Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' }));
-		await tab.goto(app + '/');
+		const open = new Set();
+		tab.on('request', request => open.add(request));
+		for (const end of ['requestfinished', 'requestfailed']) tab.on(end, request => open.delete(request));
+		await tab.goto(app + '/', { waitUntil: 'domcontentloaded' });
+		// twice the load event didn't come in 30 s: say what it waits for
+		await tab.waitForLoadState('load', { timeout: 15_000 }).catch(() => console.log(`measured: no load event after 15 s, still open: ${[...open].map(request => `${request.resourceType()} ${request.url().split('?')[0]}`).join(', ') || 'nothing'}`));
 		const press = tab.getByTestId('playing-elsewhere').getByRole('button', { name: 'listen here', exact: true });
 		await press.waitFor({ timeout: 60_000 });
 		if (ready) await tab.waitForFunction(() => window.__moves.some(mark => mark.step === 'seeked'), null, { timeout: 25_000 })
@@ -167,11 +172,11 @@ try {
 		await press.click();
 		await heard(tab, 'listen here in a new tab');
 		await silent(second, 'the tab before it');
-		console.log(`${ready ? 'song ready' : 'nothing ready'}: ${await moveTimes(tab, second)}`);
+		console.log(`measured: ${ready ? 'song ready' : 'nothing ready'}, ${await moveTimes(tab, second)}`);
 		await second.getByTestId('playing-elsewhere').getByRole('button', { name: 'listen here', exact: true }).click();
 		await heard(second, 'listen here, back again');
 		await silent(tab, 'the new tab');
-		console.log(`and back: ${await moveTimes(second, tab)}`);
+		console.log(`measured: and back, ${await moveTimes(second, tab)}`);
 		await tab.close();
 	}
 
