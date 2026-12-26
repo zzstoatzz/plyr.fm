@@ -72,8 +72,9 @@ try {
   }
 } finally { await browser.close(); }
 
+// (an avatar changed since the last identity refresh is a stand-in, kept for an hour only)
 // next's cover copies answer repeat requests from the edge cache, without running the worker or reading storage
-const copies = [...seen].filter(src => src.startsWith('https://media.plyr.fm/images/')).slice(0, 4);
+const copies = [...seen].filter(src => src.startsWith('https://media.plyr.fm/images/') && !src.includes('avatar=1')).slice(0, 4);
 assert.ok(copies.length, 'the pages drew at least one of next\'s cover copies');
 for (const src of copies) {
   let status = '';

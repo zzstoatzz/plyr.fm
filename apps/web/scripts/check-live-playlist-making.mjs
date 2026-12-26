@@ -66,8 +66,15 @@ async function make(hidden) {
   await held(2);
   const add = adding.getByRole('button', { name: /^Add / }).first();
   await add.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(1500);
-  const before = (await adding.boundingBox()).y;
+  // the rows and covers above are still arriving on a slow machine: measure once the page stands still
+  let before, still = 0;
+  for (const end = Date.now() + 25_000; still < 4; ) {
+    assert.ok(Date.now() < end, 'the page never stood still');
+    const y = (await adding.boundingBox()).y;
+    still = y === before ? still + 1 : 0;
+    before = y;
+    await page.waitForTimeout(400);
+  }
   await add.click();
   await held(3);
   const moved = Math.abs((await adding.boundingBox()).y - before);
