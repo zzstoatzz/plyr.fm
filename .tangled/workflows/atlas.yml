@@ -40,4 +40,4 @@ steps:
   - name: box
     command: .tangled/ci/box up atlas.yml
   - name: build
-    command: .tangled/ci/box run -e ZIG_NEXT_WRITER_DATABASE_URL -e TURBOPUFFER_API_KEY -e ANTHROPIC_API_KEY -e CLOUDFLARE_ACCOUNT_ID -e CLOUDFLARE_API_TOKEN .tangled/ci/atlas
+    command: .tangled/ci/box run -e ATLAS_DATABASE_URL -e TURBOPUFFER_API_KEY -e ANTHROPIC_API_KEY -e CLOUDFLARE_ACCOUNT_ID -e CLOUDFLARE_API_TOKEN .tangled/ci/atlas

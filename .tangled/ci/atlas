@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source .tangled/ci/lib.sh
-export DATABASE_URL="${ZIG_NEXT_WRITER_DATABASE_URL:-}"
+export DATABASE_URL="${ATLAS_DATABASE_URL:-}"
 if ! on_main; then
   (cd scripts && uv run --no-project --with "numpy<2.2" --with scikit-learn --with httpx --with pillow --with pytest pytest -q test_atlas_covers.py test_atlas_labels.py test_atlas_frame.py)
   [[ -n "$DATABASE_URL" ]] || { echo "no database here (a fork's pull request); skipping the dry run"; exit 0; }
