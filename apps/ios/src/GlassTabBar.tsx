@@ -136,7 +136,8 @@ function TuckingPlayer({ tuck, tucked, wide, below }: { tuck: SharedValue<number
 function ProgressRing() {
   const theme = useAppearance();
   const player = usePlayback();
-  const time = usePlaybackTime();
+  const heard = usePlaybackTime();
+  const time = player.seekPreview ?? heard;
   const duration = player.status.duration || player.current?.metadata.duration_seconds || 0;
   if (!duration || player.live) return null;
   const radius = PLAYER / 2 - 2;
