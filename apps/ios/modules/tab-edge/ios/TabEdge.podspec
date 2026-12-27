@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
-  s.name           = 'TabHold'
+  s.name           = 'TabEdge'
   s.version        = '1.0.0'
-  s.summary        = 'Press-and-hold on the native tab bar'
+  s.summary        = 'The system's blur under our own tab bar'
   s.author         = 'plyr.fm'
   s.homepage       = 'https://plyr.fm'
   s.license        = 'MIT'
