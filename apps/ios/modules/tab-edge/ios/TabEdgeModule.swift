@@ -12,28 +12,30 @@ public class TabEdgeModule: Module {
       Prop("page") { (view: TabEdgeView, page: String) in view.setPage(page) }
       /// How much of the page the bar covers, above the home indicator.
       Prop("covers") { (view: TabEdgeView, covers: Double) in view.setCovers(CGFloat(covers)) }
-      /// How far the tabs themselves reach up from the bottom of the screen.
-      Prop("tabs") { (view: TabEdgeView, tabs: Double) in view.setTabs(CGFloat(tabs)) }
 
       AsyncFunction("scrollToTop") { (view: TabEdgeView) in view.scrollToTop() }.runOnQueue(.main)
+    }
+
+    View(TabFadeView.self) {
+      ViewName("TabFade")
+      Prop("ground") { (view: TabFadeView, ground: UIColor) in view.ground = ground }
+      Prop("dark") { (view: TabFadeView, dark: Bool) in view.overrideUserInterfaceStyle = dark ? .dark : .light }
+      /// How far up from the bottom the tabs reach; the fade is close to solid that far.
+      Prop("tabs") { (view: TabFadeView, tabs: Double) in view.tabs = CGFloat(tabs) }
     }
   }
 }
 
-/// Holds our own tab bar over a hidden UITabBar. The page's list blurs and fades under whatever this view contains,
-/// the way it does under Apple's bars, and the page keeps the room Apple's bar would have given it.
+/// Holds our own tab bar over a hidden UITabBar: the page keeps the room Apple's bar would have given it, and the bar
+/// hears which way the page's list is going.
 final class TabEdgeView: ExpoView {
   let onScrolledAway = EventDispatcher()
 
   private var page: String?
   private var covers: CGFloat = 0
-  private var tabs: CGFloat = 0
-  /// UIKit shapes the blur from labels, images, controls and glass. The icons are plain drawn views, so an empty label stands in for them.
-  private let stand = UILabel()
   private weak var list: UIScrollView?
   private var watching: NSKeyValueObservation?
-  private var search: DispatchWorkItem?
-  private var edge: Any?
+  private var looking: Timer?
   private var away = false
   private var turnedAt: CGFloat = 0
   private var lastY: CGFloat = 0
@@ -50,23 +52,6 @@ final class TabEdgeView: ExpoView {
     makeRoom()
   }
 
-  func setTabs(_ next: CGFloat) {
-    guard next != tabs else { return }
-    tabs = next
-    setNeedsLayout()
-  }
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    if stand.superview == nil {
-      stand.text = " "
-      stand.isUserInteractionEnabled = false
-      stand.isAccessibilityElement = false
-      addSubview(stand)
-    }
-    stand.frame = CGRect(x: 0, y: bounds.height - tabs, width: bounds.width, height: tabs)
-  }
-
   func scrollToTop() {
     guard let list else { return }
     list.setContentOffset(CGPoint(x: list.contentOffset.x, y: -list.adjustedContentInset.top), animated: true)
@@ -75,26 +60,25 @@ final class TabEdgeView: ExpoView {
   override func didMoveToWindow() {
     super.didMoveToWindow()
     if window == nil {
-      search?.cancel()
+      looking?.invalidate()
+      looking = nil
       watching = nil
       list = nil
     } else {
       look()
+      // a page can swap its list at any time, such as when a slow feed arrives, and says nothing when it does
+      looking?.invalidate()
+      let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.look() }
+      timer.tolerance = 0.2
+      RunLoop.main.add(timer, forMode: .common)
+      looking = timer
     }
   }
 
-  /// A page mounts its list some time after the route changes, so look a few times.
-  private func look(_ waits: [Double] = [0, 0.1, 0.25, 0.5, 1, 2]) {
-    search?.cancel()
-    guard window != nil, let wait = waits.first else { return }
-    let work = DispatchWorkItem { [weak self] in
-      guard let self else { return }
-      self.makeRoom()
-      self.follow(self.pageList())
-      self.look(Array(waits.dropFirst()))
-    }
-    search = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
+  private func look() {
+    guard window != nil else { return }
+    makeRoom()
+    follow(pageList())
   }
 
   private func makeRoom() {
@@ -103,22 +87,15 @@ final class TabEdgeView: ExpoView {
   }
 
   private func follow(_ next: UIScrollView?) {
-    guard next !== list || (next == nil && away) else { return }
-    list = next
-    watching = nil
-    setAway(false)
-    if #available(iOS 26.0, *) {
-      let interaction = edge as? UIScrollEdgeElementContainerInteraction ?? {
-        let made = UIScrollEdgeElementContainerInteraction()
-        made.edge = .bottom
-        addInteraction(made)
-        edge = made
-        return made
-      }()
-      interaction.scrollView = next
-      next?.bottomEdgeEffect.style = .soft
+    guard let next else {
+      list = nil
+      watching = nil
+      setAway(false)
+      return
     }
-    guard let next else { return }
+    guard next !== list else { return }
+    list = next
+    setAway(false)
     lastY = next.contentOffset.y
     turnedAt = lastY
     watching = next.observe(\.contentOffset) { [weak self] list, _ in self?.scrolled(list) }
@@ -142,7 +119,7 @@ final class TabEdgeView: ExpoView {
     onScrolledAway(["away": next])
   }
 
-  /// The open tab's list: the biggest scroll view on screen that isn't a sideways shelf.
+  /// The open page's list: the biggest scroll view on screen that goes up and down. A list's own rows aren't searched.
   private func pageList() -> UIScrollView? {
     guard let root = tabController()?.selectedViewController?.view, let window else { return nil }
     var best: UIScrollView?
@@ -153,7 +130,10 @@ final class TabEdgeView: ExpoView {
       guard !view.isHidden, view.alpha > 0.01, view.window != nil else { continue }
       if let scroll = view as? UIScrollView, scroll.bounds.width > window.bounds.width * 0.6, scroll.bounds.height > window.bounds.height * 0.4 {
         let area = scroll.bounds.width * scroll.bounds.height
-        if area > bestArea { best = scroll; bestArea = area }
+        if scroll.alwaysBounceVertical || scroll.contentSize.height > scroll.bounds.height {
+          if area > bestArea { best = scroll; bestArea = area }
+          continue
+        }
       }
       queue.append(contentsOf: view.subviews)
     }
@@ -168,5 +148,44 @@ final class TabEdgeView: ExpoView {
       return nil
     }
     return find(window?.rootViewController)
+  }
+}
+
+/// Blurs the page and fades it into its own background color, more the further down. It doesn't use the system's scroll edge
+/// effect, which draws nothing unless it is told about the right list and so can't be what keeps the tabs readable.
+final class TabFadeView: ExpoView {
+  var ground = UIColor.clear { didSet { setNeedsLayout() } }
+  var tabs: CGFloat = 0 { didSet { setNeedsLayout() } }
+
+  private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
+  private let blurShape = CAGradientLayer()
+  private let blurMask = UIView()
+  private let tint = CAGradientLayer()
+
+  required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    isUserInteractionEnabled = false
+    blurMask.layer.addSublayer(blurShape)
+    blur.mask = blurMask
+    addSubview(blur)
+    layer.addSublayer(tint)
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    guard bounds.height > 0 else { return }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    let row = NSNumber(value: Double(max(0, min(1, 1 - tabs / bounds.height))))
+    let half = NSNumber(value: row.doubleValue / 2)
+    blur.frame = bounds
+    blurMask.frame = bounds
+    blurShape.frame = bounds
+    blurShape.colors = [0, 0.8, 1, 1].map { UIColor.black.withAlphaComponent($0).cgColor }
+    blurShape.locations = [0, half, row, 1]
+    tint.frame = bounds
+    tint.colors = [0, 0.4, 0.86, 0.94].map { ground.withAlphaComponent($0).cgColor }
+    tint.locations = [0, half, row, 1]
+    CATransaction.commit()
   }
 }
