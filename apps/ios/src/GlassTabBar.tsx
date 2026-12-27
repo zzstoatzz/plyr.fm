@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { GlassView } from 'expo-glass-effect';
 import { router, usePathname, useSegments, type Href } from 'expo-router';
@@ -17,7 +17,7 @@ import { useTabs } from './behaviors/use-tabs';
 import { springTo } from './motion-ui';
 import { usePlayback, usePlaybackTime } from './playback';
 import { PlayerBar } from './PlayerBar';
-import { playerSheet } from './player-sheet';
+import { playerSheet, useFlying } from './player-sheet';
 import { RadioPlayback } from './radio-session';
 import { useMyAvatar } from './use-my-avatar';
 
@@ -107,7 +107,18 @@ function TuckingPlayer({ tuck, tucked, wide, below }: { tuck: SharedValue<number
   // fade what's on the glass, never the glass: it stops drawing below full opacity
   const full = useAnimatedStyle(() => ({ opacity: interpolate(tuck.value, [0, 0.45], [1, 0], 'clamp') }));
   const disc = useAnimatedStyle(() => ({ opacity: interpolate(tuck.value, [0.35, 0.8], [0, 1], 'clamp') }));
+  const { height } = useWindowDimensions();
+  const flying = useFlying();
+  const cover = useRef<ViewInstance>(null);
   const track = player.current;
+  const present = !!track;
+  useEffect(() => {
+    if (!present) return;
+    playerSheet.disc = tucked ? cover.current : null;
+    playerSheet.dockTop = height - PLAYER - (tucked ? below - (PLAYER - ROW) / 2 : below + ROW + GAP);
+    if (!playerSheet.modal) playerSheet.translation.setValue(playerSheet.dockTop);
+    return () => { playerSheet.disc = null; playerSheet.dockTop = undefined; };
+  }, [present, tucked, below, height]);
   if (!track) return null;
   return <Glass isInteractive glassEffectStyle="regular" colorScheme={theme.dark ? 'dark' : 'light'} style={[{ position: 'absolute', height: PLAYER, borderRadius: PLAYER / 2 }, shape]}>
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { borderRadius: PLAYER / 2, overflow: 'hidden' }]}>
@@ -115,7 +126,7 @@ function TuckingPlayer({ tuck, tucked, wide, below }: { tuck: SharedValue<number
     </View>
     <Reanimated.View pointerEvents={tucked ? 'auto' : 'none'} accessibilityElementsHidden={!tucked} style={[{ position: 'absolute', left: 0, top: 0, width: PLAYER, height: PLAYER }, disc]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open now playing, ${track.metadata.title}`} onPress={() => playerSheet.expand?.()} style={{ padding: 4 }}>
-        <Cover uri={trackArtwork(track)} size={PLAYER - 8} round />
+        <View ref={cover} style={flying ? { opacity: 0 } : undefined}><Cover uri={trackArtwork(track)} size={PLAYER - 8} round /></View>
         <ProgressRing />
       </Pressable>
     </Reanimated.View>

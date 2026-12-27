@@ -43,6 +43,8 @@ import { springTiming } from './motion';
 const AnimatedSafeAreaView = Animated.createAnimatedComponent(SafeAreaView);
 const titleOriginFade = [0.05, 0.25] as const;
 const titleFade = [0.6, 0.8] as const;
+// the small cover stays over the large one, which may not have loaded yet, until the sheet is open and the flight goes away
+const late = [1, 2] as const;
 
 export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   track: Track; close: () => void; navigate: (target: Href) => void;
@@ -104,7 +106,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
     let cancelled = false;
     const frame = requestAnimationFrame(() => void (async () => {
       const [base, panel, art, title, dockArt, dockTitle] = await Promise.all([measure(backdrop.current), measure(panelRef.current), measure(artRef.current),
-        measure(titleRef.current), measure(playerSheet.dock.art), measure(playerSheet.dock.title)]);
+        measure(titleRef.current), measure(playerSheet.disc ?? playerSheet.dock.art), measure(playerSheet.dock.title)]);
       if (cancelled) return;
       setMeasured(true);
       if (!base || !panel || !art || !title || !dockArt || !dockTitle) return;
@@ -144,7 +146,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
       backdrop: fade(1, 0, 0.85, 1), content: fade(1, 0, 0, 0.5), lift: morph ? fade(0, -0.6 * rest, 0, 1) : 0 };
   }, [still, morph, rest]);
   const headerTitle = useMemo(() => condense.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [condense]);
-  const carried = flights ? { opacity: motion.titleRests } : undefined;
+  const carried = flights && !playerSheet.disc ? { opacity: motion.titleRests } : undefined;
   // The resting art loads its own large rendition and fades in. The art flight draws the same image above it and stays opaque
   // until that art has settled and the sheet is still, then swaps in one commit: a crossfade of two copies dims for a few frames.
   // If the large cover never reports in (a stalled or cached load), hand over anyway so the flying copy can't stay on screen.
@@ -311,14 +313,14 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
         <View ref={panelRef} pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
           {flights && <View testID="now-playing-flights" style={StyleSheet.absoluteFill}>
             <Animated.View style={[StyleSheet.absoluteFill, { opacity: artShown ? motion.artFlies : 1 }]}>
-              <PlayerFlight testID="now-playing-flight-art" {...flights.art} rest={rest} left={paths?.art} origin={<Cover instant uri={art} size={flights.art.from.width} radius={6} />}>
-                <Cover instant uri={art} size={flights.art.to.width} radius={16} />
+              <PlayerFlight testID="now-playing-flight-art" {...flights.art} rest={rest} left={paths?.art} {...(playerSheet.disc && { round: 16, originFade: late })} origin={<Cover instant uri={art} size={flights.art.from.width} radius={playerSheet.disc ? 0 : 6} />}>
+                <Cover instant uri={art} size={flights.art.to.width} radius={playerSheet.disc ? 0 : 16} />
               </PlayerFlight>
             </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, { opacity: motion.titleFlies }]}><PlayerFlight testID="now-playing-flight-title" {...flights.title} rest={rest} left={paths?.title} originFade={titleOriginFade} fade={titleFade}
+            {!playerSheet.disc && <Animated.View style={[StyleSheet.absoluteFill, { opacity: motion.titleFlies }]}><PlayerFlight testID="now-playing-flight-title" {...flights.title} rest={rest} left={paths?.title} originFade={titleOriginFade} fade={titleFade}
               origin={<Text numberOfLines={1} style={{ color: theme.text, fontSize: 14 * theme.scale, fontWeight: '700' }}>{track.metadata.title}</Text>}>
               <Text numberOfLines={1} style={titleStyle}>{track.metadata.title}</Text>
-            </PlayerFlight></Animated.View>
+            </PlayerFlight></Animated.View>}
           </View>}
         </View>
       </AnimatedSafeAreaView></PullDetector>
