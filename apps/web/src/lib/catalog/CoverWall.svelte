@@ -1,22 +1,32 @@
 <script lang="ts">
   import type { Track } from '@plyr/next-core/api';
-  import { monthRail, railStops, wallKey, wallMonths, wallTiles, type WallItem } from '@plyr/next-core/catalog/wall';
-  import Icon, { type IconName } from '$lib/ui/Icon.svelte';
+  import { monthHeading, monthRail, railStops, wallKey, wallMonths, wallScore, wallTiles, type WallItem } from '@plyr/next-core/catalog/wall';
+  import { narrowBlock, wallRows, wideBlocks } from '@plyr/next-core/catalog/wall-shape';
+  import type { IconName } from '$lib/ui/Icon.svelte';
   import { fade } from '$lib/motion';
-  import { clock, trackHref } from '$lib/tracks';
+  import { trackHref } from '$lib/tracks';
   import WallTile from './WallTile.svelte';
 
   // The you page's uploads as covers by month, with a rail of every month since the first upload beside them.
   // `months` off (a search, a filter or another sort) shows one flat wall in the given order.
-  let { tracks, everything, months = true, badge }: {
+  // A cover opens its track's page and an album its album's.
+  let { tracks, everything, months = true, badge, albumHref, onalbum }: {
     tracks: Track[]; everything: Track[]; months?: boolean; badge: (track: Track) => { icon: IconName; label: string } | undefined;
+    albumHref: (name: string) => string | undefined;
+    /** an album with no page of its own */
+    onalbum: (name: string) => void;
   } = $props();
 
-  const grouped = $derived(months ? wallMonths(tracks) : [{ key: 'all', label: '', count: tracks.length, items: tracks.map(track => ({ kind: 'track', track, big: false }) as WallItem) }]);
+  const grouped = $derived(months ? wallMonths(tracks) : []);
+  // a phone stacks months full width; a wider page sets them side by side, in rows about `across` small squares long
+  let width = $state(0);
+  const across = $derived(width >= 672 ? Math.max(6, Math.round(width / 118)) : 0);
+  const rows = $derived(across
+    ? wallRows(grouped.flatMap(month => wideBlocks(month, wallTiles(month, opened), wallScore)), across)
+    : grouped.map(month => [narrowBlock(month, wallTiles(month, opened), wallScore)]));
   const rail = $derived(months ? monthRail(everything) : []);
-  let opened = $state<string>();
-  // months opened past their first three rows
-  let full = $state<string[]>([]);
+  // stacks and long months that were unfolded
+  let opened = $state<string[]>([]);
   const stops = $derived(railStops(rail));
   let current = $state<string>();
   // where the pointer is down the rail while dragging, and how tall the rail is
@@ -71,33 +81,35 @@
 <svelte:window onscroll={place} onresize={place} onwheel={leave}
   onpointerdowncapture={event => { if (dragging && !railEl?.contains(event.target as Node)) leave(); }} />
 
+{#snippet tile(item: WallItem, big: boolean, named = false)}
+  <WallTile {item} {badge} {big} {named} href={item.kind === 'track' ? trackHref(item.track) : item.kind === 'album' ? albumHref(item.name) : undefined}
+    onselect={item.kind === 'track' ? undefined : () => {
+      if (item.kind !== 'album') opened = [...opened, wallKey(item)];
+      else if (!albumHref(item.name)) onalbum(item.name);
+    }} />
+{/snippet}
+
 <div class="wall-row">
-  <div class="months" class:flat={!months} bind:this={wall}>
-    {#each grouped as month (month.key)}
-      {#if months}<h3 class="month" data-month={month.key}><span>{month.label}</span><small>{month.count} {month.count === 1 ? 'upload' : 'uploads'}</small></h3>{/if}
-      <ul class="grid" role="list" aria-label={months ? month.label : 'your tracks'}>
-        {#each months ? wallTiles(month, full.includes(month.key)) : month.items as item (wallKey(item))}
-          {@const key = wallKey(item)}
-          <li class:big={item.kind === 'track' && item.big}>
-            <WallTile {item} big={item.kind === 'track' && item.big} open={opened === key} {badge}
-              href={item.kind === 'track' ? trackHref(item.track) : undefined} onselect={() => {
-                if (item.kind === 'more') full = [...full, item.month];
-                else if (item.kind !== 'track') opened = opened === key ? undefined : key;
-              }} />
-          </li>
-          {#if (item.kind === 'album' || item.kind === 'batch') && opened === key}
-            <li class="album-open">
-              {#if item.kind === 'album'}<div><b>{item.name}</b><small>album · {item.tracks.length} {item.tracks.length === 1 ? 'track' : 'tracks'} this month</small></div>
-              {:else}<div><b>uploaded {item.label}</b><small>{item.tracks.length} tracks at once</small></div>{/if}
-              <ol>
-                {#each item.tracks as track, index (track.record.uri)}
-                  {@const mark = badge(track)}
-                  <li><a href={trackHref(track)} aria-label={[track.metadata.title, mark?.label].filter(Boolean).join(', ')}><i aria-hidden="true">{index + 1}</i><span>{track.metadata.title}</span>{#if mark}<span class="mark" role="img" aria-label={mark.label}><Icon name={mark.icon} size={14} /></span>{/if}<small>{clock(track.metadata.duration_seconds)}</small></a></li>
-                {/each}
-              </ol>
-            </li>
-          {/if}
+  <div class="months" bind:this={wall} bind:clientWidth={width}>
+    {#each rows as blocks (wallKey(blocks[0]!.spots[0]!.item))}
+      {@const spare = across - blocks.reduce((sum, block) => sum + block.cols, 0)}
+      <div class="row" class:more={blocks[0]!.more}>
+        {#each blocks as { month, cols, spots, more }, index (wallKey(spots[0]!.item))}
+          <section class="month" class:beside={more && index} style:--cols={cols} aria-label={month.label}>
+            {#if !more}<h3 data-month={month.key} title={`${month.count} ${month.count === 1 ? 'upload' : 'uploads'}`}>{monthHeading(month.key)}</h3>{/if}
+            <ul class="block" role="list">
+              {#each spots as { item, col, row, wide, tall, big } (wallKey(item))}
+                <li style:grid-area={`${row} / ${col} / span ${tall} / span ${wide}`} style:--shape={across ? wide / tall : wide / 2 / tall}>{@render tile(item, big)}</li>
+              {/each}
+            </ul>
+          </section>
         {/each}
+        <!-- a last row that runs short keeps its squares the size of the others' -->
+        {#if spare > 0 && blocks === rows.at(-1)}<div class="spare" style:--cols={spare}></div>{/if}
+      </div>
+    {:else}
+      <ul class="flat" role="list" aria-label="your tracks">
+        {#each tracks as track (track.record.uri)}<li>{@render tile({ kind: 'track', track }, false, true)}</li>{/each}
       </ul>
     {/each}
   </div>
@@ -124,30 +136,19 @@
   .wall-row { container: wall / inline-size; display: grid; grid-template-columns: minmax(0, 1fr) 0; align-items: start; }
   /* keeps tile badges under the month card */
   .months { min-width: 0; isolation: isolate; }
-  .month { display: flex; justify-content: space-between; align-items: baseline; margin: 1rem 0.1rem 0.4rem; font-size: var(--t-15); scroll-margin-top: 7.5rem; }
-  .month small { color: var(--muted); font-weight: 400; font-size: var(--t-13-6); }
-  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 0.4rem; align-items: start; }
-  .grid > li.big { grid-column: span 2; grid-row: span 2; }
-  .album-open { grid-column: 1 / -1; display: grid; gap: 0.4rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--surface); margin: 0.15rem 0 0.3rem; }
-  .album-open > div { display: grid; }
-  .album-open small { color: var(--muted); font-size: var(--t-12-8); }
-  .album-open ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); column-gap: 1rem; }
-  .album-open ol li { border-bottom: 1px solid var(--line); color: var(--muted); }
-  .album-open ol i { width: 1.6rem; flex: none; color: var(--muted); font-style: normal; font-variant-numeric: tabular-nums; }
-  .album-open ol span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .album-open ol .mark { flex: none; display: flex; color: var(--muted); }
-  .album-open ol a:hover { text-decoration: none; }
-  .album-open ol a { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--text); font-weight: 650; text-align: start; }
-  .album-open ol small { font-weight: 400; }
-  /* wide: months flow on without row breaks, each starting with a label tile */
-  @container wall (min-width: 42rem) {
-    .months:not(.flat) { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.75rem 0.4rem; align-items: start; }
-    .months:not(.flat) .grid { display: contents; }
-    .months:not(.flat) .grid > li.big { grid-column: auto; grid-row: auto; }
-    .months:not(.flat) .month { aspect-ratio: 1; margin: 0; flex-direction: column; justify-content: flex-end; padding: 0.65rem; border: 1px dashed var(--line); border-radius: 0.5rem; }
-    .months:not(.flat) .month span { font-size: var(--t-18-4); line-height: 1.1; }
-    .flat .grid { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.75rem 0.4rem; }
-  }
+  .months { --gap: 0.375rem; padding-top: 1rem; }
+  .row { --apart: 1.25rem; display: flex; align-items: end; gap: var(--apart); }
+  .row + .row { margin-top: 1.75rem; }
+  /* a long month carries on without a heading: beside the last of it, or on the next line */
+  .row + .row.more:not(:has(h3)) { margin-top: var(--gap); }
+  .month.beside { margin-inline-start: calc(var(--gap) - var(--apart)); }
+  /* a row's width is shared by the square, so every month in it has squares the same size */
+  .month, .spare { flex: var(--cols) 1 calc((var(--cols) - 1) * var(--gap)); min-width: 0; }
+  .month h3 { margin: 0 0 0.6rem; font-size: 1.4rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; scroll-margin-top: 8.75rem; }
+  .block { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--gap); margin: 0; padding: 0; list-style: none; }
+  .block li { min-width: 0; aspect-ratio: var(--shape); }
+  .flat { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(7rem, 30%), 1fr)); gap: 0.95rem 0.5rem; margin: 0; padding: 0; list-style: none; }
+  .flat li { min-width: 0; }
   .rail { position: sticky; top: 9rem; height: calc(100svh - 10rem - var(--chrome-bottom, 0rem)); max-height: 34rem; width: clamp(1rem, 3vw, 2.25rem); justify-self: end; margin-inline-end: calc(-1 * clamp(1rem, 3vw, 2.25rem)); display: flex; flex-direction: column; justify-content: space-between; touch-action: none; user-select: none; -webkit-user-select: none; }
   .rail { transition: opacity var(--fade-quick); }
   .rail:not(.pinned) { opacity: 0; pointer-events: none; }

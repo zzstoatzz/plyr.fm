@@ -6,7 +6,7 @@ import { LoadMore } from './LoadMore';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewProps, type ScrollViewInstance } from 'react-native';
-import { monthKey, monthRail } from '@plyr/next-core/catalog/wall';
+import { monthKey, monthRail, wallAlbum } from '@plyr/next-core/catalog/wall';
 import { api } from './api-client';
 import { ApiError, type Artist, type ListSummary, type Track } from '@plyr/next-core/api';
 import { accessLabel } from '@plyr/next-core/access/label';
@@ -169,19 +169,27 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
     // a heading counts once it is near the top; until then the newest month is the one on screen
     return key ?? rail.find(month => month.count)?.key;
   };
-  // a month past the covers drawn so far draws them first, then scrolls once its heading has a place
+  const drawn = useMemo(() => {
+    // whole months only: one cut short would be packed again, differently, once the rest of it is drawn
+    const month = (index: number) => monthKey(new Date(found[index]!.metadata.created_at));
+    let end = Math.min(shown, found.length);
+    if (byMonth && end) while (end < found.length && month(end) === month(end - 1)) end++;
+    return found.slice(0, end);
+  }, [found, shown, byMonth]);
+  // A month needs its heading placed and enough drawn below it to reach the top of the page. Until both are there it
+  // goes as far as it can, draws more, and lands once that has its size.
   const jump = (key: string) => {
     landed.current = key;
     setSpot(previous => ({ ...previous, month: key }));
     const top = monthTops.current.get(key);
-    pendingJump.current = top === undefined ? key : undefined;
+    const last = found.findLastIndex(track => monthKey(new Date(track.metadata.created_at)) === key);
+    const enough = Math.min(found.length, last + 1 + PAGE);
+    if (drawn.length < enough) setShown(enough);
+    pendingJump.current = top === undefined || drawn.length < enough ? key : undefined;
     if (top !== undefined) {
       const end = extent.current.content + insets.bottom - extent.current.page;
       scroll.current?.scrollTo({ y: Math.max(0, Math.min(end, wallTop.current + top - pinnedHeight.current - 4)), animated: false });
-      return;
     }
-    const last = found.findLastIndex(track => monthKey(new Date(track.metadata.created_at)) === key);
-    if (last >= 0) setShown(Math.max(shown, last + 1));
   };
   const latestJump = useRef(jump);
   latestJump.current = jump;
@@ -190,13 +198,17 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
     // a frame later, once the page knows how much taller these covers made it
     if (pendingJump.current === key) requestAnimationFrame(() => { if (pendingJump.current === key) latestJump.current(key); });
   }, []);
-  const drawn = useMemo(() => found.slice(0, shown), [found, shown]);
   const railed = tab === 'tracks' && rail.length > 1 && spot.pinned;
 
   // an only-you album has no page of its own: it opens as its tracks
   const chipRow = useRef<ScrollViewInstance>(null);
   const showAlbumChip = useRef(false);
-  const openAlbum = (name: string) => { showAlbumChip.current = true; setQuery(''); setAccess(undefined); setTag(undefined); setBare(false); setAlbum(name); setTab('tracks'); };
+  const openAlbum = useCallback((name: string) => { showAlbumChip.current = true; setQuery(''); setAccess(undefined); setTag(undefined); setBare(false); setAlbum(name); setTab('tracks'); }, []);
+  // kept between renders, so scrolling doesn't draw the wall again
+  const pickAlbum = useCallback((name: string) => {
+    const list = wallAlbum(name, albums);
+    if (list) router.push({ pathname: '/album/[id]', params: { id: list.id } }); else openAlbum(name);
+  }, [albums, openAlbum]);
   const ownAlbumRows = (rows: OnlyYouAlbum[]) => rows.map(own => <Row key={own.name} title={own.name} image={own.cover}
     subtitle={`${trackCount(own.count)} · only you`} onPress={() => openAlbum(own.name)} />);
 
@@ -218,8 +230,11 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
 
   // iOS stops a scroll short by the tab bar's height unless overflow is allowed, so `jump` works out the end itself
   return <PortalPage scrollRef={scroll} sticky={[1]} scrollToOverflowEnabled showsVerticalScrollIndicator={!railed}
-    onContentSizeChange={(_, height) => { extent.current.content = height; }}
-    onScrollBeginDrag={() => { landed.current = undefined; }} onScrollToTop={() => { landed.current = undefined; }}
+    onContentSizeChange={(_, height) => {
+      extent.current.content = height;
+      if (pendingJump.current && monthTops.current.has(pendingJump.current)) jump(pendingJump.current);
+    }}
+    onScrollBeginDrag={() => { landed.current = pendingJump.current = undefined; }} onScrollToTop={() => { landed.current = undefined; }}
     onScroll={event => {
       const y = event.nativeEvent.contentOffset.y;
       extent.current.page = event.nativeEvent.layoutMeasurement.height;
@@ -309,8 +324,8 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
             subtitle={`album · ${trackCount(list.metrics.member_count)}`} href={{ pathname: '/album/[id]', params: { id: list.id } }} />)}
           {everything && <Text style={[text(13, theme.muted), { marginTop: 6 }]}>tracks · {found.length} of {everything.length}</Text>}
         </>}
-        <PortalWall tracks={drawn} months={byMonth} badge={badge} onPick={openTrack} onMonth={placeMonth} />
-        <LoadMore more={found.length > shown} load={() => setShown(shown + PAGE)} />
+        <PortalWall tracks={drawn} months={byMonth} badge={badge} onPick={openTrack} onAlbum={pickAlbum} onMonth={placeMonth} />
+        <LoadMore more={found.length > drawn.length} load={() => setShown(drawn.length + PAGE)} />
         {everything && everything.length > 0 && !found.length && <View style={[row, { paddingVertical: 12 }]}>
           <Copy live>nothing matches.</Copy>
           <Action label="clear search and filters" onPress={() => { setQuery(''); setAccess(undefined); setAlbum(undefined); setTag(undefined); setBare(false); }} />
