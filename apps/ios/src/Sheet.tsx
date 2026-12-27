@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from './icons';
+import { useIsFocused } from 'expo-router';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,7 +33,10 @@ type SheetProps = {
 };
 
 export function Sheet(props: SheetProps) {
-  const { title, close, visible = true, onDismiss, anchor, lift } = props;
+  const { title, close, onDismiss, anchor, lift } = props;
+  // a Modal outlives its screen losing focus, so a sheet follows its page: a link to another one hides it, coming back shows it again
+  const focused = useIsFocused();
+  const visible = focused && props.visible !== false;
   const theme = useAppearance();
   const { width } = useWindowDimensions();
   useLayer(visible);

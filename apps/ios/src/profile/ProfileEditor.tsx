@@ -1,5 +1,5 @@
 import { sayFailure } from '@plyr/next-core/plain-error';
-import { router, useIsFocused } from 'expo-router';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Image, Pressable, View } from 'react-native';
 import { useAuth } from '../auth';
@@ -36,12 +36,10 @@ function close() {
 
 export function ProfileEditor() {
   const { ready, did, rpc, handle } = useAuth();
-  // A Modal outlives its screen losing focus, so the sheet follows the route.
-  const focused = useIsFocused();
   const [session, setSession] = useState({ rpc, version: 0 });
   if (session.rpc !== rpc) setSession({ rpc, version: session.version + 1 });
-  if (!ready) return <Sheet title="edit profile" close={close} visible={focused}><WaveLoading label="Loading account" /></Sheet>;
-  if (!did || !rpc) return <Sheet title="edit profile" close={close} visible={focused}>
+  if (!ready) return <Sheet title="edit profile" close={close}><WaveLoading label="Loading account" /></Sheet>;
+  if (!did || !rpc) return <Sheet title="edit profile" close={close}>
     <Copy>sign in to edit your profile.</Copy>
     <Action primary label="sign in" onPress={() => router.replace({ pathname: '/login', params: { return_to: '/edit-profile' } })} />
   </Sheet>;
@@ -51,7 +49,6 @@ export function ProfileEditor() {
 function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did']>; rpc: NonNullable<Auth['rpc']>; handle: string | null }) {
   const theme = useAppearance();
   const pds = useMemo(() => createPds({ did, rpc }), [did, rpc]);
-  const focused = useIsFocused();
   const load = useCallback(() => pds.myProfile(), [pds]);
   const profile = useResource(load);
   const page = usePageSettings();
@@ -133,7 +130,7 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
   }
 
   const leave = () => { if (!busy) close(); };
-  return <Sheet title="edit profile" visible={focused} close={leave} bar={{
+  return <Sheet title="edit profile" close={leave} bar={{
     leading: <BarButton label="Cancel" onPress={leave} />,
     trailing: data && !saved ? <BarButton strong label={busy ? 'Saving…' : 'Save'} disabled={busy || !changed || tooLong} onPress={() => void save()} /> : null
   }}>

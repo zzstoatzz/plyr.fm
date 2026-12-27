@@ -1,5 +1,5 @@
 import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
-import { router, useIsFocused, useNavigation } from 'expo-router';
+import { router, useNavigation } from 'expo-router';
 import { toast } from '../toast';
 import { deletedScreens } from './deleted-screens';
 import { confirmTrackDelete } from './confirm-delete';
@@ -64,8 +64,6 @@ export function TrackEditor({ id, section }: { id: string; /** a section to open
   const message = notice?.key === key ? notice.value : undefined;
   const action = save?.key === key ? save.value : undefined;
   const leave = () => { if (!owner.current.busy) close(id); };
-  // A Modal outlives its screen losing focus, so the sheet must follow the route or it floats over other tabs.
-  const focused = useIsFocused();
   const navigation = useNavigation();
   const deleted = useCallback((title: string) => {
     toast.success(`deleted "${title}"`);
@@ -75,7 +73,7 @@ export function TrackEditor({ id, section }: { id: string; /** a section to open
     if (router.canDismiss()) router.dismissAll();
     router.replace('/portal');
   }, [navigation, id]);
-  return <Sheet title="edit track" close={leave} visible={focused} bar={{
+  return <Sheet title="edit track" close={leave} bar={{
     leading: <BarButton label="Cancel" onPress={leave} />,
     trailing: action && <BarButton strong label={action.label} disabled={action.disabled} onPress={action.onPress} />
   }} notice={message ? <>
