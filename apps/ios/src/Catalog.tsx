@@ -10,6 +10,7 @@ import { getAuth } from './auth-state';
 import { privatePds } from './publishing/private-pds';
 import { PrivateTrackDelete } from './publishing/PrivateTrackDelete';
 import { tracksContext } from '@plyr/next-core/play-context';
+import { catalogChanged } from '@plyr/next-core/catalog/changes';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -113,7 +114,8 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
           : pending.data && <><EditTrackButton id={track.id} /><PrivateTrackDelete compact key={track.record.uri} track={track} auth={account} deletion={pds.deletion} deleted={() => {
             if (getAuth().rpc !== rpc) return;
             player.forgetPrivateTrack(track.record.uri);
-            if (navigation.isFocused()) router.replace('/portal');
+            catalogChanged(track.artist.did, 'tracks');
+            if (navigation.isFocused()) router.dismissTo('/portal');
           }} /></>} />;
   }
   const mine = account.did === track.artist.did;

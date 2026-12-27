@@ -15,14 +15,12 @@
   import Icon, { type IconName } from '$lib/ui/Icon.svelte';
   import LoadFailed from '$lib/ui/LoadFailed.svelte';
   import Loading from '$lib/ui/Loading.svelte';
-  import DeleteTrackSheet from './DeleteTrackSheet.svelte';
   import PdsAudioCard from '$lib/account/PdsAudioCard.svelte';
   import AccountMenu from '$lib/account/AccountMenu.svelte';
   import Sheet from '$lib/ui/Sheet.svelte';
   import HoldYouHint from '$lib/account/HoldYouHint.svelte';
   import { loadAlbums, loadPrivateTracks, loadProfile, loadTracks, portalFor } from './portal';
   import CoverWall from './CoverWall.svelte';
-  import PortalTrackSheet from './PortalTrackSheet.svelte';
   import { shareLink } from '$lib/share';
 
   type Account = ReturnType<typeof auth.getAuth> & { did: string };
@@ -51,8 +49,6 @@
   let tracksTab: HTMLButtonElement;
   let albumFilter = $state<HTMLSelectElement>();
   let albumsTab: HTMLButtonElement;
-  let deleteSheet: DeleteTrackSheet;
-  let trackSheet: PortalTrackSheet;
   let bare = $state(false);
   let live = false;
 
@@ -279,7 +275,7 @@
           <h2 class="group"><span>tracks</span>{#if everything}<span>{found.length} of {everything.length}</span>{/if}</h2>
         {/if}
         {#if found.length && everything}
-          <CoverWall tracks={found} {everything} months={!filtered && sort === 'recent'} {badge} onpick={track => trackSheet.open(track)} />
+          <CoverWall tracks={found} {everything} months={!filtered && sort === 'recent'} {badge} />
         {/if}
         {#if everything && everything.length && !found.length}
           <p class="state" role="status">nothing matches. <button class="text-button" type="button" onclick={clearFilters}>clear search and filters</button></p>
@@ -316,11 +312,6 @@
     </section>
 
   </div>
-  <DeleteTrackSheet bind:this={deleteSheet} ondeleted={track => {
-    tracks = cached.tracks = tracks?.filter(item => item.record.uri !== track.record.uri);
-    privateTracks = cached.privateTracks = privateTracks.filter(item => item.record.uri !== track.record.uri);
-  }} />
-  <PortalTrackSheet bind:this={trackSheet} who={shortLabel} queue={() => found} ondelete={track => deleteSheet.open(track)} />
   <Sheet bind:this={accounts} title="your accounts"><div class="accounts"><AccountMenu showYou={false} close={() => accounts?.close()} /></div></Sheet>
 </div>
 

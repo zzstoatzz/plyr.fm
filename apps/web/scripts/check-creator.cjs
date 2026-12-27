@@ -153,10 +153,10 @@ async function run(browser, accounts, width, theme, mp3) {
 
   const main = page.locator('main');
   // a you page tile is named by its title first, then who can listen and plays
-  const tile = name => main.getByRole('button', { name: new RegExp(`^${name}(,|$)`) });
-  const fromSheet = async (name, action) => {
+  const tile = name => main.getByRole('link', { name: new RegExp(`^${name}(,|$)`) });
+  const edit = async name => {
     await tile(name).click();
-    await page.getByRole('dialog').getByRole('link', { name: action }).click();
+    await main.getByRole('link', { name: 'edit track', exact: true }).click();
   };
   const capture = async name => {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' fits the window');
@@ -204,10 +204,16 @@ async function run(browser, accounts, width, theme, mp3) {
     assert.equal(await albumsTab.getAttribute('aria-selected'), 'true');
     await albumsTab.press('ArrowLeft');
 
-    // each track is a tile on the wall; its sheet holds edit details and open the track
+    // each track is a tile on the wall; it opens the track's page, which has edit
     await tile('late recording').scrollIntoViewIfNeeded();
     const previousScroll = await page.evaluate(() => scrollY);
-    await fromSheet('late recording', 'edit details');
+    await tile('late recording').click();
+    await page.waitForURL(origin + '/track/' + id);
+    await page.goBack();
+    await tile('late recording').waitFor();
+    await page.waitForFunction(previous => Math.abs(scrollY - previous) < 30, previousScroll);
+
+    await edit('late recording');
     const retryTrack = main.getByRole('button', { name: 'try again', exact: true });
     await retryTrack.waitFor();
     assert.equal(await main.getByRole('alert').innerText(), 'could not load this track.');
@@ -216,15 +222,11 @@ async function run(browser, accounts, width, theme, mp3) {
     await title.waitFor();
     assert.equal(await title.inputValue(), 'late recording');
     await main.getByRole('link', { name: 'Close', exact: true }).click();
-    await tile('late recording').waitFor();
-    await page.waitForFunction(previous => Math.abs(scrollY - previous) < 30, previousScroll);
-
-    await fromSheet('late recording', 'open the track');
+    await page.waitForURL(origin + '/track/' + id);
     await main.getByRole('button', { name: 'Play', exact: true }).click();
     await page.waitForFunction(url => window.jamAudio.some(audio => audio.currentSrc === url && audio.currentTime > 0.2), seed.audioUrl);
     await main.getByRole('button', { name: 'Pause', exact: true }).click();
-    await page.goBack();
-    await fromSheet('late recording', 'edit details');
+    await main.getByRole('link', { name: 'edit track', exact: true }).click();
     await title.waitFor();
     await pdsWrite(collection, rkey, { ...seed, description: 'edited elsewhere' }, projected.cid);
     await title.fill('draft survives conflict');
@@ -270,7 +272,7 @@ async function run(browser, accounts, width, theme, mp3) {
     await main.getByRole('button', { name: 'Play', exact: true }).click();
     assert.ok(await delivery, 'playing from the edited page fetches the replacement audio without a reload');
     await page.waitForFunction(cid => window.jamAudio.some(audio => audio.currentSrc.includes(cid) && audio.currentTime > 0.15), audioCid);
-    await page.goBack();
+    await page.goto(origin + '/portal');
     await tile('recording after edit').waitFor();
     await main.getByRole('link', { name: 'edit profile' }).click();
     const bio = main.getByRole('textbox', { name: 'bio', exact: true });
@@ -335,7 +337,7 @@ async function run(browser, accounts, width, theme, mp3) {
     await main.getByRole('tabpanel', { name: 'likes' }).getByRole('link', { name: 'recording after edit', exact: true }).waitFor();
     await page.goBack();
     await page.waitForURL(origin + '/portal');
-    await fromSheet('recording after edit', 'edit details');
+    await edit('recording after edit');
     await main.getByRole('button', { name: 'delete', exact: true }).click();
     await main.getByRole('button', { name: 'keep it' }).click();
     assert.equal((await pdsRecord(collection, rkey)).uri, uri);

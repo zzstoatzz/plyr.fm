@@ -1,6 +1,6 @@
 import { collectionArtwork, trackCover } from '@plyr/next-core/artwork';
 import { ArrowsDownUp, CaretDown, CaretRight as ChevronRight, Check, CurrencyCircleDollar, Disc, Globe, ImageSquare, LinkSimple, Lock, MagnifyingGlass, PencilSimple as Pencil, ShareNetwork, Tag, UploadSimple, X, type Icon as IconGlyph } from './icons';
-import { Link, useFocusEffect, type Href } from 'expo-router';
+import { Link, router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { LoadMore } from './LoadMore';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
@@ -22,16 +22,12 @@ import { Action, Copy, inputFontSize, pageFrame, row, SignInPrompt } from './con
 import { Cover, Row, trackCount } from './CatalogPieces';
 import { MonthRail } from './MonthRail';
 import { PortalWall, type Badge } from './PortalWall';
-import { PortalTrackSheet } from './PortalTrackSheet';
 import { privatePds } from './publishing/private-pds';
 import { Text } from './Text';
 import { WaveLoading } from './WaveLoading';
 import { useTabs } from './behaviors/use-tabs';
 import { shareLink } from './ShareLink';
-import { toast } from './toast';
-import { PrivateTrackDelete } from './publishing/PrivateTrackDelete';
 import { Sheet } from './Sheet';
-import { usePlayback } from './playback';
 import { PdsAudioCard } from './PdsAudio';
 import { AccountSheet } from './account/AccountSheet';
 import { LoadFailed } from './LoadFailed';
@@ -40,6 +36,7 @@ const portalTabs = ['tracks', 'albums'] as const;
 /** covers drawn at once; a big catalog grows as it scrolls instead of mounting hundreds of images */
 const PAGE = 60;
 type PortalTab = typeof portalTabs[number];
+const openTrack = (track: Track) => router.push({ pathname: '/track/[id]', params: { id: track.id } });
 
 export function Portal() {
   const auth = useAuth();
@@ -71,7 +68,6 @@ function PortalPage({ children, scrollRef, onScroll, onContentSizeChange, sticky
 function AccountPortal({ did, handle }: { did: string; handle: string | null }) {
   const theme = useAppearance();
   const auth = useAuth();
-  const player = usePlayback();
   const [profile, setProfile] = useState<Artist | null>();
   const [tracks, setTracks] = useState<Track[]>();
   const [privateTracks, setPrivateTracks] = useState<Track[]>([]);
@@ -86,8 +82,6 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   const [album, setAlbum] = useState<string>();
   const [tag, setTag] = useState<string>();
   const [picker, setPicker] = useState<'access' | 'album' | 'tag'>();
-  const [deleting, setDeleting] = useState<Track>();
-  const [picked, setPicked] = useState<Track>();
   // `<Link asChild>` drops style functions, so the pill keeps its own pressed state
   const [pressingEdit, setPressingEdit] = useState(false);
   const [bare, setBare] = useState(false);
@@ -160,16 +154,11 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
   const name = profile?.display_name || handle || 'your uploads';
   const publicPath = '/u/' + (handle || did);
   const [accounts, setAccounts] = useState(false);
-  const remove = (track: Track) => {
-    setTracks(current => current?.filter(item => item.record.uri !== track.record.uri));
-    setPrivateTracks(current => current.filter(item => item.record.uri !== track.record.uri));
-  };
   const text = (size: number, color = theme.text, weight: '400' | '600' | '700' | '800' = '400') =>
     ({ color, fontFamily: theme.fontFamily, fontSize: size * theme.scale, fontWeight: weight });
   const sorts: OwnedSort[] = ['recent', 'title', 'plays'];
   const catalogTabs = useTabs({ label: 'your catalog', value: tab, onChange: setTab });
   const sortLabel = { recent: 'recent', title: 'title', plays: 'most played' } as const;
-  const shortLabel = (track: Track) => label(track) === 'anyone with the link' ? 'with the link' : label(track);
   const badge = useCallback((track: Track): Badge | undefined => {
     const group = accessGroup(label(track));
     return group === 'everyone' ? undefined : { icon: group === 'link' ? LinkSimple : Lock, label: label(track) === 'anyone with the link' ? 'with the link' : label(track) };
@@ -312,12 +301,6 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
           }} />;
         })}
       </Sheet>}
-      {picked && <PortalTrackSheet track={picked} who={shortLabel(picked)} queue={found} close={() => setPicked(undefined)} deleted={() => remove(picked)}
-        deletePrivate={pds ? () => { setDeleting(picked); setPicked(undefined); } : undefined} />}
-      {deleting && pds && <Sheet title={`delete ${deleting.metadata.title}`} close={() => setDeleting(undefined)}>
-        <PrivateTrackDelete open track={deleting} auth={auth} deletion={pds.deletion} cancel={() => setDeleting(undefined)} deleted={() => { player.forgetPrivateTrack(deleting.record.uri); remove(deleting); setDeleting(undefined); toast.success(`deleted "${deleting.metadata.title}"`); }} />
-      </Sheet>}
-
       {tab === 'tracks' ? <View {...catalogTabs.panel('tracks')} style={{ gap: 8 }}>
         {query.trim() && foundAlbums.length + ownAlbums.length > 0 && <>
           <Text style={text(13, theme.muted)}>albums</Text>
@@ -326,7 +309,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
             subtitle={`album · ${trackCount(list.metrics.member_count)}`} href={{ pathname: '/album/[id]', params: { id: list.id } }} />)}
           {everything && <Text style={[text(13, theme.muted), { marginTop: 6 }]}>tracks · {found.length} of {everything.length}</Text>}
         </>}
-        <PortalWall tracks={drawn} months={byMonth} badge={badge} onPick={setPicked} onMonth={placeMonth} />
+        <PortalWall tracks={drawn} months={byMonth} badge={badge} onPick={openTrack} onMonth={placeMonth} />
         <LoadMore more={found.length > shown} load={() => setShown(shown + PAGE)} />
         {everything && everything.length > 0 && !found.length && <View style={[row, { paddingVertical: 12 }]}>
           <Copy live>nothing matches.</Copy>

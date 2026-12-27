@@ -13,7 +13,6 @@
   let account = $state.raw(auth.getAuth());
   const id = $derived(page.params.id ?? '');
   const address = $derived(ownerTrackAddress(id));
-  const returnTo = $derived(page.url.searchParams.get('return_to') === '/portal' ? '/portal' : undefined);
   onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 </script>
 
@@ -23,11 +22,11 @@
   {#key id}
     {#if account.did && account.rpc}
       {#key account.rpc}
-        {#if address && address.owner === account.did}<PrivateTrackEditor {account} rkey={address.rkey} {returnTo} />
-        {:else}<TrackEditor {account} {id} {returnTo} />{/if}
+        {#if address && address.owner === account.did}<PrivateTrackEditor {account} rkey={address.rkey} />
+        {:else}<TrackEditor {account} {id} />{/if}
       {/key}
     {:else}
-      <EditorPanel title="edit track" close={returnTo ?? `/track/${encodeURIComponent(id)}`}>
+      <EditorPanel title="edit track" close={`/track/${encodeURIComponent(id)}`}>
         {#if account.ready}
           <SignInPrompt to="edit your track" replace />
         {:else}

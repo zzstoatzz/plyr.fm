@@ -43,7 +43,7 @@ export const PortalWall = memo(function PortalWall({ tracks, months, badge, onPi
       <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{stack.kind === 'album' ? `album · ${stack.tracks.length} tracks this month` : `${stack.tracks.length} tracks at once`}</Text>
       {stack.tracks.map((track, index) => {
         const mark = badge(track);
-        return <Pressable key={track.record.uri} accessibilityRole="button" accessibilityLabel={[track.metadata.title, mark?.label].filter(Boolean).join(', ')} onPress={() => onPick(track)}
+        return <Pressable key={track.record.uri} accessibilityRole="link" accessibilityLabel={[track.metadata.title, mark?.label].filter(Boolean).join(', ')} onPress={() => onPick(track)}
         style={({ pressed }) => [styles.albumRow, { borderColor: theme.hairline, opacity: pressed ? 0.6 : 1 }]}>
         <Text style={{ width: 28, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontVariant: ['tabular-nums'] }}>{index + 1}</Text>
         <Text numberOfLines={1} style={{ flex: 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale }}>{track.metadata.title}</Text>
@@ -93,7 +93,7 @@ function WallTile({ item, size, open, badge, onPress }: { item: WallItem; size: 
   const hue = tileHue(title);
   const ink = `hsl(${hue}, ${theme.dark ? '55%, 80%' : '45%, 26%'})`;
   const small = { fontFamily: theme.fontFamily, fontSize: 12 * theme.scale, fontWeight: '700' } as const;
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={stack || item.kind === 'more' ? { expanded: open } : undefined} onPress={onPress}
+  return <Pressable accessibilityRole={item.kind === 'track' ? 'link' : 'button'} accessibilityLabel={label} accessibilityState={stack || item.kind === 'more' ? { expanded: open } : undefined} onPress={onPress}
     style={({ pressed }) => ({ width: size, gap: 5, opacity: pressed ? 0.8 : 1 })}>
     <View style={{ width: size, height: size }}>
       {stack && <View style={[StyleSheet.absoluteFill, styles.under, { backgroundColor: theme.line }]} />}

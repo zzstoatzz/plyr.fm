@@ -23,10 +23,9 @@ audio.writeUInt16LE(16, 34); audio.write('data', 36); audio.writeUInt32LE(audio.
 const account = await browserAccount(handle, password, origin);
 const browser = await chromium.launch();
 const errors = [];
-// a you page tile is named by its title, then who can listen; its sheet opens the track page
+// a you page tile is named by its title, then who can listen; it opens the track page
 async function openFromWall(name) {
-  await page.getByRole('button', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(,|$)`) }).first().click();
-  await page.getByRole('dialog').getByRole('link', { name: 'open the track' }).click();
+  await page.getByRole('link', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(,|$)`) }).first().click();
 }
 let page, consented = false, uploaded = false, deleted = false, publicNow = '', stage = 'signing in to the test account';
 
@@ -61,7 +60,7 @@ try {
   await page.waitForURL('**/portal', { timeout: 90_000 });
   uploaded = true;
   // the you page wall names each tile with its title and who can listen
-  await page.getByRole('button', { name: `${title}, only you` }).waitFor({ timeout: 30_000 });
+  await page.getByRole('link', { name: `${title}, only you` }).waitFor({ timeout: 30_000 });
 
   stage = 'playing it as its owner';
   await openFromWall(title);

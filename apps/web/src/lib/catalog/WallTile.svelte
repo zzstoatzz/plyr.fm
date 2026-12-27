@@ -6,8 +6,8 @@
   import Icon, { type IconName } from '$lib/ui/Icon.svelte';
 
   // One cover on the you page wall, its name under it and nothing laid over the picture but small marks.
-  let { item, big = false, open = false, badge, onselect }: {
-    item: WallItem; big?: boolean; open?: boolean; badge?: (track: Track) => { icon: IconName; label: string } | undefined; onselect: () => void;
+  let { item, big = false, open = false, badge, href, onselect }: {
+    item: WallItem; big?: boolean; open?: boolean; badge?: (track: Track) => { icon: IconName; label: string } | undefined; /** a track's page; a stack has none and unfolds */ href?: string; onselect: () => void;
   } = $props();
 
   const tracks = $derived(wallTracks(item));
@@ -24,7 +24,7 @@
           : [title, mark?.label, plays && `${plays} ${plays === 1 ? 'play' : 'plays'}`].filter(Boolean).join(', '));
 </script>
 
-<button type="button" class="tile" class:big class:stack class:more={item.kind === 'more'} class:bare={!cover && item.kind !== 'more'} aria-label={label} title={title}
+<svelte:element this={href ? 'a' : 'button'} {href} type={href ? undefined : 'button'} role={href ? undefined : 'button'} class="tile" class:big class:stack class:more={item.kind === 'more'} class:bare={!cover && item.kind !== 'more'} aria-label={label} title={title}
   aria-expanded={stack || item.kind === 'more' ? open : undefined} style:--hue={tileHue(title)} onclick={onselect}>
   <span class="face">
     {#if item.kind === 'more'}<b class="plus">+{item.count}</b>
@@ -35,12 +35,13 @@
     {#if mark}<span class="badge"><Icon name={mark.icon} size={13} /></span>{/if}
   </span>
   <span class="name">{item.kind === 'more' ? 'show all' : title}</span>
-</button>
+</svelte:element>
 
 <style>
   .tile { position: relative; display: grid; gap: 0.3rem; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: start; cursor: pointer; }
   .face { position: relative; display: block; aspect-ratio: 1; border-radius: 0.5rem; overflow: hidden; background: var(--raised); }
   .face :global(.artwork) { width: 100%; height: 100%; }
+  .tile:hover { text-decoration: none; }
   .tile:focus-visible { outline: none; }
   .tile:focus-visible .face { outline: 3px solid var(--accent); outline-offset: 2px; }
   .tile:hover .face { filter: brightness(1.06); }

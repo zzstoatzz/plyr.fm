@@ -23,10 +23,10 @@
   import EditorPanel from './EditorPanel.svelte';
 
   // an only-you track lives in the private space: its cover and title are rewritten there, and who can listen moves it out
-  let { account, rkey, returnTo }: { account: ReturnType<typeof auth.getAuth>; rkey: string; returnTo?: string } = $props();
+  let { account, rkey }: { account: ReturnType<typeof auth.getAuth>; rkey: string } = $props();
   const pds = untrack(() => privateMusic(account));
   const did = untrack(() => account.did!);
-  const close = $derived(returnTo ?? `/track/${encodeURIComponent(`${did}|${rkey}`)}`);
+  const close = $derived(`/track/${encodeURIComponent(`${did}|${rkey}`)}`);
   let track = $state.raw<Track>();
   let loading = $state(true);
   let busy = $state(false);

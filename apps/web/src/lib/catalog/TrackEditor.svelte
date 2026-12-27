@@ -32,7 +32,7 @@
   import { authConfig } from '$lib/auth-config';
   import { spacePolicies, trackMoves, trackPathAfter } from '$lib/access/track-choice';
 
-  let { id, account, returnTo }: { id: string; returnTo?: string; account: ReturnType<typeof auth.getAuth> } = $props();
+  let { id, account }: { id: string; account: ReturnType<typeof auth.getAuth> } = $props();
   const pds = untrack(() => createPds(account));
   type Revision = Awaited<ReturnType<typeof pds.myTrack>>;
 
@@ -77,7 +77,7 @@
   $effect(() => { if (deleteNotice) { deleteNotice.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); deleteNotice.focus({ preventScroll: true }); } });
   let saved = $state<{ status: AwaitStatus }>();
   const trackPath = $derived(`/track/${encodeURIComponent(id)}`);
-  const close = $derived(returnTo ?? trackPath);
+  const close = $derived(trackPath);
   const cover = $derived(artwork === null ? undefined : artworkPreview ?? track?.media.artwork?.url ?? undefined);
   const coverShown = $derived(cover ? displayUrl(cover, 240, window.devicePixelRatio) : undefined);
   const locked = $derived(busy || imageBusy || confirm);
