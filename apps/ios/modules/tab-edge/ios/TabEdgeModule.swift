@@ -98,9 +98,8 @@ final class TabEdgeView: ExpoView {
   }
 
   private func makeRoom() {
-    for controller in tabController()?.viewControllers ?? [] where controller.additionalSafeAreaInsets.bottom != covers {
-      controller.additionalSafeAreaInsets.bottom = covers
-    }
+    guard let tabs = tabController() else { return }
+    if tabs.additionalSafeAreaInsets.bottom != covers { tabs.additionalSafeAreaInsets.bottom = covers }
   }
 
   private func follow(_ next: UIScrollView?) {
