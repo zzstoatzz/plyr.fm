@@ -2,10 +2,7 @@ import { createKeyedCache } from '@plyr/next-core/keyed-cache';
 import { createTrackAlbums } from '@plyr/next-core/catalog/track-album';
 import { api } from './api';
 
-// Kept for the session so now playing shows a track's tags and buy link the moment it opens again.
-
-/** Lists carry no tags; the track read does. */
-export const trackTags = createKeyedCache(async id => (await api.track(id)).metadata.tags ?? [], { freshFor: 10 * 60_000 });
+// Kept for the session so now playing shows a track's buy link the moment it opens again.
 
 // An artist can change their buy links, so look again after a few minutes.
 export const sellers = createKeyedCache(did => api.artist(did), { freshFor: 5 * 60_000 });

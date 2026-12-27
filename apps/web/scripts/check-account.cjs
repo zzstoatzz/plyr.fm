@@ -236,11 +236,11 @@ const coordinator = 'https://jams.next.plyr.fm';
     await held.waitFor({ state: 'hidden' });
     // your name on the you page still opens it too
     await page.locator('main h1').getByRole('button').click();
-    const sheet = page.getByRole('dialog', { name: 'your accounts' }).last();
-    await sheet.getByRole('button', { name: 'sign out' }).waitFor();
-    assert.equal(await sheet.getByRole('link', { name: /your page/ }).count(), 0, 'the sheet leaves out the page it opened from');
+    const accountsSheet = page.getByRole('dialog', { name: 'your accounts' }).last();
+    await accountsSheet.getByRole('button', { name: 'sign out' }).waitFor();
+    assert.equal(await accountsSheet.getByRole('link', { name: /your page/ }).count(), 0, 'the accountsSheet leaves out the page it opened from');
     await page.keyboard.press('Escape');
-    await sheet.waitFor({ state: 'hidden' });
+    await accountsSheet.waitFor({ state: 'hidden' });
     if (process.env.SCREENS_OUTPUT) {
       await mkdir(process.env.SCREENS_OUTPUT, { recursive: true });
       await page.screenshot({ path: path.join(process.env.SCREENS_OUTPUT, 'next-account-mobile.png') });

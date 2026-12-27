@@ -20,6 +20,7 @@
   import AccessPicker from '$lib/publishing/AccessPicker.svelte';
   import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
   import Loading from '$lib/ui/Loading.svelte';
+  import { backInstead, leaveEditor } from '$lib/ui/opened-from';
   import EditorPanel from './EditorPanel.svelte';
 
   // an only-you track lives in the private space: its cover and title are rewritten there, and who can listen moves it out
@@ -93,7 +94,7 @@
         track = edited;
         artwork = undefined;
         if (artworkInput) artworkInput.value = '';
-        if (!moving) { toast.add('saved.', 'success'); await goto(close, { replaceState: true, invalidateAll: true }); return; }
+        if (!moving) { toast.add('saved.', 'success'); await leaveEditor(close); return; }
       }
       const rules = audience === 'supporters' ? await choiceRules(access) : [];
       const downloads = choiceDownloads(access, options);
@@ -143,7 +144,7 @@
       <AccessPicker bind:access bind:options title={title || track.metadata.title} disabled={busy} {checked} selling={false} />
       {#if failure}<p role="alert" class="editor-error">{failure}</p>{/if}
       <div class="editor-actions">
-        {#if !busy}<a class="text-button" href={close}>cancel</a>{/if}
+        {#if !busy}<a class="text-button" href={close} onclick={event => backInstead(event)}>cancel</a>{/if}
         <button class="text-button editor-save" type="submit" disabled={busy || imageBusy || (audience === 'only-you' && !detailsChanged)}>{busy ? 'saving…' : 'save'}</button>
       </div>
     </form>

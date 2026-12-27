@@ -2,6 +2,7 @@ import { PlainError, sayFailure, plainMessage } from '../plain-error.ts';
 import { findAudioGaps, moveAudioGap, type AudioGap, type GapContext } from './pds-audio-gaps.ts';
 import type { RepoRpc } from './repo-rpc.ts';
 import type { Did } from '../auth-state.ts';
+import { checkedToday, markChecked, type DeviceStore } from '../checked-today.ts';
 
 /** `already`: by the time it ran, nothing was left to move (fixed or changed elsewhere) */
 export type RowState = 'waiting' | 'moving' | 'moved' | 'already' | 'too-big' | 'no-copy' | 'failed';
@@ -32,7 +33,7 @@ export function createPdsAudioStore({ getAuth, subscribeAuth, collection, pdsEnd
   subscribeAuth: (listener: () => void) => unknown;
   collection: GapContext['collection'];
   pdsEndpoint: (did: string) => Promise<string>;
-  storage: { read(key: string): string | null; write(key: string, value: string): void };
+  storage: DeviceStore;
   /** after a move, so catalogs reload */
   onMoved?: (did: string) => void;
   fetcher?: typeof fetch;
@@ -47,7 +48,7 @@ export function createPdsAudioStore({ getAuth, subscribeAuth, collection, pdsEnd
   let snapshot: PdsAudioSnapshot;
   const listeners = new Set<() => void>();
 
-  const key = (kind: 'dismissed' | 'asked', account: string) => `plyr.pds-audio.${kind}.${account}`;
+  const key = (kind: 'dismissed' | 'asked' | 'clean', account: string) => `plyr.pds-audio.${kind}.${account}`;
   const fixable = () => gaps.filter(gap => !gap.tooBig);
   const signature = () => fixable().map(gap => gap.uri).sort().join(' ');
 
@@ -76,11 +77,14 @@ export function createPdsAudioStore({ getAuth, subscribeAuth, collection, pdsEnd
     did = owner; checked = false; finished = false; gaps = []; rows = {};
     dismissed = storage.read(key('dismissed', owner));
     asked = storage.read(key('asked', owner)) === '1';
+    // the check asks the PDS about every track, so once it finds nothing missing it rests for a day
+    if (checkedToday(storage, key('clean', owner))) { checked = true; emit(); return; }
     emit();
     try {
       const found = await findAudioGaps({ rpc: account.rpc, did: owner, collection, pds: await pdsEndpoint(owner), fetcher });
       if (mine !== run || getAuth().did !== owner) return;
       gaps = found; checked = true;
+      if (!found.length) markChecked(storage, key('clean', owner));
       emit();
     } catch {
       // a PDS that can't be read right now just means no prompt this time

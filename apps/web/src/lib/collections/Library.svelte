@@ -13,6 +13,7 @@
   import Loading from '$lib/ui/Loading.svelte';
   import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
   import { reads } from '$lib/session-reads';
+  import { deviceStore } from '$lib/storage/device-store';
   import PinnedCollection from './PinnedCollection.svelte';
   import PlaylistShelf from './PlaylistShelf.svelte';
   import { onlyYou } from './only-you';
@@ -56,6 +57,11 @@
   let liked = $state.raw<Read<Track>>(first(reads.likes));
   let uploads = $state.raw<Read<Track>>(first(reads.uploads));
   let lists = $state.raw<Read<ListSummary>>(first(reads.playlists));
+  // most accounts have no uploads, so the tile's place is only held while they load for one that had some last time
+  const uploadsKey = (did: string) => `plyr.has-uploads.${did}`;
+  const hadUploads = $derived(!!account.did && deviceStore.read(uploadsKey(account.did)) === '1');
+  $effect(() => { if (uploads.did && uploads.items) deviceStore.write(uploadsKey(uploads.did), uploads.items.length ? '1' : ''); });
+  const ownUploads = $derived(uploads.did === account.did ? uploads : undefined);
   const shelf = $derived(lists.did === account.did ? [...hidden.data, ...(lists.items ?? [])] : [...hidden.data]);
   function read<T>(did: string, source: Source<T>, set: (value: Read<T>) => void, keep: Read<T>) {
     // a re-read keeps what is drawn until the new copy lands
@@ -112,8 +118,8 @@
     {@const did = account.did}
     <div class="pinned">
       <PinnedCollection liked title="liked tracks" href="/liked" tracks={liked.did === did ? liked.items : undefined} failed={liked.did === did && liked.failed && !liked.items} retry={() => { again++; }} />
-      {#if uploads.did === did && uploads.items?.length}
-        <PinnedCollection title="your uploads" href="/portal" tracks={uploads.items} />
+      {#if ownUploads?.items ? ownUploads.items.length : hadUploads && !ownUploads?.failed}
+        <PinnedCollection title="your uploads" href="/portal" tracks={ownUploads?.items} />
       {/if}
       <EveryonesPlaylists />
     </div>
@@ -134,6 +140,7 @@
   .library { max-width: 62rem; }
   .overview { max-width: 118rem; margin-inline: 0; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .library:not(.overview) header { margin-bottom: 1rem; }
   .links { display: flex; align-items: center; gap: 0.25rem; }
   @media (min-width: 721px) { .queue-link { display: none; } }
   .pinned { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; margin-top: 1.4rem; }

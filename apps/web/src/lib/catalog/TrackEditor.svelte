@@ -19,6 +19,7 @@
   import { createPds } from '$lib/pds';
   import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
   import Loading from '$lib/ui/Loading.svelte';
+  import { backInstead, leaveEditor } from '$lib/ui/opened-from';
   import { fileSize } from '$lib/media/format';
   import { clock } from '$lib/tracks';
   import Icon from '$lib/ui/Icon.svelte';
@@ -78,6 +79,8 @@
   let saved = $state<{ status: AwaitStatus }>();
   const trackPath = $derived(`/track/${encodeURIComponent(id)}`);
   const close = $derived(trackPath);
+  // an older track's page lives at its old number
+  const aliases = $derived(track?.legacy_id ? [`/track/${track.legacy_id}`] : []);
   const cover = $derived(artwork === null ? undefined : artworkPreview ?? track?.media.artwork?.url ?? undefined);
   const coverShown = $derived(cover ? displayUrl(cover, 240, window.devicePixelRatio) : undefined);
   const locked = $derived(busy || imageBusy || confirm);
@@ -201,7 +204,7 @@
       if (audio) await uploadQueue.replaceAudio(track.record.uri, audio, title || track.metadata.title, track.media?.artwork?.url ?? undefined);
       saved = { status };
       const next = trackPathAfter(account.did!, track.record.rkey, trackPath, to);
-      if (to === 'only-you' || status === 'indexed' || status === 'deleted' || status === 'absent') await goto(next, { replaceState: true, invalidateAll: true });
+      if (to === 'only-you' || status === 'indexed' || status === 'deleted' || status === 'absent') await leaveEditor(next, next === trackPath ? aliases : []);
     } catch (error) {
       if (!live && auth.getAuth().rpc === account.rpc) toast.error(sayFailure(error, 'could not update this track.'));
       if (!current()) return;
@@ -217,7 +220,7 @@
 
 <LeaveGuard when={edited && !busy && !saved} />
 {#if loading || !revision || saved}
-  <EditorPanel title="edit track" {close} busy={busy || imageBusy}>
+  <EditorPanel title="edit track" {close} {aliases} busy={busy || imageBusy}>
     {#if loading}
       <Loading label="loading track" inline />
     {:else if saved}
@@ -311,7 +314,7 @@
     <div class="bar">
       <button type="button" class="delete" disabled={busy || conflict || imageBusy || confirm} onclick={() => { confirm = true; }}><Icon name="trash" size={17} />delete</button>
       <span class="spacer"></span>
-      {#if !busy}<a class="cancel" href={close}>cancel</a>{/if}
+      {#if !busy}<a class="cancel" href={close} onclick={event => backInstead(event, aliases)}>cancel</a>{/if}
       <button class="pill primary submit" type="submit" disabled={busy || conflict || imageBusy || confirm || !title.trim()}>{busy && !confirm ? 'saving…' : 'save'}</button>
     </div>
   </form>

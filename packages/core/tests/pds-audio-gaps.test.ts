@@ -243,3 +243,24 @@ test('switching accounts mid-move stops the old move and starts clean', async ()
   await store.check();
   assert.equal(store.snapshot.gaps.length, 0);
 });
+
+test('once nothing is missing, opening the app again that day asks the PDS nothing', async () => {
+  const { createPdsAudioStore } = await import('../src/publishing/pds-audio-store.ts');
+  const fixture = repo({ a: { title: 'kept', audioUrl: media, audioBlob: blob(presentCid) }, b: { title: 'kept too', audioUrl: media, audioBlob: blob(presentCid) } });
+  const saved = new Map<string, string>();
+  const open = async () => {
+    const { fetcher, calls } = network();
+    const store = createPdsAudioStore({ getAuth: () => ({ did: did as `did:${string}:${string}`, rpc: fixture.rpc, ready: true }), subscribeAuth: () => {}, collection, fetcher,
+      pdsEndpoint: async () => pds, storage: { read: key => saved.get(key) ?? null, write: (key, value) => { saved.set(key, value); } } });
+    await store.check();
+    return { calls: calls.length, gaps: store.snapshot.gaps.length };
+  };
+  assert.deepEqual(await open(), { calls: 2, gaps: 0 });
+  assert.deepEqual(await open(), { calls: 0, gaps: 0 });
+  // the next day it looks again, and what it finds keeps being offered on every open
+  for (const [key, at] of saved) saved.set(key, String(Number(at) - 25 * 60 * 60_000));
+  fixture.records.c = { title: 'lost', audioUrl: 'https://audio.plyr.fm/audio/c.mp3', audioBlob: blob(lostCid) };
+  fixture.cids.set('c', 'bafyreic0');
+  assert.equal((await open()).gaps, 1);
+  assert.equal((await open()).gaps, 1);
+});

@@ -2,6 +2,7 @@
   import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
   import { onMount, untrack } from 'svelte';
   import { toast } from '$lib/toast.svelte';
+  import { backInstead } from '$lib/ui/opened-from';
   import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
   import { resolve } from '$app/paths';
   import type { AwaitStatus } from '@plyr/next-core/api';
@@ -244,7 +245,7 @@
 <div class="editor">
   <header class="top">
     <h1>edit profile</h1>
-    {#if !busy}<a class="icon-button" href={profilePath} aria-label="Close"><Icon name="close" /></a>{/if}
+    {#if !busy}<a class="icon-button" href={profilePath} aria-label="Close" onclick={event => backInstead(event, [`/u/${account.did}`])}><Icon name="close" /></a>{/if}
   </header>
   {#if saved}
     <p role="status" class="state">
@@ -377,7 +378,7 @@
             <button class="text-button" type="button" onclick={() => { saved = undefined; }}>edit again</button>
             <a class="text-button" href={profilePath}>view your profile</a>
           {:else if !saved}
-            {#if !busy}<a class="text-button" href={profilePath}>cancel</a>{/if}
+            {#if !busy}<a class="text-button" href={profilePath} onclick={event => backInstead(event, [`/u/${account.did}`])}>cancel</a>{/if}
             <button class="hero-pill primary" type="submit" disabled={busy || pending || !changed || tooLong}>{busy ? 'saving…' : 'save profile'}</button>
           {/if}
         </span>

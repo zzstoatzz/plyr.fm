@@ -619,12 +619,17 @@ class Player {
 			if (!this.current) { this.play(track); return; }
 			if (next) this.#model.playNext(track); else this.#model.enqueue(track);
 		}
-		if (!quiet) toast.add(next ? `playing ${title} next` : `queued ${title}`, 'success', 3000, { label: 'view queue', run: () => { this.queueRequest++; } });
+		if (!quiet) this.#sayQueued(next ? `playing ${title} next` : `queued ${title}`);
 	}
-	enqueueCollection(tracks: Track[]) {
+	#sayQueued(words: string) {
+		toast.add(words, 'success', 3000, { label: 'view queue', run: () => { this.queueRequest++; } });
+	}
+	/** `label` names it in a toast; leave it out where the queue itself is on screen */
+	enqueueCollection(tracks: Track[], label?: string) {
 		if (!this.canEditPublicQueue) return;
 		const available = tracks.filter(track => track.record.cid && !isPrivateTrack(track));
 		if (!this.#jam?.enqueue(available)) this.#model.enqueueCollection(available);
+		if (label && available.length) this.#sayQueued(`queued ${label}`);
 	}
 	remove(index: number) {
 		if (this.liveStation) return;

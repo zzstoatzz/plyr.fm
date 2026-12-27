@@ -25,7 +25,6 @@
 	import AccessSummary from '$lib/access/AccessSummary.svelte';
 	import TrackBuy from './selling/TrackBuy.svelte';
 	import TrackActions from './listening/TrackActions.svelte';
-	import { trackTags } from './track-extras';
 	import { trackAlbum } from './catalog/track-album.svelte';
 	import { compactCount } from './listening/format';
 	import PlaybackProblem from './listening/PlaybackProblem.svelte';
@@ -50,14 +49,7 @@
 	const album = trackAlbum(() => player.liveStation || player.privateMode ? undefined : current);
 	const chapters = $derived(parseChapters(current?.metadata.description, current?.metadata.duration_seconds ?? undefined));
 	const chapter = $derived(currentChapter(chapters.chapters, player.position));
-	let fetchedTags = $state.raw<{ id: string; tags: string[] }>();
-	$effect(() => {
-		const current = player.current;
-		if (!current || current.metadata.tags != null || player.privateMode || player.liveStation) return;
-		const { id } = current;
-		void trackTags.load(id).then(tags => { fetchedTags = { id, tags }; }, () => {});
-	});
-	const tags = $derived(current?.metadata.tags ?? (current && (fetchedTags?.id === current.id ? fetchedTags.tags : trackTags.peek(current.id))) ?? []);
+	const tags = $derived(current?.metadata.tags ?? []); // lists carry none; the fresh read below does
 	const playing = $derived(player.liveStation ? player.liveListening : player.playingAnywhere);
 	const commentable = $derived(!!player.current && !player.privateMode && !player.liveStation);
 	let commentState = $state.raw(comments.snapshot());
@@ -237,12 +229,13 @@
 			{#if !player.liveStation && chapters.chapters.length}
 				<section class="chapters" aria-label="Tracklist">
 					<h2>tracklist</h2>
-					{#each chapters.chapters as item, index (item.start)}
-						<button type="button" class="text-button" aria-current={chapter === index ? 'true' : undefined} onclick={() => player.seek(item.start)}>
-							<span>{clock(item.start)}</span>{item.label}
-							{#if chapter === index && playing}<PlayingWave />{/if}
-						</button>
-					{/each}
+					<ol class="tracklist">
+						{#each chapters.chapters as item, index (item.start)}
+							<li><button type="button" class="text-button" aria-current={chapter === index ? 'true' : undefined} onclick={() => player.seek(item.start)}>
+								<span>{clock(item.start)}</span><span>{item.label}</span>{#if chapter === index && playing}<PlayingWave />{/if}
+							</button></li>
+						{/each}
+					</ol>
 				</section>
 			{/if}
 		</div>
@@ -301,8 +294,7 @@
 	.description { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); margin-top: 1rem; }
 	.chapters { margin-top: 1.25rem; }
 	h2 { font-size: var(--t-16); }
-	.chapters button { display: flex; justify-content: start; text-align: start; width: 100%; gap: 0.8rem; }
-	.chapters button span, .chapters [aria-current] { color: var(--accent); }
+	.chapters [aria-current] { color: var(--accent); }
 	@media (min-width: 800px) {
 		.sheet { max-width: 90rem; min-height: 100dvh; padding: 5.625rem 2.5rem 2.5rem; display: grid; grid-template-columns: max(10rem, min(41.25rem, calc(48vw - 3.5rem), calc(100dvh - 9rem))) minmax(0, 27.5rem); column-gap: 3.5rem; justify-content: center; align-content: center; }
 		.sheet header { position: fixed; inset: 0 1.25rem auto; height: 3.125rem; }

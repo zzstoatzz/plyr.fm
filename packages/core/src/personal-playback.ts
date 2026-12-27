@@ -117,6 +117,8 @@ export function createPersonalPlayback(options: Options) {
   let steered: { playing: boolean } | undefined;
   /** The pressed entry's audio on its way in here, so the queue taking the press doesn't start it over. */
   let arriving = '';
+  /** The entry last asked for here whose sound has yet to come, or never did: the player still holds the track before it. */
+  let unheard = '';
   /** Counts loads made here, so an overtaken load of the same entry doesn't end the newer one's wait. */
   let arrivals = 0;
   /** Counts drags of a sound playing ahead of the queue, so one made as the queue catches up still reaches it. */
@@ -284,6 +286,7 @@ export function createPersonalPlayback(options: Options) {
           const tracks = current.state.entries.map(entry => entry.track);
           if (!await playback().load(tracks, current.state.index)) return;
           await playback().loaded();
+          if (request === synchronization) unheard = '';
         }
         if (stale() || request !== synchronization || (playback().suspended || held)) return;
         const latest = current.wire;
@@ -431,7 +434,7 @@ export function createPersonalPlayback(options: Options) {
   function save() {
     const target = playback();
     if (session?.wire && mirrored !== undefined && target.keepPlaying !== mirrored) setKeepPlaying(target.keepPlaying);
-    if (session?.initialized && !target.suspended) void session.save((opening ? undefined : snapshot.restoredPosition) ?? target.position(), target.repeat, keepPlaying());
+    if (session?.initialized && !target.suspended) void session.save(unstarted() ?? (opening ? undefined : snapshot.restoredPosition) ?? target.position(), target.repeat, keepPlaying());
   }
   function tick() {
     const current = session;
@@ -560,10 +563,18 @@ export function createPersonalPlayback(options: Options) {
     if (steered && snapshot.restoredPosition !== undefined) return snapshot.restoredPosition;
     return current?.wire && !owned && !ahead ? jamPosition(current.wire, current.position(Date.now())) / 1000 : localPosition();
   }
+  /** Where the current entry will start, while the player's own position is still the track before's. */
+  function unstarted() {
+    const state = session?.state, key = state?.entries[state.index]?.key;
+    if (!key || key !== unheard || arriving !== key && playback().ready) return undefined;
+    return sought?.key === key ? sought.position : 0;
+  }
   function localPosition() {
     const pending = deferred;
     const state = session?.state;
     if (pending && state?.entries[state.index]?.key === pending.key) return pending.position;
+    const start = unstarted();
+    if (start !== undefined) return start;
     return !playback().ready && awaited(session) ? snapshot.restoredPosition ?? playback().position() : playback().position();
   }
   function forget() {
@@ -593,6 +604,7 @@ export function createPersonalPlayback(options: Options) {
       if (!ready || !active()) return;
       await playback().loaded();
       if (!active()) return;
+      unheard = '';
       await playback().seek((deferred?.key === pending.key ? deferred : pending).position);
       if (!active()) return;
       forget();
@@ -738,7 +750,7 @@ export function createPersonalPlayback(options: Options) {
     const arrival = ++arrivals, here = () => arriving === key && arrival === arrivals;
     synchronization++;
     loaded = '';
-    arriving = key;
+    arriving = unheard = key;
     void playback().load(entries.map(entry => entry.track), at).then(async ready => {
       while (ready && here() && sought?.key === key) {
         const { position } = sought;
@@ -749,6 +761,7 @@ export function createPersonalPlayback(options: Options) {
       }
       if (!here()) return;
       arriving = '';
+      if (ready) unheard = '';
       if (opening === key) opened();
       if (sought?.key === key) {
         update('restoredPosition', undefined);

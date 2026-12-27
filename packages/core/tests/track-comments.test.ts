@@ -171,3 +171,34 @@ test('an unsent comment stays with its track and its account until it is posted'
   assert.equal(store.draft(track.id).text, '');
   stop();
 });
+
+test('an unsent comment is still there after a reload, only for the account that wrote it', () => {
+  const saved = new Map<string, string>();
+  const storage = { read: (key: string) => saved.get(key) ?? null, write: (key: string, value: string) => { saved.set(key, value); } };
+  let did: string | null = listener.did;
+  const open = () => createTrackComments({
+    api: { async artist() { return listener; }, async trackComments() { return { object: 'list', data: [], has_more: false, comments_enabled: true }; } },
+    getAuth: () => ({ did, handle: listener.handle, rpc: {} }),
+    createPds: () => ({ newCommentAttempt() { return { rkey: '1', createdAt: '' }; }, async comment() { throw new Error('unused'); }, async deleteComment() {} }),
+    storage
+  });
+  open().setDraft(track.id, { text: 'half a thought', at: 14_000 });
+  // a page opens signed out and learns who it is a moment later
+  did = null;
+  const reopened = open();
+  assert.equal(reopened.draft(track.id).text, '');
+  did = listener.did;
+  assert.deepEqual(reopened.draft(track.id), { text: 'half a thought', at: 14_000 });
+  did = 'did:plc:someone-else';
+  assert.equal(open().draft(track.id).text, '');
+  open().setDraft(track.id, { text: 'mine', at: 1 });
+  did = listener.did;
+  assert.equal(open().draft(track.id).text, '', 'another account writing here clears the first one’s words');
+  open().setDraft(track.id, { text: 'sent', at: 1 });
+  open().setDraft(track.id, { text: '' });
+  assert.equal(open().draft(track.id).text, '');
+  for (const broken of ['{', 'null', '[]', '{"did":"did:plc:listener","drafts":[[1,2],["track",null]]}']) {
+    saved.set([...saved.keys()][0], broken);
+    assert.equal(open().draft(track.id).text, '');
+  }
+});

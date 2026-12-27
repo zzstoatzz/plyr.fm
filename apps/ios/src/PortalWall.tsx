@@ -40,7 +40,7 @@ export const PortalWall = memo(function PortalWall({ tracks, months, badge, onPi
     if (stack?.kind !== 'album' && stack?.kind !== 'batch') return null;
     return <View style={[styles.album, { borderColor: theme.line, backgroundColor: theme.surface }]}>
       <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '700' }}>{stack.kind === 'album' ? stack.name : `uploaded ${stack.label}`}</Text>
-      <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{stack.kind === 'album' ? `album · ${stack.tracks.length} tracks this month` : `${stack.tracks.length} tracks at once`}</Text>
+      <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{stack.kind === 'album' ? `album · ${stack.tracks.length} ${stack.tracks.length === 1 ? 'track' : 'tracks'} this month` : `${stack.tracks.length} ${stack.tracks.length === 1 ? 'track' : 'tracks'} at once`}</Text>
       {stack.tracks.map((track, index) => {
         const mark = badge(track);
         return <Pressable key={track.record.uri} accessibilityRole="link" accessibilityLabel={[track.metadata.title, mark?.label].filter(Boolean).join(', ')} onPress={() => onPick(track)}
@@ -86,7 +86,7 @@ function WallTile({ item, size, open, badge, onPress }: { item: WallItem; size: 
   const mark = wallMark(item, badge);
   const plays = item.kind === 'track' ? item.track.metrics.play_count : 0;
   const big = item.kind === 'track' && item.big;
-  const label = item.kind === 'album' ? [item.name, 'album', `${item.tracks.length} tracks`, mark?.label].filter(Boolean).join(', ')
+  const label = item.kind === 'album' ? [item.name, 'album', `${item.tracks.length} ${item.tracks.length === 1 ? 'track' : 'tracks'}`, mark?.label].filter(Boolean).join(', ')
     : item.kind === 'batch' ? [`${item.tracks.length} uploads on ${item.label}`, mark?.label].filter(Boolean).join(', ')
       : item.kind === 'more' ? `show ${item.count} more from ${monthLabel(item.month)}`
         : [title, mark?.label, plays && `${plays} ${plays === 1 ? 'play' : 'plays'}`].filter(Boolean).join(', ');

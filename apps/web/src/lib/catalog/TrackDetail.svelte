@@ -213,11 +213,11 @@
 						<h2 id="track-notes">notes</h2>
 						{#if chapterList.prose}<p class="description"><LinkedText text={chapterList.prose} /></p>{/if}
 						{#if chapterList.chapters.length}
-							<ol class="chapters" aria-label="Tracklist">
+							<ol class="tracklist" aria-label="Tracklist">
 								{#each chapterList.chapters as chapter (chapter.start)}
 									<li>
-										{#if canDiscuss}<button type="button" class="text-button" onclick={() => playFrom(chapter.start)} disabled={!player.canPlayFrom(track)}><span>{clock(chapter.start)}</span>{chapter.artist ? chapter.artist + ' — ' : ''}{chapter.title}</button>
-										{:else}<span class="chapter"><span>{clock(chapter.start)}</span>{chapter.artist ? chapter.artist + ' — ' : ''}{chapter.title}</span>{/if}
+										{#if canDiscuss}<button type="button" class="text-button" onclick={() => playFrom(chapter.start)} disabled={!player.canPlayFrom(track)}><span>{clock(chapter.start)}</span><span>{chapter.artist ? chapter.artist + ' — ' : ''}{chapter.title}</span></button>
+										{:else}<div><span>{clock(chapter.start)}</span><span>{chapter.artist ? chapter.artist + ' — ' : ''}{chapter.title}</span></div>{/if}
 									</li>
 								{/each}
 							</ol>
@@ -295,9 +295,6 @@
 	.faces > :global(*) { width: 1.75rem; border-radius: 50%; overflow: hidden; margin-left: -0.45rem; box-shadow: 0 0 0 2px var(--bg, var(--surface)); }
 	.faces > :global(*:first-child) { margin-left: 0; }
 	.description { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); line-height: 1.6; }
-	.chapters { list-style: none; margin: 0; padding: 0; }
-	.chapters button, .chapter { display: flex; gap: 0.75rem; width: 100%; min-height: 2.5rem; align-items: center; padding-inline: 0.5rem; margin-inline: -0.5rem; text-align: start; border-radius: 0.5rem; }
-	.chapters button span, .chapter span { color: var(--accent); font-variant-numeric: tabular-nums; min-width: 2.6rem; }
 	/* only-you and people-you-choose tracks never grow shelves below, so the stage sits mid-screen where their loader was */
 	@media (min-width: 721px) { .detail.alone { min-height: calc(100dvh - var(--chrome-bottom, 0px)); align-content: center; } }
 	@media (max-width: 720px) {

@@ -1,14 +1,15 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import Icon from '$lib/ui/Icon.svelte';
+  import { backInstead } from '$lib/ui/opened-from';
 
-  let { title, close, children, busy = false }: { title: string; close: string; children: Snippet; busy?: boolean } = $props();
+  let { title, close, aliases, children, busy = false }: { title: string; close: string; /** other addresses of the page `close` leads to */ aliases?: string[]; children: Snippet; busy?: boolean } = $props();
 </script>
 
 <div class="editor">
   <header>
     <h1>{title}</h1>
-    {#if !busy}<a class="icon-button" href={close} aria-label="Close"><Icon name="close" /></a>{/if}
+    {#if !busy}<a class="icon-button" href={close} aria-label="Close" onclick={event => backInstead(event, aliases)}><Icon name="close" /></a>{/if}
   </header>
   {@render children()}
 </div>

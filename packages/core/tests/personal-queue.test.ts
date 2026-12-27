@@ -371,6 +371,7 @@ test('a suspended device-only queue restores its own position and ignores the ot
   try {
     await tick();
     model.play(track);
+    await tick(); // it plays, at 9 s
     model.suspend();
     target.suspended = true;
     position = 46;

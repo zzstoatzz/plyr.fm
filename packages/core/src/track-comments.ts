@@ -1,6 +1,7 @@
 import { PlainError } from './plain-error.ts';
 import type { Artist, Track, TrackComment, TrackCommentPage } from './api.ts';
 import type { createPublicPds } from './pds.ts';
+import type { DeviceStore } from './checked-today.ts';
 
 export const MAX_COMMENT_BYTES = 1000;
 /** `enabled` stays false until the server says the artist opted in, so nothing invites a comment the artist didn't ask for. */
@@ -21,17 +22,35 @@ interface Options<Account extends CommentAccount> {
   };
   getAuth(): Account;
   createPds(account: NoInfer<Account>): CommentWriter;
+  /** where unsent words wait out a reload or a restart */
+  storage?: DeviceStore;
 }
 
-export function createTrackComments<Account extends CommentAccount>({ api, getAuth, createPds }: Options<Account>) {
+const DRAFTS_KEY = 'plyr.comment-drafts';
+
+/** the unsent comments kept from before a reload; anything unreadable is nothing */
+function keptDrafts(text: string | null | undefined): { did: string | null; drafts: Map<string, CommentDraft> } {
+  const drafts = new Map<string, CommentDraft>();
+  try {
+    const stored = JSON.parse(text ?? 'null') as { did?: unknown; drafts?: unknown } | null;
+    if (typeof stored?.did !== 'string' || !Array.isArray(stored.drafts)) return { did: null, drafts };
+    for (const [id, draft] of stored.drafts as [unknown, Partial<CommentDraft> | null][]) {
+      if (typeof id === 'string' && typeof draft?.text === 'string' && draft.text) drafts.set(id, { text: draft.text, at: typeof draft.at === 'number' ? draft.at : undefined });
+    }
+    return { did: stored.did, drafts };
+  } catch { return { did: null, drafts: new Map() }; }
+}
+
+export function createTrackComments<Account extends CommentAccount>({ api, getAuth, createPds, storage }: Options<Account>) {
   interface Entry { server?: TrackComment[]; enabled: boolean; error: boolean; loading: boolean; again?: boolean; mine: TrackComment[]; removed: Set<string>; snapshot: Snapshot }
   const entries = new Map<string, Entry>();
   const listeners = new Map<string, Set<() => void>>();
   const profiles = new Map<string, Promise<Artist | undefined>>();
   const attempts = new Map<string, ReturnType<CommentWriter['newCommentAttempt']>>();
 
-  const drafts = new Map<string, CommentDraft>();
-  let writing: string | null = null;
+  const kept = keptDrafts(storage?.read(DRAFTS_KEY));
+  const drafts = kept.drafts;
+  let writing = kept.did;
 
   const byTime = (a: TrackComment, b: TrackComment) => a.timestamp_ms - b.timestamp_ms || a.created_at.localeCompare(b.created_at) || a.record.uri.localeCompare(b.record.uri);
 
@@ -59,6 +78,7 @@ export function createTrackComments<Account extends CommentAccount>({ api, getAu
     const { did } = getAuth();
     if (writing !== did) { drafts.clear(); writing = did; }
     if (next.text) drafts.set(id, next); else drafts.delete(id);
+    storage?.write(DRAFTS_KEY, JSON.stringify({ did, drafts: [...drafts] }));
     tell(id);
   }
 

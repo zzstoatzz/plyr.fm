@@ -22,6 +22,7 @@
 	import { pressMenu } from '$lib/listening/press-menu';
 	import { oneTimeHint } from '$lib/hints.svelte';
 	import { faces, lookUp } from '$lib/account/faces.svelte';
+	import { noteNavigation } from '$lib/ui/opened-from';
 	import { pdsAudio } from '$lib/account/pds-audio.svelte';
 	import { createDockPull } from '$lib/dock-pull';
 	import { navCollapsed, setNavCollapsed } from '$lib/nav';
@@ -125,8 +126,10 @@
 	// a sheet on top of now playing takes the press first
 	backCloses(() => !!dialog?.open && !document.querySelector('dialog[open]:not(.now-sheet)'), () => nowPlayingView?.dismiss());
 	let arrivedInApp = false;
-	afterNavigate(({ from, to }) => {
-		arrivedInApp = !!from;
+	afterNavigate(navigation => {
+		const { from, to, type } = navigation;
+		noteNavigation(navigation);
+		arrivedInApp = type !== 'enter';
 		if (from && dialog?.open) nowPlayingView?.dismiss();
 		if (to?.url.pathname !== resolve('/search')) {
 			if (searchReturn && searchReturn.url.href === to?.url.href) searchReturn.restoreFocus();

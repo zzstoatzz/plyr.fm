@@ -179,3 +179,60 @@ test('two quick skips load the track that stays once, even when the first one la
     assert.deepEqual(loads.slice(before), ['pressed', 'later']);
   } finally { for (const open of waiting) open(); stop(); }
 });
+
+/** A signed-out tab: its queue lives only here. `opening` is how the next load goes. */
+async function signedOutTab() {
+  const saved: { state: { entries: { key: string; track: Track }[]; index: number }; position: number }[] = [], progress: { key: string; position: number }[] = [];
+  let sound = { at: 0, playing: false }, opening: () => Promise<boolean> = async () => true, ids = 0;
+  const target: PersonalPlaybackTarget = {
+    ready: true, suspended: false, repeat: 'off', keepPlaying: false,
+    position: () => sound.at, duration: () => 60, playing: () => sound.playing, listen: () => undefined, carry: () => {},
+    load: async () => { target.ready = false; if (!await opening()) return false; sound = { at: 0, playing: false }; return target.ready = true; },
+    loaded: async () => {}, seek: async at => { sound.at = at; },
+    play: () => { sound.playing = true; }, pause: () => { sound.playing = false; }, setQueue: () => {}, setRepeat: () => {}, error: () => {},
+  };
+  const model = createPersonalPlayback({
+    target: () => target, account: () => ({ did: null, ready: true, accountSync: false }), id: () => `id-${ids++}`,
+    storage: { load: async () => null, loadMutations: async () => [], saveMutations: async (_, entries) => entries,
+      save: async (_, checkpoint) => { saved.push(checkpoint); }, progress: async (_, place) => { progress.push(place); } },
+    consumeLogin: () => false, socket: () => new Socket(),
+    resolve: async () => ({ data: [old, pressed, later], missing: [] }), recent: async () => ({ object: 'list', data: [], has_more: false }),
+  });
+  const stop = model.start();
+  await settle();
+  model.play(old);
+  await settle();
+  sound.at = 24;
+  /** What closing the app now would open again. */
+  const kept = async () => { model.save(); model.tick(); await settle(); const { state, position } = saved.at(-1)!, { key, track } = state.entries[state.index];
+    return { track: track.metadata.title, saved: position, progress: progress.filter(place => place.key === key).at(-1)?.position }; };
+  return { model, kept, sound: () => sound, load: (next: typeof opening) => { opening = next; }, stop: () => stop?.() };
+}
+
+test('a song still loading is kept at its start, not at the place of the song before it', async () => {
+  const tab = await signedOutTab();
+  assert.deepEqual(await tab.kept(), { track: 'old', saved: 24, progress: 24 });
+  let here = (_: boolean) => {};
+  tab.load(() => new Promise(resolve => { here = resolve; }));
+  tab.model.play(pressed);
+  assert.deepEqual(await tab.kept(), { track: 'pressed', saved: 0, progress: 0 });
+  here(true);
+  await settle();
+  tab.sound().at = 7;
+  assert.deepEqual(await tab.kept(), { track: 'pressed', saved: 7, progress: 7 });
+  tab.stop();
+});
+
+test('a song that could not load is kept at its start, and a later try at it keeps its own place', async () => {
+  const tab = await signedOutTab();
+  tab.load(async () => false);
+  tab.model.play(pressed);
+  await settle();
+  assert.deepEqual(await tab.kept(), { track: 'pressed', saved: 0, progress: 0 });
+  tab.load(async () => true);
+  tab.model.select(0);
+  await settle();
+  tab.sound().at = 12;
+  assert.deepEqual(await tab.kept(), { track: 'pressed', saved: 12, progress: 12 });
+  tab.stop();
+});

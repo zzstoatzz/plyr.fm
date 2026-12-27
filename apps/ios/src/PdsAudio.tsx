@@ -8,7 +8,7 @@ import type { AudioGap } from '@plyr/next-core/publishing/pds-audio-gaps';
 import { apology, createPdsAudioStore, gapReason, gapSize, movingCopy, offerCopy, resultCopy, sheetCopy } from '@plyr/next-core/publishing/pds-audio-store';
 import { getAuth, subscribeAuth, useAuth } from './auth-state';
 import { NSID } from './config';
-import { readLocal, writeLocal } from './storage';
+import { deviceStore } from './storage';
 import { useAppearance } from './appearance';
 import { Cover } from './CatalogPieces';
 import { Check, CloudArrowUp, Info, UploadSimple, X } from './icons';
@@ -20,7 +20,7 @@ const store = createPdsAudioStore({
   getAuth, subscribeAuth,
   collection: NSID.track as `${string}.${string}.${string}`,
   pdsEndpoint,
-  storage: { read: readLocal, write: writeLocal },
+  storage: deviceStore,
   onMoved: did => catalogChanged(did, 'tracks')
 });
 

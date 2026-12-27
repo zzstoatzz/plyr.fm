@@ -380,8 +380,19 @@ async function verify(browser, origin, width, scheme) {
     await dialog.waitFor({ state: 'hidden' });
     assert.ok(await opener.evaluate(node => node === document.activeElement), 'Escape returns focus to the dock');
     await continuity();
+    // a track page draws the same tracklist: times start in one column and titles in the next, whatever their length
+    await page.goto(`${origin}/track/${chaptered.id}`);
+    const rows = page.getByTestId('track-notes').getByRole('listitem');
+    await rows.first().waitFor();
+    const starts = await rows.evaluateAll(rows => rows.map(row => [...row.querySelectorAll('span')].map(part => {
+      const words = document.createRange();
+      words.selectNodeContents(part);
+      return Math.round(words.getBoundingClientRect().left);
+    })));
+    assert.equal(starts.length, 3);
+    for (const start of starts) assert.deepEqual(start, starts[0], 'the tracklist lines up');
     assert.deepEqual(errors, []);
-    console.log(`${width}px ${scheme}: player layout, scrub, chapter wheel, gesture arbitration, Escape and continued audio passed`);
+    console.log(`${width}px ${scheme}: player layout, tracklist, scrub, chapter wheel, gesture arbitration, Escape and continued audio passed`);
   } finally {
     await context.close();
   }

@@ -97,7 +97,7 @@
 						</button>
 						<div class="labels">
 							<strong>{starter.key === 'playlist' && typeof stack === 'object' ? stack.label : starter.title}</strong>
-							<span class="subtle">{typeof stack === 'object' ? `${stack.tracks.length} tracks · ${starter.subtitle}` : starter.subtitle}</span>
+							<span class="subtle">{typeof stack === 'object' ? `${stack.tracks.length} ${stack.tracks.length === 1 ? 'track' : 'tracks'} · ${starter.subtitle}` : starter.subtitle}</span>
 						</div>
 						{#if starter.key === 'playlist'}
 							<button class="icon-button" type="button" aria-label="Pick another playlist" title="pick another playlist" onclick={() => queueSuggestions.reloadStack(starter.key)}><Icon name="refresh" size={16} /></button>

@@ -3,16 +3,14 @@ import { pdsEndpoint } from '@plyr/next-core/identity';
 import { createPdsAudioStore, type PdsAudioSnapshot } from '@plyr/next-core/publishing/pds-audio-store';
 import { auth } from '$lib/auth';
 import { authConfig } from '$lib/auth-config';
+import { deviceStore } from '$lib/storage/device-store';
 
 const store = createPdsAudioStore({
   getAuth: auth.getAuth,
   subscribeAuth: auth.subscribe,
   collection: authConfig.NSID.track as `${string}.${string}.${string}`,
   pdsEndpoint,
-  storage: {
-    read(key) { try { return localStorage.getItem(key); } catch { return null; } },
-    write(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } }
-  },
+  storage: deviceStore,
   onMoved: did => catalogChanged(did, 'tracks')
 });
 

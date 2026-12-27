@@ -156,6 +156,13 @@ input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px colo
 .primary-button { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 /* a drawing keeps its colors on the disc the player bar has; on the accent they could vanish */
 .primary-button:has(> .doodle:not(.shape)) { background: var(--text); color: var(--bg); box-shadow: none; }
+/* times in one column and titles in the next, however wide the longest time; a title that wraps stays in its own */
+.tracklist { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; list-style: none; margin: 0 -0.5rem; padding: 0; text-align: start; }
+.tracklist > li, .tracklist > li > :is(button, div) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.tracklist > li > :is(button, div) { justify-content: stretch; align-content: center; place-items: baseline start; gap: 0; min-height: 2.75rem; padding: 0.5rem; text-align: start; overflow-wrap: anywhere; }
+/* the gap goes with the time and the bars, so a row without bars loses no width to them */
+.tracklist > li > * > :first-child { margin-inline-end: 0.75rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+.tracklist .playing-wave { margin-inline-start: 0.75rem; align-self: center; }
 .subtle { color: var(--muted); }
 @media (pointer: coarse) { html.held { overflow: hidden; } }
 .truncate { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

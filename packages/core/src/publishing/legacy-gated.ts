@@ -32,6 +32,9 @@ export async function legacyAudience(gate: unknown): Promise<{ audience: Audienc
   return { audience: 'supporters', rules: await choiceRules({ closed: true, ways }) };
 }
 
+/** remembers on a device that an account has none left, so its whole track list isn't read on every open */
+export const legacyGatedKey = (did: string) => `plyr.legacy-gated.none.${did}`;
+
 export async function findLegacyGated(rpc: RepoRpc, did: Did, collection: `${string}.${string}.${string}`): Promise<LegacyGated[]> {
   const found: LegacyGated[] = [];
   let cursor: string | undefined;

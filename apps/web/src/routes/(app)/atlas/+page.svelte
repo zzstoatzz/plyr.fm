@@ -99,7 +99,7 @@
 			if (!active) return;
 			map ??= mountAtlas(canvas, {
 				onHover: (point, x, y) => { if (maker && point && matchMedia('(pointer: coarse)').matches) { chosen = point; tooltip = undefined; return; } tooltip = point ? place(x, y, point.title, `${point.artist} · ${point.plays} ${point.plays === 1 ? 'play' : 'plays'}`) : undefined; },
-				onHoverArtist: (artist, x, y) => { tooltip = artist ? place(x, y, artist.name, `@${artist.handle} · ${artist.count} tracks`) : undefined; },
+				onHoverArtist: (artist, x, y) => { tooltip = artist ? place(x, y, artist.name, `@${artist.handle} · ${artist.count} ${artist.count === 1 ? 'track' : 'tracks'}`) : undefined; },
 				onActivate: point => { if (maker) chosen = point; else void play(point.id, point.title); },
 				onMove: () => { moved = true; },
 				onActivateArtist: artist => { void goto(resolve('/(app)/u/[actor]', { actor: artist.handle || artist.did })); }

@@ -3,8 +3,9 @@ import { createTrackComments, type CommentDraft, type Snapshot } from '@plyr/nex
 import { api } from './api-client';
 import { getAuth } from './auth-state';
 import { createPds } from './pds';
+import { deviceStore } from './storage';
 
-const { subscribe, snapshot, hasLoaded, loadComments, addComment, removeComment, refresh: refreshComments, draft, setDraft } = createTrackComments({ api, getAuth, createPds });
+const { subscribe, snapshot, hasLoaded, loadComments, addComment, removeComment, refresh: refreshComments, draft, setDraft } = createTrackComments({ api, getAuth, createPds, storage: deviceStore });
 export { addComment, removeComment, refreshComments };
 
 export function useCommentDraft(id: string): [CommentDraft, (next: CommentDraft) => void] {

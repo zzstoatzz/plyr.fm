@@ -154,6 +154,12 @@ async function screen(browser, phone, scheme) {
     await dock.getByRole('button', { name: 'Play', exact: true }).waitFor();
     const position = Number(await dock.getByRole('slider', { name: 'Playback position' }).inputValue());
     assert.ok(left >= 11 && position >= left - 1 && position <= latest, `reload restores the seek position without autoplay: left at ${left}, back at ${position}`);
+    if (phone) {
+      // opened from a link, there is no page of ours behind the queue to go back to
+      await page.goto(origin + '/queue');
+      await dock.getByRole('button', { name: 'Queue', exact: true }).click();
+      await page.waitForURL(origin + '/', { timeout: 5000 });
+    }
     await page.goto(origin); const hero = page.getByTestId('home-featured'), heroPlay = hero.getByRole('button', { name: /^Play / }), heroPause = hero.getByRole('button', { name: /^Pause / }); await heroPlay.click(); await heroPause.click(); await heroPlay.waitFor({ timeout: 5000 }); const heroBox = await hero.boundingBox(); await page.mouse.click(heroBox.x + heroBox.width - 24, heroBox.y + heroBox.height - 24); await page.waitForURL(url => url.pathname.startsWith('/u/'));
     for (const [path, thing] of [['/u/missing.example', 'artist'], ['/album/alb_missing', 'album'], ['/playlist/pls_missing', 'playlist'], ['/track/missing-track', 'track']]) {
       await page.goto(origin + path); await page.getByRole('heading', { name: '404', exact: true }).waitFor();
@@ -364,6 +370,7 @@ async function collectionControls(browser, phone, scheme) {
     await page.getByRole('heading', { name: title, exact: true }).waitFor();
     await page.getByText('track unavailable', { exact: true }).waitFor();
     await page.getByRole('button', { name: `Add ${title} to queue`, exact: true }).click();
+    await page.getByText(`queued ${title}`, { exact: true }).waitFor({ timeout: 5000 });
     const navigation = page.getByRole('navigation', { name: 'Main navigation' });
     if (phone) {
       await navigation.getByRole('link', { name: 'library', exact: true }).click();

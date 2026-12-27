@@ -87,7 +87,7 @@
           </li>
           {#if (item.kind === 'album' || item.kind === 'batch') && opened === key}
             <li class="album-open">
-              {#if item.kind === 'album'}<div><b>{item.name}</b><small>album · {item.tracks.length} tracks this month</small></div>
+              {#if item.kind === 'album'}<div><b>{item.name}</b><small>album · {item.tracks.length} {item.tracks.length === 1 ? 'track' : 'tracks'} this month</small></div>
               {:else}<div><b>uploaded {item.label}</b><small>{item.tracks.length} tracks at once</small></div>{/if}
               <ol>
                 {#each item.tracks as track, index (track.record.uri)}

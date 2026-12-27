@@ -113,7 +113,7 @@
 	}
 	function addToQueue() {
 		queueRequest = list.record.uri;
-		player.enqueueCollection(tracks);
+		player.enqueueCollection(tracks, title);
 	}
 </script>
 

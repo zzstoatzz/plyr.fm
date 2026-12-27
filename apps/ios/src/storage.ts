@@ -8,6 +8,7 @@ export function readLocal(key: string): string | null {
 export function writeLocal(key: string, value: string) {
 	storage.set(key, value);
 }
+export const deviceStore = { read: readLocal, write: writeLocal };
 export function removeLocal(key: string) {
 	storage.remove(key);
 }

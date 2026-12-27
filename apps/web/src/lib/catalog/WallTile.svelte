@@ -18,7 +18,7 @@
   const mark = $derived(badge && wallMark(item, badge));
   const plays = $derived(item.kind === 'track' ? item.track.metrics.play_count : 0);
   const label = $derived(
-    item.kind === 'album' ? [item.name, 'album', `${item.tracks.length} tracks`, mark?.label].filter(Boolean).join(', ')
+    item.kind === 'album' ? [item.name, 'album', `${item.tracks.length} ${item.tracks.length === 1 ? 'track' : 'tracks'}`, mark?.label].filter(Boolean).join(', ')
       : item.kind === 'batch' ? [`${item.tracks.length} uploads on ${item.label}`, mark?.label].filter(Boolean).join(', ')
         : item.kind === 'more' ? `show ${item.count} more from ${monthLabel(item.month)}`
           : [title, mark?.label, plays && `${plays} ${plays === 1 ? 'play' : 'plays'}`].filter(Boolean).join(', '));

@@ -3,8 +3,9 @@ import { api } from '$lib/api';
 import { auth } from '$lib/auth';
 import { blockedSet, subscribeBlocked } from '$lib/blocked-accounts';
 import { createPds } from '$lib/pds';
+import { tabStore } from '$lib/storage/device-store';
 
-const store = createTrackComments({ api, getAuth: auth.getAuth, createPds });
+const store = createTrackComments({ api, getAuth: auth.getAuth, createPds, storage: tabStore });
 
 /** track comments without the accounts the listener blocked, as in the iOS app; a block takes theirs away at once */
 export const comments = {

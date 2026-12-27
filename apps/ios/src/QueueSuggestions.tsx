@@ -150,7 +150,7 @@ export function QueueStarters() {
             <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '700' }}>
               {starter.key === 'playlist' && ready ? stack.label : starter.title}</Text>
             <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12.5 * theme.scale }}>
-              {ready ? `${stack.tracks.length} tracks · ${starter.subtitle}` : starter.subtitle}</Text>
+              {ready ? `${stack.tracks.length} ${stack.tracks.length === 1 ? 'track' : 'tracks'} · ${starter.subtitle}` : starter.subtitle}</Text>
           </View>
           {starter.key === 'playlist' && <Pressable accessibilityRole="button" accessibilityLabel="Pick another playlist" onPress={() => queueSuggestions.reloadStack(starter.key)} hitSlop={4} style={styles.icon}>
             <ArrowClockwise size={16} color={theme.muted} />

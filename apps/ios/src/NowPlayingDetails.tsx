@@ -14,7 +14,6 @@ import { useBuyLinks } from './selling/storefront';
 import type { Track } from '@plyr/next-core/api';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { useAppearance } from './appearance';
-import { trackTags } from './track-extras';
 import { Cover, Row, artistName } from './CatalogPieces';
 import { Marquee } from './Marquee';
 import { Prose, Text } from './Text';
@@ -79,14 +78,8 @@ export function NowPlayingDetails({ track, plays, navigate, position, playing, s
 /** The track's tags; each opens home filtered to it. Now playing and the track page both show them. */
 export function Tags({ track, navigate, centered, testID = 'now-playing-tags' }: { track: Track; navigate: (target: Href) => void; centered?: boolean; testID?: string }) {
   const theme = useAppearance();
-  const [fetched, setFetched] = useState<{ id: string; tags: string[] }>();
-  useEffect(() => {
-    if (track.metadata.tags != null) return;
-    let live = true;
-    trackTags.load(track.id).then(tags => { if (live) setFetched({ id: track.id, tags }); }, () => {});
-    return () => { live = false; };
-  }, [track.id, track.metadata.tags]);
-  const tags = track.metadata.tags ?? (fetched?.id === track.id ? fetched.tags : trackTags.peek(track.id) ?? []);
+  // lists carry none; a track shown on its own has been read again and does
+  const tags = track.metadata.tags ?? [];
   if (!tags.length) return null;
   return <View testID={testID} style={[styles.tags, centered && styles.centered]}>
     {tags.map(name => {

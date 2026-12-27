@@ -1,3 +1,4 @@
+const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const pds='http://localhost:5197';
@@ -20,6 +21,16 @@ async function fixtureAccounts(names) {
  }
 
  return accounts;
+}
+// fetch() rewrites sec-fetch-mode, and the account server refuses a sign-in page that wasn't opened as one
+function toPds(address,method,headers,body) {
+  return new Promise((resolve,reject)=>{
+   const request=http.request('http://localhost:5197'+address,{method,headers:{...headers,'accept-encoding':'identity'}},async response=>{
+    try { resolve({status:response.statusCode,headers:response.headers,body:Buffer.concat(await response.toArray())}); } catch(error) { reject(error); }
+   });
+   request.on('error',reject);
+   request.end(body ?? undefined);
+  });
 }
 async function fixturePage(browser,accounts,options={}) {
   const origin=options.origin||'https://plyr.fm';
@@ -49,24 +60,24 @@ async function fixturePage(browser,accounts,options={}) {
    const headers=await req.allHeaders();
    delete headers.host;
    headers['sec-fetch-site'] ??= url.pathname === '/oauth/authorize' && req.isNavigationRequest() ? 'cross-site' : 'same-origin';
+   headers['sec-fetch-mode'] ??= req.isNavigationRequest() ? 'navigate' : req.resourceType() === 'fetch' ? 'cors' : 'no-cors';
+   headers['sec-fetch-dest'] ??= req.isNavigationRequest() ? 'document' : req.resourceType() === 'fetch' ? 'empty' : req.resourceType();
    headers['x-forwarded-proto'] = 'https';
    delete headers['content-length'];
-   const response=await fetch('http://localhost:5197'+url.pathname+url.search,{
-    method:req.method(),headers,body:req.postDataBuffer() ?? undefined,redirect:'manual'
-   });
+   const response=await toPds(url.pathname+url.search,req.method(),headers,req.postDataBuffer());
    options.onPdsResponse?.(url.pathname,response.status);
-   if(response.ok && options.discardPdsResponse?.(url.pathname)) { await response.arrayBuffer(); await route.abort('failed'); return; }
-   const location=response.headers.get('location');
+   if(response.status<300 && options.discardPdsResponse?.(url.pathname)) { await route.abort('failed'); return; }
+   const {location,'set-cookie':cookies,...out}=response.headers;
    const destination=location ? new URL(location, url) : undefined;
    if ([302, 303].includes(response.status) && destination && [origin, url.origin].includes(destination.origin)) {
-    const cookie=response.headers.get('set-cookie');
-    await route.fulfill({status:200,contentType:'text/html',headers:cookie?{'set-cookie':cookie}:{},body:'<script>location.replace('+JSON.stringify(destination.href)+')</script>'});
+    await route.fulfill({status:200,contentType:'text/html',headers:cookies?{'set-cookie':cookies.join('\n')}:{},body:'<script>location.replace('+JSON.stringify(destination.href)+')</script>'});
     return;
    }
-   const out=Object.fromEntries(response.headers);
-   delete out['content-encoding'];
+   if(cookies) out['set-cookie']=cookies.join('\n');
+   if(location) out.location=location;
    delete out['content-length'];
-   await route.fulfill({status:response.status,body:Buffer.from(await response.arrayBuffer()),headers:out});
+   delete out['transfer-encoding'];
+   await route.fulfill({status:response.status,body:response.body,headers:out});
   });
   if(options.preferences) await context.addInitScript(({prefs,once})=>{if(!once||!localStorage.getItem('plyr-next:prefs'))localStorage.setItem('plyr-next:prefs',JSON.stringify(prefs));},{prefs:options.preferences,once:options.seedPreferencesOnce});
   if(options.blockMetricWrites !== false || origin !== 'https://plyr.fm') await context.route('https://api.plyr.fm/**', async route => {
@@ -96,10 +107,10 @@ async function authorizeFixture(page,accounts,handle) {
   await page.getByRole('button',{name:/^(sign in|continue at .+)$/i}).last().click();
   await page.waitForURL('https://pds.fixture.test/**').catch(async error => { console.log(await page.locator('body').innerText()); throw error; });
   const password = page.locator('input[name=password]');
-  if (!await password.isVisible()) {
-    const showPassword = page.getByRole('link', { name: 'Use password' });
-    if (await showPassword.isVisible()) await showPassword.click();
-  }
+  // the sign-in page draws itself late, and may offer a passkey first
+  const showPassword = page.getByRole('link', { name: 'Use password' });
+  await password.or(showPassword).first().waitFor();
+  if (!await password.isVisible()) await showPassword.click();
   await password.fill(accounts[handle].pass);
   const providerSignIn = page.getByRole('button', { name: 'Sign in', exact: true });
   if (await providerSignIn.isVisible()) await providerSignIn.click();
