@@ -20,4 +20,4 @@ steps:
   - name: install
     command: .tangled/ci/box run 'bun install --frozen-lockfile'
   - name: deploy
-    command: .tangled/ci/box run -e EXPO_TOKEN .tangled/ci/deploy/ota
+    command: .tangled/ci/box run -e EXPO_CI_TOKEN .tangled/ci/deploy/ota
