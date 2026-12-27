@@ -734,7 +734,9 @@ class Player {
 		this.#embedAnalysis?.activate();
 		if (this.#audio) return this.#audio;
 		const audio = new Audio();
-		audio.preload = 'auto';
+		// a tab that isn't playing gets its song ready and lets go of the download: Chrome's tabs share one connection to
+		// plyr.fm, and three songs held half read fill it, so not even a page gets through
+		audio.preload = 'metadata';
 		audio.addEventListener('seeking', () => { this.#embedDiscontinuity++; });
 		audio.volume = this.volume;
 		const observe = () => this.#observe();
@@ -742,8 +744,9 @@ class Player {
 			audio.addEventListener(event, observe);
 		}
 		audio.addEventListener('playing', () => { this.#liveReconnects = 0; this.#seekToStart(); this.#wantsPlay = false; this.loading = false; this.error = undefined; this.#updateMediaStatus(); });
-		audio.addEventListener('play', () => { this.#sounding = !audio.paused; });
+		audio.addEventListener('play', () => { audio.preload = 'auto'; this.#sounding = !audio.paused; });
 		audio.addEventListener('pause', () => {
+			audio.preload = 'metadata';
 			const outside = this.#sounding && audio.paused && !audio.ended;
 			this.#sounding = false;
 			if (outside) this.#pausedOutside();
