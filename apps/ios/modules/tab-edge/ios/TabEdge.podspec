@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'TabEdge'
   s.version        = '1.0.0'
-  s.summary        = 'The system's blur under our own tab bar'
+  s.summary        = 'The page blurs under our own tab bar'
   s.author         = 'plyr.fm'
   s.homepage       = 'https://plyr.fm'
   s.license        = 'MIT'
