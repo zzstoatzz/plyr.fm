@@ -6,7 +6,7 @@ import type { JamIntent, PersonalDevice } from '@plyr/next-core/jam-connection';
 import type { RadioStation } from '@plyr/next-core/radio';
 import type { ActiveJam } from '@plyr/next-core/jam-playback';
 import { feedPlayingLevels } from './playing-levels';
-import { createPlaybackClock, createSettler, createStableActions, type PlaybackClock } from './playback-settle';
+import { createSettler, createStableActions, createStore, type Store } from './playback-settle';
 
 type AudioStatus = ReturnType<typeof useAudioPlayerStatus>;
 
@@ -82,21 +82,28 @@ export type PlaybackSource = Omit<Playback, 'status'> & { status: AudioStatus };
 export const playerShowsPause = (player: Pick<Playback, 'playingAnywhere' | 'loading'>) => player.playingAnywhere || player.loading;
 
 const PlaybackContext = createContext<Playback | null>(null);
-const ClockContext = createContext<PlaybackClock | null>(null);
-const TrackPlaybackContext = createContext<{
+const ClockContext = createContext<Store<number> | null>(null);
+interface TrackPlayback {
   current: Track | undefined;
   playing: boolean;
   starting: boolean;
   station: string | undefined;
   inJam: boolean;
   setPlaying: Playback['setPlaying'];
-} | null>(null);
+}
+/** What is on air, as a store. Opened screens stay mounted, so a value in a context would redraw all of them on every
+ * song change; from the store, only the rows and buttons whose own state changes do. */
+const TrackPlaybackContext = createContext<Store<TrackPlayback> | null>(null);
+
+const actionNames = ['play', 'enqueue', 'enqueueAll', 'playNext', 'forgetPrivateTrack', 'setPlaying'] as const;
+type PlaybackActions = Pick<Playback, typeof actionNames[number]>;
+const ActionsContext = createContext<PlaybackActions | null>(null);
 
 export function PlaybackScope({ value, children }: { value: PlaybackSource; children: ReactNode }) {
   const { status: { currentTime, ...status }, ...rest } = value;
   const latest = useRef(value);
   latest.current = value;
-  const [held] = useState(() => ({ settle: createSettler<Playback>(), action: createStableActions(() => latest.current), clock: createPlaybackClock(currentTime) }));
+  const [held] = useState(() => ({ settle: createSettler<Playback>(), action: createStableActions(() => latest.current), clock: createStore(currentTime) }));
   const settled = held.settle({ ...rest, status });
   const playback = useMemo(() => Object.fromEntries(Object.entries(settled).map(([key, field]) =>
     [key, typeof field === 'function' ? held.action(key) : field])) as unknown as Playback, [settled, held]);
@@ -105,11 +112,16 @@ export function PlaybackScope({ value, children }: { value: PlaybackSource; chil
   const station = playback.live?.station.slug;
   const inJam = !!playback.jam;
   const trackPlayback = useMemo(() => ({ current, playing, starting, station, inJam, setPlaying }), [current, playing, starting, station, inJam, setPlaying]);
+  const [onAir] = useState(() => createStore<TrackPlayback>(trackPlayback));
+  useLayoutEffect(() => onAir.set(trackPlayback), [onAir, trackPlayback]);
+  const [actions] = useState(() => Object.fromEntries(actionNames.map(name => [name, held.action(name)])) as unknown as PlaybackActions);
   const audible = !!playing && !station && !playback.outputElsewhere;
   useEffect(() => feedPlayingLevels(current?.record.uri, currentTime, audible), [current, currentTime, audible]);
   return <PlaybackContext.Provider value={playback}>
     <ClockContext.Provider value={held.clock}>
-      <TrackPlaybackContext.Provider value={trackPlayback}>{children}</TrackPlaybackContext.Provider>
+      <ActionsContext.Provider value={actions}>
+        <TrackPlaybackContext.Provider value={onAir}>{children}</TrackPlaybackContext.Provider>
+      </ActionsContext.Provider>
     </ClockContext.Provider>
   </PlaybackContext.Provider>;
 }
@@ -131,22 +143,36 @@ export function usePlaybackTime(follow = true) {
   return useSyncExternalStore(follow ? clock.subscribe : still, follow ? clock.get : zero);
 }
 
+function useOnAir() {
+  const store = useContext(TrackPlaybackContext);
+  if (!store) throw new Error('playback provider is missing');
+  return store;
+}
+
+/** All of what is on air. It redraws on every song change: a row or a play button wants `usePlayContext`. */
 export function useTrackPlaybackState() {
-  const value = useContext(TrackPlaybackContext);
+  const onAir = useOnAir();
+  return useSyncExternalStore(onAir.subscribe, onAir.get);
+}
+
+/** Starting and queueing, for a component that shows nothing about playback: it never redraws for it. */
+export function usePlaybackActions(): PlaybackActions {
+  const value = useContext(ActionsContext);
   if (!value) throw new Error('playback provider is missing');
   return value;
 }
 
 /** Every play affordance goes through here: the context on air pauses or resumes, anything else starts. */
 export function usePlayContext(context: PlayContext) {
-  const player = useTrackPlaybackState();
-  const state = playState(context, player);
+  const onAir = useOnAir();
+  const { setPlaying } = usePlaybackActions();
+  const state = useSyncExternalStore(onAir.subscribe, () => playState(context, onAir.get()));
   const pause = showsPause(state);
   return {
     state,
     /** show pause: this context is playing, or its start is in flight */
     pause,
-    press: (start: () => void) => pressPlay(state, { toggle: () => player.setPlaying(!pause), start }),
+    press: (start: () => void) => pressPlay(state, { toggle: () => setPlaying(!pause), start }),
   };
 }
 

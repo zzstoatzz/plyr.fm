@@ -12,13 +12,13 @@ import type { PlaylistMaker } from '@plyr/next-core/collections/playlist-maker';
 import { usePlaylistMaker } from '../collections/playlist-making';
 import { glassSurface } from '../materials';
 import { PauseGlyph, PlayGlyph } from '../PlayerGlyph';
-import { usePlayContext, usePlayback } from '../playback-context';
+import { usePlayContext, usePlaybackActions } from '../playback-context';
 import { Text } from '../Text';
 
 /** The track a tap picked on the map: play it from here, or open its page. */
 export function AtlasSelection({ point, maker, onClose }: { point: AtlasPoint; /** the playlist the map is picking for */ maker?: PlaylistMaker; onClose: () => void }) {
   const theme = useAppearance();
-  const player = usePlayback();
+  const player = usePlaybackActions();
   const load = useCallback(() => api.track(String(point.id)), [point.id]);
   const track = useResource(load);
   const { pause, press } = usePlayContext(tracksContext(track.data ? [track.data] : []));

@@ -5,7 +5,7 @@ import { type Auth } from '../auth-state';
 import { Status, useResource, type Play } from '../CatalogPieces';
 import { CollectionHero } from '../CollectionHero';
 import { Copy } from '../controls';
-import { usePlayback } from '../playback-context';
+import { usePlaybackActions } from '../playback-context';
 import { TrackRows } from '../TrackRows';
 import { CollectionEditor } from './CollectionEditor';
 import { onlyYouDetail } from './only-you';
@@ -29,7 +29,7 @@ function Owned({ auth, rkey, edit, onPlay }: { auth: Auth; rkey: string; edit: b
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const load = useCallback(() => onlyYouDetail(auth, rkey).then(found => found ?? null), [did, rpc, rkey]);
   const result = useResource(load, 0, true);
-  const player = usePlayback();
+  const player = usePlaybackActions();
   const { list, maker, saving, edited } = useAdding(result.data ?? undefined, { mine: true, onlyYouList: true, reread: result.retry });
   const [editing, setEditing] = useState(edit);
   const focus = useRef({ visited: false, retry: result.retry });

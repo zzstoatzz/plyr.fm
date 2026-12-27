@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPlaybackClock, createSettler, createStableActions, sameData } from '../src/playback-settle.ts';
+import { createStore, createSettler, createStableActions, sameData } from '../src/playback-settle.ts';
 
 const track = { id: 'trk_a', metadata: { title: 'a' } };
 
@@ -58,7 +58,7 @@ test('a wrapper whose action went away does nothing instead of throwing', () => 
 });
 
 test('the clock tells its listeners only when the position moves', () => {
-  const clock = createPlaybackClock(0);
+  const clock = createStore(0);
   let heard = 0;
   const stop = clock.subscribe(() => heard++);
   clock.set(0);

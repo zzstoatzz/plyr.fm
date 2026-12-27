@@ -1,9 +1,9 @@
 import { Catalog, type CatalogScreen } from './Catalog';
-import { usePlayback } from './playback';
+import { usePlaybackActions } from './playback';
 
 function catalogRoute(screen: CatalogScreen) {
   return function CatalogRoute() {
-    const { play, enqueue } = usePlayback();
+    const { play, enqueue } = usePlaybackActions();
     return <Catalog screen={screen} onPlay={play} onEnqueue={enqueue} />;
   };
 }
