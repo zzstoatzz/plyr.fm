@@ -10,7 +10,7 @@ import { ActionRow } from './ActionRow';
 import { TrackPlaylistPicker } from './collections/TrackPlaylistPicker';
 import { ShareLink } from './ShareLink';
 import { TrackLikes } from './TrackLikes';
-import { usePlayback } from './playback';
+import { usePlaybackActions } from './playback';
 import { Sheet, type Anchor, type Lift } from './Sheet';
 import { DownloadAction } from './downloads/DownloadAction';
 import { artistName } from './CatalogPieces';
@@ -21,7 +21,7 @@ import { SleepTimerChoices, SleepTimerRow } from './sleep-timer';
 /** `sleepTimer`: now playing's menu, which leads with the sleep timer. */
 export function TrackMenu({ track, close, actions, returnTo, anchor, lift, sleepTimer }: { track: Track; close: () => void; actions?: ReactNode; returnTo?: string; anchor?: Anchor; lift?: Lift; sleepTimer?: boolean }) {
   const { did } = useAuth();
-  const player = usePlayback();
+  const player = usePlaybackActions();
   const router = useRouter();
   const [playlists, setPlaylists] = useState(false);
   const [download, setDownload] = useState(false);

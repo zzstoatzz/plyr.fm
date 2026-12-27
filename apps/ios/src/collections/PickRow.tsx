@@ -8,7 +8,7 @@ import { artistName, Cover } from '../CatalogPieces';
 import { Check, Heart, Plus, Tag, Waveform } from '../icons';
 import { PlayGlyph } from '../PlayerGlyph';
 import { PlayingArtworkOverlay } from '../PlayingWave';
-import { usePlayback, useTrackPlayback } from '../playback-context';
+import { usePlaybackActions, useTrackPlayback } from '../playback-context';
 import { Text } from '../Text';
 
 const marks = { wave: Waveform, heart: Heart, tag: Tag };
@@ -16,7 +16,7 @@ const marks = { wave: Waveform, heart: Heart, tag: Tag };
 /** A track to put in a playlist: hear it from its cover, open it by its name, + adds it. */
 export function PickRow({ track, pick, added = false, add }: { track: Track; pick?: PlaylistPick; added?: boolean; add: () => void }) {
   const theme = useAppearance();
-  const player = usePlayback();
+  const player = usePlaybackActions();
   const { current, playing, toggle } = useTrackPlayback(track);
   const title = track.metadata.title || 'untitled';
   const Mark = pick && typeof pick.mark === 'string' ? marks[pick.mark] : undefined;

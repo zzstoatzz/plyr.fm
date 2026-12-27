@@ -32,7 +32,7 @@ import { TrackPresentation } from './TrackPresentation';
 import { ShareAt, TrackNotes, TrackRelated } from './TrackPageExtras';
 import { TrackComments } from './TrackComments';
 import { PlayerControl } from './PlayerControl';
-import { usePlayback } from './playback';
+import { usePlaybackActions } from './playback';
 import { usePlayContext } from './playback-context';
 import { TrackLikes } from './TrackLikes';
 import { TrackMentions } from './TrackMentions';
@@ -92,7 +92,7 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
   const collection = useResource(loadCollection);
   const navigation = useNavigation();
   const track = result.data;
-  const player = usePlayback();
+  const player = usePlaybackActions();
   const [actionsOpen, setActionsOpen] = useState(false);
   const blocked = useBlocked();
   if (rkey && (!account.ready || !owner || !rpc || track === null || track && track.artist.did !== owner)) {
@@ -151,7 +151,7 @@ function Collection({ id, album, edit, onPlay }: { id: string; album: boolean; e
   const result = useResource(load, 0, true);
   const { list: known, saved } = useCollectionOrder(result.data);
   const seller = useSeller(known?.owner.did);
-  const player = usePlayback();
+  const player = usePlaybackActions();
   const auth = useAuth();
   const mine = !!auth.did && auth.did === known?.owner.did;
   const { list, maker, saving, edited } = useAdding(known, { mine: mine && !!auth.rpc, reread: result.retry });

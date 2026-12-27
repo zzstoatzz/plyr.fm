@@ -24,15 +24,15 @@ export function createSettler<T>() {
   };
 }
 
-/** A tiny store for the play position: only components that show time subscribe to it. */
-export function createPlaybackClock(initial = 0) {
-  let time = initial;
+/** A tiny store: a component hears a change only when what it reads from it is different. */
+export function createStore<T>(initial: T) {
+  let value = initial;
   const listeners = new Set<() => void>();
   return {
-    get: () => time,
-    set(next: number) {
-      if (Object.is(time, next)) return;
-      time = next;
+    get: () => value,
+    set(next: T) {
+      if (Object.is(value, next)) return;
+      value = next;
       listeners.forEach(listener => listener());
     },
     subscribe(listener: () => void) {
@@ -42,7 +42,7 @@ export function createPlaybackClock(initial = 0) {
   };
 }
 
-export type PlaybackClock = ReturnType<typeof createPlaybackClock>;
+export type Store<T> = ReturnType<typeof createStore<T>>;
 
 /** Wrappers that always call the newest function of that name, so actions keep one identity for the provider's life.
  * An optional action that has since gone away does nothing. */
