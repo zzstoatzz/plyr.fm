@@ -4,6 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 source .tangled/ci/lib.sh
 on_main || exit 0
+# a home nothing earlier wrote to: curl reads its settings from there
+export HOME="$(mktemp -d)"
 pds=https://pds.plyr.fm
 token="$(jq -n '{identifier: "plyr.fm", password: env.PLYR_FM_APP_PASSWORD}' |
   curl -fsS "$pds/xrpc/com.atproto.server.createSession" -H 'content-type: application/json' -d @- | jq -r .accessJwt)"

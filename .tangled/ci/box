@@ -10,6 +10,8 @@
 #   box redis <port>
 #   box each <command>...        run these box commands side by side, e.g. "redis 6380"
 #   box run [-e NAME]... <cmd>   run bash in it; only the named variables go in
+#                                It can't read the others from outside, or change .tangled
+#                                or the box for a later step
 #   box keep                     mark /cache as complete, the last thing before it is saved
 #
 # Commands run with -euo pipefail, from the repo root, with lib.sh loaded.

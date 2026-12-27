@@ -38,6 +38,12 @@ pkgs.buildFHSEnv {
   # what a step leaves running in the background outlives the step
   unsharePid = false;
   dieWithParent = false;
-  extraBwrapArgs = [ "--bind /var/tmp/box/tmp /tmp" "--bind /var/tmp/cache /cache" ];
+  # What one step runs can't change what a later one starts with: that one may be given another key.
+  # The folder above the repo is the runner's home, whose shell files every step reads.
+  extraBwrapArgs = [
+    "--ro-bind \"\${PWD%/*}\" \"\${PWD%/*}\"" "--bind \"$PWD\" \"$PWD\"" "--ro-bind \"$PWD/.tangled\" \"$PWD/.tangled\""
+    "--ro-bind /var/tmp/box /var/tmp/box" "--bind /var/tmp/box/home /var/tmp/box/home"
+    "--bind /var/tmp/box/tmp /tmp" "--bind /var/tmp/cache /cache"
+  ];
   runScript = "bash";
 }
