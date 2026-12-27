@@ -86,6 +86,8 @@ SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'plyr_atlas') AS has_atlas \
 \if :has_atlas
 GRANT USAGE ON SCHEMA plyr_index TO plyr_atlas;
 GRANT SELECT, INSERT, UPDATE ON plyr_index.track_embeddings, plyr_index.atlas_snapshots TO plyr_atlas;
+-- an artist who says no to embedding has theirs removed (scripts/ai_preferences.py)
+GRANT DELETE ON plyr_index.track_embeddings TO plyr_atlas;
 \endif
 SQL
 

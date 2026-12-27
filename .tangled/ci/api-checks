@@ -38,7 +38,7 @@ migrations() {
   if DATABASE_URL="$admin" scripts/migrate; then echo "migrate ran against an unmarked database" >&2; exit 1; fi
   psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "CREATE ROLE plyr_ci_writer" -c "CREATE ROLE plyr_atlas" -c "CREATE ROLE plyr_moderation_worker"
   scripts/deploy_database
-  psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "SET ROLE plyr_atlas" -c "SELECT count(*) FROM plyr_index.track_embeddings" -c "SELECT count(*) FROM plyr_index.atlas_snapshots"
+  psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "SET ROLE plyr_atlas" -c "DELETE FROM plyr_index.track_embeddings" -c "SELECT count(*) FROM plyr_index.atlas_snapshots"
   if psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "SET ROLE plyr_atlas" -c "SELECT count(*) FROM plyr_index.track_records"; then echo "the atlas login reads more than its own tables" >&2; exit 1; fi
 }
 
