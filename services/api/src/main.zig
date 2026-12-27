@@ -537,6 +537,7 @@ test {
     _ = @import("internal/uploads/admission.zig");
     _ = @import("internal/uploads/inspection.zig");
     _ = @import("server.zig");
+    _ = @import("internal/client_app.zig");
     _ = @import("internal/telemetry.zig");
 }
 

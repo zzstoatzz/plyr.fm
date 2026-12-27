@@ -430,6 +430,7 @@ const Handler = struct {
         response_status = 0;
         const traced = telemetry.Request.begin(a, method, url, null);
         defer traced.end(response_status);
+        traced.app(a, headers.get("user-agent"), headers.get("origin"));
         const origin = headers.get("origin") orelse "";
         if (!context.allowed(origin)) return http(conn, a, 403, "{}", "");
         if (std.mem.eql(u8, method, "OPTIONS")) return http(conn, a, 204, "", origin);

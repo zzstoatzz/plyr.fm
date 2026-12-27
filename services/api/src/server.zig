@@ -63,6 +63,7 @@ const Handler = struct {
         const request_id = makeRequestId(self.app.io, &request_id_buffer) catch "req_unavailable";
         const traced = telemetry.Request.begin(req.arena, @tagName(req.method), req.url.raw, request_id);
         defer traced.end(res.status);
+        traced.app(req.arena, req.header("user-agent"), req.header("origin"));
         if (std.mem.startsWith(u8, req.url.path, "/xrpc/com.atproto.label."))
             traced.labelClient(req.header("user-agent"));
         if (telemetry.publicList(req.url.path))

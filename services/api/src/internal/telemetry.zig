@@ -4,6 +4,7 @@
 const std = @import("std");
 const logfire = @import("logfire");
 const Role = @import("../config.zig").Role;
+const client_app = @import("client_app.zig");
 
 pub fn serviceName(role: Role) []const u8 {
     return switch (role) {
@@ -96,6 +97,17 @@ pub const Request = struct {
     pub fn labelClient(self: *const Request, user_agent: ?[]const u8) void {
         const span = self.span orelse return;
         if (user_agent) |value| span.setAttribute("user_agent.original", value);
+    }
+
+    /// Which app asked, by name: enough to chart what people use plyr.fm with, and
+    /// nothing about who they are.
+    pub fn app(self: *const Request, a: std.mem.Allocator, user_agent: ?[]const u8, origin: ?[]const u8) void {
+        const span = self.span orelse return;
+        // the span reads its attributes when it ends
+        const buffer = a.create([client_app.max_name]u8) catch return;
+        const from = client_app.identify(buffer, user_agent, origin);
+        span.setAttribute("client.app", from.name);
+        if (from.build) |build| span.setAttribute("client.build", build);
     }
 
     /// What is paging a public list: its query, program and site, never its address.
