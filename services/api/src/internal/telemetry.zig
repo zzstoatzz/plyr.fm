@@ -92,11 +92,10 @@ pub const Request = struct {
     }
 
     /// Who a label consumer is (Bluesky's appview, an aggregator, a test): the
-    /// user agent and the address Fly saw, recorded only on label endpoints.
-    pub fn labelClient(self: *const Request, user_agent: ?[]const u8, address: ?[]const u8) void {
+    /// program it names, never its address. The privacy page says so.
+    pub fn labelClient(self: *const Request, user_agent: ?[]const u8) void {
         const span = self.span orelse return;
         if (user_agent) |value| span.setAttribute("user_agent.original", value);
-        if (address) |value| span.setAttribute("client.address", value);
     }
 
     /// What is paging a public list: its query, program and site, never its address.

@@ -64,7 +64,7 @@ const Handler = struct {
         const traced = telemetry.Request.begin(req.arena, @tagName(req.method), req.url.raw, request_id);
         defer traced.end(res.status);
         if (std.mem.startsWith(u8, req.url.path, "/xrpc/com.atproto.label."))
-            traced.labelClient(req.header("user-agent"), req.header("fly-client-ip"));
+            traced.labelClient(req.header("user-agent"));
         if (telemetry.publicList(req.url.path))
             traced.listClient(req.url.raw, req.header("user-agent"), req.header("origin"));
         if (req.method == .GET and std.mem.eql(u8, req.url.path, label_stream.path)) {

@@ -50,5 +50,7 @@ class_name = "OwnerUploads"
 tag = "v1-uploads"
 new_sqlite_classes = ["OwnerUploads"]
 
-[observability]
+# errors only: a log of each request would store the listener's IP address
+[observability.logs]
 enabled = true
+invocation_logs = false
