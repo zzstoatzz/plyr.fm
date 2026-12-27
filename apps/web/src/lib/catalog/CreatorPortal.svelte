@@ -5,6 +5,7 @@
   import { accessLabel } from '@plyr/next-core/access/label';
   import { catalogRevision, subscribeCatalogChanges } from '@plyr/next-core/catalog/changes';
   import { accessGroup, catalogDuration, facets, filterAlbums, filterTracks, matchRange, onlyYouAlbums, type AccessGroup, type OnlyYouAlbum, type OwnedSort } from '@plyr/next-core/catalog/owned';
+  import { wallAlbum } from '@plyr/next-core/catalog/wall';
   import { isPrivateTrack } from '@plyr/next-core/track-access';
   import { drawPrivateCovers, keepPrivateCovers } from '@plyr/next-core/publishing/private-music';
   import { artistOffers, storeName, supportLink } from '@plyr/next-core/selling';
@@ -143,6 +144,7 @@
     search?.focus();
   }
 
+  const albumHref = (name: string) => { const list = wallAlbum(name, albums); return list && `/album/${list.id}`; };
   /** an only-you album has no page of its own: it opens as its tracks */
   async function openAlbum(name: string) {
     clearFilters();
@@ -275,7 +277,7 @@
           <h2 class="group"><span>tracks</span>{#if everything}<span>{found.length} of {everything.length}</span>{/if}</h2>
         {/if}
         {#if found.length && everything}
-          <CoverWall tracks={found} {everything} months={!filtered && sort === 'recent'} {badge} />
+          <CoverWall tracks={found} {everything} months={!filtered && sort === 'recent'} {badge} {albumHref} onalbum={openAlbum} />
         {/if}
         {#if everything && everything.length && !found.length}
           <p class="state" role="status">nothing matches. <button class="text-button" type="button" onclick={clearFilters}>clear search and filters</button></p>
