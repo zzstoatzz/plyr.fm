@@ -7,6 +7,9 @@ import { api } from './api-client';
 // `waveHeights` for every bars icon; without levels, icons keep their canned motion.
 
 export const waveHeights = Array.from({ length: waveBars }, () => new Animated.Value(waveFloor));
+// Animated on the native side, a new height moves only the bars. Otherwise each one is a React Native update, sixty a
+// second, and every update walks all the views of every screen still open underneath.
+for (const height of waveHeights) Animated.timing(height, { toValue: waveFloor, duration: 0, useNativeDriver: true }).start();
 
 const waveforms = new Map<string, Promise<TrackWaveform | null>>();
 const easing = createWaveEasing();

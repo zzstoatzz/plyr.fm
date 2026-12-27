@@ -46,7 +46,11 @@ test('playing bars stop writing native props while inactive and resume in the fo
     watchdogFixture: {
       effect: (setup: () => (() => void) | undefined) => { cleanup = setup(); },
       appState,
-      animated: { Value: class { setValue() { writes++; } } },
+      animated: {
+        // a value the native side animates; written any other way, each height is a React Native update
+        Value: class { native = false; setValue() { assert.ok(this.native); writes++; } },
+        timing: (value: { native: boolean }, { useNativeDriver }: { useNativeDriver: boolean }) => ({ start() { value.native = useNativeDriver; } }),
+      },
       api: { async trackWaveform() { return { uri, cid: 'fixture', fps: 1, bands: 4, levels: Uint8Array.of(255, 64, 32, 0) }; } },
     },
   });
