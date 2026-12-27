@@ -12,5 +12,7 @@ export const TabEdge = (Platform.OS === 'ios' ? requireNativeView('TabEdge') : V
   page: string;
   /** how much of the page the bar covers, above the home indicator */
   covers: number;
+  /** how far the tabs themselves reach up from the bottom of the screen */
+  tabs: number;
   onScrolledAway?: (event: { nativeEvent: { away: boolean } }) => void;
 }>;

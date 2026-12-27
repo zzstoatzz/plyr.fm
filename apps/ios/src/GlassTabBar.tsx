@@ -75,7 +75,7 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
     },
   });
 
-  return <TabEdge ref={edge} page={path} covers={height - insets.bottom} onScrolledAway={event => setAway(event.nativeEvent.away)}
+  return <TabEdge ref={edge} page={path} covers={height - insets.bottom} tabs={below + ROW} onScrolledAway={event => setAway(event.nativeEvent.away)}
     pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height }}>
     {hasPlayer && <RadioPlayback><TuckingPlayer tuck={tuck} tucked={tucked} wide={wide} below={below} /></RadioPlayback>}
     <Reanimated.View {...nav.list} style={[{ position: 'absolute', left: SIDE, bottom: below, height: ROW, flexDirection: 'row' }, row]}>

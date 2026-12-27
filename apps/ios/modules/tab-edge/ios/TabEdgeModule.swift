@@ -12,6 +12,8 @@ public class TabEdgeModule: Module {
       Prop("page") { (view: TabEdgeView, page: String) in view.setPage(page) }
       /// How much of the page the bar covers, above the home indicator.
       Prop("covers") { (view: TabEdgeView, covers: Double) in view.setCovers(CGFloat(covers)) }
+      /// How far the tabs themselves reach up from the bottom of the screen.
+      Prop("tabs") { (view: TabEdgeView, tabs: Double) in view.setTabs(CGFloat(tabs)) }
 
       AsyncFunction("scrollToTop") { (view: TabEdgeView) in view.scrollToTop() }.runOnQueue(.main)
     }
@@ -25,6 +27,9 @@ final class TabEdgeView: ExpoView {
 
   private var page: String?
   private var covers: CGFloat = 0
+  private var tabs: CGFloat = 0
+  /// UIKit shapes the blur from labels, images, controls and glass. The icons are plain drawn views, so an empty label stands in for them.
+  private let stand = UILabel()
   private weak var list: UIScrollView?
   private var watching: NSKeyValueObservation?
   private var search: DispatchWorkItem?
@@ -43,6 +48,23 @@ final class TabEdgeView: ExpoView {
     guard next != covers else { return }
     covers = next
     makeRoom()
+  }
+
+  func setTabs(_ next: CGFloat) {
+    guard next != tabs else { return }
+    tabs = next
+    setNeedsLayout()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    if stand.superview == nil {
+      stand.text = " "
+      stand.isUserInteractionEnabled = false
+      stand.isAccessibilityElement = false
+      addSubview(stand)
+    }
+    stand.frame = CGRect(x: 0, y: bounds.height - tabs, width: bounds.width, height: tabs)
   }
 
   func scrollToTop() {
