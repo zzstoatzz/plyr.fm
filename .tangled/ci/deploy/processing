@@ -6,7 +6,9 @@ source .tangled/ci/lib.sh
 ship processing.yml
 export FLY_API_TOKEN="${FLY_API_TOKEN_PROCESSING_NEXT:?}"
 app=plyr-next-processing
-printf 'NEXT_PROCESSING_AUTH_TOKEN=%s\n' "${PLYR_NEXT_PROCESSING_AUTH_TOKEN:?}" | flyctl secrets import --stage --app "$app"
+# the app keeps its secrets from one deploy to the next, so CI holds none of them
+flyctl secrets list --app "$app" --json | jq -e 'any(.[]; (.Name // .name) == "NEXT_PROCESSING_AUTH_TOKEN")' > /dev/null ||
+  { echo "$app is missing NEXT_PROCESSING_AUTH_TOKEN" >&2; exit 1; }
 cd services/processing
 flyctl deploy --remote-only --ha=false --app "$app" .
 flyctl scale count 1 --app "$app" --region iad --yes
