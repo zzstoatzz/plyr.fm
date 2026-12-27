@@ -1,7 +1,7 @@
 import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { isGatedTrack } from '@plyr/next-core/gated-warm';
 import { useBlockedQueue } from './moderation/blocked-queue';
-import { recordPlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
+import { recordPlayback, tracePlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
 import { LoadingWatchdog } from './loading-watchdog';
 import { artistName } from '@plyr/next-core/artist-name';
 import { trackArtwork } from '@plyr/next-core/artwork';
@@ -404,7 +404,11 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     return () => clearTimeout(timeout);
   }, [current?.id, player, starting]);
 
+  /** A press that should make sound here, for the speed log. */
+  const pressed = (by: 'play' | 'resume' | 'pause' | 'next' | 'previous' | 'queue') => { if (!jam.active() && (privateMode.current || !personal.elsewhere)) tracePlayback('press', { by }); };
+
   function play(track: Track, collection?: Track[], label?: string) {
+    pressed('play');
     if (isPrivateTrack(track)) {
       if (!auth.did || track.artist.did !== auth.did) return;
       personal.suspend();
@@ -448,6 +452,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   }, [status.didJustFinish]);
 
   function setPlaying(playing: boolean) {
+    pressed(playing ? 'resume' : 'pause');
     if (playing) setLockScreenSuspended(false);
     if (!privateMode.current && jam.setPlaying(playing, jam.jam?.state)) return;
     // another open device holds the sound: play and pause steer it, and "listen here" brings it over
@@ -564,21 +569,21 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     joinJam: input => { if (privateMode.current) { setError('play a public track before joining a jam.'); return; } personal.suspend(); jam.join(input); },
     leaveJam: (restore = true) => { jam.leave(false); if (restore) personal.restore(); },
     jamCommand: intent => intent.action === 'play' || intent.action === 'pause' ? jam.setPlaying(intent.action === 'play', jam.jam?.state) : jam.command(intent),
-    play, queue: accountVisible ? queue : [], current: accountVisible ? current : undefined, index: accountVisible ? index : -1, loading: shownLoading, preparing, error, status: presentationStatus, tail: privatePlayback || jam.jam || !accountVisible ? undefined : personal.state.tail, outputElsewhere: !privatePlayback && !jam.jam && personal.outputElsewhere, ...elsewhereFields, deviceQueue: !privatePlayback && personal.deviceOnly, queueError: privatePlayback || jam.jam ? undefined : personal.queueError, keepPlaying: !privatePlayback && personal.keepPlaying, setKeepPlaying: value => { if (!privateMode.current) personal.setKeepPlaying(value); }, repeat: jam.jam ? 'off' : repeat, setRepeat: value => { if (privateMode.current) setRepeat(value); else if (!jam.active()) personal.setRepeat(value); }, toggle, setPlaying, next,
+    play, queue: accountVisible ? queue : [], current: accountVisible ? current : undefined, index: accountVisible ? index : -1, loading: shownLoading, preparing, error, status: presentationStatus, tail: privatePlayback || jam.jam || !accountVisible ? undefined : personal.state.tail, outputElsewhere: !privatePlayback && !jam.jam && personal.outputElsewhere, ...elsewhereFields, deviceQueue: !privatePlayback && personal.deviceOnly, queueError: privatePlayback || jam.jam ? undefined : personal.queueError, keepPlaying: !privatePlayback && personal.keepPlaying, setKeepPlaying: value => { if (!privateMode.current) personal.setKeepPlaying(value); }, repeat: jam.jam ? 'off' : repeat, setRepeat: value => { if (privateMode.current) setRepeat(value); else if (!jam.active()) personal.setRepeat(value); }, toggle, setPlaying, next: () => { pressed('next'); return next(); },
     isPlaying: () => player.playing, pauseAtEnd: trackId => { pauseAtEnd.current = trackId; },
-    pauseLocal: () => { setLockScreenSuspended(true); personal.suspend(); stopAudio(); },
+    pauseLocal: () => { pressed('pause'); setLockScreenSuspended(true); personal.suspend(); stopAudio(); },
     previous: () => {
-      if (privateMode.current) { if (player.currentTime > 3 || index === 0) seek(0); else void load(queue, index - 1); return; }
+      if (privateMode.current) { if (player.currentTime > 3 || index === 0) seek(0); else { pressed('previous'); void load(queue, index - 1); } return; }
       const room = jam.state();
       if (jam.active()) {
         if (room && player.currentTime > 3 && jam.jam?.canSeek) jam.command({ action: 'seek', positionMs: 0 });
         else if (room && room.index > 0) jam.command({ action: 'selectTrack', index: room.index - 1 });
       } else if (personal.position() > 3 || index === 0) seek(0);
-      else personal.select(index - 1);
+      else { pressed('previous'); personal.select(index - 1); }
     },
     seek,
     skip: (seconds) => { const base = privateMode.current ? player.currentTime : jam.jam ? (jam.jam.pendingSeekMs === undefined ? player.currentTime : jam.jam.pendingSeekMs / 1000) : pendingSeek?.source === sequence.current ? pendingSeek.seconds : personal.position(); seek(base + seconds); },
-    jump: (at) => { if (privateMode.current) { void load(queue, at); return; } if (!jam.command({ action: 'selectTrack', index: at })) personal.select(at); },
+    jump: (at) => { pressed('queue'); if (privateMode.current) { void load(queue, at); return; } if (!jam.command({ action: 'selectTrack', index: at })) personal.select(at); },
     enqueue: (track, quiet) => {
       if (isPrivateTrack(track)) { if (privateMode.current && track.artist.did === auth.did) setQueue(items => [...items, track]); else play(track); return; }
       if (privateMode.current) { toast.info('play a public track to change queues'); return; }

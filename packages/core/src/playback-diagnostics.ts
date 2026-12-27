@@ -9,10 +9,23 @@ export interface DiagnosticEvent { at: number; event: string; fields: Diagnostic
 
 const LIMIT = 80;
 const events: DiagnosticEvent[] = [];
+let watcher: ((event: DiagnosticEvent) => void) | undefined;
 
 export function recordPlayback(event: string, fields: DiagnosticFields = {}, at = Date.now()) {
   events.push({ at, event, fields });
   if (events.length > LIMIT) events.splice(0, events.length - LIMIT);
+  // a watcher that breaks must not take the song with it
+  try { watcher?.({ at, event, fields }); } catch (error) { console.warn('[speed log]', error); }
+}
+
+/** An event only the speed log wants: nothing is kept while nobody watches. */
+export function tracePlayback(event: string, fields?: DiagnosticFields) {
+  if (watcher) recordPlayback(event, fields);
+}
+
+export function watchPlayback(watch: (event: DiagnosticEvent) => void) {
+  watcher = watch;
+  return () => { if (watcher === watch) watcher = undefined; };
 }
 
 export function playbackEvents(): readonly DiagnosticEvent[] {

@@ -1,6 +1,7 @@
 import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { EmbedCaptureAnalysis } from './embed/capture-analysis';
 import type { EmbedSnapshot } from '@plyr/next-core/embed-events';
+import { tracePlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
 import type { RadioStation } from '@plyr/next-core/radio';
 import type { Track } from '@plyr/next-core/api';
 import { ListeningSession } from '@plyr/next-core/listening-session';
@@ -237,7 +238,11 @@ class Player {
 		};
 	}
 
+	/** A press that should make sound here, for the speed log. */
+	#pressed(by: 'play' | 'resume' | 'pause' | 'next' | 'previous' | 'queue') { if (!this.jam && !this.liveStation && !this.elsewhere) tracePlayback('press', { by }); }
+
 	play(track: Track, collection?: Track[], label?: string) {
+		this.#pressed('play');
 		this.#wantsPlay = true;
 		this.#startAt = undefined;
 		this.#audioElement();
@@ -523,6 +528,7 @@ class Player {
 		if (elsewhere && this.#model.steer(elsewhere.playing ? 'pause' : 'play')) return;
 		const pause = this.playing && !this.outputElsewhere || this.starting;
 		this.#wantsPlay = !pause;
+		this.#pressed(pause ? 'pause' : 'resume');
 		if (this.privateMode || this.#embedded) {
 			if (pause) this.#pause();
 			else if (this.#mediaTrack && this.#audio?.src) this.#playMedia();
@@ -574,11 +580,12 @@ class Player {
 	previous() {
 		if (this.liveStation) return;
 		if (this.position > 3 || this.index === 0) this.seek(0);
-		else this.jump(this.index - 1);
+		else { this.#pressed('previous'); this.jump(this.index - 1); }
 	}
 	next() {
 		this.#startAt = undefined;
 		if (this.liveStation) return;
+		this.#pressed('next');
 		if (this.jam) {
 			const room = this.jam.state;
 			if (room && room.index + 1 < room.queue.length) this.#jam?.command({ action: 'selectTrack', index: room.index + 1 });
@@ -590,6 +597,7 @@ class Player {
 		else if (this.repeat === 'all' && this.queue.length) this.jump(0);
 	}
 	jump(index: number, playing?: boolean) {
+		this.#pressed('queue');
 		this.#startAt = undefined;
 		if (this.liveStation) return;
 		if (this.#jam?.command({ action: 'selectTrack', index, playing })) return;
@@ -697,6 +705,8 @@ class Player {
 		this.#token = this.#listening.begin(track.id, crypto.randomUUID(), track.metadata.duration_seconds);
 		this.loading = true;
 		this.error = undefined;
+		tracePlayback('load', { track: track.id, prepared: true });
+		tracePlayback('media ready');
 		this.#showPrepared();
 		return true;
 	}
@@ -743,7 +753,7 @@ class Player {
 		for (const event of ['timeupdate', 'durationchange', 'play', 'pause', 'playing', 'waiting', 'ended']) {
 			audio.addEventListener(event, observe);
 		}
-		audio.addEventListener('playing', () => { this.#liveReconnects = 0; this.#seekToStart(); this.#wantsPlay = false; this.loading = false; this.error = undefined; this.#updateMediaStatus(); });
+		audio.addEventListener('playing', () => { tracePlayback('started'); this.#liveReconnects = 0; this.#seekToStart(); this.#wantsPlay = false; this.loading = false; this.error = undefined; this.#updateMediaStatus(); });
 		audio.addEventListener('play', () => { audio.preload = 'auto'; this.#sounding = !audio.paused; });
 		audio.addEventListener('pause', () => {
 			audio.preload = 'metadata';
@@ -753,9 +763,10 @@ class Player {
 			this.#updateMediaStatus();
 		});
 		audio.addEventListener('waiting', () => { if (!audio.paused) this.loading = true; });
+		audio.addEventListener('loadedmetadata', () => { if (!this.#prepared && !this.liveStation) tracePlayback('media ready'); });
 		audio.addEventListener('timeupdate', () => this.#setMediaPosition(audio));
 		audio.addEventListener('seeked', () => { this.#listening.settle(this.#token); this.#setMediaPosition(audio); });
-		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (this.#prepared) { this.#pause(); return; } if (audio.src) this.error = 'could not load this audio'; this.loading = false; this.#pause(); }); // a failed element still counts as playing until it's paused
+		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (this.#prepared) { this.#pause(); return; } if (audio.src) { this.error = 'could not load this audio'; tracePlayback('load failed', { error: audio.error?.code }); } this.loading = false; this.#pause(); }); // a failed element still counts as playing until it's paused
 		audio.addEventListener('ended', () => {
 			if (this.liveStation) { if (!(this.#liveBroadcast && this.#reconnectBroadcast())) this.loading = this.liveListening; return; }
 			if (this.jam) { if (this.jam.canSeek) void this.next(); return; }
@@ -822,16 +833,20 @@ class Player {
 		}
 		let media: AudioSource | undefined;
 		const started = performance.now();
+		const step: typeof tracePlayback = (event, fields) => { if (!quietly && !this.liveStation) tracePlayback(event, fields); };
+		step('load', { track: isPrivateTrack(track) ? 'private' : track.id });
 		try {
 			try { media = await resolve(source.signal); }
 			finally { if (this.#audioSource === source) this.preparing = false; }
 			source.signal.throwIfAborted();
 			this.#releaseMedia = media.release;
+			step('availability', { host: urlHost(media.url) });
 			if (this.#embedAnalysis) await this.#embedAnalysis.load(audio, media.url, source.signal);
 			else if (media.attach) media.attach(audio);
 			else audio.src = media.url;
 			source.signal.throwIfAborted();
 			this.#mediaTrack = track;
+			step('source attached');
 			if (isGatedTrack(track) && !isPrivateTrack(track)) timeGatedStart(audio, track, started, source.signal);
 			if (count) this.#token = this.#listening.begin(track.id, crypto.randomUUID(), track.metadata.duration_seconds);
 			this.#describeMedia(track);
@@ -840,6 +855,7 @@ class Player {
 			if (source.signal.aborted) media?.release?.();
 			else if (quietly) this.#detachMedia();
 			else {
+				step('load failed', { error: error instanceof Error ? error.name : 'unknown' });
 				this.#startAt = undefined;
 				this.#detachMedia();
 				this.loading = false;

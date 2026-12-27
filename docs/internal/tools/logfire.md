@@ -68,6 +68,21 @@ WHERE start_timestamp > now() - interval '7 days'
 ORDER BY start_timestamp
 ```
 
+slow starts and freezes from people who turned on the speed log in settings, web
+and iPhone alike (`packages/core/src/speed-log.ts`). The message holds each
+step's time; the `playback problem trail` rows with the same `request=` hold what
+led up to it:
+
+```sql
+SELECT start_timestamp, message
+FROM records
+WHERE start_timestamp > now() - interval '1 day'
+  AND service_name = 'plyr-next-api'
+  AND (message LIKE '%error="slow start%' OR message LIKE '%error="no sound after%'
+    OR message LIKE '%error="freeze %' OR message LIKE '%error="closed or crashed%')
+ORDER BY start_timestamp DESC
+```
+
 how far behind the ingester is:
 
 ```sql

@@ -11,7 +11,7 @@
           "uri": {
             "type": "string",
             "format": "at-uri",
-            "description": "AT-URI of the fm.plyr.track record. Left out for a crash and for an only-you track."
+            "description": "AT-URI of the fm.plyr.track record. Left out for a crash, for a stall with nothing playing and for an only-you track."
           }
         }
       },

@@ -18,6 +18,8 @@ import { DiscoverySettings } from '../../../src/discovery/DiscoverySettings';
 import { TealSettings } from '../../../src/TealSettings';
 import { refreshComments } from '../../../src/track-comments';
 import { useWornPack } from '../../../src/icon-packs/worn';
+import { SPEED_LOG } from '@plyr/next-core/speed-log';
+import { setSpeedLog, useSpeedLogOn } from '../../../src/speed-log/switch';
 import { sharePlaybackLog } from '../../../src/share-playback-log';
 
 const themes = ['system', 'light', 'dark'] as const;
@@ -37,6 +39,7 @@ export default function Settings() {
   const [error, setError] = useState<string>();
   const [savingHelp, setSavingHelp] = useState(false);
   const [accounts, setAccounts] = useState(false);
+  const speedLog = useSpeedLogOn();
   const login = { pathname: '/login', params: { return_to: '/settings' } } as const;
   const fontName = preferences.font === 'comic-sans' ? 'comic sans' : preferences.font;
   return <Page title="settings">
@@ -72,6 +75,9 @@ export default function Settings() {
         <Switch accessibilityLabel={label} value={key === 'keepPlaying' ? player.keepPlaying : preferences[key]} thumbColor={theme.background} trackColor={{ false: theme.border, true: theme.accent }} ios_backgroundColor={theme.border} onValueChange={value => { if (key === 'keepPlaying') player.setKeepPlaying(value); setPreferences({ [key]: value }); }} />
       </SettingsRow>)}
       <SettingsRow label="share playback log" detail="recent play attempts on this device, to send when tracks won’t play" disclosure={false} onPress={() => void sharePlaybackLog(!!auth.did, auth.ready)} />
+      <SettingsRow label={SPEED_LOG.label} detail={SPEED_LOG.detail}>
+        <Switch testID="speed-log" accessibilityLabel={SPEED_LOG.label} value={speedLog} thumbColor={theme.background} trackColor={{ false: theme.border, true: theme.accent }} ios_backgroundColor={theme.border} onValueChange={setSpeedLog} />
+      </SettingsRow>
     </SettingsSection>
     <SettingsSection title="links" icon={LinkSimple}>
       <SettingsRow label="open profiles in" detail="the app you go to from an @handle on plyr.fm" value={atClient(preferences.atprotoClient).label} onPress={() => setPicker('client')} />

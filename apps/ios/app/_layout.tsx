@@ -14,6 +14,7 @@ import { RadioPlayback, RadioProvider } from '../src/radio-session';
 import { PlayerBar } from '../src/PlayerBar';
 import { Toasts } from '../src/Toasts';
 import { SleepTimerHost } from '../src/sleep-timer';
+import { SpeedLogHost } from '../src/speed-log/SpeedLogHost';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { PreferencesProvider } from '../src/preference-context';
 import { pageFrame } from '../src/controls';
@@ -45,6 +46,7 @@ export default function RootLayout() {
   return <GestureHandlerRootView style={{ flex: 1 }}><PreferencesProvider value={prefs}>
     <AppearanceProvider preferences={prefs.preferences}>
       <PlaybackProvider playThrough={prefs.preferences.playThrough} keepPlaying={prefs.preferences.keepPlaying} hiddenTags={prefs.preferences.hiddenTags} volume={prefs.preferences.volume}>
+        <SpeedLogHost />
         <RadioProvider>
           <UploadQueueHost />
           <Shell />

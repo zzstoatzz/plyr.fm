@@ -19,7 +19,7 @@ function listenerId(): string {
 }
 
 /** answers about one thing asked for by name; the screen showing it decides what a block means there */
-const UNFILTERED = new Set(['track', 'playback', 'trackWaveform', 'artist', 'artistMetrics', 'recordPlay', 'reportPlaybackProblem', 'awaitRecord', 'stats', 'statsOverview', 'statsPeople', 'atlas']);
+const UNFILTERED = new Set(['track', 'playback', 'trackWaveform', 'artist', 'artistMetrics', 'recordPlay', 'reportPlaybackProblem', 'sendPlaybackProblem', 'awaitRecord', 'stats', 'statsOverview', 'statsPeople', 'atlas']);
 let blocked: () => ReadonlySet<string> = () => new Set();
 /** blocked-accounts registers its list here; importing it from this module would loop through auth */
 export function filterBlocked(source: () => ReadonlySet<string>) { blocked = source; }

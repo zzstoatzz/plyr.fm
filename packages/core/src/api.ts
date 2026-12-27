@@ -234,6 +234,8 @@ export interface PlaybackProblemReport {
 	platform?: string;
 	version?: string;
 	build?: string;
+	/** the track is one only its artist can play: the report comes without its uri */
+	onlyYou?: boolean;
 }
 
 async function request<T>(url: string, timeout: number, signal?: AbortSignal, init?: RequestInit): Promise<T> {
@@ -289,6 +291,9 @@ function trackSubject(id: string): Record<string, string> {
  */
 export function createApi(origin: string, playListenerId: () => string, nsidPrefix = 'fm.plyr') {
 	const xrpc = (name: string) => `/xrpc/${nsidPrefix}.unspecced.${name}`;
+	const sendProblem = (uri: string | null, problem: PlaybackProblemReport) =>
+		request<unknown>(`${origin}${xrpc('reportPlaybackProblem')}${uri ? `?${new URLSearchParams({ uri })}` : ''}`, 10_000, undefined,
+			{ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(problem) });
 	async function get<T>(path: string, params?: Record<string, string | number | string[] | undefined>, signal?: AbortSignal): Promise<T> {
 		const url = new URL(origin + path);
 		for (const [key, value] of Object.entries(params ?? {})) {
@@ -323,8 +328,9 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		atlas: (signal?: AbortSignal) => get<unknown>(xrpc('getAtlas'), undefined, signal),
 		/** Tells the appview a play failed on this device, so the failure reaches its logs. Never throws. */
 		/** Without a `uri` the report is about an only-you track, which it must not name. */
-		reportPlaybackProblem: (uri: string | null, problem: PlaybackProblemReport) => request<unknown>(`${origin}${xrpc('reportPlaybackProblem')}${uri ? `?${new URLSearchParams({ uri })}` : ''}`, 10_000, undefined,
-			{ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(uri ? problem : { ...problem, onlyYou: true }) }).then(() => {}, () => {}),
+		reportPlaybackProblem: (uri: string | null, problem: PlaybackProblemReport) => sendProblem(uri, uri ? problem : { ...problem, onlyYou: true }).then(() => {}, () => {}),
+		/** The same report, for a caller that keeps what didn't arrive. */
+		sendPlaybackProblem: sendProblem,
 		recordPlay: async (play: PlayId): Promise<PlayReceipt> => {
 			const url = new URL(origin + xrpc('recordPlay'));
 			for (const [key, value] of Object.entries(trackSubject(play.trackId))) url.searchParams.set(key, value);

@@ -15,6 +15,8 @@
 	import AccountSettings from '$lib/account/AccountSettings.svelte';
 	import { wearing, wearOurs } from '$lib/icon-packs/wearing';
 	import { wornPack } from '$lib/icon-packs/worn.svelte';
+	import { SPEED_LOG } from '@plyr/next-core/speed-log';
+	import { setSpeedLog, speedLogOn } from '$lib/speed-log/switch';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { rememberedSignIn, rememberedSignInAvailable, setRememberedSignIn } from '$lib/remembered-sign-in.svelte';
 
@@ -141,6 +143,10 @@
 			<label class="toggle">
 				<span><strong>keep playing</strong><small id="continuation-detail">play more tracks when your queue ends</small></span>
 				<input type="checkbox" role="switch" aria-label="keep playing" aria-describedby="continuation-detail" checked={player.continuesPlaying} onchange={event => player.setKeepPlaying(event.currentTarget.checked)} />
+			</label>
+			<label class="toggle">
+				<span><strong>{SPEED_LOG.label}</strong><small id="speed-log-detail">{SPEED_LOG.detail}</small></span>
+				<input data-testid="speed-log" type="checkbox" role="switch" aria-label={SPEED_LOG.label} aria-describedby="speed-log-detail" checked={speedLogOn()} onchange={event => setSpeedLog(event.currentTarget.checked)} />
 			</label>
 		</div>
 	</section>

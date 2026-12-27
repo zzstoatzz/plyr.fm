@@ -26,7 +26,8 @@ var window_count = std.atomic.Value(u32).init(0);
 
 /// Where the app gave up: looking up or attaching audio, the player's own
 /// error, audio that never started, a seek, or the account queue. `crash` is
-/// an uncaught error in the app itself, which belongs to no track.
+/// an uncaught error in the app itself, which belongs to no track; `stall` is
+/// an app that stopped answering, which may have been playing nothing.
 const Stage = enum { load, player, startup, seek, queue, stall, crash };
 
 const Report = struct {
@@ -61,7 +62,7 @@ pub fn report(
     const message = parsed.@"error" orelse return response.apiError(request, .invalid_request, request_id, cors);
     if (parsed.onlyYou and id.len > 0) return response.apiError(request, .invalid_request, request_id, cors);
     if (id.len == 0) {
-        if (parsed.stage != .crash and !parsed.onlyYou) return response.apiError(request, .invalid_request, request_id, cors);
+        if (parsed.stage != .crash and parsed.stage != .stall and !parsed.onlyYou) return response.apiError(request, .invalid_request, request_id, cors);
     } else switch (get_playback.execute(allocator, store, collection, id)) {
         .found => {},
         .not_found, .invalid_id => return response.apiError(request, .not_found, request_id, cors),
@@ -202,7 +203,7 @@ test "a report needs a known stage, an error and a known track" {
     }
 }
 
-test "only a crash or an only-you track may come without a track" {
+test "only a crash, a stall or an only-you track may come without a track" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -210,6 +211,7 @@ test "only a crash or an only-you track may come without a track" {
     window_minute.store(0, .release);
     const cases = [_]struct { body: []const u8, status: u16 }{
         .{ .body = "{\"stage\":\"crash\",\"error\":\"boom\",\"trail\":\"stack tick@1:20\"}", .status = 200 },
+        .{ .body = "{\"stage\":\"stall\",\"error\":\"freeze 2000ms\"}", .status = 200 },
         .{ .body = "{\"stage\":\"player\",\"error\":\"boom\"}", .status = 400 },
         .{ .body = "{\"stage\":\"player\",\"error\":\"boom\",\"onlyYou\":true}", .status = 200 },
     };

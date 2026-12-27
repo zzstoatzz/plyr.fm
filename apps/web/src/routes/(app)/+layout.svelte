@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { auth, restoreAuth, returningAccount } from '$lib/auth';
 	import { player } from '$lib/player.svelte';
+	import { runSpeedLog } from '$lib/speed-log/switch';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { holdPage } from '$lib/ui/hold-page';
 	import { closeOnlyTap } from '$lib/listening/popover';
@@ -161,8 +162,9 @@
 			}
 		});
 		const stop = player.mount();
+		const stopSpeedLog = runSpeedLog();
 		void restoreAuth();
-		return () => { cancelFocusRestore?.(); unsubscribe(); stop(); stopPrefs(); };
+		return () => { cancelFocusRestore?.(); unsubscribe(); stop(); stopSpeedLog(); stopPrefs(); };
 	});
 	$effect(() => {
 		// Queue snapshots, rather than the media clock, trigger checkpoint writes.
