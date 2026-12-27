@@ -54,7 +54,7 @@ export class PersonalQueue {
   private commands = new Map<string, { finish(value: boolean): void; timer: ReturnType<typeof setTimeout> }>();
   private checkpoint?: QueueCheckpoint;
   private localVersion = 0;
-  private chosen?: string; // an entry picked while the socket was down: it plays here now and the server hears it on reconnect
+  private chosen?: string; // an entry picked here that the server has yet to take: it plays here now
   initialized = false;
   private readonly options: PersonalQueueOptions;
 
@@ -159,12 +159,12 @@ export class PersonalQueue {
   }
 
   choose(key: string) {
+    this.chosen = key;
     const at = this.state.entries.findIndex(entry => entry.key === key);
     if (at < 0) return;
-    this.chosen = key;
     this.local({ ...this.state, index: at });
   }
-  takeChoice() { const key = this.chosen; this.chosen = undefined; return key; }
+  takeChoice() { if (this.chosen) { this.chosen = undefined; this.project(); } }
 
   local(state: queue.QueueState<Track>) {
     if (this.closed) return;

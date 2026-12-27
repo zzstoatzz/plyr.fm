@@ -86,6 +86,7 @@ export function slowQueue(tracks: Track[], { index = 0, positionMs = 0, playing 
   let time = 0;
   let sounding = false;
   let ready = false;
+  let loading = 0;
   const errors: string[] = [];
   const seeks: number[] = [];
   const loads: string[] = [];
@@ -93,7 +94,7 @@ export function slowQueue(tracks: Track[], { index = 0, positionMs = 0, playing 
   const target: PersonalPlaybackTarget = {
     get current() { return queue[at]; }, get ready() { return ready; }, suspended: false, repeat: 'off', keepPlaying: false,
     position: () => time, duration: () => queue[at]?.metadata.duration_seconds ?? 0, playing: () => sounding, listen: () => undefined, carry: () => {},
-    load: async (list, index) => { loads.push(list[index].metadata.title); time = 0; sounding = false; ready = false; await keepLoading; ready = true; return true; },
+    load: async (list, index) => { loads.push(list[index].metadata.title); const begun = ++loading; time = 0; sounding = false; ready = false; await keepLoading; if (begun !== loading) return false; ready = true; return true; },
     loaded: async () => {}, seek: async seconds => { seeks.push(seconds); time = seconds; }, play: () => { sounding = true; }, pause: () => { sounding = false; },
     setQueue: (list, index) => { queue = list; at = index; }, setRepeat(value) { this.repeat = value; }, error: text => { errors.push(text); },
   };
