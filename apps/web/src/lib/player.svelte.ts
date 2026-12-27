@@ -18,7 +18,7 @@ import { playMetrics } from '@plyr/next-core/play-metrics';
 import { artistName } from '@plyr/next-core/artist-name';
 import { nowPlayingArtwork, trackArtwork } from '@plyr/next-core/artwork';
 import { editPrivateQueue, withoutPrivateTrack } from '@plyr/next-core/publishing/private-music';
-import { isPrivateTrack } from '@plyr/next-core/track-access';
+import { isPrivateTrack, playsWith } from '@plyr/next-core/track-access';
 import { privateLibrary } from './private-library';
 import { scrobble, showNowPlaying } from './teal';
 import { prefs, setPrefs } from './prefs.svelte';
@@ -246,32 +246,26 @@ class Player {
 		this.#wantsPlay = true;
 		this.#startAt = undefined;
 		this.#audioElement();
+		const { tracks, at } = playsWith(track, collection);
 		if (this.#embedded) {
 			if (isPrivateTrack(track)) return;
 			if (this.liveStation) this.stopRadio();
-			const available = collection?.filter(item => !isPrivateTrack(item)) ?? [track];
-			const position = available.findIndex(item => item.id === track.id);
-			this.#startLocal(position < 0 ? [track] : available, Math.max(0, position));
+			this.#startLocal(tracks, at);
 			return;
 		}
 		if (isPrivateTrack(track)) {
-			const { did } = auth.getAuth();
-			if (!privateLibrary.ownsPrivateTrack(track, did)) return;
+			if (!privateLibrary.ownsPrivateTrack(track, auth.getAuth().did)) return;
 			if (!this.privateMode) this.#holdQueue();
 			this.privateMode = true;
-			const tracks = collection?.filter(item => privateLibrary.ownsPrivateTrack(item, did)) ?? [track];
-			const at = tracks.findIndex(item => item.record.uri === track.record.uri);
-			this.#startLocal(at >= 0 ? tracks : [track], Math.max(0, at));
+			this.#startLocal(tracks, at);
 			return;
 		}
 		if (this.jam) {
-			const tracks = collection?.filter(item => !isPrivateTrack(item)) ?? [track];
-			const at = tracks.findIndex(item => item.record.uri === track.record.uri);
-			this.#jam?.replaceQueue(at < 0 ? [track] : tracks, Math.max(0, at), true);
+			this.#jam?.replaceQueue(tracks, at, true);
 			return;
 		}
 		if (this.localMode) this.#leaveLocalMode();
-		this.#model.play(track, collection?.filter(item => !isPrivateTrack(item)), label);
+		this.#model.play(track, collection && tracks, label);
 	}
 
 	canPlayFrom(track: Track) {

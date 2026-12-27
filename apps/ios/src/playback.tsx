@@ -13,7 +13,7 @@ import type { Playback, Track } from '@plyr/next-core/api';
 import { restoreAuth, useAuth } from './auth';
 import { getAuth } from './auth-state';
 import { SITE_URL } from './config';
-import { isPrivateTrack } from '@plyr/next-core/track-access';
+import { isPrivateTrack, playsWith } from '@plyr/next-core/track-access';
 import { editPrivateQueue, withoutPrivateTrack } from '@plyr/next-core/publishing/private-music';
 import { privateLibrary } from './publishing/private-config';
 import { blobUrl } from '@plyr/next-core/identity';
@@ -409,21 +409,17 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
 
   function play(track: Track, collection?: Track[], label?: string) {
     pressed('play');
+    const { tracks, at } = playsWith(track, playThrough ? collection : undefined);
     if (isPrivateTrack(track)) {
       if (!auth.did || track.artist.did !== auth.did) return;
       personal.suspend();
       jam.leave(false);
       privateOutput(true);
-      const tracks = collection?.filter(item => isPrivateTrack(item) && item.artist.did === auth.did) ?? [track];
-      const at = tracks.findIndex(item => item.id === track.id);
-      void load(at >= 0 && playThrough ? tracks : [track], at >= 0 && playThrough ? at : 0);
+      void load(tracks, at);
       return;
     }
     privateOutput(false);
-    const list = playThrough && collection?.some((item) => item.id === track.id) ? collection : [track];
-    const selected = list.indexOf(track);
-    const at = selected >= 0 ? selected : list.findIndex((item) => item.id === track.id);
-    if (!jam.replaceQueue(list, at, true)) personal.play(track, list, list.length > 1 ? label ?? 'collection' : undefined);
+    if (!jam.replaceQueue(tracks, at, true)) personal.play(track, tracks, tracks.length > 1 ? label ?? 'collection' : undefined);
   }
 
   async function next(explicit = true) {
