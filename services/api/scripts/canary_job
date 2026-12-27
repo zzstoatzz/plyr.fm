@@ -1,25 +1,36 @@
 #!/usr/bin/env bash
+# canary_job database | reconcile [--cleanup-only]: one job on a machine of its own in the api's Fly app.
+# The machine inherits the app's secrets, so CI holds no database login.
+#   database   migrations and grants (deploy_database), before every api deploy
+#   reconcile  reads the catalog again
 set -euo pipefail
 
 app=plyr-api-zig-canary
-purpose=zig-catalog-reconciliation
+scripts="$(cd "$(dirname "$0")" && pwd)"
+case "${1:-}" in
+    database) purpose=zig-database; limit=480 ;;
+    reconcile) purpose=zig-catalog-reconciliation; limit=3600 ;;
+    *) exit 64 ;;
+esac
+job="$1"
+shift
 # only main, only in tangled.org/plyr.fm/plyr.fm's CI
 [[ "${CI:-}" == true && "${TANGLED_REPO_REPO_DID:-}" == did:plc:57rt2keveaeka644peo7xulb && "${TANGLED_REF:-}" == refs/heads/main ]] || exit 64
 [[ "${TANGLED_PIPELINE_ID:-}" =~ ^[a-z0-9]+$ && "${TANGLED_SHA:-}" =~ ^[a-f0-9]{40}$ ]] || exit 64
 : "${FLY_API_TOKEN:?required}"
-name="next-reconcile-${TANGLED_PIPELINE_ID}"
-timeout_seconds="${RECONCILE_TIMEOUT_SECONDS:-3600}"
-poll_seconds="${RECONCILE_POLL_SECONDS:-10}"
+name="next-${job}-${TANGLED_PIPELINE_ID}"
+timeout_seconds="${CANARY_JOB_TIMEOUT_SECONDS:-$limit}"
+poll_seconds="${CANARY_JOB_POLL_SECONDS:-5}"
 [[ "$timeout_seconds" =~ ^[0-9]+$ && "$poll_seconds" =~ ^[0-9]+$ ]] || exit 64
 (( timeout_seconds >= 1 && timeout_seconds <= 3600 && poll_seconds >= 1 && poll_seconds <= 30 )) || exit 64
-output="$(mktemp "/tmp/next-reconcile.XXXXXX")"
+output="$(mktemp "/tmp/next-job.XXXXXX")"
 machine_id=""
+files=""
 
 redact() {
     local line
     while IFS= read -r line; do
         line="${line//"$FLY_API_TOKEN"/[redacted]}"
-        if [[ -n "${WORKER_DATABASE_URL:-}" ]]; then line="${line//"$WORKER_DATABASE_URL"/[redacted]}"; fi
         printf '%s\n' "$line"
     done
 }
@@ -29,7 +40,7 @@ recover_id() {
       [.[] | select(.name == $name and .config.metadata.purpose == $purpose
         and ((.config.mounts // []) | length) == 0
         and (.config.metadata.fly_process_group // "") == "")]
-      | if length == 1 then .[0].id elif length == 0 then empty else error("ambiguous reconciliation machines") end'
+      | if length == 1 then .[0].id elif length == 0 then empty else error("ambiguous job machines") end'
 }
 
 cleanup() {
@@ -48,9 +59,9 @@ cleanup() {
         if candidate="$(recover_id 2>/dev/null)" && [[ -z "$candidate" ]]; then cleaned=true; break; fi
         sleep 1
     done
-    rm -f "$output"
+    rm -f "$output" "$files"
     if [[ "$cleaned" != true ]]; then
-        echo "reconciliation machine cleanup failed" >&2
+        echo "$job machine cleanup failed" >&2
         if (( outcome == 0 )); then outcome=1; fi
     fi
     exit "$outcome"
@@ -61,33 +72,40 @@ trap 'exit 143' TERM
 
 if [[ "${1:-}" == --cleanup-only ]]; then exit 0; fi
 [[ "$#" == 0 ]] || exit 64
-: "${WORKER_DATABASE_URL:?required}"
-# machine run inherits the app's secrets (OAUTH_CLIENT_SIGNING_KEY) but not fly.canary.toml's [env],
-# and the api config refuses a signing key without its client id and origin
-canary_env() { sed -nE "s/^[[:space:]]*$1 = \"([^\"]+)\"$/\1/p" "$(dirname "$0")/../fly.canary.toml"; }
-oauth_client_id="$(canary_env OAUTH_CONFIDENTIAL_CLIENT_ID)"
-oauth_signer_origin="$(canary_env OAUTH_SIGNER_ORIGIN)"
-[[ "$oauth_client_id" == https://* && "$oauth_signer_origin" == https://* ]] || exit 64
-flyctl machine run "registry.fly.io/${app}:${TANGLED_SHA}" \
-    --app "$app" --name "$name" --region sjc --restart no --detach \
-    --skip-dns-registration --vm-cpu-kind shared --vm-cpus 1 --vm-memory 1024 \
-    --metadata "purpose=$purpose" \
-    --env "WORKER_DATABASE_URL=$WORKER_DATABASE_URL" \
-    --env MODE=catalog_reconciler --env INDEX_MODE=required \
-    --env "OAUTH_CONFIDENTIAL_CLIENT_ID=$oauth_client_id" --env "OAUTH_SIGNER_ORIGIN=$oauth_signer_origin" \
-    --env TRACK_COLLECTION_NSID=fm.plyr.track --env LIST_COLLECTION_NSID=fm.plyr.list \
-    --env LIKE_COLLECTION_NSID=fm.plyr.like --env PROFILE_COLLECTION_NSID=fm.plyr.actor.profile \
-    --env CATALOG_DISCOVERY_RELAY=https://relay1.us-east.bsky.network \
+# the app's secrets come with the machine, fly.canary.toml's [env] doesn't
+if [[ "$job" == database ]]; then
+    files="$(mktemp /tmp/next-database.XXXXXX)"
+    tar -C "$scripts/.." -czf "$files" migrations scripts/migrate scripts/deploy_database
+    # postgres:16-bookworm, for its psql
+    machine=(postgres@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
+        --file-local "/database.tgz=$files" --vm-memory 256
+        -- bash -c 'mkdir /database && tar -xzf /database.tgz -C /database && DATABASE_URL="$WORKER_DATABASE_URL" exec /database/scripts/deploy_database')
+else
+    # the api config refuses a signing key without its client id and origin
+    canary_env() { sed -nE "s/^[[:space:]]*$1 = \"([^\"]+)\"$/\1/p" "$scripts/../fly.canary.toml"; }
+    oauth_client_id="$(canary_env OAUTH_CONFIDENTIAL_CLIENT_ID)"
+    oauth_signer_origin="$(canary_env OAUTH_SIGNER_ORIGIN)"
+    [[ "$oauth_client_id" == https://* && "$oauth_signer_origin" == https://* ]] || exit 64
+    machine=("registry.fly.io/${app}:${TANGLED_SHA}" --vm-memory 1024
+        --env MODE=catalog_reconciler --env INDEX_MODE=required
+        --env "OAUTH_CONFIDENTIAL_CLIENT_ID=$oauth_client_id" --env "OAUTH_SIGNER_ORIGIN=$oauth_signer_origin"
+        --env TRACK_COLLECTION_NSID=fm.plyr.track --env LIST_COLLECTION_NSID=fm.plyr.list
+        --env LIKE_COLLECTION_NSID=fm.plyr.like --env PROFILE_COLLECTION_NSID=fm.plyr.actor.profile
+        --env CATALOG_DISCOVERY_RELAY=https://relay1.us-east.bsky.network)
+fi
+flyctl machine run --app "$app" --name "$name" --region sjc --restart no --detach \
+    --skip-dns-registration --vm-cpu-kind shared --vm-cpus 1 \
+    --metadata "purpose=$purpose" "${machine[@]}" \
     2>&1 | redact | tee "$output"
 machine_id="$(sed -nE 's/.*Machine ID: ([a-f0-9]+).*/\1/p' "$output" | head -1)"
 if [[ -z "$machine_id" ]]; then machine_id="$(recover_id)"; fi
 [[ "$machine_id" =~ ^[a-f0-9]+$ ]] || exit 125
-echo "reconciler machine $machine_id"
+echo "$job machine $machine_id"
 deadline=$((SECONDS + timeout_seconds))
 while :; do
     state="$(flyctl machines list --app "$app" --json | jq -r --arg id "$machine_id" '.[] | select(.id == $id) | .state')"
     case "$state" in stopped | destroyed | failed) break ;; esac
-    if (( SECONDS >= deadline )); then echo "reconciler still $state after ${timeout_seconds}s" >&2; exit 124; fi
+    if (( SECONDS >= deadline )); then echo "$job still $state after ${timeout_seconds}s" >&2; exit 124; fi
     sleep "$poll_seconds"
 done
 case "$FLY_API_TOKEN" in FlyV1\ *) auth="$FLY_API_TOKEN" ;; *) auth="Bearer $FLY_API_TOKEN" ;; esac
@@ -96,5 +114,5 @@ exit_code="$(curl -fsS -H "Authorization: $auth" \
     | jq -r '[.events[]? | select(.type == "exit") | .request.exit_event.exit_code][0] // "unknown"')"
 flyctl logs --app "$app" --machine "$machine_id" --no-tail 2>&1 | redact || true
 [[ "$exit_code" =~ ^[0-9]+$ ]] && (( exit_code <= 255 )) || exit 125
-echo "reconciler exited with $exit_code"
+echo "$job exited with $exit_code"
 exit "$exit_code"

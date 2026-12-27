@@ -4,31 +4,30 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source .tangled/ci/lib.sh
 ship deploy-api.yml
-: "${FLY_API_TOKEN_ZIG_NEXT:?}" "${FLY_API_TOKEN_JAMS_NEXT:?}" "${ZIG_NEXT_MIGRATOR_DATABASE_URL:?}" "${ZIG_NEXT_WRITER_DATABASE_URL:?}"
+: "${FLY_API_TOKEN_ZIG_NEXT:?}" "${FLY_API_TOKEN_JAMS_NEXT:?}"
 export FLY_API_TOKEN="$FLY_API_TOKEN_ZIG_NEXT"
 app=plyr-api-zig-canary
 image="registry.fly.io/$app:$TANGLED_SHA"
 
-# LABELER_SIGNING_KEY and OAUTH_CLIENT_SIGNING_KEY exist only as Fly secrets and
+# These exist only as Fly secrets. LABELER_SIGNING_KEY and OAUTH_CLIENT_SIGNING_KEY
 # are never replaced: labels and signed-in sessions are bound to them.
+# WORKER_DATABASE_URL is the branch owner; only non-api roles read it.
 has_secrets() {
   local on="$1" missing
   shift
   missing="$(flyctl secrets list --app "$on" --json | jq -r '$ARGS.positional - [.[] | .Name // .name] | join(", ")' --args "$@")"
   [[ -z "$missing" ]] || { echo "$on is missing secrets: $missing" >&2; return 1; }
 }
-has_secrets "$app" DATABASE_URL LABELER_SIGNING_KEY OAUTH_CLIENT_SIGNING_KEY
-FLY_API_TOKEN="$FLY_API_TOKEN_JAMS_NEXT" has_secrets plyr-jams-next JAM_REDIS_URL
+has_secrets "$app" DATABASE_URL WORKER_DATABASE_URL LABELER_SIGNING_KEY OAUTH_CLIENT_SIGNING_KEY
+FLY_API_TOKEN="$FLY_API_TOKEN_JAMS_NEXT" has_secrets plyr-jams-next JAM_REDIS_URL DATABASE_URL WORKER_DATABASE_URL
 # what is live now, to see below whether the catalog has to be read again
 live="$(flyctl machines list --app "$app" --json | jq -r 'first(.[] | select(.config.metadata.fly_process_group == "app") | .image_ref.tag) // ""')"
 
 .tangled/ci/api-image take &
 build=$!
-services/api/scripts/deploy_database || { kill "$build"; exit 1; }
+services/api/scripts/canary_job database || { kill "$build"; exit 1; }
 wait "$build"
 
-# the ingester writes plyr_index as the branch owner; only non-api roles read this one
-flyctl secrets set --stage --app "$app" WORKER_DATABASE_URL="$ZIG_NEXT_MIGRATOR_DATABASE_URL" > /dev/null
 (cd services/api && flyctl deploy --config fly.canary.toml --app "$app" --ha=false --image "$image")
 cd services/api
 uv run --no-project python scripts/canary_smoke.py "https://$app.fly.dev"
@@ -40,12 +39,9 @@ uv run --no-project python scripts/canary_smoke.py "https://$app.fly.dev"
 (cd ../.. && services/api/scripts/deploy_verify) > /tmp/deploy-verify.log 2>&1 &
 verify=$!
 
-# the coordinator reads WORKER_DATABASE_URL before DATABASE_URL (services/api/src/config.zig):
-# stage the writer login under both, so no older secret on the app can shadow it
+# the coordinator reads WORKER_DATABASE_URL before DATABASE_URL (services/api/src/config.zig);
+# both hold plyr_ci_writer
 (
-  export FLY_API_TOKEN="$FLY_API_TOKEN_JAMS_NEXT"
-  flyctl secrets set --stage --app plyr-jams-next \
-    DATABASE_URL="$ZIG_NEXT_WRITER_DATABASE_URL" WORKER_DATABASE_URL="$ZIG_NEXT_WRITER_DATABASE_URL" > /dev/null
   [[ "$FLY_API_TOKEN_JAMS_NEXT" == FlyV1\ * && "$FLY_API_TOKEN_ZIG_NEXT" == FlyV1\ * ]]
   # it runs the api's image, so pulling it needs the api app's token too
   export FLY_API_TOKEN="FlyV1 ${FLY_API_TOKEN_JAMS_NEXT#FlyV1 },${FLY_API_TOKEN_ZIG_NEXT#FlyV1 }"
@@ -70,7 +66,7 @@ if [[ "$live" =~ ^[a-f0-9]{40}$ ]]; then
 else
   echo "the live image has no commit tag ('$live'); not comparing $store"
 fi
-if [[ "$reconcile" == true ]]; then WORKER_DATABASE_URL="$ZIG_NEXT_MIGRATOR_DATABASE_URL" services/api/scripts/canary_reconcile; fi
+if [[ "$reconcile" == true ]]; then services/api/scripts/canary_job reconcile; fi
 
 # a secret nothing reads is left over from something that is gone; unset it
 flyctl secrets list --app "$app" --json | node scripts/check-settings.mjs services/api

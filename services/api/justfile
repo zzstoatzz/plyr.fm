@@ -57,7 +57,7 @@ check:
 check-scripts: build
     uv run --project scripts python scripts/test_http.py
     uv run --project scripts ruff check scripts
-    uv run --project scripts pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_reconcile.py scripts/test_canary_smoke.py
+    uv run --project scripts pytest -q scripts/test_bench_http.py scripts/test_canary_placement.py scripts/test_canary_job.py scripts/test_canary_smoke.py
 
 # Destructive only to the dedicated Zig test database on port 5435.
 test-postgres:

@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).with_name("canary_reconcile")
+SCRIPT = Path(__file__).with_name("canary_job")
 FAKE = r"""
 import json, os, pathlib, sys, time
 p = pathlib.Path(os.environ['FAKE_STATE'])
@@ -23,8 +23,9 @@ if pathlib.Path(sys.argv[0]).name == 'curl':
     print(json.dumps({'events':[{'type':'exit','request':{'exit_event':{'exit_code':s.get('exit',0)}}}]}))
 elif a[:2] == ['machine','run']:
     name = a[a.index('--name')+1]
+    s['run_args'] = a
     s['run_env'] = [a[i+1] for i, v in enumerate(a) if v == '--env']
-    s['machines'].append({'id':'abc123','name':name,'state':s.get('state','stopped'),'config':{'metadata':{'purpose':'zig-catalog-reconciliation'}}})
+    s['machines'].append({'id':'abc123','name':name,'state':s.get('state','stopped'),'config':{'metadata':{'purpose':a[a.index('--metadata')+1].split('=')[1]}}})
     save()
     print(os.environ['FLY_API_TOKEN'], flush=True)
     if s.get('create_fail'): sys.exit(17)
@@ -43,7 +44,7 @@ else: sys.exit(99)
 """
 
 
-class ReconcileProcessTests(unittest.TestCase):
+class CanaryJobTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -64,9 +65,8 @@ class ReconcileProcessTests(unittest.TestCase):
             TANGLED_PIPELINE_ID="3n5a2profeo22",
             TANGLED_SHA="a" * 40,
             FLY_API_TOKEN="fixture-token",
-            WORKER_DATABASE_URL="fixture-database",
-            RECONCILE_TIMEOUT_SECONDS="1",
-            RECONCILE_POLL_SECONDS="1",
+            CANARY_JOB_TIMEOUT_SECONDS="1",
+            CANARY_JOB_POLL_SECONDS="1",
         )
 
     def configure(self, **values: object) -> None:
@@ -74,9 +74,9 @@ class ReconcileProcessTests(unittest.TestCase):
         state.update(values)
         self.state.write_text(json.dumps(state))
 
-    def run_script(self, *args: str) -> subprocess.CompletedProcess[str]:
+    def run_script(self, *args: str, job: str = "reconcile") -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [str(SCRIPT), *args],
+            [str(SCRIPT), job, *args],
             env=self.env,
             capture_output=True,
             text=True,
@@ -104,6 +104,20 @@ class ReconcileProcessTests(unittest.TestCase):
             value = next(e for e in env if e.startswith(f"{key}="))
             self.assertIn(f'{key} = "{value.split("=", 1)[1]}"', toml)
 
+    def test_database_job_brings_its_files_and_no_login(self) -> None:
+        self.assertEqual(self.run_script(job="database").returncode, 0)
+        self.assert_removed()
+        state = json.loads(self.state.read_text())
+        self.assertEqual(state["run_env"], [])
+        args = state["run_args"]
+        local = args[args.index("--file-local") + 1]
+        self.assertTrue(local.startswith("/database.tgz=/tmp/next-database."))
+        self.assertFalse(Path(local.split("=", 1)[1]).exists())
+        self.assertIn('DATABASE_URL="$WORKER_DATABASE_URL"', args[-1])
+
+    def test_unknown_job_is_refused(self) -> None:
+        self.assertEqual(self.run_script(job="other").returncode, 64)
+
     def test_worker_failure_preserves_exit(self) -> None:
         self.configure(exit=7)
         self.assertEqual(self.run_script().returncode, 7)
@@ -121,9 +135,9 @@ class ReconcileProcessTests(unittest.TestCase):
 
     def test_signal_cleans_up(self) -> None:
         self.configure(state="started")
-        self.env["RECONCILE_TIMEOUT_SECONDS"] = "30"
+        self.env["CANARY_JOB_TIMEOUT_SECONDS"] = "30"
         process = subprocess.Popen(
-            [str(SCRIPT)],
+            [str(SCRIPT), "reconcile"],
             env=self.env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

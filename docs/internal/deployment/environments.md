@@ -37,7 +37,9 @@ hand: `.tangled/workflows/*` on
 
 The database is the Neon branch marked `plyr-zig-next` (Neon project `plyr`,
 named `plyr-stg` until 2026-12-21). `scripts/migrate` in
-`services/api` refuses any database without that marker. Neon can restore it to any moment in
+`services/api` refuses any database without that marker. Deploys run it on a
+machine of the api's Fly app (`services/api/scripts/canary_job database`), so CI
+holds no login that can change the database's shape. Neon can restore it to any moment in
 the last 7 days; older than that, or without Neon, see
 [the nightly backup](../../../services/backup/README.md).
 

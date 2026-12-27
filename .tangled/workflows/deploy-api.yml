@@ -24,4 +24,4 @@ steps:
   - name: box
     command: .tangled/ci/box up deploy-api.yml
   - name: deploy
-    command: .tangled/ci/box run -e FLY_API_TOKEN_ZIG_NEXT -e FLY_API_TOKEN_JAMS_NEXT -e ZIG_NEXT_MIGRATOR_DATABASE_URL -e ZIG_NEXT_WRITER_DATABASE_URL .tangled/ci/deploy/api
+    command: .tangled/ci/box run -e FLY_API_TOKEN_ZIG_NEXT -e FLY_API_TOKEN_JAMS_NEXT .tangled/ci/deploy/api
