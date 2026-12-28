@@ -19,7 +19,7 @@ import { useTrackPlaybackState } from './playback-context';
 import { HomeTrackRow } from './HomeTrackRow';
 import { WaveLoading } from './WaveLoading';
 import { useSearch } from './use-search';
-import { Action, Copy, inputFontSize } from './controls';
+import { Action, Copy, inputFontSize, usePageScroll } from './controls';
 import { PlayGlyph } from './PlayerGlyph';
 import { glassSurface } from './materials';
 
@@ -61,21 +61,27 @@ export function Search({ onPlay }: { onPlay: Play }) {
   const tagHits = matchingTags(tags.data ?? [], term);
   useEffect(() => { request.current++; setQuery(routeQuery); setLoadingTrack(undefined); setFailure(undefined); }, [routeQuery]);
   const navigation = useNavigation();
+  const page = usePageScroll();
+  // Focusing a field that's scrolled away makes iOS scroll only until the text shows, which stops short of the field's outline.
+  const type = useCallback(() => {
+    page?.scrollRef.current?.scrollTo({ y: 0, animated: false });
+    input.current?.focus();
+  }, [page]);
   const empty = useRef(!routeQuery);
   empty.current = !query;
   // Switching to the search tab should be ready to type; results you left stay in view,
   // and coming back from a page opened here does not raise the keyboard.
   useEffect(() => {
-    if (empty.current) input.current?.focus();
+    if (empty.current) type();
     return navigation.getParent()?.addListener('focus', () => {
-      if (navigation.isFocused() && empty.current) input.current?.focus();
+      if (navigation.isFocused() && empty.current) type();
     });
-  }, [navigation]);
+  }, [navigation, type]);
   useFocusEffect(useCallback(() => {
-    if (focus) input.current?.focus();
+    if (focus) type();
     // Leaving with the field focused would have the stack refocus it, keyboard and all, on the way back.
     return () => { request.current++; setLoadingTrack(undefined); input.current?.blur(); };
-  }, [focus]));
+  }, [focus, type]));
   function change(value: string) {
     request.current++; setLoadingTrack(undefined); setFailure(undefined); setExpanded(undefined); setQuery(Array.from(value).slice(0, 100).join(''));
   }
@@ -99,10 +105,10 @@ export function Search({ onPlay }: { onPlay: Play }) {
       <SearchIcon size={19} color={theme.muted} />
       <TextInput ref={input} accessibilityLabel="Search tracks, artists, albums and playlists" placeholder="tracks, artists, albums, playlists" placeholderTextColor={theme.muted}
         value={query} onChangeText={change} onSubmitEditing={event => remember(event.nativeEvent.text)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} autoCapitalize="none" autoCorrect={false} returnKeyType="search"
-        style={{ flex: 1, minWidth: 0, paddingVertical: 12, color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale), outlineWidth: 0 }} />
-      {query.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clear} onPress={() => { change(''); input.current?.focus(); }}><X size={18} color={theme.muted} /></Pressable>}
+        style={{ flex: 1, minWidth: 0, alignSelf: 'stretch', marginVertical: -OUTLINE, paddingVertical: 12 + OUTLINE, color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale), outlineWidth: 0 }} />
+      {query.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clear} onPress={() => { change(''); type(); }}><X size={18} color={theme.muted} /></Pressable>}
     </View>
-    {Array.from(term).length < 2 ? <Suggestions onPlay={onPlay} recent={recent} pick={value => { change(value); input.current?.focus(); }} clear={() => saveRecent([])} /> : <>
+    {Array.from(term).length < 2 ? <Suggestions onPlay={onPlay} recent={recent} pick={value => { change(value); type(); }} clear={() => saveRecent([])} /> : <>
       <ScrollView horizontal accessibilityLabel="Result types" showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 4 }}>
         {filters.map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={label} aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => { request.current++; setLoadingTrack(undefined); setFailure(undefined); setExpanded(undefined); setFilter(value); }}
           style={({ pressed }) => ({ minWidth: 44, minHeight: 44, paddingHorizontal: 12, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: filter === value || pressed ? theme.surface : 'transparent' })}><Text style={{ color: filter === value ? theme.text : theme.muted, fontSize: 13 * theme.scale, fontWeight: filter === value ? '700' : '400' }}>{label}</Text></Pressable>)}
@@ -182,8 +188,10 @@ function Suggestions({ onPlay, recent, pick, clear }: { onPlay: Play; recent: st
   </View>;
 }
 
+// the input reaches over the outline, so when iOS scrolls to a field you tap, the outline comes with it
+const OUTLINE = 2;
 const styles = StyleSheet.create({
-  field: { minHeight: 48, borderRadius: 24, borderWidth: 2, paddingLeft: 14, paddingRight: 4, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  field: { minHeight: 48, borderRadius: 24, borderWidth: OUTLINE, paddingLeft: 14, paddingRight: 4, flexDirection: 'row', alignItems: 'center', gap: 8 },
   clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   recent: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 6, borderRadius: 8 },
