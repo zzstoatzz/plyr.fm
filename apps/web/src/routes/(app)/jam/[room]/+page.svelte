@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { PlainError } from '@plyr/next-core/plain-error';
+	import { lookupStalled } from '$lib/account/host-lookup';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -58,7 +59,7 @@
 			if (page.params.room === initial.slug && auth.getAuth().agent === initial.agent) {
 				if (error instanceof JamNotStarted) failure = 'the host hasn’t started this jam yet.';
 				else if (error instanceof JamAccessDenied) failure = 'check that the host invited this account.';
-				else failure = errorCopy;
+				else failure = lookupStalled(error)?.message ?? errorCopy;
 			}
 		} finally { busy = false; }
 	}

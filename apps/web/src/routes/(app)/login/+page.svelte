@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { auth, createAccount, login } from '$lib/auth';
 	import { ACCOUNT_HOSTS, createAccountCopy, signInCopy } from '@plyr/next-core/account-hosts';
+	import { sayFailure } from '@plyr/next-core/plain-error';
 	import { returnPath } from '@plyr/next-core/return-path';
 	import AccountInput from '$lib/AccountInput.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
@@ -61,8 +62,8 @@
 		failure = '';
 		busy = true;
 		try { await createAccount(host, intent); }
-		catch {
-			failure = 'could not reach that host. try again.';
+		catch (error) {
+			failure = sayFailure(error, 'could not reach that host. try again.');
 			busy = false;
 		}
 	}
@@ -74,8 +75,8 @@
 		failure = '';
 		busy = true;
 		try { await login(identifier, deviceOnly, intent, page.url.searchParams.has('addAccount')); }
-		catch {
-			failure = 'could not sign in. check your handle and try again.';
+		catch (error) {
+			failure = sayFailure(error, 'could not sign in. check your handle and try again.');
 			busy = false;
 		}
 	}

@@ -25,7 +25,7 @@ checks="
 1|player-transition|bun run check:player-transition
 1|paged-lists|bun run check:lost && bun run check:paged-lists && bun run check:tab-reads && bun run check:first-screen
 2|icon-packs|node scripts/check-icon-packs.cjs
-2|handle-typeahead|bun run check:handle-typeahead
+2|sign-in|bun run check:handle-typeahead && node scripts/check-sign-in-stalls.cjs
 2|atlas|bun run check:atlas
 "
 ../../.tangled/ci/lanes "${BROWSER_JOBS:-3}" < <(grep "^${1:-[12]}|" <<< "$checks" | cut -d"|" -f2-)
