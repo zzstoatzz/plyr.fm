@@ -26,7 +26,7 @@ const ROW = 48;
 const PLAYER = 54;
 const GAP = 10;
 const PILL = 58;
-const RISE = 28;
+const RISE = 40;
 const Glass = Reanimated.createAnimatedComponent(GlassView);
 
 /** The iPhone's tabs with no bar behind them: icons over the page as it blurs out, and the player as the one piece of glass. Scrolling down tucks the player in beside the tabs. */
@@ -63,7 +63,7 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
     return { transform: [{ translateX: (chosen.value + 0.5) * slot - PILL / 2 }] };
   });
 
-  // the fade is as tall as the bar with its player, and sinks by the player's height when that tucks in
+  // the tabs keep a fade of their own; the player's sinks into it when that tucks in
   const fade = useAnimatedStyle(() => ({ transform: [{ translateY: tuck.value * (GAP + PLAYER) }] }));
 
   const below = Math.max(insets.bottom - 6, 10);
@@ -81,9 +81,10 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
 
   return <TabEdge ref={edge} page={path} covers={height - insets.bottom} onScrolledAway={event => setAway(event.nativeEvent.away)}
     pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height }}>
-    <Reanimated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height + RISE }, fade]}>
+    {hasPlayer && <Reanimated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height + RISE }, fade]}>
       <TabFade ground={theme.background} dark={theme.dark} tabs={below + ROW} style={{ flex: 1 }} />
-    </Reanimated.View>
+    </Reanimated.View>}
+    <TabFade pointerEvents="none" ground={theme.background} dark={theme.dark} tabs={below + ROW} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: below + ROW + RISE }} />
     {hasPlayer && <RadioPlayback><TuckingPlayer tuck={tuck} tucked={tucked} wide={wide} below={below} /></RadioPlayback>}
     <Reanimated.View {...nav.list} style={[{ position: 'absolute', left: SIDE, bottom: below, height: ROW, flexDirection: 'row' }, row]}>
       <Reanimated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 2, width: PILL, height: 44, borderRadius: 22, backgroundColor: theme.text + (theme.dark ? '24' : '14') }, pill]} />

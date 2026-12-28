@@ -169,7 +169,10 @@ final class TabFadeView: ExpoView {
     blur.mask = blurMask
     addSubview(blur)
     layer.addSublayer(tint)
+    NotificationCenter.default.addObserver(self, selector: #selector(transparencyChanged), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
   }
+
+  @objc private func transparencyChanged() { setNeedsLayout() }
 
   override func layoutSubviews() {
     super.layoutSubviews()
@@ -178,13 +181,16 @@ final class TabFadeView: ExpoView {
     CATransaction.setDisableActions(true)
     let row = NSNumber(value: Double(max(0, min(1, 1 - tabs / bounds.height))))
     let half = NSNumber(value: row.doubleValue / 2)
+    // Reduce Transparency turns the blur into flat gray, so then the page's own color does it all
+    let solid = UIAccessibility.isReduceTransparencyEnabled
+    blur.isHidden = solid
     blur.frame = bounds
     blurMask.frame = bounds
     blurShape.frame = bounds
     blurShape.colors = [0, 0.8, 1, 1].map { UIColor.black.withAlphaComponent($0).cgColor }
     blurShape.locations = [0, half, row, 1]
     tint.frame = bounds
-    tint.colors = [0, 0.4, 0.86, 0.94].map { ground.withAlphaComponent($0).cgColor }
+    tint.colors = (solid ? [0, 0.5, 1, 1] : [0, 0.45, 0.95, 0.98]).map { ground.withAlphaComponent($0).cgColor }
     tint.locations = [0, half, row, 1]
     CATransaction.commit()
   }
