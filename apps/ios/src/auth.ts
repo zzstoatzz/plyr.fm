@@ -1,5 +1,5 @@
 import { PlainError } from '@plyr/next-core/plain-error';
-import { ExpoOAuthClient, TokenInvalidError, TokenRefreshError, TokenRevokedError, type OAuthSession } from '@atproto/oauth-client-expo';
+import { ExpoOAuthClient, TokenInvalidError, TokenRefreshError, TokenRevokedError, type OAuthClient, type OAuthSession } from '@atproto/oauth-client-expo';
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
 import { hasIconPackGrant, ICON_PACK_SCOPE_PARTS } from '@plyr/next-core/icon-packs';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
@@ -8,6 +8,7 @@ import { ACTIVE_SETS, ALIAS_SCOPE_PARTS, AUDIENCE_ALIASES, BASE_SCOPE_PARTS, GRA
 import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { restoreWithin, type RestoreOutcome } from './auth-restore';
 import { clearAuth, getAuth, scopeFor, setAuth, subscribeAuth } from './auth-state';
+import { sheetsAside } from './behaviors/sheets-aside';
 import { prepareQueueLogin } from './queue-login';
 import { ACTIVE_KEY, readLocal, removeLocal, storedSessionDids, writeLocal } from './storage';
 import { createKnownAccounts, type OtherAccount } from './account/known-accounts';
@@ -34,7 +35,7 @@ accounts.adoptSignedIn(readLocal(ACTIVE_KEY));
 let client: ExpoOAuthClient | undefined;
 let legacyClient: ExpoOAuthClient | undefined;
 function nativeClient(clientId: string, siteUrl: string, redirectUri: string) {
-	return new ExpoOAuthClient({
+	const made = new ExpoOAuthClient({
 		handleResolver: 'https://bsky.social',
 		clientMetadata: {
 			client_id: clientId,
@@ -49,6 +50,14 @@ function nativeClient(clientId: string, siteUrl: string, redirectUri: string) {
 			dpop_bound_access_tokens: true
 		}
 	});
+	// signing in opens the account host's page as soon as this answers; open sheets have to be gone by then
+	const authorize = made.authorize.bind(made);
+	made.authorize = async (...args: Parameters<OAuthClient['authorize']>) => {
+		const url = await authorize(...args);
+		putSheetsBack = await sheetsAside.hide();
+		return url;
+	};
+	return made;
 }
 function oauthClient() {
 	return client ??= nativeClient(CLIENT_ID, SITE_URL, NATIVE_REDIRECT_URI);
@@ -58,6 +67,19 @@ function sessionClient(did: string) {
 	const made = accounts.clientFor(did);
 	if (made === CLIENT_ID) return oauthClient();
 	return legacyClient ??= nativeClient(LEGACY_CLIENT_ID, LEGACY_SITE_URL, 'fm.plyr.next:/oauth/callback');
+}
+let putSheetsBack: (() => void) | undefined;
+/** The sheets a sign-in put aside come back if it's cancelled or fails; if it worked, only where `back` says there is more to do in them. */
+async function asideSheets<T>(work: () => Promise<T>, back = false): Promise<T> {
+	let worked = false;
+	try {
+		const result = await work();
+		worked = true;
+		return result;
+	} finally {
+		if (!worked || back) putSheetsBack?.();
+		putSheetsBack = undefined;
+	}
 }
 async function signIn(input: string, options: Parameters<ExpoOAuthClient['signIn']>[1]) {
 	const session = await oauthClient().signIn(input, options);
@@ -111,7 +133,10 @@ function settleRestore(outcome: RestoreOutcome<Restored>) {
 
 export function takeLoginIntent(): undefined { return undefined; }
 
-export async function login(identifier: string, deviceOnly = false, intent?: string, prompt?: 'login') {
+export function login(identifier: string, deviceOnly = false, intent?: string, prompt?: 'login') {
+	return asideSheets(() => signInTo(identifier, deviceOnly, prompt));
+}
+async function signInTo(identifier: string, deviceOnly: boolean, prompt?: 'login') {
 	const handle = identifier.trim().replace(/^@/, '');
 	await prepareQueueLogin();
 	const session = await signIn(handle, {
@@ -168,7 +193,7 @@ export function authorizeFeedPreferences() {
 
 /** asks the account host to let plyr.fm send reports for this account */
 export function authorizeReports() {
-	return authorizeGrant([REPORT_SCOPE], hasReportGrant, 'sign in to send reports');
+	return authorizeGrant([REPORT_SCOPE], hasReportGrant, 'sign in to send reports', true);
 }
 
 /** asks the account host to let plyr.fm save drawings and icon packs to the account */
@@ -176,7 +201,10 @@ export function authorizeIconPacks() {
 	return authorizeGrant(ICON_PACK_SCOPE_PARTS, hasIconPackGrant, 'sign in to share an icon pack');
 }
 
-async function authorizeGrant(parts: readonly string[], granted: (scope: string) => boolean, signedOut: string) {
+function authorizeGrant(parts: readonly string[], granted: (scope: string) => boolean, signedOut: string, back = false) {
+	return asideSheets(() => askGrant(parts, granted, signedOut), back);
+}
+async function askGrant(parts: readonly string[], granted: (scope: string) => boolean, signedOut: string) {
 	const { did, agent } = getAuth();
 	if (!did) throw new Error(signedOut);
 	if (granted(grantedScope)) return;

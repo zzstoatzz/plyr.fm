@@ -9,6 +9,8 @@ import { useKeyboardInset } from './behaviors/use-keyboard-inset';
 import { useAppearance } from './appearance';
 import { Heading } from './CatalogPieces';
 import { useLayer } from './behaviors/use-layer';
+import { sheetsAside } from './behaviors/sheets-aside';
+import { useShown } from './behaviors/use-shown';
 import { CompactRows } from './ActionRow';
 import { Text } from './Text';
 import { spring } from './motion';
@@ -40,9 +42,38 @@ export function Sheet(props: SheetProps) {
   const theme = useAppearance();
   const { width } = useWindowDimensions();
   useLayer(visible);
+  // sign-in opens over the app, and a sheet closed while that is still moving on top of it leaves its empty native
+  // screen behind, which takes every touch. So a sheet steps aside before sign-in opens.
+  const [aside, setAside] = useState(false);
+  const [returned, setReturned] = useState(false);
+  const { key, onShow } = useShown(returned && visible && !aside);
+  const stepped = useRef<(() => void) | undefined>(undefined);
+  const dismissed = useRef(onDismiss);
+  dismissed.current = onDismiss;
+  useEffect(() => {
+    if (!visible) return;
+    let away = false;
+    const remove = sheetsAside.add({
+      hide: () => new Promise<void>(resolve => { away = true; stepped.current = resolve; setAside(true); }),
+      show: () => { away = false; setReturned(true); setAside(false); }
+    });
+    return () => {
+      remove();
+      setReturned(false);
+      stepped.current?.();
+      stepped.current = undefined;
+      // closed while aside: iOS has nothing left to dismiss, so it won't say so
+      if (away) { setAside(false); dismissed.current?.(); }
+    };
+  }, [visible]);
+  function onGone() {
+    const step = stepped.current;
+    stepped.current = undefined;
+    if (step) step(); else onDismiss?.();
+  }
   const dropdown = !lift && !!anchor && width >= 800;
   // A Modal is its own native window; the app's safe area provider reports no insets inside it.
-  return <Modal transparent accessibilityLabel={title} animationType={dropdown || theme.reduceMotion ? 'none' : 'fade'} visible={visible} onDismiss={onDismiss} onRequestClose={close}>
+  return <Modal key={key} onShow={onShow} transparent accessibilityLabel={title} animationType={dropdown || theme.reduceMotion ? 'none' : 'fade'} visible={visible && !aside} onDismiss={onGone} onRequestClose={close}>
     <SafeAreaProvider><SheetBody {...props} /></SafeAreaProvider>
   </Modal>;
 }

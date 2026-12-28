@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { noteTooLong, REPORT_REASONS, type ReportReason } from '@plyr/next-core/moderation';
 import { Choice } from '../AccountPieces';
-import { authorizeReports, useAuth } from '../auth';
+import { authorizeReports, signInCancelled, useAuth } from '../auth';
 import { Action, Copy, Field } from '../controls';
 import { toast } from '../toast';
 import { moderation } from './client';
@@ -28,7 +28,8 @@ export function ReportForm({ subject, kind, name, owner, done }: { subject: stri
   async function allow() {
     setBusy(true);
     setError('');
-    try { await authorizeReports(); } catch (failure) { setError(sayFailure(failure, 'couldn’t ask your account host. try again.')); }
+    // this sheet starts afresh after stepping aside for the account host's page, so what went wrong can't be said in it
+    try { await authorizeReports(); } catch (failure) { if (!signInCancelled(failure)) toast.error(sayFailure(failure, 'couldn’t ask your account host. try again.')); }
     finally { setBusy(false); }
   }
 

@@ -6,6 +6,7 @@ import { getAuth, subscribeAuth } from './auth-state';
 import { signOutHere } from './auth';
 import { JAM_COORDINATOR_URL, JAM_JOIN_METHOD, JAM_SERVICE_AUDIENCE } from './auth-config';
 import { useAppearance } from './appearance';
+import { useShown } from './behaviors/use-shown';
 import { InlineLink } from './controls';
 import { Text } from './Text';
 import { toast } from './toast';
@@ -23,6 +24,8 @@ export function TermsHost() {
   const theme = useAppearance();
   const terms = useSyncExternalStore(store.subscribe, () => store.snapshot, () => store.snapshot);
   const [leaving, setLeaving] = useState(false);
+  // asked right after a sign-in, when the sign-in window may still be closing
+  const { key, onShow } = useShown(!!terms.ask);
   useEffect(() => {
     void store.check();
     const back = AppState.addEventListener('change', state => { if (state === 'active') void store.check(); });
@@ -32,7 +35,7 @@ export function TermsHost() {
   const copy = termsCopy[terms.ask];
   const busy = terms.busy || leaving;
   const words = (color: string, size = 16) => ({ color, fontFamily: theme.fontFamily, fontSize: size * theme.scale, lineHeight: size * 1.4 * theme.scale });
-  return <Modal transparent visible animationType={theme.reduceMotion ? 'none' : 'fade'} accessibilityLabel={copy.title} onRequestClose={() => {}}>
+  return <Modal key={key} onShow={onShow} transparent visible animationType={theme.reduceMotion ? 'none' : 'fade'} accessibilityLabel={copy.title} onRequestClose={() => {}}>
     <SafeAreaProvider>
       <View style={[StyleSheet.absoluteFill, styles.scrim]} />
       <View style={styles.bottom}>
