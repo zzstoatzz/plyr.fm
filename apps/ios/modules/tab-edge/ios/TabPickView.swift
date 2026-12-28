@@ -1,7 +1,7 @@
 import ExpoModulesCore
 import UIKit
 
-struct TabPickItem: Record, Equatable {
+struct TabPickItem: Record {
   @Field var label = ""
   /// Apple's symbol, and the one to show while the tab is open
   @Field var symbol = ""
@@ -13,10 +13,62 @@ struct TabPickItem: Record, Equatable {
   @Field var round = false
   /// Holding the tab does something
   @Field var holds = false
+}
 
-  static func == (a: TabPickItem, b: TabPickItem) -> Bool {
-    a.label == b.label && a.symbol == b.symbol && a.openSymbol == b.openSymbol && a.picture == b.picture
-      && a.tinted == b.tinted && a.round == b.round && a.holds == b.holds
+/// Apple's segmented control, lifting its glass wherever the finger lands as a tab bar does. On its own it only lifts from
+/// the segment that's already selected.
+final class TabPickControl: UISegmentedControl {
+  /// A tab was let go on or tapped, the open one too. Once per press.
+  var onPick: (Int) -> Void = { _ in }
+  private var before: Int?
+  private var told: Int?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    // VoiceOver picks without a touch. A drag's own change also comes here, just after its touch ended and was told
+    addAction(UIAction { [weak self] _ in
+      guard let self, self.before == nil, self.selectedSegmentIndex != self.told else { return }
+      self.tell()
+    }, for: .valueChanged)
+  }
+
+  required init?(coder: NSCoder) { fatalError("not used") }
+
+  /// Marks the open tab. During a press the glass belongs to the finger, so it's only what a cancelled press goes back to.
+  func show(_ index: Int) {
+    guard before == nil else { before = index; return }
+    told = index
+    if selectedSegmentIndex != index { selectedSegmentIndex = index }
+  }
+
+  private func tell() {
+    told = selectedSegmentIndex
+    onPick(selectedSegmentIndex)
+  }
+
+  func segment(at point: CGPoint) -> Int? {
+    guard numberOfSegments > 0, bounds.width > 0 else { return nil }
+    return max(0, min(numberOfSegments - 1, Int(point.x / bounds.width * CGFloat(numberOfSegments))))
+  }
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+    before = selectedSegmentIndex
+    // at accessibility sizes a press shows the system's large label instead
+    if !traitCollection.preferredContentSizeCategory.isAccessibilityCategory,
+      let under = touches.first.flatMap({ segment(at: $0.location(in: self)) }) { selectedSegmentIndex = under }
+    super.touchesBegan(touches, with: event)
+  }
+
+  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+    super.touchesEnded(touches, with: event)
+    before = nil
+    tell()
+  }
+
+  override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+    super.touchesCancelled(touches, with: event)
+    if let before { selectedSegmentIndex = before }
+    before = nil
   }
 }
 
@@ -31,36 +83,28 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
   var accent = UIColor.tintColor
   var ink = UIColor.label
 
-  private let control = UISegmentedControl()
-  private var shown: [TabPickItem] = []
+  private let control = TabPickControl(frame: .zero)
   private var pictures: [String: UIImage] = [:]
   private var loading: Set<String> = []
-  private var openAtTouch = 0
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     control.accessibilityTraits.insert(.tabBar)
-    control.addTarget(self, action: #selector(picked), for: .valueChanged)
+    control.onPick = { [weak self] index in self?.onPick(["index": index]) }
     addSubview(control)
-    // the control says nothing about a tap on the open tab, or about a hold
-    let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
-    tap.cancelsTouchesInView = false
-    tap.delegate = self
-    control.addGestureRecognizer(tap)
     let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
     hold.delegate = self
     control.addGestureRecognizer(hold)
   }
 
   func update() {
-    if shown.count != items.count {
+    if control.numberOfSegments != items.count {
       control.removeAllSegments()
       for index in items.indices { control.insertSegment(with: nil, at: index, animated: false) }
       setNeedsLayout()
     }
-    shown = items
     draw()
-    if control.selectedSegmentIndex != open, items.indices.contains(open) { control.selectedSegmentIndex = open }
+    if items.indices.contains(open) { control.show(open) }
     control.selectedSegmentTintColor = ink.withAlphaComponent(0.14)
   }
 
@@ -71,10 +115,10 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
     hideTrack()
   }
 
-  /// The track is drawn by the image views under the segments. Clearing it with a background image would also swap the glass
-  /// selection for the old flat one.
+  /// The track is drawn by the image views that sit right in the control; the icons are deeper. Clearing it with a
+  /// background image would also swap the glass selection for the old flat one.
   private func hideTrack() {
-    for view in control.subviews.prefix(control.numberOfSegments) where view is UIImageView { view.alpha = 0 }
+    for view in control.subviews where view is UIImageView { view.alpha = 0 }
   }
 
   private func draw() {
@@ -123,31 +167,14 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
     }
   }
 
-  private func tab(at point: CGPoint) -> Int? {
-    guard control.bounds.contains(point), !items.isEmpty else { return nil }
-    let index = Int(point.x / (control.bounds.width / CGFloat(items.count)))
-    return min(index, items.count - 1)
-  }
-
-  @objc private func picked() {
-    guard control.selectedSegmentIndex != open else { return }
-    onPick(["index": control.selectedSegmentIndex])
-  }
-
-  @objc private func tapped(_ tap: UITapGestureRecognizer) {
-    if tab(at: tap.location(in: control)) == openAtTouch { onPick(["index": openAtTouch]) }
-  }
-
   @objc private func held(_ hold: UILongPressGestureRecognizer) {
     guard hold.state == .began else { return }
     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     onHoldTab()
   }
 
-  func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-    openAtTouch = open
-    guard gesture is UILongPressGestureRecognizer else { return true }
-    return tab(at: touch.location(in: control)).map { items[$0].holds } ?? false
+  func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    control.segment(at: touch.location(in: control)).map { items[$0].holds } ?? false
   }
 
   func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { true }
