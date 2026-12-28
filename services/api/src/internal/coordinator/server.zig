@@ -1,5 +1,6 @@
 const std = @import("std");
 const websocket = @import("websocket");
+const zat = @import("zat");
 const auth = @import("../jams/auth.zig");
 const service_auth = @import("../atproto/service_auth.zig");
 const model = @import("../jams/model.zig");
@@ -499,7 +500,8 @@ const Handler = struct {
         const personal_join = std.mem.eql(u8, url, "/v1/playback/join");
         const settings = std.mem.eql(u8, url, "/v1/preferences");
         const terms_request = std.mem.eql(u8, url, "/v1/terms");
-        if (!std.mem.eql(u8, method, "POST") or (!personal_join and !settings and !terms_request and !std.mem.eql(u8, url, "/v1/jams/join")) or body.len > (if (personal_join) @as(usize, 63 * 1024) else 60 * 1024)) return http(conn, a, 404, "{}", origin);
+        const grants_request = std.mem.eql(u8, url, "/v1/sign-in-grants");
+        if (!std.mem.eql(u8, method, "POST") or (!personal_join and !settings and !terms_request and !grants_request and !std.mem.eql(u8, url, "/v1/jams/join")) or body.len > (if (personal_join) @as(usize, 63 * 1024) else 60 * 1024)) return http(conn, a, 404, "{}", origin);
         if (context.admissions.fetchAdd(1, .acq_rel) >= max_admissions) {
             _ = context.admissions.fetchSub(1, .acq_rel);
             return http(conn, a, 503, "{}", origin);
@@ -512,6 +514,13 @@ const Handler = struct {
                 error.StaleTerms => return http(conn, a, 409, std.json.Stringify.valueAlloc(a, .{ .@"error" = "StaleTerms", .current = account_terms.current_version }, .{}) catch return, origin),
                 error.InvalidRequest => 400,
                 error.InvalidIdentity => 403,
+                else => 503,
+            }, "{}", origin);
+        };
+        if (grants_request) return signInGrants(conn, a, body, origin, context) catch |err| {
+            traced.failed(err);
+            http(conn, a, switch (err) {
+                error.InvalidRequest => 400,
                 else => 503,
             }, "{}", origin);
         };
@@ -541,6 +550,21 @@ const Handler = struct {
         };
     }
 };
+
+/// What a sign-in to this account should ask its host for, beyond the standard
+/// permissions. Asked before anyone is signed in, so it carries no proof of who is
+/// asking and answers only this: a teal.fm listener's plays are public already.
+fn signInGrants(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context) !void {
+    const Request = struct { did: []const u8 };
+    const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return error.InvalidRequest,
+    };
+    if (zat.Did.parse(request.did) == null) return error.InvalidRequest;
+    const records = context.records orelse return error.PreferencesUnavailable;
+    const store: account_preferences.Preferences = .{ .pool = records.pool };
+    http(conn, a, 200, try std.json.Stringify.valueAlloc(a, .{ .teal = try store.scrobbles(request.did) }, .{}), origin);
+}
 
 fn preferences(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context) !void {
     const Request = struct { serviceToken: []const u8, patch: account_preferences.Patch = .{} };

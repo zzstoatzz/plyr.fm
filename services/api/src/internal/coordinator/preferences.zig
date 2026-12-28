@@ -115,6 +115,13 @@ pub const Preferences = struct {
         return allocator.dupe(u8, try row.get([]const u8, 0));
     }
 
+    /// The account's teal.fm switch, or null if it was never touched.
+    pub fn scrobbles(self: Preferences, owner: []const u8) !?bool {
+        var row = try self.pool.row(scrobbles_sql, .{owner}) orelse return null;
+        defer row.deinit() catch {};
+        return try row.get(?bool, 0);
+    }
+
     /// Merges the patch into the account's settings and returns the result.
     pub fn merge(self: Preferences, allocator: std.mem.Allocator, owner: []const u8, patch: Patch) ![]const u8 {
         if (!patch.valid()) return error.InvalidPreferences;
@@ -135,6 +142,10 @@ pub const Preferences = struct {
 
 const read_sql =
     \\SELECT value::text FROM plyr_account.preferences WHERE owner_did = $1
+;
+
+const scrobbles_sql =
+    \\SELECT (value->>'tealScrobbling')::boolean FROM plyr_account.preferences WHERE owner_did = $1
 ;
 
 const merge_sql =
@@ -222,10 +233,13 @@ test "account settings merge per owner" {
     const none = try preferences.read(allocator, owner);
     defer allocator.free(none);
     try std.testing.expectEqualStrings("{}", none);
+    try std.testing.expectEqual(null, try preferences.scrobbles(owner));
     const first = try preferences.merge(allocator, owner, .{ .theme = "dark", .scale = 115, .hiddenTags = &.{ " SUNO ", "ai", "ai" } });
     defer allocator.free(first);
+    try std.testing.expectEqual(null, try preferences.scrobbles(owner));
     const second = try preferences.merge(allocator, owner, .{ .theme = "light", .keepPlaying = true, .tealScrobbling = true, .showLikes = true });
     defer allocator.free(second);
+    try std.testing.expectEqual(true, try preferences.scrobbles(owner));
     const parsed = try std.json.parseFromSlice(Patch, allocator, second, .{});
     defer parsed.deinit();
     try std.testing.expectEqualStrings("light", parsed.value.theme.?);
@@ -233,6 +247,7 @@ test "account settings merge per owner" {
     try std.testing.expectEqualStrings("ai", parsed.value.hiddenTags.?[0]);
     const cleared = try preferences.merge(allocator, owner, .{ .hiddenTags = &.{}, .tealScrobbling = false });
     defer allocator.free(cleared);
+    try std.testing.expectEqual(false, try preferences.scrobbles(owner));
     const cleared_value = try std.json.parseFromSlice(Patch, allocator, cleared, .{});
     defer cleared_value.deinit();
     try std.testing.expectEqual(@as(usize, 0), cleared_value.value.hiddenTags.?.len);
