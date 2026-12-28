@@ -17,6 +17,13 @@ async function transition(browser, origin, width, reducedMotion) {
       window.Audio = class extends NativeAudio {
         constructor(...args) { super(...args); window.audioElements.push(this); }
       };
+      // the sheet lands on the dock and closes in one step, so that position is never drawn: read it from what the sheet was last set to
+      new MutationObserver(changes => {
+        for (const { target, oldValue } of changes) {
+          const top = target.matches('.now-sheet') && /translateY\(([\d.]+)px\)/.exec(oldValue ?? '');
+          if (top) window.sheetLastAt = Number(top[1]);
+        }
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ['style'], attributeOldValue: true });
     });
     const deliveries = [];
     page.on('request', request => {
@@ -156,7 +163,8 @@ async function transition(browser, origin, width, reducedMotion) {
       if (phone && reducedMotion === 'no-preference') {
         const exits = left.filter(frame => frame.path === destination && frame.top !== null);
         assert.ok(exits.some(frame => frame.top - atRest > 40), 'the sheet slides over the destination');
-        assert.ok(exits.at(-1).top > rest - 24, 'the scrolled sheet reaches the dock before disappearing');
+        const lastAt = await page.evaluate(() => window.sheetLastAt);
+        assert.ok(Math.abs(lastAt - rest) < 2, `the scrolled sheet reaches the dock before disappearing (${lastAt} of ${rest})`);
       }
       if (destination !== destinations.at(-1)[1]) {
         await opener.click();
