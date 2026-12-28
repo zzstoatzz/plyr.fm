@@ -16,6 +16,17 @@ public class TabEdgeModule: Module {
       AsyncFunction("scrollToTop") { (view: TabEdgeView) in view.scrollToTop() }.runOnQueue(.main)
     }
 
+    View(TabPickView.self) {
+      ViewName("TabPick")
+      Events("onPick", "onHoldTab")
+      Prop("items") { (view: TabPickView, items: [TabPickItem]) in view.items = items }
+      Prop("open") { (view: TabPickView, open: Int) in view.open = open }
+      Prop("accent") { (view: TabPickView, accent: UIColor) in view.accent = accent }
+      Prop("ink") { (view: TabPickView, ink: UIColor) in view.ink = ink }
+      Prop("dark") { (view: TabPickView, dark: Bool) in view.overrideUserInterfaceStyle = dark ? .dark : .light }
+      OnViewDidUpdateProps { (view: TabPickView) in view.update() }
+    }
+
     View(TabFadeView.self) {
       ViewName("TabFade")
       Prop("ground") { (view: TabFadeView, ground: UIColor) in view.ground = ground }

@@ -17,3 +17,22 @@ export const TabEdge = (Platform.OS === 'ios' ? requireNativeView('TabEdge') : V
 
 /** Blurs what's under it and fades it into `ground`, nearly solid behind the bottom `tabs` points. */
 export const TabFade = (Platform.OS === 'ios' ? requireNativeView('TabEdge', 'TabFade') : View) as ComponentType<ViewProps & { ground: ColorValue; dark: boolean; tabs: number }>;
+
+export type TabPickItem = {
+  label: string;
+  /** Apple's symbol, and the one to show while the tab is open */
+  symbol: string; openSymbol: string;
+  /** a picture to show instead of the symbol; `tinted` ones take the tab's color */
+  picture?: string; tinted?: boolean; round?: boolean;
+  /** holding the tab calls `onHoldTab` */
+  holds?: boolean;
+};
+
+/** The tabs themselves, with the system's own glass selection to tap or drag. Tapping the open tab calls `onPick` too. */
+export const TabPick = (Platform.OS === 'ios' ? requireNativeView('TabEdge', 'TabPick') : View) as ComponentType<ViewProps & {
+  items: TabPickItem[];
+  open: number;
+  accent: ColorValue; ink: ColorValue; dark: boolean;
+  onPick: (event: { nativeEvent: { index: number } }) => void;
+  onHoldTab: () => void;
+}>;

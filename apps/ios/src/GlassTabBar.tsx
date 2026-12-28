@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions, type ViewInstance } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { GlassView } from 'expo-glass-effect';
 import { router, usePathname, useSegments, type Href } from 'expo-router';
 import Reanimated, { interpolate, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { trackArtwork } from '@plyr/next-core/artwork';
-import { TabEdge, TabFade, type TabEdgeRef } from '../modules/tab-edge';
+import type { SwappableIcon } from '@plyr/next-core/icons';
+import { TabEdge, TabFade, TabPick, type TabEdgeRef, type TabPickItem } from '../modules/tab-edge';
 import { useAppearance } from './appearance';
 import { useAuth } from './auth';
 import { holdAccount } from './account/account-hold';
 import { Cover } from './CatalogPieces';
-import { Books, House, MagnifyingGlass, SignIn, UploadTab, UserCircle, type Icon } from './icons';
-import { useTabs } from './behaviors/use-tabs';
+import { useWornPack } from './icon-packs/worn';
 import { springTo } from './motion-ui';
 import { usePlayback, usePlaybackTime } from './playback';
 import { PlayerBar } from './PlayerBar';
@@ -25,11 +24,10 @@ const SIDE = 14;
 const ROW = 48;
 const PLAYER = 54;
 const GAP = 10;
-const PILL = 58;
 const RISE = 40;
 const Glass = Reanimated.createAnimatedComponent(GlassView);
 
-/** The iPhone's tabs with no bar behind them: icons over the page as it blurs out, and the player as the one piece of glass. Scrolling down tucks the player in beside the tabs. */
+/** The iPhone's tabs with no bar behind them: icons over the page as it blurs out, with the player and the selection as the only glass. Scrolling down tucks the player in beside the tabs. */
 export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
   const theme = useAppearance();
   const { did } = useAuth();
@@ -44,40 +42,32 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
   const tuck = useSharedValue(0);
   useEffect(() => { tuck.value = theme.reduceMotion ? Number(tucked) : springTo(Number(tucked), 'settle'); }, [tucked, theme.reduceMotion, tuck]);
 
-  const tabs: { group: string; label: string; root: string; href: Href; icon: Icon }[] = [
-    { group: '(home)', label: 'home', root: '/', href: '/(main)/(home)', icon: House },
-    { group: '(search)', label: 'search', root: '/search', href: '/(main)/(search)/search', icon: MagnifyingGlass },
-    { group: '(library)', label: 'library', root: '/library', href: '/(main)/(library)/library', icon: Books },
-    ...(did ? [{ group: '(publish)', label: 'upload', root: '/upload', href: '/(main)/(publish)/upload' as Href, icon: UploadTab }] : []),
-    { group: '(you)', label: did ? 'you' : 'sign in', root: '/portal', href: '/(main)/(you)/portal', icon: did ? UserCircle : SignIn },
+  const drawings = useWornPack()?.icons;
+  const drawn = (job: SwappableIcon) => drawings?.[job] && { picture: drawings[job].src, tinted: !!drawings[job].shape };
+  const tabs: (TabPickItem & { group: string; root: string; href: Href })[] = [
+    { group: '(home)', label: 'home', root: '/', href: '/(main)/(home)', symbol: 'house', openSymbol: 'house.fill', ...drawn('home') },
+    { group: '(search)', label: 'search', root: '/search', href: '/(main)/(search)/search', symbol: 'magnifyingglass', openSymbol: 'magnifyingglass', ...drawn('search') },
+    { group: '(library)', label: 'library', root: '/library', href: '/(main)/(library)/library', symbol: 'books.vertical', openSymbol: 'books.vertical.fill', ...drawn('library') },
+    ...(did ? [{ group: '(publish)', label: 'upload', root: '/upload', href: '/(main)/(publish)/upload' as Href, symbol: 'plus.circle', openSymbol: 'plus.circle.fill', ...drawn('upload') }] : []),
+    did ? { group: '(you)', label: 'you', root: '/portal', href: '/(main)/(you)/portal', symbol: 'person.crop.circle', openSymbol: 'person.crop.circle.fill', picture: avatar, round: true, holds: true }
+      : { group: '(you)', label: 'sign in', root: '/portal', href: '/(main)/(you)/portal', symbol: 'person.crop.circle.badge.plus', openSymbol: 'person.crop.circle.fill.badge.plus' },
   ];
   const active = Math.max(0, tabs.findIndex(tab => tab.group === segments[1]));
-  const chosen = useSharedValue(active);
-  useEffect(() => { chosen.value = theme.reduceMotion ? active : springTo(active, 'snap'); }, [active, theme.reduceMotion, chosen]);
-
-  const count = tabs.length;
   const wide = width - SIDE * 2;
   const row = useAnimatedStyle(() => ({ width: interpolate(tuck.value, [0, 1], [wide, wide - PLAYER - 6]) }));
-  const pill = useAnimatedStyle(() => {
-    const slot = interpolate(tuck.value, [0, 1], [wide, wide - PLAYER - 6]) / count;
-    return { transform: [{ translateX: (chosen.value + 0.5) * slot - PILL / 2 }] };
-  });
 
   // the tabs keep a fade of their own; the player's sinks into it when that tucks in
   const fade = useAnimatedStyle(() => ({ transform: [{ translateY: tuck.value * (GAP + PLAYER) }] }));
 
   const below = Math.max(insets.bottom - 6, 10);
   const height = below + ROW + (hasPlayer ? GAP + PLAYER : 0);
-  const open = tabs[active]!;
-  const nav = useTabs({
-    label: 'tabs', value: open.group,
-    onChange(group) {
-      const tab = tabs.find(item => item.group === group)!;
-      if (tab !== open) router.navigate(tab.href);
-      else if (path === tab.root) void edge.current?.scrollToTop();
-      else router.dismissTo(tab.href);
-    },
-  });
+  const pick = (index: number) => {
+    const tab = tabs[index];
+    if (!tab) return;
+    if (index !== active) router.navigate(tab.href);
+    else if (path === tab.root) void edge.current?.scrollToTop();
+    else router.dismissTo(tab.href);
+  };
 
   return <TabEdge ref={edge} page={path} covers={height - insets.bottom} onScrolledAway={event => setAway(event.nativeEvent.away)}
     pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height }}>
@@ -86,20 +76,9 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
     </Reanimated.View>}
     <TabFade pointerEvents="none" ground={theme.background} dark={theme.dark} tabs={below + ROW} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: below + ROW + RISE }} />
     {hasPlayer && <RadioPlayback><TuckingPlayer tuck={tuck} tucked={tucked} wide={wide} below={below} /></RadioPlayback>}
-    <Reanimated.View {...nav.list} style={[{ position: 'absolute', left: SIDE, bottom: below, height: ROW, flexDirection: 'row' }, row]}>
-      <Reanimated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 2, width: PILL, height: 44, borderRadius: 22, backgroundColor: theme.text + (theme.dark ? '24' : '14') }, pill]} />
-      {tabs.map(({ group, label, icon: TabIcon }) => {
-        const { selected, label: _, ...control } = nav.tab(group);
-        const you = group === '(you)' && !!did;
-        return <Pressable key={group} {...control} accessibilityLabel={label} accessibilityState={{ selected }} accessibilityShowsLargeContentViewer accessibilityLargeContentTitle={label}
-          onLongPress={you ? () => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); holdAccount(); } : undefined}
-          accessibilityActions={you ? [{ name: 'longpress', label: 'your accounts' }] : undefined}
-          onAccessibilityAction={you ? event => { if (event.nativeEvent.actionName === 'longpress') holdAccount(); } : undefined}
-          style={{ flex: 1, height: ROW, alignItems: 'center', justifyContent: 'center' }}>
-          {you && avatar ? <View style={{ borderRadius: 16, borderWidth: 2, padding: 1, borderColor: selected ? theme.accent : 'transparent' }}><Cover uri={avatar} size={26} round instant /></View>
-            : <TabIcon size={26} color={selected ? theme.accent : theme.text} weight={selected ? group === '(search)' ? 'bold' : 'fill' : 'regular'} />}
-        </Pressable>;
-      })}
+    <Reanimated.View style={[{ position: 'absolute', left: SIDE, bottom: below, height: ROW }, row]}>
+      <TabPick items={tabs.map(({ group: _, root: _root, href: _href, ...item }) => item)} open={active} accent={theme.accent} ink={theme.text} dark={theme.dark}
+        onPick={event => pick(event.nativeEvent.index)} onHoldTab={holdAccount} style={{ flex: 1 }} />
     </Reanimated.View>
   </TabEdge>;
 }
