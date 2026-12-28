@@ -16,9 +16,13 @@ nate first. Add an entry when a PR settles something.
   stay inside the OAuth adapters.
 - **Playback lives above the route stack** in `PlaybackProvider`; screens
   issue commands through `usePlayback`.
-- **On iOS 26 the system owns the tab bar and mini-player material.**
-  Shared detail routes stay in the tab that opened them, so the content can
-  scroll behind the same bar. OAuth completion is outside the tab stacks.
+- **On iOS 26 the tab bar is ours, its glass is Apple's** (nate, 2026-12-28).
+  `GlassTabBar` draws bare icons over a hidden `NativeTabs`, which still owns
+  the tabs and their pages. The selection is a `UISegmentedControl` with its
+  track hidden, the only system control besides `UITabBar` whose glass can be
+  dragged; never imitate the material or its motion. `TabFade` keeps the icons
+  readable over any page. Shared detail routes stay in the tab that opened
+  them. OAuth completion is outside the tab stacks.
 - **Now Playing uses a native Modal.** It stays above the route stack and handles hardware Back.
 - **Queue and settings live with the coordinator** behind one service-auth
   permission, not in a Space. The exception is hidden tags (the "show AI-made

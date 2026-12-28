@@ -4,7 +4,7 @@
     "slug": "plyr-fm",
     "owner": "zzstoatzz.io",
     "scheme": "fm.plyr.next",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "runtimeVersion": {
       "policy": "fingerprint"
     },

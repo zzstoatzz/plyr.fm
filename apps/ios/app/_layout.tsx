@@ -30,7 +30,7 @@ import { LegacyGatedHost } from '../src/LegacyGated';
 import { SiriHost } from '../src/siri/SiriHost';
 import { AccountSheet } from '../src/account/AccountSheet';
 import { LinksMenu } from '../src/LinksMenu';
-import { onLastTabHold } from '../modules/tab-hold';
+import { onAccountHold } from '../src/account/account-hold';
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -70,7 +70,7 @@ function Shell() {
   const avatar = useMyAvatar(usesLiquidTabs ? null : auth.did);
   // holding the you tab opens your accounts, like the desktop chip on web
   const [accounts, setAccounts] = useState(false);
-  useEffect(() => usesLiquidTabs && auth.did ? onLastTabHold(() => setAccounts(true)) : undefined, [auth.did]);
+  useEffect(() => usesLiquidTabs && auth.did ? onAccountHold(() => setAccounts(true)) : undefined, [auth.did]);
   const tabs: { label: string; href: Href; icon: Icon; active: boolean }[] = [
     { label: 'Home', href: '/(main)/(home)', icon: House, active: tab === '(home)' },
     { label: 'Search', href: '/(main)/(search)/search', icon: Search, active: tab === '(search)' },

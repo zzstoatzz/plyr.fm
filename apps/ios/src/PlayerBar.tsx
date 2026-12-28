@@ -34,6 +34,7 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
   const miniScrub = useMiniScrub(dock, setScrub);
   const present = !!player.current;
   useEffect(() => {
+    if (accessory) return; // GlassTabBar moves this bar, so it says where the dock is
     if (!present || width >= 600) { playerSheet.dockTop = undefined; return; }
     const frame = requestAnimationFrame(() => dock.current?.measureInWindow((_x, y, _width, tall) => {
       if (tall <= 0) return;
@@ -41,7 +42,7 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
       if (!playerSheet.modal) playerSheet.translation.setValue(y);
     }));
     return () => cancelAnimationFrame(frame);
-  }, [present, width, height, theme.scale, path]);
+  }, [accessory, present, width, height, theme.scale, path]);
   const art = player.current ? trackArtwork(player.current) : undefined;
   // Native mounts now playing on open; warm the size it draws the cover at, once the bar's own small one is in.
   const warm = () => { if (art) Image.prefetch(displayUrl(art, Math.min(width - 40, 372), PixelRatio.get())).catch(() => {}); };

@@ -14,6 +14,8 @@ export const playerSheet = {
   value: 0,
   dockTop: undefined as number | undefined,
   dock: { art: null, title: null } as Record<'art' | 'title', Measurable | null>,
+  /** The round cover the player shrinks to, only while it is shrunk: the sheet opens from it and closes into it. */
+  disc: null as Measurable | null,
   /** Native: now playing's Modal is mounted and its dismiss owns `translation`. */
   modal: false,
   /** Opens now playing from outside the dock (the radio grid); the dock sets it while it is mounted. */
