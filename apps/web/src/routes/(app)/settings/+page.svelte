@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { sayFailure } from '@plyr/next-core/plain-error';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -23,7 +24,8 @@
 	let account = $state.raw(auth.getAuth());
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 	let authorizing = $state(false);
-	let scrobbleError = $state(false);
+	const tealFailed = 'couldn’t connect teal.fm. try again.';
+	let scrobbleError = $state('');
 	const granted = $derived(account.did && canScrobble());
 	// read once mounted: a loopback dev build can't use the confidential client
 	let rememberAvailable = $state(false);
@@ -32,10 +34,10 @@
 
 	async function toggleScrobbling(input: HTMLInputElement) {
 		if (!input.checked) { forgetScrobbling(); setPrefs({ tealScrobbling: false }); return; }
-		scrobbleError = false;
+		scrobbleError = '';
 		authorizing = true;
 		try { await authorizeScrobbling(); }
-		catch { scrobbleError = true; input.checked = false; }
+		catch (error) { scrobbleError = sayFailure(error, tealFailed); input.checked = false; }
 		finally { authorizing = false; }
 	}
 
@@ -224,7 +226,7 @@
 					<input type="checkbox" role="switch" aria-label="teal.fm scrobbling" aria-describedby="scrobble-detail" checked={prefs.tealScrobbling && !!granted} disabled={authorizing} onchange={event => toggleScrobbling(event.currentTarget)} />
 				</label>
 				{#if authorizing}<p class="integration-status" role="status">opening sign-in…</p>
-				{:else if scrobbleError || page.url.searchParams.has('teal')}<p class="integration-status" role="status">couldn’t connect teal.fm. try again.</p>
+				{:else if scrobbleError || page.url.searchParams.has('teal')}<p class="integration-status" role="status">{scrobbleError || tealFailed}</p>
 				{:else if prefs.tealScrobbling && !granted}<p class="integration-status" role="status">sign in again to reconnect teal.fm on this device.</p>{/if}
 			</div>
 		</section>

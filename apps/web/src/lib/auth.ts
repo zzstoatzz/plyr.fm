@@ -14,6 +14,7 @@ import { authConfig } from './auth-config';
 import { completeQueueLogin, prepareQueueLogin } from './storage/queue-login';
 import { forgetShelf, savedShelf } from './listening/saved-shelf';
 import { apiOrigin } from './api';
+import { lookupFetch, lookupStalled } from './account/host-lookup';
 import { clientForSession, markPendingClient, preferredClient, recordSessionClient, takePendingClient, type WebClient } from './remembered-sign-in.svelte';
 
 const { SITE_URL } = authConfig;
@@ -160,6 +161,7 @@ function oauthClient(kind: WebClient) {
 	if (existing) return existing;
 	const options = {
 		handleResolver: 'https://public.api.bsky.app',
+		fetch: lookupFetch(),
 		onSessionDeleted: (did: string) => { if (auth.getAuth().did === did) auth.clearAuth(); }
 	};
 	const client = import('@atproto/oauth-client-browser').then(({ BrowserOAuthClient }) => {
@@ -183,7 +185,7 @@ function oauthClient(kind: WebClient) {
 				response_types: ['code'],
 				token_endpoint_auth_method: 'none'
 			},
-			fetch: assertingFetch(clientId, apiSigner(`${apiOrigin}/oauth/client-assertion`))
+			fetch: assertingFetch(clientId, apiSigner(`${apiOrigin}/oauth/client-assertion`), options.fetch)
 		});
 	});
 	clients[kind] = client;
@@ -201,7 +203,8 @@ function oauthClient(kind: WebClient) {
 async function signInRedirect(input: string, options: Parameters<BrowserOAuthClient['signInRedirect']>[1], upgrading?: Did) {
 	const kind = upgrading ? clientForSession(upgrading) : preferredClient();
 	markPendingClient(kind);
-	await (await oauthClient(kind)).signInRedirect(input, options);
+	try { await (await oauthClient(kind)).signInRedirect(input, options); }
+	catch (failure) { throw lookupStalled(failure) ?? failure; }
 }
 
 async function activate(session: OAuthSession, current = () => true) {
@@ -381,6 +384,7 @@ export async function authorizeScrobbling() {
  */
 export function grantFailure(error: unknown): string | null {
 	if (error instanceof Error && error.message === 'User navigated back') return null;
+	if (error instanceof PlainError) return error.message;
 	const code = typeof error === 'object' && error && 'error' in error && typeof error.error === 'string' ? error.error : null;
 	if (code === 'invalid_scope') return "your account host didn't accept this permission. try again, or sign out and back in.";
 	if (code) return `your account host said no (${code}). try again.`;

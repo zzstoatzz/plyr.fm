@@ -34,6 +34,21 @@ async function acceptTerms(pds, handle, password) {
   }
 }
 
+// what each page asked for on its way to the account host, so a sign-in that stops says which server went quiet
+const signInTrail = new WeakMap();
+function watchSignIn(page) {
+  if (signInTrail.has(page)) return;
+  const requests = new Map();
+  page.on('request', request => requests.set(request, { start: Date.now() }));
+  page.on('requestfinished', request => { const seen = requests.get(request); if (seen) seen.end = Date.now(); });
+  page.on('requestfailed', request => { const seen = requests.get(request); if (seen) Object.assign(seen, { end: Date.now(), failed: request.failure()?.errorText }); });
+  signInTrail.set(page, () => [...requests].filter(([request, { end }]) => !end || ['fetch', 'xhr', 'document'].includes(request.resourceType()))
+    .map(([request, { start, end, failed }]) => {
+      const url = new URL(request.url());
+      return `  ${end ? `${end - start} ms${failed ? ', ' + failed : ''}` : `NO ANSWER after ${Date.now() - start} ms`}: ${request.method()} ${url.host}${url.pathname}`;
+    }));
+}
+
 export async function browserAccount(handle, password, pdsUrl) {
   assert.ok(handle && password && pdsUrl, 'missing dedicated account credentials');
   const pds = new URL(pdsUrl);
@@ -61,6 +76,7 @@ export async function browserAccount(handle, password, pdsUrl) {
     step('typing the handle on the sign-in page');
     // by id, so copy changes to the label don't break live sign-in mid-deploy
     await page.locator('#account-handle').fill(handle);
+    watchSignIn(page);
     await page.locator('main form button[type=submit]').click();
     await approve(page, step);
   }
@@ -68,7 +84,12 @@ export async function browserAccount(handle, password, pdsUrl) {
   /** on the account host's own pages: the password if it wants one, then yes to what plyr.fm asked for */
   async function approve(page, step = () => {}) {
     step('redirecting to the dedicated PDS');
-    await page.waitForURL(url => url.origin + url.pathname === authorize);
+    const trail = signInTrail.get(page);
+    try { await page.waitForURL(url => url.origin + url.pathname === authorize); }
+    catch (error) {
+      if (trail) error.message += `\nrequests since pressing sign in:\n${trail().join('\n') || '  none'}`;
+      throw error;
+    }
     step('opening the PDS password prompt');
     const passwordInput = page.locator('input[name=password]:visible');
     const passwordMode = page.getByText(/^(use password(?: instead)?)$/i).filter({ visible: true });

@@ -6,6 +6,7 @@
 
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { sayFailure } from '@plyr/next-core/plain-error';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -81,7 +82,7 @@
 		busy = true;
 		failure = undefined;
 		try { await signBackIn(target, here); }
-		catch { failure = { did: target.did, message: `couldn’t start signing in to ${named(target)}. try again.` }; busy = false; }
+		catch (error) { failure = { did: target.did, message: sayFailure(error, `couldn’t start signing in to ${named(target)}. try again.`) }; busy = false; }
 	}
 
 	async function remove(target: OtherAccount) {
@@ -97,7 +98,7 @@
 		busy = true;
 		addFailure = '';
 		try { await login(identifier, false, here, true); }
-		catch { addFailure = 'couldn’t find that account. check the handle and try again.'; busy = false; }
+		catch (error) { addFailure = sayFailure(error, 'couldn’t find that account. check the handle and try again.'); busy = false; }
 	}
 
 	async function signOutOfThis() {
