@@ -1,3 +1,4 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { useEffect, useState, type ReactNode } from 'react';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -53,7 +54,7 @@ export function AccountSheet({ close }: { close: () => void }) {
     setBusy(true);
     setFailure(undefined);
     try { await login(target.handle ?? target.did); close(); }
-    catch (error) { if (!signInCancelled(error)) setFailure({ did: target.did, message: `couldn’t sign in to ${named(target)}. try again.` }); }
+    catch (error) { if (!signInCancelled(error)) setFailure({ did: target.did, message: sayFailure(error, `couldn’t sign in to ${named(target)}. try again.`) }); }
     finally { setBusy(false); }
   }
 
@@ -70,7 +71,7 @@ export function AccountSheet({ close }: { close: () => void }) {
     setBusy(true);
     setAddFailure('');
     try { await addAccount(identifier); close(); }
-    catch (error) { if (!signInCancelled(error)) setAddFailure('couldn’t sign in to that account. check the handle and try again.'); }
+    catch (error) { if (!signInCancelled(error)) setAddFailure(sayFailure(error, 'couldn’t sign in to that account. check the handle and try again.')); }
     finally { setBusy(false); }
   }
 

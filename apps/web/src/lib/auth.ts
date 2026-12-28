@@ -14,7 +14,7 @@ import { authConfig } from './auth-config';
 import { completeQueueLogin, prepareQueueLogin } from './storage/queue-login';
 import { forgetShelf, savedShelf } from './listening/saved-shelf';
 import { apiOrigin } from './api';
-import { lookupFetch, lookupStalled } from './account/host-lookup';
+import { lookupFetch, lookupStalled } from '@plyr/next-core/host-lookup';
 import { clientForSession, markPendingClient, preferredClient, recordSessionClient, takePendingClient, type WebClient } from './remembered-sign-in.svelte';
 
 const { SITE_URL } = authConfig;

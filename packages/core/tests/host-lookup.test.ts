@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { mock } from 'node:test';
-import { sayFailure } from '@plyr/next-core/plain-error';
-import { LookupStalled, lookupFetch, lookupStalled } from '../src/lib/account/host-lookup.ts';
+import { sayFailure } from '../src/plain-error.ts';
+import { LookupStalled, lookupFetch, lookupStalled } from '../src/host-lookup.ts';
 
 const handle = 'https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=nate.example';
 const plc = 'https://plc.directory/did%3Aplc%3Aabc';

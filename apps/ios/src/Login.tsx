@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { useAppearance } from './appearance';
 import { Cover } from './CatalogPieces';
 import { Text } from './Text';
-import { createAccount, login, useAuth } from './auth';
+import { createAccount, login, signInCancelled, useAuth } from './auth';
 import { Action, Copy, Page } from './controls';
 import { returnPath } from './return-path';
 import { AccountPicker } from './AccountPicker';
@@ -70,7 +70,7 @@ export default function Login() {
       else await login(identifier, localOnly, destination);
       finish();
     } catch (failure) {
-      setError(sayFailure(failure, creating ? 'could not reach that host. try again.' : 'could not sign in. check your handle and try again.'));
+      if (!signInCancelled(failure)) setError(sayFailure(failure, creating ? 'could not reach that host. try again.' : 'could not sign in. check your handle and try again.'));
     } finally {
       pending.current = false;
       setBusy(false);

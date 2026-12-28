@@ -1,4 +1,5 @@
 import { PlainError } from '@plyr/next-core/plain-error';
+import { lookupFetch, lookupStalled } from '@plyr/next-core/host-lookup';
 import { ExpoOAuthClient, TokenInvalidError, TokenRefreshError, TokenRevokedError, type OAuthClient, type OAuthSession } from '@atproto/oauth-client-expo';
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
 import { hasIconPackGrant, ICON_PACK_SCOPE_PARTS } from '@plyr/next-core/icon-packs';
@@ -37,6 +38,7 @@ let legacyClient: ExpoOAuthClient | undefined;
 function nativeClient(clientId: string, siteUrl: string, redirectUri: string) {
 	const made = new ExpoOAuthClient({
 		handleResolver: 'https://bsky.social',
+		fetch: lookupFetch(),
 		clientMetadata: {
 			client_id: clientId,
 			client_name: 'plyr.fm',
@@ -53,7 +55,7 @@ function nativeClient(clientId: string, siteUrl: string, redirectUri: string) {
 	// signing in opens the account host's page as soon as this answers; open sheets have to be gone by then
 	const authorize = made.authorize.bind(made);
 	made.authorize = async (...args: Parameters<OAuthClient['authorize']>) => {
-		const url = await authorize(...args);
+		const url = await authorize(...args).catch((failure: unknown) => { throw lookupStalled(failure) ?? failure; });
 		putSheetsBack = await sheetsAside.hide();
 		return url;
 	};
