@@ -76,7 +76,7 @@ async function verify(browser, width) {
     await page.waitForURL(app + '/upload');
 
     stage = 'opening the drop zone';
-    await page.getByText('one file makes a track. several make an album.', { exact: true }).waitFor();
+    await page.getByText('one file for a track, or several for an album.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'choose audio', exact: true }).waitFor();
     assert.equal(await page.getByRole('tab').count(), 0, 'the upload page has no track and album tabs');
     await page.waitForTimeout(1500);

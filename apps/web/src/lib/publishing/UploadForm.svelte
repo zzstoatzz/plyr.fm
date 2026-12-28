@@ -19,7 +19,7 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import type { CreateOperation } from '@plyr/next-core/publishing/create-operation';
-  import { PUBLIC_AUDIO_FORMATS, type UploadOperation } from '@plyr/next-core/publishing/upload-model';
+  import type { UploadOperation } from '@plyr/next-core/publishing/upload-model';
   import { draftInRecovery, type QueuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
   import { needsPlyrStorage, originalOnPds, uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
   import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
@@ -480,11 +480,11 @@
   {:else if !editing}
     <div class="door">
       <span class="drop-icon"><Icon name="wave" size={34} /></span>
-      <h2><span class="wide">drop audio here</span><span class="narrow">add audio</span></h2>
-      <p class="subtle">{onAlbum ? 'one file makes a track. several make an album.' : 'the title comes from the file name. everything else is optional.'}</p>
+      <h2 class="wide">drop audio here</h2>
+      <p class="subtle">{onAlbum ? 'one file for a track, or several for an album.' : 'the title comes from the file name. everything else is optional.'}</p>
       <button type="button" class="pill primary" onclick={() => openPicker()}><Icon name="add" size={18} />choose audio</button>
-      <p class="formats">{PUBLIC_AUDIO_FORMATS.toLowerCase()}, up to 1.5 GB each</p>
-      {#if onAlbum}<a class="text-button" href={resolve('/(app)/create-album')}>make an album from tracks you've posted</a>{/if}
+      <p class="formats">{privateTrack ? 'up to 100 MB' : 'up to 1.5 GB each'}</p>
+      {#if onAlbum}<a class="text-button" href={resolve('/(app)/create-album')}>make an album from posted tracks</a>{/if}
       {#if audioProblem}<p class="problem" role="alert">{audioProblem}</p>{/if}
     </div>
     {#if albums.length && !privateTrack}
@@ -577,8 +577,7 @@
   .door { display: grid; justify-items: center; align-content: center; gap: 0.8rem; min-height: 22rem; padding: 2rem 1.25rem; text-align: center; border-radius: 1.25rem; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%), var(--surface); }
   .drop-icon { width: 4.5rem; height: 4.5rem; display: grid; place-items: center; border-radius: 1.2rem; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
   .door h2 { font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -0.02em; }
-  .door .narrow { display: none; }
-  .door .subtle { color: var(--muted); }
+  .door .subtle { color: var(--muted); text-wrap: balance; }
 
   .shelf { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
   .shelf header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
@@ -638,7 +637,6 @@
 
   @media (max-width: 720px) {
     .door { min-height: 16rem; }
-    .door .narrow { display: inline; }
     .wide { display: none; }
     .shelf ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
     .sheet { gap: 1.25rem; }

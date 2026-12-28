@@ -48,7 +48,7 @@ export default function CreateAlbum() {
 
 function NewAlbum({ auth, did }: { auth: Auth; did: string }) {
   const uploading = useSyncExternalStore(subscribeAlbumUploads, () => savedAlbumUpload(did)?.id);
-  // the upload page's "make an album from tracks you've posted" opens straight on those tracks
+  // the upload page's "make an album from posted tracks" opens straight on those tracks
   const { from } = useLocalSearchParams<{ from?: string }>();
   const [posted, setPosted] = useState(from === 'posted');
   const [tracks, setTracks] = useState<AlbumTrack[]>([]);

@@ -304,7 +304,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
         {service && !auth.uploadStorage && <View style={{ alignSelf: 'stretch', gap: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.hairline, backgroundColor: theme.surface }}>
           <Copy>sign in again to finish this upload. what you typed stays here; you will choose the file again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/upload' } }} />
         </View>}
-      </TrackHero> : <ChooseTrack onPress={() => void chooseAudio(!privateTrack)}>
+      </TrackHero> : <ChooseTrack several={!privateTrack} onPress={() => void chooseAudio(!privateTrack)}>
         {problems.audio && <FieldError>{problems.audio}</FieldError>}
       </ChooseTrack>}
       {editing && <FormCard>
@@ -334,7 +334,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
       {draftProblem && <FieldError>{draftProblem}</FieldError>}
       {problems.form && <FieldError>{problems.form}</FieldError>}
       {privateUploads.problem && <FieldError>{privateUploads.problem}</FieldError>}
-      <UploadBar summary={<Pressable accessibilityRole="button" accessibilityLabel={`who can listen: ${summary.label}${summary.detail ? `, ${summary.detail}` : ''}`} accessibilityHint="shows who can listen"
+      {editing && <UploadBar summary={<Pressable accessibilityRole="button" accessibilityLabel={`who can listen: ${summary.label}${summary.detail ? `, ${summary.detail}` : ''}`} accessibilityHint="shows who can listen"
         onPress={() => scroll.current?.scrollTo({ y: Math.max(0, accessAt.current - 16), animated: true })}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, maxWidth: '55%', paddingHorizontal: 12, borderRadius: 22, backgroundColor: pressed ? theme.hover : theme.raised })}>
         {!access.closed ? <Globe size={16} color={theme.muted} /> : access.ways.length ? <Tag size={16} color={theme.muted} /> : <UserCircle size={16} color={theme.muted} />}
@@ -344,8 +344,8 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
         </View>
       </Pressable>}>
         <Action primary icon={UploadSimple} label={saving ? 'Saving…' : 'Upload'} onPress={() => void upload()} disabled={blocked} />
-      </UploadBar>
-      <Copy>by uploading you confirm you have the rights to share this.{file && !privateTrack ? ' you can keep browsing while it uploads.' : ''}</Copy>
+      </UploadBar>}
+      {editing && <Copy>by uploading you confirm you have the rights to share this.{file && !privateTrack ? ' you can keep browsing while it uploads.' : ''}</Copy>}
     </>}
   </>;
 }

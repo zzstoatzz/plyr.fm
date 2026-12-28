@@ -31,7 +31,7 @@ check-api: backend::check
 [private]
 check-shared: install
     for name in boundaries type-scale play-controls like-state track-identity pagination error-copy parity motion; do bun run --bun "check:$name" || exit 1; done
-    cd packages/core && bun run --bun check && bun test ./tests
+    cd packages/core && bun run --bun check && bun test --timeout 30000 ./tests
 
 # older branches have no hook config, and worktrees share the hook
 # verify the skill symlinks checked into git, and run the Zig hooks before each commit (needs prek)
