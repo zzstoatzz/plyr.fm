@@ -389,6 +389,18 @@ test "a file is served exactly while a public track may use it" {
     try f.sweep();
     try std.testing.expect(!fake.serves(media));
 
+    // the first plyr.fm's files, by either address they had
+    const old = "old/0123456789abcdef.mp3";
+    try f.publish("did:b", "3", "https://audio.plyr.fm/audio/0123456789abcdef.mp3", null);
+    _ = try pool.exec(@embedFile("migration_0091_old_site_files"), .{});
+    try f.publish("did:a", "3", "https://pub-d4ed8a1e39d44dac85263d86ad5676fd.r2.dev/audio/0123456789abcdef.mp3", null);
+    try f.delete("did:b", "3");
+    try f.sweep();
+    try std.testing.expect(fake.serves(old));
+    try f.delete("did:a", "3");
+    try f.sweep();
+    try std.testing.expect(!fake.serves(old));
+
     // an address elsewhere is not plyr.fm's to close
     const asked = fake.asked;
     try f.publish("did:b", "2", "https://elsewhere.example/audio/" ++ cid_a, null);

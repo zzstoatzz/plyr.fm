@@ -1,7 +1,7 @@
 //! Which stored files plyr.fm serves.
 //!
 //! Public tracks play from files plyr.fm holds under the audio's own CID, or
-//! under the upload it came from. Once no public track uses a file (deleted,
+//! under the upload it came from, or the name the first plyr.fm gave it. Once no public track uses a file (deleted,
 //! shared with fewer people, or its account gone) the audio worker is told to
 //! stop serving it, and to start again when a public track names it. The bytes
 //! are never touched, so both directions are one small write.
