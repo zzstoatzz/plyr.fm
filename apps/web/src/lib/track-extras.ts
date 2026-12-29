@@ -1,4 +1,5 @@
 import { createKeyedCache } from '@plyr/next-core/keyed-cache';
+import { mentionRows } from '@plyr/next-core/track-mentions';
 import { createTrackAlbums } from '@plyr/next-core/catalog/track-album';
 import { api } from './api';
 
@@ -13,5 +14,5 @@ export const trackAlbums = createTrackAlbums(async did => (await api.albums(did,
 /** Who bought each track, from store receipts. A new purchase shows within a few minutes. */
 export const trackBuyers = createKeyedCache(id => api.trackBuyers(id), { freshFor: 5 * 60_000 });
 
-/** Other apps' records that point at each track (teal.fm plays, bluesky posts). A new one shows within a few minutes; the last answer stays up meanwhile. */
-export const trackMentions = createKeyedCache(id => api.trackMentions(id), { freshFor: 60_000 });
+/** Who mentioned each track in other apps (teal.fm plays, bluesky posts), with names. A new one shows within a few minutes; the last answer stays up meanwhile. */
+export const trackMentions = createKeyedCache(async id => mentionRows(await api.trackMentions(id)), { freshFor: 60_000 });

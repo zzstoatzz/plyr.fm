@@ -3,9 +3,10 @@ import type { Page } from '../api.ts';
 
 type CatalogPage<T> = { data: T[]; cursor?: string; loading: boolean; error?: string };
 
-export function createCatalogPages<T>(load: (cursor?: string) => Promise<Page<T>>, revision: () => number) {
-  let view: CatalogPage<T> = { data: [], loading: true };
-  let seen: number | undefined;
+/** `first` is a page already in hand: it shows at once, and nothing loads until someone asks for more. */
+export function createCatalogPages<T>(load: (cursor?: string) => Promise<Page<T>>, revision: () => number, first?: Page<T>) {
+  let view: CatalogPage<T> = first ? { data: first.data, cursor: first.has_more ? first.next_cursor ?? undefined : undefined, loading: false } : { data: [], loading: true };
+  let seen: number | undefined = first && revision();
   let depth = 1;
   let request = 0;
   let connected = false;

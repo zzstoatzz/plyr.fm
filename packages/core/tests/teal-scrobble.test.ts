@@ -38,7 +38,7 @@ test('scrobbles only the matching public track at one stable address', () => {
 	assert.deepEqual(tealPlay(track, play, time, url), published);
 	assert.deepEqual(published.record, {
 		$type: 'fm.teal.feed.play', trackName: 'A track', artists: [{ artistName: 'A musician' }],
-		musicServiceUri: 'https://plyr.fm', submissionClientAgent: 'plyr.fm/next',
+		musicServiceUri: 'https://plyr.fm', submissionClientAgent: 'plyr.fm/1.0',
 		playedTime: '2026-11-15T12:00:00.000Z', originUri: url, releaseName: 'A release', duration: 120
 	});
 	const credit = '歌'.repeat(200);

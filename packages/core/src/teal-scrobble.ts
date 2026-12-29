@@ -65,7 +65,7 @@ function playView(track: Track, playedAt: number, origin: string) {
 		trackName: tealLabel(title),
 		artists: [{ artistName: tealLabel(artistName(track)) }],
 		musicServiceUri: 'https://plyr.fm',
-		submissionClientAgent: 'plyr.fm/next',
+		submissionClientAgent: 'plyr.fm/1.0',
 		playedTime: new Date(playedAt).toISOString(),
 		originUri: origin,
 		...(album ? { releaseName: tealLabel(album) } : {}),

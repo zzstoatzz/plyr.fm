@@ -5,8 +5,7 @@ import { readableError } from './api-errors.ts';
 import { parseTrackWaveform, type TrackWaveformBody } from './track-waveform.ts';
 import { OFFLINE, PlainError } from './plain-error.ts';
 import type { TrackBuyers } from './track-buyers.ts';
-import type { TrackMention } from './track-mentions.ts';
-import { MENTION_PAGE, type MentionRecords } from './track-mention-list.ts';
+import { MENTION_PAGE, type MentionAccounts } from './track-mentions.ts';
 import type { StorefrontCheck } from './access/stores.ts';
 
 export interface Page<T> {
@@ -353,12 +352,9 @@ export function createApi(origin: string, playListenerId: () => string, nsidPref
 		/** who holds a store-signed receipt for the track, and what buying it means */
 		trackBuyers: (id: string, signal?: AbortSignal) =>
 			get<TrackBuyers>(xrpc('getTrackBuyers'), { uri: uriFromId(id) }, signal),
-		/** records in other apps that point at the track, counted per collection; empty when unknown */
-		trackMentions: (id: string, signal?: AbortSignal) =>
-			get<{ mentions: TrackMention[] }>(xrpc('getTrackMentions'), { uri: uriFromId(id) }, signal).then(body => body.mentions),
-		/** the records behind those counts, newest first, one item per record or per account */
-		trackMentionRecords: (id: string, collection: string[], group: 'record' | 'account', cursor?: string, app?: string, signal?: AbortSignal) =>
-			get<MentionRecords>(xrpc('getTrackMentionRecords'), { uri: uriFromId(id), collection, app, group, limit: MENTION_PAGE, cursor }, signal),
+		/** who mentioned the track in other apps, a row per account and app, newest first; empty when unknown */
+		trackMentions: (id: string, cursor?: string, signal?: AbortSignal) =>
+			get<MentionAccounts>(xrpc('getTrackMentionAccounts'), { uri: uriFromId(id), limit: MENTION_PAGE, cursor }, signal),
 		trackComments: (id: string, signal?: AbortSignal) =>
 			get<TrackCommentPage>(xrpc('getTrackComments'), { uri: uriFromId(id) }, signal),
 		tracks: ({ artist_did, hidden_tag, ...p }: { limit?: number; cursor?: string; artist_did?: string; tag?: string[]; hidden_tag?: string[] } = {}, signal?: AbortSignal) =>
