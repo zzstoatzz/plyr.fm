@@ -114,13 +114,31 @@ fn usage(comptime filter: []const u8) []const u8 {
     \\FROM plyr_catalog.track_files AS f
     \\LEFT JOIN plyr_index.track_records AS v ON v.record_uri = f.record_uri
     \\LEFT JOIN plyr_index.account_availability AS a ON a.repo_did = f.owner_did
+    ++ "\n" ++ filter ++ "\nGROUP BY f.file_key\nUNION ALL\n" ++
+        // a cover shows while any record that names it exists, whoever may listen
+        \\SELECT f.file_key,
+        \\  COALESCE(bool_or(f.current AND a.available AND NOT COALESCE(v.deleted, l.deleted)), FALSE) AS used,
+        \\  bool_and(COALESCE(v.deleted, l.deleted, FALSE) OR COALESCE(NOT a.available, FALSE))
+        \\    AND bool_or(NOT f.left_behind) AS unused
+        \\FROM plyr_catalog.cover_files AS f
+        \\LEFT JOIN plyr_index.track_records AS v ON v.record_uri = f.record_uri
+        \\LEFT JOIN plyr_index.list_records AS l ON l.record_uri = f.record_uri
+        \\LEFT JOIN plyr_index.account_availability AS a ON a.repo_did = f.owner_did
     ++ "\n" ++ filter ++ "\nGROUP BY f.file_key";
 }
 
-const disagrees =
-    \\((u.used AND c.file_key IS NOT NULL)
-    \\  OR (u.unused AND (c.file_key IS NULL OR NOT c.applied)))
+/// Someone's picture, or what they put behind their page, can be the same image
+/// as a cover, and is served from the same copy. Only asked about covers about to change.
+const pictured =
+    \\(u.file_key LIKE 'images/%' AND (
+    \\  EXISTS (SELECT 1 FROM plyr_index.actor_identities AS i WHERE plyr_catalog.cover_key(i.avatar_url) = u.file_key)
+    \\  OR EXISTS (SELECT 1 FROM plyr_index.profile_records AS p WHERE NOT p.deleted AND plyr_catalog.cover_key(p.avatar) = u.file_key)
+    \\  OR EXISTS (SELECT 1 FROM plyr_account.preferences AS b WHERE plyr_catalog.cover_key(b.value #>> '{backdrop,image}') = u.file_key)))
 ;
+
+const disagrees =
+    "((c.file_key IS NOT NULL AND (u.used OR " ++ pictured ++ "))\n" ++
+    "  OR (u.unused AND (c.file_key IS NULL OR NOT c.applied) AND NOT " ++ pictured ++ "))";
 
 const due_query = "SELECT u.file_key FROM (" ++ usage("") ++ ") AS u\n" ++
     "LEFT JOIN plyr_catalog.closed_files AS c USING (file_key)\nWHERE " ++ disagrees ++ "\n" ++
@@ -129,7 +147,7 @@ const due_query = "SELECT u.file_key FROM (" ++ usage("") ++ ") AS u\n" ++
     \\LIMIT $2
 ;
 
-const wanted_query = "SELECT u.used FROM (" ++ usage("WHERE f.file_key = $1") ++ ") AS u\n" ++
+const wanted_query = "SELECT u.used OR " ++ pictured ++ " FROM (" ++ usage("WHERE f.file_key = $1") ++ ") AS u\n" ++
     "LEFT JOIN plyr_catalog.closed_files AS c USING (file_key)\nWHERE " ++ disagrees;
 
 // Unconfirmed until the worker answers, whichever way it is asked.
@@ -237,7 +255,7 @@ const Fixture = struct {
 
 const delete_sql =
     \\UPDATE plyr_index.track_records SET record_cid = NULL, title = NULL, artist_name = NULL, file_type = NULL,
-    \\  record_created_at = NULL, audio_url = NULL, audio_blob_cid = NULL, audio_blob_media_type = NULL,
+    \\  record_created_at = NULL, audio_url = NULL, image_url = NULL, audio_blob_cid = NULL, audio_blob_media_type = NULL,
     \\  audio_blob_size = NULL, support_gate_type = NULL, audio_space = NULL, deleted = TRUE
     \\WHERE record_uri = $1
 ;
@@ -283,6 +301,14 @@ test "a file is served exactly while a public track may use it" {
     try f.publish("did:a", "1", null, cid_a);
     try f.publish("did:away", "1", "https://media.plyr.fm/" ++ media ++ "?download=1", null);
     _ = try pool.exec(@embedFile("migration_0090_track_files"), .{});
+    try @import("../projection/postgres_list_store.zig").createTestTables(pool);
+    try @import("../identity/postgres_actor_identity_store.zig").createTestTable(pool);
+    try @import("../projection/postgres_profile_store.zig").createTestTable(pool);
+    _ = try pool.exec("DROP SCHEMA IF EXISTS plyr_account CASCADE", .{});
+    defer _ = pool.exec("DROP SCHEMA IF EXISTS plyr_account CASCADE", .{}) catch null;
+    _ = try pool.exec("CREATE SCHEMA plyr_account", .{});
+    _ = try pool.exec("CREATE TABLE plyr_account.preferences (owner_did text PRIMARY KEY, value jsonb NOT NULL)", .{});
+    _ = try pool.exec(@embedFile("migration_0092_cover_files"), .{});
     try f.sweep();
     try std.testing.expectEqual(@as(usize, 0), fake.asked);
 
@@ -400,6 +426,51 @@ test "a file is served exactly while a public track may use it" {
     try f.delete("did:a", "3");
     try f.sweep();
     try std.testing.expect(!fake.serves(old));
+
+    // a cover: shared by a track and an album, and by a track only some may play
+    const cover = "bafkrei" ++ @as([52]u8, @splat('d'));
+    try f.publish("did:a", "4", null, cid_a);
+    try f.publish("did:b", "4", null, cid_b);
+    _ = try pool.exec("UPDATE plyr_index.track_records SET image_url = 'https://pds.example/xrpc/com.atproto.sync.getBlob?did=did:a&cid=" ++ cover ++ "' WHERE record_uri = 'at://did:a/c/4'", .{});
+    _ = try pool.exec("UPDATE plyr_index.track_records SET image_url = 'https://media.plyr.fm/images/" ++ cover ++ "?did=did:a', support_gate_type = 'any' WHERE record_uri = 'at://did:b/c/4'", .{});
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.list_records (record_uri, record_cid, owner_did, collection, rkey, list_type, name, record_created_at, deleted, commit_rev, indexed_at_us, cover_blob_cid)
+        \\VALUES ('at://did:a/l/1', 'cid', 'did:a', 'l', '1', 'album', 'album', 'now', FALSE, 'r', 1, $1)
+    , .{@as([]const u8, cover)});
+    try f.delete("did:a", "4");
+    try f.sweep();
+    try std.testing.expect(fake.serves("images/" ++ cover));
+    _ = try pool.exec("UPDATE plyr_index.list_records SET record_cid = NULL, list_type = NULL, name = NULL, record_created_at = NULL, cover_blob_cid = NULL, deleted = TRUE", .{});
+    try f.sweep();
+    try std.testing.expect(fake.serves("images/" ++ cover));
+    try f.delete("did:b", "4");
+    // and by someone's picture, which outlives all three
+    _ = try pool.exec("INSERT INTO plyr_index.actor_identities (did, handle, display_name, avatar_url, refreshed_at_us, next_refresh_us) VALUES ('did:c', 'c.example', 'c', 'https://pds.example/xrpc/com.atproto.sync.getBlob?did=did:c&cid=" ++ cover ++ "', 0, 0)", .{});
+    try f.sweep();
+    try std.testing.expect(fake.serves("images/" ++ cover));
+    _ = try pool.exec("UPDATE plyr_index.actor_identities SET avatar_url = NULL", .{});
+    try f.sweep();
+    try std.testing.expect(!fake.serves("images/" ++ cover));
+    // behind someone's page
+    _ = try pool.exec("INSERT INTO plyr_account.preferences VALUES ('did:c', '{\"backdrop\":{\"kind\":\"image\",\"image\":\"https://plyr-next-audio.x.workers.dev/images/" ++ cover ++ "?did=did:a\"}}')", .{});
+    try f.sweep();
+    try std.testing.expect(fake.serves("images/" ++ cover));
+    _ = try pool.exec("DELETE FROM plyr_account.preferences", .{});
+    try f.sweep();
+    try std.testing.expect(!fake.serves("images/" ++ cover));
+    // taken up as a picture again, then dropped, then the track is back
+    _ = try pool.exec("UPDATE plyr_index.actor_identities SET avatar_url = 'https://media.plyr.fm/images/" ++ cover ++ "?did=did:c'", .{});
+    try f.sweep();
+    try std.testing.expect(fake.serves("images/" ++ cover));
+    _ = try pool.exec("UPDATE plyr_index.actor_identities SET avatar_url = NULL", .{});
+    try f.sweep();
+    try std.testing.expect(!fake.serves("images/" ++ cover));
+    try f.publish("did:a", "4", "https://elsewhere.example/song", null);
+    _ = try pool.exec("UPDATE plyr_index.track_records SET image_url = 'https://media.plyr.fm/images/" ++ cover ++ "?did=did:a' WHERE record_uri = 'at://did:a/c/4'", .{});
+    // a closed cover doesn't hold up the song
+    try std.testing.expect(!try f.hidden("at://did:a/c/4"));
+    try f.sweep();
+    try std.testing.expect(fake.serves("images/" ++ cover));
 
     // an address elsewhere is not plyr.fm's to close
     const asked = fake.asked;
