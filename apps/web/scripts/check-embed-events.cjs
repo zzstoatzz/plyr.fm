@@ -95,6 +95,24 @@ const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-embed-screens';
     assert.deepEqual(errors, []);
     await context.close();
 
+    // anyone with the link can play an unlisted track where it's embedded; a closed one says no and never asks for its audio
+    const space = `at://${tracks[1].artist.did}/space/fm.plyr.audio/closed`;
+    for (const [access, plays] of [[{ visibility: 'unlisted' }, true], [{ visibility: 'unlisted', space_uri: space }, false], [{ visibility: 'public', gate: { type: 'any' } }, false], [{ visibility: 'private', space_uri: space }, false]]) {
+      const { context, page, errors } = await setup(browser, 400, 165);
+      let asked = 0;
+      await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'getTrack', route => route.fulfill({ json: { ...tracks[1], access } }));
+      page.on('request', request => { if (method(new URL(request.url())) === 'getPlayback') asked++; });
+      await page.goto(`${origin}/embed/track/${tracks[1].id}?autoplay=1`);
+      if (plays) await page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+      else {
+        await page.getByTestId('track-embed').getByRole('link', { name: tracks[1].metadata.title }).waitFor();
+        assert.equal(await page.getByRole('button').count(), 0, `nothing to press on a track that can't play here: ${JSON.stringify(access)}`);
+        await page.waitForTimeout(500);
+        assert.equal(asked, 0, `a closed track's audio is never asked for: ${JSON.stringify(access)}`);
+      }
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
 
     // a collection plays, pauses, seeks and moves on without leaving the page that embeds it
     for (const kind of ['album', 'playlist']) for (const [width, height, phone] of [[363, 373, true], [400, 380, false], [700, 380, false], [400, 165, false], [280, 380, false]]) {
@@ -136,6 +154,25 @@ const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-embed-screens';
         assert.equal(await embed.getByRole('heading', { name }).getByRole('link').getAttribute('href'), `/${kind}/fixture`);
       }
       assert.equal(page.url(), `${parent}/`, `stayed on the page: ${at}`);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // a track's player stays whole and on screen at every size people embed it, from a strip to a tall panel
+    for (const [width, height] of [[360, 165], [624, 165], [400, 152], [400, 140], [360, 88], [280, 165], [624, 351], [360, 352], [400, 432]]) {
+      const { context, page, errors } = await setup(browser, width, height);
+      await page.goto(`${origin}/embed/track/${tracks[0].id}`);
+      const embed = page.getByTestId('track-embed');
+      for (const control of [embed.getByRole('button', { name: 'Play', exact: true }), embed.getByRole('slider', { name: 'Playback position' }), embed.getByRole('link', { name: tracks[0].metadata.title }), embed.getByRole('link', { name: 'replyomatic' })]) {
+        await control.waitFor();
+        const box = await control.boundingBox();
+        assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `${width}x${height} shows ${control}`);
+      }
+      const seek = await embed.getByRole('slider').boundingBox(), by = await embed.getByRole('link', { name: 'replyomatic' }).boundingBox();
+      assert.ok(seek.width >= 100, `${width}x${height} leaves room to seek: ${seek.width}`);
+      if (seek.y > by.y) assert.ok(by.y + by.height <= seek.y + 1, `${width}x${height} keeps the artist clear of the seek bar`);
+      assert.deepEqual(await page.evaluate(() => [document.documentElement.scrollHeight > innerHeight, document.documentElement.scrollWidth > innerWidth]), [false, false], `${width}x${height} never scrolls`);
+      await page.screenshot({ path: path.join(output, `track-${width}x${height}.png`) });
       assert.deepEqual(errors, []);
       await context.close();
     }

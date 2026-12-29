@@ -200,6 +200,25 @@ test('the shell gets one title and one set of tags, escaped', async () => {
   assert.ok(html.includes('id="boot"'), 'the app shell is untouched');
 });
 
+test('an unlisted track embeds; one closed to some people never does', async () => {
+  const space = 'at://did:plc:artist/space/fm.plyr.audio/closed';
+  for (const [access, open] of [
+    [{ visibility: 'unlisted', gate: null, space_uri: null }, true],
+    [{ visibility: 'unlisted', gate: null, space_uri: space }, false],
+    [{ visibility: 'unlisted', gate: { type: 'any' }, space_uri: null }, false],
+    [{ visibility: 'public', gate: null, space_uri: space }, false],
+    [{ visibility: 'private', gate: null, space_uri: space }, false],
+    [{ visibility: 'supporters', gate: null, space_uri: null }, false]
+  ] as const) {
+    const served = api({ track: async () => track({ access }) });
+    const answer = await oembed(new URL('https://plyr.fm/oembed?url=' + encodeURIComponent('https://plyr.fm/track/1667')), served);
+    assert.equal(answer.status, open ? 200 : 404, JSON.stringify(access));
+    const card = await preview(new URL('https://plyr.fm/track/1667'), served);
+    assert.equal(Boolean(card?.oembed), open, JSON.stringify(access));
+    assert.equal(Boolean(card?.audio), open, JSON.stringify(access));
+  }
+});
+
 test('oembed answers tracks, albums and production album links, never gated tracks', async () => {
   const one = await oembed(new URL('https://plyr.fm/oembed?url=' + encodeURIComponent('https://plyr.fm/track/1667')), api());
   assert.equal(one.status, 200);

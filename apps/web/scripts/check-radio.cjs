@@ -360,7 +360,7 @@ async function embedDial(browser, origin) {
     await page.goto(origin + '/embed/radio?station=fresh');
     await card.getByRole('link', { name: titles[1] }).waitFor();
     assert.equal(await dial.isVisible(), false, 'a short frame drops the dial');
-    await card.getByText('· fresh').waitFor();
+    await card.getByRole('link', { name: 'fresh radio' }).waitFor();
     await card.getByRole('button', { name: 'Listen live' }).click();
     await page.waitForFunction(() => window.media.some(media => !media.paused && media.src.includes('fresh-first')));
     await card.getByRole('button', { name: 'Pause' }).click();

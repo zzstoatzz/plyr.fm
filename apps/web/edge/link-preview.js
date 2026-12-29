@@ -244,7 +244,8 @@ export function cardImage(url) {
 const isAdult = (track) =>
   [track.moderation?.self_labels, track.moderation?.operator_labels].some((labels) => labels?.some((label) => ADULT_LABELS.has(label)));
 
-const isOpen = (track) => track.access?.visibility === 'public' && !track.access.gate && !track.access.space_uri;
+// plays for anyone with the link: the same rule as isOpen in packages/core/src/access/policy.ts
+const isOpen = (track) => ['public', 'unlisted'].includes(track.access?.visibility) && !track.access.gate && !track.access.space_uri;
 
 const embeddable = (track) => isOpen(track) && !isAdult(track);
 

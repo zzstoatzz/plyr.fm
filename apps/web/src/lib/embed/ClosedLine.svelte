@@ -6,7 +6,8 @@
   import { artistName } from '$lib/tracks';
 
   // why a closed track or album doesn't play in an embed, and the one way on: the store that opens it, or its page
-  let { track, href }: { track: Track; href: string } = $props();
+  // `brief` leaves the artist out, for a player that names them already
+  let { track, href, brief = false }: { track: Track; href: string; brief?: boolean } = $props();
   let ways = $state.raw<WayIn[]>([]);
   $effect(() => {
     let live = true;
@@ -17,11 +18,12 @@
 </script>
 
 <p>
-  <span class="truncate">{artistName(track)} {buy ? 'sells this one' : 'shares this one with some people'}</span>
-  <a href={buy?.url ?? href} target="_blank" rel="noopener noreferrer">{buy ? 'buy it' : 'how to listen'}</a>
+  {#if !brief || !buy}<span class="truncate">{brief ? 'for some people' : `${artistName(track)} ${buy ? 'sells this one' : 'shares this one with some people'}`}</span>{/if}
+  <a class:pill={brief} href={buy?.url ?? href} target="_blank" rel="noopener noreferrer">{buy ? 'buy it' : 'how to listen'}</a>
 </p>
 
 <style>
   p { display: flex; gap: 0.5rem; align-items: center; min-width: 0; margin: 0; color: var(--muted); font-size: var(--t-12-8); }
   a { flex: none; color: var(--accent); font-weight: 650; }
+  .pill { margin-inline-start: auto; padding: 0.5rem 1rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); }
 </style>

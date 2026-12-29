@@ -25,6 +25,11 @@
   // what the bar shows: the track that is on, or the one its play button starts with
   const shown = $derived(started && player.current ? player.current : playable[0]);
 
+  // one artist's own tracks say how long each is, not the same name on every row
+  const solo = $derived(data.kind !== 'playlist' && data.tracks.every(track => track.artist.did === data.tracks[0].artist.did));
+  const byline = (track: Track) => !canEmbed(track) && !closedEmbed(track) ? 'playback unavailable'
+    : solo && track.metadata.duration_seconds ? clock(track.metadata.duration_seconds) : artistName(track);
+
   const start = (track: Track) => player.play(track, playable, data.title);
 
   onMount(() => {
@@ -35,9 +40,10 @@
   });
 </script>
 
-<section class="catalog-embed" data-testid="catalog-embed">
+<section class="catalog-embed" class:person={data.kind === 'artist'} data-testid="catalog-embed">
   <div class="picture"><Artwork src={cover} eager /></div>
   <header>
+    {#if data.kind === 'artist'}<span class="face"><Artwork src={cover} eager /></span>{/if}
     <div class="heading">
       <h1 class="truncate"><a href={data.href} target="_blank" rel="noopener">{data.title}</a></h1>
       {#if data.subtitle}<span class="owner subtle truncate">{data.subtitle}</span>{/if}
@@ -53,7 +59,7 @@
         <span class="thumb"><Artwork src={embedArtwork(track)} /></span>
         <span class="name">
           <span class="truncate">{track.metadata.title}</span>
-          <span class="by truncate">{canEmbed(track) || closedEmbed(track) ? artistName(track) : 'playback unavailable'}</span>
+          <span class="by truncate">{byline(track)}</span>
         </span>
         {#if canEmbed(track)}<span class="state">{#if playState === 'playing'}<PlayingWave />{:else}<Icon name={showsPause(playState) ? 'pause' : 'play'} size={16} />{/if}</span>
         {:else if closedEmbed(track)}<span class="state"><Icon name="lock" size={14} /></span>{/if}
@@ -91,6 +97,8 @@
   .owner, .brand, .by { font-size: var(--t-12-8); }
   .brand { color: var(--muted); font-weight: 700; white-space: nowrap; }
 
+  .face { display: block; flex: none; align-self: center; width: 1.75rem; border-radius: 50%; overflow: hidden; }
+
   .list { min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); scrollbar-width: thin; }
   .row { display: flex; gap: 0.65rem; align-items: center; width: 100%; padding: 0.3rem 0.4rem 0.3rem 0; border: 0; background: none; text-align: left; }
   .row + .row { border-top: 1px solid var(--line); }
@@ -100,7 +108,7 @@
   .name { display: grid; flex: 1; min-width: 0; }
   .by { color: var(--muted); }
   .time { font-variant-numeric: tabular-nums; }
-  .state { display: grid; flex: none; place-items: center; width: 1.25rem; color: var(--muted); }
+  .state { display: grid; flex: none; margin: 0; place-items: center; width: 1.25rem; color: var(--muted); }
   .row.on .state { color: inherit; }
   .empty { padding-block: 0.6rem; }
 
@@ -115,6 +123,17 @@
   @media (min-width: 560px) and (min-height: 260px) {
     .catalog-embed { grid-template-columns: min(32vw, 14rem) minmax(0, 1fr); column-gap: 1rem; padding: 0.9rem; }
     .picture { display: block; grid-row: 1 / 4; align-self: center; border-radius: 0.6rem; overflow: hidden; }
+  }
+  @media (min-width: 560px) and (min-height: 260px) {
+    .face { display: none; }
+    .person .picture { border-radius: 50%; }
+  }
+  /* a blog post's usual height: one line a track, so a few of them show */
+  @media (max-height: 259px) {
+    .row { padding-block: 0.2rem; }
+    .row .thumb { width: 1.75rem; }
+    .row .name { display: flex; gap: 0.5rem; align-items: baseline; }
+    .row .name .by { flex: 0 1000 auto; min-width: 3rem; }
   }
   /* too short for a list: just the player */
   @media (max-height: 189px) {
