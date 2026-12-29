@@ -69,6 +69,7 @@ export function route(pathname) {
   const [kind, a, b, c] = parts;
   if (parts.length === 0) return { kind: 'home' };
   if (kind === 'atlas' && parts.length === 1) return { kind: 'atlas' };
+  if (kind === 'app' && parts.length === 1) return { kind: 'app' };
   if (kind === 'radio' && parts.length <= 2) return { kind: 'radio', station: a || null };
   if (kind === 'track' && a && parts.length === 2) return { kind: 'track', id: a };
   if (kind === 'album' && a && parts.length === 2) return { kind: 'album', id: a };
@@ -148,7 +149,7 @@ const xmlEscape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 
 /** the public catalog's tracks and artists, newest first, for search engines */
 export async function sitemap(origin, api) {
-  const entries = new Map([['/', null], ['/radio', null], ['/atlas', null], ['/stats', null], ['/terms', null], ['/privacy', null]]);
+  const entries = new Map([['/', null], ['/radio', null], ['/atlas', null], ['/stats', null], ['/app', null], ['/terms', null], ['/privacy', null]]);
   let cursor;
   for (let page = 0; page < SITEMAP_PAGES; page++) {
     const result = await api.tracks(cursor);
@@ -376,6 +377,10 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
       description: SITE_DESCRIPTION,
       url: `${origin}/`
     };
+  }
+
+  if (page.kind === 'app') {
+    return { type: 'website', title: `get ${SITE_NAME}`, shortTitle: 'get the app', description: 'an audio app for independent artists and the people who listen to them. on iPhone and the web, with Android coming soon.', url: `${origin}/app` };
   }
 
   if (page.kind === 'atlas') {

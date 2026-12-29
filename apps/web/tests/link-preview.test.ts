@@ -61,6 +61,7 @@ test('routes cover the shareable pages and production album links', () => {
   assert.deepEqual(route('/tag/lo%20fi'), { kind: 'tag', name: 'lo fi' });
   assert.deepEqual(route('/'), { kind: 'home' });
   assert.deepEqual(route('/atlas'), { kind: 'atlas' });
+  assert.deepEqual(route('/app'), { kind: 'app' });
   assert.deepEqual(route('/radio'), { kind: 'radio', station: null });
   assert.deepEqual(route('/radio/deep-cuts'), { kind: 'radio', station: 'deep-cuts' });
   assert.equal(route('/radio/loved/listen'), null);
@@ -130,6 +131,13 @@ test('album, artist and legacy album links', async () => {
   // production albums that were only a name on the tracks land on the artist's page
   assert.deepEqual(await preview(new URL('https://plyr.fm/u/warklo.test/album/nope'), api()), { redirect: 'https://plyr.fm/u/warklo.test' });
   assert.deepEqual(await preview(new URL('https://plyr.fm/embed/album/warklo.test/nope'), api()), { redirect: 'https://plyr.fm/embed/u/warklo.test' });
+});
+
+test('the get the app card says where plyr.fm runs', async () => {
+  const card = await preview(new URL('https://plyr.fm/app'), api());
+  assert.equal(card?.title, 'get plyr.fm');
+  assert.equal(card?.url, 'https://plyr.fm/app');
+  assert.match(card?.description ?? '', /iPhone and the web/);
 });
 
 test('the atlas card is a large picture of the map', async () => {

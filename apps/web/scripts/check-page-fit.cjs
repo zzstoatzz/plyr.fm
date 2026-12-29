@@ -11,7 +11,7 @@ const { method } = require('./xrpc-fixture.cjs');
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-svelte-page-fit';
 const pages = [
   ['home', '/', '.latest .track'], ['artist', '/u/sketches.test', '.panel:not([hidden]) .track'], ['album', '/album/fixture', '.members .track'],
-  ['playlist', '/playlist/fixture', '.members .track'], ['track', `/track/${tracks[0].id}`, '.stage'], ['stats', '/stats', '.day-rows li'], ['settings', '/settings', '.settings']
+  ['playlist', '/playlist/fixture', '.members .track'], ['track', `/track/${tracks[0].id}`, '.stage'], ['stats', '/stats', '.day-rows li'], ['settings', '/settings', '.settings'], ['get the app', '/app', '.badge']
 ];
 
 /** The boxes inside the page that run past its right side, leaving out what scrolls or is clipped on purpose. */
