@@ -35,8 +35,8 @@ pub const Availability = struct {
     space: ?Space = null,
 };
 
-/// `preparing`: the record is verified and its audio blob is being copied to
-/// the streaming origin; ask again shortly. `unavailable`: nothing can play it.
+/// `preparing`: the record is verified and its audio is on its way to the
+/// streaming origin; ask again shortly. `unavailable`: nothing can play it.
 /// `damaged`: the file is there but can't be decoded, until the artist replaces it.
 pub const AvailabilityStatus = enum { available, preparing, unavailable, gated, damaged };
 
@@ -88,6 +88,8 @@ pub const Candidate = struct {
     authored_delivery: ?Delivery,
     /// failed attempts to copy this version's blob to the streaming origin
     copy_attempts: i32 = 0,
+    /// its file isn't served yet (delivery/served_files.zig)
+    closed: bool = false,
     /// the prober's verdict on the file it plays (delivery/broken_audio.zig)
     broken: ?Broken = null,
 };

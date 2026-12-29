@@ -12,11 +12,21 @@ $$;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 DROP SCHEMA IF EXISTS plyr_index CASCADE;
+DROP SCHEMA IF EXISTS plyr_catalog CASCADE;
 DROP TABLE IF EXISTS tracks CASCADE;
 DROP TABLE IF EXISTS user_preferences CASCADE;
 DROP TABLE IF EXISTS artists CASCADE;
 
 CREATE SCHEMA plyr_index;
+CREATE SCHEMA plyr_catalog;
+CREATE TABLE plyr_catalog.track_files (
+    record_uri text NOT NULL,
+    file_key text NOT NULL,
+    owner_did text NOT NULL,
+    current boolean NOT NULL DEFAULT true,
+    PRIMARY KEY (record_uri, file_key)
+);
+CREATE TABLE plyr_catalog.closed_files (file_key text PRIMARY KEY);
 CREATE TABLE plyr_index.track_records (
     record_uri text PRIMARY KEY,
     record_cid text NOT NULL,

@@ -11,6 +11,7 @@
 
 const std = @import("std");
 const pg = @import("pg");
+const fileClosed = @import("postgres_mirror_store.zig").fileClosed;
 
 pub const Candidate = struct {
     record_uri: []const u8,
@@ -132,6 +133,7 @@ const candidate_query =
     \\  AND COALESCE(d.origin_url, v.audio_url) LIKE 'https://%'
     \\  -- production's gated audio answers only its signed-in supporters
     \\  AND COALESCE(d.origin_url, v.audio_url) NOT LIKE 'https://api.plyr.fm/%'
+++ "\n  AND NOT " ++ fileClosed("v") ++ "\n" ++
     \\  AND (m.record_uri IS NULL OR m.audio_key IS DISTINCT FROM
 ++ " " ++ audioKey("v") ++ "\n" ++
     \\    OR (m.duration_seconds IS NULL AND m.next_attempt_us <= $1))

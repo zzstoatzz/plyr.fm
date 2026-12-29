@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const public_media = @import("../delivery/public_media.zig");
+const mirror_store = @import("../delivery/postgres_mirror_store.zig");
 const broken_audio = @import("../delivery/broken_audio.zig");
 const pg = @import("pg");
 const zat = @import("zat");
@@ -144,6 +145,7 @@ fn decode(
             std.meta.stringToEnum(playback.Broken, text) orelse return error.CorruptVerdict
         else
             null,
+        .closed = try row.get(bool, 16),
         .artifact = artifact,
         .verified_delivery = verified_delivery,
         .authored_delivery = authored_delivery,
@@ -207,7 +209,7 @@ const query =
     \\  d.artifact_cid,
     \\  v.audio_space,
     \\  COALESCE(m.attempts, 0),
-++ "\n  " ++ broken_audio.verdict("v", "w") ++ "\n" ++
+++ "\n  " ++ broken_audio.verdict("v", "w") ++ ",\n  " ++ mirror_store.fileClosed("v") ++ "\n" ++
     \\FROM plyr_index.track_records AS v
     \\JOIN plyr_index.account_availability AS aa
     \\  ON aa.repo_did = v.owner_did AND aa.available

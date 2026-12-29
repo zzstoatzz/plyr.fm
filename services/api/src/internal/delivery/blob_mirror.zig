@@ -27,6 +27,7 @@ const safe_endpoint = @import("../net/safe_endpoint.zig");
 const safe_redirect = @import("../net/safe_redirect.zig");
 const store_module = @import("postgres_mirror_store.zig");
 const audio_format = @import("../media/audio_format.zig");
+const Wake = @import("wake.zig").Wake;
 
 const log = std.log.scoped(.blob_mirror);
 
@@ -65,22 +66,12 @@ pub const Settings = struct {
     }
 };
 
-var woken = std.atomic.Value(bool).init(false);
+var woken: Wake = .{};
 
 /// Called by ingest after it projects a track version, so its audio is copied now
 /// rather than at the next sweep.
 pub fn wake() void {
-    woken.store(true, .release);
-}
-
-/// Sleeps up to `ms`, returning as soon as `wake` has been called.
-fn idle(io: std.Io, ms: i64) !void {
-    const slice_ms = 100;
-    var waited: i64 = 0;
-    while (waited < ms) : (waited += slice_ms) {
-        if (woken.swap(false, .acq_rel)) return;
-        try io.sleep(std.Io.Duration.fromMilliseconds(slice_ms), .awake);
-    }
+    woken.call();
 }
 
 pub fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool) !void {
@@ -140,7 +131,7 @@ fn runWith(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: S
             log.err("mirror batch failed: {}", .{err});
             break :blk 0;
         };
-        if (copied == 0) try idle(io, settings.recovery_ms);
+        if (copied == 0) try woken.idle(io, settings.recovery_ms);
     }
 }
 
@@ -372,6 +363,7 @@ fn getenv(name: [*:0]const u8) ?[]const u8 {
 // audio_format's own tests run with the delivery code that depends on it
 test {
     _ = audio_format;
+    _ = @import("wake.zig");
 }
 
 test "blob bytes must match the record's raw sha256 CID" {
@@ -404,17 +396,6 @@ test "mirror settings require https, a real token, and a plain prefix" {
     settings.upload_token = "0123456789abcdef0123456789abcdef";
     settings.key_prefix = "../etc";
     try std.testing.expectError(error.InvalidMirrorPrefix, settings.validate());
-}
-
-test "a wake from ingest ends the mirror's idle wait at once" {
-    var threaded = std.Io.Threaded.init(std.testing.allocator, .{});
-    defer threaded.deinit();
-    const io = threaded.io();
-    wake();
-    const started = std.Io.Timestamp.now(io, .awake).nanoseconds;
-    try idle(io, 60_000);
-    try std.testing.expect(std.Io.Timestamp.now(io, .awake).nanoseconds - started < std.time.ns_per_s);
-    try std.testing.expect(!woken.load(.acquire));
 }
 
 test "a bucket connection closed while idle doesn't fail the next read" {

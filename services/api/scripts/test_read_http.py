@@ -111,7 +111,9 @@ def main() -> None:
                     setup.execute(
                         sql.SQL(
                             "GRANT USAGE ON SCHEMA plyr_moderation TO {0}; "
-                            "GRANT SELECT ON plyr_moderation.scan_holds TO {0}"
+                            "GRANT SELECT ON plyr_moderation.scan_holds TO {0}; "
+                            "GRANT USAGE ON SCHEMA plyr_catalog TO {0}; "
+                            "GRANT SELECT ON ALL TABLES IN SCHEMA plyr_catalog TO {0}"
                         ).format(sql.Identifier(role))
                     )
                 _exercise(admin, role, api_url)

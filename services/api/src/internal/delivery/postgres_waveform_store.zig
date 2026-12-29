@@ -11,6 +11,7 @@
 
 const std = @import("std");
 const pg = @import("pg");
+const fileClosed = @import("postgres_mirror_store.zig").fileClosed;
 const audioKey = @import("postgres_duration_store.zig").audioKey;
 const claim_us = @import("postgres_duration_store.zig").claim_us;
 
@@ -146,6 +147,7 @@ const candidate_query =
     \\  AND COALESCE(d.origin_url, v.audio_url) LIKE 'https://%'
     \\  -- production's gated audio answers only its signed-in supporters
     \\  AND COALESCE(d.origin_url, v.audio_url) NOT LIKE 'https://api.plyr.fm/%'
+++ "\n  AND NOT " ++ fileClosed("v") ++ "\n" ++
     \\  AND (w.record_uri IS NULL OR w.audio_key IS DISTINCT FROM
 ++ " " ++ audioKey("v") ++ "\n" ++
     \\    OR (w.levels IS NULL AND w.next_attempt_us <= $1))

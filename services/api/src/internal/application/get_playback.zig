@@ -76,8 +76,8 @@ pub fn execute(
         },
     } };
 
-    const selected = candidate.verified_delivery orelse candidate.authored_delivery;
-    const copying = selected == null and candidate.artifact != null and candidate.copy_attempts < max_copy_attempts;
+    const selected = if (candidate.closed) null else candidate.verified_delivery orelse candidate.authored_delivery;
+    const copying = candidate.closed or selected == null and candidate.artifact != null and candidate.copy_attempts < max_copy_attempts;
     return .{ .found = .{
         .track_id = id,
         .record = .{
@@ -253,4 +253,18 @@ test "a verified blob awaiting its streaming copy is preparing until the copy gi
     fake.candidate = value;
     const failed = execute(arena.allocator(), fake.store(), "fm.plyr.dev.track", id);
     try std.testing.expectEqual(playback.AvailabilityStatus.unavailable, failed.found.availability.status);
+}
+
+test "a file that isn't served yet is preparing, not handed out" {
+    const uri = "at://did:plc:artist/fm.plyr.dev.track/track";
+    var id_buffer: [256]u8 = undefined;
+    const id = try track_id.encode(&id_buffer, uri);
+    var value = fixtureCandidate(uri);
+    value.closed = true;
+    var fake: FakeStore = .{ .expected_uri = uri, .candidate = value };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const result = execute(arena.allocator(), fake.store(), "fm.plyr.dev.track", id);
+    try std.testing.expectEqual(playback.AvailabilityStatus.preparing, result.found.availability.status);
+    try std.testing.expect(result.found.availability.delivery == null);
 }

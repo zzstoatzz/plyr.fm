@@ -125,15 +125,25 @@ pub const pending_from =
     \\  ON d.record_uri = v.record_uri AND d.service = 'r2'
 ;
 
-/// True for a public, blob-backed version (alias `t`) whose streamable copy doesn't
-/// exist yet. Listings, notifications and read-after-write treat it as not yet
+/// True for a public version (alias `t`) that can't be streamed yet: its blob's
+/// copy doesn't exist, or its file is one plyr.fm stopped serving while no public
+/// track used it. Listings, notifications and read-after-write treat it as not yet
 /// published, and playback reports it as `preparing`.
 pub fn awaitingCopy(comptime t: []const u8) []const u8 {
-    return "(" ++ t ++ ".audio_space IS NULL AND " ++ t ++ ".audio_blob_cid IS NOT NULL" ++
+    return "(" ++ t ++ ".audio_space IS NULL AND (" ++ t ++ ".audio_blob_cid IS NOT NULL" ++
         " AND (" ++ t ++ ".audio_url IS NULL OR " ++ t ++ ".audio_url NOT LIKE 'https://%')" ++
         " AND NOT EXISTS (SELECT 1 FROM plyr_index.track_delivery_origins AS ready" ++
         " WHERE ready.record_uri = " ++ t ++ ".record_uri" ++
-        " AND ready.artifact_cid = " ++ t ++ ".audio_blob_cid AND ready.service = 'r2'))";
+        " AND ready.artifact_cid = " ++ t ++ ".audio_blob_cid AND ready.service = 'r2')" ++
+        " OR " ++ comptime fileClosed(t) ++ "))";
+}
+
+/// True for a public version (alias `t`) whose file isn't served right now
+/// (served_files.zig).
+pub fn fileClosed(comptime t: []const u8) []const u8 {
+    return "EXISTS (SELECT 1 FROM plyr_catalog.track_files AS named" ++
+        " JOIN plyr_catalog.closed_files AS closed USING (file_key)" ++
+        " WHERE named.record_uri = " ++ t ++ ".record_uri AND named.current)";
 }
 
 pub const pending_where =
@@ -217,4 +227,14 @@ pub fn createTestTables(pool: *pg.Pool) !void {
         \\  PRIMARY KEY (record_uri)
         \\)
     , .{});
+    // outside the index, so dropping that leaves the last test's rows
+    _ = try pool.exec("DROP SCHEMA IF EXISTS plyr_catalog CASCADE", .{});
+    _ = try pool.exec("CREATE SCHEMA plyr_catalog", .{});
+    _ = try pool.exec(
+        \\CREATE TABLE plyr_catalog.track_files (
+        \\  record_uri text NOT NULL, file_key text NOT NULL, owner_did text NOT NULL,
+        \\  current boolean NOT NULL DEFAULT true, PRIMARY KEY (record_uri, file_key)
+        \\)
+    , .{});
+    _ = try pool.exec("CREATE TABLE plyr_catalog.closed_files (file_key text PRIMARY KEY)", .{});
 }
