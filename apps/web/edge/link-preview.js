@@ -14,7 +14,7 @@
 import { withFirstScreen } from './first-screen.js';
 
 const SITE_NAME = 'plyr.fm';
-const SITE_DESCRIPTION = 'discover and stream audio on the AT Protocol with plyr.fm';
+const SITE_DESCRIPTION = 'an audio app for independent artists and the people who listen to them';
 const API_TIMEOUT_MS = 6_000;
 const API_CACHE_SECONDS = 300;
 const ADULT_LABELS = new Set(['sexual', 'porn', 'nudity']);
@@ -63,6 +63,9 @@ export function slugify(text, maxLength = 100) {
 export const albumSlugMatches = (name, slug) => slugify(name) === slug || ([...new Intl.Segmenter().segment(name || '')].length === 64 && slug.startsWith(slugify(name)) && slugify(name) !== '');
 const decode = (segment) => { try { return decodeURIComponent(segment); } catch { return segment; } };
 
+/** pages whose picture is drawn when a link to them is read */
+const DRAWN = new Set(['track', 'album', 'playlist', 'artist', 'tag', 'jam', 'radio', 'icon-pack']);
+
 /** the page a path names, or null for pages without their own preview */
 export function route(pathname) {
   const parts = pathname.replace(/\/+$/, '').split('/').slice(1).map(decode);
@@ -81,7 +84,9 @@ export function route(pathname) {
   if (kind === 'u' && a && b === 'album' && c && parts.length === 4) return { kind: 'legacy-album', actor: a, slug: c };
   if (kind === 'embed' && a === 'playlist' && b && UUID.test(b) && parts.length === 3) return { kind: 'legacy-playlist', id: b, embed: true };
   if (kind === 'embed' && a === 'album' && b && c && parts.length === 4) return { kind: 'legacy-album', actor: b, slug: c, embed: true };
-  if (kind === 'og' && ['track', 'album', 'playlist'].includes(a) && b?.endsWith('.jpg') && parts.length === 3) return { kind: 'og', of: a, id: b.slice(0, -4) };
+  if (kind === 'icon-packs' && b && parts.length === 3 && /^did:(?:plc|web):[A-Za-z0-9._:%-]+$/.test(a) && /^[A-Za-z0-9._:~-]{1,512}$/.test(b)) return { kind: 'icon-pack', did: a, rkey: b };
+  // a page's picture is at its own path: /og/track/1667.jpg, /og/radio/loved.jpg
+  if (kind === 'og' && /\.jpg$/.test(pathname) && DRAWN.has(route(pathname.slice(3, -4))?.kind)) return { kind: 'og', path: pathname.slice(3, -4) };
   return null;
 }
 
@@ -195,10 +200,13 @@ export function createApi(origin, fetcher = fetch) {
     albums: (artistDid) => get('listAlbums', { artistDid, limit: '100' }),
     album: (id) => get('getAlbum', { uri: uriFromId(id) }),
     playlist: (id) => get('getPlaylist', { uri: uriFromId(id) }),
+    artistTracks: (artistDid) => get('listTracks', { artistDid, limit: '100' }),
+    taggedTracks: (tag) => get('listTracks', { tag, limit: '100' }),
+    tags: () => get('getTags', { limit: '100' }),
+    waveform: (uri) => get('getTrackWaveform', { uri }),
+    iconPack: async (uri) => (readIconPack ? readIconPack(uri, AbortSignal.timeout(API_TIMEOUT_MS)).catch(() => null) : null),
     tracks: (cursor) => get('listTracks', cursor ? { limit: '100', cursor } : { limit: '100' }),
-    radioStations: () => get('getRadioStations', {}),
-    // a broadcasting station only names its live stream when asked for more than the catalog
-    radioState: (station) => get('getRadioState', { station, catalogOnly: String(station !== 'firehose') })
+    radioStations: () => get('getRadioStations', {})
   };
 }
 
@@ -221,26 +229,6 @@ export function uriFromId(id) {
   } catch { return id; }
 }
 export const canonicalId = (id) => (/^(trk|alb|pls)_/.test(id) && uriFromId(id) !== id ? idFromUri(id.slice(0, 4), uriFromId(id)) : id);
-const plyrImage = /^https:\/\/images(?:-stg)?\.plyr\.fm\/(?!cdn-cgi\/)[^?#]+$/;
-const legacyBucket = /^https:\/\/pub-7ea7ea9a6f224f4f8c0321a2bb008c5a\.r2\.dev\/images\//;
-
-/**
- * Artwork for a card. Uploaded art can be a 20 MB phone photo, which unfurlers
- * time out on or refuse, so plyr images are resized at the edge to a 1200px
- * JPEG (every unfurler reads JPEG; not all read WebP).
- */
-export function cardImage(url) {
-  if (!url) return null;
-  const canonical = url.replace(legacyBucket, 'https://images.plyr.fm/images/');
-  if (!plyrImage.test(canonical)) return { url: canonical, source: canonical };
-  const parsed = new URL(canonical);
-  return {
-    url: `${parsed.origin}/cdn-cgi/image/width=1200,height=1200,fit=scale-down,quality=85,format=jpeg${parsed.pathname}`,
-    type: 'image/jpeg',
-    source: canonical
-  };
-}
-
 const isAdult = (track) =>
   [track.moderation?.self_labels, track.moderation?.operator_labels].some((labels) => labels?.some((label) => ADULT_LABELS.has(label)));
 
@@ -268,21 +256,42 @@ function duration(seconds) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${rest}` : `${m}:${rest}`;
 }
 
-// a list's own cover, else its first member with art (as the app draws it), else the owner
-function listArtwork(list) {
-  const member = (list.members || []).find((m) => m.track?.media?.artwork?.url && !isAdult(m.track));
-  return list.media?.artwork?.url || member?.track.media.artwork.url || list.owner?.profile?.avatar_url || null;
+/** how long a whole list runs: "6 hr 3 min" */
+function listDuration(list) {
+  const minutes = Math.round((list.members || []).reduce((sum, member) => sum + (member.track?.metadata?.duration_seconds || 0), 0) / 60);
+  if (!minutes) return null;
+  const hours = Math.floor(minutes / 60);
+  return [hours ? `${hours} hr` : null, minutes % 60 ? `${minutes % 60} min` : null].filter(Boolean).join(' ');
 }
 
-function listDuration(list) {
-  const total = (list.members || []).reduce((sum, member) => sum + (member.track?.metadata?.duration_seconds || 0), 0);
-  return duration(total);
+/** the first `most` characters of what someone wrote, on one line */
+function short(text, most) {
+  const line = (text || '').replace(/\s+/g, ' ').trim();
+  const letters = [...line];
+  return letters.length > most ? `${letters.slice(0, most - 1).join('').trimEnd()}…` : line;
 }
+
+// what a picture may show of a track: its cover, or its sound (edge/cards.js) when it has none
+const artOf = (track) => ({ url: isAdult(track) ? null : track.media?.artwork?.url || null, track: track.record?.uri || null });
+// someone else's link never shows a track its artist kept out of lists, or one flagged as someone else's work
+const showable = (track) => track?.access?.visibility === 'public' && !isAdult(track) && !track.moderation?.operator_labels?.includes('copyright-violation');
+const coverKey = (track) => track.media?.artwork?.url || track.record?.uri;
+
+/** up to four different covers from `tracks`, without the one already in front */
+function inside(tracks, front) {
+  const seen = new Set([front]);
+  return tracks.filter((track) => showable(track) && !seen.has(coverKey(track)) && seen.add(coverKey(track))).slice(0, 4).map(artOf);
+}
+
+const homePicture = (origin) => ({ url: `${origin}/previews/home.jpg`, type: 'image/jpeg', width: 1200, height: 630 });
+const drawnPicture = (origin, path) => ({ url: `${origin}/og${path}.jpg`, type: 'image/jpeg', width: 1200, height: 630 });
+const look = async (api, did) => (await api.artist(did))?.look ?? null;
 
 /**
  * What a card for this page shows, or a redirect for an old production link.
  * Returns null when the page has nothing of its own to show (the static
- * site-wide card then stands).
+ * site-wide card then stands). `picture` answers what edge/draw.js draws for
+ * it, and is only asked for when the picture itself is.
  */
 export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
   const page = route(url.pathname);
@@ -294,20 +303,20 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
     if (!track || track.access?.visibility === 'private') return null;
     const artist = artistName(track);
     const path = `/track/${track.legacy_id || track.id}`;
-    const adult = isAdult(track);
-    const art = adult ? null : cardImage(track.media?.artwork?.url || track.artist.profile.avatar_url);
-    const canonicalId = track.legacy_id || track.id;
     const length = duration(track.metadata.duration_seconds);
     const audio = embeddable(track) ? track.media?.origins?.find((o) => /^https:\/\/audio\.plyr\.fm\//.test(o.url)) : null;
     return {
       type: 'music.song',
-      title: `${track.metadata.title} - ${artist}`,
-      shortTitle: track.metadata.title,
-      description: [artist, track.metadata.album, length].filter(Boolean).join(' • '),
+      title: `${track.metadata.title} by ${artist}`,
+      description: ['track', length, track.metadata.album ? `on ${track.metadata.album}` : null].filter(Boolean).join(' · '),
       url: origin + path,
-      image: art && { url: `${origin}/og/track/${canonicalId}.jpg`, type: 'image/jpeg', width: 1200, height: 630, fallback: art.url, source: art.source },
+      image: drawnPicture(origin, path),
       imageAlt: `${track.metadata.title} by ${artist}`,
-      large: Boolean(art),
+      picture: async () => {
+        const art = artOf(track), theirs = await look(api, track.artist.did);
+        if (art.url) return { scene: { kind: 'stack', front: art }, ground: art.url, look: theirs, play: true };
+        return { scene: { kind: 'wave', track: art.track, face: { url: track.artist.profile.avatar_url } }, look: theirs, play: true };
+      },
       audio: audio ? { url: audio.url, type: audio.media_type?.includes('/') ? audio.media_type : `audio/${audio.media_type || 'mpeg'}` } : null,
       author: { name: artist, url: `${origin}/u/${track.artist.profile.handle || track.artist.did}` },
       music: { duration: track.metadata.duration_seconds, musician: `${origin}/u/${track.artist.profile.handle || track.artist.did}` },
@@ -324,12 +333,14 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
     return {
       type: 'profile',
       title: name,
-      shortTitle: name,
-      description: `@${artist.handle}${tracks ? ` · ${plural(tracks, 'track')}` : ''} on ${SITE_NAME}`,
+      description: [short(artist.bio, 140), tracks ? `${plural(tracks, 'track')} on ${SITE_NAME}` : `listening on ${SITE_NAME}`].filter(Boolean).join(' · '),
       url: `${origin}/u/${artist.handle}`,
-      image: cardImage(artist.avatar_url),
+      image: drawnPicture(origin, `/u/${encodeURIComponent(artist.did)}`),
       imageAlt: name,
-      large: false,
+      picture: async () => {
+        const theirs = tracks ? ((await api.artistTracks(artist.did))?.data ?? []).filter((track) => track.artist?.did === artist.did && track.media?.artwork?.url) : [];
+        return { scene: { kind: 'stack', round: true, size: 430, front: { url: artist.avatar_url }, behind: inside(theirs) }, ground: artist.avatar_url, look: artist.look ?? null, play: Boolean(tracks) };
+      },
       author: { name, url: `${origin}/u/${artist.handle}` },
       oembed: tracks ? `${origin}/u/${artist.handle}` : null,
       at: { author: `at://${artist.did}` }
@@ -355,16 +366,22 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
     const name = list.metadata?.name || page.kind;
     const owner = list.owner?.profile?.display_name || list.owner?.profile?.handle || 'someone';
     const count = list.metrics?.available_count ?? list.members?.length ?? 0;
-    const art = cardImage(listArtwork(list));
     return {
       type: page.kind === 'album' ? 'music.album' : 'music.playlist',
       title: `${name} by ${owner}`,
-      shortTitle: name,
-      description: [page.kind === 'album' ? `album by ${owner}` : `playlist by ${owner}`, count ? plural(count, 'track') : null, listDuration(list)].filter(Boolean).join(' • '),
+      description: [page.kind, count ? plural(count, 'track') : 'nothing in it yet', count ? listDuration(list) : null].filter(Boolean).join(' · '),
       url: `${origin}/${page.kind}/${list.id}`,
-      image: art && { url: `${origin}/og/${page.kind}/${list.id}.jpg`, type: 'image/jpeg', width: 1200, height: 630, fallback: art.url, source: art.source },
+      image: drawnPicture(origin, `/${page.kind}/${list.id}`),
       imageAlt: `${name} by ${owner}`,
-      large: Boolean(art),
+      picture: async () => {
+        const tracks = (list.members || []).map((member) => member.track).filter(Boolean), own = list.media?.artwork?.url;
+        // an album that's for sale is all closed tracks, and its page shows their covers to everyone
+        const first = tracks.find(showable) ?? tracks.find((track) => !['private', 'unlisted'].includes(track.access?.visibility) && !isAdult(track));
+        const front = own ? { url: own } : first && artOf(first);
+        const theirs = await look(api, list.owner?.did);
+        if (!front) return { scene: { kind: 'rings' }, look: theirs, play: count > 0 };
+        return { scene: { kind: 'stack', front, behind: page.kind === 'playlist' ? inside(tracks, own || coverKey(first)) : [] }, ground: front.url, look: theirs, play: count > 0 };
+      },
       author: { name: owner, url: `${origin}/u/${list.owner?.profile?.handle || list.owner?.did}` },
       oembed: count ? `${origin}/${page.kind}/${list.id}` : null,
       at: { canonical: list.record?.uri, author: list.owner?.did ? `at://${list.owner.did}` : null }
@@ -374,59 +391,95 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
   if (page.kind === 'home') {
     return {
       type: 'website',
-      title: `${SITE_NAME} - audio streaming app`,
+      title: SITE_NAME,
       description: SITE_DESCRIPTION,
-      url: `${origin}/`
+      url: `${origin}/`,
+      image: homePicture(origin),
+      imageAlt: SITE_NAME
     };
   }
 
   if (page.kind === 'app') {
-    return { type: 'website', title: `get ${SITE_NAME}`, shortTitle: 'get the app', description: 'an audio app for independent artists and the people who listen to them. on iPhone and the web, with Android coming soon.', url: `${origin}/app` };
+    return { type: 'website', title: `get ${SITE_NAME}`, description: 'on iPhone and the web, with Android coming soon', url: `${origin}/app`, image: { ...homePicture(origin), url: `${origin}/previews/app.jpg` }, imageAlt: `${SITE_NAME} playing on an iPhone` };
   }
 
   if (page.kind === 'atlas') {
     const image = { url: `${origin}/previews/atlas.jpg`, type: 'image/jpeg', width: 1200, height: 630 }; // refresh: bun run atlas:preview
     const alt = `the ${SITE_NAME} atlas: tracks grouped into glowing neighborhoods by how they sound`;
-    return { type: 'website', title: `the ${SITE_NAME} atlas`, shortTitle: 'atlas', description: 'the catalog, mapped by sound. zoom in and select a track to play it.', url: `${origin}/atlas`, image, imageAlt: alt, large: true };
+    return { type: 'website', title: `the ${SITE_NAME} atlas`, description: 'the catalog, mapped by sound. zoom in and select a track to play it.', url: `${origin}/atlas`, image, imageAlt: alt };
   }
 
   if (page.kind === 'radio') {
-    if (!page.station) return { type: 'website', title: `radio on ${SITE_NAME}`, shortTitle: 'radio', description: 'always on. pick a station and listen along with everyone else.', url: `${origin}/radio` };
-    const station = (await api.radioStations())?.stations?.find((s) => s.slug === page.station);
-    if (!station) return null;
+    const stations = (await api.radioStations())?.stations ?? [], at = page.station ? stations.findIndex((station) => station.slug === page.station) : null;
+    if (at === -1) return null;
+    const station = at === null ? null : stations[at];
+    const path = station ? `/radio/${encodeURIComponent(station.slug)}` : '/radio';
     // the card is read once and kept by whoever unfurls it, so it names the station, not the song
-    const state = await api.radioState(station.slug);
-    const art = cardImage(state?.live?.artwork_url || state?.current?.artwork_url);
-    const onAir = state?.live ? 'on air now' : state?.current ? `now playing ${state.current.title} by ${state.current.artist}` : null;
     return {
       type: 'website',
-      title: `${station.name} radio on ${SITE_NAME}`,
-      shortTitle: `${station.name} radio`,
-      description: [station.description, onAir].filter(Boolean).join(' · '),
-      url: `${origin}/radio/${encodeURIComponent(station.slug)}`,
-      image: art,
-      imageAlt: `${station.name} radio`,
-      large: false
+      title: station ? `${station.name} radio` : `radio on ${SITE_NAME}`,
+      description: station ? station.description : 'always on. pick a station and listen along with everyone else.',
+      url: origin + path,
+      image: drawnPicture(origin, path),
+      imageAlt: station ? `${station.name} radio on ${SITE_NAME}` : `${SITE_NAME} radio`,
+      picture: async () => ({ scene: { kind: 'dial', at, stations: stations.length || 5 }, play: true })
     };
   }
 
   if (page.kind === 'tag') {
+    const count = (await api.tags())?.data?.find((tag) => tag.name === page.name)?.track_count;
+    const path = `/tag/${encodeURIComponent(page.name)}`;
     return {
       type: 'website',
       title: `#${page.name} on ${SITE_NAME}`,
-      shortTitle: `#${page.name}`,
-      description: `tracks tagged #${page.name} on ${SITE_NAME}`,
-      url: `${origin}/tag/${encodeURIComponent(page.name)}`
+      description: count ? plural(count, 'track') : `tracks tagged #${page.name}`,
+      url: origin + path,
+      image: drawnPicture(origin, path),
+      imageAlt: `covers of tracks tagged #${page.name}`,
+      picture: async () => {
+        const tracks = ((await api.taggedTracks(page.name))?.data ?? []).filter(showable);
+        const front = tracks.find((track) => track.media?.artwork?.url) ?? tracks[0];
+        if (!front) return { scene: { kind: 'rings' } };
+        const rest = tracks.filter((track) => track.media?.artwork?.url);
+        return { scene: { kind: 'stack', size: 430, front: artOf(front), behind: inside(rest, coverKey(front)) }, ground: artOf(front).url, play: true };
+      }
     };
   }
 
   if (page.kind === 'jam') {
+    // host~key, as src/lib/jam-room.ts writes it. who is in the room, and what's playing, stays in the room
+    const host = /^(did:(?:plc|web):[^/?#~\s]+)~[a-zA-Z0-9_-]{1,64}$/.exec(page.room)?.[1];
+    const artist = host ? await api.artist(host) : null;
+    if (!artist) return null;
+    const started = url.searchParams.get('track');
+    const path = `/jam/${encodeURIComponent(page.room)}`, query = started ? `?track=${encodeURIComponent(started)}` : '';
+    const image = drawnPicture(origin, path);
     return {
       type: 'website',
-      title: `join the jam on ${SITE_NAME}`,
-      shortTitle: 'join the jam',
+      title: `join ${artist.display_name?.trim() || artist.handle}'s jam`,
       description: `listen along together on ${SITE_NAME}`,
-      url: `${origin}/jam/${encodeURIComponent(page.room)}`
+      url: origin + path + query,
+      image: { ...image, url: image.url + query },
+      imageAlt: `${artist.display_name?.trim() || artist.handle} and an empty seat`,
+      picture: async () => {
+        const track = started ? await api.track(started) : null;
+        return { scene: { kind: 'seats', face: { url: artist.avatar_url } }, ground: showable(track) ? track.media?.artwork?.url || null : null, look: artist.look ?? null };
+      }
+    };
+  }
+
+  if (page.kind === 'icon-pack') {
+    const uri = `at://${page.did}/tech.waow.doodl.iconpack/${page.rkey}`, pack = await api.iconPack(uri);
+    if (!pack) return null;
+    const path = `/icon-packs/${encodeURIComponent(page.did)}/${encodeURIComponent(page.rkey)}`;
+    return {
+      type: 'website',
+      title: pack.name,
+      description: `an icon pack for ${SITE_NAME}`,
+      url: origin + path,
+      image: drawnPicture(origin, path),
+      imageAlt: `drawings from ${pack.name}`,
+      picture: async () => ({ scene: { kind: 'icons', pack: uri, cid: pack.cid } })
     };
   }
 
@@ -438,11 +491,11 @@ const escape = (text) =>
 
 const meta = (key, name, content) => (content || content === 0 ? `<meta ${key}="${name}" content="${escape(content)}" />` : '');
 
-/** the head tags for a card; `fallbackImage` stands in when the page has no art */
-export function headTags(card, fallbackImage) {
-  const image = card.image || { url: fallbackImage };
+/** the head tags for a card */
+export function headTags(card) {
+  const { image } = card;
   const tags = [
-    `<title>${escape(card.title.endsWith(SITE_NAME) || card.title.startsWith(SITE_NAME) ? card.title : `${card.title} | ${SITE_NAME}`)}</title>`,
+    `<title>${escape(card.title.endsWith(SITE_NAME) ? card.title : `${card.title} | ${SITE_NAME}`)}</title>`,
     meta('name', 'description', card.description),
     `<link rel="canonical" href="${escape(card.url)}" />`,
     meta('property', 'og:type', card.type),
@@ -455,16 +508,16 @@ export function headTags(card, fallbackImage) {
     meta('property', 'og:image:type', image.type),
     meta('property', 'og:image:width', image.width),
     meta('property', 'og:image:height', image.height),
-    meta('property', 'og:image:alt', card.image ? card.imageAlt : SITE_NAME),
+    meta('property', 'og:image:alt', card.imageAlt),
     card.audio ? meta('property', 'og:audio', card.audio.url) : '',
     card.audio ? meta('property', 'og:audio:type', card.audio.type) : '',
     card.music?.duration ? meta('property', 'music:duration', Math.round(card.music.duration)) : '',
     card.music?.musician ? meta('property', 'music:musician', card.music.musician) : '',
-    meta('name', 'twitter:card', card.large ? 'summary_large_image' : 'summary'),
-    meta('name', 'twitter:title', card.shortTitle || card.title),
+    meta('name', 'twitter:card', 'summary_large_image'),
+    meta('name', 'twitter:title', card.title),
     meta('name', 'twitter:description', card.description),
     meta('name', 'twitter:image', image.url),
-    meta('name', 'twitter:image:alt', card.image ? card.imageAlt : SITE_NAME),
+    meta('name', 'twitter:image:alt', card.imageAlt),
     card.oembed
       ? `<link rel="alternate" type="application/json+oembed" href="${escape(`${new URL(card.url).origin}/oembed?url=${encodeURIComponent(card.oembed)}&format=json`)}" title="${escape(card.title)}" />`
       : '',
@@ -477,8 +530,8 @@ export function headTags(card, fallbackImage) {
 const PREVIEW_BLOCK = /<!-- link-preview -->[\s\S]*?<!-- \/link-preview -->/;
 
 /** the static shell with its site-wide card swapped for this page's */
-export function injectCard(html, card, fallbackImage) {
-  const tags = `<!-- link-preview -->\n\t\t${headTags(card, fallbackImage)}\n\t\t<!-- /link-preview -->`;
+export function injectCard(html, card) {
+  const tags = `<!-- link-preview -->\n\t\t${headTags(card)}\n\t\t<!-- /link-preview -->`;
   const withoutTitle = html.replace(/<title>[\s\S]*?<\/title>\s*/, '');
   return PREVIEW_BLOCK.test(withoutTitle) ? withoutTitle.replace(PREVIEW_BLOCK, () => tags) : withoutTitle.replace('</head>', () => `${tags}\n\t</head>`);
 }
@@ -533,51 +586,47 @@ export async function oembed(requestUrl, api) {
     width,
     height,
     html: `<iframe src="${escape(origin + embedPath)}" width="${width}" height="${height}" frameborder="0" allow="autoplay; encrypted-media" style="border-radius: 8px;"></iframe>`,
-    cache_age: API_CACHE_SECONDS
+    cache_age: API_CACHE_SECONDS,
+    thumbnail_url: card.image.url,
+    thumbnail_width: card.image.width,
+    thumbnail_height: card.image.height
   };
-  if (card.image) Object.assign(body, { thumbnail_url: card.image.url, thumbnail_width: card.image.width || 400, thumbnail_height: card.image.height || 400 });
   return { status: 200, body };
 }
 
-/**
- * The 1200×630 card: the whole cover, centred over a blurred, dimmed fill of
- * itself, with the plyr.fm mark in the corner. Unfurlers crop a square cover
- * to fit their wide frame; this keeps all of it. Drawn by Cloudflare's image
- * transformations, so it needs no image code here.
- */
-export function cardComposition(source, origin) {
-  return {
-    width: 1200,
-    height: 630,
-    fit: 'cover',
-    blur: 90,
-    brightness: 0.45,
-    format: 'jpeg',
-    quality: 85,
-    draw: [
-      { url: source, width: 540, height: 540, fit: 'contain' },
-      { url: `${origin}/icons/icon-512.png`, width: 64, bottom: 30, right: 34, opacity: 0.92 }
-    ]
-  };
-}
+// draws a card's picture (edge/draw.js) and reads an icon pack (packages/core), set by the built worker (scripts/build-edge.mjs)
+let drawPicture = null, readIconPack = null;
+/** goes up when the drawing itself changes, so kept pictures are drawn again */
+const PICTURES = 1;
+export function useDrawing(draw, readPack) { drawPicture = draw; readIconPack = readPack; }
 
-/** the composed card for /og/{kind}/{id}.jpg; the plain resized cover if composing fails */
-export async function ogImage(page, origin, api, fetcher = fetch) {
-  const card = await preview(new URL(`/${page.of}/${encodeURIComponent(page.id)}`, origin), api).catch(() => null);
-  const image = card?.image;
-  if (!image?.source) return Response.redirect(`${origin}/icons/icon-512.png`, 302);
+const DRAWN_SECONDS = 86_400;
+
+/**
+ * The picture at /og{path}.jpg. What goes in it is looked up on every request, so a track that was hidden or got a new
+ * cover changes with the API's own cache; the drawing is kept under a name made from everything that went into it.
+ */
+export async function ogImage(page, url, api, { draw = drawPicture, cache = globalThis.caches?.default, ctx } = {}) {
+  const headers = (seconds, how) => ({ 'cache-control': `public, max-age=${seconds}`, 'x-plyr-og': how });
+  const instead = (seconds) => new Response(null, { status: 302, headers: { location: homePicture(url.origin).url, ...headers(seconds, 'fallback') } });
+  const card = await preview(new URL(page.path + url.search, url.origin), api).catch(() => null);
+  if (!card?.picture || !draw) return instead(300);
   try {
-    const response = await fetcher(image.source, { cf: { image: cardComposition(image.source, origin) } });
-    const type = response.headers.get('content-type') || '';
-    // without cf-resized (or with cf-resized: err=…) the transformation didn't run and this is the raw upload
-    const resized = response.headers.get('cf-resized');
-    if (response.ok && type.startsWith('image/') && resized && !/err=/.test(resized)) {
-      return new Response(response.body, {
-        headers: { 'content-type': type, 'cache-control': 'public, max-age=86400', 'x-plyr-og': 'composed' }
-      });
+    const plan = await card.picture();
+    const name = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([PICTURES, plan]))))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    const key = `${url.origin}/og/drawn/${name}.jpg`;
+    const kept = await cache?.match(key).catch(() => null);
+    if (kept) return new Response(kept.body, { headers: { 'content-type': 'image/jpeg', ...headers(3600, 'kept') } });
+    const { card: bytes, whole } = await draw(plan, api);
+    if (whole && cache) {
+      const keep = cache.put(key, new Response(bytes, { headers: { 'content-type': 'image/jpeg', 'cache-control': `public, max-age=${DRAWN_SECONDS}` } })).catch(() => {});
+      if (ctx) ctx.waitUntil(keep); else await keep;
     }
-  } catch {}
-  return new Response(null, { status: 302, headers: { location: image.fallback, 'cache-control': 'public, max-age=300', 'x-plyr-og': 'fallback' } });
+    return new Response(bytes, { headers: { 'content-type': 'image/jpeg', ...headers(whole ? 3600 : 300, 'drawn') } });
+  } catch (error) {
+    console.error('link picture did not draw', page.path, String(error?.stack || error));
+    return instead(60);
+  }
 }
 
 const API_ORIGIN = '__PLYR_API_ORIGIN__';
@@ -638,7 +687,7 @@ export default {
     const page = route(url.pathname);
     const short = ['track', 'album', 'playlist'].includes(page?.kind) && canonicalId(page.id);
     if (short && short !== page.id) return Response.redirect(new URL(`/${page.kind}/${short}${url.search}`, url.origin).href, 301);
-    if (page?.kind === 'og') return ogImage(page, url.origin, api);
+    if (page?.kind === 'og') return ogImage(page, url, api, { ctx });
     // old production album and playlist links move for everyone, not only unfurlers
     if (page?.kind === 'legacy-album' || page?.kind === 'legacy-playlist') {
       const moved = await preview(url, api).catch(() => null);
@@ -661,7 +710,7 @@ export default {
       preview(url, api).catch(() => null)
     ]);
     if (!card || card.redirect || !shell.ok) return env.ASSETS.fetch(request);
-    const html = injectCard(await shell.text(), card, `${url.origin}/icons/icon-512.png`);
+    const html = injectCard(await shell.text(), card);
     const headers = new Headers(shell.headers);
     headers.delete('content-length');
     headers.delete('etag');

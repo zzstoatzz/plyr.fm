@@ -10,7 +10,7 @@ const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-live-home-rail';
 await mkdir(output, { recursive: true });
 
 const card = await (await fetch(site + '/radio/deep-cuts', { headers: { 'user-agent': 'Twitterbot/1.0' } })).text();
-assert.match(card, /<meta property="og:title" content="deep cuts radio on plyr\.fm"/, 'a station link unfurls as that station');
+assert.match(card, /<meta property="og:title" content="deep cuts radio"/, 'a station link unfurls as that station');
 assert.match(card, /<meta property="og:url" content="[^"]*\/radio\/deep-cuts"/);
 console.log('unfurl: ' + /<meta property="og:description" content="([^"]*)"/.exec(card)?.[1]);
 

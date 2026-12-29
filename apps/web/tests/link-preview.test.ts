@@ -5,7 +5,7 @@ import { artistName } from '@plyr/next-core/artist-name';
 import * as edge from '../edge/link-preview.js';
 
 // the worker is plain JS for Cloudflare; its inferred types are too narrow to assert against
-const { default: worker, oldHost, cardImage, headTags, injectCard, oembed, ogImage, preview, route, slugify, wantsPreview } = edge as any;
+const { default: worker, oldHost, headTags, injectCard, oembed, ogImage, preview, route, slugify, wantsPreview } = edge as any;
 
 const uri = 'at://did:plc:artist/fm.plyr.track/3abc';
 const trackId = 'trk_' + btoa(uri).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -43,6 +43,11 @@ const api = (over: Record<string, unknown> = {}) => ({
   albums: async () => ({ data: [album] }),
   album: async (id: string) => (id === albumId ? album : null),
   playlist: async () => null,
+  artistTracks: async () => ({ data: [] }),
+  taggedTracks: async () => ({ data: [] }),
+  tags: async () => ({ data: [{ name: 'ambient', track_count: 58 }] }),
+  radioStations: async () => lineup,
+  iconPack: async () => null,
   ...over
 });
 
@@ -84,35 +89,25 @@ test('browsers skip the preview; unfurlers get it', () => {
   assert.equal(wantsPreview(req({ 'sec-fetch-mode': 'navigate', 'user-agent': 'Mozilla/5.0 (compatible; Discordbot/2.0)' })), true);
 });
 
-test('plyr art is resized to a jpeg; other images pass through', () => {
-  assert.deepEqual(cardImage('https://images.plyr.fm/images/a.png'), {
-    url: 'https://images.plyr.fm/cdn-cgi/image/width=1200,height=1200,fit=scale-down,quality=85,format=jpeg/images/a.png',
-    type: 'image/jpeg',
-    source: 'https://images.plyr.fm/images/a.png'
-  });
-  assert.equal(cardImage('https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/images/b.jpg')?.url.startsWith('https://images.plyr.fm/cdn-cgi/image/'), true);
-  assert.deepEqual(cardImage('https://cdn.bsky.app/a.jpg'), { url: 'https://cdn.bsky.app/a.jpg', source: 'https://cdn.bsky.app/a.jpg' });
-  assert.equal(cardImage(null), null);
-});
-
-test('a track card names the track, artist, album and length, at its canonical link', async () => {
+test('a track card names the track, artist, length and album, at its canonical link', async () => {
   const card = await preview(new URL(`https://plyr.fm/track/${trackId}`), api());
-  assert.equal(card.title, 'bolloré <est> ton "ennemi" - Warklo');
-  assert.equal(card.description, 'Warklo • edits • 1:49');
+  assert.equal(card.title, 'bolloré <est> ton "ennemi" by Warklo');
+  assert.equal(card.description, 'track · 1:49 · on edits');
   assert.equal(card.url, 'https://plyr.fm/track/1667');
-  assert.equal(card.large, true);
   assert.equal(card.audio.url, 'https://audio.plyr.fm/audio/d49.flac');
   assert.equal(card.audio.type, 'audio/flac');
   assert.equal(card.oembed, 'https://plyr.fm/track/1667');
 });
 
-test('labeled and gated tracks show no art, audio or embed', async () => {
+test('labeled and gated tracks carry no audio or embed, and a labeled one hides its cover', async () => {
   const adult = await preview(new URL('https://plyr.fm/track/1667'), api({ track: async () => track({ moderation: { self_labels: ['sexual'], operator_labels: [] } }) }));
-  assert.equal(adult.image, null);
+  const drawn = await adult.picture();
+  assert.equal(drawn.scene.kind, 'wave');
+  assert.doesNotMatch(JSON.stringify(drawn), /9029ce64709a5717/);
   assert.equal(adult.audio, null);
   assert.equal(adult.oembed, null);
   const gated = await preview(new URL('https://plyr.fm/track/1667'), api({ track: async () => track({ access: { visibility: 'supporters', gate: { type: 'x' } } }) }));
-  assert.ok(gated.image);
+  assert.equal((await gated.picture()).scene.front.url, 'https://images.plyr.fm/images/9029ce64709a5717.png');
   assert.equal(gated.audio, null);
   assert.equal(gated.oembed, null);
   const hidden = await preview(new URL('https://plyr.fm/track/1667'), api({ track: async () => track({ access: { visibility: 'private' } }) }));
@@ -122,10 +117,13 @@ test('labeled and gated tracks show no art, audio or embed', async () => {
 test('album, artist and legacy album links', async () => {
   const card = await preview(new URL(`https://plyr.fm/album/${albumId}`), api());
   assert.equal(card.title, 'Études pour DAC by Nick');
-  assert.equal(card.description, 'album by Nick • 2 tracks • 3:00');
+  assert.equal(card.description, 'album · 2 tracks · 3 min');
   const artist = await preview(new URL('https://plyr.fm/u/warklo.test'), api());
-  assert.equal(artist.description, '@warklo.test · 12 tracks on plyr.fm');
-  assert.equal(artist.large, false);
+  assert.equal(artist.title, 'Nick');
+  assert.equal(artist.description, '12 tracks on plyr.fm');
+  const listener = await preview(new URL('https://plyr.fm/u/warklo.test'), api({ artistMetrics: async () => null }));
+  assert.equal(listener.description, 'listening on plyr.fm');
+  assert.equal((await listener.picture()).play, false);
   const moved = await preview(new URL('https://plyr.fm/u/warklo.test/album/etudes-pour-dac?x=1'), api());
   assert.deepEqual(moved, { redirect: `https://plyr.fm/album/${albumId}?x=1` });
   // production albums that were only a name on the tracks land on the artist's page
@@ -143,9 +141,8 @@ test('the get the app card says where plyr.fm runs', async () => {
 test('the atlas card is a large picture of the map', async () => {
   const card = await preview(new URL('https://plyr.fm/atlas'), api());
   assert.equal(card?.url, 'https://plyr.fm/atlas');
-  assert.equal(card?.large, true);
   assert.deepEqual(card?.image, { url: 'https://plyr.fm/previews/atlas.jpg', type: 'image/jpeg', width: 1200, height: 630 });
-  assert.match(headTags(card!, 'https://plyr.fm/icons/icon-512.png'), /twitter:card" content="summary_large_image"/);
+  assert.match(headTags(card!), /twitter:card" content="summary_large_image"/);
 });
 
 const lineup = { default_slug: 'loved', stations: [
@@ -153,44 +150,32 @@ const lineup = { default_slug: 'loved', stations: [
   { slug: 'firehose', name: 'firehose', description: 'the atproto firehose, sonified' }
 ] };
 
-test('a station link names the station and what it is playing', async () => {
-  const asked: string[] = [];
-  const radio = api({
-    radioStations: async () => lineup,
-    radioState: async (station: string) => {
-      asked.push(station);
-      return station === 'firehose'
-        ? { live: { stream_url: 'https://relay.test/live.m3u8', kind: 'hls', artwork_url: 'https://relay.test/cover.png' }, current: null }
-        : { live: null, current: { title: 'Kite', artist: 'Madeleine', artwork_url: 'https://images.plyr.fm/images/k.jpg' } };
-    }
-  });
-  const loved = await preview(new URL('https://plyr.fm/radio/loved'), radio);
-  assert.equal(loved?.title, 'loved radio on plyr.fm');
-  assert.equal(loved?.url, 'https://plyr.fm/radio/loved');
-  assert.equal(loved?.description, 'the most-played tracks on plyr.fm · now playing Kite by Madeleine');
-  assert.equal(loved?.image?.source, 'https://images.plyr.fm/images/k.jpg');
-  const firehose = await preview(new URL('https://plyr.fm/radio/firehose'), radio);
-  assert.equal(firehose?.description, 'the atproto firehose, sonified · on air now');
-  assert.equal(firehose?.image?.url, 'https://relay.test/cover.png');
-  assert.deepEqual(asked, ['loved', 'firehose']);
-  assert.equal(await preview(new URL('https://plyr.fm/radio/jazz'), radio), null);
-  assert.equal((await preview(new URL('https://plyr.fm/radio'), radio))?.url, 'https://plyr.fm/radio');
+test('a station link names the station, never what it is playing', async () => {
+  const loved = await preview(new URL('https://plyr.fm/radio/loved'), api());
+  assert.equal(loved.title, 'loved radio');
+  assert.equal(loved.description, 'the most-played tracks on plyr.fm');
+  assert.equal(loved.image.url, 'https://plyr.fm/og/radio/loved.jpg');
+  assert.deepEqual((await loved.picture()).scene, { kind: 'dial', at: 0, stations: 2 });
+  assert.equal(await preview(new URL('https://plyr.fm/radio/jazz'), api()), null);
+  const radio = await preview(new URL('https://plyr.fm/radio'), api());
+  assert.equal(radio.url, 'https://plyr.fm/radio');
+  assert.equal((await radio.picture()).scene.at, null);
 });
 
 test('a list without its own cover uses its first member with art', async () => {
-  const bare = { ...album, media: { artwork: null }, members: [{ track: null }, { track: { metadata: { duration_seconds: 60 }, media: { artwork: { url: 'https://images.plyr.fm/images/m.png' } } } }] };
+  const bare = { ...album, media: { artwork: null }, members: [{ track: null }, { track: track({ media: { artwork: { url: 'https://images.plyr.fm/images/m.png' } } }) }] };
   const card = await preview(new URL(`https://plyr.fm/album/${albumId}`), api({ album: async () => bare }));
-  assert.equal(card.image.source, 'https://images.plyr.fm/images/m.png');
+  assert.equal((await card.picture()).scene.front.url, 'https://images.plyr.fm/images/m.png');
 });
 
 test('the shell gets one title and one set of tags, escaped', async () => {
   const shell = await readFile(new URL('../src/app.html', import.meta.url), 'utf8');
   const card = await preview(new URL('https://plyr.fm/track/1667'), api());
-  const html = injectCard(shell, card, 'https://plyr.fm/icons/icon-512.png');
+  const html = injectCard(shell, card);
   assert.equal(html.match(/<title>/g)?.length, 1);
   assert.equal(html.match(/property="og:title"/g)?.length, 1);
   assert.equal(html.match(/name="twitter:card"/g)?.length, 1);
-  assert.match(html, /<title>bolloré &lt;est&gt; ton &quot;ennemi&quot; - Warklo \| plyr\.fm<\/title>/);
+  assert.match(html, /<title>bolloré &lt;est&gt; ton &quot;ennemi&quot; by Warklo \| plyr\.fm<\/title>/);
   assert.match(html, /property="og:image" content="https:\/\/plyr\.fm\/og\/track\/1667\.jpg"/);
   assert.match(html, /property="og:image:width" content="1200"/);
   assert.match(html, /property="og:image:height" content="630"/);
@@ -277,27 +262,90 @@ test('production playlist and embed links move to their next records', async () 
   assert.equal(route('/embed/track/1667'), null, 'other embeds stay static');
 });
 
-test('the card image is composed by the image service, or falls back to the plain cover', async () => {
-  const page = route('/og/track/1667.jpg');
-  assert.deepEqual(page, { kind: 'og', of: 'track', id: '1667' });
-  let asked: any;
-  const composed = await ogImage(page, 'https://plyr.fm', api(), async (input: string, init: any) => {
-    asked = { input, init };
-    return new Response('jpeg', { headers: { 'content-type': 'image/jpeg', 'cf-resized': 'internal=ok' } });
-  });
-  assert.equal(composed.status, 200);
-  assert.equal(composed.headers.get('x-plyr-og'), 'composed');
-  assert.equal(asked.input, 'https://images.plyr.fm/images/9029ce64709a5717.png');
-  assert.equal(asked.init.cf.image.width, 1200);
-  assert.equal(asked.init.cf.image.height, 630);
-  assert.equal(asked.init.cf.image.draw[0].url, asked.input);
-  const raw = await ogImage(page, 'https://plyr.fm', api(), async () => new Response('png', { headers: { 'content-type': 'image/png' } }));
-  assert.equal(raw.status, 302);
-  assert.match(raw.headers.get('location'), /^https:\/\/images\.plyr\.fm\/cdn-cgi\/image\//);
-  const failed = await ogImage(page, 'https://plyr.fm', api(), async () => new Response('png', { headers: { 'content-type': 'image/png', 'cf-resized': 'err=9413' } }));
-  assert.equal(failed.status, 302, 'a failed transformation is the raw upload, not a card');
-  const adult = await ogImage(page, 'https://plyr.fm', api({ track: async () => track({ moderation: { self_labels: ['porn'] } }) }), async () => { throw new Error('not asked'); });
-  assert.equal(adult.headers.get('location'), 'https://plyr.fm/icons/icon-512.png');
+const cover = (name: string) => ({ artwork: { url: `https://images.plyr.fm/images/${name}.png` } });
+const other = (name: string, over: Record<string, unknown> = {}) => track({ record: { uri: `at://did:plc:artist/fm.plyr.track/${name}` }, media: cover(name), access: { visibility: 'public' }, ...over });
+const closed = [
+  other('unlisted', { access: { visibility: 'unlisted' } }),
+  other('onlyyou', { access: { visibility: 'private' } }),
+  other('sold', { access: { visibility: 'supporters' } }),
+  other('flagged', { moderation: { self_labels: [], operator_labels: ['copyright-violation'] } }),
+  other('adult', { moderation: { self_labels: [], operator_labels: ['porn'] } })
+];
+
+test('covers peeking out behind are only ones anyone can find', async () => {
+  const tracks = [...closed, other('one'), other('one'), other('two'), other('three'), other('four'), other('five')];
+  const served = api({ playlist: async () => ({ ...album, object: 'playlist', media: { artwork: null }, members: tracks.map((one) => ({ track: one })) }), artistTracks: async () => ({ data: [...tracks, other('theirs', { artist: { did: 'did:plc:else', profile: {} } })] }), taggedTracks: async () => ({ data: tracks }) });
+  for (const path of ['/playlist/pls_x', '/u/warklo.test', '/tag/ambient']) {
+    const plan = await (await preview(new URL(`https://plyr.fm${path}`), served)).picture();
+    assert.doesNotMatch(JSON.stringify(plan), /unlisted|onlyyou|sold|flagged|adult|theirs/, path);
+    assert.equal(plan.scene.behind.length, 4, path);
+    assert.equal(new Set(plan.scene.behind.map((one: any) => one.url)).size, 4, path);
+  }
+  // an album is its one cover
+  const whole = await (await preview(new URL(`https://plyr.fm/album/${albumId}`), api({ album: async () => ({ ...album, members: tracks.map((one) => ({ track: one })) }) }))).picture();
+  assert.equal(whole.scene.behind.length, 0);
+  // a playlist of closed tracks says nothing about them
+  const hidden = await (await preview(new URL('https://plyr.fm/playlist/pls_x'), api({ playlist: async () => ({ ...album, media: { artwork: null }, members: closed.filter((one) => one.access.visibility !== 'supporters' && !one.record.uri.endsWith('flagged')).map((one) => ({ track: one })) }) }))).picture();
+  assert.equal(hidden.scene.kind, 'rings');
+});
+
+test('a jam link shows its host and an open seat, and nothing about the room', async () => {
+  const room = 'did:plc:artist~3f2a';
+  const host = { artist: async (actor: string) => (actor === 'did:plc:artist' ? { did: actor, handle: 'warklo.test', display_name: 'Nick', avatar_url: 'https://cdn.bsky.app/a.jpg' } : null) };
+  const from = async (served: unknown) => preview(new URL(`https://plyr.fm/jam/${encodeURIComponent(room)}?track=1667`), served);
+  const card = await from(api(host));
+  assert.equal(card.title, "join Nick's jam");
+  assert.equal(card.description, 'listen along together on plyr.fm');
+  assert.equal(card.image.url, 'https://plyr.fm/og/jam/did%3Aplc%3Aartist~3f2a.jpg?track=1667');
+  const open = await card.picture();
+  assert.equal(open.ground, 'https://images.plyr.fm/images/9029ce64709a5717.png');
+  assert.equal(open.play, undefined);
+  for (const one of closed) assert.equal((await (await from(api({ ...host, track: async () => one }))).picture()).ground, null);
+  assert.equal(await preview(new URL('https://plyr.fm/jam/nonsense'), api(host)), null);
+});
+
+test("a link wears the page owner's color and icon pack", async () => {
+  const look = { accent: '#ea3b2e', icon_pack: 'at://did:plc:maker/tech.waow.doodl.iconpack/3pack', icon_colors: 'drawn' };
+  const served = api({ artist: async (actor: string) => ({ did: 'did:plc:artist', handle: actor, look }) });
+  for (const path of ['/track/1667', `/album/${albumId}`, '/u/warklo.test', '/jam/did:plc:artist~3f2a'])
+    assert.deepEqual((await (await preview(new URL(`https://plyr.fm${path}`), served)).picture()).look, look, path);
+  // the api says nothing about a look for someone who never picked one, and older answers don't have it
+  assert.equal((await (await preview(new URL('https://plyr.fm/track/1667'), api())).picture()).look, null);
+});
+
+test('a picture lives at its page\'s path', () => {
+  assert.deepEqual(route('/og/track/1667.jpg'), { kind: 'og', path: '/track/1667' });
+  assert.deepEqual(route('/og/radio.jpg'), { kind: 'og', path: '/radio' });
+  assert.deepEqual(route('/og/tag/lo%20fi.jpg'), { kind: 'og', path: '/tag/lo%20fi' });
+  assert.deepEqual(route('/icon-packs/did:plc:maker/3pack'), { kind: 'icon-pack', did: 'did:plc:maker', rkey: '3pack' });
+  for (const path of ['/og/settings.jpg', '/og/track/1667', '/og/u/a/album/b.jpg', '/og/og/track/1.jpg', '/icon-packs/edit', '/icon-packs/not-a-did/3pack']) assert.equal(route(path), null, path);
+});
+
+test('a picture is drawn once for what is in it, and a failure is the plain plyr.fm card', async () => {
+  const url = new URL('https://plyr.fm/og/track/1667.jpg'), page = route(url.pathname);
+  const kept = new Map<string, Response>();
+  const cache = { match: async (key: string) => kept.get(key)?.clone(), put: async (key: string, response: Response) => { kept.set(key, response); } };
+  let drawings = 0;
+  const draw = async () => { drawings++; return { card: new Uint8Array([1]), whole: true }; };
+  assert.equal((await ogImage(page, url, api(), { draw, cache })).headers.get('x-plyr-og'), 'drawn');
+  assert.equal((await ogImage(page, url, api(), { draw, cache })).headers.get('x-plyr-og'), 'kept');
+  assert.equal(drawings, 1);
+  // a new cover is a new picture
+  await ogImage(page, url, api({ track: async () => track({ media: cover('new') }) }), { draw, cache });
+  assert.equal(drawings, 2);
+  // one that's missing something isn't kept
+  const partial = async () => ({ card: new Uint8Array([1]), whole: false });
+  await ogImage(page, url, api({ track: async () => track({ media: cover('gone') }) }), { draw: partial, cache });
+  assert.equal(kept.size, 2);
+  const { error } = console;
+  console.error = () => {};
+  try {
+    const failed = await ogImage(page, url, api(), { draw: async () => { throw new Error('no'); } });
+    assert.equal(failed.status, 302);
+    assert.equal(failed.headers.get('location'), 'https://plyr.fm/previews/home.jpg');
+  } finally { console.error = error; }
+  const hidden = await ogImage(page, url, api({ track: async () => track({ access: { visibility: 'private' } }) }), { draw, cache });
+  assert.equal(hidden.headers.get('location'), 'https://plyr.fm/previews/home.jpg');
 });
 
 test('old production pages move to the page that does their job now', () => {
