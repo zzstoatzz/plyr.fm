@@ -48,6 +48,9 @@ final class TabEdgeView: ExpoView {
   private var watching: NSKeyValueObservation?
   private var looking: Timer?
   private var away = false
+  /// A finger is on the tabs. Sliding to another page would untuck the player and move the tabs under it, so that waits.
+  var pressed = false { didSet { if oldValue, !pressed, wanted != away { setAway(wanted) } } }
+  private var wanted = false
   private var turnedAt: CGFloat = 0
   private var lastY: CGFloat = 0
 
@@ -125,7 +128,8 @@ final class TabEdgeView: ExpoView {
   }
 
   private func setAway(_ next: Bool) {
-    guard next != away else { return }
+    wanted = next
+    guard next != away, !pressed else { return }
     away = next
     onScrolledAway(["away": next])
   }
@@ -151,15 +155,18 @@ final class TabEdgeView: ExpoView {
     return best
   }
 
-  private func tabController() -> UITabBarController? {
-    func find(_ controller: UIViewController?) -> UITabBarController? {
-      guard let controller else { return nil }
-      if let tabs = controller as? UITabBarController { return tabs }
-      for child in controller.children { if let found = find(child) { return found } }
-      return nil
-    }
-    return find(window?.rootViewController)
+  private func tabController() -> UITabBarController? { window.flatMap { TabEdge.tabController(in: $0) } }
+}
+
+/// The tabs on screen. When the router builds its tabs again it leaves the old controller attached, without its view.
+func tabController(in window: UIWindow) -> UITabBarController? {
+  func find(_ controller: UIViewController?) -> UITabBarController? {
+    guard let controller else { return nil }
+    if let tabs = controller as? UITabBarController, tabs.viewIfLoaded?.window != nil { return tabs }
+    for child in controller.children { if let found = find(child) { return found } }
+    return nil
   }
+  return find(window.rootViewController)
 }
 
 /// Blurs the page and fades it into its own background color, more the further down. It doesn't use the system's scroll edge

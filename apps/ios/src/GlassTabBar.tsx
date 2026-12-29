@@ -46,15 +46,15 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
 
   const drawings = useWornPack()?.icons;
   const drawn = (job: SwappableIcon) => drawings?.[job] && { picture: drawings[job].src, tinted: !!drawings[job].shape };
-  const tabs: (TabPickItem & { group: string; root: string; href: Href })[] = [
-    { group: '(home)', label: 'home', root: '/', href: '/(main)/(home)', symbol: 'house', openSymbol: 'house.fill', ...drawn('home') },
-    { group: '(search)', label: 'search', root: '/search', href: '/(main)/(search)/search', symbol: 'magnifyingglass', openSymbol: 'magnifyingglass', ...drawn('search') },
-    { group: '(library)', label: 'library', root: '/library', href: '/(main)/(library)/library', symbol: 'books.vertical', openSymbol: 'books.vertical.fill', ...drawn('library') },
-    ...(did ? [{ group: '(publish)', label: 'upload', root: '/upload', href: '/(main)/(publish)/upload' as Href, symbol: 'plus.circle', openSymbol: 'plus.circle.fill', ...drawn('upload') }] : []),
-    did ? { group: '(you)', label: 'you', root: '/portal', href: '/(main)/(you)/portal', symbol: 'person.crop.circle', openSymbol: 'person.crop.circle.fill', picture: avatar, round: true, holds: true }
-      : { group: '(you)', label: 'sign in', root: '/portal', href: '/(main)/(you)/portal', symbol: 'person.crop.circle.badge.plus', openSymbol: 'person.crop.circle.fill.badge.plus' },
+  const tabs: (TabPickItem & { root: string; href: Href })[] = [
+    { name: '(home)', label: 'home', root: '/', href: '/(main)/(home)', symbol: 'house', openSymbol: 'house.fill', ...drawn('home') },
+    { name: '(search)', label: 'search', root: '/search', href: '/(main)/(search)/search', symbol: 'magnifyingglass', openSymbol: 'magnifyingglass', ...drawn('search') },
+    { name: '(library)', label: 'library', root: '/library', href: '/(main)/(library)/library', symbol: 'books.vertical', openSymbol: 'books.vertical.fill', ...drawn('library') },
+    ...(did ? [{ name: '(publish)', label: 'upload', root: '/upload', href: '/(main)/(publish)/upload' as Href, symbol: 'plus.circle', openSymbol: 'plus.circle.fill', ...drawn('upload') }] : []),
+    did ? { name: '(you)', label: 'you', root: '/portal', href: '/(main)/(you)/portal', symbol: 'person.crop.circle', openSymbol: 'person.crop.circle.fill', picture: avatar, round: true, holds: true }
+      : { name: '(you)', label: 'sign in', root: '/portal', href: '/(main)/(you)/portal', symbol: 'person.crop.circle.badge.plus', openSymbol: 'person.crop.circle.fill.badge.plus' },
   ];
-  const active = Math.max(0, tabs.findIndex(tab => tab.group === segments[1]));
+  const active = Math.max(0, tabs.findIndex(tab => tab.name === segments[1]));
   const wide = width - SIDE * 2;
   const row = useAnimatedStyle(() => ({ width: interpolate(tuck.value, [0, 1], [wide, wide - PLAYER - 6]) }));
 
@@ -81,7 +81,7 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
     <TabFade pointerEvents="none" ground={theme.background} dark={theme.dark} tabs={below + ROW} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: below + ROW + RISE }} />
     {hasPlayer && <RadioPlayback><TuckingPlayer tuck={tuck} tucked={tucked} wide={wide} below={below} /></RadioPlayback>}
     <Reanimated.View {...accountSlide} style={[{ position: 'absolute', left: SIDE, bottom: below, height: ROW }, row]}>
-      <TabPick items={tabs.map(({ group: _, root: _root, href: _href, ...item }) => item)} open={active} accent={theme.accent} ink={theme.text} dark={theme.dark}
+      <TabPick items={tabs.map(({ root: _root, href: _href, ...item }) => item)} open={active} accent={theme.accent} ink={theme.text} dark={theme.dark}
         onPick={event => pick(event.nativeEvent.index)} onHoldTab={hold} style={{ flex: 1 }} />
       {/* at these sizes a hold on the tabs brings up iOS's own large icons, over the accounts; this takes the you tab's touches first */}
       {!!did && fontScale > LARGE_TEXT && <Pressable accessible={false} onPress={() => pick(tabs.length - 1)} onLongPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); hold(); }}

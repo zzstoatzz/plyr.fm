@@ -8,6 +8,9 @@ import { usesLiquidTabs } from '../../src/tab-platform';
 
 const TABS = ['(home)', '(search)', '(library)', '(publish)', '(you)'];
 
+// our tabs open pages before JavaScript hears of it, so what it says about an earlier page mustn't win
+const NATIVE = { rejectStaleNavStateUpdates: true };
+
 export default function MainLayout() {
   // the router draws only the tabs named here: with none, Android and iPhones before iOS 26 get blank pages
   if (!usesLiquidTabs) return <Tabs backBehavior="history" tabBar={() => null} screenOptions={{ headerShown: false }}>
@@ -26,7 +29,7 @@ function LiquidTabs() {
   // the system still holds the tabs and their pages; its bar is hidden and ours is drawn over them, and says which show.
   // always all of them here: the router builds every tab again when the list changes, and the old ones take the room kept for our bar
   return <ThemeProvider value={{ ...base, colors: { ...base.colors, ...contentStyle } }}>
-    <NativeTabs backBehavior="history" hidden>
+    <NativeTabs backBehavior="history" hidden unstable_nativeProps={NATIVE}>
       {TABS.map(name => <NativeTabs.Trigger key={name} name={name} contentStyle={contentStyle} />)}
     </NativeTabs>
     <GlassTabBar hasPlayer={hasPlayer} />
