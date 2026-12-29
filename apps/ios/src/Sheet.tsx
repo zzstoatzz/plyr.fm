@@ -13,6 +13,7 @@ import { sheetsAside } from './behaviors/sheets-aside';
 import { useShown } from './behaviors/use-shown';
 import { CompactRows } from './ActionRow';
 import { Text } from './Text';
+import { shareOpen } from './share-open';
 import { spring } from './motion';
 import { PageScrollProvider, usePageScrollHost } from './controls';
 
@@ -113,8 +114,10 @@ function SheetBody({ title, close, children, notice, anchor, lift, bar }: SheetP
   // insets for the keyboard and brings the focused field into view. Lifting it as well would count the keyboard twice.
   // Any other sheet rises to sit on the keyboard.
   return <View style={{ flex: 1, justifyContent: wide ? 'center' : 'flex-end', alignItems: 'center', paddingBottom: keyboard }}>
-    <Pressable accessible={false} focusable={false} tabIndex={-1} aria-hidden onPress={close}
+    <Pressable accessible={false} focusable={false} tabIndex={-1} aria-hidden onPress={() => { if (!shareOpen.now) close(); }}
       style={[StyleSheet.absoluteFill, { backgroundColor: '#0008' }]} />
+    {/* the keyboard's top corners are round: the sheet shows behind them, not the page */}
+    {!wide && keyboard > 0 && <View aria-hidden style={{ position: 'absolute', bottom: 0, width: '100%', maxWidth: 520, height: keyboard, backgroundColor: theme.surface }} />}
     <View accessibilityViewIsModal={true} style={{
       width: '100%', maxWidth: 520, borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: 'hidden',
       borderBottomLeftRadius: wide ? 22 : 0, borderBottomRightRadius: wide ? 22 : 0,

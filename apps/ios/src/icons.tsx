@@ -184,3 +184,10 @@ export function At({ size = 24, color }: IconProps) {
     <Path d="M15.7 8.6c-1-1.2-2.6-1.7-4.2-1.2-2.3.7-3.6 3-3 5.2.6 2.1 2.7 3.2 4.5 2.5 1.7-.7 2.5-2.5 2.7-6.5-.3 3.3-.2 6.1 1.9 6.3 2.3.2 3.7-2.5 3.3-5.3C20.3 5.5 16.7 2.8 12.3 2.9 7 3 3 7 3 12.1c0 5.1 3.9 9 9 9 1.9 0 3.6-.5 5.1-1.4" />
   </Svg>;
 }
+
+/** people with a plus, for starting a jam; the web's `users_plus` */
+export function UsersPlus({ size = 24, color }: IconProps) {
+  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <Path d="M7.5 12.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM1.5 20.5c0-3.5 2.6-5.2 6-5.2s6 1.7 6 5.2M13 5.8a3.5 3.5 0 0 1 0 6.4M16 15.8c1.3.8 2 2.2 2 4.7M20 4v6M17 7h6" />
+  </Svg>;
+}

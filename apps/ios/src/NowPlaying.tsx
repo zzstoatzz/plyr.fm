@@ -1,6 +1,7 @@
 import { clock } from '@plyr/next-core/chapters';
 import { trackArtwork } from '@plyr/next-core/artwork';
-import { ChatCircle, CaretDown as ChevronDown, Devices, UpNext as ListMusic, Radio as RadioTower } from './icons';
+import { ChatCircle, CaretDown as ChevronDown, Devices, UpNext as ListMusic, Radio as RadioTower, Users, UsersPlus } from './icons';
+import { JamSheet } from './jam/JamSheet';
 import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
 import { HEADER_SCALE, Text } from './Text';
 import { Marquee } from './Marquee';
@@ -100,6 +101,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const playing = player.playingAnywhere;
   const pause = playerShowsPause(player);
   const [playOn, setPlayOn] = useState(false);
+  const [jamOpen, setJamOpen] = useState(false);
   useEffect(() => {
     if (!morph) { setRects(undefined); setMeasured(true); return; }
     if (!shown) return;
@@ -217,6 +219,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
           </Animated.View>
           </View>
           <SleepTimerChip track={track} />
+          {!player.live && <View><PlayerControl icon={ListMusic} label="Queue" onPress={() => navigate('/queue')} /></View>}
           {/* On a phone the menu gives its corner to the pause button once the header condenses. */}
           {compact ? <View>
             <Animated.View pointerEvents={condensed ? 'none' : 'auto'} aria-hidden={condensed} style={{ opacity: headerTitle }}><NowPlayingMenu track={track} /></Animated.View>
@@ -285,21 +288,21 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
               </View>
               {!player.live && <PlayingElsewhereBar openList={() => setPlayOn(true)} />}
               <View style={styles.utilities}>
-                {!player.privatePlayback && !isBroadcast(track) && <View><TrackLikes key={track.id} track={track} iconOnly returnTo={returnTo} /></View>}
-                {!player.privatePlayback && <View><ShareLink compact path={player.live ? radioStationPath(player.live.station) : `/track/${encodeURIComponent(track.id)}`} /></View>}
-                {showComments && <View><Pressable testID="comments-toggle" accessibilityRole="button" accessibilityState={{ selected: commentsOpen }}
+                {!player.privatePlayback && !isBroadcast(track) && <View style={styles.utility}><TrackLikes key={track.id} track={track} iconOnly returnTo={returnTo} /></View>}
+                {showComments && <View style={styles.utility}><Pressable testID="comments-toggle" accessibilityRole="button" accessibilityState={{ selected: commentsOpen }}
                   accessibilityLabel={commentsOpen ? 'Show the cover' : `Show comments (${comments.comments.length})`} onPress={() => setCommentsOpen(open => !open)} style={styles.commentCount}>
                   {({ hovered }: { pressed: boolean; hovered?: boolean }) => {
                     const tint = commentsOpen ? theme.accent : hovered ? theme.text : theme.muted;
                     return <>
                       <ChatCircle size={22} off={!commentsOpen} color={tint} weight={commentsOpen ? 'fill' : undefined} />
-                      {comments.comments.length > 0 && <Text style={[caption, styles.numeric, { color: tint }]}>{comments.comments.length}</Text>}
+                      {comments.comments.length > 0 && <Text style={[caption, styles.numeric, styles.beside, { color: tint }]}>{comments.comments.length}</Text>}
                     </>;
                   }}
                 </Pressable></View>}
-                {!player.live && !player.elsewhere && player.devices.length > 1 && <View><PlayerControl icon={Devices} label="Play on another device" onPress={() => setPlayOn(true)} /></View>}
-                <View>{player.live ? <PlayerControl icon={RadioTower} label="Stations" onPress={() => navigate('/radio')} />
-                  : <PlayerControl icon={ListMusic} label="Queue" onPress={() => navigate('/queue')} />}</View>
+                {!player.privatePlayback && <View style={styles.utility}><ShareLink compact path={player.live ? radioStationPath(player.live.station) : `/track/${encodeURIComponent(track.id)}`} /></View>}
+                {!player.live && !player.elsewhere && player.devices.length > 1 && <View style={styles.utility}><PlayerControl icon={Devices} label="Play on another device" onPress={() => setPlayOn(true)} /></View>}
+                {player.live ? <View style={styles.utility}><PlayerControl icon={RadioTower} label="Stations" onPress={() => navigate('/radio')} /></View>
+                  : (player.jam || !player.privatePlayback) && <View style={styles.utility}><PlayerControl icon={player.jam ? LiveJam : UsersPlus} label={player.jam ? 'Open jam' : 'Start a jam'} onPress={() => setJamOpen(true)} /></View>}
               </View>
             </View>
             {hintRoom && <View style={{ width: Math.min(width - 32, 440), height: hintSlot, justifyContent: 'flex-end' }}>
@@ -325,7 +328,13 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
         </View>
       </AnimatedSafeAreaView></PullDetector>
     </View>;
-  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot>{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}</Modal>;
+  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot>{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}{jamOpen && <JamSheet close={() => setJamOpen(false)} returnTo={returnTo} navigate={navigate} />}</Modal>;
+}
+
+/** the jam button while you're in one */
+function LiveJam(props: { size?: number }) {
+  const theme = useAppearance();
+  return <Users {...props} color={theme.accent} />;
 }
 
 /** the artist's rules don't let this account in: every way in, as the track page shows them, in place of the refusal */
@@ -365,6 +374,9 @@ const styles = StyleSheet.create({
   liveTrack: { height: 4, borderRadius: 2, overflow: 'hidden', marginVertical: 18 },
   liveFill: { height: 4, borderRadius: 2 },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
-  utilities: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  commentCount: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44, paddingHorizontal: 10 },
+  utilities: { flexDirection: 'row', alignItems: 'center' },
+  // equal columns, so a count or a missing button never shifts the others
+  utility: { flex: 1, alignItems: 'center' },
+  commentCount: { alignItems: 'center', justifyContent: 'center', height: 44, width: 44 },
+  beside: { position: 'absolute', left: 36 },
 });

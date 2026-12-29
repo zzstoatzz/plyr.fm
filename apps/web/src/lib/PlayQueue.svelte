@@ -2,9 +2,8 @@
 	import { reducedMotion, springAnimation } from '$lib/motion';
 	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { goto } from '$app/navigation';
 	import { auth } from './auth';
-	import { jamRoomPath, newJamPath } from './jam-room';
+	import JamButton from './jam/JamButton.svelte';
 	import { player } from './player.svelte';
 	import { artistName, clock, trackHref } from './tracks';
 	import { trackArtwork } from '@plyr/next-core/artwork';
@@ -36,14 +35,6 @@
 	let continuationOpen = $state(false);
 	const shownContinuation = $derived(continuationOpen || continuation.length <= continuationPreview + 1 ? continuation : continuation.slice(0, continuationPreview));
 	let pendingPromotion: { key: string; opener: HTMLButtonElement } | undefined;
-
-	function openJam() {
-		const { did } = auth.getAuth();
-		const path = player.jam ? jamRoomPath(player.jam.host, player.jam.key)
-			: did && player.current ? newJamPath(did, player.current.id) : '/login?return_to=%2Fqueue';
-		close?.();
-		void goto(path);
-	}
 
 	function key(index: number) {
 		return player.localMode ? index : queueState.entries[index]?.key ?? index;
@@ -314,7 +305,7 @@
 		<h1>queue</h1>
 		<div class="actions">
 			{#if player.jam || player.current && player.canEditPublicQueue}
-				<button class="icon-button" type="button" aria-label={player.jam ? 'Open Jam' : 'Start a Jam'} title={player.jam ? 'Open Jam' : 'Start a Jam'} onclick={openJam}><Icon name="users" size={18} /></button>
+				<JamButton size={18} />
 			{/if}
 			{#if player.current && !player.liveStation}
 				{#if player.canShuffle}<button class="icon-button" type="button" aria-label="shuffle up next" title="shuffle up next" onclick={() => player.shuffle()}><Icon name="shuffle" size={18} /></button>{/if}

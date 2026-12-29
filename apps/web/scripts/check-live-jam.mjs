@@ -107,8 +107,7 @@ try {
     if (url.origin !== host.pds.origin) return false;
     if (url.pathname === '/xrpc/com.atproto.space.createSpace') {
       if (body.spaceType !== jamType || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(body.skey)) return false;
-      const current = new URL(currentPage);
-      if (current.origin !== app || decodeURIComponent(current.pathname) !== `/jam/${session.did}~${body.skey}`) return false;
+      if (new URL(currentPage).origin !== app) return false;
       if (body.policy?.$type !== 'com.atproto.memberspace.policy' || ['publicRead', 'publicWrite', 'publishPolicy', 'publishMembers'].some(field => body.policy[field] !== false)) return false;
       const candidate = `at:space/${session.did}/${jamType}/${body.skey}`; // the PDS form (zds 0.18.3)
       if (space && space !== candidate) return false;
@@ -156,20 +155,23 @@ try {
   }
   const titles = await hostNext.allTextContents();
 
-  step('starting a Jam and sharing its active queue');
-  await hostQueue.getByRole('button', { name: 'Start a Jam', exact: true }).click();
-  await hostPage.getByText('jam is live', { exact: true }).waitFor();
-  await hostPage.getByRole('button', { name: 'pause jam', exact: true }).waitFor();
-  assert.ok(space && !new URL(hostPage.url()).search, 'Jam start did not reach the permanent room URL');
+  step('starting a jam by inviting the dedicated guest');
+  await hostQueue.getByRole('button', { name: 'Start a jam', exact: true }).click();
+  const sheet = hostPage.getByRole('dialog', { name: /^(start a jam|your jam)$/ });
+  await sheet.getByRole('combobox', { name: 'invite someone' }).pressSequentially(guestHandle);
+  await sheet.getByRole('option').filter({ hasText: guestHandle }).first().click();
+  await sheet.getByText(/ can join$/).waitFor();
+  assert.ok(space, 'the jam started without its space');
+  step('hearing the jam in the host browser');
+  await playing(hostPage);
 
-  step('inviting the dedicated guest and copying the link');
-  await hostPage.getByLabel('guest handle').fill(guestHandle);
-  await hostPage.getByRole('button', { name: 'invite guest' }).click();
-  await hostPage.getByText('guest invited. send them the jam link.', { exact: true }).waitFor();
-  await hostPage.getByRole('button', { name: 'copy jam link' }).click();
-  await hostPage.getByText('jam link copied.', { exact: true }).waitFor();
+  step('sending the link');
+  await hostPage.evaluate(() => { delete Navigator.prototype.share; });
+  await sheet.getByRole('button', { name: 'send the link' }).click();
+  await hostPage.getByText('jam link copied', { exact: true }).waitFor();
   const room = await hostPage.evaluate(() => navigator.clipboard.readText());
-  assert.equal(room, hostPage.url());
+  assert.equal(decodeURIComponent(room), `${app}/jam/${session.did}~${space.split('/').at(-1)}`);
+  await sheet.getByRole('button', { name: 'Close your jam' }).click();
 
   step('opening the invite signed out');
   await guestPage.goto(room);
@@ -178,7 +180,7 @@ try {
   step('joining automatically after the guest signs in');
   await guestPage.waitForURL(room);
   await guestPage.getByText('jam is live', { exact: true }).waitFor();
-  await guestPage.getByRole('button', { name: 'pause jam', exact: true }).waitFor();
+  await guestPage.getByText(/ is hosting$/).waitFor();
   await guestPage.getByTestId('player-dock').getByText(track, { exact: true }).waitFor();
   const unlock = guestPage.getByRole('button', { name: 'play audio on this device' });
   await Promise.race([playing(guestPage), unlock.waitFor()]);
@@ -194,18 +196,20 @@ try {
   assert.deepEqual(await guestNext.allTextContents(), titles);
 
   step('verifying that host pause reaches the guest');
-  await hostPage.getByRole('button', { name: 'pause jam', exact: true }).click();
+  await hostPage.getByTestId('player-dock').getByRole('button', { name: 'Pause', exact: true }).click();
   await guestPage.getByTestId('player-dock').getByRole('button', { name: 'Play', exact: true }).waitFor();
   await guestPage.waitForFunction(() => window.testAudio.every(audio => audio.paused));
-  await guestQueue.getByRole('button', { name: 'Open Jam', exact: true }).click();
-  await guestPage.waitForURL(room);
+  await guestPage.goto(room);
+  await guestPage.getByRole('button', { name: 'join jam', exact: true }).click();
+  await guestPage.getByText('jam is live', { exact: true }).waitFor();
   await guestPage.getByRole('button', { name: 'leave jam', exact: true }).click();
   await guestPage.getByRole('button', { name: 'join jam', exact: true }).waitFor();
   await guestPage.getByRole('button', { name: 'join jam', exact: true }).click();
   await guestPage.getByText('jam is live', { exact: true }).waitFor();
-  await guestPage.getByRole('button', { name: 'play jam', exact: true }).waitFor();
+  await guestPage.getByTestId('player-dock').getByRole('button', { name: 'Play', exact: true }).waitFor();
   await guestPage.getByRole('button', { name: 'leave jam', exact: true }).click();
-  await hostPage.getByRole('button', { name: 'leave jam', exact: true }).click();
+  await hostQueue.getByRole('button', { name: 'Open jam', exact: true }).click();
+  await sheet.getByRole('button', { name: 'leave jam', exact: true }).click();
 } catch (error) {
   if (stage === 'decoding audio in the host browser') {
     const media = await hostClient.page.evaluate(() => window.testAudio.map(audio => ({

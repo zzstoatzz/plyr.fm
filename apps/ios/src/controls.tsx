@@ -79,7 +79,7 @@ export function Copy({ children, live = false, center = false }: { children: Rea
 /** Typing text never drops below 16px: iOS Safari zooms the page into any smaller field on focus. */
 export const inputFontSize = (scale: number) => Math.max(16, 16 * scale);
 
-export function Field({ label, style, onFocus, onBlur, onContentSizeChange, multiline, ...props }: TextInputProps & { label: string }) {
+export function Field({ label, style, onFocus, onBlur, onContentSizeChange, multiline, plain, ...props }: TextInputProps & { label: string; /** a rounded search field: the label is its placeholder */ plain?: boolean }) {
   const theme = useAppearance();
   const id = useId();
   const [focused, setFocused] = useState(false);
@@ -95,10 +95,11 @@ export function Field({ label, style, onFocus, onBlur, onContentSizeChange, mult
   }, [follow]);
   const text = useTextStyle([styles.input, { backgroundColor: theme.surface, fontSize: inputFontSize(theme.scale),
     borderColor: focused ? theme.accent : theme.border, opacity: props.editable === false ? 0.6 : 1 },
-    multiline && { minHeight: 112, maxHeight: 240, textAlignVertical: 'top' }, style]);
+    multiline && { minHeight: 112, maxHeight: 240, textAlignVertical: 'top' },
+    plain && { backgroundColor: theme.hover, borderColor: 'transparent', borderRadius: 24, paddingLeft: 16 }, style]);
   return <View style={{ gap: 6, minWidth: 0 }}>
-    <Text nativeID={id} style={{ color: theme.text, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textTransform: 'lowercase' }}>{label}</Text>
-    <TextInput {...props} ref={input} accessibilityLabel={label} aria-labelledby={id} placeholderTextColor={theme.muted} multiline={multiline}
+    {!plain && <Text nativeID={id} style={{ color: theme.text, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, textTransform: 'lowercase' }}>{label}</Text>}
+    <TextInput {...props} ref={input} accessibilityLabel={label} aria-labelledby={plain ? undefined : id} placeholderTextColor={theme.muted} multiline={multiline}
       onFocus={event => { setFocused(true); onFocus?.(event); }} onBlur={event => { setFocused(false); onBlur?.(event); }}
       onContentSizeChange={event => { if (follow && input.current) follow(input.current); onContentSizeChange?.(event); }}
       style={text} />

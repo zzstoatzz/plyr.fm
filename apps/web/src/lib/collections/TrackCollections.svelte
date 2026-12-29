@@ -24,7 +24,7 @@
 </script>
 
 <div class="actions" class:compact class:row={!compact}>
-  {#if compact}<span class="like"><LikeButton {track} count={false} /><Likers {track} icon={false} /></span>{:else}<LikeButton {track} />{/if}
+  {#if compact}<span class="like"><LikeButton {track} count={false} /><Likers {track} icon={false} quiet /></span>{:else}<LikeButton {track} />{/if}
   {@render transport()}
 </div>
 {@render purchase?.()}

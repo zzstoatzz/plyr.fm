@@ -59,15 +59,15 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
       throw new Error(`jam request failed (${response.status})`);
     }
 
+    /** a public jam lets in anyone who has the link; otherwise only the people the host invited */
+    const policy = (open: boolean) => ({
+      $type: 'com.atproto.memberspace.policy',
+      publicRead: open, publicWrite: false, publishPolicy: false, publishMembers: false
+    });
+
     return {
-      create: () => hostWrite('space.createSpace', {
-        spaceType: type,
-        skey: key,
-        policy: {
-          $type: 'com.atproto.memberspace.policy',
-          publicRead: false, publicWrite: false, publishPolicy: false, publishMembers: false
-        }
-      }),
+      create: (open = false) => hostWrite('space.createSpace', { spaceType: type, skey: key, policy: policy(open) }),
+      setOpen: (open: boolean) => hostWrite('space.updateSpace', { space, policy: policy(open) }),
       invite: (member: Did) => hostWrite('memberspace.putMembers', {
         space, members: [{ did: member, read: true, write: false }]
       }),

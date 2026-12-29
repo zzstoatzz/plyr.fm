@@ -177,16 +177,17 @@ async function verify(browser, origin, width, scheme) {
     assert.deepEqual(lines.map(({ moving }) => moving), [true, false, false], 'only the name wider than its line glides');
     if (phone) {
       await hint.waitFor();
-      const queue = dialog.getByRole('link', { name: 'Open queue' });
       const from = await artwork.boundingBox();
-      const [bubble, first, below, queueBox] = await Promise.all([hint.boundingBox(), hero.boundingBox(), details.boundingBox(), queue.boundingBox()]);
+      const [bubble, first, below] = await Promise.all([hint.boundingBox(), hero.boundingBox(), details.boundingBox()]);
       await capture('first-open');
-      const [shareBox, playBox] = await Promise.all([dialog.getByRole('button', { name: 'Share track', exact: true }).boundingBox(), dialog.locator('.commands .toggle').boundingBox()]);
-      const centerOf = box => box.x + box.width / 2;
-      // at 1.5x text, heart + count and comments + queue can't both fit half a phone row, so the grid gives the wider side room instead of overlapping share
-      if (scheme === 'light') assert.ok(Math.abs(centerOf(shareBox) - centerOf(playBox)) <= 1, `share sits under the play button: ${JSON.stringify({ shareBox, playBox })}`);
+      const buttons = await Promise.all([dialog.locator('.utilities .like > :first-child'), dialog.getByTestId('comments-toggle'), dialog.getByRole('button', { name: 'Share track', exact: true }),
+        dialog.getByRole('button', { name: 'Start a jam', exact: true })].map(button => button.boundingBox()));
+      const centers = buttons.map(box => box.x + box.width / 2);
+      const gaps = centers.slice(1).map((center, at) => center - centers[at]);
+      assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 2, `like, comments, share and jam are evenly spaced: ${JSON.stringify(gaps)}`);
+      const shareBox = buttons[2];
       assert.ok(below.y >= height - 1 && first.y + first.height >= height - 1, 'details start below the fold');
-      assert.ok(bubble.y >= queueBox.y + queueBox.height && bubble.y + bubble.height <= height, `the more-below hint fits after the controls: ${JSON.stringify({ bubble, queueBox, height })}`);
+      assert.ok(bubble.y >= shareBox.y + shareBox.height && bubble.y + bubble.height <= height, `the more-below hint fits after the controls: ${JSON.stringify({ bubble, shareBox, height })}`);
       // The sheet itself is opaque, so Safari's bounce past either end shows the sheet, never the tab bar and dock under it.
       const sheetAlpha = () => dialog.evaluate(node => {
         const probe = document.createElement('canvas').getContext('2d');

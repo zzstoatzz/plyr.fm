@@ -16,7 +16,7 @@ async function fixtureAccounts(names) {
   const pass='fixture-only-password';
   let a;
   try {a=await xrpc('com.atproto.server.createAccount',{handle,email:name+'@example.test',password:pass});}
-  catch(e) {if(!e.message.includes('account already exists')) throw e;console.log('Reusing disposable fixture account');a=await xrpc('com.atproto.server.createSession',{identifier:handle,password:pass});}
+  catch(e) {if(!/account already exists|already taken/i.test(e.message)) throw e;console.log('Reusing disposable fixture account');a=await xrpc('com.atproto.server.createSession',{identifier:handle,password:pass});}
   accounts[handle]={did:a.did,pass};
  }
 

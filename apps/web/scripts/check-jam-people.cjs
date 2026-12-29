@@ -1,0 +1,138 @@
+// Three real accounts and two real jams servers: an invited guest joins from the link, someone uninvited is kept out,
+// and gets in once the host opens the jam. The host and the guests are on different servers.
+// Needs an account server with permissioned spaces on 5197 (PLC on 5296), Redis, a built backend and apps/web/build.
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const { authorizeFixture, fixtureAccounts, fixturePage } = require('./pds-browser-fixture.cjs');
+const { tracks, serveAudio } = require('./fixture-catalog.cjs');
+const { method, names, trackIdFromUri } = require('./xrpc-fixture.cjs');
+
+const site = 'https://plyr.fm';
+const coordinator = 'https://jams.next.plyr.fm';
+const cors = { 'access-control-allow-origin': site, 'access-control-allow-headers': 'content-type,authorization', 'access-control-allow-methods': 'GET,POST,PUT,OPTIONS' };
+const ports = [5311, 5312];
+const catalog = tracks.slice(0, 3).map(track => ({ ...track, record: { ...track.record, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae' } }));
+
+function servers() {
+  const env = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', JAM_REDIS_URL: process.env.PLYR_ZIG_TEST_REDIS_URL || 'redis://:jam-fixture-pass@127.0.0.1:6393/0',
+    TRACK_COLLECTION_NSID: 'fm.plyr.track', LIST_COLLECTION_NSID: 'fm.plyr.list', PROFILE_COLLECTION_NSID: 'fm.plyr.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.like',
+    CORS_ALLOWED_ORIGINS: site, PLC_DIRECTORY_URL: 'http://127.0.0.1:5296', JAM_TEST_MODE: '1', JAM_TEST_PDS_ORIGIN: 'http://127.0.0.1:5197' };
+  return ports.map(port => spawn(path.resolve(__dirname, '../../../services/api/zig-out/bin/plyr-backend'), [], { env: { ...env, PORT: String(port) }, stdio: 'ignore' }));
+}
+
+/** One person's browser. Everything but the jam itself is made up; the jam goes to the real server on `port`. */
+async function person(browser, accounts, handle, port, view) {
+  const { page, context } = await fixturePage(browser, accounts, { dist: process.env.DIST || path.resolve(__dirname, '../build'), context: view });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await context.route('https://typeahead.waow.tech/**', route => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    return route.fulfill({ json: { actors: Object.keys(accounts).filter(item => item.startsWith(q)).map(item => ({ did: accounts[item].did, handle: item, displayName: item.split('-')[0] })) } });
+  });
+  await context.route('https://panel-fixture.invalid/**', route => route.request().url().endsWith('/audio.wav') ? serveAudio(route) : route.fulfill({ status: 404 }));
+  await context.route('https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?*', route => {
+    const did = new URL(route.request().url()).searchParams.get('actor');
+    const known = Object.keys(accounts).find(item => accounts[item].did === did);
+    return route.fulfill({ json: { did, handle: known, displayName: known?.split('-')[0] } });
+  });
+  await context.route('https://api.plyr.fm/**', route => {
+    const url = new URL(route.request().url());
+    const call = method(url);
+    const track = ['getTrack', 'getPlayback'].includes(call) ? catalog.find(item => names(url, item.id)) : undefined;
+    if (track && call === 'getPlayback') return route.fulfill({ json: { availability: { status: 'available', delivery: { url: 'https://panel-fixture.invalid/audio.wav' } } } });
+    if (track) return route.fulfill({ json: track });
+    if (call === 'resolveTracks') {
+      const ids = route.request().postDataJSON().uris.map(trackIdFromUri);
+      const data = catalog.filter(item => ids.includes(item.id));
+      return route.fulfill({ json: { data, missing: ids.filter(id => !data.some(item => item.id === id)) } });
+    }
+    return route.fulfill({ json: { data: call === 'listTracks' ? catalog : [], has_more: false } });
+  });
+  const local = 'http://127.0.0.1:' + port;
+  await context.route(coordinator + '/v1/jams/join', async route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const response = await fetch(local + '/v1/jams/join', { method: 'POST', headers: { 'content-type': 'application/json', origin: site }, body: route.request().postData() });
+    await route.fulfill({ status: response.status, contentType: 'application/json', headers: cors, body: await response.text() });
+  });
+  await context.routeWebSocket(url => url.host === 'jams.next.plyr.fm', socket => {
+    const target = new URL(socket.url());
+    const server = new WebSocket('ws://127.0.0.1:' + port + target.pathname + target.search, { headers: { origin: site } });
+    const waiting = [];
+    server.onopen = () => { for (const message of waiting.splice(0)) server.send(message); };
+    server.onmessage = event => socket.send(event.data);
+    server.onclose = event => { void socket.close({ code: event.code === 1006 ? 1011 : event.code, reason: event.reason }).catch(() => {}); };
+    socket.onMessage(message => { if (server.readyState === 1) server.send(message); else waiting.push(message); });
+    socket.onClose(() => server.close());
+  });
+  return { page, context, errors, async signIn(returnTo) {
+    await page.goto(site + '/login?return_to=' + encodeURIComponent(returnTo));
+    await authorizeFixture(page, accounts, handle);
+    await page.waitForURL(site + returnTo);
+  } };
+}
+const sounding = page => page.waitForFunction(() => window.jamAudio.some(audio => !audio.paused && audio.currentTime > 0));
+const silent = page => page.waitForFunction(() => window.jamAudio.every(audio => audio.paused));
+module.exports = { servers, person, sounding, silent, ports, site };
+
+async function main() {
+  const suffix = Date.now().toString(36);
+  const [ana, bo, cy] = ['ana', 'bo', 'cy'].map(name => name + '-' + suffix + '.test');
+  const accounts = await fixtureAccounts([ana, bo, cy].map(handle => handle.replace('.test', '')));
+  const running = servers();
+  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'dark' };
+  const opened = [];
+  try {
+    const host = await person(browser, accounts, ana, ports[0], { viewport: { width: 1280, height: 844 }, colorScheme: 'light' });
+    const guest = await person(browser, accounts, bo, ports[1], phone);
+    const stranger = await person(browser, accounts, cy, ports[1], phone);
+    opened.push(host, guest, stranger);
+    await host.signIn('/');
+    await host.page.getByTestId('home-track-row').first().getByRole('button', { name: /^play/i }).click();
+    await sounding(host.page);
+    await host.page.getByTestId('player-dock').getByRole('button', { name: 'Queue', exact: true }).click();
+    await host.page.getByRole('button', { name: 'Start a jam', exact: true }).click();
+    const sheet = host.page.getByRole('dialog', { name: /jam|invite someone/ });
+    await sheet.getByRole('combobox', { name: 'invite someone' }).pressSequentially('bo');
+    await sheet.getByRole('option').first().click();
+    await sheet.getByText('bo can join', { exact: true }).waitFor();
+    await host.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: site });
+    await host.page.evaluate(() => { delete Navigator.prototype.share; });
+    await sheet.getByRole('button', { name: 'send the link' }).click();
+    const link = new URL(await host.page.evaluate(() => navigator.clipboard.readText()));
+    assert.match(link.pathname, /^\/jam\//);
+
+    await Promise.all([guest, stranger].map(({ page }) => page.goto(link.href)));
+    await Promise.all([guest, stranger].map(async (item, at) => {
+      await item.page.getByRole('link', { name: 'sign in to join' }).click();
+      await authorizeFixture(item.page, accounts, [bo, cy][at]);
+    }));
+    await guest.page.getByText('ana is hosting', { exact: true }).waitFor();
+    await sounding(guest.page);
+    console.log('invited guest joined from the link and hears the jam, on another server');
+    await stranger.page.getByRole('alert').getByText('check that the host invited this account.').waitFor();
+    console.log('someone uninvited was kept out');
+
+    await sheet.getByRole('button', { name: 'invite someone' }).click();
+    await sheet.getByRole('button', { name: 'let anyone with the link join' }).click();
+    await sheet.getByText('anyone with the link can join', { exact: true }).waitFor();
+    await stranger.page.getByRole('button', { name: 'join jam', exact: true }).click();
+    await stranger.page.getByText('ana is hosting', { exact: true }).waitFor();
+    await sounding(stranger.page);
+    console.log('they joined once the jam was public');
+
+    await stranger.page.getByTestId('player-dock').getByRole('button', { name: 'Pause', exact: true }).click();
+    await Promise.all([host, guest, stranger].map(({ page }) => silent(page)));
+    console.log('a pause reached everyone');
+    for (const { errors } of opened) assert.deepEqual(errors, []);
+  } catch (error) {
+    for (const [at, { page }] of opened.entries()) await page.screenshot({ path: `/tmp/jam-people-${at}.png` }).catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+    for (const child of running) child.kill('SIGTERM');
+  }
+}
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });

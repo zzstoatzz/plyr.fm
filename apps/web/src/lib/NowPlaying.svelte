@@ -37,6 +37,7 @@
 	import LinkedText from './ui/LinkedText.svelte';
 	import { isExplicit } from '@plyr/next-core/content-labels';
 	import { shareLink } from '$lib/share';
+	import JamButton from './jam/JamButton.svelte';
 
 	let { close, pull }: { close?: () => void; pull?: DockPull } = $props();
 	// the queue holds the track as it was when queued, so now playing shows it as the appview has it now
@@ -123,9 +124,9 @@
 </script>
 
 {#snippet trackActions()}
+	{#if showComments}<button class="icon-button comment-toggle" type="button" data-testid="comments-toggle" aria-pressed={commentsOpen} aria-label={commentsOpen ? 'Show the cover' : `Show comments (${commentState.comments.length})`} onclick={() => { commentsOpen = !commentsOpen; }}><Icon name="comment" />{#if commentState.comments.length}<span>{commentState.comments.length}</span>{/if}</button>{/if}
 	<button class="icon-button" type="button" aria-label="Share track" onclick={shareTrack}><Icon name="share" /></button>
-	<span class="end">{#if showComments}<button class="icon-button comment-toggle" type="button" data-testid="comments-toggle" aria-pressed={commentsOpen} aria-label={commentsOpen ? 'Show the cover' : `Show comments (${commentState.comments.length})`} onclick={() => { commentsOpen = !commentsOpen; }}><Icon name="comment" />{#if commentState.comments.length}<span>{commentState.comments.length}</span>{/if}</button>{/if}
-	<a href={resolve('/(app)/queue')} class="icon-button" aria-label="Open queue"><Icon name="queue" /></a></span>
+	{#if player.jam || player.canEditPublicQueue}<JamButton />{/if}
 {/snippet}
 
 {#if current}
@@ -142,7 +143,7 @@
 			<span class="end-controls">
 				<!-- like iOS, a condensed header gives the menu's room to its pause button -->
 				{#if !player.liveStation && !player.privateMode && !(close && condensed)}{#key current.id}<span data-testid="now-playing-menu"><TrackActions track={current} /></span>{/key}{/if}
-				{#if !player.liveStation}<a href={resolve('/(app)/queue')} class="icon-button queue-link" aria-label="Queue"><Icon name="queue" /></a>{/if}
+				{#if !player.liveStation}<a href={resolve('/(app)/queue')} class="icon-button" aria-label="Open queue"><Icon name="queue" /></a>{/if}
 			</span>
 		</header>
 		<div class="hero" data-testid="now-playing-hero">
@@ -271,10 +272,8 @@
 	.commands :global(.transport) { width: 100%; justify-content: space-evenly; }
 	.commands :global(.toggle) { width: 4.5rem; height: 4.5rem; box-shadow: 0 0.45rem 1.4rem color-mix(in srgb, var(--accent) 24%, transparent); }
 	.commands.live { justify-content: center; }
-	/* like | share | comments + queue on a 1fr auto 1fr grid, so share sits under the play button whatever the like count's width */
-	.utilities :global(.actions.compact) { display: grid; grid-template-columns: 1fr auto 1fr; }
-	.utilities :global(.actions.compact > .like) { justify-self: start; }
-	.end { display: inline-flex; align-items: center; justify-self: end; }
+	/* one even row: equal columns, so a like or comment count never shifts its neighbors */
+	.utilities :global(.actions.compact) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); justify-items: center; }
 	.radio-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
 	.options { justify-content: center; }
 	.composer { margin-block: 0.75rem; }
@@ -299,7 +298,6 @@
 		.sheet { max-width: 90rem; min-height: 100dvh; padding: 5.625rem 2.5rem 2.5rem; display: grid; grid-template-columns: max(10rem, min(41.25rem, calc(48vw - 3.5rem), calc(100dvh - 9rem))) minmax(0, 27.5rem); column-gap: 3.5rem; justify-content: center; align-content: center; }
 		.sheet header { position: fixed; inset: 0 1.25rem auto; height: 3.125rem; }
 		.sheet .dismiss { order: 1; }
-		.sheet .queue-link { display: none; }
 		.sheet .end-controls { margin-left: auto; }
 		.sheet .hero { display: contents; }
 		.sheet .artwork-frame { grid-column: 1; grid-row: 1 / 3; align-self: start; }
@@ -317,11 +315,18 @@
 		.sheet .commands { justify-content: center; gap: clamp(0.5rem, 2vw, 1.5rem); }
 		.sheet .facts, .sheet .options { display: none; }
 		.sheet .composer { margin-block: 0.25rem 0.75rem; }
-		.sheet .utilities { display: flex; gap: 0.5rem; align-items: center; }
+		.sheet .utilities { display: flex; gap: 0.5rem; align-items: center; margin-left: -0.7rem; }
 		.utilities :global(.actions) { flex: 1; justify-content: flex-start; }
-		.sheet .utilities :global(.actions.compact) { display: flex; }
+		.sheet .utilities :global(.actions.compact) { display: flex; gap: 0.35rem; }
 		.sheet .volume { display: flex; gap: 0.5rem; justify-content: center; align-items: center; color: var(--muted); margin-left: auto; }
-		.volume input { width: 8rem; }
+		.volume input { width: 6.5rem; }
+	}
+	@media (max-width: 799px) {
+		/* counts hang off their icons, so the icons themselves stay evenly spaced */
+		.utilities :global(.like) { position: relative; }
+		.utilities :global(.like .likers) { position: absolute; left: 100%; padding-inline: 0 0.75rem; }
+		.utilities .comment-toggle { position: relative; width: 2.75rem; padding-inline: 0; }
+		.utilities .comment-toggle span { position: absolute; left: 100%; }
 	}
 	@media (max-width: 720px) {
 		.sheet { min-height: 100dvh; }

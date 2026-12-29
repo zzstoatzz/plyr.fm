@@ -1,9 +1,7 @@
 import { Text } from './Text';
 import { PlayingWave } from './PlayingWave';
-import { Users, Remove, Repeat, RepeatOnce as Repeat1, Shuffle, Trash, SpeakerHigh as Volume2 } from './icons';
-import { randomUUID } from 'expo-crypto';
+import { Users, UsersPlus, Remove, Repeat, RepeatOnce as Repeat1, Shuffle, Trash, SpeakerHigh as Volume2 } from './icons';
 import { router } from 'expo-router';
-import { useAuth } from './auth';
 import Slider from './Slider';
 import { useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, type ScrollViewInstance, StyleSheet, View } from 'react-native';
@@ -17,6 +15,7 @@ import { Action, Copy, InlineLink, row } from './controls';
 import { usePlayback } from './playback';
 import { useAppPreferences } from './preference-context';
 import { Sheet } from './Sheet';
+import { JamSheet } from './jam/JamSheet';
 import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
 import { QueueReorder, type ScrollMetrics } from './QueueReorder';
 import { QueueStarters, QueueSuggestionStrips } from './QueueSuggestions';
@@ -29,13 +28,12 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
   scrollRef: RefObject<ScrollViewInstance | null>; scrollMetrics: RefObject<ScrollMetrics>; onDragging: (dragging: boolean) => void; returnTo?: string;
 }) {
   const player = usePlayback();
-  const { did } = useAuth();
   const theme = useAppearance();
   const { preferences, setPreferences } = useAppPreferences();
   const [history, setHistory] = useState(false);
   // keep playing can run to dozens of tracks: show a few so the suggestions stay in reach, the rest on request
   const [continuationOpen, setContinuationOpen] = useState(false);
-  const [dialog, setDialog] = useState<'clear' | 'volume' | 'play on' | null>(null);
+  const [dialog, setDialog] = useState<'clear' | 'volume' | 'play on' | 'jam' | null>(null);
   const upcoming = player.queue.slice(player.index + 1);
   const picks = Math.max(0, (player.tail?.from ?? player.queue.length) - player.index - 1);
   const continuationFrom = player.index + 1 + picks;
@@ -56,11 +54,9 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
         <View style={styles.header}>
           <Heading>now playing</Heading>
           <View style={styles.actions}>
-            {!player.privatePlayback && <IconButton label={player.jam ? "Open Jam" : "Start a Jam"} selected={!!player.jam} onPress={() => {
-              if (player.jam) { router.push({ pathname: '/jam/[room]', params: { room: `${player.jam.host}~${player.jam.key}` } }); return; }
-              if (did && player.current) router.push({ pathname: '/jam/[room]', params: { room: `${did}~${randomUUID()}`, track: player.current.id } });
-              else router.push({ pathname: '/login', params: { return_to: returnTo } });
-            }}><Users size={20} color={theme.text} /></IconButton>}
+            {(player.jam || !player.privatePlayback && !player.live) && <IconButton label={player.jam ? 'Open jam' : 'Start a jam'} selected={!!player.jam} onPress={() => setDialog('jam')}>
+              {player.jam ? <Users size={20} color={theme.accent} /> : <UsersPlus size={20} color={theme.text} />}
+            </IconButton>}
             <IconButton label={`Repeat: ${player.repeat}`} disabled={!!player.jam} selected={player.repeat !== 'off'}
               onPress={() => player.setRepeat(player.repeat === 'off' ? 'all' : player.repeat === 'all' ? 'one' : 'off')}>
               <RepeatIcon size={20} off={player.repeat === 'off'} color={player.repeat === 'off' ? theme.muted : theme.accent} />
@@ -110,6 +106,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
           <QueueTrack key={`${track.id}:${index}`} track={track} play={() => player.jump(index)} />)}
       </View>}
     </> : player.privatePlayback || player.jam ? <Copy>pick a track to start listening.</Copy> : <QueueStarters />}
+    {dialog === 'jam' && <JamSheet close={() => setDialog(null)} returnTo={returnTo} navigate={router.push} />}
     {dialog === 'clear' && <Sheet title="clear upcoming tracks?" close={() => setDialog(null)}>
       <Copy>{player.jam ? "the current track will keep playing." : "clear your picks. tracks from the current collection will remain."}</Copy>
       <View style={row}>
