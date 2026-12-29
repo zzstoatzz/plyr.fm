@@ -46,7 +46,7 @@ table has one writing module; everything else reads.
 | --- | --- | --- |
 | ingester | `internal/projection` | `plyr_index.track_records`, `track_tag_records`, `list_records`, `list_members` (its triggers stamp `plyr_catalog.list_first_seen` and `list_member_adds`, when each track first showed up in a list; `track_records`' stamps `plyr_catalog.track_files`, the files each track named while public), `like_records`, `profile_records`, `comment_records`, `repo_heads`, `record_rejections` |
 | ingester | `internal/ingest` | `plyr_index.relay_cursors` (stream sources) |
-| ingester (side thread) / mirror | `internal/delivery` | `plyr_catalog.track_delivery_origins`, `closed_files` (files no public track uses, which plyr.fm holds but doesn't serve), `plyr_index.track_mirror_attempts`, `track_measured_durations` (duration prober), `track_waveforms` (waveform prober) |
+| ingester (side thread) / mirror | `internal/delivery` | `plyr_catalog.track_delivery_origins`, `open_files` (files something public names, which the audio worker was told to serve), `closed_files` (files it was told to stop serving), `plyr_index.track_mirror_attempts`, `track_measured_durations` (duration prober), `track_waveforms` (waveform prober) |
 | ingester (side thread) | `internal/identity` | `plyr_index.actor_identities` |
 | ingester (+ side thread refresh) | `internal/space` (`access_index`) | `plyr_index.access_records` (copies of artists' policies and storefront receipts that checkAccess reads first) |
 | account_reconciler | `internal/account` | `plyr_index.account_availability`, `account_status_checks` |

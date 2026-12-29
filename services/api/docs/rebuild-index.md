@@ -22,7 +22,7 @@ Postgres server; its index is dropped, so give it a copy.
 |---|---|
 | `plyr_playback` | plays: `track_metrics`, `play_receipts`, `play_cooldowns`, `app_plays`, and the totals and hours imported from the first plyr.fm (`legacy_play_counts`, `legacy_play_hours`). Also queues and jams |
 | `plyr_moderation` | the log, and the decisions and unlisted tracks that come from it or the first plyr.fm (`track_policies`, `list_policies`, `account_label_policies`) |
-| `plyr_catalog` | which audio plyr.fm holds a copy of (`track_delivery_origins`, `legacy_audio_copies`), which files each track named while it was public and which of them aren't served now (`track_files`, `closed_files`), when a track joined a list (`list_member_adds`, `list_first_seen`), and what the first plyr.fm had that records don't: `legacy_track_links`, `legacy_track_tags`, `legacy_album_covers`, `restored_artist_names` |
+| `plyr_catalog` | which audio plyr.fm holds a copy of (`track_delivery_origins`, `legacy_audio_copies`), which files each track named while it was public and which of them aren't served now (`track_files`, `cover_files`, `closed_files`), and the files its worker was told to serve (`open_files`), when a track joined a list (`list_member_adds`, `list_first_seen`), and what the first plyr.fm had that records don't: `legacy_track_links`, `legacy_track_tags`, `legacy_album_covers`, `restored_artist_names` |
 
 `track_metrics` can't be added up again from receipts: plays from before
 receipts existed are only in the total. A number in an old `/track/123` link must

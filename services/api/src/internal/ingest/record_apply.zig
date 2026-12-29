@@ -129,9 +129,11 @@ pub fn applyOperation(
     conn.commit() catch return error.ProjectionUnavailable;
     open = false;
     // a new track version is not published until its audio is copied and served
-    if (change == .track) {
-        blob_mirror.wake();
-        served_files.wake();
+    if (change == .track) blob_mirror.wake();
+    // so are the covers and pictures these name
+    switch (change) {
+        .track, .list, .profile => served_files.wake(),
+        .like, .comment => {},
     }
 }
 

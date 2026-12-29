@@ -69,12 +69,12 @@ pub const PostgresServedFilesStore = struct {
             break :blk row.get(i64, 0) catch return error.CorruptProjection;
         };
         audio.setServed(file, serve, turn) catch {
-            _ = conn.exec("UPDATE plyr_catalog.closed_files SET failed_at_us = $2 WHERE file_key = $1", .{ file, now_us }) catch |err|
+            _ = conn.exec(if (serve) unopened_query else "UPDATE plyr_catalog.closed_files SET failed_at_us = $2 WHERE file_key = $1", .{ file, now_us }) catch |err|
                 return failed(conn, "file retry", err);
             return .failed;
         };
         _ = conn.exec(if (serve)
-            "DELETE FROM plyr_catalog.closed_files WHERE file_key = $1"
+            opened_query
         else
             "UPDATE plyr_catalog.closed_files SET applied = TRUE, failed_at_us = 0 WHERE file_key = $1", .{file}) catch |err|
             return failed(conn, "file state", err);
@@ -145,14 +145,17 @@ fn failed(conn: *pg.Conn, what: []const u8, err: anyerror) Error {
 // An account that was gone when the table was made is back, so its files are
 // handled like everyone's from here on.
 const returned_query =
+    \\WITH covers AS (UPDATE plyr_catalog.cover_files AS f SET left_behind = FALSE
+    \\  FROM plyr_index.account_availability AS a
+    \\  WHERE f.left_behind AND a.repo_did = f.owner_did AND a.available)
     \\UPDATE plyr_catalog.track_files AS f SET left_behind = FALSE
     \\FROM plyr_index.account_availability AS a
     \\WHERE f.left_behind AND a.repo_did = f.owner_did AND a.available
 ;
 
-/// `used`: a public track plays this file. `unused`: every track that named it
-/// in public is known not to be public now. Neither is a guess: a track record
-/// missing from the index makes both false, and nothing changes.
+/// What names each file, a row for each kind of thing. `used`: something public
+/// does now. `unused`: everything that did is known not to be public now. Neither
+/// is a guess: a record missing from the index makes both false, and nothing changes.
 fn usage(comptime filter: []const u8) []const u8 {
     return
     \\SELECT f.file_key,
@@ -167,41 +170,53 @@ fn usage(comptime filter: []const u8) []const u8 {
     ++ "\n" ++ filter ++ "\nGROUP BY f.file_key\nUNION ALL\n" ++
         // a cover shows while any record that names it exists, whoever may listen
         \\SELECT f.file_key,
-        \\  COALESCE(bool_or(f.current AND a.available AND NOT COALESCE(v.deleted, l.deleted)), FALSE) AS used,
-        \\  bool_and(COALESCE(v.deleted, l.deleted, FALSE) OR COALESCE(NOT a.available, FALSE))
+        \\  COALESCE(bool_or(f.current AND a.available AND NOT COALESCE(v.deleted, l.deleted, p.deleted)), FALSE) AS used,
+        \\  bool_and(COALESCE(v.deleted, l.deleted, p.deleted, FALSE) OR COALESCE(NOT a.available, FALSE))
         \\    AND bool_or(NOT f.left_behind) AS unused
         \\FROM plyr_catalog.cover_files AS f
         \\LEFT JOIN plyr_index.track_records AS v ON v.record_uri = f.record_uri
         \\LEFT JOIN plyr_index.list_records AS l ON l.record_uri = f.record_uri
+        \\LEFT JOIN plyr_index.profile_records AS p ON p.record_uri = f.record_uri
         \\LEFT JOIN plyr_index.account_availability AS a ON a.repo_did = f.owner_did
-    ++ "\n" ++ filter ++ "\nGROUP BY f.file_key";
+    ++ "\n" ++ filter ++ "\nGROUP BY f.file_key\nUNION ALL\n" ++
+        // someone's picture, what they put behind their page, and the atlas's one
+        // sheet of covers. most people's pictures aren't here: the worker reads
+        // those off their own profile (services/audio/src/images.ts, `pictureOf`)
+        \\SELECT f.file_key, TRUE, TRUE FROM (
+        \\  SELECT plyr_catalog.cover_key(avatar_url) AS file_key FROM plyr_index.actor_identities
+        \\    WHERE avatar_url NOT LIKE 'https://cdn.bsky.app/%'
+        \\  UNION ALL SELECT plyr_catalog.cover_key(value #>> '{backdrop,image}') FROM plyr_account.preferences
+        \\  UNION ALL SELECT plyr_catalog.cover_key(body #>> '{sheet,src}') FROM plyr_index.atlas_snapshots) AS f
+    ++ "\n" ++ (if (filter.len == 0) "WHERE f.file_key IS NOT NULL" else filter) ++ "\nUNION ALL\n" ++
+        // a served file no record ever named was one of those three. maps are kept
+        // for an hour by whoever read them, so the last sheet outlives its map a little
+        \\SELECT f.file_key, FALSE, COALESCE((SELECT built_at < now() - interval '2 hours' FROM plyr_index.atlas_snapshots), FALSE)
+        \\FROM (SELECT o.file_key FROM plyr_catalog.open_files AS o
+        \\  WHERE NOT EXISTS (SELECT 1 FROM plyr_catalog.track_files AS t WHERE t.file_key = o.file_key)
+        \\    AND NOT EXISTS (SELECT 1 FROM plyr_catalog.cover_files AS t WHERE t.file_key = o.file_key)) AS f
+    ++ "\n" ++ filter;
 }
 
-/// Someone's picture, or what they put behind their page, can be the same image
-/// as a cover, and is served from the same copy. Only asked about covers about to change.
-const pictured =
-    \\(u.file_key LIKE 'images/%' AND (
-    \\  EXISTS (SELECT 1 FROM plyr_index.actor_identities AS i WHERE plyr_catalog.cover_key(i.avatar_url) = u.file_key)
-    \\  OR EXISTS (SELECT 1 FROM plyr_index.profile_records AS p WHERE NOT p.deleted AND plyr_catalog.cover_key(p.avatar) = u.file_key)
-    \\  OR EXISTS (SELECT 1 FROM plyr_account.preferences AS b WHERE plyr_catalog.cover_key(b.value #>> '{backdrop,image}') = u.file_key)))
-;
+fn disagreeing(comptime column: []const u8, comptime filter: []const u8) []const u8 {
+    return "SELECT " ++ column ++ " FROM (SELECT file_key, bool_or(used) AS used, bool_and(unused) AS unused FROM (\n" ++
+        usage(filter) ++ "\n) AS named GROUP BY file_key) AS u\n" ++
+        \\LEFT JOIN plyr_catalog.closed_files AS c USING (file_key)
+        \\LEFT JOIN plyr_catalog.open_files AS o USING (file_key)
+        \\WHERE (u.used AND NOT COALESCE(o.applied, FALSE) OR NOT u.used AND u.unused AND NOT COALESCE(c.applied, FALSE))
+    ;
+}
 
-const disagrees =
-    "((c.file_key IS NOT NULL AND (u.used OR " ++ pictured ++ "))\n" ++
-    "  OR (u.unused AND (c.file_key IS NULL OR NOT c.applied) AND NOT " ++ pictured ++ "))";
-
-const due_query = "SELECT u.file_key FROM (" ++ usage("") ++ ") AS u\n" ++
-    "LEFT JOIN plyr_catalog.closed_files AS c USING (file_key)\nWHERE " ++ disagrees ++ "\n" ++
-    \\  AND COALESCE(c.failed_at_us, 0) <= $1
-    \\ORDER BY u.used DESC, c.failed_at_us NULLS FIRST, u.file_key
+const due_query = disagreeing("u.file_key", "") ++ "\n" ++
+    \\  AND GREATEST(c.failed_at_us, o.failed_at_us, 0) <= $1
+    \\ORDER BY u.used AND c.file_key IS NOT NULL DESC, u.used DESC, GREATEST(c.failed_at_us, o.failed_at_us, 0), u.file_key
     \\LIMIT $2
 ;
 
-const wanted_query = "SELECT u.used OR " ++ pictured ++ " FROM (" ++ usage("WHERE f.file_key = $1") ++ ") AS u\n" ++
-    "LEFT JOIN plyr_catalog.closed_files AS c USING (file_key)\nWHERE " ++ disagrees;
+const wanted_query = disagreeing("u.used", "WHERE f.file_key = $1");
 
 // Unconfirmed until the worker answers, whichever way it is asked.
 const close_query =
+    \\WITH shut AS (DELETE FROM plyr_catalog.open_files WHERE file_key = $1)
     \\INSERT INTO plyr_catalog.closed_files (file_key) VALUES ($1)
     \\ON CONFLICT (file_key) DO UPDATE SET applied = FALSE
     \\RETURNING nextval('plyr_catalog.file_turns')
@@ -209,9 +224,21 @@ const close_query =
 
 // Needed again, so its 30 days start over if this never reaches the worker.
 const open_query =
-    \\UPDATE plyr_catalog.closed_files SET applied = FALSE, closed_at = now(), unneeded_since = NULL, deleted_at = NULL
-    \\WHERE file_key = $1
-    \\RETURNING nextval('plyr_catalog.file_turns')
+    \\WITH reopened AS (
+    \\  UPDATE plyr_catalog.closed_files SET applied = FALSE, closed_at = now(), unneeded_since = NULL, deleted_at = NULL
+    \\  WHERE file_key = $1)
+    \\SELECT nextval('plyr_catalog.file_turns')
+;
+
+const opened_query =
+    \\WITH reopened AS (DELETE FROM plyr_catalog.closed_files WHERE file_key = $1)
+    \\INSERT INTO plyr_catalog.open_files (file_key, applied) VALUES ($1, TRUE)
+    \\ON CONFLICT (file_key) DO UPDATE SET applied = TRUE, failed_at_us = 0
+;
+
+const unopened_query =
+    \\INSERT INTO plyr_catalog.open_files (file_key, failed_at_us) VALUES ($1, $2)
+    \\ON CONFLICT (file_key) DO UPDATE SET applied = FALSE, failed_at_us = $2
 ;
 
 const recopy_query =
@@ -224,7 +251,7 @@ const recopy_query =
 /// its account deleted. A paused account keeps its files, and so does a record
 /// this index doesn't have. The first plyr.fm's files are never deleted.
 const unneeded =
-    \\(c.applied AND c.file_key NOT LIKE 'old/%'
+    \\(c.applied AND c.file_key NOT LIKE 'old/%' AND c.file_key NOT LIKE 'old-images/%'
     \\  AND EXISTS (SELECT 1 FROM plyr_catalog.track_files AS f WHERE f.file_key = c.file_key
     \\    UNION ALL SELECT 1 FROM plyr_catalog.cover_files AS f WHERE f.file_key = c.file_key)
     \\  AND NOT EXISTS (
@@ -237,9 +264,10 @@ const unneeded =
     \\    SELECT 1 FROM plyr_catalog.cover_files AS f
     \\    LEFT JOIN plyr_index.track_records AS v ON v.record_uri = f.record_uri
     \\    LEFT JOIN plyr_index.list_records AS l ON l.record_uri = f.record_uri
+    \\    LEFT JOIN plyr_index.profile_records AS p ON p.record_uri = f.record_uri
     \\    LEFT JOIN plyr_index.account_availability AS a ON a.repo_did = f.owner_did
     \\    WHERE f.file_key = c.file_key AND (f.left_behind OR NOT COALESCE(a.unavailable_reason = 'deleted'
-    \\      OR a.available AND COALESCE(v.deleted, l.deleted), FALSE))))
+    \\      OR a.available AND COALESCE(v.deleted, l.deleted, p.deleted), FALSE))))
 ;
 
 const unneeded_query =
@@ -304,6 +332,11 @@ const FakeAudio = struct {
 
     fn serves(self: *FakeAudio, file: []const u8) bool {
         return if (self.served.get(file)) |state| state.yes else true;
+    }
+
+    /// Whether the worker serves it once a file needs a yes.
+    fn open(self: *FakeAudio, file: []const u8) bool {
+        return if (self.served.get(file)) |state| state.yes else false;
     }
 
     fn deinit(self: *FakeAudio) void {
@@ -438,16 +471,70 @@ test "a file is served exactly while a public track may use it" {
     defer _ = pool.exec("DROP SCHEMA IF EXISTS plyr_account CASCADE", .{}) catch null;
     _ = try pool.exec("CREATE SCHEMA plyr_account", .{});
     _ = try pool.exec("CREATE TABLE plyr_account.preferences (owner_did text PRIMARY KEY, value jsonb NOT NULL)", .{});
+    _ = try pool.exec("CREATE TABLE plyr_index.atlas_snapshots (id smallint PRIMARY KEY, body jsonb NOT NULL, built_at timestamptz NOT NULL)", .{});
     _ = try pool.exec(@embedFile("migration_0092_cover_files"), .{});
     _ = try pool.exec(@embedFile("migration_0093_closed_files_go"), .{});
+    // the first plyr.fm's pictures: a track's by its folder, an album's only in our table, and an artist's
+    _ = try pool.exec("CREATE TABLE plyr_catalog.legacy_album_covers (record_uri text PRIMARY KEY, cover_url text NOT NULL)", .{});
+    _ = try pool.exec("INSERT INTO plyr_catalog.legacy_album_covers VALUES ('at://did:a/l/old', 'https://pub-308b393655d9474fa790a0ff4200a3ca.r2.dev/album01.png')", .{});
+    _ = try pool.exec("UPDATE plyr_index.track_records SET image_url = 'https://images.plyr.fm/images/song01.jpeg' WHERE record_uri = 'at://did:a/c/1'", .{});
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.list_records (record_uri, record_cid, owner_did, collection, rkey, list_type, name, record_created_at, deleted, commit_rev, indexed_at_us)
+        \\VALUES ('at://did:a/l/old', 'cid', 'did:a', 'l', 'old', 'album', 'album', 'now', FALSE, 'r', 1)
+    , .{});
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.profile_records (record_uri, record_cid, owner_did, collection, rkey, avatar, record_created_at, deleted, commit_rev, indexed_at_us)
+        \\VALUES ('at://did:a/p/self', 'cid', 'did:a', 'p', 'self', 'https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/images/face01_thumb.webp', 'now', FALSE, 'r', 1)
+    , .{});
+    _ = try pool.exec(@embedFile("migration_0094_open_files"), .{});
     try f.sweep();
-    try std.testing.expectEqual(@as(usize, 0), fake.asked);
+    // the worker hears about everything public, and nothing else: the account that is gone keeps its file closed to come
+    for ([_][]const u8{ "audio/" ++ cid_a, "old-images/song01", "old-images/album01", "old-images/face01" }) |file|
+        try std.testing.expect(fake.open(file));
+    try std.testing.expect(!fake.open(media));
+    try std.testing.expectEqual(@as(usize, 4), fake.asked);
+    try f.sweep();
+    try std.testing.expectEqual(@as(usize, 4), fake.asked);
+
+    // each goes when what named it does
+    _ = try pool.exec("UPDATE plyr_index.profile_records SET avatar = 'https://cdn.bsky.app/img/avatar/plain/did:a/bafkreiface@jpeg'", .{});
+    try f.sweep();
+    try std.testing.expect(fake.open("old-images/face01")); // replaced, not gone: as with a track's old audio
+    _ = try pool.exec("UPDATE plyr_index.profile_records SET record_cid = NULL, avatar = NULL, record_created_at = NULL, deleted = TRUE", .{});
+    _ = try pool.exec("UPDATE plyr_index.list_records SET record_cid = NULL, list_type = NULL, name = NULL, record_created_at = NULL, deleted = TRUE", .{});
+    try f.sweep();
+    try std.testing.expect(!fake.open("old-images/face01"));
+    try std.testing.expect(!fake.open("old-images/album01"));
+    try std.testing.expect(fake.open("old-images/song01"));
+
+    // the atlas's sheet: the last one stays while its map may still be in a cache
+    const sheets = [_][]const u8{ "images/bafkrei" ++ @as([52]u8, @splat('e')), "images/bafkrei" ++ @as([52]u8, @splat('f')) };
+    for (sheets) |sheet| {
+        _ = try pool.exec(
+            \\INSERT INTO plyr_index.atlas_snapshots VALUES (1, jsonb_build_object('sheet', jsonb_build_object('src', 'https://media.plyr.fm/' || $1::text)), now())
+            \\ON CONFLICT (id) DO UPDATE SET body = EXCLUDED.body, built_at = now()
+        , .{sheet});
+        try f.sweep();
+        try std.testing.expect(fake.open(sheet));
+    }
+    try std.testing.expect(fake.open(sheets[0]));
+    _ = try pool.exec("UPDATE plyr_index.atlas_snapshots SET built_at = now() - interval '3 hours'", .{});
+    try f.sweep();
+    try std.testing.expect(!fake.open(sheets[0]));
+    try std.testing.expect(fake.open(sheets[1]));
+    // an index being rebuilt has no map, which proves nothing
+    _ = try pool.exec("DELETE FROM plyr_index.atlas_snapshots", .{});
+    try f.sweep();
+    try std.testing.expect(fake.open(sheets[1]));
+    _ = try pool.exec("UPDATE plyr_index.track_records SET image_url = NULL", .{});
 
     // shared by another artist: it stays while either is public
     try f.publish("did:b", "1", "https://media.plyr.fm/audio/" ++ cid_a, null);
     try f.delete("did:a", "1");
     try f.sweep();
-    try std.testing.expectEqual(@as(usize, 0), fake.asked);
+    try std.testing.expect(fake.open("audio/" ++ cid_a));
+    try std.testing.expect(!fake.open("old-images/song01"));
+    fake.asked = 0;
     _ = try pool.exec("UPDATE plyr_index.track_records SET audio_url = NULL, audio_space = 'at://space' WHERE owner_did = 'did:b'", .{});
     try f.sweep();
     try std.testing.expect(!fake.serves("audio/" ++ cid_a));
@@ -636,8 +723,9 @@ test "a file is served exactly while a public track may use it" {
     try std.testing.expectEqual(@as(usize, 0), try f.expire(0));
     try std.testing.expectEqual(@as(usize, 1), try f.expire(keep_days)); // cid_a
     try std.testing.expectEqual(@as(usize, 0), try f.expire(400));
-    var left = (try pool.row("SELECT string_agg(file_key, ' ' ORDER BY file_key) FROM plyr_catalog.closed_files WHERE deleted_at IS NULL", .{})).?;
-    try std.testing.expectEqualStrings(kept ++ " " ++ old, try left.get([]const u8, 0));
+    var left = (try pool.row("SELECT string_agg(file_key, ' ' ORDER BY file_key COLLATE \"C\") FROM plyr_catalog.closed_files WHERE deleted_at IS NULL", .{})).?;
+    // nor does anything the 30 days weren't promised for: the first plyr.fm's pictures, an atlas sheet
+    try std.testing.expectEqualStrings(sheets[0] ++ " " ++ kept ++ " old-images/album01 old-images/face01 old-images/song01 " ++ old, try left.get([]const u8, 0));
     try left.deinit();
 
     // public again after that: served, once the mirror has copied it again

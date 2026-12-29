@@ -6,6 +6,11 @@
 //! stop serving it, and to start again when a public track names it. The bytes
 //! stay, so both directions are one small write.
 //!
+//! The worker hears a yes for every file something public names
+//! (`plyr_catalog.open_files`), so it can refuse the ones it never heard about:
+//! `FILES_NEED_A_YES` in services/audio. Covers, artists' pictures, page
+//! backdrops and the atlas's sheet count as well as tracks.
+//!
 //! 30 days after every track that named a closed file is gone for good, the
 //! worker deletes it. That is off unless `CLOSED_FILES_GO_FROM` holds a date, and
 //! then only for files closed since: the apps before it didn't check that an
@@ -36,13 +41,13 @@ const log = std.log.scoped(.served_files);
 
 const user_agent = "plyr.fm-zig-served-files/0.1 (+https://plyr.fm)";
 const batch_size: u32 = 20;
-/// ingest wakes this for each track change; the sweep finds accounts that came
+/// ingest wakes this for each change; the sweep finds accounts that came
 /// or went, retries, and anything a missed wake left behind
 const sweep_ms: i64 = 30_000;
 
 var woken: Wake = .{};
 
-/// Called by ingest after it projects a track change.
+/// Called by ingest after it projects a change to something that names files.
 pub fn wake() void {
     woken.call();
 }
@@ -92,7 +97,7 @@ fn batch(io: std.Io, allocator: std.mem.Allocator, store: store_module.PostgresS
     var changed: usize = 0;
     for (try store.due(arena.allocator(), try nowMicros(io), batch_size)) |file| {
         switch (try store.settle(file, try nowMicros(io), audio)) {
-            .opened => log.info("serving {s} again", .{file}),
+            .opened => log.info("serving {s}", .{file}),
             .closed => log.info("stopped serving {s}", .{file}),
             .failed, .unchanged => continue,
         }
