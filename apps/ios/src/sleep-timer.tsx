@@ -2,12 +2,13 @@ import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'r
 import { AppState, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { isBroadcast } from '@plyr/next-core/radio';
-import { SLEEP_OFF, setSleepTimer, sleepChoices, sleepDue, sleepLabel, sleepRemaining, type SleepTimer } from '@plyr/next-core/sleep-timer';
+import { SLEEP_OFF, setSleepTimer, sleepDue, sleepLabel, sleepRemaining, type SleepTimer } from '@plyr/next-core/sleep-timer';
 import { ActionRow } from './ActionRow';
 import { useAppearance } from './appearance';
 import { Moon, Timer, X } from './icons';
 import { usePlayback, usePlaybackTime } from './playback';
 import { Sheet, type Anchor } from './Sheet';
+import { SleepSlider } from './SleepSlider';
 import { Text } from './Text';
 
 let timer: SleepTimer = SLEEP_OFF;
@@ -82,16 +83,16 @@ export function SleepTimerRow({ onPress }: { onPress: () => void }) {
   return <ActionRow icon={Moon} label={label} onPress={onPress} />;
 }
 
-/** The timer's choices, and a way to turn it off while one runs. */
+/** Picks how long to play for, or the end of this track, and a way to turn it off while one runs. */
 export function SleepTimerChoices({ track, done }: { track: Track; done: () => void }) {
   const player = usePlayback();
   const current = useSleepTimer();
   const trackEnds = !isBroadcast(track) && (player.status.duration || track.metadata.duration_seconds || 0) > 0;
   // sheet rows sit flush, like the menu's
   return <View style={styles.rows}>
-    {sleepChoices.filter(choice => choice.minutes !== 'track' || trackEnds).map(choice => <ActionRow key={choice.label} icon={Timer}
-      label={choice.minutes === 'track' ? 'pause at the end of this track' : `pause in ${choice.label}`}
-      onPress={() => { setTimer(setSleepTimer(choice, Date.now(), track.id)); done(); }} />)}
+    <SleepSlider initial={current.kind === 'at' ? Math.round((current.deadline - Date.now()) / 60_000) : 30}
+      onPick={minutes => { setTimer(setSleepTimer(minutes, Date.now(), track.id)); done(); }} />
+    {trackEnds && <ActionRow icon={Timer} label="pause at the end of this track" onPress={() => { setTimer(setSleepTimer('track', Date.now(), track.id)); done(); }} />}
     {current.kind !== 'off' && <ActionRow icon={X} label="turn off sleep timer" onPress={() => { setTimer(SLEEP_OFF); done(); }} />}
   </View>;
 }

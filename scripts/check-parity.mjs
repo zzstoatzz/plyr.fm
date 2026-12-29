@@ -30,6 +30,7 @@ const webOnly = new Map([
 
 const iosOnly = new Map([
   ['sleep-timer', 'sleep timer is an iOS app feature (decided 12-14)'],
+  ['sleep-slider', 'part of the iOS sleep timer'],
   ['coachmark', 'one-time hint for the iOS swipe-down gesture'],
   ['home-feed', 'iOS home list hook; web home is a page, not one list'],
   ['home-feed-footer', 'iOS home list spacer'],

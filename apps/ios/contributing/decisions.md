@@ -103,7 +103,8 @@ nate first. Add an entry when a PR settles something.
   launches, and it takes no room in now playing until it runs (nate,
   2026-12-14, after Spotify's music player): now playing's ⋯ (top right, the
   corner the condensed pause takes over on scroll) opens the track menu with
-  "sleep timer" first, offering 15/30/45 minutes, 1 hour or the end of this
+  "sleep timer" first, offering a slider from 5 minutes to 6 hours (2026-12-29;
+  a slow drag counts single minutes, `packages/core/src/sleep-slider.ts`) or the end of this
   track; only a running timer shows, as a moon chip with the minutes left
   beside the ⋯. A live broadcast's ⋯ is just the timer. The timer pauses once and turns itself off, but only after
   playback has actually stopped. The model is `packages/core/src/sleep-timer.ts`; one

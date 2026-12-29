@@ -5,20 +5,10 @@ export type SleepTimer =
   /** Pauses when the track that was playing when it was set finishes. */
   | { kind: 'track'; trackId: string };
 
-export type SleepChoice = { label: string; minutes: number } | { label: string; minutes: 'track' };
-
 export const SLEEP_OFF: SleepTimer = { kind: 'off' };
 
-export const sleepChoices: readonly SleepChoice[] = [
-  { label: '15 minutes', minutes: 15 },
-  { label: '30 minutes', minutes: 30 },
-  { label: '45 minutes', minutes: 45 },
-  { label: '1 hour', minutes: 60 },
-  { label: 'end of this track', minutes: 'track' },
-];
-
-export function setSleepTimer(choice: SleepChoice, now: number, trackId: string | undefined): SleepTimer {
-  if (choice.minutes !== 'track') return { kind: 'at', deadline: now + choice.minutes * 60_000 };
+export function setSleepTimer(choice: number | 'track', now: number, trackId: string | undefined): SleepTimer {
+  if (choice !== 'track') return { kind: 'at', deadline: now + choice * 60_000 };
   return trackId ? { kind: 'track', trackId } : SLEEP_OFF;
 }
 
