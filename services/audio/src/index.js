@@ -36,6 +36,10 @@ const CORS = {
     "accept-ranges, content-length, content-range, etag",
 };
 
+// Props are part of the cache key and cached images never expire: when stored ones change, change this
+// and every address is read from R2 again.
+const images = ctx => ctx.exports.Images({ props: { copies: "picture only" } });
+
 // Cover art and app icons go through this entrypoint so Workers caching (wrangler.toml) answers
 // repeat requests at the edge without running the worker or reading R2.
 export class Images extends WorkerEntrypoint {
@@ -65,7 +69,7 @@ export default {
   async fetch(request, env, ctx) {
     const { pathname, host } = new URL(request.url);
     if (host === "audio.plyr.fm") return oldFile(env.AUDIO, request);
-    if (/^\/(images|apps)\//.test(pathname)) return ctx.exports.Images.fetch(request);
+    if (/^\/(images|apps)\//.test(pathname)) return images(ctx).fetch(request);
     const decided = decidedFile(pathname);
     if (decided) {
       if (request.method !== "PUT") return text(405, "method not allowed", { allow: "PUT" });
@@ -73,7 +77,7 @@ export default {
       const answer = await decide(env.AUDIO, decided, request);
       if (!decided.startsWith("images/") || !answer.ok || await answer.clone().text() !== "no") return answer;
       // not done until the cached copies are gone: the ingester asks again
-      return await ctx.exports.Images.forget(decided.slice("images/".length)) ? answer : text(503, "still cached");
+      return await images(ctx).forget(decided.slice("images/".length)) ? answer : text(503, "still cached");
     }
     const file = request.method === "GET" || request.method === "HEAD" ? fileAt(pathname) : null;
     if (!file) return route(request, env, ctx);

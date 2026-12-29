@@ -5,14 +5,16 @@
  *
  * A PDS serves the full-size original (often a 12-megapixel phone photo) and can drop a blob nothing references any
  * more, so the API points covers here instead. On a miss the worker fetches the blob from the owner's PDS, keeps it
- * only if the bytes hash to the CID, and stores it in R2 for good; sized WebP variants are made once and stored beside
- * it. The CID fixes the bytes, so anyone may trigger the copy: the most it can store is an image some repo published.
+ * only if the bytes hash to the CID, and stores the picture alone in R2 for good, whichever app uploaded it; sized WebP
+ * variants are made from that once and stored beside it. The CID fixes the bytes, so anyone may trigger the copy: the
+ * most it can store is an image some repo published.
  *
  * An avatar CID goes stale when its owner changes their avatar between identity refreshes, and the PDS drops the old
  * blob. With `avatar=1` such a miss answers with the owner's current avatar (their `app.bsky.actor.profile/self`, same
  * verified copy), sized, and cached only briefly, so a stale avatar still loads at the size it's drawn.
  */
 
+import { pictureOnly } from "../../../packages/core/src/publishing/image-metadata.ts";
 import { pds } from "./genres.ts";
 
 export interface ImageEnv {
@@ -111,12 +113,14 @@ async function stored(env: ImageEnv, cid: string, did: string | null, get: Fetch
   if (!did) return null;
   const digest = cidDigestHex(cid);
   if (!digest) return null;
-  const bytes = await fetchBlob(did, cid, get);
-  if (!bytes) return null;
-  if (hex(await crypto.subtle.digest("SHA-256", bytes)) !== digest) return null;
-  const contentType = sniff(new Uint8Array(bytes));
+  const blob = await fetchBlob(did, cid, get);
+  if (!blob) return null;
+  if (hex(await crypto.subtle.digest("SHA-256", blob)) !== digest) return null;
+  const contentType = sniff(new Uint8Array(blob));
   if (!contentType) return null;
-  await env.IMAGES.put(key, bytes, { sha256: digest, httpMetadata: { contentType, cacheControl: IMMUTABLE } });
+  // a file too damaged to take apart is served as it is: a browser may still draw it
+  const bytes = pictureOnly(new Uint8Array(blob))?.slice().buffer ?? blob;
+  await env.IMAGES.put(key, bytes, { httpMetadata: { contentType, cacheControl: IMMUTABLE } });
   return { bytes, contentType };
 }
 

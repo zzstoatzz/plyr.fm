@@ -18,10 +18,11 @@ const purged: string[] = [];
 let purges = true;
 const later: Promise<unknown>[] = [];
 const context = { waitUntil: (work: Promise<unknown>) => { later.push(work); }, exports: {} as { Images?: unknown } };
-context.exports.Images = new Images({
+const covers = new Images({
   ...context,
   cache: { purge: async ({ tags }: { tags: string[] }) => { if (purges) purged.push(...tags); return { success: purges, errors: [] }; } },
 }, env);
+context.exports.Images = () => covers;
 
 const ask = (path: string, init?: RequestInit) =>
   worker.fetch(new Request(`https://media.example/${path}`, init), { ...env, UPLOAD_TOKEN: token }, context) as Promise<Response>;

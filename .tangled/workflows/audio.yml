@@ -7,6 +7,7 @@ when:
       - "services/audio/**/*[!d]"
       - "packages/core/src/audio-format.ts"
       - "packages/core/src/audio-format.gen.ts"
+      - "packages/core/src/publishing/image-metadata.ts"
       - ".tangled/workflows/audio.yml"
   - event: push
     branch: main
@@ -14,6 +15,7 @@ when:
       - "services/audio/**/*[!d]"
       - "packages/core/src/audio-format.ts"
       - "packages/core/src/audio-format.gen.ts"
+      - "packages/core/src/publishing/image-metadata.ts"
       - ".tangled/workflows/audio.yml"
   - event: manual
 

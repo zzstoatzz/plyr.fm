@@ -58,6 +58,26 @@ test("copies a verified cover off the PDS once, then serves it from R2", async (
   expect(calls.filter(url => url.includes("getBlob")).length).toBe(1);
 });
 
+test("keeps and serves only the picture, and sizes it from that", async () => {
+  const chunk = (type: string, ...data: number[]) => [0, 0, 0, data.length, ...new TextEncoder().encode(type), ...data, 0, 0, 0, 0];
+  const file = (...extra: number[]) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk("IHDR", 0, 0, 0, 1), ...extra, ...chunk("IDAT", 7), ...chunk("IEND")]);
+  const picture = file(), uploaded = file(...chunk("tEXt", 1, 2, 3));
+  const cid = await cidFor(uploaded);
+  const resized: Uint8Array[] = [];
+  const IMAGES_API = {
+    input: (stream: ReadableStream) => ({ transform: () => ({ output: async () => {
+      resized.push(new Uint8Array(await new Response(stream).arrayBuffer()));
+      return { response: () => new Response("webp") };
+    } }) }),
+  };
+  const env = { IMAGES: bucket(), IMAGES_API };
+  await routeImages(new Request(`https://w.example/images/${cid}?did=${did}&w=320`), env as never, pdsServing(uploaded));
+  const full = await routeImages(new Request(`https://w.example/images/${cid}?did=${did}`), env as never, pdsServing(uploaded));
+  expect(resized).toEqual([picture]);
+  expect(new Uint8Array(await full!.arrayBuffer())).toEqual(picture);
+  expect(new Uint8Array(env.IMAGES.objects.get(`images/${cid}`)!.bytes)).toEqual(picture);
+});
+
 test("follows a PDS getBlob redirect to its blob store (Bluesky hosts answer 307)", async () => {
   const cid = await cidFor(png);
   const env = { IMAGES: bucket() };
