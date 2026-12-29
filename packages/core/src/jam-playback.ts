@@ -1,6 +1,6 @@
 import { PlainError, sayFailure } from './plain-error.ts';
 import type { Track } from './api.ts';
-import { JamConnection, jamPosition, type JamConnectionOptions, type JamIntent, type JamPhase, type JamQueueEdit, type JamState, type JamTrack } from './jam-connection.ts';
+import { JamConnection, jamPosition, type JamConnectionOptions, type JamIntent, type JamLook, type JamPeople, type JamPhase, type JamQueueEdit, type JamState, type JamTrack } from './jam-connection.ts';
 
 export interface JamPlaybackTarget {
   queue: Track[];
@@ -27,6 +27,8 @@ export interface ActiveJam {
   state?: JamState;
   pendingSeekMs?: number;
   error?: string;
+  /** who is in it right now; undefined until the coordinator says */
+  here?: JamPeople;
 }
 
 export function jamTrack(track: Track, mediaDuration?: number): JamTrack | null {
@@ -154,6 +156,9 @@ export function createJamPlayback(options: JamPlaybackOptions) {
           if (request !== generation || connection !== session) continue;
           const sameOccurrence = () => connection.state?.epoch === work.state.epoch && connection.state?.occurrence === work.state.occurrence;
           if (!sameOccurrence()) continue;
+          // a jam started from what's playing, or joined while hearing the same track, takes over the sound without a gap
+          const adopted = !occurrence && target().ready && target().current?.id === track.id;
+          if (adopted) occurrence = `${work.state.epoch}/${work.state.occurrence}`;
           const changed = occurrence !== `${work.state.epoch}/${work.state.occurrence}` || target().current?.id !== track.id;
           if (changed || !target().ready) {
             occurrence = `${work.state.epoch}/${work.state.occurrence}`;
@@ -168,7 +173,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
           }
           const state = connection.state!;
           const position = (active?.pendingSeekMs ?? jamPosition(state, connection.clock.serverNow())) / 1000;
-          if (changed || Math.abs(target().position() - position) > (work.force ? 0.08 : 0.35)) await target().seek(position);
+          if (changed || Math.abs(target().position() - position) > (work.force && !adopted ? 0.08 : 0.35)) await target().seek(position);
           if (request !== generation || connection !== session || !sameOccurrence()) continue;
           // The seek preview stays up until the local audio has landed on the room's echo of it, not just until
           // the echo arrives: dropping it earlier shows the old position (and the old chapter) for a moment.
@@ -242,6 +247,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
         }
         if (connection.state && ['applied', 'noop', 'duplicate'].includes(outcome)) synchronize(connection.state, false, connection);
       },
+      onPeople: here => { if (connection === session) update({ here }); },
       onPhase: phase => {
         if (connection !== session) return;
         if (phase !== 'connected') optimisticPlaying = undefined;
@@ -251,6 +257,10 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     });
     session = connection;
     void connection.connect();
+  }
+
+  function pickLook(look: JamLook) {
+    if (active?.here && session?.pickLook(look)) update({ here: { ...active.here, look } });
   }
 
   function command(intent: JamIntent, expected?: JamState) {
@@ -359,6 +369,6 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     fetching.clear();
   }
 
-  return { join, leave, command, replaceQueue, editQueue, enqueue, playNext, toggle, setPlaying, active: () => !!active,
+  return { join, leave, command, pickLook, replaceQueue, editQueue, enqueue, playNext, toggle, setPlaying, active: () => !!active,
     state: () => active?.state, observe, setAccount, close };
 }

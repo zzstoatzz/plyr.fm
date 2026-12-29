@@ -58,6 +58,10 @@ export type PersonalQueueIntent = DurableQueueEdit
 
 export type PlaybackIntent = JamIntent | PersonalQueueIntent;
 export type Pending = PlaybackIntent & { id: string; epoch: string; expectedRevision: number; occurrence: number; expectedOutput?: string | null };
+/** `people` are DIDs, and names the first 50 of `count`. */
+export interface JamPeople { people: string[]; count: number; look?: JamLook }
+/** How a jam's page draws its people. The host picks for everyone. */
+export type JamLook = 'faces' | 'marbles';
 export type JamPhase = 'connecting' | 'connected' | 'reconnecting' | 'closed';
 export interface JamSocket {
   readyState: number;
@@ -134,6 +138,8 @@ export interface JamConnectionOptions {
   now?: () => number;
   onState: (state: JamState, force: boolean) => void;
   onPhase: (phase: JamPhase) => void;
+  /** Everyone in the jam, in the order they came in. Older coordinators never say. */
+  onPeople?: (people: JamPeople) => void;
   /** The socket's close code and reason, and whether it opened first; for diagnostics. */
   onClose?: (code: number, reason: string, opened: boolean) => void;
   onError: (message: string) => void;
@@ -218,6 +224,11 @@ export class JamConnection {
             if (sent !== undefined) { this.clock.observe(message.serverTimeMs, sent); this.pings.delete(message.id); }
             return;
           }
+          if (message.type === 'people') {
+            const { people, count, look } = message;
+            if (Array.isArray(people) && people.every(did => typeof did === 'string') && Number.isSafeInteger(count)) this.options.onPeople?.({ people, count: count as number, ...(look === 'faces' || look === 'marbles' ? { look } : {}) });
+            return;
+          }
           if (typeof message.serverTimeMs === 'number') this.clock.observe(message.serverTimeMs);
           if (isJamState(message.state)) {
             // a queue saved before short track ids still names tracks by the long form
@@ -264,6 +275,13 @@ export class JamConnection {
 
   command(intent: PlaybackIntent, expected?: Pick<JamState, 'epoch' | 'revision' | 'occurrence'>): boolean {
     return this.submit(intent, expected);
+  }
+
+  /** Only the host's pick counts; everyone hears it with who is here. */
+  pickLook(look: JamLook) {
+    if (this.closed || this.socket?.readyState !== 1) return false;
+    this.socket.send(JSON.stringify({ type: 'look', look }));
+    return true;
   }
 
   editQueue(edit: JamQueueEdit): boolean {

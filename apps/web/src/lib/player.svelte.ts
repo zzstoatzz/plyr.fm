@@ -12,7 +12,7 @@ import { canShuffle } from '@plyr/next-core/queue-state';
 import { keepPlayingSource } from '@plyr/next-core/keep-playing';
 import { blockedSet } from './blocked-accounts';
 import type { createJamPlayback, ActiveJam } from '@plyr/next-core/jam-playback';
-import type { JamIntent } from '@plyr/next-core/jam-connection';
+import type { JamIntent, JamLook } from '@plyr/next-core/jam-connection';
 import { PlayOutbox } from '@plyr/next-core/play-outbox';
 import { playMetrics } from '@plyr/next-core/play-metrics';
 import { artistName } from '@plyr/next-core/artist-name';
@@ -338,7 +338,7 @@ class Player {
 		this.#dropRadio();
 	}
 
-	async joinJam(room: Pick<ActiveJam, 'host' | 'key'>, admit: () => Promise<{ ticket: string; websocketUrl: string }>, guard: () => void) {
+	async joinJam(room: Pick<ActiveJam, 'host' | 'key'>, admit: () => Promise<{ ticket: string; websocketUrl: string }>, guard: () => void, keepSound = false) {
 		const account = auth.getAuth();
 		if (!account.did || !account.agent || !account.jamSpace) throw new PlainError('enable jams to join this room.');
 		if (this.privateMode) throw new PlainError('play a public track before joining a jam.');
@@ -367,7 +367,7 @@ class Player {
 		});
 		this.repeat = 'off';
 		this.#startAt = undefined;
-		this.#dropMedia();
+		if (!keepSound) this.#dropMedia();
 		this.#jam.join({ ...room, admit });
 	}
 
@@ -387,6 +387,9 @@ class Player {
 		if (intent.action === 'play' || intent.action === 'pause') this.#jam?.setPlaying(intent.action === 'play', this.jam?.state);
 		else this.#jam?.command(intent);
 	}
+
+	/** the host's pick of how everyone sees the people in the jam */
+	pickJamLook(look: JamLook) { this.#jam?.pickLook(look); }
 
 	/** `listening` false tunes in paused: a shared station link shows what's on and waits for the tap browsers require. */
 	startRadio(station: RadioStation, leave: () => void, listening = true) {

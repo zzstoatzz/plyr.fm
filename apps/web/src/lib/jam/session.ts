@@ -25,8 +25,8 @@ export async function startJam({ open, guest }: { open?: boolean; guest?: JamGue
 	if (!seed) throw new PlainError('this track can’t be shared in a jam.');
 	await openJamSpace(space, seed, { open, guest: guest?.did, check });
 	hosting.started(room, { open, guest });
-	const now = capture() ?? seed; // the music kept going while the space was made
-	await player.joinJam(room, () => { check(); return joinJam({ agent }, room.host, room.key, now); }, check);
+	// the music kept going while the space was made, and goes on into the jam
+	await player.joinJam(room, () => { check(); return joinJam({ agent }, room.host, room.key, () => capture() ?? seed); }, check, true);
 }
 
 export async function inviteToJam(key: string, guest: JamGuest) {

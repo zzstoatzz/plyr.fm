@@ -51,9 +51,9 @@ async function person(browser, accounts, handle, port, view) {
     return route.fulfill({ json: { data: call === 'listTracks' ? catalog : [], has_more: false } });
   });
   const local = 'http://127.0.0.1:' + port;
-  await context.route(coordinator + '/v1/jams/join', async route => {
+  await context.route(url => url.origin === coordinator && ['/v1/jams/join', '/v1/jams/door'].includes(url.pathname), async route => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    const response = await fetch(local + '/v1/jams/join', { method: 'POST', headers: { 'content-type': 'application/json', origin: site }, body: route.request().postData() });
+    const response = await fetch(local + new URL(route.request().url()).pathname, { method: 'POST', headers: { 'content-type': 'application/json', origin: site }, body: route.request().postData() });
     await route.fulfill({ status: response.status, contentType: 'application/json', headers: cors, body: await response.text() });
   });
   await context.routeWebSocket(url => url.host === 'jams.next.plyr.fm', socket => {
@@ -105,6 +105,8 @@ async function main() {
     assert.match(link.pathname, /^\/jam\//);
 
     await Promise.all([guest, stranger].map(({ page }) => page.goto(link.href)));
+    await guest.page.getByRole('heading', { name: 'ana’s jam' }).waitFor();
+    assert.equal(await guest.page.getByText(/playing now|listening together/).count(), 0, 'signed out, the invite only says whose jam it is');
     await Promise.all([guest, stranger].map(async (item, at) => {
       await item.page.getByRole('link', { name: 'sign in to join' }).click();
       await authorizeFixture(item.page, accounts, [bo, cy][at]);
@@ -113,15 +115,34 @@ async function main() {
     await sounding(guest.page);
     console.log('invited guest joined from the link and hears the jam, on another server');
     await stranger.page.getByRole('alert').getByText('check that the host invited this account.').waitFor();
+    await stranger.page.reload();
+    await stranger.page.getByText('this account isn’t invited yet. ask ana to let you in.').waitFor();
+    assert.equal(await stranger.page.getByText('playing now').count(), 0, 'nobody uninvited learns what’s on');
     console.log('someone uninvited was kept out');
 
     await sheet.getByRole('button', { name: 'invite someone' }).click();
     await sheet.getByRole('button', { name: 'let anyone with the link join' }).click();
     await sheet.getByText('anyone with the link can join', { exact: true }).waitFor();
-    await stranger.page.getByRole('button', { name: 'join jam', exact: true }).click();
+    await stranger.page.reload();
+    await stranger.page.getByText('2 people are listening together').waitFor();
+    await stranger.page.getByText('playing now').waitFor();
+    console.log('at the door: who is there and what is on, only for someone let in');
+    await stranger.page.getByRole('button', { name: 'join', exact: true }).click();
     await stranger.page.getByText('ana is hosting', { exact: true }).waitFor();
     await sounding(stranger.page);
     console.log('they joined once the jam was public');
+
+    await host.page.keyboard.press('Escape');
+    await host.page.goto(link.href);
+    await host.page.getByRole('button', { name: 'back to your jam' }).click();
+    const everyone = page => page.getByRole('list', { name: '3 in this jam' });
+    await Promise.all([host, guest, stranger].map(({ page }) => everyone(page).waitFor()));
+    assert.equal(await guest.page.getByRole('button', { name: /show everyone as/ }).count(), 0, 'only the host picks');
+    await host.page.getByRole('button', { name: 'show everyone as marbles' }).click();
+    await Promise.all([host, guest, stranger].map(({ page }) => page.locator('.bowl').waitFor()));
+    await host.page.getByRole('button', { name: 'show everyone as faces' }).click();
+    await Promise.all([host, guest, stranger].map(({ page }) => page.locator('.bowl').waitFor({ state: 'detached' })));
+    console.log('the host turned everyone into marbles and back, across two servers');
 
     await stranger.page.getByTestId('player-dock').getByRole('button', { name: 'Pause', exact: true }).click();
     await Promise.all([host, guest, stranger].map(({ page }) => silent(page)));

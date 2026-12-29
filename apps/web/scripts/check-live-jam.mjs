@@ -179,7 +179,7 @@ try {
   guestConsented = true;
   step('joining automatically after the guest signs in');
   await guestPage.waitForURL(room);
-  await guestPage.getByText('jam is live', { exact: true }).waitFor();
+  await guestPage.getByText(/can join$|is hosting$|is invited yet$/).waitFor();
   await guestPage.getByText(/ is hosting$/).waitFor();
   await guestPage.getByTestId('player-dock').getByText(track, { exact: true }).waitFor();
   const unlock = guestPage.getByRole('button', { name: 'play audio on this device' });
@@ -200,16 +200,16 @@ try {
   await guestPage.getByTestId('player-dock').getByRole('button', { name: 'Play', exact: true }).waitFor();
   await guestPage.waitForFunction(() => window.testAudio.every(audio => audio.paused));
   await guestPage.goto(room);
-  await guestPage.getByRole('button', { name: 'join jam', exact: true }).click();
-  await guestPage.getByText('jam is live', { exact: true }).waitFor();
+  await guestPage.getByRole('button', { name: 'join', exact: true }).click();
+  await guestPage.getByText(/can join$|is hosting$|is invited yet$/).waitFor();
   await guestPage.getByRole('button', { name: 'leave jam', exact: true }).click();
-  await guestPage.getByRole('button', { name: 'join jam', exact: true }).waitFor();
-  await guestPage.getByRole('button', { name: 'join jam', exact: true }).click();
-  await guestPage.getByText('jam is live', { exact: true }).waitFor();
+  await guestPage.getByRole('button', { name: 'join', exact: true }).waitFor();
+  await guestPage.getByRole('button', { name: 'join', exact: true }).click();
+  await guestPage.getByText(/can join$|is hosting$|is invited yet$/).waitFor();
   await guestPage.getByTestId('player-dock').getByRole('button', { name: 'Play', exact: true }).waitFor();
   await guestPage.getByRole('button', { name: 'leave jam', exact: true }).click();
   await hostQueue.getByRole('button', { name: 'Open jam', exact: true }).click();
-  await sheet.getByRole('button', { name: 'leave jam', exact: true }).click();
+  await hostPage.getByRole('button', { name: 'leave jam', exact: true }).click();
 } catch (error) {
   if (stage === 'decoding audio in the host browser') {
     const media = await hostClient.page.evaluate(() => window.testAudio.map(audio => ({

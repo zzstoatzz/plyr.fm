@@ -9,7 +9,8 @@
 	let did = $state(auth.getAuth().did);
 	let adding = $state(false);
 	onMount(() => auth.subscribe(() => { did = auth.getAuth().did; }));
-	export function show() { adding = false; sheet.show(); }
+	/** `inviting`: straight to letting someone in */
+	export function show(inviting = false) { adding = inviting; sheet.show(); }
 </script>
 
 <Sheet bind:this={sheet} title={!player.jam ? 'start a jam' : adding ? 'invite someone' : player.jam.host === did ? 'your jam' : 'you’re in a jam'}>

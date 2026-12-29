@@ -5,6 +5,8 @@ import { createGatedAudio, type SpaceAudioSdk, type SpaceAudioTransport } from '
 import { didDocument, pdsEndpoint } from './identity.ts';
 import { spaceXrpcBody, spaceXrpcPath, toSpaceWire } from './space-address.ts';
 import { postCoordinator } from './coordinator-post.ts';
+import type { JamPeople } from './jam-connection.ts';
+import { canonicalId } from './record-ids.ts';
 
 export interface InitialJam {
   queue: { id: string; uri: string; cid: string; durationMs: number }[];
@@ -12,6 +14,9 @@ export interface InitialJam {
   playing?: boolean;
   positionMs?: number;
 }
+
+/** What someone who may come in sees before they do. */
+export interface JamDoor { here: JamPeople; /** the id of the track that's on */ track?: string; playing: boolean }
 
 export class JamNotStarted extends Error {}
 export class JamAccessDenied extends Error {}
@@ -114,8 +119,8 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
     };
   }
 
-  /** `headers` carries the native Origin the coordinator binds the ticket to; browsers send their own. */
-  async function joinJam(auth: Pick<Auth<unknown>, 'agent'>, host: Did, key: string, initial?: InitialJam, headers: Record<string, string> = {}): Promise<{ ticket: string; websocketUrl: string }> {
+  /** Asks the coordinator something about a jam, with the account's proof that it may come in. `more` is read last, so a jam starts where the sound is by then. */
+  async function ask(path: 'join' | 'door', auth: Pick<Auth<unknown>, 'agent'>, host: Did, key: string, headers: Record<string, string>, more?: () => object) {
     if (!auth.agent) throw new PlainError('sign in to join this jam');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
@@ -131,20 +136,36 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
       const serviceBody = await service.json() as { token?: unknown };
       const delegationBody = await delegation.json() as { token?: unknown };
       if (typeof serviceBody.token !== 'string' || typeof delegationBody.token !== 'string') throw new PlainError('could not authorize this jam');
-      const response = await postCoordinator(`${JAM_COORDINATOR_URL}/v1/jams/join`, {
+      const response = await postCoordinator(`${JAM_COORDINATOR_URL}/v1/jams/${path}`, {
         headers: { 'content-type': 'application/json', ...headers }, signal: controller.signal,
-        body: JSON.stringify({ host, key, serviceToken: serviceBody.token, delegationToken: delegationBody.token, initial })
+        body: JSON.stringify({ host, key, serviceToken: serviceBody.token, delegationToken: delegationBody.token, ...more?.() })
       });
-      const body = await response.json() as { ticket?: unknown; error?: { message?: string } };
+      const body: unknown = await response.json();
       if (response.status === 409) throw new JamNotStarted('the host hasn’t started this jam yet.');
       if (response.status === 403) throw new JamAccessDenied('your account cannot access this jam');
-      if (!response.ok || typeof body.ticket !== 'string') throw new PlainError('could not connect to this jam');
-      const socket = new URL('/v1/jams/socket', JAM_COORDINATOR_URL);
-      socket.protocol = socket.protocol === 'https:' ? 'wss:' : 'ws:';
-      socket.searchParams.set('ticket', body.ticket);
-      return { ticket: body.ticket, websocketUrl: socket.toString() };
+      if (!response.ok || !body || typeof body !== 'object') throw new PlainError('could not connect to this jam');
+      return body;
     } finally { clearTimeout(timer); }
   }
 
-  return { jamSpace, joinJam };
+  /** `headers` carries the native Origin the coordinator binds the ticket to; browsers send their own. */
+  async function joinJam(auth: Pick<Auth<unknown>, 'agent'>, host: Did, key: string, initial?: InitialJam | (() => InitialJam), headers: Record<string, string> = {}): Promise<{ ticket: string; websocketUrl: string }> {
+    const body = await ask('join', auth, host, key, headers, () => ({ initial: typeof initial === 'function' ? initial() : initial }));
+    if (!('ticket' in body) || typeof body.ticket !== 'string') throw new PlainError('could not connect to this jam');
+    const socket = new URL('/v1/jams/socket', JAM_COORDINATOR_URL);
+    socket.protocol = socket.protocol === 'https:' ? 'wss:' : 'ws:';
+    socket.searchParams.set('ticket', body.ticket);
+    return { ticket: body.ticket, websocketUrl: socket.toString() };
+  }
+
+  /** Who is in a jam and what's on, for an account it lets in, before joining. */
+  async function atTheDoor(auth: Pick<Auth<unknown>, 'agent'>, host: Did, key: string, headers: Record<string, string> = {}): Promise<JamDoor> {
+    const body = await ask('door', auth, host, key, headers);
+    if (!('people' in body) || !Array.isArray(body.people) || !body.people.every(did => typeof did === 'string')
+      || !('count' in body) || typeof body.count !== 'number') throw new PlainError('could not read this jam');
+    return { here: { people: body.people, count: body.count }, ...('track' in body && typeof body.track === 'string' ? { track: canonicalId(body.track) } : {}),
+      playing: 'playing' in body && body.playing === true };
+  }
+
+  return { jamSpace, joinJam, atTheDoor };
 }

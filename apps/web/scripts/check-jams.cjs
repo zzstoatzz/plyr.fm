@@ -200,8 +200,8 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
       revisedTrack = false;
       state = undefined;
       await hostPage.goto(activeRoom);
-      await hostPage.getByRole('button', { name: 'join jam', exact: true }).click();
-      await hostPage.getByText('jam is live', { exact: true }).waitFor();
+      await hostPage.getByRole('button', { name: 'back to your jam', exact: true }).click();
+      await hostPage.getByText(/can join$|is hosting$|is invited yet$/).waitFor();
       assert.equal(state.queue[0].durationMs, 240_000, 'cold recovery probes the original audio duration');
       return;
     }
@@ -225,7 +225,7 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
     await authorizeFixture(guestPage, accounts, guest);
     await guestPage.waitForURL(room);
     await admitting;
-    await guestPage.getByRole('button', { name: 'joining jam…', exact: true }).waitFor();
+    await guestPage.getByRole('button', { name: 'joining…', exact: true }).waitFor();
     await fs.mkdir(output, { recursive: true });
     await guestPage.screenshot({ path: path.join(output, '390-dark-guest-joining.png') });
     guestAdmission.resolve();
@@ -235,10 +235,10 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
     await guestDock.getByText(catalog[1].metadata.title).waitFor();
     const guestPosition = guestDock.getByRole('slider', { name: 'Playback position' });
     assert.equal(await guestPosition.inputValue(), '34');
-    await guestPage.getByRole('button', { name: 'join jam', exact: true }).click();
+    await guestPage.getByRole('button', { name: 'join', exact: true }).click();
     await guestPage.getByRole('alert').getByText('check that the host invited this account.').waitFor();
-    await guestPage.getByRole('button', { name: 'join jam', exact: true }).click();
-    await guestPage.getByText('jam is live', { exact: true }).waitFor();
+    await guestPage.getByRole('button', { name: 'join', exact: true }).click();
+    await guestPage.getByText(/can join$|is hosting$|is invited yet$/).waitFor();
     assert.equal(joins, 2);
     assert.equal(await guestPosition.isDisabled(), true);
     await hostDock.getByRole('button', { name: 'Play', exact: true }).click();
@@ -268,20 +268,20 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
     await guestPage.getByRole('region', { name: 'up next' }).getByRole('button', { name: 'Play ' + catalog[1].metadata.title }).click();
     await guestPage.getByRole('region', { name: 'now playing', exact: true }).getByRole('button', { name: 'Pause ' + catalog[1].metadata.title }).waitFor();
     await guestPage.getByRole('button', { name: 'Open jam' }).click();
-    const joined = guestPage.getByRole('dialog', { name: 'you’re in a jam' });
-    await joined.getByText(/is hosting$/).waitFor();
+    await guestPage.waitForURL(room);
+    await guestPage.getByText(/is hosting$/).waitFor();
 
     await fs.mkdir(output, { recursive: true });
     await hostPage.screenshot({ path: path.join(output, '1280-light-host.png') });
     await guestPage.screenshot({ path: path.join(output, '390-dark-guest.png') });
-    await joined.getByRole('button', { name: 'leave jam' }).click();
-    await joined.waitFor({ state: 'hidden' });
+    await guestPage.getByRole('button', { name: 'leave jam' }).click();
+    await guestPage.getByRole('button', { name: 'join', exact: true }).waitFor();
     await guestDock.getByText(catalog[1].metadata.title).waitFor();
     assert.equal(await guestPosition.inputValue(), '34');
     await guestDock.getByRole('button', { name: 'Play', exact: true }).waitFor();
     await hostPage.goto(room);
-    await hostPage.getByRole('button', { name: 'join jam', exact: true }).click();
-    await hostPage.getByText('jam is live', { exact: true }).waitFor();
+    await hostPage.getByRole('button', { name: 'back to your jam', exact: true }).click();
+    await hostPage.getByText(/can join$|is hosting$|is invited yet$/).waitFor();
     assert.equal(joins, 4);
     assert.deepEqual(commands.map(command => command.action), ['pause', 'play', 'pause', 'seek', 'replaceQueue', 'replaceQueue', 'selectTrack']);
     // each load turns keep playing back on; nothing else reaches the personal queue

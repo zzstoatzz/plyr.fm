@@ -6,7 +6,7 @@ import { isSpaceAtUriString } from '@atproto/syntax';
 import { createJamSpace } from '@plyr/next-core/jam-space';
 import { authConfig } from './auth-config';
 
-export const { jamSpace, joinJam } = createJamSpace<P256Keypair, LexMap>(authConfig, {
+export const { jamSpace, joinJam, atTheDoor } = createJamSpace<P256Keypair, LexMap>(authConfig, {
   isSpaceAtUriString, createSpaceSigHeaders, encapsulate, formatMacRequest, parseSpaceToken,
   RECORD_MAC_PROFILE, verifyRecord, isCid, isLexMap, lexParse
 });

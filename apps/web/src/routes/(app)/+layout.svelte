@@ -11,6 +11,7 @@
 	import { holdPage } from '$lib/ui/hold-page';
 	import { closeOnlyTap } from '$lib/listening/popover';
 	import Toasts from '$lib/ui/Toasts.svelte';
+	import JamArrivals from '$lib/jam/JamArrivals.svelte';
 	import PlayRefusalToast from '$lib/listening/PlayRefusalToast.svelte';
 	import LinksMenu from '$lib/LinksMenu.svelte';
 	import { mountPrefs, restorePrefs } from '$lib/prefs.svelte';
@@ -395,6 +396,7 @@
 {/if}
 
 <Toasts />
+<JamArrivals />
 <PlayRefusalToast />
 {#if player.current}
 	{#await import('$lib/PlayerDock.svelte') then { default: Dock }}<Dock onQueue={toggleQueue} {queuePage} {pull} />{/await}

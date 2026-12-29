@@ -12,7 +12,11 @@
 	import { audioDuration } from '$lib/media/file-duration';
 	import { playbackSource } from '$lib/media/playback-source';
 	import { player } from '$lib/player.svelte';
-	import JamPanel from '$lib/jam/JamPanel.svelte';
+	import JamLive from '$lib/jam/JamLive.svelte';
+	import JamInvite from '$lib/jam/JamInvite.svelte';
+	import { faces } from '$lib/account/faces.svelte';
+	import type { JamPeople } from '@plyr/next-core/jam-connection';
+	import type { Track } from '@plyr/next-core/api';
 	import Loading from '$lib/ui/Loading.svelte';
 
 	let account = $state.raw(auth.getAuth());
@@ -24,6 +28,42 @@
 	const loginReturn = $derived(link + '?join=1');
 	const host = $derived(!!room && room.host === account.did);
 	const currentJam = $derived(player.jam && player.jam.host === room?.host && player.jam.key === room.key ? player.jam : undefined);
+	const hostName = $derived(room ? faces[room.host]?.name : undefined);
+	let door = $state.raw<{ here: JamPeople; now?: Track }>();
+	let over = $state(false), uninvited = $state(false);
+	const line = $derived(over ? 'the music stopped and everyone went home.'
+		: account.ready && account.did && !account.jamSpace ? 'let plyr.fm join jams with this account first.'
+		: uninvited ? `this account isn’t invited yet. ask ${hostName ?? 'the host'} to let you in.`
+		: !door ? 'listen along together on plyr.fm'
+		: door.here.count > 1 ? `${door.here.count} people are listening together`
+		: door.here.count === 1 ? 'come and listen along' : 'nobody’s in here right now.');
+	// someone the host let in sees who's there and what's on before they join, kept up to date while they decide
+	$effect(() => {
+		const at = room, { did, agent, jamSpace } = account;
+		door = undefined; over = uninvited = false;
+		if (!at || !did || !agent || !jamSpace || currentJam || joinAfterLogin) return;
+		let left = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const look = async () => {
+			try {
+				const { atTheDoor } = await import('$lib/jam-space');
+				const seen = await atTheDoor({ agent }, at.host, at.key);
+				const now = !seen.track ? undefined : door?.now?.id === seen.track ? door.now : await api.track(seen.track).catch(() => undefined);
+				if (!left) { door = { here: seen.here, now }; over = uninvited = false; }
+			} catch (error) {
+				// anything else: the page still says whose jam it is, and joining says what's wrong
+				if (!left && error instanceof JamNotStarted && !host) { door = undefined; over = true; }
+				else if (!left && error instanceof JamAccessDenied) uninvited = true;
+			}
+			if (!left) timer = setTimeout(() => { if (document.hidden) void waitForIt(); else void look(); }, 15_000);
+		};
+		const waitForIt = () => new Promise<void>(shown => {
+			const seen = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', seen); shown(); };
+			document.addEventListener('visibilitychange', seen);
+		}).then(() => { if (!left) void look(); });
+		void look();
+		return () => { left = true; clearTimeout(timer); };
+	});
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 	$effect(() => {
 		if (!room || !account.did || !account.jamSpace || !joinAfterLogin || busy) return;
@@ -116,36 +156,34 @@
 	}
 </script>
 
-<svelte:head><title>jam room · plyr.fm</title></svelte:head>
+<svelte:head><title>{hostName ? `${hostName}’s jam` : 'jam'} · plyr.fm</title></svelte:head>
 
+{#if currentJam}<JamLive jam={currentJam} />
+{:else if !room}
 <section class="page-content jam">
-	<h1>jam room</h1>
-	{#if !room}
-		<p role="alert">this jam link doesn't work. ask whoever sent it for a new one.</p>
-		<a class="text-button" href={resolve('/')}>go home</a>
+	<h1>jam</h1>
+	<p role="alert">this jam link doesn't work. ask whoever sent it for a new one.</p>
+	<a class="text-button" href={resolve('/')}>go home</a>
+</section>
+{:else}
+<JamInvite host={room.host} mine={host} here={door?.here} now={door?.now} {over} {line}>
+	{#if over}
+		<a class="hero-pill" href={resolve('/(app)/u/[actor]', { actor: room.host })}>{hostName ? `see ${hostName}’s page` : 'see the host’s page'}</a>
 	{:else if !account.ready}
 		<Loading label="checking sign-in" inline />
 	{:else if !account.did}
 		<a class="hero-pill primary" href={'/login?return_to=' + encodeURIComponent(loginReturn)}>sign in to join</a>
 	{:else if !account.jamSpace}
-		<p>allow plyr.fm to create and join jams with this account.</p>
 		<button class="hero-pill primary" type="button" disabled={busy} onclick={() => run(async () => {
 			if (account.did) await login(account.did, false, joinAfterLogin ? loginReturn : link);
 		}, 'couldn’t open sign-in. try again.')}>allow jams</button>
-	{:else if !currentJam}
-		<button class="hero-pill primary" type="button" disabled={busy} onclick={enter}>{busy ? 'joining jam…' : 'join jam'}</button>
 	{:else}
-		<p role="status">{currentJam.phase === 'connected' ? 'jam is live' : currentJam.phase === 'reconnecting' ? 'reconnecting to the jam…' : 'connecting to the jam…'}</p>
-		{#if currentJam.state?.playing && !player.playing && !player.loading}
-			<button class="hero-pill primary" type="button" onclick={() => player.jamCommand({ action: 'play' })}>play audio on this device</button>
-		{/if}
-		<div class="panel"><JamPanel /></div>
-		{#if currentJam.error}<p role="alert">{currentJam.error}</p>{/if}
+		<button class="hero-pill primary" type="button" disabled={busy} onclick={enter}>{busy ? 'joining…' : host ? 'back to your jam' : 'join'}</button>
 	{/if}
 	{#if failure}<p role="alert">{failure}</p>{/if}
-</section>
+</JamInvite>
+{/if}
 
 <style>
 	.jam { display: grid; justify-items: start; gap: 1rem; }
-	.panel { width: min(100%, 26rem); }
 </style>
