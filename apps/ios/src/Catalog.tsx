@@ -125,12 +125,13 @@ function TrackDetail({ id: opened, onPlay, onEnqueue, trackActions }: {
   return <>
     <TrackPresentation track={track}
       controls={<>
-        <View style={{ flex: 1, alignItems: 'center' }}><TrackLikes compact track={track} /></View>
+        {/* held to the edge: the number and faces grow away from the heart, which never moves under a finger */}
+        <View style={{ flex: 1, alignItems: 'flex-start' }}><TrackLikes faces={3} track={track} /></View>
         <View style={{ flex: 1, alignItems: 'center' }}><PlayerControl primary large glow={playing} icon={playing ? PauseIcon : PlayIcon}
           label={playing ? 'Pause' : 'Play'}
           busy={state === 'starting'}
           onPress={() => press(() => onPlay(track))} /></View>
-        <View style={{ flex: 1, alignItems: 'center' }}><PlayerControl icon={ListPlus} label="Add to queue" onPress={() => onEnqueue(track)} /></View>
+        <View style={{ flex: 1, alignItems: 'flex-end' }}><PlayerControl icon={ListPlus} label="Add to queue" onPress={() => onEnqueue(track)} /></View>
       </>}
       stats={<><TrackPlayCount track={track} /><TrackMentions id={track.id} /></>}
       byline={mine && !isOpen(track) ? accessLabel(track, AUDIO_SPACE_TYPE) : undefined}

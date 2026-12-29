@@ -1,7 +1,7 @@
 import type { Href } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowRight, ArrowSquareOut, CaretDown, CaretRight as ChevronRight, CaretUp, Disc, Play } from './icons';
-import { Linking, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { shortDate } from '@plyr/next-core/dates';
 import { offerLabel } from '@plyr/next-core/selling';
 import { boughtCount, boughtLine, buyerName, storeCheckout } from '@plyr/next-core/track-buyers';
@@ -21,9 +21,7 @@ import { PlayingWave } from './PlayingWave';
 import { AccessSummary } from './access/AccessSummary';
 import { clock, currentChapter, parseChapters, type Chapter } from '@plyr/next-core/chapters';
 import { compactCount } from './home-state';
-import { likes as likeState, useLikers, useTrackLike } from './likes';
-import { Sheet, type Anchor } from './Sheet';
-import { People } from './TrackLikes';
+import { Sheet } from './Sheet';
 import { useAlbumId } from './use-album-id';
 
 const SHOWN = 7;
@@ -139,16 +137,14 @@ export function AlbumLink({ track, navigate }: { track: Track; navigate: (target
   </Pressable>;
 }
 
-/** Plays, likes (with who), when it was added and how long it runs, labelled like the columns of a track list. */
+/** Plays, when it was added and how long it runs, labelled like the columns of a track list. */
 function Facts({ track, plays }: { track: Track; plays: number }) {
   const theme = useAppearance();
-  const { count: likes } = useTrackLike(track);
   const label = { color: theme.faint, fontSize: 11.5 * theme.scale, fontWeight: '700', letterSpacing: 0.7, textTransform: 'uppercase' } as const;
   const value = { color: theme.text, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, fontWeight: '700', fontVariant: ['tabular-nums'] } as const;
   const date = shortDate(track.metadata.created_at);
   const facts = [
     { label: 'plays', value: <Text accessibilityLabel={`${plays} ${plays === 1 ? 'play' : 'plays'}`} style={value}>{compactCount(plays)}</Text> },
-    { label: 'likes', value: <Likers track={track} count={likes} style={value} /> },
     ...date ? [{ label: 'added', value: <Text style={value}>{date}</Text> }] : [],
     ...track.metadata.duration_seconds ? [{ label: 'length', value: <Text style={value}>{clock(track.metadata.duration_seconds)}</Text> }] : [],
   ];
@@ -157,26 +153,6 @@ function Facts({ track, plays }: { track: Track; plays: number }) {
       <Text aria-hidden style={label}>{fact.label}</Text>
       {fact.value}
     </View>)}
-  </View>;
-}
-
-function Likers({ track, count, style }: { track: Track; count: number; style: object }) {
-  const theme = useAppearance();
-  const [open, setOpen] = useState<Anchor>();
-  const cell = useRef<ViewInstance>(null);
-  const faces = useLikers(track).people.slice(0, 3);
-  useEffect(() => { void likeState.loadLikers(track); }, [track]);
-  if (!count) return <Text style={style}>0</Text>;
-  return <View ref={cell} >
-    <Pressable accessibilityRole="button" accessibilityLabel={`See who liked ${track.metadata.title}, ${count} ${count === 1 ? 'like' : 'likes'}`}
-      onPress={() => cell.current?.measureInWindow((x, y, width, height) => setOpen({ x, y, width, height }))} style={styles.likers}>
-      {({ hovered }: { pressed: boolean; hovered?: boolean }) => <>
-        <Text style={[style, hovered ? { textDecorationLine: 'underline' } : null]}>{compactCount(count)}</Text>
-        {faces.length > 0 && <View style={styles.faces}>{faces.map((face, index) =>
-          <View key={face.did} style={[styles.face, { marginLeft: index ? -6 : 0, borderColor: theme.background }]}><Cover uri={face.profile?.avatar_url} size={18} round instant /></View>)}</View>}
-      </>}
-    </Pressable>
-    {open && <Sheet title="liked by" anchor={open} close={() => setOpen(undefined)}><People track={track} close={() => setOpen(undefined)} /></Sheet>}
   </View>;
 }
 
@@ -219,7 +195,6 @@ const styles = StyleSheet.create({
   text: { flex: 1, minWidth: 0, gap: 2 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 14, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   fact: { gap: 4 },
-  likers: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24 },
   faces: { flexDirection: 'row' },
   face: { borderWidth: 2, borderRadius: 11 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, minWidth: 44 },

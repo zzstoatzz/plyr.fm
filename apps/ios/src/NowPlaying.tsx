@@ -10,7 +10,7 @@ import Slider from './Slider';
 import { usePathname, type Href } from 'expo-router';
 import { NextGlyph as SkipForward, PauseGlyph as Pause, PlayGlyph as Play, PreviousGlyph as SkipBack } from './PlayerGlyph';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, StyleSheet, View, useWindowDimensions, type ViewInstance } from 'react-native';
+import { Animated, Modal, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type ViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
@@ -48,6 +48,10 @@ const titleOriginFade = [0.05, 0.25] as const;
 const titleFade = [0.6, 0.8] as const;
 // the small cover stays over the large one, which may not have loaded yet, until the sheet is open and the flight goes away
 const late = [1, 2] as const;
+// between the title, the scrubber, play and the buttons under it: at least this much, and up to SPREAD more each where the phone is tall enough
+const GAP = 16;
+const SPREAD = 32;
+type Part = 'meta' | 'playhead' | 'transport' | 'utilities';
 
 export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   track: Track; close: () => void; navigate: (target: Href) => void;
@@ -93,10 +97,19 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   useEffect(() => { if (hintPending && compact) setHintRoom(true); }, [hintPending, compact]);
   const hintSlot = 68 * theme.scale;
   const artwork = Math.max(1, Math.min(width - 40, 560));
-  // A phone's cover and controls already fill the screen, so the hint's room comes out of the cover.
-  const [bodyHeight, setBodyHeight] = useState(0);
-  const coverSize = hintRoom && viewport > 0 && bodyHeight > 0
-    ? Math.min(artwork, Math.max(140, Math.floor(viewport - bodyHeight - hintSlot - styles.content.paddingTop - 2 * styles.hero.gap - 4))) : artwork;
+  // The first screen ends at the home indicator, or a little above the edge of a phone without one.
+  const room = viewport - styles.content.paddingTop - (insets.bottom ? 0 : 12);
+  // The parts are measured one by one: together they stretch to fill the screen, which says nothing about the room they need.
+  const [parts, setParts] = useState<Record<Part, number>>({ meta: 0, playhead: 0, transport: 0, utilities: 0 });
+  const sized = (part: Part) => (event: LayoutChangeEvent) => {
+    const { height: next } = event.nativeEvent.layout;
+    setParts(was => was[part] === next ? was : { ...was, [part]: next });
+  };
+  const needs = parts.meta && parts.playhead && parts.transport && parts.utilities
+    ? parts.meta + parts.playhead + parts.transport + parts.utilities + 3 * GAP : 0;
+  // Where they don't all fit (a short phone, the hint), the cover gives way so the buttons stay on the screen.
+  const coverSize = viewport > 0 && needs
+    ? Math.min(artwork, Math.max(hintRoom ? 140 : 0.6 * artwork, Math.floor(room - needs - styles.hero.gap - (hintRoom ? hintSlot + styles.hero.gap : 0)))) : artwork;
   const duration = player.status.duration || track.metadata.duration_seconds || 0;
   const position = Math.max(0, Math.min(duration, scrub?.id === track.id ? scrub.seconds : player.seekPreview ?? heard));
   const updateScrub = (seconds: number) => setScrub({ id: track.id, seconds });
@@ -235,7 +248,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
           <PullDetector gesture={pull.scroll}><Animated.ScrollView testID="now-playing-scroll" {...dismiss.scrollProps} scrollEventThrottle={16} scrollEnabled={!dismiss.dragging && !wheelActive && !inComments} showsVerticalScrollIndicator={!dismiss.dragging}
             contentContainerStyle={styles.content}>
             <View testID="now-playing-hero" onLayout={event => { titleEnd.current.hero = event.nativeEvent.layout.y; }}
-              style={[styles.hero, viewport > 0 && { minHeight: viewport - 36 }]}>
+              style={[styles.hero, viewport > 0 && { minHeight: room }]}>
             <Animated.View testID="now-playing-artwork" style={[styles.art, artCarried]}>
               <View ref={artRef}><Cover uri={art} size={coverSize} radius={16} onSettle={() => setSettledArt(art)} />
                 {showComments && (commentsOpen ? <View style={StyleSheet.absoluteFill} onTouchStart={() => setInComments(true)} onTouchEnd={() => setInComments(false)} onTouchCancel={() => setInComments(false)}><CommentsView track={track} comments={comments.comments} art={art} positionMs={position * 1000} size={coverSize}
@@ -243,11 +256,9 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                   : playing && !scrub && <CoverComments comments={comments.comments} positionMs={position * 1000} size={coverSize} open={() => setCommentsOpen(true)} />)}
               </View>
             </Animated.View>
-            <View onLayout={event => {
-              titleEnd.current.body = event.nativeEvent.layout.y;
-              setBodyHeight(event.nativeEvent.layout.height);
-            }} style={[styles.body, { width: artwork }]}>
-              <View onLayout={event => { titleEnd.current.meta = event.nativeEvent.layout.y + event.nativeEvent.layout.height; }} style={styles.meta}>
+            <View onLayout={event => { titleEnd.current.body = event.nativeEvent.layout.y; }}
+              style={[styles.body, { width: artwork }, needs > 0 && { maxHeight: needs + 3 * SPREAD }]}>
+              <View onLayout={event => { sized('meta')(event); titleEnd.current.meta = event.nativeEvent.layout.y + event.nativeEvent.layout.height; }} style={styles.meta}>
                 <Animated.View ref={titleRef} style={carried}><Marquee testID="now-playing-title" accessibilityRole="header" text={track.metadata.title} style={titleStyle} /></Animated.View>
                 {isBroadcast(track) ? <Marquee text={artistName(track)} style={{ ...caption, fontSize: 15 * theme.scale, color: theme.muted }} />
                 : <View  style={{ alignSelf: 'flex-start', maxWidth: '100%' }}><Pressable accessibilityRole="link" accessibilityLabel={`Artist: ${artistName(track)}`} style={styles.artist} onPress={() => {
@@ -261,7 +272,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                   <AlbumLink track={track} navigate={navigate} />
                 </View>}
               </View>
-              <View style={styles.playhead}>
+              <View onLayout={sized('playhead')} style={styles.playhead}>
                 {player.live ? <View testID="now-playing-live-progress" accessibilityRole="progressbar" accessibilityLabel="Song progress"
                   aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)} style={[styles.liveTrack, { backgroundColor: theme.line }]}>
                   <View style={[styles.liveFill, { backgroundColor: theme.accent, width: `${duration ? Math.min(100, position / duration * 100) : 0}%` }]} />
@@ -283,29 +294,31 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                 </Pressable> : block === 'no-access' ? <View style={styles.block}><NoAccess track={track} message={error} /></View>
                   : <Text accessibilityLiveRegion="polite" style={[caption, styles.block, styles.blockText]}>{error}</Text>)}
               </View>
-              <View style={styles.transport}>
+              <View onLayout={sized('transport')} style={styles.transport}>
                 {!player.live && <View><PlayerControl large icon={SkipBack} label="Previous" onPress={player.previous} /></View>}
                 <View><PlayerControl icon={pause ? Pause : Play} label={pause ? 'Pause' : 'Play'}
                   onPress={() => player.setPlaying(!pause)} primary large busy={player.loading} /></View>
                 {!player.live && <View><PlayerControl large icon={SkipForward} label="Next" onPress={() => void player.next()} /></View>}
               </View>
-              {!player.live && <PlayingElsewhereBar openList={() => setPlayOn(true)} />}
-              <View style={styles.utilities}>
-                {!player.privatePlayback && !isBroadcast(track) && <View style={styles.utility}><TrackLikes key={track.id} track={track} iconOnly returnTo={returnTo} /></View>}
-                {showComments && <View style={styles.utility}><Pressable testID="comments-toggle" accessibilityRole="button" accessibilityState={{ selected: commentsOpen }}
-                  accessibilityLabel={commentsOpen ? 'Show the cover' : `Show comments (${comments.comments.length})`} onPress={() => setCommentsOpen(open => !open)} style={styles.commentCount}>
-                  {({ hovered }: { pressed: boolean; hovered?: boolean }) => {
-                    const tint = commentsOpen ? theme.accent : hovered ? theme.text : theme.muted;
-                    return <>
-                      <ChatCircle size={22} off={!commentsOpen} color={tint} weight={commentsOpen ? 'fill' : undefined} />
-                      {comments.comments.length > 0 && <Text style={[caption, styles.numeric, styles.beside, { color: tint }]}>{comments.comments.length}</Text>}
-                    </>;
-                  }}
-                </Pressable></View>}
-                {!player.privatePlayback && <View style={styles.utility}><ShareLink compact path={player.live ? radioStationPath(player.live.station) : `/track/${encodeURIComponent(track.id)}`} /></View>}
-                {!player.live && !player.elsewhere && player.devices.length > 1 && <View style={styles.utility}><PlayerControl icon={Devices} label="Play on another device" onPress={() => setPlayOn(true)} /></View>}
-                {player.live ? <View style={styles.utility}><PlayerControl icon={RadioTower} label="Stations" onPress={() => navigate('/radio')} /></View>
-                  : <View style={styles.utility}><PlayerControl icon={ListMusic} label="Queue" onPress={() => navigate('/queue')} /></View>}
+              <View onLayout={sized('utilities')} style={styles.under}>
+                {!player.live && <PlayingElsewhereBar openList={() => setPlayOn(true)} />}
+                <View style={styles.utilities}>
+                  {!player.privatePlayback && !isBroadcast(track) && <View><TrackLikes key={track.id} track={track} beside returnTo={returnTo} /></View>}
+                  {showComments && <View><Pressable testID="comments-toggle" accessibilityRole="button" accessibilityState={{ selected: commentsOpen }}
+                    accessibilityLabel={commentsOpen ? 'Show the cover' : `Show comments (${comments.comments.length})`} onPress={() => setCommentsOpen(open => !open)} style={styles.commentCount}>
+                    {({ hovered }: { pressed: boolean; hovered?: boolean }) => {
+                      const tint = commentsOpen ? theme.accent : hovered ? theme.text : theme.muted;
+                      return <>
+                        <ChatCircle size={22} off={!commentsOpen} color={tint} weight={commentsOpen ? 'fill' : undefined} />
+                        {comments.comments.length > 0 && <Text style={[caption, styles.numeric, styles.beside, { color: tint }]}>{comments.comments.length}</Text>}
+                      </>;
+                    }}
+                  </Pressable></View>}
+                  {!player.privatePlayback && <View><ShareLink compact path={player.live ? radioStationPath(player.live.station) : `/track/${encodeURIComponent(track.id)}`} /></View>}
+                  {!player.live && !player.elsewhere && player.devices.length > 1 && <View><PlayerControl icon={Devices} label="Play on another device" onPress={() => setPlayOn(true)} /></View>}
+                  {player.live ? <View><PlayerControl icon={RadioTower} label="Stations" onPress={() => navigate('/radio')} /></View>
+                    : <View style={player.privatePlayback && styles.right}><PlayerControl icon={ListMusic} label="Queue" onPress={() => navigate('/queue')} /></View>}
+                </View>
               </View>
             </View>
             {hintRoom && <View style={{ width: Math.min(width - 32, 440), height: hintSlot, justifyContent: 'flex-end' }}>
@@ -362,7 +375,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16, gap: 20, alignItems: 'center' },
   hero: { gap: 20, alignItems: 'center', justifyContent: 'center' },
   art: { alignItems: 'center' },
-  body: { gap: 16, minWidth: 0 },
+  body: { flexGrow: 1, justifyContent: 'space-between', gap: GAP, minWidth: 0 },
   meta: { gap: 2 },
   artist: { alignSelf: 'flex-start', maxWidth: '100%', minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: 8 },
   time: { minHeight: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
@@ -377,9 +390,10 @@ const styles = StyleSheet.create({
   liveTrack: { height: 4, borderRadius: 2, overflow: 'hidden', marginVertical: 18 },
   liveFill: { height: 4, borderRadius: 2 },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
-  utilities: { flexDirection: 'row', alignItems: 'center' },
-  // equal columns, so a count or a missing button never shifts the others
-  utility: { flex: 1, alignItems: 'center' },
+  under: { gap: GAP },
+  // edge to edge, under the corners of the header; a count hangs off its icon, so it never shifts the others
+  utilities: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  right: { marginLeft: 'auto' },
   commentCount: { alignItems: 'center', justifyContent: 'center', height: 44, width: 44 },
   beside: { position: 'absolute', left: 36 },
 });
