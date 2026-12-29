@@ -8,7 +8,7 @@ import test from 'node:test';
 test('react-native-screens still lets native code open a tab and hear about it', () => {
   const ios = join(dirname(createRequire(import.meta.url).resolve('react-native-screens/package.json')), 'ios/tabs/host');
   const controller = readFileSync(join(ios, 'RNSTabBarController.h'), 'utf8');
-  for (const name of ['submitSelectionOfTabsScreenWithKey:', 'flushPendingUpdates;', 'addNavigationStateObserver:', 'removeNavigationStateObserver:', '*navigationState;']) assert.ok(controller.includes(name), name);
+  for (const name of ['submitSelectionOfTabsScreenWithKey:', 'flushPendingUpdates;', 'addNavigationStateObserver:', 'removeNavigationStateObserver:', '*navigationState;', '*tabsHostComponentView;']) assert.ok(controller.includes(name), name);
   const state = readFileSync(join(ios, 'RNSTabsNavigationState.h'), 'utf8');
   for (const name of ['*selectedScreenKey;', 'didUpdateStateTo:', 'withContext:', 'rejectedStateUpdate:', 'currentState:', 'withReason:', 'preventedSelectionOf:']) assert.ok(state.includes(name), name);
 });

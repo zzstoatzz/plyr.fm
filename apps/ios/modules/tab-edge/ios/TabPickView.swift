@@ -97,6 +97,12 @@ final class TabPickControl: UISegmentedControl {
   @objc optional func flushPendingUpdates()
   @objc(addNavigationStateObserver:) optional func addObserver(_ observer: NSObject) -> Bool
   @objc(removeNavigationStateObserver:) optional func removeObserver(_ observer: NSObject) -> Bool
+  @objc optional var tabsHostComponentView: NSObject? { get }
+}
+
+/// The library's own listener, which passes a tab change on to JavaScript.
+@objc private protocol ScreensListener {
+  @objc(tabsContainer:didUpdateStateTo:withContext:) optional func updated(_ tabs: NSObject, state: NSObject, context: NSObject)
 }
 
 /// Hears each tab change, whoever made it. The controller keeps its observers alive, so this only points at the view.
@@ -104,14 +110,15 @@ private final class TabsObserver: NSObject {
   weak var view: TabPickView?
   init(_ view: TabPickView) { self.view = view }
 
-  @objc(tabsContainer:didUpdateStateTo:withContext:) func updated(_: NSObject, state _: NSObject, context _: NSObject) { view?.followTabs() }
+  @objc(tabsContainer:didUpdateStateTo:withContext:) func updated(_: NSObject, state: NSObject, context: NSObject) { view?.tabsChanged(to: state, context: context) }
   @objc(tabsContainer:rejectedStateUpdate:currentState:withReason:) func rejected(_: NSObject, update _: NSObject, state _: NSObject, reason _: Int) {}
   @objc(tabsContainer:preventedSelectionOf:currentState:) func prevented(_: NSObject, name _: NSString, state _: NSObject) {}
 }
 
 /// The tabs, as Apple's segmented control without its track. Its selection is the system's own liquid glass: it lifts under
 /// the finger and bends the icons as it's dragged across them. The page under it changes right here, in the frame the
-/// glass reaches a tab, and JavaScript hears about it after: a busy app can't make a slide wait.
+/// glass reaches a tab, and JavaScript hears about it after: a busy app can't make a slide wait. It hears only where the finger
+/// stops, because the router draws a good part of the app again for each tab it's told about.
 final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
   let onPick = EventDispatcher()
   let onHoldTab = EventDispatcher()
@@ -129,6 +136,10 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
   private var drawnLook: [[String]] = []
   private weak var tabs: UITabBarController?
   private lazy var observer = TabsObserver(self)
+  /// The library's listener while it's set aside during a slide, and the last change it missed
+  private weak var listener: NSObject?
+  private var missed: (state: NSObject, context: NSObject)?
+  private var resting: Timer?
   /// Ticks as each page comes up.
   private let tick = UISelectionFeedbackGenerator()
 
@@ -139,7 +150,7 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
     control.onAgain = { [weak self] index in self?.onPick(["index": index]) }
     control.onPress = { [weak self] pressed in
       self?.edge?.pressed = pressed
-      if pressed { self?.tick.prepare() }
+      if pressed { self?.tick.prepare() } else { self?.tellJavaScript() }
     }
     addSubview(control)
     let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
@@ -184,11 +195,38 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
   }
 
   private func forgetTabs() {
+    tellJavaScript()
     if let tabs { _ = unsafeBitCast(tabs, to: ScreensTabs.self).removeObserver?(observer) }
     tabs = nil
   }
 
-  fileprivate func followTabs() {
+  fileprivate func tabsChanged(to state: NSObject, context: NSObject) {
+    if listener != nil { missed = (state, context) }
+    followTabs()
+  }
+
+  /// Keeps a slide from JavaScript until the finger rests on a tab or lifts.
+  private func holdNews(from tabs: UITabBarController) {
+    let screens = unsafeBitCast(tabs, to: ScreensTabs.self)
+    if listener == nil, let host = screens.tabsHostComponentView ?? nil, screens.removeObserver?(host) == true { listener = host }
+    resting?.invalidate()
+    let timer = Timer(timeInterval: 0.15, repeats: false) { [weak self] _ in self?.tellJavaScript() }
+    RunLoop.main.add(timer, forMode: .common)
+    resting = timer
+  }
+
+  private func tellJavaScript() {
+    resting?.invalidate()
+    resting = nil
+    guard let host = listener, let tabs else { return }
+    let news = missed
+    listener = nil
+    missed = nil
+    _ = unsafeBitCast(tabs, to: ScreensTabs.self).addObserver?(host)
+    if let news { unsafeBitCast(host, to: ScreensListener.self).updated?(tabs, state: news.state, context: news.context) }
+  }
+
+  private func followTabs() {
     guard let tabs, let name = tabs.value(forKeyPath: "navigationState.selectedScreenKey") as? String,
       let index = items.firstIndex(where: { $0.name == name }),
       // adding a tab rebuilds the control, which forgets its selection
@@ -204,6 +242,7 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
     if tabs?.viewIfLoaded?.window == nil { findTabs() }
     guard let tabs else { onPick(["index": index]); return }
     let screens = unsafeBitCast(tabs, to: ScreensTabs.self)
+    if control.sliding { holdNews(from: tabs) }
     // the system fades one page into the next; on a fast slide each fade starts over from a blank page
     UIView.performWithoutAnimation {
       screens.submitSelection?(items[index].name)
