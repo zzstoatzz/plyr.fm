@@ -1,5 +1,6 @@
 # The site (web + core): types, unit tests, build and half of the browser checks. The other half is in
 # web-checks.yml: both on one of Tangled's machines run past its time limit. Neither deploys alone.
+# When the other half isn't done in time, this run starts another one that waits for it and deploys.
 # To start this by hand on main: -w web.yml -w web-checks.yml
 when:
   - event: pull_request
@@ -44,7 +45,11 @@ steps:
     command: |
       .tangled/ci/box run '
         for check in boundaries type-scale play-controls like-state track-identity pagination error-copy parity motion; do bun run check:$check; done
-        # a merge of exactly what its branch already passed only needs the build
+        # a merge of exactly what its branch already passed only needs the build, and so does a run
+        # that carries on for one that did its checks
+        if on_main && [[ -n "${TANGLED_INPUT_AFTER:-}" ]]; then
+          cd apps/web; bun run build; exit 0
+        fi
         if on_main && site_checked; then
           touch /tmp/checked; cd apps/web; bun run build; exit 0
         fi
@@ -53,11 +58,21 @@ steps:
   - name: check
     command: |
       .tangled/ci/box run '
-        [[ -e /tmp/checked ]] || .tangled/ci/browser-checks 1
+        [[ ! -e /tmp/checked ]] || exit 0
+        if on_main && [[ -n "${TANGLED_INPUT_AFTER:-}" ]]; then
+          for half in web.yml web-checks.yml; do beside "$half" || { echo "$half of $TANGLED_INPUT_AFTER has not passed" >&2; exit 1; }; done
+          exit 0
+        fi
+        .tangled/ci/browser-checks 1
         # on main the other half has to pass too before anything ships
-        [[ -e /tmp/checked ]] || ! on_main || beside web-checks.yml
+        on_main || exit 0
+        status=0; beside web-checks.yml || status=$?
+        [[ "$status" != 75 ]] || { echo "web-checks.yml is not done; the next run ships this"; touch /tmp/later; exit 0; }
+        exit "$status"
       '
+  - name: carry on in another run
+    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD '[[ ! -e /tmp/later ]] || .tangled/ci/run-next web.yml "AFTER=$TANGLED_PIPELINE_ID"'
   - name: deploy
-    command: .tangled/ci/box run -e CLOUDFLARE_ACCOUNT_ID -e CLOUDFLARE_API_TOKEN .tangled/ci/deploy/web
+    command: .tangled/ci/box run -e CLOUDFLARE_ACCOUNT_ID -e CLOUDFLARE_API_TOKEN '[[ -e /tmp/later ]] || .tangled/ci/deploy/web'
   - name: check it live
-    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD '.tangled/ci/run-next live.yml CHECKS=web'
+    command: .tangled/ci/box run -e PLYR_FM_APP_PASSWORD '[[ -e /tmp/later ]] || .tangled/ci/run-next live.yml CHECKS=web'

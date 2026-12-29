@@ -52,6 +52,7 @@ case "$1" in
     fi
     ;;
   up)
+    started="$(date +%s)"
     if (source .tangled/ci/lib.sh; superseded "$2"); then
       skip "a newer commit on main runs this"
     fi
@@ -61,6 +62,7 @@ case "$1" in
     [[ -e "$whole" ]] || rm -rf "$cache"
     rm -f "$whole"
     mkdir -p "$cache" "$box/tmp" "$box/home"
+    echo "$started" > "$box/started"
     with=()
     for extra in "${@:3}"; do with+=(--arg "$extra" true); done
     nix-build .tangled/ci/box.nix "${with[@]}" -o "$box/env" > "$box/build.log" 2>&1 || { tail -n 60 "$box/build.log"; exit 1; }

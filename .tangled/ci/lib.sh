@@ -18,12 +18,15 @@ on_main() {
   [[ "$TANGLED_REPO_REPO_DID" == did:plc:57rt2keveaeka644peo7xulb && "$TANGLED_PIPELINE_KIND" != pull_request && "${TANGLED_REF:-}" == refs/heads/main ]]
 }
 
+# The run this one carries on for (see run-next in web.yml), or itself. Its id is its place in line.
+run_id() { echo "${TANGLED_INPUT_AFTER:-$TANGLED_PIPELINE_ID}"; }
+
 # ahead <workflow>...: pipelines older than this one that are still running any
 # of these workflows (ids sort by time).
 ahead() {
   local names
   names="$(printf '%s\n' "$@" | jq -R . | jq -cs .)"
-  _pipelines | jq -r --arg me "$TANGLED_PIPELINE_ID" --argjson names "$names" '
+  _pipelines | jq -r --arg me "$(run_id)" --argjson names "$names" '
     .pipelines[] | select(.id < $me and .trigger["$type"] != "org.tangled.event.pullRequest")
     | .id as $id | .workflows[] | select(.name as $n | $names | index($n))
     | select(.status == "pending" or .status == "running") | "\($id) \(.name)"'
@@ -42,20 +45,25 @@ my_turn() {
   done
 }
 
-# beside <workflow>: wait for that workflow of this same pipeline, and fail unless it passes. The
-# machine is up for 15 minutes at most, and what comes after this needs the last few.
+# beside <workflow>: wait for that workflow of this run (or of the one it carries on for, which must
+# be this commit on main), and fail unless it passes. 75 = not done, and waiting longer is no use: it
+# has no machine yet, and this one may be holding the machine it needs, or this one's 15 minutes are
+# nearly up. `box up` notes when they began; the machine itself can be older, they are restored from
+# a saved one.
 beside() {
-  local status up
+  local status started
+  started="$(< /var/tmp/box/started)"
   while true; do
-    status="$(_pipelines | jq -r --arg me "$TANGLED_PIPELINE_ID" --arg name "$1" '
-      first(.pipelines[] | select(.id == $me) | .workflows[] | select(.name == $name) | .status) // "missing"')"
+    status="$(_pipelines | jq -r --arg me "$(run_id)" --arg sha "$TANGLED_SHA" --arg name "$1" '
+      first(.pipelines[] | select(.id == $me and .commit == $sha and .trigger.ref == "refs/heads/main")
+        | .workflows[] | select(.name == $name) | .status) // "missing"')"
     case "$status" in
       success) return 0 ;;
-      pending | running) ;;
-      *) echo "$1 of this pipeline is $status" >&2; return 1 ;;
+      pending) [[ -n "${TANGLED_INPUT_AFTER:-}" ]] || return 75 ;;
+      running) ;;
+      *) echo "$1 of $(run_id) is $status" >&2; return 1 ;;
     esac
-    read -r up _ < /proc/uptime
-    (( ${up%.*} < 660 )) || { echo "gave up waiting for $1; start this again" >&2; return 1; }
+    (( $(date +%s) - started < 660 )) || return 75
     echo "waiting for $1"
     sleep 15
   done
@@ -64,11 +72,13 @@ beside() {
 # superseded <workflow>: true when a newer push to main is already running this workflow.
 # That run has everything this one does. One that only waits for a machine doesn't count:
 # newer pushes kept joining the queue, so each deploy left it to the next and none shipped.
+# A run that carries on for an older one also leaves it to a newer push that passed: that one
+# shipped, or has a run of its own coming, and this one would put older code back.
 superseded() {
-  on_main && [[ "$TANGLED_PIPELINE_KIND" == push ]] || return 1
-  _pipelines | jq -e --arg me "$TANGLED_PIPELINE_ID" --arg name "$1" '
+  on_main && [[ "$TANGLED_PIPELINE_KIND" == push || -n "${TANGLED_INPUT_AFTER:-}" ]] || return 1
+  _pipelines | jq -e --arg me "$(run_id)" --arg name "$1" --arg after "${TANGLED_INPUT_AFTER:-}" '
     any(.pipelines[]; .id > $me and .trigger["$type"] == "org.tangled.event.push" and .trigger.ref == "refs/heads/main"
-      and any(.workflows[]; .name == $name and .status == "running"))' > /dev/null
+      and any(.workflows[]; .name == $name and (.status == "running" or ($after != "" and .status == "success"))))' > /dev/null
 }
 
 # caught_up <workflow>: true when a scheduled run waited so long for a machine that
@@ -118,6 +128,7 @@ site_checked() {
 ship() {
   on_main || { echo "not main; nothing to deploy"; exit 0; }
   my_turn "$1"
+  [[ -z "${TANGLED_INPUT_AFTER:-}" ]] || ! superseded "$1" || { echo "a newer commit on main ships this"; exit 0; }
 }
 
 # sign_in: lets git push to plyr.fm's repo, and the cli open pull requests, as plyr.fm.
