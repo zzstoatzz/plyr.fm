@@ -40,7 +40,7 @@ import { NowPlayingMenu } from './NowPlayingMenu';
 import { SleepTimerChip } from './sleep-timer';
 import { WaysIn, useWaysIn } from './access/WaysIn';
 import { useTrackSelling } from './selling/use-selling';
-import { springTiming } from './motion';
+import { easeLayout, springTiming } from './motion';
 import { raiseToasts } from './toast';
 
 const AnimatedSafeAreaView = Animated.createAnimatedComponent(SafeAreaView);
@@ -91,10 +91,14 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const commentable = !player.live && !player.privatePlayback;
   const comments = useTrackComments(commentable ? track.id : undefined);
   // The first open after install makes room for the "more below" hint under the controls, so it never covers like/share/queue.
-  // The room stays until close, so dismissing never shifts layout.
+  // Once it's seen, the room goes back to the controls: at the top, so nothing moves under a finger that's scrolling.
   const hintPending = useHintPending('now-playing.more-below');
   const [hintRoom, setHintRoom] = useState(false);
-  useEffect(() => { if (hintPending && compact) setHintRoom(true); }, [hintPending, compact]);
+  const settled = dismiss.atTop && dismiss.resting && !dismiss.dragging;
+  useEffect(() => {
+    if (hintPending && compact) setHintRoom(true);
+    else if (hintRoom && settled) { easeLayout({ reduce: theme.reduceMotion }); setHintRoom(false); }
+  }, [hintPending, compact, hintRoom, settled, theme.reduceMotion]);
   const hintSlot = 68 * theme.scale;
   const artwork = Math.max(1, Math.min(width - 40, 560));
   // The first screen ends at the home indicator, or a little above the edge of a phone without one.
@@ -133,7 +137,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
       setRects({ art: { from: docked(dockArt), to: open(art) }, title: { from: docked(dockTitle), to: open(title) } });
     })());
     return () => { cancelled = true; cancelAnimationFrame(frame); };
-  }, [morph, shown, track.id, track.metadata.title, width, height, theme.scale, coverSize, viewport]);
+  }, [morph, shown, track.id, track.metadata.title, width, height, theme.scale, coverSize, hintRoom, viewport]);
   const flights = morph && rects && dismiss.atTop ? rects : undefined;
   const [condensed, setCondensed] = useState(false);
   const titleEnd = useRef({ hero: 0, body: 0, meta: 0 });
