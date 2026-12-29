@@ -6,6 +6,7 @@
   import Sheet from '$lib/ui/Sheet.svelte';
   import PdsAudioList from './PdsAudioList.svelte';
   import { pdsAudio } from './pds-audio.svelte';
+  import { terms } from './terms.svelte';
 
   // Asked once per account on this device, the first time you're signed in with audio missing from your PDS.
   // After that the card on the you page carries it.
@@ -17,6 +18,8 @@
   $effect(() => {
     // re-arms once the ask is answered, so another account on this device gets its own
     if (!pdsAudio.state.showSheet) shown = false;
+    // one ask at a time, and the terms come first: open on the page that explains them, this took the press back to them
+    else if (terms.state.ask) { if (shown) { shown = false; sheet.close(); } }
     else if (!shown) { shown = true; sheet.show(); }
   });
 

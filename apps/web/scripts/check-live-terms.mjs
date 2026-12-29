@@ -53,7 +53,9 @@ try {
       assert.equal(accepts[0].source, 'web');
     } catch (error) {
       await page.screenshot({ path: path.join(output, `terms-${width}-failed.png`) }).catch(() => {});
-      throw new Error(`terms prompt failed at ${stage}: ${error.message}`);
+      // a prompt that isn't there says little: name the page and whatever else is open over it
+      const open = await page.locator('dialog[open]').evaluateAll(all => all.map(dialog => dialog.querySelector('h2')?.textContent)).catch(() => []);
+      throw new Error(`terms prompt failed at ${stage}, on ${page.url()}, open: ${open.join(', ') || 'nothing'}: ${error.message}`);
     } finally {
       if (consented) await account.signOut(page, '/settings').catch(() => {});
       await context.unrouteAll({ behavior: 'ignoreErrors' });

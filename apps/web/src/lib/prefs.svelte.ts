@@ -8,6 +8,7 @@ import { DEFAULT_AT_CLIENT, isAtClient, type AtClientName } from '@plyr/next-cor
 import { isIconPackUri } from '@plyr/next-core/icon-packs';
 import { retries } from '@plyr/next-core/retries';
 import { invalidate } from '$app/navigation';
+import { navigating } from '$app/state';
 import { authConfig } from './auth-config';
 import { wornPack } from './icon-packs/worn.svelte';
 
@@ -123,7 +124,7 @@ function write(key: string, value: object) {
 function apply(value: Partial<Preferences>) {
 	const hidden = JSON.stringify(prefs.hiddenTags);
 	Object.assign(prefs, value);
-	if (JSON.stringify(prefs.hiddenTags) !== hidden) void invalidate('app:hidden-tags');
+	if (JSON.stringify(prefs.hiddenTags) !== hidden) void reloadLists();
 	const root = document.documentElement;
 	if (prefs.theme === 'system') delete root.dataset.theme;
 	else root.dataset.theme = prefs.theme;
@@ -134,6 +135,15 @@ function apply(value: Partial<Preferences>) {
 	root.style.fontSize = prefs.scale === 1 ? '' : `${prefs.scale * 100}%`;
 	write(activeKey, prefs);
 	void wearPack();
+}
+
+/** Reloads what hidden tags filter. SvelteKit drops a page change that is under way when this starts, so it waits its turn. */
+async function reloadLists() {
+	// a page change says it is under way only after a few microtasks
+	await new Promise(resolve => setTimeout(resolve));
+	let last: typeof navigating.complete = null;
+	while (navigating.complete && navigating.complete !== last) await (last = navigating.complete).catch(() => {});
+	await invalidate('app:hidden-tags');
 }
 
 async function wearPack() {
