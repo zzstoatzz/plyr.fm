@@ -207,7 +207,8 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
   }
 
   /// React Native leaves a picture packed until it's first drawn, on the main thread, so a page full of covers would freeze the
-  /// slide that opens it. A finger coming down has the other tabs' pictures unpacked on another thread.
+  /// slide that opens it. A finger coming down has the other tabs' pictures unpacked on another thread, below the fold too: the first
+  /// time a page is up iOS unpacks all of them.
   private func unpackPictures() {
     guard let tabs, #available(iOS 18.0, *) else { return }
     for tab in tabs.tabs {
@@ -216,10 +217,10 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
       while let view = queue.popLast() {
         guard !view.isHidden else { continue }
         queue.append(contentsOf: view.subviews)
+        if let page = waitingPage(of: view) { queue.append(page) }
         guard let holder = view as? UIImageView, let picture = holder.image, !unpacked.contains(picture),
           // moving pictures and ones that take a color or stretch are drawn differently
-          picture.images == nil, !picture.responds(to: Selector(("animatedImageFrameAtIndex:"))), picture.renderingMode == .automatic, picture.capInsets == .zero,
-          holder.convert(holder.bounds, to: root).intersects(root.bounds) else { continue }
+          picture.images == nil, !picture.responds(to: Selector(("animatedImageFrameAtIndex:"))), picture.renderingMode == .automatic, picture.capInsets == .zero else { continue }
         unpacked.add(picture)
         picture.prepareForDisplay { [weak self, weak holder] ready in
           DispatchQueue.main.async {
@@ -230,6 +231,14 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
         }
       }
     }
+  }
+
+  /// The page a stack in a hidden tab would show. react-native-screens keeps it out of the stack's views until the tab is up.
+  private func waitingPage(of stack: UIView) -> UIView? {
+    let pages = Selector(("reactSubviews"))
+    guard NSStringFromClass(type(of: stack)) == "RNSScreenStackView", stack.responds(to: pages),
+      let page = (stack.perform(pages)?.takeUnretainedValue() as? [UIView])?.last, page.superview == nil else { return nil }
+    return page
   }
 
   /// Keeps a slide from JavaScript until the finger rests on a tab or lifts.
