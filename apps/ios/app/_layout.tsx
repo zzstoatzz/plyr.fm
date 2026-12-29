@@ -1,10 +1,10 @@
 import { HEADER_SCALE, Text } from '../src/Text';
 import { type Icon, ArrowLeft, House, MagnifyingGlass as Search, Books as Library, UserCircle as UserRound, UploadTab as CirclePlus, Radio, ChartBar, GlobeHemisphereWest, GearSix as Settings, SignIn } from '../src/icons';
 import { Link, Stack, router, usePathname, useSegments, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, View, StyleSheet } from 'react-native';
 import { AppearanceProvider, useAppearance } from '../src/appearance';
 import { restoreAuth, useAuth } from '../src/auth';
@@ -29,9 +29,9 @@ import { PdsAudioHost } from '../src/PdsAudio';
 import { TermsHost } from '../src/TermsPrompt';
 import { LegacyGatedHost } from '../src/LegacyGated';
 import { SiriHost } from '../src/siri/SiriHost';
-import { AccountSheet } from '../src/account/AccountSheet';
+import { AccountMenuHost } from '../src/account/AccountMenu';
 import { LinksMenu } from '../src/LinksMenu';
-import { onAccountHold } from '../src/account/account-hold';
+import { accountSlide, holdAccount } from '../src/account/account-hold';
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -51,6 +51,7 @@ export default function RootLayout() {
         <RadioProvider>
           <UploadQueueHost />
           <Shell />
+          <AccountMenuHost />
           <PdsAudioHost />
           <LegacyGatedHost />
           <SiriHost />
@@ -70,8 +71,8 @@ function Shell() {
   const auth = useAuth();
   const avatar = useMyAvatar(usesLiquidTabs ? null : auth.did);
   // holding the you tab opens your accounts, like the desktop chip on web
-  const [accounts, setAccounts] = useState(false);
-  useEffect(() => usesLiquidTabs && auth.did ? onAccountHold(() => setAccounts(true)) : undefined, [auth.did]);
+  const insets = useSafeAreaInsets();
+  const hold = () => holdAccount(insets.bottom + 48 + 8);
   const tabs: { label: string; href: Href; icon: Icon; active: boolean }[] = [
     { label: 'Home', href: '/(main)/(home)', icon: House, active: tab === '(home)' },
     { label: 'Search', href: '/(main)/(search)/search', icon: Search, active: tab === '(search)' },
@@ -84,7 +85,7 @@ function Shell() {
   const tabTitle = path === '/' ? 'plyr.fm' : path === '/search' ? 'search' : path === '/library' ? 'library' : path === '/portal' && auth.did ? 'you' : undefined;
   const detailTitle = path.startsWith('/u/') ? 'artist' : path.startsWith('/edit-track/') ? 'edit track'
     : path.startsWith('/album/') ? 'album' : path.startsWith('/playlist/') ? 'playlist' : 'track';
-  const nav = !usesLiquidTabs && <SafeAreaView edges={['bottom']} role="navigation" accessibilityLabel="Main navigation" style={{
+  const nav = !usesLiquidTabs && <SafeAreaView edges={['bottom']} role="navigation" {...accountSlide} accessibilityLabel="Main navigation" style={{
     flexDirection: 'row', paddingHorizontal: 8, width: '100%',
     backgroundColor: theme.surface,
     borderTopWidth: 1, borderColor: theme.line
@@ -92,9 +93,9 @@ function Shell() {
     {tabs.map(({ label, href, icon: Icon, active }) => <Link key={label} href={href} asChild>
       <Pressable accessibilityRole="link" accessibilityLabel={label} aria-current={active ? 'page' : undefined} accessibilityState={{ selected: active }}
         onPress={active && path === '/search' ? searchAgain : undefined}
-        onLongPress={label === 'You' ? () => setAccounts(true) : undefined}
+        onLongPress={label === 'You' ? hold : undefined}
         accessibilityActions={label === 'You' ? [{ name: 'longpress', label: 'your accounts' }] : undefined}
-        onAccessibilityAction={label === 'You' ? event => { if (event.nativeEvent.actionName === 'longpress') setAccounts(true); } : undefined}
+        onAccessibilityAction={label === 'You' ? event => { if (event.nativeEvent.actionName === 'longpress') hold(); } : undefined}
         style={{ minHeight: 48, flex: 1, paddingHorizontal: 8, borderRadius: 12, gap: 2,
           flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
         {label === 'You' && avatar ? <View style={{ borderRadius: 13, borderWidth: 1.5, borderColor: active ? theme.accent : 'transparent', padding: 1 }}><Cover uri={avatar} size={22} round instant /></View>
@@ -143,7 +144,6 @@ function Shell() {
         </Stack>
         {dock}
         {nav}
-        {accounts && <AccountSheet close={() => setAccounts(false)} />}
       </View>
     </View>
   </SafeAreaView>;

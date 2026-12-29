@@ -1,5 +1,5 @@
 import { sayFailure } from '@plyr/next-core/plain-error';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { addAccount, forgetAccount, login, otherAccounts, signInCancelled, signOutEverywhere, signOutHere, switchAccount, SwitchError, useAuth, type OtherAccount } from '../auth';
@@ -14,22 +14,37 @@ import { toast } from '../toast';
 import { forgetFace, forgetFaces, useFaces } from './faces';
 import { useSignInPreview } from '../use-sign-in-preview';
 
-/** The you page's account sheet: the other accounts on this phone, adding one, signing out. Same as the web sidebar menu. */
-export function AccountSheet({ close }: { close: () => void }) {
+/** A switch that didn't happen, and why when it's known. */
+export type FailedSwitch = { did: string; reason?: SwitchError['reason'] };
+
+/** The you page's account sheet: the other accounts on this phone, adding one, signing out. Same as the web sidebar menu. It can open with them `listed`, and say which switch `failed`. */
+export function AccountSheet({ close, listed = false, failed }: { close: () => void; listed?: boolean; failed?: FailedSwitch }) {
   const theme = useAppearance();
   const auth = useAuth();
-  const [others, setOthers] = useState<OtherAccount[]>(otherAccounts);
-  const [switching, setSwitching] = useState(false);
+  const [others, setOthers] = useState<OtherAccount[]>(() => without(otherAccounts(), failed));
+  const [switching, setSwitching] = useState(listed);
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [handle, setHandle] = useState('');
   const addHost = useSignInPreview(handle.trim().replace(/^at:\/\//, '').replace(/^@/, ''))?.sign_in_host;
-  const [failure, setFailure] = useState<{ did: string; message: string }>();
   const [addFailure, setAddFailure] = useState('');
-  useEffect(() => { setOthers(otherAccounts()); setFailure(undefined); }, [auth.did]);
   const faces = useFaces([...(auth.did ? [auth.did] : []), ...others.map(item => item.did)]);
   const named = (target: { did: string; handle: string | null }) => faces[target.did]?.name || (target.handle ? '@' + target.handle : 'that account');
+  const said = (did: string, reason: FailedSwitch['reason']) => {
+    const name = named(others.find(item => item.did === did) ?? { did, handle: null });
+    return reason === 'signed-out' ? `${name} is signed out here. sign in again, or remove it.`
+      : reason === 'unreachable' ? `couldn’t reach ${name}’s account host. try again.`
+      : `couldn’t switch to ${name}. try again.`;
+  };
+  const [failure, setFailure] = useState(() => failed && { did: failed.did, message: said(failed.did, failed.reason) });
+  const account = useRef(auth.did);
+  useEffect(() => {
+    if (account.current === auth.did) return;
+    account.current = auth.did;
+    setOthers(otherAccounts());
+    setFailure(undefined);
+  }, [auth.did]);
   const me = auth.did ? named({ did: auth.did, handle: auth.handle }) : '';
   const next = others.find(item => item.signedIn);
   const small = (size: number, color = theme.muted) => ({ color, fontSize: size * theme.scale });
@@ -42,11 +57,8 @@ export function AccountSheet({ close }: { close: () => void }) {
       close();
     } catch (error) {
       const reason = error instanceof SwitchError ? error.reason : undefined;
-      if (reason === 'signed-out') setOthers(current => current.map(item => item.did === target.did ? { ...item, signedIn: false } : item));
-      setFailure({ did: target.did, message: reason === 'signed-out'
-        ? `${named(target)} is signed out here. sign in again, or remove it.`
-        : reason === 'unreachable' ? `couldn’t reach ${named(target)}’s account host. try again.`
-        : `couldn’t switch to ${named(target)}. try again.` });
+      setOthers(current => without(current, { did: target.did, reason }));
+      setFailure({ did: target.did, message: said(target.did, reason) });
     } finally { setBusy(false); }
   }
 
@@ -144,6 +156,9 @@ export function AccountSheet({ close }: { close: () => void }) {
     </View>
   </Sheet>;
 }
+
+const without = (accounts: OtherAccount[], failed?: FailedSwitch) => failed?.reason !== 'signed-out' ? accounts
+  : accounts.map(item => item.did === failed.did ? { ...item, signedIn: false } : item);
 
 function Row({ icon: Glyph, label, onPress, expanded, trailing, danger, disabled }: {
   icon: Icon; label: string; onPress: () => void; expanded?: boolean; trailing?: ReactNode; danger?: boolean; disabled?: boolean;

@@ -10,7 +10,7 @@ import type { SwappableIcon } from '@plyr/next-core/icons';
 import { TabEdge, TabFade, TabPick, type TabEdgeRef, type TabPickItem } from '../modules/tab-edge';
 import { useAppearance } from './appearance';
 import { useAuth } from './auth';
-import { holdAccount } from './account/account-hold';
+import { accountSlide, holdAccount } from './account/account-hold';
 import { Cover } from './CatalogPieces';
 import { useWornPack } from './icon-packs/worn';
 import { springTo } from './motion-ui';
@@ -78,9 +78,9 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
     </Reanimated.View>}
     <TabFade pointerEvents="none" ground={theme.background} dark={theme.dark} tabs={below + ROW} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: below + ROW + RISE }} />
     {hasPlayer && <RadioPlayback><TuckingPlayer tuck={tuck} tucked={tucked} wide={wide} below={below} /></RadioPlayback>}
-    <Reanimated.View style={[{ position: 'absolute', left: SIDE, bottom: below, height: ROW }, row]}>
+    <Reanimated.View {...accountSlide} style={[{ position: 'absolute', left: SIDE, bottom: below, height: ROW }, row]}>
       <TabPick items={tabs.map(({ group: _, root: _root, href: _href, ...item }) => item)} open={active} accent={theme.accent} ink={theme.text} dark={theme.dark}
-        onPick={event => pick(event.nativeEvent.index)} onHoldTab={holdAccount} style={{ flex: 1 }} />
+        onPick={event => pick(event.nativeEvent.index)} onHoldTab={() => holdAccount(below + ROW + 8)} style={{ flex: 1 }} />
     </Reanimated.View>
   </TabEdge>;
 }
