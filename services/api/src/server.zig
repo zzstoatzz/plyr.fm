@@ -45,7 +45,7 @@ const Handler = struct {
             if (std.mem.eql(u8, path, "/health") or std.mem.startsWith(u8, path, "/radio/")) return .memory;
             const name = path[if (std.mem.findScalarLast(u8, path, '.')) |dot| dot + 1 else 0..];
             for ([_][]const u8{ "getRadioState", "getRadioStations" }) |known| if (std.mem.eql(u8, name, known)) return .memory;
-            for ([_][]const u8{ "awaitRecord", "getTrackMentions", "getTrackMentionRecords", "getStatsOverview", "getStatsPeople" }) |known|
+            for ([_][]const u8{ "awaitRecord", "getTrackMentions", "getTrackMentionAccounts", "getTrackMentionRecords", "getStatsOverview", "getStatsPeople" }) |known|
                 if (std.mem.eql(u8, name, known)) return .waiting;
             return null;
         }

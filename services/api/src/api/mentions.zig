@@ -1,6 +1,7 @@
-//! `getTrackMentions` and `getTrackMentionRecords`: records in other apps that
-//! point at a track, counted and then listed, from
-//! internal/application/track_mentions.zig.
+//! Records in other apps that point at a track, from
+//! internal/application/track_mentions.zig. The clients read
+//! `getTrackMentionAccounts`; `getTrackMentions` and `getTrackMentionRecords`
+//! answer the versions of them from before 2026-12-29.
 
 const std = @import("std");
 const Exchange = @import("exchange.zig").Exchange;
@@ -29,10 +30,58 @@ pub fn trackMentions(
         .internal_error => return response.apiError(request, .internal_error, request_id, cors),
         .unavailable => return response.apiError(request, .service_unavailable, request_id, cors),
     };
-    const asker: track_mentions.Asker = if (client_app.isCrawler(request.header("user-agent") orelse "")) .crawler else .person;
-    const list = if (mentions) |shared| try track_mentions.forTrack(shared, allocator, io, collection, track, asker) else "[]";
+    const list = if (mentions) |shared| try track_mentions.forTrack(shared, allocator, io, collection, track, askerOf(request)) else "[]";
     const body = try allocator.print("{{\"mentions\":{s}}}", .{list});
     try response.json(request, .ok, body, request_id, cors);
+}
+
+fn askerOf(request: *const Exchange) track_mentions.Asker {
+    return if (client_app.isCrawler(request.header("user-agent") orelse "")) .crawler else .person;
+}
+
+pub fn accounts(
+    request: *Exchange,
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    store: ?TrackStore,
+    collection: []const u8,
+    mentions: ?*track_mentions.Mentions,
+    cors: response.CorsPolicy,
+    id: []const u8,
+    request_id: []const u8,
+) !void {
+    const options = parsePage(allocator, request.target) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return response.apiError(request, .invalid_request, request_id, cors),
+    };
+    const track = switch (get_track.execute(allocator, store, collection, id)) {
+        .found => |value| value,
+        .invalid_id => return response.apiError(request, .invalid_request, request_id, cors),
+        .not_found => return response.apiError(request, .not_found, request_id, cors),
+        .internal_error => return response.apiError(request, .internal_error, request_id, cors),
+        .unavailable => return response.apiError(request, .service_unavailable, request_id, cors),
+    };
+    const page: track_mentions.Accounts = if (mentions) |shared|
+        try track_mentions.listAccounts(shared, allocator, io, collection, track, askerOf(request), options.offset, options.limit)
+    else
+        .{ .total = 0, .data = &.{} };
+    const body = try std.json.Stringify.valueAlloc(allocator, page, .{ .emit_null_optional_fields = false });
+    try response.json(request, .ok, body, request_id, cors);
+}
+
+const PageOptions = struct { limit: usize = default_limit, offset: usize = 0 };
+
+fn parsePage(allocator: std.mem.Allocator, target: []const u8) !PageOptions {
+    var limit: ?usize = null;
+    var offset: ?usize = null;
+    var pairs = query.Iterator.init(allocator, target);
+    while (try pairs.next()) |pair| {
+        const slot = if (std.mem.eql(u8, pair.name, "limit")) &limit else if (std.mem.eql(u8, pair.name, "cursor")) &offset else return error.InvalidQuery;
+        if (slot.* != null) return error.InvalidQuery;
+        slot.* = query.parseDecimal(usize, pair.value) catch return error.InvalidQuery;
+    }
+    if (limit) |value| if (value < 1 or value > max_limit) return error.InvalidQuery;
+    return .{ .limit = limit orelse default_limit, .offset = offset orelse 0 };
 }
 
 pub const default_limit: usize = 25;
@@ -140,4 +189,14 @@ test "a record page names its collections and stays bounded" {
         "/xrpc?collection=a.b.c&cursor=x",
         "/xrpc?collection=a.b.c&other=1",
     }) |target| try std.testing.expectError(error.InvalidQuery, parseOptions(a, target));
+}
+
+test "a page of accounts takes a limit and a cursor, once each" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    try std.testing.expectEqual(PageOptions{}, try parsePage(a, "/xrpc"));
+    try std.testing.expectEqual(PageOptions{ .limit = 5, .offset = 25 }, try parsePage(a, "/xrpc?limit=5&cursor=25"));
+    for ([_][]const u8{ "/xrpc?limit=0", "/xrpc?limit=101", "/xrpc?cursor=x", "/xrpc?limit=5&limit=5", "/xrpc?group=1" }) |target|
+        try std.testing.expectError(error.InvalidQuery, parsePage(a, target));
 }

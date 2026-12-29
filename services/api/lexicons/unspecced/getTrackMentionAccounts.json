@@ -1,0 +1,74 @@
+{
+  "lexicon": 1,
+  "id": "fm.plyr.unspecced.getTrackMentionAccounts",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Who mentioned the track in other apps (by its AT-URI, its plyr.fm link or its embedded player): one item per account and app, newest first. Read from constellation (https://constellation.microcosm.blue), kept for a few minutes, and empty when it can't be read. plyr.fm's own collections are left out, and so are records that only say what an account is doing now (`*.actor.status`). Only the newest 1000 records of a collection are looked at.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT-URI of the fm.plyr.track record."
+          },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25, "description": "A page may hold fewer and still have a cursor." },
+          "cursor": { "type": "string" }
+        },
+        "required": ["uri"]
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["total", "data"],
+          "properties": {
+            "total": { "type": "integer", "minimum": 0, "description": "The items in every page." },
+            "data": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "#account" }
+            },
+            "cursor": { "type": "string" }
+          }
+        }
+      }
+    },
+    "account": {
+      "type": "object",
+      "required": ["did", "app", "kinds", "records"],
+      "properties": {
+        "did": { "type": "string", "format": "did" },
+        "app": { "type": "string", "description": "The app that wrote the records, as the start of its NSIDs: `pub.leaflet`. Differs from the collection's own when apps share one, as blogs do site.standard.document." },
+        "kinds": {
+          "type": "array",
+          "description": "How many records of each collection.",
+          "items": { "type": "ref", "ref": "#kind" }
+        },
+        "records": {
+          "type": "array",
+          "description": "The newest of them, first.",
+          "maxLength": 10,
+          "items": { "type": "ref", "ref": "#record" }
+        }
+      }
+    },
+    "kind": {
+      "type": "object",
+      "required": ["collection", "count"],
+      "properties": {
+        "collection": { "type": "string", "format": "nsid" },
+        "count": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "record": {
+      "type": "object",
+      "required": ["uri"],
+      "properties": {
+        "uri": { "type": "string", "format": "at-uri" },
+        "title": { "type": "string", "description": "A blog post's title." },
+        "url": { "type": "string", "format": "uri", "description": "A blog post's page." }
+      }
+    }
+  }
+}

@@ -54,10 +54,17 @@ const max_documents = 10;
 /// track. Those are plyr's own, not a mention.
 const moderation_did = "did:plc:xnk7t5cvnnvzkmbf7wpss527";
 const post_collection = "app.bsky.feed.post";
+/// What an account is doing now (`fm.teal.actor.status`): one record, written
+/// over by whatever comes next. A play is what stays of it.
+const status_suffix = ".actor.status";
+/// the newest records named per account and app; the counts still cover all
+const max_named = 10;
 
 pub const Mentions = struct {
     /// the counts answered per track
     summaries: TextCache,
+    /// who is behind them per track, a row per account and app
+    accounts: TextCache,
     /// where each track's links are, by track
     sources: TextCache,
     /// record keys per track, collection and app
@@ -73,6 +80,7 @@ pub const Mentions = struct {
     pub fn init(allocator: std.mem.Allocator, io: std.Io) Mentions {
         return .{
             .summaries = .init(allocator, io, 4096),
+            .accounts = .init(allocator, io, 4096),
             .sources = .init(allocator, io, 4096),
             .records = .init(allocator, io, 512),
             .documents = .init(allocator, io, 1024),
@@ -83,9 +91,17 @@ pub const Mentions = struct {
     pub fn deinit(self: *Mentions) void {
         self.transport.deinit();
         self.summaries.deinit();
+        self.accounts.deinit();
         self.sources.deinit();
         self.records.deinit();
         self.documents.deinit();
+    }
+
+    fn kept(self: *Mentions, what: Asked) *TextCache {
+        return switch (what) {
+            .counts => &self.summaries,
+            .accounts => &self.accounts,
+        };
     }
 
     fn enter(self: *Mentions) bool {
@@ -169,47 +185,57 @@ const Subject = struct {
 
 pub const Asker = enum { person, crawler };
 
-/// The JSON array of mentions for `track`, kept or read from constellation.
-/// Never fails for constellation's sake: a failed or skipped read keeps and
+const Asked = enum { counts, accounts };
+
+/// The JSON array of mentions for `track`.
+pub fn forTrack(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collection: []const u8, track: track_domain.Track, asker: Asker) ![]const u8 {
+    return about(self, allocator, io, collection, track, asker, .counts);
+}
+
+/// A JSON array about `track`, kept or read from constellation. Never fails for constellation's sake: a failed or skipped read keeps and
 /// answers what was there, or `[]`, for `retry_seconds`. A crawler gets what is
 /// kept: Bluesky's opens a track's page as someone writes a post about it, and
 /// a read then would keep the counts from just before the post.
-pub fn forTrack(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collection: []const u8, track: track_domain.Track, asker: Asker) ![]const u8 {
+fn about(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collection: []const u8, track: track_domain.Track, asker: Asker, what: Asked) ![]const u8 {
+    const cache = self.kept(what);
     const subject: Subject = .of(collection, track);
     const now = std.Io.Clock.real.now(io).toSeconds();
-    const recent = try self.summaries.getStale(allocator, subject.uri, now, aside_seconds);
-    const kept = recent orelse try self.summaries.getStale(allocator, subject.uri, now, stale_seconds);
+    const recent = try cache.getStale(allocator, subject.uri, now, aside_seconds);
+    const kept = recent orelse try cache.getStale(allocator, subject.uri, now, stale_seconds);
     if (asker == .crawler) return if (kept) |found| found.text else "[]";
     if (kept) |found| {
         if (!found.stale) return found.text;
         // kept anew first, so one read runs however many ask
-        self.summaries.put(subject.uri, found.text, now + retry_seconds, now);
-        if (recent == null) return try read(self, allocator, subject, now) orelse found.text;
-        readAside(self, subject, now);
+        cache.put(subject.uri, found.text, now + retry_seconds, now);
+        if (recent == null) return try read(self, allocator, subject, now, what) orelse found.text;
+        readAside(self, subject, now, what);
         return found.text;
     }
-    if (try read(self, allocator, subject, now)) |body| return body;
-    self.summaries.put(subject.uri, "[]", now + retry_seconds, now);
+    if (try read(self, allocator, subject, now, what)) |body| return body;
+    cache.put(subject.uri, "[]", now + retry_seconds, now);
     return "[]";
 }
 
-/// The counts in constellation now, kept for the next request; null when it
-/// can't be asked.
-fn read(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, now: i64) !?[]const u8 {
+/// What constellation says now, kept for the next request; null when it can't
+/// be asked.
+fn read(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, now: i64, what: Asked) !?[]const u8 {
     if (!self.enter()) return null;
     defer self.leave();
-    const body = summarize(self, allocator, subject, now) catch |err| switch (err) {
+    const body = (switch (what) {
+        .counts => summarize(self, allocator, subject, now),
+        .accounts => accountsOf(self, allocator, subject, now),
+    }) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => {
             std.log.warn("constellation read failed for {s}: {s}", .{ subject.uri, @errorName(err) });
             return null;
         },
     };
-    self.summaries.put(subject.uri, body, now + ttl_seconds, now);
+    self.kept(what).put(subject.uri, body, now + ttl_seconds, now);
     return body;
 }
 
-fn readAside(self: *Mentions, subject: Subject, now: i64) void {
+fn readAside(self: *Mentions, subject: Subject, now: i64, what: Asked) void {
     var arena: std.heap.ArenaAllocator = .init(std.heap.smp_allocator);
     const thread = spawn: {
         var owned = subject;
@@ -217,12 +243,12 @@ fn readAside(self: *Mentions, subject: Subject, now: i64) void {
         owned.uri = arena.allocator().dupe(u8, subject.uri) catch |err| break :spawn err;
         owned.id = arena.allocator().dupe(u8, subject.id) catch |err| break :spawn err;
         break :spawn std.Thread.spawn(.{}, struct {
-            fn run(mentions: *Mentions, memory: std.heap.ArenaAllocator, wanted: Subject, at: i64) void {
+            fn run(mentions: *Mentions, memory: std.heap.ArenaAllocator, wanted: Subject, at: i64, wanted_what: Asked) void {
                 var held = memory;
                 defer held.deinit();
-                _ = read(mentions, held.allocator(), wanted, at) catch |err| std.log.info("mentions of {s} not reread: {}", .{ wanted.uri, err });
+                _ = read(mentions, held.allocator(), wanted, at, wanted_what) catch |err| std.log.info("mentions of {s} not reread: {}", .{ wanted.uri, err });
             }
-        }.run, .{ self, arena, owned, now });
+        }.run, .{ self, arena, owned, now, what });
     } catch return arena.deinit();
     thread.detach();
 }
@@ -266,6 +292,105 @@ fn summarize(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, no
 fn refine(mention: Mention, places: usize) bool {
     return mention.count == 1 or
         (mention.count <= page_size and (places > 1 or std.mem.eql(u8, mention.collection, post_collection)));
+}
+
+pub const Kind = struct { collection: []const u8, count: u64 };
+
+/// Everything one account did in one app, and its newest records.
+pub const Account = struct {
+    did: []const u8,
+    app: []const u8,
+    kinds: []Kind,
+    records: []Named,
+};
+
+pub const Named = struct {
+    uri: []const u8,
+    /// a blog post's
+    title: ?[]const u8 = null,
+    url: ?[]const u8 = null,
+};
+
+pub const Accounts = struct {
+    /// how many rows there are
+    total: usize,
+    data: []Account,
+    cursor: ?[]const u8 = null,
+};
+
+/// One page of who is behind a track's mentions, a row per account and app,
+/// newest first. `total` is the rows in every page, so a count and the list it
+/// opens agree.
+pub fn listAccounts(
+    self: *Mentions,
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    collection: []const u8,
+    track: track_domain.Track,
+    asker: Asker,
+    offset: usize,
+    limit: usize,
+) !Accounts {
+    const all = try std.json.parseFromSliceLeaky([]Account, allocator, try about(self, allocator, io, collection, track, asker, .accounts), .{});
+    const start = @min(offset, all.len);
+    var end = start;
+    var documents: usize = 0;
+    while (end < all.len and end - start < limit) : (end += 1) {
+        var posts: usize = 0;
+        for (all[end].records) |named| posts += @intFromBool(isDocument(named.uri));
+        if (documents > 0 and documents + posts > max_documents) break;
+        documents += posts;
+    }
+    const data = all[start..end];
+    const now = std.Io.Clock.real.now(io).toSeconds();
+    if (asker == .person) for (data) |account| for (account.records) |*named| {
+        if (!isDocument(named.uri)) continue;
+        const document = try documentOf(self, allocator, named.uri, now);
+        named.title = document.title;
+        named.url = document.url;
+    };
+    return .{ .total = all.len, .data = data, .cursor = if (end < all.len) try allocator.print("{d}", .{end}) else null };
+}
+
+fn isDocument(uri: []const u8) bool {
+    const at = zat.AtUri.parse(uri) orelse return false;
+    return std.mem.eql(u8, at.collection() orelse return false, document_collection);
+}
+
+fn accountsOf(self: *Mentions, allocator: std.mem.Allocator, subject: Subject, now: i64) ![]const u8 {
+    const sources = try sourcesOf(self, allocator, subject, now);
+    var refs: std.ArrayList(Ref) = .empty;
+    for (try count(allocator, sources)) |mention| {
+        const found = try recordsOf(self, allocator, subject.uri, sources, mention.collection, mention.app, now);
+        for (found) |key| try refs.append(allocator, .{ .collection = mention.collection, .app = mention.app, .key = key });
+    }
+    return std.json.Stringify.valueAlloc(allocator, try groupAccounts(allocator, refs.items), .{ .emit_null_optional_fields = false });
+}
+
+fn groupAccounts(allocator: std.mem.Allocator, refs: []Ref) ![]const Account {
+    std.mem.sort(Ref, refs, {}, Ref.newer);
+    var rows: std.array_hash_map.String(struct { kinds: std.ArrayList(Kind) = .empty, records: std.ArrayList(Named) = .empty }) = .empty;
+    var seen: std.array_hash_map.String(void) = .empty;
+    for (refs) |ref| {
+        // one thing written to two collections has one key: a leaflet post is
+        // both a pub.leaflet.document and a site.standard.document
+        if (ref.made() != null and (try seen.getOrPut(allocator, try allocator.print("{s} {s}", .{ ref.app, ref.key }))).found_existing) continue;
+        const row = try rows.getOrPut(allocator, try allocator.print("{s} {s}", .{ ref.did(), ref.app }));
+        if (!row.found_existing) row.value_ptr.* = .{};
+        for (row.value_ptr.kinds.items) |*kind| {
+            if (!std.mem.eql(u8, kind.collection, ref.collection)) continue;
+            kind.count += 1;
+            break;
+        } else try row.value_ptr.kinds.append(allocator, .{ .collection = ref.collection, .count = 1 });
+        if (row.value_ptr.records.items.len < max_named)
+            try row.value_ptr.records.append(allocator, .{ .uri = try recordUri(allocator, ref.collection, ref.key) });
+    }
+    const accounts = try allocator.alloc(Account, rows.count());
+    for (rows.keys(), rows.values(), accounts) |key, row, *account| {
+        const space = std.mem.findScalar(u8, key, ' ').?;
+        account.* = .{ .did = key[0..space], .app = key[space + 1 ..], .kinds = row.kinds.items, .records = row.records.items };
+    }
+    return accounts;
 }
 
 pub const Group = enum { record, account };
@@ -344,6 +469,7 @@ fn find(
 
 const Ref = struct {
     collection: []const u8,
+    app: []const u8 = "",
     /// `{did}/{rkey}`
     key: []const u8,
 
@@ -351,14 +477,24 @@ const Ref = struct {
         return self.key[0 .. std.mem.findScalar(u8, self.key, '/') orelse self.key.len];
     }
 
-    /// record keys are timestamps in nearly every app, so they sort by age
+    /// When it was made, by its key; null for a key like `self`.
+    fn made(self: Ref) ?zat.Tid {
+        return zat.Tid.parse(self.key[@min(self.did().len + 1, self.key.len)..]);
+    }
+
+    /// Record keys are timestamps in nearly every app, so they sort by age;
+    /// the others go last. Of two with one key, the blog post that says where
+    /// its page is goes first.
     fn newer(_: void, a: Ref, b: Ref) bool {
-        const left = a.key[a.did().len..];
-        const right = b.key[b.did().len..];
-        return switch (std.mem.order(u8, left, right)) {
+        if ((a.made() == null) != (b.made() == null)) return a.made() != null;
+        return switch (std.mem.order(u8, a.key[a.did().len..], b.key[b.did().len..])) {
             .gt => true,
             .lt => false,
-            .eq => std.mem.lessThan(u8, a.key, b.key),
+            .eq => switch (std.mem.order(u8, a.key, b.key)) {
+                .lt => true,
+                .gt => false,
+                .eq => std.mem.eql(u8, a.collection, document_collection) and !std.mem.eql(u8, b.collection, document_collection),
+            },
         };
     }
 };
@@ -516,7 +652,8 @@ fn escape(allocator: std.mem.Allocator, value: []const u8) ![]const u8 {
     return out.written();
 }
 
-/// Adds the places in one `/links/all` answer, skipping plyr's own records.
+/// Adds the places in one `/links/all` answer, skipping plyr's own records
+/// and the ones that only say what someone is doing now.
 pub fn add(allocator: std.mem.Allocator, found: *std.ArrayList(Source), track_collection: []const u8, target: []const u8, body: []const u8) !void {
     const own = ownNamespace(track_collection);
     const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, body, .{});
@@ -526,7 +663,7 @@ pub fn add(allocator: std.mem.Allocator, found: *std.ArrayList(Source), track_co
     var collections = links.object.iterator();
     while (collections.next()) |entry| {
         const name = entry.key_ptr.*;
-        if (std.mem.startsWith(u8, name, own) or !validNsid(name) or entry.value_ptr.* != .object) continue;
+        if (std.mem.startsWith(u8, name, own) or std.mem.endsWith(u8, name, status_suffix) or !validNsid(name) or entry.value_ptr.* != .object) continue;
         var paths = entry.value_ptr.object.iterator();
         while (paths.next()) |path| {
             if (path.value_ptr.* != .object) continue;
@@ -607,7 +744,7 @@ pub fn validNsid(name: []const u8) bool {
     return parts >= 3;
 }
 
-test "counts other apps' records per collection across targets, skipping plyr's own" {
+test "counts other apps' records per collection across targets, skipping plyr's own and what someone is doing now" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -616,7 +753,8 @@ test "counts other apps' records per collection across targets, skipping plyr's 
         \\{"links":{"fm.plyr.like":{".subject.uri":{"records":30,"distinct_dids":30}},
         \\"app.bsky.feed.post":{".embed.external.uri":{"records":1,"distinct_dids":1},".embed.media.external.uri":{"records":1,"distinct_dids":1}},
         \\"fm.teal.feed.play":{".originUrl":{"records":8,"distinct_dids":2}},
-        \\"fm.teal.actor.status":{".item.originUri":{"records":0,"distinct_dids":0}},
+        \\"fm.teal.actor.status":{".item.originUri":{"records":1,"distinct_dids":1}},
+        \\"app.example.room":{".songs[].uri":{"records":0,"distinct_dids":0}},
         \\"<script>":{".x":{"records":5}}}}
     );
     try add(a, &found, "fm.plyr.track", "at://did:plc:a/fm.plyr.track/3k",
@@ -695,22 +833,58 @@ test "records page newest first, one per record or one per account" {
     defer arena_state.deinit();
     const a = arena_state.allocator();
     var refs = [_]Ref{
-        .{ .collection = "fm.teal.feed.play", .key = "did:plc:a/3m1" },
-        .{ .collection = "fm.teal.feed.play", .key = "did:plc:b/3m2" },
-        .{ .collection = "fm.teal.alpha.feed.play", .key = "did:plc:a/3m3" },
+        .{ .collection = "fm.teal.feed.play", .key = "did:plc:a/3mzckjfrejk21" },
+        .{ .collection = "fm.teal.feed.play", .key = "did:plc:b/3mzckjfrejk22" },
+        .{ .collection = "fm.teal.alpha.feed.play", .key = "did:plc:a/3mzckjfrejk23" },
     };
     const first = try page(a, &refs, .record, 3, 0, 2);
-    try std.testing.expectEqualStrings("at://did:plc:a/fm.teal.alpha.feed.play/3m3", first.data[0].uri);
-    try std.testing.expectEqualStrings("at://did:plc:b/fm.teal.feed.play/3m2", first.data[1].uri);
+    try std.testing.expectEqualStrings("at://did:plc:a/fm.teal.alpha.feed.play/3mzckjfrejk23", first.data[0].uri);
+    try std.testing.expectEqualStrings("at://did:plc:b/fm.teal.feed.play/3mzckjfrejk22", first.data[1].uri);
     try std.testing.expectEqualStrings("2", first.cursor.?);
     const last = try page(a, &refs, .record, 3, 2, 2);
     try std.testing.expectEqual(@as(usize, 1), last.data.len);
     try std.testing.expectEqual(null, last.cursor);
     const people = try page(a, &refs, .account, 3, 0, 25);
     try std.testing.expectEqual(@as(usize, 2), people.data.len);
-    try std.testing.expectEqualStrings("at://did:plc:a/fm.teal.alpha.feed.play/3m3", people.data[0].uri);
+    try std.testing.expectEqualStrings("at://did:plc:a/fm.teal.alpha.feed.play/3mzckjfrejk23", people.data[0].uri);
     try std.testing.expectEqual(@as(u64, 2), people.data[0].count);
     try std.testing.expectEqual(@as(usize, 0), (try page(a, &refs, .record, 3, 99, 2)).data.len);
+}
+
+test "everything one account did in one app is one row" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const play = "fm.teal.feed.play";
+    var refs: std.ArrayList(Ref) = .empty;
+    try refs.appendSlice(a, &.{
+        // a key that says nothing about when goes last
+        .{ .collection = "social.twinkl.actor.profileMusic", .app = "social.twinkl", .key = "did:plc:a/self" },
+        .{ .collection = "fm.teal.alpha.feed.play", .app = "fm.teal", .key = "did:plc:a/3mszjkvunu622" },
+        .{ .collection = play, .app = "fm.teal", .key = "did:plc:b/3mzckjfrejk2r" },
+        .{ .collection = post_collection, .app = "app.bsky", .key = "did:plc:a/3mbjwld44cc2m" },
+        // one leaflet post, in both of its collections
+        .{ .collection = "pub.leaflet.document", .app = "pub.leaflet", .key = "did:plc:a/3m6iv46k2hs2j" },
+        .{ .collection = document_collection, .app = "pub.leaflet", .key = "did:plc:a/3m6iv46k2hs2j" },
+    });
+    for ("234567abcdefg") |c| try refs.append(a, .{ .collection = play, .app = "fm.teal", .key = try a.print("did:plc:a/3myxqtevm3{c}22", .{c}) });
+    const rows = try groupAccounts(a, refs.items);
+    const expected = [_]struct { []const u8, []const u8 }{
+        .{ "did:plc:b", "fm.teal" }, .{ "did:plc:a", "fm.teal" }, .{ "did:plc:a", "app.bsky" }, .{ "did:plc:a", "pub.leaflet" }, .{ "did:plc:a", "social.twinkl" },
+    };
+    try std.testing.expectEqual(expected.len, rows.len);
+    for (expected, rows) |want, row| {
+        try std.testing.expectEqualStrings(want[0], row.did);
+        try std.testing.expectEqualStrings(want[1], row.app);
+    }
+    // both of teal.fm's collections, counted in full and named up to a limit
+    try std.testing.expectEqual(@as(usize, 2), rows[1].kinds.len);
+    try std.testing.expectEqual(@as(u64, 13), rows[1].kinds[0].count);
+    try std.testing.expectEqual(@as(u64, 1), rows[1].kinds[1].count);
+    try std.testing.expectEqual(@as(usize, max_named), rows[1].records.len);
+    try std.testing.expectEqualStrings("at://did:plc:a/fm.teal.feed.play/3myxqtevm3g22", rows[1].records[0].uri);
+    try std.testing.expectEqual(@as(usize, 1), rows[3].records.len);
+    try std.testing.expectEqualStrings("at://did:plc:a/site.standard.document/3m6iv46k2hs2j", rows[3].records[0].uri);
 }
 
 test "a query value keeps nothing that could end it" {
@@ -871,7 +1045,7 @@ test "reads share a connection, and old counts answer while they are read again"
     mentions.url = "http://127.0.0.1:1";
     mentions.summaries.put(track.record.uri, last, now - 1, now);
     mentions.sources.forget(track.record.uri);
-    try std.testing.expectEqual(null, try read(&mentions, arena, .of("fm.plyr.track", track), now));
+    try std.testing.expectEqual(null, try read(&mentions, arena, .of("fm.plyr.track", track), now, .counts));
     mentions.summaries.put(track.record.uri, last, now - aside_seconds - 1, now);
     try std.testing.expectEqualStrings(last, try forTrack(&mentions, arena, io, "fm.plyr.track", track, .person));
     try std.testing.expectEqualStrings(last, (try mentions.summaries.getStale(arena, track.record.uri, now, stale_seconds)).?.text);
