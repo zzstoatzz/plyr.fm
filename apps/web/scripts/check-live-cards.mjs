@@ -30,4 +30,24 @@ for (const [path, name] of Object.entries(links)) {
     console.log(`${path}: "${tag('og:title')}", "${tag('og:description')}", picture ${picture.headers.get('x-plyr-og')} at ${Math.round(bytes.byteLength / 1000)} KB`);
   } catch (error) { failed.push(path); console.error(`${path}: ${error.message}`); }
 }
+
+// a track plays inside the preview (Messages reads og:audio): the newest upload, and one from before the switch.
+// one that's sold, or has downloads off, never names its file
+const { data: recent } = await read('listTracks', { limit: '100' });
+const labeled = t => [t.moderation?.self_labels, t.moderation?.operator_labels].some(labels => labels?.length);
+const open = t => t.access.visibility === 'public' && !t.access.gate && !t.access.space_uri && t.access.download_policy === 'open' && !labeled(t);
+const newest = recent.find(t => open(t) && t.media.origins.length && !/^live .* check /.test(t.metadata.title)), closed = recent.find(t => t.access.space_uri || t.access.gate);
+assert.ok(newest, 'no open track among the newest 100');
+const audioOf = async path => /<meta property="og:audio" content="([^"]*)"/.exec(await (await fetch(site + path, { ...wait, headers: { 'user-agent': 'Twitterbot/1.0' } })).text())?.[1];
+for (const path of [`/track/${idFromUri('trk_', newest.record.uri)}`, '/track/1696']) {
+  try {
+    const url = await audioOf(path);
+    assert.ok(url, 'no audio in its card');
+    const file = await fetch(unescape(url), { ...wait, headers: { range: 'bytes=0-1' } });
+    assert.equal(file.status, 206, `its audio answered ${file.status}`);
+    assert.match(file.headers.get('content-type') ?? '', /^audio\//);
+    console.log(`${path}: plays ${url}`);
+  } catch (error) { failed.push(`${path} audio`); console.error(`${path}: ${error.message}`); }
+}
+if (closed && (await audioOf(`/track/${idFromUri('trk_', closed.record.uri)}`))) { failed.push('closed track audio'); console.error(`${closed.record.uri}: a closed track names its audio`); }
 assert.deepEqual(failed, []);
