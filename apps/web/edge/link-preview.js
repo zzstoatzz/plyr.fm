@@ -328,7 +328,7 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
       },
       audio: audio ? { url: audio.url, type: audio.media_type?.includes('/') ? audio.media_type : `audio/${audio.media_type || 'mpeg'}` } : null,
       author: { name: artist, url: `${origin}/u/${track.artist.profile.handle || track.artist.did}` },
-      music: { duration: track.metadata.duration_seconds, musician: `${origin}/u/${track.artist.profile.handle || track.artist.did}` },
+      music: { duration: track.metadata.duration_seconds },
       oembed: embeddable(track) ? origin + path : null,
       at: { canonical: track.record?.uri, author: `at://${track.artist.did}` }
     };
@@ -521,7 +521,7 @@ export function headTags(card) {
     card.audio ? meta('property', 'og:audio', card.audio.url) : '',
     card.audio ? meta('property', 'og:audio:type', card.audio.type) : '',
     card.music?.duration ? meta('property', 'music:duration', Math.round(card.music.duration)) : '',
-    card.music?.musician ? meta('property', 'music:musician', card.music.musician) : '',
+    // no music:musician: Messages opens that page and prints its name under a title that already says it
     meta('name', 'twitter:card', 'summary_large_image'),
     meta('name', 'twitter:title', card.title),
     meta('name', 'twitter:description', card.description),
@@ -589,7 +589,9 @@ export async function oembed(requestUrl, api) {
     type: 'rich',
     provider_name: SITE_NAME,
     provider_url: origin,
-    title: card.title, // says who made it; an author_name too makes Messages show the name twice
+    title: card.title,
+    author_name: card.author.name,
+    author_url: card.author.url,
     width,
     height,
     html: `<iframe src="${escape(origin + embedPath)}" width="${width}" height="${height}" frameborder="0" allow="autoplay; encrypted-media" style="border-radius: 8px;"></iframe>`,

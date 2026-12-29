@@ -197,6 +197,7 @@ test('the shell gets one title and one set of tags, escaped', async () => {
   assert.match(html, /property="og:image" content="https:\/\/plyr\.fm\/og\/track\/1667\.jpg"/);
   assert.match(html, /property="og:image:width" content="1200"/);
   assert.match(html, /property="og:image:height" content="630"/);
+  assert.doesNotMatch(html, /music:musician/, 'Messages would print the artist a second time');
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
   assert.match(html, /rel="alternate" type="application\/json\+oembed" href="https:\/\/plyr\.fm\/oembed\?url=https%3A%2F%2Fplyr\.fm%2Ftrack%2F1667&amp;format=json"/);
   assert.match(html, /name="at:canonical" content="at:\/\/did:plc:artist\/fm\.plyr\.track\/3abc"/);
@@ -226,8 +227,8 @@ test('oembed answers tracks, albums and production album links, never gated trac
   const one = await oembed(new URL('https://plyr.fm/oembed?url=' + encodeURIComponent('https://plyr.fm/track/1667')), api());
   assert.equal(one.status, 200);
   assert.equal(one.body.type, 'rich');
-  assert.equal(one.body.title, 'bolloré <est> ton "ennemi" by Warklo');
-  assert.equal('author_name' in one.body, false, 'the title already names the artist');
+  assert.equal(one.body.author_name, 'Warklo');
+  assert.equal(one.body.author_url, 'https://plyr.fm/u/warklo.test');
   assert.equal(one.body.height, 165);
   assert.match(one.body.html, /src="https:\/\/plyr\.fm\/embed\/track\/1667"/);
   const legacy = await oembed(new URL('https://plyr.fm/oembed?maxheight=9999&url=' + encodeURIComponent('https://plyr.fm/u/warklo.test/album/etudes-pour-dac')), api());
