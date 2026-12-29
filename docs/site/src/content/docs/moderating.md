@@ -67,7 +67,7 @@ closed too.
 ## alerts
 
 when a new item needs review, moderation.plyr.fm sends you a direct message on
-Bluesky with a link to it, usually within ten minutes.
+[Bluesky](https://bsky.app) with a link to it, usually within ten minutes.
 
 each morning it also tells you how many items still need review, and what was
 closed automatically since the day before and why.

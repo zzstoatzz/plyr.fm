@@ -26,7 +26,9 @@ search finds tracks, artists, albums, playlists and tags.
 
 ## signing in
 
-sign in with an atmosphere account (the same one you might use for bluesky).
+sign in with an [atmosphere account](https://atproto.com/guides/account-management) (the same one
+works on [Bluesky](https://bsky.app), a social app, and [other apps](/atproto/)).
+[create one](https://plyr.fm/login?create) if you don't have one.
 your likes, comments and playlists are saved to that account.
 
 ## scrobbling

@@ -61,6 +61,7 @@ export default defineConfig({
         { slug: 'settings' },
         { slug: 'artists' },
         { slug: 'stores' },
+        { slug: 'atproto' },
         { slug: 'agents' },
         { slug: 'moderation' },
         { slug: 'moderating' },

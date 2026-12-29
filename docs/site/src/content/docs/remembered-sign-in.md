@@ -11,7 +11,7 @@ it applies to one browser, from the next time you sign in there.
 
 ## what changes
 
-when you sign in, you approve plyr.fm with your account host (your PDS: Bluesky, or wherever your account lives).
+when you sign in, you approve plyr.fm with your account host (your PDS: [Bluesky](https://bsky.app), or wherever your account lives).
 
 | | off | on |
 | --- | --- | --- |
