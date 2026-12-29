@@ -6,7 +6,7 @@ import { routeImages, cidDigestHex } from "./images.ts";
 import { routeAppIcons } from "./app-icons.ts";
 import { verifyCapability } from "./upload-capability.ts";
 import { SNIFF_BYTES, sniffAudioType } from "./audio-sniff.ts";
-import { decidedFile, decide, fileAt, isServed } from "./served.ts";
+import { decidedFile, decide, fileAt, isServed, oldFile } from "./served.ts";
 import { requestedSpan, streamStart } from "./stream-start.ts";
 export { OwnerUploads } from "./upload-worker.ts";
 
@@ -46,7 +46,8 @@ export class Images extends WorkerEntrypoint {
 
 export default {
   async fetch(request, env, ctx) {
-    const { pathname } = new URL(request.url);
+    const { pathname, host } = new URL(request.url);
+    if (host === "audio.plyr.fm") return oldFile(env.AUDIO, request);
     if (/^\/(images|apps)\//.test(pathname)) return ctx.exports.Images.fetch(request);
     const decided = decidedFile(pathname);
     if (decided) {

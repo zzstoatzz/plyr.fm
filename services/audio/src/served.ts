@@ -2,6 +2,7 @@
 //
 //   PUT /v1/served/audio/{cid}            bearer UPLOAD_TOKEN, { served: boolean, turn: number }
 //   PUT /v1/served/media/{owner}/{upload} (every copy of that upload: playback, original, manifest)
+//   PUT /v1/served/old/{name}             the first plyr.fm's https://audio.plyr.fm/audio/{name}
 //
 // The ingester decides, from the public records that name a file (services/api/src/internal/delivery/
 // served_files.zig). The bytes stay where they are; a small object beside them says whether they're served, so
@@ -10,6 +11,7 @@
 // Each decision carries its turn, a number that only goes up. One that arrives late, after a newer one, is refused.
 
 const FILE = /^\/(audio\/b[a-z2-7]{58}|media\/[a-f0-9]{64}\/[0-9a-f-]{36})(?:\/[^/]+)?$/;
+const OLD = /^old\/[0-9a-zA-Z_-]{1,64}\.[0-9a-z]{2,5}$/;
 const DECISION = /^\/v1\/served(\/.+)$/;
 const marker = (file: string) => `served/${file}`;
 
@@ -19,12 +21,25 @@ export const fileAt = (pathname: string): string | null => FILE.exec(pathname)?.
 /** The file a decision is about, or null when `pathname` isn't one. */
 export const decidedFile = (pathname: string): string | null => {
   const path = DECISION.exec(pathname)?.[1];
+  if (path && OLD.test(path.slice(1))) return path.slice(1);
   const file = path ? fileAt(path) : null;
   return file && path === `/${file}` ? file : null;
 };
 
 export async function isServed(bucket: Pick<R2Bucket, "head">, file: string): Promise<boolean> {
   return (await bucket.head(marker(file)))?.customMetadata?.served !== "no";
+}
+
+/** `https://audio.plyr.fm/audio/{name}`: the first plyr.fm's bucket and its edge cache, behind this worker's route. */
+export async function oldFile(bucket: Pick<R2Bucket, "head">, request: Request, origin: typeof fetch = fetch): Promise<Response> {
+  const file = `old${new URL(request.url).pathname.slice("/audio".length)}`;
+  if (!OLD.test(file)) return origin(request);
+  // most of the catalog plays from here, often from the cache: a bucket that can't answer doesn't stop it
+  const served = isServed(bucket, file).catch(error => { console.warn(`could not ask about ${file}: ${error}`); return true; });
+  const response = await origin(request);
+  if (await served) return response;
+  void response.body?.cancel();
+  return new Response("not found", { status: 404, headers: { "access-control-allow-origin": "*", "cache-control": "no-store" } });
 }
 
 export async function decide(bucket: Pick<R2Bucket, "head" | "put">, file: string, request: Request): Promise<Response> {
