@@ -159,3 +159,24 @@ test('a host seek keeps its preview until the local audio lands, not just until 
     assert.equal(snapshot?.pendingSeekMs, undefined);
   } finally { controller.close(); }
 });
+
+test('play pressed in a paused jam whose connection is gone leaves the sound alone and says why', async () => {
+  const socket = new Socket();
+  let sounding = false, snapshot: ActiveJam | undefined;
+  const target: JamPlaybackTarget = {
+    queue: [track], index: 0, current: track, ready: true, buffering: false, position: () => 23, playing: () => sounding,
+    load: async () => true, loaded: async () => {}, seek: async () => {}, play: () => { sounding = true; }, pause: () => { sounding = false; }, setQueue: () => {}, clear: () => {},
+  };
+  const controller = createJamPlayback({ target: () => target, did: host, socket: () => socket, track: async () => track, changed: value => { snapshot = value; } });
+  const ref = jamTrack(track);
+  assert.ok(ref);
+  controller.join({ host, key: 'room', admit: async () => ({ ticket: 'ticket', websocketUrl: 'wss://fixture.test' }) });
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    socket.state({ epoch: 'room', revision: 1, occurrence: 1, queue: [ref], index: 0, playing: false, positionMs: 23000, updatedAtMs: Date.now() });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    socket.readyState = 2;
+    controller.setPlaying(true);
+    assert.deepEqual([sounding, snapshot?.phase, snapshot?.error], [false, 'reconnecting', 'the jam is reconnecting']);
+  } finally { controller.close(); }
+});

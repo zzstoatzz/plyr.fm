@@ -190,3 +190,44 @@ test('personal prepared headers remain identical behind an acknowledged progress
     assert.deepEqual(socket.sent.filter(frame => frame.action)[1], prepared);
   } finally { connection.close(); }
 });
+
+for (const [pause, away] of [[25_000, false], [45_000, true]] as const) {
+  test(`${pause / 1000} seconds of silence ${away ? 'ends the connection at once, before the other end agrees it is closed' : 'keep the connection'}`, async context => {
+    context.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+    let now = 10_000;
+    const sockets: Socket[] = [], phases: string[] = [], closes: string[] = [];
+    class Unanswered extends Socket { override close() { this.readyState = 2; } }
+    const connection = new JamConnection({ admit: async () => ({ ticket: 'fixture', websocketUrl: 'wss://fixture.test/socket' }),
+      socket: () => { const socket = new Unanswered(); sockets.push(socket); return socket; }, now: () => now,
+      onState: () => {}, onPhase: phase => phases.push(phase), onClose: (_, reason) => closes.push(reason), onError: () => {} });
+    try {
+      await connection.connect(); sockets[0].open(); sockets[0].receive({ type: 'state', state: base, serverTimeMs: 10_000 });
+      now += pause; // a phone in the background runs no timers: the first one to run is after it is back
+      context.mock.timers.tick(10_000);
+      assert.deepEqual([phases.at(-1), closes], away ? ['reconnecting', ['silent']] : ['connected', []]);
+      if (!away) return;
+      assert.equal(connection.command({ action: 'play' }), false);
+      context.mock.timers.tick(300);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(sockets.length, 2, 'back without waiting for the old one');
+      sockets[0].onclose?.call(sockets[0] as unknown as WebSocket, new Event('close') as CloseEvent);
+      sockets[1].open(); sockets[1].receive({ type: 'state', state: base, serverTimeMs: now });
+      context.mock.timers.tick(300);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual([phases.at(-1), sockets.length, closes.length], ['connected', 2, 1], 'the old one closing late changes nothing');
+    } finally { connection.close(); }
+  });
+}
+
+test('a command on a socket already closing says so at once instead of being refused by the room', async () => {
+  const phases: string[] = [], errors: string[] = [];
+  const socket = new Socket();
+  const connection = new JamConnection({ admit: async () => ({ ticket: 'fixture', websocketUrl: 'wss://fixture.test/socket' }), socket: () => socket,
+    now: () => 10_000, onState: () => {}, onPhase: phase => phases.push(phase), onError: error => errors.push(error) });
+  try {
+    await connection.connect(); socket.open(); socket.receive({ type: 'state', state: base, serverTimeMs: 10_000 });
+    socket.readyState = 2;
+    assert.equal(connection.command({ action: 'play' }), false);
+    assert.deepEqual([phases.at(-1), errors], ['reconnecting', ['the jam is reconnecting']]);
+  } finally { connection.close(); }
+});

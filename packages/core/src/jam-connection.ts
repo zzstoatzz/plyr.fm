@@ -144,6 +144,8 @@ export class JamConnection {
   state: JamState | undefined;
   readonly clock: JamClock;
   private socket: JamSocket | undefined;
+  /** Gives up on the socket now. Its own close can take seconds to be announced, and nothing sent meanwhile arrives. */
+  private drop: ((reason: string) => void) | undefined;
   private closed = false;
   private awaitingSnapshot = true;
   /** Where this device last told the queue its sound was. */
@@ -182,14 +184,26 @@ export class JamConnection {
       this.socket = socket;
       let first = true;
       let opened = false;
+      let over = false;
+      const lost = (code: number, reason: string) => {
+        if (over || generation !== this.generation) return;
+        over = true;
+        this.options.onClose?.(code, reason, opened);
+        this.clearSocket();
+        if (this.closed) return;
+        this.options.onPhase(this.state ? 'reconnecting' : 'connecting');
+        const delay = Math.min(10_000, 250 * 2 ** this.reconnectAttempt++) * (0.5 + Math.random() * 0.5);
+        this.reconnectTimer = setTimeout(() => void this.connect(), delay);
+      };
+      this.drop = reason => { socket.close(); lost(0, reason); };
       socket.onopen = () => {
         opened = true;
         if (this.closed || generation !== this.generation) { socket.close(); return; }
         this.lastMessageAt = this.now();
-        this.snapshotTimer = setTimeout(() => socket.close(), 8_000);
+        this.snapshotTimer = setTimeout(() => this.drop?.('no state'), 8_000);
         this.ping();
         this.heartbeat = setInterval(() => {
-          if (this.now() - this.lastMessageAt > 30_000) socket.close();
+          if (this.now() - this.lastMessageAt > 30_000) this.drop?.('silent');
           else this.ping();
         }, 10_000);
       };
@@ -209,7 +223,7 @@ export class JamConnection {
             // a queue saved before short track ids still names tracks by the long form
             const next = { ...message.state, queue: message.state.queue.map(track => ({ ...track, id: canonicalId(track.id) })) };
             const previous = this.state;
-            if (!first && previous && next.epoch !== previous.epoch) { socket.close(); return; }
+            if (!first && previous && next.epoch !== previous.epoch) { this.drop?.('new epoch'); return; }
             if (first || !previous || next.revision >= previous.revision) {
               // this device's own report coming back is older than its sound by the trip there and back: never a place to go to
               const force = first || previous?.epoch !== next.epoch || previous?.occurrence !== next.occurrence
@@ -239,15 +253,7 @@ export class JamConnection {
         } catch { this.options.onError('could not read the jam update'); }
       };
       socket.onerror = () => socket.close();
-      socket.onclose = event => {
-        if (generation !== this.generation) return;
-        this.options.onClose?.(event?.code ?? 0, event?.reason ?? '', opened);
-        this.clearSocket();
-        if (this.closed) return;
-        this.options.onPhase(this.state ? 'reconnecting' : 'connecting');
-        const delay = Math.min(10_000, 250 * 2 ** this.reconnectAttempt++) * (0.5 + Math.random() * 0.5);
-        this.reconnectTimer = setTimeout(() => void this.connect(), delay);
-      };
+      socket.onclose = event => lost(event?.code ?? 0, event?.reason ?? '');
     } catch (failure) {
       if (this.closed || generation !== this.generation) return;
       this.options.onError(sayFailure(failure, 'could not connect to the jam. retrying…'));
@@ -281,16 +287,25 @@ export class JamConnection {
 
   private submit(intent: PlaybackIntent, expected?: Pick<JamState, 'epoch' | 'revision' | 'occurrence'>,
     edit?: { apply: JamQueueEdit; original?: JamTrack[] }): boolean {
-    if (this.awaitingSnapshot || !this.state || this.socket?.readyState !== 1 || this.closed) { this.options.onError('the jam is reconnecting'); return false; }
-    const base = expected ?? this.state;
+    if (!this.takes()) { this.options.onError('the jam is reconnecting'); return false; }
+    const state = this.state!;
+    const base = expected ?? state;
     const command = { ...intent, id: `${Math.floor(this.now()).toString(36)}-${++this.serial}-${Math.random().toString(36).slice(2, 10)}`, epoch: base.epoch,
-      expectedRevision: base.revision, occurrence: base.occurrence, ...(this.state.personal ? { expectedOutput: this.state.personal.output?.connectionId ?? null } : {}) };
+      expectedRevision: base.revision, occurrence: base.occurrence, ...(state.personal ? { expectedOutput: state.personal.output?.connectionId ?? null } : {}) };
     if (edit) this.queueEdits.set(command, edit);
     return this.enqueuePrepared(command);
   }
 
+  /** Whether a command can go out now. A socket on its way to closed is given up here, so whoever asks hears it is offline. */
+  takes() {
+    if (this.awaitingSnapshot || !this.state || this.closed) return false;
+    if (this.socket?.readyState === 1) return true;
+    this.drop?.('closing');
+    return false;
+  }
+
   enqueuePrepared(command: Pending): boolean {
-    if (this.awaitingSnapshot || !this.state || this.socket?.readyState !== 1 || this.closed) return false;
+    if (!this.takes()) return false;
     if (command.action === 'seek') this.pending = this.pending.filter(pending => pending.action !== 'seek');
     if (this.pending.length >= 16) { this.options.onError('waiting for the jam to catch up'); return false; }
     this.pending.push(command);
@@ -341,7 +356,7 @@ export class JamConnection {
     this.inFlight = next;
     if (next.action === 'progress') this.reported = next.positionMs;
     this.socket.send(JSON.stringify(next));
-    this.commandTimer = setTimeout(() => this.socket?.close(), 8_000);
+    this.commandTimer = setTimeout(() => this.drop?.('no answer'), 8_000);
   }
   private clearSocket() {
     clearInterval(this.heartbeat);

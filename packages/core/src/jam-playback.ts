@@ -311,7 +311,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
       update({ error: 'the jam changed. try that action again.' });
       return true;
     }
-    if (active.phase !== 'connected') return command({ action: desired ? 'play' : 'pause' }, expected);
+    if (active.phase !== 'connected' || !session?.takes()) return command({ action: desired ? 'play' : 'pause' }, expected);
     optimisticPlaying = desired;
     update({ error: undefined });
     if (target().ready && target().current?.id === active.state?.queue[active.state.index]?.id) {

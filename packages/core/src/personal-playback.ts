@@ -719,14 +719,15 @@ export function createPersonalPlayback(options: Options) {
       const here = coming || owned && playback().ready && !!current.wire && loaded === playOf(current.wire);
       if (coming) update('waiting', false); else if (here) playback().play(); else update('waiting', true);
       if (here && !current.online) { keepOn(current); return true; }
-      const sent = current.online ? current.dispatch(intent) : current.whenConnected().then(connected => connected && still() && current.dispatch(intent));
+      const sent = current.online ? current.dispatch(intent) : current.whenConnected(owned || awaited(current) ? 3_000 : undefined).then(connected => connected && still() && current.dispatch(intent));
       void sent.then(accepted => {
         if (!still()) return;
         replaying = 0;
         update('waiting', false);
         if (accepted) return;
         // no answer is no reason to stop, or not to start: the queue hears of it once it is back
-        if (!current.online && owned) {
+        // nor is a queue that hasn't answered since the app opened: the track left here plays from where it was
+        if (!current.online && (owned || awaited(current))) {
           if (here) { keepOn(current); return; }
           const at = position();
           goAhead(current, showing(current), showing(current).index);

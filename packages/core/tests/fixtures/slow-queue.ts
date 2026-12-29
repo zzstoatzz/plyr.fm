@@ -28,7 +28,9 @@ class Socket implements JamSocket {
   private readonly heard: (value: Record<string, unknown>) => void;
   constructor(heard: (value: Record<string, unknown>) => void) { this.heard = heard; }
   send(value: string) { this.heard(JSON.parse(value)); }
-  close() { if (this.readyState === 3) return; this.readyState = 3; this.onclose?.call(this as unknown as WebSocket, { code: 1006, reason: '' } as CloseEvent); }
+  /** Closed here, with the other end yet to answer: a phone back from the background waits seconds for that. */
+  unanswered = false;
+  close() { if (this.unanswered) { this.readyState = 2; return; } if (this.readyState === 3) return; this.readyState = 3; this.onclose?.call(this as unknown as WebSocket, { code: 1006, reason: '' } as CloseEvent); }
   receive(value: object) { if (this.readyState === 1) this.onmessage?.call(this as unknown as WebSocket, new MessageEvent('message', { data: JSON.stringify(value) })); }
 }
 
@@ -131,6 +133,11 @@ export function slowQueue(tracks: Track[], { index = 0, positionMs = 0, playing 
     holdAudio() { let release = () => {}; keepLoading = new Promise<void>(resolve => { release = resolve; }); return async () => { keepLoading = undefined; release(); await turn(); }; },
     /** The connection drops with whatever was on its way; `reconnect` lets the tab back in. */
     drop() { admissions = new Promise<void>(resolve => { letIn = resolve; }); outbox.length = 0; socket.close(); },
+    /** The connection is on its way to closed and nobody has said so yet. */
+    closing() { admissions = new Promise<void>(resolve => { letIn = resolve; }); outbox.length = 0; socket.unanswered = true; socket.close(); },
+    /** The queue can't be reached until `reconnect`. `begin` opens the tab all the same. */
+    unreachable() { admissions = new Promise<void>(resolve => { letIn = resolve; }); },
+    async begin() { stop = model.start(); await turn(); },
     async reconnect() { const before = socket; letIn(); while (socket === before) await new Promise(resolve => setTimeout(resolve, 20)); await turn(); outbox.length = 0; outbox.push(message()); await this.answer(); await turn(); },
     /** Someone else (or an earlier report) changes the queue. */
     elsewhere: change,
