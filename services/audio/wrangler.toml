@@ -6,6 +6,8 @@ name = "plyr-next-audio"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
 workers_dev = true
+# an old version's address would answer by that version's rules
+preview_urls = false
 # reads (playback, downloads, covers) go through media.plyr.fm; uploads and the
 # backend's mirror PUTs stay on workers.dev, which has no proxied body limit
 # audio.plyr.fm is the first plyr.fm's bucket (audio-prod) on its own domain; this
@@ -43,6 +45,8 @@ bucket_name = "plyr-next-images"
 binding = "IMAGES_API"
 
 [vars]
+# off, log or on: whether a file nothing public names is served (src/served.ts)
+FILES_NEED_A_YES = "off"
 UPLOAD_INSPECT_URL = "https://jams.next.plyr.fm/internal/uploads/inspect"
 UPLOAD_ALLOWED_ORIGINS = "https://plyr.fm,https://next.plyr.fm,http://127.0.0.1:5174"
 PROCESSING_TRANSCODER_URL = "https://plyr-next-processing.fly.dev/v1/processing"

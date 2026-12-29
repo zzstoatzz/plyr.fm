@@ -10,8 +10,8 @@
  * most it can store is an image some repo published.
  *
  * An avatar CID goes stale when its owner changes their avatar between identity refreshes, and the PDS drops the old
- * blob. With `avatar=1` such a miss answers with the owner's current avatar (their `app.bsky.actor.profile/self`, same
- * verified copy), sized, and cached only briefly, so a stale avatar still loads at the size it's drawn.
+ * blob. With `avatar=1` such a miss answers with the owner's current avatar (`pictureOf`, same verified copy), sized, and
+ * cached only briefly, so a stale avatar still loads at the size it's drawn.
  */
 
 import { pictureOnly } from "../../../packages/core/src/publishing/image-metadata.ts";
@@ -32,11 +32,17 @@ const DID = /^did:(?:plc:[a-z2-7]{24}|web:[a-zA-Z0-9.-]+)$/;
 const IMMUTABLE = "public, max-age=31536000, immutable";
 // the current avatar standing in for a stale CID: until the next identity refresh points pages at it directly
 const STAND_IN = "public, max-age=3600";
+// a picture only someone's profile names: they can change it, and nothing tells the cache
+const PICTURE = "public, max-age=86400";
 const PROFILE = { collection: "app.bsky.actor.profile", rkey: "self" };
+const DAY = 86_400_000;
 // timing-allow-origin: pages can read image sizes and timings from resource timing
 const CORS = { "access-control-allow-origin": "*", "timing-allow-origin": "*" };
 
-export async function routeImages(request: Request, env: ImageEnv, get: Fetch = fetch): Promise<Response | null> {
+/** Why an image may be shown: something on plyr.fm names it, it is only someone's picture, or it was one before. */
+export type Standing = "named" | "picture" | "replaced";
+
+export async function routeImages(request: Request, env: ImageEnv, get: Fetch = fetch, standing: Standing = "named"): Promise<Response | null> {
   const url = new URL(request.url);
   const match = PATH.exec(url.pathname);
   if (!match) return null;
@@ -49,21 +55,24 @@ export async function routeImages(request: Request, env: ImageEnv, get: Fetch = 
   const did = url.searchParams.get("did");
   if (did !== null && !DID.test(did)) return text(400, "did is not a plc or web DID");
 
-  // a stored variant answers without touching the original, which can be megabytes
-  if (width !== null) {
-    const variant = await env.IMAGES.get(`images/${cid}/w${width}`);
-    if (variant) return respond(request, cid, variant.body, variant.size, variant.httpMetadata?.contentType ?? "image/webp");
-  }
-  if (width === null) {
-    const object = await env.IMAGES.get(`images/${cid}`);
-    if (object?.httpMetadata?.contentType) return respond(request, cid, object.body, object.size, object.httpMetadata.contentType);
-  }
+  if (standing !== "replaced") {
+    const keep = standing === "picture" ? PICTURE : IMMUTABLE;
+    // a stored variant answers without touching the original, which can be megabytes
+    if (width !== null) {
+      const variant = await env.IMAGES.get(`images/${cid}/w${width}`);
+      if (variant) return respond(request, cid, variant.body, variant.size, variant.httpMetadata?.contentType ?? "image/webp", keep);
+    }
+    if (width === null) {
+      const object = await env.IMAGES.get(`images/${cid}`);
+      if (object?.httpMetadata?.contentType) return respond(request, cid, object.body, object.size, object.httpMetadata.contentType, keep);
+    }
 
-  const original = await stored(env, cid, did, get);
-  if (original) return await serve(request, env, cid, original, width, IMMUTABLE, cid);
+    const original = await stored(env, cid, did, get);
+    if (original) return await serve(request, env, cid, original, width, keep, cid);
+  }
   if (!did || url.searchParams.get("avatar") !== "1") return text(404, "not found");
 
-  const current = await currentAvatar(did, get);
+  const current = await pictureOf(env.IMAGES, did, cid, get);
   if (!current || current === cid) return text(404, "not found");
   const tag = `${cid},${current}`;
   if (width !== null) {
@@ -85,18 +94,38 @@ async function serve(request: Request, env: ImageEnv, cid: string, original: Ori
   return respond(request, tag, made, made.byteLength, "image/webp", cacheControl);
 }
 
-/** The CID of the avatar `did`'s profile record names now, read from their PDS. */
-async function currentAvatar(did: string, get: Fetch): Promise<string | null> {
+/**
+ * The CID of `did`'s picture now, null when they have none. No plyr.fm record names one, their Bluesky profile does, so
+ * this reads it from their own server, which must also have the picture: naming a file isn't enough to open our copy.
+ *
+ * The answer is kept for a day, so a page of faces doesn't ask a server for each one, and a server that is down doesn't
+ * take its people's faces with it.
+ */
+export async function pictureOf(bucket: Pick<R2Bucket, "head" | "put">, did: string, asked: string, get: Fetch = fetch, now = Date.now()): Promise<string | null> {
+  if (!DID.test(did)) return null;
+  const key = `pictures/${did}`;
+  const kept = (await bucket.head(key))?.customMetadata;
+  const before = kept?.cid || null;
+  // a different one asked for may be the one they just changed to
+  if (kept && now - Number(kept.at) < (before === asked ? DAY : 5 * 60_000)) return before;
+  const cid = await namedPicture(did, get);
+  if (cid === undefined || (cid && cid !== before && !await verifiedBlob(did, cid, get))) return before;
+  await bucket.put(key, "", { customMetadata: { cid: cid ?? "", at: String(now) } });
+  return cid;
+}
+
+/** What the profile on their own server names; undefined when it couldn't be read. */
+async function namedPicture(did: string, get: Fetch): Promise<string | null | undefined> {
   try {
     const host = await pds(did, get);
-    const query = new URLSearchParams({ repo: did, ...PROFILE });
-    const response = await get(`${host}/xrpc/com.atproto.repo.getRecord?${query}`, { redirect: "manual" });
-    if (!response.ok) return null;
+    const response = await get(`${host}/xrpc/com.atproto.repo.getRecord?${new URLSearchParams({ repo: did, ...PROFILE })}`, { redirect: "manual" });
+    if (response.status === 400 && (await response.json() as { error?: unknown }).error === "RecordNotFound") return null;
+    if (!response.ok) return undefined;
     const record = await response.json() as { value?: { avatar?: { ref?: { $link?: unknown } } } };
     const link = record.value?.avatar?.ref?.$link;
     return typeof link === "string" && /^b[a-z2-7]{58}$/.test(link) ? link : null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -111,17 +140,21 @@ async function stored(env: ImageEnv, cid: string, did: string | null, get: Fetch
     return { bytes, contentType: object.httpMetadata?.contentType ?? sniff(new Uint8Array(bytes)) ?? "application/octet-stream" };
   }
   if (!did) return null;
-  const digest = cidDigestHex(cid);
-  if (!digest) return null;
-  const blob = await fetchBlob(did, cid, get);
+  const blob = await verifiedBlob(did, cid, get);
   if (!blob) return null;
-  if (hex(await crypto.subtle.digest("SHA-256", blob)) !== digest) return null;
   const contentType = sniff(new Uint8Array(blob));
   if (!contentType) return null;
   // a file too damaged to take apart is served as it is: a browser may still draw it
   const bytes = pictureOnly(new Uint8Array(blob))?.slice().buffer ?? blob;
   await env.IMAGES.put(key, bytes, { httpMetadata: { contentType, cacheControl: IMMUTABLE } });
   return { bytes, contentType };
+}
+
+/** The file `cid` as `did`'s own server gives it, or null when it doesn't have those bytes. */
+async function verifiedBlob(did: string, cid: string, get: Fetch): Promise<ArrayBuffer | null> {
+  const digest = cidDigestHex(cid);
+  const blob = digest ? await fetchBlob(did, cid, get) : null;
+  return blob && hex(await crypto.subtle.digest("SHA-256", blob)) === digest ? blob : null;
 }
 
 async function fetchBlob(did: string, cid: string, get: Fetch): Promise<ArrayBuffer | null> {

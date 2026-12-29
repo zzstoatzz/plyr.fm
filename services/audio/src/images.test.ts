@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cidDigestHex, routeImages, sniff } from "./images.ts";
+import { cidDigestHex, pictureOf, routeImages, sniff } from "./images.ts";
 
 const did = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
 const png: Uint8Array<ArrayBuffer> = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
@@ -21,13 +21,16 @@ async function cidFor(bytes: Uint8Array<ArrayBuffer>) {
 
 function bucket() {
   const objects = new Map<string, { bytes: ArrayBuffer; contentType?: string }>();
+  const pictures = kept();
   return {
     objects,
+    head: pictures.head,
     async get(key: string) {
       const object = objects.get(key);
       return object ? { body: new Response(object.bytes).body, size: object.bytes.byteLength, arrayBuffer: async () => object.bytes, httpMetadata: { contentType: object.contentType } } : null;
     },
-    async put(key: string, value: ArrayBuffer, options: { httpMetadata?: { contentType?: string } }) {
+    async put(key: string, value: ArrayBuffer, options: { httpMetadata?: { contentType?: string }; customMetadata?: Record<string, string> }) {
+      if (key.startsWith("pictures/")) return void await pictures.put(key, "", options);
       objects.set(key, { bytes: value, contentType: options.httpMetadata?.contentType });
     },
   };
@@ -235,4 +238,71 @@ test("a stale avatar whose owner has none now, or the same CID, is not found", a
   expect((await routeImages(new Request(`https://w.example/images/${stale}?did=${did}&avatar=1&w=192`), env as never, none))!.status).toBe(404);
   const same = await routeImages(new Request(`https://w.example/images/${stale}?did=${did}&avatar=1&w=192`), env as never, pdsWithAvatar(stale, new Uint8Array([1])));
   expect(same!.status).toBe(404);
+});
+
+/** A PDS whose profile names `cid`, holding the files in `blobs`. */
+function profilePds(state: { cid: string | null; blobs: Record<string, Uint8Array<ArrayBuffer>>; down?: boolean }, calls: string[] = []) {
+  return (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    calls.push(url.pathname);
+    if (url.host === "plc.directory") return Response.json({ service: [{ id: "#atproto_pds", serviceEndpoint: "https://pds.example/" }] });
+    if (state.down) return new Response(null, { status: 502 });
+    if (url.pathname.endsWith("getRecord")) return state.cid ? Response.json({ value: { avatar: { ref: { $link: state.cid } } } })
+      : Response.json({ error: "RecordNotFound" }, { status: 400 });
+    const blob = state.blobs[url.searchParams.get("cid") ?? ""];
+    return blob ? new Response(blob) : new Response(null, { status: 404 });
+  }) as typeof fetch;
+}
+
+function kept() {
+  const objects = new Map<string, Record<string, string>>();
+  return {
+    head: async (key: string) => objects.has(key) ? { customMetadata: objects.get(key) } : null,
+    put: async (key: string, _: string, options: { customMetadata: Record<string, string> }) => { objects.set(key, options.customMetadata); },
+  } as never as Pick<R2Bucket, "head" | "put">;
+}
+
+test("someone's picture is what their own server names and has, asked once a day", async () => {
+  const other = new Uint8Array([...png, 9]);
+  const [mine, next] = [await cidFor(png), await cidFor(other)];
+  const state = { cid: mine as string | null, blobs: { [mine]: png } as Record<string, Uint8Array<ArrayBuffer>>, down: false };
+  const calls: string[] = [];
+  const get = profilePds(state, calls);
+  const bucket = kept();
+  const day = 86_400_000;
+  expect(await pictureOf(bucket, did, mine, get, 1000)).toBe(mine);
+  const asked = calls.length;
+  expect(await pictureOf(bucket, did, mine, get, 2000)).toBe(mine);
+  expect(calls.length).toBe(asked);
+  // their server is down a day later: the last answer stands
+  state.down = true;
+  expect(await pictureOf(bucket, did, mine, get, 2 * day)).toBe(mine);
+  state.down = false;
+  // changed: the old one is no longer theirs
+  state.cid = next;
+  // named, but their server doesn't have it: naming a file doesn't open our copy of it
+  expect(await pictureOf(bucket, did, next, get, 2 * day)).toBe(mine);
+  state.blobs[next] = other;
+  expect(await pictureOf(bucket, did, next, get, 2 * day)).toBe(next);
+  expect(await pictureOf(bucket, did, mine, get, 2 * day + 1000)).toBe(next);
+  state.cid = null;
+  expect(await pictureOf(bucket, did, next, get, 4 * day)).toBe(null);
+  expect(await pictureOf(bucket, "did:key:x", next, get, 4 * day)).toBe(null);
+});
+
+test("a picture that is only a profile's is kept a day, and a replaced one gives way to theirs now", async () => {
+  const other = new Uint8Array([...png, 9]);
+  const [old, now] = [await cidFor(png), await cidFor(other)];
+  const store = bucket();
+  const env = { IMAGES: store };
+  const get = profilePds({ cid: now, blobs: { [old]: png, [now]: other } });
+  const see = (cid: string, standing: "picture" | "replaced") =>
+    routeImages(new Request(`https://w.example/images/${cid}?did=${did}&avatar=1`), env as never, get, standing);
+  const shown = await see(now, "picture");
+  expect(new Uint8Array(await shown!.arrayBuffer())).toEqual(other);
+  expect(shown!.headers.get("cache-control")).toBe("public, max-age=86400");
+  store.objects.set(`images/${old}`, { bytes: png.buffer, contentType: "image/png" });
+  const replaced = await see(old, "replaced");
+  expect(new Uint8Array(await replaced!.arrayBuffer())).toEqual(other);
+  expect(replaced!.headers.get("cache-control")).toBe("public, max-age=3600");
 });

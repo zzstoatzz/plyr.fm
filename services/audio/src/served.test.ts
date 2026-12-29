@@ -25,8 +25,8 @@ const covers = new Images({
 }, env);
 context.exports.Images = () => covers;
 
-const ask = (path: string, init?: RequestInit) =>
-  worker.fetch(new Request(`https://media.example/${path}`, init), { ...env, UPLOAD_TOKEN: token }, context) as Promise<Response>;
+const ask = (path: string, init?: RequestInit, rule = "off") =>
+  worker.fetch(new Request(`https://media.example/${path}`, init), { ...env, UPLOAD_TOKEN: token, FILES_NEED_A_YES: rule }, context) as Promise<Response>;
 const say = (file: string, served: boolean, turn: number, bearer = token) =>
   ask(`v1/served/${file}`, { method: "PUT", body: JSON.stringify({ served, turn }), headers: { authorization: `Bearer ${bearer}` } });
 async function status(path: string, init?: RequestInit) {
@@ -107,7 +107,7 @@ test("the first plyr.fm's files stop and start the same way, and the bucket behi
   const passed: string[] = [];
   const origin = (async (request: Request) => { passed.push(request.headers.get("range") ?? "whole"); return new Response("song", { status: 206 }); }) as typeof fetch;
   const play = (bucket: Pick<R2Bucket, "head"> = AUDIO, name = "0123456789abcdef.mp3") =>
-    oldFile(bucket, new Request(`https://audio.plyr.fm/audio/${name}`, { headers: { range: "bytes=0-3" } }), origin);
+    oldFile(bucket, new Request(`https://audio.plyr.fm/audio/${name}`, { headers: { range: "bytes=0-3" } }), "off", undefined, origin);
   expect((await play()).status).toBe(206);
   expect((await say(file, false, 1)).status).toBe(200);
   expect((await play()).status).toBe(404);
@@ -184,4 +184,90 @@ test("an upload goes with every copy of it, a cover with every size, and nothing
 test("the first plyr.fm's files are never deleted from here", async () => {
   await say("old/0123456789abcdef.mp3", false, 1);
   expect((await erase("old/0123456789abcdef.mp3", 2)).status).toBe(403);
+});
+
+/** The lines logged while `work` runs, and everything it left for later. */
+async function logged(work: () => Promise<unknown>) {
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (line: string) => { lines.push(line); };
+  try { await work(); await Promise.all(later.splice(0)); } finally { console.log = log; }
+  return lines;
+}
+
+test("a file needs a yes once the rule is on; before that its absence is only logged", async () => {
+  const file = await stored();
+  expect(await logged(() => ask(file, undefined, "off"))).toEqual([]);
+  expect(await logged(async () => expect((await ask(file, undefined, "log")).status).toBe(200))).toEqual([`would refuse media.example ${file}`]);
+  expect((await ask(file, undefined, "on")).status).toBe(404);
+  // a file that isn't there is nobody's loss
+  expect(await logged(() => ask(`audio/b${"z".repeat(58)}`, undefined, "log"))).toEqual([]);
+
+  await say(file, true, 1);
+  expect(await logged(async () => expect((await ask(file, undefined, "log")).status).toBe(200))).toEqual([]);
+  expect(await (await ask(file, undefined, "on")).text()).toBe("0123456789");
+  await say(file, false, 2);
+  for (const rule of ["off", "log", "on"]) expect((await ask(file, undefined, rule)).status).toBe(404);
+});
+
+test("a file asked for just before its yes arrives waits for it", async () => {
+  const file = await stored();
+  const early = ask(file, undefined, "on");
+  await new Promise(resolve => setTimeout(resolve, 300));
+  await say(file, true, 1);
+  expect(await (await early).text()).toBe("0123456789");
+});
+
+test("the first plyr.fm's pictures are one file at every address, and need a yes only once the rule is on", async () => {
+  const file = "old-images/46848fb2bcc66ae1";
+  const origin = (async () => new Response("art", { headers: { "cache-control": "public, max-age=31536000, immutable" } })) as typeof fetch;
+  const see = (path: string, rule: "off" | "log" | "on") => oldFile(AUDIO, new Request(`https://images.plyr.fm/${path}`), rule, context, origin);
+  const addresses = ["images/46848fb2bcc66ae1.jpeg", "images/46848fb2bcc66ae1_thumb.webp", "46848fb2bcc66ae1.PNG"];
+  const odd = ["images/46848fb2bcc66ae1%2Ejpeg", "images/%346848fb2bcc66ae1.jpeg", "images//46848fb2bcc66ae1.jpeg", "exports/46848fb2bcc66ae1.jpeg", "costs.json/"];
+
+  for (const path of addresses) {
+    expect(await logged(async () => expect((await see(path, "off")).status).toBe(200))).toEqual([]);
+    expect(await logged(async () => expect((await see(path, "log")).status).toBe(200))).toEqual([`would refuse images.plyr.fm ${file}`]);
+    expect((await see(path, "on")).status).toBe(404);
+  }
+  expect((await say(file, true, 1)).status).toBe(200);
+  for (const path of addresses) {
+    expect(await logged(() => see(path, "log"))).toEqual([]);
+    const shown = await see(path, "on");
+    expect(await shown.text()).toBe("art");
+    // Cloudflare's resized copies live as long as this says
+    expect(shown.headers.get("cache-control")).toBe("public, max-age=3600");
+  }
+  for (const path of odd) {
+    expect(await logged(async () => expect((await see(path, "log")).status).toBe(200))).toHaveLength(1);
+    expect((await see(path, "on")).status).toBe(404);
+  }
+  // it had no switch before, so a no waits for the rule
+  await say(file, false, 2);
+  expect((await see(addresses[0], "log")).status).toBe(200);
+  expect((await see(addresses[0], "on")).status).toBe(404);
+  expect((await erase(file, 3)).status).toBe(403);
+});
+
+test("the first plyr.fm's audio can't be reached by another spelling once the rule is on", async () => {
+  const origin = (async () => new Response("song")) as typeof fetch;
+  const play = (path: string, rule: "log" | "on") => oldFile(AUDIO, new Request(`https://audio.plyr.fm/${path}`), rule, context, origin);
+  await say("old/aaaabbbbccccdddd.mp3", false, 1);
+  await say("old/ddddccccbbbbaaaa.mp3", true, 1);
+  expect(await (await play("audio/ddddccccbbbbaaaa.mp3", "on")).text()).toBe("song");
+  for (const path of ["audio/aaaabbbbccccdddd.mp3", "audio/aaaabbbbccccdddd%2Emp3", "audio/%61aaabbbbccccdddd.mp3", "audio%2Faaaabbbbccccdddd.mp3", "audio//aaaabbbbccccdddd.mp3", "exports/albums/one.zip", "costs.json"])
+    expect((await play(path, "on")).status).toBe(404);
+  expect(await logged(async () => expect((await play("exports/albums/one.zip", "log")).status).toBe(200))).toEqual(["would refuse audio.plyr.fm /exports/albums/one.zip"]);
+});
+
+test("a cover needs a yes once the rule is on", async () => {
+  const cid = `b${"e".repeat(58)}`;
+  await IMAGES.put(`images/${cid}`, "original", { httpMetadata: { contentType: "image/png" } });
+  expect(await logged(async () => expect((await ask(`images/${cid}`, undefined, "log")).status).toBe(200))).toEqual([`would refuse media.example images/${cid}`]);
+  const strict = new Images({ ...context, cache: { purge: async () => ({ success: true, errors: [] }) } }, { ...env, FILES_NEED_A_YES: "on" } as never);
+  const see = () => strict.fetch(new Request(`https://media.example/images/${cid}`)) as Promise<Response>;
+  expect((await see()).status).toBe(404);
+  await say(`images/${cid}`, true, 1);
+  expect(await (await see()).text()).toBe("original");
+  expect(await logged(() => ask(`images/${cid}`, undefined, "log"))).toEqual([]);
 });

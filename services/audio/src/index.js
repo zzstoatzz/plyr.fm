@@ -2,11 +2,11 @@ import { routeUpload } from "./upload-worker.ts";
 import { routeLegacyGated } from "./legacy-gated.ts";
 import { routeGenres } from "./genres.ts";
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { routeImages, cidDigestHex } from "./images.ts";
+import { routeImages, cidDigestHex, pictureOf } from "./images.ts";
 import { routeAppIcons } from "./app-icons.ts";
 import { verifyCapability } from "./upload-capability.ts";
 import { SNIFF_BYTES, sniffAudioType } from "./audio-sniff.ts";
-import { decidedFile, decide, fileAt, isServed, oldFile, remove } from "./served.ts";
+import { decidedFile, decide, fileAt, isServed, oldFile, remove, ruleOf, said, settled, wouldRefuse } from "./served.ts";
 import { requestedSpan, streamStart } from "./stream-start.ts";
 export { OwnerUploads } from "./upload-worker.ts";
 
@@ -14,7 +14,7 @@ export { OwnerUploads } from "./upload-worker.ts";
 //
 //   GET/HEAD /audio/{cid}  public, Range-capable, immutable
 //            ?stream       the same from its first audio frame, for players (stream-start.ts)
-//            404 while no public track may play it (served.ts)
+//            404 while no public track may play it (served.ts, which also answers for audio.plyr.fm and images.plyr.fm)
 //   PUT      /audio/{cid}  bearer UPLOAD_TOKEN (the backend mirror) or an upload
 //                          capability (the uploading client); body must hash to the cid
 //
@@ -37,8 +37,8 @@ const CORS = {
 };
 
 // Props are part of the cache key and cached images never expire: when stored ones change, change this
-// and every address is read from R2 again.
-const images = ctx => ctx.exports.Images({ props: { copies: "picture only" } });
+// and every address is read from R2 again. Turning the rule on does that too: nothing answered without it stays.
+const images = (ctx, env) => ctx.exports.Images({ props: { copies: "picture only", ...ruleOf(env) === "on" && { rule: "on" } } });
 
 // Cover art and app icons go through this entrypoint so Workers caching (wrangler.toml) answers
 // repeat requests at the edge without running the worker or reading R2.
@@ -46,8 +46,9 @@ export class Images extends WorkerEntrypoint {
   async fetch(request) {
     // only asked when the cache has no answer; `forget` empties it when a cover stops being served
     const file = fileAt(new URL(request.url).pathname);
-    if (file && !await isServed(this.env.AUDIO, file)) return text(404, "not found", { "cache-control": "no-store" });
-    return await routeImages(request, this.env) ?? await routeAppIcons(request, this.env, this.ctx) ?? text(404, "not found");
+    const standing = file ? await standingOf(request, this.env, file) : "named";
+    if (!standing) return text(404, "not found", { "cache-control": "no-store" });
+    return await routeImages(request, this.env, fetch, standing) ?? await routeAppIcons(request, this.env, this.ctx) ?? text(404, "not found");
   }
 
   /** Empties the cache of a cover at every size. A purge only reaches the entrypoint it's called from. */
@@ -65,11 +66,41 @@ export class Images extends WorkerEntrypoint {
   }
 }
 
+/** Why an image may be shown (images.ts), or null when it may not. */
+async function standingOf(request, env, file) {
+  if (await isServed(env.AUDIO, file, ruleOf(env))) return "named";
+  if (ruleOf(env) !== "on") return null;
+  const asked = new URL(request.url).searchParams;
+  if (asked.get("avatar") !== "1" || !asked.get("did")) return null;
+  const cid = file.slice("images/".length);
+  return await pictureOf(env.IMAGES, asked.get("did"), cid) === cid ? "picture" : "replaced";
+}
+
+/** Logs a played file that the rule would refuse. */
+async function noteAudio(env, host, file) {
+  if (await settled(env.AUDIO, file) === null) wouldRefuse(host, file);
+}
+
+/** Logs a shown image that the rule would refuse. One asked for as someone's picture never is: theirs now takes its place. */
+async function noteImage(request, env, host) {
+  const url = new URL(request.url);
+  const file = fileAt(url.pathname);
+  if (!file || await settled(env.AUDIO, file) === "yes") return;
+  if (url.searchParams.get("avatar") === "1" && url.searchParams.get("did")
+    && await pictureOf(env.IMAGES, url.searchParams.get("did"), file.slice("images/".length))) return;
+  wouldRefuse(host, url.searchParams.get("avatar") === "1" ? `${file} avatar` : file);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname, host } = new URL(request.url);
-    if (host === "audio.plyr.fm") return oldFile(env.AUDIO, request);
-    if (/^\/(images|apps)\//.test(pathname)) return images(ctx).fetch(request);
+    const rule = ruleOf(env);
+    if (host === "audio.plyr.fm" || host === "images.plyr.fm") return oldFile(env.AUDIO, request, rule, ctx);
+    if (/^\/(images|apps)\//.test(pathname)) {
+      const response = await images(ctx, env).fetch(request);
+      if (rule === "log" && response.ok) ctx.waitUntil(noteImage(request, env, host).catch(error => console.warn(`could not ask about ${pathname}: ${error}`)));
+      return response;
+    }
     const decided = decidedFile(pathname);
     if (decided) {
       if (request.method !== "PUT" && request.method !== "DELETE") return text(405, "method not allowed", { allow: "PUT, DELETE" });
@@ -78,13 +109,14 @@ export default {
       const answer = await decide(env.AUDIO, decided, request);
       if (!decided.startsWith("images/") || !answer.ok || await answer.clone().text() !== "no") return answer;
       // not done until the cached copies are gone: the ingester asks again
-      return await images(ctx).forget(decided.slice("images/".length)) ? answer : text(503, "still cached");
+      return await images(ctx, env).forget(decided.slice("images/".length)) ? answer : text(503, "still cached");
     }
     const file = request.method === "GET" || request.method === "HEAD" ? fileAt(pathname) : null;
     if (!file) return route(request, env, ctx);
     // asked side by side, so a play waits for one read of the bucket, not two
-    const [response, served] = await Promise.all([route(request, env, ctx), isServed(env.AUDIO, file)]);
-    if (served) return response;
+    const [response, answer] = await Promise.all([route(request, env, ctx), (rule === "on" ? settled : said)(env.AUDIO, file)]);
+    if (rule === "log" && answer === null && response.status < 400) ctx.waitUntil(noteAudio(env, host, file).catch(error => console.warn(`could not ask about ${file}: ${error}`)));
+    if (rule === "on" ? answer === "yes" : answer !== "no") return response;
     void response.body?.cancel();
     return text(404, "not found", { "cache-control": "no-store" });
   },

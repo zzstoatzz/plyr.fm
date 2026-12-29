@@ -9,12 +9,23 @@
 //
 // The ingester decides, from the public records that name a file (services/api/src/internal/delivery/
 // served_files.zig). Until it says delete, the bytes stay where they are; a small object beside them says whether they're served, so
-// changing back is one write. A file nobody ever said anything about is served.
+// changing back is one write.
+//
+//   PUT /v1/served/old-images/{name}      the first plyr.fm's https://images.plyr.fm/images/{name}.jpg, at every size
+//
+// FILES_NEED_A_YES decides about a file nobody ever said anything about:
+//   off  it is served
+//   log  it is served, and logged as one that wouldn't be
+//   on   it isn't, and neither is an address that names no file here
+// The first plyr.fm's pictures had no switch before, so a "no" about one counts only when it is on.
 //
 // Each decision carries its turn, a number that only goes up. One that arrives late, after a newer one, is refused.
 
 const FILE = /^\/((?:audio|images)\/b[a-z2-7]{58}|media\/[a-f0-9]{64}\/[0-9a-f-]{36})(?:\/[^/]+)?$/;
 const OLD = /^old\/[0-9a-zA-Z_-]{1,64}\.[0-9a-z]{2,5}$/;
+const OLD_IMAGE = /^old-images\/[0-9a-zA-Z_-]{1,64}$/;
+// at the bucket's root or in its folder, the picture or its small copy; resized ones are made from these
+const OLD_IMAGE_ADDRESS = /^\/(?:images\/)?([0-9a-zA-Z_-]{1,70})\.[0-9a-zA-Z]{2,5}$/;
 const DECISION = /^\/v1\/served(\/.+)$/;
 const marker = (file: string) => `served/${file}`;
 
@@ -24,26 +35,81 @@ export const fileAt = (pathname: string): string | null => FILE.exec(pathname)?.
 /** The file a decision is about, or null when `pathname` isn't one. */
 export const decidedFile = (pathname: string): string | null => {
   const path = DECISION.exec(pathname)?.[1];
-  if (path && OLD.test(path.slice(1))) return path.slice(1);
+  if (path && (OLD.test(path.slice(1)) || OLD_IMAGE.test(path.slice(1)))) return path.slice(1);
   const file = path ? fileAt(path) : null;
   return file && path === `/${file}` ? file : null;
 };
 
-export async function isServed(bucket: Pick<R2Bucket, "head">, file: string): Promise<boolean> {
-  return (await bucket.head(marker(file)))?.customMetadata?.served !== "no";
+export type Rule = "off" | "log" | "on";
+export const ruleOf = (env: { FILES_NEED_A_YES?: string }): Rule =>
+  env.FILES_NEED_A_YES === "on" || env.FILES_NEED_A_YES === "log" ? env.FILES_NEED_A_YES : "off";
+
+/** What the ingester said last about a file; null when it never said anything. */
+export async function said(bucket: Pick<R2Bucket, "head">, file: string): Promise<"yes" | "no" | null> {
+  const answer = (await bucket.head(marker(file)))?.customMetadata?.served;
+  return answer === "yes" || answer === "no" ? answer : null;
 }
 
-/** `https://audio.plyr.fm/audio/{name}`: the first plyr.fm's bucket and its edge cache, behind this worker's route. */
-export async function oldFile(bucket: Pick<R2Bucket, "head">, request: Request, origin: typeof fetch = fetch): Promise<Response> {
-  const file = `old${new URL(request.url).pathname.slice("/audio".length)}`;
-  if (!OLD.test(file)) return origin(request);
-  // most of the catalog plays from here, often from the cache: a bucket that can't answer doesn't stop it
-  const served = isServed(bucket, file).catch(error => { console.warn(`could not ask about ${file}: ${error}`); return true; });
-  const response = await origin(request);
-  if (await served) return response;
-  void response.body?.cancel();
-  return new Response("not found", { status: 404, headers: { "access-control-allow-origin": "*", "cache-control": "no-store" } });
+/** `said`, giving a file nothing was said about a moment: the ingester may still be reading the record that names it. */
+export async function settled(bucket: Pick<R2Bucket, "head">, file: string): Promise<"yes" | "no" | null> {
+  for (let left = 2; ; left--) {
+    const answer = await said(bucket, file);
+    if (answer || !left) return answer;
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
 }
+
+export const isServed = async (bucket: Pick<R2Bucket, "head">, file: string, rule: Rule = "off"): Promise<boolean> => {
+  return rule === "on" ? await settled(bucket, file) === "yes" : await said(bucket, file) !== "no";
+};
+
+/** One line for each request that `on` would refuse. Never who asked: logs hold no addresses of listeners. */
+export const wouldRefuse = (door: string, what: string) => console.log(`would refuse ${door} ${what.slice(0, 160)}`);
+
+/** The file behind an address of the first plyr.fm's two buckets, or null when it names none. */
+export function oldFileAt(url: string): string | null {
+  const { host, pathname } = new URL(url);
+  if (host === "images.plyr.fm") {
+    const name = OLD_IMAGE_ADDRESS.exec(pathname)?.[1].replace(/_thumb$/, "");
+    return name && OLD_IMAGE.test(`old-images/${name}`) ? `old-images/${name}` : null;
+  }
+  const file = pathname.startsWith("/audio/") ? `old${pathname.slice("/audio".length)}` : "";
+  return OLD.test(file) ? file : null;
+}
+
+/**
+ * `https://audio.plyr.fm/…` and `https://images.plyr.fm/…`: the first plyr.fm's buckets and their edge cache, behind
+ * this worker's routes. Cloudflare makes and caches resized pictures itself and only comes here for the picture they are
+ * made from, so when the rule is on that one is kept an hour, not a year.
+ */
+export async function oldFile(bucket: Pick<R2Bucket, "head">, request: Request, rule: Rule = "off", ctx?: Pick<ExecutionContext, "waitUntil">, origin: typeof fetch = fetch): Promise<Response> {
+  const file = oldFileAt(request.url);
+  const { host, pathname } = new URL(request.url);
+  const image = host === "images.plyr.fm";
+  if (rule !== "on" && (image || !file)) {
+    const response = await origin(request);
+    if (rule === "log" && response.status < 400) ctx?.waitUntil((async () => {
+      if (!file || await said(bucket, file) !== "yes") wouldRefuse(host, file ?? pathname);
+    })().catch(error => console.warn(`could not ask about ${file}: ${error}`)));
+    return response;
+  }
+  if (!file) return refused();
+  // most of the catalog plays from here, often from the cache: a bucket that can't answer doesn't stop it
+  const answer = said(bucket, file).catch(error => { console.warn(`could not ask about ${file}: ${error}`); return "yes" as const; });
+  const response = await origin(request);
+  const now = await answer;
+  if (rule === "log" && now === null && response.status < 400) wouldRefuse(host, file);
+  if (rule === "on" ? now !== "yes" : now === "no") {
+    void response.body?.cancel();
+    return refused();
+  }
+  if (rule !== "on" || !image) return response;
+  const brief = new Response(response.body, response);
+  brief.headers.set("cache-control", "public, max-age=3600");
+  return brief;
+}
+
+const refused = () => new Response("not found", { status: 404, headers: { "access-control-allow-origin": "*", "cache-control": "no-store" } });
 
 /**
  * Deletes a file that isn't served. The marker stays, so it isn't served if it is ever stored again before the
@@ -52,7 +118,7 @@ export async function oldFile(bucket: Pick<R2Bucket, "head">, request: Request, 
 export async function remove(audio: Pick<R2Bucket, "head" | "put" | "list" | "delete">, images: Pick<R2Bucket, "list" | "delete">, file: string, asked: string | null): Promise<Response> {
   const turn = /^[1-9]\d{0,14}$/.test(asked ?? "") ? Number(asked) : 0;
   if (!turn) return new Response("turn required", { status: 400 });
-  if (OLD.test(file)) return new Response("not kept here", { status: 403 });
+  if (OLD.test(file) || OLD_IMAGE.test(file)) return new Response("not kept here", { status: 403 });
   if (await isServed(audio, file)) return new Response("still served", { status: 409 });
   const stands = await write(audio, file, "no", turn);
   if (!stands.ok) return stands;
