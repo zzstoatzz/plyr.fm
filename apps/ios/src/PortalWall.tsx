@@ -7,7 +7,7 @@ import { narrowBlock, type WallSpot } from '@plyr/next-core/catalog/wall-shape';
 import { useAppearance } from './appearance';
 import { Cover } from './CatalogPieces';
 import { Books, ImageSquare, type Icon as IconGlyph } from './icons';
-import { Text } from './Text';
+import { HEADER_SCALE, Text } from './Text';
 import { useWidth } from './use-width';
 
 const GAP = 6;
@@ -83,10 +83,10 @@ function WallTile({ item, width, height, big = false, named = false, badge, onPr
     <View style={[styles.face, { width, height, backgroundColor: item.kind === 'more' ? theme.surface : cover ? theme.raised : `hsl(${hue}, ${theme.dark ? '26%, 20%' : '42%, 86%'})` }]}>
       {cover && <View style={{ position: 'absolute', left: (width - side) / 2, top: (height - side) / 2 }}><Cover uri={cover} size={side} radius={0} /></View>}
       {cover && !named && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundImage: shade(big, stack) }]} />}
-      {item.kind === 'more' && <View style={styles.more}><Text style={words(20, '800')}>+{item.count}</Text></View>}
-      {!!day && <Text style={[words(16), over, styles.day]}>{day}</Text>}
-      {stack && <View style={styles.count}><Books size={14} color={ink} /><Text style={[words(13), over]}>{tracks.length}</Text></View>}
-      {(!cover || big) && !named && item.kind !== 'more' && <Text numberOfLines={cover ? 1 : 3} style={[words(big ? 16 : 14), over, styles.title, { right: mark ? 30 : 11 }]}>{title}</Text>}
+      {item.kind === 'more' && <View style={styles.more}><Text maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={words(20, '800')}>+{item.count}</Text></View>}
+      {!!day && <Text maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={[words(16), over, styles.day]}>{day}</Text>}
+      {stack && <View style={styles.count}><Books size={14} color={ink} /><Text maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={[words(13), over]}>{tracks.length}</Text></View>}
+      {(!cover || big) && !named && item.kind !== 'more' && <Text maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} numberOfLines={cover ? 1 : 3} style={[words(big ? 16 : 14), over, styles.title, { right: mark ? 30 : 11 }]}>{title}</Text>}
       {named && !cover && <View style={styles.more}><ImageSquare size={26} color={ink} /></View>}
       {mark && <View style={styles.mark}><mark.icon size={15} color={ink} /></View>}
     </View>

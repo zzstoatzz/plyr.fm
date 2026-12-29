@@ -4,6 +4,7 @@ import type { ListSummary, Track } from '@plyr/next-core/api';
 import { collectionArtwork, trackArtwork } from '@plyr/next-core/artwork';
 import { catalogDuration } from '@plyr/next-core/catalog/owned';
 import { tracksContext } from '@plyr/next-core/play-context';
+import { stacked } from './stacked';
 import { useAppearance } from './appearance';
 import { everyonesPreview, ownerName } from '@plyr/next-core/collections/everyones-playlists';
 import { api } from './api-client';
@@ -41,11 +42,11 @@ export function PinnedCollection({ title, href, tracks, failed, liked = false, o
   const summary = failed ? 'could not load' : !tracks ? 'loading…' : !list.length ? 'nothing yet'
     : `${trackCount(list.length)}${seconds ? ' · ' + catalogDuration(seconds) : ''}`;
   const Glyph = pause ? Pause : PlayIcon;
-  return <View style={[styles.tile, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+  return <View style={[styles.tile, theme.large && styles.stackedTile, { backgroundColor: theme.surface, borderColor: theme.line }]}>
     <Link href={href} asChild>
-      <Pressable accessibilityRole="link" accessibilityLabel={`open ${title}`} style={styles.open}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`open ${title}`} style={StyleSheet.flatten([styles.open, theme.large && [stacked.row, stacked.tall]])}>
         <Mosaic covers={[...new Set(list.flatMap(track => trackArtwork(track) ?? []))].slice(0, 4)} liked={liked} />
-        <View style={styles.text}>
+        <View style={[styles.text, theme.large && stacked.words]}>
           <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 18 * theme.scale, fontWeight: '700' }}>{title}</Text>
           <Text numberOfLines={2} style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale }}>{summary}</Text>
         </View>
@@ -53,12 +54,12 @@ export function PinnedCollection({ title, href, tracks, failed, liked = false, o
     </Link>
     <Pressable accessibilityRole="button" accessibilityLabel={`${pause ? 'Pause' : 'Play'} ${title}`} disabled={!list.length}
       onPress={() => press(() => onPlay(list[0], list, title))}
-      style={({ pressed }) => [styles.round, { backgroundColor: theme.accent, opacity: !list.length ? 0.45 : pressed ? 0.8 : 1 }]}>
+      style={({ pressed }) => [styles.round, theme.large && [styles.corner, { right: 64 }], { backgroundColor: theme.accent, opacity: !list.length ? 0.45 : pressed ? 0.8 : 1 }]}>
       <Glyph size={20} weight="fill" color={theme.onAccent} flat />
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={`Shuffle ${title}`} disabled={list.length < 2}
       onPress={() => { const order = shuffled(list); onPlay(order[0], order, title); }}
-      style={({ pressed }) => [styles.round, { backgroundColor: theme.raised, opacity: list.length < 2 ? 0.45 : pressed ? 0.8 : 1 }]}>
+      style={({ pressed }) => [styles.round, theme.large && styles.corner, { backgroundColor: theme.raised, opacity: list.length < 2 ? 0.45 : pressed ? 0.8 : 1 }]}>
       <Shuffle size={20} color={theme.text} />
     </Pressable>
   </View>;
@@ -71,15 +72,15 @@ export function EveryonesPlaylists() {
   const preview = everyonesPreview(lists.data?.data ?? []);
   const summary = lists.error || (lists.data && !preview.newest.length) ? 'made by people on plyr.fm'
     : !lists.data ? 'loading…' : `new: ${preview.newest.join(', ')}`;
-  return <View style={[styles.tile, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+  return <View style={[styles.tile, theme.large && styles.stackedTile, { backgroundColor: theme.surface, borderColor: theme.line }]}>
     <Link href="/playlists" asChild>
-      <Pressable accessibilityRole="link" accessibilityLabel="open everyone's playlists" style={styles.open}>
+      <Pressable accessibilityRole="link" accessibilityLabel="open everyone's playlists" style={StyleSheet.flatten([styles.open, theme.large && [stacked.row, stacked.tall]])}>
         <Mosaic covers={preview.covers} glyph={false} />
-        <View style={styles.text}>
+        <View style={[styles.text, theme.large && stacked.words]}>
           <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 18 * theme.scale, fontWeight: '700' }}>everyone's playlists</Text>
           <Text numberOfLines={1} style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale }}>{summary}</Text>
         </View>
-        <View aria-hidden style={[styles.round, { backgroundColor: theme.raised }]}><CaretRight size={20} color={theme.text} /></View>
+        <View aria-hidden style={[styles.round, theme.large && { position: 'absolute', top: (TILE - 44) / 2, right: 0 }, { backgroundColor: theme.raised }]}><CaretRight size={20} color={theme.text} /></View>
       </Pressable>
     </Link>
   </View>;
@@ -93,7 +94,7 @@ function PlaylistCard({ list, width, owners }: { list: ListSummary; width: numbe
   const hidden = spacePlaylists.isOnlyYou(list);
   return <Link href={{ pathname: '/playlist/[id]', params: { id: list.id } }} asChild>
     <Pressable accessibilityRole="link" accessibilityLabel={hidden ? `${name}, only you` : name} style={StyleSheet.flatten([styles.card, { width }])}>
-      <Cover uri={collectionArtwork(list)} size={width} radius={10} />
+      <Cover uri={collectionArtwork(list)} size={Math.min(width, 220)} radius={10} />
       <View style={styles.named}>
         {hidden ? <Lock size={13} color={theme.faint} /> : null}
         <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 14.5 * theme.scale, fontWeight: '600' }}>{name}</Text>
@@ -112,11 +113,11 @@ export function PlaylistGrid({ lists, newHref, owners = false }: { lists: ListSu
   const theme = useAppearance();
   const { width: window } = useWindowDimensions();
   const room = Math.min(window, 1100) - 40;
-  const columns = Math.max(2, Math.floor((room + 14) / (176 + 14)));
+  const columns = theme.large ? 1 : Math.max(2, Math.floor((room + 14) / (176 + 14)));
   const width = Math.floor((room - 14 * (columns - 1)) / columns);
   return <View style={styles.grid}>
     {newHref ? <Link href={newHref} asChild><Pressable accessibilityRole="link" accessibilityLabel="new playlist" style={StyleSheet.flatten([styles.card, { width }])}>
-      <View style={[styles.plus, { width, height: width, borderColor: theme.line }]}><Plus size={34} color={theme.faint} /></View>
+      <View style={[styles.plus, { width: Math.min(width, 220), height: Math.min(width, 220), borderColor: theme.line }]}><Plus size={34} color={theme.faint} /></View>
       <Text numberOfLines={1} style={{ marginTop: 6, color: theme.text, fontFamily: theme.fontFamily, fontSize: 14.5 * theme.scale, fontWeight: '600' }}>new playlist</Text>
     </Pressable></Link> : null}
     {lists.map(list => <PlaylistCard key={list.record.uri} list={list} width={width} owners={owners} />)}
@@ -125,6 +126,9 @@ export function PlaylistGrid({ lists, newHref, owners = false }: { lists: ListSu
 
 const styles = StyleSheet.create({
   tile: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14 },
+  stackedTile: { flexDirection: 'column', alignItems: 'stretch' },
+  /** Beside the cover, centered on it. */
+  corner: { position: 'absolute', top: 10 + (TILE - 44) / 2, right: 10 },
   open: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0 },
   mosaic: { width: TILE, height: TILE, borderRadius: 9, overflow: 'hidden' },
   quad: { flexDirection: 'row', flexWrap: 'wrap', width: TILE },

@@ -10,7 +10,7 @@ import { useAppearance } from './appearance';
 import { pageFrame } from './controls';
 import { useAdjustable } from './behaviors/use-adjustable';
 import { springTo, uiSpring } from './motion-ui';
-import { Text } from './Text';
+import { HEADER_SCALE, Text } from './Text';
 
 /** the most room one month takes; a long history squeezes to fit the screen */
 const PITCH = 24;
@@ -93,8 +93,8 @@ export function MonthRail({ rail, current, shown, top, onJump }: {
         && <Year key={item.year} year={item.year} y={END + (index + 0.5) * pitch} start={start} finger={finger} hold={hold} />)}
       {month && <Reanimated.View pointerEvents="none" accessibilityElementsHidden
         style={[styles.label, { height: labelHeight, width: 196 * theme.scale, backgroundColor: theme.dark ? theme.hover : theme.surface, borderColor: theme.border }, floating]}>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 25 * theme.scale, lineHeight: 31 * theme.scale, fontWeight: '800' }}>{month.label.split(' ')[0]}</Text>
-        <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontVariant: ['tabular-nums'] }}>{month.year} · {month.count} {month.count === 1 ? 'upload' : 'uploads'}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 25 * theme.scale, lineHeight: 31 * theme.scale, fontWeight: '800' }}>{month.label.split(' ')[0]}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontVariant: ['tabular-nums'] }}>{month.year} · {month.count} {month.count === 1 ? 'upload' : 'uploads'}</Text>
       </Reanimated.View>}
     </>}
   </Reanimated.View>;
@@ -118,7 +118,7 @@ function Year({ year, y, start, finger, hold }: { year: number; y: number; start
   const aside = useAnimatedStyle(() => ({ opacity: hold.value * Math.max(0, Math.min(1, (Math.abs(finger.value - y) - 50) / 16)) }));
   return <Reanimated.View pointerEvents="none" accessibilityElementsHidden
     style={[styles.year, { top: start + y - height / 2, height, backgroundColor: theme.raised, borderColor: theme.line }, aside]}>
-    <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{year}</Text>
+    <Text maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{year}</Text>
   </Reanimated.View>;
 }
 

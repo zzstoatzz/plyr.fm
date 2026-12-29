@@ -1,4 +1,5 @@
 import { Text } from './Text';
+import { stacked } from './stacked';
 import { PlayingWave } from './PlayingWave';
 import { CaretRight, UsersPlus, Remove, Repeat, RepeatOnce as Repeat1, Shuffle, Trash, SpeakerHigh as Volume2 } from './icons';
 import { router } from 'expo-router';
@@ -64,24 +65,24 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
         <HeroBackdrop uri={trackArtwork(player.current)!} height={400} under="text" />
       </View> : null}
       {jam && <Pressable accessibilityRole="button" accessibilityLabel={`Open ${jam.host === did ? 'your' : `${whose(jam.host)}’s`} jam`} onPress={() => router.push(`/jam/${encodeURIComponent(`${jam.host}~${jam.key}`)}`)}
-        style={({ pressed }) => [styles.jam, { backgroundColor: `${theme.accent}2e`, opacity: pressed ? 0.7 : 1 }]}>
+        style={({ pressed }) => [styles.jam, theme.large && stacked.row, { backgroundColor: `${theme.accent}2e`, opacity: pressed ? 0.7 : 1 }]}>
         <FaceStack people={here} away={jam.here?.away} size={36} most={5} />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={[{ flex: 1, minWidth: 0, gap: 2 }, theme.large && stacked.words]}>
           <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '700' }}>{jam.host === did ? 'your jam' : `${whose(jam.host)}’s jam`}</Text>
           <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{jamPeople(here.map(whose), jam.here?.count ?? here.length)}</Text>
         </View>
-        <CaretRight size={16} color={theme.muted} />
+        <View style={theme.large && { position: 'absolute', top: 20, right: 12 }}><CaretRight size={16} color={theme.muted} /></View>
       </Pressable>}
       <View style={styles.section}>
         <View style={styles.header}>
           <Heading>now playing</Heading>
           <View style={styles.actions}>
-            {!jam && !player.privatePlayback && !player.live && <IconButton label="Start a jam" onPress={() => setDialog('jam')}><UsersPlus size={20} color={theme.text} /></IconButton>}
+            {!jam && !player.privatePlayback && !player.live && <IconButton label="Start a jam" onPress={() => setDialog('jam')}><UsersPlus size={theme.grow(20, 1.3)} color={theme.text} /></IconButton>}
             <IconButton label={`Repeat: ${player.repeat}`} disabled={!!jam} selected={player.repeat !== 'off'}
               onPress={() => player.setRepeat(player.repeat === 'off' ? 'all' : player.repeat === 'all' ? 'one' : 'off')}>
-              <RepeatIcon size={20} off={player.repeat === 'off'} color={player.repeat === 'off' ? theme.muted : theme.accent} />
+              <RepeatIcon size={theme.grow(20, 1.3)} off={player.repeat === 'off'} color={player.repeat === 'off' ? theme.muted : theme.accent} />
             </IconButton>
-            <IconButton label="Volume" onPress={() => setDialog('volume')}><Volume2 size={20} color={theme.muted} /></IconButton>
+            <IconButton label="Volume" onPress={() => setDialog('volume')}><Volume2 size={theme.grow(20, 1.3)} color={theme.muted} /></IconButton>
           </View>
         </View>
         <NowPlayingHero track={player.current} playing={player.playingAnywhere} by={adder(player.index)} />
@@ -94,10 +95,10 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
           <Heading>up next</Heading>
           <View style={styles.actions}>
             <IconButton label="Shuffle upcoming" disabled={!canShuffle({ entries: player.queue, index: player.index, tail: player.tail })} onPress={player.shuffle}>
-              <Shuffle size={20} color={theme.muted} />
+              <Shuffle size={theme.grow(20, 1.3)} color={theme.muted} />
             </IconButton>
             <IconButton label="Clear upcoming" disabled={!(player.jam ? upcoming.length : picks)} onPress={() => setDialog('clear')}>
-              <Trash size={20} color={theme.muted} />
+              <Trash size={theme.grow(20, 1.3)} color={theme.muted} />
             </IconButton>
           </View>
         </View>}
@@ -147,16 +148,16 @@ type Adder = { did: string; name: string };
 function NowPlayingHero({ track, playing, by }: { track: Track; playing: boolean; by?: Adder }) {
   const theme = useAppearance();
   const player = usePlayback();
-  return <View style={styles.hero}>
+  return <View style={[styles.hero, theme.large && stacked.row]}>
     <Pressable accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${track.metadata.title}`} onPress={player.toggle}
       style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
       <Cover uri={trackArtwork(track)} size={132} radius={12} />
     </Pressable>
-    <View style={{ flex: 1, minWidth: 0, gap: 3, paddingBottom: 4 }}>
+    <View style={[{ flex: 1, minWidth: 0, gap: 3, paddingBottom: 4 }, theme.large && stacked.words]}>
       {playing && <PlayingWave color={theme.accent} />}
       <Text numberOfLines={3} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 22 * theme.scale, lineHeight: 26 * theme.scale, fontWeight: '700' }}>{track.metadata.title}</Text>
       <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale }}>{artistName(track)}</Text>
-      {by && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 }}><FaceStack people={[by.did]} size={18} />
+      {by && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 }}><FaceStack people={[by.did]} size={theme.grow(18)} />
         <Text numberOfLines={1} style={{ flex: 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{by.name} added this</Text></View>}
     </View>
   </View>;
@@ -167,20 +168,20 @@ function QueueTrack({ track, by, play, remove }: { track: Track; by?: Adder; pla
   const title = track.metadata.title;
   const artist = artistName(track);
   const contents = <>
-    <Cover uri={trackArtwork(track)} size={44} />
-    <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+    <Cover uri={trackArtwork(track)} size={theme.grow(44)} />
+    <View style={[{ flex: 1, minWidth: 0, gap: 3 }, theme.large && stacked.words]}>
       <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{title}</Text>
       <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{artist}</Text>
     </View>
-    {by ? <View accessibilityLabel={`${by.name} added this`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '34%' }}>
-      <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale }}>{by.name}</Text><FaceStack people={[by.did]} size={22} />
+    {by ? <View accessibilityLabel={`${by.name} added this`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: theme.large ? '100%' : '34%' }}>
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale }}>{by.name}</Text><FaceStack people={[by.did]} size={theme.grow(22)} />
     </View> : track.metadata.duration_seconds ? <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(track.metadata.duration_seconds)}</Text> : null}
   </>;
   return <View style={styles.trackRow}>
     {play ? <Pressable accessibilityRole="button" accessibilityLabel={`Play ${title} by ${artist}`} onPress={play}
-      style={({ pressed }) => [styles.track, { opacity: pressed ? 0.65 : 1 }]}>{contents}</Pressable>
-      : <View style={styles.track}>{contents}</View>}
-    {remove && <IconButton label={`Remove ${title} from queue`} onPress={remove}><Remove size={18} color={theme.muted} /></IconButton>}
+      style={({ pressed }) => [styles.track, theme.large && stacked.row, { opacity: pressed ? 0.65 : 1 }]}>{contents}</Pressable>
+      : <View style={[styles.track, theme.large && stacked.row]}>{contents}</View>}
+    {remove && <IconButton label={`Remove ${title} from queue`} onPress={remove}><Remove size={theme.grow(18, 1.3)} color={theme.muted} /></IconButton>}
   </View>;
 }
 

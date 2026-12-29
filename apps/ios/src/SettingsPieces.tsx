@@ -12,7 +12,7 @@ export function SettingsSection({ title, icon: Icon, danger, children }: { title
   const tone = danger ? theme.danger : theme.muted;
   return <View style={{ gap: 10, marginTop: danger ? 28 : 0 }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
-      <Icon size={18} color={tone} />
+      <Icon size={theme.grow(18)} color={tone} />
       <Text accessibilityRole="header" aria-level={2} style={{ color: tone, fontSize: 14 * theme.scale, fontWeight: '600' }}>{title}</Text>
     </View>
     <View style={{ borderRadius: 14, borderWidth: danger ? 1 : StyleSheet.hairlineWidth, borderColor: danger ? theme.danger : theme.hairline, overflow: 'hidden' }}>{children}</View>
@@ -28,10 +28,11 @@ export function SettingsRow({ label, value, detail, onPress, children, destructi
     <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
       <Text style={{ color: destructive ? theme.danger : theme.text, fontSize: 15 * theme.scale }}>{label}</Text>
       {detail && <Text style={{ color: theme.muted, fontSize: 12 * theme.scale, lineHeight: 18 * theme.scale }}>{detail}</Text>}
+      {value && theme.large && <Text style={{ color: theme.muted, fontSize: 14 * theme.scale }}>{value}</Text>}
     </View>
-    {value && <Text numberOfLines={2} style={{ maxWidth: '44%', color: theme.muted, fontSize: 14 * theme.scale, textAlign: 'right' }}>{value}</Text>}
+    {value && !theme.large && <Text numberOfLines={2} style={{ maxWidth: '44%', color: theme.muted, fontSize: 14 * theme.scale, textAlign: 'right' }}>{value}</Text>}
     {children}
-    {(onPress || href) && disclosure && !destructive && <ChevronRight size={18} color={theme.muted} />}
+    {(onPress || href) && disclosure && !destructive && <ChevronRight size={theme.grow(18, 1.3)} color={theme.muted} />}
   </>;
   const style = { minHeight: 60, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.hairline };

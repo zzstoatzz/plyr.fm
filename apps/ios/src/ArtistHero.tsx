@@ -60,9 +60,9 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
       {links.length > 0 && <View testID="artist-links" accessibilityLabel={`${name} elsewhere`} style={styles.links}>
         {links.map(link => <Pressable key={link.url} accessibilityRole="link" accessibilityLabel={`${linkName(link)}, opens your browser`}
           onPress={() => void Linking.openURL(link.url).catch(() => toast.error('couldn’t open that link'))}
-          style={({ pressed }) => [styles.link, { borderColor: theme.border, backgroundColor: pressed ? theme.hover : 'transparent' }]}>
+          style={({ pressed }) => [styles.link, theme.large && { maxWidth: '100%', borderRadius: 22, paddingVertical: 6 }, { borderColor: theme.border, backgroundColor: pressed ? theme.hover : 'transparent' }]}>
           <ArrowSquareOut size={icon(14)} color={theme.muted} />
-          <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 13.5 * theme.scale, fontWeight: '600' }}>{linkName(link)}</Text>
+          <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 13.5 * theme.scale, fontWeight: '600', flexShrink: 1 }}>{linkName(link)}</Text>
         </Pressable>)}
       </View>}
     </View>
@@ -73,7 +73,7 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
       {totals.duration_seconds > 0 ? <Chip value={catalogRuntime(totals.duration_seconds)} label="of audio" /> : null}
     </View> : null}
 
-    <View style={styles.controls}>
+    <View style={[styles.controls, theme.large && { flexWrap: 'wrap', justifyContent: 'center' }]}>
       {tracks[0] ? <PlayPill context={artistContext(artist.did)} name={name} iconSize={icon(18)} start={() => onPlay(tracks[0], tracks)} /> : null}
       {tracks.length > 1 ? <Pill icon={<Shuffle size={icon(19)} color={theme.text} />} label="Shuffle"
         accessibilityLabel={`Shuffle ${name}`} onPress={() => { const order = shuffled(tracks); onPlay(order[0], order); }} /> : null}
@@ -85,11 +85,11 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
     {support || top ? <View style={styles.cards}>
       {support ? <InfoCard eyebrow={`support ${name}`} title={supportLabel(support)} accessibilityLabel={`Support ${name} at ${supportLabel(support)}`}
         onPress={() => void Linking.openURL(support).catch(() => toast.error('couldn’t open that link'))}
-        lead={<View style={[styles.lead, { borderRadius: 20, backgroundColor: theme.accent + '26' }]}><Supporter size={20} color={theme.accent} /></View>} />
+        lead={<View style={[styles.lead, { width: theme.grow(40), height: theme.grow(40), borderRadius: theme.grow(40) / 2, backgroundColor: theme.accent + '26' }]}><Supporter size={theme.grow(20)} color={theme.accent} /></View>} />
         : null}
       {top ? <InfoCard eyebrow="most played" title={top.title} meta={`${compactCount(top.play_count)} ${top.play_count === 1 ? 'play' : 'plays'}`}
         href={{ pathname: '/track/[id]', params: { id: top.id } }} accessibilityLabel={`Most played: ${top.title}`}
-        lead={<Cover uri={top.image ?? artist.avatar_url} size={40} radius={6} />} /> : null}
+        lead={<Cover uri={top.image ?? artist.avatar_url} size={theme.grow(40)} radius={6} />} /> : null}
     </View> : null}
     {footer}
   </View>;
@@ -108,9 +108,10 @@ function InfoCard({ eyebrow, title, meta, lead, href, onPress, accessibilityLabe
     <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
       <Text numberOfLines={1} style={{ color: theme.faint, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' }}>{eyebrow}</Text>
       <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{title}</Text>
+      {meta && theme.large ? <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{meta}</Text> : null}
     </View>
-    {meta ? <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, fontVariant: ['tabular-nums'] }}>{meta}</Text> : null}
-    <CaretRight size={14} color={theme.faint} />
+    {meta && !theme.large ? <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, fontVariant: ['tabular-nums'] }}>{meta}</Text> : null}
+    <CaretRight size={theme.grow(14)} color={theme.faint} />
   </Pressable>;
   return href ? <Link href={href} asChild>{card}</Link> : card;
 }

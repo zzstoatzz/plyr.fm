@@ -63,6 +63,6 @@ export function ListeningNowStatus({ did, name }: { did: string; name: string })
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'center', marginTop: 8, maxWidth: '100%' },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 7, maxWidth: '100%', minHeight: 28 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1, maxWidth: '100%', minHeight: 28 },
   copy: { flexShrink: 1 },
 });

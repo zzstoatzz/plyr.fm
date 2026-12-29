@@ -20,7 +20,7 @@ export function ActionRow({ label, icon: Icon, onPress, href, disabled, selected
     style={{ minHeight: compact ? 40 : 54, flexDirection: 'row', alignItems: 'center', gap: compact ? 12 : 14, paddingHorizontal: compact ? 12 : 8,
       paddingVertical: compact ? 8 : 12, borderBottomWidth: compact ? 0 : StyleSheet.hairlineWidth, borderColor: theme.hairline, borderRadius: compact ? 8 : 0,
       backgroundColor: compact ? pressed || hovered ? theme.hover : 'transparent' : pressed ? theme.surface : 'transparent', opacity: disabled ? 0.45 : 1 }}>
-    <View style={{ width: compact ? 20 : 24, alignItems: 'center' }}><Icon size={compact ? 18 : 21} color={theme.muted} /></View>
+    <View style={{ width: theme.grow(compact ? 20 : 24), alignItems: 'center' }}><Icon size={theme.grow(compact ? 18 : 21)} color={theme.muted} /></View>
     <Text style={{ flex: 1, color: theme.text, fontSize: (compact ? 14.5 : 16) * theme.scale }}>{label}</Text>
     {selected ? <Check size={compact ? 16 : 18} color={theme.accent} weight="bold" /> : null}
   </Pressable>;

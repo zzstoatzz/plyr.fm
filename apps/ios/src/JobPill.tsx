@@ -7,7 +7,7 @@ import { crossfadeTiming, reducedMorph, type Box } from '@plyr/next-core/motion/
 import { springEase } from '@plyr/next-core/motion/springs';
 import { useAppearance } from './appearance';
 import { glassSurface } from './materials';
-import { Text } from './Text';
+import { HEADER_SCALE, Text } from './Text';
 import { jobPill, usePill, type PillCover } from './job-pill';
 import { springTiming } from './motion';
 import { uploadQueue } from './publishing/upload-queue';
@@ -123,7 +123,7 @@ export function JobPill() {
         </Svg>
         <Art view={view} size={27} round />
       </View>
-      <Text numberOfLines={1} style={[view.paused ? quiet : label, amber && { color: AMBER }, { flexShrink: 1, fontVariant: ['tabular-nums'] }]}>{shape === 'closing' ? 'up' : view.label}{amber && view.total > 1 ? ` · ${view.problems}` : ''}</Text>
+      <Text numberOfLines={1} maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={[view.paused ? quiet : label, amber && { color: AMBER }, { flexShrink: 1, fontVariant: ['tabular-nums'] }]}>{shape === 'closing' ? 'up' : view.label}{amber && view.total > 1 ? ` · ${view.problems}` : ''}</Text>
     </Pressable>
     {open && <View style={[...surface, { borderRadius: 16, padding: 12, width: 300, maxWidth: '100%', gap: 2 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 }}>
@@ -201,21 +201,21 @@ function Finish({ view, morph, t, still, surface, label, quiet }: {
     <Animated.View style={[box(from.cover, to.cover), { overflow: 'hidden', backgroundColor: tint(view.title) }]}>
       {uri && <Image source={{ uri }} style={StyleSheet.absoluteFill} />}
       {!grown && <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#00000073', alignItems: 'center', justifyContent: 'center', opacity: fade(arrive, 0, 1) }]}>
-        <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>✓</Text>
+        <Text maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>✓</Text>
       </Animated.View>}
     </Animated.View>
     {grown && !still && <Animated.View pointerEvents="none" style={{ position: 'absolute', left: from.shell.x + 50, top: 0, height: PILL, justifyContent: 'center', opacity: fade(leave, 1, 0) }}>
-      <Text style={label}>up</Text>
+      <Text maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={label}>up</Text>
     </Animated.View>}
     <Animated.View pointerEvents={grown ? 'box-none' : 'none'} style={{ position: 'absolute', left: 8 + TILE + 12, right: 10, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 12,
       opacity: grown ? fade(arrive, 0, 1) : fade(leave, 1, 0) }}>
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={label}>{view.title}</Text>
-        <Text style={quiet}>up</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={label}>{view.title}</Text>
+        <Text maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={quiet}>up</Text>
       </View>
       {view.href && <Pressable accessibilityRole="link" onPress={() => router.navigate((view.total > 1 ? '/portal' : view.href) as never)}
         style={({ pressed }) => ({ backgroundColor: theme.accent, borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}>
-        <Text style={{ ...label, color: theme.onAccent }}>open</Text>
+        <Text maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={{ ...label, color: theme.onAccent }}>open</Text>
       </Pressable>}
     </Animated.View>
   </Animated.View>;

@@ -17,7 +17,7 @@ import type { Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
 import { Cover, artistName } from './CatalogPieces';
 import { ShareLink } from './ShareLink';
-import { TrackLikes } from './TrackLikes';
+import { besideIcon, BESIDE_SCALE, TrackLikes } from './TrackLikes';
 import { isBroadcast, radioStationPath } from '@plyr/next-core/radio';
 import { usePlayCount } from './use-play-count';
 import { PlayerControl } from './PlayerControl';
@@ -100,8 +100,11 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
     if (hintPending && compact) setHintRoom(true);
     else if (hintRoom && settled) { easeLayout({ reduce: theme.reduceMotion }); setHintRoom(false); }
   }, [hintPending, compact, hintRoom, settled, theme.reduceMotion]);
-  const hintSlot = 68 * theme.scale;
+  // At the large text sizes the hint takes two lines, and the cover always gives way, so like, share and queue stay on the first screen.
+  const hintSlot = (theme.large ? 124 : 68) * theme.scale;
   const artwork = Math.max(1, Math.min(width - 40, 560));
+  // the comments open in the cover's place, and large words need all of it
+  const [commentsOpen, setCommentsOpen] = useState(false);
   // The first screen ends at the home indicator, or a little above the edge of a phone without one.
   const room = viewport - styles.content.paddingTop - (insets.bottom ? 0 : 12);
   // The parts are measured one by one: together they stretch to fill the screen, which says nothing about the room they need.
@@ -112,9 +115,12 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   };
   const needs = parts.meta && parts.playhead && parts.transport && parts.utilities
     ? parts.meta + parts.playhead + parts.transport + parts.utilities + 3 * GAP : 0;
-  // Where they don't all fit (a short phone, the hint), the cover gives way so the buttons stay on the screen.
-  const coverSize = viewport > 0 && needs
-    ? Math.min(artwork, Math.max(hintRoom ? 140 : 0.6 * artwork, Math.floor(room - needs - styles.hero.gap - (hintRoom ? hintSlot + styles.hero.gap : 0)))) : artwork;
+  // Where they don't all fit (a short phone, large text, the hint), the cover gives way so the buttons stay on the screen.
+  const hintNeeds = hintRoom ? hintSlot + styles.hero.gap : 0;
+  const coverSize = viewport > 0 && needs && !(theme.large && commentsOpen)
+    ? Math.min(artwork, Math.max(hintRoom || theme.large ? 140 : 0.6 * artwork, Math.floor(room - needs - styles.hero.gap - hintNeeds))) : artwork;
+  // What's left over spreads the parts out. iOS can hand it out twice as the hint arrives, so it's counted here.
+  const spare = Math.max(0, Math.min(3 * SPREAD, room - needs - coverSize - styles.hero.gap - hintNeeds));
   const duration = player.status.duration || track.metadata.duration_seconds || 0;
   const position = Math.max(0, Math.min(duration, scrub?.id === track.id ? scrub.seconds : player.seekPreview ?? heard));
   const updateScrub = (seconds: number) => setScrub({ id: track.id, seconds });
@@ -195,7 +201,6 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const plays = usePlayCount(track.id, track.metrics.play_count);
 
   const seek = player.canSeek && !player.live && !error ? player.seek : undefined;
-  const [commentsOpen, setCommentsOpen] = useState(false);
   // While a finger is on the comments list, the list scrolls and the page holds still.
   const [inComments, setInComments] = useState(false);
   useEffect(() => { setCommentsOpen(false); }, [track.id]);
@@ -262,7 +267,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
               </View>
             </Animated.View>
             <View onLayout={event => { titleEnd.current.body = event.nativeEvent.layout.y; }}
-              style={[styles.body, { width: artwork }, needs > 0 && { maxHeight: needs + 3 * SPREAD }]}>
+              style={[styles.body, { width: artwork }, needs > 0 && { maxHeight: needs + spare }]}>
               <View onLayout={event => { sized('meta')(event); titleEnd.current.meta = event.nativeEvent.layout.y + event.nativeEvent.layout.height; }} style={styles.meta}>
                 <Animated.View ref={titleRef} style={carried}><Marquee testID="now-playing-title" accessibilityRole="header" text={track.metadata.title} style={titleStyle} /></Animated.View>
                 {isBroadcast(track) ? <Marquee text={artistName(track)} style={{ ...caption, fontSize: 15 * theme.scale, color: theme.muted }} />
@@ -314,8 +319,8 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                     {({ hovered }: { pressed: boolean; hovered?: boolean }) => {
                       const tint = commentsOpen ? theme.accent : hovered ? theme.text : theme.muted;
                       return <>
-                        <ChatCircle size={22} off={!commentsOpen} color={tint} weight={commentsOpen ? 'fill' : undefined} />
-                        {comments.comments.length > 0 && <Text style={[caption, styles.numeric, styles.beside, { color: tint }]}>{comments.comments.length}</Text>}
+                        <ChatCircle size={theme.grow(22)} off={!commentsOpen} color={tint} weight={commentsOpen ? 'fill' : undefined} />
+                        {comments.comments.length > 0 && <Text maxFontSizeMultiplier={BESIDE_SCALE} style={[caption, styles.numeric, styles.beside, { left: besideIcon(theme.grow(22)), color: tint }]}>{comments.comments.length}</Text>}
                       </>;
                     }}
                   </Pressable></View>}

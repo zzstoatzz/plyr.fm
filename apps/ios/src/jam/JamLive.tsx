@@ -25,7 +25,7 @@ export function JamLive({ jam, path }: { jam: ActiveJam; path: string }) {
   const theme = useAppearance();
   const player = usePlayback();
   const { did } = useAuth();
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const hosting = jam.host === did;
   const mine = useHostedJam(hosting ? jam : undefined);
   const faces = useFaces(hosting ? [] : [jam.host]);
@@ -47,7 +47,7 @@ export function JamLive({ jam, path }: { jam: ActiveJam; path: string }) {
     <SafeAreaView edges={['bottom']} style={{ flex: 1 }}>
       {/* only large text ever scrolls */}
       <ScrollView alwaysBounceVertical={false} contentContainerStyle={styles.page}>
-        <View style={fontScale * theme.scale > 1.5 ? styles.stacked : styles.header}>
+        <View style={theme.large ? styles.stacked : styles.header}>
           <View style={{ flexGrow: 1, flexShrink: 1 }}>
             <Text accessibilityRole="header" style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 24 * theme.scale, fontWeight: '800', letterSpacing: -0.5 }}>jam</Text>
             <Text accessibilityLiveRegion="polite" numberOfLines={2} style={quiet}>{status}</Text>
@@ -59,7 +59,7 @@ export function JamLive({ jam, path }: { jam: ActiveJam; path: string }) {
           {crowd ? <JamFaces here={crowd} me={did} host={jam.host} /> : now && room > 0 && <View style={styles.solo}>
             {words > 0 && <Link href={`/track/${encodeURIComponent(now.id)}`} asChild><Pressable accessibilityRole="link" accessibilityLabel={now.metadata.title}><Cover uri={trackArtwork(now)} size={cover} radius={16} /></Pressable></Link>}
             <View onLayout={event => setWords(Math.ceil(event.nativeEvent.layout.height))} style={styles.words}>
-              <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 22 * theme.scale, fontWeight: '800', letterSpacing: -0.4 }}>{now.metadata.title}</Text>
+              <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 22 * theme.scale, fontWeight: '800', letterSpacing: -0.4, textAlign: 'center' }}>{now.metadata.title}</Text>
               <Text numberOfLines={1} style={quiet}>{artistName(now)}</Text>
               <Text style={[quiet, { textAlign: 'center' }]}>{jam.here ? 'nobody else is here yet.' : ' '}</Text>
             </View>
@@ -67,8 +67,8 @@ export function JamLive({ jam, path }: { jam: ActiveJam; path: string }) {
         </View>
         {jam.state?.playing && !player.status.playing && !player.loading && <View style={{ flexDirection: 'row' }}>
           <Pill primary icon={<Play size={18} flat color={theme.onAccent} fill={theme.onAccent} />} label="play on this device" accessibilityLabel="play audio on this device" onPress={() => player.jamCommand({ action: 'play' })} /></View>}
-        <View style={styles.row}>
-          <Pressable accessibilityRole="button" accessibilityLabel={next ? `Up next: ${next.metadata.title}. Open the queue` : 'add a track'} onPress={() => router.push(next ? '/queue' : '/search')} style={styles.next}>
+        <View style={[styles.row, theme.large && { flexWrap: 'wrap' }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={next ? `Up next: ${next.metadata.title}. Open the queue` : 'add a track'} onPress={() => router.push(next ? '/queue' : '/search')} style={[styles.next, theme.large && { flexBasis: '100%' }]}>
             {next ? <Cover uri={trackArtwork(next)} size={42} radius={8} /> : <View style={[styles.plus, { backgroundColor: theme.raised }]}><Plus size={20} color={theme.text} /></View>}
             <View style={{ flex: 1 }}>
               <Text style={[quiet, { fontSize: 12 * theme.scale }]}>{next ? 'up next' : 'nothing up next'}</Text>

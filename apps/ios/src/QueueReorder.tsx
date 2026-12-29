@@ -289,7 +289,7 @@ function DragHandle({ register, position, total, label, active, begin, update, f
   })).current;
   return <View ref={register} {...responder.panHandlers} {...handle} style={styles.handle}>
     <View style={{ width: 32, height: 36, alignItems: 'center', justifyContent: 'center' }}>
-      <GripHorizontal size={22} color={active ? theme.accent : theme.muted} />
+      <GripHorizontal size={theme.grow(22, 1.3)} color={active ? theme.accent : theme.muted} />
     </View>
   </View>;
 }

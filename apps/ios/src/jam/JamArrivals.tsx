@@ -8,7 +8,7 @@ import { Cover } from '../CatalogPieces';
 import { glassSurface } from '../materials';
 import { leave, spring } from '../motion';
 import { usePlayback } from '../playback';
-import { Text } from '../Text';
+import { HEADER_SCALE, Text } from '../Text';
 import { seenArrived, useArrived, useWatchArrivals } from './arrivals';
 
 /** At the root, once: the watching, apart from the drawing. */
@@ -38,7 +38,7 @@ export function JamArrivals({ top = 8, navigate }: { top?: number; navigate(targ
       <Pressable accessibilityRole="link" accessibilityLabel={said} onPress={() => { seenArrived(); navigate(`/jam/${encodeURIComponent(`${jam.host}~${jam.key}`)}`); }}
         style={({ pressed }) => [glassSurface(theme), styles.note, { opacity: pressed ? 0.8 : 1, boxShadow: theme.dark ? '0px 8px 28px #00000080' : '0px 8px 28px #00000030' }]}>
         <View style={styles.faces}>{shown.slice(0, 3).map((person, index) => <View key={person} style={{ marginLeft: index ? -18 : 0 }}><Cover round instant uri={faces[person]?.avatar} size={44} /></View>)}</View>
-        <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.text, fontSize: 15 * theme.scale, fontWeight: '600' }}>{said}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={{ flexShrink: 1, color: theme.text, fontSize: 15 * theme.scale, fontWeight: '600' }}>{said}</Text>
       </Pressable>
     </Animated.View>
   </View>;

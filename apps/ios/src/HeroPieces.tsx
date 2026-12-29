@@ -57,7 +57,7 @@ function Backdrop({ uri, opacity }: { uri: string; opacity: number }) {
 
 export function Chip({ value, label }: { value: string; label?: string }) {
   const theme = useAppearance();
-  return <View accessible accessibilityLabel={label ? `${value} ${label}` : value} style={[styles.chip, { backgroundColor: theme.raised }]}>
+  return <View accessible accessibilityLabel={label ? `${value} ${label}` : value} style={[styles.chip, theme.large && { borderRadius: 22 }, { backgroundColor: theme.raised }]}>
     <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13.5 * theme.scale, fontVariant: ['tabular-nums'] }}>
       <Text style={{ color: theme.text, fontWeight: '700' }}>{value}</Text>{label ? ` ${label}` : null}
     </Text>
@@ -80,10 +80,10 @@ export function Pill({ icon, label, accessibilityLabel, onPress, primary, outlin
   const theme = useAppearance();
   const color = primary ? theme.onAccent : outline ? theme.accent : theme.text;
   return <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} onPress={onPress} testID={testID}
-    style={({ pressed }) => [styles.pill, outline ? { borderWidth: 1.5, borderColor: theme.accent, flexShrink: 1 } : null,
+    style={({ pressed }) => [styles.pill, theme.large && styles.widePill, outline ? { borderWidth: 1.5, borderColor: theme.accent, flexShrink: 1 } : null,
       { backgroundColor: primary ? theme.accent : outline ? 'transparent' : theme.raised, opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
     {icon}
-    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flexShrink: 1, color, fontFamily: theme.fontFamily, fontSize: 17 * theme.scale, fontWeight: '700', textTransform: 'lowercase' }}>{label}</Text>
+    <Text numberOfLines={1} adjustsFontSizeToFit={!theme.large} minimumFontScale={0.7} style={{ flexShrink: 1, color, fontFamily: theme.fontFamily, fontSize: 17 * theme.scale, fontWeight: '700', textTransform: 'lowercase' }}>{label}</Text>
   </Pressable>;
 }
 
@@ -102,5 +102,7 @@ const styles = StyleSheet.create({
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
   pill: { flex: 1, minHeight: CONTROL, paddingHorizontal: 14, borderRadius: CONTROL / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  // large words take a line of the hero's controls each, and the round buttons share the next one
+  widePill: { flexGrow: 1, flexShrink: 1, flexBasis: '100%', paddingVertical: 8 },
   round: { width: CONTROL, height: CONTROL, borderRadius: CONTROL / 2, alignItems: 'center', justifyContent: 'center' },
 });

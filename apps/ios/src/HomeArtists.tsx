@@ -4,7 +4,7 @@ import { useAppearance } from './appearance';
 import { Heading, type Play } from './CatalogPieces';
 import { FollowingTrack, followingLabel, PlayOneFromEach, useFollowingLatest } from './FollowingLatest';
 import type { NetworkArtist } from './home-api';
-import { HomeShelf } from './HomeShelf';
+import { HomeShelf, useShelfCard } from './HomeShelf';
 import { cardSurface } from './materials';
 
 const placeholders = [0, 1, 2];
@@ -14,10 +14,9 @@ export function HomeArtists({ artists, loading, onPlay }: { artists: NetworkArti
   const { width: screen } = useWindowDimensions();
   const latest = useFollowingLatest(artists);
   const [now] = useState(() => Date.now());
+  const width = useShelfCard();
   const busy = loading || latest.loading;
   if (!busy && !latest.tracks.length) return null;
-  // the same card as the top tracks shelf below (HomeChart), so the two read as one system
-  const width = 220 * colors.scale;
   const lines = [14, 12, 11].map(size => Math.ceil(size * colors.scale * 1.3));
   return <HomeShelf testID="home-artists" label={followingLabel} busy={busy} snap={width + 8}
     heading={<><View style={styles.title}><Heading>{followingLabel}</Heading></View><PlayOneFromEach tracks={latest.tracks} onPlay={onPlay} compact={screen < 600} /></>}>

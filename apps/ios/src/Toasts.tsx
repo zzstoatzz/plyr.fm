@@ -56,10 +56,10 @@ function ToastCard({ item }: { item: Toast }) {
   const tint = item.type === 'error' || item.type === 'warning' ? theme.danger : item.type === 'success' ? theme.accent : theme.muted;
   const label = { color: theme.text, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: '500' as const };
   const body = <>
-    <Icon size={16} color={tint} strokeWidth={2.5} />
+    <Icon size={theme.grow(16)} color={tint} strokeWidth={2.5} />
     {/* a long title in good news stays short; what went wrong is always said in full */}
-    {item.message ? <Text numberOfLines={item.type === 'success' ? 2 : undefined} style={[label, { flexShrink: 1 }]}>{item.message}</Text> : null}
-    {item.action && <Text style={[label, { color: theme.accent, fontWeight: '600' }]}>{item.action.label} ›</Text>}
+    {item.message ? <Text maxFontSizeMultiplier={2} numberOfLines={item.type === 'success' ? 2 : undefined} style={[label, { flexShrink: 1 }]}>{item.message}</Text> : null}
+    {item.action && <Text maxFontSizeMultiplier={2} style={[label, { color: theme.accent, fontWeight: '600' }]}>{item.action.label} ›</Text>}
   </>;
   return <Animated.View testID="toast" role={item.type === 'error' ? 'alert' : 'status'} pointerEvents={item.action ? 'box-none' : 'none'}
     style={[glassSurface(theme), styles.card, { boxShadow: '0px 8px 28px #00000059',

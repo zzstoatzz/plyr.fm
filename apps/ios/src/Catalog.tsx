@@ -14,7 +14,7 @@ import { tracksContext } from '@plyr/next-core/play-context';
 import { catalogChanged } from '@plyr/next-core/catalog/changes';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
 import { PauseGlyph as PauseIcon, PlayGlyph as PlayIcon } from './PlayerGlyph';
 import { api } from './api-client';
@@ -96,6 +96,7 @@ function TrackDetail({ id: opened, onPlay, onEnqueue, trackActions }: {
   const track = result.data;
   const player = usePlaybackActions();
   const [actionsOpen, setActionsOpen] = useState(false);
+  const { large } = useAppearance();
   const blocked = useBlocked();
   if (rkey && (!account.ready || !owner || !rpc || track === null || track && track.artist.did !== owner)) {
     return account.ready ? <Status error="couldn't find this track." /> : <Status loading />;
@@ -121,17 +122,21 @@ function TrackDetail({ id: opened, onPlay, onEnqueue, trackActions }: {
           }} /></>} />;
   }
   const mine = account.did === track.artist.did;
+  // held to the edges: the number and faces grow away from the heart, which never moves under a finger.
+  // at large text sizes play takes a line of its own, and these two share the next one
+  const side: ViewStyle = { flexGrow: 1, flexShrink: 1, flexBasis: large ? '40%' : 0 };
+  const likes = <View style={[side, { alignItems: 'flex-start' }]}><TrackLikes faces={3} track={track} /></View>;
   if (blocked.has(track.artist.did)) return <BlockedNotice did={track.artist.did} name={track.artist.profile.display_name || track.artist.profile.handle} />;
   return <>
     <TrackPresentation track={track}
       controls={<>
-        {/* held to the edge: the number and faces grow away from the heart, which never moves under a finger */}
-        <View style={{ flex: 1, alignItems: 'flex-start' }}><TrackLikes faces={3} track={track} /></View>
-        <View style={{ flex: 1, alignItems: 'center' }}><PlayerControl primary large glow={playing} icon={playing ? PauseIcon : PlayIcon}
+        {!large && likes}
+        <View style={{ ...(large ? { width: '100%' } : { flex: 1 }), alignItems: 'center' }}><PlayerControl primary large glow={playing} icon={playing ? PauseIcon : PlayIcon}
           label={playing ? 'Pause' : 'Play'}
           busy={state === 'starting'}
           onPress={() => press(() => onPlay(track))} /></View>
-        <View style={{ flex: 1, alignItems: 'flex-end' }}><PlayerControl icon={ListPlus} label="Add to queue" onPress={() => onEnqueue(track)} /></View>
+        {large && likes}
+        <View style={[side, { alignItems: 'flex-end' }]}><PlayerControl icon={ListPlus} label="Add to queue" onPress={() => onEnqueue(track)} /></View>
       </>}
       stats={<><TrackPlayCount track={track} /><TrackMentions id={track.id} /></>}
       byline={mine && !isOpen(track) ? accessLabel(track, AUDIO_SPACE_TYPE) : undefined}

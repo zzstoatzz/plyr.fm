@@ -9,7 +9,8 @@ import { Cover } from '../CatalogPieces';
 import { Users } from '../icons';
 import { spring } from '../motion';
 import { Text } from '../Text';
-import { LARGE_TEXT, accountUnder, onAccountHold, touchPoint, type Point, type Row } from './account-hold';
+import { LARGE_TEXT } from '../text-size';
+import { accountUnder, onAccountHold, touchPoint, type Point, type Row } from './account-hold';
 import { AccountSheet, type FailedSwitch } from './AccountSheet';
 import { useFaces } from './faces';
 
