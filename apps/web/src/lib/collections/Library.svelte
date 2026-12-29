@@ -17,6 +17,7 @@
   import PinnedCollection from './PinnedCollection.svelte';
   import PlaylistShelf from './PlaylistShelf.svelte';
   import { onlyYou } from './only-you';
+  import PageTitle from '$lib/ui/PageTitle.svelte';
 
   let { likesOnly = false }: { likesOnly?: boolean } = $props();
   let account = $state.raw(auth.getAuth());
@@ -90,7 +91,7 @@
   });
 </script>
 
-<svelte:head><title>{heading} · plyr.fm</title></svelte:head>
+<PageTitle name={heading} />
 <section class="page-content library" class:overview={!likesOnly}>
   <header>
     <h1>{heading}</h1>

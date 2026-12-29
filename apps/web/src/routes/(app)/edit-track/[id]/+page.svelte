@@ -7,6 +7,7 @@
   import Loading from '$lib/ui/Loading.svelte';
   import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
   import { focusClear } from '$lib/ui/focus-clear';
+  import PageTitle from '$lib/ui/PageTitle.svelte';
 
   let account = $state.raw(auth.getAuth());
   const opened = $derived(page.params.id ?? '');
@@ -17,7 +18,7 @@
   onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 </script>
 
-<svelte:head><title>edit track · plyr.fm</title></svelte:head>
+<PageTitle name="edit track" />
 
 <section class="page-content edit-track" use:focusClear>
   {#key id}

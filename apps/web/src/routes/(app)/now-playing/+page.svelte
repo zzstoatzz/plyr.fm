@@ -1,6 +1,7 @@
 <script lang="ts">
 	import NowPlaying from '$lib/NowPlaying.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 </script>
 
-<svelte:head><title>now playing · plyr.fm</title></svelte:head>
+<PageTitle name="now playing" />
 <NowPlaying />

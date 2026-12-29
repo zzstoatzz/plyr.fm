@@ -203,6 +203,7 @@ async function linkedStationFlow(browser, origin, width) {
     await page.screenshot({ path: path.join(output, `${width}-linked-station.png`) });
     await now.getByRole('button', { name: 'Listen live', exact: true }).first().click();
     await page.waitForFunction(() => window.media.some(media => !media.paused));
+    await page.waitForFunction(title => document.title.startsWith(title + ' · ') && document.title.endsWith(' · plyr.fm'), titles[slugs.indexOf('deep-cuts')]);
     await now.getByRole('button', { name: 'Close', exact: true }).click();
     await now.waitFor({ state: 'hidden' });
     await page.getByTestId('radio-stations').waitFor();

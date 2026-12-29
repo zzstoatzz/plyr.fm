@@ -4,12 +4,13 @@
 	import NewPlaylist from '$lib/collections/NewPlaylist.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	let account = $state.raw(auth.getAuth());
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 </script>
 
-<svelte:head><title>new playlist · plyr.fm</title></svelte:head>
+<PageTitle name="new playlist" />
 {#if !account.ready}
 	<Loading label="loading account" page />
 {:else if account.did && account.rpc}

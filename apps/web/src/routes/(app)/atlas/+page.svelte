@@ -17,6 +17,7 @@
 	import PlayButton from '$lib/ui/PlayButton.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	// opened from a playlist, the map is for picking: choosing a track shows it in the bar, and only the bar's + adds
 	const to = $derived(page.url.searchParams.get('to'));
@@ -158,7 +159,7 @@
 	}
 </script>
 
-<svelte:head><title>atlas · plyr.fm</title></svelte:head>
+<PageTitle name="atlas" />
 
 <section class="atlas" style:--bar={bar + 'px'}>
 	<div class="under" aria-hidden="true" bind:clientHeight={underChrome}></div>

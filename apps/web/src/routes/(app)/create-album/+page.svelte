@@ -10,6 +10,7 @@
   import Icon from '$lib/ui/Icon.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
+  import PageTitle from '$lib/ui/PageTitle.svelte';
 
   // a new album starts from the audio files; tracks already posted are the side path
   let account = $state.raw(auth.getAuth());
@@ -39,7 +40,7 @@
   }
 </script>
 
-<svelte:head><title>new album · plyr.fm</title></svelte:head>
+<PageTitle name="new album" />
 
 <section class="page-content">
   <div class="upload">

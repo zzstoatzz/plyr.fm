@@ -16,6 +16,7 @@
 	import { toast } from '$lib/toast.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Sheet from '$lib/ui/Sheet.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	let { data } = $props();
 	const pack = $derived(data.pack);
@@ -58,7 +59,7 @@
 	const lonely = (slot: SwappableIcon) => missingPair(slot, item => icons.has(item));
 </script>
 
-<svelte:head><title>{pack.name} · icon packs · plyr.fm</title></svelte:head>
+<PageTitle name="{pack.name} · icon packs" />
 <section class="page-content pack">
 	<a class="up" href={resolve('/(app)/icon-packs')}><Icon name="back" size={16} />icon packs</a>
 	<h1>{pack.name}</h1>

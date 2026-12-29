@@ -14,6 +14,7 @@
 	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import type { PageProps, Snapshot } from './$types';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	let { data }: PageProps = $props();
 	let query = $derived(data.query);
@@ -163,7 +164,7 @@
 	{/if}
 {/snippet}
 
-<svelte:head><title>search · plyr.fm</title></svelte:head>
+<PageTitle name="search" />
 
 <section class="page-content search-page">
 	<h1>search</h1>

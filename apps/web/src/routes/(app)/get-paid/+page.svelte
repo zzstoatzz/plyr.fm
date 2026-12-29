@@ -5,12 +5,13 @@
   import Icon from '$lib/ui/Icon.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
+  import PageTitle from '$lib/ui/PageTitle.svelte';
 
   let account = $state.raw(auth.getAuth());
   onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 </script>
 
-<svelte:head><title>get paid · plyr.fm</title></svelte:head>
+<PageTitle name="get paid" />
 
 <section class="page-content get-paid">
   <header>

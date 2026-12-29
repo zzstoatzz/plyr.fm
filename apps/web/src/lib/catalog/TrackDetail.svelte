@@ -41,6 +41,7 @@
 	import type { OwnershipEvidence } from '@plyr/next-core/ownership';
 	import OwnedLine from '$lib/access/OwnedLine.svelte';
 	import { shareLink } from '$lib/share';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 	let { track, ownerActions, playTrack = player.play.bind(player) }: { track: Track; ownerActions?: Snippet; playTrack?: (track: Track) => void } = $props();
 	const context = $derived(tracksContext([track]));
 	const playState = $derived(contextState(context));
@@ -129,7 +130,7 @@
 	}
 </script>
 
-<svelte:head><title>{track.metadata.title} · plyr.fm</title></svelte:head>
+<PageTitle name="{track.metadata.title} · {artistName(track)}" />
 
 <header class="mobile-header">
 	<a href={resolve('/')} aria-label="plyr.fm home"><span aria-hidden="true">✻</span> plyr.fm</a>

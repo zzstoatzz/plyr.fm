@@ -10,6 +10,7 @@
 	import Icon from '$lib/ui/Icon.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	// Deleting a plyr.fm account, as in the iOS app: every plyr.fm record in the listener's own account goes,
 	// then this browser signs out. The account itself belongs to its host and other apps.
@@ -38,7 +39,7 @@
 	}
 </script>
 
-<svelte:head><title>delete account · plyr.fm</title></svelte:head>
+<PageTitle name="delete account" />
 
 <section class="page-content delete-account" data-testid="delete-account-page">
 	<header>

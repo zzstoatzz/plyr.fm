@@ -6,6 +6,7 @@
 	import Overview from '$lib/stats/Overview.svelte';
 	import ScopePicker from '$lib/stats/ScopePicker.svelte';
 	import { parseRange, ranges } from '$lib/stats/ranges';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	const actor = $derived(page.url.searchParams.get('artist')?.trim().replace(/^@/, '') || undefined);
 	const range = $derived(parseRange(page.url.searchParams.get('range')));
@@ -18,10 +19,10 @@
 		const query = params.toString();
 		return resolve(query ? `/stats?${query}` : '/stats');
 	}
-	const title = $derived(actor ? `${artist ? artist.display_name || artist.handle : actor} · stats · plyr.fm` : 'stats · plyr.fm');
+	const title = $derived(actor ? `${artist ? artist.display_name || artist.handle : actor} · stats` : 'stats');
 </script>
 
-<svelte:head><title>{title}</title></svelte:head>
+<PageTitle name={title} />
 
 <article class="page-content stats immersive">
 	<header>

@@ -5,6 +5,7 @@
   import PagedListing from '$lib/catalog/PagedListing.svelte';
   import PlaylistShelf from '$lib/collections/PlaylistShelf.svelte';
   import Icon from '$lib/ui/Icon.svelte';
+  import PageTitle from '$lib/ui/PageTitle.svelte';
 
   let query = $state('');
   let field: HTMLInputElement;
@@ -18,7 +19,7 @@
   });
 </script>
 
-<svelte:head><title>playlists · plyr.fm</title></svelte:head>
+<PageTitle name="playlists" />
 <section class="page-content everyone">
   <h1>playlists</h1>
   <p class="lede">made by people on plyr.fm, newest first</p>

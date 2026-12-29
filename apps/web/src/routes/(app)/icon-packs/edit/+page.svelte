@@ -15,6 +15,7 @@
 	import Icon from '$lib/ui/Icon.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import Sheet from '$lib/ui/Sheet.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	const editor = new PackEditor();
 	let account = $state.raw(auth.getAuth());
@@ -107,7 +108,7 @@
 </script>
 
 <svelte:document onclickcapture={pickAround} onkeydown={keys} />
-<svelte:head><title>change icons · plyr.fm</title></svelte:head>
+<PageTitle name="change icons" />
 <section class="page-content edit">
 	<div class="bar">
 		<a class="icon-button" href={resolve('/(app)/icon-packs')} aria-label="icon packs"><Icon name="back" size={20} /></a>

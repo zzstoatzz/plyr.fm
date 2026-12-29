@@ -10,6 +10,7 @@
   import Loading from '$lib/ui/Loading.svelte';
   import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
   import TrackUpload from '$lib/publishing/TrackUpload.svelte';
+  import PageTitle from '$lib/ui/PageTitle.svelte';
 
   // one page: a single file makes a track, several make an album, and an album upload in progress takes the page until it's done
   const onlyYou = $derived(page.url.searchParams.get('visibility') === 'only-you');
@@ -38,7 +39,7 @@
   }
 </script>
 
-<svelte:head><title>upload · plyr.fm</title></svelte:head>
+<PageTitle name="upload" />
 
 <section class="page-content" use:focusClear>
   <div class="upload">

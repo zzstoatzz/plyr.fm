@@ -21,6 +21,7 @@
 	import { setSpeedLog, speedLogOn } from '$lib/speed-log/switch';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { rememberedSignIn, rememberedSignInAvailable, setRememberedSignIn } from '$lib/remembered-sign-in.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	let account = $state.raw(auth.getAuth());
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
@@ -68,7 +69,7 @@
 
 </script>
 
-<svelte:head><title>settings · plyr.fm</title></svelte:head>
+<PageTitle name="settings" />
 
 <div class="page-content settings">
 	<h1>settings</h1>

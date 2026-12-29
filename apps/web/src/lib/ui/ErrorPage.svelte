@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { resolveHandle } from '@plyr/next-core/auth-state';
 	import { profileApp, profileLink } from '$lib/profile-link';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	const missing = $derived(page.status === 404);
 	const actor = $derived(missing ? page.params.actor : undefined);
@@ -31,7 +32,7 @@
 </script>
 
 <svelte:window ononline={() => { if (offline) void retry(); }} />
-<svelte:head><title>{missing ? 'not found' : offline ? 'no connection' : 'something went wrong'} · plyr.fm</title></svelte:head>
+<PageTitle name={missing ? 'not found' : offline ? 'no connection' : 'something went wrong'} />
 
 <div class="page-content error">
 	{#if missing}<img src="https://all-the.bufo.zone/bufo-shrug.png" alt="" width="180" height="180" />{/if}

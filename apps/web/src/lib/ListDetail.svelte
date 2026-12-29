@@ -29,6 +29,7 @@
 	import WaysIn from '$lib/access/WaysIn.svelte';
 	import OwnedLine from '$lib/access/OwnedLine.svelte';
 	import { shareLink } from '$lib/share';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	// onlyYou: read from the owner's own space; no share, no buy link, its own editor
 	let { list: indexed, onlyYou = false, reload }: { list: ListDetail; onlyYou?: boolean; reload?: () => Promise<void> } = $props();
@@ -117,7 +118,7 @@
 	}
 </script>
 
-<svelte:head><title>{title} · plyr.fm</title></svelte:head>
+<PageTitle name={title} />
 
 <article class="page-content immersive" class:playlist={list.object === 'playlist'} class:album={list.object === 'album'}>
 	{#if covers[0] || list.media?.artwork}<ImmersiveWash src={list.media?.artwork?.url ?? covers[0]} />{/if}

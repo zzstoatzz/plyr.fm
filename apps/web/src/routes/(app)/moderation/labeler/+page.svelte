@@ -4,6 +4,7 @@
 	import { applyLabelerChange, currentIdentity, LABELER, pointsAtNext, requestCode } from '@plyr/next-core/labeler-identity';
 	import { auth, canChangeIdentity, finishIdentityChange, grantFailure, signInForIdentity } from '$lib/auth';
 	import Loading from '$lib/ui/Loading.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	let account = $state.raw(auth.getAuth());
 	let done = $state<boolean | null>(null);
@@ -62,7 +63,7 @@
 	}
 </script>
 
-<svelte:head><title>moderation labels · plyr.fm</title></svelte:head>
+<PageTitle name="moderation labels" />
 
 <div class="page-content">
 	<h1>moderation labels</h1>

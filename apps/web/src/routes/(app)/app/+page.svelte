@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { APP_STORE_URL } from '$lib/app-store';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 </script>
 
+<PageTitle name="get the app" />
 <svelte:head>
-	<title>get the app · plyr.fm</title>
 	<meta name="description" content="plyr.fm for iPhone and the web. Android is coming soon." />
 </svelte:head>
 

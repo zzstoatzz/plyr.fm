@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { Snippet } from 'svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	let { title, updated, other, children }: { title: string; updated: string; other: { route: '/(app)/terms' | '/(app)/privacy'; label: string }; children: Snippet } = $props();
 </script>
 
+<PageTitle name={title.toLowerCase()} />
 <svelte:head>
-	<title>{title.toLowerCase()} · plyr.fm</title>
 	<meta name="description" content="{title} for plyr.fm" />
 </svelte:head>
 

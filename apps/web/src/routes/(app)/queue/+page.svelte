@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PlayQueue from '$lib/PlayQueue.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 </script>
 
-<svelte:head><title>queue · plyr.fm</title></svelte:head>
+<PageTitle name="queue" />
 <div class="page-content"><PlayQueue /></div>

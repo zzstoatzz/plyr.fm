@@ -19,6 +19,7 @@
 	import LoadMore from '$lib/ui/LoadMore.svelte';
 	import PlayButton from '$lib/ui/PlayButton.svelte';
 	import AgentKeys from '$lib/moderation/AgentKeys.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	const ORDER_KEY = 'plyr-next:moderation-order';
 	const savedOrder = (): QueueOrder => { try { return localStorage.getItem(ORDER_KEY) === 'newest' ? 'newest' : 'oldest'; } catch { return 'oldest'; } };
@@ -239,7 +240,7 @@
 	const details = (why: QueueItem['why']) => (why?.reason?.trim().split('\n').slice(why.action === 'reported' ? 0 : 1) ?? []).filter(Boolean);
 </script>
 
-<svelte:head><title>moderation · plyr.fm</title></svelte:head>
+<PageTitle name="moderation" />
 
 <div class="page-content">
 	<header class="top">

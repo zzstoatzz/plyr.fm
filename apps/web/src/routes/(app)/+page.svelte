@@ -28,6 +28,7 @@
 	import PullRefresh from '$lib/home/PullRefresh.svelte';
 	import { newAtTop, type RefreshResult } from '@plyr/next-core/behaviors/pull-refresh';
 	import type { PageProps } from './$types';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	let { data }: PageProps = $props();
 	// the painted page may already be scrolled, and Kit starts every page at the top
@@ -220,7 +221,7 @@
 	}
 </script>
 
-<svelte:head><title>plyr.fm</title></svelte:head>
+<PageTitle />
 {#if painting}{@html `<script type="application/json" id="first-answers">${inScript(firstReads())}</${'script'}>`}{/if}
 <svelte:window bind:innerHeight={viewHeight} />
 

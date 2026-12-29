@@ -5,6 +5,7 @@
   import { tuneRadio } from '$lib/radio/station';
   import { player } from '$lib/player.svelte';
   import type { PageProps } from './$types';
+  import PageTitle from '$lib/ui/PageTitle.svelte';
 
   let { data }: PageProps = $props();
   let linked = $derived(data.station);
@@ -22,7 +23,7 @@
   });
 </script>
 
-<svelte:head><title>{linked ? `${linked.label} radio · plyr.fm` : 'radio · plyr.fm'}</title></svelte:head>
+<PageTitle name={linked ? `${linked.label} radio` : 'radio'} />
 <section class="page-content radio">
   <h1>radio</h1>
   <p class="state">always on. pick a station and listen along with everyone else.</p>

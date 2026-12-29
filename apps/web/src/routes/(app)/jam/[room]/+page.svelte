@@ -18,6 +18,7 @@
 	import type { JamPeople } from '@plyr/next-core/jam-connection';
 	import type { Track } from '@plyr/next-core/api';
 	import Loading from '$lib/ui/Loading.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	let account = $state.raw(auth.getAuth());
 	let busy = $state(false);
@@ -156,7 +157,7 @@
 	}
 </script>
 
-<svelte:head><title>{hostName ? `${hostName}’s jam` : 'jam'} · plyr.fm</title></svelte:head>
+<PageTitle name={hostName ? `${hostName}’s jam` : 'jam'} />
 
 {#if currentJam}<JamLive jam={currentJam} />
 {:else if !room}

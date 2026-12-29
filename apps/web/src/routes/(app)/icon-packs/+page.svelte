@@ -10,6 +10,7 @@
 	import { wearDraft, wearing, wearOurs, wearPack } from '$lib/icon-packs/wearing';
 	import type { LocalPack } from '@plyr/next-core/icon-pack-wearing';
 	import { localPacks } from '$lib/storage/icon-pack-storage';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	let account = $state.raw(auth.getAuth());
 	let drafts = $state.raw<LocalPack[]>([]);
@@ -35,7 +36,7 @@
 	};
 </script>
 
-<svelte:head><title>icon packs · plyr.fm</title></svelte:head>
+<PageTitle name="icon packs" />
 {#snippet card(pack: IconPack)}
 	<PackCard name={pack.name} note={[by(pack.did), packSize(pack.icons.length)].filter(Boolean).join(' · ')} icons={packPictures(pack)} on={wearing() === pack.uri}
 		href={resolve('/(app)/icon-packs/[did]/[rkey]', { did: pack.did, rkey: pack.rkey })} onwear={() => wearPack(pack)} />

@@ -11,6 +11,7 @@
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { previewSignIn, typedAccount } from '$lib/account/sign-in-preview.svelte';
+	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	let account = $state.raw(auth.getAuth());
 	let handle = $state('');
@@ -83,7 +84,7 @@
 </script>
 
 <svelte:window onpageshow={event => { if (event.persisted) busy = false; }} />
-<svelte:head><title>{creating ? 'create account' : adding ? 'add an account' : again ? 'sign in again' : 'sign in'} · plyr.fm</title></svelte:head>
+<PageTitle name={creating ? 'create account' : adding ? 'add an account' : again ? 'sign in again' : 'sign in'} />
 
 {#snippet bluesky()}<svg aria-hidden="true" viewBox="0 0 600 530" width="13" height="12"><path fill="currentColor" d="m135.72 44.03c66.496 49.921 138.02 151.14 164.28 205.46 26.262-54.316 97.782-155.54 164.28-205.46 47.98-36.021 125.72-63.892 125.72 24.795 0 17.712-10.155 148.79-16.111 170.07-20.703 73.984-96.144 92.854-163.25 81.433 117.3 19.964 147.14 86.092 82.697 152.22-122.39 125.59-175.91-31.511-189.63-71.766-2.514-7.3797-3.6904-10.832-3.7077-7.8964-0.0174-2.9357-1.1937 0.51669-3.7077 7.8964-13.714 40.255-67.233 197.36-189.63 71.766-64.444-66.128-34.605-132.26 82.697-152.22-67.108 11.421-142.55-7.4491-163.25-81.433-5.9562-21.282-16.111-152.36-16.111-170.07 0-88.687 77.742-60.816 125.72-24.795z"/></svg>{/snippet}
 {#snippet blacksky()}<svg aria-hidden="true" viewBox="0 0 88 75" width="12" height="11"><path fill="currentColor" d="M52.7 9.8c-3.3 3.3-3.3 8.7 0 12l6.7 6.7-3 3-6.7-6.7c-3.3-3.3-8.7-3.3-12 0l-6.5 6.5-2.8-2.8 6.5-6.5c3.3-3.3 3.3-8.7 0-12l-6.7-6.7 3-3 6.7 6.7c3.3 3.3 8.7 3.3 12 0l6.7-6.7 2.8 2.8zM24.4 23.2c-1.2 4.5 1.5 9.2 6 10.4l9.1 2.4-1.1 4.1-9.1-2.4c-4.5-1.2-9.2 1.5-10.4 6l-2.4 8.8-3.8-1 2.4-8.8c1.2-4.5-1.5-9.2-6-10.4L0 29.9l1.1-4.1 9.1 2.4c4.5 1.2 9.2-1.5 10.4-6l2.4-9.1 3.8 1zM67.4 22c1.2 4.5 5.8 7.2 10.4 6l9.1-2.4 1.1 4.1-9.1 2.4c-4.5 1.2-7.2 5.9-6 10.4l2.4 8.8-3.8 1-2.4-8.8c-1.2-4.5-5.9-7.2-10.4-6l-9.1 2.4-1.1-4.1 9.1-2.4c4.5-1.2 7.2-5.9 6-10.4l-2.4-9.1 3.8-1zM45.9 44.6c0 4.7 3.8 8.5 8.5 8.5h9.5v4.3h-9.5c-4.7 0-8.5 3.8-8.5 8.5V75H42v-9.2c0-4.7-3.8-8.5-8.5-8.5H24v-4.3h9.5c4.7 0 8.5-3.8 8.5-8.5v-9.5h3.9z"/></svg>{/snippet}
