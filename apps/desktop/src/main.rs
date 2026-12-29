@@ -2,9 +2,11 @@
 //! plyr.fm in a window of its own. It opens the site itself, so there is no copy to keep up to date.
 //! start/index.html is the only page it carries: it waits for a connection, then opens the site.
 
-use tauri::{webview::NewWindowResponse, AppHandle, Url, WebviewWindowBuilder};
+use std::{sync::Mutex, thread, time::Duration};
+use tauri::{webview::NewWindowResponse, AppHandle, Manager, RunEvent, Url, WebviewWindowBuilder};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 const SITE: &str = "https://plyr.fm";
 /// the drawing pad the icon packs page shows in a frame
@@ -55,17 +57,46 @@ fn way_to(page: Url, now: &Url) -> Url {
     start
 }
 
+/// a newer version of the app, checked against our key, waiting for the app to quit
+#[derive(Default)]
+struct Waiting(Mutex<Option<(Update, Vec<u8>)>>);
+
+async fn newer_version(app: &AppHandle) -> tauri_plugin_updater::Result<Option<(Update, Vec<u8>)>> {
+    let Some(update) = app.updater()?.check().await? else {
+        return Ok(None);
+    };
+    let bytes = update.download(|_, _| {}, || {}).await?;
+    Ok(Some((update, bytes)))
+}
+
+/// Looks for a newer version now and every six hours until there is one. The site updates without this; it is for
+/// the app around it, so it never asks or interrupts, and a failed look is only tried again.
+fn keep_current(app: AppHandle) {
+    thread::spawn(move || loop {
+        match tauri::async_runtime::block_on(newer_version(&app)) {
+            Ok(Some(found)) => {
+                *app.state::<Waiting>().0.lock().unwrap() = Some(found);
+                return;
+            }
+            Ok(None) => {}
+            Err(error) => eprintln!("could not look for a newer version: {error}"),
+        }
+        thread::sleep(Duration::from_secs(6 * 60 * 60));
+    });
+}
+
 fn main() {
     let app = tauri::Builder::default();
     // Windows and Linux start the app a second time for a link; that one hands it to the first and quits
     #[cfg(not(target_os = "macos"))]
     let app = app.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-        use tauri::Manager;
         if let Some(window) = app.webview_windows().values().next() {
             let _ = window.set_focus();
         }
     }));
-    app.plugin(tauri_plugin_deep_link::init())
+    app.manage(Waiting::default())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_opener::Builder::new()
                 .open_js_links_on_click(false)
@@ -106,10 +137,23 @@ fn main() {
                     let _ = window.set_focus();
                 }
             });
+            // a debug build isn't an installed app, so there is nothing to replace
+            if !cfg!(debug_assertions) {
+                keep_current(app.handle().clone());
+            }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("could not launch plyr.fm");
+        .build(tauri::generate_context!())
+        .expect("could not launch plyr.fm")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                if let Some((update, bytes)) = app.state::<Waiting>().0.lock().unwrap().take() {
+                    if let Err(error) = update.install(bytes) {
+                        eprintln!("could not install the newer version: {error}");
+                    }
+                }
+            }
+        });
 }
 
 #[cfg(test)]

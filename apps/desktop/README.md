@@ -8,11 +8,13 @@ changes.
 - links that leave the site open in your browser. so does sign-in, which comes back through `fm.plyr:/oauth/callback`
   (`apps/web/src/lib/desktop-app.ts`)
 - the site can't call into the app: it has no Tauri commands and no capabilities
+- a newer version of the app itself is fetched from https://plyr.fm/desktop/latest.json and put in place when the app
+  quits. it has to be signed with our update key; losing that key means everyone downloads the app again by hand
 
-Build it on a mac with our Developer ID, then replace `~/Applications/plyr.fm.app`:
+Build it on a mac with our Developer ID and the update key (`TAURI_SIGNING_PRIVATE_KEY` and its `_PASSWORD`):
 
 ```sh
 cd apps/desktop
 cargo test
-bunx @tauri-apps/cli@2 build # target/release/bundle/macos/plyr.fm.app
+bunx @tauri-apps/cli@2 build # target/release/bundle/macos/: plyr.fm.app, and .app.tar.gz + .sig for updates
 ```
