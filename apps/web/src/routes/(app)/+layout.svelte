@@ -255,6 +255,14 @@
 		keyboardProxy.focus({ preventScroll: true });
 	}
 
+	// On a phone, opening search leaves the page free to browse; tapping the tab again starts typing, as in the app.
+	function searchAgain(event: MouseEvent) {
+		if (page.url.pathname !== resolve('/search') || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		scrollTo(0, 0);
+		document.getElementById('search-query')?.focus({ preventScroll: true });
+	}
+
 	function toggleQueue() {
 		if (queuePage) {
 			player.queueOpen = false;
@@ -334,7 +342,7 @@
 		</a>
 		{#each links as link (link.path)}
 			{@const active = page.url.pathname === link.path}
-			<a href={link.path} onclick={link.path === '/search' ? holdKeyboard : undefined} class:phone-only={link.path === '/search'} class:active aria-current={active ? 'page' : undefined}>
+			<a href={link.path} onclick={link.path === '/search' ? searchAgain : undefined} class:phone-only={link.path === '/search'} class:active aria-current={active ? 'page' : undefined}>
 				<Icon name={link.icon} filled={active} size={22} /> <span class="label">{link.label}</span>
 			</a>
 		{/each}

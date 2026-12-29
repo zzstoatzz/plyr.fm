@@ -622,7 +622,13 @@ async function keyboard(browser, phone, scheme) {
     await page.waitForURL(origin + '/');
     assert.equal(await page.evaluate(() => history.length), recentHistory);
     await navigation.getByRole('link', { name: 'search', exact: true }).click();
-    await page.waitForURL(origin + '/search'); await page.waitForFunction(() => document.activeElement?.id === 'search-query', null, { timeout: 2000 });
+    await page.waitForURL(origin + '/search'); await recent.waitFor();
+    if (phone) {
+      await page.waitForTimeout(300);
+      assert.equal(await search.evaluate(node => document.activeElement === node), false, 'opening search on a phone leaves the keyboard down');
+      await navigation.getByRole('link', { name: 'search', exact: true }).click();
+    }
+    await page.waitForFunction(() => document.activeElement?.id === 'search-query', null, { timeout: 2000 });
     await recent.getByRole('button', { name: 'clear', exact: true }).click();
     await recent.waitFor({ state: 'hidden' });
     assert.ok(await search.evaluate(node => document.activeElement === node));

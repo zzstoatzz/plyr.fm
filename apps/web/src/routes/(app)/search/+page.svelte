@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { RECENT_SEARCHES_KEY, matchingTags as tagsMatching, readRecentSearches, rememberSearch } from '@plyr/next-core/search/explore';
 	import { onMount, tick } from 'svelte';
+	import { browser } from '$app/environment';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -17,6 +18,8 @@
 	let { data }: PageProps = $props();
 	let query = $derived(data.query);
 	let input: HTMLInputElement;
+	// on a phone the keyboard would cover what there is to browse, so it waits for a tap
+	const typeAtOnce = browser && matchMedia('(min-width: 721px)').matches;
 	let list = $state<HTMLUListElement>();
 	let recent = $state<string[]>([]);
 	let browseTags = $state.raw<{ name: string; track_count: number }[]>(reads.tags.peek('100') ?? []);
@@ -168,7 +171,7 @@
 		<label class="field">
 			<Icon name="search" size={18} />
 			<!-- svelte-ignore a11y_autofocus -->
-			<input id="search-query" autofocus={!data.query} aria-label="Search tracks, artists, albums and playlists" type="search" name="q" enterkeyhint="search"
+			<input id="search-query" autofocus={typeAtOnce && !data.query} aria-label="Search tracks, artists, albums and playlists" type="search" name="q" enterkeyhint="search"
 				bind:this={input} bind:value={query} autocomplete="off" maxlength="100" placeholder="tracks, artists, albums and playlists"
 				onkeydown={event => moveFocus(event, -1)} />
 			{#if query}<button class="erase" type="button" aria-label="clear search" onclick={() => {
