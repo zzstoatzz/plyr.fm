@@ -59,6 +59,14 @@ test('the tab layout names every tab, because the router draws no others', () =>
   assert.deepEqual([...named].sort(), [...new Set(tabs)].sort());
 });
 
+test('every tab has a header that knows its first page', () => {
+  const header = readFileSync(new URL('../src/TabHeader.tsx', import.meta.url), 'utf8');
+  const roots = JSON.parse(header.match(/const ROOTS: .*? = (\{.*\});/)![1].replaceAll("'", '"')) as Record<string, string>;
+  const tabs = tree.children.find(route => route.route === '(main)')!.children.map(route => route.route);
+  assert.deepEqual(Object.keys(roots).sort(), [...new Set(tabs)].sort());
+  for (const [tab, root] of Object.entries(roots)) assert.equal(focusedRoutes(`/(main)/${tab}${root}`)[1], tab);
+});
+
 test('the tab list never changes, because a change rebuilds every tab and loses the room kept for our bar', () => {
   const layout = readFileSync(new URL('../app/(main)/_layout.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(layout, /<NativeTabs\.Trigger[^>]*\bhidden/);

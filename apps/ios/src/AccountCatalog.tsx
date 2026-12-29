@@ -34,14 +34,16 @@ type Source<T> = { peek: (did: string) => T[] | undefined; load: (did: string) =
 /** a whole collection from the session's reads, re-read on demand; a re-read keeps what is drawn until the new copy lands */
 function useWhole<T>(source: Source<T>, did: string, enabled: boolean) {
   const [value, setValue] = useState<Whole<T>>(() => ({ items: source.peek(did) }));
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
+  // a visit to the tab reads again, and draws nothing unless something came back different
+  const latest = useRef(0);
+  const reload = useCallback(() => {
     if (!enabled) return;
-    let live = true;
-    source.load(did).then(items => { if (live) setValue(previous => previous.items === items && !previous.failed ? previous : { items }); }, () => { if (live) setValue(previous => ({ items: previous.items, failed: true })); });
-    return () => { live = false; };
-  }, [source, did, enabled, version]);
-  return { ...value, reload: useCallback(() => setVersion(current => current + 1), []) };
+    const request = ++latest.current;
+    source.load(did).then(items => { if (request === latest.current) setValue(previous => previous.items === items && !previous.failed ? previous : { items }); },
+      () => { if (request === latest.current) setValue(previous => previous.failed ? previous : { items: previous.items, failed: true }); });
+  }, [source, did, enabled]);
+  useEffect(() => { reload(); return () => { latest.current++; }; }, [reload]);
+  return { ...value, reload };
 }
 
 function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: boolean; onPlay: Play }) {
@@ -63,13 +65,13 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
   const reloadPlaylists = playlists.reload;
   useFocusEffect(useCallback(() => {
     if (visited.current) {
-      reloadLikes();
+      if (likesOnly) reloadLikes();
       reloadAllLikes();
       reloadUploads();
       reloadPlaylists();
     }
     visited.current = true;
-  }, [reloadLikes, reloadAllLikes, reloadUploads, reloadPlaylists]));
+  }, [likesOnly, reloadLikes, reloadAllLikes, reloadUploads, reloadPlaylists]));
   const likedTracks = <>
     <TrackRows tracks={likes.data} onPlay={onPlay} />
     <Status loading={likes.loading} error={likes.error} retry={likes.more} empty={!likes.data.length ? 'no liked tracks yet.' : undefined} />
