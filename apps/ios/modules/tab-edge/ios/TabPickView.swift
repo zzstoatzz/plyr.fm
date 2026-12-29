@@ -140,6 +140,7 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
   private weak var listener: NSObject?
   private var missed: (state: NSObject, context: NSObject)?
   private var resting: Timer?
+  private let unpacked = NSHashTable<UIImage>.weakObjects()
   /// Ticks as each page comes up.
   private let tick = UISelectionFeedbackGenerator()
 
@@ -150,7 +151,7 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
     control.onAgain = { [weak self] index in self?.onPick(["index": index]) }
     control.onPress = { [weak self] pressed in
       self?.edge?.pressed = pressed
-      if pressed { self?.tick.prepare() } else { self?.tellJavaScript() }
+      if pressed { self?.tick.prepare(); self?.unpackPictures() } else { self?.tellJavaScript() }
     }
     addSubview(control)
     let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
@@ -203,6 +204,32 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
   fileprivate func tabsChanged(to state: NSObject, context: NSObject) {
     if listener != nil { missed = (state, context) }
     followTabs()
+  }
+
+  /// React Native leaves a picture packed until it's first drawn, on the main thread, so a page full of covers would freeze the
+  /// slide that opens it. A finger coming down has the other tabs' pictures unpacked on another thread.
+  private func unpackPictures() {
+    guard let tabs, #available(iOS 18.0, *) else { return }
+    for tab in tabs.tabs {
+      guard let root = tab.viewController?.viewIfLoaded, root.window == nil else { continue }
+      var queue: [UIView] = [root]
+      while let view = queue.popLast() {
+        guard !view.isHidden else { continue }
+        queue.append(contentsOf: view.subviews)
+        guard let holder = view as? UIImageView, let picture = holder.image, !unpacked.contains(picture),
+          // moving pictures and ones that take a color or stretch are drawn differently
+          picture.images == nil, !picture.responds(to: Selector(("animatedImageFrameAtIndex:"))), picture.renderingMode == .automatic, picture.capInsets == .zero,
+          holder.convert(holder.bounds, to: root).intersects(root.bounds) else { continue }
+        unpacked.add(picture)
+        picture.prepareForDisplay { [weak self, weak holder] ready in
+          DispatchQueue.main.async {
+            guard let self, let holder, let ready, holder.image === picture else { return }
+            self.unpacked.add(ready)
+            holder.image = ready
+          }
+        }
+      }
+    }
   }
 
   /// Keeps a slide from JavaScript until the finger rests on a tab or lifts.
