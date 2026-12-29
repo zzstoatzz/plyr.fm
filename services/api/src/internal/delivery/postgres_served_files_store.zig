@@ -523,6 +523,26 @@ test "a file is served exactly while a public track may use it" {
     try f.sweep();
     try std.testing.expect(!fake.open(sheets[0]));
     try std.testing.expect(fake.open(sheets[1]));
+    // between two maps, a track that isn't public leaves it, and a replaced cover isn't pointed at
+    _ = try pool.exec("CREATE TABLE plyr_index.track_policies (record_uri text PRIMARY KEY, visibility text)", .{});
+    try f.account("did:plc:zed", true);
+    try f.publish("did:plc:zed", "1", "https://elsewhere.example/x.mp3", null);
+    try f.publish("did:plc:zed", "2", "https://elsewhere.example/x.mp3", null);
+    try f.publish("did:plc:zed", "3", "https://elsewhere.example/x.mp3", null);
+    _ = try pool.exec("INSERT INTO plyr_index.track_policies VALUES ('at://did:plc:zed/c/3', 'private')", .{});
+    _ = try pool.exec(
+        \\UPDATE plyr_index.atlas_snapshots SET body = body || '{"meta": {"nTracks": 4, "generatedAt": "now"}, "points": [
+        \\  {"id": "trk_zed.1", "thumb": "https://images.plyr.fm/images/song01.jpeg"},
+        \\  {"id": "trk_zed.2", "thumb": "https://images.plyr.fm/images/replaced.jpeg"},
+        \\  {"id": "trk_zed.3", "thumb": ""}, {"id": "trk_zed.gone", "thumb": ""}]}'
+    , .{});
+    var map = (try pool.row("SELECT (body::jsonb -> 'points')::text || (body::jsonb -> 'meta' ->> 'nTracks') FROM (" ++
+        @import("../metrics/postgres_platform_stats_store.zig").atlas_query ++ ") AS m(body)", .{"c"})).?;
+    try std.testing.expectEqualStrings(
+        \\[{"id": "trk_zed.1", "thumb": "https://images.plyr.fm/images/song01.jpeg"}, {"id": "trk_zed.2", "thumb": ""}]2
+    , try map.get([]const u8, 0));
+    try map.deinit();
+    _ = try pool.exec("DELETE FROM plyr_index.track_records WHERE owner_did = 'did:plc:zed'", .{});
     // an index being rebuilt has no map, which proves nothing
     _ = try pool.exec("DELETE FROM plyr_index.atlas_snapshots", .{});
     try f.sweep();

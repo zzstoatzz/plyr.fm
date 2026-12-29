@@ -18,7 +18,7 @@ pub const PostgresPlatformStatsStore = struct {
 
     fn atlasOpaque(context: *anyopaque, allocator: std.mem.Allocator) platform.Store.Error!?[]const u8 {
         const self: *PostgresPlatformStatsStore = @ptrCast(@alignCast(context));
-        var row = (self.pool.row(atlas_query, .{}) catch return error.MetricsUnavailable) orelse return null;
+        var row = (self.pool.row(atlas_query, .{self.collection}) catch return error.MetricsUnavailable) orelse return null;
         defer row.deinit() catch {};
         const body = row.get([]const u8, 0) catch return error.CorruptMetrics;
         return allocator.dupe(u8, body) catch error.MetricsUnavailable;
@@ -61,7 +61,28 @@ pub const PostgresPlatformStatsStore = struct {
     }
 };
 
-const atlas_query = "SELECT body::text FROM plyr_index.atlas_snapshots WHERE id = 1";
+/// The map is drawn once a day, its tracks change any time: one that isn't public
+/// anymore is left out, and a cover that isn't served anymore isn't pointed at.
+pub const atlas_query =
+    \\WITH shown AS MATERIALIZED (
+    \\  SELECT 'trk_' || split_part(v.owner_did, ':', 3) || '.' || v.rkey AS id
+    \\  FROM plyr_index.track_records AS v
+    \\  JOIN plyr_index.account_availability AS aa ON aa.repo_did = v.owner_did AND aa.available
+    \\  LEFT JOIN plyr_index.track_policies AS pol ON pol.record_uri = v.record_uri
+    \\  WHERE v.collection = $1 AND NOT v.deleted AND v.audio_space IS NULL AND v.support_gate_type IS NULL
+    \\    AND COALESCE(pol.visibility, CASE WHEN v.record_json->>'visibility' = 'unlisted' THEN 'unlisted' END, 'public') = 'public'
+    \\), points AS (
+    \\  SELECT COALESCE(jsonb_agg(CASE WHEN cover.key IS NULL OR EXISTS (
+    \\      SELECT 1 FROM plyr_catalog.open_files AS o WHERE o.file_key = cover.key AND o.applied)
+    \\    THEN p.point ELSE p.point || '{"thumb": ""}' END ORDER BY p.n), '[]') AS kept
+    \\  FROM plyr_index.atlas_snapshots AS a
+    \\  CROSS JOIN LATERAL jsonb_array_elements(a.body -> 'points') WITH ORDINALITY AS p(point, n)
+    \\  JOIN shown ON shown.id = p.point ->> 'id'
+    \\  CROSS JOIN LATERAL (SELECT plyr_catalog.cover_key(p.point ->> 'thumb') AS key) AS cover
+    \\  WHERE a.id = 1)
+    \\SELECT jsonb_set(jsonb_set(a.body, '{points}', points.kept), '{meta,nTracks}', to_jsonb(jsonb_array_length(points.kept)))::text
+    \\FROM plyr_index.atlas_snapshots AS a, points WHERE a.id = 1
+;
 
 const query =
     \\SELECT count(*)::bigint, count(DISTINCT v.owner_did)::bigint,
