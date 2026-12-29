@@ -1,12 +1,9 @@
-# Ships app changes to installed iOS builds over the air.
-# (*[!d] skips .md files)
+# Ships app changes to installed iOS builds over the air. Only ever started by hand: iPhone changes
+# go out together, on purpose, while the site keeps shipping from every merge. A run publishes
+# everything on main, so look at main on a simulator first. The run prints the update group:
+#   git fetch origin && tangled pipeline trigger -R plyr.fm/plyr.fm \
+#     --revision "$(git rev-parse origin/main)" --ref refs/heads/main -w ota.yml
 when:
-  - event: push
-    branch: main
-    paths:
-      - "apps/ios/**/*[!d]"
-      - "packages/core/**"
-      - ".tangled/workflows/ota.yml"
   - event: manual
 
 engine: microvm

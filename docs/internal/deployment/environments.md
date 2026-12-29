@@ -23,7 +23,7 @@ hand: `.tangled/workflows/*` on
 |---|---|---|
 | api + jetstream ingester (`services/api`) | `.tangled/workflows/deploy-api.yml` | Fly `plyr-api-zig-canary` → api.plyr.fm (and api.next.plyr.fm, kept as a DID) |
 | web (`apps/web`, `packages/core`) | `.tangled/workflows/web.yml` | Cloudflare Pages `plyr-fm-next` → plyr.fm |
-| iOS app JS | `.tangled/workflows/ota.yml` | Expo over-the-air update |
+| iOS app JS | `.tangled/workflows/ota.yml`, by hand | Expo over-the-air update |
 | iOS app builds | `.tangled/workflows/testflight.yml` / nate's mac | TestFlight |
 | audio + image workers | `.tangled/workflows/audio.yml` | Cloudflare Workers + R2 |
 | upload processing | `.tangled/workflows/processing.yml` | Fly `plyr-next-processing` |

@@ -55,9 +55,12 @@ pass on the shared `plyr-claude` device (see `next-write-ui`).
 
 ## 2a. OTA (JS and assets only)
 
+Merging publishes nothing: iPhone changes wait on main and go out together. Publishing sends all of
+main, not only your change, so do it when nate wants the batch out:
+
 ```sh
-EXPO_PUBLIC_SITE_URL=https://plyr.fm npx eas-cli update --channel production \
-  --environment production --platform ios --message "<what changed>" --non-interactive
+git fetch origin && tangled pipeline trigger -R plyr.fm/plyr.fm \
+  --revision "$(git rev-parse origin/main)" --ref refs/heads/main -w ota.yml
 ```
 
 Check the printed runtime version equals the fingerprint of the newest `next-ios/*` build. It
