@@ -129,13 +129,18 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
   private var drawnLook: [[String]] = []
   private weak var tabs: UITabBarController?
   private lazy var observer = TabsObserver(self)
+  /// Ticks as each page comes up.
+  private let tick = UISelectionFeedbackGenerator()
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     control.accessibilityTraits.insert(.tabBar)
     control.onOpen = { [weak self] index in self?.select(index) }
     control.onAgain = { [weak self] index in self?.onPick(["index": index]) }
-    control.onPress = { [weak self] pressed in self?.edge?.pressed = pressed }
+    control.onPress = { [weak self] pressed in
+      self?.edge?.pressed = pressed
+      if pressed { self?.tick.prepare() }
+    }
     addSubview(control)
     let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
     hold.delegate = self
@@ -194,6 +199,8 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
 
   private func select(_ index: Int) {
     guard items.indices.contains(index) else { return }
+    tick.selectionChanged()
+    tick.prepare()
     if tabs?.viewIfLoaded?.window == nil { findTabs() }
     guard let tabs else { onPick(["index": index]); return }
     let screens = unsafeBitCast(tabs, to: ScreensTabs.self)
