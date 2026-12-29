@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 const app = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const exemptions = JSON.parse(readFileSync(path.join(app, 'scripts/lint-exemptions.json'), 'utf8'));
 const platformFile = /\.(web|native|ios|android)\.tsx?$/;
+// the values Android knows for accessibilityRole; it closes the whole app over any other one
+const androidRoles = ['none', 'button', 'dropdownlist', 'togglebutton', 'link', 'search', 'image', 'imagebutton', 'keyboardkey', 'text', 'adjustable', 'summary', 'header', 'alert', 'checkbox', 'combobox', 'menu', 'menubar', 'menuitem', 'progressbar', 'radio', 'radiogroup', 'scrollbar', 'spinbutton', 'switch', 'tab', 'tabbar', 'tablist', 'timer', 'list', 'grid', 'pager', 'scrollview', 'horizontalscrollview', 'viewgroup', 'webview', 'drawerlayout', 'slidingdrawer', 'iconmenu', 'toolbar'];
 const restrictedRoles = ['tab', 'tablist', 'tabpanel', 'combobox', 'listbox', 'option', 'slider', 'adjustable', 'dialog', 'menu', 'menuitem', 'radiogroup', 'switch'];
 
 function walk(dir) {
@@ -53,6 +55,10 @@ for (const file of files) {
 
   for (const match of source.matchAll(/(?<![[\w])(?:accessibilityRole|role)=\{?['"]([a-z]+)['"]/g)) {
     if (restrictedRoles.includes(match[1])) report('hand-rolled-roles', file, `role "${match[1]}" by hand; reuse the shared control or add one under src/behaviors/`);
+  }
+
+  for (const match of source.matchAll(/accessibilityRole(?:=|:\s*)\{?['"]([a-z]+)['"]/g)) {
+    if (!androidRoles.includes(match[1])) report('android-roles', file, `accessibilityRole "${match[1]}" crashes Android; use role="${match[1]}" instead`);
   }
 
   if (imports.includes('expo-file-system')) {

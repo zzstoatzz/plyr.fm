@@ -72,9 +72,16 @@ export function Sheet(props: SheetProps) {
     stepped.current = undefined;
     if (step) step(); else onDismiss?.();
   }
+  // Android takes a Modal down as soon as it's hidden and never calls onDismiss.
+  const shown = visible && !aside;
+  const wasShown = useRef(shown);
+  useEffect(() => {
+    if (Platform.OS === 'android' && wasShown.current && !shown) onGone();
+    wasShown.current = shown;
+  }, [shown]);
   const dropdown = !lift && !!anchor && width >= 800;
   // A Modal is its own native window; the app's safe area provider reports no insets inside it.
-  return <Modal key={key} onShow={onShow} transparent accessibilityLabel={title} animationType={dropdown || theme.reduceMotion ? 'none' : 'fade'} visible={visible && !aside} onDismiss={onGone} onRequestClose={close}>
+  return <Modal key={key} onShow={onShow} transparent accessibilityLabel={title} animationType={dropdown || theme.reduceMotion ? 'none' : 'fade'} visible={shown} onDismiss={onGone} onRequestClose={close}>
     <SafeAreaProvider><SheetBody {...props} /></SafeAreaProvider>
   </Modal>;
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { redirectSystemPath } from '../app/+native-intent.ts';
 import type { RequireContext } from 'expo-router/build/types';
 import type { getRoutes as buildRouteTree } from 'expo-router/build/getRoutes';
 import type { getNavigationConfig as buildNavigationConfig } from 'expo-router/build/getLinkingConfig';
@@ -61,4 +62,10 @@ test('the tab layout names every tab, because the router draws no others', () =>
 test('the tab list never changes, because a change rebuilds every tab and loses the room kept for our bar', () => {
   const layout = readFileSync(new URL('../app/(main)/_layout.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(layout, /<NativeTabs\.Trigger[^>]*\bhidden/);
+});
+
+test('a sign-in coming back to an open app leaves its screen alone', () => {
+  const back = 'fm.plyr:/oauth/callback?state=s&code=c';
+  assert.equal(redirectSystemPath({ path: back, initial: false }), null);
+  assert.equal(redirectSystemPath({ path: back, initial: true }), back);
 });

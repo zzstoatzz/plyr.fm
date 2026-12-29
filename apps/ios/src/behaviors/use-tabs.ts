@@ -10,6 +10,6 @@ export function useTabs<T extends string>({ label, value, onChange }: {
       nativeID: `${id}tab-${tab}`, 'aria-controls': tab === value ? `${id}panel-${tab}` : undefined,
       role: 'tab' as const, label: tab, selected: tab === value, onPress: () => onChange(tab),
     }),
-    panel: (tab: T) => ({ accessibilityRole: 'tabpanel' as const, nativeID: `${id}panel-${tab}`, 'aria-labelledby': `${id}tab-${tab}` }),
+    panel: (tab: T) => ({ role: 'tabpanel' as const, nativeID: `${id}panel-${tab}`, 'aria-labelledby': `${id}tab-${tab}` }),
   };
 }
