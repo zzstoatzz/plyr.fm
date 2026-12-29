@@ -4,21 +4,48 @@
 // authorizeSpaceSync, signed getRecord, getBlob), so a PDS that changes how it names spaces fails
 // here instead of on an owner's own track. The track is deleted afterwards, whatever happened.
 import assert from 'node:assert/strict';
+import { randomInt } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
+import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { app, browserAccount } from './live-browser-account.mjs';
 
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 const started = new Date().toISOString();
 let title = `live closed owner check ${started}`;
-// a 16x16 opaque PNG, so the only-you editor has a cover to add
-const cover = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mN4FmBDEmIY1TCqYfhqAABeSXIQoA8OIgAAAABJRU5ErkJggg==', 'base64');
-// eight seconds of quiet 8 kHz mono WAV, which every Chromium build decodes
+// a 16x16 PNG in one flat color, so the only-you editor has a cover to add. the color is random: a run at the
+// same time that has the same picture public would rightly keep it up
+const cover = flatPng(16, [randomInt(256), randomInt(256), randomInt(256)]);
+function flatPng(size, color) {
+  const chunk = (name, data) => {
+    const body = Buffer.concat([Buffer.from(name), data]), length = Buffer.alloc(4), sum = Buffer.alloc(4);
+    length.writeUInt32BE(data.length); sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0); header.writeUInt32BE(size, 4); header.set([8, 2], 8);
+  const row = Buffer.from([0, ...Array.from({ length: size }, () => color).flat()]);
+  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))), chunk('IEND', Buffer.alloc(0))]);
+}
+// eight seconds of quiet 8 kHz mono WAV, which every Chromium build decodes. its last sample is one of 256
+// levels, so a run at the same time has another file, and years of runs still store only so many
 const audio = Buffer.alloc(44 + 8000 * 2 * 8);
 audio.write('RIFF', 0); audio.writeUInt32LE(audio.length - 8, 4); audio.write('WAVEfmt ', 8);
 audio.writeUInt32LE(16, 16); audio.writeUInt16LE(1, 20); audio.writeUInt16LE(1, 22);
 audio.writeUInt32LE(8000, 24); audio.writeUInt32LE(16000, 28); audio.writeUInt16LE(2, 32);
 audio.writeUInt16LE(16, 34); audio.write('data', 36); audio.writeUInt32LE(audio.length - 44, 40);
+audio.writeInt16LE(randomInt(256), audio.length - 2);
+const api = 'https://api.plyr.fm';
+/** polls the public address of a track's audio or cover until it answers as it should */
+async function fileAnswers(url, wanted) {
+  let status;
+  for (const until = Date.now() + 60_000; Date.now() < until; await new Promise(done => setTimeout(done, 1000))) {
+    status = (await fetch(url, { headers: { range: 'bytes=0-1' } })).status;
+    if (wanted.includes(status)) return;
+  }
+  throw new Error(`the public file answered ${status}, not ${wanted.join(' or ')}`);
+}
 
 const account = await browserAccount(handle, password, origin);
 const browser = await chromium.launch();
@@ -108,6 +135,18 @@ try {
   await page.getByRole('heading', { name: title, exact: true }).waitFor({ timeout: 30_000 });
   await mkdir('/tmp/plyr-live-playback', { recursive: true }).then(() => page.screenshot({ path: '/tmp/plyr-live-playback/closed-owner-public-page.png', fullPage: true })).catch(() => {});
 
+  stage = 'opening its file while it is public';
+  const [, plc, rkey] = /trk_([a-z2-7]{24})\.([^/?#]+)/.exec(publicNow);
+  const playing = await fetch(`${api}/xrpc/fm.plyr.unspecced.getPlayback?${new URLSearchParams({ uri: `at://did:plc:${plc}/fm.plyr.track/${rkey}` })}`).then(response => response.json());
+  const file = playing.availability?.delivery?.url;
+  assert.ok(file, `a public track plays from a file, got ${JSON.stringify(playing).slice(0, 200)}`);
+  await fileAnswers(file, [200, 206]);
+  let shownCover;
+  if (described) {
+    shownCover = await page.locator('main img[src*="/images/"]').first().getAttribute('src', { timeout: 30_000 });
+    await fileAnswers(shownCover, [200, 206]);
+  }
+
   // now playing, a queue or another device can still hold the address from before a move
   stage = 'opening it at its only-you address once it is public';
   await page.goto(hiddenPage);
@@ -123,6 +162,10 @@ try {
   await page.waitForURL(/\/track\/did%3A|\/track\/did:/, { timeout: 60_000 });
   publicNow = '';
   await page.getByRole('heading', { name: title, exact: true }).waitFor();
+
+  stage = 'waiting for its public audio and cover to go once it is only you';
+  await fileAnswers(file, [404]);
+  if (shownCover) await fileAnswers(shownCover, [404]);
 
   stage = 'opening it at its public address once it is only you';
   await page.goto(publicPage.replace('/track/', '/edit-track/'));

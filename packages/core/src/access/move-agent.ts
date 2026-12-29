@@ -50,6 +50,16 @@ export function agentTrackMoves(config: Config, agent: Agent, did: string, still
     putPublic: async (rkey, record, swap) => written(await call('com.atproto.repo.putRecord', undefined, { repo: did, collection: track, rkey, record, swapRecord: swap })),
     async deletePublic(rkey, swap) { await call('com.atproto.repo.deleteRecord', undefined, { repo: did, collection: track, rkey, swapRecord: swap }); },
     space: (method, params, body) => call(method, params, body),
+    async openSpaceBlob(space, cid) {
+      still();
+      const response = await agent.handle(spaceXrpcPath('com.atproto.space.getBlob', { space, repo: did, cid }), { method: 'GET', headers: { range: 'bytes=0-1023' } });
+      // one chunk is proof enough, and a PDS that ignores the range would send the whole song
+      const reader = response.body?.getReader?.();
+      const first = reader ? (await reader.read()).value : undefined;
+      void reader?.cancel().catch(() => {});
+      still();
+      if (!response.ok || reader && !first?.length) throw new MoveRequestError('BlobUnavailable', 'your PDS couldn’t open this track’s audio in its new place. nothing was taken down, try again.');
+    },
     async uploadBlob(bytes, mimeType) {
       const result = await call('com.atproto.repo.uploadBlob', undefined, bytes, mimeType);
       if (!object(result) || !object(result.blob)) throw new PlainError('your PDS didn’t take the file. try again.');

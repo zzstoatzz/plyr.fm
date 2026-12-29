@@ -45,6 +45,7 @@ test('a cover brought along when a track moves is the picture alone', async t =>
       sent.push(new Uint8Array(init.body as ArrayBuffer));
       return Response.json({ blob: { $type: 'blob', ref: { $link: 'bafkcover' }, mimeType: 'image/jpeg', size: 1 } });
     }
+    if (path.includes('space.getRecord')) return Response.json({ value });
     if (path.includes('repo.getRecord')) return Response.json({ uri: `at://${did}/${config.NSID.track}/one`, cid: 'bafyone', value });
     if (path.includes('space.getSpace')) return Response.json({ policy: { $type: 'com.atproto.memberspace.policy', publicRead: false, publicWrite: false, publishPolicy: false, publishMembers: false } });
     return Response.json({ uri: 'at://x', cid: 'bafytwo', members: [], records: [] });

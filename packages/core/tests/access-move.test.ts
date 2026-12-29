@@ -18,6 +18,7 @@ function fakePds(initial: { public?: Record<string, unknown>; spaces?: Record<st
     spaces: new Map<string, { policy: unknown; records: Map<string, Record<string, unknown>> }>(),
     policies: [...(initial.policies ?? [])],
     log: [] as string[],
+    lostBlobs: false,
   };
   for (const [space, records] of Object.entries(initial.spaces ?? {})) {
     state.spaces.set(space, { policy: space === PRIVATE ? { $type: 'com.atproto.memberspace.policy', publicRead: false } : { $type: 'com.atproto.managedspace.policy', managingApp: config.SPACE_MANAGING_APP }, records: new Map(Object.entries(records)) });
@@ -41,6 +42,7 @@ function fakePds(initial: { public?: Record<string, unknown>; spaces?: Record<st
       if (method.endsWith('deleteRecord')) { if (!found.records.delete(input.rkey)) throw fail('RecordNotFound'); state.log.push(`delete ${space}`); return {}; }
       throw new Error(method);
     },
+    async openSpaceBlob(space, cid) { state.log.push(`open ${space} ${cid}`); if (state.lostBlobs) throw fail('BlobUnavailable'); },
     async uploadBlob() { return { $type: 'blob', ref: { $link: 'bafkcover' }, mimeType: 'image/jpeg', size: 1 }; },
     async fetchBytes() { return { bytes: new ArrayBuffer(1), type: 'image/jpeg' }; },
     async listPolicies(space) { return state.policies.filter(policy => policy.spaces.includes(space)); },
@@ -57,7 +59,16 @@ test('making a public track only-you writes the private copy before taking the p
   assert.equal(state.public, undefined);
   const copy = state.spaces.get(PRIVATE)!.records.get('r1')!;
   assert.deepEqual(copy.audioBlob, blob);
-  assert.deepEqual(state.log, [`create ${PRIVATE}`, 'deletePublic']);
+  assert.deepEqual(state.log, [`create ${PRIVATE}`, `open ${PRIVATE} bafkaudio`, 'deletePublic']);
+});
+
+test('a track whose audio can’t be opened in its new place stays public', async () => {
+  for (const to of ['only-you', 'supporters'] as const) {
+    const { state, moves } = fakePds({ public: open });
+    state.lostBlobs = true;
+    await assert.rejects(moves.move('r1', 'everyone', to, [{ kind: 'supporter' }]));
+    assert.equal(state.public, open);
+  }
 });
 
 test('a supporters track going only-you takes its audio back from the managed space and clears its ways in', async () => {
@@ -179,7 +190,7 @@ test('an old signed-in gate comes over to anyone signed in, with its audio only 
   assert.equal(listing.likes, 'kept');
   assert.ok(state.spaces.get(MANAGED)!.records.get('r1')!.audioBlob);
   assert.deepEqual(state.policies.map(item => item.rule.kind), ['signedIn']);
-  assert.deepEqual(state.log, [`create ${MANAGED}`, 'putPublic']);
+  assert.deepEqual(state.log, [`create ${MANAGED}`, `open ${MANAGED} bafkcover`, 'putPublic']);
 });
 
 test('an old owner gate comes over to only you and leaves the public repo', async () => {

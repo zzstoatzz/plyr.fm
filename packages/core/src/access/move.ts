@@ -21,6 +21,8 @@ export interface MovePorts {
   deletePublic(rkey: string, swap: string): Promise<void>;
   /** a space XRPC call; a failure carries the host's error name as `code` */
   space(method: string, params?: Record<string, string>, body?: object): Promise<unknown>;
+  /** read the start of a file one of the artist's own space records names; throws when their PDS doesn't hand it out */
+  openSpaceBlob(space: string, cid: string): Promise<void>;
   uploadBlob(bytes: ArrayBuffer, mimeType: string): Promise<Value>;
   fetchBytes(url: string): Promise<{ bytes: ArrayBuffer; type: string }>;
   listPolicies(space: string): Promise<Policy[]>;
@@ -29,6 +31,7 @@ export interface MovePorts {
 }
 
 const object = (value: unknown): value is Value => !!value && typeof value === 'object' && !Array.isArray(value);
+const blobCid = (blob: unknown) => object(blob) && object(blob.ref) && typeof blob.ref.$link === 'string' ? blob.ref.$link : undefined;
 const code = (error: unknown) => object(error) && typeof error.code === 'string' ? error.code : undefined;
 const PRIVATE_POLICY = { $type: 'com.atproto.memberspace.policy', publicRead: false, publicWrite: false, publishPolicy: false, publishMembers: false };
 
@@ -120,6 +123,13 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
       await ports.space('com.atproto.space.deleteRecord', undefined, { space, repo: did, collection: NSID.track, rkey });
       await write();
     }
+    await confirmCopy({ space, rkey }, record);
+  }
+  /** the copy that's about to be the only one: the PDS answers with it, and with its audio */
+  async function confirmCopy(where: { space: string; rkey: string }, record: Value) {
+    const wanted = blobCid(record.audioBlob);
+    if (!wanted || blobCid((await spaceCopy(where)).audioBlob) !== wanted) throw new PlainError('your PDS didn’t keep this track’s audio. nothing was taken down, try again.');
+    await ports.openSpaceBlob(where.space, wanted);
   }
   async function withOwnCover(record: Value): Promise<Value> {
     if (object(record.imageBlob) || typeof record.imageUrl !== 'string') return record;
