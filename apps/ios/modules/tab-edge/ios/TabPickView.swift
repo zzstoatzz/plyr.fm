@@ -197,8 +197,11 @@ final class TabPickView: ExpoView, UIGestureRecognizerDelegate {
     if tabs?.viewIfLoaded?.window == nil { findTabs() }
     guard let tabs else { onPick(["index": index]); return }
     let screens = unsafeBitCast(tabs, to: ScreensTabs.self)
-    screens.submitSelection?(items[index].name)
-    screens.flushPendingUpdates?()
+    // the system fades one page into the next; on a fast slide each fade starts over from a blank page
+    UIView.performWithoutAnimation {
+      screens.submitSelection?(items[index].name)
+      screens.flushPendingUpdates?()
+    }
   }
 
   override func layoutSubviews() {
