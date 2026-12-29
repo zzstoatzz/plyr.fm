@@ -294,7 +294,8 @@ function inside(tracks, front) {
 
 const homePicture = (origin) => ({ url: `${origin}/previews/home.jpg`, type: 'image/jpeg', width: 1200, height: 630 });
 const drawnPicture = (origin, path) => ({ url: `${origin}/og${path}.jpg`, type: 'image/jpeg', width: 1200, height: 630 });
-const look = async (api, did) => (await api.artist(did))?.look ?? null;
+/** the color an artist picked; it shows on a card without art */
+const accentOf = async (api, did) => (await api.artist(did))?.look?.accent ?? null;
 
 /**
  * What a card for this page shows, or a redirect for an old production link.
@@ -322,9 +323,9 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
       image: drawnPicture(origin, path),
       imageAlt: `${track.metadata.title} by ${artist}`,
       picture: async () => {
-        const art = artOf(track), theirs = await look(api, track.artist.did);
-        if (art.url) return { scene: { kind: 'stack', front: art }, ground: art.url, look: theirs, play: true };
-        return { scene: { kind: 'wave', track: art.track, face: { url: track.artist.profile.avatar_url } }, look: theirs, play: true };
+        const art = artOf(track), theirs = await accentOf(api, track.artist.did);
+        if (art.url) return { scene: { kind: 'stack', front: art }, ground: art.url, accent: theirs };
+        return { scene: { kind: 'wave', track: art.track, face: { url: track.artist.profile.avatar_url } }, accent: theirs };
       },
       audio: audio ? { url: audio.url, type: audio.media_type?.includes('/') ? audio.media_type : `audio/${audio.media_type || 'mpeg'}` } : null,
       author: { name: artist, url: `${origin}/u/${track.artist.profile.handle || track.artist.did}` },
@@ -348,7 +349,7 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
       imageAlt: name,
       picture: async () => {
         const theirs = tracks ? ((await api.artistTracks(artist.did))?.data ?? []).filter((track) => track.artist?.did === artist.did && track.media?.artwork?.url) : [];
-        return { scene: { kind: 'stack', round: true, size: 430, front: { url: artist.avatar_url }, behind: inside(theirs) }, ground: artist.avatar_url, look: artist.look ?? null, play: Boolean(tracks) };
+        return { scene: { kind: 'stack', round: true, size: 430, front: { url: artist.avatar_url }, behind: inside(theirs) }, ground: artist.avatar_url, accent: artist.look?.accent ?? null };
       },
       author: { name, url: `${origin}/u/${artist.handle}` },
       oembed: tracks ? `${origin}/u/${artist.handle}` : null,
@@ -387,9 +388,9 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
         // an album that's for sale is all closed tracks, and its page shows their covers to everyone
         const first = tracks.find(showable) ?? tracks.find((track) => !['private', 'unlisted'].includes(track.access?.visibility) && !isAdult(track));
         const front = own ? { url: own } : first && artOf(first);
-        const theirs = await look(api, list.owner?.did);
-        if (!front) return { scene: { kind: 'rings' }, look: theirs, play: count > 0 };
-        return { scene: { kind: 'stack', front, behind: page.kind === 'playlist' ? inside(tracks, own || coverKey(first)) : [] }, ground: front.url, look: theirs, play: count > 0 };
+        const theirs = await accentOf(api, list.owner?.did);
+        if (!front) return { scene: { kind: 'rings' }, accent: theirs };
+        return { scene: { kind: 'stack', front, behind: page.kind === 'playlist' ? inside(tracks, own || coverKey(first)) : [] }, ground: front.url, accent: theirs };
       },
       author: { name: owner, url: `${origin}/u/${list.owner?.profile?.handle || list.owner?.did}` },
       oembed: count ? `${origin}/${page.kind}/${list.id}` : null,
@@ -431,7 +432,7 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
       url: origin + path,
       image: drawnPicture(origin, path),
       imageAlt: station ? `${station.name} radio on ${SITE_NAME}` : `${SITE_NAME} radio`,
-      picture: async () => ({ scene: { kind: 'dial', at, stations: stations.length || 5 }, play: true })
+      picture: async () => ({ scene: { kind: 'dial', at, stations: stations.length || 5 } })
     };
   }
 
@@ -450,7 +451,7 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
         const front = tracks.find((track) => track.media?.artwork?.url) ?? tracks[0];
         if (!front) return { scene: { kind: 'rings' } };
         const rest = tracks.filter((track) => track.media?.artwork?.url);
-        return { scene: { kind: 'stack', size: 430, front: artOf(front), behind: inside(rest, coverKey(front)) }, ground: artOf(front).url, play: true };
+        return { scene: { kind: 'stack', size: 430, front: artOf(front), behind: inside(rest, coverKey(front)) }, ground: artOf(front).url };
       }
     };
   }
@@ -472,7 +473,7 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
       imageAlt: `${artist.display_name?.trim() || artist.handle} and an empty seat`,
       picture: async () => {
         const track = started ? await api.track(started) : null;
-        return { scene: { kind: 'seats', face: { url: artist.avatar_url } }, ground: showable(track) ? track.media?.artwork?.url || null : null, look: artist.look ?? null };
+        return { scene: { kind: 'seats', face: { url: artist.avatar_url } }, ground: showable(track) ? track.media?.artwork?.url || null : null, accent: artist.look?.accent ?? null };
       }
     };
   }

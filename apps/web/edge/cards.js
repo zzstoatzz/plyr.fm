@@ -1,20 +1,17 @@
 // @ts-nocheck: plain JS in the edge worker's bundle; tests/link-cards.test.ts covers it
 // What the picture on a pasted link looks like, as SVG. No words in it: every app writes the title itself. The art
-// is whole and in front, on a blur of itself, and the play button wears the color of whoever's page it is.
+// is whole and in front, on a blur of itself; without art, the card is in the color of whoever's page it is. No play
+// button either: people press it, and only the app showing the card can play (Messages puts its own under the picture).
 // edge/draw.js loads the pictures and turns this into a JPEG.
 
 export const WIDTH = 1200, HEIGHT = 630;
 /** plyr.fm's own color on dark, for people who never picked one (`--accent` in src/app.css) */
 export const BLUE = '#6a9fff';
 const INK = '#0a0a0a', LOGO = '#3a7dff';
-const PLAY = 'M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z';
 
 const rgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
 /** `share` of `color` over the dark every card starts from */
 const tint = (color, share) => '#' + rgb(color).map((part, at) => Math.round(part * share + rgb(INK)[at] * (1 - share)).toString(16).padStart(2, '0')).join('');
-const luminance = (hex) => rgb(hex).map((part) => part / 255).map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4)).reduce((sum, part, at) => sum + part * [0.2126, 0.7152, 0.0722][at], 0);
-/** black or white, whichever reads better on `hex` */
-export const inkOn = (hex) => ((luminance(hex) + 0.05) / (luminance(INK) + 0.05) >= 1.05 / (luminance(hex) + 0.05) ? INK : '#ffffff');
 
 const picture = (src, x, y, width, height, fit = 'slice') => `<image href="${src}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid ${fit}"/>`;
 const fill = (color) => `<rect width="${WIDTH}" height="${HEIGHT}" fill="${color}"/>`;
@@ -92,13 +89,6 @@ function dial({ at, stations }, color) {
 
 const icons = ({ drawings }) => drawings.map((src, at) => picture(src, 130 + (at % 5) * 200, 75 + Math.floor(at / 5) * 170, 130, 130, 'meet')).join('');
 
-/** in the color of whoever's page it is, or drawn like the rest of the icon pack they wear */
-function playButton(color, drawing) {
-  const size = 104, cx = WIDTH - 44 - size / 2, cy = HEIGHT - 44 - size / 2;
-  return `<circle cx="${cx}" cy="${cy}" r="${size / 2}" fill="${drawing ? '#e8e8e8' : color}" filter="url(#shadow)"/>`
-    + (drawing ? picture(drawing, cx - 27, cy - 27, 54, 54, 'meet') : `<path d="${PLAY}" fill="${inkOn(color)}" transform="translate(${cx - 25} ${cy - 25}) scale(${50 / 24})"/>`);
-}
-
 const svg = (width, height, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${WIDTH} ${HEIGHT}">${body}</svg>`;
 
 /** A cover blurred until only its colors are left. Drawn small, since a blur this wide costs too much at full size. */
@@ -108,7 +98,7 @@ export const backdropSvg = (src) => svg(150, 79, `<defs><filter id="blur" x="-10
  * The card for a picture whose images are loaded: `{ src, ratio }` for a cover or face, `{ levels }` for a track without
  * one. `backdrop` is backdropSvg's result; without it the card sits on the accent color.
  */
-export function cardSvg({ scene, accent = BLUE, backdrop, play, drawing }) {
+export function cardSvg({ scene, accent = BLUE, backdrop }) {
   const shown = {
     stack: () => stack(scene, accent),
     wave: () => {
@@ -123,5 +113,5 @@ export function cardSvg({ scene, accent = BLUE, backdrop, play, drawing }) {
   const ground = backdrop
     ? `<image href="${backdrop}" width="${WIDTH}" height="${HEIGHT}" preserveAspectRatio="none"/><rect width="${WIDTH}" height="${HEIGHT}" fill="${INK}" opacity=".38"/>`
     : fill(scene.logo || scene.kind === 'icons' ? INK : tint(accent, 0.2));
-  return svg(WIDTH, HEIGHT, `<defs><filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="14" stdDeviation="22" flood-color="#000" flood-opacity=".42"/></filter></defs>${ground}${shown}${play ? playButton(accent, drawing) : ''}`);
+  return svg(WIDTH, HEIGHT, `<defs><filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="14" stdDeviation="22" flood-color="#000" flood-opacity=".42"/></filter></defs>${ground}${shown}`);
 }

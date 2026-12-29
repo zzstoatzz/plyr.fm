@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import * as cardsModule from '../edge/cards.js';
 import * as drawModule from '../edge/draw.js';
 
-const { cardSvg, inkOn, loudness } = cardsModule as any;
+const { cardSvg, loudness } = cardsModule as any;
 const { draw, imageShape, png } = drawModule as any;
 const wasm = async () => new WebAssembly.Module(await readFile(createRequire(import.meta.url).resolve('@resvg/resvg-wasm/index_bg.wasm')));
 
@@ -19,11 +19,6 @@ test('a wave has the shape of the sound, and none before it is measured', () => 
   // shorter than the number of bars, or silent all the way through
   assert.ok(loudness(new Uint8Array(12).fill(9), 48).every(Number.isFinite));
   assert.ok(loudness(new Uint8Array(4000), 48).every(Number.isFinite));
-});
-
-test('the play button reads on any accent', () => {
-  assert.equal(inkOn('#6a9fff'), '#0a0a0a');
-  assert.equal(inkOn('#1d1d8f'), '#ffffff');
 });
 
 test('a tall cover stays whole, one behind it is square', () => {
@@ -48,7 +43,7 @@ test('a cover that cannot be had leaves the track its wave', async () => {
   globalThis.fetch = async () => new Response('gone', { status: 404 });
   console.warn = () => {};
   try {
-    const plan = { scene: { kind: 'stack', front: { url: 'https://images.plyr.fm/images/gone.png', track: 'at://did:plc:a/fm.plyr.track/1' } }, ground: 'https://images.plyr.fm/images/gone.png', look: { accent: '#ea3b2e' }, play: true };
+    const plan = { scene: { kind: 'stack', front: { url: 'https://images.plyr.fm/images/gone.png', track: 'at://did:plc:a/fm.plyr.track/1' } }, ground: 'https://images.plyr.fm/images/gone.png', accent: '#ea3b2e' };
     const { card, whole } = await draw(plan, { wasm, waveform: async (uri: string) => { asked.push(uri); return { levels: btoa(String.fromCharCode(...new Uint8Array(400).fill(90))) }; } });
     assert.deepEqual(imageShape(card), { type: 'image/jpeg', ratio: 1200 / 630 });
     assert.equal(whole, false);
