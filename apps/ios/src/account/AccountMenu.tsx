@@ -9,7 +9,7 @@ import { Cover } from '../CatalogPieces';
 import { Users } from '../icons';
 import { spring } from '../motion';
 import { Text } from '../Text';
-import { accountUnder, onAccountHold, touchPoint, type Point, type Row } from './account-hold';
+import { LARGE_TEXT, accountUnder, onAccountHold, touchPoint, type Point, type Row } from './account-hold';
 import { AccountSheet, type FailedSwitch } from './AccountSheet';
 import { useFaces } from './faces';
 
@@ -44,7 +44,10 @@ function AccountMenu({ clear, others, slide, close, more }: {
   clear: number; others: OtherAccount[]; slide: { current: Slide | null }; close: () => void; more: (sheet: { listed?: boolean; failed?: FailedSwitch }) => void;
 }) {
   const theme = useAppearance();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  // a name on one line of the narrow menu would be cut to a few letters
+  const large = fontScale > LARGE_TEXT;
+  const across = large ? width - SIDE * 2 : WIDTH;
   const insets = useSafeAreaInsets();
   const faces = useFaces(others.map(item => item.did));
   const [under, setUnder] = useState<string>();
@@ -86,7 +89,7 @@ function AccountMenu({ clear, others, slide, close, more }: {
       const row = signedIn && measured.rows.get(did);
       return row ? [{ did, top: top + row.y - measured.scrolled, bottom: top + row.y + row.height - measured.scrolled }] : [];
     });
-    return accountUnder(at, width - SIDE - WIDTH, { top, bottom }, reach);
+    return accountUnder(at, width - SIDE - across, { top, bottom }, reach);
   }
   // set while the menu is up only, so a later touch on the tabs finds nothing to switch
   useEffect(() => {
@@ -110,7 +113,7 @@ function AccountMenu({ clear, others, slide, close, more }: {
         onTouchMove={event => slide.current?.over(touchPoint(event))} onTouchCancel={() => slide.current?.lift()}
         style={[StyleSheet.absoluteFill, { backgroundColor: theme.dark ? '#00000080' : '#0000003d' }]} />
     </Animated.View>
-    <Animated.View style={{ position: 'absolute', right: SIDE, bottom: clear, width: WIDTH, maxHeight: height - clear - insets.top - 8, padding: PAD,
+    <Animated.View style={{ position: 'absolute', right: SIDE, bottom: clear, width: across, maxHeight: height - clear - insets.top - 8, padding: PAD,
       backgroundColor: theme.surface, borderRadius: 20, opacity: shown, transformOrigin: 'bottom right',
       transform: [{ scale: shown.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }) }],
       boxShadow: theme.dark ? '0px 16px 40px #000000c0' : '0px 16px 40px #00000033' }}>
@@ -134,8 +137,8 @@ function AccountMenu({ clear, others, slide, close, more }: {
             style={({ pressed }) => [styles.row, { backgroundColor: pressed || under === item.did ? theme.hover : 'transparent' }]}>
             <View style={{ opacity: item.signedIn ? 1 : 0.5 }}><Cover round uri={faces[item.did]?.avatar} size={36} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={{ color: item.signedIn ? theme.text : theme.muted, fontSize: 16 * theme.scale, fontWeight: '700' }}>{name}</Text>
-              {detail && <Text numberOfLines={1} style={small}>{detail}</Text>}
+              <Text numberOfLines={large ? undefined : 1} style={{ color: item.signedIn ? theme.text : theme.muted, fontSize: 16 * theme.scale, fontWeight: '700' }}>{name}</Text>
+              {detail && <Text numberOfLines={large ? undefined : 1} style={small}>{detail}</Text>}
             </View>
             {busy === item.did && <ActivityIndicator color={theme.accent} />}
           </Pressable>;

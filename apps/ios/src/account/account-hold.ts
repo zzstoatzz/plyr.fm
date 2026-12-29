@@ -4,6 +4,9 @@ export type Point = { x: number; y: number };
 export type Row = { did: string; top: number; bottom: number };
 type Menu = { open(clear: number): void; over(at: Point): void; lift(at?: Point): void };
 
+/** iOS's accessibility text sizes start past this. */
+export const LARGE_TEXT = 1.5;
+
 let menu: Menu | undefined;
 
 /** The account menu lives above the whole app; the tabs that open it, and the finger that stays down on them, live below. */

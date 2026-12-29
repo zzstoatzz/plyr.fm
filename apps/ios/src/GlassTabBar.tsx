@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import { GlassView } from 'expo-glass-effect';
+import * as Haptics from 'expo-haptics';
 import { router, usePathname, useSegments, type Href } from 'expo-router';
 import Reanimated, { interpolate, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +11,7 @@ import type { SwappableIcon } from '@plyr/next-core/icons';
 import { TabEdge, TabFade, TabPick, type TabEdgeRef, type TabPickItem } from '../modules/tab-edge';
 import { useAppearance } from './appearance';
 import { useAuth } from './auth';
-import { accountSlide, holdAccount } from './account/account-hold';
+import { LARGE_TEXT, accountSlide, holdAccount } from './account/account-hold';
 import { Cover } from './CatalogPieces';
 import { useWornPack } from './icon-packs/worn';
 import { springTo } from './motion-ui';
@@ -33,7 +34,7 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
   const theme = useAppearance();
   const { did } = useAuth();
   const avatar = useMyAvatar(did);
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const path = usePathname();
   const segments: readonly string[] = useSegments();
@@ -62,6 +63,7 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
 
   const below = Math.max(insets.bottom - 6, 10);
   const height = below + ROW + (hasPlayer ? GAP + PLAYER : 0);
+  const hold = () => holdAccount(below + ROW + 8);
   const pick = (index: number) => {
     const tab = tabs[index];
     if (!tab) return;
@@ -80,7 +82,10 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
     {hasPlayer && <RadioPlayback><TuckingPlayer tuck={tuck} tucked={tucked} wide={wide} below={below} /></RadioPlayback>}
     <Reanimated.View {...accountSlide} style={[{ position: 'absolute', left: SIDE, bottom: below, height: ROW }, row]}>
       <TabPick items={tabs.map(({ group: _, root: _root, href: _href, ...item }) => item)} open={active} accent={theme.accent} ink={theme.text} dark={theme.dark}
-        onPick={event => pick(event.nativeEvent.index)} onHoldTab={() => holdAccount(below + ROW + 8)} style={{ flex: 1 }} />
+        onPick={event => pick(event.nativeEvent.index)} onHoldTab={hold} style={{ flex: 1 }} />
+      {/* at these sizes a hold on the tabs brings up iOS's own large icons, over the accounts; this takes the you tab's touches first */}
+      {!!did && fontScale > LARGE_TEXT && <Pressable accessible={false} onPress={() => pick(tabs.length - 1)} onLongPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); hold(); }}
+        style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: `${100 / tabs.length}%` }} />}
     </Reanimated.View>
   </TabEdge>;
 }
