@@ -529,6 +529,7 @@ test {
     _ = @import("internal/projection/verified_snapshot.zig");
     _ = @import("internal/jams/model.zig");
     _ = @import("internal/jams/store.zig");
+    _ = @import("internal/jams/people.zig");
     _ = @import("internal/jams/queue_record.zig");
     _ = @import("internal/coordinator/preferences.zig");
     _ = @import("internal/account/terms.zig");

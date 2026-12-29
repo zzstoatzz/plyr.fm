@@ -81,7 +81,7 @@ names, through views, until nothing uses those.
 - `src/api/`: HTTP for the `api` role (router, one file per resource).
 - `src/internal/coordinator/`: the `jams` role's process: websocket server,
   room join, preferences, and the upload/download authorize routes.
-- `src/internal/jams/`: rooms and queues only (model, protocol, store,
+- `src/internal/jams/`: rooms and queues only (model, protocol, store, people,
   tickets, room admission).
 - `src/internal/net/`: SSRF-safe endpoint resolution and pinned TLS, shared by
   every module that fetches from a PDS or DID host.

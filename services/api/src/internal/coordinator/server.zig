@@ -14,6 +14,7 @@ const download_authorization = @import("../downloads/authorization.zig");
 const PostgresRestrictions = @import("../space/postgres_restrictions.zig").PostgresRestrictions;
 const upload_inspection = @import("../uploads/inspection.zig");
 const tickets = @import("../jams/tickets.zig");
+const jam_people = @import("../jams/people.zig");
 const radio_listeners = @import("../radio/listeners.zig");
 const radio_station = @import("../radio/station.zig");
 const config = @import("../../config.zig");
@@ -45,6 +46,7 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
         .store = try room_store.Store.init(a, io, url, settings.track_collection),
         .tickets = try tickets.Tickets.init(a, io, url),
         .radio = try radio_listeners.Listeners.init(a, io, url),
+        .people = try jam_people.People.init(a, io, url),
         .auth_config = .{
             .audience = env("JAM_SERVICE_AUDIENCE") orelse "did:web:api.plyr.fm#plyr_jams",
             .previous_audience = env("JAM_PREVIOUS_SERVICE_AUDIENCE") orelse "did:web:jams.next.plyr.fm#jams",
@@ -77,6 +79,7 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
     };
     defer context.store.deinit();
     defer context.tickets.deinit();
+    defer context.people.deinit();
     defer if (context.records) |*records| records.deinit();
     const bounded = try context.store.expireUnbounded();
     if (bounded > 0) std.log.info("gave {d} unbounded room states an expiry", .{bounded});
@@ -87,6 +90,11 @@ pub fn run(a: std.mem.Allocator, io: std.Io, settings: config.Config) !void {
     }
     const cursor = try context.tickets.latestEvent(a);
     defer a.free(cursor);
+    const greeter = try std.Thread.spawn(.{}, Context.greet, .{&context});
+    defer {
+        context.stopping.store(true, .release);
+        greeter.join();
+    }
     const fanout = try std.Thread.spawn(.{}, Context.tail, .{ &context, cursor });
     defer {
         context.stopping.store(true, .release);
@@ -111,6 +119,7 @@ const Context = struct {
     store: room_store.Store,
     tickets: tickets.Tickets,
     radio: radio_listeners.Listeners,
+    people: jam_people.People,
     auth_config: auth.Config,
     settings_auth: auth.Config = undefined,
     upload_settings: ?upload_admission.Settings = null,
@@ -180,6 +189,65 @@ const Context = struct {
         try saveAll(records, .queues, queues.items, taken.serverTimeMs);
         try saveAll(records, .rooms, rooms.items, taken.serverTimeMs);
         try self.store.saved(allocator, taken.lease, names);
+    }
+    /// Tells every jam on this machine who is in it: a newcomer at once, everyone else when that changes.
+    fn greet(self: *Context) void {
+        var told: std.StringHashMapUnmanaged(jam_people.Room) = .empty;
+        var last = std.heap.ArenaAllocator.init(allocator);
+        defer last.deinit();
+        while (!self.stopping.load(.acquire)) {
+            for (0..4) |_| {
+                std.Io.sleep(self.io, .fromMilliseconds(jam_people.vouch_every_ms / 4), .awake) catch {};
+                if (self.newcomer()) break;
+            }
+            var arena = std.heap.ArenaAllocator.init(allocator);
+            const next = self.tellPeople(arena.allocator(), &told) catch |err| {
+                std.log.warn("who is in a jam not told: {s}", .{@errorName(err)});
+                arena.deinit();
+                continue;
+            };
+            last.deinit();
+            last = arena;
+            told = next;
+        }
+    }
+    fn newcomer(self: *Context) bool {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        for (self.peers.items) |peer| if (peer.ticket.client == null and !peer.greeted) return true;
+        return false;
+    }
+    fn tellPeople(self: *Context, a: std.mem.Allocator, told: *const std.StringHashMapUnmanaged(jam_people.Room)) !std.StringHashMapUnmanaged(jam_people.Room) {
+        var here: std.StringHashMapUnmanaged(std.ArrayList([]const u8)) = .empty;
+        {
+            self.mutex.lockUncancelable(self.io);
+            defer self.mutex.unlock(self.io);
+            for (self.peers.items) |peer| {
+                if (peer.ticket.client != null) continue;
+                const room = try here.getOrPut(a, peer.ticket.admission.room);
+                if (!room.found_existing) {
+                    room.key_ptr.* = try a.dupe(u8, peer.ticket.admission.room);
+                    room.value_ptr.* = .empty;
+                }
+                try room.value_ptr.append(a, try a.dupe(u8, peer.ticket.admission.actor));
+            }
+        }
+        var next: std.StringHashMapUnmanaged(jam_people.Room) = .empty;
+        var rooms = here.iterator();
+        while (rooms.next()) |entry| {
+            const room = entry.key_ptr.*;
+            const now = try self.people.vouch(a, room, entry.value_ptr.items);
+            try next.put(a, room, now);
+            const same = if (told.get(room)) |before| before.eql(now) else false;
+            const body = try std.json.Stringify.valueAlloc(a, .{ .type = "people", .people = now.people, .count = now.count }, .{});
+            self.mutex.lockUncancelable(self.io);
+            defer self.mutex.unlock(self.io);
+            for (self.peers.items) |peer| if (std.mem.eql(u8, peer.ticket.admission.room, room) and !(same and peer.greeted)) {
+                peer.greeted = true;
+                peer.enqueue(body);
+            };
+        }
+        return next;
     }
     fn expire(self: *Context) void {
         const now = self.nowMs();
@@ -262,6 +330,8 @@ const Peer = struct {
     window_ms: i64 = 0,
     messages: usize = 0,
     last_message_ms: std.atomic.Value(i64),
+    /// has been told who is in the jam; under the context's lock
+    greeted: bool = false,
     /// stopped for going quiet, not for closing
     idle: std.atomic.Value(bool) = .init(false),
 
