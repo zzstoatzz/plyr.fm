@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { PlainError } from '@plyr/next-core/plain-error';
-	import { lookupStalled } from '$lib/account/host-lookup';
+	import { lookupStalled } from '@plyr/next-core/host-lookup';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';

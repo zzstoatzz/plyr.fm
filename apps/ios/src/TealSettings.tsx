@@ -1,7 +1,8 @@
+import { sayFailure } from '@plyr/next-core/plain-error';
 import { useState } from 'react';
 import { Switch } from 'react-native';
 import { useAppearance } from './appearance';
-import { authorizeScrobbling, canScrobble, forgetScrobbling, useAuth } from './auth';
+import { authorizeScrobbling, canScrobble, forgetScrobbling, signInCancelled, useAuth } from './auth';
 import { Copy } from './controls';
 import { Plugs } from './icons';
 import { useAppPreferences } from './preference-context';
@@ -12,11 +13,11 @@ export function TealSettings() {
   const theme = useAppearance();
   const { preferences, setPreferences } = useAppPreferences();
   const [connecting, setConnecting] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
   const granted = canScrobble();
 
   async function toggle(enabled: boolean) {
-    setError(false);
+    setError('');
     if (!enabled) {
       forgetScrobbling();
       setPreferences({ tealScrobbling: false });
@@ -26,8 +27,8 @@ export function TealSettings() {
     try {
       await authorizeScrobbling();
       setPreferences({ tealScrobbling: true });
-    } catch {
-      setError(true);
+    } catch (failure) {
+      if (!signInCancelled(failure)) setError(sayFailure(failure, 'couldn’t connect teal.fm. try again.'));
     } finally {
       setConnecting(false);
     }
@@ -45,6 +46,6 @@ export function TealSettings() {
       {preferences.tealScrobbling && !granted && !connecting && <SettingsRow label="reconnect teal.fm" onPress={() => void toggle(true)} />}</>
       : <SettingsRow label="teal.fm scrobbling" detail="sign in to connect teal.fm" href={{ pathname: '/login', params: { return_to: '/settings' } }} />}
     </SettingsSection>
-    {error && <Copy live>couldn’t connect teal.fm. try again.</Copy>}
+    {!!error && <Copy live>{error}</Copy>}
   </>;
 }

@@ -1,4 +1,4 @@
-import { PlainError } from '@plyr/next-core/plain-error';
+import { PlainError } from './plain-error.ts';
 
 /**
  * Finding where an account signs in takes a few small requests to servers we mostly don't run: who the handle is, the
