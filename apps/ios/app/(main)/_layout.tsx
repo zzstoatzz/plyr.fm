@@ -7,8 +7,13 @@ import { GlassTabBar } from '../../src/GlassTabBar';
 import { useRadio } from '../../src/radio-session';
 import { usesLiquidTabs } from '../../src/tab-platform';
 
+const TABS = ['(home)', '(search)', '(library)', '(publish)', '(you)'];
+
 export default function MainLayout() {
-  if (!usesLiquidTabs) return <Tabs backBehavior="history" tabBar={() => null} screenOptions={{ headerShown: false }} />;
+  // the router draws only the tabs named here: with none, Android and iPhones before iOS 26 get blank pages
+  if (!usesLiquidTabs) return <Tabs backBehavior="history" tabBar={() => null} screenOptions={{ headerShown: false }}>
+    {TABS.map(name => <Tabs.Screen key={name} name={name} />)}
+  </Tabs>;
   return <LiquidTabs />;
 }
 
@@ -23,7 +28,7 @@ function LiquidTabs() {
   // the system still holds the tabs and their pages; its bar is hidden and ours is drawn over them
   return <ThemeProvider value={{ ...base, colors: { ...base.colors, ...contentStyle } }}>
     <NativeTabs backBehavior="history" hidden>
-      {['(home)', '(search)', '(library)', '(publish)', '(you)'].map(name => <NativeTabs.Trigger key={name} name={name} hidden={name === '(publish)' && !did} contentStyle={contentStyle} />)}
+      {TABS.map(name => <NativeTabs.Trigger key={name} name={name} hidden={name === '(publish)' && !did} contentStyle={contentStyle} />)}
     </NativeTabs>
     <GlassTabBar hasPlayer={hasPlayer} />
   </ThemeProvider>;

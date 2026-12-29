@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import type { RequireContext } from 'expo-router/build/types';
@@ -49,4 +49,11 @@ test('an address with no screen stays inside the tabs', () => {
 
 test('the OAuth callback stays reachable above the tabs', () => {
   assert.deepEqual(focusedRoutes('/oauth/callback'), ['oauth/callback']);
+});
+
+test('the tab layout names every tab, because the router draws no others', () => {
+  const layout = readFileSync(new URL('../app/(main)/_layout.tsx', import.meta.url), 'utf8');
+  const named = JSON.parse(layout.match(/const TABS = (\[.*\]);/)![1].replaceAll("'", '"')) as string[];
+  const tabs = tree.children.find(route => route.route === '(main)')!.children.map(route => route.route);
+  assert.deepEqual([...named].sort(), [...new Set(tabs)].sort());
 });
