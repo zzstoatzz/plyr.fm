@@ -2,6 +2,7 @@
 //
 //   PUT /v1/served/audio/{cid}            bearer UPLOAD_TOKEN, { served: boolean, turn: number }
 //   PUT /v1/served/media/{owner}/{upload} (every copy of that upload: playback, original, manifest)
+//   PUT /v1/served/images/{cid}           a cover, at every size
 //   PUT /v1/served/old/{name}             the first plyr.fm's https://audio.plyr.fm/audio/{name}
 //
 // The ingester decides, from the public records that name a file (services/api/src/internal/delivery/
@@ -10,7 +11,7 @@
 //
 // Each decision carries its turn, a number that only goes up. One that arrives late, after a newer one, is refused.
 
-const FILE = /^\/(audio\/b[a-z2-7]{58}|media\/[a-f0-9]{64}\/[0-9a-f-]{36})(?:\/[^/]+)?$/;
+const FILE = /^\/((?:audio|images)\/b[a-z2-7]{58}|media\/[a-f0-9]{64}\/[0-9a-f-]{36})(?:\/[^/]+)?$/;
 const OLD = /^old\/[0-9a-zA-Z_-]{1,64}\.[0-9a-z]{2,5}$/;
 const DECISION = /^\/v1\/served(\/.+)$/;
 const marker = (file: string) => `served/${file}`;

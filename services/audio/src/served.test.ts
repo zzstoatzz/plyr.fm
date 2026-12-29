@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { expect, test } from "vitest";
 // @ts-expect-error index.js has no types
-import worker from "./index.js";
+import worker, { Images } from "./index.js";
 import { oldFile } from "./served.ts";
 import type { UploadEnv } from "./upload-worker.ts";
 import type { UploadSession } from "./upload-session.ts";
@@ -13,8 +13,18 @@ const owner = "a".repeat(64);
 const upload = "12345678-1234-4123-8123-123456789abc";
 let files = 0;
 
+/** The covers' entrypoint with a cache that can be looked into and broken; Workers' own isn't there in tests. */
+const purged: string[] = [];
+let purges = true;
+const later: Promise<unknown>[] = [];
+const context = { waitUntil: (work: Promise<unknown>) => { later.push(work); }, exports: {} as { Images?: unknown } };
+context.exports.Images = new Images({
+  ...context,
+  cache: { purge: async ({ tags }: { tags: string[] }) => { if (purges) purged.push(...tags); return { success: purges, errors: [] }; } },
+}, env);
+
 const ask = (path: string, init?: RequestInit) =>
-  worker.fetch(new Request(`https://media.example/${path}`, init), { ...env, UPLOAD_TOKEN: token }, { waitUntil() {} }) as Promise<Response>;
+  worker.fetch(new Request(`https://media.example/${path}`, init), { ...env, UPLOAD_TOKEN: token }, context) as Promise<Response>;
 const say = (file: string, served: boolean, turn: number, bearer = token) =>
   ask(`v1/served/${file}`, { method: "PUT", body: JSON.stringify({ served, turn }), headers: { authorization: `Bearer ${bearer}` } });
 async function status(path: string, init?: RequestInit) {
@@ -106,4 +116,24 @@ test("the first plyr.fm's files stop and start the same way, and the bucket behi
 
   // a bucket that can't answer doesn't stop the old catalog
   expect((await play({ head: async () => { throw new Error("down"); } })).status).toBe(206);
+});
+
+test("a cover stops at every size once its cached copies are gone, and comes back", async () => {
+  const cid = `b${"c".repeat(58)}`;
+  const { IMAGES } = env as unknown as { IMAGES: R2Bucket };
+  await IMAGES.put(`images/${cid}`, "original");
+  await IMAGES.put(`images/${cid}/w96`, "small");
+  const reads = [`images/${cid}`, `images/${cid}?w=96`, `images/${cid}?did=did:web:a.example&avatar=1&w=96`];
+  for (const path of reads) expect(await status(path)).toBe(200);
+
+  purges = false;
+  expect((await say(`images/${cid}`, false, 1)).status).toBe(503);
+  purges = true;
+  expect((await say(`images/${cid}`, false, 2)).status).toBe(200);
+  expect(purged).toEqual([cid]);
+  for (const path of reads) expect(await status(path)).toBe(404);
+  expect((await ask(reads[0])).headers.get("cache-control")).toBe("no-store");
+
+  expect((await say(`images/${cid}`, true, 3)).status).toBe(200);
+  for (const path of reads) expect(await status(path)).toBe(200);
 });

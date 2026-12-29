@@ -40,7 +40,24 @@ const CORS = {
 // repeat requests at the edge without running the worker or reading R2.
 export class Images extends WorkerEntrypoint {
   async fetch(request) {
+    // only asked when the cache has no answer; `forget` empties it when a cover stops being served
+    const file = fileAt(new URL(request.url).pathname);
+    if (file && !await isServed(this.env.AUDIO, file)) return text(404, "not found", { "cache-control": "no-store" });
     return await routeImages(request, this.env) ?? await routeAppIcons(request, this.env, this.ctx) ?? text(404, "not found");
+  }
+
+  /** Empties the cache of a cover at every size. A purge only reaches the entrypoint it's called from. */
+  async forget(cid) {
+    if (!await this.purge(cid)) return false;
+    // a read that began before the cover was closed can still be written to the cache after the first purge
+    this.ctx.waitUntil(scheduler.wait(10_000).then(() => this.purge(cid)));
+    return true;
+  }
+
+  async purge(cid) {
+    const { success, errors } = await this.ctx.cache.purge({ tags: [cid] });
+    if (!success) console.warn(`could not purge ${cid}: ${JSON.stringify(errors)}`);
+    return success;
   }
 }
 
@@ -53,7 +70,10 @@ export default {
     if (decided) {
       if (request.method !== "PUT") return text(405, "method not allowed", { allow: "PUT" });
       if (!env.UPLOAD_TOKEN || !(await authorized(request, env.UPLOAD_TOKEN))) return text(401, "unauthorized");
-      return decide(env.AUDIO, decided, request);
+      const answer = await decide(env.AUDIO, decided, request);
+      if (!decided.startsWith("images/") || !answer.ok || await answer.clone().text() !== "no") return answer;
+      // not done until the cached copies are gone: the ingester asks again
+      return await ctx.exports.Images.forget(decided.slice("images/".length)) ? answer : text(503, "still cached");
     }
     const file = request.method === "GET" || request.method === "HEAD" ? fileAt(pathname) : null;
     if (!file) return route(request, env, ctx);
