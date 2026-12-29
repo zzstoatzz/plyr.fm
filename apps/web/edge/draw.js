@@ -4,9 +4,9 @@
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import encodeJpeg from 'jpeg-js/lib/encoder.js';
 import { displayUrl, thumbnailUrl } from '../../../packages/core/src/artwork.ts';
-import { fitted, inkOf, matchAccent } from '../../../packages/core/src/icon-pack-pixels.ts';
-import { doodleImage, loadIconPack, packFace, standingIcons, wearableIcons } from '../../../packages/core/src/icon-packs.ts';
-import { backdropSvg, BLUE, cardSvg, HEIGHT, WIDTH } from './cards.js';
+import { fitted, inkOf } from '../../../packages/core/src/icon-pack-pixels.ts';
+import { doodleImage, loadIconPack, packFace } from '../../../packages/core/src/icon-packs.ts';
+import { backdropSvg, cardSvg, HEIGHT, WIDTH } from './cards.js';
 
 const COVER = 640, ICON = 128;
 const LOAD_MS = 5_000;
@@ -92,8 +92,8 @@ export async function png({ data, width, height }) {
   return new Uint8Array(await new Blob(parts).arrayBuffer());
 }
 
-/** a doodl drawing the way the app shows it as an icon; a drawing in one plain ink takes the color of the text there */
-async function loadIcon({ drawing, image }, { accent, colors, text }) {
+/** a doodl drawing the way the app shows it as an icon; one in a plain ink is drawn in light ink, to read on the dark */
+async function loadIcon({ drawing, image }) {
   const bytes = await bytesOf(doodleImage(drawing.uri.split('/')[2], image));
   if (!bytes || !imageShape(bytes)) return null;
   const whole = render(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><image href="${dataUrl('image/png', bytes)}" width="256" height="256"/></svg>`, ({ pixels, width, height }) => {
@@ -104,20 +104,8 @@ async function loadIcon({ drawing, image }, { accent, colors, text }) {
   });
   const icon = fitted(whole, ICON);
   if (!icon) return null;
-  const ink = inkOf(icon);
-  if (ink === 'plain' || (ink === 'color' && colors === 'accent')) {
-    const [red, green, blue] = [1, 3, 5].map((at) => parseInt(text.slice(at, at + 2), 16));
-    for (let at = 0; at < icon.data.length; at += 4) { icon.data[at] = red; icon.data[at + 1] = green; icon.data[at + 2] = blue; }
-    return dataUrl('image/png', await png(icon));
-  }
-  return dataUrl('image/png', await png(colors === 'accent' ? matchAccent(icon, accent) : icon));
-}
-
-/** the play button of the icon pack someone wears; null for plyr.fm's own */
-async function loadPlay(look, accent) {
-  const pack = await loadIconPack(look.icon_pack, AbortSignal.timeout(LOAD_MS));
-  const [play] = await standingIcons(wearableIcons(pack?.icons ?? []).filter(({ slot }) => slot === 'play'));
-  return play ? loadIcon(play, { accent, colors: look.icon_colors ?? 'accent', text: '#0a0a0a' }) : null;
+  if (inkOf(icon) === 'plain') for (let at = 0; at < icon.data.length; at += 4) icon.data.fill(0xf5, at, at + 3);
+  return dataUrl('image/png', await png(icon));
 }
 
 async function loadPack(uri) {
@@ -125,7 +113,7 @@ async function loadPack(uri) {
   if (!pack) return [];
   const icons = new Map(pack.icons.map((icon) => [icon.slot, icon]));
   const face = packFace(Object.fromEntries(icons)).filter((slot) => icons.has(slot));
-  const drawings = await Promise.all(face.map((slot) => loadIcon(icons.get(slot), { accent: BLUE, colors: 'drawn', text: '#f5f5f5' }).catch(() => null)));
+  const drawings = await Promise.all(face.map((slot) => loadIcon(icons.get(slot)).catch(() => null)));
   return drawings.filter(Boolean);
 }
 
@@ -133,8 +121,7 @@ async function loadPack(uri) {
  * The JPEG for a picture as link-preview.js describes it, and whether everything in it loaded.
  * `waveform` reads a track's levels.
  */
-export async function draw({ scene, look, play, ground }, { waveform, wasm }) {
-  const accent = look?.accent ?? BLUE;
+export async function draw({ scene, accent, ground }, { waveform, wasm }) {
   let whole = true;
   const missed = (error) => { whole = false; console.warn('link picture: something did not load', String(error)); return null; };
   const levels = (track) => (track ? waveform(track).then((answer) => (answer?.levels ? Uint8Array.from(atob(answer.levels), (letter) => letter.charCodeAt(0)) : null)) : Promise.resolve(null));
@@ -142,20 +129,19 @@ export async function draw({ scene, look, play, ground }, { waveform, wasm }) {
   const load = (url) => pictures.get(url) ?? pictures.set(url, loadPicture(url)).get(url);
   const art = async ({ url, track }) => (url && (await load(url) ?? missed(url))) || { levels: await levels(track) };
 
-  const [, front, behind, face, wave, back, drawings, drawing] = await Promise.all([
+  const [, front, behind, face, wave, back, drawings] = await Promise.all([
     ready(wasm),
     scene.front && art(scene.front),
     Promise.all((scene.behind ?? []).map(art)),
     scene.face && art(scene.face),
     scene.kind === 'wave' && levels(scene.track),
     ground && load(ground),
-    scene.kind === 'icons' && loadPack(scene.pack).catch(missed),
-    play && look?.icon_pack ? loadPlay(look, accent).catch(missed) : null
+    scene.kind === 'icons' && loadPack(scene.pack).catch(missed)
   ]);
   const loaded = { ...scene, front, behind, face, levels: wave || null, drawings: drawings || [] };
   if (scene.kind === 'icons' && !loaded.drawings.length) Object.assign(loaded, { kind: 'rings', logo: true });
   // resvg writes a PNG itself, and this one is tiny
   const backdrop = back ? render(backdropSvg(back.src), (image) => dataUrl('image/png', image.asPng())) : null;
-  const card = render(cardSvg({ scene: loaded, accent, backdrop, play, drawing }), (image) => encodeJpeg({ data: image.pixels, width: WIDTH, height: HEIGHT }, 86).data);
+  const card = render(cardSvg({ scene: loaded, accent: accent ?? undefined, backdrop }), (image) => encodeJpeg({ data: image.pixels, width: WIDTH, height: HEIGHT }, 86).data);
   return { card: new Uint8Array(card), whole };
 }

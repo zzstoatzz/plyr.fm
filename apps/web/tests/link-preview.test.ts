@@ -141,7 +141,6 @@ test('album, artist and legacy album links', async () => {
   assert.equal(artist.description, '12 tracks on plyr.fm');
   const listener = await preview(new URL('https://plyr.fm/u/warklo.test'), api({ artistMetrics: async () => null }));
   assert.equal(listener.description, 'listening on plyr.fm');
-  assert.equal((await listener.picture()).play, false);
   const moved = await preview(new URL('https://plyr.fm/u/warklo.test/album/etudes-pour-dac?x=1'), api());
   assert.deepEqual(moved, { redirect: `https://plyr.fm/album/${albumId}?x=1` });
   // production albums that were only a name on the tracks land on the artist's page
@@ -318,18 +317,17 @@ test('a jam link shows its host and an open seat, and nothing about the room', a
   assert.equal(card.image.url, 'https://plyr.fm/og/jam/did%3Aplc%3Aartist~3f2a.jpg?track=1667');
   const open = await card.picture();
   assert.equal(open.ground, 'https://images.plyr.fm/images/9029ce64709a5717.png');
-  assert.equal(open.play, undefined);
   for (const one of closed) assert.equal((await (await from(api({ ...host, track: async () => one }))).picture()).ground, null);
   assert.equal(await preview(new URL('https://plyr.fm/jam/nonsense'), api(host)), null);
 });
 
-test("a link wears the page owner's color and icon pack", async () => {
+test("a link's picture is in the page owner's color", async () => {
   const look = { accent: '#ea3b2e', icon_pack: 'at://did:plc:maker/tech.waow.doodl.iconpack/3pack', icon_colors: 'drawn' };
   const served = api({ artist: async (actor: string) => ({ did: 'did:plc:artist', handle: actor, look }) });
   for (const path of ['/track/1667', `/album/${albumId}`, '/u/warklo.test', '/jam/did:plc:artist~3f2a'])
-    assert.deepEqual((await (await preview(new URL(`https://plyr.fm${path}`), served)).picture()).look, look, path);
+    assert.equal((await (await preview(new URL(`https://plyr.fm${path}`), served)).picture()).accent, '#ea3b2e', path);
   // the api says nothing about a look for someone who never picked one, and older answers don't have it
-  assert.equal((await (await preview(new URL('https://plyr.fm/track/1667'), api())).picture()).look, null);
+  assert.equal((await (await preview(new URL('https://plyr.fm/track/1667'), api())).picture()).accent, null);
 });
 
 test('a picture lives at its page\'s path', () => {
