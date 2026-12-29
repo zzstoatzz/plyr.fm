@@ -1,6 +1,6 @@
 import { sayFailure } from '@plyr/next-core/plain-error';
 import { JamAccessDenied, JamNotStarted } from '@plyr/next-core/jam-space';
-import type { JamPeople } from '@plyr/next-core/jam-connection';
+import { listening, type JamPeople } from '@plyr/next-core/jam-connection';
 import type { Track } from '@plyr/next-core/api';
 import { useCallback, useState } from 'react';
 import { AppState, View } from 'react-native';
@@ -78,8 +78,8 @@ export default function JamRoom() {
     : auth.ready && auth.did && !auth.jamSpace ? 'let plyr.fm join jams with this account first.'
     : uninvited ? `this account isn’t invited yet. ask ${name ?? 'the host'} to let you in.`
     : !here ? 'listen along together on plyr.fm'
-    : here.count > 1 ? `${here.count} people are listening together`
-    : here.count === 1 ? 'come and listen along' : 'nobody’s in here right now.';
+    : listening(here) > 1 ? `${listening(here)} people are listening together`
+    : listening(here) === 1 ? 'come and listen along' : 'nobody’s in here right now.';
   const [label, press] = over ? [name ? `see ${name}’s page` : 'see the host’s page', () => router.push(`/u/${encodeURIComponent(host)}`)]
     : !auth.ready ? ['checking sign-in…', () => {}]
     : !auth.did ? ['sign in to join', () => router.push({ pathname: '/login', params: { return_to: path } })]

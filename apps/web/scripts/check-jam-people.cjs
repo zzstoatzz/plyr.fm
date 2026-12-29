@@ -51,7 +51,10 @@ async function person(browser, accounts, handle, port, view) {
     return route.fulfill({ json: { data: call === 'listTracks' ? catalog : [], has_more: false } });
   });
   const local = 'http://127.0.0.1:' + port;
+  let asleep = false;
+  const connections = new Set();
   await context.route(url => url.origin === coordinator && ['/v1/jams/join', '/v1/jams/door'].includes(url.pathname), async route => {
+    if (asleep) return route.abort();
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const response = await fetch(local + new URL(route.request().url()).pathname, { method: 'POST', headers: { 'content-type': 'application/json', origin: site }, body: route.request().postData() });
     await route.fulfill({ status: response.status, contentType: 'application/json', headers: cors, body: await response.text() });
@@ -64,9 +67,15 @@ async function person(browser, accounts, handle, port, view) {
     server.onmessage = event => socket.send(event.data);
     server.onclose = event => { void socket.close({ code: event.code === 1006 ? 1011 : event.code, reason: event.reason }).catch(() => {}); };
     socket.onMessage(message => { if (server.readyState === 1) server.send(message); else waiting.push(message); });
-    socket.onClose(() => server.close());
+    connections.add(server);
+    // an app that closes says why, and the server goes by it
+    socket.onClose(code => { connections.delete(server); if (code === undefined || code === 1005) server.close(); else server.close(code === 1000 || code >= 3000 ? code : 4001); });
   });
-  return { page, context, errors, async signIn(returnTo) {
+  return { page, context, errors,
+    /** The device goes to sleep: its connections end without the page saying it left, and nothing new gets through. */
+    sleep() { asleep = true; for (const connection of connections) connection.close(4001); connections.clear(); },
+    wake() { asleep = false; },
+    async signIn(returnTo) {
     await page.goto(site + '/login?return_to=' + encodeURIComponent(returnTo));
     await authorizeFixture(page, accounts, handle);
     await page.waitForURL(site + returnTo);
@@ -154,6 +163,42 @@ async function main() {
     await stranger.page.getByTestId('player-dock').getByRole('button', { name: 'Pause', exact: true }).click();
     await Promise.all([host, guest, stranger].map(({ page }) => silent(page)));
     console.log('a pause reached everyone');
+
+    const faces = (page, count, away) => page.waitForFunction(({ count, away }) => {
+      const list = document.querySelector(`ul[aria-label="${count} in this jam"]`);
+      return !!list && [...list.querySelectorAll('li')].filter(item => item.querySelector('small')?.textContent === 'away').length === away;
+    }, { count, away }, { timeout: 30_000 });
+    host.sleep();
+    await Promise.all([guest, stranger].map(({ page }) => faces(page, 3, 1)));
+    console.log('the host’s phone went to sleep: still in the jam, and away');
+    host.wake();
+    await Promise.all([host, guest, stranger].map(({ page }) => faces(page, 3, 0)));
+    console.log('it woke up: back, on another server too');
+
+    await stranger.page.getByRole('button', { name: 'leave jam' }).click();
+    await Promise.all([host, guest].map(({ page }) => faces(page, 2, 0)));
+    console.log('someone who leaves is gone, not away');
+
+    // the same account in a second window is one person, there until the last one leaves
+    const second = await guest.context.newPage();
+    await second.goto(link.href);
+    await second.getByRole('button', { name: /^(join|back to the jam)/ }).click();
+    await faces(second, 2, 0);
+    await second.getByRole('button', { name: 'leave jam' }).click();
+    await second.close();
+    await host.page.waitForTimeout(2_500);
+    await faces(host.page, 2, 0);
+    console.log('two windows of one account are one person, still there when one leaves');
+
+    // everyone's phone asleep: whoever is left is never told that nobody came
+    guest.sleep();
+    await faces(host.page, 2, 1);
+    assert.equal(await host.page.getByText('nobody else is here yet.').count(), 0);
+    guest.wake();
+    await faces(host.page, 2, 0);
+    await guest.page.getByRole('button', { name: 'leave jam' }).click();
+    await host.page.getByText('nobody else is here yet.').waitFor();
+    console.log('alone only once everyone has left');
     for (const { errors } of opened) assert.deepEqual(errors, []);
   } catch (error) {
     for (const [at, { page }] of opened.entries()) await page.screenshot({ path: `/tmp/jam-people-${at}.png` }).catch(() => {});

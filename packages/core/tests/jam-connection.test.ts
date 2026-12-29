@@ -99,6 +99,23 @@ test('two pending Jam queue additions build on their acknowledged predecessors',
   } finally { connection.close(); }
 });
 
+test('only leaving closes without a code; a connection given up to come back says so, and people who are away are named', async () => {
+  const codes: (number | undefined)[] = [], heard: unknown[] = [];
+  class Coded extends Socket { override close(code?: number) { codes.push(code); super.close(); } }
+  const sockets: Socket[] = [];
+  const connection = new JamConnection({ admit: async () => ({ ticket: 't', websocketUrl: 'wss://jam.invalid' }), socket: () => { sockets.push(new Coded()); return sockets.at(-1)!; },
+    onState: () => {}, onPhase: () => {}, onPeople: here => heard.push(here), onError: () => {} });
+  await connection.connect(); sockets[0].open(); sockets[0].receive({ type: 'state', state: base, serverTimeMs: 10_000 });
+  sockets[0].receive({ type: 'people', people: ['a', 'b'], count: 2, away: ['b'] });
+  sockets[0].receive({ type: 'people', people: ['a'], count: 1 });
+  assert.deepEqual(heard, [{ people: ['a', 'b'], count: 2, away: ['b'] }, { people: ['a'], count: 1 }]);
+  sockets[0].onerror?.call(sockets[0] as unknown as WebSocket, new Event('error'));
+  assert.deepEqual(codes, [4000]);
+  await connection.connect(); sockets[1].open();
+  connection.close();
+  assert.deepEqual(codes, [4000, undefined]);
+});
+
 test('an index edit cannot remove a different track after the queue changes', async () => {
   const { connection, socket, errors } = setup();
   try {

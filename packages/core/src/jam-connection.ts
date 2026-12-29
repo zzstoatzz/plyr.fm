@@ -58,8 +58,10 @@ export type PersonalQueueIntent = DurableQueueEdit
 
 export type PlaybackIntent = JamIntent | PersonalQueueIntent;
 export type Pending = PlaybackIntent & { id: string; epoch: string; expectedRevision: number; occurrence: number; expectedOutput?: string | null };
-/** `people` are DIDs, and names the first 50 of `count`. */
-export interface JamPeople { people: string[]; count: number; look?: JamLook }
+/** `people` are DIDs, and names the first 50 of `count`. `away` are those of them whose app isn't connected right now, like a phone that's asleep. */
+export interface JamPeople { people: string[]; count: number; away?: string[]; look?: JamLook }
+/** How many have their app connected, so could be hearing it now. */
+export const listening = (here: JamPeople) => here.count - (here.away?.length ?? 0);
 /** How a jam's page draws its people. The host picks for everyone. */
 export type JamLook = 'faces' | 'marbles';
 export type JamPhase = 'connecting' | 'connected' | 'reconnecting' | 'closed';
@@ -70,12 +72,17 @@ export interface JamSocket {
   onclose: WebSocket['onclose'];
   onerror: WebSocket['onerror'];
   send(value: string): void;
-  close(): void;
+  close(code?: number): void;
 }
+
+/** Closing with this says "back in a moment". Closing without a code is leaving. */
+const COMING_BACK = 4000;
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
+
+const names = (value: unknown): value is string[] => Array.isArray(value) && value.every(did => typeof did === 'string');
 
 export function isPersonalQueue(value: unknown, length: number): value is PersonalQueueState {
   if (!record(value) || !Number.isSafeInteger(value.explicitEnd) || typeof value.explicitEnd !== 'number' || value.explicitEnd < 0 || value.explicitEnd > length
@@ -201,10 +208,10 @@ export class JamConnection {
         const delay = Math.min(10_000, 250 * 2 ** this.reconnectAttempt++) * (0.5 + Math.random() * 0.5);
         this.reconnectTimer = setTimeout(() => void this.connect(), delay);
       };
-      this.drop = reason => { socket.close(); lost(0, reason); };
+      this.drop = reason => { socket.close(COMING_BACK); lost(0, reason); };
       socket.onopen = () => {
         opened = true;
-        if (this.closed || generation !== this.generation) { socket.close(); return; }
+        if (this.closed || generation !== this.generation) { if (this.closed) socket.close(); else socket.close(COMING_BACK); return; }
         this.lastMessageAt = this.now();
         this.snapshotTimer = setTimeout(() => this.drop?.('no state'), 8_000);
         this.ping();
@@ -225,8 +232,8 @@ export class JamConnection {
             return;
           }
           if (message.type === 'people') {
-            const { people, count, look } = message;
-            if (Array.isArray(people) && people.every(did => typeof did === 'string') && Number.isSafeInteger(count)) this.options.onPeople?.({ people, count: count as number, ...(look === 'faces' || look === 'marbles' ? { look } : {}) });
+            const { people, count, look, away } = message;
+            if (names(people) && Number.isSafeInteger(count)) this.options.onPeople?.({ people, count: count as number, ...(names(away) ? { away } : {}), ...(look === 'faces' || look === 'marbles' ? { look } : {}) });
             return;
           }
           if (typeof message.serverTimeMs === 'number') this.clock.observe(message.serverTimeMs);
@@ -263,7 +270,7 @@ export class JamConnection {
           }
         } catch { this.options.onError('could not read the jam update'); }
       };
-      socket.onerror = () => socket.close();
+      socket.onerror = () => socket.close(COMING_BACK);
       socket.onclose = event => lost(event?.code ?? 0, event?.reason ?? '');
     } catch (failure) {
       if (this.closed || generation !== this.generation) return;

@@ -163,7 +163,8 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
     const body = await ask('door', auth, host, key, headers);
     if (!('people' in body) || !Array.isArray(body.people) || !body.people.every(did => typeof did === 'string')
       || !('count' in body) || typeof body.count !== 'number') throw new PlainError('could not read this jam');
-    return { here: { people: body.people, count: body.count }, ...('track' in body && typeof body.track === 'string' ? { track: canonicalId(body.track) } : {}),
+    const away = 'away' in body && Array.isArray(body.away) ? body.away.filter(did => typeof did === 'string') : [];
+    return { here: { people: body.people, count: body.count, away }, ...('track' in body && typeof body.track === 'string' ? { track: canonicalId(body.track) } : {}),
       playing: 'playing' in body && body.playing === true };
   }
 

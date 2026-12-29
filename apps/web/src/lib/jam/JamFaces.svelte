@@ -11,6 +11,7 @@
 	const people = $derived(here.people);
 	const more = $derived(here.count - people.length);
 	const shape = $derived(faceSpots(people.length + (more > 0 ? 1 : 0), width, height));
+	const isAway = (did: string) => !!here.away?.includes(did);
 	const nameOf = (did: string) => did === me ? 'you' : faces[did]?.name ?? '';
 	$effect(() => { for (const did of people) lookUp(did); });
 </script>
@@ -20,12 +21,12 @@
 		{#each people as did, at (did)}
 			{@const spot = shape.spots[at]}
 			<li style:transform="translate({spot.x}px, {spot.y}px) translate(-50%, -50%)">
-				<div class="person" class:big={shape.size > 220}>
+				<div class="person" class:big={shape.size > 220} class:away={isAway(did)}>
 					{#if faces[did]?.avatar}<span class="glow" aria-hidden="true"><Artwork src={faces[did].avatar} fallbackIcon="user" eager /></span>{/if}
 					<span class="face" style:--tint={faceTint(did).join(' ')}>
 						{#if faces[did]?.avatar}<Artwork src={faces[did].avatar} fallbackIcon="user" eager />{:else}<span class="letter" style:font-size="{shape.size * 0.42}px" aria-hidden="true">{[...(faces[did]?.name ?? nameOf(did)).replace(/^@/, '')][0] ?? ''}</span>{/if}
 					</span>
-					<span class="name" class:gone={bare}><span class="truncate">{nameOf(did) || 'someone'}</span>{#if did === host && shape.size > 110}<small>host</small>{/if}</span>
+					<span class="name" class:gone={bare}><span class="truncate">{nameOf(did) || 'someone'}</span>{#if isAway(did)}<small>away</small>{:else if did === host && shape.size > 110}<small>host</small>{/if}</span>
 				</div>
 			</li>
 		{/each}
@@ -44,6 +45,8 @@
 	.face::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22), inset 0 0 0 1px rgb(0 0 0 / 0.08); }
 	/* their own colors, spilling onto the page */
 	.glow { position: absolute; top: calc(var(--size) * 0.07); filter: blur(calc(var(--size) * 0.12)) saturate(1.5); opacity: 0.55; }
+	/* their app isn't connected, like a phone that's asleep */
+	.away :is(.face, .glow) { filter: saturate(0.25); opacity: 0.45; box-shadow: none; }
 	.letter { place-self: center; color: #fff; font-weight: 700; line-height: 1; }
 	.rest { place-content: center; background: var(--raised); color: var(--text); font-weight: 700; }
 	.name { position: relative; display: flex; align-items: baseline; justify-content: center; gap: 0.35rem; max-width: 100%; height: 1.9rem; padding-top: 0.5rem; font-size: var(--t-14); font-weight: 650; line-height: 1.2; }
