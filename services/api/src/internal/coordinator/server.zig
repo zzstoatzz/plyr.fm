@@ -239,7 +239,7 @@ const Context = struct {
             const now = try self.people.vouch(a, room, entry.value_ptr.items);
             try next.put(a, room, now);
             const same = if (told.get(room)) |before| before.eql(now) else false;
-            const body = try std.json.Stringify.valueAlloc(a, .{ .type = "people", .people = now.people, .count = now.count }, .{});
+            const body = try std.json.Stringify.valueAlloc(a, .{ .type = "people", .people = now.people, .count = now.count, .look = now.look }, .{});
             self.mutex.lockUncancelable(self.io);
             defer self.mutex.unlock(self.io);
             for (self.peers.items) |peer| if (std.mem.eql(u8, peer.ticket.admission.room, room) and !(same and peer.greeted)) {
@@ -257,6 +257,7 @@ const Context = struct {
             const quiet = idle(now, peer.last_message_ms.load(.monotonic));
             if (now >= peer.ticket.admission.expires_ms or quiet) {
                 if (quiet) peer.idle.store(true, .monotonic);
+                if (peer.goodbye.len == 0) peer.goodbye = if (quiet) "quiet" else "pass ran out";
                 peer.stop();
             }
         }
@@ -334,6 +335,8 @@ const Peer = struct {
     greeted: bool = false,
     /// stopped for going quiet, not for closing
     idle: std.atomic.Value(bool) = .init(false),
+    /// said on the way out, so they know at once and come straight back; without it a proxy sits on the news for seconds
+    goodbye: []const u8 = "",
 
     fn enqueue(self: *Peer, body: []const u8) void {
         const io = self.context.io;
@@ -370,6 +373,7 @@ const Peer = struct {
             while (!self.stopped and self.count == 0) self.changed.waitUncancelable(io, &self.mutex);
             if (self.stopped) {
                 self.mutex.unlock(io);
+                if (self.goodbye.len > 0) self.conn.writeClose(.{ .reason = self.goodbye }) catch {};
                 return;
             }
             const body = self.outbox[0].?;
@@ -450,6 +454,11 @@ const Handler = struct {
             peer.enqueue(current);
             const body = try std.json.Stringify.valueAlloc(a, .{ .type = "pong", .id = auth.string(value, "id") orelse "", .serverTimeMs = snapshot.serverTimeMs, .clientTimeMs = if (value == .object) value.object.get("clientTimeMs") else null }, .{});
             peer.enqueue(body);
+            return;
+        }
+        if (peer.ticket.client == null and std.mem.eql(u8, auth.string(value, "type") orelse "", "look")) {
+            const look = std.meta.stringToEnum(jam_people.Look, auth.string(value, "look") orelse "") orelse return;
+            if (std.mem.eql(u8, peer.ticket.admission.actor, peer.ticket.admission.host)) try context.people.pick(a, peer.ticket.admission.room, look);
             return;
         }
         const command = try std.json.parseFromValueLeaky(model.Command, a, value, .{ .ignore_unknown_fields = true });
@@ -568,10 +577,11 @@ const Handler = struct {
             };
         }
         const personal_join = std.mem.eql(u8, url, "/v1/playback/join");
+        const door_request = std.mem.eql(u8, url, "/v1/jams/door");
         const settings = std.mem.eql(u8, url, "/v1/preferences");
         const terms_request = std.mem.eql(u8, url, "/v1/terms");
         const grants_request = std.mem.eql(u8, url, "/v1/sign-in-grants");
-        if (!std.mem.eql(u8, method, "POST") or (!personal_join and !settings and !terms_request and !grants_request and !std.mem.eql(u8, url, "/v1/jams/join")) or body.len > (if (personal_join) @as(usize, 63 * 1024) else 60 * 1024)) return http(conn, a, 404, "{}", origin);
+        if (!std.mem.eql(u8, method, "POST") or (!personal_join and !settings and !terms_request and !grants_request and !door_request and !std.mem.eql(u8, url, "/v1/jams/join")) or body.len > (if (personal_join) @as(usize, 63 * 1024) else 60 * 1024)) return http(conn, a, 404, "{}", origin);
         if (context.admissions.fetchAdd(1, .acq_rel) >= max_admissions) {
             _ = context.admissions.fetchSub(1, .acq_rel);
             return http(conn, a, 503, "{}", origin);
@@ -603,7 +613,7 @@ const Handler = struct {
                 else => 503,
             }, "{}", origin);
         };
-        join(conn, a, body, origin, context, personal_join) catch |err| {
+        (if (door_request) door(conn, a, body, origin, context) else join(conn, a, body, origin, context, personal_join)) catch |err| {
             traced.failed(err);
             std.log.warn("Jam admission failed: {s}", .{@errorName(err)});
             const result = std.json.Stringify.valueAlloc(a, .{ .@"error" = .{ .message = if (personal_join) "Could not open your queue" else switch (err) {
@@ -696,6 +706,28 @@ fn termsStatus(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, or
         std.log.info("terms {s} accepted ({s})", .{ version, @tagName(request.source) });
     }
     http(conn, a, 200, try std.json.Stringify.valueAlloc(a, try store.status(a, owner.actor), .{}), origin);
+}
+
+/// Who is in a jam and what's on, for someone it lets in who hasn't come in yet. It asks for the same proof as joining.
+fn door(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context) !void {
+    const Request = struct { host: []const u8, key: []const u8, serviceToken: []const u8, delegationToken: []const u8 };
+    const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return error.InvalidRequest,
+    };
+    const admission = try auth.admit(a, context.io, context.auth_config, request.host, request.key, request.serviceToken, request.delegationToken);
+    // a jam that went quiet long enough to leave Redis is over until its host is back
+    var snapshot = (try context.store.read(a, admission.room)) orelse return error.RoomNotStarted;
+    defer snapshot.deinit();
+    const state = snapshot.state;
+    if (state.personal != null) return error.AccessDenied;
+    const here = try context.people.vouch(a, admission.room, &.{});
+    http(conn, a, 200, try std.json.Stringify.valueAlloc(a, .{
+        .people = here.people,
+        .count = here.count,
+        .track = if (state.index < state.queue.len) state.queue[state.index].id else null,
+        .playing = state.playing,
+    }, .{}), origin);
 }
 
 fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context, personal_join: bool) !void {
