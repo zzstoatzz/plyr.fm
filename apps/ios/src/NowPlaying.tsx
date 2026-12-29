@@ -291,7 +291,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
               </View>
               {!player.live && <PlayingElsewhereBar openList={() => setPlayOn(true)} />}
               <View style={styles.utilities}>
-                {!player.privatePlayback && !isBroadcast(track) && <View style={styles.utility}><TrackLikes key={track.id} track={track} iconOnly returnTo={returnTo} /></View>}
+                {!player.privatePlayback && !isBroadcast(track) && <View style={styles.utility}><TrackLikes key={track.id} track={track} beside returnTo={returnTo} /></View>}
                 {showComments && <View style={styles.utility}><Pressable testID="comments-toggle" accessibilityRole="button" accessibilityState={{ selected: commentsOpen }}
                   accessibilityLabel={commentsOpen ? 'Show the cover' : `Show comments (${comments.comments.length})`} onPress={() => setCommentsOpen(open => !open)} style={styles.commentCount}>
                   {({ hovered }: { pressed: boolean; hovered?: boolean }) => {

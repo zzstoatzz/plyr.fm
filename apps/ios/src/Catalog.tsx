@@ -125,7 +125,7 @@ function TrackDetail({ id: opened, onPlay, onEnqueue, trackActions }: {
   return <>
     <TrackPresentation track={track}
       controls={<>
-        <View style={{ flex: 1, alignItems: 'center' }}><TrackLikes compact track={track} /></View>
+        <View style={{ flex: 1, alignItems: 'center' }}><TrackLikes faces={3} track={track} /></View>
         <View style={{ flex: 1, alignItems: 'center' }}><PlayerControl primary large glow={playing} icon={playing ? PauseIcon : PlayIcon}
           label={playing ? 'Pause' : 'Play'}
           busy={state === 'starting'}

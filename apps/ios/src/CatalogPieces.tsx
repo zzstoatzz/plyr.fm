@@ -241,7 +241,7 @@ export function Cover({ uri, size = 48, round = false, radius = 8, instant = fal
 export function Row({
   title, subtitle, meta, image, href, onPress, action, round = false, onNavigate, rowRef, explicit = false,
 }: {
-  title: string; explicit?: boolean; subtitle?: string | null; meta?: string; image?: string | null; action?: ReactNode; round?: boolean; onNavigate?: () => void;
+  title: string; explicit?: boolean; subtitle?: string | null; meta?: ReactNode; image?: string | null; action?: ReactNode; round?: boolean; onNavigate?: () => void;
   rowRef?: Ref<ViewInstance>;
 } & ({ href: Href; onPress?: never } | { href?: never; onPress: () => void })) {
   const colors = useAppearance();
@@ -254,7 +254,7 @@ export function Row({
         {explicit && <ExplicitMark size={compact ? 12 : 14} />}
       </View>
       {subtitle ? <Text numberOfLines={1} style={{ color: colors.muted, fontFamily: colors.fontFamily, fontSize: (compact ? 12.5 : 14) * colors.scale }}>{subtitle}</Text> : null}
-      {meta ? <Text numberOfLines={1} style={{ color: colors.faint, fontFamily: colors.fontFamily, fontSize: 12 * colors.scale }}>{meta}</Text> : null}
+      {meta}
     </View>
   </Pressable>;
   return <View ref={rowRef} style={compact ? styles.compactRow : [styles.row, cardSurface(colors)]}>

@@ -4,14 +4,14 @@ import { GestureDetector } from 'react-native-gesture-handler';
 import type { Track } from '@plyr/next-core/api';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { useAppearance } from './appearance';
-import { artistName, Row, trackMeta, type Play } from './CatalogPieces';
+import { artistName, Row, type Play } from './CatalogPieces';
 import { formatDuration } from './home-state';
 import { PlayGlyph as PlayIcon } from './PlayerGlyph';
 import { PlayingWave } from './PlayingWave';
 import { useTrackPlayback } from './playback-context';
 import { Text } from './Text';
 import { useTrackPress } from './TrackPress';
-import { useTrackLike } from './likes';
+import { TrackStats } from './TrackLikes';
 import { useGatedWarm } from './gated-warm';
 import { useAuth } from './auth';
 import { useBlocked } from './moderation/blocking';
@@ -27,7 +27,6 @@ export function TrackRows({ tracks: all, onPlay }: { tracks: Track[]; onPlay: Pl
 
 function TrackRow({ track, onPlay }: { track: Track; onPlay: () => void }) {
   const { row, hold, menu } = useTrackPress(track);
-  const { count } = useTrackLike(track);
   // a gated row on screen is resolved ahead, so pressing it only fetches audio
   useGatedWarm(track, !!useAuth().agent);
   return <>
@@ -36,7 +35,7 @@ function TrackRow({ track, onPlay }: { track: Track; onPlay: () => void }) {
       title={track.metadata.title}
       explicit={isExplicit(track)}
       subtitle={artistName(track)}
-      meta={trackMeta(track, count)}
+      meta={<TrackStats track={track} />}
       image={trackArtwork(track)}
       action={<RowPlay track={track} onPress={onPlay} />}
     /></View></GestureDetector>
