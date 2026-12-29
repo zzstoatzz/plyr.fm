@@ -26,6 +26,11 @@ pub fn player(user_agent: ?[]const u8, origin: ?[]const u8) ?Player {
 
 const crawlers = [_][]const u8{ "bot", "crawler", "spider", "headless", "lightpanda", "externalagent", "webindexer" };
 
+pub fn isCrawler(user_agent: []const u8) bool {
+    for (crawlers) |word| if (std.ascii.findIgnoreCase(user_agent, word) != null) return true;
+    return false;
+}
+
 /// A result borrows from the headers or from `buffer`.
 pub fn identify(buffer: *[max_name]u8, user_agent: ?[]const u8, origin: ?[]const u8) App {
     const agent = user_agent orelse "";
@@ -35,7 +40,7 @@ pub fn identify(buffer: *[max_name]u8, user_agent: ?[]const u8, origin: ?[]const
         if (std.mem.eql(u8, digits, "1")) return .{ .name = "development" };
         return .{ .name = "iphone", .build = if (digits.len > 0 and digits.len <= 8) digits else null };
     }
-    for (crawlers) |word| if (std.ascii.findIgnoreCase(agent, word) != null) return .{ .name = "crawler" };
+    if (isCrawler(agent)) return .{ .name = "crawler" };
     if (origin) |value| if (site(value)) |host| {
         if (std.mem.eql(u8, host, "localhost") or std.mem.eql(u8, host, "127.0.0.1")) return .{ .name = "development" };
         if (!std.mem.eql(u8, host, "plyr.fm") and !std.mem.endsWith(u8, host, ".plyr.fm")) return .{ .name = lower(buffer, host) orelse "other" };

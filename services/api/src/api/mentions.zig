@@ -7,6 +7,7 @@ const Exchange = @import("exchange.zig").Exchange;
 const response = @import("response.zig");
 const query = @import("../internal/http/query.zig");
 const get_track = @import("../internal/application/get_track.zig");
+const client_app = @import("../internal/client_app.zig");
 const track_mentions = @import("../internal/application/track_mentions.zig");
 const TrackStore = @import("../internal/index/track_store.zig").TrackStore;
 
@@ -28,7 +29,8 @@ pub fn trackMentions(
         .internal_error => return response.apiError(request, .internal_error, request_id, cors),
         .unavailable => return response.apiError(request, .service_unavailable, request_id, cors),
     };
-    const list = if (mentions) |shared| try track_mentions.forTrack(shared, allocator, io, collection, track) else "[]";
+    const asker: track_mentions.Asker = if (client_app.isCrawler(request.header("user-agent") orelse "")) .crawler else .person;
+    const list = if (mentions) |shared| try track_mentions.forTrack(shared, allocator, io, collection, track, asker) else "[]";
     const body = try allocator.print("{{\"mentions\":{s}}}", .{list});
     try response.json(request, .ok, body, request_id, cors);
 }

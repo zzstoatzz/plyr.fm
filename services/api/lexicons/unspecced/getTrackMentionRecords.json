@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "The records behind getTrackMentions' counts, newest first. Only the newest 1000 of a collection are listed. Read from constellation and kept for an hour. A page of blog posts (site.standard.document, one item per record) holds at most 10.",
+      "description": "The records behind getTrackMentions' counts, newest first. Only the newest 1000 of a collection are listed. Read from constellation and kept for a few minutes. A page of blog posts (site.standard.document, one item per record) holds at most 10.",
       "parameters": {
         "type": "params",
         "properties": {

@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "How many records in other apps point at the track (by its AT-URI, its plyr.fm link or its embedded player), per collection and the app that wrote them, most first. Counts come from constellation (https://constellation.microcosm.blue), are kept for an hour, and are an empty list when it can't be read. plyr.fm's own collections are left out. getTrackMentionRecords lists the records.",
+      "description": "How many records in other apps point at the track (by its AT-URI, its plyr.fm link or its embedded player), per collection and the app that wrote them, most first. Counts come from constellation (https://constellation.microcosm.blue), are kept for a few minutes, and are an empty list when it can't be read. plyr.fm's own collections are left out. getTrackMentionRecords lists the records.",
       "parameters": {
         "type": "params",
         "properties": {

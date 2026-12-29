@@ -2,12 +2,14 @@
 //! post, a DJ set), counted per collection. The counts come from
 //! constellation (https://constellation.microcosm.blue), a public backlink
 //! index run on one small machine, so plyr asks it from here and never from
-//! browsers: once per track per hour, at most two at a time, with a user
-//! agent naming plyr.fm and how to reach it. Older counts answer while they are
-//! read again on the side. With none kept, the counts answer an empty list when
-//! anything goes wrong. The records behind one count are read only when
-//! someone opens them, or when the count is too small to trust or to need a
-//! list (see `refine`).
+//! browsers: once per track every two minutes and only while people look at it,
+//! at most two at a time, with a user agent naming plyr.fm and how to reach it.
+//! Crawlers are most of the asking and never cause a read. Counts a few minutes
+//! old answer while they are read again on the side; older ones are read again
+//! first, so a post shows up for whoever follows it here. With none kept, the
+//! counts answer an empty list when anything goes wrong. The records behind one
+//! count are read only when someone opens them, or when the count is too small
+//! to trust or to need a list (see `refine`).
 //!
 //! No app is named here: whatever links a track is counted under the app whose
 //! record it is (see `appOf`). A blog post's title and page are read from its
@@ -21,11 +23,16 @@ const TextCache = @import("../space/text_cache.zig").TextCache;
 pub const constellation_url = "https://constellation.microcosm.blue";
 pub const slingshot_url = "https://slingshot.microcosm.blue";
 pub const user_agent = "plyr.fm (+https://plyr.fm; @plyr.fm)";
-pub const ttl_seconds: i64 = 60 * 60;
-/// how long past that an old count still answers, while it is read again
+/// how long links are used without asking again
+pub const ttl_seconds: i64 = 2 * 60;
+/// how long past that they still answer at once, while they are read again
+const aside_seconds: i64 = 8 * 60;
+/// how long past `ttl_seconds` they answer when they can't be read again
 const stale_seconds: i64 = 24 * 60 * 60;
 /// a failed or skipped read is not asked again for this long
-pub const retry_seconds: i64 = 10 * 60;
+pub const retry_seconds: i64 = 5 * 60;
+/// titles and pages of blog posts, which rarely change
+const document_seconds: i64 = 60 * 60;
 const max_in_flight = 2;
 const max_response_bytes = 256 * 1024;
 const page_size = 100;
@@ -160,19 +167,26 @@ const Subject = struct {
     }
 };
 
-/// The kept JSON array of mentions for `track`, read from constellation
-/// when nothing is kept. Never fails for constellation's sake: a failed or
-/// skipped read keeps and answers what was there, or `[]`, for `retry_seconds`.
-pub fn forTrack(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collection: []const u8, track: track_domain.Track) ![]const u8 {
+pub const Asker = enum { person, crawler };
+
+/// The JSON array of mentions for `track`, kept or read from constellation.
+/// Never fails for constellation's sake: a failed or skipped read keeps and
+/// answers what was there, or `[]`, for `retry_seconds`. A crawler gets what is
+/// kept: Bluesky's opens a track's page as someone writes a post about it, and
+/// a read then would keep the counts from just before the post.
+pub fn forTrack(self: *Mentions, allocator: std.mem.Allocator, io: std.Io, collection: []const u8, track: track_domain.Track, asker: Asker) ![]const u8 {
     const subject: Subject = .of(collection, track);
     const now = std.Io.Clock.real.now(io).toSeconds();
-    if (try self.summaries.getStale(allocator, subject.uri, now, stale_seconds)) |kept| {
-        if (kept.stale) {
-            // kept anew first, so one side read runs however many ask
-            self.summaries.put(subject.uri, kept.text, now + retry_seconds, now);
-            readAside(self, subject, now);
-        }
-        return kept.text;
+    const recent = try self.summaries.getStale(allocator, subject.uri, now, aside_seconds);
+    const kept = recent orelse try self.summaries.getStale(allocator, subject.uri, now, stale_seconds);
+    if (asker == .crawler) return if (kept) |found| found.text else "[]";
+    if (kept) |found| {
+        if (!found.stale) return found.text;
+        // kept anew first, so one read runs however many ask
+        self.summaries.put(subject.uri, found.text, now + retry_seconds, now);
+        if (recent == null) return try read(self, allocator, subject, now) orelse found.text;
+        readAside(self, subject, now);
+        return found.text;
     }
     if (try read(self, allocator, subject, now)) |body| return body;
     self.summaries.put(subject.uri, "[]", now + retry_seconds, now);
@@ -433,7 +447,7 @@ const Document = struct { title: ?[]const u8 = null, url: ?[]const u8 = null };
 /// again after `retry_seconds`.
 fn documentOf(self: *Mentions, allocator: std.mem.Allocator, uri: []const u8, now: i64) !Document {
     if (try self.documents.get(allocator, uri, now)) |kept| return std.json.parseFromSliceLeaky(Document, allocator, kept, .{});
-    var kept_for = ttl_seconds;
+    var kept_for = document_seconds;
     const document = readDocument(self, allocator, uri, now) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => failed: {
@@ -452,7 +466,7 @@ fn readDocument(self: *Mentions, allocator: std.mem.Allocator, uri: []const u8, 
     if (!std.mem.startsWith(u8, site, "at://")) return .{ .title = describe(post, null).title, .url = try pageUrl(allocator, site, text(post, "path")) };
     const base = try self.documents.get(allocator, site, now) orelse read: {
         const address = text(try readRecord(self, allocator, site), "url") orelse return describe(post, null);
-        self.documents.put(site, address, now + ttl_seconds, now);
+        self.documents.put(site, address, now + document_seconds, now);
         break :read address;
     };
     return describe(post, try pageUrl(allocator, base, text(post, "path")));
@@ -816,32 +830,50 @@ test "reads share a connection, and old counts answer while they are read again"
     track.record.uri = "at://did:plc:a/fm.plyr.track/3k";
     track.id = "3k";
     track.legacy_id = 76;
-    const first = try forTrack(&mentions, arena, io, "fm.plyr.track", track);
+    const first = try forTrack(&mentions, arena, io, "fm.plyr.track", track, .person);
     try std.testing.expectEqualStrings("[{\"collection\":\"app.bsky.feed.post\",\"app\":\"app.bsky\",\"count\":515}]", first);
-    try std.testing.expectEqualStrings(first, try forTrack(&mentions, arena, io, "fm.plyr.track", track));
+    try std.testing.expectEqualStrings(first, try forTrack(&mentions, arena, io, "fm.plyr.track", track, .person));
     try std.testing.expectEqual(@as(u32, 5), index.reads.load(.acquire));
     try std.testing.expectEqual(@as(u32, 1), index.connections.load(.acquire));
 
-    // an hour later
+    // a few minutes later
     const now = std.Io.Clock.real.now(io).toSeconds();
     mentions.summaries.put(track.record.uri, first, now - 1, now);
     mentions.sources.forget(track.record.uri);
-    for (0..3) |_| try std.testing.expectEqualStrings(first, try forTrack(&mentions, arena, io, "fm.plyr.track", track));
+    for (0..3) |_| try std.testing.expectEqualStrings(first, try forTrack(&mentions, arena, io, "fm.plyr.track", track, .person));
     for (0..200) |_| {
-        if (!std.mem.eql(u8, first, try forTrack(&mentions, arena, io, "fm.plyr.track", track))) break;
+        if (!std.mem.eql(u8, first, try forTrack(&mentions, arena, io, "fm.plyr.track", track, .person))) break;
         try io.sleep(.fromMilliseconds(10), .awake);
     }
-    try std.testing.expectEqualStrings("[{\"collection\":\"app.bsky.feed.post\",\"app\":\"app.bsky\",\"count\":540}]", try forTrack(&mentions, arena, io, "fm.plyr.track", track));
+    try std.testing.expectEqualStrings("[{\"collection\":\"app.bsky.feed.post\",\"app\":\"app.bsky\",\"count\":540}]", try forTrack(&mentions, arena, io, "fm.plyr.track", track, .person));
     try std.testing.expectEqual(@as(u32, 10), index.reads.load(.acquire));
     try std.testing.expectEqual(@as(u32, 1), index.connections.load(.acquire));
     while (mentions.in_flight.load(.acquire) != 0) try io.sleep(.fromMilliseconds(1), .awake);
 
+    // a crawler never causes a read, whatever is kept
+    var unseen = track;
+    unseen.record.uri = "at://did:plc:a/fm.plyr.track/3m";
+    const current = try forTrack(&mentions, arena, io, "fm.plyr.track", track, .person);
+    mentions.summaries.put(track.record.uri, current, now - aside_seconds - 1, now);
+    try std.testing.expectEqualStrings(current, try forTrack(&mentions, arena, io, "fm.plyr.track", track, .crawler));
+    try std.testing.expectEqualStrings("[]", try forTrack(&mentions, arena, io, "fm.plyr.track", unseen, .crawler));
+    try std.testing.expectEqual(@as(u32, 10), index.reads.load(.acquire));
+    // and leaves nothing behind for the person who comes next
+    try std.testing.expectEqual(null, try mentions.summaries.getStale(arena, unseen.record.uri, now, stale_seconds));
+
+    // counts from longer ago are read again before they answer
+    mentions.sources.forget(track.record.uri);
+    try std.testing.expectEqualStrings("[{\"collection\":\"app.bsky.feed.post\",\"app\":\"app.bsky\",\"count\":565}]", try forTrack(&mentions, arena, io, "fm.plyr.track", track, .person));
+    try std.testing.expectEqual(@as(u32, 15), index.reads.load(.acquire));
+
     // when constellation is gone, the old counts stay
-    const last = try forTrack(&mentions, arena, io, "fm.plyr.track", track);
+    const last = try forTrack(&mentions, arena, io, "fm.plyr.track", track, .person);
     mentions.url = "http://127.0.0.1:1";
     mentions.summaries.put(track.record.uri, last, now - 1, now);
     mentions.sources.forget(track.record.uri);
     try std.testing.expectEqual(null, try read(&mentions, arena, .of("fm.plyr.track", track), now));
+    mentions.summaries.put(track.record.uri, last, now - aside_seconds - 1, now);
+    try std.testing.expectEqualStrings(last, try forTrack(&mentions, arena, io, "fm.plyr.track", track, .person));
     try std.testing.expectEqualStrings(last, (try mentions.summaries.getStale(arena, track.record.uri, now, stale_seconds)).?.text);
 }
 
