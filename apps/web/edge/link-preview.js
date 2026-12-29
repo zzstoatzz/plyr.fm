@@ -237,6 +237,15 @@ const isOpen = (track) => ['public', 'unlisted'].includes(track.access?.visibili
 
 const embeddable = (track) => isOpen(track) && !isAdult(track);
 
+// the file Messages and others play inside the preview. ours first, wherever it's kept: uploads since
+// the 2026-12 switch are on media.plyr.fm, older ones on audio.plyr.fm or behind api.plyr.fm.
+// a page never names the file of a track whose artist turned downloads off
+function previewAudio(track) {
+  if (!embeddable(track) || ['off', 'supporters'].includes(track.access.download_policy)) return null;
+  const files = (track.media?.origins || []).filter((o) => o.url.startsWith('https://'));
+  return files.find((o) => /^https:\/\/(audio|media|api)\.plyr\.fm\//.test(o.url)) || files[0] || null;
+}
+
 // the same rule as packages/core/src/artist-name.ts, which this unbundled file can't import
 export function artistName(track) {
   const { did, profile } = track.artist;
@@ -304,7 +313,7 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
     const artist = artistName(track);
     const path = `/track/${track.legacy_id || track.id}`;
     const length = duration(track.metadata.duration_seconds);
-    const audio = embeddable(track) ? track.media?.origins?.find((o) => /^https:\/\/audio\.plyr\.fm\//.test(o.url)) : null;
+    const audio = previewAudio(track);
     return {
       type: 'music.song',
       title: `${track.metadata.title} by ${artist}`,
@@ -580,9 +589,7 @@ export async function oembed(requestUrl, api) {
     type: 'rich',
     provider_name: SITE_NAME,
     provider_url: origin,
-    title: card.title,
-    author_name: card.author.name,
-    author_url: card.author.url,
+    title: card.title, // says who made it; an author_name too makes Messages show the name twice
     width,
     height,
     html: `<iframe src="${escape(origin + embedPath)}" width="${width}" height="${height}" frameborder="0" allow="autoplay; encrypted-media" style="border-radius: 8px;"></iframe>`,

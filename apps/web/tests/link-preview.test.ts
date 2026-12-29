@@ -99,6 +99,24 @@ test('a track card names the track, artist, length and album, at its canonical l
   assert.equal(card.oembed, 'https://plyr.fm/track/1667');
 });
 
+test('an open track plays inside the preview wherever its file is kept, unless downloads are off', async () => {
+  const old = 'https://audio.plyr.fm/audio/d49.mp3', upload = 'https://media.plyr.fm/media/57a9/dc8c', copy = 'https://media.plyr.fm/audio/bafk';
+  const viaApi = 'https://api.plyr.fm/audio/432e', elsewhere = 'https://artist.example/song.mp3';
+  const audio = async (urls: string[], download_policy = 'open') => {
+    const access = { visibility: 'public', gate: null, space_uri: null, download_policy };
+    const media = { origins: urls.map((url) => ({ url, media_type: 'mp3' })) };
+    const card = await preview(new URL('https://plyr.fm/track/1667'), api({ track: async () => track({ access, media }) }));
+    assert.equal(headTags(card, 'https://plyr.fm/previews/home.jpg').includes('og:audio'), Boolean(card.audio));
+    return card.audio?.url ?? null;
+  };
+  for (const url of [old, upload, copy, viaApi, elsewhere]) assert.equal(await audio([url]), url);
+  assert.equal(await audio([elsewhere, copy]), copy, 'our copy first');
+  assert.equal(await audio(['http://artist.example/song.mp3']), null);
+  assert.equal(await audio([]), null);
+  assert.equal(await audio([old], 'ask'), old);
+  for (const policy of ['off', 'supporters']) assert.equal(await audio([viaApi], policy), null, policy);
+});
+
 test('labeled and gated tracks carry no audio or embed, and a labeled one hides its cover', async () => {
   const adult = await preview(new URL('https://plyr.fm/track/1667'), api({ track: async () => track({ moderation: { self_labels: ['sexual'], operator_labels: [] } }) }));
   const drawn = await adult.picture();
@@ -208,8 +226,8 @@ test('oembed answers tracks, albums and production album links, never gated trac
   const one = await oembed(new URL('https://plyr.fm/oembed?url=' + encodeURIComponent('https://plyr.fm/track/1667')), api());
   assert.equal(one.status, 200);
   assert.equal(one.body.type, 'rich');
-  assert.equal(one.body.author_name, 'Warklo');
-  assert.equal(one.body.author_url, 'https://plyr.fm/u/warklo.test');
+  assert.equal(one.body.title, 'bolloré <est> ton "ennemi" by Warklo');
+  assert.equal('author_name' in one.body, false, 'the title already names the artist');
   assert.equal(one.body.height, 165);
   assert.match(one.body.html, /src="https:\/\/plyr\.fm\/embed\/track\/1667"/);
   const legacy = await oembed(new URL('https://plyr.fm/oembed?maxheight=9999&url=' + encodeURIComponent('https://plyr.fm/u/warklo.test/album/etudes-pour-dac')), api());
