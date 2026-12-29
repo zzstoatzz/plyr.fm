@@ -33,7 +33,8 @@ pub const keep_days = 30;
 pub const PostgresServedFilesStore = struct {
     pool: *pg.Pool,
 
-    /// Files whose tracks and state disagree, those waiting to be served first.
+    /// Files whose tracks and state disagree: those someone waits to hear again, then
+    /// those that went private, then new ones. A long import can't keep a file open.
     /// Allocations belong to `allocator` (use an arena per batch).
     pub fn due(self: PostgresServedFilesStore, allocator: std.mem.Allocator, now_us: i64, limit: u32) Error![]const []const u8 {
         const conn = self.pool.acquire() catch return error.StoreUnavailable;
@@ -208,7 +209,7 @@ fn disagreeing(comptime column: []const u8, comptime filter: []const u8) []const
 
 const due_query = disagreeing("u.file_key", "") ++ "\n" ++
     \\  AND GREATEST(c.failed_at_us, o.failed_at_us, 0) <= $1
-    \\ORDER BY u.used AND c.file_key IS NOT NULL DESC, u.used DESC, GREATEST(c.failed_at_us, o.failed_at_us, 0), u.file_key
+    \\ORDER BY (u.used AND c.file_key IS NOT NULL) DESC, u.used, GREATEST(c.failed_at_us, o.failed_at_us, 0), u.file_key
     \\LIMIT $2
 ;
 
@@ -555,6 +556,22 @@ test "a file is served exactly while a public track may use it" {
     try f.sweep();
     try std.testing.expect(fake.serves("audio/" ++ cid_a));
     try std.testing.expect(!try f.hidden("at://did:a/c/1"));
+
+    // among many new files, one that went private closes first
+    try f.publish("did:b", "3", null, "b" ++ @as([58]u8, @splat('a' + 3)));
+    try f.publish("did:b", "4", null, "b" ++ @as([58]u8, @splat('a' + 4)));
+    try f.delete("did:a", "1");
+    {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        const due = try f.store.due(arena.allocator(), f.now_us, 20);
+        try std.testing.expectEqual(@as(usize, 3), due.len);
+        try std.testing.expectEqualStrings("audio/" ++ cid_a, due[0]);
+    }
+    try f.publish("did:a", "1", null, cid_a);
+    try f.delete("did:b", "3");
+    try f.delete("did:b", "4");
+    try f.sweep();
 
     // the account goes and comes back
     try f.account("did:a", false);
