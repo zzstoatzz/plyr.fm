@@ -14,9 +14,13 @@ from plyrfm import (
     uri_from_id,
 )
 from plyrfm._internal.ids import parse_ref
+from plyrfm._internal.images import picture_only
 from plyrfm._internal.types import Track
 
 from tests.fakes import API, DID, OTHER, Fake, track
+
+# shared with packages/core, which does the same to a cover
+IMAGES = Path(__file__).parents[2] / "core/tests/fixtures/images"
 
 
 def client(fake: Fake, signed_in: bool = True) -> PlyrClient:
@@ -77,7 +81,7 @@ def test_upload_writes_to_your_pds(fake: Fake, tmp_path: Path) -> None:
     song = tmp_path / "song.mp3"
     song.write_bytes(b"ID3" + b"\0" * 64)
     cover = tmp_path / "cover.png"
-    cover.write_bytes(b"\x89PNG")
+    cover.write_bytes((IMAGES / "shot.png").read_bytes())
     w = client(fake).tracks.upload(song, " title ", tags=["ambient", " "], image=cover, album="lp")
     assert w.status == "indexed"
     assert w.uri.startswith(f"at://{DID}/fm.plyr.track/")
@@ -88,7 +92,25 @@ def test_upload_writes_to_your_pds(fake: Fake, tmp_path: Path) -> None:
     assert record["tags"] == ["ambient"]
     assert record["audioBlob"]["mimeType"] == "audio/mpeg"
     assert record["imageBlob"]["mimeType"] == "image/png"
+    sent = [r.content for r in fake.calls if r.url.path.endswith("uploadBlob")]
+    assert (IMAGES / "clean/shot.png").read_bytes() in sent
     assert "awaitRecord" in fake.paths()[-1]
+
+
+@pytest.mark.parametrize("name", sorted(p.name for p in IMAGES.glob("*.*")))
+def test_a_cover_keeps_only_what_draws_it(name: str) -> None:
+    clean = (IMAGES / "clean" / name).read_bytes()
+    assert picture_only((IMAGES / name).read_bytes()) == clean
+    assert picture_only(clean) == clean
+
+
+def test_upload_refuses_a_cover_it_cant_read(fake: Fake, tmp_path: Path) -> None:
+    song, cover = tmp_path / "song.mp3", tmp_path / "cover.png"
+    song.write_bytes(b"ID3")
+    cover.write_bytes(b"\x89PNG")
+    with pytest.raises(ValueError, match=r"cover\.png"):
+        client(fake).tracks.upload(song, "title", image=cover)
+    assert not any(p.endswith("uploadBlob") for p in fake.paths())
 
 
 def test_upload_refuses_formats_plyr_cant_play_from_a_pds(fake: Fake, tmp_path: Path) -> None:

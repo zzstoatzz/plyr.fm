@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createAuthConfig } from '../src/auth-config.ts';
 import { artistName } from '../src/artist-name.ts';
@@ -8,10 +9,13 @@ const library = createPrivateLibrary(createAuthConfig());
 const owner = 'did:plc:fixture', space = library.privateSpace(owner);
 const audioCid = 'bafkreiaudioaudioaudioaudioaudioaudioaudioaudio', imageCid = 'bafkreiimageimageimageimageimageimageimageimage';
 const policy = { $type: 'com.atproto.memberspace.policy', publicRead: false, publicWrite: false, publishPolicy: false, publishMembers: false };
-const file = (type: string, size: number) => ({ name: type.startsWith('audio') ? 'song.mp3' : 'cover.jpg', type, size, arrayBuffer: async () => new ArrayBuffer(size) });
+const fixtureImage = (name: string) => new Uint8Array(readFileSync(new URL(`fixtures/images/${name}`, import.meta.url)));
+const file = (type: string, size: number) => ({ name: 'song.mp3', type, size, arrayBuffer: async () => new ArrayBuffer(size) });
+const picked = fixtureImage('photo.jpg'), drawn = fixtureImage('clean/photo.jpg');
+const photo = { name: 'cover.jpg', type: 'image/jpeg', size: picked.length, arrayBuffer: async () => picked.slice().buffer };
 
 function fixture() {
-  const records = new Map<string, unknown>(), blobs: string[] = [], calls: string[] = [];
+  const records = new Map<string, unknown>(), blobs: string[] = [], images: Uint8Array[] = [], calls: string[] = [];
   const agent = { async handle(path: string, init: { method: string; body?: unknown; headers?: Record<string, string> }) {
     const method = path.slice('/xrpc/'.length).split('?')[0], params = new URLSearchParams(path.split('?')[1] ?? '');
     calls.push(path);
@@ -21,6 +25,7 @@ function fixture() {
     if (method === 'com.atproto.repo.uploadBlob') {
       const type = init.headers?.['content-type'] ?? '';
       blobs.push(type);
+      if (type.startsWith('image/')) images.push(new Uint8Array(init.body as ArrayBuffer));
       return json({ blob: { $type: 'blob', ref: { $link: type.startsWith('image/') ? imageCid : audioCid }, mimeType: type, size: 1 } });
     }
     if (method === 'com.atproto.space.createRecord') {
@@ -51,16 +56,17 @@ function fixture() {
     load: async () => stored, put: async (operation: PrivateCreate) => { stored.push(operation); },
     archive: async () => {}, delete: async (operation: PrivateCreate) => { stored.splice(stored.indexOf(operation), 1); },
   };
-  return { records, blobs, calls, auth, storage };
+  return { records, blobs, images, calls, auth, storage };
 }
 
 test('a private upload keeps its cover as a blob in the private record, never as a public url', async () => {
-  const { records, blobs, auth, storage } = fixture();
+  const { records, blobs, images, auth, storage } = fixture();
   const seen: unknown[] = [];
   const pds = library.privatePds(auth, () => auth, storage, () => '3jzfcijpj2z2a', async artwork => { seen.push(artwork); return 'blob:cover'; });
-  const { result } = await pds.upload({ file: file('audio/mpeg', 10), artwork: file('image/jpeg', 5), title: 'song', artist: 'me', description: '', tags: [] }, () => {});
+  const { result } = await pds.upload({ file: file('audio/mpeg', 10), artwork: photo, title: 'song', artist: 'me', description: '', tags: [] }, () => {});
   assert.equal(result.state, 'accepted');
   assert.deepEqual(blobs, ['audio/mpeg', 'image/jpeg']);
+  assert.deepEqual(images, [drawn]);
   const record = records.get('3jzfcijpj2z2a') as Record<string, unknown>;
   assert.deepEqual((record.imageBlob as { ref: unknown }).ref, { $link: imageCid });
   assert.equal('imageUrl' in record, false);
@@ -85,7 +91,7 @@ test('an only-you track saved under an old name shows the current one, and the s
 test('a cover that cannot be read leaves the private track listed without art', async () => {
   const { auth, storage } = fixture();
   const pds = library.privatePds(auth, () => auth, storage, () => '3jzfcijpj2z2a', async () => { throw new Error('offline'); });
-  await pds.upload({ file: file('audio/mpeg', 10), artwork: file('image/png', 5), title: 'song', artist: 'me', description: '', tags: [] }, () => {});
+  await pds.upload({ file: file('audio/mpeg', 10), artwork: photo, title: 'song', artist: 'me', description: '', tags: [] }, () => {});
   const tracks = await (await pds.list()).covered;
   assert.equal(tracks.length, 1);
   assert.equal(tracks[0].media.artwork, undefined);
@@ -168,12 +174,13 @@ test('covers that arrive late draw into the list as it is now', () => {
 });
 
 test('adding a cover to an only-you track rewrites its record in place and keeps every other field', async () => {
-  const { records, blobs, auth, storage } = fixture();
+  const { records, blobs, images, auth, storage } = fixture();
   records.set('3jzfcijpj2z2a', { $type: 'fm.plyr.track', title: 'dumbojazz', artist: 'me', description: 'from soundcloud', tags: ['jazz'], fileType: 'wav',
     audioBlob: { $type: 'blob', ref: { $link: audioCid }, mimeType: 'audio/wav', size: 9 }, createdAt: '2026-12-16T00:00:00.000Z', duration: 61 });
   const pds = library.privatePds(auth, () => auth, storage, () => '3jzfcijpj2z2b', async () => 'blob:cover');
-  const edited = await pds.edit('3jzfcijpj2z2a', { artwork: file('image/jpeg', 5) });
+  const edited = await pds.edit('3jzfcijpj2z2a', { artwork: photo });
   assert.deepEqual(blobs, ['image/jpeg']);
+  assert.deepEqual(images, [drawn]);
   const record = records.get('3jzfcijpj2z2a') as Record<string, unknown>;
   assert.deepEqual((record.imageBlob as { ref: unknown }).ref, { $link: imageCid });
   assert.deepEqual({ ...record, imageBlob: undefined }, { $type: 'fm.plyr.track', title: 'dumbojazz', artist: 'me', description: 'from soundcloud', tags: ['jazz'], fileType: 'wav',

@@ -3,6 +3,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { launchImageLibraryAsync, UIImagePickerPreferredAssetRepresentationMode } from 'expo-image-picker';
 import { File as LocalFile } from 'expo-file-system';
 import type { MediaFile } from '../pds';
+import { pictureOnly } from '@plyr/next-core/publishing/image-metadata';
 import { artworkName, artworkPlan, artworkType, MAX_ARTWORK_BYTES, UNREADABLE_ARTWORK } from '@plyr/next-core/publishing/artwork-model';
 
 async function encode(uri: string, name: string, width?: number): Promise<MediaFile> {
@@ -27,7 +28,8 @@ export async function pickArtwork(): Promise<MediaFile | null> {
   const local = new LocalFile(asset.uri);
   const file = { name, uri: asset.uri, type: artworkType(asset.mimeType ?? local.type ?? ''), size: asset.fileSize ?? local.size };
   const plan = artworkPlan(file, asset.width, asset.height);
-  if (plan.keep) return { ...file, arrayBuffer: () => local.arrayBuffer() };
-  try { return await encode(asset.uri, name, plan.width); }
+  // the upload reads the file as it is; one it couldn't read is encoded again here
+  if (plan.keep && pictureOnly(new Uint8Array(await local.arrayBuffer()))) return { ...file, arrayBuffer: () => local.arrayBuffer() };
+  try { return await encode(asset.uri, name, plan.keep ? undefined : plan.width); }
   catch (failure) { throw failure instanceof PlainError ? failure : new PlainError(UNREADABLE_ARTWORK); }
 }

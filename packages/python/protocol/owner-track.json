@@ -10,7 +10,7 @@
     "publishPolicy": false,
     "publishMembers": false
   },
-  "input": {"audio": "ID3test", "cover": "cover", "title": " era ", "artist": "stoat", "tags": [" Ambient ", "ambient"], "duration": 128},
+  "input": {"audio": "ID3test", "cover": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aMTsAAAAASUVORK5CYII=", "title": " era ", "artist": "stoat", "tags": [" Ambient ", "ambient"], "duration": 128},
   "record": {
     "$type": "fm.plyr.track",
     "artist": "stoat",
@@ -21,7 +21,7 @@
     "duration": 128,
     "fileType": "mp3",
     "audioBlob": {"$type": "blob", "mimeType": "audio/mpeg", "size": 7, "ref": {"$link": "bafkreid5aqs6i2xufndbcpw62lclmnpl7jok3sd4wiwwafj7javhnj3m2e"}},
-    "imageBlob": {"$type": "blob", "mimeType": "image/jpeg", "size": 5, "ref": {"$link": "bafkreib7uqc2qma2zy2nchhujkawbafy6dsjush32belrlxrkq5iywf5wy"}}
+    "imageBlob": {"$type": "blob", "mimeType": "image/png", "size": 68, "ref": {"$link": "bafkreicnjo6w7fo2zcu7e6jixp25cuxrufvqgls2fs3nsgbw2vawkpwh2u"}}
   },
   "calls": ["space.getSpace", "space.createSpace", "space.getSpace", "memberspace.listMembers", "repo.uploadBlob", "repo.uploadBlob", "space.getSpace", "memberspace.listMembers", "space.createRecord"]
 }

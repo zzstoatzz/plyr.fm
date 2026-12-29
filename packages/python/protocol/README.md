@@ -1,8 +1,8 @@
 # Private tracks on an owner’s PDS
 
 This is the contract for the Python client and for ports. [owner-track.json](owner-track.json)
-is an executable fixture. Treat the audio and cover strings as literal UTF-8 test
-bytes. Compare decoded JSON objects, preserving array order and scalar types.
+is an executable fixture. The audio string is literal UTF-8 test bytes and the
+cover is a PNG in base64. Compare decoded JSON objects, preserving array order and scalar types.
 The fixture covers a new space. The Python runner is in
 [tests/test_spaces.py](../tests/test_spaces.py).
 
@@ -59,7 +59,8 @@ URL-encoded parameters. Procedures are POST with JSON except for uploadBlob.
    lowercase, fold whitespace, trim outer spaces and hyphens, and keep first
    occurrences in order.
 5. Send audio, then optional cover, to `repo.uploadBlob` as raw bytes with its
-   media type. Verify MIME type, length and CIDv1 (raw, SHA-256). A PDS must
+   media type, the cover holding only what draws it (`_internal/images.py`).
+   Verify MIME type, length and CIDv1 (raw, SHA-256). A PDS must
    keep unreferenced blobs inaccessible. Identical bytes already referenced
    publicly can remain public. A private record cannot revoke that access.
 6. Recheck policy and membership. Submit `space.createRecord` with the exact

@@ -16,6 +16,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from plyrfm._internal.core import Op, PlyrError
+from plyrfm._internal.images import read_picture
 from plyrfm._internal.ops import AUDIO_TYPES, IMAGE_TYPES, MAX_AUDIO_BYTES, TRACK
 from plyrfm._internal.spaces import InvalidSpace, Space
 from plyrfm._internal.types import Page, Written
@@ -124,6 +125,8 @@ class Media:
             data = stream.read(limit + 1)
         if not data or len(data) > limit:
             raise ValueError(f"{path.name} must contain 1 to {limit:,} bytes")
+        if mime.startswith("image/"):
+            data = read_picture(data, path.name)
         raw = bytes.fromhex("01551220") + hashlib.sha256(data).digest()
         cid = "b" + base64.b32encode(raw).decode().lower().rstrip("=")
         return cls(data, mime, cid)

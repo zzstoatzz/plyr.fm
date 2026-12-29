@@ -4,6 +4,7 @@ import { createTrackMoves, type MovePorts } from './move.ts';
 import { policyRecord } from './policy.ts';
 import { listPolicies } from './policy-read.ts';
 import { PlainError } from '../plain-error.ts';
+import { imageUpload } from '../publishing/image-upload.ts';
 
 // the moves between who-can-listen choices, spoken to the artist's own PDS
 // through their signed-in agent; web and iOS both use this.
@@ -57,7 +58,7 @@ export function agentTrackMoves(config: Config, agent: Agent, did: string, still
     async fetchBytes(url) {
       const response = await fetch(url);
       if (!response.ok) throw new PlainError('could not read the cover.');
-      return { bytes: await response.arrayBuffer(), type: response.headers.get('content-type') ?? 'image/jpeg' };
+      return { bytes: imageUpload(await response.arrayBuffer()), type: response.headers.get('content-type') ?? 'image/jpeg' };
     },
     listPolicies: space => listPolicies({ policyCollection: policies, audioSpaceType: config.AUDIO_SPACE_TYPE }, did, space),
     async addPolicy(space, rule) {

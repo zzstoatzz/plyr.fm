@@ -1,4 +1,5 @@
 import { PlainError } from '@plyr/next-core/plain-error';
+import { pictureOnly } from '@plyr/next-core/publishing/image-metadata';
 import { artworkName, artworkPlan, artworkType, MAX_ARTWORK_BYTES, UNREADABLE_ARTWORK } from '@plyr/next-core/publishing/artwork-model';
 
 function decodeHeic(file: File): Promise<ImageBitmap> {
@@ -33,7 +34,10 @@ export async function coverImage(file: File, maximumEdge?: number): Promise<File
     const plan = artworkPlan(bitmap ? { type: 'image/heic', size: file.size } : file, originalWidth, originalHeight);
     const edge = Math.max(originalWidth, originalHeight);
     const override = maximumEdge && edge > maximumEdge && type !== 'image/gif';
-    if (plan.keep && !override) return type === file.type ? file : new File([file], file.name, { type });
+    if (plan.keep && !override) {
+      const picture = pictureOnly(new Uint8Array(await file.arrayBuffer()));
+      if (picture) return new File([picture.slice()], file.name, { type });
+    }
     const plannedWidth = plan.keep ? originalWidth : plan.width ?? originalWidth;
     const width = Math.min(plannedWidth, override ? Math.round(originalWidth * maximumEdge / edge) : originalWidth);
     const canvas = document.createElement('canvas');

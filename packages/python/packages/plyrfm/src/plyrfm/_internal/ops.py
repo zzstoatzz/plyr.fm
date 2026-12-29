@@ -8,6 +8,7 @@ from typing import Any
 
 from plyrfm._internal.core import NSID, Core, NotFound, Op, PlyrError
 from plyrfm._internal.ids import parse_ref, split_uri
+from plyrfm._internal.images import read_picture
 from plyrfm._internal.types import (
     Artist,
     Page,
@@ -146,6 +147,8 @@ def _upload_blob(core: Core, path: Path, mime: str, limit: int) -> Op[dict[str, 
     if len(data) > limit:
         msg = f"{path.name} is {len(data):,} bytes; the limit is {limit:,}"
         raise ValueError(msg)
+    if mime.startswith("image/"):
+        data = read_picture(data, path.name)
     body = yield from core.repo(
         "POST", "com.atproto.repo.uploadBlob", content=data, content_type=mime
     )

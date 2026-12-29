@@ -9,6 +9,7 @@ import { blobUrl } from './identity';
 import { normalizeTrackTags } from './publishing/track-tags';
 import { trackSelfLabels } from './content-labels';
 import { ARTWORK_TYPES, MAX_ARTWORK_BYTES } from './publishing/artwork-model';
+import { imageUpload } from './publishing/image-upload';
 import { clearAcceptedCreates, recordCreator, CreateUnconfirmed } from './publishing/create-record';
 import { isCreateRkey, sameRecord, type CreateHandoff, type CreateOperation, type CreateReservation, type CreateStorage } from './publishing/create-operation';
 import { albumPublishing } from './collections/album-pds';
@@ -94,8 +95,9 @@ export interface UploadAccess {
 }
 
 async function uploadBlob(rpc: RepoRpc, file: MediaFile, assertSession: () => void, audio = false) {
-	const bytes = await file.arrayBuffer();
+	const picked = await file.arrayBuffer();
 	assertSession();
+	const bytes = audio ? picked : imageUpload(picked);
 	// audio is labelled as what its bytes are: a WAV named .m4a must not be served as audio/mp4
 	const format = audio ? sniffAudioLabel(new Uint8Array(bytes)) : undefined;
 	const uploaded = await ok(uploadRepoBlob(rpc, { input: bytes, headers: { 'content-type': format?.contentType ?? file.type } }));

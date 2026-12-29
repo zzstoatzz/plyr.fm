@@ -115,9 +115,10 @@ class Server:
 @pytest.fixture
 def upload(tmp_path: Path) -> dict[str, Any]:
     args = V["input"].copy()
-    for name, field, ext in [("audio", "file", "mp3"), ("cover", "image", "jpg")]:
+    for name, field, ext in [("audio", "file", "mp3"), ("cover", "image", "png")]:
         path = tmp_path / f"file.{ext}"
-        path.write_bytes(args.pop(name).encode())
+        value = args.pop(name)
+        path.write_bytes(base64.b64decode(value) if name == "cover" else value.encode())
         args[field] = path
     return dict(**args, private=True, upload_key=V["rkey"])
 

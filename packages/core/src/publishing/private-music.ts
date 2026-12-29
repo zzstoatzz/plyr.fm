@@ -7,6 +7,7 @@ import { sameRecord } from './create-operation.ts';
 import { normalizeTrackTags } from './track-tags.ts';
 import { fromSpaceWireDeep, spaceXrpcBody, spaceXrpcPath } from '../space-address.ts';
 import { ARTWORK_TYPES, MAX_ARTWORK_BYTES } from './artwork-model.ts';
+import { imageUpload } from './image-upload.ts';
 import { sniffAudioLabel } from '../audio-format.ts';
 import { unsupportedErrors } from '../listen-blocked.ts';
 import { PlainError } from '../plain-error.ts';
@@ -292,7 +293,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
         const image = await artwork.arrayBuffer();
         current();
         if (image.byteLength !== artwork.size) throw new PlainError('the selected cover changed. choose it again.');
-        const cover = await request('com.atproto.repo.uploadBlob', undefined, image, artwork.type);
+        const cover = await request('com.atproto.repo.uploadBlob', undefined, imageUpload(image), artwork.type);
         if (!object(cover) || !object(cover.blob)) throw new PlainError('could not confirm the cover upload.');
         imageBlob = cover.blob;
       }
@@ -385,7 +386,7 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
         const image = await artwork.arrayBuffer();
         current();
         if (image.byteLength !== artwork.size) throw new PlainError('the selected cover changed. choose it again.');
-        const cover = await request('com.atproto.repo.uploadBlob', undefined, image, artwork.type);
+        const cover = await request('com.atproto.repo.uploadBlob', undefined, imageUpload(image), artwork.type);
         if (!object(cover) || !object(cover.blob)) throw new PlainError('could not confirm the cover upload.');
         record.imageBlob = cover.blob;
       }
