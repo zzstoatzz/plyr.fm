@@ -7,8 +7,8 @@ primary_region = "ord"
 kill_timeout = 30
 
 [build]
-  # zds 0.29.12, the garden image its release record names
-  image = "knotless.dev/zat.dev/zds/zds-garden@sha256:193eabd24fb183d7bb2facd5c0b831c1509f0f5dd5db276c49f395d0f7fe762d"
+  # zds 0.33.5, the garden image its release record names
+  image = "knotless.dev/zat.dev/zds/zds-garden@sha256:fe1b95abb6fcbf90845a2084530a7e41f8846bfd89df362f0ed32f0aaf1468e4"
 
 [env]
   ZDS_HOST = "0.0.0.0"
@@ -26,7 +26,6 @@ kill_timeout = 30
   ZDS_BLOB_UPLOAD_LIMIT = "100000000"
   ZDS_MAIL_PROVIDER = "comail"
   ZDS_INVITE_REQUIRED = "true"
-  ZDS_PERMISSIONED_DATA = "true"
   ZDS_LOG_LEVEL = "info"
   # plyr's own skin, published from the plyr.fm account (source: ./skin).
   # unpinned: sheets follow new publishes within ten minutes.
@@ -54,7 +53,7 @@ kill_timeout = 30
   [[http_service.checks]]
     interval = "30s"
     timeout = "5s"
-    grace_period = "10s"
+    grace_period = "60s"
     method = "GET"
     path = "/xrpc/_health"
 
