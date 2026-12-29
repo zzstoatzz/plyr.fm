@@ -6,6 +6,7 @@ import { routeImages, cidDigestHex } from "./images.ts";
 import { routeAppIcons } from "./app-icons.ts";
 import { verifyCapability } from "./upload-capability.ts";
 import { SNIFF_BYTES, sniffAudioType } from "./audio-sniff.ts";
+import { decidedFile, decide, fileAt, isServed } from "./served.ts";
 import { requestedSpan, streamStart } from "./stream-start.ts";
 export { OwnerUploads } from "./upload-worker.ts";
 
@@ -13,6 +14,7 @@ export { OwnerUploads } from "./upload-worker.ts";
 //
 //   GET/HEAD /audio/{cid}  public, Range-capable, immutable
 //            ?stream       the same from its first audio frame, for players (stream-start.ts)
+//            404 while no public track may play it (served.ts)
 //   PUT      /audio/{cid}  bearer UPLOAD_TOKEN (the backend mirror) or an upload
 //                          capability (the uploading client); body must hash to the cid
 //
@@ -44,35 +46,52 @@ export class Images extends WorkerEntrypoint {
 
 export default {
   async fetch(request, env, ctx) {
-    if (/^\/(images|apps)\//.test(new URL(request.url).pathname)) return ctx.exports.Images.fetch(request);
-    const upload = await routeUpload(request, env) ?? await routeLegacyGated(request, env) ?? await routeGenres(request, env);
-    if (upload) return upload;
-    const key = new URL(request.url).pathname.slice(1);
-    const match = KEY.exec(key);
-    if (!match) return text(404, "not found");
-    switch (request.method) {
-      case "OPTIONS":
-        return new Response(null, {
-          status: 204,
-          headers: {
-            ...CORS,
-            "access-control-allow-methods": "GET, HEAD, PUT, OPTIONS",
-            "access-control-allow-headers": "range, authorization, content-type, x-content-sha256",
-            "access-control-max-age": "86400",
-          },
-        });
-      case "GET":
-      case "HEAD":
-        return read(request, env, key, match[1], ctx);
-      case "PUT":
-        return write(request, env, key, match[1]);
-      default:
-        return text(405, "method not allowed", {
-          allow: "GET, HEAD, PUT, OPTIONS",
-        });
+    const { pathname } = new URL(request.url);
+    if (/^\/(images|apps)\//.test(pathname)) return ctx.exports.Images.fetch(request);
+    const decided = decidedFile(pathname);
+    if (decided) {
+      if (request.method !== "PUT") return text(405, "method not allowed", { allow: "PUT" });
+      if (!env.UPLOAD_TOKEN || !(await authorized(request, env.UPLOAD_TOKEN))) return text(401, "unauthorized");
+      return decide(env.AUDIO, decided, request);
     }
+    const file = request.method === "GET" || request.method === "HEAD" ? fileAt(pathname) : null;
+    if (!file) return route(request, env, ctx);
+    // asked side by side, so a play waits for one read of the bucket, not two
+    const [response, served] = await Promise.all([route(request, env, ctx), isServed(env.AUDIO, file)]);
+    if (served) return response;
+    void response.body?.cancel();
+    return text(404, "not found", { "cache-control": "no-store" });
   },
 };
+
+async function route(request, env, ctx) {
+  const upload = await routeUpload(request, env) ?? await routeLegacyGated(request, env) ?? await routeGenres(request, env);
+  if (upload) return upload;
+  const key = new URL(request.url).pathname.slice(1);
+  const match = KEY.exec(key);
+  if (!match) return text(404, "not found");
+  switch (request.method) {
+    case "OPTIONS":
+      return new Response(null, {
+        status: 204,
+        headers: {
+          ...CORS,
+          "access-control-allow-methods": "GET, HEAD, PUT, OPTIONS",
+          "access-control-allow-headers": "range, authorization, content-type, x-content-sha256",
+          "access-control-max-age": "86400",
+        },
+      });
+    case "GET":
+    case "HEAD":
+      return read(request, env, key, match[1], ctx);
+    case "PUT":
+      return write(request, env, key, match[1]);
+    default:
+      return text(405, "method not allowed", {
+        allow: "GET, HEAD, PUT, OPTIONS",
+      });
+  }
+}
 
 async function read(request, env, key, cid, ctx) {
   if (new URL(request.url).searchParams.has("stream")) {

@@ -25,6 +25,7 @@ for (const [header, range, span, body] of [
             writeHttpMetadata(headers) { headers.set("content-type", "audio/x-flac"); },
           };
         },
+        async head() { return null; },
       },
     });
 
