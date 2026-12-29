@@ -1,14 +1,15 @@
 import { PlainError } from '@plyr/next-core/plain-error';
 import { Client } from '@atcute/client';
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
-import { createAuthState, type Did } from '@plyr/next-core/auth-state';
+import { createAuthState, resolveHandle, type Did } from '@plyr/next-core/auth-state';
 import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-core/teal-scrobble';
 import { CONFIDENTIAL_METADATA_FILE, oauthMetadata, registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { apiSigner, assertingFetch } from '@plyr/next-core/client-assertion';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
 import { createKeptGrants } from '@plyr/next-core/kept-grants';
+import { createSignInGrants, tealParts } from '@plyr/next-core/sign-in-grants';
 import { IDENTITY_SCOPE } from '@plyr/next-core/labeler-identity';
-import { setPrefs } from './prefs.svelte';
+import { scrobblingChoice, setPrefs } from './prefs.svelte';
 import { returnPath } from '@plyr/next-core/return-path';
 import { authConfig } from './auth-config';
 import { completeQueueLogin, prepareQueueLogin } from './storage/queue-login';
@@ -25,11 +26,15 @@ export function canScrobble() { return hasTealGrant(grantedScope); }
 export function canLogPlays() { return hasTealPlayGrant(grantedScope); }
 export function canChangeIdentity() { return grantedScope.split(' ').includes(IDENTITY_SCOPE); }
 export const auth = createAuthState(authConfig, handler => new Client({ handler }));
-// a sign-in asks again for the grants this account had added in this browser (teal.fm, the review queue)
+// a sign-in asks again for the grants this account had added in this browser (icon packs, the review queue)
 const keptGrants = createKeptGrants({
 	read: key => { try { return localStorage.getItem(key); } catch { return null; } },
 	write: (key, value) => localStorage.setItem(key, value)
 }, REGISTERED_SCOPE, authConfig.MODERATOR_SCOPE_PARTS, authConfig.ACTIVE_SETS, authConfig.AUDIENCE_ALIASES);
+const signInScope = createSignInGrants({ kept: keptGrants, config: authConfig, tealChoice: scrobblingChoice, resolveHandle });
+/** a new permission for the signed-in account; it asks for teal.fm too if that switch is on and this session missed it */
+const scopeAdding = (parts: readonly string[], did: Did) =>
+	upgradeScope(REGISTERED_SCOPE, grantedScope, [...parts, ...tealParts(scrobblingChoice(did).saved ?? false)], did, authConfig.ACTIVE_SETS, authConfig.AUDIENCE_ALIASES);
 
 const addAccountKey = 'plyr-next:add-account';
 const grantUpgradeKey = 'plyr-next:grant-upgrade';
@@ -297,7 +302,7 @@ async function initialize() {
 
 export async function login(identifier: string, deviceOnly: boolean, intent?: string, addAccount: boolean | 'reconnect' = false) {
 	await prepareQueueLogin();
-	const scope = keptGrants.scopeFor(identifier, deviceOnly ? authConfig.BASE_SCOPE_PARTS : authConfig.SCOPE_PARTS);
+	const scope = await signInScope(identifier, deviceOnly ? authConfig.BASE_SCOPE_PARTS : authConfig.SCOPE_PARTS);
 	const previous = addAccount ? auth.getAuth().did : null;
 	if (previous) sessionStorage.setItem(addAccountKey, previous);
 	try {
@@ -355,12 +360,6 @@ export async function finishIdentityChange(did: Did) {
 	if (identityOnly) await forgetAccount(did);
 }
 
-/** the teal.fm switch turned off: a later sign-in stops asking for teal.fm */
-export function forgetScrobbling() {
-	const { did } = auth.getAuth();
-	if (did) keptGrants.forget(did, TEAL_SCOPE_PARTS);
-}
-
 export async function authorizeScrobbling() {
 	const { did } = auth.getAuth();
 	if (!did) throw new PlainError('sign in to connect teal.fm');
@@ -370,7 +369,7 @@ export async function authorizeScrobbling() {
 	}
 	sessionStorage.setItem(tealUpgradeKey, did);
 	try {
-		const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, TEAL_SCOPE_PARTS, did, authConfig.ACTIVE_SETS, authConfig.AUDIENCE_ALIASES);
+		const scope = scopeAdding(TEAL_SCOPE_PARTS, did);
 		await signInRedirect(did, { scope, state: 'teal:' + did }, did);
 	} catch (error) {
 		sessionStorage.removeItem(tealUpgradeKey);
@@ -396,7 +395,7 @@ export function grantFailure(error: unknown): string | null {
 export async function addGrants(parts: readonly string[], returnTo: string) {
 	const { did } = auth.getAuth();
 	if (!did) throw new PlainError('sign in first');
-	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, parts, did, authConfig.ACTIVE_SETS, authConfig.AUDIENCE_ALIASES);
+	const scope = scopeAdding(parts, did);
 	try { sessionStorage.setItem(grantUpgradeKey, JSON.stringify({ did, returnTo })); } catch {}
 	try {
 		await signInRedirect(did, { scope, state: returnPath(returnTo) }, did);

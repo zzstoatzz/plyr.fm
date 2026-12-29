@@ -188,6 +188,12 @@ export function restorePrefs({ did, agent, rpc, accountSync, feedPreferences }: 
 	void sync();
 }
 
+/** the teal.fm switch as this browser last had it for an account, signed in or not */
+export function scrobblingChoice(did: string) {
+	const cached = read(`${key}:${did}`);
+	return { unsent: decode(cached.pending).tealScrobbling, saved: decode(cached.prefs).tealScrobbling };
+}
+
 export function setPrefs(patch: Partial<Preferences>) {
 	if (patch.keepPlaying !== undefined) write(KEEP_PLAYING_CHOSEN, { chosen: true });
 	apply(patch);

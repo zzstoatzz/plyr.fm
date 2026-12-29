@@ -4,7 +4,8 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { addGrants, auth, authorizeScrobbling, canScrobble, forgetScrobbling, grantFailure } from '$lib/auth';
+	import { tealCopy } from '@plyr/next-core/teal-scrobble';
+	import { addGrants, auth, authorizeScrobbling, canScrobble, grantFailure } from '$lib/auth';
 	import { authConfig } from '$lib/auth-config';
 	import { player } from '$lib/player.svelte';
 	import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
@@ -24,21 +25,25 @@
 	let account = $state.raw(auth.getAuth());
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 	let authorizing = $state(false);
-	const tealFailed = 'couldn’t connect teal.fm. try again.';
 	let scrobbleError = $state('');
-	const granted = $derived(account.did && canScrobble());
+	const granted = $derived(!!account.did && canScrobble());
+	const notLogging = $derived(prefs.tealScrobbling && !granted);
 	// read once mounted: a loopback dev build can't use the confidential client
 	let rememberAvailable = $state(false);
 	onMount(() => { rememberAvailable = rememberedSignInAvailable(); });
 	let rememberChanged = $state(false);
 
-	async function toggleScrobbling(input: HTMLInputElement) {
-		if (!input.checked) { forgetScrobbling(); setPrefs({ tealScrobbling: false }); return; }
+	async function allowTeal() {
 		scrobbleError = '';
 		authorizing = true;
 		try { await authorizeScrobbling(); }
-		catch (error) { scrobbleError = sayFailure(error, tealFailed); input.checked = false; }
+		catch (error) { scrobbleError = sayFailure(error, tealCopy.failed); }
 		finally { authorizing = false; }
+	}
+	async function toggleScrobbling(input: HTMLInputElement) {
+		if (!input.checked) { setPrefs({ tealScrobbling: false }); return; }
+		await allowTeal();
+		if (scrobbleError) input.checked = false;
 	}
 
 	// with no saved choice, phones use the system face and wider screens comic sans (app.css)
@@ -221,13 +226,23 @@
 		<section aria-labelledby="integrations">
 			<h2 id="integrations">integrations</h2>
 			<div class="card">
-				<label class="toggle">
-					<span><strong>teal.fm scrobbling</strong><small id="scrobble-detail">log listens and show what you’re playing on teal.fm. public tracks only.</small></span>
-					<input type="checkbox" role="switch" aria-label="teal.fm scrobbling" aria-describedby="scrobble-detail" checked={prefs.tealScrobbling && !!granted} disabled={authorizing} onchange={event => toggleScrobbling(event.currentTarget)} />
-				</label>
+				{#if notLogging}
+					<div class="not-logging" role="group" aria-labelledby="teal-label">
+						<p class="named"><strong id="teal-label">{tealCopy.label}</strong><span class="standing">{tealCopy.notLogging}</span></p>
+						<p>{tealCopy.missing('this browser')}</p>
+						<div class="answers">
+							<button class="hero-pill primary" type="button" disabled={authorizing} onclick={allowTeal}>{tealCopy.allow}</button>
+							<button class="hero-pill" type="button" disabled={authorizing} onclick={() => setPrefs({ tealScrobbling: false })}>{tealCopy.turnOff}</button>
+						</div>
+					</div>
+				{:else}
+					<label class="toggle">
+						<span><strong>{tealCopy.label}</strong><small id="scrobble-detail">{prefs.tealScrobbling ? tealCopy.on : tealCopy.off}</small></span>
+						<input type="checkbox" role="switch" aria-label={tealCopy.label} aria-describedby="scrobble-detail" checked={prefs.tealScrobbling} disabled={authorizing} onchange={event => toggleScrobbling(event.currentTarget)} />
+					</label>
+				{/if}
 				{#if authorizing}<p class="integration-status" role="status">opening sign-in…</p>
-				{:else if scrobbleError || page.url.searchParams.has('teal')}<p class="integration-status" role="status">{scrobbleError || tealFailed}</p>
-				{:else if prefs.tealScrobbling && !granted}<p class="integration-status" role="status">sign in again to reconnect teal.fm on this device.</p>{/if}
+				{:else if scrobbleError || page.url.searchParams.has('teal')}<p class="integration-status" role="status">{scrobbleError || tealCopy.failed}</p>{/if}
 			</div>
 		</section>
 		<section class="danger" aria-labelledby="danger-zone">
@@ -296,6 +311,14 @@
 	.toggle input::before { content: ''; display: block; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--muted); }
 	.toggle input:checked { background: var(--accent); border-color: var(--accent); }
 	.toggle input:checked::before { transform: translateX(0.9rem); background: var(--on-accent); }
+	.not-logging { display: grid; gap: 0.5rem; padding-block: 0.9rem 1rem; }
+	.not-logging p { margin: 0; color: var(--muted); font-size: var(--t-14); }
+	.not-logging .named { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; color: var(--text); font-size: inherit; }
+	.not-logging strong { font-weight: 600; }
+	.answers .hero-pill:not(.primary) { border: 1px solid var(--line); }
+	.standing { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--danger); font-size: var(--t-14); font-weight: 600; white-space: nowrap; }
+	.standing::before { content: ''; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; }
+	.answers { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.2rem; }
 	.integration-status, .remember-docs { padding-block-end: 0.8rem; color: var(--muted); }
 	.remember-docs a { color: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
 </style>

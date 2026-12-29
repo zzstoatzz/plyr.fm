@@ -223,7 +223,7 @@ async function earlyPress(browser, origin, width) {
     const released = new Promise(resolve => { release = resolve; });
     const held = new Promise(resolve => { reached = resolve; });
     await page.route('**/_app/immutable/chunks/*.js', async route => {
-      const response = await route.fetch();
+      const response = await route.fetch({ maxRetries: 3 }); // a kept-open connection can be dropped just as it is used again
       if ((await response.text()).includes('MEDIA-SEQUENCE')) { reached(); await released; }
       return route.fulfill({ response });
     });

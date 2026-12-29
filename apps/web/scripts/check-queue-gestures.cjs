@@ -51,8 +51,8 @@ async function phone(browser, origin) {
   await settled(page);
   // a quick sideways swipe still removes
   const row=await queued.nth(0).boundingBox();
-  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:row.x+180,y:row.y+2}]});
-  for(const delta of [18,40,72,108]) await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:row.x+180-delta,y:row.y+2}]});
+  // sent in one go: waiting on each answer from a slow machine turns the swipe into a hold, which lifts the row
+  await Promise.all([0,18,40,72,108].map((delta,step) => touch.send('Input.dispatchTouchEvent',{type:step?'touchMove':'touchStart',touchPoints:[{x:row.x+180-delta,y:row.y+2}]})));
   // the row follows the finger, with the red remove strip behind it
   const slid = await queued.nth(0).evaluate(node => ({ swiping: node.classList.contains('swiping'), x: new DOMMatrix(getComputedStyle(node).transform).m41, strip: getComputedStyle(node, '::after').content }));
   assert.ok(slid.swiping && slid.x < -60, `the swiped row follows the finger (${JSON.stringify(slid)})`);

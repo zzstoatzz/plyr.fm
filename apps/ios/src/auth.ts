@@ -5,13 +5,16 @@ import { hasTealGrant, hasTealPlayGrant, TEAL_SCOPE_PARTS } from '@plyr/next-cor
 import { hasIconPackGrant, ICON_PACK_SCOPE_PARTS } from '@plyr/next-core/icon-packs';
 import { upgradeScope } from '@plyr/next-core/scope-upgrade';
 import { createKeptGrants } from '@plyr/next-core/kept-grants';
-import { ACTIVE_SETS, ALIAS_SCOPE_PARTS, AUDIENCE_ALIASES, BASE_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, GRANULAR_SCOPE_PARTS, NATIVE_REDIRECT_URI, MODERATOR_SCOPE_PARTS, PERMISSION_SETS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
+import { createSignInGrants, tealParts } from '@plyr/next-core/sign-in-grants';
+import { resolveHandle } from '@plyr/next-core/auth-state';
+import { ACTIVE_SETS, ALIAS_SCOPE_PARTS, AUDIENCE_ALIASES, BASE_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, GRANULAR_SCOPE_PARTS, JAM_COORDINATOR_URL, NATIVE_REDIRECT_URI, MODERATOR_SCOPE_PARTS, PERMISSION_SETS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
 import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { restoreWithin, type RestoreOutcome } from './auth-restore';
 import { clearAuth, getAuth, scopeFor, setAuth, subscribeAuth } from './auth-state';
 import { sheetsAside } from './behaviors/sheets-aside';
 import { prepareQueueLogin } from './queue-login';
 import { ACTIVE_KEY, readLocal, removeLocal, storedSessionDids, writeLocal } from './storage';
+import { accountPreferencesHere } from './saved-preferences';
 import { createKnownAccounts, type OtherAccount } from './account/known-accounts';
 
 export type { OtherAccount } from './account/known-accounts';
@@ -22,8 +25,18 @@ const RESTORE_DEADLINE_MS = 8000;
 // the same list the served native client metadata registers
 const REGISTERED_SCOPE = registeredScopeParts({ SCOPE_PARTS, MODERATOR_SCOPE_PARTS, GRANULAR_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, PERMISSION_SETS, ALIAS_SCOPE_PARTS });
 let grantedScope = '';
-// a sign-in asks again for the grants this account had added here (teal.fm, the review queue)
+// a sign-in asks again for the grants this account had added here (icon packs, the review queue)
 const keptGrants = createKeptGrants({ read: readLocal, write: writeLocal }, REGISTERED_SCOPE, MODERATOR_SCOPE_PARTS, ACTIVE_SETS, AUDIENCE_ALIASES);
+const signInScope = createSignInGrants({
+	kept: keptGrants, config: { JAM_COORDINATOR_URL }, resolveHandle,
+	tealChoice: did => {
+		const { preferences, pending } = accountPreferencesHere(did);
+		return { unsent: pending.tealScrobbling, saved: preferences.tealScrobbling };
+	}
+});
+/** a new permission for the signed-in account; it asks for teal.fm too if that switch is on and this session missed it */
+const scopeAdding = (parts: readonly string[], did: string) =>
+	upgradeScope(REGISTERED_SCOPE, grantedScope, [...parts, ...tealParts(accountPreferencesHere(did).preferences.tealScrobbling)], did, ACTIVE_SETS, AUDIENCE_ALIASES);
 // plyr.fm's own client; the reversed host is the app's URL scheme (fm.plyr)
 const CLIENT_ID = `${SITE_URL}/oauth-native-client-metadata.json`;
 // builds before the plyr.fm move signed in as next.plyr.fm (scheme fm.plyr.next). Those
@@ -142,7 +155,7 @@ async function signInTo(identifier: string, deviceOnly: boolean, prompt?: 'login
 	const handle = identifier.trim().replace(/^@/, '');
 	await prepareQueueLogin();
 	const session = await signIn(handle, {
-		scope: keptGrants.scopeFor(handle, deviceOnly ? BASE_SCOPE_PARTS : SCOPE_PARTS),
+		scope: await signInScope(handle, deviceOnly ? BASE_SCOPE_PARTS : SCOPE_PARTS),
 		redirect_uri: NATIVE_REDIRECT_URI, prompt
 	});
 	activate(session, (await session.getTokenInfo()).scope);
@@ -159,12 +172,6 @@ export async function createAccount(provider: string, _intent?: string) {
 	writeLocal(ACTIVE_KEY, session.did);
 }
 
-/** the teal.fm switch turned off: a later sign-in stops asking for teal.fm */
-export function forgetScrobbling() {
-	const { did } = getAuth();
-	if (did) keptGrants.forget(did, TEAL_SCOPE_PARTS);
-}
-
 export function canScrobble() {
 	return !!getAuth().did && hasTealGrant(grantedScope);
 }
@@ -177,7 +184,7 @@ export async function authorizeScrobbling() {
 	const { did, agent } = getAuth();
 	if (!did) throw new PlainError('sign in to connect teal.fm');
 	if (canScrobble()) return;
-	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, TEAL_SCOPE_PARTS, did, ACTIVE_SETS, AUDIENCE_ALIASES);
+	const scope = scopeAdding(TEAL_SCOPE_PARTS, did);
 	await prepareQueueLogin();
 	if (getAuth().agent !== agent) throw new PlainError('account changed');
 	const session = await signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });
@@ -210,7 +217,7 @@ async function askGrant(parts: readonly string[], granted: (scope: string) => bo
 	const { did, agent } = getAuth();
 	if (!did) throw new Error(signedOut);
 	if (granted(grantedScope)) return;
-	const scope = upgradeScope(REGISTERED_SCOPE, grantedScope, parts, did, ACTIVE_SETS, AUDIENCE_ALIASES);
+	const scope = scopeAdding(parts, did);
 	await prepareQueueLogin();
 	if (getAuth().agent !== agent) throw new PlainError('account changed');
 	const session = await signIn(did, { scope, redirect_uri: NATIVE_REDIRECT_URI });

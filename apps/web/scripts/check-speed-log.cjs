@@ -27,7 +27,9 @@ const { setup, serve, serveAudio, sideBySide, close } = require('./fixture-catal
       await serveAudio(route);
     });
     await page.goto(origin);
-    await page.waitForTimeout(5_500); // launching isn't a freeze
+    // launching isn't a freeze, and it's counted from when the log's own code has arrived
+    if (on) await page.waitForFunction(() => window.watching > 0);
+    await page.waitForTimeout(5_500);
     await page.getByTestId('home-track-row').first().getByRole('button', { name: /^Play / }).tap();
     await page.waitForTimeout(slowAudio + 1_500);
     await page.evaluate(ms => { setTimeout(() => { const until = performance.now() + ms; while (performance.now() < until); }); }, frozen);

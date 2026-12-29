@@ -131,6 +131,8 @@
 			if (direction === 'blocked' || window.scrollY > 0) { touch = undefined; return; }
 			if (direction === 'waiting') return;
 			touch.state = 'down';
+			// a pull that catches the gap still closing is a new pull, and can refresh again
+			if (phase === 'closing') phase = 'idle';
 		}
 		if (event.cancelable) event.preventDefault();
 		offset = stretch(Math.max(0, dy));

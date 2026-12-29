@@ -154,8 +154,8 @@ export function signsUnderHeldNames(agent: Agent, scope: string, aliases: Readon
 	};
 }
 
-export async function resolveHandle(handle: string): Promise<unknown> {
+export async function resolveHandle(handle: string, signal?: AbortSignal): Promise<unknown> {
 	const url = 'https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle';
-	const response = await fetch(`${url}?handle=${encodeURIComponent(handle)}`);
+	const response = await fetch(`${url}?handle=${encodeURIComponent(handle)}`, { signal });
 	return response.ok ? (await response.json()).did : null;
 }

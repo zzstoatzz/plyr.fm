@@ -110,6 +110,27 @@ radioAudio.writeUInt32LE(radioAudio.length - 8, 4); radioAudio.writeUInt32LE(rad
     await now.getByRole('button', { name: 'leave radio' }).click();
     if (process.env.SCREENS_OUTPUT) await page.screenshot({ path: path.join(process.env.SCREENS_OUTPUT, 'teal-radio.png') });
 
+    // a sign-in without the permission while the switch is on (declined, or from before sign-in asked): say so, with a way to fix it
+    const other = await fixturePage(browser, accounts, { origin, dist: path.resolve(__dirname, '../build'), context: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } });
+    await other.page.goto(origin + '/login?deviceOnly=true&return_to=%2Fsettings');
+    await authorizeFixture(other.page, accounts, handle);
+    await other.page.waitForURL(origin + '/settings');
+    await other.page.evaluate(did => localStorage.setItem('plyr-next:prefs:' + did, JSON.stringify({ prefs: { tealScrobbling: true }, pending: {} })), accounts[handle].did);
+    await other.page.reload();
+    const notLogging = other.page.getByRole('group', { name: 'teal.fm scrobbling' });
+    await notLogging.getByText('not logging', { exact: true }).waitFor();
+    assert.equal(await other.page.getByRole('switch', { name: 'teal.fm scrobbling' }).count(), 0, 'no switch claims to be on while nothing is logged');
+    if (process.env.SCREENS_OUTPUT) for (const [width, scheme] of [[390, 'dark'], [390, 'light'], [1280, 'dark'], [1280, 'light']]) {
+      await other.page.setViewportSize({ width, height: 844 });
+      await other.page.emulateMedia({ colorScheme: scheme });
+      await notLogging.scrollIntoViewIfNeeded();
+      await other.page.screenshot({ path: path.join(process.env.SCREENS_OUTPUT, `teal-not-logging-${width}-${scheme}.png`) });
+    }
+    const allowed = other.page.waitForRequest(request => new URL(request.url()).pathname === '/oauth/par');
+    await notLogging.getByRole('button', { name: 'allow it' }).click();
+    assert.match(new URLSearchParams((await allowed).postData()).get('scope'), /fm\.teal\.feed\.play/);
+    await other.context.close();
+
     // signing out and back in must not drop teal.fm: the sign-in asks for it again, and settings has nothing to reconnect
     await page.goto(origin + '/settings');
     await page.getByRole('button', { name: 'sign out' }).click();
@@ -130,7 +151,7 @@ radioAudio.writeUInt32LE(radioAudio.length - 8, 4); radioAudio.writeUInt32LE(rad
     await page.getByRole('button', { name: /^authorize$/i }).click({ timeout: 9000 });
     await page.waitForURL(origin + '/settings');
     await page.locator('input[aria-label="teal.fm scrobbling"]:checked').waitFor();
-    assert.equal(await page.getByText('reconnect teal.fm').count(), 0, 'no reconnect prompt after signing in again');
+    assert.equal(await page.getByText('not logging', { exact: true }).count(), 0, 'still logging after signing in again');
     if (process.env.SCREENS_OUTPUT) await page.screenshot({ path: path.join(process.env.SCREENS_OUTPUT, 'teal-settings-after-sign-in-again.png') });
     const writeAgain = page.waitForResponse(response => response.url().endsWith('/com.atproto.repo.createRecord') && response.ok());
     await listen();
@@ -141,6 +162,23 @@ radioAudio.writeUInt32LE(radioAudio.length - 8, 4); radioAudio.writeUInt32LE(rad
     await toggle.uncheck();
     await listen();
     assert.equal(scrobbles.length, 3, 'opt-out prevents further writes even with a retained grant');
-    console.log('Teal consent, one qualified PDS write, radio logging, and opt-out passed');
+    // a browser this account never used: the account's own switch decides what its sign-in asks for
+    for (const [on, answer] of [[true, { teal: true }], [false, { teal: false }]]) {
+      const fresh = await fixturePage(browser, accounts, { origin, dist: path.resolve(__dirname, '../build') });
+      let asked;
+      await fresh.context.route('https://jams.next.plyr.fm/v1/sign-in-grants', route => {
+        if (route.request().method() === 'POST') asked = route.request().postDataJSON();
+        return route.fulfill({ json: answer, headers: { 'access-control-allow-origin': origin, 'access-control-allow-headers': 'content-type' } });
+      });
+      await fresh.page.goto(origin + '/login');
+      const par = fresh.page.waitForRequest(request => new URL(request.url()).pathname === '/oauth/par');
+      await fresh.page.getByLabel('your handle').fill(handle);
+      await fresh.page.getByRole('button', { name: /^(sign in|continue at .+)$/i }).last().click();
+      const scope = new URLSearchParams((await par).postData()).get('scope');
+      assert.deepEqual(asked, { did: accounts[handle].did });
+      assert.equal(scope.includes('fm.teal.'), on, `a new browser ${on ? 'asks' : 'does not ask'} for teal.fm`);
+      await fresh.context.close();
+    }
+    console.log('Teal consent, one qualified PDS write, radio logging, opt-out, and new-browser sign-in passed');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

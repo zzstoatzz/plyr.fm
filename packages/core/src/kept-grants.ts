@@ -1,6 +1,5 @@
 import { upgradeScope, type ScopeSet } from './scope-upgrade.ts';
 import { ICON_PACK_SCOPE_PARTS } from './icon-packs.ts';
-import { TEAL_SCOPE_PARTS } from './teal-scrobble.ts';
 import { IDENTITY_SCOPE } from './labeler-identity.ts';
 
 export interface KeptGrantStore {
@@ -13,16 +12,15 @@ const KEY = 'plyr-next:kept-grants';
 const LIMIT = 8;
 
 /**
- * Grants someone adds on top of sign-in (teal.fm, the review queue) last only as long as the
- * session that holds them. A plain sign-in asks for the standard parts, so signing in again
- * (an expired session, "sign in again to allow this", another device's switch) used to drop them
- * while the account's teal.fm switch stayed on, and settings kept asking to reconnect.
+ * Grants someone adds on top of sign-in (icon packs, the review queue) last only as long as the
+ * session that holds them, and a plain sign-in asks for the standard parts only.
  *
  * This remembers, per account on this device, which of those grants its last session held, and
- * every sign-in to that account asks for them again with the standard parts.
+ * every sign-in to that account asks for them again with the standard parts. teal.fm isn't one of
+ * them: it has a switch the account keeps, which decides instead (sign-in-grants.ts).
  */
 export function createKeptGrants(store: KeptGrantStore, registered: readonly string[], moderatorParts: readonly string[], sets: readonly ScopeSet[] = [], aliases: ReadonlyMap<string, string> = new Map()) {
-	const addOns = new Set<string>([...TEAL_SCOPE_PARTS, ...ICON_PACK_SCOPE_PARTS, ...moderatorParts].filter(part => registered.includes(part)));
+	const addOns = new Set<string>([...ICON_PACK_SCOPE_PARTS, ...moderatorParts].filter(part => registered.includes(part)));
 
 	function entries(): Entry[] {
 		try {
@@ -66,18 +64,12 @@ export function createKeptGrants(store: KeptGrantStore, registered: readonly str
 			entry.handle = handle;
 			save(list);
 		},
-		/** turning a switch off means the next sign-in shouldn't ask for it again */
-		forget(did: string, parts: readonly string[]) {
-			const list = entries();
-			const entry = list.find(item => item.did === did);
-			if (!entry) return;
-			entry.parts = entry.parts.filter(part => !parts.includes(part));
-			save(list);
-		},
+		/** the account a handle belonged to when it last signed in here */
+		didFor: (identifier: string): string | undefined => find(identifier)?.did,
 		/** the scope a sign-in as `identifier` (a handle or DID) asks for: `base` plus what that account had added here */
 		scopeFor(identifier: string, base: readonly string[]): string {
 			const entry = find(identifier);
-			return upgradeScope(registered, (entry?.parts ?? []).join(' '), base, entry?.did, sets, aliases);
+			return upgradeScope(registered, (entry?.parts ?? []).filter(part => addOns.has(part)).join(' '), base, entry?.did, sets, aliases);
 		},
 	};
 }

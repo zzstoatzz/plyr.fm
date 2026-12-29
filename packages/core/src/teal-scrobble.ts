@@ -29,6 +29,21 @@ export function hasTealGrant(scope: string): boolean {
 	return hasTealPlayGrant(scope) && grants(scope, TEAL_STATUS, ['create', 'update']);
 }
 
+/**
+ * What settings says about teal.fm. The switch belongs to the account and the permission to one sign-in, so a
+ * device can have the first without the second; then it says nothing is being logged, not that all is well.
+ */
+export const tealCopy = {
+	label: 'teal.fm scrobbling',
+	off: 'log what you play and show it on teal.fm. public tracks only.',
+	on: 'what you play is logged and shown on teal.fm. public tracks only.',
+	notLogging: 'not logging',
+	missing: (device: string) => `you turned this on, but plyr.fm isn’t allowed to post to teal.fm from ${device} yet, so what you play here isn’t being logged.`,
+	allow: 'allow it',
+	turnOff: 'turn off',
+	failed: 'couldn’t connect teal.fm. try again.'
+} as const;
+
 function tealLabel(value: string) {
 	const encoder = new TextEncoder();
 	let bytes = 0;
