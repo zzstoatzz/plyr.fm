@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { mentionParts, mentionTotal, type MentionPart } from '@plyr/next-core/track-mentions';
+	import { mentionParts, mentionTotal, type MentionPart, type TrackMention } from '@plyr/next-core/track-mentions';
 	import { trackMentions } from '$lib/track-extras';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Sheet from '$lib/ui/Sheet.svelte';
@@ -15,15 +15,17 @@
 
 	$effect(() => {
 		let live = true;
-		parts = [];
-		listed = undefined;
-		trackMentions.load(id).then(found => {
-			if (!live) return;
-			parts = mentionParts(found);
+		const show = (found: TrackMention[]) => {
+			const next = mentionParts(found);
+			parts = next;
 			total = mentionTotal(found);
 			// a kilobyte or two each, here before the press so the list opens with them drawn
-			for (const { icon } of parts) new Image().src = icon;
-		}, () => {});
+			for (const { icon } of next) new Image().src = icon;
+		};
+		// the last answer at once, while a newer one loads
+		show(trackMentions.peek(id) ?? []);
+		listed = undefined;
+		trackMentions.load(id).then(found => { if (live) show(found); }, () => {});
 		return () => { live = false; };
 	});
 

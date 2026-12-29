@@ -22,7 +22,8 @@ const openUrl = (url: string) => void Linking.openURL(url).catch(() => toast.err
 export function TrackMentions({ id }: { id: string }) {
   const theme = useAppearance();
   const load = useCallback(() => trackMentions.load(id), [id]);
-  const mentions = useResource(load).data;
+  // the last answer at once, while a newer one loads
+  const mentions = useResource(load).data ?? trackMentions.peek(id);
   const parts = useMemo(() => mentionParts(mentions ?? []), [mentions]);
   const [open, setOpen] = useState(false);
   const [listed, setListed] = useState<MentionPart>();

@@ -26,6 +26,7 @@ async function verify(browser, origin, width) {
     posts: new URL(route.request().url()).searchParams.getAll('uris').filter(item => item !== uri(2)).map(item => ({ uri: item, author: author(item.split('/')[2]), record: { text: 'on repeat all week' } })) } }));
   await page.route('https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles*', route => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
     profiles: new URL(route.request().url()).searchParams.getAll('actors').map(author) } }));
+  await page.addInitScript(() => { const now = Date.now; Date.now = () => now() + (window.skew ?? 0); });
   try {
     await page.goto(origin);
     const track = await page.getByTestId('home-track-row').first().locator('a[href^="/track/"]').first().getAttribute('href');
@@ -35,7 +36,8 @@ async function verify(browser, origin, width) {
       return route.request().url().endsWith('/pub.leaflet') ? route.fulfill({ status: 404 })
         : route.fulfill({ contentType: 'image/svg+xml', headers: { 'cache-control': 'max-age=600' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="teal"/></svg>' });
     });
-    await page.goto(origin + track);
+    await page.locator(`a[href="${track}"]`).first().click();
+    await page.waitForURL(origin + track);
     const button = page.getByRole('button', { name: '116 in the atmosphere' }), line = page.getByTestId('mention-apps');
     await button.waitFor();
     await page.waitForFunction(() => performance.getEntriesByType('resource').filter(entry => entry.name.includes('media.plyr.fm/apps/')).length === 4);
@@ -69,6 +71,30 @@ async function verify(browser, origin, width) {
     await rows.getByText('songs for a long winter').waitFor();
     assert.equal(await rows.first().getAttribute('href'), 'https://fan2.pckt.blog/songs-for-a-long-winter');
     await page.screenshot({ path: path.join(output, `${width}-blog-mentions.png`) });
+    await page.keyboard.press('Escape');
+    // back a minute later: the last count at once, then the new one
+    let answer, asks = 0;
+    const answered = new Promise(done => { answer = done; });
+    await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'getTrackMentions', async route => {
+      asks++;
+      await answered;
+      return route.fulfill({ json: { mentions: [{ collection: 'fm.teal.alpha.feed.play', count: 112 }, { collection: 'app.bsky.feed.post', count: 5 }] } });
+    });
+    await page.goBack();
+    await page.getByTestId('home-track-row').first().waitFor();
+    await page.goForward();
+    await button.waitFor();
+    assert.equal(asks, 0, 'a count under a minute old is used as it is');
+    await page.goBack();
+    await page.getByTestId('home-track-row').first().waitFor();
+    await page.evaluate(() => { window.skew = 61_000; });
+    await page.goForward();
+    await button.waitFor();
+    await page.waitForTimeout(200);
+    assert.equal(asks, 1, 'an older one is asked for again');
+    assert.equal(await button.isVisible(), true, 'the last count stays while the new one loads');
+    answer();
+    await page.getByRole('button', { name: '117 in the atmosphere' }).waitFor();
     assert.deepEqual(errors, []);
     console.log(`mentions open their page or their list at ${width}px`);
   } finally { await page.context().close(); }
