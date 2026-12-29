@@ -1,5 +1,6 @@
 const std = @import("std");
 const pg = @import("pg");
+const Player = @import("../client_app.zig").Player;
 const PlayMetricStore = @import("play_metric_store.zig").PlayMetricStore;
 
 pub const PostgresPlayMetricStore = struct {
@@ -9,12 +10,12 @@ pub const PostgresPlayMetricStore = struct {
         return .{ .context = self, .record_fn = recordOpaque };
     }
 
-    fn recordOpaque(context: *anyopaque, record_uri: []const u8, occurrence: []const u8, listener: []const u8) PlayMetricStore.Error!PlayMetricStore.Outcome {
+    fn recordOpaque(context: *anyopaque, record_uri: []const u8, occurrence: []const u8, listener: []const u8, player: ?Player) PlayMetricStore.Error!PlayMetricStore.Outcome {
         const self: *PostgresPlayMetricStore = @ptrCast(@alignCast(context));
-        return self.record(record_uri, occurrence, listener);
+        return self.record(record_uri, occurrence, listener, player);
     }
 
-    fn record(self: *PostgresPlayMetricStore, record_uri: []const u8, occurrence: []const u8, listener: []const u8) PlayMetricStore.Error!PlayMetricStore.Outcome {
+    fn record(self: *PostgresPlayMetricStore, record_uri: []const u8, occurrence: []const u8, listener: []const u8, player: ?Player) PlayMetricStore.Error!PlayMetricStore.Outcome {
         const conn = self.pool.acquire() catch return error.MetricsUnavailable;
         defer self.pool.release(conn);
         var listener_hash: [32]u8 = undefined;
@@ -46,7 +47,24 @@ pub const PostgresPlayMetricStore = struct {
         finishQueryRow(&row) catch return error.MetricsUnavailable;
         _ = conn.exec("COMMIT", .{}) catch return error.MetricsUnavailable;
         committed = true;
+        switch (outcome) {
+            .recorded => |receipt| if (receipt.status == .claimed) if (player) |app| countFor(conn, app),
+            .not_found, .conflict => {},
+        }
         return outcome;
+    }
+
+    /// Adds a counted play to its app's total for the day. The play is already
+    /// saved, so a failure here costs the chart one play and the listener nothing.
+    fn countFor(conn: *pg.Conn, player: Player) void {
+        _ = conn.exec(switch (player) {
+            inline else => |app| "BEGIN READ WRITE; " ++
+                "INSERT INTO plyr_playback.app_plays AS a (day, app, plays) VALUES ((now() AT TIME ZONE 'UTC')::date, '" ++ @tagName(app) ++ "', 1) " ++
+                "ON CONFLICT (day, app) DO UPDATE SET plays = a.plays + 1; COMMIT",
+        }, .{}) catch |err| {
+            std.log.err("play not counted for its app: {}: {s}", .{ err, if (conn.err) |pg_err| pg_err.message else "" });
+            _ = conn.exec("ROLLBACK", .{}) catch {};
+        };
     }
 };
 

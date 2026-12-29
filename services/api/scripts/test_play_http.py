@@ -86,6 +86,16 @@ def _prepare_database() -> None:
             "0081_count_plays_kept_off_feeds",
         ):
             connection.execute((ROOT / f"migrations/{migration}.sql").read_text())
+        connection.execute("DROP SCHEMA IF EXISTS plyr_playback CASCADE")
+        connection.execute("CREATE SCHEMA plyr_playback")
+        connection.execute(
+            (ROOT / "migrations/0088_count_plays_by_app.sql").read_text()
+        )
+        connection.execute("TRUNCATE plyr_playback.app_plays")
+        connection.execute("GRANT USAGE ON SCHEMA plyr_playback TO play_http_api")
+        connection.execute(
+            "GRANT SELECT, INSERT, UPDATE ON plyr_playback.app_plays TO play_http_api"
+        )
         connection.execute("GRANT USAGE ON SCHEMA plyr_index TO play_http_api")
         connection.execute(
             "GRANT SELECT ON ALL TABLES IN SCHEMA plyr_index TO play_http_api"
@@ -103,11 +113,13 @@ def _prepare_database() -> None:
 
 
 def _request(
-    base_url: str, path: str, *, cookie: str | None = None
+    base_url: str, path: str, *, cookie: str | None = None, agent: str | None = None
 ) -> tuple[int, dict[str, str], dict[str, Any]]:
     headers = {"Accept": "application/json"}
     if cookie:
         headers["Cookie"] = cookie
+    if agent:
+        headers["User-Agent"] = agent
     request = urllib.request.Request(
         f"{base_url}{path}", headers=headers, method="POST"
     )
@@ -293,6 +305,28 @@ def _exercise(base_url: str) -> None:
     assert _request(base_url, _path(explicit_id))[2]["play_count"] == 30
     for suffix in ("&listener=invalid", f"&listener={listener}&listener={listener}"):
         assert _request(base_url, _path(str(uuid.uuid4())) + suffix)[0] == 400
+
+    # each app's plays add up by day; a retry, a repeat and a crawler add nothing
+    _sql("TRUNCATE plyr_playback.app_plays")
+    iphone = "plyrfm/74 CFNetwork/3896.400.1 Darwin/27.4.0"
+    app_id = str(uuid.uuid4())
+    for occurrence, agent in (
+        (app_id, iphone),
+        (app_id, iphone),
+        (str(uuid.uuid4()), iphone),
+        (str(uuid.uuid4()), "a-player/1"),
+        (str(uuid.uuid4()), "Lightpanda/1.0"),
+    ):
+        status, _, body = _request(base_url, _path(occurrence), agent=agent)
+        assert status == 200 and body["counted"]
+    assert _sql(
+        "SELECT json_object_agg(app, plays) FROM plyr_playback.app_plays"
+    ) == ({"iphone": 2, "other": 1},)
+    # the chart failing never costs a listener their play
+    _sql("ALTER TABLE plyr_playback.app_plays RENAME TO away")
+    for _ in range(6):
+        assert _request(base_url, _path(str(uuid.uuid4())))[2]["counted"]
+    _sql("ALTER TABLE plyr_playback.away RENAME TO app_plays")
 
     samples: list[float] = []
     for _ in range(20):

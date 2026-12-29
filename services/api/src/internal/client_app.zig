@@ -12,6 +12,18 @@ pub const App = struct {
 
 pub const max_name = 40;
 
+/// What the stats page charts plays by: plyr.fm's own apps, and everything else.
+pub const Player = enum { iphone, @"web-phone", @"web-computer", other };
+
+/// Who a play counts for, or null for one no listener made: a crawler, a
+/// development build, or the check that runs after each deploy.
+pub fn player(user_agent: ?[]const u8, origin: ?[]const u8) ?Player {
+    var buffer: [max_name]u8 = undefined;
+    const name = identify(&buffer, user_agent, origin).name;
+    for ([_][]const u8{ "crawler", "development", "plyr-zig-canary-smoke" }) |ours| if (std.mem.eql(u8, name, ours)) return null;
+    return std.meta.stringToEnum(Player, name) orelse .other;
+}
+
 const crawlers = [_][]const u8{ "bot", "crawler", "spider", "headless", "lightpanda", "externalagent", "webindexer" };
 
 /// A result borrows from the headers or from `buffer`.
@@ -86,4 +98,15 @@ test "requests are named by app, from user agents and origins seen in production
         try std.testing.expectEqualStrings(case[2], app.name);
         try std.testing.expectEqualDeep(case[3], app.build);
     }
+}
+
+test "plays are charted under four names, and only a listener's" {
+    const chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
+    try std.testing.expectEqual(Player.iphone, player("plyrfm/69 CFNetwork/3896.400.1 Darwin/27.4.0", null).?);
+    try std.testing.expectEqual(Player.@"web-computer", player(chrome, "https://plyr.fm").?);
+    try std.testing.expectEqual(Player.other, player(chrome, "https://chadtmiller-com.knotless.page").?);
+    try std.testing.expectEqual(Player.other, player(null, null).?);
+    try std.testing.expectEqual(null, player("Lightpanda/1.0", "https://plyr.fm"));
+    try std.testing.expectEqual(null, player("plyrfm/1 CFNetwork/3860.600.12 Darwin/25.5.0", null));
+    try std.testing.expectEqual(null, player("plyr-zig-canary-smoke/1", null));
 }

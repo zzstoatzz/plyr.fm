@@ -11,6 +11,7 @@ const buyers = @import("../internal/space/buyers.zig");
 const space_network = @import("../internal/space/network.zig");
 const access_index = @import("../internal/space/access_index.zig");
 const ManagedSpaceConfig = @import("../internal/space/managed_space.zig").Config;
+const client_app = @import("../internal/client_app.zig");
 const record_play = @import("../internal/application/record_play.zig");
 const PlaybackStore = @import("../internal/index/playback_store.zig").PlaybackStore;
 const LikeQueryStore = @import("../internal/index/like_query_store.zig").LikeQueryStore;
@@ -201,6 +202,7 @@ pub fn recordPlay(
         id,
         identity.listener,
         occurrence,
+        client_app.player(request.header("user-agent"), request.header("origin")),
     );
     std.log.info("play request={s} occurrence={s} track={s} result={s} elapsed_ms={d}", .{ request_id, occurrence, id, @tagName(result), @divTrunc(started.durationTo(std.Io.Timestamp.now(io, .awake)).nanoseconds, std.time.ns_per_ms) });
     switch (result) {

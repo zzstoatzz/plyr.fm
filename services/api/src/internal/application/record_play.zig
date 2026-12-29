@@ -1,6 +1,7 @@
 const std = @import("std");
 const zat = @import("zat");
 const track_id = @import("../identity/track_id.zig");
+const Player = @import("../client_app.zig").Player;
 const PlayMetricStore = @import("../metrics/play_metric_store.zig").PlayMetricStore;
 
 pub const Receipt = struct {
@@ -34,6 +35,7 @@ pub fn execute(
     id: []const u8,
     listener: []const u8,
     occurrence: []const u8,
+    player: ?Player,
 ) Result {
     if (listener.len == 0) return .internal_error;
     if (!validOccurrence(occurrence)) return .invalid_request;
@@ -43,7 +45,7 @@ pub fn execute(
     if (!std.mem.eql(u8, parsed.collection() orelse return .invalid_id, expected_collection))
         return .not_found;
     const metrics = metric_store orelse return .unavailable;
-    const outcome = metrics.record(record_uri, occurrence, listener) catch |err| return switch (err) {
+    const outcome = metrics.record(record_uri, occurrence, listener, player) catch |err| return switch (err) {
         error.CorruptMetrics => .internal_error,
         error.MetricsUnavailable, error.OutOfMemory => .unavailable,
     };

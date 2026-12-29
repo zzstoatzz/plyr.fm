@@ -26,9 +26,14 @@ UUID when the track loads.
 | `play_receipts` | one row per play, counted or not. Kept forever, because pruning it would let old retries count again |
 | `play_cooldowns` | hashed listener key and track, until it expires |
 | `track_metrics` | the totals pages read |
+| `app_plays` | counted plays per day from the iPhone app, the site on a phone, the site on a computer, and everything else |
 
-Receipts hold no listener key and no account. The cooldown stops accidental
-repeats, not someone minting new keys.
+Receipts hold no listener key and no account, and `app_plays` is only totals:
+the app comes from the request's user agent and origin, which aren't kept with
+the play. Crawlers, development builds and the check after each deploy aren't
+in it. The stats page shows its shares, never its counts.
+
+The cooldown stops accidental repeats, not someone minting new keys.
 
 ## site totals
 

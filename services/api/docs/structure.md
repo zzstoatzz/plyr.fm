@@ -50,7 +50,7 @@ table has one writing module; everything else reads.
 | ingester (side thread) | `internal/identity` | `plyr_index.actor_identities` |
 | ingester (+ side thread refresh) | `internal/space` (`access_index`) | `plyr_index.access_records` (copies of artists' policies and storefront receipts that checkAccess reads first) |
 | account_reconciler | `internal/account` | `plyr_index.account_availability`, `account_status_checks` |
-| api | `internal/metrics` | `plyr_playback.track_metrics`, `play_receipts`, `play_cooldowns` through `plyr_playback.record_play()` |
+| api | `internal/metrics` | `plyr_playback.track_metrics`, `play_receipts`, `play_cooldowns` through `plyr_playback.record_play()`; `app_plays` |
 | api | `internal/notification` | `plyr_account.notification_seen` |
 | api | `internal/radio` | `plyr_playback.radio_rotations` (pinned loops; pruned as new periods are written) |
 | jams (coordinator) | `internal/jams` | `plyr_playback.queue_records`, `plyr_playback.jam_room_records` (Redis holds the live copy) |

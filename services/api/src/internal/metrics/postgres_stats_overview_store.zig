@@ -1,6 +1,6 @@
 //! The stats page's overview for one range: plays over time, the change
 //! against the range before, uploads, likes, and the most played tracks and
-//! artists. PostgreSQL builds the JSON; each range is cached for a minute.
+//! artists, and the share of plays from each app. PostgreSQL builds the JSON; each range is cached for a minute.
 //!
 //! Plays over time come from two dated sources that never overlap: next's own
 //! counted play receipts and legacy production's dated plays
@@ -187,6 +187,11 @@ const query =
     \\    (SELECT count(*) FROM listed AS l WHERE l.owner_did = t.owner_did)::bigint AS tracks
     \\  FROM track_plays AS t WHERE t.plays > 0
     \\  GROUP BY 1
+    \\),
+    \\app_plays AS (
+    \\  SELECT app, sum(plays) AS plays FROM plyr_playback.app_plays
+    \\  WHERE $2::int IS NULL OR day >= ((SELECT start_at FROM bounds) AT TIME ZONE 'UTC')::date
+    \\  GROUP BY 1
     \\)
     \\SELECT json_build_object(
     \\  'object', 'stats_overview',
@@ -207,7 +212,9 @@ const query =
     \\  'tracks', (SELECT COALESCE(json_agg(json_build_object('uri', record_uri, 'plays', plays) ORDER BY plays DESC, record_uri), '[]')
     \\    FROM (SELECT record_uri, plays FROM track_plays WHERE plays > 0 ORDER BY plays DESC, record_uri LIMIT 10) AS top),
     \\  'artists', (SELECT COALESCE(json_agg(json_build_object('did', owner_did, 'plays', plays, 'tracks', tracks) ORDER BY plays DESC, owner_did), '[]')
-    \\    FROM (SELECT * FROM artist_plays ORDER BY plays DESC, owner_did LIMIT 500) AS top)
+    \\    FROM (SELECT * FROM artist_plays ORDER BY plays DESC, owner_did LIMIT 500) AS top),
+    \\  'apps', (SELECT COALESCE(json_agg(json_build_object('app', app, 'percent', round(100 * plays / total, 1)) ORDER BY plays DESC, app), '[]')
+    \\    FROM (SELECT app, plays, sum(plays) OVER () AS total FROM app_plays WHERE plays > 0) AS shares)
     \\)::text
 ;
 
@@ -268,6 +275,11 @@ test "stats overview counts dated plays by range and ranks tracks and artists" {
         \\('old', date_trunc('hour', now() - interval '400 days'), 5),('hidden', date_trunc('hour', now()), 7)
     , .{});
     _ = try pool.exec("INSERT INTO plyr_index.like_records VALUES ('l1','fm.plyr.like','old',false),('l2','fm.plyr.like','old',true),('l3','fm.plyr.like','hidden',false),('l4','fm.other.like','new',false)", .{});
+    _ = try pool.exec("DROP SCHEMA IF EXISTS plyr_playback CASCADE", .{});
+    defer _ = pool.exec("DROP SCHEMA IF EXISTS plyr_playback CASCADE", .{}) catch null;
+    _ = try pool.exec("CREATE SCHEMA plyr_playback", .{});
+    _ = try pool.exec("CREATE TABLE plyr_playback.app_plays (day date, app text, plays bigint, PRIMARY KEY (day, app))", .{});
+    _ = try pool.exec("INSERT INTO plyr_playback.app_plays VALUES (current_date, 'iphone', 1),(current_date - 1, 'web-computer', 2),(current_date - 40, 'other', 1)", .{});
 
     var store: PostgresStatsOverviewStore = .{ .pool = pool, .io = io, .collection = "fm.plyr.track", .like_collection = "fm.plyr.like", .cache_allocator = allocator };
     defer store.deinit();
@@ -281,6 +293,7 @@ test "stats overview counts dated plays by range and ranks tracks and artists" {
         series: []const struct { start: []const u8, plays: i64, uploads: i64 },
         tracks: []const struct { uri: []const u8, plays: i64 },
         artists: []const struct { did: []const u8, plays: i64, tracks: i64 },
+        apps: []const struct { app: []const u8, percent: f64 },
     };
 
     const week_json = try store.get(allocator, .week);
@@ -302,6 +315,10 @@ test "stats overview counts dated plays by range and ranks tracks and artists" {
     try std.testing.expectEqualStrings("new", week.value.tracks[0].uri);
     try std.testing.expectEqual(@as(i64, 3), week.value.tracks[0].plays);
     try std.testing.expectEqualStrings("b", week.value.artists[0].did);
+    // shares of the range's plays, the biggest first
+    try std.testing.expectEqual(@as(usize, 2), week.value.apps.len);
+    try std.testing.expectEqualStrings("web-computer", week.value.apps[0].app);
+    try std.testing.expectEqual(@as(f64, 66.7), week.value.apps[0].percent);
 
     const all_json = try store.get(allocator, .all);
     defer allocator.free(all_json);
@@ -316,6 +333,8 @@ test "stats overview counts dated plays by range and ranks tracks and artists" {
     try std.testing.expectEqual(@as(i64, 50), all.value.tracks[0].plays);
     try std.testing.expectEqualStrings("a", all.value.artists[0].did);
     try std.testing.expectEqual(@as(i64, 1), all.value.artists[0].tracks);
+    try std.testing.expectEqual(@as(f64, 50), all.value.apps[0].percent);
+    try std.testing.expectEqual(@as(usize, 3), all.value.apps.len);
 
     // a minute's cache: new plays show after the snapshot expires
     _ = try pool.exec("INSERT INTO plyr_index.play_receipts (record_uri, accepted_at, counted) VALUES ('new', now(), true)", .{});
