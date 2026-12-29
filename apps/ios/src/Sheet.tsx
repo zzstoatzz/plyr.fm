@@ -13,6 +13,7 @@ import { sheetsAside } from './behaviors/sheets-aside';
 import { useShown } from './behaviors/use-shown';
 import { CompactRows } from './ActionRow';
 import { Text } from './Text';
+import { raiseToasts } from './toast';
 import { shareOpen } from './share-open';
 import { spring } from './motion';
 import { PageScrollProvider, usePageScrollHost } from './controls';
@@ -81,7 +82,7 @@ export function Sheet(props: SheetProps) {
   }, [shown]);
   const dropdown = !lift && !!anchor && width >= 800;
   // A Modal is its own native window; the app's safe area provider reports no insets inside it.
-  return <Modal key={key} onShow={onShow} transparent accessibilityLabel={title} animationType={dropdown || theme.reduceMotion ? 'none' : 'fade'} visible={shown} onDismiss={onGone} onRequestClose={close}>
+  return <Modal key={key} onShow={() => { onShow(); raiseToasts(); }} transparent accessibilityLabel={title} animationType={dropdown || theme.reduceMotion ? 'none' : 'fade'} visible={shown} onDismiss={onGone} onRequestClose={close}>
     <SafeAreaProvider><SheetBody {...props} /></SafeAreaProvider>
   </Modal>;
 }

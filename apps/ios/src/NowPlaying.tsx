@@ -41,6 +41,7 @@ import { SleepTimerChip } from './sleep-timer';
 import { WaysIn, useWaysIn } from './access/WaysIn';
 import { useTrackSelling } from './selling/use-selling';
 import { springTiming } from './motion';
+import { raiseToasts } from './toast';
 
 const AnimatedSafeAreaView = Animated.createAnimatedComponent(SafeAreaView);
 const titleOriginFade = [0.05, 0.25] as const;
@@ -129,7 +130,8 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   }, [condensed, condense, theme.reduceMotion]);
   useLayoutEffect(() => {
     playerSheet.modal = true;
-    return () => { playerSheet.modal = false; };
+    playerSheet.close = close;
+    return () => { playerSheet.modal = false; playerSheet.close = undefined; };
   }, []);
   useEffect(() => { setFlying(!!flights); }, [!!flights]);
   useEffect(() => () => setFlying(false), []);
@@ -329,7 +331,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
         </View>
       </AnimatedSafeAreaView></PullDetector>
     </View>;
-  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot><JamArrivals top={insets.top + 4} navigate={navigate} />{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}{jamOpen && <JamSheet close={() => setJamOpen(false)} returnTo={returnTo} navigate={navigate} />}</Modal>;
+  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { raiseToasts(); requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot><JamArrivals top={insets.top + 4} navigate={navigate} />{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}{jamOpen && <JamSheet close={() => setJamOpen(false)} returnTo={returnTo} navigate={navigate} />}</Modal>;
 }
 
 /** the jam button while you're in one */

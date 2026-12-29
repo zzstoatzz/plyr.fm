@@ -25,4 +25,12 @@ export function AppearanceProvider({ preferences, children }: { preferences: Per
   }}>{children}</Appearance.Provider>;
 }
 
+/** The look of the other theme, for what has to stand out from the page. */
+export function useOppositeAppearance() {
+  const theme = useContext(Appearance);
+  const palette = theme.dark ? light : dark;
+  const accent = readableAccent(theme.accent, [palette.background, palette.surface]);
+  return { ...theme, ...palette, accent, onAccent: onAccent(accent), dark: !theme.dark };
+}
+
 export const useAppearance = () => useContext(Appearance);

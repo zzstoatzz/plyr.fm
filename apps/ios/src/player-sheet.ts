@@ -20,6 +20,8 @@ export const playerSheet = {
   modal: false,
   /** Opens now playing from outside the dock (the radio grid); the dock sets it while it is mounted. */
   expand: undefined as (() => void) | undefined,
+  /** Closes now playing from outside it, while it is open. */
+  close: undefined as (() => void) | undefined,
 };
 
 translation.addListener(({ value }) => { playerSheet.value = value; });
