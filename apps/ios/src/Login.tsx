@@ -1,5 +1,5 @@
 import { sayFailure } from '@plyr/next-core/plain-error';
-import { Link, router, useLocalSearchParams, usePathname } from 'expo-router';
+import { Link, router, useLocalSearchParams, useNavigation, useRoute } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useAppearance } from './appearance';
@@ -7,6 +7,7 @@ import { Cover } from './CatalogPieces';
 import { Text } from './Text';
 import { createAccount, login, signInCancelled, useAuth } from './auth';
 import { Action, Copy, Page } from './controls';
+import { takeOut } from './leave-stack';
 import { returnPath } from './return-path';
 import { AccountPicker } from './AccountPicker';
 import { useSignInPreview } from './use-sign-in-preview';
@@ -16,9 +17,31 @@ export default function Login() {
   const auth = useAuth();
   const { deviceOnly, return_to, create } = useLocalSearchParams<{ deviceOnly?: string; return_to?: string; create?: string }>();
   const intent = returnPath(return_to);
-  // on the you tab this screen is the tab itself: signing in turns it into the you page where it stands
-  const onYouTab = usePathname() === '/portal';
-  const finish = () => { if (!onYouTab) router.replace(intent ?? '/portal'); };
+  // drawn inside another page (you, get paid), signing in turns that page into itself where it stands; only the sign-in page has somewhere to go
+  const navigation = useNavigation();
+  const route = useRoute();
+  const ownPage = route.name === 'login';
+  const left = useRef(false);
+  const takeOutOfStack = () => {
+    const action = takeOut(navigation.getState(), route.key);
+    if (!action) return;
+    navigation.setOptions({ animation: 'none' });
+    navigation.dispatch(action);
+  };
+  const finish = () => {
+    if (!ownPage || left.current) return;
+    left.current = true;
+    if (navigation.isFocused()) router.replace(intent ?? '/portal');
+    else takeOutOfStack();
+  };
+  // going to another tab leaves this page behind in the tab it was opened in. blur comes before the other tab is on screen,
+  // so it waits for that: taken out at once, the page under it shows through for a moment
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const away = navigation.addListener('blur', () => { if (left.current) timer = setTimeout(takeOutOfStack, 500); });
+    const back = navigation.addListener('focus', () => { clearTimeout(timer); if (left.current) takeOutOfStack(); });
+    return () => { clearTimeout(timer); away(); back(); };
+  }, [navigation, route.key]);
   const theme = useAppearance();
   const [typing, setTyping] = useState(false);
   const [refocus, setRefocus] = useState(false);
@@ -45,7 +68,7 @@ export default function Login() {
     if (!auth.ready || pending.current) return;
     if (arrivedAs.current === undefined) { arrivedAs.current = auth.did; return; }
     if (auth.did && auth.did !== arrivedAs.current) finish();
-  }, [auth.ready, auth.did, intent, onYouTab]);
+  }, [auth.ready, auth.did]);
 
   useEffect(() => {
     if (!busy) return;
@@ -61,6 +84,7 @@ export default function Login() {
   async function submit(localOnly = deviceOnly === 'true') {
     if (pending.current || (!creating && !identifier)) return;
     pending.current = true;
+    left.current = false;
     setBusy(true);
     setSlow(false);
     setError(undefined);
