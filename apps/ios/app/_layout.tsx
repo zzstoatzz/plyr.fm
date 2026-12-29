@@ -1,11 +1,11 @@
-import { HEADER_SCALE, Text } from '../src/Text';
-import { type Icon, ArrowLeft, House, MagnifyingGlass as Search, Books as Library, UserCircle as UserRound, UploadTab as CirclePlus, Radio, ChartBar, GlobeHemisphereWest, GearSix as Settings, SignIn } from '../src/icons';
+import { Text } from '../src/Text';
+import { type Icon, House, MagnifyingGlass as Search, Books as Library, UserCircle as UserRound, UploadTab as CirclePlus, SignIn } from '../src/icons';
 import { Link, Stack, router, usePathname, useSegments, type Href } from 'expo-router';
 import { useEffect } from 'react';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Pressable, View, StyleSheet } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { AppearanceProvider, useAppearance } from '../src/appearance';
 import { restoreAuth, useAuth } from '../src/auth';
 import { useCrashReports } from '../src/use-crash-reports';
@@ -18,7 +18,6 @@ import { SleepTimerHost } from '../src/sleep-timer';
 import { SpeedLogHost } from '../src/speed-log/SpeedLogHost';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { PreferencesProvider } from '../src/preference-context';
-import { pageFrame } from '../src/controls';
 import { Cover } from '../src/CatalogPieces';
 import { useMyAvatar } from '../src/use-my-avatar';
 import { usePreferences } from '../src/preferences';
@@ -31,7 +30,6 @@ import { TermsHost } from '../src/TermsPrompt';
 import { LegacyGatedHost } from '../src/LegacyGated';
 import { SiriHost } from '../src/siri/SiriHost';
 import { AccountMenuHost } from '../src/account/AccountMenu';
-import { LinksMenu } from '../src/LinksMenu';
 import { accountSlide, holdAccount } from '../src/account/account-hold';
 
 export default function RootLayout() {
@@ -65,13 +63,14 @@ export default function RootLayout() {
   </PreferencesProvider></GestureHandlerRootView>;
 }
 
-function Shell() {
+/** The tabs where there's no liquid glass. A part of its own, because it follows the address and the frame around it needn't. */
+function BottomTabs() {
   const theme = useAppearance();
   const path = usePathname();
   const segments: readonly string[] = useSegments();
   const tab = segments[1];
   const auth = useAuth();
-  const avatar = useMyAvatar(usesLiquidTabs ? null : auth.did);
+  const avatar = useMyAvatar(auth.did);
   // holding the you tab opens your accounts, like the desktop chip on web
   const insets = useSafeAreaInsets();
   const hold = () => holdAccount(insets.bottom + 48 + 8);
@@ -82,12 +81,7 @@ function Shell() {
     ...(auth.did ? [{ label: 'Upload', href: '/(main)/(publish)/upload' as Href, icon: CirclePlus, active: tab === '(publish)' }] : []),
     { label: auth.did ? 'You' : 'Sign in', href: '/(main)/(you)/portal', icon: auth.did ? UserRound : SignIn, active: tab === '(you)' }
   ];
-  const showBack = !['/', '/search', '/library', '/portal', '/oauth/callback'].includes(path) && !(tab === '(publish)' && path === '/upload');
-  const detail = /^\/(track|u|album|playlist|edit-track)\//.test(path);
-  const tabTitle = path === '/' ? 'plyr.fm' : path === '/search' ? 'search' : path === '/library' ? 'library' : path === '/portal' && auth.did ? 'you' : undefined;
-  const detailTitle = path.startsWith('/u/') ? 'artist' : path.startsWith('/edit-track/') ? 'edit track'
-    : path.startsWith('/album/') ? 'album' : path.startsWith('/playlist/') ? 'playlist' : 'track';
-  const nav = !usesLiquidTabs && <SafeAreaView edges={['bottom']} role="navigation" {...accountSlide} accessibilityLabel="Main navigation" style={{
+  return <SafeAreaView edges={['bottom']} role="navigation" {...accountSlide} accessibilityLabel="Main navigation" style={{
     flexDirection: 'row', paddingHorizontal: 8, width: '100%',
     backgroundColor: theme.surface,
     borderTopWidth: 1, borderColor: theme.line
@@ -106,6 +100,10 @@ function Shell() {
       </Pressable>
     </Link>)}
   </SafeAreaView>;
+}
+
+function Shell() {
+  const theme = useAppearance();
   const dock = !usesLiquidTabs && <RadioPlayback><PlayerBar /></RadioPlayback>;
   return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: theme.background }}>
     <StatusBar style={theme.dark ? 'light' : 'dark'} animated />
@@ -113,40 +111,11 @@ function Shell() {
       <View style={{ flex: 1, minWidth: 0 }}>
         <Toasts />
         <JamArrivals navigate={router.navigate} />
-        <View style={{
-          ...pageFrame, minHeight: tabTitle ? 52 : 48, flexDirection: 'row', alignItems: 'center',
-          borderBottomWidth: detail ? StyleSheet.hairlineWidth : 0, borderColor: theme.hairline
-        }}>
-          {showBack && <Pressable accessibilityRole="button" accessibilityLabel="Back"
-            onPress={() => router.canGoBack() ? router.back() : router.replace('/')}
-            style={{ width: 44, minHeight: 44, justifyContent: 'center' }}><ArrowLeft color={theme.text} size={22} /></Pressable>}
-          {path === '/' && <LinksMenu />}
-          {tabTitle ? <Text accessibilityRole="header" aria-level={1} numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE}
-            style={{ flex: 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 26 * theme.scale, fontWeight: '800', letterSpacing: -0.8, textTransform: 'lowercase' }}>{tabTitle}</Text>
-            : detail ? <Text numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE} style={{ flex: 1, textAlign: 'center', color: theme.muted, fontSize: 14 * theme.scale, fontWeight: '600', textTransform: 'lowercase' }}>{detailTitle}</Text>
-            : <View style={{ flex: 1 }} />}
-          {path === '/' && <Link href="/radio" asChild><Pressable accessibilityRole="link" accessibilityLabel="Radio"
-            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-            <Radio size={21} color={theme.muted} />
-          </Pressable></Link>}
-          {path === '/' && <Link href="/atlas" asChild><Pressable accessibilityRole="link" accessibilityLabel="Atlas"
-            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-            <GlobeHemisphereWest size={21} color={theme.muted} />
-          </Pressable></Link>}
-          {path === '/' && <Link href="/stats" asChild><Pressable accessibilityRole="link" accessibilityLabel="Stats"
-            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-            <ChartBar size={21} color={theme.muted} />
-          </Pressable></Link>}
-          {path === '/portal' && <Link href="/settings" asChild><Pressable accessibilityRole="link" accessibilityLabel="Settings"
-            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-            <Settings size={20} color={theme.muted} />
-          </Pressable></Link>}
-        </View>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
           <Stack.Screen name="(main)" />
         </Stack>
         {dock}
-        {nav}
+        {!usesLiquidTabs && <BottomTabs />}
       </View>
     </View>
   </SafeAreaView>;

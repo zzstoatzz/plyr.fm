@@ -19,6 +19,8 @@ export const TabEdge = (Platform.OS === 'ios' ? requireNativeView('TabEdge') : V
 export const TabFade = (Platform.OS === 'ios' ? requireNativeView('TabEdge', 'TabFade') : View) as ComponentType<ViewProps & { ground: ColorValue; dark: boolean; tabs: number }>;
 
 export type TabPickItem = {
+  /** the route the tab opens */
+  name: string;
   label: string;
   /** Apple's symbol, and the one to show while the tab is open */
   symbol: string; openSymbol: string;
@@ -28,7 +30,7 @@ export type TabPickItem = {
   holds?: boolean;
 };
 
-/** The tabs themselves, with the system's own glass selection to tap or drag. Tapping the open tab calls `onPick` too. */
+/** The tabs themselves, with the system's own glass selection to tap or drag. It opens the pages itself; `onPick` is a tap on the tab that's already open, or any tap if it can't. */
 export const TabPick = (Platform.OS === 'ios' ? requireNativeView('TabEdge', 'TabPick') : View) as ComponentType<ViewProps & {
   items: TabPickItem[];
   open: number;
