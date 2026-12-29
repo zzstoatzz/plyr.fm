@@ -1,7 +1,6 @@
 import { DarkTheme, DefaultTheme, Tabs, ThemeProvider } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useAppearance } from '../../src/appearance';
-import { useAuth } from '../../src/auth';
 import { useTrackPlaybackState } from '../../src/playback-context';
 import { GlassTabBar } from '../../src/GlassTabBar';
 import { useRadio } from '../../src/radio-session';
@@ -19,16 +18,16 @@ export default function MainLayout() {
 
 function LiquidTabs() {
   const theme = useAppearance();
-  const { did } = useAuth();
   const { current } = useTrackPlaybackState();
   const radio = useRadio();
   const base = theme.dark ? DarkTheme : DefaultTheme;
   const contentStyle = { backgroundColor: theme.background };
   const hasPlayer = !!current || !!(radio.station && radio.song && radio.snapshot);
-  // the system still holds the tabs and their pages; its bar is hidden and ours is drawn over them
+  // the system still holds the tabs and their pages; its bar is hidden and ours is drawn over them, and says which show.
+  // always all of them here: the router builds every tab again when the list changes, and the old ones take the room kept for our bar
   return <ThemeProvider value={{ ...base, colors: { ...base.colors, ...contentStyle } }}>
     <NativeTabs backBehavior="history" hidden>
-      {TABS.map(name => <NativeTabs.Trigger key={name} name={name} hidden={name === '(publish)' && !did} contentStyle={contentStyle} />)}
+      {TABS.map(name => <NativeTabs.Trigger key={name} name={name} contentStyle={contentStyle} />)}
     </NativeTabs>
     <GlassTabBar hasPlayer={hasPlayer} />
   </ThemeProvider>;

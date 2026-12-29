@@ -37,7 +37,7 @@ test('a shared detail keeps its source tab, and cold track links open in Home', 
   assert.deepEqual(focusedRoutes('/queue', ['(main)', '(library)', 'library']), ['(main)', '(library)', 'queue']);
 });
 
-test('an upload link works while the Upload tab is hidden', () => {
+test('an upload link works from outside the Upload tab', () => {
   assert.deepEqual(focusedRoutes('/upload?visibility=only-you'), ['(main)', '(home)', 'upload']);
   assert.deepEqual(focusedRoutes('/(main)/(publish)/upload'), ['(main)', '(publish)', 'upload']);
 });
@@ -56,4 +56,9 @@ test('the tab layout names every tab, because the router draws no others', () =>
   const named = JSON.parse(layout.match(/const TABS = (\[.*\]);/)![1].replaceAll("'", '"')) as string[];
   const tabs = tree.children.find(route => route.route === '(main)')!.children.map(route => route.route);
   assert.deepEqual([...named].sort(), [...new Set(tabs)].sort());
+});
+
+test('the tab list never changes, because a change rebuilds every tab and loses the room kept for our bar', () => {
+  const layout = readFileSync(new URL('../app/(main)/_layout.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(layout, /<NativeTabs\.Trigger[^>]*\bhidden/);
 });
