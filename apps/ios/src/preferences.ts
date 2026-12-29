@@ -5,6 +5,7 @@ import { accountPreferences, type PersonalPreferences } from './preference-sync'
 import { accountPreferencesHere, devicePreferences, saveAccountPreferences, saveDevicePreferences, type Preferences } from './saved-preferences';
 import { returningDid, writeLocal } from './storage';
 import { KEEP_PLAYING_CHOSEN } from '@plyr/next-core/keep-playing';
+import { retries } from '@plyr/next-core/retries';
 import { NSID } from './auth-config';
 
 export type { Preferences } from './saved-preferences';
@@ -17,6 +18,7 @@ type Account = {
 	pending: Partial<PersonalPreferences>;
 	busy: boolean;
 	timer?: ReturnType<typeof setTimeout>;
+	retry: ReturnType<typeof retries>;
 };
 
 /** what to start with: an account whose sign-in is still coming back already wears its own settings */
@@ -57,6 +59,7 @@ export function usePreferences(auth: Auth) {
 			account.pending = remaining;
 			apply({ ...current.current, ...remote, ...patch, ...remaining });
 			cache(account);
+			account.retry.stop();
 			if (Object.keys(remaining).length) {
 				clearTimeout(account.timer);
 				account.timer = setTimeout(() => {
@@ -66,7 +69,10 @@ export function usePreferences(auth: Auth) {
 				setStatus('synced');
 			}
 		} catch {
-			if (active.current === account) setStatus('error');
+			if (active.current === account) {
+				setStatus('error');
+				account.retry.again();
+			}
 		} finally {
 			account.busy = false;
 		}
@@ -84,15 +90,19 @@ export function usePreferences(auth: Auth) {
 		const record = rpc && feedPreferences ? { rpc, did, collection: NSID.preferences } : null;
 		const remote = agent && accountSync ? accountPreferences(agent, controller.signal, record, () => current.current.hiddenTags) : null;
 		const saved = accountPreferencesHere(did);
-		const account: Account = { did, controller, remote, pending: saved.pending, busy: false };
+		const account: Account = { did, controller, remote, pending: saved.pending, busy: false, retry: retries(() => { void sync(); }) };
 		active.current = account;
 		apply(saved.preferences);
 		void sync();
 
-		const resume = () => { void sync(); };
+		const resume = () => {
+			account.retry.stop();
+			void sync();
+		};
 		const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') resume(); });
 		return () => {
 			clearTimeout(account.timer);
+			account.retry.stop();
 			account.controller.abort();
 			if (active.current === account) active.current = null;
 			subscription.remove();

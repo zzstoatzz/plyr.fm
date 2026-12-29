@@ -161,7 +161,9 @@ export function returningAccount(): AccountIdentity | null {
 const clients: Partial<Record<WebClient, Promise<BrowserOAuthClient>>> = {};
 function oauthClient(kind: WebClient) {
 	const loopback = location.hostname === '127.0.0.1';
-	if (loopback) kind = 'public';
+	// the desktop app opens this same site and signs in as its own client
+	const desktop = 'plyrDesktop' in window;
+	if (loopback || desktop) kind = 'public';
 	const existing = clients[kind];
 	if (existing) return existing;
 	const options = {
@@ -169,7 +171,7 @@ function oauthClient(kind: WebClient) {
 		fetch: lookupFetch(),
 		onSessionDeleted: (did: string) => { if (auth.getAuth().did === did) auth.clearAuth(); }
 	};
-	const client = import('@atproto/oauth-client-browser').then(({ BrowserOAuthClient }) => {
+	const client = (desktop ? import('./desktop-app') : import('@atproto/oauth-client-browser')).then(({ BrowserOAuthClient }) => {
 		if (loopback) {
 			const redirect = `${location.origin}/oauth/callback`;
 			return BrowserOAuthClient.load({ ...options, allowHttp: true,

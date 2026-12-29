@@ -6,6 +6,7 @@ import { DEFAULT_HIDDEN_TAGS, hiddenTags } from '@plyr/next-core/hidden-tags';
 import { KEEP_PLAYING_CHOSEN, savedKeepPlaying } from '@plyr/next-core/keep-playing';
 import { DEFAULT_AT_CLIENT, isAtClient, type AtClientName } from '@plyr/next-core/at-clients';
 import { isIconPackUri } from '@plyr/next-core/icon-packs';
+import { retries } from '@plyr/next-core/retries';
 import { invalidate } from '$app/navigation';
 import { authConfig } from './auth-config';
 import { wornPack } from './icon-packs/worn.svelte';
@@ -62,6 +63,9 @@ type Account = {
 	request?: ReturnType<typeof preferenceTransport>;
 	pending: Partial<Preferences>;
 	busy: boolean;
+	/** when the account's saved settings last arrived; 0 when the latest try failed */
+	syncedAt: number;
+	retry: ReturnType<typeof retries>;
 };
 
 export const prefs = $state({ ...defaults, ...(typeof localStorage === 'undefined' ? {} : decode(read(activeKey))) });
@@ -160,17 +164,36 @@ async function sync() {
 		apply({ ...remote, ...pending });
 		write(current.key, { prefs, pending });
 		current.busy = false;
+		current.syncedAt = Date.now();
+		current.retry.stop();
 		if (Object.keys(pending).length) void sync();
 	} catch {
 		current.busy = false;
+		current.syncedAt = 0;
+		if (account === current) current.retry.again();
 	}
+}
+
+function refresh() {
+	account?.retry.stop();
+	void sync();
+}
+
+/** back on screen: pick up what changed on another device, or what didn't arrive before */
+function seen() {
+	if (document.visibilityState === 'visible' && account && Date.now() - account.syncedAt > 5 * 60_000) refresh();
+}
+
+function leave() {
+	account?.controller.abort();
+	account?.retry.stop();
+	account = undefined;
 }
 
 type Signed = Pick<Auth<RepoRpc>, 'did' | 'agent' | 'rpc' | 'accountSync' | 'feedPreferences'>;
 
 export function restorePrefs({ did, agent, rpc, accountSync, feedPreferences }: Signed) {
-	account?.controller.abort();
-	account = undefined;
+	leave();
 	tealVerified = false;
 	const local = { ...defaults, ...decode(read(key)) };
 	if (!did) {
@@ -181,7 +204,7 @@ export function restorePrefs({ did, agent, rpc, accountSync, feedPreferences }: 
 	const cached = read(cacheKey);
 	const controller = new AbortController();
 	account = {
-		key: cacheKey, controller, pending: decode(cached.pending), busy: false,
+		key: cacheKey, controller, pending: decode(cached.pending), busy: false, syncedAt: 0, retry: retries(sync),
 		request: agent && accountSync ? withHiddenTagsRecord(preferenceTransport(agent, authConfig, controller.signal), rpc && feedPreferences ? { rpc, did, collection: authConfig.NSID.preferences } : null, () => prefs.hiddenTags) : undefined
 	};
 	apply({ ...local, ...decode(cached.prefs), ...account.pending });
@@ -207,10 +230,11 @@ export function setPrefs(patch: Partial<Preferences>) {
 }
 
 export function mountPrefs() {
-	window.addEventListener('online', sync);
+	window.addEventListener('online', refresh);
+	document.addEventListener('visibilitychange', seen);
 	return () => {
-		window.removeEventListener('online', sync);
-		account?.controller.abort();
-		account = undefined;
+		window.removeEventListener('online', refresh);
+		document.removeEventListener('visibilitychange', seen);
+		leave();
 	};
 }

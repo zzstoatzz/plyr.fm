@@ -1,13 +1,33 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "plyr.fm",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "fm.plyr.desktop",
-  "build": { "frontendDist": "../web/build" },
+  "build": { "frontendDist": "https://plyr.fm" },
   "app": {
-    "withGlobalTauri": true,
-    "windows": [],
+    "windows": [
+      {
+        "create": false,
+        "title": "plyr.fm",
+        "hiddenTitle": true,
+        "width": 1240,
+        "height": 760,
+        "minWidth": 800,
+        "minHeight": 520,
+        "center": true,
+        "dragDropEnabled": false
+      }
+    ],
     "security": { "capabilities": [] }
   },
-  "bundle": { "icon": ["../web/static/icons/icon-512.png"] }
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "category": "Music",
+    "icon": ["../web/static/icons/icon-512.png"],
+    "macOS": { "signingIdentity": "Developer ID Application" }
+  },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["fm.plyr"] } }
+  }
 }
