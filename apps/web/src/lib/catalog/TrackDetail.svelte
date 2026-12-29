@@ -28,7 +28,7 @@
 	import WaysIn from '$lib/access/WaysIn.svelte';
 	import ReportSheet from '$lib/moderation/ReportSheet.svelte';
 	import { auth } from '$lib/auth';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { isOpen } from '@plyr/next-core/access/policy';
 	import { offerFor, offerLabel, supportLink } from '@plyr/next-core/selling';
 	import type { Artist } from '@plyr/next-core/api';
@@ -71,17 +71,8 @@
 	});
 	// the rest of the page: who liked it, more from the artist, and what sounds like it
 	let related = $state.raw<{ id: string; more: Track[]; similar: Track[] }>();
-	// who liked it comes from the shared like state, so liking here shows up at once
-	let likedBy = $state.raw(untrack(() => likes.likers(track)));
-	let likeCount = $state(untrack(() => likes.snapshot(track).count));
-	$effect(() => {
-		if (!canDiscuss) return;
-		const current = track;
-		const read = () => { likedBy = likes.likers(current); likeCount = likes.snapshot(current).count; };
-		read();
-		void likes.loadLikers(current);
-		return likes.subscribe(read);
-	});
+	// the faces beside the like count
+	$effect(() => { if (canDiscuss) void likes.loadLikers(track); });
 	$effect(() => {
 		if (!canDiscuss) return;
 		const { id, artist, record } = track;
@@ -198,16 +189,8 @@
 			{/if}
 		</section>
 
-		{#if (canDiscuss && likedBy.people.length) || track.metadata.description || (canDiscuss && commentsEnabled)}
+		{#if track.metadata.description || (canDiscuss && commentsEnabled)}
 			<div class="column">
-				{#if canDiscuss && likedBy.people.length}
-					{@const first = likedBy.people[0]}
-					{@const rest = Math.max(likeCount, likedBy.people.length) - 1}
-					<p class="liked">
-						<span class="faces" aria-hidden="true">{#each likedBy.people.slice(0, 5) as liker (liker.did)}<Artwork src={liker.profile?.avatar_url ?? undefined} fallbackIcon="user" />{/each}</span>
-						<span>liked by <b>{first.profile?.display_name || first.profile?.handle || 'someone'}</b>{#if rest > 0}{` and ${rest} ${rest === 1 ? 'other' : 'others'}`}{/if}</span>
-					</p>
-				{/if}
 				{#if track.metadata.description}
 					<section class="block" aria-labelledby="track-notes" data-testid="track-notes">
 						<h2 id="track-notes">notes</h2>
@@ -288,12 +271,6 @@
 	.block header a { color: var(--muted); font-size: var(--t-12-8); }
 	h2 { font-size: var(--t-16-8); }
 	h2 .count { margin-left: 0.35rem; color: var(--faint); font-weight: 400; }
-	.liked { display: flex; align-items: center; justify-content: center; gap: 0.6rem; margin: 0; color: var(--muted); font-size: var(--t-14); }
-	.liked > span:last-child { min-width: 0; overflow-wrap: anywhere; }
-	.liked b { color: var(--text); font-weight: 650; }
-	.faces { display: flex; }
-	.faces > :global(*) { width: 1.75rem; border-radius: 50%; overflow: hidden; margin-left: -0.45rem; box-shadow: 0 0 0 2px var(--bg, var(--surface)); }
-	.faces > :global(*:first-child) { margin-left: 0; }
 	.description { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); line-height: 1.6; }
 	/* only-you and people-you-choose tracks never grow shelves below, so the stage sits mid-screen where their loader was */
 	@media (min-width: 721px) { .detail.alone { min-height: calc(100dvh - var(--chrome-bottom, 0px)); align-content: center; } }

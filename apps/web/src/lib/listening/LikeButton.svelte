@@ -7,9 +7,9 @@
   import { trackHref } from '$lib/tracks';
   import Icon from '$lib/ui/Icon.svelte';
   import { likes } from './likes';
-  import { compactCount } from './format';
 
-  let { track, count = true, named = false, size }: { track: Track; count?: boolean; named?: boolean; size?: number } = $props();
+  /** only ever the like itself; the number beside it is Likers, which says who */
+  let { track, named = false, size }: { track: Track; named?: boolean; size?: number } = $props();
   let account = $state.raw(auth.getAuth());
   let snapshot = $state.raw(untrack(() => likes.snapshot(track)));
   const label = $derived((snapshot.liked ? 'Unlike' : 'Like') + (named ? ` ${track.metadata.title}` : ' track'));
@@ -29,9 +29,9 @@
 
 <span class="like-control" class:liked={snapshot.liked}>
 {#if account.ready && account.rpc}
-  <button class="icon-button" class:liked={snapshot.liked} type="button" aria-label={label} aria-pressed={snapshot.liked} onclick={press}><Icon name={snapshot.liked ? 'liked' : 'like'} {size} />{#if count}{compactCount(snapshot.count)}{/if}</button>
+  <button class="icon-button" class:liked={snapshot.liked} type="button" aria-label={label} aria-pressed={snapshot.liked} onclick={press}><Icon name={snapshot.liked ? 'liked' : 'like'} {size} /></button>
 {:else}
-  <a class="icon-button" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: trackHref(track) })} aria-label={named ? `Sign in to like ${track.metadata.title}` : 'Sign in to like'}><Icon name="like" {size} />{#if count}{compactCount(snapshot.count)}{/if}</a>
+  <a class="icon-button" href={resolve('/(app)/login') + '?' + new URLSearchParams({ return_to: trackHref(track) })} aria-label={named ? `Sign in to like ${track.metadata.title}` : 'Sign in to like'}><Icon name="like" {size} /></a>
 {/if}
 </span>
 

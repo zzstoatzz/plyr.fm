@@ -1,7 +1,7 @@
 import { PlainError } from './plain-error.ts';
 import { sniffAudioLabel } from './audio-format.ts';
 import { publicTrackReference, assertPublicCollection } from './publishing/track-reference';
-import { RepoResponseError, repoOk as ok, getRecord, listRecords, createRecord, putRecord, uploadRepoBlob, type RepoRpc } from './publishing/repo-rpc';
+import { RepoResponseError, repoOk as ok, getRecord, createRecord, ownedRkey, putRecord, uploadRepoBlob, type RepoRpc } from './publishing/repo-rpc';
 import type { createApi, AwaitStatus, Track } from './api';
 import type { Auth } from './auth-state';
 import type { AuthConfig } from './auth-config';
@@ -17,6 +17,7 @@ import { collectionOrdering } from './collections/collection-order-pds';
 import { CollectionOrderConflict } from './collections/collection-order';
 import type { PlaylistAddStatus } from './collections/playlist-add';
 import { MAX_AUDIO_BYTES } from './publishing/track-audio';
+import { likeRecords } from './publishing/like-records';
 import { trackEditor } from './publishing/track-pds';
 import { assertPublicUploadRecord } from './publishing/upload-model';
 import type { MediaFile } from './publishing/private-music';
@@ -29,12 +30,7 @@ export type { ProfileEdits, ProfileRecord } from './profile-record';
 
 export type { MediaFile } from './publishing/private-music';
 
-export interface LikeRef {
-	uri: string;
-	cid: string;
-	rkey: string;
-	subject: { uri: string; cid: string };
-}
+export type { LikeRef } from './publishing/like-records';
 
 export interface ListRecord {
 	$type?: string;
@@ -103,9 +99,6 @@ async function uploadBlob(rpc: RepoRpc, file: MediaFile, assertSession: () => vo
 	const uploaded = await ok(uploadRepoBlob(rpc, { input: bytes, headers: { 'content-type': format?.contentType ?? file.type } }));
 	return { ...uploaded, bytes, format };
 }
-
-type ViewerLikes = { did: string; promise: Promise<Map<string, LikeRef>> };
-const viewerLikes = new WeakMap<RepoRpc, ViewerLikes>();
 
 type PdsSession = Pick<Auth<RepoRpc>, 'did' | 'rpc'>;
 type CommentAttempt = { rkey: string; createdAt: string };
@@ -193,77 +186,7 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 		}
 	}
 
-	/** the viewer's like records, read from their own PDS (authoritative). one read per session, shared by every row. */
-	function myLikes(): Promise<Map<string, LikeRef>> {
-		const { rpc, did } = session();
-		const cached = viewerLikes.get(rpc);
-		if (cached?.did === did) return cached.promise;
-		const promise = (async () => {
-			const out = new Map<string, LikeRef>();
-			let cursor: string | undefined;
-			const seen = new Set<string>();
-			do {
-				const data = await ok(
-					listRecords(rpc, {
-						params: { repo: did, collection: NSID.like as `${string}.${string}.${string}`, limit: 100, cursor }
-					})
-				);
-				for (const r of data.records) {
-					const value = r.value as { subject?: { uri: string; cid: string } };
-					if (!value.subject) continue;
-					out.set(value.subject.uri, {
-						uri: r.uri,
-						cid: r.cid,
-						rkey: ownedRkey(r.uri, did, NSID.like),
-						subject: value.subject
-					});
-				}
-				cursor = data.cursor;
-				if (cursor && seen.has(cursor)) throw new Error('your PDS repeated a likes page');
-				if (cursor) seen.add(cursor);
-			} while (cursor);
-			return out;
-		})();
-		const entry = { did, promise };
-		viewerLikes.set(rpc, entry);
-		void promise.catch(() => { if (viewerLikes.get(rpc) === entry) viewerLikes.delete(rpc); });
-		return promise;
-	}
-
-	async function like(track: Track, { waitForIndex = true }: { waitForIndex?: boolean } = {}): Promise<AwaitStatus> {
-		const { rpc, did } = session();
-		const subject = publicTrackReference(track);
-		const likes = await myLikes();
-		const existing = likes.get(subject.uri);
-		if (existing) return waitForIndex ? settle(existing.uri, existing.cid) : 'pending';
-		const res = await ok(
-			createRecord(rpc, {
-				input: {
-					repo: did,
-					collection: NSID.like as `${string}.${string}.${string}`,
-					record: { $type: NSID.like, subject, createdAt: new Date().toISOString() }
-				}
-			})
-		).catch((error: unknown) => { viewerLikes.delete(rpc); throw error; });
-		likes.set(subject.uri, { uri: res.uri, cid: res.cid, rkey: ownedRkey(res.uri, did, NSID.like), subject });
-		const indexed = settle(res.uri, res.cid);
-		return waitForIndex ? indexed : 'pending';
-	}
-
-	async function unlike(track: Track, { waitForIndex = true }: { waitForIndex?: boolean } = {}): Promise<AwaitStatus> {
-		const { rpc, did } = session();
-		const likes = await myLikes();
-		const existing = likes.get(track.record.uri);
-		if (!existing) return 'absent';
-		await ok(
-			rpc.post('com.atproto.repo.deleteRecord', {
-				input: { repo: did, collection: NSID.like as `${string}.${string}.${string}`, rkey: existing.rkey, swapRecord: existing.cid }
-			})
-		).catch((error: unknown) => { viewerLikes.delete(rpc); throw error; });
-		likes.delete(track.record.uri);
-		const indexed = settle(existing.uri);
-		return waitForIndex ? indexed : 'pending';
-	}
+	const { myLikes, like, unlike } = likeRecords({ session, collection: NSID.like, settle });
 
 	function newCommentAttempt(): CommentAttempt {
 		return { rkey: newRkey(), createdAt: new Date().toISOString() };
@@ -306,13 +229,6 @@ export function createPublicPds(auth: PdsSession, { NSID, api, createStorage, ge
 	const LIST = () => NSID.list as Nsid;
 
 	const MAX_ITEMS = 500;
-
-	function ownedRkey(uri: string, did: string, collection: string): string {
-		const prefix = `at://${did}/${collection}/`;
-		const rkey = uri.startsWith(prefix) ? uri.slice(prefix.length) : '';
-		if (!/^(?!\.{1,2}$)[a-zA-Z0-9._~:-]{1,512}$/.test(rkey)) throw new Error('not your record');
-		return rkey;
-	}
 
 	async function readList(uri: string, kind: 'album' | 'playlist' = 'playlist'): Promise<{ value: ListRecord; cid: string }> {
 		assertSession();

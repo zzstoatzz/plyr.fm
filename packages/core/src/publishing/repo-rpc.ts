@@ -85,3 +85,11 @@ export async function uploadRepoBlob(rpc: RepoRpc, options: { input: ArrayBuffer
   if (!blob || typeof blob !== 'object') throw new Error('invalid blob response.');
   return { ok: true as const, data: { blob } };
 }
+
+/** the record's key, once its address is checked to be in your own collection */
+export function ownedRkey(uri: string, did: string, collection: string): string {
+  const prefix = `at://${did}/${collection}/`;
+  const rkey = uri.startsWith(prefix) ? uri.slice(prefix.length) : '';
+  if (!/^(?!\.{1,2}$)[a-zA-Z0-9._~:-]{1,512}$/.test(rkey)) throw new Error('not your record');
+  return rkey;
+}

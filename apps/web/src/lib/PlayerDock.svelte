@@ -36,7 +36,7 @@
 					{#if !player.liveStation && !player.elsewhere}<span class="mobile-time" aria-hidden="true">· {clock(player.position)}</span>{/if}
 				</span>
 			</span>
-			{#if !player.liveStation && !player.privateMode}<span class="like">{#key player.current.id}<LikeButton track={player.current} count={false} named />{/key}</span>{/if}
+			{#if !player.liveStation && !player.privateMode}<span class="like">{#key player.current.id}<LikeButton track={player.current} named />{/key}</span>{/if}
 		</div>
 		<div class="controls">
 			<Transport compact />

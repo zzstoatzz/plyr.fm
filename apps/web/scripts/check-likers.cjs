@@ -1,12 +1,40 @@
 // The likes count in a track's action row opens "liked by" only for the count itself: resting the pointer beside it does nothing,
-// it never sits under the heart's tile, and a tap leaves no browser highlight behind.
+// it never sits under the heart's tile, and a tap leaves no browser highlight behind. On the track's page the count works the
+// same: it says who, beside a heart that only likes, and the page says the number once.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { setup, serve, close } = require('./fixture-catalog.cjs');
+const { tracks, setup, serve, close } = require('./fixture-catalog.cjs');
 const { method } = require('./xrpc-fixture.cjs');
 
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-svelte-likers';
+
+async function trackPage(browser, origin, width) {
+  const phone = width < 500;
+  const { page, errors } = await setup(browser, width, phone ? 760 : 900, { phone });
+  try {
+    await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'getTrackLikes', route => route.fulfill({ json: {
+      object: 'list', has_more: false, data: [{ record: { uri: 'at://did:plc:fan/fm.plyr.like/1' }, actor: { did: 'did:plc:fan', profile: { handle: 'fan.test', display_name: 'A Fan' } } }]
+    } }));
+    await page.goto(origin + '/track/' + tracks[0].id);
+    const main = page.locator('main#main');
+    const stage = main.locator('.stage');
+    const count = stage.getByRole('button', { name: /^3 likes on / });
+    await count.waitFor();
+    assert.equal(await count.count(), 1, 'the track page says how many likes once');
+    assert.equal((await main.innerText()).match(/liked by/gi), null, 'nothing else on the track page counts likes');
+    const heart = await stage.getByRole('link', { name: 'Sign in to like' }).boundingBox();
+    const box = await count.boundingBox();
+    assert.ok(heart.x + heart.width <= box.x + 0.5, 'the count is beside the heart, not inside it');
+    await count.locator('.faces img, .faces > *').first().waitFor();
+    if (phone) await count.tap(); else await count.click();
+    await page.getByRole('group', { name: 'People who liked this track' }).getByText('A Fan').waitFor();
+    assert.match(page.url(), /\/track\//, 'pressing the count never asks you to sign in');
+    await page.screenshot({ path: path.join(output, `${width}-track-likers.png`) });
+    assert.deepEqual(errors, []);
+    console.log(`the track page's count opens liked by at ${width}px`);
+  } finally { await page.context().close(); }
+}
 
 async function verify(browser, origin, width) {
   const phone = width < 500;
@@ -71,6 +99,6 @@ async function verify(browser, origin, width) {
   await require('node:fs/promises').mkdir(output, { recursive: true });
   const origin = await serve();
   const browser = await chromium.launch();
-  try { for (const width of [390, 1280, 1440]) await verify(browser, origin, width); }
+  try { for (const width of [390, 1280, 1440]) { await verify(browser, origin, width); await trackPage(browser, origin, width); } }
   finally { await browser.close(); close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

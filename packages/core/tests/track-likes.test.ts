@@ -222,3 +222,53 @@ test('a queued copy of the track shows the count read with who liked it, and can
   clock += 60_000;
   assert.equal(model.snapshot(queued).count, 2);
 });
+
+/** a model whose server count can be set; `like` says the track was liked already when told to */
+function counted(server: { count: number; already?: boolean; since?: number }) {
+  const clock = { at: 100_000 };
+  const model = createTrackLikes({ getAuth: () => ({ did: 'did:plc:me', rpc: account }), now: () => clock.at,
+    createPds: () => ({ myLikes: async () => new Map<string, LikeRef>(), like: async () => server.already ? 'indexed' as const : 'pending' as const, unlike: async () => server.already ? 'absent' as const : 'pending' as const }),
+    fetchLikers: async () => ({ object: 'list', data: [], has_more: false }),
+    fetchCount: async (_track, since) => { server.since = since; return server.count; } });
+  return { model, clock, settled: () => new Promise(done => setTimeout(done, 0)) };
+}
+const account = {};
+
+test('a like the server had counted already does not add one more', async () => {
+  const server = { count: 5, already: true };
+  const { model, settled } = counted(server);
+  await model.load(track);
+  await model.toggle(track);
+  await settled();
+  assert.deepEqual([model.snapshot(track).liked, model.snapshot(track).count], [true, 5]);
+});
+
+test('a like already taken back elsewhere does not take one off', async () => {
+  const server = { count: 5, already: false };
+  const { model, settled, clock } = counted(server);
+  await model.load(track);
+  await model.toggle(track);
+  server.already = true;
+  clock.at += 1_000;
+  await model.toggle(track);
+  await settled();
+  assert.deepEqual([model.snapshot(track).liked, model.snapshot(track).count], [false, 5]);
+});
+
+test("the server's count corrects a wrong one, even when it never moved", async () => {
+  const server: Parameters<typeof counted>[0] = { count: 5 };
+  const { model, clock, settled } = counted(server);
+  await model.load(track);
+  await model.toggle(track);
+  assert.equal(model.snapshot(track).count, 6);
+  clock.at += 5_000;
+  await model.loadLikers(track);
+  await settled();
+  assert.equal(model.snapshot(track).count, 6, 'too soon: the server may not have your like yet');
+  clock.at += 60_000;
+  await model.loadLikers(track);
+  await settled();
+  assert.equal(server.since, 115_000, 'a read kept from before your like was counted is not good enough');
+  assert.equal(model.snapshot(track).count, 5);
+  assert.equal(model.snapshot({ ...track, metrics: { ...track.metrics, like_count: 9 } }).count, 5);
+});

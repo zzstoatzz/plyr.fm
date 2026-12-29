@@ -9,8 +9,8 @@
   import { compactCount } from './format';
   import { placePopover } from './popover';
 
-  /** `quiet` says nothing until there's a like to count */
-  let { track, icon = true, quiet = false }: { track: Track; icon?: boolean; quiet?: boolean } = $props();
+  /** the number beside every heart: press it for who. Nothing shows until there's a like. `faces` adds that many of them, where there is room */
+  let { track, faces = 0 }: { track: Track; faces?: number } = $props();
   let snapshot = $state.raw(untrack(() => likes.snapshot(track)));
   let list = $state.raw(untrack(() => likes.likers(track)));
   let panel: HTMLDivElement;
@@ -70,8 +70,8 @@
   }
 </script>
 
-<button bind:this={trigger} class="likers" type="button" hidden={quiet && !snapshot.count} aria-label={`${snapshot.count} ${snapshot.count === 1 ? 'like' : 'likes'} on ${track.metadata.title}`} aria-expanded={open} aria-controls={id}
-  onpointermove={point} onpointerleave={leave} onblur={leave} onclick={() => show(true)}><span class="glyph">{#if icon}<Icon name="like" size={11} />{/if}<span>{compactCount(snapshot.count)}</span></span></button>
+<button bind:this={trigger} class="likers" type="button" hidden={!snapshot.count} aria-label={`${snapshot.count} ${snapshot.count === 1 ? 'like' : 'likes'} on ${track.metadata.title}`} aria-expanded={open} aria-controls={id}
+  onpointermove={point} onpointerleave={leave} onblur={leave} onclick={() => show(true)}><span class="glyph"><span>{compactCount(snapshot.count)}</span>{#if faces && list.people.length}<span class="faces" aria-hidden="true">{#each list.people.slice(0, faces) as person (person.did)}<Artwork src={person.profile?.avatar_url ?? undefined} fallbackIcon="user" />{/each}</span>{/if}</span></button>
 <div bind:this={panel} {id} popover="auto" data-player-no-pull role="group" aria-label="People who liked this track" class="people" ontoggle={(event: ToggleEvent) => { open = event.newState === 'open'; if (!open) pinned = pointing = false; }} onpointerenter={() => clearTimeout(timer)} onpointerleave={leave} onfocusout={leave}>
   <header><strong>liked by</strong><button class="icon-button" type="button" aria-label="Close likes" onclick={() => panel.hidePopover()}><Icon name="close" size={16} /></button></header>
   {#each list.people as person (person.did)}
@@ -88,6 +88,9 @@
   .likers { display: inline-flex; align-items: center; background: none; border: 0; color: inherit; padding: 0; min-height: 1.4rem; font: inherit; font-variant-numeric: tabular-nums; }
   .likers[hidden] { display: none; }
   .glyph { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .faces { display: inline-flex; }
+  .faces > :global(*) { width: 1.5rem; border-radius: 50%; overflow: hidden; margin-left: -0.45rem; box-shadow: 0 0 0 2px var(--bg, var(--surface)); }
+  .faces > :global(*:first-child) { margin-left: 0; }
   .likers:hover, .likers[aria-expanded=true] { color: var(--text); }
   .people { position: fixed; inset: auto; margin: 0; width: min(17rem, calc(100vw - 1rem)); max-height: min(25rem, calc(100dvh - 1rem)); overflow-y: auto; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.6rem; box-shadow: 0 0.4rem 1.4rem rgb(0 0 0 / 0.13); }
   header, a { display: flex; align-items: center; justify-content: space-between; }

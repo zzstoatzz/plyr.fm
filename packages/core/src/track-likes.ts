@@ -24,8 +24,8 @@ export function createTrackLikes<Session extends Account>({ getAuth, createPds, 
   getAuth(): Session;
   createPds(account: NoInfer<Session>): Writer;
   fetchLikers?(track: Track, cursor?: string): Promise<Page<TrackLike>>;
-  /** The appview's count now, read alongside who liked it, for surfaces holding a copy of the track from earlier (the queue). */
-  fetchCount?(track: Track): Promise<number>;
+  /** The appview's count from a read no older than `since`, for surfaces holding a copy of the track from earlier (the queue). */
+  fetchCount?(track: Track, since: number): Promise<number>;
   /** Your own profile, to show in the likers list before the appview lists your like. */
   fetchViewer?(did: string): Promise<LikeActor['profile']>;
   now?(): number;
@@ -76,20 +76,28 @@ export function createTrackLikes<Session extends Account>({ getAuth, createPds, 
   /** Takes the appview's count, once your own change has had time to be counted in it. */
   function rebase(state: LikeSnapshot, count: number) {
     const base = bases.get(state)!;
-    if (count === base.count || state.busy || now() - base.changed <= SETTLE_FOR) return false;
+    if (count === base.count || state.busy || now() - base.changed <= SETTLE_FOR) return;
     base.count = count;
     state.count = Math.max(0, count);
     raw.delete(state);
-    return true;
   }
-  async function readCount(track: Track) {
+  /** Reads the count itself. It replaces whatever is shown, your own change included: the appview has had time to count that, or, when `counted`, had counted it before you made it. */
+  async function readCount(track: Track, counted = false) {
     if (!fetchCount) return;
     const uri = track.record.uri;
     const state = entry(track);
-    const count = await fetchCount(track).catch(() => undefined);
-    if (count === undefined || entries.get(uri) !== state) return;
-    bases.get(state)!.read = true;
-    if (rebase(state, count)) emit();
+    const base = bases.get(state)!;
+    const changed = base.changed;
+    const since = counted ? changed : changed + SETTLE_FOR;
+    if (state.busy || now() < since) return;
+    const count = await fetchCount(track, since).catch(() => undefined);
+    if (count === undefined || entries.get(uri) !== state || state.busy || base.changed !== changed) return;
+    base.read = true;
+    base.count = count;
+    raw.delete(state);
+    if (state.count === count) return;
+    state.count = Math.max(0, count);
+    emit();
   }
   function load(track: Track): Promise<void> {
     const state = entry(track);
@@ -156,9 +164,10 @@ export function createTrackLikes<Session extends Account>({ getAuth, createPds, 
     state.error = '';
     if (state.liked) own(account, true);
     emit();
-    const outcome = await writer.want(uri, from, state.liked, liked => {
+    let already = false; // liked or unliked before this tap, in another tab or on another device
+    const outcome = await writer.want(uri, from, state.liked, async liked => {
       const pds = createPds(account);
-      return liked ? pds.like(track, { waitForIndex: false }) : pds.unlike(track, { waitForIndex: false });
+      already = liked ? await pds.like(track, { waitForIndex: false }) === 'indexed' : await pds.unlike(track, { waitForIndex: false }) === 'absent';
     });
     if (!outcome || !current()) return;
     show(state, outcome.value);
@@ -168,6 +177,7 @@ export function createTrackLikes<Session extends Account>({ getAuth, createPds, 
     if (list) list.at = 0;
     if (outcome.failed) state.error = sayFailure(outcome.error, 'could not update this like.');
     emit();
+    if (already && !outcome.failed) void readCount(track, true);
     return outcome;
   }
   function likers(track: Track): LikersSnapshot {

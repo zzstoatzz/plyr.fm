@@ -36,3 +36,19 @@ test('a failed read keeps showing the copy it had', async () => {
   await assert.rejects(tracks.load(queued));
   assert.equal(tracks.fresh(queued), queued);
 });
+
+test('a read from before the moment asked for is made again, and can not land on top of the newer one', async () => {
+  let clock = 0;
+  const answers: ((track: Track) => void)[] = [];
+  const tracks = createFreshTracks({ fetchTrack: () => new Promise<Track>(done => { answers.push(done); }), now: () => clock });
+  const slow = tracks.load(queued);
+  clock = 1_000;
+  const wanted = tracks.load(queued, 500);
+  assert.equal(answers.length, 2);
+  answers[1](now);
+  assert.equal(await wanted, now);
+  answers[0](queued);
+  assert.equal(await slow, now);
+  await tracks.load(queued, 900);
+  assert.equal(answers.length, 2);
+});
