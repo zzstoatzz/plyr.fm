@@ -17,7 +17,7 @@ import { useWornPack } from './icon-packs/worn';
 import { springTo } from './motion-ui';
 import { usePlayback, usePlaybackTime } from './playback';
 import { PlayerBar } from './PlayerBar';
-import { playerSheet, useFlying } from './player-sheet';
+import { playerSheet, useDrawnTrack, useFlying } from './player-sheet';
 import { RadioPlayback } from './radio-session';
 import { searchAgain } from './search-again';
 import { useMyAvatar } from './use-my-avatar';
@@ -104,7 +104,7 @@ function TuckingPlayer({ tuck, tucked, wide, below }: { tuck: SharedValue<number
   const { height } = useWindowDimensions();
   const flying = useFlying();
   const cover = useRef<ViewInstance>(null);
-  const track = player.current;
+  const track = useDrawnTrack(player.current);
   const present = !!track;
   useEffect(() => {
     if (!present) return;

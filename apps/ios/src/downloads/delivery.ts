@@ -4,6 +4,7 @@ import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { randomUUID } from 'expo-crypto';
 import { writeAudio } from '../audio-to-file';
 import { MAX_BUFFERED_DOWNLOAD_BYTES, type PreparedDownload, type ProtectedDownload } from './model';
+import { shareOpen } from '../share-open';
 
 async function writeProtected(download: ProtectedDownload, file: File, signal: AbortSignal): Promise<void> {
   if (download.sizeBytes > MAX_BUFFERED_DOWNLOAD_BYTES) throw new Error('invalid protected audio length');
@@ -26,6 +27,6 @@ export async function saveDownload(download: PreparedDownload, signal: AbortSign
     signal.throwIfAborted();
     download.guard?.();
     if (!file.size) throw new PlainError('the audio file is empty.');
-    await shareAsync(file.uri, { mimeType: download.mime, dialogTitle: 'save audio' });
+    await shareOpen.during(() => shareAsync(file.uri, { mimeType: download.mime, dialogTitle: 'save audio' }));
   } finally { if (directory.exists) directory.delete(); }
 }

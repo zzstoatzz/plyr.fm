@@ -2,6 +2,7 @@ import { Linking, Share, StyleSheet, Text as NativeText, TextInput, type TextPro
 import { hasLinks, linkParts } from '@plyr/next-core/linked-text';
 import { useAppearance } from './appearance';
 import { toast } from './toast';
+import { shareOpen } from './share-open';
 
 /** Text's own style rule, for the few places that draw words without it: the comic font has a separate bold file. */
 export function useTextStyle(style: TextProps['style'], base?: TextStyle) {
@@ -34,7 +35,7 @@ export function Prose({ style, children, numberOfLines, whole, links, ...props }
     {parts.map((part, index) => part.href
       ? <NativeText key={index} accessibilityRole="link" style={{ color: theme.accent, textDecorationLine: 'underline' }}
         onPress={() => void Linking.openURL(part.href!).catch(() => toast.error('couldn’t open that link'))}
-        onLongPress={() => void Share.share({ url: part.href! }).catch(() => undefined)}>{part.text}</NativeText>
+        onLongPress={() => void shareOpen.during(() => Share.share({ url: part.href! })).catch(() => undefined)}>{part.text}</NativeText>
       : part.text)}
   </NativeText>;
   if (typeof children !== 'string' || numberOfLines || whole) return <NativeText selectable numberOfLines={numberOfLines} {...props} style={styled}>{children}</NativeText>;

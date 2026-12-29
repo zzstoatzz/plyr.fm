@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSheetsAside } from '../src/behaviors/sheets-aside.ts';
+import { shareOpen } from '../src/share-open.ts';
 
 function sheet(log: string[], name: string) {
   let gone = () => {};
@@ -32,4 +33,29 @@ test('a sheet closed while it was away stays closed, and a closed one is never a
   back();
   (await sheets.hide())();
   assert.deepEqual(log, ['hide one']);
+});
+
+test('a sheet just closed is waited for while iOS puts it away', async () => {
+  const sheets = createSheetsAside();
+  const close = sheets.add(sheet([], 'one'));
+  assert.equal(sheets.any, true);
+  const from = Date.now();
+  close(true);
+  assert.equal(sheets.any, true);
+  await sheets.hide();
+  assert.ok(Date.now() - from >= 400);
+  assert.equal(sheets.any, false);
+});
+
+test('nothing waits for the share sheet until it is open, then for its last moments too', async () => {
+  await shareOpen.over();
+  let done = () => {};
+  const shared = shareOpen.during(() => new Promise<void>(resolve => { done = resolve; }));
+  let over = false;
+  const waiting = shareOpen.over().then(() => { over = true; });
+  done();
+  await shared;
+  assert.deepEqual([over, shareOpen.now], [false, true]);
+  await waiting;
+  assert.equal(shareOpen.now, false);
 });

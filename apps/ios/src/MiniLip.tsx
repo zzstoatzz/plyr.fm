@@ -1,3 +1,4 @@
+import type { Track } from '@plyr/next-core/api';
 import { clock } from '@plyr/next-core/chapters';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { PanResponder, StyleSheet, View, type GestureResponderHandlers, type ViewInstance } from 'react-native';
@@ -45,11 +46,10 @@ export function useMiniScrub(surface: RefObject<ViewInstance | null>, onScrub: (
 }
 
 /** The mini player's progress as a soft accent wash filling it. */
-export function MiniLip({ capsule, dragging }: { capsule: boolean; dragging: number | undefined }) {
+export function MiniLip({ track, capsule, dragging }: { track: Track; capsule: boolean; dragging: number | undefined }) {
   const player = usePlayback();
   const time = usePlaybackTime();
   const theme = useAppearance();
-  const track = player.current!;
   const duration = player.status.duration || track.metadata.duration_seconds || 0;
   const enabled = player.canSeek && duration > 0 && !player.live;
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });

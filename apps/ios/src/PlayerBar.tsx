@@ -3,9 +3,10 @@ import { Devices, X } from './icons';
 import { deviceName } from '@plyr/next-core/device-label';
 import { Text } from './Text';
 import { router, usePathname } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image, PixelRatio, Pressable, View, useWindowDimensions, type ViewInstance } from 'react-native';
-import { playerSheet, useFlying } from './player-sheet';
+import { playerSheet, setNowPlayingUp, useDrawnTrack, useFlying } from './player-sheet';
+import { useClosesLast } from './behaviors/use-closes-last';
 import { NextGlyph as SkipForward, PauseGlyph as Pause, PlayGlyph as Play } from './PlayerGlyph';
 import { useAppearance } from './appearance';
 import { playerShowsPause, usePlayback } from './playback';
@@ -33,6 +34,9 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
   const dock = useRef<ViewInstance>(null);
   const miniScrub = useMiniScrub(dock, setScrub);
   const present = !!player.current;
+  const up = useClosesLast(expanded && present);
+  useLayoutEffect(() => { setNowPlayingUp(up); return () => setNowPlayingUp(false); }, [up]);
+  const track = useDrawnTrack(player.current);
   useEffect(() => {
     if (accessory) return; // GlassTabBar moves this bar, so it says where the dock is
     if (!present || width >= 600) { playerSheet.dockTop = undefined; return; }
@@ -58,8 +62,7 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
     setExpanded(true);
   }, [expandRequested, present]);
   const carried = flying ? { opacity: 0 } : undefined;
-  if (!player.current) return null;
-  const track = player.current;
+  if (!track) return null;
   const pause = playerShowsPause(player);
   const play = <PlayerControl primary label={pause ? 'Pause' : 'Play'} icon={pause ? Pause : Play}
     onPress={() => player.setPlaying(!pause)} busy={player.loading} />;
@@ -91,8 +94,8 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
         <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>{identity}{!player.privatePlayback && <TrackLikes key={track.id} track={track} iconOnly returnTo={path} />}</View>
         {play}{player.live ? stopRadio : <PlayerControl label="Next" icon={SkipForward} onPress={() => void player.next()} />}
       </View>
-      {!player.live && <MiniLip key={track.id} capsule={accessory} dragging={miniScrub.dragging} />}
+      {!player.live && <MiniLip key={track.id} track={track} capsule={accessory} dragging={miniScrub.dragging} />}
     </View>
-    {expanded && <NowPlaying track={track} close={() => setExpanded(false)} navigate={target => { setExpanded(false); router.push(target); }} />}
+    {up && <NowPlaying track={track} close={() => setExpanded(false)} navigate={target => { setExpanded(false); router.push(target); }} />}
   </>;
 }

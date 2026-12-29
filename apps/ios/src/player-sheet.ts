@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useRef, useSyncExternalStore } from 'react';
 import { Animated } from 'react-native';
 import type { Rect } from '@plyr/next-core/motion/flight';
 
@@ -8,6 +8,7 @@ export type Measurable = { measureInWindow(callback: (x: number, y: number, widt
 const translation = new Animated.Value(0);
 const listeners = new Set<() => void>();
 let flying = false;
+let up = false;
 
 export const playerSheet = {
   translation,
@@ -34,6 +35,26 @@ export function setFlying(next: boolean) {
 
 export function useFlying() {
   return useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); }, () => flying, () => false);
+}
+
+/** Now playing is on screen, or was closed and waits for what's on top of it to go first. */
+export function setNowPlayingUp(next: boolean) {
+  if (up === next) return;
+  up = next;
+  for (const listener of listeners) listener();
+}
+
+/** Whether now playing is still up: whatever draws it stays too, even with nothing left to play. */
+export function useNowPlayingUp(): boolean {
+  return useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); }, () => up, () => false);
+}
+
+/** The track the player draws. It keeps the last one while now playing is still up: both would go in one step otherwise. */
+export function useDrawnTrack<T>(current: T | null | undefined): T | undefined {
+  const still = useNowPlayingUp();
+  const last = useRef(current);
+  if (current) last.current = current;
+  return current ?? (still ? last.current ?? undefined : undefined);
 }
 
 export function measure(target: Measurable | null): Promise<Rect | undefined> {
