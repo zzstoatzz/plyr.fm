@@ -33,7 +33,7 @@ export function TrackLikes({ track, faces = 0, returnTo, menu = false, iconOnly 
     <View testID="track-like-controls" style={menu ? undefined : { flexDirection: 'row', alignItems: 'center' }}>
       {auth.did && auth.rpc ? <LikeButton key={`${auth.did}:${track.record.uri}`} track={track} menu={menu} row={row} /> : menu ? <ActionRow icon={Heart} label="sign in to like" href={{ pathname: '/login', params: { return_to: returnTo ?? `/track/${track.id}` } }} onPress={onNavigate} /> :
         <Link href={{ pathname: '/login', params: { return_to: returnTo ?? `/track/${track.id}` } }} asChild>
-          <Pressable accessibilityRole="link" accessibilityLabel="sign in to like" hitSlop={row ? rowSlop : undefined} style={row ? [rowTarget, { width: heart }] : target}>
+          <Pressable accessibilityRole="link" accessibilityLabel="sign in to like" hitSlop={row ? rowSlop : undefined} style={row ? { ...rowTarget, width: heart } : target}>
             <Heart size={row ? heart : 21} color={row ? theme.faint : theme.muted} />
           </Pressable>
         </Link>}
