@@ -8,6 +8,7 @@ import type { UploadEnv } from "./upload-worker.ts";
 import type { UploadSession } from "./upload-session.ts";
 
 const { AUDIO, UPLOADS } = env as unknown as UploadEnv;
+const { IMAGES } = env as unknown as { IMAGES: R2Bucket };
 const token = "mirror-upload-token-0000000000000000000000";
 const owner = "a".repeat(64);
 const upload = "12345678-1234-4123-8123-123456789abc";
@@ -137,4 +138,50 @@ test("a cover stops at every size once its cached copies are gone, and comes bac
 
   expect((await say(`images/${cid}`, true, 3)).status).toBe(200);
   for (const path of reads) expect(await status(path)).toBe(200);
+});
+
+const erase = (file: string, turn: number | string, bearer = token) =>
+  ask(`v1/served/${file}?turn=${turn}`, { method: "DELETE", headers: { authorization: `Bearer ${bearer}` } });
+
+test("a file is deleted only once it isn't served, and only by the newest decision", async () => {
+  const [file, other] = [await stored(), await stored()];
+  expect((await erase(file, 5)).status).toBe(409);
+  await say(file, false, 5);
+  expect((await erase(file, 6, "wrong")).status).toBe(401);
+  expect((await erase(file, "x")).status).toBe(400);
+  expect((await erase(file, 4)).status).toBe(409);
+  expect(await AUDIO.head(file)).not.toBeNull();
+
+  expect(await (await erase(file, 6)).text()).toBe("gone");
+  expect((await erase(file, 6)).status).toBe(200);
+  expect(await AUDIO.head(file)).toBeNull();
+  expect(await status(other)).toBe(200);
+
+  // stored again: not served until the ingester says so
+  await AUDIO.put(file, "0123456789", { httpMetadata: { contentType: "audio/mpeg" }, customMetadata: { sniffed: "audio/mpeg" } });
+  expect(await status(file)).toBe(404);
+  await say(file, true, 7);
+  expect(await status(file)).toBe(200);
+  expect((await erase(file, 8)).status).toBe(409);
+});
+
+test("an upload goes with every copy of it, a cover with every size, and nothing beside them", async () => {
+  const mine = "22345678-1234-4123-8123-123456789abc", next = "22345678-1234-4123-8123-123456789abd";
+  const cover = `images/b${"q".repeat(58)}`, beside = `images/b${"r".repeat(58)}`;
+  const gone = [`uploads/${owner}/${mine}`, `processing/${owner}/${mine}/1`, `processing/${owner}/${mine}/2`];
+  const stays = [`uploads/${owner}/${next}`, `processing/${owner}/${next}/1`];
+  for (const key of [...gone, ...stays]) await AUDIO.put(key, "x");
+  for (const key of [cover, `${cover}/w96`, `${cover}/w1280`, beside, `${beside}/w96`]) await IMAGES.put(key, "x");
+  for (const file of [`media/${owner}/${mine}`, cover]) {
+    await say(file, false, 1);
+    expect(await (await erase(file, 2)).text()).toBe("gone");
+  }
+  for (const key of gone) expect(await AUDIO.head(key)).toBeNull();
+  for (const key of stays) expect(await AUDIO.head(key)).not.toBeNull();
+  expect((await IMAGES.list({ prefix: "images/b" })).objects.map(object => object.key).filter(key => /[qr]{58}/.test(key))).toEqual([beside, `${beside}/w96`]);
+});
+
+test("the first plyr.fm's files are never deleted from here", async () => {
+  await say("old/0123456789abcdef.mp3", false, 1);
+  expect((await erase("old/0123456789abcdef.mp3", 2)).status).toBe(403);
 });

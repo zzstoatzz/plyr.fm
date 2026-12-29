@@ -125,6 +125,9 @@ pub fn build(b: *std.Build) void {
     root_module.addAnonymousImport("migration_0092_cover_files", .{
         .root_source_file = b.path("migrations/0092_covers_public_records_name.sql"),
     });
+    root_module.addAnonymousImport("migration_0093_closed_files_go", .{
+        .root_source_file = b.path("migrations/0093_closed_files_go.sql"),
+    });
     root_module.addAnonymousImport("migration_0071_legacy_audio_copies", .{
         .root_source_file = b.path("migrations/0071_add_legacy_audio_copies.sql"),
     });

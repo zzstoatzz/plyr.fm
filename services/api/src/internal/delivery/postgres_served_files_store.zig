@@ -8,9 +8,15 @@ const pg = @import("pg");
 pub const Audio = struct {
     context: *anyopaque,
     set_served_fn: *const fn (*anyopaque, file: []const u8, served: bool, turn: i64) anyerror!void,
+    delete_fn: *const fn (*anyopaque, file: []const u8, turn: i64) anyerror!void,
 
     pub fn setServed(self: Audio, file: []const u8, served: bool, turn: i64) anyerror!void {
         return self.set_served_fn(self.context, file, served, turn);
+    }
+
+    /// Deletes a file that isn't served. Asking again is harmless.
+    pub fn delete(self: Audio, file: []const u8, turn: i64) anyerror!void {
+        return self.delete_fn(self.context, file, turn);
     }
 };
 
@@ -20,6 +26,9 @@ pub const Error = error{ StoreUnavailable, CorruptProjection, OutOfMemory };
 
 /// How long a file waits after the worker didn't answer.
 const retry_us: i64 = 15 * std.time.us_per_s;
+
+/// How long a file nothing needs is kept.
+pub const keep_days = 30;
 
 pub const PostgresServedFilesStore = struct {
     pool: *pg.Pool,
@@ -52,7 +61,9 @@ pub const PostgresServedFilesStore = struct {
 
         const serve = (try self.wanted(conn, file)) orelse return .unchanged;
         const turn = blk: {
-            var row = (conn.row(begin_query, .{file}) catch |err| return failed(conn, "file turn", err)) orelse
+            // its bytes may be gone, so the mirror copies the audio again
+            if (serve) _ = conn.exec(recopy_query, .{file}) catch |err| return failed(conn, "file copies", err);
+            var row = (conn.row(if (serve) open_query else close_query, .{file}) catch |err| return failed(conn, "file turn", err)) orelse
                 return error.CorruptProjection;
             defer row.deinit() catch {};
             break :blk row.get(i64, 0) catch return error.CorruptProjection;
@@ -68,6 +79,45 @@ pub const PostgresServedFilesStore = struct {
             "UPDATE plyr_catalog.closed_files SET applied = TRUE, failed_at_us = 0 WHERE file_key = $1", .{file}) catch |err|
             return failed(conn, "file state", err);
         return if (serve) .opened else .closed;
+    }
+
+    /// Closed files to delete now. Only those closed at `from` or later, a
+    /// timestamp as Postgres reads it. Allocations belong to `allocator`.
+    pub fn expired(self: PostgresServedFilesStore, allocator: std.mem.Allocator, from: []const u8, now_us: i64, limit: u32) Error![]const []const u8 {
+        const conn = self.pool.acquire() catch return error.StoreUnavailable;
+        defer self.pool.release(conn);
+        _ = conn.exec(unneeded_query, .{ from, now_us }) catch |err| return failed(conn, "files nothing needs", err);
+        var result = conn.query(expired_query, .{ from, now_us, now_us - retry_us, @as(i64, limit) }) catch |err|
+            return failed(conn, "files to delete", err);
+        defer result.deinit();
+        var files: std.ArrayList([]const u8) = .empty;
+        while (result.next() catch return error.StoreUnavailable) |row| {
+            const file = row.get([]const u8, 0) catch return error.CorruptProjection;
+            try files.append(allocator, try allocator.dupe(u8, file));
+        }
+        return files.toOwnedSlice(allocator);
+    }
+
+    /// Deletes one file if it still should be. A track that names it from here on
+    /// has to wait for `settle`, which can't start until this is over.
+    pub fn delete(self: PostgresServedFilesStore, file: []const u8, from: []const u8, now_us: i64, audio: Audio) Error!bool {
+        const conn = self.pool.acquire() catch return error.StoreUnavailable;
+        defer self.pool.release(conn);
+        if (!try flag(conn, "SELECT pg_try_advisory_lock(hashtextextended('served-file:' || $1, 0))", file)) return false;
+        defer _ = flag(conn, "SELECT pg_advisory_unlock(hashtextextended('served-file:' || $1, 0))", file) catch {};
+
+        if (try self.wanted(conn, file) != null) return false;
+        // counts as failed until the worker says otherwise, so a server that dies here leaves it to be asked again
+        const turn = blk: {
+            var row = (conn.row(delete_query, .{ from, now_us, now_us - retry_us, file }) catch |err| return failed(conn, "file delete", err)) orelse
+                return false;
+            defer row.deinit() catch {};
+            break :blk row.get(i64, 0) catch return error.CorruptProjection;
+        };
+        audio.delete(file, turn) catch return false;
+        _ = conn.exec("UPDATE plyr_catalog.closed_files SET failed_at_us = 0 WHERE file_key = $1", .{file}) catch |err|
+            return failed(conn, "file deleted", err);
+        return true;
     }
 
     /// Whether to serve the file, or null when it is as its tracks ask.
@@ -151,23 +201,82 @@ const wanted_query = "SELECT u.used OR " ++ pictured ++ " FROM (" ++ usage("WHER
     "LEFT JOIN plyr_catalog.closed_files AS c USING (file_key)\nWHERE " ++ disagrees;
 
 // Unconfirmed until the worker answers, whichever way it is asked.
-const begin_query =
+const close_query =
     \\INSERT INTO plyr_catalog.closed_files (file_key) VALUES ($1)
     \\ON CONFLICT (file_key) DO UPDATE SET applied = FALSE
     \\RETURNING nextval('plyr_catalog.file_turns')
 ;
 
+// Needed again, so its 30 days start over if this never reaches the worker.
+const open_query =
+    \\UPDATE plyr_catalog.closed_files SET applied = FALSE, closed_at = now(), unneeded_since = NULL, deleted_at = NULL
+    \\WHERE file_key = $1
+    \\RETURNING nextval('plyr_catalog.file_turns')
+;
+
+const recopy_query =
+    \\DELETE FROM plyr_index.track_delivery_origins AS d USING plyr_catalog.closed_files AS c
+    \\WHERE c.file_key = $1 AND c.deleted_at IS NOT NULL AND d.service = 'r2' AND 'audio/' || d.artifact_cid = c.file_key
+;
+
+/// Every track (or album, or playlist) that named the closed file `c` is gone
+/// for good: deleted, shared with fewer people from the artist's own server, or
+/// its account deleted. A paused account keeps its files, and so does a record
+/// this index doesn't have. The first plyr.fm's files are never deleted.
+const unneeded =
+    \\(c.applied AND c.file_key NOT LIKE 'old/%'
+    \\  AND EXISTS (SELECT 1 FROM plyr_catalog.track_files AS f WHERE f.file_key = c.file_key
+    \\    UNION ALL SELECT 1 FROM plyr_catalog.cover_files AS f WHERE f.file_key = c.file_key)
+    \\  AND NOT EXISTS (
+    \\    SELECT 1 FROM plyr_catalog.track_files AS f
+    \\    LEFT JOIN plyr_index.track_records AS v ON v.record_uri = f.record_uri
+    \\    LEFT JOIN plyr_index.account_availability AS a ON a.repo_did = f.owner_did
+    \\    WHERE f.file_key = c.file_key AND (f.left_behind OR NOT COALESCE(a.unavailable_reason = 'deleted'
+    \\      OR a.available AND (v.deleted OR v.audio_space IS NOT NULL), FALSE)))
+    \\  AND NOT EXISTS (
+    \\    SELECT 1 FROM plyr_catalog.cover_files AS f
+    \\    LEFT JOIN plyr_index.track_records AS v ON v.record_uri = f.record_uri
+    \\    LEFT JOIN plyr_index.list_records AS l ON l.record_uri = f.record_uri
+    \\    LEFT JOIN plyr_index.account_availability AS a ON a.repo_did = f.owner_did
+    \\    WHERE f.file_key = c.file_key AND (f.left_behind OR NOT COALESCE(a.unavailable_reason = 'deleted'
+    \\      OR a.available AND COALESCE(v.deleted, l.deleted), FALSE))))
+;
+
+const unneeded_query =
+    \\UPDATE plyr_catalog.closed_files AS k
+    \\SET unneeded_since = CASE WHEN n.now THEN to_timestamp($2::bigint / 1000000.0) END
+    \\FROM (SELECT c.file_key,
+++ " " ++ unneeded ++ " AS now FROM plyr_catalog.closed_files AS c\n" ++
+    \\  WHERE c.closed_at >= $1::text::timestamptz AND c.deleted_at IS NULL) AS n
+    \\WHERE k.file_key = n.file_key AND n.now = (k.unneeded_since IS NULL)
+;
+
+const expires =
+    \\c.closed_at >= $1::text::timestamptz AND c.failed_at_us <= $3
+    \\  AND (c.deleted_at IS NULL OR c.failed_at_us > 0)
+    \\  AND c.unneeded_since <= to_timestamp($2::bigint / 1000000.0)
+++ std.fmt.comptimePrint(" - interval '{d} days'\n  AND ", .{keep_days}) ++ unneeded;
+
+const expired_query = "SELECT c.file_key FROM plyr_catalog.closed_files AS c WHERE " ++ expires ++
+    "\nORDER BY c.unneeded_since, c.file_key LIMIT $4";
+
+const delete_query = "UPDATE plyr_catalog.closed_files AS c SET deleted_at = now(), failed_at_us = $2 WHERE c.file_key = $4 AND " ++ expires ++
+    "\nRETURNING nextval('plyr_catalog.file_turns')";
+
 /// Stands in for the audio worker: refuses older turns, as it does.
 const FakeAudio = struct {
     served: std.StringHashMapUnmanaged(struct { yes: bool, turn: i64 }) = .empty,
     asked: usize = 0,
+    deleted: usize = 0,
+    /// asked to delete it, but the answer got lost
+    deaf: bool = false,
     down: bool = false,
     /// runs while an ask is on its way
     meanwhile: ?*const fn (*pg.Pool) anyerror!void = null,
     pool: *pg.Pool,
 
     fn audio(self: *FakeAudio) Audio {
-        return .{ .context = self, .set_served_fn = setServed };
+        return .{ .context = self, .set_served_fn = setServed, .delete_fn = delete };
     }
 
     fn setServed(context: *anyopaque, file: []const u8, yes: bool, turn: i64) anyerror!void {
@@ -182,6 +291,15 @@ const FakeAudio = struct {
         if (!entry.found_existing) entry.key_ptr.* = try std.testing.allocator.dupe(u8, file);
         if (entry.found_existing and entry.value_ptr.turn > turn) return error.WorkerRefused;
         entry.value_ptr.* = .{ .yes = yes, .turn = turn };
+    }
+
+    fn delete(context: *anyopaque, file: []const u8, turn: i64) anyerror!void {
+        const self: *FakeAudio = @ptrCast(@alignCast(context));
+        const entry = self.served.getPtr(file) orelse return error.WorkerRefused;
+        if (entry.yes or entry.turn > turn) return error.WorkerRefused;
+        entry.turn = turn;
+        if (self.deaf) return error.WorkerUnavailable;
+        self.deleted += 1;
     }
 
     fn serves(self: *FakeAudio, file: []const u8) bool {
@@ -216,6 +334,18 @@ const Fixture = struct {
             }
             if (!changed) return;
         }
+    }
+
+    /// What the loop does with files nothing needs, `days` later.
+    fn expire(self: *Fixture, days: i64) !usize {
+        self.now_us += days * std.time.us_per_day + retry_us;
+        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        defer arena.deinit();
+        var gone: usize = 0;
+        for (try self.store.expired(arena.allocator(), "2000-01-01", self.now_us, 20)) |file| {
+            if (try self.store.delete(file, "2000-01-01", self.now_us, self.fake.audio())) gone += 1;
+        }
+        return gone;
     }
 
     fn publish(self: *Fixture, comptime did: []const u8, comptime rkey: []const u8, url: ?[]const u8, blob: ?[]const u8) !void {
@@ -309,6 +439,7 @@ test "a file is served exactly while a public track may use it" {
     _ = try pool.exec("CREATE SCHEMA plyr_account", .{});
     _ = try pool.exec("CREATE TABLE plyr_account.preferences (owner_did text PRIMARY KEY, value jsonb NOT NULL)", .{});
     _ = try pool.exec(@embedFile("migration_0092_cover_files"), .{});
+    _ = try pool.exec(@embedFile("migration_0093_closed_files_go"), .{});
     try f.sweep();
     try std.testing.expectEqual(@as(usize, 0), fake.asked);
 
@@ -478,4 +609,60 @@ test "a file is served exactly while a public track may use it" {
     try f.delete("did:b", "2");
     try f.sweep();
     try std.testing.expectEqual(asked, fake.asked);
+
+    // deleting. everything is over, except the first plyr.fm's file and a paused account's
+    try f.account("did:paused", true);
+    const kept = "media/" ++ @as([64]u8, @splat('1')) ++ "/01234567-89ab-cdef-0123-456789abcdef";
+    try f.publish("did:paused", "1", "https://media.plyr.fm/" ++ kept, null);
+    try f.account("did:paused", false);
+    for ([_][]const u8{ "did:a", "did:b", "did:away" }) |did|
+        _ = try pool.exec("UPDATE plyr_index.track_records SET record_cid = NULL, title = NULL, artist_name = NULL, file_type = NULL, record_created_at = NULL, audio_url = NULL, image_url = NULL, audio_blob_cid = NULL, audio_blob_media_type = NULL, audio_blob_size = NULL, support_gate_type = NULL, audio_space = NULL, deleted = TRUE WHERE owner_did = $1", .{did});
+    try f.sweep();
+    try std.testing.expect(!fake.serves(kept));
+    // the 30 days begin when nothing needs a file, not before
+    try std.testing.expectEqual(@as(usize, 0), try f.expire(100));
+    try std.testing.expectEqual(@as(usize, 0), try f.expire(keep_days - 1));
+    // one is public again a day early, and private again: it gets its 30 days back
+    try f.publish("did:a", "1", null, cid_a);
+    try f.sweep();
+    try std.testing.expect(fake.serves("audio/" ++ cid_a));
+    try f.delete("did:a", "1");
+    try f.sweep();
+    // another server deletes at the same time, and the first answer gets lost
+    fake.deaf = true;
+    try std.testing.expectEqual(@as(usize, 0), try f.expire(1));
+    fake.deaf = false;
+    try std.testing.expect(try f.expire(0) >= 3); // cid_b, the cover, the returned account's upload
+    try std.testing.expectEqual(@as(usize, 0), try f.expire(0));
+    try std.testing.expectEqual(@as(usize, 1), try f.expire(keep_days)); // cid_a
+    try std.testing.expectEqual(@as(usize, 0), try f.expire(400));
+    var left = (try pool.row("SELECT string_agg(file_key, ' ' ORDER BY file_key) FROM plyr_catalog.closed_files WHERE deleted_at IS NULL", .{})).?;
+    try std.testing.expectEqualStrings(kept ++ " " ++ old, try left.get([]const u8, 0));
+    try left.deinit();
+
+    // public again after that: served, once the mirror has copied it again
+    try f.publish("did:a", "1", null, cid_a);
+    _ = try pool.exec("INSERT INTO plyr_index.track_delivery_origins VALUES ('at://did:a/c/1', 'r2', 'cid', 'https://x', 'audio/mpeg', '" ++ cid_a ++ "', 'verified_blob_cid', 1)", .{});
+    try f.sweep();
+    try std.testing.expect(fake.serves("audio/" ++ cid_a));
+    var again = (try pool.row("SELECT count(*) FROM plyr_index.track_delivery_origins", .{})).?;
+    try std.testing.expectEqual(@as(i64, 0), try again.get(i64, 0));
+    try again.deinit();
+
+    // deleted for good is deleted, whatever it held; nothing closed before the start date goes
+    _ = try pool.exec("UPDATE plyr_index.account_availability SET unavailable_reason = 'deleted' WHERE repo_did = 'did:paused'", .{});
+    try std.testing.expectEqual(@as(usize, 0), try f.expire(0));
+    {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        const later = f.now_us + 40 * std.time.us_per_day;
+        try std.testing.expectEqual(@as(usize, 0), (try f.store.expired(arena.allocator(), "2999-01-01", later, 20)).len);
+        try std.testing.expect(!try f.store.delete(kept, "2999-01-01", later, fake.audio()));
+        // named by a public track between the list and the delete
+        try std.testing.expectEqual(@as(usize, 1), (try f.store.expired(arena.allocator(), "2000-01-01", later, 20)).len);
+        try f.publish("did:b", "9", "https://media.plyr.fm/" ++ kept, null);
+        try std.testing.expect(!try f.store.delete(kept, "2000-01-01", later, fake.audio()));
+    }
+    try f.sweep();
+    try std.testing.expect(fake.serves(kept));
 }

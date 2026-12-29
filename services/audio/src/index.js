@@ -6,7 +6,7 @@ import { routeImages, cidDigestHex } from "./images.ts";
 import { routeAppIcons } from "./app-icons.ts";
 import { verifyCapability } from "./upload-capability.ts";
 import { SNIFF_BYTES, sniffAudioType } from "./audio-sniff.ts";
-import { decidedFile, decide, fileAt, isServed, oldFile } from "./served.ts";
+import { decidedFile, decide, fileAt, isServed, oldFile, remove } from "./served.ts";
 import { requestedSpan, streamStart } from "./stream-start.ts";
 export { OwnerUploads } from "./upload-worker.ts";
 
@@ -72,8 +72,9 @@ export default {
     if (/^\/(images|apps)\//.test(pathname)) return images(ctx).fetch(request);
     const decided = decidedFile(pathname);
     if (decided) {
-      if (request.method !== "PUT") return text(405, "method not allowed", { allow: "PUT" });
+      if (request.method !== "PUT" && request.method !== "DELETE") return text(405, "method not allowed", { allow: "PUT, DELETE" });
       if (!env.UPLOAD_TOKEN || !(await authorized(request, env.UPLOAD_TOKEN))) return text(401, "unauthorized");
+      if (request.method === "DELETE") return remove(env.AUDIO, env.IMAGES, decided, new URL(request.url).searchParams.get("turn"));
       const answer = await decide(env.AUDIO, decided, request);
       if (!decided.startsWith("images/") || !answer.ok || await answer.clone().text() !== "no") return answer;
       // not done until the cached copies are gone: the ingester asks again

@@ -51,6 +51,7 @@ secrets are set on the Fly apps.
 | `INGEST_REPAIR_DID` | the one account `MODE=repair` rebuilds |
 | `CATALOG_DISCOVERY_RELAY` | a relay to ask for repositories plyr.fm hasn't seen |
 | `MIRROR_BASE_URL`, `MIRROR_UPLOAD_TOKEN`, `MIRROR_KEY_PREFIX` | the [audio worker](../../audio) copies go to; unset, nothing is mirrored |
+| `CLOSED_FILES_GO_FROM` | a date. files that stopped being served since then are deleted 30 days after no track needs them; unset, none are |
 | `IDENTITY_TYPEAHEAD_URL`, `IDENTITY_REFRESH_SECONDS` | where handles and avatars come from, and how often |
 | `ACCOUNT_CHECK_*` | how often `account_reconciler` rechecks an account, retries, and leases work |
 

@@ -4,7 +4,13 @@
 //! under the upload it came from, or the name the first plyr.fm gave it. Once no public track uses a file (deleted,
 //! shared with fewer people, or its account gone) the audio worker is told to
 //! stop serving it, and to start again when a public track names it. The bytes
-//! are never touched, so both directions are one small write.
+//! stay, so both directions are one small write.
+//!
+//! 30 days after every track that named a closed file is gone for good, the
+//! worker deletes it. That is off unless `CLOSED_FILES_GO_FROM` holds a date, and
+//! then only for files closed since: the apps before it didn't check that an
+//! artist's own copy could be opened when they made a track private. A track that
+//! is public again later plays a fresh copy from the artist's own server.
 //!
 //! A file can be behind several tracks, by different artists, so what counts is
 //! every track that ever named it in public (`plyr_catalog.track_files`, kept by
@@ -72,7 +78,10 @@ fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: blob_
             log.err("served files batch failed: {}", .{err});
             break :blk 0;
         };
-        if (changed == 0) try woken.idle(io, sweep_ms);
+        if (changed != 0) continue;
+        if (std.c.getenv("CLOSED_FILES_GO_FROM")) |from| deleteExpired(io, allocator, store, worker.audio(), std.mem.span(from)) catch |err|
+            log.err("deleting closed files failed: {}", .{err});
+        try woken.idle(io, sweep_ms);
     }
 }
 
@@ -92,6 +101,14 @@ fn batch(io: std.Io, allocator: std.mem.Allocator, store: store_module.PostgresS
     return changed;
 }
 
+fn deleteExpired(io: std.Io, allocator: std.mem.Allocator, store: store_module.PostgresServedFilesStore, audio: store_module.Audio, from: []const u8) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    for (try store.expired(arena.allocator(), from, try nowMicros(io), batch_size)) |file| {
+        if (try store.delete(file, from, try nowMicros(io), audio)) log.info("deleted {s}", .{file});
+    }
+}
+
 const AudioWorker = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
@@ -99,32 +116,44 @@ const AudioWorker = struct {
     transport: *zat.HttpTransport,
 
     fn audio(self: *AudioWorker) store_module.Audio {
-        return .{ .context = self, .set_served_fn = setServed };
+        return .{ .context = self, .set_served_fn = setServed, .delete_fn = delete };
     }
 
     /// Asked twice: the first ask after sitting idle can land on a connection
     /// the worker already closed. The turn makes a repeat harmless.
     fn setServed(context: *anyopaque, file: []const u8, served: bool, turn: i64) anyerror!void {
         const self: *AudioWorker = @ptrCast(@alignCast(context));
-        self.ask(file, served, turn) catch |err| switch (err) {
-            error.WorkerUnavailable => try self.ask(file, served, turn),
+        var buffer: [64]u8 = undefined;
+        try self.askTwice(file, .PUT, try std.mem.print(&buffer, "{{\"served\":{},\"turn\":{d}}}", .{ served, turn }), turn);
+    }
+
+    fn delete(context: *anyopaque, file: []const u8, turn: i64) anyerror!void {
+        const self: *AudioWorker = @ptrCast(@alignCast(context));
+        try self.askTwice(file, .DELETE, null, turn);
+    }
+
+    fn askTwice(self: *AudioWorker, file: []const u8, method: std.http.Method, body: ?[]const u8, turn: i64) !void {
+        self.ask(file, method, body, turn) catch |err| switch (err) {
+            error.WorkerUnavailable => try self.ask(file, method, body, turn),
             else => return err,
         };
     }
 
-    fn ask(self: *AudioWorker, file: []const u8, served: bool, turn: i64) !void {
+    fn ask(self: *AudioWorker, file: []const u8, method: std.http.Method, body: ?[]const u8, turn: i64) !void {
         try pinned_tls.prepare(self.io, self.transport);
-        const url = try self.allocator.print("{s}/v1/served/{s}", .{ self.settings.base_url, file });
+        // a delete has no body, so its turn is in the address
+        const url = if (body == null)
+            try self.allocator.print("{s}/v1/served/{s}?turn={d}", .{ self.settings.base_url, file, turn })
+        else
+            try self.allocator.print("{s}/v1/served/{s}", .{ self.settings.base_url, file });
         defer self.allocator.free(url);
         const auth = try self.allocator.print("Bearer {s}", .{self.settings.upload_token});
         defer self.allocator.free(auth);
-        var body_buffer: [64]u8 = undefined;
-        const body = try std.mem.print(&body_buffer, "{{\"served\":{},\"turn\":{d}}}", .{ served, turn });
         var result = self.transport.fetch(.{
             .url = url,
-            .method = .PUT,
+            .method = method,
             .payload = body,
-            .content_type = "application/json",
+            .content_type = if (body == null) null else "application/json",
             .authorization = auth,
             .max_response_size = 4096,
             .on_redirect = .refuse,
@@ -164,13 +193,14 @@ test "the worker is asked by file, with the decision and its turn" {
         listener: std.Io.net.Server,
         received: [1024]u8 = undefined,
         length: usize = 0,
+        until: []const u8 = "}",
 
         fn serve(self: *@This(), server_io: std.Io) !void {
             const stream = try self.listener.accept(server_io);
             defer stream.close(server_io);
             var read_buffer: [1024]u8 = undefined;
             var reader = stream.reader(server_io, &read_buffer);
-            while (std.mem.find(u8, self.received[0..self.length], "}") == null) {
+            while (std.mem.find(u8, self.received[0..self.length], self.until) == null) {
                 self.received[self.length] = try reader.interface.takeByte();
                 self.length += 1;
             }
@@ -201,4 +231,12 @@ test "the worker is asked by file, with the decision and its turn" {
     const received = server.received[0..server.length];
     try std.testing.expect(std.mem.startsWith(u8, received, "PUT /v1/served/audio/bafy HTTP/1.1\r\n"));
     try std.testing.expect(std.mem.endsWith(u8, received, "{\"served\":false,\"turn\":7}"));
+
+    server.length = 0;
+    server.until = "\r\n\r\n";
+    var deleting = try io.concurrent(Server.serve, .{ &server, io });
+    defer deleting.cancel(io) catch {};
+    try worker.audio().delete("audio/bafy", 8);
+    try deleting.await(io);
+    try std.testing.expect(std.mem.startsWith(u8, server.received[0..server.length], "DELETE /v1/served/audio/bafy?turn=8 HTTP/1.1\r\n"));
 }
