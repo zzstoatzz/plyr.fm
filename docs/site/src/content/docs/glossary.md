@@ -7,7 +7,7 @@ description: "words you'll see around plyr.fm"
 [plyr.fm and atproto](/atproto/).
 
 **[atmosphere account](https://atproto.com/guides/account-management)**: the account you sign in with. the same one works on
-other apps built on the AT Protocol, like [Bluesky](https://bsky.app), a social app.
+other apps built on the AT Protocol, like [Bluesky](https://bsky.app), a microblogging app.
 
 **PDS**: the server that hosts your account and its records.
 

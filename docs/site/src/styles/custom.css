@@ -64,3 +64,7 @@ pre.mermaid { background: transparent !important; border: 0 !important; }
 /* flowcharts run top to bottom and shrink to fit a phone. a sequence diagram scrolls sideways, from its left edge */
 pre.mermaid { overflow-x: auto; justify-content: safe center !important; }
 @media (max-width: 600px) { pre.mermaid svg[aria-roledescription='sequence'] { min-width: 40rem; } }
+/* a few apps, each with its icon */
+.sl-markdown-content ul.apps { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.sl-markdown-content ul.apps li { display: flex; align-items: center; gap: 0.6rem; margin: 0; padding: 0.5rem 0.9rem 0.5rem 0.6rem; border: 1px solid var(--sl-color-gray-5); border-radius: 12px; }
+.sl-markdown-content ul.apps img { width: 28px; height: 28px; margin: 0; border: 0; border-radius: 7px; }

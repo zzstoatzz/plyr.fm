@@ -1,45 +1,73 @@
 ---
 title: "plyr.fm and atproto"
-description: "your login, what shows up from other apps, and where a track is kept"
+description: "one login for many apps, why they work together, and how you choose who a track is for"
 ---
 
-plyr.fm is built on [atproto](https://atproto.com). that's why your login works
-on other apps too, and why things that happen in those apps can show up here.
+with most apps, you make a new login for each one, and what you do in one stays
+there. plyr.fm is built on [atproto](https://atproto.com), where one login works in
+many apps, and those apps can all work with the same things.
 
 ## one login
 
 you sign in with an [atmosphere account](https://atproto.com/guides/account-management):
-one login that works here, on [Bluesky](https://bsky.app) (a social app), and on
-every other app built the same way, like one email address works in any mail app.
+one login that works here, on [Bluesky](https://bsky.app) (a microblogging app,
+like Twitter), and on every other app built on atproto, like one email address
+works in any mail app.
 
 no account yet? [create one here](https://plyr.fm/login?create) and you'll come
 back signed in. it's hosted by [selfhosted.social](https://selfhosted.social/info),
 which is free and community-run. you don't need a Bluesky account, and you don't
 need any account to listen.
 
-## what you'll see from other apps
+## apps work together by default
 
-- **follows.** if you follow people on Bluesky, plyr.fm's home page shows you
-  their new tracks.
-- **posts and listens.** when someone posts a track on Bluesky, or logs a listen
-  on [teal.fm](https://teal.fm) (a listening history), the track's page on plyr.fm
-  shows it.
-- **stores.** if an artist sells in a [store plyr.fm supports](/stores/), people
-  who buy a track there can play it here.
+when you publish a track here, it's saved to your account. a post on Bluesky is
+saved to its author's account the same way. every app can read what's public, so
+nobody has to connect one app to another first.
 
-## what's in a track
+say you publish a track. someone posts it, someone puts it in their blog,
+someone's listening history logs a play. those are different people in different
+apps, and all of it shows up on the track's page on plyr.fm:
 
-every atmosphere account is hosted on a server, called a PDS. selfhosted.social
-is one, Bluesky runs a lot of them, and you can run your own.
+<ul class="apps">
+  <li><img src="/media/apps/bluesky.webp" alt="" width="28" height="28" /><span><a href="https://bsky.app">Bluesky</a> a post</span></li>
+  <li><img src="/media/apps/leaflet.webp" alt="" width="28" height="28" /><span><a href="https://leaflet.pub">Leaflet</a> a blog post</span></li>
+  <li><img src="/media/apps/teal.webp" alt="" width="28" height="28" /><span><a href="https://teal.fm">teal.fm</a> a play</span></li>
+</ul>
 
-when you publish a track, plyr.fm saves two kinds of thing there:
+these are only examples. plyr.fm doesn't keep a list of apps to look for, so one
+that comes out tomorrow can show up there too. it works in the other direction as
+well: any app can find public tracks from plyr.fm and do something new with them.
 
-- a **record**: a small piece of JSON with the title, tags, date and so on.
-- **blobs**: the files themselves, like the audio and the cover. the record
-  points to them.
+## you choose who it's for
 
-this is the record for
-[a real track](https://pds.ls/at://did:plc:xbtmt2zjwlrfegqvch7fboei/fm.plyr.track/3n5574ihkqk2i):
+not everything is for everyone. you pick who each thing is for, and that decides
+where in your account it's kept.
+
+| who it's for | what other people get |
+| --- | --- |
+| **everyone** | they can find it and play it, here or in other apps |
+| **people you choose** | they can see the title and cover, but only the people you chose can play it |
+| **only you** | nothing. it doesn't show up for them |
+
+things for everyone go in the public part of your account. anything else goes in a
+[permissioned space](/glossary/#permissioned-space): a part of your account that
+opens only for the people you let in. for a track you share with some people, that's
+the audio. for something only you can see, it's the whole thing.
+
+- a **track** can be for any of the three. [who you can choose](/artists/#who-can-listen)
+  includes people who bought it and people you name.
+- an **album** can be for everyone or people you choose.
+- a **playlist** can be for everyone or only you.
+
+## what a track looks like
+
+the server that hosts your account is called a PDS. a track is saved there in two
+parts: a **record**, which is a short bit of text with the title, tags and so on,
+and **blobs**, which are the files, like the audio and the cover.
+
+this is the record for [a real track](https://pds.ls/at://did:plc:xbtmt2zjwlrfegqvch7fboei/fm.plyr.track/3n5574ihkqk2i).
+`audioBlob` points to the audio, a 38 MB file:
 
 ```json
 {
@@ -60,25 +88,5 @@ this is the record for
 }
 ```
 
-`audioBlob` is the audio: a 38 MB m4a file. likes, comments, albums and playlists
-are records too, without the audio.
-
-## what's kept where
-
-| on your PDS | on plyr.fm |
-| --- | --- |
-| tracks, albums and playlists | play counts |
-| audio files up to 100 MB, and covers | bigger audio files, and copies for streaming |
-| likes and comments | your queue and most settings |
-| your artist profile | moderation reports and decisions |
-
-what's in the first column is public, so any app can read it. two things go in a
-[permissioned space](/glossary/#permissioned-space) on your PDS instead: the audio
-of a track you limit to some people, and any track or playlist only you can see.
-
-## read more
-
-- [how plyr.fm works](/developers/how-it-works/): the same thing in diagrams,
-  for developers.
-- [lexicons](/lexicons/): every kind of record plyr.fm uses.
-- [atproto.com](https://atproto.com): the protocol itself.
+building something with this? start with
+[how plyr.fm works](/developers/how-it-works/) and the [lexicons](/lexicons/).

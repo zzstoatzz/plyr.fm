@@ -10,7 +10,7 @@ in to radio, or listen with friends in a jam.
 
 anyone can listen without an account. to do more, sign in with an
 [atmosphere account](https://atproto.com/guides/account-management): one login for every app built on [atproto](/atproto/), like
-[Bluesky](https://bsky.app), a social app. [create an account](https://plyr.fm/login?create)
+[Bluesky](https://bsky.app), a microblogging app. [create an account](https://plyr.fm/login?create)
 if you don't have one.
 
 ![plyr.fm home](/media/home-desktop.jpg)
