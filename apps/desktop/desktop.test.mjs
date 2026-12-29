@@ -35,7 +35,8 @@ test('leave other requests and sign-in providers alone', () => {
 test('every service that answers signed-in requests allows the app', () => {
     for (const [file, setting] of [
         ['services/api/fly.canary.toml', 'CORS_ALLOWED_ORIGINS'],
-        ['services/api/fly.jams.toml', 'CORS_ALLOWED_ORIGINS']
+        ['services/api/fly.jams.toml', 'CORS_ALLOWED_ORIGINS'],
+        ['services/audio/wrangler.toml', 'UPLOAD_ALLOWED_ORIGINS']
     ]) {
         const text = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
         const [, origins] = text.match(new RegExp(`${setting} = "([^"]+)"`));
