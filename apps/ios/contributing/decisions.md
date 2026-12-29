@@ -20,7 +20,13 @@ nate first. Add an entry when a PR settles something.
   `GlassTabBar` draws bare icons over a hidden `NativeTabs`, which still owns
   the tabs and their pages. The selection is a `UISegmentedControl` with its
   track hidden, the only system control besides `UITabBar` whose glass can be
-  dragged; never imitate the material or its motion. `TabFade` keeps the icons
+  dragged; never imitate the material or its motion. Sliding along the tabs
+  opens each page as the glass reaches it, not on release (nate, 2026-12-29);
+  native code does it, so a busy JavaScript thread can't hold up a slide,
+  and a tab comes back on the page it was left on. JavaScript hears where the
+  finger rests, not every tab it passes: the router draws much of the app again
+  for each one. So a tab's page and header must be right before it hears.
+  `TabFade` keeps the icons
   readable over any page. Shared detail routes stay in the tab that opened
   them. OAuth completion is outside the tab stacks.
 - **Now Playing uses a native Modal.** It stays above the route stack and handles hardware Back.

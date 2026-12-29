@@ -19,7 +19,7 @@ export function useCreateRecovery(auth: Auth, kind: 'track' | 'playlist' | 'albu
   const refresh = useCallback(async () => {
     try {
       const pending = await pds.pendingCreates(kind);
-      if (live.current && getAuth().did === auth.did && getAuth().rpc === auth.rpc) { setEntries(pending); setError(undefined); }
+      if (live.current && getAuth().did === auth.did && getAuth().rpc === auth.rpc) { setEntries(previous => previous.length || pending.length ? pending : previous); setError(undefined); }
       return pending.filter(operation => !operation.archived);
     } catch {
       if (live.current && getAuth().did === auth.did && getAuth().rpc === auth.rpc) setError('could not load creation recovery. try again before publishing.');
