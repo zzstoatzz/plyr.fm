@@ -1,5 +1,5 @@
 import { sayFailure } from '@plyr/next-core/plain-error';
-import { Link, useFocusEffect, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
+import { Link, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { MagnifyingGlass as SearchIcon, X, CaretRight as ChevronRight } from './icons';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { LoadMore } from './LoadMore';
@@ -18,6 +18,7 @@ import { useAppearance } from './appearance';
 import { useTrackPlaybackState } from './playback-context';
 import { HomeTrackRow } from './HomeTrackRow';
 import { WaveLoading } from './WaveLoading';
+import { onSearchAgain } from './search-again';
 import { useSearch } from './use-search';
 import { Action, Copy, inputFontSize, usePageScroll } from './controls';
 import { PlayGlyph } from './PlayerGlyph';
@@ -60,27 +61,18 @@ export function Search({ onPlay }: { onPlay: Play }) {
   const tags = useResource(loadTags);
   const tagHits = matchingTags(tags.data ?? [], term);
   useEffect(() => { request.current++; setQuery(routeQuery); setLoadingTrack(undefined); setFailure(undefined); }, [routeQuery]);
-  const navigation = useNavigation();
   const page = usePageScroll();
   // Focusing a field that's scrolled away makes iOS scroll only until the text shows, which stops short of the field's outline.
   const type = useCallback(() => {
     page?.scrollRef.current?.scrollTo({ y: 0, animated: false });
     input.current?.focus();
   }, [page]);
-  const empty = useRef(!routeQuery);
-  empty.current = !query;
-  // Switching to the search tab should be ready to type; results you left stay in view,
-  // and coming back from a page opened here does not raise the keyboard.
-  useEffect(() => {
-    if (empty.current) type();
-    return navigation.getParent()?.addListener('focus', () => {
-      if (navigation.isFocused() && empty.current) type();
-    });
-  }, [navigation, type]);
+  // Opening the tab leaves the page free to browse; tapping the tab again is what brings the keyboard up.
   useFocusEffect(useCallback(() => {
     if (focus) type();
+    const forget = onSearchAgain(type);
     // Leaving with the field focused would have the stack refocus it, keyboard and all, on the way back.
-    return () => { request.current++; setLoadingTrack(undefined); input.current?.blur(); };
+    return () => { forget(); request.current++; setLoadingTrack(undefined); input.current?.blur(); };
   }, [focus, type]));
   function change(value: string) {
     request.current++; setLoadingTrack(undefined); setFailure(undefined); setExpanded(undefined); setQuery(Array.from(value).slice(0, 100).join(''));

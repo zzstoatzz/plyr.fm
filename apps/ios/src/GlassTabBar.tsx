@@ -18,6 +18,7 @@ import { usePlayback, usePlaybackTime } from './playback';
 import { PlayerBar } from './PlayerBar';
 import { playerSheet, useFlying } from './player-sheet';
 import { RadioPlayback } from './radio-session';
+import { searchAgain } from './search-again';
 import { useMyAvatar } from './use-my-avatar';
 
 const SIDE = 14;
@@ -65,6 +66,7 @@ export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
     const tab = tabs[index];
     if (!tab) return;
     if (index !== active) router.navigate(tab.href);
+    else if (path === '/search') searchAgain();
     else if (path === tab.root) void edge.current?.scrollToTop();
     else router.dismissTo(tab.href);
   };

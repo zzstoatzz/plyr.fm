@@ -22,6 +22,7 @@ import { Cover } from '../src/CatalogPieces';
 import { useMyAvatar } from '../src/use-my-avatar';
 import { usePreferences } from '../src/preferences';
 import { useWearPack } from '../src/icon-packs/use-wear-pack';
+import { searchAgain } from '../src/search-again';
 import { usesLiquidTabs } from '../src/tab-platform';
 import { UploadQueueHost } from '../src/publishing/UploadQueue';
 import { PdsAudioHost } from '../src/PdsAudio';
@@ -90,6 +91,7 @@ function Shell() {
   }}>
     {tabs.map(({ label, href, icon: Icon, active }) => <Link key={label} href={href} asChild>
       <Pressable accessibilityRole="link" accessibilityLabel={label} aria-current={active ? 'page' : undefined} accessibilityState={{ selected: active }}
+        onPress={active && path === '/search' ? searchAgain : undefined}
         onLongPress={label === 'You' ? () => setAccounts(true) : undefined}
         accessibilityActions={label === 'You' ? [{ name: 'longpress', label: 'your accounts' }] : undefined}
         onAccessibilityAction={label === 'You' ? event => { if (event.nativeEvent.actionName === 'longpress') setAccounts(true); } : undefined}
