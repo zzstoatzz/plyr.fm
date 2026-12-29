@@ -10,6 +10,7 @@
 	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import Loading from '$lib/ui/Loading.svelte';
 	import PeopleView from './PeopleView.svelte';
+	import AppShare, { type Share } from './AppShare.svelte';
 	import SoundTable from './SoundTable.svelte';
 	import { sounds as toSounds, typicalPlays } from './sounds';
 	import { foldPlays } from '@plyr/next-core/stats-people';
@@ -17,11 +18,16 @@
 
 	let { range }: { range: StatsRange } = $props();
 
+	/** plays before this don't say which app they came from */
+	const APPS_COUNTED_FROM = '2026-12-27';
+
 	type Tags = { name: string; track_count: number; total_plays: number }[];
 	const byPlays = (tags?: Tags) => tags && [...tags].sort((a, b) => b.total_plays - a.total_plays);
 	// coming back draws all of it at once, so the page keeps its place
 	let people = $state.raw<StatsPeople | undefined>(untrack(() => reads.statsPeople.peek(range)));
 	let overview = $state.raw<StatsOverview | undefined>(untrack(() => reads.statsOverview.peek(range)));
+	// the last overview that came, so the bottom of the page holds still while another range loads
+	let drawn = $state.raw(untrack(() => overview));
 	let tags = $state.raw(byPlays(reads.tags.peek('12')));
 	let atlas = $state.raw<AtlasData | undefined>(lastAtlas());
 	let failed = $state(false);
@@ -45,7 +51,7 @@
 		failed = false;
 		overview = reads.statsOverview.peek(chosen);
 		const showPeople = (value: StatsPeople) => { if (live) people = value; };
-		const showOverview = (value: StatsOverview) => { if (live) overview = value; };
+		const showOverview = (value: StatsOverview) => { if (live) overview = drawn = value; };
 		void kept(reads.statsPeople, chosen, showPeople).then(showPeople, () => { if (live) failed = true; });
 		void kept(reads.statsOverview, chosen, showOverview).then(showOverview, () => {});
 		return () => { live = false; };
@@ -54,6 +60,8 @@
 	const plays = $derived(people && overview?.range === people.range ? foldPlays(overview, people) : undefined);
 	const soundList = $derived(atlas ? toSounds(atlas) : undefined);
 	const typical = $derived(atlas ? typicalPlays(atlas) : 0);
+	const apps = $derived((drawn as { apps?: Share[] } | undefined)?.apps);
+	const appsSpan = $derived(!drawn ? '' : Date.parse(drawn.start) < Date.parse(APPS_COUNTED_FROM) ? 'since Dec 2026' : rangeSpan(drawn.range).short);
 	const change = $derived(overview?.previous_plays ? overview.plays / overview.previous_plays : undefined);
 </script>
 
@@ -91,6 +99,13 @@
 					</a></li>
 				{/each}
 			</ol>
+		</section>
+	{/if}
+
+	{#if apps?.length}
+		<section class="block" aria-labelledby="apps-title">
+			<div class="section-head"><h2 id="apps-title">apps</h2><span>for the nerds: what people listen on · {appsSpan}</span></div>
+			<AppShare shares={apps} />
 		</section>
 	{/if}
 {/if}

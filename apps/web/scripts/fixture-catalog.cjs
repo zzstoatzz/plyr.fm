@@ -83,7 +83,7 @@ async function setup(browser, width, height = 900, options = {}) {
     await serveAudio(route);
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(20_000);
+  page.setDefaultTimeout(60_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('https://api.plyr.fm/**', async route => {

@@ -249,7 +249,8 @@ async function statsScreen(browser, phone, scheme) {
       const plays = range === 'all' ? 19081 : series.reduce((sum, bar) => sum + bar.plays, 0);
       return { object: 'stats_overview', range, bucket_hours: hours, start: series[0].start, end: new Date(end).toISOString(), plays, dated_plays: plays,
         previous_plays: range === 'week' ? plays * 2 : Math.round(plays / 3), uploads: 9, likes: 357, series,
-        tracks: [], artists: [{ did, plays: 2441, tracks: 12 }, { did: 'did:plc:other', plays: 900, tracks: 3 }] };
+        tracks: [], artists: [{ did, plays: 2441, tracks: 12 }, { did: 'did:plc:other', plays: 900, tracks: 3 }],
+        apps: [{ app: 'web-computer', percent: 62.4 }, { app: 'web-phone', percent: 37.1 }, { app: 'iphone', percent: 0.5 }] };
     };
     await page.route('https://api.plyr.fm/xrpc/fm.plyr.unspecced.getStatsOverview?**', route => {
       const range = new URL(route.request().url()).searchParams.get('range');
@@ -310,6 +311,7 @@ async function statsScreen(browser, phone, scheme) {
     await page.getByRole('heading', { name: 'sounds on plyr.fm' }).waitFor();
     await page.getByRole('table', { name: 'sounds by plays' }).getByRole('row', { name: /field recordings/ }).waitFor();
     await page.getByRole('region', { name: 'tags' }).getByText('2,263').waitFor();
+    await page.getByRole('region', { name: 'apps' }).getByText(/iPhone app\s*under 1%/).waitFor();
     await chart.press('End');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'stats fit the window'); await chart.blur();
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-stats.png`), fullPage: true });
