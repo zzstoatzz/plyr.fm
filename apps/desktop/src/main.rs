@@ -1,18 +1,24 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! plyr.fm in a window of its own. It opens the site itself, so there is no copy to keep up to date.
+//! start/index.html is the only page it carries: it waits for a connection, then opens the site.
 
-use tauri::{
-    utils::config::FrontendDist, webview::NewWindowResponse, AppHandle, Url, WebviewWindowBuilder,
-};
+use tauri::{webview::NewWindowResponse, AppHandle, Url, WebviewWindowBuilder};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 
+const SITE: &str = "https://plyr.fm";
 /// the drawing pad the icon packs page shows in a frame
 const DRAWING_PAD: &str = "https://doodl.waow.tech";
+
+/// the page the app carries; its address is http://tauri.localhost on Windows
+fn is_start(url: &Url) -> bool {
+    url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")
+}
 
 /// what the window itself may show: the site, and what the site makes or frames
 fn stays(site: &Url, url: &Url) -> bool {
     matches!(url.scheme(), "about" | "blob" | "data")
+        || is_start(url)
         || url.origin() == site.origin()
         || url.origin().ascii_serialization() == DRAWING_PAD
 }
@@ -36,9 +42,30 @@ fn sign_in_page(site: &Url, link: &Url) -> Option<Url> {
     Some(page)
 }
 
+/// a page of the site, by way of the start page while that one still waits for a connection
+fn way_to(page: Url, now: &Url) -> Url {
+    if !is_start(now) {
+        return page;
+    }
+    let mut start = now.clone();
+    start
+        .query_pairs_mut()
+        .clear()
+        .append_pair("open", page.as_str());
+    start
+}
+
 fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_deep_link::init())
+    let app = tauri::Builder::default();
+    // Windows and Linux start the app a second time for a link; that one hands it to the first and quits
+    #[cfg(not(target_os = "macos"))]
+    let app = app.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        use tauri::Manager;
+        if let Some(window) = app.webview_windows().values().next() {
+            let _ = window.set_focus();
+        }
+    }));
+    app.plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_opener::Builder::new()
                 .open_js_links_on_click(false)
@@ -46,12 +73,10 @@ fn main() {
         )
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(|app| {
-            let config = app.config();
-            let Some(FrontendDist::Url(site)) = config.build.frontend_dist.clone() else {
-                return Err("build.frontendDist has to be the site's address".into());
-            };
+            let site: Url = SITE.parse()?;
             let (here, links, tabs) = (site.clone(), app.handle().clone(), app.handle().clone());
-            let window = WebviewWindowBuilder::from_config(app, &config.app.windows[0])?
+            let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                .initialization_script(format!("window.plyrSite = {SITE:?};"))
                 .initialization_script(include_str!("desktop.js"))
                 .on_navigation(move |url| {
                     let stay = stays(&here, url);
@@ -73,6 +98,10 @@ fn main() {
                     .iter()
                     .find_map(|link| sign_in_page(&site, link))
                 {
+                    let page = match window.url() {
+                        Ok(now) => way_to(page, &now),
+                        Err(_) => page,
+                    };
                     let _ = window.navigate(page);
                     let _ = window.set_focus();
                 }
@@ -99,6 +128,8 @@ mod tests {
             "https://doodl.waow.tech/pad",
             "blob:https://plyr.fm/1",
             "about:blank",
+            "tauri://localhost",
+            "http://tauri.localhost/",
         ] {
             assert!(stays(&site, &url(page)), "{page}");
         }
@@ -123,5 +154,14 @@ mod tests {
         );
         assert_eq!(page("fm.plyr:/settings?state=one"), None);
         assert_eq!(page("https://plyr.fm/oauth/callback?code=x"), None);
+    }
+    #[test]
+    fn a_sign_in_link_that_starts_the_app_waits_for_a_connection() {
+        let page = || url("https://plyr.fm/oauth/callback?state=one&code=two%2Bthree");
+        assert_eq!(way_to(page(), &url("https://plyr.fm/library")), page());
+        let start = way_to(page(), &url("tauri://localhost/"));
+        assert!(is_start(&start));
+        let (_, open) = start.query_pairs().next().unwrap();
+        assert_eq!(url(&open), page());
     }
 }
