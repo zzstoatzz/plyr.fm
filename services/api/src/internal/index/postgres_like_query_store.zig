@@ -252,10 +252,17 @@ const joins =
     \\  AND profile.rkey = 'self' AND NOT profile.deleted
 ;
 
+/// A person who liked the track twice is listed once, by their newest like.
 const where =
     \\WHERE likes.subject_uri = $1
     \\  AND likes.collection = $2 AND NOT likes.deleted
     \\  AND likes.record_created_at_us IS NOT NULL
+    \\  AND NOT EXISTS (
+    \\    SELECT 1 FROM plyr_index.like_records AS newer
+    \\    WHERE newer.subject_uri = likes.subject_uri AND newer.collection = likes.collection
+    \\      AND newer.owner_did = likes.owner_did AND NOT newer.deleted
+    \\      AND (newer.record_created_at_us, newer.record_uri) > (likes.record_created_at_us, likes.record_uri)
+    \\  )
 ;
 
 const base_query = columns ++ "\n" ++ joins ++ "\n" ++ where ++ "\n" ++
@@ -380,6 +387,30 @@ test "PostgreSQL likes match the track by uri, whatever version was liked, and n
     try std.testing.expectEqualStrings("did:plc:stale", second[0].value.actor.did);
     try std.testing.expectEqualStrings(stale_cid, second[0].value.subject.cid);
     try std.testing.expectEqualStrings("did:plc:listenertwo", second[1].value.actor.did);
+
+    // liked twice, from two devices: listed once, by the newest like, and the older one can't come back on a later page
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.like_records VALUES
+        \\  ('at://did:plc:listenerone/fm.plyr.dev.like/again', $1, 'did:plc:listenerone', $2, 'again', $3, $4, '2026-08-09T02:30:00Z', false, $5, $6, 1000)
+    , .{ record_cid, like_collection, subject_uri, subject_cid, commit_cid, rev });
+    const everyone = try implementation.store().listBySubject(a, .{
+        .subject_uri = subject_uri,
+        .like_collection = like_collection,
+        .profile_collection = profile_collection,
+        .limit = 10,
+        .after = null,
+    });
+    try std.testing.expectEqual(@as(usize, 3), everyone.len);
+    try std.testing.expectEqualStrings("at://did:plc:listenerone/fm.plyr.dev.like/one", everyone[0].value.record.uri);
+    const later = try implementation.store().listBySubject(a, .{
+        .subject_uri = subject_uri,
+        .like_collection = like_collection,
+        .profile_collection = profile_collection,
+        .limit = 10,
+        .after = .{ .created_at_us = everyone[0].created_at_us, .at_uri = everyone[0].value.record.uri },
+    });
+    try std.testing.expectEqual(@as(usize, 2), later.len);
+    for (later) |item| try std.testing.expect(!std.mem.eql(u8, "did:plc:listenerone", item.value.actor.did));
 }
 
 fn requireDisposableDatabase(pool: *pg.Pool, allocator: std.mem.Allocator) !void {
