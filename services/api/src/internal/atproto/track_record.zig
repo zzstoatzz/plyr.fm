@@ -9,6 +9,7 @@
 const std = @import("std");
 const zat = @import("zat");
 const lexicon_value = @import("lexicon_value.zig");
+const list_record = @import("list_record.zig");
 const space_uri = @import("space_uri.zig");
 const lexicon_string = @import("../text/lexicon_string.zig");
 
@@ -35,6 +36,7 @@ pub const Record = struct {
     duration_seconds: ?u64,
     featured_dids: []const []const u8,
     image_url: ?[]const u8,
+    cover_blob: ?zat.Cid,
     support_gate_type: ?[]const u8,
     download_policy: []const u8,
     /// gated audio: the artist's space record holding the audio blob
@@ -102,6 +104,7 @@ pub fn parse(
         .duration_seconds = try optionalDuration(value),
         .featured_dids = try parseFeatures(allocator, value),
         .image_url = try optionalUri(value, "imageUrl"),
+        .cover_blob = list_record.coverBlob(value),
         .support_gate_type = try parseSupportGate(value),
         .download_policy = (try optionalBoundedString(value, "downloadPolicy", 0, max_unbounded_string)) orelse (if (audio_space != null) "off" else "open"),
         .audio_space = audio_space,

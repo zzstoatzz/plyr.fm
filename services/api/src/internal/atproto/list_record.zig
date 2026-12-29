@@ -92,7 +92,8 @@ pub fn parse(
     };
 }
 
-fn coverBlob(value: zat.cbor.Value) ?zat.Cid {
+/// The image a record holds as its cover, when it is one the lexicons accept.
+pub fn coverBlob(value: zat.cbor.Value) ?zat.Cid {
     const field = value.get("imageBlob") orelse return null;
     const blob_type = field.getString("$type") orelse return null;
     if (!std.mem.eql(u8, blob_type, "blob")) return null;
