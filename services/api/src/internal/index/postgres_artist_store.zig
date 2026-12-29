@@ -149,6 +149,7 @@ pub const PostgresArtistStore = struct {
             .offers = try artist.parseOffers(allocator, try row.get([]const u8, 8)),
             .links = try artist.parseProfileLinks(allocator, try row.get([]const u8, 9)),
             .backdrop = try artist.parseBackdrop(allocator, try row.get(?[]const u8, 10)),
+            .look = try artist.parseLook(allocator, try row.get([]const u8, 12)),
             .created_at = created_at,
             .updated_at = updated_at,
             .record = null,
@@ -211,6 +212,7 @@ pub const PostgresArtistStore = struct {
             .offers = offers,
             .links = links,
             .backdrop = backdrop,
+            .look = try artist.parseLook(allocator, try row.get([]const u8, 20)),
             .created_at = created_at,
             .updated_at = updated_at,
             .record = .{
@@ -261,7 +263,8 @@ const select_fields =
     \\  p.avatar IS NOT NULL AND p.avatar <> '' AND (a.avatar_url IS NULL OR p.avatar NOT LIKE 'https://cdn.bsky.app/img/avatar/plain/%'),
     \\  CASE WHEN jsonb_typeof(pref.value->'buyLinks') = 'array' THEN (pref.value->'buyLinks')::text ELSE '[]' END,
     \\  CASE WHEN jsonb_typeof(pref.value->'profileLinks') = 'array' THEN (pref.value->'profileLinks')::text ELSE '[]' END,
-    \\  CASE WHEN jsonb_typeof(pref.value->'backdrop') = 'object' THEN (pref.value->'backdrop')::text END
+    \\  CASE WHEN jsonb_typeof(pref.value->'backdrop') = 'object' THEN (pref.value->'backdrop')::text END,
+    \\  jsonb_build_object('accent', pref.value->'accent', 'iconPack', pref.value->'iconPack', 'iconColors', pref.value->'iconColors')::text
     \\FROM plyr_index.profile_records AS p
     \\JOIN plyr_index.account_availability AS aa
     \\  ON aa.repo_did = p.owner_did AND aa.available
@@ -300,7 +303,8 @@ const track_artist_fields =
     \\  CASE WHEN jsonb_typeof(pref.value->'buyLinks') = 'array' THEN (pref.value->'buyLinks')::text ELSE '[]' END,
     \\  CASE WHEN jsonb_typeof(pref.value->'profileLinks') = 'array' THEN (pref.value->'profileLinks')::text ELSE '[]' END,
     \\  CASE WHEN jsonb_typeof(pref.value->'backdrop') = 'object' THEN (pref.value->'backdrop')::text END,
-    \\  COALESCE(pref.value->'showLikes' = 'true'::jsonb, false)
+    \\  COALESCE(pref.value->'showLikes' = 'true'::jsonb, false),
+    \\  jsonb_build_object('accent', pref.value->'accent', 'iconPack', pref.value->'iconPack', 'iconColors', pref.value->'iconColors')::text
     \\FROM plyr_index.actor_identities AS identity
     \\JOIN plyr_index.account_availability AS avail
     \\  ON avail.repo_did = identity.did AND avail.available
@@ -411,7 +415,7 @@ test "artist resolution returns ordered visible music and current profile artwor
     try std.testing.expectEqual(@as(?[]const u8, null), authored.support_url);
     try std.testing.expectEqual(@as(usize, 0), authored.offers.len);
     _ = try postgres.pool.exec(
-        \\INSERT INTO plyr_account.preferences (owner_did, value) VALUES ('did:plc:second', '{"supportUrl":"https://ko-fi.com/second","buyLinks":[{"subject":"at://did:plc:second/fm.plyr.list/a","url":"https://second.bandcamp.com/album/a","amount":800,"currency":"USD"},{"subject":"at://did:plc:second/fm.plyr.list/b","url":"javascript:alert(1)"}],"profileLinks":[{"url":"https://second.example","label":"site"},{"url":"ftp://second.example"}],"backdrop":{"kind":"color","color":"#1f7a55"}}')
+        \\INSERT INTO plyr_account.preferences (owner_did, value) VALUES ('did:plc:second', '{"supportUrl":"https://ko-fi.com/second","buyLinks":[{"subject":"at://did:plc:second/fm.plyr.list/a","url":"https://second.bandcamp.com/album/a","amount":800,"currency":"USD"},{"subject":"at://did:plc:second/fm.plyr.list/b","url":"javascript:alert(1)"}],"profileLinks":[{"url":"https://second.example","label":"site"},{"url":"ftp://second.example"}],"backdrop":{"kind":"color","color":"#1f7a55"},"accent":"#ea3b2e"}')
     , .{});
     const selling = (try implementation.get(arena.allocator(), .{ .did = "did:plc:second" })).?;
     try std.testing.expectEqualStrings("https://ko-fi.com/second", selling.support_url.?);
@@ -422,6 +426,8 @@ test "artist resolution returns ordered visible music and current profile artwor
     try std.testing.expectEqualStrings("site", selling.links[0].label.?);
     try std.testing.expectEqualStrings("#1f7a55", selling.backdrop.?.color.?);
     try std.testing.expect(authored.backdrop == null);
+    try std.testing.expectEqualStrings("#ea3b2e", selling.look.?.accent.?);
+    try std.testing.expect(authored.look == null);
     try std.testing.expect(!selling.show_liked_on_profile);
     _ = try postgres.pool.exec("UPDATE plyr_account.preferences SET value = value || '{\"showLikes\":\"yes\"}' WHERE owner_did='did:plc:second'", .{});
     try std.testing.expect(!(try implementation.get(arena.allocator(), .{ .did = "did:plc:second" })).?.show_liked_on_profile);

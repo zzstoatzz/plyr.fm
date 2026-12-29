@@ -8,6 +8,7 @@
 //! legacy presentation state the profile record's authority.
 
 const std = @import("std");
+const zat = @import("zat");
 
 pub const Artist = struct {
     object: []const u8 = "artist",
@@ -25,6 +26,8 @@ pub const Artist = struct {
     links: []const ProfileLink = &.{},
     /// what sits behind the artist's page; null is the default, their photo blurred
     backdrop: ?Backdrop = null,
+    /// the color and icon pack they picked for the app, which their links' previews wear; null when neither
+    look: ?Look = null,
     /// stores whose receipts can open this artist's tracks (space/providers.zig).
     /// set by the api from the server's config, not stored.
     store_providers: []const []const u8 = &.{},
@@ -136,6 +139,46 @@ pub fn parseBackdrop(allocator: std.mem.Allocator, json: ?[]const u8) !?Backdrop
     };
     if (!validBackdrop(parsed) or std.mem.eql(u8, parsed.kind, "photo")) return null;
     return parsed;
+}
+
+/// How an artist set up the app, from their plyr settings.
+pub const Look = struct {
+    accent: ?[]const u8 = null,
+    /// the at-uri of the doodl icon pack they wear
+    icon_pack: ?[]const u8 = null,
+    /// "accent" recolors the pack's drawings to the accent color; "drawn" leaves them alone
+    icon_colors: ?[]const u8 = null,
+};
+
+const icon_pack_collection = "tech.waow.doodl.iconpack";
+
+pub fn validIconPack(value: []const u8) bool {
+    if (value.len > 512) return false;
+    const uri = zat.AtUri.parse(value) orelse return false;
+    if (zat.Did.parse(uri.authority()) == null) return false;
+    return std.mem.eql(u8, uri.collection() orelse return false, icon_pack_collection) and uri.rkey() != null;
+}
+
+pub fn validIconColors(value: []const u8) bool {
+    return std.mem.eql(u8, value, "accent") or std.mem.eql(u8, value, "drawn");
+}
+
+/// The stored settings' accent, iconPack and iconColors; anything malformed reads as not picked.
+pub fn parseLook(allocator: std.mem.Allocator, json: []const u8) !?Look {
+    const Stored = struct { accent: ?std.json.Value = null, iconPack: ?std.json.Value = null, iconColors: ?std.json.Value = null };
+    const stored = std.json.parseFromSliceLeaky(Stored, allocator, json, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return null,
+    };
+    const accent = picked(stored.accent, validColor);
+    const icon_pack = picked(stored.iconPack, validIconPack);
+    if (accent == null and icon_pack == null) return null;
+    return .{ .accent = accent, .icon_pack = icon_pack, .icon_colors = if (icon_pack != null) picked(stored.iconColors, validIconColors) else null };
+}
+
+fn picked(value: ?std.json.Value, valid: *const fn ([]const u8) bool) ?[]const u8 {
+    const stored = value orelse return null;
+    return if (stored == .string and valid(stored.string)) stored.string else null;
 }
 
 /// An https link a listener can open: no credentials, no spaces, at most 512
@@ -264,4 +307,19 @@ test "a backdrop is a known kind with only the field it needs" {
     try std.testing.expect((try parseBackdrop(arena.allocator(), "{\"kind\":\"photo\"}")) == null);
     try std.testing.expect((try parseBackdrop(arena.allocator(), "{\"kind\":\"neon\"}")) == null);
     try std.testing.expectEqualStrings("#1f7a55", (try parseBackdrop(arena.allocator(), "{\"kind\":\"color\",\"color\":\"#1f7a55\"}")).?.color.?);
+}
+
+test "a look is only what they picked, and only what is valid" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const pack = "at://did:plc:vs3hnzq2daqbszxlysywzy54/tech.waow.doodl.iconpack/3n5dtg6kr5622";
+    const full = (try parseLook(allocator, "{\"accent\":\"#ea3b2e\",\"iconPack\":\"" ++ pack ++ "\",\"iconColors\":\"accent\"}")).?;
+    try std.testing.expectEqualStrings("#ea3b2e", full.accent.?);
+    try std.testing.expectEqualStrings(pack, full.icon_pack.?);
+    try std.testing.expectEqualStrings("accent", full.icon_colors.?);
+    const plain = (try parseLook(allocator, "{\"accent\":\"#ea3b2e\",\"iconPack\":\"\",\"iconColors\":\"drawn\"}")).?;
+    try std.testing.expect(plain.icon_pack == null and plain.icon_colors == null);
+    for ([_][]const u8{ "{}", "{\"accent\":null}", "{\"accent\":5}", "{\"accent\":\"red\",\"iconPack\":\"at://did:plc:x/app.bsky.feed.post/1\"}", "nope" }) |json|
+        try std.testing.expect(try parseLook(allocator, json) == null);
 }

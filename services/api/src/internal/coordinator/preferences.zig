@@ -43,8 +43,8 @@ pub const Patch = struct {
         if (self.theme) |value| if (!oneOf(value, &.{ "system", "light", "dark" })) return false;
         if (self.font) |value| if (!oneOf(value, &.{ "comic-sans", "system", "mono", "serif" })) return false;
         if (self.atprotoClient) |value| if (!oneOf(value, &.{ "bsky", "blacksky", "witchsky", "reddwarf", "parfait", "pdsls" })) return false;
-        if (self.iconPack) |value| if (value.len != 0 and !validIconPack(value)) return false;
-        if (self.iconColors) |value| if (!oneOf(value, &.{ "accent", "drawn" })) return false;
+        if (self.iconPack) |value| if (value.len != 0 and !artist.validIconPack(value)) return false;
+        if (self.iconColors) |value| if (!artist.validIconColors(value)) return false;
         if (self.scale) |value| if (value != 90 and value != 100 and value != 115 and value != 130) return false;
         if (self.accent) |value| if (!artist.validColor(value)) return false;
         if (self.hiddenTags) |values| {
@@ -90,15 +90,6 @@ pub const Store = struct {
 };
 
 pub const max_stores = 8;
-
-const icon_pack_collection = "tech.waow.doodl.iconpack";
-
-fn validIconPack(value: []const u8) bool {
-    if (value.len > 512) return false;
-    const uri = zat.AtUri.parse(value) orelse return false;
-    if (zat.Did.parse(uri.authority()) == null) return false;
-    return std.mem.eql(u8, uri.collection() orelse return false, icon_pack_collection) and uri.rkey() != null;
-}
 
 fn oneOf(value: []const u8, allowed: []const []const u8) bool {
     for (allowed) |candidate| if (std.mem.eql(u8, value, candidate)) return true;
