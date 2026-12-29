@@ -338,7 +338,7 @@
     {:else}
       <button type="button" class="delete" disabled={busy || conflict || imageBusy} onclick={() => { confirm = true; }}><Icon name="trash" size={17} />delete</button>
     {/if}
-    <div class="bar">
+    <div class="bar" data-bottom-bar>
       {#if !busy}<a class="cancel" href={close} onclick={event => backInstead(event, aliases)}>cancel</a>{/if}
       <button class="pill primary submit" type="submit" disabled={busy || conflict || imageBusy || confirm || !title.trim()}>{busy && !confirm ? 'saving…' : 'save'}</button>
     </div>

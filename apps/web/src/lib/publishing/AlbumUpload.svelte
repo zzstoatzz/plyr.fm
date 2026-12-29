@@ -535,7 +535,7 @@
       {/if}
     </div>
   </div>
-  <div class="bar">
+  <div class="bar" data-bottom-bar>
     <span class="hint">{working ? 'you can leave this page. the upload keeps going.' : ''}</span>
     {#if working && !stopping}
       <button type="button" class="pill quiet" onclick={() => { stopping = true; }} disabled={saving}>stop</button>
@@ -621,7 +621,7 @@
           album={selections.map(item => item.title)} />
       </div>
     </div>
-    <div class="send">
+    <div class="send" data-bottom-bar>
       <button class="pill primary submit" type="submit"
         disabled={!!statusProblem || blocked || coverPending || !!tagProblem || !!tooBig || !name.trim() || !selections.length || selections.some(item => !item.title.trim())}>
         <Icon name="upload" size={18} />{saving ? 'starting…' : needsSignIn ? 'save and sign in' : 'upload album'}

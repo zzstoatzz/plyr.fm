@@ -95,7 +95,7 @@ async function dockFollowsPress(browser, origin) {
     next = Promise.resolve(false);
     await page.goto(`${origin}/track/${tracks[0].id}`);
     await page.locator('.play[data-play-state]').click();
-    await page.getByTestId('toast').getByText(/^could not/).click({ trial: true });
+    await page.getByTestId('toast').getByText(/^could not/).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     answer(true);

@@ -246,7 +246,10 @@
 	$effect(() => {
 		if (player.queueRequest === queueRequest) return;
 		queueRequest = player.queueRequest;
-		untrack(() => { if (!queuePage && !player.queueOpen) toggleQueue(); });
+		untrack(() => {
+			hideNowPlaying();
+			if (!queuePage && !player.queueOpen) toggleQueue();
+		});
 	});
 
 	// iOS Safari opens the keyboard only for a focus() inside the tap, and the search field

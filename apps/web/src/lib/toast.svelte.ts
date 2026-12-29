@@ -7,9 +7,9 @@ export type Toast = StoredToast<ToastAction>;
 const store = toastStore<ToastAction>(0);
 
 class Toasts {
-	/** oldest first, so the newest sits nearest the dock */
+	/** newest first, so the newest sits nearest the edge the messages come in from */
 	items = $state.raw<Toast[]>([]);
-	constructor() { store.subscribe(() => { this.items = [...store.snapshot()].reverse(); }); }
+	constructor() { store.subscribe(() => { this.items = [...store.snapshot()]; }); }
 	add = store.add;
 	update = store.update;
 	dismiss = store.dismiss;
