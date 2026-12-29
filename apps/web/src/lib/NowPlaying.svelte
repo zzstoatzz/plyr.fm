@@ -126,7 +126,7 @@
 {#snippet trackActions()}
 	{#if showComments}<button class="icon-button comment-toggle" type="button" data-testid="comments-toggle" aria-pressed={commentsOpen} aria-label={commentsOpen ? 'Show the cover' : `Show comments (${commentState.comments.length})`} onclick={() => { commentsOpen = !commentsOpen; }}><Icon name="comment" />{#if commentState.comments.length}<span>{commentState.comments.length}</span>{/if}</button>{/if}
 	<button class="icon-button" type="button" aria-label="Share track" onclick={shareTrack}><Icon name="share" /></button>
-	{#if player.jam || player.canEditPublicQueue}<JamButton />{/if}
+	<a href={resolve('/(app)/queue')} class="icon-button" aria-label="Open queue"><Icon name="queue" /></a>
 {/snippet}
 
 {#if current}
@@ -143,7 +143,10 @@
 			<span class="end-controls">
 				<!-- like iOS, a condensed header gives the menu's room to its pause button -->
 				{#if !player.liveStation && !player.privateMode && !(close && condensed)}{#key current.id}<span data-testid="now-playing-menu"><TrackActions track={current} /></span>{/key}{/if}
-				{#if !player.liveStation}<a href={resolve('/(app)/queue')} class="icon-button" aria-label="Open queue"><Icon name="queue" /></a>{/if}
+				{#if player.liveStation}
+				<!-- a private listen has no row of track actions, so its queue is here -->
+				{:else if player.privateMode}<a href={resolve('/(app)/queue')} class="icon-button" aria-label="Open queue"><Icon name="queue" /></a>
+				{:else if player.jam || player.canEditPublicQueue}<JamButton />{/if}
 			</span>
 		</header>
 		<div class="hero" data-testid="now-playing-hero">

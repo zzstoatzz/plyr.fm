@@ -181,10 +181,10 @@ async function verify(browser, origin, width, scheme) {
       const [bubble, first, below] = await Promise.all([hint.boundingBox(), hero.boundingBox(), details.boundingBox()]);
       await capture('first-open');
       const buttons = await Promise.all([dialog.locator('.utilities .like > :first-child'), dialog.getByTestId('comments-toggle'), dialog.getByRole('button', { name: 'Share track', exact: true }),
-        dialog.getByRole('button', { name: 'Start a jam', exact: true })].map(button => button.boundingBox()));
+        dialog.getByRole('link', { name: 'Open queue', exact: true })].map(button => button.boundingBox()));
       const centers = buttons.map(box => box.x + box.width / 2);
       const gaps = centers.slice(1).map((center, at) => center - centers[at]);
-      assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 2, `like, comments, share and jam are evenly spaced: ${JSON.stringify(gaps)}`);
+      assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 2, `like, comments, share and queue are evenly spaced: ${JSON.stringify(gaps)}`);
       const shareBox = buttons[2];
       assert.ok(below.y >= height - 1 && first.y + first.height >= height - 1, 'details start below the fold');
       assert.ok(bubble.y >= shareBox.y + shareBox.height && bubble.y + bubble.height <= height, `the more-below hint fits after the controls: ${JSON.stringify({ bubble, shareBox, height })}`);
