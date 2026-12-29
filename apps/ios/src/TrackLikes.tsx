@@ -99,9 +99,9 @@ export function People({ track, close }: { track: Track; close: () => void }) {
 }
 
 const target = { minWidth: 44, height: 44, alignItems: 'center', justifyContent: 'center' } as const;
-const countTarget = { flexDirection: 'row', height: 44, minWidth: 28, gap: 6, alignItems: 'center', paddingRight: 8 } as const;
+const countTarget = { flexDirection: 'row', minHeight: 44, minWidth: 28, gap: 6, alignItems: 'center', paddingRight: 8 } as const;
 const rowTarget = { width: 13, height: 18, alignItems: 'center', justifyContent: 'center' } as const;
-const countInRow = { height: 18, minWidth: 24, paddingLeft: 4, justifyContent: 'center' } as const;
+const countInRow = { minHeight: 18, minWidth: 24, paddingLeft: 4, justifyContent: 'center' } as const;
 const rowSlop = { top: 6, bottom: 16, left: 14, right: 0 };
 const countSlop = { top: 6, bottom: 16, left: 0, right: 16 };
 const smallTarget = { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' } as const;

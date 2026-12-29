@@ -246,14 +246,18 @@ export function Row({
 } & ({ href: Href; onPress?: never } | { href?: never; onPress: () => void })) {
   const colors = useAppearance();
   const compact = useContext(CompactRows);
-  const body = <Pressable accessibilityRole={href ? 'link' : 'button'} onPress={href ? onNavigate : onPress} style={styles.rowLink}>
+  const role = href ? 'link' : 'button';
+  // a row whose meta has its own controls lets VoiceOver reach them: the words are the row's link, not the whole row
+  const body = <Pressable accessible={!meta} accessibilityRole={role} onPress={href ? onNavigate : onPress} style={styles.rowLink}>
     <Cover uri={image} round={round} size={compact ? 32 : 48} />
     <View style={styles.rowText}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Text numberOfLines={1} style={[styles.rowTitle, { flexShrink: 1, color: colors.text, fontFamily: colors.fontFamily, fontSize: (compact ? 14 : 16) * colors.scale }]}>{title}</Text>
-        {explicit && <ExplicitMark size={compact ? 12 : 14} />}
+      <View accessible={!!meta} accessibilityRole={meta ? role : undefined} style={{ gap: 3 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text numberOfLines={1} style={[styles.rowTitle, { flexShrink: 1, color: colors.text, fontFamily: colors.fontFamily, fontSize: (compact ? 14 : 16) * colors.scale }]}>{title}</Text>
+          {explicit && <ExplicitMark size={compact ? 12 : 14} />}
+        </View>
+        {subtitle ? <Text numberOfLines={1} style={{ color: colors.muted, fontFamily: colors.fontFamily, fontSize: (compact ? 12.5 : 14) * colors.scale }}>{subtitle}</Text> : null}
       </View>
-      {subtitle ? <Text numberOfLines={1} style={{ color: colors.muted, fontFamily: colors.fontFamily, fontSize: (compact ? 12.5 : 14) * colors.scale }}>{subtitle}</Text> : null}
       {meta}
     </View>
   </Pressable>;
