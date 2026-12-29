@@ -3,6 +3,7 @@ import { isGatedTrack } from '@plyr/next-core/gated-warm';
 import { useBlockedQueue } from './moderation/blocked-queue';
 import { recordPlayback, tracePlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
 import { LoadingWatchdog } from './loading-watchdog';
+import { StoppedSound } from './stopped-sound';
 import { artistName } from '@plyr/next-core/artist-name';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -37,6 +38,8 @@ import { streamUrl } from '@plyr/next-core/stream-url';
 import { PlaybackScope, type PlaybackSource } from './playback-context';
 
 const viewQueue = { label: 'view queue', href: '/queue' } as const;
+
+const MEDIA_FAILED = ['audio changed while loading', 'audio took too long to load'];
 
 export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTags, volume }: {
   children: ReactNode; playThrough: boolean; keepPlaying: boolean; hiddenTags: readonly string[]; volume: number;
@@ -80,7 +83,11 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   useStallReports(current, emittedStatus.playing);
   // a failure the listener sees is reported once, whichever path gave up (load and player errors report in `load`)
   const failures = useRef(new FailureReports()).current, fail = (stage: 'startup' | 'seek' | 'queue', message: string) => { setError(message); failures.report(privateQueue.current.queue[privateQueue.current.index], stage, message, sequence.current); };
-  const status = ready ? emittedStatus : { ...emittedStatus, playing: false, isLoaded: false, didJustFinish: false,
+  // a player waiting for audio that isn't coming says nothing when it's paused, so its last word would show as playing
+  const lastWord = useRef(emittedStatus), [hushed, setHushed] = useState<typeof emittedStatus>();
+  lastWord.current = emittedStatus;
+  const heard = emittedStatus === hushed ? { ...emittedStatus, playing: false } : emittedStatus;
+  const status = ready ? heard : { ...emittedStatus, playing: false, isLoaded: false, didJustFinish: false,
     currentTime: 0, duration: current?.metadata.duration_seconds ?? 0, isBuffering: resolving, error: null };
   useEffect(() => {
     if (!pendingSeek) return;
@@ -119,13 +126,13 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
 
   const audioIntent = useRef(0), wantsAudio = useRef(false);
   function startAudio() {
-    wantsAudio.current = true;
+    wantsAudio.current = true; setHushed(undefined);
     audioIntent.current++; clearTimeout(handoff.current); if (player.isLoaded && !player.playing) setStarting(sequence.current);
     // a finished player stays at its end and play does nothing there, so play starts the track over
     if (player.isLoaded && player.duration > 0 && player.currentTime >= player.duration - 0.25) { const source = sequence.current, intent = audioIntent.current; void accounting.seekTo(0).then(() => { if (source === sequence.current && intent === audioIntent.current) player.play(); }); return; }
     player.play();
   }
-  function stopAudio() { wantsAudio.current = false; audioIntent.current++; clearTimeout(handoff.current); setStarting(null); player.pause(); }
+  function stopAudio() { wantsAudio.current = false; audioIntent.current++; clearTimeout(handoff.current); setStarting(null); player.pause(); setHushed(lastWord.current); }
   const sought = useRef<{ source: number; seconds: number } | null>(null);
   function seekTo(seconds: number) { sought.current = { source: sequence.current, seconds }; return accounting.seekTo(seconds); }
   /** A seek the account queue asks for: the next status can still read the start of the track, so the target shows until the audio is there. */
@@ -140,10 +147,10 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     const request = sequence.current;
     await new Promise<void>((resolve, reject) => {
       const listener = player.addListener('playbackStatusUpdate', event => {
-        if (request !== sequence.current || event.error) { clearTimeout(timer); listener.remove(); reject(new Error('audio changed while loading')); }
+        if (request !== sequence.current || event.error) { clearTimeout(timer); listener.remove(); reject(new Error(MEDIA_FAILED[0])); }
         else if (event.isLoaded) { clearTimeout(timer); listener.remove(); resolve(); }
       });
-      const timer = setTimeout(() => { listener.remove(); reject(new Error('audio took too long to load')); }, 15_000);
+      const timer = setTimeout(() => { listener.remove(); reject(new Error(MEDIA_FAILED[1])); }, 15_000);
     });
   }
 
@@ -313,7 +320,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
           startupOver.current = request;
           setStarting((pending) => pending === request ? null : pending);
           setReady(false);
-          if (!attached || privateTrack || jam.active() || !wantsAudio.current) { setError(event.error); return; }
+          if (!attached && !privateTrack) return; // the failed wait below asks where the track went before it says anything
+          if (privateTrack || jam.active() || !wantsAudio.current) { setError(event.error); return; }
           void personal.brokeOff(player.currentTime).then(followed => { if (!followed && request === sequence.current) setError(event.error); });
         } else if (!settled && rolling && !event.playing && !event.isBuffering) { // paused outside the app before it was heard
           rolling = false; setStarting((pending) => pending === request ? null : pending);
@@ -365,11 +373,14 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       recordPlayback("load failed", { request, error: cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), elapsedMs: Date.now() - startedAt });
       if (request === sequence.current) {
         // a player error was already reported from the status listener; a track still copying is not a fault, and a damaged file is already known
-        if (!(cause instanceof Error && (cause.message === 'audio changed while loading' || cause.message === STILL_PREPARING || cause instanceof ListenBlocked))) reportPlaybackProblem(track, 'load', cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), audio);
+        if (!(cause instanceof Error && (cause.message === MEDIA_FAILED[0] || cause.message === STILL_PREPARING || cause instanceof ListenBlocked))) reportPlaybackProblem(track, 'load', cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), audio);
         if (privateTrack && await playListed(track, request)) return false;
         if (request !== sequence.current) return false;
         setStarting(null);
-        if (!privateTrack && notThere(cause)) return 'gone';
+        // audio that was there to look up and not there to load: the track may have gone in between
+        const gone = !privateTrack && (notThere(cause) || cause instanceof Error && MEDIA_FAILED.includes(cause.message) && await api.track(track.id, { fresh: true }).then(() => false, notThere));
+        if (request !== sequence.current) return false;
+        if (gone) return 'gone';
         setError(sayFailure(cause, 'could not play audio'));
       }
       return false;
@@ -404,6 +415,24 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     fail('startup', 'playback got stuck. tap play to try again.');
   }));
   useEffect(() => { watchdog.update(shownLoading); return () => watchdog.dispose(); }, [watchdog, shownLoading]);
+  const stopped = useRef(() => {});
+  stopped.current = () => {
+    if (privateMode.current || jam.active()) return;
+    recordPlayback('sound stopped', { request: sequence.current, position: player.currentTime, playing: player.playing, buffering: player.isBuffering });
+    void personal.brokeOff(player.currentTime);
+  };
+  const audible = ready && !privatePlayback && !jam.jam && (emittedStatus.playing || emittedStatus.isBuffering);
+  useEffect(() => {
+    if (!audible) return;
+    const sound = new StoppedSound();
+    const timer = setInterval(() => {
+      const position = player.currentTime, over = player.duration > 0 && position >= player.duration - 0.25;
+      // paused outside the app counts as paused too
+      const sounding = wantsAudio.current && !over && player.currentStatus.timeControlStatus !== 'paused';
+      if (sound.tick(Date.now(), { source: sequence.current, position, sounding })) stopped.current();
+    }, 1_000);
+    return () => clearInterval(timer);
+  }, [audible, player]);
   useEffect(() => { recordPlayback(personal.waiting ? 'waiting on queue' : 'queue wait over'); }, [personal.waiting]);
 
   useEffect(() => {
