@@ -118,7 +118,7 @@ test('one replacement per track at a time, and only your own tracks', async () =
 
 test('a replacement that fails after its bytes are in drops its storage copy instead of holding an upload slot', async () => {
   const { queue, events, refuse } = harness();
-  const { TrackRevisionConflict } = await import('../src/publishing/track-pds.ts');
+  const { TrackRevisionConflict } = await import('../src/publishing/track-edits.ts');
   refuse(new TrackRevisionConflict());
   await queue.replaceAudio(uri, file('take2.flac', 'audio/flac'), 'song');
   await settle();

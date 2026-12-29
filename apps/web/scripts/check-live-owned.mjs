@@ -10,10 +10,12 @@ import { app, browserAccount } from './live-browser-account.mjs';
 const { LIVE_CHECK_HANDLE: handle, LIVE_CHECK_PASSWORD: password, LIVE_CHECK_PDS: origin } = process.env;
 const me = 'did:plc:mztj7zist7lpmn535vyd535u';
 const trackUrl = `${app}/track/trk_t44345nyd7jmxfs5hxs4doch.3n4vzksmvel2v`; // utter disbelief, sold on bazaar
+// alb_{did suffix}.{rkey} is the album record at://did:plc:{suffix}/fm.plyr.list/{rkey}: a receipt for it names that
+const albumPath = '/album/alb_t44345nyd7jmxfs5hxs4doch.3n4vzksn3a32v';
+const albumUri = 'at://did:plc:t44345nyd7jmxfs5hxs4doch/fm.plyr.list/3n4vzksn3a32v';
 const output = '/tmp/plyr-live-owned';
 await mkdir(output, { recursive: true });
 const account = await browserAccount(handle, password, origin);
-const extraGoods = [];
 let failures = 0;
 
 let current;
@@ -34,13 +36,18 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 		const play = HTMLMediaElement.prototype.play;
 		HTMLMediaElement.prototype.play = function () { this.muted = true; return play.call(this); };
 	});
-	await context.route('**/xrpc/fm.plyr.unspecced.getTrackBuyers*', async route => {
-		const response = await route.fetch();
-		const body = await response.json();
-		body.data = [{ did: me, profile: { handle, display_name: 'live check' } }, ...body.data.filter(buyer => buyer.did !== me)];
-		body.goods = [...body.goods, ...extraGoods.map(good => ({ ...body.goods[0], good }))];
-		await route.fulfill({ response, json: body });
-	});
+	// faked inside the page: once the audio worker controls a page, WebKit sends its requests past playwright's routes
+	await context.addInitScript(({ me, handle, albumPath, albumUri }) => {
+		const real = window.fetch;
+		window.fetch = async (input, init) => {
+			const response = await real(input, init);
+			if (!response.ok || !String(input?.url ?? input).includes('/xrpc/fm.plyr.unspecced.getTrackBuyers')) return response;
+			const body = await response.json();
+			body.data = [{ did: me, profile: { handle, display_name: 'live check' } }, ...body.data.filter(buyer => buyer.did !== me)];
+			if (location.pathname === albumPath) body.goods = [...body.goods, { ...body.goods[0], good: albumUri }];
+			return Response.json(body);
+		};
+	}, { me, handle, albumPath, albumUri });
 	const page = await context.newPage();
 	current = page;
 	page.setDefaultTimeout(30_000);
@@ -48,17 +55,11 @@ for (const [name, type, options] of [['chromium desktop', chromium, { viewport: 
 	await account.signIn(page, () => {});
 	await page.waitForURL(app + '/upload');
 
-	// first, before the track page registers the audio worker: a page it controls fetches past the faked buyers list
 	await check(`${name}: album page says you bought it when the receipt is for the album`, async () => {
-		const albumHref = '/album/alb_t44345nyd7jmxfs5hxs4doch.3n4vzksn3a32v';
-		// alb_{did suffix}.{rkey} is the album record at://did:plc:{suffix}/fm.plyr.list/{rkey}: the receipt names it
-		const [, suffix, rkey] = /alb_([a-z0-9]+)\.([a-z0-9]+)/.exec(albumHref);
-		extraGoods.push(`at://did:plc:${suffix}/fm.plyr.list/${rkey}`);
-		await page.goto(app + albumHref);
+		await page.goto(app + albumPath);
 		await page.getByTestId('owned-line').filter({ hasText: 'you bought this on bazaar' }).first().waitFor();
 		assert.equal(await page.getByRole('link', { name: /^Buy youthful academics/ }).count(), 0, 'no album buy link');
 		await page.screenshot({ path: `${output}/album-${name.replace(' ', '-')}.png` });
-		extraGoods.length = 0;
 	});
 	await page.goto(trackUrl);
 	const article = page.locator('article');

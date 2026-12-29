@@ -10,7 +10,7 @@ import { Text } from '../Text';
 const loadCatalog = tagCatalog((limit, cursor) => api.tags(limit, undefined, cursor));
 
 /** Tags as chips with suggestions from tags already on plyr, like production's tag input. The value stays one tag per line. */
-export function TagsField({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled: boolean }) {
+export function TagsField({ value, onChange, disabled, hint = true }: { value: string; onChange: (value: string) => void; disabled: boolean; /** the line under the field; the 20 tag limit always shows */ hint?: boolean }) {
   const theme = useAppearance();
   const id = useId();
   const [draft, setDraft] = useState('');
@@ -81,6 +81,6 @@ export function TagsField({ value, onChange, disabled }: { value: string; onChan
         <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{tag.track_count} {tag.track_count === 1 ? 'track' : 'tracks'}</Text>
       </Pressable>)}
     </View>}
-    <Copy>{full ? 'that’s 20 tags, the most a track can have.' : 'type to see tags already on plyr.fm. use ai for AI-generated audio.'}</Copy>
+    {(hint || full) && <Copy>{full ? 'that’s 20 tags, the most a track can have.' : 'type to see tags already on plyr.fm. use ai for AI-generated audio.'}</Copy>}
   </View>;
 }

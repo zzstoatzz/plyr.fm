@@ -7,7 +7,7 @@
   import { goto } from '$app/navigation';
   import { onMount, tick, untrack } from 'svelte';
   import { isOpen } from '@plyr/next-core/access/policy';
-  import type { AwaitStatus, Track } from '@plyr/next-core/api';
+  import { trackIdFromUri, type AwaitStatus, type Track } from '@plyr/next-core/api';
   import { TrackRevisionConflict } from '@plyr/next-core/pds';
   import { canReplaceTrackAudio, TrackWriteUnconfirmed, validateReplacementAudio } from '@plyr/next-core/publishing/track-audio';
   import { recordTags } from '@plyr/next-core/publishing/track-tags';
@@ -17,6 +17,11 @@
   import { coverImage } from '$lib/media/cover-image';
   import { uploadQueue } from '$lib/upload';
   import { createPds } from '$lib/pds';
+  import { player } from '$lib/player.svelte';
+  import { privateMusic } from '$lib/private-library';
+  import { resolve } from '$app/paths';
+  import { editableTrack } from '@plyr/next-core/publishing/editable-track';
+  import type { TrackRevision } from '@plyr/next-core/publishing/track-edits';
   import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import { backInstead, leaveEditor } from '$lib/ui/opened-from';
@@ -36,11 +41,12 @@
   import { spacePolicies, trackMoves, trackPathAfter } from '$lib/access/track-choice';
 
   let { id, account, opened, follow }: { id: string; account: ReturnType<typeof auth.getAuth>; /** the address the editor was opened with */ opened: string; /** opens it at the address the track moved to */ follow: (id: string) => void } = $props();
-  const pds = untrack(() => createPds(account));
-  type Revision = Awaited<ReturnType<typeof pds.myTrack>>;
+  const source = untrack(() => editableTrack(id, {
+    did: account.did!, repo: createPds(account), hidden: privateMusic(account), listed: listed => api.track(listed, { fresh: true })
+  }));
 
   let track = $state.raw<Track>();
-  let revision = $state.raw<Revision>();
+  let revision = $state.raw<TrackRevision>();
   let title = $state('');
   let album = $state('');
   let description = $state('');
@@ -62,7 +68,8 @@
   let checked = $state(false);
   const audience = $derived(audienceOf(access));
   // plyr.fm storage serves the file openly, so a track kept there can only be open
-  const plyrStorage = $derived(!!revision && typeof revision.value.audioUrl === 'string' && !revision.value.audioBlob && !revision.value.audioSpace);
+  const value = $derived((revision?.value ?? {}) as Record<string, unknown>);
+  const plyrStorage = $derived(typeof value.audioUrl === 'string' && !value.audioBlob && !value.audioSpace);
   const warning = $derived(track && choice ? moveWarning(track, choice.audience, audience, choice.access.ways.some(way => way.kind === 'supporter' || way.kind === 'purchase')) : undefined);
   let audioInput = $state<HTMLInputElement>();
   let artworkInput = $state<HTMLInputElement>();
@@ -84,13 +91,22 @@
   // an older track's page lives at its old number
   const aliases = $derived([`/track/${opened}`, ...(track?.legacy_id ? [`/track/${track.legacy_id}`] : [])]);
   const cover = $derived(artwork === null ? undefined : artworkPreview ?? track?.media.artwork?.url ?? undefined);
+  // an only-you cover that didn't load is still there
+  const savedCover = $derived.by(() => {
+    const record = revision?.value as Record<string, unknown> | undefined;
+    return !!(track?.media.artwork || record?.imageBlob || record?.imageUrl);
+  });
+  const hasCover = $derived(artwork !== null && (!!cover || savedCover));
   const coverShown = $derived(cover ? displayUrl(cover, 240, window.devicePixelRatio) : undefined);
-  const locked = $derived(busy || imageBusy || confirm);
+  const hidden = $derived(choice?.audience === 'only-you');
+  // an older sign-in can move an only-you track but not rewrite it
+  const detailsLocked = $derived(busy || confirm || hidden && !account.privateEditing);
+  const locked = $derived(detailsLocked || imageBusy);
   // what the form held once it was filled in, to tell an edit from a look
   const form = () => JSON.stringify([title, album, description, tags, explicit, sexual, access, options]);
   let filled = $state<string>();
   const edited = $derived(filled !== undefined && (!!audio || artwork !== undefined || form() !== filled));
-  const canReplace = $derived(!!track && isOpen(track) && !!revision && canReplaceTrackAudio(revision.value));
+  const canReplace = $derived(!!track && isOpen(track) && !!revision && canReplaceTrackAudio(value));
 
   onMount(() => {
     live = true;
@@ -102,36 +118,34 @@
     failure = '';
     loading = true;
     try {
-      const item = await api.track(id, { fresh: true });
+      const found = await source.load();
+      const now = found ? undefined : await movedTrack(id);
       if (!current()) return;
-      if (item.artist.did !== account.did) {
-        failure = 'only the artist can edit this track.';
-        return;
-      }
-      const record = await pds.myTrack(item.record.uri);
-      if (!current()) return;
+      if (now) return follow(now);
+      if (!found) { failure = 'couldn’t find this track.'; return; }
+      const { track: item, revision: read } = found, record = read.value as Record<string, unknown>;
       const text = (key: string) => {
-        const value = record.value[key];
+        const value = record[key];
         return typeof value === 'string' ? value : '';
       };
-      tags = (recordTags(record.value.tags) ?? []).join('\n');
+      tags = (recordTags(record.tags) ?? []).join('\n');
       title = text('title');
       album = text('album');
       description = text('description');
-      const labels = recordSelfLabels(record.value);
+      const labels = recordSelfLabels(record);
       explicit = labels.includes('explicit');
       sexual = labels.includes('sexual');
       tagsEdited = false;
       audio = artwork = undefined;
-      const found = await trackChoice(item, record.value, authConfig.AUDIO_SPACE_TYPE, spacePolicies(item.artist.did));
+      const chosen = await trackChoice(item, record, authConfig.AUDIO_SPACE_TYPE, spacePolicies(item.artist.did));
       if (!current()) return;
-      choice = found;
-      access = found.access;
-      options = found.options;
+      choice = chosen;
+      access = chosen.access;
+      options = chosen.options;
       checked = false;
       if (location.hash === '#who-can-listen') void tick().then(() => document.getElementById('who-can-listen')?.scrollIntoView({ block: 'start' }));
       track = item;
-      revision = record;
+      revision = read;
       conflict = confirm = false;
       filled = form();
     } catch (cause) {
@@ -139,14 +153,14 @@
       const now = missing ? await movedTrack(id).catch(() => undefined) : undefined;
       if (!current()) return;
       if (now) return follow(now);
-      failure = missing ? sayFailure(cause, '') : 'could not load this track.';
+      failure = sayFailure(cause, 'could not load this track.');
     } finally { if (current()) loading = false; }
   }
 
   function chooseAudio(file?: File) {
     if (!file || !revision) return;
     try {
-      validateReplacementAudio(revision.value, file);
+      validateReplacementAudio(value, file);
       audio = file;
       failure = '';
     } catch (error) {
@@ -177,13 +191,15 @@
     try {
       if (deleting) {
         // The record is gone from the PDS once this resolves; the catalog follows on its own, so there is nothing left to edit.
-        await pds.deleteTrack(track.record.uri);
+        await source.remove(track);
         if (!current()) return;
+        if (hidden) player.forgetPrivateTrack(track.record.uri);
         toast.add(`deleted "${track.metadata.title}"`, 'success');
         await goto('/portal', { replaceState: true, invalidateAll: true });
         return;
       }
       const from = choice?.audience ?? 'everyone', to = audience;
+      const publicUri = `at://${account.did}/${authConfig.NSID.track}/${track.record.rkey}`;
       const moving = !!choice && choiceChanged(choice, access);
       checked = true;
       const problem = moving ? moveBlocked(account, from, to) ?? (to === 'supporters' ? accessProblem(access) : undefined) : undefined;
@@ -192,24 +208,30 @@
       if (audio) await uploadQueue.checkReplacement(track.record.uri, audio);
       const rules = moving && to === 'supporters' ? await choiceRules(access) : [];
       const listed = to === 'only-you' ? undefined : options.listed;
-      let status = await pds.editTrack(track.record.uri, {
+      let status = await source.edit({
         title, album, description, artwork, tags: tagsEdited ? tags.split('\n') : undefined,
         listed, downloads: to === 'only-you' ? undefined : choiceDownloads(access, options), explicit, sexual
       }, revision);
       if (!current()) return;
       if (moving) {
         // the details are saved now, so a failed move retries against the record as it is
-        revision = await pds.myTrack(track.record.uri);
+        revision = await source.revision();
         if (!current()) return;
         const cid = await trackMoves(account).move(track.record.rkey, from, to, rules);
         if (!current()) return;
-        status = await settleMove(api.awaitRecord, track.record.uri, cid);
+        status = await settleMove(api.awaitRecord, publicUri, cid);
         if (!current()) return;
         toast.add(to === 'only-you' ? 'only you can see it now.' : to === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.', 'success');
       }
       if (audio) await uploadQueue.replaceAudio(track.record.uri, audio, title || track.metadata.title, track.media?.artwork?.url ?? undefined);
+      if (from === 'only-you' && moving && status !== 'indexed') {
+        // its public page would say not found until the catalog has it
+        toast.add('it shows up on plyr.fm in a moment.', 'success');
+        await goto('/portal', { replaceState: true, invalidateAll: true });
+        return;
+      }
       saved = { status };
-      const next = trackPathAfter(account.did!, track.record.rkey, trackPath, to);
+      const next = trackPathAfter(account.did!, track.record.rkey, from === 'only-you' ? `/track/${encodeURIComponent(trackIdFromUri(publicUri))}` : trackPath, to);
       if (to === 'only-you' || status === 'indexed' || status === 'deleted' || status === 'absent') await leaveEditor(next, next === trackPath ? aliases : []);
     } catch (error) {
       if (!live && auth.getAuth().rpc === account.rpc) toast.error(sayFailure(error, 'could not update this track.'));
@@ -250,30 +272,27 @@
     <header class="hero">
       <div class="backdrop" aria-hidden="true">{#if coverShown}<img src={coverShown} alt="" />{/if}</div>
       <div class="cover-slot">
-        <button type="button" class="cover" class:empty={!cover} disabled={locked} onclick={() => artworkInput?.click()} aria-label={cover ? 'change cover' : 'add a cover'}>
+        <button type="button" class="cover" class:empty={!hasCover} disabled={locked} onclick={() => artworkInput?.click()} aria-label={hasCover ? 'change cover' : 'add a cover'}>
           {#if cover}
             <img src={coverShown} alt="" width="240" height="240" />
-            <span class="cover-chip"><Icon name="image" size={15} />{imageBusy ? 'preparing…' : 'change cover'}</span>
+            <span class="cover-chip"><Icon name="image" size={15} /><b>{imageBusy ? 'preparing…' : 'change cover'}</b></span>
           {:else}
             <span class="cover-empty">
               <Icon name="image" size={30} stroke={1.6} />
-              <b>{imageBusy ? 'preparing your cover…' : 'add a cover'}</b>
-              <small>optional · any photo or image</small>
+              <b>{imageBusy ? 'preparing your cover…' : hasCover ? 'change cover' : 'add a cover'}</b>
+              {#if !hasCover}<small>optional · any photo or image</small>{/if}
             </span>
           {/if}
         </button>
-        {#if cover}
-          <button type="button" class="remove" disabled={locked} aria-label="remove cover" onclick={() => { artwork = track?.media.artwork ? null : undefined; if (artworkInput) artworkInput.value = ''; }}><Icon name="remove" size={16} /></button>
+        {#if hasCover}
+          <button type="button" class="remove" disabled={locked} aria-label="remove cover" onclick={() => { artwork = savedCover ? null : undefined; if (artworkInput) artworkInput.value = ''; }}><Icon name="remove" size={16} /></button>
         {:else if artwork === null}
           <button type="button" class="chip action keep" disabled={locked} onclick={() => { artwork = undefined; }}>keep current cover</button>
         {/if}
       </div>
       <div class="copy">
         <span class="kind">edit track</span>
-        <label class="title">
-          <input bind:value={title} aria-label="title" maxlength="256" required placeholder="name this track" disabled={busy || confirm} />
-          <Icon name="edit" size={18} />
-        </label>
+        <input class="title" bind:value={title} aria-label="title" maxlength="256" required placeholder="name this track" disabled={detailsLocked} />
         {#if !title.trim()}<p class="problem">a track needs a title.</p>{/if}
         <div class="meta">
           {#if track?.metadata.duration_seconds}<span class="chip strong">{clock(track.metadata.duration_seconds)}</span>{/if}
@@ -284,42 +303,42 @@
             <button type="button" class="chip action" disabled={locked || conflict} onclick={() => audioInput?.click()}><Icon name="wave" size={15} />replace audio</button>
           {/if}
         </div>
+        {#if hidden && !account.privateEditing}<p class="subtle note">to change anything but who can listen, <a href={resolve(`/login?${new URLSearchParams({ return_to: `/edit-track/${encodeURIComponent(id)}` })}`)}>sign in again</a>.</p>{/if}
         {#if artwork === null}<p class="subtle note">the cover will be removed when you save.</p>{/if}
         {#if audio}<p class="subtle note">the new audio uploads in the background and the track plays its current audio until it’s ready. title, likes and playlists stay. keep your original: this can't be undone here.</p>{/if}
       </div>
     </header>
 
-    <div class="details">
-      <div class="card">
-        <label class="field"><span>album</span><input bind:value={album} maxlength="256" placeholder="optional" disabled={busy || confirm} /></label>
-        <TagInput bind:value={tags} onedit={() => { tagsEdited = true; }} disabled={busy || confirm} />
+    <div class="fields">
+      <div class="who">
+      {#if track}
+        <AccessPicker dense bind:access bind:options title={title || track.metadata.title} disabled={busy || confirm} {checked} {plyrStorage} selling={false} shared={choice?.shared} {warning} locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
+        {#if choice?.shared && audience === 'supporters'}<p class="subtle note">this track shares its ways in with others it was closed with, so changing them changes those too.</p>{/if}
+        {#if choice?.others.length}<p class="subtle note">also set up elsewhere, and left as it is: {choice.others.map(describePolicy).join(', ')}.</p>{/if}
+      {/if}
       </div>
-      <div class="card">
-        <label class="field"><span>description</span><textarea bind:value={description} maxlength="5000" rows="5" placeholder="liner notes, credits, lyrics…" disabled={busy || confirm}></textarea></label>
+      <section class="panel" aria-label="about this track">
+        <label class="field"><span>album</span><input bind:value={album} maxlength="256" placeholder="optional" disabled={detailsLocked} /></label>
+        <TagInput bind:value={tags} hint={false} onedit={() => { tagsEdited = true; }} disabled={detailsLocked} />
+        <label class="field"><span>description</span><textarea bind:value={description} maxlength="5000" rows="4" placeholder="liner notes, credits, lyrics…" disabled={detailsLocked}></textarea></label>
         {#if description.length > 4500}<p class="subtle count">{description.length} / 5000</p>{/if}
-      </div>
-      <div class="card labels"><ContentLabels bind:explicit bind:sexual disabled={busy || confirm} /></div>
+        <div class="labels"><ContentLabels bind:explicit bind:sexual disabled={detailsLocked} /></div>
+      </section>
     </div>
-
-    {#if track}
-      <AccessPicker bind:access bind:options title={title || track.metadata.title} disabled={busy || confirm} {checked} {plyrStorage} selling={false} shared={choice?.shared} {warning} locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
-      {#if choice?.shared && audience === 'supporters'}<p class="subtle note">this track shares its ways in with others it was closed with, so changing them changes those too.</p>{/if}
-      {#if choice?.others.length}<p class="subtle note">also set up elsewhere, and left as it is: {choice.others.map(describePolicy).join(', ')}.</p>{/if}
-    {/if}
 
     {#if failure && !conflict}<p role="alert" class="problem">{failure}</p>{/if}
     {#if confirm}
       <div class="notice danger-zone" role="alert" tabindex="-1" bind:this={deleteNotice}>
-        <p>delete “{track?.metadata.title}”? it comes off your profile and plyr.fm, along with its likes and plays. keep your original file: this can't be undone.</p>
+        <p>delete “{track?.metadata.title}”? {hidden ? '' : 'it comes off your profile and plyr.fm, along with its likes and plays. '}keep your original file: this can't be undone.</p>
         <div class="actions">
           <button type="button" class="pill danger" disabled={busy} onclick={() => save(true)}>{busy ? 'deleting…' : 'delete track'}</button>
           <button type="button" class="pill" disabled={busy} onclick={() => { confirm = false; }}>keep it</button>
         </div>
       </div>
+    {:else}
+      <button type="button" class="delete" disabled={busy || conflict || imageBusy} onclick={() => { confirm = true; }}><Icon name="trash" size={17} />delete</button>
     {/if}
     <div class="bar">
-      <button type="button" class="delete" disabled={busy || conflict || imageBusy || confirm} onclick={() => { confirm = true; }}><Icon name="trash" size={17} />delete</button>
-      <span class="spacer"></span>
       {#if !busy}<a class="cancel" href={close} onclick={event => backInstead(event, aliases)}>cancel</a>{/if}
       <button class="pill primary submit" type="submit" disabled={busy || conflict || imageBusy || confirm || !title.trim()}>{busy && !confirm ? 'saving…' : 'save'}</button>
     </div>
@@ -341,10 +360,10 @@
   .pill.primary:hover:not(:disabled) { filter: brightness(1.08); }
   .pill.danger { background: var(--danger); color: var(--bg); }
 
-  .hero { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: 2rem; padding-block: 0.5rem 1.5rem; }
+  .hero { position: relative; isolation: isolate; display: grid; grid-template-columns: clamp(11rem, 18vw, 15rem) minmax(0, 1fr); align-items: end; gap: clamp(1.25rem, 3vw, 2.25rem); padding-block: 0.5rem 1rem; }
   .backdrop { position: absolute; z-index: -1; inset: -3rem calc(-1 * clamp(1rem, 3vw, 2.25rem)) -2rem; overflow: hidden; pointer-events: none; mask-image: linear-gradient(to bottom, transparent, black 25%, black 45%, transparent); }
   .backdrop img { width: 100%; height: 100%; object-fit: cover; filter: blur(48px) saturate(1.2); transform: scale(1.3); opacity: 0.55; }
-  .cover-slot { position: relative; flex: none; width: min(15rem, 38vw); display: grid; gap: 0.5rem; justify-items: center; }
+  .cover-slot { position: relative; min-width: 0; display: grid; gap: 0.5rem; justify-items: center; }
   .cover { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; overflow: hidden; border-radius: 0.75rem; border: 0; background: var(--raised); box-shadow: 0 1.1rem 2.5rem rgb(0 0 0 / 0.3); }
   .cover:disabled { opacity: 1; }
   .cover.empty { box-shadow: none; border: 2px dashed var(--line); background: var(--surface); }
@@ -357,11 +376,10 @@
   .remove { position: absolute; top: 0.5rem; right: 0.5rem; width: 2rem; height: 2rem; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.55); color: white; backdrop-filter: blur(8px); }
   .copy { flex: 1; min-width: 0; display: grid; gap: 0.6rem; }
   .copy > * { max-width: 100%; min-width: 0; }
-  .kind { color: var(--faint); font-size: var(--t-12); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-  .title { display: flex; align-items: center; gap: 0.5rem; border-bottom: 2px dashed color-mix(in srgb, var(--text) 25%, transparent); color: var(--faint); }
-  .title:focus-within { border-bottom-color: var(--accent); border-bottom-style: solid; }
-  .title input { flex: 1; min-width: 0; padding: 0.1rem 0; border: 0; outline: 0; background: none; color: var(--text); font-size: clamp(1.75rem, 4.5vw, 3.1rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
-  .title input::placeholder { color: var(--faint); opacity: 0.7; }
+  .kind { color: var(--muted); font-size: var(--t-13-6); font-weight: 650; }
+  .title { width: 100%; min-width: 0; padding: 0 0 0.2rem; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 18%, transparent); outline: 0; background: none; color: var(--text); font-size: clamp(1.75rem, 4.2vw, 3rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; text-overflow: ellipsis; }
+  .title:focus { border-bottom-color: var(--accent); }
+  .title::placeholder { color: var(--faint); opacity: 0.7; }
   .meta { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   .chip { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2rem; max-width: 100%; padding: 0.3rem 0.8rem; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--raised) 85%, transparent); color: var(--muted); font-size: var(--t-13-6); }
   .chip.strong { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -369,9 +387,10 @@
   .chip.action { color: var(--text); font-weight: 700; }
   .chip.action:hover:not(:disabled) { background: var(--hover); }
 
-  .details { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-  .labels { grid-column: 1 / -1; }
-  .card { display: grid; gap: 1rem; align-content: start; padding: 1.1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.9rem; }
+  .fields { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 1rem; align-items: start; }
+  .who { grid-column: 2; display: grid; gap: 0.6rem; min-width: 0; }
+  .panel { grid-area: 1 / 1; display: grid; gap: 1.1rem; min-width: 0; padding: 1.1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.9rem; }
+  .labels { display: grid; gap: 1rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
   .field { display: grid; gap: 0.4rem; }
   .field > span { font-size: var(--t-12-8); font-weight: 700; color: var(--faint); letter-spacing: 0.04em; }
   .field :is(input, textarea) { width: 100%; min-width: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--line); border-radius: 0.65rem; background: var(--bg); color: inherit; line-height: 1.4; }
@@ -379,24 +398,25 @@
   .field :is(input, textarea):focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   .count { font-size: var(--t-12-8); text-align: right; }
 
-  .bar { position: sticky; bottom: calc(1rem + var(--bar-offset, 0px)); z-index: 3; display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px); box-shadow: 0 0.6rem 2rem rgb(0 0 0 / 0.14); }
-  .spacer { flex: 1; }
-  .delete { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; padding: 0 0.9rem; border: 0; border-radius: 999px; background: none; color: var(--danger); font-weight: 600; }
+  .bar { position: sticky; bottom: calc(1rem + var(--bar-offset, 0px)); z-index: 3; display: flex; align-items: center; justify-self: end; gap: 0.75rem; padding: 0.5rem; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px); box-shadow: 0 0.6rem 2rem rgb(0 0 0 / 0.14); }
+  .delete { justify-self: start; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; padding: 0 0.9rem; border: 0; border-radius: 999px; background: none; color: var(--danger); font-weight: 600; }
   .delete:hover:not(:disabled) { background: var(--hover); }
   .cancel { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.9rem; border-radius: 999px; color: var(--muted); font-weight: 600; }
   .cancel:hover { background: var(--hover); text-decoration: none; }
   .submit { min-height: 3rem; padding: 0 1.75rem; font-size: var(--t-16); }
 
   @media (max-width: 720px) {
-    .hero { flex-direction: column; align-items: center; text-align: center; gap: 1rem; padding-top: 0; }
+    .hero { grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: 1rem; padding-block: 0 0.25rem; }
     .backdrop { inset: -2rem -1rem -2rem; }
-    .cover-slot { width: min(15rem, 56vw); }
-    .copy { width: 100%; justify-items: center; }
-    .title { width: 100%; }
-    .title input { text-align: center; }
-    .meta { justify-content: center; width: 100%; }
-    .details { grid-template-columns: 1fr; }
+    .cover-chip { left: 0.4rem; bottom: 0.4rem; padding: 0.4rem; }
+    .cover-chip b, .cover-empty small { display: none; }
+    .cover-empty b { font-size: var(--t-12-8); }
+    .remove { top: 0.35rem; right: 0.35rem; width: 1.75rem; height: 1.75rem; }
+    .remove::before { content: ''; position: absolute; inset: -0.5rem; }
+    .copy { gap: 0.4rem; }
+    .title { font-size: 1.6rem; }
+    .fields { grid-template-columns: minmax(0, 1fr); }
+    .who, .panel { grid-area: auto; }
     .bar { gap: 0.25rem; padding: 0.4rem; }
-    .submit { padding: 0 1.4rem; }
   }
 </style>

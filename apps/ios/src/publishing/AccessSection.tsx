@@ -17,7 +17,7 @@ import { FieldError, SwitchRow } from './UploadPieces';
 const ICONS: Record<Choice, Icon> = { bought: Tag, supporter: Supporter, signedIn: UserCircle, members: Users };
 
 /** who can listen, one list: everyone or only you on their own, or any mix of the people between them. the same section in upload, album upload and edit track. */
-export function AccessSection({ access, onChange, options, onOptions, plyrStorage, needsSettings, title, disabled, checked, needsSignIn, selling = true, warning, locked, returnTo = '/upload', album, shared = !!album, onStores }: {
+export function AccessSection({ access, onChange, options, onOptions, plyrStorage, needsSettings, title, disabled, checked, needsSignIn, selling = true, warning, locked, returnTo = '/upload', album, shared = !!album, dense, onStores }: {
   access: AccessDraft; onChange: (access: AccessDraft) => void; title: string;
   options: UploadOptions; onOptions: (options: UploadOptions) => void;
   /** plyr.fm storage serves the file openly, so downloads stay on */ plyrStorage?: boolean; /** sign in again before buy links can save */ needsSettings?: boolean;
@@ -27,6 +27,7 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
   /** where sign in again comes back to */ returnTo?: string;
   /** its tracks' titles, when the choice is for a whole new album; `title` is then the album's name */ album?: string[];
   /** this choice opens other tracks too, so a single isn't offered as a way into all of them */ shared?: boolean;
+  /** shorter rows, for a form that has more under it */ dense?: boolean;
   /** what the artist sells, once read */ onStores?: (stores: MyStores) => void;
 }) {
   const theme = useAppearance();
@@ -72,8 +73,8 @@ export function AccessSection({ access, onChange, options, onOptions, plyrStorag
   const pill = (on: boolean, pressed = false) => [styles.pill, { backgroundColor: on ? theme.accent + '29' : pressed ? theme.hover : theme.raised }];
   const row = (label: string, Glyph: Icon, on: boolean, held: boolean, change: (on: boolean) => void) =>
     <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: on, disabled: disabled || !!locked || held }} aria-checked={on}
-      disabled={disabled || !!locked || held} onPress={() => change(!on)} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}>
-      <View style={[styles.dot, { backgroundColor: on ? theme.accent : theme.raised }]}><Glyph size={18} color={on ? theme.onAccent : theme.muted} /></View>
+      disabled={disabled || !!locked || held} onPress={() => change(!on)} style={({ pressed }) => [styles.row, dense && styles.denseRow, { opacity: pressed ? 0.7 : 1 }]}>
+      <View style={[styles.dot, dense && styles.denseDot, { backgroundColor: on ? theme.accent : theme.raised }]}><Glyph size={18} color={on ? theme.onAccent : theme.muted} /></View>
       <Text style={[type(16, on ? theme.text : theme.muted, '600'), { flex: 1 }]}>{label}</Text>
     </Pressable>;
 
@@ -160,6 +161,8 @@ const styles = StyleSheet.create({
   card: { padding: 16, borderRadius: 14, borderWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54 },
   dot: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  denseRow: { minHeight: 44 },
+  denseDot: { width: 34, height: 34, borderRadius: 17 },
   // a margin, not padding: children's 100% widths count padding as room
   under: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginLeft: 54, paddingTop: 2, paddingBottom: 10 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, maxWidth: '100%', paddingHorizontal: 16, borderRadius: 22 },

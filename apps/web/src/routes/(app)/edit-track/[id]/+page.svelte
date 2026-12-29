@@ -4,8 +4,6 @@
   import { auth } from '$lib/auth';
   import EditorPanel from '$lib/catalog/EditorPanel.svelte';
   import TrackEditor from '$lib/catalog/TrackEditor.svelte';
-  import PrivateTrackEditor from '$lib/catalog/PrivateTrackEditor.svelte';
-  import { ownerTrackAddress } from '@plyr/next-core/track-access';
   import Loading from '$lib/ui/Loading.svelte';
   import SignInPrompt from '$lib/ui/SignInPrompt.svelte';
   import { focusClear } from '$lib/ui/focus-clear';
@@ -16,7 +14,6 @@
   let moved = $state<{ opened: string; id: string }>();
   const id = $derived(moved?.opened === opened ? moved.id : opened);
   const follow = (to: string) => { moved = { opened, id: to }; };
-  const address = $derived(ownerTrackAddress(id));
   onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 </script>
 
@@ -26,8 +23,7 @@
   {#key id}
     {#if account.did && account.rpc}
       {#key account.rpc}
-        {#if address && address.owner === account.did}<PrivateTrackEditor {account} rkey={address.rkey} {opened} {follow} />
-        {:else}<TrackEditor {account} {id} {opened} {follow} />{/if}
+        <TrackEditor {account} {id} {opened} {follow} />
       {/key}
     {:else}
       <EditorPanel title="edit track" close={`/track/${encodeURIComponent(id)}`}>

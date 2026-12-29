@@ -59,7 +59,7 @@ export function rulesPlan(policies: Policy[], rules: Rule[]): { add: Rule[]; rem
 export function privateRecordFrom(full: Value, trackNsid: string): Value {
   if (full.$type !== trackNsid || !object(full.audioBlob)) throw new PlainError('only tracks with audio on your PDS can be made private.');
   const record: Value = { ...full };
-  for (const key of ['audioUrl', 'audioSpace', 'supportGate', 'visibility', 'downloadPolicy']) delete record[key];
+  for (const key of ['audioUrl', 'audioSpace', 'supportGate']) delete record[key];
   // a cover that couldn't be copied to the PDS keeps its public link rather than going missing
   if (object(record.imageBlob)) delete record.imageUrl;
   return record;
@@ -138,13 +138,13 @@ export function createTrackMoves(config: Config, ports: MovePorts) {
     return found.value;
   }
 
-  /** move a track to `to`, with `rules` as its ways in when that's people you choose; `fields` go on a public record made from a private one.
+  /** move a track to `to`, with `rules` as its ways in when that's people you choose
    *  resolves to the public record's cid, to wait for the catalog on; only you has none */
-  async function move(rkey: string, from: Audience, to: Audience, rules: Rule[] = [], fields: Value = {}): Promise<string | undefined> {
+  async function move(rkey: string, from: Audience, to: Audience, rules: Rule[] = []): Promise<string | undefined> {
     if (to === 'supporters' && !rules.length) throw new PlainError('pick at least one way in.');
     if (from === 'only-you') {
       if (to === 'only-you') return;
-      const value = { ...await readPrivate(rkey), ...fields };
+      const value = await readPrivate(rkey);
       // a move that wrote the public record but couldn't remove the private copy only finishes the removal
       let cid = (await ports.getPublic(rkey))?.cid;
       if (cid) {

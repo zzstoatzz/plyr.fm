@@ -32,13 +32,16 @@ import { audienceOf } from '@plyr/next-core/access/audience';
 import { choiceChanged, choiceDownloads, choiceRules, moveBlocked, moveWarning, settleMove, trackChoice } from '@plyr/next-core/access/track-choice';
 import { describePolicy } from '@plyr/next-core/access/policy';
 import { accessProblem, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
-import { ownerTrackAddress } from '@plyr/next-core/track-access';
-import { AUDIO_SPACE_TYPE } from '../auth-config';
+import { AUDIO_SPACE_TYPE, NSID } from '../auth-config';
 import { listPolicies } from '../access/policy-pds';
 import { trackIdAfter, trackMoves } from '../access/track-choice';
 import { RevealContext } from '../behaviors/keep-in-view';
 import { AccessSection } from './AccessSection';
-import { PrivateTrackForm } from './PrivateTrackForm';
+import { privatePds } from './private-pds';
+import { usePlaybackActions } from '../playback-context';
+import { trackIdFromUri, type AwaitStatus, type Track } from '@plyr/next-core/api';
+import { editableTrack, type EditableTrack } from '@plyr/next-core/publishing/editable-track';
+import type { TrackRevision } from '@plyr/next-core/publishing/track-edits';
 import { LoadFailed } from '../LoadFailed';
 import { useTrackAddress, type FindTrack } from '../track-address';
 
@@ -82,20 +85,24 @@ export function TrackEditor({ id: opened, section }: { id: string; /** a section
     <Copy live>{message.message}</Copy>
     {message.reload && <Action label="Discard draft and reload" onPress={message.reload} />}
   </> : undefined}>
-    {ownerTrackAddress(id) ? <PrivateTrackForm key={key} id={id} find={find} auth={auth} feedback={feedback} />
-      : <EditorSession key={key} id={id} find={find} auth={auth} feedback={feedback} deleted={deleted} reveal={section === 'who-can-listen'} />}
+    <EditorSession key={key} id={id} find={find} auth={auth} feedback={feedback} deleted={deleted} reveal={section === 'who-can-listen'} />
   </Sheet>;
 }
 
 function EditorSession({ id, find, auth, feedback, deleted, reveal }: { id: string; find: FindTrack; auth: Auth; feedback: EditorFeedback; deleted: (title: string) => void; reveal: boolean }) {
-  const pds = useMemo(() => createPds(auth), [auth.did, auth.rpc]);
+  const source = useMemo(() => editableTrack(id, { did: auth.did!, repo: createPds(auth), hidden: privatePds(auth), listed: api.track }), [id, auth.did, auth.rpc]);
   const load = useCallback(async () => {
-    const track = await find(() => api.track(id));
-    if (track.artist.did !== auth.did) throw new PlainError('only the artist can edit this track.');
-    const revision = await pds.myTrack(track.record.uri);
-    const choice = await trackChoice(track, revision.value, AUDIO_SPACE_TYPE, space => listPolicies(track.artist.did, space));
-    return { track, revision, choice, tags: recordTags(revision.value.tags) };
-  }, [id, find, auth.did, pds]);
+    let revision!: TrackRevision;
+    const track = await find(async () => {
+      const found = await source.load();
+      if (found) revision = found.revision;
+      return found?.track;
+    });
+    if (!track) throw new PlainError('couldn’t find this track.');
+    const record = revision.value as Record<string, unknown>;
+    const choice = await trackChoice(track, record, AUDIO_SPACE_TYPE, space => listPolicies(track.artist.did, space));
+    return { source, track, revision, record, choice, tags: recordTags(record.tags) };
+  }, [source, find]);
   const resource = useResource(load);
   const retry = useRef(resource.retry);
   retry.current = resource.retry;
@@ -107,12 +114,13 @@ function EditorSession({ id, find, auth, feedback, deleted, reveal }: { id: stri
   </>;
 }
 
-type Data = { track: Awaited<ReturnType<typeof api.track>>; revision: Awaited<ReturnType<ReturnType<typeof createPds>['myTrack']>>; choice: Awaited<ReturnType<typeof trackChoice>>; tags?: string[] };
+type Data = { source: EditableTrack; track: Track; revision: TrackRevision; record: Record<string, unknown>; choice: Awaited<ReturnType<typeof trackChoice>>; tags?: string[] };
 
 function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal }: { auth: Auth; data: Data; reload: () => void; feedback: EditorFeedback; deleted: (title: string) => void; reveal: boolean }) {
-  const { track, revision, choice } = data;
+  const { source, track, revision, record, choice } = data;
+  const player = usePlaybackActions();
   const text = (key: string) => {
-    const value = revision.value[key];
+    const value = record[key];
     return typeof value === 'string' ? value : '';
   };
   const [title, setTitle] = useState(text('title'));
@@ -120,8 +128,8 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
   const [description, setDescription] = useState(text('description'));
   const [tags, setTags] = useState((data.tags ?? []).join('\n'));
   const [tagsEdited, setTagsEdited] = useState(false);
-  const [explicit, setExplicit] = useState(() => recordSelfLabels(revision.value).includes('explicit'));
-  const [sexual, setSexual] = useState(() => recordSelfLabels(revision.value).includes('sexual'));
+  const [explicit, setExplicit] = useState(() => recordSelfLabels(record).includes('explicit'));
+  const [sexual, setSexual] = useState(() => recordSelfLabels(record).includes('sexual'));
   const [artwork, setArtwork] = useState<MediaFile | null>();
   const [audio, setAudio] = useState<MediaFile>();
   const [error, setError] = useState<string>();
@@ -134,11 +142,14 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
   const [checked, setChecked] = useState(false);
   const audience = audienceOf(access);
   const moving = choiceChanged(choice, access);
+  const hidden = choice.audience === 'only-you';
+  // an older sign-in can move an only-you track but not rewrite it
+  const signInToEdit = hidden && !auth.privateEditing;
   const blocked = moving ? moveBlocked(auth, choice.audience, audience) : undefined;
   // the details save before a move, so a move that fails retries against the record as it is now
   const latestRevision = useRef(revision);
   // plyr.fm storage serves the file openly, so a track kept there can only be open
-  const plyrStorage = typeof revision.value.audioUrl === 'string' && !revision.value.audioBlob && !revision.value.audioSpace;
+  const plyrStorage = typeof record.audioUrl === 'string' && !record.audioBlob && !record.audioSpace;
   const warning = moveWarning(track, choice.audience, audience, choice.access.ways.some(way => way.kind === 'supporter' || way.kind === 'purchase'));
   const scrollTo = useContext(RevealContext);
   const revealed = useRef(!reveal);
@@ -153,33 +164,34 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
     feedback.busy(true);
     setBusy(true); setDeleting(deleting); setError(undefined);
     try {
-      const pds = createPds(auth);
       if (deleting) {
         // The record is gone from the PDS once this resolves; the catalog follows on its own, so there is nothing left to edit.
-        await pds.deleteTrack(track.record.uri);
+        await source.remove(track);
         if (!current()) return;
+        if (hidden) player.forgetPrivateTrack(track.record.uri);
         feedback.busy(false);
         leaveDeleted(track.metadata.title);
         return;
       }
       const from = choice.audience, to = audience;
+      const publicUri = `at://${auth.did}/${NSID.track}/${track.record.rkey}`;
       setChecked(true);
       const problem = moving ? moveBlocked(auth, from, to) ?? (to === 'supporters' ? accessProblem(access) : undefined) : undefined;
       if (problem) { locked.current = false; setError(problem); return; }
       if (audio && moving && to !== 'everyone') { locked.current = false; setError('save the new audio first, then change who can listen.'); return; }
       if (audio) await uploadQueue.checkReplacement(track.record.uri, audio);
       const rules = moving && to === 'supporters' ? await choiceRules(access) : [];
-      let status = await pds.editTrack(track.record.uri, {
+      let status: AwaitStatus = await source.edit({
         title, album, description, artwork, tags: tagsEdited ? tags.split('\n') : undefined,
         listed: to === 'only-you' ? undefined : options.listed, downloads: to === 'only-you' ? undefined : choiceDownloads(access, options), explicit, sexual,
       }, latestRevision.current);
       if (!current()) return;
       if (moving) {
-        latestRevision.current = await pds.myTrack(track.record.uri);
+        latestRevision.current = await source.revision();
         if (!current()) return;
         const cid = await trackMoves(auth).move(track.record.rkey, from, to, rules);
         if (!current()) return;
-        status = await settleMove(api.awaitRecord, track.record.uri, cid);
+        status = await settleMove(api.awaitRecord, publicUri, cid);
         if (!current()) return;
         toast.success(to === 'only-you' ? 'only you can see it now.' : to === 'everyone' ? 'anyone can play it now.' : 'saved who can listen.');
       }
@@ -187,9 +199,15 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
         await uploadQueue.replaceAudio(track.record.uri, audio, title || track.metadata.title, track.media?.artwork?.url ?? undefined);
       }
       setSaved(true);
+      if (from === 'only-you' && moving && status !== 'indexed') {
+        // its public page would say not found until the catalog has it
+        toast.success('it shows up on plyr.fm in a moment.');
+        router.replace('/portal');
+        return;
+      }
       if (status === 'rejected') toast.error('saved, but plyr.fm couldn’t show the change yet');
       else if (status === 'pending' && to !== 'only-you') toast.success('saved. it can take a moment to show everywhere');
-      router.replace({ pathname: '/track/[id]', params: { id: trackIdAfter(auth.did!, track.record.rkey, track.id, to) } });
+      router.replace({ pathname: '/track/[id]', params: { id: trackIdAfter(auth.did!, track.record.rkey, from === 'only-you' ? trackIdFromUri(publicUri) : track.id, to) } });
     } catch (failure) {
       locked.current = false;
       if (current()) {
@@ -200,13 +218,13 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
   }
 
   function confirmDelete() {
-    confirmTrackDelete(track.metadata.title, () => void save(true));
+    confirmTrackDelete(track.metadata.title, hidden, () => void save(true));
   }
 
   function chooseAudio() {
     void pickMedia('audio/*').then(file => {
       if (!file || !current()) return;
-      validateReplacementAudio(revision.value, file);
+      validateReplacementAudio(record, file);
       setAudio(file); setError(undefined);
     }).catch(failure => { if (current()) setError(sayFailure(failure, 'could not open audio.')); });
   }
@@ -221,7 +239,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
   function changeCover() {
     const choose = () => void pickArtwork().then(file => { if (file && current()) setArtwork(file); })
       .catch(failure => { if (current()) setError(sayFailure(failure, 'could not open cover art.')); });
-    if (!cover) return choose();
+    if (!hasCover) return choose();
     Alert.alert('cover', undefined, [
       { text: 'Choose a new cover', onPress: choose },
       { text: 'Remove cover', style: 'destructive', onPress: () => setArtwork(null) },
@@ -229,24 +247,29 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
     ]);
   }
 
+  const detailsLocked = busy || signInToEdit;
   const theme = useAppearance();
   const picked = usePreviewUri(artwork ?? null);
   const cover = artwork === null ? undefined : picked ?? trackArtwork(track);
-  const replaceable = isOpen(track) && canReplaceTrackAudio(revision.value);
+  // an only-you cover that didn't load is still there
+  const hasCover = !!cover || artwork !== null && !!(record.imageBlob || record.imageUrl);
+  const replaceable = isOpen(track) && canReplaceTrackAudio(record);
   return <>
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={cover ? 'Change cover' : 'Add a cover'} disabled={busy} onPress={changeCover}
+      <Pressable accessibilityRole="button" accessibilityLabel={hasCover ? 'Change cover' : 'Add a cover'} disabled={detailsLocked} onPress={changeCover}
         style={({ pressed }) => ({ width: 84, height: 84, borderRadius: 12, overflow: 'hidden', opacity: pressed ? 0.8 : 1,
-          backgroundColor: theme.surface, borderWidth: cover ? 0 : 1, borderStyle: 'dashed', borderColor: theme.line, alignItems: 'center', justifyContent: 'center' })}>
+          backgroundColor: theme.surface, borderWidth: hasCover ? 0 : 1, borderStyle: 'dashed', borderColor: theme.line, alignItems: 'center', justifyContent: 'center' })}>
         {cover ? <Image source={{ uri: displayUrl(cover, 84, PixelRatio.get()) }} style={{ width: '100%', height: '100%' }} /> : <ImageSquare size={28} color={theme.faint} />}
         <View style={{ position: 'absolute', right: 6, bottom: 6, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0000008c' }}>
           <PencilSimple size={14} color="#ffffff" />
         </View>
       </Pressable>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Field label="Title" value={title} onChangeText={setTitle} maxLength={256} editable={!busy} />
+        <Field label="Title" value={title} onChangeText={setTitle} maxLength={256} editable={!detailsLocked} />
       </View>
     </View>
+    {signInToEdit && <><Copy>sign in again to change anything but who can listen.</Copy>
+      <Action label="Sign in again" href={{ pathname: '/login', params: { return_to: `/edit-track/${encodeURIComponent(track.id)}` } }} /></>}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
       {!!track.metadata.duration_seconds && <Chip strong label={clock(track.metadata.duration_seconds)} />}
       {audio ? <><Chip label={`new audio · ${audio.name}`} /><Chip label="keep current audio" onPress={busy ? undefined : () => setAudio(undefined)} /></>
@@ -255,12 +278,8 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
     {artwork === null && <Copy>the cover will be removed when you save.</Copy>}
     {audio && <Copy>the new audio uploads in the background and the track plays its current audio until it’s ready. title, likes and playlists stay. keep your original: this can't be undone here.</Copy>}
     {!title.trim() && <FieldError>a track needs a title.</FieldError>}
-    <Field label="Album" value={album} onChangeText={setAlbum} maxLength={256} editable={!busy} placeholder="optional" />
-    <TagsField value={tags} onChange={value => { setTags(value); setTagsEdited(true); }} disabled={busy} />
-    <Field label="Description" value={description} onChangeText={setDescription} maxLength={5000} multiline editable={!busy} placeholder="liner notes, credits, lyrics…" style={{ minHeight: 110 }} />
-    <ContentLabels explicit={explicit} sexual={sexual} onExplicit={setExplicit} onSexual={setSexual} disabled={busy} />
-    <View style={{ gap: 8, marginTop: 8 }} onLayout={event => { if (!revealed.current) { revealed.current = true; scrollTo?.(Math.max(0, event.nativeEvent.layout.y - 8)); } }}>
-      <AccessSection access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}
+    <View style={{ gap: 8 }} onLayout={event => { if (!revealed.current) { revealed.current = true; scrollTo?.(Math.max(0, event.nativeEvent.layout.y - 8)); } }}>
+      <AccessSection dense access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}
        title={title || track.metadata.title}
         disabled={busy || conflict} checked={checked} plyrStorage={plyrStorage} selling={false} shared={choice.shared} warning={warning}
         locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
@@ -269,6 +288,10 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
       {blocked && <><FieldError>{blocked}</FieldError>
         <Action label="Sign in again" href={{ pathname: '/login', params: { return_to: `/edit-track/${encodeURIComponent(track.id)}` } }} /></>}
     </View>
+    <Field label="Album" value={album} onChangeText={setAlbum} maxLength={256} editable={!detailsLocked} placeholder="optional" />
+    <TagsField value={tags} onChange={value => { setTags(value); setTagsEdited(true); }} hint={false} disabled={detailsLocked} />
+    <Field label="Description" value={description} onChangeText={setDescription} maxLength={5000} multiline editable={!detailsLocked} placeholder="liner notes, credits, lyrics…" style={{ minHeight: 110 }} />
+    <ContentLabels explicit={explicit} sexual={sexual} onExplicit={setExplicit} onSexual={setSexual} disabled={detailsLocked} />
     <Pressable accessibilityRole="button" accessibilityLabel="Delete track" disabled={busy || conflict} onPress={confirmDelete} hitSlop={8}
       style={({ pressed }) => ({ alignSelf: 'center', paddingVertical: 14, opacity: busy || conflict ? 0.4 : pressed ? 0.6 : 1 })}>
       <Text style={{ color: theme.danger, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale }}>{busy && deleting ? 'deleting…' : 'delete track'}</Text>

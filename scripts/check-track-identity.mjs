@@ -23,6 +23,7 @@ const clientAllowed = new Map([
   ['packages/core/src/downloads/model.ts', 'refuses a download when the track changed while it was being prepared'],
   ['packages/core/src/collections/collection-order-pds.ts', 'a write\'s conflict check on the list being written'],
   ['packages/core/src/publishing/track-pds.ts', 'a write\'s conflict check on the track being written'],
+  ['packages/core/src/publishing/private-music.ts', 'a write\'s conflict check on the only-you track being written'],
   ['apps/web/src/lib/ListDetail.svelte', 'waits for the list you just wrote to be indexed'],
   ['apps/ios/src/collections/use-collection-order.ts', 'waits for the list you just wrote to be indexed'],
   ['apps/ios/src/profile/ProfileEditor.tsx', 'a profile draft, reset when your own profile record changes'],

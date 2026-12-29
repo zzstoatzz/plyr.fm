@@ -57,7 +57,6 @@ test('making a public track only-you writes the private copy before taking the p
   assert.equal(state.public, undefined);
   const copy = state.spaces.get(PRIVATE)!.records.get('r1')!;
   assert.deepEqual(copy.audioBlob, blob);
-  assert.equal('visibility' in copy, false);
   assert.deepEqual(state.log, [`create ${PRIVATE}`, 'deletePublic']);
 });
 
@@ -197,4 +196,17 @@ test('a track already brought over is left alone', async () => {
   const { state, moves } = fakePds({ public: done });
   await moves.bringOver('r1', oldAudio, 'supporters', [{ kind: 'signedIn' } as Rule]);
   assert.deepEqual(state.log, []);
+});
+
+test('a track moved to only you and back is the track it was', async () => {
+  const full = { ...open, album: 'demos', description: 'notes', tags: ['jazz'], downloadPolicy: 'off', duration: 61, imageBlob: blob, features: [{ did: 'did:plc:friend' }],
+    labels: { $type: 'com.atproto.label.defs#selfLabels', values: [{ val: 'explicit' }] }, somethingNewer: { kept: true } };
+  const { state, moves } = fakePds({ public: full });
+  await moves.move('r1', 'everyone', 'only-you');
+  assert.equal(state.public, undefined);
+  const hidden = state.spaces.get(PRIVATE)!.records.get('r1')!;
+  const choice = await trackChoice({ record: { uri: `${PRIVATE}/${DID}/fm.plyr.track/r1` }, access: { visibility: 'private' } } as never, hidden, 'fm.plyr.audio', async () => []);
+  assert.deepEqual(choice.options, { listed: false, downloads: 'off' });
+  await moves.move('r1', 'only-you', 'everyone');
+  assert.deepEqual(state.public, full);
 });

@@ -15,6 +15,7 @@ const picked = fixtureImage('photo.jpg'), drawn = fixtureImage('clean/photo.jpg'
 const photo = { name: 'cover.jpg', type: 'image/jpeg', size: picked.length, arrayBuffer: async () => picked.slice().buffer };
 
 function fixture() {
+  const edited = new Set<string>();
   const records = new Map<string, unknown>(), blobs: string[] = [], images: Uint8Array[] = [], calls: string[] = [];
   const agent = { async handle(path: string, init: { method: string; body?: unknown; headers?: Record<string, string> }) {
     const method = path.slice('/xrpc/'.length).split('?')[0], params = new URLSearchParams(path.split('?')[1] ?? '');
@@ -37,11 +38,12 @@ function fixture() {
       const body = JSON.parse(String(init.body));
       if (body.space !== `at:space/${owner}/fm.plyr.privateMedia/self`) return json({ error: 'InvalidRequest' }, 400);
       records.set(body.rkey, body.record);
+      edited.add(body.rkey);
       return json({ uri: `${space}/${owner}/fm.plyr.track/${body.rkey}`, cid: 'bafyedited' });
     }
     if (method === 'com.atproto.space.getRecord') {
       const value = records.get(params.get('rkey') ?? '');
-      return value ? json({ uri: `${space}/${owner}/fm.plyr.track/${params.get('rkey')}`, cid: 'bafyrecord', value }) : json({ error: 'RecordNotFound' }, 400);
+      return value ? json({ uri: `${space}/${owner}/fm.plyr.track/${params.get('rkey')}`, cid: edited.has(params.get('rkey') ?? '') ? 'bafyedited' : 'bafyrecord', value }) : json({ error: 'RecordNotFound' }, 400);
     }
     if (method === 'com.atproto.space.listRecords') {
       const all = [...records], size = Number(params.get('limit')), from = Number(params.get('cursor') ?? 0);
@@ -173,35 +175,45 @@ test('covers that arrive late draw into the list as it is now', () => {
   assert.deepEqual(drawn.map(item => [item.record.cid, item.media.artwork?.url]), [['a', 'blob:a'], ['b', 'blob:b'], ['edited', undefined]]);
 });
 
-test('adding a cover to an only-you track rewrites its record in place and keeps every other field', async () => {
+const saved = { $type: 'fm.plyr.track', title: 'dumbojazz', artist: 'me', album: 'soundcloud', description: 'from soundcloud', tags: ['jazz'], fileType: 'wav', visibility: 'unlisted', downloadPolicy: 'off',
+  features: [{ did: 'did:plc:friend' }], audioBlob: { $type: 'blob', ref: { $link: audioCid }, mimeType: 'audio/wav', size: 9 }, createdAt: '2026-12-16T00:00:00.000Z', duration: 61 };
+const asIs = { title: saved.title, album: saved.album, description: saved.description };
+
+test('an only-you track takes every edit a public one does, and keeps what the form does not show', async () => {
   const { records, blobs, images, auth, storage } = fixture();
-  records.set('3jzfcijpj2z2a', { $type: 'fm.plyr.track', title: 'dumbojazz', artist: 'me', description: 'from soundcloud', tags: ['jazz'], fileType: 'wav',
-    audioBlob: { $type: 'blob', ref: { $link: audioCid }, mimeType: 'audio/wav', size: 9 }, createdAt: '2026-12-16T00:00:00.000Z', duration: 61 });
+  records.set('3jzfcijpj2z2a', saved);
   const pds = library.privatePds(auth, () => auth, storage, () => '3jzfcijpj2z2b', async () => 'blob:cover');
-  const edited = await pds.edit('3jzfcijpj2z2a', { artwork: photo });
+  const first = (await pds.open('3jzfcijpj2z2a'))!;
+  await pds.edit('3jzfcijpj2z2a', { title: ' renamed ', album: '', description: 'new notes', tags: ['Ambient'], explicit: true, artwork: photo }, first.revision);
   assert.deepEqual(blobs, ['image/jpeg']);
   assert.deepEqual(images, [drawn]);
-  const record = records.get('3jzfcijpj2z2a') as Record<string, unknown>;
-  assert.deepEqual((record.imageBlob as { ref: unknown }).ref, { $link: imageCid });
-  assert.deepEqual({ ...record, imageBlob: undefined }, { $type: 'fm.plyr.track', title: 'dumbojazz', artist: 'me', description: 'from soundcloud', tags: ['jazz'], fileType: 'wav',
-    audioBlob: { $type: 'blob', ref: { $link: audioCid }, mimeType: 'audio/wav', size: 9 }, createdAt: '2026-12-16T00:00:00.000Z', duration: 61, imageBlob: undefined });
-  assert.equal(edited.record.cid, 'bafyedited');
-  assert.equal(edited.media.artwork?.url, 'blob:cover');
+  const { imageBlob, album: _album, ...kept } = { ...saved, ...records.get('3jzfcijpj2z2a') as Record<string, unknown> } as Record<string, unknown>;
+  assert.equal('album' in (records.get('3jzfcijpj2z2a') as object), false);
+  assert.deepEqual((imageBlob as { ref: unknown }).ref, { $link: imageCid });
+  const { album: _was, ...rest } = saved;
+  assert.deepEqual(kept, { ...rest, title: 'renamed', description: 'new notes', tags: ['ambient'], labels: { $type: 'com.atproto.label.defs#selfLabels', values: [{ val: 'explicit' }] } });
 
-  await pds.edit('3jzfcijpj2z2a', { title: ' renamed ', artwork: null });
-  const renamed = records.get('3jzfcijpj2z2a') as Record<string, unknown>;
-  assert.equal(renamed.title, 'renamed');
-  assert.equal('imageBlob' in renamed, false);
+  const second = (await pds.open('3jzfcijpj2z2a'))!;
+  assert.equal(second.track.media.artwork?.url, 'blob:cover');
+  await pds.edit('3jzfcijpj2z2a', { ...asIs, artwork: null }, second.revision);
+  assert.equal('imageBlob' in (records.get('3jzfcijpj2z2a') as object), false);
 });
 
-test('editing an only-you track needs the edit grant, a title, and a supported cover', async () => {
+test('editing an only-you track needs the edit grant, a title, a supported cover, and the latest version', async () => {
   const { records, blobs, auth, storage } = fixture();
-  records.set('3jzfcijpj2z2a', { $type: 'fm.plyr.track', title: 'song', artist: 'me', createdAt: '2026-12-16T00:00:00.000Z', audioBlob: { $type: 'blob', ref: { $link: audioCid }, mimeType: 'audio/wav', size: 9 } });
+  records.set('3jzfcijpj2z2a', saved);
   const pds = library.privatePds(auth, () => auth, storage, () => '3jzfcijpj2z2b');
-  await assert.rejects(pds.edit('3jzfcijpj2z2a', { title: '  ' }), /title/);
-  await assert.rejects(pds.edit('3jzfcijpj2z2a', { artwork: file('image/heic', 5) }), /cover/);
-  await assert.rejects(pds.edit('3jzfcijpj2z2c', { title: 'x' }), /couldn’t find/);
+  const { revision } = (await pds.open('3jzfcijpj2z2a'))!;
+  await assert.rejects(pds.edit('3jzfcijpj2z2a', { ...asIs, title: '  ' }, revision), /title/);
+  await assert.rejects(pds.edit('3jzfcijpj2z2a', { ...asIs, artwork: file('image/heic', 5) }, revision), /cover/);
+  await assert.rejects(pds.edit('3jzfcijpj2z2a', { ...asIs, title: 'x' }, { ...revision, cid: 'bafyolder' }), /changed elsewhere/);
+  await assert.rejects(pds.edit('3jzfcijpj2z2c', { ...asIs, title: 'x' }, revision), /couldn’t find/);
+  assert.equal(await pds.open('3jzfcijpj2z2c'), undefined);
   const withoutGrant = { ...(auth as object), privateEditing: false } as never;
-  await assert.rejects(library.privatePds(withoutGrant, () => withoutGrant, storage, () => 'x').edit('3jzfcijpj2z2a', { title: 'x' }), /sign in again/);
+  const older = library.privatePds(withoutGrant, () => withoutGrant, storage, () => 'x');
+  await assert.rejects(older.edit('3jzfcijpj2z2a', { ...asIs, title: 'x' }, revision), /sign in again/);
+  // changing nothing writes nothing, so an older sign-in can still change who can listen
+  assert.equal(await older.edit('3jzfcijpj2z2a', { ...asIs, explicit: false, sexual: false, listed: false }, revision), revision);
+  assert.deepEqual(records.get('3jzfcijpj2z2a'), saved);
   assert.deepEqual(blobs, []);
 });

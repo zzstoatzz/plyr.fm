@@ -29,7 +29,7 @@ export async function trackChoice(track: Track, record: Record<string, unknown> 
   const downloads = DOWNLOADS.find(value => value === record?.downloadPolicy);
   const options: UploadOptions = { listed, ...(downloads ? { downloads } : {}) };
   if (audience === 'everyone') return { audience, access: { closed: false, ways: [] }, options, others: [], shared: false };
-  if (audience === 'only-you') return { audience, access: { closed: true, ways: [] }, options: { listed: true }, others: [], shared: false };
+  if (audience === 'only-you') return { audience, access: { closed: true, ways: [] }, options, others: [], shared: false };
   const space = trackSpace(track, audioSpaceType);
   const found = space ? await policies(space) : [];
   const own = ownRules(found);

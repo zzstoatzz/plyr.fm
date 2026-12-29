@@ -74,13 +74,15 @@ try {
   await pause.click();
   await mkdir('/tmp/plyr-live-playback', { recursive: true }).then(() => page.screenshot({ path: '/tmp/plyr-live-playback/closed-owner-private-page.png', fullPage: true })).catch(() => {});
 
-  // an only-you track's cover and title are rewritten in its space, and the track page shows them
-  stage = 'adding a cover and renaming it in edit track';
+  // an only-you track gets the same edit form as any other; its record is rewritten in its space, and the track page shows it
+  const notes = `written while only you, ${started}`;
+  let described = false;
+  stage = 'adding a cover, a new name and a description in edit track';
   const edit = page.locator('main').getByRole('link', { name: 'edit track', exact: true });
   await edit.click();
   await page.getByRole('textbox', { name: 'title', exact: true }).waitFor();
   // the set a fresh sign-in gets can trail a deploy that grew it by a few minutes (the lexicon publishes beside the deploy)
-  if (await page.getByText('to change the cover or title, sign in again', { exact: false }).count()) {
+  if (await page.getByText('to change anything but who can listen, sign in again', { exact: false }).count()) {
     console.warn('skipped the only-you cover edit: this sign-in was granted the set from before it could edit');
     await page.goBack();
   } else {
@@ -88,6 +90,8 @@ try {
     await page.getByRole('button', { name: 'change cover', exact: true }).waitFor();
     title = `live closed owner check ${started} renamed`;
     await page.getByRole('textbox', { name: 'title', exact: true }).fill(title);
+    await page.getByLabel('description', { exact: true }).fill(notes);
+    described = true;
     await page.getByRole('button', { name: 'save', exact: true }).click();
     await page.getByRole('heading', { name: title, exact: true }).waitFor({ timeout: 30_000 });
     await page.locator('main img[src^="blob:"]').first().waitFor({ timeout: 20_000 });
@@ -124,6 +128,7 @@ try {
   await page.goto(publicPage.replace('/track/', '/edit-track/'));
   await page.getByRole('textbox', { name: 'title', exact: true }).waitFor({ timeout: 30_000 });
   await page.getByRole('group', { name: 'who can listen' }).getByRole('checkbox', { name: 'only you', checked: true }).waitFor();
+  if (described) assert.equal(await page.getByLabel('description', { exact: true }).inputValue(), notes, 'the description came through both moves');
   await page.goto(publicPage);
   await page.waitForURL(at => decodeURIComponent(at.pathname) === decodeURIComponent(new URL(hiddenPage).pathname), { timeout: 30_000 });
   await page.getByRole('heading', { name: title, exact: true }).waitFor();
@@ -133,7 +138,7 @@ try {
   await page.getByRole('button', { name: 'delete track', exact: true }).click();
   await page.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'detached' });
   deleted = true;
-  console.log(`the owner played their only-you track "${title}" on the first try, gave it a cover and a new name, made it public and only-you again from edit track, and found it at its old address both ways`);
+  console.log(`the owner played their only-you track "${title}" on the first try, gave it a cover, a new name and a description, made it public and only-you again from edit track, and found it at its old address both ways`);
 } catch (error) {
   const shown = await page?.locator('body').innerText().catch(() => '') ?? '';
   const media = await page?.evaluate(() => window.__media.map(m => `paused=${m.paused} t=${m.currentTime.toFixed(1)} rs=${m.readyState} err=${m.error?.code ?? '-'}`).join(', ')).catch(() => '?');

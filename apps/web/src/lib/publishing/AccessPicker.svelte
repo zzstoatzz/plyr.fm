@@ -11,7 +11,7 @@
 
   // who can listen, one list: everyone or only you on their own, or any mix of the people between them.
   // the same section in upload, album upload and edit track.
-  let { access = $bindable(), options = $bindable(), title, disabled = false, checked = false, needsSignIn, plyrStorage = false, needsSettings, selling = true, warning, locked, album, shared = !!album, stores = $bindable(NO_STORES) }: {
+  let { access = $bindable(), options = $bindable(), title, disabled = false, checked = false, needsSignIn, plyrStorage = false, needsSettings, selling = true, warning, locked, album, shared = !!album, dense = false, stores = $bindable(NO_STORES) }: {
     access: AccessDraft; options: UploadOptions; title: string; disabled?: boolean;
     /** plyr.fm storage serves the file publicly, so downloads stay on */
     plyrStorage?: boolean;
@@ -31,6 +31,8 @@
     album?: string[];
     /** this choice opens other tracks too, so a single isn't offered as a way into all of them */
     shared?: boolean;
+    /** shorter rows, for a form that has more under it */
+    dense?: boolean;
     /** what the artist sells, once read */
     stores?: MyStores;
   } = $props();
@@ -84,7 +86,7 @@
   </label>
 {/snippet}
 
-<section class="access" aria-labelledby="{id}-heading" id="who-can-listen">
+<section class="access" class:dense aria-labelledby="{id}-heading" id="who-can-listen">
   <h2 id="{id}-heading">who can listen</h2>
   {#if locked}<p class="note">{locked}</p>{/if}
   <div role="group" aria-labelledby="{id}-heading">
@@ -161,6 +163,9 @@
   h2 { font-size: var(--t-16); font-weight: 700; margin-bottom: 0.5rem; }
   .row { position: relative; display: flex; align-items: center; gap: 0.85rem; min-height: 3.35rem; color: var(--muted); cursor: pointer; }
   .row b { font-weight: 650; }
+  .dense .row { min-height: 2.75rem; }
+  .dense .dot { width: 2.1rem; height: 2.1rem; }
+  .dense .under { padding-left: 2.95rem; }
   .row.on { color: var(--text); }
   .row > input, .pill > input[type='checkbox'], .value select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
   .dot { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--raised); color: var(--muted); transition: background var(--feedback), color var(--feedback); }

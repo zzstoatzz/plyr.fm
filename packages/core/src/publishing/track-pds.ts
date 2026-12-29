@@ -3,31 +3,10 @@ import type { Did } from '../auth-state';
 import { trackIdFromUri, type AwaitStatus, type createApi } from '../api.ts';
 import { isOpen } from '../access/policy.ts';
 import type { MediaFile } from './private-music';
-import type { DownloadPolicy } from '../pds';
-import { normalizeTrackTags } from './track-tags.ts';
+import { editedRecord, TrackRevisionConflict, type TrackEdits, type TrackRevision } from './track-edits.ts';
 import { sameRecord } from './create-operation.ts';
 import { pointedTrackAudio, replacedTrackAudio, TrackWriteUnconfirmed } from './track-audio.ts';
 import { PlainError } from '../plain-error.ts';
-import { withTrackSelfLabels } from '../content-labels.ts';
-
-export class TrackRevisionConflict extends PlainError {
-  constructor() { super('this track changed elsewhere. reload the latest version before saving.'); }
-}
-
-export interface TrackEdits {
-	tags?: string[];
-	title: string;
-	album: string;
-	description: string;
-	/** a new cover (File), remove it (null), or keep it (undefined) */
-	artwork?: MediaFile | null;
-	/** in home, latest and top tracks; undefined leaves it as it is */
-	listed?: boolean;
-	downloads?: DownloadPolicy;
-	/** the explicit and sexual self-labels; undefined leaves each as it is */
-	explicit?: boolean;
-	sexual?: boolean;
-}
 
 export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, settle, trackCollection, readPublicTrack }: {
   session: () => { rpc: RepoRpc; did: Did };
@@ -46,33 +25,15 @@ export function trackEditor({ session, assertSession, ownedRkey, uploadArtwork, 
       throw new PlainError('replace protected or restricted audio in the current app.');
     }
   }
-	async function editTrack(uri: string, edits: TrackEdits, revision?: Awaited<ReturnType<typeof myTrack>>): Promise<AwaitStatus> {
+	async function editTrack(uri: string, edits: TrackEdits, revision?: TrackRevision): Promise<AwaitStatus> {
 		assertSession();
 		const { rpc, did } = session();
 		const rkey = ownedRkey(uri, did, trackCollection);
-		const tags = edits.tags === undefined ? undefined : normalizeTrackTags(edits.tags);
 		const current = revision ?? await readTrack(uri, rkey);
 		if (current.uri !== uri) throw new Error('track revision does not match');
 		assertSession();
-		let record = { ...(current.value as Record<string, unknown>) };
-		if (tags !== undefined) record.tags = tags;
-		if (!edits.title.trim()) throw new PlainError('a track needs a title');
-		record.title = edits.title.trim();
-		for (const key of ['album', 'description'] as const) {
-			const v = edits[key].trim();
-			if (v) record[key] = v;
-			else delete record[key];
-		}
-		if (edits.listed === true) delete record.visibility;
-		else if (edits.listed === false) record.visibility = 'unlisted';
-		if (edits.downloads) record.downloadPolicy = edits.downloads;
-		record = withTrackSelfLabels(record, { explicit: edits.explicit, sexual: edits.sexual });
-		if (edits.artwork === null) {
-			delete record.imageBlob;
-			delete record.imageUrl;
-		} else if (edits.artwork) {
-			Object.assign(record, await uploadArtwork(edits.artwork));
-		}
+		const record = editedRecord(current.value, edits);
+		if (edits.artwork) Object.assign(record, await uploadArtwork(edits.artwork));
 		assertSession();
 		const res = await ok(
 			putRecord(rpc, {

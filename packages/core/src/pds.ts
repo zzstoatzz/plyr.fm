@@ -47,7 +47,7 @@ export interface ListRecord {
 
 export { MAX_AUDIO_BYTES } from './publishing/track-audio';
 
-export { TrackRevisionConflict, type TrackEdits } from './publishing/track-pds';
+export { TrackRevisionConflict, type TrackEdits } from './publishing/track-edits';
 
 export interface NewTrack {
 	tags?: string[];

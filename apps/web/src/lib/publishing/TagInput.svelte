@@ -9,7 +9,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  let { value = $bindable(''), disabled = false, label = 'tags', onedit }: { value: string; disabled?: boolean; label?: string; onedit?: () => void } = $props();
+  let { value = $bindable(''), disabled = false, label = 'tags', hint = true, onedit }: { value: string; disabled?: boolean; label?: string; /** the line under the field; the 20 tag limit always shows */ hint?: boolean; onedit?: () => void } = $props();
 
   const id = $props.id();
   let draft = $state('');
@@ -105,7 +105,7 @@
     </ul>
   {/if}
   </div>
-  <p class="hint">{full ? 'that’s 20 tags, the most a track can have.' : 'type to see tags already on plyr.fm. use ai for AI-generated audio.'}</p>
+  {#if hint || full}<p class="hint">{full ? 'that’s 20 tags, the most a track can have.' : 'type to see tags already on plyr.fm. use ai for AI-generated audio.'}</p>{/if}
 </div>
 
 <style>

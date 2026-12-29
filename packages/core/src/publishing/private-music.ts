@@ -5,6 +5,7 @@ import * as queue from '../queue-state.ts';
 import { isPrivateTrack } from '../track-access.ts';
 import { sameRecord } from './create-operation.ts';
 import { normalizeTrackTags } from './track-tags.ts';
+import { editedRecord, TrackRevisionConflict, type TrackEdits, type TrackRevision } from './track-edits.ts';
 import { fromSpaceWireDeep, spaceXrpcBody, spaceXrpcPath } from '../space-address.ts';
 import { ARTWORK_TYPES, MAX_ARTWORK_BYTES } from './artwork-model.ts';
 import { imageUpload } from './image-upload.ts';
@@ -347,7 +348,8 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
         throw error;
       }
     }
-    async function track(rkey: string): Promise<Track | undefined> {
+    /** The track with the record it was read from. */
+    async function open(rkey: string): Promise<{ track: Track; revision: TrackRevision } | undefined> {
       const did = current();
       const uri = `${privateSpace(did)}/${did}/${NSID.track}/${rkey}`;
       try {
@@ -355,52 +357,53 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
         const record = await read(rkey);
         if (record === undefined) return;
         if (!object(record) || record.uri !== uri || typeof record.cid !== 'string') throw new PlainError('could not load this track.');
-        return await dressed(privateTrack(did, rkey, record.cid, record.value), record.value);
+        return { track: await dressed(privateTrack(did, rkey, record.cid, record.value), record.value), revision: { uri, cid: record.cid, value: record.value } };
       } catch (error) {
         // a PDS without spaces holds no only-you tracks
         if (error instanceof PrivateRequestError && (['SpaceNotFound', 'RepoNotFound'].includes(error.code) || unsupportedErrors.has(error.code))) return;
         throw error;
       }
     }
+    const track = async (rkey: string) => (await open(rkey))?.track;
     /**
-     * Rewrites an only-you track in place with a new title or cover, keeping every other field.
-     * `artwork: null` removes the cover; leaving it out keeps the current one.
+     * Rewrites an only-you track in place, keeping every field the edits don't name. Nothing is written when they change nothing.
      */
-    async function edit(rkey: string, input: { title?: string; artwork?: MediaFile | null }): Promise<Track> {
+    async function edit(rkey: string, edits: TrackEdits, revision: TrackRevision): Promise<TrackRevision> {
       const did = current();
+      const uri = `${privateSpace(did)}/${did}/${NSID.track}/${rkey}`;
+      const record = editedRecord(revision.value, edits);
+      const { artwork } = edits;
+      if (!artwork && sameRecord(record, revision.value)) return revision;
       if (!auth.privateEditing) throw new PlainError('sign in again to edit this track.');
-      const title = input.title?.trim();
-      if (input.title !== undefined && !title) throw new PlainError('a track needs a title.');
-      if (title && new TextEncoder().encode(title).length > 256) throw new PlainError('that text is too long. try a shorter version.');
-      const artwork = input.artwork;
+      for (const [text, limit] of [[edits.title, 256], [edits.album, 256], [edits.description, 5000]] as const) {
+        if (new TextEncoder().encode(text.trim()).length > limit) throw new PlainError('that text is too long. try a shorter version.');
+      }
       if (artwork && (!(ARTWORK_TYPES as readonly string[]).includes(artwork.type) || !Number.isSafeInteger(artwork.size) || artwork.size <= 0 || artwork.size > MAX_ARTWORK_BYTES)) throw new PlainError('choose a PNG, JPEG, WebP, or GIF cover up to 10 MB.');
       await policy();
-      const found = await read(rkey);
-      const uri = `${privateSpace(did)}/${did}/${NSID.track}/${rkey}`;
-      if (found === undefined) throw new PlainError('couldn’t find this track.');
-      if (!object(found) || found.uri !== uri || !object(found.value) || found.value.$type !== NSID.track) throw new PlainError('could not load this track.');
-      const record: Record<string, unknown> = { ...found.value };
-      if (title) record.title = title;
-      if (artwork === null) delete record.imageBlob;
-      else if (artwork) {
+      if (artwork) {
         const image = await artwork.arrayBuffer();
         current();
         if (image.byteLength !== artwork.size) throw new PlainError('the selected cover changed. choose it again.');
         const cover = await request('com.atproto.repo.uploadBlob', undefined, imageUpload(image), artwork.type);
         if (!object(cover) || !object(cover.blob)) throw new PlainError('could not confirm the cover upload.');
         record.imageBlob = cover.blob;
+        delete record.imageUrl;
       }
-      // space putRecord has no swap; only the owner writes here
+      // space putRecord has no swap, so look right before writing
+      const found = await read(rkey);
+      if (found === undefined) throw new PlainError('couldn’t find this track.');
+      if (!object(found) || found.uri !== uri || revision.uri !== uri) throw new PlainError('could not load this track.');
+      if (found.cid !== revision.cid) throw new TrackRevisionConflict();
       const saved = await request('com.atproto.space.putRecord', undefined, { space: privateSpace(did), repo: did, collection: NSID.track, rkey, record });
       if (!object(saved) || saved.uri !== uri || typeof saved.cid !== 'string') throw new PlainError('could not confirm the change. check the track before trying again.');
-      return dressed(privateTrack(did, rkey, saved.cid, record), record);
+      return { uri, cid: saved.cid, value: record };
     }
     const deletion = privateDeletion({ owner, current, policy, allowed: auth.privateDeleting,
       pending: () => privateCreateStorage.load(current()),
       read,
       send: rkey => request('com.atproto.space.deleteRecord', undefined, { space: privateSpace(current()), repo: current(), collection: NSID.track, rkey }),
     });
-    return { upload, recover, list, track, edit, deletion,
+    return { upload, recover, list, track, open, edit, deletion,
       pending: async () => privateCreateStorage.load(current()),
       archive: async (operation: PrivateCreate, archived: boolean) => { owned(operation); await privateCreateStorage.archive(operation, archived); },
       dismiss: async (operation: PrivateCreate, keepExisting = false) => {
