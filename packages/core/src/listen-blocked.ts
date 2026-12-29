@@ -34,7 +34,8 @@ export function signInLabel(block: ListenBlock | undefined): string | undefined 
 }
 
 const scopeErrors = new Set(['InsufficientScope', 'ScopeMissing']);
-const unsupportedErrors = new Set(['MethodNotImplemented', 'UnknownMethod', 'MethodNotFound', 'XRPCNotSupported']);
+/** what a PDS without permissioned spaces answers a space call with */
+export const unsupportedErrors = new Set(['MethodNotImplemented', 'UnknownMethod', 'MethodNotFound', 'XRPCNotSupported']);
 
 /**
  * The listener's own account host answered a delegation request with `response`: a host that has no private-track

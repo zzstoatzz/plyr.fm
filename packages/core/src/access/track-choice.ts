@@ -1,6 +1,7 @@
 import { PlainError } from '../plain-error.ts';
 import type { AwaitStatus, Track } from '../api.ts';
 import type { Auth } from '../auth-state.ts';
+import { catalogChanged } from '../catalog/changes.ts';
 import type { DownloadPolicy } from '../pds.ts';
 import { accessFromRules, accessRules, downloadsFor, type AccessDraft, type UploadOptions } from '../publishing/upload-access.ts';
 import { trackAudience, type Audience } from './audience.ts';
@@ -44,13 +45,15 @@ export function choiceChanged(choice: TrackChoice, access: AccessDraft): boolean
 }
 
 /** waits for the catalog to show a moved track: the public record at `cid`, or with none (only you) its public listing gone.
- *  a cid is needed because without one awaitRecord waits for the record to disappear */
+ *  a cid is needed because without one awaitRecord waits for the record to disappear. lists kept from before the move are
+ *  read again after it, whatever the catalog answered */
 export async function settleMove(awaitRecord: (uri: string, cid?: string) => Promise<{ status: AwaitStatus }>, uri: string, cid: string | undefined, tries = 4): Promise<AwaitStatus> {
-  for (let attempt = 0; attempt < tries; attempt++) {
-    const { status } = await awaitRecord(uri, cid).catch(() => ({ status: 'pending' as const }));
-    if (status !== 'pending') return status;
+  let answer: AwaitStatus = 'pending';
+  for (let attempt = 0; attempt < tries && answer === 'pending'; attempt++) {
+    answer = (await awaitRecord(uri, cid).catch(() => ({ status: 'pending' as const }))).status;
   }
-  return 'pending';
+  catalogChanged(uri.split('/')[2], 'tracks');
+  return answer;
 }
 
 /** the rules a people-you-choose choice writes; empty for the other two */

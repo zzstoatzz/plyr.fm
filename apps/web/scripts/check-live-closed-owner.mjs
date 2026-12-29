@@ -95,6 +95,7 @@ try {
 
   // who can listen is changed in edit track, opened from the track page: out to everyone and back to only you
   stage = 'making it public from edit track';
+  const hiddenPage = page.url();
   await edit.click();
   await page.getByRole('group', { name: 'who can listen' }).getByRole('checkbox', { name: 'everyone' }).check();
   await page.getByRole('button', { name: 'save', exact: true }).click();
@@ -103,7 +104,14 @@ try {
   await page.getByRole('heading', { name: title, exact: true }).waitFor({ timeout: 30_000 });
   await mkdir('/tmp/plyr-live-playback', { recursive: true }).then(() => page.screenshot({ path: '/tmp/plyr-live-playback/closed-owner-public-page.png', fullPage: true })).catch(() => {});
 
+  // now playing, a queue or another device can still hold the address from before a move
+  stage = 'opening it at its only-you address once it is public';
+  await page.goto(hiddenPage);
+  await page.waitForURL(publicNow, { timeout: 30_000 });
+  await page.getByRole('heading', { name: title, exact: true }).waitFor();
+
   stage = 'making it only you again';
+  const publicPage = publicNow;
   await edit.click();
   await page.getByRole('group', { name: 'who can listen' }).getByRole('checkbox', { name: 'only you' }).check();
   await page.getByText('this takes it down from your public page', { exact: false }).waitFor();
@@ -112,12 +120,20 @@ try {
   publicNow = '';
   await page.getByRole('heading', { name: title, exact: true }).waitFor();
 
+  stage = 'opening it at its public address once it is only you';
+  await page.goto(publicPage.replace('/track/', '/edit-track/'));
+  await page.getByRole('textbox', { name: 'title', exact: true }).waitFor({ timeout: 30_000 });
+  await page.getByRole('group', { name: 'who can listen' }).getByRole('checkbox', { name: 'only you', checked: true }).waitFor();
+  await page.goto(publicPage);
+  await page.waitForURL(at => decodeURIComponent(at.pathname) === decodeURIComponent(new URL(hiddenPage).pathname), { timeout: 30_000 });
+  await page.getByRole('heading', { name: title, exact: true }).waitFor();
+
   stage = 'deleting the track';
   await page.getByRole('button', { name: 'delete track', exact: true }).click();
   await page.getByRole('button', { name: 'delete track', exact: true }).click();
   await page.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'detached' });
   deleted = true;
-  console.log(`the owner played their only-you track "${title}" on the first try, gave it a cover and a new name, made it public and only-you again from edit track`);
+  console.log(`the owner played their only-you track "${title}" on the first try, gave it a cover and a new name, made it public and only-you again from edit track, and found it at its old address both ways`);
 } catch (error) {
   const shown = await page?.locator('body').innerText().catch(() => '') ?? '';
   const media = await page?.evaluate(() => window.__media.map(m => `paused=${m.paused} t=${m.currentTime.toFixed(1)} rs=${m.readyState} err=${m.error?.code ?? '-'}`).join(', ')).catch(() => '?');

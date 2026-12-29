@@ -40,6 +40,7 @@ import { RevealContext } from '../behaviors/keep-in-view';
 import { AccessSection } from './AccessSection';
 import { PrivateTrackForm } from './PrivateTrackForm';
 import { LoadFailed } from '../LoadFailed';
+import { useTrackAddress, type FindTrack } from '../track-address';
 
 function close(id: string) { router.canGoBack() ? router.back() : router.replace({ pathname: '/track/[id]', params: { id } }); }
 
@@ -47,8 +48,9 @@ type EditorNotice = { message: string; reload?: () => void };
 type SaveAction = { label: string; disabled: boolean; onPress: () => void };
 export type EditorFeedback = { busy: (value: boolean) => void; notice: (value?: EditorNotice) => void; save: (value?: SaveAction) => void };
 
-export function TrackEditor({ id, section }: { id: string; /** a section to open at, like who-can-listen */ section?: string }) {
+export function TrackEditor({ id: opened, section }: { id: string; /** a section to open at, like who-can-listen */ section?: string }) {
   const auth = useAuth();
+  const { id, find } = useTrackAddress(opened);
   const [session, setSession] = useState({ rpc: auth.rpc, version: 0 });
   if (session.rpc !== auth.rpc) setSession({ rpc: auth.rpc, version: session.version + 1 });
   const key = `${id}:${auth.did}:${session.version}`;
@@ -68,11 +70,11 @@ export function TrackEditor({ id, section }: { id: string; /** a section to open
   const deleted = useCallback((title: string) => {
     toast.success(`deleted "${title}"`);
     const state = navigation.getState();
-    const count = state ? deletedScreens(state, id) : 1;
+    const count = state ? deletedScreens(state, opened) : 1;
     if (state && count > 0 && count < state.routes.length) { router.dismiss(count); return; }
     if (router.canDismiss()) router.dismissAll();
     router.replace('/portal');
-  }, [navigation, id]);
+  }, [navigation, opened]);
   return <Sheet title="edit track" close={leave} bar={{
     leading: <BarButton label="Cancel" onPress={leave} />,
     trailing: action && <BarButton strong label={action.label} disabled={action.disabled} onPress={action.onPress} />
@@ -80,20 +82,20 @@ export function TrackEditor({ id, section }: { id: string; /** a section to open
     <Copy live>{message.message}</Copy>
     {message.reload && <Action label="Discard draft and reload" onPress={message.reload} />}
   </> : undefined}>
-    {ownerTrackAddress(id) ? <PrivateTrackForm key={key} id={id} auth={auth} feedback={feedback} />
-      : <EditorSession key={key} id={id} auth={auth} feedback={feedback} deleted={deleted} reveal={section === 'who-can-listen'} />}
+    {ownerTrackAddress(id) ? <PrivateTrackForm key={key} id={id} find={find} auth={auth} feedback={feedback} />
+      : <EditorSession key={key} id={id} find={find} auth={auth} feedback={feedback} deleted={deleted} reveal={section === 'who-can-listen'} />}
   </Sheet>;
 }
 
-function EditorSession({ id, auth, feedback, deleted, reveal }: { id: string; auth: Auth; feedback: EditorFeedback; deleted: (title: string) => void; reveal: boolean }) {
+function EditorSession({ id, find, auth, feedback, deleted, reveal }: { id: string; find: FindTrack; auth: Auth; feedback: EditorFeedback; deleted: (title: string) => void; reveal: boolean }) {
   const pds = useMemo(() => createPds(auth), [auth.did, auth.rpc]);
   const load = useCallback(async () => {
-    const track = await api.track(id);
+    const track = await find(() => api.track(id));
     if (track.artist.did !== auth.did) throw new PlainError('only the artist can edit this track.');
     const revision = await pds.myTrack(track.record.uri);
     const choice = await trackChoice(track, revision.value, AUDIO_SPACE_TYPE, space => listPolicies(track.artist.did, space));
     return { track, revision, choice, tags: recordTags(revision.value.tags) };
-  }, [id, auth.did, pds]);
+  }, [id, find, auth.did, pds]);
   const resource = useResource(load);
   const retry = useRef(resource.retry);
   retry.current = resource.retry;

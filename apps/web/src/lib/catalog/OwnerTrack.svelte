@@ -10,6 +10,7 @@
 	import Loading from '$lib/ui/Loading.svelte';
 	import LoadFailed from '$lib/ui/LoadFailed.svelte';
 	import TrackDetail from './TrackDetail.svelte';
+	import { movedTrack } from './moved-track';
 
 	let { account, rkey }: { account: ReturnType<typeof auth.getAuth>; rkey: string } = $props();
 	const pds = $derived(privateMusic(account));
@@ -35,6 +36,10 @@
 		problem = '';
 		try {
 			const result = await pds.track(rkey);
+			if (!result) {
+				const now = await movedTrack(`${account.did}|${rkey}`);
+				if (now && current()) return await goto(resolve('/(app)/track/[id]', { id: now }), { replaceState: true });
+			}
 			if (current()) track = result;
 			if (result) {
 				const uploads = await pds.pending().catch(() => []);

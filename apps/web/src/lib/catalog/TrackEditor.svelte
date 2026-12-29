@@ -25,6 +25,8 @@
   import Icon from '$lib/ui/Icon.svelte';
   import { displayUrl } from '@plyr/next-core/artwork';
   import EditorPanel from './EditorPanel.svelte';
+  import { notThere } from '@plyr/next-core/moved-track';
+  import { movedTrack } from './moved-track';
   import AccessPicker from '$lib/publishing/AccessPicker.svelte';
   import { audienceOf } from '@plyr/next-core/access/audience';
   import { choiceChanged, choiceDownloads, choiceRules, moveBlocked, moveWarning, settleMove, trackChoice, type TrackChoice } from '@plyr/next-core/access/track-choice';
@@ -33,7 +35,7 @@
   import { authConfig } from '$lib/auth-config';
   import { spacePolicies, trackMoves, trackPathAfter } from '$lib/access/track-choice';
 
-  let { id, account }: { id: string; account: ReturnType<typeof auth.getAuth> } = $props();
+  let { id, account, opened, follow }: { id: string; account: ReturnType<typeof auth.getAuth>; /** the address the editor was opened with */ opened: string; /** opens it at the address the track moved to */ follow: (id: string) => void } = $props();
   const pds = untrack(() => createPds(account));
   type Revision = Awaited<ReturnType<typeof pds.myTrack>>;
 
@@ -80,7 +82,7 @@
   const trackPath = $derived(`/track/${encodeURIComponent(id)}`);
   const close = $derived(trackPath);
   // an older track's page lives at its old number
-  const aliases = $derived(track?.legacy_id ? [`/track/${track.legacy_id}`] : []);
+  const aliases = $derived([`/track/${opened}`, ...(track?.legacy_id ? [`/track/${track.legacy_id}`] : [])]);
   const cover = $derived(artwork === null ? undefined : artworkPreview ?? track?.media.artwork?.url ?? undefined);
   const coverShown = $derived(cover ? displayUrl(cover, 240, window.devicePixelRatio) : undefined);
   const locked = $derived(busy || imageBusy || confirm);
@@ -132,8 +134,12 @@
       revision = record;
       conflict = confirm = false;
       filled = form();
-    } catch {
-      if (current()) failure = 'could not load this track.';
+    } catch (cause) {
+      const missing = notThere(cause);
+      const now = missing ? await movedTrack(id).catch(() => undefined) : undefined;
+      if (!current()) return;
+      if (now) return follow(now);
+      failure = missing ? sayFailure(cause, '') : 'could not load this track.';
     } finally { if (current()) loading = false; }
   }
 

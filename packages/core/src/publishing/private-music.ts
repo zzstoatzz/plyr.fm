@@ -8,6 +8,7 @@ import { normalizeTrackTags } from './track-tags.ts';
 import { fromSpaceWireDeep, spaceXrpcBody, spaceXrpcPath } from '../space-address.ts';
 import { ARTWORK_TYPES, MAX_ARTWORK_BYTES } from './artwork-model.ts';
 import { sniffAudioLabel } from '../audio-format.ts';
+import { unsupportedErrors } from '../listen-blocked.ts';
 import { PlainError } from '../plain-error.ts';
 
 export interface MediaFile {
@@ -355,7 +356,8 @@ export function createPrivateLibrary({ NSID, PRIVATE_SPACE_TYPE }: Pick<AuthConf
         if (!object(record) || record.uri !== uri || typeof record.cid !== 'string') throw new PlainError('could not load this track.');
         return await dressed(privateTrack(did, rkey, record.cid, record.value), record.value);
       } catch (error) {
-        if (error instanceof PrivateRequestError && ['SpaceNotFound', 'RepoNotFound'].includes(error.code)) return;
+        // a PDS without spaces holds no only-you tracks
+        if (error instanceof PrivateRequestError && (['SpaceNotFound', 'RepoNotFound'].includes(error.code) || unsupportedErrors.has(error.code))) return;
         throw error;
       }
     }

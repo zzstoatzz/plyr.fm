@@ -18,8 +18,9 @@
   .editor { max-width: 36rem; padding: 1rem; border: 1px solid var(--line); border-radius: 0.85rem; background: var(--surface); margin: 0 auto; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
   .editor :global(form) { display: grid; gap: 0.85rem; }
-  .editor :global(form label) { min-width: 0; display: grid; gap: 0.4rem; }
-  .editor :global(form input), .editor :global(form textarea) {
+  /* who can listen (.access) brings its own look */
+  .editor :global(form label:not(.access *)) { min-width: 0; display: grid; gap: 0.4rem; }
+  .editor :global(form input:not(.access *)), .editor :global(form textarea:not(.access *)) {
     width: 100%; min-width: 0; color: inherit;
     padding: 0.65rem; border-radius: 0.55rem; background: var(--bg); border: 1px solid var(--line);
   }

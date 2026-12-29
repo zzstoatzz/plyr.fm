@@ -22,12 +22,14 @@
   import Loading from '$lib/ui/Loading.svelte';
   import { backInstead, leaveEditor } from '$lib/ui/opened-from';
   import EditorPanel from './EditorPanel.svelte';
+  import { movedTrack } from './moved-track';
 
   // an only-you track lives in the private space: its cover and title are rewritten there, and who can listen moves it out
-  let { account, rkey }: { account: ReturnType<typeof auth.getAuth>; rkey: string } = $props();
+  let { account, rkey, opened, follow }: { account: ReturnType<typeof auth.getAuth>; rkey: string; /** the address the editor was opened with */ opened: string; /** opens it at the address the track moved to */ follow: (id: string) => void } = $props();
   const pds = untrack(() => privateMusic(account));
   const did = untrack(() => account.did!);
   const close = $derived(`/track/${encodeURIComponent(`${did}|${rkey}`)}`);
+  const aliases = $derived([`/track/${opened}`]);
   let track = $state.raw<Track>();
   let loading = $state(true);
   let busy = $state(false);
@@ -57,7 +59,12 @@
   onMount(() => {
     live = true;
     pds.track(rkey)
-      .then(found => { if (current()) { track = found; title = found?.metadata.title ?? ''; if (!found) failure = 'couldn’t find this track.'; } })
+      .then(async found => {
+        const now = found ? undefined : await movedTrack(`${did}|${rkey}`);
+        if (!current()) return;
+        if (now) return follow(now);
+        track = found; title = found?.metadata.title ?? ''; if (!found) failure = 'couldn’t find this track.';
+      })
       .catch(() => { if (current()) failure = 'could not load this track.'; })
       .finally(() => { if (current()) loading = false; });
     return () => { live = false; };
@@ -94,7 +101,7 @@
         track = edited;
         artwork = undefined;
         if (artworkInput) artworkInput.value = '';
-        if (!moving) { toast.add('saved.', 'success'); await leaveEditor(close); return; }
+        if (!moving) { toast.add('saved.', 'success'); await leaveEditor(close, aliases); return; }
       }
       const rules = audience === 'supporters' ? await choiceRules(access) : [];
       const downloads = choiceDownloads(access, options);
@@ -118,7 +125,7 @@
 </script>
 
 <LeaveGuard when={(detailsChanged || audience !== 'only-you') && !busy} />
-<EditorPanel title="edit track" {close} {busy}>
+<EditorPanel title="edit track" {close} {aliases} {busy}>
   {#if loading}
     <Loading label="loading track" inline />
   {:else if !track}
@@ -144,7 +151,7 @@
       <AccessPicker bind:access bind:options title={title || track.metadata.title} disabled={busy} {checked} selling={false} />
       {#if failure}<p role="alert" class="editor-error">{failure}</p>{/if}
       <div class="editor-actions">
-        {#if !busy}<a class="text-button" href={close} onclick={event => backInstead(event)}>cancel</a>{/if}
+        {#if !busy}<a class="text-button" href={close} onclick={event => backInstead(event, aliases)}>cancel</a>{/if}
         <button class="text-button editor-save" type="submit" disabled={busy || imageBusy || (audience === 'only-you' && !detailsChanged)}>{busy ? 'saving…' : 'save'}</button>
       </div>
     </form>

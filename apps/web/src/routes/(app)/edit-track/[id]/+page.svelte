@@ -11,7 +11,11 @@
   import { focusClear } from '$lib/ui/focus-clear';
 
   let account = $state.raw(auth.getAuth());
-  const id = $derived(page.params.id ?? '');
+  const opened = $derived(page.params.id ?? '');
+  // the address it was opened with can be from before a change in who can listen; the editor then opens at the new one
+  let moved = $state<{ opened: string; id: string }>();
+  const id = $derived(moved?.opened === opened ? moved.id : opened);
+  const follow = (to: string) => { moved = { opened, id: to }; };
   const address = $derived(ownerTrackAddress(id));
   onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 </script>
@@ -22,8 +26,8 @@
   {#key id}
     {#if account.did && account.rpc}
       {#key account.rpc}
-        {#if address && address.owner === account.did}<PrivateTrackEditor {account} rkey={address.rkey} />
-        {:else}<TrackEditor {account} {id} />{/if}
+        {#if address && address.owner === account.did}<PrivateTrackEditor {account} rkey={address.rkey} {opened} {follow} />
+        {:else}<TrackEditor {account} {id} {opened} {follow} />{/if}
       {/key}
     {:else}
       <EditorPanel title="edit track" close={`/track/${encodeURIComponent(id)}`}>

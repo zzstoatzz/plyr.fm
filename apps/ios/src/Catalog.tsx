@@ -8,6 +8,7 @@ import { ownerTrackAddress } from '@plyr/next-core/track-access';
 import { useAuth } from './auth';
 import { getAuth } from './auth-state';
 import { privatePds } from './publishing/private-pds';
+import { useTrackAddress } from './track-address';
 import { PrivateTrackDelete } from './publishing/PrivateTrackDelete';
 import { tracksContext } from '@plyr/next-core/play-context';
 import { catalogChanged } from '@plyr/next-core/catalog/changes';
@@ -60,10 +61,11 @@ function TrackPlayCount({ track }: { track: Track }) {
   return <Copy>{count} {count === 1 ? 'play' : 'plays'}</Copy>;
 }
 
-function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
+function TrackDetail({ id: opened, onPlay, onEnqueue, trackActions }: {
   id: string; onPlay: Play; onEnqueue: (track: Track) => void; trackActions?: TrackActions;
 }) {
   const account = useAuth();
+  const { id, find } = useTrackAddress(opened);
   const address = ownerTrackAddress(id);
   const rkey = address?.rkey;
   const owner = address?.owner === account.did ? account.did : null;
@@ -73,10 +75,10 @@ function TrackDetail({ id, onPlay, onEnqueue, trackActions }: {
     if (!rkey) {
       // asked for beside the track, so the button is there when the page is instead of pushing it down after
       if (id.startsWith('trk_')) void trackMentions.load(id).catch(() => {});
-      return await api.track(id);
+      return await find(() => api.track(id));
     }
-    return pds ? (await pds.track(rkey)) ?? null : null;
-  }, [id, rkey, pds]);
+    return pds ? (await find(() => pds.track(rkey))) ?? null : null;
+  }, [id, rkey, pds, find]);
   const result = useResource(load, 0, true);
   // coming back from edit track shows what changed
   const focus = useRef({ visited: false, retry: result.retry });

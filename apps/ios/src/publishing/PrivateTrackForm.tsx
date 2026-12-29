@@ -25,18 +25,19 @@ import { FieldError } from './UploadPieces';
 import { privatePds } from './private-pds';
 import type { EditorFeedback } from './TrackEditor';
 import { LoadFailed } from '../LoadFailed';
+import type { FindTrack } from '../track-address';
 
 /** an only-you track lives in the private space: its cover and title are rewritten there, and who can listen moves it out */
-export function PrivateTrackForm({ id, auth, feedback }: { id: string; auth: Auth; feedback: EditorFeedback }) {
+export function PrivateTrackForm({ id, find, auth, feedback }: { id: string; find: FindTrack; auth: Auth; feedback: EditorFeedback }) {
   const theme = useAppearance();
   const rkey = ownerTrackAddress(id)!.rkey;
   const pds = useMemo(() => privatePds(auth), [auth.did, auth.rpc]);
   const load = useCallback(async () => {
     if (ownerTrackAddress(id)?.owner !== auth.did) throw new PlainError('only the artist can edit this track.');
-    const found = await pds.track(rkey);
+    const found = await find(() => pds.track(rkey));
     if (!found) throw new PlainError('couldn’t find this track.');
     return found;
-  }, [id, rkey, auth.did, pds]);
+  }, [id, rkey, find, auth.did, pds]);
   const resource = useResource(load);
   const [title, setTitle] = useState<string>();
   // undefined keeps the current cover, null removes it
