@@ -23,15 +23,36 @@ export function hiddenTrackId(id: string, did: string | null | undefined, trackC
   return did && uri.startsWith(prefix) ? `${did}|${uri.slice(prefix.length)}` : undefined;
 }
 
+/** The public address of `did`'s own only-you track, from its private one; undefined for any other address. */
+export function listedTrackId(id: string, did: string | null | undefined, trackCollection: string): string | undefined {
+  const address = ownerTrackAddress(id);
+  return did && address?.owner === did ? trackIdFromUri(`at://${did}/${trackCollection}/${address.rkey}`) : undefined;
+}
+
+/** `did`'s own only-you copy of the track that was at the public address `id`; undefined when it isn't theirs or isn't there. */
+export async function hiddenCopy(id: string, did: string | null | undefined, trackCollection: string, hidden: TrackPlaces['hidden']): Promise<Track | undefined> {
+  const address = ownerTrackAddress(hiddenTrackId(id, did, trackCollection) ?? '');
+  return address && hidden(address.rkey);
+}
+
+/** `did`'s own track as plyr.fm lists it now, when its private address no longer holds it. */
+export async function listedCopy(id: string, did: string | null | undefined, trackCollection: string, listed: TrackPlaces['listed']): Promise<Track | undefined> {
+  const address = listedTrackId(id, did, trackCollection);
+  if (!address) return undefined;
+  try { return await listed(address); }
+  catch (failure) { if (notThere(failure)) return undefined; throw failure; }
+}
+
+/** The public version of `did`'s own only-you track once it's public; plyr.fm is only asked when it has left the private space. */
+export async function madePublic(track: Track, did: string | null | undefined, trackCollection: string, places: TrackPlaces): Promise<Track | undefined> {
+  const address = ownerTrackAddress(track.id);
+  if (!did || address?.owner !== did || await places.hidden(address.rkey)) return undefined;
+  return listedCopy(track.id, did, trackCollection, places.listed);
+}
+
 /** Where `did`'s own track is now, when nothing is at `id`; undefined when it isn't theirs or is gone from both places. */
 export async function movedTrackId(id: string, did: string | null, trackCollection: string, places: TrackPlaces): Promise<string | undefined> {
   if (!did) return undefined;
-  const address = ownerTrackAddress(id);
-  if (address) {
-    if (address.owner !== did) return undefined;
-    try { return (await places.listed(trackIdFromUri(`at://${did}/${trackCollection}/${address.rkey}`))).id; }
-    catch (failure) { if (notThere(failure)) return undefined; throw failure; }
-  }
-  const hidden = ownerTrackAddress(hiddenTrackId(id, did, trackCollection) ?? '');
-  return hidden && (await places.hidden(hidden.rkey))?.id;
+  const copy = ownerTrackAddress(id) ? await listedCopy(id, did, trackCollection, places.listed) : await hiddenCopy(id, did, trackCollection, places.hidden);
+  return copy?.id;
 }

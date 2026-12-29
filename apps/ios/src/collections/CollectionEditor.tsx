@@ -87,7 +87,7 @@ export function CollectionEditor({ auth, list, onlyYouList = false, close, saved
     : onlyYouList ? list.members[entry]?.subject.uri : revision?.value.items[entry]?.subject.uri;
   const rows = entries.map(entry => {
     const uri = uriAt(entry);
-    const track = typeof entry !== 'number' ? entry : known.find(item => item.record.uri === uri);
+    const track = typeof entry !== 'number' ? entry : onlyYouList ? list.members[entry]?.track : known.find(item => item.record.uri === uri);
     const seconds = track?.metadata.duration_seconds;
     return { key: typeof entry === 'number' ? `kept:${entry}` : `added:${uri}`, title: track?.metadata.title ?? 'unavailable track', detail: seconds ? formatDuration(seconds) : undefined };
   });

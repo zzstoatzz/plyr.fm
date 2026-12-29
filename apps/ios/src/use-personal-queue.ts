@@ -2,12 +2,15 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { createPersonalPlayback, type PersonalPlaybackTarget } from '@plyr/next-core/personal-playback';
+import { hiddenCopy } from '@plyr/next-core/moved-track';
 import { keepPlayingSource } from '@plyr/next-core/keep-playing';
 import { blockedSet } from './moderation/blocking';
 import { api } from './api-client';
 import { useAuth } from './auth';
+import { NSID } from './auth-config';
 import { openCoordinatorSocket } from './coordinator-origin';
 import { joinPersonalQueue } from './personal-queue-join';
+import { privatePds } from './publishing/private-pds';
 import { registerQueueLogin } from './queue-login';
 import { queueStorage } from './queue-storage';
 
@@ -33,6 +36,7 @@ export function usePersonalQueue(target: PersonalPlaybackTarget, hiddenTags: rea
     storage: queueStorage,
     id: randomUUID,
     resolve: api.resolveTracks,
+    hidden: id => { const current = account.current; return hiddenCopy(id, current.did, NSID.track, rkey => privatePds(current).track(rkey)); },
     recent: keepPlayingSource(api, { did: () => account.current.did ?? undefined, hiddenTags: () => hidden.current, blocked: blockedSet }),
     consumeLogin: () => false,
     socket: openCoordinatorSocket,

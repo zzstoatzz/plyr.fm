@@ -162,6 +162,19 @@ test('tracks resolve from the appview when public and the owner’s space when o
   assert.equal(detail.metrics.available_count, 1);
 });
 
+test("the owner's track stays in an only-you playlist after it goes in or out of only you", async () => {
+  const listed = `at://${did}/${config.NSID.track}/`, hidden = `at://${did}/space/${config.PRIVATE_SPACE_TYPE}/self/${did}/${config.NSID.track}/`;
+  const elsewhere = `at://did:plc:a/${config.NSID.track}/one`;
+  const closed: string[] = [];
+  const found = await resolveSubjects([listed + 'one', hidden + 'two', hidden + 'three', elsewhere].map(uri => ({ uri, cid: 'x' })), {
+    tracks: async uris => uris.filter(uri => uri === listed + 'two').map(uri => track(uri, 'two')),
+    privateTrack: async uri => { closed.push(uri); return uri === hidden + 'one' ? track(uri, 'one') : undefined; },
+    own: { listed, hidden },
+  });
+  assert.deepEqual([...found].map(([uri, { record }]) => [uri, record.uri]).sort(), [[hidden + 'two', listed + 'two'], [listed + 'one', hidden + 'one']].sort());
+  assert.ok(!closed.some(uri => uri.includes('did:plc:a/')), "nobody else's track is looked for");
+});
+
 test('the in-memory list is per account and cleared on demand', async () => {
   let loads = 0;
   const store = createOnlyYouPlaylists(async () => { loads++; return [playlists.summary(did, { rkey: 'r', cid: 'c', value: { $type: LIST, name: 'n', listType: 'playlist', items: [], createdAt: '2026-12-01T00:00:00Z' } })]; });

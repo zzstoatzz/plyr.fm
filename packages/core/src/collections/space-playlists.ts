@@ -215,10 +215,14 @@ export function createSpacePlaylists({ NSID, PLAYLIST_SPACE_TYPE, SPACE_MANAGING
  * a playlist's tracks: public ones from the appview (it sees which tracks, never that they
  * make a playlist), the owner's only-you ones from their own space. a track neither answers
  * is left out, and the playlist shows it as unavailable.
+ *
+ * `own`: the owner's tracks in both places. one that went in or out of only you after it was added is found in the other
+ * place, under the address the playlist holds.
  */
-export async function resolveSubjects(subjects: Subject[], { tracks, privateTrack }: {
+export async function resolveSubjects(subjects: Subject[], { tracks, privateTrack, own }: {
   tracks: (uris: string[]) => Promise<Track[]>;
   privateTrack?: (uri: string) => Promise<Track | undefined>;
+  own?: { listed: string; hidden: string };
 }): Promise<Map<string, Track>> {
   const found = new Map<string, Track>();
   const open = [...new Set(subjects.filter(subject => !subject.uri.includes('/space/')).map(subject => subject.uri))];
@@ -228,6 +232,19 @@ export async function resolveSubjects(subjects: Subject[], { tracks, privateTrac
   }
   if (privateTrack) {
     await Promise.all(closed.map(async uri => { const track = await privateTrack(uri).catch(() => undefined); if (track) found.set(uri, track); }));
+  }
+  if (own && privateTrack) {
+    const other = (from: string, to: string) => (uri: string) => !found.has(uri) && uri.startsWith(from) ? [{ uri, now: to + uri.slice(from.length) }] : [];
+    await Promise.all(open.flatMap(other(own.listed, own.hidden)).map(async ({ uri, now }) => {
+      const track = await privateTrack(now).catch(() => undefined);
+      if (track) found.set(uri, track);
+    }));
+    const listed = closed.flatMap(other(own.hidden, own.listed));
+    for (let at = 0; at < listed.length; at += 100) {
+      const part = listed.slice(at, at + 100);
+      const byUri = new Map((await tracks(part.map(item => item.now)).catch(() => [])).map(track => [track.record.uri, track]));
+      for (const { uri, now } of part) { const track = byUri.get(now); if (track) found.set(uri, track); }
+    }
   }
   return found;
 }

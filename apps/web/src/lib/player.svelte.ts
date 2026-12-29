@@ -16,10 +16,12 @@ import type { JamIntent, JamLook } from '@plyr/next-core/jam-connection';
 import { PlayOutbox } from '@plyr/next-core/play-outbox';
 import { playMetrics } from '@plyr/next-core/play-metrics';
 import { artistName } from '@plyr/next-core/artist-name';
+import { subscribeCatalogChanges } from '@plyr/next-core/catalog/changes';
+import { hiddenCopy, listedCopy, madePublic, notThere } from '@plyr/next-core/moved-track';
 import { nowPlayingArtwork, trackArtwork } from '@plyr/next-core/artwork';
 import { editPrivateQueue, withoutPrivateTrack } from '@plyr/next-core/publishing/private-music';
 import { isPrivateTrack, playsWith } from '@plyr/next-core/track-access';
-import { privateLibrary } from './private-library';
+import { privateLibrary, privateMusic } from './private-library';
 import { scrobble, showNowPlaying } from './teal';
 import { prefs, setPrefs } from './prefs.svelte';
 import { api } from './api';
@@ -70,6 +72,8 @@ class Player {
 	/** Bumped to ask the layout to show the queue (panel on desktop, page on phones). */
 	queueRequest = $state(0);
 	privateMode = $state(false);
+	/** An entry of the main queue that is only you now plays in private mode; the queue goes on once it's over. */
+	#visiting = false;
 	liveStation = $state.raw<RadioStation>();
 	liveListening = $state(false);
 	jam = $state.raw<ActiveJam>();
@@ -144,6 +148,8 @@ class Player {
 			position: () => this.#audio?.currentTime ?? 0,
 			playing: () => !!this.#audio && !this.#audio.paused,
 			load: (tracks, index) => this.#takePrepared(tracks[index]) ? Promise.resolve(true) : this.#load(tracks, index),
+			visit: (track, seconds) => this.#visit(track, seconds),
+			endVisit: () => { if (this.#visiting) this.#backToQueue(false); },
 			loaded: () => this.#ready(),
 			prepare: (tracks, index, seconds) => { void this.#prepare(tracks[index], seconds); },
 			seek: seconds => this.#seekMedia(seconds),
@@ -172,6 +178,10 @@ class Player {
 		storage: queueStorage,
 		id: () => crypto.randomUUID(),
 		resolve: api.resolveTracks,
+		hidden: id => {
+			const account = auth.getAuth();
+			return hiddenCopy(id, account.did, authConfig.NSID.track, rkey => privateMusic(account).track(rkey));
+		},
 		recent: keepPlayingSource(api, { did: () => auth.getAuth().did ?? undefined, hiddenTags: () => prefs.hiddenTags, blocked: blockedSet }),
 		consumeLogin: consumeQueueLogin,
 		socket: url => new WebSocket(url)
@@ -192,6 +202,7 @@ class Player {
 		};
 		const unsubscribe = this.#model.subscribe(update);
 		let previous: ReturnType<typeof auth.getAuth> | undefined;
+		let unfollow: (() => void) | undefined;
 		const changeAccount = () => {
 			const account = auth.getAuth();
 			if (!account.ready || previous && account.did === previous.did && account.agent === previous.agent && account.accountSync === previous.accountSync) return;
@@ -202,6 +213,8 @@ class Player {
 				this.#setMediaSession();
 			}
 			previous = account;
+			unfollow?.();
+			unfollow = account.did ? subscribeCatalogChanges(account.did, () => void this.#followPrivate()) : undefined;
 			this.#stop = this.#model.start();
 		};
 		const unsubscribeAuth = embedded ? undefined : auth.subscribe(changeAccount);
@@ -223,6 +236,7 @@ class Player {
 			this.#embedAnalysis = undefined;
 			unsubscribe();
 			unsubscribeAuth?.();
+			unfollow?.();
 			unregisterLogin?.();
 			this.#stop?.();
 			this.#stop = undefined;
@@ -257,6 +271,7 @@ class Player {
 			if (!privateLibrary.ownsPrivateTrack(track, auth.getAuth().did)) return;
 			if (!this.privateMode) this.#holdQueue();
 			this.privateMode = true;
+			this.#visiting = false;
 			this.#startLocal(tracks, at);
 			return;
 		}
@@ -301,7 +316,57 @@ class Player {
 	#startLocal(tracks: Track[], at: number) {
 		this.#wantsPlay = true;
 		[this.queue, this.index] = [tracks, at];
-		void this.#load(tracks, at).then(ready => { if (ready && this.#wantsPlay) this.#playMedia(); });
+		void this.#load(tracks, at).then(ready => {
+			if (ready === 'gone') this.error = 'this track is unavailable';
+			else if (ready && this.#wantsPlay) this.#playMedia();
+		});
+	}
+
+	#visit(track: Track, seconds: number) {
+		if (this.localMode || this.#embedded || !privateLibrary.ownsPrivateTrack(track, auth.getAuth().did)) return;
+		this.#holdQueue();
+		this.privateMode = true;
+		this.#visiting = true;
+		this.#startAt = seconds > 0 ? { uri: track.record.uri, seconds } : undefined;
+		this.#startLocal([track], 0);
+	}
+	/** Back in the main queue, with whatever was open still open. */
+	#backToQueue(playing = true) {
+		const { nowPlaying, queueOpen } = this;
+		this.#leaveLocalMode();
+		this.nowPlaying = nowPlaying;
+		this.queueOpen = queueOpen;
+		this.#wantsPlay = playing;
+	}
+	#goOn(step: 1 | -1) {
+		this.#backToQueue();
+		void this.#model.goOn(step).then(() => { if (!this.snapshot.waiting && !this.loading) this.#wantsPlay = false; });
+	}
+	/** An only-you track that wouldn't load may be public by now: the main queue plays it then. */
+	async #playListed(track: Track) {
+		const account = auth.getAuth();
+		const token = this.#audioSource;
+		const listed = await listedCopy(track.id, account.did, authConfig.NSID.track, id => api.track(id, { fresh: true })).catch(() => undefined);
+		if (!listed || token !== this.#audioSource || !this.privateMode || auth.getAuth().agent !== account.agent) return false;
+		this.#backToQueue();
+		void this.#model.playAmong(listed);
+		return true;
+	}
+	/** The only-you track playing here was made public: the main queue takes it over where it is. */
+	async #followPrivate() {
+		const track = this.current;
+		if (!this.privateMode || !track) return;
+		const account = auth.getAuth();
+		const token = this.#audioSource;
+		const listed = await madePublic(track, account.did, authConfig.NSID.track, {
+			hidden: rkey => privateMusic(account).track(rkey), listed: id => api.track(id, { fresh: true })
+		}).catch(() => undefined);
+		const playing = this.playing || this.starting;
+		// paused with no main queue to wait in, it stays as it is until it's played
+		if (!listed || token !== this.#audioSource || !this.privateMode || auth.getAuth().agent !== account.agent || !playing && !this.snapshot.state.entries.length) return;
+		const position = this.#audio?.currentTime ?? 0;
+		this.#backToQueue(playing);
+		void this.#model.playAmong(listed, { position, playing });
 	}
 
 	#resetOutput() {
@@ -309,6 +374,7 @@ class Player {
 		this.#dropRadio();
 		this.#dropMedia();
 		this.privateMode = false;
+		this.#visiting = false;
 		this.repeat = 'off';
 		this.queueOpen = false;
 		this.queue = [];
@@ -442,7 +508,7 @@ class Player {
 		this.index = 0;
 		const audio = this.#audioElement();
 		const ready = await this.#loadMedia(track, signal => broadcast ? liveStream(url, audio, signal) : Promise.resolve({ url }), track.id.startsWith('trk_'));
-		if (!ready) return;
+		if (ready !== true) return;
 		if (this.liveListening) void this.#resumeRadio();
 		else this.loading = false;
 	}
@@ -576,6 +642,7 @@ class Player {
 	}
 	previous() {
 		if (this.liveStation) return;
+		if (this.#visiting && this.position <= 3) { this.#pressed('previous'); this.#goOn(-1); return; }
 		if (this.position > 3 || this.index === 0) this.seek(0);
 		else { this.#pressed('previous'); this.jump(this.index - 1); }
 	}
@@ -590,6 +657,7 @@ class Player {
 			return;
 		}
 		if (!this.privateMode && !this.#embedded) { if (this.playing) this.#wantsPlay = true; return this.#model.next(); }
+		if (this.#visiting && this.index + 1 >= this.queue.length) { this.#goOn(1); return; }
 		if (this.index + 1 < this.queue.length) this.jump(this.index + 1);
 		else if (this.repeat === 'all' && this.queue.length) this.jump(0);
 	}
@@ -691,7 +759,7 @@ class Player {
 			const here = same(this.#mediaTrack) && !this.#audio?.error;
 			const load = here || this.#loadMedia(track, signal => playbackSource(track, signal), true, true);
 			this.#prepared = track; // after the load let go of what was here
-			if (!await load) return;
+			if (await load !== true) return;
 			await this.#ready().catch(() => {});
 		}
 		const audio = this.#audio;
@@ -768,7 +836,7 @@ class Player {
 		audio.addEventListener('loadedmetadata', () => { if (!this.#prepared && !this.liveStation) tracePlayback('media ready'); });
 		audio.addEventListener('timeupdate', () => this.#setMediaPosition(audio));
 		audio.addEventListener('seeked', () => { this.#listening.settle(this.#token); this.#setMediaPosition(audio); });
-		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (this.#prepared) { this.#pause(); return; } if (audio.src) { this.error = 'could not load this audio'; tracePlayback('load failed', { error: audio.error?.code }); } this.loading = false; this.#pause(); }); // a failed element still counts as playing until it's paused
+		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (this.#prepared) { this.#pause(); return; } void this.#broke(audio); });
 		audio.addEventListener('ended', () => {
 			if (this.liveStation) { if (!(this.#liveBroadcast && this.#reconnectBroadcast())) this.loading = this.liveListening; return; }
 			if (this.jam) { if (this.jam.canSeek) void this.next(); return; }
@@ -778,6 +846,22 @@ class Player {
 		});
 		this.#audio = audio;
 		return audio;
+	}
+
+	/** The song wouldn't load, or its audio stopped coming partway: its track may have moved, and then the queue follows it. */
+	async #broke(audio: HTMLAudioElement) {
+		const source = this.#audioSource;
+		const wanted = this.#sounding || this.#wantsPlay;
+		this.#pause(); // a failed element still counts as playing until it's paused
+		this.loading = false;
+		if (!audio.src) return;
+		tracePlayback('load failed', { error: audio.error?.code });
+		if (wanted && this.#lengthKnown() && !this.localMode && !this.#embedded && !this.jam && !this.liveStation) {
+			this.loading = true;
+			if (await this.#model.brokeOff(audio.currentTime) || source !== this.#audioSource) return;
+			this.loading = false;
+		}
+		this.error = 'could not load this audio';
 	}
 
 	#repeatTrack() {
@@ -860,7 +944,10 @@ class Player {
 				step('load failed', { error: error instanceof Error ? error.name : 'unknown' });
 				this.#startAt = undefined;
 				this.#detachMedia();
+				if (isPrivateTrack(track) && await this.#playListed(track)) return false;
+				if (this.#audioSource !== source) return false;
 				this.loading = false;
+				if (count && notThere(error) && !this.liveStation) return 'gone';
 				this.error = sayFailure(error, 'could not load this audio');
 			}
 			return false;

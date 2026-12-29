@@ -8,8 +8,8 @@ export function accountName({ did, handle, display_name }: { did: string; handle
 
 /**
  * Who a track is by, everywhere it's drawn or sent: the account's name today. The name saved on the record is a
- * copy from upload day, so it only stands in when the account has none.
+ * copy from upload day, so it only stands in when the account has none. Never the account's DID.
  */
 export function artistName({ artist: { did, profile }, metadata }: Pick<Track, 'artist' | 'metadata'>): string {
-  return accountName({ did, ...profile }) ?? (metadata.artist_name?.trim() || profile.handle || did);
+  return accountName({ did, ...profile }) ?? (metadata.artist_name?.trim() || profile.handle || 'unknown artist');
 }

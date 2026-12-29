@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Track } from '../src/api.ts';
+import { ApiError, type Track } from '../src/api.ts';
 import type { JamSocket, JamState } from '../src/jam-connection.ts';
 import { createJamPlayback, initialJam, jamTrack, type ActiveJam, type JamPlaybackTarget } from '../src/jam-playback.ts';
 
@@ -179,4 +179,34 @@ test('play pressed in a paused jam whose connection is gone leaves the sound alo
     controller.setPlaying(true);
     assert.deepEqual([sounding, snapshot?.phase, snapshot?.error], [false, 'reconnecting', 'the jam is reconnecting']);
   } finally { controller.close(); }
+});
+
+test("a jam goes past a track that's gone: the host's player moves on, a guest waits for it", async () => {
+  const gone = { ...track, id: 'trk_gone', record: { ...track.record, uri: track.record.uri + '-gone' } };
+  const refs = [jamTrack(track)!, jamTrack(gone)!, jamTrack({ ...track, id: 'trk_after', record: { ...track.record, uri: track.record.uri + '-after' } })!];
+  for (const did of [host, 'did:plc:guest']) {
+    const socket = new Socket();
+    let snapshot: ActiveJam | undefined, shown: Track[] = [];
+    const target: JamPlaybackTarget = {
+      queue: [], index: 0, current: undefined, ready: true, buffering: false, position: () => 0, playing: () => false,
+      load: async () => true, loaded: async () => {}, seek: async () => {}, play: () => {}, pause: () => {}, setQueue: tracks => { shown = tracks; }, clear: () => {},
+    };
+    const controller = createJamPlayback({ target: () => target, did, socket: () => socket, changed: value => { snapshot = value; },
+      track: async id => { if (id === gone.id) throw new ApiError(404, 'not found'); return { ...track, id, record: { ...track.record, uri: refs.find(ref => ref.id === id)!.uri } }; } });
+    controller.join({ host, key: 'room', admit: async () => ({ ticket: 'ticket', websocketUrl: 'wss://fixture.test' }) });
+    const tick = () => new Promise(resolve => setTimeout(resolve, 5));
+    try {
+      await tick();
+      const state = { epoch: 'room', revision: 1, occurrence: 1, queue: refs, index: 0, playing: true, positionMs: 0, updatedAtMs: Date.now() };
+      socket.state(state);
+      await tick();
+      assert.deepEqual(shown.map(item => item.metadata.title), ['test track', 'unavailable track', 'test track'], 'the rest of the queue still shows');
+      assert.equal(snapshot?.error, undefined);
+      socket.state({ ...state, revision: 2, occurrence: 2, index: 1 });
+      await tick();
+      assert.equal(snapshot?.error, 'this track is unavailable');
+      const selects = socket.sent.map(frame => JSON.parse(frame)).filter(frame => frame.action === 'selectTrack');
+      assert.deepEqual(selects.map(frame => frame.index), did === host ? [2] : []);
+    } finally { controller.close(); }
+  }
 });

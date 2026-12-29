@@ -38,6 +38,7 @@ export async function onlyYouDetail(auth: Auth, rkey: string): Promise<ListDetai
   return spacePlaylists.detail(owner, found, subjects => resolveSubjects(subjects, {
     tracks: uris => api.resolveTracks(uris).then(page => page.data),
     privateTrack: uri => uri.startsWith(prefix) ? music.track(uri.slice(prefix.length)) : Promise.resolve(undefined),
+    own: { listed: `at://${owner}/${config.NSID.track}/`, hidden: prefix },
   }));
 }
 

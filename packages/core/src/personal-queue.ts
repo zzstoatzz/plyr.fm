@@ -21,6 +21,8 @@ export interface PersonalQueueOptions {
   storage: QueueStorage;
   id(): string;
   resolve(ids: string[], signal?: AbortSignal): Promise<{ data: Track[]; missing: string[] }>;
+  /** The signed-in listener's own only-you copy of the track that was at this public id; undefined for anyone else's. */
+  hidden?(id: string): Promise<Track | undefined>;
   changed(state: queue.QueueState<Track>, checkpoint?: QueueCheckpoint): void;
   remote(state: JamState, force: boolean): void;
   error(message: string): void;
@@ -37,6 +39,9 @@ export class PersonalQueue {
   private readonly validated = new Set<string>();
   private readonly requests = new AbortController();
   private readonly missing = new Set<string>();
+  /** The listener's own tracks that are only you now, by the public id their entries still hold. */
+  private readonly hidden = new Map<string, Track>();
+  private readonly standIns = new Map<string, Track>();
   private readonly fetching = new Set<string>();
   private connection?: JamConnection;
   private mutations: QueueMutation[] = [];
@@ -76,7 +81,11 @@ export class PersonalQueue {
     }
     this.initialized = true;
     recordPlayback('queue session started', { synchronized: !!this.options.connect, entries: this.state.entries.length });
-    if (!this.options.connect) return;
+    if (!this.options.connect) {
+      // stand-ins saved in place of a track's details have nothing else to fill them in
+      void this.refill(this.state.entries.filter(entry => entry.track.metadata.title === LOADING).map(entry => entry.track.id));
+      return;
+    }
     const connect = this.options.connect;
     let attempts = 0;
     this.connection = new JamConnection({ ...connect,
@@ -135,20 +144,59 @@ export class PersonalQueue {
 
   remember(tracks: Track[]) {
     if (tracks.some(isPrivateTrack)) throw new PlainError('private tracks stay in the private queue.');
-    for (const track of tracks) { this.cache.set(track.id, track); this.validated.add(track.id); this.missing.delete(track.id); }
+    for (const track of tracks) {
+      if (this.standIns.get(track.id) === track) continue; // drawn in place of a gone track, not news of it
+      this.cache.set(track.id, track); this.validated.add(track.id); this.missing.delete(track.id); this.hidden.delete(track.id); this.standIns.delete(track.id);
+    }
   }
 
   /** An artist changed their tracks or their name: the queue asks for theirs again, and shows what it had until the answer is in. */
   async reread(artist: string) {
-    const ids = [...new Set(this.state.entries.filter(entry => entry.track.artist.did === artist).map(entry => entry.track.id))];
+    await this.refill(this.state.entries.filter(entry => entry.track.artist.did === artist).map(entry => entry.track.id));
+  }
+  private async refill(wanted: string[]) {
+    const ids = [...new Set(wanted)];
     for (let at = 0; at < ids.length; at += 100) {
       const found = await this.options.resolve(ids.slice(at, at + 100), this.requests.signal).catch(() => undefined);
       if (!found || this.closed) return;
       this.remember(found.data);
+      await this.lose(found.missing);
       this.project();
     }
   }
   isMissing(id: string) { return this.missing.has(id); }
+  hiddenCopy(id: string) { return this.hidden.get(id); }
+
+  /**
+   * Nothing is at these public ids. The listener's own track may have become only you: its entry then shows that copy's
+   * title and cover. The entry keeps the public id either way, because the account queue never holds an only-you address.
+   */
+  private async lose(ids: string[]) {
+    const copies = await Promise.all(ids.map(id => this.options.hidden?.(id).catch(() => undefined)));
+    if (this.closed) return;
+    for (const [at, id] of ids.entries()) {
+      const copy = copies[at];
+      if (copy) this.hidden.set(id, copy); else this.hidden.delete(id);
+      this.standIns.delete(id);
+      this.missing.add(id); this.validated.delete(id); this.cache.delete(id);
+    }
+  }
+  /** What became of a track that wouldn't play: it's still listed (or that couldn't be asked), it's the listener's own only-you copy, or it's gone. */
+  async find(id: string): Promise<Track | 'listed' | 'gone'> {
+    const found = await this.options.resolve([id], this.requests.signal).catch(() => undefined);
+    if (this.closed) return 'gone';
+    if (found?.data.length) { this.remember(found.data); this.project(); }
+    if (!(found ? found.missing.includes(id) : this.missing.has(id))) return 'listed';
+    await this.lose([id]);
+    if (!this.closed) this.project();
+    return this.hidden.get(id) ?? 'gone';
+  }
+  private standIn(ref: JamTrack): Track {
+    if (!this.missing.has(ref.id)) return unavailable(ref, false);
+    let track = this.standIns.get(ref.id);
+    if (!track) { track = unavailable(ref, true, this.hidden.get(ref.id)); this.standIns.set(ref.id, track); }
+    return track;
+  }
 
   seed() {
     const state = this.state;
@@ -266,12 +314,26 @@ export class PersonalQueue {
 
   save(position: number, repeat: QueueCheckpoint['repeat'], keepPlaying: boolean) {
     if (this.closed) return;
-    const snapshot: QueueCheckpoint = { version: 1, owner: this.options.owner, updatedAt: Date.now(), state: this.state,
+    const snapshot: QueueCheckpoint = { version: 1, owner: this.options.owner, updatedAt: Date.now(), state: this.hidden.size ? this.withoutHidden() : this.state,
       position: this.state.entries.length ? Math.min(86400, Math.max(0, position)) : 0, repeat, keepPlaying };
     this.checkpoint = snapshot;
     this.writes = this.writes.catch(() => {}).then(() => this.options.storage.save(this.options.owner, snapshot));
     void this.writes.catch(() => this.options.error('could not save your queue'));
     return this.writes;
+  }
+
+  /** An only-you track's title and cover stay out of the saved queue: they are read again from the private space. */
+  private withoutHidden(): queue.QueueState<Track> {
+    return { ...this.state, entries: this.state.entries.map(entry => this.hidden.has(entry.track.id)
+      ? { ...entry, track: unavailable(queueReference(entry.track, entry.key), false) } : entry) };
+  }
+
+  /** Whether every edit made here reached the account queue within `limit`. */
+  async settled(limit = 3_000): Promise<boolean> {
+    for (const until = Date.now() + limit; this.mutations.length || this.storing.length; await new Promise(resolve => setTimeout(resolve, 25))) {
+      if (this.closed || !this.connected || Date.now() > until) return false;
+    }
+    return true;
   }
 
   progress(position: number) {
@@ -357,14 +419,21 @@ export class PersonalQueue {
   }
 
   private project() {
-    if (!this.wire?.personal) return;
+    if (!this.wire?.personal) {
+      if (this.options.connect) return;
+      const entries = this.state.entries.map(entry => ({ entry, track: this.missing.has(entry.track.id) ? this.standIn(queueReference(entry.track, entry.key)) : this.cache.get(entry.track.id) ?? entry.track }));
+      if (entries.every(({ entry, track }) => entry.track === track)) return;
+      this.state = { ...this.state, entries: entries.map(({ entry, track }) => ({ ...entry, track })) };
+      this.options.changed(this.state);
+      return;
+    }
     const wire = this.wire;
     const personal = wire.personal!;
     for (const ref of wire.queue) {
       const track = this.cache.get(ref.id);
       if (track && track.metadata.duration_seconds === null && ref.durationMs > 0) this.cache.set(ref.id, { ...track, metadata: { ...track.metadata, duration_seconds: ref.durationMs / 1000 } });
     }
-    let state: queue.QueueState<Track> = { entries: wire.queue.map(ref => ({ key: ref.key!, track: this.cache.get(ref.id) ?? unavailable(ref, this.missing.has(ref.id)) })),
+    let state: queue.QueueState<Track> = { entries: wire.queue.map(ref => ({ key: ref.key!, track: this.cache.get(ref.id) ?? this.standIn(ref) })),
       index: wire.queue.length ? wire.index : -1, ...(personal.tailKind ? { tail: { from: personal.explicitEnd, kind: personal.tailKind, label: personal.label ?? 'keep playing' } } : {}) };
     for (const mutation of this.mutations) state = this.reduce(state, mutation.intent);
     const chosen = this.chosen ? state.entries.findIndex(entry => entry.key === this.chosen) : -1;
@@ -393,7 +462,8 @@ export class PersonalQueue {
         if (this.closed) return;
         this.hydrateDelay = 3_000;
         this.remember(result.data);
-        for (const id of result.missing) { this.missing.add(id); this.cache.delete(id); }
+        await this.lose(result.missing);
+        if (this.closed) return;
         this.project();
         if (this.wire) this.options.remote(this.wire, false);
       } catch {
@@ -408,10 +478,12 @@ export class PersonalQueue {
   }
 }
 
-/** Stands in for a track whose details are still on their way, or that is gone. */
-function unavailable(ref: JamTrack, gone: boolean): Track {
+const LOADING = 'loading…';
+
+/** Stands in for a track whose details are still on their way, or that is gone; `copy` is where its artist can still read it. */
+export function unavailable(ref: JamTrack, gone: boolean, copy?: Track): Track {
   const parts = ref.uri.slice(5).split('/');
   return { object: 'track', id: ref.id, record: { uri: ref.uri, cid: ref.cid, revision: null, collection: parts[1] ?? '', rkey: parts[2] ?? '' },
-    metadata: { title: gone ? 'unavailable track' : 'loading…', description: null, album: null, duration_seconds: ref.durationMs / 1000, created_at: '' },
-    artist: { did: parts[0] ?? '', profile: { handle: '', display_name: '', avatar_url: null } }, media: {}, access: { visibility: 'public' }, metrics: { play_count: 0, like_count: 0 } };
+    metadata: { title: copy?.metadata.title ?? (gone ? 'unavailable track' : LOADING), description: null, album: null, duration_seconds: ref.durationMs / 1000, created_at: '' },
+    artist: copy?.artist ?? { did: parts[0] ?? '', profile: { handle: '', display_name: '', avatar_url: null } }, media: copy?.media ?? {}, access: { visibility: 'public' }, metrics: { play_count: 0, like_count: 0 } };
 }

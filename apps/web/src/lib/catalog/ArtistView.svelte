@@ -54,7 +54,7 @@
 	// your only-you playlists, on your own page for you alone; never part of what visitors see or count
 	let hidden = $state.raw(onlyYou.snapshot(auth.getAuth().did, auth.getAuth().playlistSpaces));
 	let retriedMetrics = $state.raw<Promise<Metrics>>();
-	const name = $derived(artist.display_name?.trim() || artist.handle || artist.did);
+	const name = $derived(artist.display_name?.trim() || artist.handle || 'unknown artist');
 	const owner = $derived(account.did === artist.did);
 	const reportable = $derived(!!account.agent && !owner);
 	let reporting = $state(false);

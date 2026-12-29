@@ -15,7 +15,12 @@ export interface PersonalPlaybackTarget {
   ready: boolean;
   position(): number;
   playing(): boolean;
-  load(tracks: Track[], index: number): Promise<boolean>;
+  /** 'gone' when nothing is at the track's address: the player says nothing then, the queue goes on or says so. */
+  load(tracks: Track[], index: number): Promise<boolean | 'gone'>;
+  /** Plays the listener's only-you track from `seconds` on the player those have, with this queue waiting until `goOn`. */
+  visit?(track: Track, seconds: number): void;
+  /** Another device plays the queue now: the visit is over, and the player shows the queue again. */
+  endVisit?(): void;
   loaded(): Promise<void>;
   /** Gets the track's audio ready at `seconds` without a sound or a sign of it, so a `load` that follows has it at once.
    *  Asked again as the sound moves on where it plays. */
@@ -36,6 +41,8 @@ export interface PersonalPlaybackTarget {
   error(message: string): void;
 }
 
+const GONE = 'this track is unavailable';
+
 export type QueueSeed = ReturnType<PersonalQueue['seed']>;
 
 export interface PersonalPlaybackAccount {
@@ -51,6 +58,8 @@ interface Options {
   storage: QueueStorage;
   id(): string;
   resolve(ids: string[], signal?: AbortSignal): Promise<{ data: Track[]; missing: string[] }>;
+  /** The signed-in listener's own only-you copy of the track that was at this public id. */
+  hidden?(id: string): Promise<Track | undefined>;
   recent(cursor?: string, signal?: AbortSignal): Promise<Page<Track>>;
   consumeLogin(): boolean;
   socket: NonNullable<JamConnectionOptions['socket']>;
@@ -127,6 +136,7 @@ export function createPersonalPlayback(options: Options) {
   const client = options.id();
   let generation = 0;
   let loaded = '';
+  let visiting = false; // the player those have plays the only-you track this queue waits at
   let synchronization = 0;
   let source = '';
   // A play made before the account queue starts would otherwise hold the loading state until it does, however long that takes.
@@ -136,7 +146,8 @@ export function createPersonalPlayback(options: Options) {
     update('waiting', false);
     playback().setQueue(tracks, at);
     void playback().load(tracks, at).then(async ready => {
-      if (!ready) return;
+      if (ready === 'gone') playback().error(GONE);
+      if (ready !== true) return;
       const position = takeDrag();
       if (position !== undefined) { await playback().loaded(); await playback().seek(position); }
       playback().play();
@@ -207,7 +218,21 @@ export function createPersonalPlayback(options: Options) {
     opening = ''; ahead = undefined; sought = undefined; steered = undefined; arriving = ''; deferred = undefined; update('restoredPosition', earlyDrag); update('keepPlaying', undefined);
     let skipped = ''; const skip = (reason: string) => { if (reason !== skipped) recordPlayback('queue apply skipped', { reason }); skipped = reason; };
 
+    let passing = '';
+    /** The account queue is playing an entry here whose track isn't at its address. */
+    async function passOver(wire: JamState) {
+      const key = playOf(wire);
+      if (passing === key) return;
+      passing = key;
+      const { entries, index } = current.state;
+      const request = synchronization;
+      const here = () => !stale() && request === synchronization && !!current.wire && playOf(current.wire) === key && !(playback().suspended || held);
+      if (!await lost(current, entries, index, 1, here) && here()) current.command({ action: 'pause' });
+      if (passing === key) passing = '';
+    }
+
     async function apply(wire: JamState, force: boolean) {
+      if (visiting && !stale() && wire.playing && wire.personal?.output && wire.personal.output.clientId !== client) { visiting = false; playback().endVisit?.(); }
       if (stale() || importing || (playback().suspended || held) || !wire.personal) return skip(stale() ? 'stale' : importing ? 'importing' : held ? 'held' : playback().suspended ? 'suspended' : 'not personal');
       if (ahead) return skip('playing ahead of the queue'); // `heard` hands the queue on once it has the press
       if (pressed) return skip('pending play'); // its own answer settles it
@@ -243,9 +268,14 @@ export function createPersonalPlayback(options: Options) {
       playback().setRepeat(current.setting('setRepeat')?.repeat ?? wire.personal.repeat);
       if (!mine) playback().pause();
       const ref = wire.queue[wire.index];
-      const track = ref && current.cache.get(ref.id);
+      // audio that was here before its track moved goes on: only a new start needs the address
+      const here = ref && current.isMissing(ref.id) && loaded === playOf(wire) && playback().ready ? playback().current : undefined;
+      const track = ref && (current.cache.get(ref.id) ?? (here?.id === ref.id ? here : undefined));
       if (!ref || !track) {
-        if (ref && current.isMissing(ref.id)) { playback().error('this track is unavailable'); if (mine && wire.playing) current.command({ action: 'pause' }); }
+        if (ref && current.isMissing(ref.id)) {
+          if (mine && wire.playing) { if (arriving !== ref.key) void passOver(wire); }
+          else if (!current.hiddenCopy(ref.id)) playback().error(GONE);
+        }
         return skip(!ref ? 'no entry' : current.isMissing(ref.id) ? 'track missing' : 'track not resolved yet');
       }
       // while another device plays, the clock here runs on its own (hasRemoteClock); a paused one holds still
@@ -284,7 +314,9 @@ export function createPersonalPlayback(options: Options) {
         update('restoredPosition', position);
         if (newSource) {
           const tracks = current.state.entries.map(entry => entry.track);
-          if (!await playback().load(tracks, current.state.index)) return;
+          const ready = await playback().load(tracks, current.state.index);
+          if (ready === 'gone' && !stale() && request === synchronization) void passOver(wire);
+          if (ready !== true) return;
           await playback().loaded();
           if (request === synchronization) unheard = '';
         }
@@ -387,6 +419,7 @@ export function createPersonalPlayback(options: Options) {
         }
       },
       remote: (state, force) => { if (!stale()) { update('remote', state); update('keepPlaying', keepPlaying()); void apply(state, force); } },
+      hidden: options.hidden,
       ...(auth.did && join ? { connect: { socket: options.socket, admit: () => {
         resuming = owned && playback().playing() && !(playback().suspended || held);
         return join(client, current.wire ? undefined : { ...current.seed(), playing: adopting && playback().playing() }, resuming);
@@ -600,8 +633,10 @@ export function createPersonalPlayback(options: Options) {
     pausedHere = false;
     const request = ++synchronization;
     const active = () => request === synchronization && live(current);
-    void playback().load(current.state.entries.map(entry => entry.track), current.state.index).then(async ready => {
-      if (!ready || !active()) return;
+    const { entries, index } = current.state;
+    void playback().load(entries.map(entry => entry.track), index).then(async ready => {
+      if (ready === 'gone' && active()) { await lost(current, entries, index, 1, active); return; }
+      if (ready !== true || !active()) return;
       await playback().loaded();
       if (!active()) return;
       unheard = '';
@@ -746,13 +781,16 @@ export function createPersonalPlayback(options: Options) {
   /** The queue on screen: a press it has yet to answer included. */
   function showing(current: PersonalQueue) { return pressed || ahead ? snapshot.state : current.state; }
   /** Loads and plays an entry on this device without waiting for the account queue. */
-  function playHere(entries: queue.QueueEntry<Track>[], at: number) {
-    const { key } = entries[at];
+  function playHere(entries: queue.QueueEntry<Track>[], at: number, step = 1) {
+    const { key, track } = entries[at];
     const arrival = ++arrivals, here = () => arriving === key && arrival === arrivals;
     synchronization++;
     loaded = '';
     arriving = unheard = key;
-    void playback().load(entries.map(entry => entry.track), at).then(async ready => {
+    void playback().load(entries.map(entry => entry.track), at).then(async answer => {
+      if (answer === 'gone' && here() && session && await lost(session, entries, at, step, here)) return;
+      const ready = answer === true;
+      if (ready && session?.isMissing(track.id)) void session.find(track.id); // it's back: its name shows again
       while (ready && here() && sought?.key === key) {
         const { position } = sought;
         await playback().loaded();
@@ -778,10 +816,94 @@ export function createPersonalPlayback(options: Options) {
       playback().error(sayFailure(error, 'could not start playback'));
     });
   }
+  /**
+   * An entry that was to play here has nothing at its address. The listener's own track may only have become only you: it
+   * plays on the player those have, and the queue waits at the entry. Anyone else's is passed over, the way they were going.
+   * False when there was nowhere to go, which it has said.
+   */
+  async function lost(current: PersonalQueue, entries: queue.QueueEntry<Track>[], at: number, step: number, here: () => boolean): Promise<boolean> {
+    const { id } = entries[at].track, missing = current.isMissing(id);
+    const found = await current.find(id);
+    if (!here()) return true;
+    if (found === 'listed' && missing) { // it was gone, and it's back
+      if (current.synchronized) goAhead(current, showing(current), at); else playHere(current.state.entries, at, step);
+      return true;
+    }
+    if (found === 'listed') { playback().error('could not play this track. try again.'); return false; }
+    return follow(current, at, step, here, found);
+  }
+  async function follow(current: PersonalQueue, at: number, step: number, here: () => boolean, found: Track | 'gone', position = 0): Promise<boolean> {
+    if (found !== 'gone' && playback().visit) {
+      if (pausedHere) return false; // paused while it was looked for
+      arriving = opening = ''; ahead = undefined; sought = undefined; update('restoredPosition', undefined);
+      playback().visit!(found, position);
+      visiting = held;
+      return true;
+    }
+    const past = () => { const count = showing(current).entries.length; return step < 0 && at > 0 ? at - 1 : at + 1 < count ? at + 1 : -1; };
+    if (past() < 0) { await ensureContinuation(); if (!here()) return true; }
+    const to = past();
+    if (to < 0 || pausedHere) { playback().error(GONE); return false; }
+    select(to);
+    return true;
+  }
+  /**
+   * The sound here stopped partway, or wouldn't start: its track may have moved while its audio was still coming in. Then
+   * your own goes on from the same place and anyone else's is passed over. False when the track is still where it was, so
+   * the player says what went wrong.
+   */
+  async function brokeOff(position: number): Promise<boolean> {
+    const current = session;
+    if (!current || playback().suspended || held || pausedHere) return false;
+    const { entries, index } = showing(current), entry = entries[index], request = playRequest;
+    if (!entry || playback().current?.id !== entry.track.id) return false;
+    const here = () => live(current) && request === playRequest && !playback().suspended && !held && showing(current).entries[index]?.key === entry.key;
+    const found = await current.find(entry.track.id);
+    if (!here()) return true;
+    if (found === 'listed') return false;
+    await follow(current, index, 1, here, found, position);
+    return true;
+  }
+  /** Back from an only-you track the queue waited for: on to the entry after it, or the one before. */
+  async function goOn(step: 1 | -1) {
+    const current = session;
+    if (!current) return;
+    const request = playRequest;
+    const following = () => {
+      const { entries, index } = showing(current);
+      if (step < 0) return Math.max(0, index - 1);
+      return index + 1 < entries.length ? index + 1 : playback().repeat === 'all' && entries.length > 1 ? 0 : -1;
+    };
+    if (following() < 0) await ensureContinuation(true);
+    if (request !== playRequest || !live(current) || playback().suspended || held) return;
+    const at = following();
+    if (at >= 0 && at < showing(current).entries.length) select(at);
+  }
+  /** Plays a track in the queue as it stands, right after the entry it's at, instead of starting a new queue from it. */
+  async function playAmong(track: Track, { position = 0, playing = true } = {}) {
+    const begin = (start: () => void) => { start(); if (!playing) pausedHere = true; if (position > 0) seek(position); };
+    const current = session;
+    if (!current?.initialized || source !== (options.account().did ?? 'anonymous') || current.state.index < 0) { begin(() => play(track)); return; }
+    const request = playRequest;
+    const existing = current.state.entries.findIndex(entry => entry.track.id === track.id);
+    const key = existing < 0 ? options.id() : current.state.entries[existing].key;
+    remember([track]);
+    if (existing < 0) {
+      const before = current.state.entries[current.state.index + 1]?.key;
+      await current.editMany([{ action: 'enqueue', entry: queueReference(track, key) },
+        ...(before ? [{ action: 'moveEntry' as const, entryKey: key, beforeKey: before }] : [])]);
+      // the account queue can only be sent to an entry it already has
+      await current.settled();
+    }
+    if (request !== playRequest || !live(current)) return;
+    const at = showing(current).entries.findIndex(entry => entry.key === key);
+    begin(() => { if (at >= 0) select(at, playing); else play(track); });
+  }
   /** Plays an entry of `state` here at once. The account queue hears of it now, or as soon as it is back: the sound on
    *  this device never waits for an answer. */
   function goAhead(current: PersonalQueue, state: queue.QueueState<Track>, at: number, context?: NonNullable<typeof ahead>['context']) {
     const { key } = state.entries[at];
+    const step = at < showing(current).index ? -1 : 1;
     const telling = !!ahead && !context;
     playRequest++; replaying = 0; pressed = undefined; update('waiting', false);
     if (telling && ahead) ahead.key = key; else ahead = { key, context };
@@ -789,7 +911,7 @@ export function createPersonalPlayback(options: Options) {
     opening = key; update('restoredPosition', 0); // the player still reads the track before until this one is here
     update('elsewhere', undefined);
     put({ ...state, index: at });
-    playHere(state.entries, at);
+    playHere(state.entries, at, step);
     if (!telling && current.online) void heard(current, ahead);
   }
   /** The sound already here goes on by itself until the account queue is back to hear of it. */
@@ -920,7 +1042,7 @@ export function createPersonalPlayback(options: Options) {
     const same = entry.key === state.entries[state.index]?.key;
     if (!elsewhere) { pausedHere = false; forget(); }
     sought = undefined;
-    if (!current.synchronized) { local({ ...current.state, index: at }); playHere(current.state.entries, at); return; }
+    if (!current.synchronized) { const step = at < current.state.index ? -1 : 1; local({ ...current.state, index: at }); playHere(current.state.entries, at, step); return; }
     if (!elsewhere) {
       pausedHere = !playing;
       if (same && !ahead && playback().ready) { command({ action: playing ? 'play' : 'pause' }); return; }
@@ -965,7 +1087,7 @@ export function createPersonalPlayback(options: Options) {
   }
 
   function restore() {
-    held = false;
+    held = visiting = false;
     const current = session;
     if (!current) return;
     playback().setQueue(current.state.entries.map(entry => entry.track), current.state.index);
@@ -989,6 +1111,6 @@ export function createPersonalPlayback(options: Options) {
     clear: () => edit({ action: 'clearPicks' }),
     shuffle: () => { const current = session; if (current && queue.canShuffle(current.state)) edit({ action: 'shufflePicks', queue: queue.shuffleChosen(current.state).entries.slice(current.state.index + 1, queue.chosenEnd(current.state)).map(entry => queueReference(entry.track, entry.key)) }); },
     setRepeat: (repeat: QueueCheckpoint['repeat']) => { playback().setRepeat(repeat); edit({ action: 'setRepeat', repeat }); },
-    suspend, restore,
+    suspend, restore, goOn, playAmong, brokeOff,
   };
 }

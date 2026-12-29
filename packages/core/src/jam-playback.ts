@@ -1,5 +1,7 @@
 import { PlainError, sayFailure } from './plain-error.ts';
 import type { Track } from './api.ts';
+import { notThere } from './moved-track.ts';
+import { unavailable } from './personal-queue.ts';
 import { JamConnection, jamPosition, type JamConnectionOptions, type JamIntent, type JamLook, type JamPeople, type JamPhase, type JamQueueEdit, type JamState, type JamTrack } from './jam-connection.ts';
 
 export interface JamPlaybackTarget {
@@ -10,7 +12,8 @@ export interface JamPlaybackTarget {
   buffering: boolean;
   position(): number;
   playing(): boolean;
-  load(tracks: Track[], index: number): Promise<boolean>;
+  /** 'gone' when nothing is at the track's address: the player says nothing then, the jam goes on or says so. */
+  load(tracks: Track[], index: number): Promise<boolean | 'gone'>;
   loaded(): Promise<void>;
   seek(seconds: number): Promise<void>;
   play(): void;
@@ -115,7 +118,8 @@ export function createJamPlayback(options: JamPlaybackOptions) {
         for (;;) {
           const at = cursor++;
           if (at >= tracks.length || version !== stateVersion) return;
-          tracks[at] = await trackFor(state.queue[at]);
+          const ref = state.queue[at];
+          tracks[at] = await trackFor(ref).catch(failure => { if (notThere(failure)) return unavailable(ref, true); throw failure; });
         }
       }));
       if (version === stateVersion && connection === session) target().setQueue(tracks, state.index);
@@ -162,7 +166,9 @@ export function createJamPlayback(options: JamPlaybackOptions) {
           const changed = occurrence !== `${work.state.epoch}/${work.state.occurrence}` || target().current?.id !== track.id;
           if (changed || !target().ready) {
             occurrence = `${work.state.epoch}/${work.state.occurrence}`;
-            if (!await target().load([track], 0)) { if (request === generation && connection === session) update({ pendingSeekMs: undefined }); continue; }
+            const loaded = await target().load([track], 0);
+            if (loaded === 'gone') { if (request === generation && connection === session) passOver(connection, work.version); continue; }
+            if (!loaded) { if (request === generation && connection === session) update({ pendingSeekMs: undefined }); continue; }
             await target().loaded();
           }
           if (request !== generation || connection !== session || !sameOccurrence()) continue;
@@ -184,10 +190,21 @@ export function createJamPlayback(options: JamPlaybackOptions) {
           else if (!desired) target().pause();
           void hydrateQueue(connection.state!, work.version, connection);
         } catch (failure) {
-          if (request === generation && connection === session) update({ error: sayFailure(failure, 'could not play this jam'), pendingSeekMs: undefined });
+          if (request !== generation || connection !== session) continue;
+          if (notThere(failure)) passOver(connection, work.version);
+          else update({ error: sayFailure(failure, 'could not play this jam'), pendingSeekMs: undefined });
         }
       }
     } finally { if (synchronizationId === synchronization) synchronizing = false; }
+  }
+
+  /** Nothing is at the current track's address. The host's player moves the room on; everyone else waits for that. */
+  function passOver(connection: JamConnection, version: number) {
+    const state = connection.state!;
+    target().pause();
+    update({ error: 'this track is unavailable', pendingSeekMs: undefined });
+    void hydrateQueue(state, version, connection);
+    if (active?.canSeek && state.playing && state.index + 1 < state.queue.length) connection.command({ action: 'selectTrack', index: state.index + 1 }, state);
   }
 
   function disconnect() {
@@ -215,7 +232,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     if (restore && solo?.queue[solo.index]) {
       const request = generation;
       void target().load(solo.queue, solo.index).then(async loaded => {
-        if (!loaded || session || request !== generation) return;
+        if (loaded !== true || session || request !== generation) return;
         await target().loaded();
         if (!session && request === generation) { await target().seek(solo.position); target().pause(); }
       }).catch(() => undefined);

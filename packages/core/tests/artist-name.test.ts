@@ -21,7 +21,7 @@ test('the saved name stands in only when the account has no name of its own', ()
   for (const unnamed of ['', '  ', 'jonesy.test', 'Jonesy.test', did]) assert.equal(artistName(by(unnamed, 'Olēka')), 'Olēka');
   assert.equal(artistName(by('handle.invalid', 'Olēka', 'handle.invalid')), 'Olēka');
   assert.equal(artistName(by('jonesy.test', null)), 'jonesy.test');
-  assert.equal(artistName(by('', ' ', '')), did);
+  assert.equal(artistName(by('', ' ', '')), 'unknown artist', 'an account id is never shown as a name');
 });
 
 test('what leaves plyr.fm carries the current name too', () => {

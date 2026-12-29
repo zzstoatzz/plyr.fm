@@ -1,3 +1,4 @@
+import { catalogRevision } from './catalog/changes.ts';
 import { PlainError } from './plain-error.ts';
 import type { Agent, Auth, Did } from './auth-state.ts';
 import { didDocument, pdsEndpoint } from './identity.ts';
@@ -59,7 +60,7 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 	const credentials = new WeakMap<Agent, Map<string, Promise<Credential>>>();
 	// a resolved source (credential + verified record) per track, kept while its credential lasts, so a press on a
 	// track that was resolved ahead (on screen, next in the queue) only has to fetch the audio
-	const resolved = new WeakMap<Agent, Map<string, { pending: Promise<GatedAudioSource>; until: number; refused: boolean }>>();
+	const resolved = new WeakMap<Agent, Map<string, { pending: Promise<GatedAudioSource>; until: number; refused: boolean; revision: number }>>();
 
 	async function mint(agent: Agent, space: string, authorityPds: string, transport: SpaceAudioTransport<Key>): Promise<Credential> {
 		const delegation = await agent.handle(spaceXrpcPath('com.atproto.space.getDelegationToken', { space }), { method: 'GET' });
@@ -128,9 +129,11 @@ export function createGatedAudio<Key extends SpaceKey, RecordValue extends Recor
 			resolved.set(agent, cache);
 		}
 		const kept = cache.get(address);
+		// a change to its artist's tracks may have moved this one out of its space
+		const revision = catalogRevision(fromSpaceWire(address).split('/')[2] ?? '', 'tracks');
 		// a press asks again after a refusal: the listener may have just bought it
-		if (kept && kept.until > Date.now() && !(press && kept.refused)) return kept.pending;
-		const entry = { pending: resolveFresh(address, auth, transport), until: Date.now() + 60_000, refused: false };
+		if (kept && kept.revision === revision && kept.until > Date.now() && !(press && kept.refused)) return kept.pending;
+		const entry = { pending: resolveFresh(address, auth, transport), until: Date.now() + 60_000, refused: false, revision };
 		cache.set(address, entry);
 		entry.pending.then(source => { entry.until = source.expires - 60_000; }, error => {
 			if (cache.get(address) !== entry) return;
