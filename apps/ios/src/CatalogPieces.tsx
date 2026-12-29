@@ -241,20 +241,24 @@ export function Cover({ uri, size = 48, round = false, radius = 8, instant = fal
 export function Row({
   title, subtitle, meta, image, href, onPress, action, round = false, onNavigate, rowRef, explicit = false,
 }: {
-  title: string; explicit?: boolean; subtitle?: string | null; meta?: string; image?: string | null; action?: ReactNode; round?: boolean; onNavigate?: () => void;
+  title: string; explicit?: boolean; subtitle?: string | null; meta?: ReactNode; image?: string | null; action?: ReactNode; round?: boolean; onNavigate?: () => void;
   rowRef?: Ref<ViewInstance>;
 } & ({ href: Href; onPress?: never } | { href?: never; onPress: () => void })) {
   const colors = useAppearance();
   const compact = useContext(CompactRows);
-  const body = <Pressable accessibilityRole={href ? 'link' : 'button'} onPress={href ? onNavigate : onPress} style={styles.rowLink}>
+  const role = href ? 'link' : 'button';
+  // a row whose meta has its own controls lets VoiceOver reach them: the words are the row's link, not the whole row
+  const body = <Pressable accessible={!meta} accessibilityRole={role} onPress={href ? onNavigate : onPress} style={styles.rowLink}>
     <Cover uri={image} round={round} size={compact ? 32 : 48} />
     <View style={styles.rowText}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Text numberOfLines={1} style={[styles.rowTitle, { flexShrink: 1, color: colors.text, fontFamily: colors.fontFamily, fontSize: (compact ? 14 : 16) * colors.scale }]}>{title}</Text>
-        {explicit && <ExplicitMark size={compact ? 12 : 14} />}
+      <View accessible={!!meta} accessibilityRole={meta ? role : undefined} style={{ gap: 3 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text numberOfLines={1} style={[styles.rowTitle, { flexShrink: 1, color: colors.text, fontFamily: colors.fontFamily, fontSize: (compact ? 14 : 16) * colors.scale }]}>{title}</Text>
+          {explicit && <ExplicitMark size={compact ? 12 : 14} />}
+        </View>
+        {subtitle ? <Text numberOfLines={1} style={{ color: colors.muted, fontFamily: colors.fontFamily, fontSize: (compact ? 12.5 : 14) * colors.scale }}>{subtitle}</Text> : null}
       </View>
-      {subtitle ? <Text numberOfLines={1} style={{ color: colors.muted, fontFamily: colors.fontFamily, fontSize: (compact ? 12.5 : 14) * colors.scale }}>{subtitle}</Text> : null}
-      {meta ? <Text numberOfLines={1} style={{ color: colors.faint, fontFamily: colors.fontFamily, fontSize: 12 * colors.scale }}>{meta}</Text> : null}
+      {meta}
     </View>
   </Pressable>;
   return <View ref={rowRef} style={compact ? styles.compactRow : [styles.row, cardSurface(colors)]}>

@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
-import { artistName, Cover, trackMeta, type Play } from './CatalogPieces';
+import { artistName, Cover, type Play } from './CatalogPieces';
 import { cardSurface } from './materials';
 import { Text } from './Text';
 import { TrackMenu } from './TrackMenu';
@@ -15,7 +15,7 @@ import { PlayingArtworkOverlay } from './PlayingWave';
 import { useTrackPlayback } from './playback-context';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useTrackPress } from './TrackPress';
-import { useTrackLike } from './likes';
+import { TrackStats } from './TrackLikes';
 import { ExplicitMark } from './ExplicitMark';
 import { isExplicit } from '@plyr/next-core/content-labels';
 
@@ -23,7 +23,6 @@ export function HomeTrackRow({ track, tracks, onPlay, returnTo = '/', height }: 
   const theme = useAppearance();
   const { playing, toggle } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track, returnTo);
-  const { count } = useTrackLike(track);
   return <View testID="home-track-row" style={{ height, paddingBottom: 8 }}><GestureDetector gesture={hold}><View ref={row} style={[styles.row, cardSurface(theme)]}>
     <Pressable testID="track-play-control" accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${track.metadata.title}`} onPress={() => toggle(() => onPlay(track, tracks))}
       style={({ pressed }) => [StyleSheet.absoluteFill, { borderRadius: 8, backgroundColor: pressed ? theme.hover : 'transparent' }]} />
@@ -34,7 +33,7 @@ export function HomeTrackRow({ track, tracks, onPlay, returnTo = '/', height }: 
     <View pointerEvents="box-none" style={styles.meta}>
       <Link href={`/track/${track.id}`} asChild><Pressable accessibilityRole="link" accessibilityLabel={`Track details: ${track.metadata.title}`} style={styles.titleLink}><Text numberOfLines={1} style={{ flexShrink: 1, color: theme.text, fontSize: 15 * theme.scale, fontWeight: '600' }}>{track.metadata.title}</Text>{isExplicit(track) && <ExplicitMark />}</Pressable></Link>
       <Link href={`/u/${encodeURIComponent(track.artist.profile.handle || track.artist.did)}`} asChild><Pressable accessibilityRole="link" style={styles.link}><Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13 * theme.scale }}>{artistName(track)}</Text></Pressable></Link>
-      <View pointerEvents="none"><Text numberOfLines={1} style={{ color: theme.faint, fontSize: 12 * theme.scale }}>{trackMeta(track, count)}</Text></View>
+      <TrackStats track={track} returnTo={returnTo} />
     </View>
     <HomeTrackActions track={track} returnTo={returnTo} />
     {menu}

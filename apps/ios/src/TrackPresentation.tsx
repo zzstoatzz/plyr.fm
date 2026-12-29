@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
   page: { width: '100%', maxWidth: 640, alignSelf: 'center', alignItems: 'center', paddingTop: 16, paddingBottom: 20, gap: 18 },
   identity: { width: '100%', alignItems: 'center', gap: 4 },
   byline: { maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6 },
-  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: 320 },
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: 380 },
   tags: { alignSelf: 'stretch', marginVertical: -6 },
   stats: { minHeight: 22, alignItems: 'center', marginTop: -8 },
   utilities: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 28, rowGap: 12 },
