@@ -24,7 +24,7 @@ const STAYS = 3_000, AT_MOST = 6_000;
  *  coming in one after another don't keep it there. */
 export const noteStays = (since: number, now: number) => Math.max(0, Math.min(STAYS, since + AT_MOST - now));
 
-/** How many views of a jam's people are on screen, so an arrival is only told where nobody can see it happen. */
+/** How many pages of the jam you're in are on screen, so an arrival is only told where nobody can see it happen. */
 let shown = 0;
 export const peopleShown = {
   get any() { return shown > 0; },

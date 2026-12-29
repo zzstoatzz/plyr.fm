@@ -8,7 +8,7 @@ import { JAM_SPACE, JAM_COORDINATOR_URL, JAM_SERVICE_AUDIENCE, JAM_JOIN_METHOD }
 
 export type { InitialJam } from '@plyr/next-core/jam-space';
 
-export const { jamSpace, joinJam } = createJamSpace<P256Keypair, LexMap>({ JAM_SPACE, JAM_COORDINATOR_URL, JAM_SERVICE_AUDIENCE, JAM_JOIN_METHOD }, {
+export const { jamSpace, joinJam, atTheDoor } = createJamSpace<P256Keypair, LexMap>({ JAM_SPACE, JAM_COORDINATOR_URL, JAM_SERVICE_AUDIENCE, JAM_JOIN_METHOD }, {
   isSpaceAtUriString, createSpaceSigHeaders, encapsulate, formatMacRequest, parseSpaceToken,
   RECORD_MAC_PROFILE, verifyRecord, isCid, isLexMap, lexParse
 });

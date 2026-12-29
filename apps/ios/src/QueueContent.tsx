@@ -54,7 +54,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
         <View style={styles.header}>
           <Heading>now playing</Heading>
           <View style={styles.actions}>
-            {(player.jam || !player.privatePlayback && !player.live) && <IconButton label={player.jam ? 'Open jam' : 'Start a jam'} selected={!!player.jam} onPress={() => setDialog('jam')}>
+            {(player.jam || !player.privatePlayback && !player.live) && <IconButton label={player.jam ? 'Open jam' : 'Start a jam'} selected={!!player.jam} onPress={() => { if (player.jam) router.push(`/jam/${encodeURIComponent(`${player.jam.host}~${player.jam.key}`)}`); else setDialog('jam'); }}>
               {player.jam ? <Users size={20} color={theme.accent} /> : <UsersPlus size={20} color={theme.text} />}
             </IconButton>}
             <IconButton label={`Repeat: ${player.repeat}`} disabled={!!player.jam} selected={player.repeat !== 'off'}

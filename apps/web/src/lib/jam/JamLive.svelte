@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { trackArtwork } from '@plyr/next-core/artwork';
+	import { peopleShown } from '@plyr/next-core/jam-arrivals';
 	import { whoCanJoin } from '@plyr/next-core/jam-hosting';
 	import { auth } from '$lib/auth';
 	import { faces, lookUp } from '$lib/account/faces.svelte';
@@ -35,6 +36,7 @@
 	let alone = $state.raw<string[]>();
 	$effect(() => { if (jam.here && !crowd) alone = jam.here.people; });
 	$effect(() => { if (!hosting) lookUp(jam.host); });
+	onMount(() => peopleShown.mount());
 	onMount(() => auth.subscribe(() => { me = auth.getAuth().did; }));
 
 	function showQueue() {

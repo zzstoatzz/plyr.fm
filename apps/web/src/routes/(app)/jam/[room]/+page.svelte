@@ -178,7 +178,7 @@
 			if (account.did) await login(account.did, false, joinAfterLogin ? loginReturn : link);
 		}, 'couldn’t open sign-in. try again.')}>allow jams</button>
 	{:else}
-		<button class="hero-pill primary" type="button" disabled={busy} onclick={enter}>{busy ? 'joining…' : host ? 'back to your jam' : 'join'}</button>
+		<button class="hero-pill" class:primary={!uninvited} type="button" disabled={busy} onclick={enter}>{busy ? 'joining…' : host ? 'back to your jam' : uninvited ? 'check again' : 'join'}</button>
 	{/if}
 	{#if failure}<p role="alert">{failure}</p>{/if}
 </JamInvite>

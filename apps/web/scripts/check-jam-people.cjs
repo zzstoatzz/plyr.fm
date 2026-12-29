@@ -104,6 +104,11 @@ async function main() {
     const link = new URL(await host.page.evaluate(() => navigator.clipboard.readText()));
     assert.match(link.pathname, /^\/jam\//);
 
+    // alone on the jam's page, the first to join lands there: no note about it on top
+    await host.page.keyboard.press('Escape');
+    await host.page.getByRole('button', { name: 'Open jam', exact: true }).first().click();
+    await host.page.getByText('nobody else is here yet.').waitFor();
+    await host.page.evaluate(() => { window.notes = 0; new MutationObserver(() => { if (document.querySelector('.arrival')) window.notes++; }).observe(document.body, { childList: true, subtree: true }); });
     await Promise.all([guest, stranger].map(({ page }) => page.goto(link.href)));
     await guest.page.getByRole('heading', { name: 'ana’s jam' }).waitFor();
     assert.equal(await guest.page.getByText(/playing now|listening together/).count(), 0, 'signed out, the invite only says whose jam it is');
@@ -113,6 +118,8 @@ async function main() {
     }));
     await guest.page.getByText('ana is hosting', { exact: true }).waitFor();
     await sounding(guest.page);
+    await host.page.getByRole('list', { name: '2 in this jam' }).waitFor();
+    assert.equal(await host.page.evaluate(() => window.notes), 0, 'the jam’s page shows who came, so no note covers it');
     console.log('invited guest joined from the link and hears the jam, on another server');
     await stranger.page.getByRole('alert').getByText('check that the host invited this account.').waitFor();
     await stranger.page.reload();
@@ -120,14 +127,14 @@ async function main() {
     assert.equal(await stranger.page.getByText('playing now').count(), 0, 'nobody uninvited learns what’s on');
     console.log('someone uninvited was kept out');
 
-    await sheet.getByRole('button', { name: 'invite someone' }).click();
+    await host.page.getByRole('button', { name: 'invite', exact: true }).click();
     await sheet.getByRole('button', { name: 'let anyone with the link join' }).click();
     await sheet.getByText('anyone with the link can join', { exact: true }).waitFor();
     await stranger.page.reload();
     await stranger.page.getByText('2 people are listening together').waitFor();
     await stranger.page.getByText('playing now').waitFor();
     console.log('at the door: who is there and what is on, only for someone let in');
-    await stranger.page.getByRole('button', { name: 'join', exact: true }).click();
+    await stranger.page.getByRole('button', { name: /^(join|check again)$/ }).click();
     await stranger.page.getByText('ana is hosting', { exact: true }).waitFor();
     await sounding(stranger.page);
     console.log('they joined once the jam was public');

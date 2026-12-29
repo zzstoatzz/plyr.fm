@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import type { JamPeople } from '@plyr/next-core/jam-connection';
-	import { peopleShown } from '@plyr/next-core/jam-arrivals';
 	import { faceSpots, faceTint } from '@plyr/next-core/jam-faces';
 	import { faces, lookUp } from '$lib/account/faces.svelte';
 	import Artwork from '$lib/ui/Artwork.svelte';
@@ -15,7 +13,6 @@
 	const shape = $derived(faceSpots(people.length + (more > 0 ? 1 : 0), width, height));
 	const nameOf = (did: string) => did === me ? 'you' : faces[did]?.name ?? '';
 	$effect(() => { for (const did of people) lookUp(did); });
-	onMount(() => peopleShown.mount());
 </script>
 
 <ul bind:clientWidth={width} bind:clientHeight={height} style:--size="{shape.size}px" aria-label="{here.count} in this jam">
@@ -26,7 +23,7 @@
 				<div class="person" class:big={shape.size > 220}>
 					{#if faces[did]?.avatar}<span class="glow" aria-hidden="true"><Artwork src={faces[did].avatar} fallbackIcon="user" eager /></span>{/if}
 					<span class="face" style:--tint={faceTint(did).join(' ')}>
-						{#if faces[did]?.avatar}<Artwork src={faces[did].avatar} fallbackIcon="user" eager />{:else}<span class="letter" style:font-size="{shape.size * 0.42}px" aria-hidden="true">{[...nameOf(did).replace(/^@/, '')][0] ?? ''}</span>{/if}
+						{#if faces[did]?.avatar}<Artwork src={faces[did].avatar} fallbackIcon="user" eager />{:else}<span class="letter" style:font-size="{shape.size * 0.42}px" aria-hidden="true">{[...(faces[did]?.name ?? nameOf(did)).replace(/^@/, '')][0] ?? ''}</span>{/if}
 					</span>
 					<span class="name" class:gone={bare}><span class="truncate">{nameOf(did) || 'someone'}</span>{#if did === host && shape.size > 110}<small>host</small>{/if}</span>
 				</div>

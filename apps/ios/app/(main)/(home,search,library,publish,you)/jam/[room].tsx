@@ -1,23 +1,65 @@
 import { sayFailure } from '@plyr/next-core/plain-error';
-import { useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { JamAccessDenied, JamNotStarted } from '@plyr/next-core/jam-space';
+import type { JamPeople } from '@plyr/next-core/jam-connection';
+import type { Track } from '@plyr/next-core/api';
+import { useCallback, useState } from 'react';
+import { AppState, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFaces } from '../../../../src/account/faces';
+import { api } from '../../../../src/api-client';
 import { login, useAuth } from '../../../../src/auth';
 import type { Did } from '../../../../src/auth-state';
 import { Action, Copy, Page } from '../../../../src/controls';
-import { JamPanel } from '../../../../src/jam/JamPanel';
-import { enterJam } from '../../../../src/jam/session';
+import { Pill } from '../../../../src/HeroPieces';
+import { JamInvite } from '../../../../src/jam/JamInvite';
+import { JamLive } from '../../../../src/jam/JamLive';
+import { enterJam, jamDoor } from '../../../../src/jam/session';
 import { usePlayback } from '../../../../src/playback';
+
+interface Door { here?: JamPeople; now?: Track; over?: boolean; uninvited?: boolean }
+
+/** Who's there and what's on, asked again every so often while someone let in decides whether to join. */
+function useDoor(host: Did, key: string, asking: boolean, mine: boolean) {
+  const { agent } = useAuth();
+  const [door, setDoor] = useState<Door>({});
+  useFocusEffect(useCallback(() => {
+    setDoor({});
+    if (!asking || !agent) return;
+    let left = false;
+    let track: Track | undefined;
+    const look = async () => {
+      if (AppState.currentState !== 'active') return;
+      try {
+        const seen = await jamDoor({ host, key });
+        if (seen.track !== track?.id) track = seen.track ? await api.track(seen.track).catch(() => undefined) : undefined;
+        if (!left) setDoor({ here: seen.here, now: track });
+      } catch (error) {
+        // anything else: the page still says whose jam it is, and joining says what's wrong
+        if (left) return;
+        if (error instanceof JamNotStarted && !mine) setDoor({ over: true });
+        else if (error instanceof JamAccessDenied) setDoor({ uninvited: true });
+      }
+    };
+    void look();
+    const timer = setInterval(() => void look(), 15_000);
+    const back = AppState.addEventListener('change', state => { if (state === 'active') void look(); });
+    return () => { left = true; clearInterval(timer); back.remove(); };
+  }, [host, key, asking, agent, mine]));
+  return door;
+}
 
 export default function JamRoom() {
   const { room } = useLocalSearchParams<{ room: string }>();
   const auth = useAuth();
   const player = usePlayback();
-  const [host, key] = (room ?? '').split('~');
-  const joined = player.jam?.host === host && player.jam.key === key;
-  const [adding, setAdding] = useState(false);
+  const [host, key] = (room ?? '').split('~') as [Did, string | undefined];
+  const joined = !!player.jam && player.jam.host === host && player.jam.key === key;
+  const mine = host === auth.did;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const link = `/jam/${encodeURIComponent(room ?? '')}`;
+  const path = `/jam/${encodeURIComponent(room ?? '')}`;
+  const { here, now, over = false, uninvited } = useDoor(host, key ?? '', !!key && !!auth.did && !!auth.jamSpace && !joined, mine);
+  const name = useFaces(key ? [host] : [])[host]?.name;
 
   async function run(action: () => unknown, failed: string) {
     if (busy) return;
@@ -27,19 +69,24 @@ export default function JamRoom() {
     finally { setBusy(false); }
   }
 
-  const playing = joined && player.jam?.state?.playing;
-  return <Page title="jam room">
-    {!auth.ready ? <Copy>checking sign-in…</Copy>
-      : !auth.did ? <Action primary label="Sign in to join" href={`/login?return_to=${encodeURIComponent(link)}`} />
-      : !auth.jamSpace ? <>
-        <Copy>allow plyr.fm to create and join jams with this account.</Copy>
-        <Action primary label="allow jams" disabled={busy} onPress={() => void run(() => login(auth.did!, false, link), 'couldn’t open sign-in. try again.')} />
-      </>
-      : !joined ? <Action primary label="Join Jam" disabled={busy} onPress={() => void run(() => enterJam(player, { host: host as Did, key }), 'couldn’t join the jam. try again.')} />
-      : <>
-        {playing && !player.status.playing && !player.loading && <Action primary label="Play audio on this device" onPress={() => player.jamCommand({ action: 'play' })} />}
-        <JamPanel adding={adding} setAdding={setAdding} returnTo={link} navigate={router.push} />
-      </>}
-    {!!error && <Copy live>{error}</Copy>}
+  if (!key) return <Page title="jam">
+    <Copy>this jam link doesn’t work. ask whoever sent it for a new one.</Copy>
+    <Action label="go home" href="/" />
   </Page>;
+  if (joined) return <JamLive jam={player.jam!} path={path} />;
+  const line = over ? 'the music stopped and everyone went home.'
+    : auth.ready && auth.did && !auth.jamSpace ? 'let plyr.fm join jams with this account first.'
+    : uninvited ? `this account isn’t invited yet. ask ${name ?? 'the host'} to let you in.`
+    : !here ? 'listen along together on plyr.fm'
+    : here.count > 1 ? `${here.count} people are listening together`
+    : here.count === 1 ? 'come and listen along' : 'nobody’s in here right now.';
+  const [label, press] = over ? [name ? `see ${name}’s page` : 'see the host’s page', () => router.push(`/u/${encodeURIComponent(host)}`)]
+    : !auth.ready ? ['checking sign-in…', () => {}]
+    : !auth.did ? ['sign in to join', () => router.push({ pathname: '/login', params: { return_to: path } })]
+    : !auth.jamSpace ? ['allow jams', () => void run(() => login(auth.did!, false, path), 'couldn’t open sign-in. try again.')]
+    : [busy ? 'joining…' : mine ? 'back to your jam' : uninvited ? 'check again' : 'join', () => void run(() => enterJam(player, { host, key }), 'couldn’t join the jam. try again.')];
+  return <JamInvite host={host} mine={mine} here={here} now={now} over={over} line={line}>
+    <View style={{ flexDirection: 'row' }}><Pill primary={!over && !uninvited} icon={null} label={label} accessibilityLabel={label} onPress={press} /></View>
+    {!!error && <Copy live center>{error}</Copy>}
+  </JamInvite>;
 }

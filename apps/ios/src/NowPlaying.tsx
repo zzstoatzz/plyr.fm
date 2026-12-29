@@ -1,6 +1,7 @@
 import { clock } from '@plyr/next-core/chapters';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { ChatCircle, CaretDown as ChevronDown, Devices, UpNext as ListMusic, Radio as RadioTower, Users, UsersPlus } from './icons';
+import { JamArrivals } from './jam/JamArrivals';
 import { JamSheet } from './jam/JamSheet';
 import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
 import { HEADER_SCALE, Text } from './Text';
@@ -219,7 +220,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
           </Animated.View>
           </View>
           <SleepTimerChip track={track} />
-          {!player.live && <View><PlayerControl icon={ListMusic} label="Queue" onPress={() => navigate('/queue')} /></View>}
+          {!player.live && (player.jam || !player.privatePlayback) && <View><PlayerControl icon={player.jam ? LiveJam : UsersPlus} label={player.jam ? 'Open jam' : 'Start a jam'} onPress={() => { if (player.jam) navigate(`/jam/${encodeURIComponent(`${player.jam.host}~${player.jam.key}`)}`); else setJamOpen(true); }} /></View>}
           {/* On a phone the menu gives its corner to the pause button once the header condenses. */}
           {compact ? <View>
             <Animated.View pointerEvents={condensed ? 'none' : 'auto'} aria-hidden={condensed} style={{ opacity: headerTitle }}><NowPlayingMenu track={track} /></Animated.View>
@@ -302,7 +303,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                 {!player.privatePlayback && <View style={styles.utility}><ShareLink compact path={player.live ? radioStationPath(player.live.station) : `/track/${encodeURIComponent(track.id)}`} /></View>}
                 {!player.live && !player.elsewhere && player.devices.length > 1 && <View style={styles.utility}><PlayerControl icon={Devices} label="Play on another device" onPress={() => setPlayOn(true)} /></View>}
                 {player.live ? <View style={styles.utility}><PlayerControl icon={RadioTower} label="Stations" onPress={() => navigate('/radio')} /></View>
-                  : (player.jam || !player.privatePlayback) && <View style={styles.utility}><PlayerControl icon={player.jam ? LiveJam : UsersPlus} label={player.jam ? 'Open jam' : 'Start a jam'} onPress={() => setJamOpen(true)} /></View>}
+                  : <View style={styles.utility}><PlayerControl icon={ListMusic} label="Queue" onPress={() => navigate('/queue')} /></View>}
               </View>
             </View>
             {hintRoom && <View style={{ width: Math.min(width - 32, 440), height: hintSlot, justifyContent: 'flex-end' }}>
@@ -328,7 +329,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
         </View>
       </AnimatedSafeAreaView></PullDetector>
     </View>;
-  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot>{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}{jamOpen && <JamSheet close={() => setJamOpen(false)} returnTo={returnTo} navigate={navigate} />}</Modal>;
+  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot><JamArrivals top={insets.top + 4} navigate={navigate} />{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}{jamOpen && <JamSheet close={() => setJamOpen(false)} returnTo={returnTo} navigate={navigate} />}</Modal>;
 }
 
 /** the jam button while you're in one */

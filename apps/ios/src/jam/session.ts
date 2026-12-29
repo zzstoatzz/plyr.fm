@@ -7,7 +7,7 @@ import { PlainError } from '@plyr/next-core/plain-error';
 import { api } from '../api-client';
 import { getAuth, type Did } from '../auth-state';
 import { coordinatorHeaders } from '../coordinator-origin';
-import { jamSpace, joinJam } from '../jam-space';
+import { atTheDoor, jamSpace, joinJam } from '../jam-space';
 import type { usePlayback, usePlaybackClock } from '../playback';
 import { deviceStore } from '../storage';
 
@@ -63,6 +63,9 @@ export async function openJam(key: string, open: boolean) {
   await spaceFor(room).setOpen(open);
   hosting.opened(room, open);
 }
+
+/** Who's in a jam and what's on, for someone its host let in, without joining. */
+export const jamDoor = (room: Room) => atTheDoor(getAuth(), room.host, room.key, coordinatorHeaders);
 
 /** Joins from a link. A jam the service no longer holds comes back at the track it was on, once its host is there. */
 export function enterJam(player: Player, room: Room) {

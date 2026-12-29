@@ -3,7 +3,6 @@
 	import { artworkSources } from '@plyr/next-core/artwork';
 	import { JamBowl } from '@plyr/next-core/jam-bowl';
 	import type { JamPeople } from '@plyr/next-core/jam-connection';
-	import { peopleShown } from '@plyr/next-core/jam-arrivals';
 	import { colorOf } from '@plyr/next-core/jam-faces';
 	import { faces, lookUp } from '$lib/account/faces.svelte';
 	import { reducedMotion } from '$lib/motion';
@@ -26,12 +25,11 @@
 	const nameOf = (did: string) => did === me ? 'you' : faces[did]?.name ?? '';
 
 	onMount(() => {
-		const release = peopleShown.mount();
 		view = MarbleView.on(canvas);
 		plain = !view;
 		const lost = (event: Event) => { event.preventDefault(); view = undefined; plain = true; };
 		canvas.addEventListener('webglcontextlost', lost);
-		return () => { release(); cancelAnimationFrame(frame); canvas.removeEventListener('webglcontextlost', lost); view?.destroy(); view = undefined; };
+		return () => { cancelAnimationFrame(frame); canvas.removeEventListener('webglcontextlost', lost); view?.destroy(); view = undefined; };
 	});
 
 	function size() {

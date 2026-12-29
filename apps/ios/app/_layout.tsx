@@ -13,6 +13,7 @@ import { PlaybackProvider } from '../src/playback';
 import { RadioPlayback, RadioProvider } from '../src/radio-session';
 import { PlayerBar } from '../src/PlayerBar';
 import { Toasts } from '../src/Toasts';
+import { JamArrivals, JamWatchHost } from '../src/jam/JamArrivals';
 import { SleepTimerHost } from '../src/sleep-timer';
 import { SpeedLogHost } from '../src/speed-log/SpeedLogHost';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -55,6 +56,7 @@ export default function RootLayout() {
           <PdsAudioHost />
           <LegacyGatedHost />
           <SiriHost />
+          <JamWatchHost />
           <TermsHost />
           <RadioPlayback><SleepTimerHost /></RadioPlayback>
         </RadioProvider>
@@ -110,6 +112,7 @@ function Shell() {
     <View testID="app-frame" style={{ flex: 1, width: '100%', overflow: 'hidden' }}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Toasts />
+        <JamArrivals navigate={router.navigate} />
         <View style={{
           ...pageFrame, minHeight: tabTitle ? 52 : 48, flexDirection: 'row', alignItems: 'center',
           borderBottomWidth: detail ? StyleSheet.hairlineWidth : 0, borderColor: theme.hairline

@@ -18,7 +18,7 @@
 
 <section class="invite immersive" class:over>
 	<ImmersiveWash src={now ? trackArtwork(now) : face?.avatar} />
-	<div class="room"><JamFaces here={people} me={undefined} {host} bare={people.count === 1} /></div>
+	<div class="room"><JamFaces here={people} me={mine ? host : undefined} {host} bare={people.count === 1} /></div>
 	<div class="words">
 		<h1>{over ? 'this jam is over' : mine ? 'your jam' : face?.name ? `${face.name}’s jam` : 'a jam'}</h1>
 		<p>{line}</p>
