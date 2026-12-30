@@ -1,0 +1,60 @@
+name: build and open the desktop app
+# temporary: builds plyr.fm for Linux and Windows and photographs it on clean machines. no secrets; the branch goes away afterwards
+on:
+  push:
+    branches: [try-desktop-linux-windows]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libssl-dev libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev patchelf xdg-utils file \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-plugins-bad gstreamer1.0-pulseaudio gstreamer1.0-alsa gstreamer1.0-tools
+      - uses: oven-sh/setup-bun@v2
+      - name: build
+        working-directory: apps/desktop
+        env: { APPIMAGE_EXTRACT_AND_RUN: "1", NO_STRIP: "true" }
+        run: |
+          cargo test
+          bunx @tauri-apps/cli@2 build --bundles appimage --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          mkdir out && cp target/release/bundle/appimage/*.AppImage out/plyr.fm.AppImage && sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-app, path: apps/desktop/out, retention-days: 3, compression-level: 0 }
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: build
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          cargo test
+          bunx @tauri-apps/cli@2 build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          mkdir out && cp target/release/bundle/nsis/*.exe out/ && ls -la out && sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-app, path: apps/desktop/out, retention-days: 3 }
+      - name: install and open it like a stranger
+        shell: pwsh
+        working-directory: apps/desktop
+        run: |
+          mkdir shots | Out-Null
+          function Shot($n) { Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save("$pwd/shots/$n.png") }
+          Start-Process (Get-ChildItem out/*.exe).FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/plyr.fm/*.exe" | Where-Object Name -notmatch 'uninstall' | Select-Object -First 1
+          "installed: $($exe.FullName)"
+          Get-ItemProperty 'HKCU:/Software/Classes/fm.plyr/shell/open/command' -ErrorAction SilentlyContinue | Format-List '(default)'
+          Start-Process $exe.FullName; Start-Sleep 25; Shot '1-open'
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name,MainWindowTitle
+          Start-Process 'fm.plyr:/oauth/callback?state=probe&code=probe'; Start-Sleep 12; Shot '2-link'
+          "app processes: $((Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue).Count)"
+          Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Application Error'} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List Message
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: windows-shots, path: apps/desktop/shots, retention-days: 3 }

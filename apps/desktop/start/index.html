@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="color-scheme" content="light dark" />
+<title>plyr.fm</title>
+<style>
+	body { display: grid; place-content: center; justify-items: center; gap: 0.65rem; min-height: 100vh; margin: 0; font: 1rem system-ui, sans-serif; text-align: center; background: light-dark(#fafafa, #0a0a0a); color: light-dark(#171717, #e8e8e8); }
+	h1 { margin: 0; font-size: 2.7rem; }
+	p { margin: 0; opacity: 0.7; }
+	button { min-height: 2.75rem; padding: 0 1rem; border: 0; background: none; font: inherit; font-weight: 700; color: light-dark(#234ea5, #8fb0ff); cursor: pointer; }
+</style>
+<main hidden>
+	<h1>no connection</h1>
+	<p>plyr.fm opens by itself when you're back online</p>
+	<button>try again</button>
+</main>
+<script>
+	// the app's first page: on to the site as soon as it answers, with something to read until then
+	const site = new URL(plyrSite);
+	const next = new URL(new URLSearchParams(location.search).get('open') ?? '/', site);
+	const main = document.querySelector('main');
+	let trying = false;
+	async function open() {
+		if (trying) return;
+		trying = true;
+		try {
+			await fetch(new URL('/robots.txt', site), { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+			location.replace(next.origin === site.origin ? next : site);
+		} catch {
+			main.hidden = false;
+			main.style.display = 'contents';
+			setTimeout(open, 3000);
+		}
+		trying = false;
+	}
+	document.querySelector('button').onclick = open;
+	addEventListener('online', open);
+	open();
+</script>
