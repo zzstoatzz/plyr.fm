@@ -39,8 +39,11 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
   const previousLoad = useRef(load);
   const unblocks = useUnblocks();
   const previousUnblocks = useRef(unblocks);
+  const returning = useRef(false);
   useEffect(() => {
     let current = true;
+    const quiet = returning.current;
+    returning.current = false;
     // after an unblock, what is shown stays up while the fuller answer loads
     if (previousLoad.current !== load || (!keepDataOnRetry && previousUnblocks.current === unblocks)) setResult({});
     previousLoad.current = load;
@@ -52,8 +55,7 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
           // a link that was never one of ours (400) is as gone as a deleted page: asking again can't help
           const gone = error instanceof ApiError && (error.status === 404 || error.status === 400);
           const failed = { error: gone && error.status === 400 ? readableError(404, undefined) : errorMessage(error), gone };
-          // a page read again on return stays up when that read fails, unless what it shows is gone
-          if (current) setResult(previous => keepDataOnRetry && !gone && previous.data !== undefined ? previous : failed);
+          if (current) setResult(previous => quiet && !gone && previous.data !== undefined ? previous : failed);
         },
       );
     }, delay);
@@ -65,7 +67,9 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
   const data = useWithoutBlocked(result.data);
   // one identity for the hook's life: screens put retry in focus-effect deps, and a fresh one re-ran them on every render
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
-  return { ...result, data, retry };
+  /** Reads again on coming back to the page: if that fails, what was there stays up, unless it's gone. */
+  const revisit = useCallback(() => { returning.current = true; retry(); }, [retry]);
+  return { ...result, data, retry, revisit };
 }
 
 export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
@@ -81,6 +85,8 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
   const depth = useRef(0);
   // the end of the list came into view while it was being read again
   const wanted = useRef(false);
+  // the generation of the re-read under way, if there is one
+  const rereading = useRef<number | undefined>(undefined);
   const fetchPage = useCallback(async (next?: string) => {
     if (busy.current) return;
     busy.current = true;
@@ -125,11 +131,13 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
   }, [reload]);
   /** Reads every loaded page again behind what's drawn, for coming back to a list: nothing shows unless the answer differs, and a failure leaves the list as it was. */
   const revalidate = useCallback(async () => {
-    if (busy.current) return;
+    // coming back again before a re-read lands starts it over: something may have changed since it asked
+    const again = busy.current && rereading.current === generation.current;
+    if (busy.current && !again) return;
     if (depth.current === 0) return fetchPage();
     busy.current = true;
-    const request = generation.current;
-    wanted.current = false;
+    if (!again) wanted.current = false;
+    const request = rereading.current = ++generation.current;
     try {
       const records: T[] = [];
       const cursors = new Set<string>();
@@ -153,7 +161,9 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
     } finally {
       if (request === generation.current) {
         busy.current = false;
+        rereading.current = undefined;
         if (wanted.current && !done.current) void fetchPage(continuation.current);
+        else setLoading(false);
       }
     }
   }, [load, fetchPage]);
@@ -188,7 +198,13 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
       }
     }
   }, [load]);
-  const more = useCallback(() => { if (busy.current) wanted.current = true; else if (!done.current) void fetchPage(continuation.current); }, [fetchPage]);
+  const more = useCallback(() => {
+    if (done.current) return;
+    if (!busy.current) return void fetchPage(continuation.current);
+    if (rereading.current !== generation.current) return;
+    wanted.current = true;
+    setLoading(true);
+  }, [fetchPage]);
   return { data: useUnblocked(data), cursor, error, loading, reload, revalidate, refresh, more };
 }
 

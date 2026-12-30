@@ -31,11 +31,11 @@ export function ArtistProfile({ handle, onPlay }: { handle: string; onPlay: Play
   const result = useResource(load, 0, true);
   // coming back from edit profile brings the page's choices with it
   const visited = useRef(false);
-  const { retry } = result;
+  const { revisit } = result;
   useFocusEffect(useCallback(() => {
-    if (visited.current) retry();
+    if (visited.current) revisit();
     visited.current = true;
-  }, [retry]));
+  }, [revisit]));
   if (!result.data) return <Status loading={!result.error} error={result.error} retry={result.gone ? undefined : result.retry} />;
   return <ArtistCatalog key={result.data.did} artist={result.data} onPlay={onPlay} />;
 }

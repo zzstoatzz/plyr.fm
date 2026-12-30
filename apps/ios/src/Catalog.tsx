@@ -81,10 +81,10 @@ function TrackDetail({ id: opened, onPlay, onEnqueue, trackActions }: {
   }, [id, rkey, pds, find]);
   const result = useResource(load, 0, true);
   // coming back from edit track shows what changed
-  const focus = useRef({ visited: false, retry: result.retry });
-  focus.current.retry = result.retry;
+  const focus = useRef({ visited: false, revisit: result.revisit });
+  focus.current.revisit = result.revisit;
   useFocusEffect(useCallback(() => {
-    if (focus.current.visited) focus.current.retry();
+    if (focus.current.visited) focus.current.revisit();
     focus.current.visited = true;
   }, []));
   const { state, pause: playing, press } = usePlayContext(tracksContext(result.data ? [result.data] : []));
@@ -162,10 +162,10 @@ function Collection({ id, album, edit, onPlay }: { id: string; album: boolean; e
   // a new session for the same account starts the editor over
   const [session, setSession] = useState({ rpc: auth.rpc, version: 0 });
   if (session.rpc !== auth.rpc) setSession({ rpc: auth.rpc, version: session.version + 1 });
-  const focus = useRef({ visited: false, retry: result.retry });
-  focus.current.retry = result.retry;
+  const focus = useRef({ visited: false, revisit: result.revisit });
+  focus.current.revisit = result.revisit;
   useFocusEffect(useCallback(() => {
-    if (focus.current.visited) focus.current.retry();
+    if (focus.current.visited) focus.current.revisit();
     focus.current.visited = true;
   }, []));
   if (!known || !list) return <Status loading={!result.error} error={result.error} retry={result.gone ? undefined : result.retry} />;
