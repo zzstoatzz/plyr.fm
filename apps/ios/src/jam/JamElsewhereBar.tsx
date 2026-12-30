@@ -9,6 +9,7 @@ import type { Did } from '../auth-state';
 import { X } from '../icons';
 import { usePlayback } from '../playback';
 import { Text } from '../Text';
+import { stacked } from '../stacked';
 import { toast } from '../toast';
 import { FaceStack } from './FaceStack';
 import { enterJam } from './session';
@@ -35,7 +36,7 @@ export function JamElsewhereBar() {
   }
   return <View testID="jam-elsewhere" style={{ flexDirection: 'row', flexWrap: theme.large ? 'wrap' : 'nowrap', alignItems: 'center', gap: theme.large ? 0 : 10, paddingLeft: 12, paddingTop: theme.large ? 10 : 0, borderRadius: 14, backgroundColor: theme.accent }}>
     <FaceStack people={people} away={jam.away} size={theme.grow(24)} />
-    <Text numberOfLines={2} style={{ flexGrow: 1, flexShrink: 1, flexBasis: theme.large ? '100%' : 0, paddingRight: theme.large ? 12 : 0, color: theme.onAccent, fontSize: 15 * theme.scale }}>you’re in a {jamWith(jam.people, jam.count, did, one => faces[one]?.name)}</Text>
+    <Text numberOfLines={2} style={[theme.large ? [stacked.line, { paddingRight: 12 }] : { flex: 1 }, { color: theme.onAccent, fontSize: 15 * theme.scale }]}>you’re in a {jamWith(jam.people, jam.count, did, one => faces[one]?.name)}</Text>
     <Pressable accessibilityRole="button" accessibilityLabel="join the jam here" accessibilityState={{ busy: joining }} onPress={() => void join()} hitSlop={4} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: theme.large ? 0 : 6, marginRight: theme.large ? 'auto' : 0 }}>
       <Text style={{ color: theme.onAccent, fontSize: 13 * theme.scale, fontWeight: '700' }}>{joining ? 'joining…' : 'join here'}</Text>
     </Pressable>

@@ -17,6 +17,7 @@ import { LinkSimple, Play, Plus, UsersPlus } from '../icons';
 import { usePlayback } from '../playback';
 import { shareLink } from '../ShareLink';
 import { Text } from '../Text';
+import { stacked } from '../stacked';
 import { toast } from '../toast';
 import { seenArrived } from './arrivals';
 import { JamFaces } from './JamFaces';
@@ -76,7 +77,7 @@ export function JamLive({ jam, path }: { jam: ActiveJam; path: string }) {
           <View style={{ flexDirection: 'row' }}><Pill primary icon={null} label={JAM_NEEDS[needs].action} accessibilityLabel={JAM_NEEDS[needs].action} onPress={() => void meetNeed(needs).catch(failure => { if (!signInCancelled(failure)) toast.error(sayFailure(failure, needs === 'update' ? 'couldn’t update. try again.' : 'couldn’t open sign-in. try again.')); })} /></View>
         </View>}
         {(next || !needs || hosting) && <View style={[styles.row, theme.large && { flexWrap: 'wrap' }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={next ? `Up next: ${next.metadata.title}. Open the queue` : 'add a track'} onPress={() => router.push(next ? '/queue' : '/search')} style={[styles.next, theme.large && { flexBasis: '100%' }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={next ? `Up next: ${next.metadata.title}. Open the queue` : 'add a track'} onPress={() => router.push(next ? '/queue' : '/search')} style={[styles.next, theme.large && stacked.line]}>
             {next ? <Cover uri={trackArtwork(next)} size={42} radius={8} /> : <View style={[styles.plus, { backgroundColor: theme.raised }]}><Plus size={20} color={theme.text} /></View>}
             <View style={{ flex: 1 }}>
               <Text style={[quiet, { fontSize: 12 * theme.scale }]}>{next ? 'up next' : 'nothing up next'}</Text>
@@ -86,7 +87,7 @@ export function JamLive({ jam, path }: { jam: ActiveJam; path: string }) {
           {next && !needs && <Round label="add a track" href="/search"><Plus size={20} color={theme.text} /></Round>}
           {hosting && crowd && <Round label="invite" onPress={() => setInviting(true)}><UsersPlus size={21} color={theme.text} /></Round>}
         </View>}
-        {hosting && !crowd && <View style={styles.row}>
+        {hosting && !crowd && <View style={[styles.row, theme.large && { flexWrap: 'wrap' }]}>
           <Pill icon={<UsersPlus size={19} color={theme.text} />} label="invite" accessibilityLabel="invite someone" onPress={() => setInviting(true)} />
           <Pill primary icon={<LinkSimple size={18} color={theme.onAccent} />} label="send the link" accessibilityLabel="send the link" onPress={() => { if (jam.state) void shareLink(path); }} />
         </View>}

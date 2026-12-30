@@ -83,7 +83,7 @@ function Making({ auth, did, onPlay }: { auth: Auth; did: string; onPlay: Play }
           </View>
         </View>
       </View>
-      {tracks.length ? <View style={styles.controls}>
+      {tracks.length ? <View style={[styles.controls, theme.large && { flexWrap: 'wrap', justifyContent: 'center' }]}>
         <PlayPill context={tracksContext(queue)} name={title} iconSize={18} start={() => onPlay(queue[0], queue, playLabel)} />
         {tracks.length > 1 ? <Round label={`Shuffle ${title}`} onPress={() => { const order = shuffled(queue); onPlay(order[0], order, playLabel); }}><Shuffle size={20} color={theme.text} /></Round> : null}
         {made && !list.onlyYou ? <Round label={`Share ${title}`} onPress={() => void shareLink(`/playlist/${encodeURIComponent(made.id)}`)}><ShareNetwork size={20} color={theme.text} /></Round> : null}

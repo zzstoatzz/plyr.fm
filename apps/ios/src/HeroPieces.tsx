@@ -8,6 +8,7 @@ import { useAppearance } from './appearance';
 import { Pause as PauseIcon, Play as PlayIcon } from './icons';
 import { usePlayContext } from './playback-context';
 import { Text } from './Text';
+import { stacked } from './stacked';
 
 /** The page column pads 20 on each side and 16 on top; a hero bleeds past that. */
 export const BLEED = 20;
@@ -80,7 +81,7 @@ export function Pill({ icon, label, accessibilityLabel, onPress, primary, outlin
   const theme = useAppearance();
   const color = primary ? theme.onAccent : outline ? theme.accent : theme.text;
   return <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} onPress={onPress} testID={testID}
-    style={({ pressed }) => [styles.pill, theme.large && styles.widePill, outline ? { borderWidth: 1.5, borderColor: theme.accent, flexShrink: 1 } : null,
+    style={({ pressed }) => [styles.pill, theme.large && [stacked.line, styles.widePill], outline ? { borderWidth: 1.5, borderColor: theme.accent, flexShrink: theme.large ? 0 : 1 } : null,
       { backgroundColor: primary ? theme.accent : outline ? 'transparent' : theme.raised, opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
     {icon}
     <Text numberOfLines={1} adjustsFontSizeToFit={!theme.large} minimumFontScale={0.7} style={{ flexShrink: 1, color, fontFamily: theme.fontFamily, fontSize: 17 * theme.scale, fontWeight: '700', textTransform: 'lowercase' }}>{label}</Text>
@@ -103,6 +104,6 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
   pill: { flex: 1, minHeight: CONTROL, paddingHorizontal: 14, borderRadius: CONTROL / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   // large words take a line of the hero's controls each, and the round buttons share the next one
-  widePill: { flexGrow: 1, flexShrink: 1, flexBasis: '100%', paddingVertical: 8 },
+  widePill: { paddingVertical: 8 },
   round: { width: CONTROL, height: CONTROL, borderRadius: CONTROL / 2, alignItems: 'center', justifyContent: 'center' },
 });
