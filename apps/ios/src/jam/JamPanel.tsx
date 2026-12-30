@@ -4,6 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import type { Href } from 'expo-router';
 import { whoCanJoin, type JamGuest } from '@plyr/next-core/jam-hosting';
+import { NEW_JAMS_RECORD } from '@plyr/next-core/jam-records';
 import { sayFailure } from '@plyr/next-core/plain-error';
 import { resolveHandle } from '@plyr/next-core/auth-state';
 import { AccountPicker } from '../AccountPicker';
@@ -87,7 +88,7 @@ export function JamPanel({ adding, setAdding, returnTo, navigate, left }: {
     <Copy>hear the same thing at the same time.</Copy>
     <Action primary label="sign in to start a jam" onPress={() => navigate({ pathname: '/login', params: { return_to: returnTo } })} />
   </View>;
-  if (!auth.jamSpace) return <View style={{ gap: 12 }}>
+  if (!auth.jamSpace || !jam && NEW_JAMS_RECORD && !auth.jamRecords) return <View style={{ gap: 12 }}>
     <Copy>allow plyr.fm to create and join jams with this account.</Copy>
     <Action primary label="allow jams" disabled={busy} onPress={() => void run(() => login(auth.did!, false, returnTo), 'couldn’t open sign-in. try again.')} />
   </View>;

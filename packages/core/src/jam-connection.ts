@@ -36,6 +36,8 @@ export interface JamState {
   playing: boolean;
   positionMs: number;
   updatedAtMs: number;
+  /** Which version of the jam's records everyone in it writes, fixed when it starts. None in a jam from before records. */
+  recordsVersion?: number | null;
   personal?: PersonalQueueState | null;
 }
 

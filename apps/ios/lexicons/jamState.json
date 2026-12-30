@@ -10,6 +10,7 @@
         "type": "object",
         "required": ["revision", "trackId", "cid", "playing", "positionMs", "updatedAtMs"],
         "properties": {
+          "recordsVersion": { "type": "integer", "minimum": 1, "description": "Which version of the fm.plyr.unspecced.jam* records people write in this Jam, fixed when it starts. Absent: they write none." },
           "revision": { "type": "integer", "minimum": 0 },
           "trackId": { "type": "string" },
           "cid": { "type": "string", "format": "cid" },

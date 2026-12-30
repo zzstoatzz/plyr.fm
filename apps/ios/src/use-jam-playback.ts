@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createJamPlayback, type ActiveJam, type JamPlaybackTarget } from '@plyr/next-core/jam-playback';
+import { TID } from '@atproto/common-web';
+import { accountRecords } from '@plyr/next-core/jam-records';
 import { api } from './api-client';
+import { JAM_SPACE } from './auth-config';
+import { getAuth } from './auth-state';
 import { openCoordinatorSocket } from './coordinator-origin';
 
 export function useJamPlayback(target: JamPlaybackTarget & { observedPosition: number }, did: string | null) {
@@ -10,6 +14,7 @@ export function useJamPlayback(target: JamPlaybackTarget & { observedPosition: n
   const model = useRef<ReturnType<typeof createJamPlayback> | null>(null);
   model.current ??= createJamPlayback({
     target: () => runtime.current, did, socket: openCoordinatorSocket, track: api.track, changed: setJam,
+    records: room => accountRecords(getAuth(), JAM_SPACE.type, room, () => TID.nextStr()),
   });
   const controller = model.current;
   const playingHere = target.playing();

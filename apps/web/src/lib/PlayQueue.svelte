@@ -7,7 +7,8 @@
 	import FaceStack from './jam/FaceStack.svelte';
 	import { faces, lookUp } from './account/faces.svelte';
 	import { jamRoomPath } from './jam-room';
-	import { addedBy, jamPeople } from '@plyr/next-core/jam-words';
+	import { jamPeople } from '@plyr/next-core/jam-words';
+	import { entryOf } from '@plyr/next-core/jam-records';
 	import { player } from './player.svelte';
 	import { artistName, clock, trackHref } from './tracks';
 	import { trackArtwork } from '@plyr/next-core/artwork';
@@ -26,7 +27,7 @@
 	// in a jam the queue is everyone's: who's here on top, and who added each track beside it
 	const jam = $derived(player.jam);
 	const whose = (did: string) => did === account.did ? 'you' : faces[did]?.name ?? 'someone';
-	const adders = $derived(jam?.state && jam.state.queue.length === player.queue.length ? jam.state.queue.map(track => addedBy(track.key)) : []);
+	const adders = $derived(jam?.state && jam.state.queue.length === player.queue.length ? jam.state.queue.map(track => entryOf(track.key)?.did) : []);
 	$effect(() => { for (const did of new Set([...jam?.here?.people ?? [], ...adders])) if (did) lookUp(did); });
 	const deviceQueue = $derived(account.did && !account.accountSync && !player.privateMode && !player.jam && !player.liveStation);
 	const start = $derived(player.index + 1);
