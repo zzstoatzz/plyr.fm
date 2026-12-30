@@ -1,5 +1,5 @@
 diff --git a/apps/ios/app/(main)/(home,search,library,publish,you)/jam/[room].tsx b/apps/ios/app/(main)/(home,search,library,publish,you)/jam/[room].tsx
-index c6f0162..3e13b08 100644
+index c6f0162c..3e13b08b 100644
 --- a/apps/ios/app/(main)/(home,search,library,publish,you)/jam/[room].tsx
 +++ b/apps/ios/app/(main)/(home,search,library,publish,you)/jam/[room].tsx
 @@ -8,7 +8,8 @@ import { AppState, Pressable, View } from 'react-native';
@@ -13,7 +13,7 @@ index c6f0162..3e13b08 100644
  import { getAuth, type Did } from '../../../../src/auth-state';
  import { Action, Copy, Page } from '../../../../src/controls';
 diff --git a/apps/ios/src/CatalogPieces.tsx b/apps/ios/src/CatalogPieces.tsx
-index e3d6e79..eb4b71a 100644
+index e3d6e79f..eb4b71aa 100644
 --- a/apps/ios/src/CatalogPieces.tsx
 +++ b/apps/ios/src/CatalogPieces.tsx
 @@ -1,3 +1,4 @@
@@ -36,7 +36,7 @@ index e3d6e79..eb4b71a 100644
    /** Called once the image is fully visible, or once every rendition failed and the placeholder shows. */
    onSettle?: () => void;
 diff --git a/apps/ios/src/GlassTabBar.tsx b/apps/ios/src/GlassTabBar.tsx
-index bc7d6f5..b7e99ca 100644
+index fb5af4c1..385390eb 100644
 --- a/apps/ios/src/GlassTabBar.tsx
 +++ b/apps/ios/src/GlassTabBar.tsx
 @@ -10,7 +10,7 @@ import { trackArtwork } from '@plyr/next-core/artwork';
@@ -48,7 +48,7 @@ index bc7d6f5..b7e99ca 100644
  import { accountSlide, holdAccount } from './account/account-hold';
  import { LARGE_TEXT } from './text-size';
  import { Cover } from './CatalogPieces';
-@@ -34,7 +34,7 @@ const Glass = Reanimated.createAnimatedComponent(GlassView);
+@@ -36,7 +36,7 @@ const Glass = Reanimated.createAnimatedComponent(GlassView);
  export function GlassTabBar({ hasPlayer }: { hasPlayer: boolean }) {
    const theme = useAppearance();
    const { did } = useAuth();
@@ -58,7 +58,7 @@ index bc7d6f5..b7e99ca 100644
    const insets = useSafeAreaInsets();
    const path = usePathname();
 diff --git a/apps/ios/src/PlayerBar.tsx b/apps/ios/src/PlayerBar.tsx
-index a1b7963..8e16620 100644
+index a1b79630..8e166209 100644
 --- a/apps/ios/src/PlayerBar.tsx
 +++ b/apps/ios/src/PlayerBar.tsx
 @@ -19,13 +19,13 @@ import { useRadio } from './radio-session';
@@ -78,7 +78,7 @@ index a1b7963..8e16620 100644
    const path = usePathname();
    const { width, height, fontScale } = useWindowDimensions();
 diff --git a/apps/ios/src/QueueContent.tsx b/apps/ios/src/QueueContent.tsx
-index 3b5da3d..6e12067 100644
+index ec74d289..8b797ba5 100644
 --- a/apps/ios/src/QueueContent.tsx
 +++ b/apps/ios/src/QueueContent.tsx
 @@ -20,7 +20,7 @@ import { JamSheet } from './jam/JamSheet';
@@ -90,7 +90,7 @@ index 3b5da3d..6e12067 100644
  import { jamPeople } from '@plyr/next-core/jam-words';
  import { entryOf } from '@plyr/next-core/jam-records';
  import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
-@@ -44,7 +44,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo =
+@@ -45,7 +45,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo =
    const [dialog, setDialog] = useState<'clear' | 'volume' | 'play on' | 'jam' | null>(null);
    // in a jam the queue is everyone's: who's here on top, and who added each track beside it
    const jam = player.jam;
@@ -100,7 +100,7 @@ index 3b5da3d..6e12067 100644
    const adders = jam?.state && jam.state.queue.length === player.queue.length ? jam.state.queue.map(track => entryOf(track.key)?.did) : [];
    const faces = useFaces([...new Set([...here, ...adders.filter(one => one !== undefined)])]);
 diff --git a/apps/ios/src/account/faces.ts b/apps/ios/src/account/faces.ts
-index 2f0af24..40448d3 100644
+index 2f0af24f..40448d30 100644
 --- a/apps/ios/src/account/faces.ts
 +++ b/apps/ios/src/account/faces.ts
 @@ -1,5 +1,6 @@
@@ -121,7 +121,7 @@ index 2f0af24..40448d3 100644
  function saved(): Record<string, Face> {
  	try {
 diff --git a/apps/ios/src/jam/JamElsewhereBar.tsx b/apps/ios/src/jam/JamElsewhereBar.tsx
-index d532988..f34f47d 100644
+index d5329888..f34f47d9 100644
 --- a/apps/ios/src/jam/JamElsewhereBar.tsx
 +++ b/apps/ios/src/jam/JamElsewhereBar.tsx
 @@ -4,7 +4,7 @@ import { jamWith } from '@plyr/next-core/jam-words';
@@ -143,7 +143,7 @@ index d532988..f34f47d 100644
    const jam = player.jamElsewhere;
    // others first: your own face says nothing new
 diff --git a/apps/ios/src/jam/JamLive.tsx b/apps/ios/src/jam/JamLive.tsx
-index 2d60e9c..9ccc543 100644
+index 8884791a..1a3c715e 100644
 --- a/apps/ios/src/jam/JamLive.tsx
 +++ b/apps/ios/src/jam/JamLive.tsx
 @@ -10,7 +10,8 @@ import { sayFailure } from '@plyr/next-core/plain-error';
@@ -155,9 +155,9 @@ index 2d60e9c..9ccc543 100644
 +import { useAuth } from '../stage';
  import { Cover, artistName } from '../CatalogPieces';
  import { HeroBackdrop, Pill, Round } from '../HeroPieces';
- import { LinkSimple, Play, Plus, UsersPlus } from '../icons';
+ import { Play, Plus, ShareNetwork, UpNext, UsersPlus } from '../icons';
 diff --git a/apps/ios/src/jam/JamPanel.tsx b/apps/ios/src/jam/JamPanel.tsx
-index e1ca7e6..3782af9 100644
+index cf8398a8..4e5e67e1 100644
 --- a/apps/ios/src/jam/JamPanel.tsx
 +++ b/apps/ios/src/jam/JamPanel.tsx
 @@ -9,7 +9,8 @@ import { sayFailure } from '@plyr/next-core/plain-error';
@@ -171,7 +171,7 @@ index e1ca7e6..3782af9 100644
  import { useFaces } from '../account/faces';
  import { Cover } from '../CatalogPieces';
 diff --git a/apps/ios/src/jam/JamSheet.tsx b/apps/ios/src/jam/JamSheet.tsx
-index ade3307..f6cfb57 100644
+index 8fc55962..4a993cb0 100644
 --- a/apps/ios/src/jam/JamSheet.tsx
 +++ b/apps/ios/src/jam/JamSheet.tsx
 @@ -1,6 +1,6 @@
@@ -183,7 +183,7 @@ index ade3307..f6cfb57 100644
  import { Sheet } from '../Sheet';
  import { JamPanel } from './JamPanel';
 diff --git a/apps/ios/src/jam/session.ts b/apps/ios/src/jam/session.ts
-index b08a126..8ba9ae8 100644
+index b08a1265..8ba9ae85 100644
 --- a/apps/ios/src/jam/session.ts
 +++ b/apps/ios/src/jam/session.ts
 @@ -20,9 +20,10 @@ interface Room { host: Did; key: string }
@@ -199,7 +199,7 @@ index b08a126..8ba9ae8 100644
  
  function spaceFor({ host, key }: Room) {
 diff --git a/apps/ios/src/playback.tsx b/apps/ios/src/playback.tsx
-index f51ddcb..4d6a968 100644
+index 5cd1acee..5e158577 100644
 --- a/apps/ios/src/playback.tsx
 +++ b/apps/ios/src/playback.tsx
 @@ -23,6 +23,7 @@ import { blobUrl } from '@plyr/next-core/identity';
@@ -210,7 +210,7 @@ index f51ddcb..4d6a968 100644
  import { usePersonalQueue } from './use-personal-queue';
  import { usePlayerAccounting } from './use-player-accounting';
  import { useRemoteTrackControls } from './use-remote-track-controls';
-@@ -737,13 +738,14 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
+@@ -751,13 +752,14 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
    };
    useBlockedQueue(value, !privateMode.current && !value.jam);
    useWarmUpcoming(value.queue[value.index + 1], status.duration - status.currentTime);
@@ -228,7 +228,7 @@ index f51ddcb..4d6a968 100644
  export { playerShowsPause, usePlayback, usePlaybackActions, usePlaybackClock, usePlaybackTime } from './playback-context';
 diff --git a/apps/ios/src/stage-pictures.json b/apps/ios/src/stage-pictures.json
 new file mode 100644
-index 0000000..51f6da9
+index 00000000..51f6da9f
 --- /dev/null
 +++ b/apps/ios/src/stage-pictures.json
 @@ -0,0 +1 @@
@@ -236,7 +236,7 @@ index 0000000..51f6da9
 \ No newline at end of file
 diff --git a/apps/ios/src/stage.ts b/apps/ios/src/stage.ts
 new file mode 100644
-index 0000000..5483320
+index 00000000..5483320b
 --- /dev/null
 +++ b/apps/ios/src/stage.ts
 @@ -0,0 +1,47 @@

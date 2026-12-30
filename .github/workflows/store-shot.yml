@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  SHELL_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
-  APP_COMMIT: 417fad7084874fe300307a33e197c3b78ac8cd19
+  SHELL_COMMIT: 7d5d6cc7b125e4a21dc5a3f428a30a92956bc996
+  APP_COMMIT: f03903caddcc788e3d0540b955629d8f628a6d06
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/shell
-          key: iphone-shell-${{ env.SHELL_COMMIT }}-1
+          key: iphone-shell-${{ env.SHELL_COMMIT }}-team
           fail-on-cache-miss: true
       - name: put this version's JavaScript in
         run: STAGED=${{ matrix.staged }} ./store-shot/js.sh "$APP_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/look.app"
