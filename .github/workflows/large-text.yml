@@ -20,11 +20,11 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - { name: after-largest, commit: 4d37a866ce178aa9a793ea564cddcf3d1c24d7c4, size: accessibility-extra-extra-extra-large, dark: '', tests: 'testPlayer' }
-          - { name: after-medium, commit: 4d37a866ce178aa9a793ea564cddcf3d1c24d7c4, size: accessibility-medium, dark: '', tests: 'testPlayer' }
-          - { name: after-medium-again, commit: 4d37a866ce178aa9a793ea564cddcf3d1c24d7c4, size: accessibility-medium, dark: '', tests: 'testPlayer' }
-          - { name: after-default, commit: 4d37a866ce178aa9a793ea564cddcf3d1c24d7c4, size: large, dark: '', tests: 'testPlayer' }
-          - { name: after-smallest-large, commit: 4d37a866ce178aa9a793ea564cddcf3d1c24d7c4, size: accessibility-large, dark: '', tests: 'testPlayer' }
+          - { name: small-1, commit: 55a428790381f0a69020783b1acdb33a158b28c0, size: accessibility-large, dark: '', tests: 'testPlayer' }
+          - { name: small-2, commit: 55a428790381f0a69020783b1acdb33a158b28c0, size: accessibility-large, dark: '', tests: 'testPlayer' }
+          - { name: small-3, commit: 55a428790381f0a69020783b1acdb33a158b28c0, size: accessibility-large, dark: '', tests: 'testPlayer' }
+          - { name: final-largest, commit: 55a428790381f0a69020783b1acdb33a158b28c0, size: accessibility-extra-extra-extra-large, dark: '', tests: 'testPlayer' }
+          - { name: final-default, commit: 55a428790381f0a69020783b1acdb33a158b28c0, size: large, dark: '', tests: 'testPlayer' }
     steps:
       - uses: actions/checkout@v4
       - name: get the app
