@@ -1,5 +1,6 @@
 import { TrackRows } from './TrackRows';
 import { useAppearance } from './appearance';
+import { catalogRevision, type CatalogScope } from '@plyr/next-core/catalog/changes';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -26,16 +27,33 @@ type Section = ProfileSection;
 const nothing: Page<Track> = { object: 'list', data: [], has_more: false };
 const open = (list: ListSummary) => list.metrics.available_count > 0;
 
+/** Whether this account's records of a kind were written here since the last time it was asked. */
+function useEdits(did: string | undefined, scope: CatalogScope) {
+  const now = did ? catalogRevision(did, scope) : 0;
+  const seen = useRef({ did, revision: now });
+  if (seen.current.did !== did) seen.current = { did, revision: now };
+  return useCallback(() => {
+    const revision = did ? catalogRevision(did, scope) : 0;
+    const edited = seen.current.revision !== revision;
+    seen.current = { did, revision };
+    return edited;
+  }, [did, scope]);
+}
+
 export function ArtistProfile({ handle, onPlay }: { handle: string; onPlay: Play }) {
   const load = useCallback(() => api.artist(handle), [handle]);
   const result = useResource(load, 0, true);
   // coming back from edit profile brings the page's choices with it
   const visited = useRef(false);
-  const { revisit } = result;
+  const edits = useEdits(result.data?.did, 'profile');
+  const focus = useRef({ edits, ...result });
+  focus.current = { edits, ...result };
   useFocusEffect(useCallback(() => {
-    if (visited.current) revisit();
+    // after a save, a failure has to say so: what's on the page is the old version
+    const { edits, retry, revisit } = focus.current;
+    if (visited.current) (edits() ? retry : revisit)();
     visited.current = true;
-  }, [revisit]));
+  }, []));
   if (!result.data) return <Status loading={!result.error} error={result.error} retry={result.gone ? undefined : result.retry} />;
   return <ArtistCatalog key={result.data.did} artist={result.data} onPlay={onPlay} />;
 }
@@ -69,10 +87,11 @@ function ArtistCatalog({ artist, onPlay }: { artist: Artist; onPlay: Play }) {
   const hidden = useOnlyYou(auth);
   const visited = useRef(false);
   const revalidateAlbums = albums.revalidate;
+  const albumEdits = useEdits(artist.did, 'collections');
   useFocusEffect(useCallback(() => {
-    if (visited.current) void revalidateAlbums();
+    if (visited.current) void revalidateAlbums(albumEdits());
     visited.current = true;
-  }, [revalidateAlbums]));
+  }, [albumEdits, revalidateAlbums]));
   const catalogTabs = useTabs({ label: 'Artist catalog', value: selected, onChange: setSection });
   const theme = useAppearance();
   const name = artist.display_name || artist.handle;
