@@ -51,7 +51,7 @@
 					<button type="button" onclick={() => run(item)}>
 						<span class="icon {item.type}"><Icon name={icons[item.type]} size={16} /></span>
 						<span class="message" class:brief={item.type === 'success'}>{item.message}</span>
-						<span class="action">{item.action.label} ›</span>
+						<span class="action">{item.action.label}{item.action.stays ? '' : ' ›'}</span>
 					</button>
 				{:else}
 					<span class="row">

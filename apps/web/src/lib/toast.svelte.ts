@@ -1,7 +1,8 @@
 import { toastStore, type Toast as StoredToast } from '@plyr/next-core/toast-store';
 
 export type { ToastType } from '@plyr/next-core/toast-store';
-export interface ToastAction { label: string; run: () => void }
+/** stays: it happens right here, so it isn't drawn as a way to somewhere else */
+export interface ToastAction { label: string; run: () => void; stays?: boolean }
 export type Toast = StoredToast<ToastAction>;
 
 const store = toastStore<ToastAction>(0);
