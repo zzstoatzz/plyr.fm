@@ -188,6 +188,9 @@ export function createAuthConfig(options: Options = {}) {
     `space:${JAM_SPACE.type}?authority=*&collection=${JAM_SPACE.collection}&action=read`
   ];
 
+  // any kind of record, but only in a jam's space: who's in, who added what, and whatever a jam keeps next
+  const JAM_WRITE_SCOPE = `space:${JAM_SPACE.type}?authority=*&collection=*&action=create&action=update&action=delete`;
+
   function hasSyncGrant(scope: string): boolean {
     return scope.split(' ').some(value => {
       const [type, query] = value.split('?');
@@ -209,7 +212,7 @@ export function createAuthConfig(options: Options = {}) {
     : [];
   const SYNC_SCOPE_PARTS = [...BASE_SCOPE_PARTS, SYNC_SCOPE, UPLOAD_SCOPE, DOWNLOAD_SCOPE, REPORT_SCOPE];
   // what sign-in listed part by part before the sets; still registered, so older sessions keep upgrading
-  const GRANULAR_SCOPE_PARTS = [...SYNC_SCOPE_PARTS, ...protectedAudioScope, ...JAM_SCOPE_PARTS, PRIVATE_PUBLISH_SCOPE, PRIVATE_DELETE_SCOPE, PRIVATE_EDIT_SCOPE, CLOSE_SCOPE, PLAYLIST_SCOPE];
+  const GRANULAR_SCOPE_PARTS = [...SYNC_SCOPE_PARTS, ...protectedAudioScope, ...JAM_SCOPE_PARTS, JAM_WRITE_SCOPE, PRIVATE_PUBLISH_SCOPE, PRIVATE_DELETE_SCOPE, PRIVATE_EDIT_SCOPE, CLOSE_SCOPE, PLAYLIST_SCOPE];
 
   // createReport answers at the appview, not the jams service the set names, so it stays a part of its own
   const FULL_SET = permissionSet({
@@ -219,7 +222,7 @@ export function createAuthConfig(options: Options = {}) {
     description: `Everything plyr.fm does as an account: write its records, publish and close tracks in the account's own audio spaces, keep only-you playlists, run jams, and read the spaces artists share with it. Request as include:${prefix}.authFull?aud=<the jams service>. Grows as plyr.fm does: a part added here reaches signed-in accounts as their hosts re-resolve the set.`,
     parts: GRANULAR_SCOPE_PARTS.filter(part => part !== 'atproto' && !part.startsWith('blob:') && part !== REPORT_SCOPE),
     // every part added after 2026-12-17's first publish goes here, or older sessions stop asking for the set
-    added: [PRIVATE_EDIT_SCOPE]
+    added: [PRIVATE_EDIT_SCOPE, JAM_WRITE_SCOPE]
   });
   const MODERATE_SET = permissionSet({
     id: `${prefix}.authModerate`,

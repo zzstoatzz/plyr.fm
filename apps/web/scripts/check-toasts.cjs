@@ -20,9 +20,10 @@ async function verify(browser, origin, width, scheme) {
     const toasts = page.getByTestId('toast'), dock = page.getByTestId('player-dock'), now = page.getByRole('dialog', { name: 'Now playing' });
     const where = async (toast, floor, when) => {
       await toast.waitFor();
-      // it slides in: measure it once two looks agree
-      let box = await toast.boundingBox(), last;
-      do { last = box; await page.waitForTimeout(150); box = await toast.boundingBox(); } while (last.y !== box.y);
+      // it slides in, and a slow machine can hold still before the first step: look until it's there
+      const off = box => phone ? box.y - 12 : box.y + box.height - (floor - 24);
+      let box = await toast.boundingBox();
+      for (let look = 0; look < 60 && Math.abs(off(box)) > 2; look++) { await page.waitForTimeout(150); box = await toast.boundingBox(); }
       near(box.x + box.width / 2, width / 2, `${label}, ${when}: in the middle`);
       if (phone) near(box.y, 12, `${label}, ${when}: at the top`);
       else near(box.y + box.height, floor - 24, `${label}, ${when}: just above the bottom`);

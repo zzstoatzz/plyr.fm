@@ -144,6 +144,20 @@
         {
           "type": "permission",
           "resource": "space",
+          "spaceType": "fm.plyr.next.jam",
+          "authority": "*",
+          "collection": [
+            "*"
+          ],
+          "action": [
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
           "spaceType": "fm.plyr.privateMedia",
           "authority": "self",
           "skey": "self",
