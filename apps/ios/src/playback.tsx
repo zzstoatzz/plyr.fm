@@ -44,6 +44,8 @@ import { PlaybackScope, type PlaybackSource } from './playback-context';
 const jamName = (jam: { host: string; key: string }) => jam.host + '~' + jam.key;
 const viewQueue = { label: 'view queue', href: '/queue' } as const;
 
+/** Waits before asking again for audio that didn't come: on a weak connection the next try often gets it. */
+const LOAD_AGAIN_MS = [1_000, 3_000, 8_000];
 const MEDIA_FAILED = ['audio changed while loading', 'audio took too long to load'];
 
 export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTags, volume }: {
@@ -398,6 +400,20 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         const gone = !privateTrack && (notThere(cause) || cause instanceof Error && MEDIA_FAILED.includes(cause.message) && await api.track(track.id, { fresh: true }).then(() => false, notThere));
         if (request !== sequence.current) return false;
         if (gone) return 'gone';
+        // whoever asked for the song still decides whether it plays, and from where
+        if (!privateTrack && !jam.active() && cause instanceof Error && MEDIA_FAILED.includes(cause.message)) {
+          for (const delay of LOAD_AGAIN_MS) {
+            const mine = sequence.current;
+            setResolving(true); watchdog.moving();
+            await new Promise(resolve => setTimeout(resolve, delay));
+            if (mine !== sequence.current) return false;
+            if (jam.active()) { setResolving(false); return false; }
+            watchdog.moving();
+            const loaded = await load(tracks, at, start && wantsAudio.current, true, true);
+            if (loaded === true) sendKeptProblems();
+            if (loaded !== 'failed') return loaded;
+          }
+        }
         setError(sayFailure(cause, 'could not play audio'));
       }
       return false;
@@ -408,7 +424,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
 
   /** The connection dropped partway through a song: once the audio can be had again, it goes on from where it broke off. */
   async function goOnWith(tracks: Track[], at: number, failed: number, message: string) {
-    const track = tracks[at], place = { seconds: player.currentTime, request: failed };
+    const track = tracks[at], place = { seconds: player.currentTime || (broken.current?.request === failed ? broken.current.seconds : 0), request: failed };
     let request = failed;
     const here = () => request === sequence.current && !jam.active() && !privateMode.current;
     const show = () => { if (!here()) return; watchdog.moving(); setReady(false); setResolving(true); setPendingSeek({ source: request, seconds: place.seconds }); };
@@ -496,7 +512,15 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       setStarting(null);
       if (!privateMode.current) console.warn('[playback] startup timeout', { request: starting, track: current?.id, loaded: player.isLoaded, position: player.currentTime });
       setReady(false);
-      fail('startup', 'playback took too long to start');
+      const message = 'playback took too long to start';
+      // pressed play on a song whose sound ran out partway: the player waits for the connection longer than this does
+      const partway = player.currentTime > 0 || broken.current?.request === starting;
+      if (partway && !privateMode.current && !jam.active() && wantsAudio.current && current) {
+        failures.report(current, 'startup', message, starting);
+        void goOnWith(queue, index, starting, message);
+        return;
+      }
+      fail('startup', message);
     }, 15_000);
     return () => clearTimeout(timeout);
   }, [current?.id, player, starting]);
