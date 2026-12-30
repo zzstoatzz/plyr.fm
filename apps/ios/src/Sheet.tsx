@@ -192,6 +192,8 @@ function LiftedMenu({ title, close, lift: { anchor, preview, slide }, notice, ch
   }, [panel, shown, theme.reduceMotion]);
   const top = insets.top + 8, bottom = height - insets.bottom - 8;
   const gap = 8;
+  // never past the bottom of the screen: a menu too tall for the room beside its row scrolls
+  const tallest = Math.max(200, bottom - top - gap - anchor.height);
   // Keep the row where it was when the menu fits below or above it; otherwise slide the row up just enough.
   const below = anchor.y + anchor.height + gap + panel <= bottom;
   const above = !below && anchor.y - gap - panel >= top;
@@ -208,7 +210,7 @@ function LiftedMenu({ title, close, lift: { anchor, preview, slide }, notice, ch
       {preview}
     </Animated.View>
     <Animated.View accessibilityViewIsModal aria-label={title} onLayout={event => setPanel(event.nativeEvent.layout.height)} style={{
-      position: 'absolute', left, top: menuTop, width: menuWidth, maxHeight: bottom - top, opacity: panel ? shown : 0,
+      position: 'absolute', left, top: menuTop, width: menuWidth, maxHeight: tallest, opacity: panel ? shown : 0,
       transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [above ? 6 : -6, 0] }) }],
       backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, borderRadius: 14, padding: 6,
       boxShadow: theme.dark ? '0px 16px 40px #000000c0' : '0px 16px 40px #00000033'
