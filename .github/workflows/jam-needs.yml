@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: ad1b29f6dcf12da66e069ff261bc8e50236bfa00
-  APP_COMMIT: 7e337bce0acb9804cf02b37b6fba6983d03b0eec
+  APP_COMMIT: 569bdb3ca3f5c18430f9720411d14776a052292f
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
