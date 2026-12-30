@@ -16,4 +16,5 @@ grep -E "^TRY.*(PASS|FAIL|SKIP|queue button|player )|Test Case.*(passed|failed)|
 xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$N.xcresult" --output-path "shots/$N/pictures" > /dev/null
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i plyr || echo "no crash reports"
 xcrun simctl spawn "$U" log show --last 15m --info --debug --style compact --predicate 'process == "swcd" OR subsystem == "com.apple.swc"' > "shots/$N/swcd.txt" 2>&1; grep -i plyr "shots/$N/swcd.txt" | tail -40
+xcrun simctl spawn "$U" log show --last 40m --style compact --predicate 'eventMessage CONTAINS "TABLOG"' > "shots/$N/tabs.txt" 2>&1; grep -c TABLOG "shots/$N/tabs.txt"
 xcrun simctl shutdown "$U"

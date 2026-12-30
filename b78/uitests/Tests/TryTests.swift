@@ -9,7 +9,7 @@ final class TryTests: XCTestCase {
 
   override func setUp() {
     continueAfterFailure = true
-    executionTimeAllowance = 900
+    executionTimeAllowance = 2400
   }
 
   func say(_ words: String) { print("TRY \(name) \(words)") }
@@ -345,7 +345,7 @@ final class TryTests: XCTestCase {
 
   func test53ColdLinks() {
     var missed = 0
-    for turn in 1...8 {
+    for turn in 1...30 {
       app.terminate(); link("cold-\(turn)"); sleep(UInt32(turn % 3))
       let one = tab("library"); _ = one.waitForExistence(timeout: 20)
       let at = one.frame
@@ -353,6 +353,6 @@ final class TryTests: XCTestCase {
       say("turn \(turn) \(one.isSelected ? "answered" : "MISSED") at \(at)")
       if !one.isSelected { missed += 1; shot("missed-\(turn)"); sleep(3); say("later: \(one.isSelected)") }
     }
-    check(missed == 0, "\(missed) of 8 missed")
+    check(missed == 0, "\(missed) of 30 missed")
   }
 }
