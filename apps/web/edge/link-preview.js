@@ -11,6 +11,7 @@
 // Only the routes in `_routes.json` reach this worker; everything else is served
 // straight from the static assets.
 
+import { APP_LINKS } from './app-links.js';
 import { withFirstScreen } from './first-screen.js';
 
 const SITE_NAME = 'plyr.fm';
@@ -687,6 +688,9 @@ export default {
     if (url.pathname === '/robots.txt' || url.pathname === '/llms.txt') {
       const text = url.pathname === '/robots.txt' ? robots(url.origin) : llmsTxt(url.origin, apiOrigin);
       return new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    }
+    if (url.pathname === '/.well-known/apple-app-site-association') {
+      return new Response(JSON.stringify(APP_LINKS), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' } });
     }
     if (url.pathname === '/sitemap.xml') {
       return new Response(await sitemap(url.origin, api), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
