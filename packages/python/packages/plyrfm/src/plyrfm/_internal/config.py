@@ -26,4 +26,5 @@ class Settings(BaseSettings):
     app_password: SecretStr | None = Field(default=None)
     pds_url: str | None = Field(default=None)
     plc_url: str = Field(default="https://plc.directory")
+    uploads_url: str = Field(default="https://jams.next.plyr.fm")
     web_url: str = Field(default="https://plyr.fm")

@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import base64
 import re
+import secrets
+import threading
+import time
 
 SHORT_COLLECTION = {
     "trk_": "fm.plyr.track",
@@ -20,6 +23,20 @@ _SHORT_URI = re.compile(r"^at://did:plc:([a-z2-7]{24})/([a-z.]+)/([A-Za-z0-9._~-
 _SHORT_ID = re.compile(r"^(trk|alb|pls)_([a-z2-7]{24})\.([A-Za-z0-9._~-]{1,512})$")
 _LONG_ID = re.compile(r"^(?:trk|alb|pls)_([A-Za-z0-9_-]+)$")
 _WEB_PATH = re.compile(r"^https?://[^/]+/(?:track|playlist|album)/([^/?#]+)")
+
+
+TID_ALPHABET = "234567abcdefghijklmnopqrstuvwxyz"
+_clock_lock = threading.Lock()
+_last_tick = 0
+
+
+def new_tid() -> str:
+    """a record key made from the time, never the same twice in one process."""
+    global _last_tick
+    with _clock_lock:
+        _last_tick = max(_last_tick + 1, time.time_ns() // 1000)
+        value = (_last_tick << 10) | secrets.randbits(10)
+    return "".join(TID_ALPHABET[(value >> shift) & 31] for shift in range(60, -1, -5))
 
 
 def _opaque(prefix: str, uri: str) -> str:

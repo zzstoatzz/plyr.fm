@@ -28,6 +28,7 @@ def client(fake: Fake, signed_in: bool = True) -> PlyrClient:
         api_url=API,
         handle="me.test" if signed_in else None,
         app_password="pw" if signed_in else None,
+        uploads_url="https://jams.example",
     )
     return PlyrClient(settings=settings, http=httpx.Client(transport=fake.transport()))
 
@@ -113,11 +114,76 @@ def test_upload_refuses_a_cover_it_cant_read(fake: Fake, tmp_path: Path) -> None
     assert not any(p.endswith("uploadBlob") for p in fake.paths())
 
 
-def test_upload_refuses_formats_plyr_cant_play_from_a_pds(fake: Fake, tmp_path: Path) -> None:
-    flac = tmp_path / "x.flac"
-    flac.write_bytes(b"fLaC")
-    with pytest.raises(ValueError, match="convert"):
-        client(fake).tracks.upload(flac, "x")
+def flac(tmp_path: Path) -> Path:
+    """two seconds at 44.1 kHz, as far as its header says."""
+    packed = (44_100 << 44) | (1 << 41) | (15 << 36) | 88_200
+    file = tmp_path / "x.flac"
+    file.write_bytes(b"fLaC\x00\x00\x00\x22" + b"\0" * 10 + packed.to_bytes(8) + b"\0" * 31)
+    return file
+
+
+@pytest.fixture
+def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    slept: list[float] = []
+    monkeypatch.setattr("plyrfm.client.time.sleep", slept.append)
+    return slept
+
+
+def test_a_flac_keeps_its_original_on_your_pds(
+    fake: Fake, tmp_path: Path, sleeps: list[float]
+) -> None:
+    song = flac(tmp_path)
+    fake.fail_part_once = True
+    w = client(fake).tracks.upload(song, "x")
+    assert w.status == "indexed"
+    assert fake.storage["recordUri"] == w.uri
+    assert fake.storage["state"] == "published"
+    assert fake.storage["processing"]["outputBudget"] == 88_000 + 4 * 1024 * 1024
+    assert b"".join(fake.parts[n] for n in sorted(fake.parts)) == song.read_bytes()
+    record = fake.records[("fm.plyr.track", w.uri.rsplit("/", 1)[1])]
+    assert record["audioBlob"]["mimeType"] == "audio/flac"
+    assert record["audioBlob"]["size"] == song.stat().st_size
+    assert record["audioUrl"].endswith(fake.storage["uploadId"])
+    assert (record["fileType"], record["duration"]) == ("mp3", 2)
+    assert sleeps == [2, 3]
+
+
+async def test_a_flac_uploads_async_too(fake: Fake, tmp_path: Path) -> None:
+    settings = Settings(
+        api_url=API, handle="me.test", app_password="pw", uploads_url="https://jams.example"
+    )
+    http = httpx.AsyncClient(transport=fake.transport())
+    async with AsyncPlyrClient(settings=settings, http=http) as c:
+        w = await c.tracks.upload(flac(tmp_path), "x")
+    assert "audioBlob" in fake.records[("fm.plyr.track", w.uri.rsplit("/", 1)[1])]
+
+
+def test_a_flac_too_big_for_the_pds_still_publishes(
+    fake: Fake, tmp_path: Path, sleeps: list[float]
+) -> None:
+    fake.blob_limit = 10
+    w = client(fake).tracks.upload(flac(tmp_path), "x")
+    record = fake.records[("fm.plyr.track", w.uri.rsplit("/", 1)[1])]
+    assert "audioBlob" not in record
+    assert record["audioUrl"]
+
+
+def test_a_failed_conversion_writes_no_track(
+    fake: Fake, tmp_path: Path, sleeps: list[float]
+) -> None:
+    fake.conversion_fails = True
+    with pytest.raises(RuntimeError, match="couldn't convert"):
+        client(fake).tracks.upload(flac(tmp_path), "x")
+    assert fake.storage["state"] == "cancelled"
+    assert not fake.records
+
+
+def test_upload_refuses_what_it_cant_publish(fake: Fake, tmp_path: Path) -> None:
+    for name, why in (("x.aiff", "convert"), ("x.flac", "not a FLAC")):
+        (tmp_path / name).write_bytes(b"nope")
+        with pytest.raises(ValueError, match=why):
+            client(fake).tracks.upload(tmp_path / name, "x")
+    assert not fake.calls
 
 
 def test_like_is_idempotent_and_unlike_removes_all(fake: Fake) -> None:

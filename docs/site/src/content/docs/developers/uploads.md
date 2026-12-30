@@ -106,8 +106,10 @@ track's record key first: the upload is tied to that exact record.
    audio isn't on their PDS. go on without the blob only when the file is over
    100 MB or the PDS refuses it as too large.
 7. **write the track** at the record key you picked: `title`, `artist`,
-   `createdAt`, `audioUrl` from step 5, `audioBlob` from step 6, and `fileType`
-   (`mp3` for a converted file, even though `audioBlob` is the original).
+   `createdAt`, `audioUrl` from step 5, `audioBlob` from step 6,
+   `downloadPolicy: "open"`, and `fileType` (`mp3` for a converted file, even
+   though `audioBlob` is the original). storage won't serve the audio of a
+   record that leaves out `downloadPolicy`.
 8. **publish.** `POST {uploadUrl}/activate`. the track goes live once plyr.fm
    has seen the record.
 

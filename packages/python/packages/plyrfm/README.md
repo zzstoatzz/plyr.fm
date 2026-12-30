@@ -52,7 +52,12 @@ written = plyr.tracks.upload("song.mp3", "title", tags=["ambient"])
 print(written.status, written.url)  # indexed https://plyr.fm/track/trk_...
 ```
 
-- public uploads accept mp3, m4a, aac and wav up to 100 MiB.
+- public uploads accept mp3, m4a, aac and wav up to 100 MiB, and flac up to
+  1.5 GiB.
+- a flac goes to your PDS as it is, and plyr.fm makes the mp3 people hear, so
+  the upload waits for that. past 100 MiB, or your PDS's own limit, plyr.fm
+  keeps the only copy of the original. accept plyr.fm's terms on plyr.fm once
+  first.
 - if your PDS can't be found from your handle, set `PLYR_PDS_URL`.
 - you can only change your own tracks and playlists. albums are edited on
   plyr.fm.

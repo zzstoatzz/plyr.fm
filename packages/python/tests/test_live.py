@@ -1,10 +1,16 @@
-"""public reads against the real api.plyr.fm. CI runs these (PLYR_LIVE=1);
-they catch the appview's JSON drifting away from the SDK's models."""
+"""the real plyr.fm. CI runs these (PLYR_LIVE=1); the reads catch the appview's
+JSON drifting away from the SDK's models, and one upload runs as the check account."""
 
 from __future__ import annotations
 
+import hashlib
 import os
+import subprocess
+import time
+from datetime import UTC, datetime
+from pathlib import Path
 
+import httpx
 import pytest
 from fastmcp import Client
 from plyrfm import PlyrClient, Settings
@@ -47,6 +53,39 @@ def test_lists_and_likes(plyr: PlyrClient) -> None:
 def test_playback_answers(plyr: PlyrClient) -> None:
     track = plyr.tracks.list(limit=1)[0]
     assert plyr.tracks.playback(track.id).availability.status
+
+
+@pytest.mark.skipif(not os.environ.get("LIVE_CHECK_PASSWORD"), reason="needs the check account")
+def test_a_flac_goes_to_the_pds_and_plays(tmp_path: Path) -> None:
+    song = tmp_path / "check.flac"
+    tone = ["-f", "lavfi", "-i", "sine=frequency=330:duration=3"]
+    subprocess.run(["ffmpeg", "-v", "error", *tone, str(song)], check=True)
+    pds = os.environ["LIVE_CHECK_PDS"].rstrip("/")
+    with PlyrClient(
+        handle=os.environ["LIVE_CHECK_HANDLE"],
+        app_password=os.environ["LIVE_CHECK_PASSWORD"],
+        pds_url=pds,
+    ) as me:
+        title = f"live flac check {datetime.now(UTC).isoformat(timespec='seconds')}"
+        did = me.me().did
+        written = me.tracks.upload(song, title)
+        try:
+            where = {"repo": did, "collection": "fm.plyr.track", "rkey": written.uri.split("/")[-1]}
+            record = httpx.get(f"{pds}/xrpc/com.atproto.repo.getRecord", params=where).json()
+            blob = {"did": did, "cid": record["value"]["audioBlob"]["ref"]["$link"]}
+            kept = httpx.get(f"{pds}/xrpc/com.atproto.sync.getBlob", params=blob)
+            assert (
+                hashlib.sha256(kept.content).digest() == hashlib.sha256(song.read_bytes()).digest()
+            )
+            for _ in range(20):
+                played = httpx.get(record["value"]["audioUrl"])
+                if played.is_success:
+                    break
+                time.sleep(2)
+            assert played.is_success
+            assert played.headers["content-type"] == "audio/mpeg"
+        finally:
+            me.tracks.delete(written.uri)
 
 
 async def test_mcp_tools_live() -> None:

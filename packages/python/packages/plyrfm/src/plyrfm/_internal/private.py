@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import secrets
-import threading
-import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,31 +13,22 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from plyrfm._internal.core import Op, PlyrError
+from plyrfm._internal.ids import TID_ALPHABET, new_tid
 from plyrfm._internal.images import read_picture
 from plyrfm._internal.ops import AUDIO_TYPES, IMAGE_TYPES, MAX_AUDIO_BYTES, TRACK
 from plyrfm._internal.spaces import InvalidSpace, Space
 from plyrfm._internal.types import Page, Written
 
-_ALPHABET = "234567abcdefghijklmnopqrstuvwxyz"
-
-
-_clock_lock = threading.Lock()
-_last_tick = 0
-
 
 def new_upload_key() -> str:
     """Allocate a TID. Persist it before uploading to resume after interruption."""
-    global _last_tick
-    with _clock_lock:
-        _last_tick = max(_last_tick + 1, time.time_ns() // 1000)
-        value = (_last_tick << 10) | secrets.randbits(10)
-    return "".join(_ALPHABET[(value >> shift) & 31] for shift in range(60, -1, -5))
+    return new_tid()
 
 
 def _created(key: str) -> str:
-    if len(key) != 13 or key[0] not in _ALPHABET[:16] or any(c not in _ALPHABET for c in key):
+    if len(key) != 13 or key[0] not in TID_ALPHABET[:16] or any(c not in TID_ALPHABET for c in key):
         raise ValueError("use new_upload_key() for private uploads")
-    micros = sum(_ALPHABET.index(c) << (5 * i) for i, c in enumerate(reversed(key))) >> 10
+    micros = sum(TID_ALPHABET.index(c) << (5 * i) for i, c in enumerate(reversed(key))) >> 10
     return (
         datetime.fromtimestamp((micros // 1000) / 1000, UTC)
         .isoformat(timespec="milliseconds")

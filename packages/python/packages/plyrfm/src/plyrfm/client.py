@@ -8,6 +8,7 @@ there; plyr.fm picks them up from the network within seconds.
 from __future__ import annotations
 
 import builtins
+import time
 from collections.abc import AsyncGenerator, Callable, Generator
 from contextlib import asynccontextmanager, contextmanager
 from importlib.metadata import PackageNotFoundError, version
@@ -22,7 +23,7 @@ from pydantic import SecretStr
 
 from plyrfm._internal import ops
 from plyrfm._internal.config import Settings
-from plyrfm._internal.core import Core, Op
+from plyrfm._internal.core import WAIT, Core, Op
 from plyrfm._internal.spaces import READ_SCOPE, WRITE_SCOPE
 from plyrfm._internal.types import (
     SearchHit,
@@ -136,6 +137,8 @@ class PlyrClient:
         try:
             request = next(op)
             while True:
+                if wait := request.extensions.get(WAIT):
+                    time.sleep(wait)
                 try:
                     if private:
                         assert self._oauth is not None
@@ -240,6 +243,8 @@ class AsyncPlyrClient:
         try:
             request = next(op)
             while True:
+                if wait := request.extensions.get(WAIT):
+                    await anyio.sleep(wait)
                 try:
                     if private:
                         assert self._oauth is not None
