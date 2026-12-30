@@ -310,7 +310,7 @@ final class TryTests: XCTestCase {
     shot("now-playing")
     let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More' OR label BEGINSWITH 'Track options'")).allElementsBoundByIndex.last { $0.isHittable }
     more?.tap(); sleep(2); shot("menu")
-    app.buttons["Close"].allElementsBoundByIndex.last?.tap(); sleep(1)
+    app.buttons.matching(NSPredicate(format: "label == 'Close'")).allElementsBoundByIndex.last?.tap(); sleep(1)
     button("Share").tap(); sleep(3); shot("share")
     closeShareSheet(); close.tap(); sleep(2); shot("home-again")
     visit("search"); shot("search")
@@ -329,7 +329,7 @@ final class TryTests: XCTestCase {
       if turn % 4 > 1 { sleep(4) }
       let label = one.label, at = one.frame
       app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: menu ? at.midX : at.minX + 40, dy: at.midY)).tap()
-      let ok = menu ? app.buttons["add to queue"].firstMatch.waitForExistence(timeout: 8) : button("Pause " + label.dropFirst(5)).waitForExistence(timeout: 10)
+      let ok = menu ? app.buttons["add to queue"].firstMatch.waitForExistence(timeout: 8) : button("Pause " + String(label.dropFirst(5))).waitForExistence(timeout: 10)
       say("turn \(turn) \(label) \(turn % 4 > 1 ? "after 4s" : "at once") \(ok ? "answered" : "MISSED")")
       if !ok { missed += 1; shot("missed-\(turn)") }
     }
