@@ -152,7 +152,7 @@ test('the get the app card says where plyr.fm runs', async () => {
   const card = await preview(new URL('https://plyr.fm/app'), api());
   assert.equal(card?.title, 'get plyr.fm');
   assert.equal(card?.url, 'https://plyr.fm/app');
-  assert.match(card?.description ?? '', /iPhone, Mac and the web/);
+  assert.match(card?.description ?? '', /iPhone, Mac, Linux and the web/);
 });
 
 test('the atlas card is a large picture of the map', async () => {
