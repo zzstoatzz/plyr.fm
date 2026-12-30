@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
-  APP_COMMIT: a50f633ae76860da6ee5333be63a9e8a10f0667f
+  APP_COMMIT: cb38e7527727499d13d5a7a009085b79f6a3e66d
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -20,9 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: light, size: '', tests: test08Groups }
-          - { name: dark, size: '', dark: 1, tests: test08Groups }
-          - { name: largest, size: accessibility-extra-extra-extra-large, tests: test04Tall }
+          - { name: signed, size: '', tests: test09SignedIn }
+          - { name: signed-dark, size: '', dark: 1, tests: test09SignedIn }
+          - { name: signed-largest, size: accessibility-extra-extra-extra-large, tests: test10SignedTall }
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -51,7 +51,7 @@ jobs:
       - name: put this version's JavaScript in
         run: |
           B=$(ls -d "$RUNNER_TEMP"/shell/*.app)
-          TRACE=${{ matrix.trace }} ./slide-queue/js.sh "$APP_COMMIT" "$B" "$RUNNER_TEMP/plain.app"
+          SIGNED=1 ./slide-queue/js.sh "$APP_COMMIT" "$B" "$RUNNER_TEMP/plain.app"
       - name: build the tests
         run: |
           brew install -q xcodegen

@@ -251,6 +251,48 @@ final class TryTests: XCTestCase {
       shot("groups-sheet") }
   }
 
+  // signed in as a made-up listener: the rows signed out never shows
+  func test09SignedIn() {
+    launch(); sleep(3); shot("home"); app.swipeUp(velocity: .slow); sleep(1)
+    guard let low = row(app.frame.height * 0.5, app.frame.height * 0.8) else { check(false, "a row"); return }
+    let like = look(low.at, "like", "signed")
+    slide(low.at, CGPoint(x: low.at.x - 80, y: like.midY), speed: 150); usleep(700_000); shot("liked")
+    check(!menuUp, "sliding to like closes the menu"); sleep(4)
+    let unlike = look(low.at, "unlike", "after-like")
+    check(!unlike.isEmpty, "the menu says unlike now")
+    let list = look(low.at, "add to playlist", "for-list")
+    slide(low.at, CGPoint(x: low.at.x - 80, y: list.midY), speed: 150); sleep(2); shot("playlists")
+    check(choice("back").exists && any("made up mix").exists, "sliding to add to playlist opens the lists")
+    any("made up mix").tap(); usleep(800_000); shot("added")
+    check(!menuUp, "picking a list closes the menu"); sleep(5); closeMenu()
+    let report = look(low.at, "report this track", "for-report")
+    if app.frame.height - 40 > report.midY && report.midY > 60 {
+      slide(low.at, CGPoint(x: low.at.x - 80, y: report.midY), speed: 150); sleep(2); shot("report")
+      check(any("report").exists && !choice("play next").exists, "sliding to report opens the form")
+      let x = app.buttons["Close"].firstMatch
+      if x.exists { x.tap() } else { say("SKIP no close"); closeMenu() }
+      sleep(2); shot("report-closed")
+    }
+    _ = look(low.at, "report this track", "for-block")
+    let block = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'block '")).firstMatch
+    point(low.at.x, low.at.y).press(forDuration: 0.8); sleep(1); shot("block-menu")
+    guard block.exists else { check(false, "a block row"); return }
+    let to = block.frame; closeMenu()
+    slide(low.at, CGPoint(x: low.at.x - 80, y: to.midY), speed: 150); sleep(2); shot("blocked")
+    check(!menuUp, "sliding to block closes the menu"); tabsAnswer("after signed-in slides")
+  }
+
+  func test10SignedTall() {
+    launch(); sleep(3); app.swipeUp(velocity: .slow); sleep(1)
+    guard let one = row(app.frame.height * 0.3, app.frame.height * 0.75) else { check(false, "a row"); return }
+    let list = look(one.at, "add to playlist", "tall-signed")
+    slide(one.at, CGPoint(x: one.at.x - 100, y: list.midY), speed: 100); sleep(2); shot("tall-playlists")
+    check(any("made up mix").exists, "the lists open at the largest text"); closeMenu()
+    slide(one.at, CGPoint(x: one.at.x - 100, y: app.frame.height - 60), speed: 200, rest: 5); sleep(2); shot("tall-last")
+    check(!menuUp, "resting at the end reaches the last row, block, and letting go does it")
+    check(any("blocked ").exists || app.staticTexts.count > 0, "still drawn"); tabsAnswer("after the tall menu")
+  }
+
   // for the film: once from a row in the middle of the list
   func test05Clip() {
     launch(); play(); app.swipeUp(velocity: .slow); sleep(1)

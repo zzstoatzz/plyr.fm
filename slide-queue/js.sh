@@ -50,6 +50,7 @@ function Told() {
 /** A text button`]]);
 }
 N
+[ "${SIGNED:-}" ] && node "$GITHUB_WORKSPACE/slide-queue/signed.mjs"
 cd apps/ios; O="$RUNNER_TEMP/js"; rm -rf "$O"; mkdir -p "$O"
 CI=1 npx expo export:embed --platform ios --dev false --minify false --entry-file index.js --bundle-output "$O/main.jsbundle" --assets-dest "$O" --reset-cache | tail -2
 H=$(find "$RUNNER_TEMP/plyr/node_modules" -path '*hermesc/osx-bin/hermesc' | head -1)
