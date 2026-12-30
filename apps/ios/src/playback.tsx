@@ -44,8 +44,8 @@ import { PlaybackScope, type PlaybackSource } from './playback-context';
 const jamName = (jam: { host: string; key: string }) => jam.host + '~' + jam.key;
 const viewQueue = { label: 'view queue', href: '/queue' } as const;
 
-/** Waits before asking again for audio that didn't come: on a weak connection the next try often gets it. */
-const LOAD_AGAIN_MS = [1_000, 3_000, 8_000];
+/** Waits before asking again for audio that didn't come, about 40 s in all: a dropped connection refuses it at once. */
+const LOAD_AGAIN_MS = [1_000, 2_000, 3_000, 5_000, 8_000, 10_000, 10_000];
 const MEDIA_FAILED = ['audio changed while loading', 'audio took too long to load'];
 
 export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTags, volume }: {
@@ -403,6 +403,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         // whoever asked for the song still decides whether it plays, and from where
         if (!privateTrack && !jam.active() && cause instanceof Error && MEDIA_FAILED.includes(cause.message)) {
           for (const delay of LOAD_AGAIN_MS) {
+            if (Date.now() - startedAt > 45_000) break; // each try can take 15 s itself
             const mine = sequence.current;
             setResolving(true); watchdog.moving();
             await new Promise(resolve => setTimeout(resolve, delay));
