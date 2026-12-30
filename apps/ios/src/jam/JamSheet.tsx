@@ -5,12 +5,11 @@ import { usePlayback } from '../playback';
 import { Sheet } from '../Sheet';
 import { JamPanel } from './JamPanel';
 
-/** `invite` opens straight on letting someone in, from the page of a jam that's already on. */
-export function JamSheet({ close, returnTo, navigate, invite = false }: { invite?: boolean; close(): void; returnTo: string; navigate(target: Href): void }) {
+export function JamSheet({ close, returnTo, navigate }: { close(): void; returnTo: string; navigate(target: Href): void }) {
   const { jam } = usePlayback();
   const { did } = useAuth();
-  const [adding, setAdding] = useState(invite);
-  return <Sheet title={!jam ? 'start a jam' : adding ? 'invite someone' : jam.host === did ? 'your jam' : 'you’re in a jam'} close={close}>
-    <JamPanel adding={adding} setAdding={setAdding} returnTo={returnTo} left={close} navigate={target => { close(); navigate(target); }} />
+  const [starting, setStarting] = useState('');
+  return <Sheet title={!jam ? starting ? 'your jam' : 'start a jam' : jam.host === did ? 'your jam' : 'you’re in a jam'} close={close}>
+    <JamPanel starting={starting} setStarting={setStarting} returnTo={returnTo} left={close} navigate={target => { close(); navigate(target); }} />
   </Sheet>;
 }
