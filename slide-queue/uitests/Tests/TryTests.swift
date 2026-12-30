@@ -148,7 +148,7 @@ final class TryTests: XCTestCase {
     // the queue keeps its own hold (carry the row) and swipe (remove it)
     let here = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Remove " + low.name)).firstMatch.frame
     let count = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove '")).count
-    point(160, here.midY).press(forDuration: 0.8, thenDragTo: point(160, here.midY - 60), withVelocity: .slow, thenHoldForDuration: 0.3); sleep(1); shot("queue-carried")
+    point(160, here.midY).press(forDuration: 0.8, thenDragTo: point(160, here.midY - 90), withVelocity: .slow, thenHoldForDuration: 0.3); sleep(1); shot("queue-carried")
     check(!menuUp, "holding a queued row opens no menu")
     let there = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Remove " + low.name)).firstMatch.frame
     check(abs(there.midY - here.midY) > 20, "it moved from \(here.midY) to \(there.midY)")
@@ -198,14 +198,20 @@ final class TryTests: XCTestCase {
   }
 
   // text so large the menu is taller than the screen: holding at its end brings the rest up
+  func told(_ words: String) {
+    let t = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'told '")).firstMatch
+    say("\(words): \(t.exists ? t.label : "nothing told")")
+  }
   func test04Tall() {
     launch(); app.swipeUp(velocity: .slow); sleep(1)
     guard let one = row(app.frame.height * 0.3, app.frame.height * 0.75) else { check(false, "a row"); return }
     let next = look(one.at, "play next", "tall")
-    slide(one.at, CGPoint(x: one.at.x - 30, y: next.midY)); sleep(1); shot("tall-next")
-    check(!menuUp, "play next can be slid to")
+    slide(one.at, CGPoint(x: one.at.x - 30, y: next.midY)); sleep(1); shot("tall-next"); told("near")
+    check(!menuUp, "play next can be slid to"); closeMenu()
+    slide(one.at, CGPoint(x: one.at.x - 90, y: next.midY + 80)); sleep(1); shot("tall-far"); told("far")
+    check(!menuUp, "so can the one after it"); closeMenu()
     let end = min(app.frame.height - 60, app.frame.height * 0.94)
-    slide(one.at, CGPoint(x: one.at.x - 20, y: end), rest: 3); sleep(3); shot("tall-end")
+    slide(one.at, CGPoint(x: one.at.x - 20, y: end), rest: 3); sleep(3); shot("tall-end"); told("end")
     check(!menuUp && !tab("home").frame.isEmpty && app.buttons["Back"].firstMatch.exists, "resting at the end brings up go to artist, and letting go opens the artist")
   }
 

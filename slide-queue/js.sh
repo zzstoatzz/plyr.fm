@@ -29,6 +29,26 @@ function FingerDot() {
 
 /** A text button`]]);
 }
+if (process.env.TRACE) {
+  // what the slide saw, in words the test can read
+  edit('apps/ios/src/menu-slide.ts', [
+    ['begin(point: Point) { lift(); from = point; },', "begin(point: Point) { lift(); from = point; log = 'begin ' + p(point); overs = 0; },"],
+    ['  function over(point: Point) {\n', '  function over(point: Point) {\n    overs++;\n'],
+    ['  function lift(point?: Point) {\n    if (point) over(point);\n', "  function lift(point?: Point) {\n    const was = !!from;\n    if (point) over(point);\n    if (was) { log += ` overs ${overs} at ${p(at)} lift ${p(point)} moved ${moved} view ${f(panel?.frame())} marked ${!!marked} rows ${[...rows].map(r => f(r.frame())).join(' ')}`; (globalThis as any).tell?.(log); }\n"],
+    ['  let moved = false;\n', "  let moved = false, log = '', overs = 0;\n  const p = (at?: Point) => at ? `${Math.round(at.x)},${Math.round(at.y)}` : 'none';\n  const f = (r?: Frame) => r ? `[${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}]` : 'none';\n"],
+  ]);
+  edit('apps/ios/src/Sheet.tsx', [['  </>;\n}\n\n/** A text button', `    <Told />
+  </>;
+}
+
+function Told() {
+  const [words, setWords] = useState('');
+  useEffect(() => { (globalThis as any).tell = setWords; return () => { (globalThis as any).tell = undefined; }; }, []);
+  return <View accessible accessibilityLabel={'told ' + words} pointerEvents="none" style={{ position: 'absolute', left: 0, bottom: 0, width: 20, height: 20 }} />;
+}
+
+/** A text button`]]);
+}
 N
 cd apps/ios; O="$RUNNER_TEMP/js"; rm -rf "$O"; mkdir -p "$O"
 CI=1 npx expo export:embed --platform ios --dev false --minify false --entry-file index.js --bundle-output "$O/main.jsbundle" --assets-dest "$O" --reset-cache | tail -2
