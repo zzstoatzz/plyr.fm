@@ -1,0 +1,21 @@
+// the tone, with a connection the test can cut: /mode/limit sends only the first 20 s and then waits, /mode/cut drops
+// everything and refuses, /mode/back serves it all. /log keeps what the app says.
+import fs from 'node:fs';
+import http from 'node:http';
+const file = fs.readFileSync(new URL('tone.mp3', import.meta.url)), cap = 400_000, out = process.argv[2];
+let mode = 'back', states = [];
+const held = new Set();
+const note = words => fs.appendFileSync(out, `${new Date().toISOString().slice(11, 23)} ${words}\n`);
+http.createServer(async (request, response) => {
+  const path = request.url;
+  if (path === '/log') { let body = ''; for await (const part of request) body += part; note(body); if (body.startsWith('STATE')) states.push(body); return response.end('ok'); }
+  if (path === '/last') return response.end(states.at(-1) ?? '');
+  if (path.startsWith('/mode/')) { mode = path.slice(6); note(`-- ${mode}`); if (mode === 'cut') for (const socket of held) socket.destroy(); return response.end('ok'); }
+  if (mode === 'cut') { note(`refused ${request.headers.range ?? 'all'}`); return request.socket.destroy(); }
+  held.add(request.socket); request.socket.on('close', () => held.delete(request.socket));
+  const range = /bytes=(\d+)-(\d*)/.exec(request.headers.range ?? ''), from = range ? +range[1] : 0, to = range?.[2] ? Math.min(+range[2], file.length - 1) : file.length - 1;
+  note(`asked ${request.headers.range ?? 'all'}`);
+  response.writeHead(range ? 206 : 200, { 'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'content-length': to - from + 1, ...(range ? { 'content-range': `bytes ${from}-${to}/${file.length}` } : {}) });
+  if (mode === 'limit' && to >= cap) { if (from < cap) response.write(file.subarray(from, cap)); return; }
+  response.end(file.subarray(from, to + 1));
+}).listen(8123);

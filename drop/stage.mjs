@@ -1,0 +1,6 @@
+// every song plays a tone from this mac, and the app tells this mac how its player is doing
+import fs from 'node:fs';
+const edit = (file, pairs) => { let text = fs.readFileSync(file, 'utf8'); for (const [from, to] of pairs) { if (text.split(from).length !== 2) throw Error(file + ': ' + from); text = text.replace(from, () => to); } fs.writeFileSync(file, text); };
+edit('packages/core/src/stream-url.ts', [['return stored.test(url) ? `${url}?stream` : url;', "return stored.test(url) ? 'http://localhost:8123/tone.mp3' : 'http://localhost:8123/tone.mp3';"]]);
+edit('packages/core/src/playback-diagnostics.ts', [['  events.push({ at, event, fields });', "  events.push({ at, event, fields });\n  void fetch('http://localhost:8123/log', { method: 'POST', body: event + ' ' + JSON.stringify(fields) }).catch(() => {});"]]);
+edit('apps/ios/src/playback.tsx', [['  const jam = useJamPlayback({', "  const said = useRef(''); said.current = `ready=${ready} loading=${resolving || starting !== null} error=${error}`;\n  useEffect(() => { const timer = setInterval(() => { void fetch('http://localhost:8123/log', { method: 'POST', body: `STATE at=${player.currentTime.toFixed(1)} playing=${player.playing} ${said.current}` }).catch(() => {}); }, 1000); return () => clearInterval(timer); }, [player]);\n  const jam = useJamPlayback({"]]);
