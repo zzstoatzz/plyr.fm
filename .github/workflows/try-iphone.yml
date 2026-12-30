@@ -7,6 +7,7 @@ permissions:
   contents: read
 env:
   APP_COMMIT: ad1b29f6dcf12da66e069ff261bc8e50236bfa00
+  BEFORE: 29b884886cff5b924e9f611339913c3d428780a2
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -39,18 +40,22 @@ jobs:
           W=$(ls -d ios/*.xcworkspace); S=$(basename "$W" .xcworkspace)
           xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
-      - name: open it
+      - name: put each version's JavaScript in
         run: |
-          mkdir -p shots; ls "$RUNNER_TEMP/shell"
-          xcrun simctl list devices available | grep -A30 'iOS 26'
-          U=$(xcrun simctl create try77 "iPhone 17 Pro" "$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-26-[0-9]+' | sort -V | tail -1)")
-          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
-          xcrun simctl install "$U" "$RUNNER_TEMP"/shell/*.app
-          xcrun simctl launch "$U" fm.plyr; sleep 25
-          xcrun simctl io "$U" screenshot shots/1-open.png
-          sleep 10; xcrun simctl io "$U" screenshot shots/2-open.png
-          ls ~/Library/Logs/DiagnosticReports | grep -i plyr || echo 'no crash reports'
-          xcrun simctl shutdown "$U"
+          B=$(ls -d "$RUNNER_TEMP"/shell/*.app)
+          ./js.sh "$BEFORE" "$B" "$RUNNER_TEMP/before.app"
+          ./js.sh "$APP_COMMIT" "$B" "$RUNNER_TEMP/after.app"
+      - name: build the tests
+        run: |
+          brew install -q xcodegen
+          (cd uitests && xcodegen)
+          xcodebuild build-for-testing -quiet -project uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
+      - name: use the new one
+        run: ./drive.sh after "$RUNNER_TEMP/after.app"
+      - name: use build 76, for the freeze
+        run: ./drive.sh before "$RUNNER_TEMP/before.app" test01Hint test02Freeze test03FreezeFromMenu
+      - name: use the new one in the dark
+        run: DARK=1 ./drive.sh dark "$RUNNER_TEMP/after.app" test01Hint test04NextWhileOpen test05Tuck
       - if: always()
         uses: actions/upload-artifact@v4
         with:
