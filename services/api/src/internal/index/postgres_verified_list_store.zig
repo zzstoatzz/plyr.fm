@@ -323,7 +323,7 @@ fn decodeHeader(
     const account_source = try parseAccountSource(try row.get([]const u8, 15));
     const cover_blob_cid = try duplicateOptional(allocator, try row.get(?[]const u8, 16));
     if (cover_blob_cid) |cid| try validateCid(allocator, cid, zat.cbor.Codec.raw);
-    const legacy_cover = try duplicateOptional(allocator, try row.get(?[]const u8, 17));
+    const legacy_cover = try public_media.canonicalImageOwned(allocator, try duplicateOptional(allocator, try row.get(?[]const u8, 17)));
     const id = try allocator.alloc(u8, switch (kind) {
         .album => album_id.encodedLength(uri),
         .playlist => playlist_id.encodedLength(uri),
