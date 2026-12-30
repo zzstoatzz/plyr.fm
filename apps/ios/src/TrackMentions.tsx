@@ -36,11 +36,11 @@ export function TrackMentions({ id }: { id: string }) {
   const close = () => setOpen(false);
   return <>
     <Pressable testID="in-the-atmosphere" accessibilityRole="button" onPress={() => setOpen(true)}
-      style={({ pressed }) => [styles.button, { borderColor: theme.hairline, backgroundColor: pressed ? theme.hover : 'transparent' }]}>
-      <At size={19} color={theme.muted} />
-      <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontVariant: ['tabular-nums'] }}>
+      style={({ pressed }) => [styles.button, theme.large && styles.tallButton, { borderColor: theme.hairline, backgroundColor: pressed ? theme.hover : 'transparent' }]}>
+      <At size={theme.grow(19)} color={theme.muted} />
+      <Words style={{ flexShrink: 1, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontVariant: ['tabular-nums'] }}>
         <Text style={{ color: theme.text, fontWeight: '700' }}>{compactCount(mentions.total)}</Text> in the atmosphere
-      </Text>
+      </Words>
     </Pressable>
     {open && <Sheet title="in the atmosphere" close={close}>
       <Words style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, marginBottom: 6 }}>where this track turns up in other apps</Words>
@@ -88,8 +88,8 @@ function Mention({ row, open, onPress }: { row: MentionRow; open: boolean; onPre
         <AppIcon row={row} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
-          <Words numberOfLines={1} style={{ flex: 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{row.name}</Words>
+        <View style={theme.large ? undefined : { flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+          <Words numberOfLines={1} style={{ flex: theme.large ? undefined : 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{row.name}</Words>
           {!!row.date && <Words style={when}>{row.date}</Words>}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -119,6 +119,7 @@ function AppIcon({ row }: { row: MentionRow }) {
 
 const styles = StyleSheet.create({
   button: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 8, paddingLeft: 14, paddingRight: 17, borderWidth: 1, borderRadius: 999 },
+  tallButton: { borderRadius: 24, paddingVertical: 8 },
   row: { flexDirection: 'row', gap: 12, paddingVertical: 8, minHeight: 56 },
   // as tall as the face, not the row, so the icon stays in its corner
   face: { alignSelf: 'flex-start' },

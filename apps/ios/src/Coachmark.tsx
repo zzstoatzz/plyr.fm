@@ -7,6 +7,9 @@ import { hints, useHint, type HintId } from './hints';
 import { Text } from './Text';
 import { spring } from './motion';
 
+/** A hint sits in a gap of fixed height, so its words stop growing here. */
+const HINT_SCALE = 1.7;
+
 /**
  * A one-time hint drawn beside the thing it teaches. Place it in the target's own layout (usually absolutely
  * positioned in the same parent) with its arrow pointing at the target; it renders nothing unless it is the
@@ -34,8 +37,8 @@ export function Coachmark({ hint, ready = true, arrow = 'down', style, touch }: 
   return <Animated.View pointerEvents="box-none" style={[style, { opacity: appear, transform: [{ translateY: lift }] }]}>
     <View {...touch} testID="coachmark" accessibilityLiveRegion="polite" role="status" style={[styles.bubble, { backgroundColor: theme.accent }]}>
       <Icon size={20} color={theme.onAccent} aria-hidden />
-      <Text style={[styles.text, { color: theme.onAccent, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, lineHeight: 19 * theme.scale }]}>{text}</Text>
-      <Action label="got it" onAccentFill onPress={dismiss} />
+      <Text maxFontSizeMultiplier={theme.large ? HINT_SCALE : undefined} style={[styles.text, { color: theme.onAccent, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, lineHeight: 19 * theme.scale }]}>{text}</Text>
+      <Action label="got it" maxScale={theme.large ? HINT_SCALE : undefined} onAccentFill onPress={dismiss} />
       <View pointerEvents="none" style={[styles.tip, arrow === 'down' ? styles.tipDown : styles.tipUp, { backgroundColor: theme.accent }]} />
     </View>
   </Animated.View>;

@@ -1,7 +1,7 @@
 import { displayUrl, trackArtwork } from '@plyr/next-core/artwork';
 import { Devices, X } from './icons';
 import { deviceName } from '@plyr/next-core/device-label';
-import { Text } from './Text';
+import { HEADER_SCALE, Text } from './Text';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image, PixelRatio, Pressable, View, useWindowDimensions, type ViewInstance } from 'react-native';
@@ -78,7 +78,8 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
   const inJam = jam ? jam.here?.people.length ? jam.here.people : [jam.host] : there?.people ?? [];
   const subtitle = player.preparing ? "preparing…" : there ? `${artist}, you’re in a jam` : player.elsewhere ? `${player.elsewhere.playing ? 'playing' : 'paused'} on ${deviceName(player.elsewhere.label)}` : jam ? `${artist}, in a jam` : player.live ? `${artist} · ${player.live.station.label} radio` : artist;
   const compactAccessory = accessory && theme.scale * fontScale >= 1.6;
-  const titleMaxScale = accessory ? 2.2 / theme.scale : undefined;
+  const titleMaxScale = accessory ? 2.2 / theme.scale : theme.large ? HEADER_SCALE : undefined;
+  const lineMaxScale = theme.large ? HEADER_SCALE : undefined;
   const identity = <Pressable accessibilityRole="button" accessibilityLabel={`Open now playing, ${track.metadata.title}, ${subtitle}`} onPress={() => setExpanded(true)}
     style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
     <View ref={node => { playerSheet.dock.art = node; }} style={carried}><Cover uri={art} size={40} radius={6} onSettle={warm} /></View>
@@ -88,13 +89,13 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
       {!compactAccessory && (scrub === undefined ? player.elsewhere && !there && !error
         // the device that holds the sound, in the accent so a quiet phone never reads as paused
         ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Devices size={13} color={theme.accent} />
-            <Text numberOfLines={1} style={{ flex: 1, color: theme.accent, fontSize: 12 * theme.scale, fontWeight: '700' }}>{deviceName(player.elsewhere.label)}</Text></View>
+            <Text numberOfLines={1} maxFontSizeMultiplier={lineMaxScale} style={{ flex: 1, color: theme.accent, fontSize: 12 * theme.scale, fontWeight: '700' }}>{deviceName(player.elsewhere.label)}</Text></View>
         : (jam || there) && !error && !player.preparing
           // others first: your own face says nothing new
           ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><FaceStack people={[...inJam.filter(one => one !== did), ...inJam.filter(one => one === did)]} away={jam ? jam.here?.away : there?.away} size={16} />
-              <Text numberOfLines={1} style={{ flex: 1, color: there ? theme.accent : theme.text, fontSize: 12 * theme.scale, fontWeight: '600' }}>{there ? 'you’re in a jam' : 'jam'}</Text></View>
-          : <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 12 * theme.scale }}>{subtitle}</Text>
-        : <Text numberOfLines={1} style={{ color: theme.accent, fontSize: 12 * theme.scale, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock(scrub)} / {clock(player.status.duration || track.metadata.duration_seconds || 0)}</Text>)}
+              <Text numberOfLines={1} maxFontSizeMultiplier={lineMaxScale} style={{ flex: 1, color: there ? theme.accent : theme.text, fontSize: 12 * theme.scale, fontWeight: '600' }}>{there ? 'you’re in a jam' : 'jam'}</Text></View>
+          : <Text numberOfLines={1} maxFontSizeMultiplier={lineMaxScale} style={{ color: theme.muted, fontSize: 12 * theme.scale }}>{subtitle}</Text>
+        : <Text numberOfLines={1} maxFontSizeMultiplier={lineMaxScale} style={{ color: theme.accent, fontSize: 12 * theme.scale, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock(scrub)} / {clock(player.status.duration || track.metadata.duration_seconds || 0)}</Text>)}
     </View>
   </Pressable>;
   return <>

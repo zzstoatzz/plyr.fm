@@ -1,4 +1,4 @@
-import { Text } from '../src/Text';
+import { HEADER_SCALE, Text } from '../src/Text';
 import { type Icon, House, MagnifyingGlass as Search, Books as Library, UserCircle as UserRound, UploadTab as CirclePlus, SignIn } from '../src/icons';
 import { Link, Stack, router, usePathname, useSegments, type Href } from 'expo-router';
 import { useEffect } from 'react';
@@ -89,7 +89,7 @@ function BottomTabs() {
     borderTopWidth: 1, borderColor: theme.line
   }}>
     {tabs.map(({ label, href, icon: Icon, active }) => <Link key={label} href={href} asChild>
-      <Pressable accessibilityRole="link" accessibilityLabel={label} aria-current={active ? 'page' : undefined} accessibilityState={{ selected: active }}
+      <Pressable accessibilityRole="link" accessibilityLabel={label} accessibilityShowsLargeContentViewer accessibilityLargeContentTitle={label} aria-current={active ? 'page' : undefined} accessibilityState={{ selected: active }}
         onPress={active && path === '/search' ? searchAgain : undefined}
         onLongPress={label === 'You' ? hold : undefined}
         accessibilityActions={label === 'You' ? [{ name: 'longpress', label: 'your accounts' }] : undefined}
@@ -98,7 +98,7 @@ function BottomTabs() {
           flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
         {label === 'You' && avatar ? <View style={{ borderRadius: 13, borderWidth: 1.5, borderColor: active ? theme.accent : 'transparent', padding: 1 }}><Cover uri={avatar} size={22} round instant /></View>
           : <Icon size={22} color={active ? theme.accent : theme.muted} weight={active ? 'fill' : 'regular'} />}
-        <Text style={{ color: active ? theme.accent : theme.muted, fontSize: 10 * theme.scale, fontWeight: active ? '700' : '500', textTransform: 'lowercase' }}>{label}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE} style={{ color: active ? theme.accent : theme.muted, fontSize: 10 * theme.scale, fontWeight: active ? '700' : '500', textTransform: 'lowercase' }}>{label}</Text>
       </Pressable>
     </Link>)}
   </SafeAreaView>;

@@ -9,10 +9,12 @@ import type { Glyph } from './PlayerGlyph';
 import { useAppearance } from './appearance';
 import { onAccent } from '@plyr/next-core/colors';
 
-export function Action({ label, onPress, href, disabled, selected, primary, destructive, icon: Icon, onArtwork, onAccentFill }: {
+export function Action({ label, onPress, href, disabled, selected, primary, destructive, icon: Icon, onArtwork, onAccentFill, maxScale }: {
   label: string; onPress?: () => void; href?: Href; disabled?: boolean; selected?: boolean; primary?: boolean; destructive?: boolean; icon?: Glyph; onArtwork?: boolean;
   /** Sits on an accent-filled surface, such as a coachmark. */
   onAccentFill?: boolean;
+  /** Where its words stop growing with the phone's text size, for a button in a space that can't grow. */
+  maxScale?: number;
 }) {
   const theme = useAppearance();
   const [pressed, setPressed] = useState(false);
@@ -24,7 +26,7 @@ export function Action({ label, onPress, href, disabled, selected, primary, dest
     style={{ ...styles.button, backgroundColor: fill ?? (onAccentFill ? pressed ? theme.onAccent + '26' : 'transparent' : onArtwork ? pressed ? '#ffffff33' : '#00000059' : pressed ? theme.hover : selected ? theme.surface : 'transparent'), opacity: disabled ? 0.5 : pressed && fill ? 0.85 : 1,
       borderColor: fill ?? (onAccentFill ? theme.onAccent : onArtwork ? '#ffffff80' : selected ? theme.accent : theme.line) }}>
     {Icon && <Icon size={18} color={ink} flat={!!fill} fill={primary ? ink : 'none'} />}
-    <Text style={{ color: ink, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: '600', textAlign: 'center', textTransform: 'lowercase', flexShrink: 1 }}>{label}</Text>
+    <Text maxFontSizeMultiplier={maxScale} style={{ color: ink, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: '600', textAlign: 'center', textTransform: 'lowercase', flexShrink: 1 }}>{label}</Text>
   </Pressable>;
   return href ? <Link href={href} asChild>{control}</Link> : control;
 }

@@ -91,7 +91,7 @@ export function CollectionHero({ list, tracks, title, offer, support, onPlay, on
       {Number.isFinite(year) ? <Chip value={String(year)} /> : null}
     </View>
 
-    {tracks.length ? <View style={styles.controls}>
+    {tracks.length ? <View style={[styles.controls, theme.large && { flexWrap: 'wrap', justifyContent: 'center' }]}>
       <PlayPill context={tracksContext(tracks)} name={title} iconSize={icon(18)} start={() => onPlay(tracks[0], tracks)} />
       <Pill icon={<ListPlus size={icon(19)} color={theme.text} />} label="Queue" accessibilityLabel={`Add ${title} to queue`} onPress={onEnqueue} />
       {tracks.length > 1 ? <Round label={`Shuffle ${title}`} onPress={() => { const order = shuffled(tracks); onPlay(order[0], order); }}>
@@ -99,7 +99,7 @@ export function CollectionHero({ list, tracks, title, offer, support, onPlay, on
       </Round> : null}
       {onShare ? <Round label={`Share ${title}`} onPress={onShare}><ShareNetwork size={icon(20)} color={theme.text} /></Round> : null}
       {onEdit ? <Round label={`Edit ${title}`} disabled={editDisabled} onPress={onEdit}><PencilSimple size={icon(20)} color={theme.text} /></Round> : null}
-    </View> : onEdit ? <View style={styles.controls}>
+    </View> : onEdit ? <View style={[styles.controls, theme.large && { flexWrap: 'wrap', justifyContent: 'center' }]}>
       <Pill icon={<PencilSimple size={icon(18)} color={theme.text} />} label={`Edit ${list.object}`} accessibilityLabel={`Edit ${title}`} onPress={onEdit} />
     </View> : null}
     {bought ? <View style={styles.buy}><OwnedLine owned={bought} /></View>

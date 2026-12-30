@@ -138,10 +138,14 @@ function SheetBody({ title, close, children, notice, anchor, lift, bar }: SheetP
       ...(form ? { height: height - keyboard - Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0) - 10 }
         : { maxHeight: height - keyboard - Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0) - 10, paddingBottom: wide || keyboard ? 12 : insets.bottom })
     }}>
-      {bar ? <View style={{ paddingHorizontal: 8, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.hairline }}>
-        <View style={{ flex: 1, alignItems: 'flex-start' }}>{bar.leading}</View>
-        <Heading>{title}</Heading>
-        <View style={{ flex: 1, alignItems: 'flex-end' }}>{bar.trailing}</View>
+      {bar ? <View style={{ paddingHorizontal: 8, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.hairline }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ flex: 1, alignItems: 'flex-start' }}>{bar.leading}</View>
+          {!theme.large && <Heading>{title}</Heading>}
+          <View style={{ flex: 1, alignItems: 'flex-end' }}>{bar.trailing}</View>
+        </View>
+        {/* large words don't fit between the buttons */}
+        {theme.large && <View style={{ paddingHorizontal: 12 }}><Heading>{title}</Heading></View>}
       </View> : <View style={{ paddingHorizontal: 20, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flex: 1, minWidth: 0 }}><Heading>{title}</Heading></View>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={{ padding: 12 }}><X size={22} color={theme.text} /></Pressable>

@@ -16,6 +16,7 @@ import { useAppearance } from './appearance';
 import { CompactRows } from './ActionRow';
 import { artworkShadow, cardSurface } from './materials';
 import { ExplicitMark } from './ExplicitMark';
+import { stacked } from './stacked';
 import { fade } from './motion';
 import { LoadFailed } from './LoadFailed';
 
@@ -247,10 +248,11 @@ export function Row({
   const colors = useAppearance();
   const compact = useContext(CompactRows);
   const role = href ? 'link' : 'button';
+  const stack = colors.large && !compact;
   // a row whose meta has its own controls lets VoiceOver reach them: the words are the row's link, not the whole row
-  const body = <Pressable accessible={!meta} accessibilityRole={role} onPress={href ? onNavigate : onPress} style={styles.rowLink}>
-    <Cover uri={image} round={round} size={compact ? 32 : 48} />
-    <View style={styles.rowText}>
+  const body = <Pressable accessible={!meta} accessibilityRole={role} onPress={href ? onNavigate : onPress} style={StyleSheet.flatten([styles.rowLink, stack && stacked.row])}>
+    <Cover uri={image} round={round} size={compact ? 32 : colors.grow(48)} />
+    <View style={[styles.rowText, stack && stacked.words]}>
       <View accessible={!!meta} accessibilityRole={meta ? role : undefined} style={{ gap: 3 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text numberOfLines={1} style={[styles.rowTitle, { flexShrink: 1, color: colors.text, fontFamily: colors.fontFamily, fontSize: (compact ? 14 : 16) * colors.scale }]}>{title}</Text>
@@ -261,9 +263,9 @@ export function Row({
       {meta}
     </View>
   </Pressable>;
-  return <View ref={rowRef} style={compact ? styles.compactRow : [styles.row, cardSurface(colors)]}>
+  return <View ref={rowRef} style={compact ? styles.compactRow : [styles.row, cardSurface(colors), stack && { paddingRight: 12 }]}>
     {href ? <Link href={href} asChild>{body}</Link> : body}
-    {action}
+    {stack && action ? <View style={stacked.corner}>{action}</View> : action}
   </View>;
 }
 

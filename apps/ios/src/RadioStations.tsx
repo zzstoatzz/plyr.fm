@@ -46,13 +46,13 @@ export default function RadioStations() {
     if (radio.station === linked || !(solo.status.playing || radio.listening)) listen(linked);
   });
   const tile = (station: RadioStation, tileWidth: number, tileHeight: number) => <StationWindow key={station.slug} station={station}
-    width={tileWidth} height={tileHeight} tuned={radio.station === station} listening={radio.station === station && radio.listening} onPress={() => listen(station)} />;
+    across={theme.large ? frame : tileWidth} width={tileWidth} height={tileHeight} tuned={radio.station === station} listening={radio.station === station && radio.listening} onPress={() => listen(station)} />;
   const small = { color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, lineHeight: 20 * theme.scale };
   return <Page title="radio">
     <Copy>always on. pick a station and listen along with everyone else.</Copy>
     <View testID="radio-stations" onLayout={event => setFrame(event.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
       {size > 0 && tiled.map(station => tile(station, size, size))}
-      {size > 0 && tile(featured, frame, Math.round(Math.min(size, 180) * 0.75))}
+      {size > 0 && (theme.large ? tile(featured, size, size) : tile(featured, frame, Math.round(Math.min(size, 180) * 0.75)))}
     </View>
     <Text style={[small, { fontSize: 12 * theme.scale, marginBottom: 24 }]}>
       <InlineLink href="https://tangled.org/zzstoatzz.io/plyr-radio">source</InlineLink>
@@ -63,8 +63,8 @@ export default function RadioStations() {
 }
 
 /** A station as a rounded glass pane over what's on air right now; a wide pane puts the cover beside the station's line. */
-function StationWindow({ station, width, height, tuned, listening, onPress }: {
-  station: RadioStation; width: number; height: number; tuned: boolean; listening: boolean; onPress: () => void;
+function StationWindow({ station, across, width, height, tuned, listening, onPress }: {
+  station: RadioStation; /** room for the words: large ones get the width of the page, under a cover that stays small */ across: number; width: number; height: number; tuned: boolean; listening: boolean; onPress: () => void;
 }) {
   const theme = useAppearance();
   const { snapshot, error } = useRadioFeed(station);
@@ -78,15 +78,16 @@ function StationWindow({ station, width, height, tuned, listening, onPress }: {
     <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: listening ? theme.accent : song ? theme.muted : theme.line, opacity: listening ? 1 : 0.6 }} />
     <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 16 * theme.scale, fontWeight: '700' }}>{station.label}</Text>
   </View>;
+  const about = 'about' in station && <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, opacity: 0.8 }}>{station.about}</Text>;
   const playing = <Text numberOfLines={wide ? 2 : 1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{now}</Text>;
   return <Pressable accessibilityRole="button" accessibilityLabel={`${tuned ? 'Open' : 'Listen to'} ${station.label} radio`}
     accessibilityHint={song ? `now playing ${song.title} by ${song.artist}` : undefined} onPress={onPress}
-    style={({ pressed }) => ({ width, gap: 8, opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+    style={({ pressed }) => ({ width: across, gap: 8, opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
     <View style={{ width, height, borderRadius: RADIUS, overflow: 'hidden', backgroundColor: theme.raised, flexDirection: 'row' }}>
       <Cover uri={song?.artwork} size={height} radius={0} />
       {wide && <View style={{ flex: 1, justifyContent: 'center', gap: 4, paddingHorizontal: 16 }}>
         {name}
-        {'about' in station && <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, opacity: 0.8 }}>{station.about}</Text>}
+        {about}
         {playing}
       </View>}
       <Svg pointerEvents="none" width={width} height={height} style={StyleSheet.absoluteFill}>
@@ -107,6 +108,6 @@ function StationWindow({ station, width, height, tuned, listening, onPress }: {
           stroke={tuned ? theme.accent : `url(#rim-${station.slug})`} strokeWidth={tuned ? 2 : 1.25} />
       </Svg>
     </View>
-    {!wide && <View style={{ gap: 2 }}>{name}{playing}</View>}
+    {!wide && <View style={{ gap: 2 }}>{name}{about}{playing}</View>}
   </Pressable>;
 }

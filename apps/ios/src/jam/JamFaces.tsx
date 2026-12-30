@@ -65,11 +65,14 @@ function Person({ did, face, size, name, host, away }: { did: string; face?: Fac
       <View style={[StyleSheet.absoluteFill, { borderRadius: size / 2, borderWidth: 1, borderColor: '#ffffff33' }]} />
     </View>
     {name !== undefined && <View style={styles.name}>
-      <Text numberOfLines={1} maxFontSizeMultiplier={1} style={{ flexShrink: 1, color: theme.text, fontSize, fontWeight: '600' }}>{name}</Text>
-      {(away || host) && <Text maxFontSizeMultiplier={1} style={{ color: theme.muted, fontSize: fontSize * 0.85 }}>{away ? 'away' : 'host'}</Text>}
+      <Text numberOfLines={1} maxFontSizeMultiplier={theme.large ? NAME_SCALE : 1} style={{ flexShrink: 1, color: theme.text, fontSize, fontWeight: '600' }}>{name}</Text>
+      {(away || host) && <Text maxFontSizeMultiplier={theme.large ? NAME_SCALE : 1} style={{ color: theme.muted, fontSize: fontSize * 0.85 }}>{away ? 'away' : 'host'}</Text>}
     </View>}
   </View>;
 }
+
+/** As much as a name can grow in the room under a face. */
+const NAME_SCALE = 1.2;
 
 const styles = StyleSheet.create({
   spot: { position: 'absolute' },

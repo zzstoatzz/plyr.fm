@@ -1,6 +1,7 @@
 import { Linking, Share, StyleSheet, Text as NativeText, TextInput, type TextProps, type TextStyle } from 'react-native';
 import { hasLinks, linkParts } from '@plyr/next-core/linked-text';
 import { useAppearance } from './appearance';
+import { rampFor, roomFor } from './text-size';
 import { toast } from './toast';
 import { shareOpen } from './share-open';
 
@@ -17,8 +18,22 @@ export function useTextStyle(style: TextProps['style'], base?: TextStyle) {
 /** How far the system's text size grows words in a bar of fixed height, about where iOS stops growing its own titles. */
 export const HEADER_SCALE = 1.35;
 
+/**
+ * At iOS's accessibility sizes words get more lines before they are cut, and headings grow less than body text.
+ * Text with `maxFontSizeMultiplier` or `adjustsFontSizeToFit` sits somewhere that can't grow, so it keeps the lines it asked for.
+ */
 export function Text({ style, ...props }: TextProps) {
-  return <NativeText {...props} style={useTextStyle(style)} />;
+  return <NativeText {...props} {...useLargeText(useTextStyle(style), props)} />;
+}
+
+function useLargeText(style: TextProps['style'], { numberOfLines, maxFontSizeMultiplier, adjustsFontSizeToFit }: TextProps): Pick<TextProps, 'style' | 'numberOfLines' | 'dynamicTypeRamp'> {
+  const { large } = useAppearance();
+  if (!large || maxFontSizeMultiplier || adjustsFontSizeToFit) return { style, numberOfLines };
+  const { fontSize, lineHeight } = StyleSheet.flatten(style) ?? {};
+  const room = roomFor({ fontSize: typeof fontSize === 'number' ? fontSize : undefined, lineHeight: typeof lineHeight === 'number' ? lineHeight : undefined, lines: numberOfLines });
+  return { style: room.lineHeight === undefined ? style : [style, { lineHeight: room.lineHeight }], numberOfLines: room.lines,
+    // words without a size of their own are inside other words, and take theirs
+    ...(typeof fontSize === 'number' ? { dynamicTypeRamp: rampFor(fontSize) } : {}) };
 }
 
 /**
@@ -29,17 +44,18 @@ export function Text({ style, ...props }: TextProps) {
  */
 export function Prose({ style, children, numberOfLines, whole, links, ...props }: TextProps & { whole?: boolean; links?: boolean }) {
   const theme = useAppearance();
-  const styled = useTextStyle(style, { color: theme.muted, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale });
+  const large = useLargeText(useTextStyle(style, { color: theme.muted, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale }), { ...props, numberOfLines });
   const parts = links && typeof children === 'string' ? linkParts(children) : undefined;
-  if (parts && hasLinks(parts)) return <NativeText selectable numberOfLines={numberOfLines} {...props} style={styled}>
+  if (parts && hasLinks(parts)) return <NativeText selectable {...props} {...large}>
     {parts.map((part, index) => part.href
       ? <NativeText key={index} accessibilityRole="link" style={{ color: theme.accent, textDecorationLine: 'underline' }}
         onPress={() => void Linking.openURL(part.href!).catch(() => toast.error('couldn’t open that link'))}
         onLongPress={() => void shareOpen.during(() => Share.share({ url: part.href! })).catch(() => undefined)}>{part.text}</NativeText>
       : part.text)}
   </NativeText>;
-  if (typeof children !== 'string' || numberOfLines || whole) return <NativeText selectable numberOfLines={numberOfLines} {...props} style={styled}>{children}</NativeText>;
+  if (typeof children !== 'string' || numberOfLines || whole) return <NativeText selectable {...props} {...large}>{children}</NativeText>;
+  // the input takes dynamicTypeRamp like Text does, its types just leave it out
   return <TextInput value={children} editable={false} multiline scrollEnabled={false} accessibilityRole="text" testID={props.testID}
-    style={[styled, { padding: 0, paddingTop: 0, paddingBottom: 0 }]} />;
+    {...{ dynamicTypeRamp: large.dynamicTypeRamp }} style={[large.style, { padding: 0, paddingTop: 0, paddingBottom: 0 }]} />;
 }
 

@@ -14,6 +14,7 @@ import { tagColors } from '@plyr/next-core/tag-colors';
 import { Clock } from './icons';
 import { readLocal, writeLocal } from './storage';
 import { Text } from './Text';
+import { stacked } from './stacked';
 import { useAppearance } from './appearance';
 import { useTrackPlaybackState } from './playback-context';
 import { HomeTrackRow } from './HomeTrackRow';
@@ -94,8 +95,8 @@ export function Search({ onPlay }: { onPlay: Play }) {
   }
   return <>
     <View style={[glassSurface(theme), styles.field, { borderColor: focused ? theme.accent : theme.line }]}>
-      <SearchIcon size={19} color={theme.muted} />
-      <TextInput ref={input} accessibilityLabel="Search tracks, artists, albums and playlists" placeholder="tracks, artists, albums, playlists" placeholderTextColor={theme.muted}
+      <SearchIcon size={theme.grow(19)} color={theme.muted} />
+      <TextInput ref={input} accessibilityLabel="Search tracks, artists, albums and playlists" placeholder={theme.large ? 'search' : 'tracks, artists, albums, playlists'} placeholderTextColor={theme.muted}
         value={query} onChangeText={change} onSubmitEditing={event => remember(event.nativeEvent.text)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} autoCapitalize="none" autoCorrect={false} returnKeyType="search"
         style={{ flex: 1, minWidth: 0, alignSelf: 'stretch', marginVertical: -OUTLINE, paddingVertical: 12 + OUTLINE, color: theme.text, fontFamily: theme.fontFamily, fontSize: inputFontSize(theme.scale), outlineWidth: 0 }} />
       {query.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clear} onPress={() => { change(''); type(); }}><X size={18} color={theme.muted} /></Pressable>}
@@ -109,7 +110,7 @@ export function Search({ onPlay }: { onPlay: Play }) {
         {tagHits.map(tag => {
           const palette = tagColors(tag.name, theme.background, false);
           return <Link key={tag.name} href={{ pathname: '/', params: { tag: tag.name } }} asChild><Pressable accessibilityRole="link" accessibilityLabel={`Tracks tagged ${tag.name}`} onPressIn={() => remember()} style={styles.tagTarget}>
-            <View style={[styles.tag, { borderColor: palette.borderColor }]}><Text numberOfLines={1} style={{ color: palette.color, fontSize: 13 * theme.scale }}>{tag.name} <Text style={{ color: theme.muted, fontSize: 12 * theme.scale }}>{tag.track_count}</Text></Text></View>
+            <View style={[styles.tag, theme.large && { maxWidth: '100%', borderRadius: 22 }, { borderColor: palette.borderColor }]}><Text numberOfLines={1} style={{ color: palette.color, fontSize: 13 * theme.scale }}>{tag.name} <Text style={{ color: theme.muted, fontSize: 12 * theme.scale }}>{tag.track_count}</Text></Text></View>
           </Pressable></Link>;
         })}
       </View>}
@@ -121,20 +122,20 @@ export function Search({ onPlay }: { onPlay: Play }) {
           const current = state !== 'idle';
           const playing = showsPause(state);
           const content = <>
-            <Cover uri={hit.image_url} size={48} round={hit.type === 'artist'} />
-            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Cover uri={hit.image_url} size={theme.grow(48)} round={hit.type === 'artist'} />
+            <View style={[{ flex: 1, minWidth: 0, gap: 4 }, theme.large && stacked.words]}>
               <Text numberOfLines={1} style={{ color: current ? theme.accent : theme.text, fontSize: 15 * theme.scale, fontWeight: '600' }}>{hit.title}</Text>
               <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13 * theme.scale }}>{`${hit.type} · ${hit.type === 'artist' ? hit.owner.handle : hit.owner.display_name || hit.owner.handle}`}</Text>
             </View>
             {loadingTrack === hit.id ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 * theme.scale }}>loading…</Text> :
-              <View pointerEvents="none" style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: hit.type === 'track' ? theme.surface : 'transparent' }}>
+              <View pointerEvents="none" style={{ ...(theme.large ? stacked.corner : {}), width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: hit.type === 'track' ? theme.surface : 'transparent' }}>
                 {playing ? <PlayingWave color={theme.accent} /> : hit.type === 'track' ? <PlayGlyph size={20} color={theme.text} /> : <ChevronRight size={20} color={theme.muted} />}
               </View>}
           </>;
           const control = <Pressable testID={hit.type === 'track' ? 'track-play-control' : undefined} accessibilityRole={hit.type === 'track' ? 'button' : 'link'} accessibilityLabel={`${hit.type}: ${hit.title}, ${hit.owner.display_name || hit.owner.handle}`}
             accessibilityHint={hit.type === 'track' ? playing ? 'Pause this track' : 'Play this track' : undefined}
             disabled={loadingTrack === hit.id} accessibilityState={{ disabled: loadingTrack === hit.id, busy: loadingTrack === hit.id, selected: current }} onPress={hit.type === 'track' ? () => void play(hit) : undefined} onPressIn={() => setPressed(hit.id)} onPressOut={() => setPressed(undefined)}
-            style={{ ...styles.result, backgroundColor: pressed === hit.id ? theme.hover : current ? theme.surface : 'transparent' }}>{content}</Pressable>;
+            style={{ ...styles.result, ...(theme.large ? stacked.row : {}), backgroundColor: pressed === hit.id ? theme.hover : current ? theme.surface : 'transparent' }}>{content}</Pressable>;
           return <View key={`${hit.type}:${hit.id}`}>{hit.type === 'track' ? control : <Link href={destination(hit)} asChild>{control}</Link>}
             {failure?.id === hit.id && <View style={{ paddingVertical: 8, gap: 8 }}><Copy>{failure.message}</Copy><Action label="retry playback" onPress={() => void play(hit)} /></View>}
           </View>;
@@ -169,8 +170,8 @@ function Suggestions({ onPlay, recent, pick, clear }: { onPlay: Play; recent: st
       <Heading>artists to explore</Heading>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 14 }}>
         {artists.map(({ artist }) => <Link key={artist.did} href={{ pathname: '/u/[handle]', params: { handle: artist.profile.handle || artist.did } }} asChild>
-          <Pressable accessibilityRole="link" accessibilityLabel={artist.profile.display_name || artist.profile.handle} style={styles.artist}>
-            <Cover uri={artist.profile.avatar_url} size={72} round />
+          <Pressable accessibilityRole="link" accessibilityLabel={artist.profile.display_name || artist.profile.handle} style={StyleSheet.flatten([styles.artist, theme.large && { width: 180 }])}>
+            <Cover uri={artist.profile.avatar_url} size={theme.grow(72)} round />
             <Text numberOfLines={1} style={{ color: theme.text, fontSize: 13 * theme.scale, fontWeight: '600', textAlign: 'center' }}>{artist.profile.display_name || artist.profile.handle}</Text>
           </Pressable>
         </Link>)}

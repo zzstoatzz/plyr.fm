@@ -16,6 +16,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reani
 import { springTo } from './motion-ui';
 
 const CARD = 118;
+const LARGE_CARD = 200;
 const GAP = 10;
 
 /** Suggested tracks under the queue: + adds one without reshuffling the row. */
@@ -68,8 +69,9 @@ export function QueueSuggestionStrips() {
 }
 
 function Strip({ tracks, leaving, add, leave }: { tracks: Track[]; leaving: Set<string>; add: (track: Track) => void; leave: (id: string) => void }) {
+  const { large } = useAppearance();
   return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: GAP }}
-    snapToInterval={CARD + GAP} decelerationRate="fast">
+    snapToInterval={(large ? LARGE_CARD : CARD) + GAP} decelerationRate="fast">
     {tracks.map(track => <SuggestionCard key={track.id} track={track} leaving={leaving.has(track.id)} add={add} leave={leave} />)}
   </ScrollView>;
 }
@@ -77,6 +79,7 @@ function Strip({ tracks, leaving, add, leave }: { tracks: Track[]; leaving: Set<
 function SuggestionCard({ track, leaving, add, leave }: { track: Track; leaving: boolean; add: (track: Track) => void; leave: (id: string) => void }) {
   const theme = useAppearance();
   const reduceMotion = theme.reduceMotion;
+  const card = theme.large ? LARGE_CARD : CARD;
   const life = useSharedValue(1);
   const latest = useRef(leave);
   latest.current = leave;
@@ -86,17 +89,17 @@ function SuggestionCard({ track, leaving, add, leave }: { track: Track; leaving:
     // the card shrinks away and its neighbours close the gap it leaves, on the UI thread
     life.value = springTo(0, 'snap', () => latest.current(track.id));
   }, [leaving, reduceMotion, life, track.id]);
-  const shrink = useAnimatedStyle(() => ({ width: Math.max(0, life.value) * CARD, marginRight: (Math.min(1, life.value) - 1) * GAP,
+  const shrink = useAnimatedStyle(() => ({ width: Math.max(0, life.value) * card, marginRight: (Math.min(1, life.value) - 1) * GAP,
     opacity: Math.max(0, life.value), transform: [{ scale: 0.85 + 0.15 * life.value }] }));
   const title = track.metadata.title;
   return <Reanimated.View pointerEvents={leaving ? 'none' : 'auto'} style={[{ overflow: 'hidden' }, shrink]}>
-    <View style={{ width: CARD, gap: 2 }}>
+    <View style={{ width: card, gap: 2 }}>
       <Pressable accessibilityRole="link" accessibilityLabel={`${title} by ${artistName(track)}`} onPress={() => router.push({ pathname: '/track/[id]', params: { id: track.id } })}>
-        <Cover uri={trackArtwork(track)} size={CARD} radius={10} />
+        <Cover uri={trackArtwork(track)} size={card} radius={10} />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Add ${title} to queue`} disabled={leaving}
         onPress={() => add(track)} hitSlop={6}
-        style={({ pressed }) => [styles.plus, { top: CARD - 42, backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}>
+        style={({ pressed }) => [styles.plus, { top: card - 42, backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}>
         <Plus size={16} color={theme.text} weight="bold" />
       </Pressable>
       <Text numberOfLines={1} style={{ marginTop: 4, color: theme.text, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: '600' }}>{title}</Text>

@@ -79,11 +79,11 @@ export function Tags({ track, navigate, centered, testID = 'now-playing-tags' }:
   // lists carry none; a track shown on its own has been read again and does
   const tags = track.metadata.tags ?? [];
   if (!tags.length) return null;
-  return <View testID={testID} style={[styles.tags, centered && styles.centered]}>
+  return <View testID={testID} style={[styles.tags, centered && styles.centered, theme.large && styles.roomyTags]}>
     {tags.map(name => {
       const palette = tagColors(name, theme.background, false);
       return <Pressable key={name} accessibilityRole="link" accessibilityLabel={`Tracks tagged ${name}`} onPress={() => navigate({ pathname: '/', params: { tag: name } })} style={styles.tagTarget}>
-        <View style={[styles.tag, { borderColor: palette.borderColor }]}>
+        <View style={[styles.tag, theme.large && { paddingVertical: 6 }, { borderColor: palette.borderColor }]}>
           <Text numberOfLines={1} style={{ color: palette.color, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{name}</Text>
         </View>
       </Pressable>;
@@ -171,7 +171,7 @@ export function Chapters({ chapters, position, playing, seek }: { chapters: Chap
         aria-current={current ? 'true' : undefined} disabled={!seek} onPress={() => seek?.(chapter.start)}
         style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.chapter, { backgroundColor: current ? theme.accent + '1f' : hovered && seek ? theme.hover : 'transparent' }]}>
         {({ hovered }: { pressed: boolean; hovered?: boolean }) => <>
-          <Text style={[text, styles.stamp, { width: stamp, color: current ? theme.accent : theme.faint, fontSize: 13 * theme.scale }]}>{clock(chapter.start)}</Text>
+          <Text style={[text, styles.stamp, { [theme.large ? 'minWidth' : 'width']: stamp, color: current ? theme.accent : theme.faint, fontSize: 13 * theme.scale }]}>{clock(chapter.start)}</Text>
           <Text numberOfLines={1} style={[text, { flex: 1, color: current ? theme.accent : theme.text, fontWeight: '600' }]}>
             {chapter.title}{chapter.artist ? <Text style={[text, { color: theme.muted, fontWeight: '400' }]}> · {chapter.artist}</Text> : null}
           </Text>
@@ -203,6 +203,7 @@ const styles = StyleSheet.create({
   chapters: { marginTop: -10 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 6, marginVertical: -8 },
   centered: { justifyContent: 'center' },
+  roomyTags: { rowGap: 8, marginVertical: 0 },
   tagTarget: { minHeight: 44, maxWidth: '100%', justifyContent: 'center' },
   tag: { minHeight: 30, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, justifyContent: 'center' },
   buy: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 6, maxWidth: '100%' },

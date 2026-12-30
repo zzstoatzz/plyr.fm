@@ -53,19 +53,21 @@ function AlbumRow({ track, number, onPlay, last }: { track: Track; number: numbe
   const colors = useAppearance();
   const { current } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track);
+  const length = <Text style={{ color: colors.faint, fontFamily: colors.fontFamily, fontSize: 14 * colors.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(track.metadata.duration_seconds)}</Text>;
   return <>
     <GestureDetector gesture={hold}><View ref={row} collapsable={false}
       style={[styles.albumRow, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline }]}>
       <Link href={{ pathname: '/track/[id]', params: { id: track.id } }} asChild>
         <Pressable accessibilityRole="link" style={styles.rowLink}>
-          <Text style={[styles.number, { color: current ? colors.accent : colors.faint, fontFamily: colors.fontFamily, fontSize: 15 * colors.scale }]}>{number}</Text>
+          <Text style={[styles.number, colors.large && { width: undefined, minWidth: 24 }, { color: current ? colors.accent : colors.faint, fontFamily: colors.fontFamily, fontSize: 15 * colors.scale }]}>{number}</Text>
           <View style={styles.albumText}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Text numberOfLines={2} style={[styles.rowTitle, { flexShrink: 1, color: current ? colors.accent : colors.text, fontFamily: colors.fontFamily, fontSize: 16 * colors.scale }]}>{track.metadata.title}</Text>
               {isExplicit(track) && <ExplicitMark />}
             </View>
+            {colors.large && length}
           </View>
-          <Text style={{ color: colors.faint, fontFamily: colors.fontFamily, fontSize: 14 * colors.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(track.metadata.duration_seconds)}</Text>
+          {!colors.large && length}
         </Pressable>
       </Link>
       <RowPlay track={track} onPress={onPlay} />
@@ -79,7 +81,7 @@ function RowPlay({ track, onPress }: { track: Track; onPress: () => void }) {
   const { playing, toggle } = useTrackPlayback(track);
   return <Pressable accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${track.metadata.title}`} onPress={() => toggle(onPress)}
     style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-    {playing ? <PlayingWave color={colors.accent} /> : <PlayIcon size={20} color={colors.text} fill={colors.text} />}
+    {playing ? <PlayingWave color={colors.accent} /> : <PlayIcon size={colors.grow(20)} color={colors.text} fill={colors.text} />}
   </Pressable>;
 }
 

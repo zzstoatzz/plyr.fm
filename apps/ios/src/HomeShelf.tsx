@@ -1,9 +1,17 @@
 import { useAppearance } from './appearance';
 import { CaretLeft as ChevronLeft, CaretRight as ChevronRight } from './icons';
 import { Children, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { CoverWaits } from './CatalogPieces';
+import { pageFrame } from './controls';
 import { PlayerControl } from './PlayerControl';
+
+/** How wide a shelf's card is, the same on every shelf. Large words get nearly the whole screen, with the next card's edge showing. */
+export function useShelfCard() {
+  const { scale, large } = useAppearance();
+  const { width } = useWindowDimensions();
+  return large ? Math.min(420, width - 2 * pageFrame.paddingHorizontal - 28) : 220 * scale;
+}
 
 export function HomeShelf({ testID, heading, label, busy = false, snap, children }: {
   testID: string; heading: ReactNode; label: string; busy?: boolean;

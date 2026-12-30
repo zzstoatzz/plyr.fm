@@ -46,7 +46,7 @@ function HomeFeed({ onPlay, hiddenTags }: { onPlay: Play; hiddenTags: string[] }
     list.current?.scrollToOffset({ offset: latestTop, animated: false });
   }, [tag]);
   const [headerHeight, setHeaderHeight] = useState(0);
-  // the app's own text size and the phone's
+  // the app's own text size and the phone's; large words wrap, so there the list measures its rows instead
   const textScale = colors.scale * useWindowDimensions().fontScale;
   const rowHeight = Math.max(96, Math.ceil(64 * textScale + 32));
   // with several tags the api lists tracks carrying more of them first: the ones with every tag share one tinted card,
@@ -102,19 +102,19 @@ function HomeFeed({ onPlay, hiddenTags }: { onPlay: Play; hiddenTags: string[] }
     <HomeChart onPlay={onPlay} refreshKey={chartKey} />
     {(network.loading || network.artists.length > 0) && <HomeArtists artists={network.artists} loading={network.loading} onPlay={onPlay} />}
     <Status error={network.error} retry={network.retry} />
-    <View style={styles.section} onLayout={event => setLatestTop(event.nativeEvent.layout.y)}>
+    <View style={[styles.section, colors.large && { paddingBottom: 12 }]} onLayout={event => setLatestTop(event.nativeEvent.layout.y)}>
       <View style={styles.headingRow}>
         <Pressable accessibilityRole="button" accessibilityLabel="Refresh tracks" onPress={() => { list.current?.scrollToOffset({ offset: 0, animated: false }); latest.reload(); }} style={{ minHeight: 44, justifyContent: 'center' }}><Heading>latest tracks</Heading></Pressable>
       </View>
       <HomeTagBar feed={feed} hiddenTags={hiddenTags} />
     </View>
-  </View>, [onPlay, chartKey, network, feed, hiddenTags, latest.reload]);
+  </View>, [onPlay, chartKey, network, feed, hiddenTags, latest.reload, colors.large]);
   const renderItem = useCallback(({ item, index }: { item: Track; index: number }) => {
     const cell = cells[index];
-    const heading = cell?.label && <View testID={cell.card ? 'home-tag-match' : 'home-tag-group'} style={[styles.group, { height: cell.card || cell.lead ? cardHeadHeight : runHeadHeight }]}>
+    const heading = cell?.label && <View testID={cell.card ? 'home-tag-match' : 'home-tag-group'} style={[styles.group, { [colors.large ? 'minHeight' : 'height']: cell.card || cell.lead ? cardHeadHeight : runHeadHeight }]}>
       <Text accessibilityRole="header" style={{ color: cell.card ? colors.text : colors.muted, fontSize: 17.6 * colors.scale, fontWeight: '700' }}>{cell.label}</Text>
     </View>;
-    const row = <HomeTrackRow height={rowHeight} track={item} tracks={tracks} onPlay={onPlay} />;
+    const row = <HomeTrackRow height={colors.large ? undefined : rowHeight} track={item} tracks={tracks} onPlay={onPlay} />;
     return <Fold under={index >= fold}><View style={{ opacity: pending ? 0.5 : 1 }}>
       {cell?.card ? <View style={[styles.card, { borderColor: colors.line, backgroundColor: colors.accent + '12' }, cell.first && styles.cardFirst, cell.last && styles.cardLast]}>{heading}{row}</View> : <>{heading}{row}</>}
     </View></Fold>;
@@ -127,10 +127,10 @@ function HomeFeed({ onPlay, hiddenTags }: { onPlay: Play; hiddenTags: string[] }
     onScroll={pull.onScroll} scrollEventThrottle={16}
     accessibilityState={{ busy: latest.loading }} keyboardShouldPersistTaps="handled" ListHeaderComponent={header} onEndReachedThreshold={1.5}
     onEndReached={() => { if (latest.cursor && !latest.loading && !latest.error) latest.more(); }}
-    getItemLayout={(_, index) => ({ length: cellHeight(index), offset: 16 + headerHeight + (offsets[index] ?? index * rowHeight), index })}
+    getItemLayout={colors.large ? undefined : (_, index) => ({ length: cellHeight(index), offset: 16 + headerHeight + (offsets[index] ?? index * rowHeight), index })}
     initialNumToRender={24} maxToRenderPerBatch={24} updateCellsBatchingPeriod={16} windowSize={11}
     renderItem={renderItem}
-    ListFooterComponent={<View style={{ minHeight: listHeight - (tracks.length ? offsets[tracks.length - 1] + cellHeight(tracks.length - 1) : 0) }}><View testID="home-feed-footer" style={{ height: 112, justifyContent: 'center' }}>
+    ListFooterComponent={<View style={{ minHeight: listHeight - (tracks.length ? offsets[tracks.length - 1] + cellHeight(tracks.length - 1) : 0) }}><View testID="home-feed-footer" style={{ minHeight: 112, justifyContent: 'center' }}>
       {latest.loading ? <WaveLoading label={tracks.length ? 'loading more...' : 'loading tracks...'} /> :
         <Status error={latest.error} retry={tracks.length ? undefined : latest.more} empty={!tracks.length ? selected.length ? 'no tracks match these tags' : 'no tracks yet' : undefined} />}
       {tracks.length > 0 && latest.error && <Pressable accessibilityRole="button" onPress={latest.more} style={styles.more}><Text style={{ color: colors.accent }}>retry loading tracks</Text></Pressable>}

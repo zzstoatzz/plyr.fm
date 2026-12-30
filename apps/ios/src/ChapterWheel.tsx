@@ -4,7 +4,7 @@ import { GestureDetector, usePanGesture, type NativeGesture, type PanGesture } f
 import * as Haptics from 'expo-haptics';
 import { clock, type Chapter } from '@plyr/next-core/chapters';
 import { useAppearance } from './appearance';
-import { Text } from './Text';
+import { HEADER_SCALE, Text } from './Text';
 import { fade, spring } from './motion';
 
 const VISIBLE = 5;
@@ -210,7 +210,7 @@ export function ChapterWheel({ chapters, current, seek, onPreview, onActive, gua
       accessibilityState={{ expanded: mode !== 'closed', disabled: !seek }}
       onAccessibilityTap={seek ? () => modeRef.current === 'closed' ? open('browse') : close() : undefined}
       style={[styles.line, mode !== 'closed' && { backgroundColor: theme.accent + '1f' }]}>
-      <Text numberOfLines={1} style={{ ...caption, color: theme.accent }}>now: {chapter.title}</Text>
+      <Text numberOfLines={1} maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={{ ...caption, color: theme.accent }}>now: {chapter.title}</Text>
     </View></GestureDetector>
     {mode === 'browse' && <Pressable accessible={false} onPress={() => close()} style={styles.outside} />}
     {mode !== 'closed' && <GestureDetector gesture={wheelPan}><Animated.View ref={wheelRef} accessibilityViewIsModal={mode === 'browse'}
@@ -230,15 +230,15 @@ export function ChapterWheel({ chapters, current, seek, onPreview, onActive, gua
             onAccessibilityTap={() => pick(index)}
             style={[styles.row, { height: row, opacity: motion.opacity,
               transform: [{ perspective: 400 }, { rotateX: motion.rotateX }, { scale: motion.scale }] }]}>
-            <Text style={{ ...caption, width: 48 * theme.scale, color: isSelected ? theme.accent : theme.faint, fontVariant: ['tabular-nums'] }}>{clock(item.start)}</Text>
-            <Text numberOfLines={1} style={{ flex: 1, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, color: isSelected ? theme.accent : theme.text, fontWeight: isSelected ? '600' : '400' }}>
+            <Text maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={{ ...caption, width: 48 * theme.scale, color: isSelected ? theme.accent : theme.faint, fontVariant: ['tabular-nums'] }}>{clock(item.start)}</Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} style={{ flex: 1, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, color: isSelected ? theme.accent : theme.text, fontWeight: isSelected ? '600' : '400' }}>
               {item.title}{item.artist ? <Text style={{ ...caption, color: theme.muted, fontWeight: '400' }}> · {item.artist}</Text> : null}
             </Text>
             <View style={[styles.dot, { backgroundColor: theme.accent, opacity: index === current ? 1 : 0 }]} />
           </Animated.View>;
         })}
       </Animated.View>
-      <Text pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.hint, { ...caption, fontSize: 12 * theme.scale, color: theme.muted, backgroundColor: surface }]}>{hint}</Text>
+      <Text maxFontSizeMultiplier={theme.large ? HEADER_SCALE : undefined} pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.hint, { ...caption, fontSize: 12 * theme.scale, color: theme.muted, backgroundColor: surface }]}>{hint}</Text>
     </Animated.View></GestureDetector>}
   </View>;
 }

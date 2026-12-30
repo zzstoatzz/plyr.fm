@@ -1,7 +1,7 @@
 import { sayFailure } from '@plyr/next-core/plain-error';
 import { Link, router, useLocalSearchParams, useNavigation, useRoute } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useAppearance } from './appearance';
 import { Cover } from './CatalogPieces';
 import { Text } from './Text';
@@ -43,6 +43,8 @@ export default function Login() {
     return () => { clearTimeout(timer); away(); back(); };
   }, [navigation, route.key]);
   const theme = useAppearance();
+  // the app's own text size and the phone's
+  const bigger = theme.scale * useWindowDimensions().fontScale > 1;
   const [typing, setTyping] = useState(false);
   const [refocus, setRefocus] = useState(false);
   const [creating, setCreating] = useState(create === '1');
@@ -107,8 +109,8 @@ export default function Login() {
   // the field's own label style, so the chip and the field swap without anything moving
   const label = { color: theme.text, fontSize: 15 * theme.scale, lineHeight: 22 * theme.scale, fontFamily: theme.fontFamily } as const;
   const switchTo = (next: boolean) => { setCreating(next); setTyping(false); setError(undefined); };
-  const foot = (words: readonly [string, string], next: boolean) => <View style={{ borderTopWidth: 1, borderColor: theme.hairline, marginHorizontal: -22, marginBottom: -22, paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' }}>
-    <Text style={small}>{words[0]} </Text>
+  const foot = (words: readonly [string, string], next: boolean) => <View style={{ borderTopWidth: 1, borderColor: theme.hairline, marginHorizontal: -22, marginBottom: -22, paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', paddingTop: theme.large ? 12 : 0 }}>
+    <Text style={{ ...small, flexShrink: 1, textAlign: 'center' }}>{words[0]} </Text>
     <Pressable accessibilityRole="button" disabled={busy} onPress={() => switchTo(next)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 }}>
       <Text style={{ ...small, ...link }}>{words[1]}</Text>
     </Pressable>
@@ -168,7 +170,7 @@ export default function Login() {
       {creating ? foot(signInCopy.haveOne, false) : !again && foot(signInCopy.newHere, true)}
     </View>
     {/* one line at the default size; larger text wraps rather than shrinking legal words below the rest */}
-    <Text numberOfLines={theme.scale > 1 ? undefined : 1} adjustsFontSizeToFit={theme.scale <= 1} minimumFontScale={0.85} lineBreakStrategyIOS="push-out" style={{ ...small, fontSize: 12.5 * theme.scale, textAlign: 'center' }}>
+    <Text numberOfLines={bigger ? undefined : 1} adjustsFontSizeToFit={!bigger} minimumFontScale={0.85} lineBreakStrategyIOS="push-out" style={{ ...small, fontSize: 12.5 * theme.scale, textAlign: 'center' }}>
       by {creating ? 'joining' : 'signing in'} you agree to the <Link href="https://plyr.fm/terms" style={{ color: theme.muted, textDecorationLine: 'underline' }}>terms</Link> and <Link href="https://plyr.fm/privacy" style={{ color: theme.muted, textDecorationLine: 'underline' }}>privacy policy</Link>
     </Text>
   </Page>;

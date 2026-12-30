@@ -39,19 +39,19 @@ export function TabHeader({ tab }: { tab: string }) {
       : <View style={{ flex: 1 }} />}
     {path === '/' && <Link href="/radio" asChild><Pressable accessibilityRole="link" accessibilityLabel="Radio"
       style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-      <Radio size={21} color={theme.muted} />
+      <Radio size={theme.grow(21, 1.3)} color={theme.muted} />
     </Pressable></Link>}
     {path === '/' && <Link href="/atlas" asChild><Pressable accessibilityRole="link" accessibilityLabel="Atlas"
       style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-      <GlobeHemisphereWest size={21} color={theme.muted} />
+      <GlobeHemisphereWest size={theme.grow(21, 1.3)} color={theme.muted} />
     </Pressable></Link>}
     {path === '/' && <Link href="/stats" asChild><Pressable accessibilityRole="link" accessibilityLabel="Stats"
       style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-      <ChartBar size={21} color={theme.muted} />
+      <ChartBar size={theme.grow(21, 1.3)} color={theme.muted} />
     </Pressable></Link>}
     {path === '/portal' && <Link href="/settings" asChild><Pressable accessibilityRole="link" accessibilityLabel="Settings"
       style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-      <Settings size={20} color={theme.muted} />
+      <Settings size={theme.grow(20, 1.3)} color={theme.muted} />
     </Pressable></Link>}
   </View>;
 }
