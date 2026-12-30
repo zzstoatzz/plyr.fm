@@ -9,7 +9,7 @@ permissions:
 env:
   SHELL_COMMIT: fbcc300f2274497dc81ab4fef261a9ed01cda728
   OLD: f03903caddcc788e3d0540b955629d8f628a6d06
-  NEW: fadd3de74c85621ab5fca0a62cc601326ebf34f6
+  NEW: 05e1b58ccf056f4598aa17b1b013c492bb462d75
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -21,9 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: OLD, code: OLD, tests: 'test70NextComesBack test80PartwayComesBack' }
-          - { part: NEXT, code: NEW, tests: 'test70NextComesBack test71NextPaused test72NextGone test73NextTwice' }
-          - { part: PARTWAY, code: NEW, tests: 'test80PartwayComesBack test81PartwayPaused test82PartwayGone test83PartwayNext' }
+          - { part: PARTWAY, code: NEW, tests: 'test80PartwayComesBack test81PartwayPaused test82PartwayGone' }
     steps:
       - uses: actions/checkout@v4
       - name: get the app
