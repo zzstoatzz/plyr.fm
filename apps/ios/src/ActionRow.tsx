@@ -18,6 +18,13 @@ export function HeldRows({ form, children }: { form?: boolean; children: ReactNo
   return <View style={{ flexDirection: above && !form ? 'column-reverse' : 'column' }}>{children}</View>;
 }
 
+/** The line between two groups of actions. Rows in a sheet have a line each already, so there it's a space. */
+export function RowBreak() {
+  const theme = useAppearance();
+  const compact = useContext(CompactRows);
+  return <View style={compact ? { height: 1, marginVertical: 5, marginHorizontal: 12, backgroundColor: theme.line } : { height: 14 }} />;
+}
+
 export function ActionRow({ label, icon: Icon, onPress, onSlide, href, disabled, selected, testID }: {
   label: string; icon: Icon; onPress?: () => void; /** let go on after a hold, where that should do more than a tap */ onSlide?: () => void; href?: Href; disabled?: boolean; /** one of a set of choices, and whether it's the one */ selected?: boolean; testID?: string;
 }) {
