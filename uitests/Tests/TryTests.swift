@@ -195,4 +195,38 @@ final class TryTests: XCTestCase {
     shot("cleared")
     tabsAnswer("after emptying the queue")
   }
+
+  /// a made-up jam: the player on home, tucked away, the queue, and someone asleep
+  func test20Jam() {
+    launch()
+    check(mini.waitForExistence(timeout: 20), "the player is there")
+    say("player: \(mini.label)")
+    shot("home")
+    app.swipeUp(); sleep(2); shot("tucked")
+    app.swipeDown(); app.swipeDown(); sleep(2)
+    visit("queue"); sleep(2)
+    check(button("Open your jam").exists, "the queue starts with the jam")
+    shot("queue")
+    app.swipeUp(); sleep(1); shot("queue-below")
+    visit("?stage=away"); visit("queue"); sleep(2); shot("queue-away")
+  }
+
+  /// the jam is on another device, or was on here before the app closed
+  func test21Elsewhere() {
+    launch()
+    visit("?stage=there"); sleep(2)
+    say("player: \(mini.label)")
+    shot("home-there")
+    openPlayer(); shot("now-playing-there")
+    check(app.buttons["join the jam here"].firstMatch.exists, "now playing offers to join")
+    close.tap(); sleep(2)
+    visit("queue"); sleep(2); shot("queue-there")
+    check(app.buttons["hide this"].firstMatch.exists, "it can be put away")
+    visit("?stage=closed"); visit("queue"); sleep(2)
+    let leave = app.buttons["leave the jam"].firstMatch
+    check(leave.exists, "a jam left open can be left from here")
+    leave.tap(); sleep(1)
+    check(!app.buttons["join the jam here"].firstMatch.exists, "then it's gone")
+    shot("queue-left")
+  }
 }

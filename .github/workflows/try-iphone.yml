@@ -7,7 +7,7 @@ permissions:
   contents: read
 env:
   APP_COMMIT: ad1b29f6dcf12da66e069ff261bc8e50236bfa00
-  BEFORE: 29b884886cff5b924e9f611339913c3d428780a2
+  STAGE: 671049952b4f193a01e24de7303838fd0f8c1ad7
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -43,22 +43,18 @@ jobs:
       - name: put each version's JavaScript in
         run: |
           B=$(ls -d "$RUNNER_TEMP"/shell/*.app)
-          ./js.sh "$BEFORE" "$B" "$RUNNER_TEMP/before.app"
-          ./js.sh "$APP_COMMIT" "$B" "$RUNNER_TEMP/after.app"
+          ./js.sh "$STAGE" "$B" "$RUNNER_TEMP/stage.app"
       - name: build the tests
         run: |
           brew install -q xcodegen
           (cd uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
       - if: always()
-        name: use the new one
-        run: ./drive.sh after "$RUNNER_TEMP/after.app"
+        name: the jam, light
+        run: ./drive.sh light "$RUNNER_TEMP/stage.app" test20Jam test21Elsewhere
       - if: always()
-        name: use build 76, for the freeze
-        run: ./drive.sh before "$RUNNER_TEMP/before.app" test01Hint test02Freeze test03FreezeFromMenu
-      - if: always()
-        name: use the new one in the dark
-        run: DARK=1 ./drive.sh dark "$RUNNER_TEMP/after.app" test01Hint test04NextWhileOpen test05Tuck
+        name: the jam, dark
+        run: DARK=1 ./drive.sh dark "$RUNNER_TEMP/stage.app" test20Jam test21Elsewhere
       - if: always()
         uses: actions/upload-artifact@v4
         with:
