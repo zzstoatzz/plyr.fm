@@ -336,15 +336,23 @@ final class TryTests: XCTestCase {
     check(missed == 0, "\(missed) of 16 first taps missed")
   }
 
-  // a song that runs out, outside a jam: the next one plays
+  // a song that runs out, outside a jam: the next one plays (the newest songs are about a minute long)
   func test52RunsOut() {
-    launch(); play(); openPlayer()
-    let hint = app.buttons["got it"].firstMatch
-    if hint.waitForExistence(timeout: 3) { hint.tap(); sleep(2) }
-    let first = mini.exists ? mini.label : ""
-    shot("before")
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.737)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.737)), withVelocity: .slow, thenHoldForDuration: 0.3)
-    sleep(1); shot("near-the-end"); sleep(30); shot("after")
-    close.tap(); sleep(2); say("was \(first), now \(mini.label)"); shot("closed")
+    launch(); play(); sleep(2); let first = mini.label; shot("first")
+    sleep(95); shot("after"); say("was \(first), now \(mini.label)")
+    check(mini.label != first, "the next song plays"); check(button("Pause").exists, "and it's playing")
+  }
+
+  func test53ColdLinks() {
+    var missed = 0
+    for turn in 1...8 {
+      app.terminate(); link("cold-\(turn)"); sleep(UInt32(turn % 3))
+      let one = tab("library"); _ = one.waitForExistence(timeout: 20)
+      let at = one.frame
+      app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at.midX, dy: at.midY)).tap(); sleep(2)
+      say("turn \(turn) \(one.isSelected ? "answered" : "MISSED") at \(at)")
+      if !one.isSelected { missed += 1; shot("missed-\(turn)"); sleep(3); say("later: \(one.isSelected)") }
+    }
+    check(missed == 0, "\(missed) of 8 missed")
   }
 }

@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [app, links, jam, clock, older]
+        part: [out, cold-new, cold-old]
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -128,6 +128,14 @@ jobs:
         run: ./b78/drive.sh taps-new "$RUNNER_TEMP/new.app" test51FirstTap
       - if: matrix.part == 'queue'
         run: for t in test02Button test03Drag; do ./queue/drive.sh queue-$t "$RUNNER_TEMP/new.app" $t; done; DARK=1 ./slide-queue/drive.sh slide "$RUNNER_TEMP/new.app" test01Queue
+      - if: matrix.part == 'out'
+        run: ./b78/drive.sh out "$RUNNER_TEMP/new.app" test52RunsOut
+      - if: matrix.part == 'cold-new'
+        run: ./b78/drive.sh cold-new "$RUNNER_TEMP/new.app" test53ColdLinks
+      - if: matrix.part == 'cold-old'
+        run: |
+          ./b78/js.sh "$OLD_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/old.app"
+          ./b78/drive.sh cold-old "$RUNNER_TEMP/old.app" test53ColdLinks
       - if: matrix.part == 'older'
         run: IOS=18 DARK=1 DEVICE="iPhone 16 Pro" ./b78/drive.sh older-dark "$RUNNER_TEMP/new.app" test01Hint
       - if: always()
