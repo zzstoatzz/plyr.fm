@@ -411,7 +411,7 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
   }
 
   if (page.kind === 'app') {
-    return { type: 'website', title: `get ${SITE_NAME}`, description: 'on iPhone and the web, with Android coming soon', url: `${origin}/app`, image: { ...homePicture(origin), url: `${origin}/previews/app.jpg` }, imageAlt: `${SITE_NAME} playing on an iPhone` };
+    return { type: 'website', title: `get ${SITE_NAME}`, description: 'on iPhone, Mac and the web, with Windows, Linux and Android coming soon', url: `${origin}/app`, image: { ...homePicture(origin), url: `${origin}/previews/app.jpg` }, imageAlt: `${SITE_NAME} playing on an iPhone` };
   }
 
   if (page.kind === 'atlas') {

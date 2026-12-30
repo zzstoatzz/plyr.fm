@@ -34,6 +34,17 @@ pub const Source = struct {
     }
 };
 
+/// One record's `sync.getRecord` proof, owned by the caller's allocator; null
+/// when the PDS has none to give.
+pub const RecordProofs = struct {
+    context: *anyopaque,
+    fetch_fn: *const fn (*anyopaque, std.mem.Allocator, did: []const u8, collection: []const u8, rkey: []const u8) Error!?[]const u8,
+
+    pub fn fetch(self: RecordProofs, allocator: std.mem.Allocator, did: []const u8, collection: []const u8, rkey: []const u8) Error!?[]const u8 {
+        return self.fetch_fn(self.context, allocator, did, collection, rkey);
+    }
+};
+
 pub const Error = error{
     InvalidIdentity,
     EmptyRepository,

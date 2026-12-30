@@ -19,6 +19,9 @@ primary_region = "sjc"
   # the rest connect in the background after it's serving.
   DATABASE_POOL_SIZE = "4"
   INGEST_STREAM_HOSTS = "stream.waow.tech,jetstream1.us-east.bsky.network,jetstream2.us-east.bsky.network,jetstream1.us-west.bsky.network,jetstream2.us-west.bsky.network"
+  # listened to at the same time, and whichever is first wins. without this line there is one feed.
+  # us-west first: a replay from us-east leaves out records that were deleted since
+  INGEST_SECOND_STREAM_HOSTS = "jetstream2.us-west.bsky.network,jetstream1.us-west.bsky.network,jetstream2.us-east.bsky.network,jetstream1.us-east.bsky.network"
   INDEX_MODE = "required"
   LIST_COLLECTION_NSID = "fm.plyr.list"
   LIKE_COLLECTION_NSID = "fm.plyr.like"

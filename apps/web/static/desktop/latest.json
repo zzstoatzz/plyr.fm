@@ -1,0 +1,13 @@
+{
+  "version": "0.2.4",
+  "platforms": {
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRN2pvc0J2aEpkTlNacHV3aFllbHlyWHVOaUsvaWFFSnVzd09FMzFZUVZCWmpZUXp2UG13QklLNTczcnRpREU4V0FDcld0OTJOWmpKdnJlQnEzVm5tSXRMbjJyaUtQYkFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTg5ODI4CWZpbGU6cGx5ci5mbS5hcHAudGFyLmd6CXZlcnNpb246MC4yLjQKblF3a3lhcFpsRmtZTk5zYmh0N2lJSEZZeXc2TVBsKzRTd0diK3kwVXNicWkxbjF0bUVpMWhYY2FmcjBlRkF1eXc0b203alB1OVV6cDJwQy9nYWhnQUE9PQo=",
+      "url": "https://images.plyr.fm/desktop/0.2.4/plyr.fm.app.tar.gz"
+    },
+    "darwin-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRN2pvc0J2aEpkTlNacHV3aFllbHlyWHVOaUsvaWFFSnVzd09FMzFZUVZCWmpZUXp2UG13QklLNTczcnRpREU4V0FDcld0OTJOWmpKdnJlQnEzVm5tSXRMbjJyaUtQYkFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTg5ODI4CWZpbGU6cGx5ci5mbS5hcHAudGFyLmd6CXZlcnNpb246MC4yLjQKblF3a3lhcFpsRmtZTk5zYmh0N2lJSEZZeXc2TVBsKzRTd0diK3kwVXNicWkxbjF0bUVpMWhYY2FmcjBlRkF1eXc0b203alB1OVV6cDJwQy9nYWhnQUE9PQo=",
+      "url": "https://images.plyr.fm/desktop/0.2.4/plyr.fm.app.tar.gz"
+    }
+  }
+}

@@ -29,6 +29,7 @@ const postgres_platform_stats = @import("internal/metrics/postgres_platform_stat
 const postgres_artist_metrics = @import("internal/metrics/postgres_artist_metric_store.zig");
 const repair_runner = @import("internal/ingest/repair_runner.zig");
 const stream_runner = @import("internal/ingest/stream_runner.zig");
+const FeedLag = @import("internal/ingest/feed_lag.zig").FeedLag;
 const catalog_reconcile_runner = @import("internal/ingest/catalog_reconcile_runner.zig");
 const account_reconciler = @import("internal/account/reconciler.zig");
 const blob_mirror = @import("internal/delivery/blob_mirror.zig");
@@ -339,9 +340,15 @@ pub fn main() !void {
             served_files.spawnBeside(io, allocator, store.pool);
             duration_probe.spawnBeside(io, allocator, store.pool);
             waveform_probe.spawnBeside(io, allocator, store.pool);
-            ingest_heartbeat.spawnBeside(io, store.pool);
+            var lags: [stream_runner.cursor_sources.len]FeedLag = @splat(.{});
+            ingest_heartbeat.spawnBeside(io, store.pool, &lags);
             actor_identity_refresher.spawnBeside(io, allocator, store.pool);
-            try stream_runner.run(io, allocator, store.pool, settings.stream_hosts, .{
+            const first: stream_runner.Feed = .{ .hosts = settings.stream_hosts, .lag = &lags[0] };
+            const feeds: []const stream_runner.Feed = if (settings.second_stream_hosts) |hosts|
+                &.{ first, .{ .hosts = hosts, .lag = &lags[1] } }
+            else
+                &.{first};
+            try stream_runner.run(io, allocator, store.pool, feeds, .{
                 .list = settings.list_collection,
                 .track = settings.track_collection,
                 .profile = settings.profile_collection,

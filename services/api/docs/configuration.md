@@ -48,6 +48,7 @@ secrets are set on the Fly apps.
 | variable | purpose |
 |---|---|
 | `INGEST_STREAM_HOSTS` | jetstream hosts, in failover order |
+| `INGEST_SECOND_STREAM_HOSTS` | a second list, listened to at the same time as the first. unset, there is one feed |
 | `INGEST_REPAIR_DID` | the one account `MODE=repair` rebuilds |
 | `CATALOG_DISCOVERY_RELAY` | a relay to ask for repositories plyr.fm hasn't seen |
 | `MIRROR_BASE_URL`, `MIRROR_UPLOAD_TOKEN`, `MIRROR_KEY_PREFIX` | the [audio worker](../../audio) copies go to; unset, nothing is mirrored |

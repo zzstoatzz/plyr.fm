@@ -5,9 +5,10 @@ const std = @import("std");
 /// Times are microseconds since the epoch; null when that writer has never
 /// checkpointed.
 pub const Status = struct {
-    /// event time of the last applied stream event
+    /// where the feed furthest ahead is, by its host's clock. a host that is
+    /// itself behind looks current here; the heartbeat's lag doesn't use this
     stream_cursor_us: ?i64,
-    /// when the stream runner last wrote its checkpoint
+    /// when a feed last wrote its checkpoint
     stream_checkpointed_at_us: ?i64,
     /// when the last complete catalog reconciliation finished
     reconciled_at_us: ?i64,

@@ -11,6 +11,9 @@ changes.
 - a newer version of the app itself is fetched from https://plyr.fm/desktop/latest.json and put in place when the app
   quits. it has to be signed with our update key; losing that key means everyone downloads the app again by hand
 
+The site's colors need Safari 17.5 (`light-dark()`), and the app draws with the Mac's own copy of it, so the oldest macOS
+it opens on is 14.5 (`minimumSystemVersion`). Raise it when the site starts to need something newer.
+
 Build it on a mac with our Developer ID and the update key (`TAURI_SIGNING_PRIVATE_KEY` and its `_PASSWORD`):
 
 ```sh
@@ -18,3 +21,7 @@ cd apps/desktop
 cargo test
 bunx @tauri-apps/cli@2 build # target/release/bundle/macos/: plyr.fm.app, and .app.tar.gz + .sig for updates
 ```
+
+For a build other people download, add `--target universal-apple-darwin` and an App Store Connect key
+(`APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH`), so Apple notarizes it. The disk image is made with `hdiutil`
+from the finished app, then signed, notarized and stapled too: Tauri's own step for that drives Finder on screen.

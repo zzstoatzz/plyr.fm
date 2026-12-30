@@ -22,7 +22,7 @@ pub const PostgresIngestStatusStore = struct {
         const conn = self.pool.acquire() catch return error.IndexUnavailable;
         defer self.pool.release(conn);
         var row = (conn.row(status_query, .{
-            stream_runner.cursor_source,
+            @as([]const []const u8, &stream_runner.cursor_sources),
             catalog_reconcile_runner.completed_source,
             @as(i64, @intCast(store_module.backlog_cap)),
         }) catch |err| {
@@ -46,7 +46,7 @@ pub const PostgresIngestStatusStore = struct {
 };
 
 const status_query =
-    \\WITH stream AS (SELECT seq, updated_at_us FROM plyr_index.relay_cursors WHERE source = $1),
+    \\WITH stream AS (SELECT max(seq) AS seq, max(updated_at_us) AS updated_at_us FROM plyr_index.relay_cursors WHERE source = ANY($1::text[])),
     \\reconcile AS (SELECT seq FROM plyr_index.relay_cursors WHERE source = $2),
     \\pending AS (
     \\  SELECT v.record_uri, v.record_cid
@@ -108,7 +108,7 @@ test "PostgreSQL ingest status reads every checkpoint and the mirror queue" {
 
     _ = try pool.exec(
         \\INSERT INTO plyr_index.relay_cursors (source, seq, updated_at_us) VALUES
-        \\  ('jetstream', 1000, 1100), ('catalog_reconcile', 900, 900)
+        \\  ('jetstream', 1000, 1100), ('jetstream:second', 990, 1090), ('catalog_reconcile', 900, 900)
     , .{});
     _ = try pool.exec(
         \\INSERT INTO plyr_index.account_availability (repo_did, available, evidence_source, pds_origin, observed_at_us)
