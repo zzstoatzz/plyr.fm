@@ -34,17 +34,28 @@ test('room timeline freezes while paused and clamps the playing position to dura
   assert.equal(isJamState({ ...base, occurrence: 'bad' }), false);
 });
 
-test('clock uses midpoint offset from the least-delayed recent sample', () => {
-  let now = 1_100;
+test('the server\'s time is told by every message, closest by the quickest answers', () => {
+  let now = 1000;
   const clock = new JamClock(() => now);
-  clock.observe(5_050, 1_000);
-  assert.equal(clock.serverNow(), 5_100);
-  now = 2_020;
-  clock.observe(6_010, 2_000);
-  assert.equal(clock.serverNow(), 6_020);
-  now = 3_500;
-  clock.observe(7_500, 3_000);
-  assert.equal(clock.serverNow(), 7_500);
+  const real = () => now + 5000;
+  const off = () => clock.serverNow() - real();
+  const old = real(); now += 3000; clock.observe(old);
+  assert.ok(off() <= 0 && !clock.sure(), 'a message that waited three seconds to be read says little');
+  let sent = now; now += 20; let answer = real(); now += 3000; clock.observe(answer, sent);
+  assert.ok(off() >= -3000 && off() <= 100 && !clock.sure());
+  sent = now; now += 40; answer = real(); now += 40; clock.observe(answer, sent);
+  assert.ok(Math.abs(off()) <= 40 && clock.sure());
+  now += 9000; sent = now; now += 5000; clock.observe(real(), sent);
+  assert.ok(Math.abs(off()) <= 40, 'a slow answer takes nothing away');
+});
+
+test('a clock that stood still while the device slept is right again with the first message', () => {
+  let now = 1000, slept = 0;
+  const clock = new JamClock(() => now), real = () => now + slept + 5000;
+  const sent = now; now += 80; clock.observe(real() - 40, sent);
+  slept = 60_000; now += 500;
+  const stamped = real(); now += 40; clock.observe(stamped);
+  assert.ok(Math.abs(clock.serverNow() - real()) <= 100);
 });
 
 test('rapid seeks retain only the latest pending position and advance after own acknowledgement', async () => {

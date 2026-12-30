@@ -71,7 +71,7 @@
 	{/if}
 
 	<footer>
-		{#if jam.state?.playing && !player.playing && !player.loading}
+		{#if jam.state?.playing && !jam.pausing && !player.playing && !player.loading}
 			<button class="hero-pill primary wide" type="button" onclick={() => player.jamCommand({ action: 'play' })}>play audio on this device</button>
 		{/if}
 		<button class="next" type="button" aria-label={next ? `Up next: ${next.metadata.title}. Open the jam’s queue` : 'Nothing up next. Open the jam’s queue'} onclick={showQueue}>

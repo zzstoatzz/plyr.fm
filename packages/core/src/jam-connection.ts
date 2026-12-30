@@ -124,24 +124,27 @@ export function jamPosition(state: JamState, serverNowMs: number): number {
   return Math.max(0, Math.min(duration || (state.personal ? 86_400_000 : Number.MAX_SAFE_INTEGER), position));
 }
 
+/**
+ * What time it is for the server. Everything it stamps was stamped before it got here, and an answer after it was asked for,
+ * so each message says how far apart the two clocks can be. When those stop agreeing, this device's clock stood still or
+ * skipped, as in a phone or laptop that slept, and only what came after counts.
+ */
 export class JamClock {
-  private offset = 0;
-  private samples: { rtt: number; offset: number }[] = [];
-  private sampled = false;
+  private least = -Infinity;
+  private most = Infinity;
   private readonly now: () => number;
   constructor(now: () => number) { this.now = now; }
   observe(serverTimeMs: number, sentAt?: number) {
-    const receivedAt = this.now();
     if (!Number.isFinite(serverTimeMs)) return;
-    if (sentAt === undefined) { if (!this.sampled) this.offset = serverTimeMs - receivedAt; return; }
-    const rtt = receivedAt - sentAt;
-    if (rtt < 0 || rtt > 10_000) return;
-    this.samples.push({ rtt, offset: serverTimeMs - (sentAt + receivedAt) / 2 });
-    this.samples = this.samples.slice(-12);
-    this.offset = this.samples.reduce((best, sample) => sample.rtt < best.rtt ? sample : best).offset;
-    this.sampled = true;
+    const least = serverTimeMs - this.now(), most = sentAt === undefined ? Infinity : serverTimeMs - sentAt;
+    const agree = Math.max(least, this.least) <= Math.min(most, this.most);
+    this.least = agree ? Math.max(least, this.least) : least;
+    this.most = agree ? Math.min(most, this.most) : most;
   }
-  serverNow = () => this.now() + this.offset;
+  /** Known closely enough to keep sound together. */
+  sure = () => this.most - this.least <= 200;
+  /** News rarely takes longer than a tenth of a second to get here; a slow answer to a question says little. */
+  serverNow = () => this.now() + (this.least === -Infinity ? 0 : this.least + Math.min(100, (this.most - this.least) / 2));
 }
 
 export interface JamConnectionOptions {
@@ -183,6 +186,8 @@ export class JamConnection {
   private lastMessageAt = 0;
   private readonly readTime: () => number;
   private pings = new Map<string, number>();
+  /** Quick questions in a row, for when an answer came too late to tell the time by. */
+  private asked = 0;
   private readonly options: JamConnectionOptions;
   constructor(options: JamConnectionOptions) {
     this.options = options;
@@ -224,7 +229,7 @@ export class JamConnection {
         this.ping();
         this.heartbeat = setInterval(() => {
           if (this.now() - this.lastMessageAt > 30_000) this.drop?.('silent');
-          else this.ping();
+          else { this.asked = 0; this.ping(); }
         }, 10_000);
       };
       socket.onmessage = event => {
@@ -235,7 +240,7 @@ export class JamConnection {
           if (!record(message)) return;
           if (message.type === 'pong' && typeof message.id === 'string' && typeof message.serverTimeMs === 'number') {
             const sent = this.pings.get(message.id);
-            if (sent !== undefined) { this.clock.observe(message.serverTimeMs, sent); this.pings.delete(message.id); }
+            if (sent !== undefined) { this.clock.observe(message.serverTimeMs, sent); this.pings.delete(message.id); this.askTime(); }
             return;
           }
           if (message.type === 'people') {
@@ -250,7 +255,7 @@ export class JamConnection {
               this.options.onJam?.({ host: jam.host, key: jam.key, people: jam.people, count: jam.count as number, ...(names(jam.away) ? { away: jam.away } : {}) });
             return;
           }
-          if (typeof message.serverTimeMs === 'number') this.clock.observe(message.serverTimeMs);
+          if (typeof message.serverTimeMs === 'number') { this.clock.observe(message.serverTimeMs); this.askTime(); }
           if (isJamState(message.state)) {
             // a queue saved before short track ids still names tracks by the long form
             const next = { ...message.state, queue: message.state.queue.map(track => ({ ...track, id: canonicalId(track.id) })) };
@@ -258,7 +263,8 @@ export class JamConnection {
             if (!first && previous && next.epoch !== previous.epoch) { this.drop?.('new epoch'); return; }
             if (first || !previous || next.revision >= previous.revision) {
               // this device's own report coming back is older than its sound by the trip there and back: never a place to go to
-              const force = first || previous?.epoch !== next.epoch || previous?.occurrence !== next.occurrence
+              // so is a jam that went on by itself while the connection was away
+              const force = first && (!previous || !!next.personal) || previous?.epoch !== next.epoch || previous?.occurrence !== next.occurrence
                 || next.positionMs !== this.reported && Math.abs(next.positionMs - (previous ? jamPosition(previous, next.updatedAtMs) : next.positionMs)) > 50;
               this.state = next;
               if (first || !previous || previous.epoch !== next.epoch || previous.revision !== next.revision) this.options.onState(next, force);
@@ -376,6 +382,7 @@ export class JamConnection {
   }
 
   private now() { return this.readTime(); }
+  private askTime() { if (!this.clock.sure() && !this.pings.size && this.asked < 4) { this.asked++; this.ping(); } }
   private ping() {
     const id = `clock-${++this.serial}`;
     const clientTimeMs = this.now();
@@ -413,6 +420,7 @@ export class JamConnection {
     clearTimeout(this.commandTimer);
     this.awaitingSnapshot = true;
     this.pings.clear();
+    this.asked = 0;
     this.pending = [];
     this.inFlight = undefined;
   }

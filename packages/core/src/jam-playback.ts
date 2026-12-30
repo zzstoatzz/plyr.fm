@@ -5,7 +5,7 @@ import { unavailable } from './personal-queue.ts';
 import { MAX_QUEUE_TRACKS } from './queue-state.ts';
 import { isPrivateTrack } from './track-access.ts';
 import type { JamAdded } from './jam-words.ts';
-import { createJamFollower } from './jam-follow.ts';
+import { CLOSE, createJamFollower } from './jam-follow.ts';
 import { JamConnection, jamPosition, type JamConnectionOptions, type JamIntent, type JamLook, type JamPeople, type JamPhase, type JamQueueEdit, type JamState, type JamTrack } from './jam-connection.ts';
 
 export interface JamPlaybackTarget {
@@ -32,6 +32,8 @@ export interface ActiveJam {
   canSeek: boolean;
   phase: JamPhase;
   state?: JamState;
+  /** Paused here a moment ago, and the jam hasn't answered yet. */
+  pausing?: boolean;
   pendingSeekMs?: number;
   error?: string;
   /** who is in it right now; undefined until the coordinator says */
@@ -80,7 +82,6 @@ export function createJamPlayback(options: JamPlaybackOptions) {
   const cache = new Map<string, Track>();
   let occurrence = '';
   const follower = createJamFollower();
-  let catchUp = false;
   let optimisticPlaying: boolean | undefined;
   let synchronizing = false;
   let synchronization = 0;
@@ -97,6 +98,28 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     active = { ...active, ...change };
     options.changed(active);
   }
+
+  /** What this device was just told to do, ahead of the jam's own word. */
+  function intend(playing: boolean | undefined) {
+    optimisticPlaying = playing;
+    update({ pausing: playing === false || undefined });
+  }
+
+  /**
+   * Where the sound belongs, in seconds: where a drag here is going, or where the jam is, and only the jam's service says where
+   * that is. `ahead` is where to put it so that it comes out there, by how long this device takes to make sound again.
+   */
+  function aim(state: JamState, connection: JamConnection) {
+    const drag = active?.pendingSeekMs;
+    const room = (drag ?? jamPosition(state, connection.clock.serverNow())) / 1000;
+    return { room, ahead: room + (drag === undefined && state.playing ? follower.lead() : 0) };
+  }
+
+  /** Every jump of a jam's sound goes through here. */
+  function jump(to: number) { follower.jumped(); return target().seek(to); }
+
+  /** Sound that isn't on yet, away from where it should start. */
+  const misplaced = (to: number) => !target().playing() && Math.abs(target().position() - to) > CLOSE;
 
   async function trackFor(ref: JamTrack): Promise<Track> {
     const key = `${ref.id}/${ref.cid}`;
@@ -138,7 +161,6 @@ export function createJamPlayback(options: JamPlaybackOptions) {
       generation++;
       synchronization++;
       synchronizing = false;
-      catchUp = false;
       follower.unsettle();
       syncingKey = key;
     }
@@ -183,15 +205,10 @@ export function createJamPlayback(options: JamPlaybackOptions) {
             pendingSync = undefined;
           }
           const state = connection.state!;
-          const asked = active?.pendingSeekMs;
-          const position = (asked ?? jamPosition(state, connection.clock.serverNow())) / 1000 + (asked === undefined && state.playing ? follower.lead() : 0);
-          const off = Math.abs(target().position() - position);
-          // while it plays, only the follower says when it's off: a sound that has just jumped can't tell yet
-          if (changed || catchUp || (work.force && !adopted ? off > 0.08 : !target().playing() && off > 0.35)) {
-            catchUp = false;
-            follower.jumped();
-            await target().seek(position);
-          }
+          const { room, ahead } = aim(state, connection);
+          // Sound that isn't on yet is put in its place first. Sound that's on moves only when the jam did, or when the follower,
+          // after listening to it, says it's off: right after a jump it can't tell.
+          if (changed || misplaced(ahead) || work.force && !adopted && Math.abs(target().position() - room) > CLOSE) await jump(ahead);
           if (request !== generation || connection !== session || !sameOccurrence()) continue;
           // The seek preview stays up until the local audio has landed on the room's echo of it, not just until
           // the echo arrives: dropping it earlier shows the old position (and the old chapter) for a moment.
@@ -231,7 +248,6 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     active = undefined;
     occurrence = '';
     optimisticPlaying = undefined;
-    catchUp = false;
     follower.unsettle();
     connection?.close();
   }
@@ -264,7 +280,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
       admit: input.admit, socket: options.socket,
       onState: (state, force) => {
         const before = active?.state;
-        if (before?.epoch !== state.epoch || before.occurrence !== state.occurrence || optimisticPlaying === state.playing) optimisticPlaying = undefined;
+        if (before?.epoch !== state.epoch || before.occurrence !== state.occurrence || optimisticPlaying === state.playing) intend(undefined);
         const changed = before?.epoch !== state.epoch || before.occurrence !== state.occurrence;
         update({ state, error: undefined, ...(changed ? { pendingSeekMs: undefined } : {}) });
         synchronize(state, force, connection);
@@ -272,17 +288,17 @@ export function createJamPlayback(options: JamPlaybackOptions) {
       onResult: (intent, outcome) => {
         if (connection !== session) return;
         if (intent.action === 'play' || intent.action === 'pause') {
-          if (optimisticPlaying === (intent.action === 'play')) optimisticPlaying = undefined;
+          if (optimisticPlaying === (intent.action === 'play')) intend(undefined);
         }
         if (connection.state && ['applied', 'noop', 'duplicate'].includes(outcome)) synchronize(connection.state, false, connection);
       },
       onPeople: here => { if (connection === session) update({ here }); },
       onPhase: phase => {
         if (connection !== session) return;
-        if (phase !== 'connected') optimisticPlaying = undefined;
+        if (phase !== 'connected') intend(undefined);
         update({ phase, ...(phase !== 'connected' ? { pendingSeekMs: undefined } : {}) });
       },
-      onError: error => { if (connection === session) { optimisticPlaying = undefined; update({ error, pendingSeekMs: undefined }); if (active?.phase === 'connected' && connection.state) synchronize(connection.state, false, connection); } }
+      onError: error => { if (connection === session) { intend(undefined); update({ error, pendingSeekMs: undefined }); if (active?.phase === 'connected' && connection.state) synchronize(connection.state, false, connection); } }
     });
     session = connection;
     void connection.connect();
@@ -381,10 +397,17 @@ export function createJamPlayback(options: JamPlaybackOptions) {
       return true;
     }
     if (active.phase !== 'connected' || !session?.takes()) return command({ action: desired ? 'play' : 'pause' }, expected);
-    optimisticPlaying = desired;
+    intend(desired);
     update({ error: undefined });
     if (target().ready && target().current?.id === active.state?.queue[active.state.index]?.id) {
-      try { if (desired) target().play(); else target().pause(); } catch { update({ error: 'tap play to listen to this jam' }); }
+      try {
+        if (desired) {
+          // the jam went on without this device: catch up first, in the tap itself, or a browser won't play
+          const { ahead } = aim(session.state!, session);
+          if (misplaced(ahead)) void jump(ahead).catch(() => undefined);
+          target().play();
+        } else target().pause();
+      } catch { update({ error: 'tap play to listen to this jam' }); }
     }
     return command({ action: desired ? 'play' : 'pause' }, expected);
   }
@@ -401,12 +424,11 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     if (!connection || !state) return;
     if (!state.playing || !media.ready || media.buffering || !media.playing() || active?.pendingSeekMs !== undefined || optimisticPlaying === false
       || occurrence !== `${state.epoch}/${state.occurrence}`) { follower.unsettle(); return; }
-    const room = jamPosition(state, connection.clock.serverNow()) / 1000;
+    const { room } = aim(state, connection);
     // the host is about to move on: nothing left to catch up with
     if (room > (state.queue[state.index]?.durationMs ?? 0) / 1000 - 1) return;
     if (!follower.judge(media.position(), room, performance.now())) return;
-    catchUp = true;
-    synchronize(state, false, connection);
+    synchronize(state, true, connection);
   }
 
   function setAccount(did: string | null) {
