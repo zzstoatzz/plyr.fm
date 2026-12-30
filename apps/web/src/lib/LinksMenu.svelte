@@ -42,7 +42,7 @@
 			<Icon name="atlas" size={21} /><span>atlas</span>
 		</a>
 		<a href={resolve('/(app)/app')} onclick={() => dialog.close()}>
-			<Icon name="download" size={21} /><span>get the app<small>iPhone, Android soon</small></span>
+			<Icon name="download" size={21} /><span>get the app<small>iPhone and Mac</small></span>
 		</a>
 		{#if onShortcuts}
 			<button type="button" class="keys" onclick={() => { dialog.close(); onShortcuts(); }}>
