@@ -1,7 +1,7 @@
 import { Text } from './Text';
 import { stacked } from './stacked';
 import { PlayingWave } from './PlayingWave';
-import { CaretRight, InfinityLoop, UsersPlus, Remove, Repeat, RepeatOnce as Repeat1, Shuffle, Trash, SpeakerHigh as Volume2 } from './icons';
+import { CaretRight, Plus, InfinityLoop, UsersPlus, Remove, Repeat, RepeatOnce as Repeat1, Shuffle, Trash, SpeakerHigh as Volume2 } from './icons';
 import { router } from 'expo-router';
 import Slider from './Slider';
 import { useState, type ReactNode, type RefObject } from 'react';
@@ -116,6 +116,11 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
             </IconButton>}
           </View>
         </View>}
+        {jam && !jam.needs && <Pressable accessibilityRole="button" accessibilityLabel="Add songs to the jam" onPress={() => router.navigate('/search')}
+          style={({ pressed }) => [styles.add, { opacity: pressed ? 0.6 : 1 }]}>
+          <View style={[styles.addTile, { width: theme.grow(44), height: theme.grow(44), backgroundColor: `${theme.accent}2e` }]}><Plus size={theme.grow(20)} color={theme.accent} /></View>
+          <Text style={{ color: theme.accent, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '700' }}>add songs</Text>
+        </Pressable>}
         {hintPending && upcoming.length > 1 && <View style={{ minHeight: 60 * theme.scale, justifyContent: 'center', paddingBottom: 6 }}>
           <Coachmark hint="queue.reorder" />
         </View>}
@@ -131,7 +136,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
             style={({ pressed }) => [styles.more, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}>
             <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13.5 * theme.scale, fontWeight: '600' }}>show {player.queue.length - listEnd} more</Text>
           </Pressable>}</View>
-          : <Copy>nothing queued. add tracks from their menus.</Copy>}
+          : !jam && <Copy>nothing queued. add tracks from their menus.</Copy>}
       </View>
       {!player.privatePlayback && !player.jam && !player.live && <QueueSuggestionStrips />}
       {player.index > 0 && <View style={styles.section}>
@@ -245,6 +250,8 @@ const styles = StyleSheet.create({
   hero: { flexDirection: 'row', alignItems: 'flex-end', gap: 14, paddingVertical: 4 },
   // no card around the list: rows pull out by their own padding so covers line up with the hero
   list: { marginHorizontal: -8 },
+  add: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
+  addTile: { borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   more: { alignSelf: 'flex-start', marginTop: 6, marginLeft: 8, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center' }
 });
 

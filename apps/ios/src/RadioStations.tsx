@@ -8,6 +8,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { Copy, InlineLink, Page } from './controls';
 import { playerSheet } from './player-sheet';
 import { radioStationBySlug, radioStations, type RadioStation } from '@plyr/next-core/radio';
+import { LEAVE_JAM_FOR_RADIO } from '@plyr/next-core/jam-words';
+import { toast } from './toast';
 import { usePlayback } from './playback-context';
 import { useRadio } from './radio-session';
 import { Text } from './Text';
@@ -32,13 +34,20 @@ export default function RadioStations() {
     setOpening(null);
     playerSheet.expand?.();
   }, [opening, radio.station, radio.song]);
+  const solo = usePlayback();
   const listen = (station: RadioStation) => {
     if (radio.station === station) { if (!radio.listening) radio.setListening(true); playerSheet.expand?.(); return; }
+    if (solo.jam) {
+      toast.info(LEAVE_JAM_FOR_RADIO, 6000, { label: 'leave jam', run: () => start(station) });
+      return;
+    }
+    start(station);
+  };
+  const start = (station: RadioStation) => {
     radio.tune(station);
     setOpening(station);
   };
   // once per link, and never over something already playing: the lineup is still there to pick it from
-  const solo = usePlayback();
   const followed = useRef<RadioStation | null>(null);
   useEffect(() => {
     if (!linked || followed.current === linked) return;

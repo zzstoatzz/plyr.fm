@@ -8,6 +8,7 @@ import { Cover } from './CatalogPieces';
 import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 import { compactCount } from './home-state';
 import { ArrowSquareOut, ListPlus, PencilSimple, ShareNetwork, Shuffle } from './icons';
+import { useInJam } from './playback-context';
 import { tracksContext } from '@plyr/next-core/play-context';
 import { offerLabel, type Offer } from '@plyr/next-core/selling';
 import { OwnedLine, useReleaseOwnership } from './ownership';
@@ -40,6 +41,7 @@ export function CollectionHero({ list, tracks, title, offer, support, onPlay, on
   onlyYou?: boolean;
 }) {
   const buyLinks = useBuyLinks();
+  const inJam = useInJam();
   const theme = useAppearance();
   const { width, fontScale } = useWindowDimensions();
   const icon = (size: number) => Math.round(size * Math.min(fontScale * theme.scale, 1.6));
@@ -93,8 +95,8 @@ export function CollectionHero({ list, tracks, title, offer, support, onPlay, on
 
     {tracks.length ? <View style={[styles.controls, theme.large && { flexWrap: 'wrap', justifyContent: 'center' }]}>
       <PlayPill context={tracksContext(tracks)} name={title} iconSize={icon(18)} start={() => onPlay(tracks[0], tracks)} />
-      <Pill icon={<ListPlus size={icon(19)} color={theme.text} />} label="Queue" accessibilityLabel={`Add ${title} to queue`} onPress={onEnqueue} />
-      {tracks.length > 1 ? <Round label={`Shuffle ${title}`} onPress={() => { const order = shuffled(tracks); onPlay(order[0], order); }}>
+      {!inJam && <Pill icon={<ListPlus size={icon(19)} color={theme.text} />} label="Queue" accessibilityLabel={`Add ${title} to queue`} onPress={onEnqueue} />}
+      {tracks.length > 1 && !inJam ? <Round label={`Shuffle ${title}`} onPress={() => { const order = shuffled(tracks); onPlay(order[0], order); }}>
         <Shuffle size={icon(20)} color={theme.text} />
       </Round> : null}
       {onShare ? <Round label={`Share ${title}`} onPress={onShare}><ShareNetwork size={icon(20)} color={theme.text} /></Round> : null}

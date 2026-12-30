@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { useAudioPlayerStatus } from 'expo-audio';
 import type { Track } from '@plyr/next-core/api';
-import { playState, pressPlay, showsPause, tracksContext, type PlayContext } from '@plyr/next-core/play-context';
+import { playState, pressDoes, pressPlay, showsPause, tracksContext, type PlayContext } from '@plyr/next-core/play-context';
 import type { AccountJam, JamIntent, PersonalDevice } from '@plyr/next-core/jam-connection';
 import type { QueueChunk } from '@plyr/next-core/queue-state';
 import type { RadioStation } from '@plyr/next-core/radio';
@@ -72,6 +72,8 @@ export interface Playback {
   jump(index: number): void;
   /** quiet: the caller already shows the track as added, so skip the toast */
   enqueue(track: Track, quiet?: boolean): void;
+  /** In a jam: puts the songs in line for everyone, says so, and offers to skip to them. */
+  addToJam(tracks: Track[]): void;
   /** Adds every public track, in order, under one toast that names the collection. */
   enqueueAll(tracks: Track[], label: string): void;
   /** Puts the track right after the one playing, ahead of other picks. */
@@ -99,13 +101,14 @@ interface TrackPlayback {
   starting: boolean;
   station: string | undefined;
   inJam: boolean;
+  jamNext?: ReadonlySet<string>;
   setPlaying: Playback['setPlaying'];
 }
 /** What is on air, as a store. Opened screens stay mounted, so a value in a context would redraw all of them on every
  * song change; from the store, only the rows and buttons whose own state changes do. */
 const TrackPlaybackContext = createContext<Store<TrackPlayback> | null>(null);
 
-const actionNames = ['play', 'enqueue', 'enqueueAll', 'playNext', 'forgetPrivateTrack', 'setPlaying'] as const;
+const actionNames = ['play', 'addToJam', 'enqueue', 'enqueueAll', 'playNext', 'forgetPrivateTrack', 'setPlaying'] as const;
 type PlaybackActions = Pick<Playback, typeof actionNames[number]>;
 const ActionsContext = createContext<PlaybackActions | null>(null);
 
@@ -121,7 +124,9 @@ export function PlaybackScope({ value, children }: { value: PlaybackSource; chil
   const { current, playingAnywhere: playing, loading: starting, setPlaying } = playback;
   const station = playback.live?.station.slug;
   const inJam = !!playback.jam;
-  const trackPlayback = useMemo(() => ({ current, playing, starting, station, inJam, setPlaying }), [current, playing, starting, station, inJam, setPlaying]);
+  const { queue, index } = playback;
+  const jamNext = useMemo(() => inJam ? new Set(queue.slice(index + 1).map(track => track.record.uri)) : undefined, [inJam, queue, index]);
+  const trackPlayback = useMemo(() => ({ current, playing, starting, station, inJam, jamNext, setPlaying }), [current, playing, starting, station, inJam, jamNext, setPlaying]);
   const [onAir] = useState(() => createStore<TrackPlayback>(trackPlayback));
   useLayoutEffect(() => onAir.set(trackPlayback), [onAir, trackPlayback]);
   const [actions] = useState(() => Object.fromEntries(actionNames.map(name => [name, held.action(name)])) as unknown as PlaybackActions);
@@ -172,23 +177,37 @@ export function usePlaybackActions(): PlaybackActions {
   return value;
 }
 
-/** Every play affordance goes through here: the context on air pauses or resumes, anything else starts. */
+/** Every play affordance goes through here: the context on air pauses or resumes, anything else starts, or joins the line in a jam. */
 export function usePlayContext(context: PlayContext) {
   const onAir = useOnAir();
-  const { setPlaying } = usePlaybackActions();
+  const { setPlaying, addToJam } = usePlaybackActions();
   const state = useSyncExternalStore(onAir.subscribe, () => playState(context, onAir.get()));
+  const does = useSyncExternalStore(onAir.subscribe, () => pressDoes(context, onAir.get()));
   const pause = showsPause(state);
   return {
     state,
+    /** what a press does, so what the button shows */
+    does,
     /** show pause: this context is playing, or its start is in flight */
     pause,
-    press: (start: () => void) => pressPlay(state, { toggle: () => setPlaying(!pause), start }),
+    press: (start: () => void) => {
+      const tracks = context.kind === 'station' ? [] : context.tracks ?? [];
+      // `start` puts the one track of a row in line itself; a list's button adds the whole list
+      if ((does === 'add' || does === 'added') && tracks.length > 1) addToJam(tracks as readonly Track[] as Track[]);
+      else pressPlay(state, { toggle: () => setPlaying(!pause), start });
+    },
   };
 }
 
+/** Whether what plays is a jam's: a list then has one button, which adds it, and no shuffle. */
+export function useInJam() {
+  const onAir = useOnAir();
+  return useSyncExternalStore(onAir.subscribe, () => onAir.get().inJam);
+}
+
 export function useTrackPlayback(track: Track) {
-  const { state, pause, press } = usePlayContext(tracksContext([track]));
-  return { current: state !== 'idle', playing: pause, toggle: press };
+  const { state, does, pause, press } = usePlayContext(tracksContext([track]));
+  return { current: state !== 'idle', playing: pause, does, toggle: press };
 }
 
 export function usePlayback(): Playback {

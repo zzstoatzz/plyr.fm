@@ -3,16 +3,16 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { ListSummary, Track } from '@plyr/next-core/api';
 import { collectionArtwork, trackArtwork } from '@plyr/next-core/artwork';
 import { catalogDuration } from '@plyr/next-core/catalog/owned';
-import { tracksContext } from '@plyr/next-core/play-context';
+import { pressLabel, tracksContext } from '@plyr/next-core/play-context';
 import { stacked } from './stacked';
 import { useAppearance } from './appearance';
 import { everyonesPreview, ownerName } from '@plyr/next-core/collections/everyones-playlists';
 import { api } from './api-client';
 import { Cover, trackCount, useResource, type Play } from './CatalogPieces';
 import { shuffled } from './HeroPieces';
-import { CaretRight, Heart, Lock, Pause, Play as PlayIcon, Plus, Shuffle, UploadSimple } from './icons';
+import { CaretRight, Check, Heart, Lock, Pause, Play as PlayIcon, Plus, Shuffle, UploadSimple } from './icons';
 import { spacePlaylists } from './collections/only-you';
-import { usePlayContext } from './playback-context';
+import { useInJam, usePlayContext } from './playback-context';
 import { Text } from './Text';
 
 const TILE = 72;
@@ -37,11 +37,12 @@ export function PinnedCollection({ title, href, tracks, failed, liked = false, o
 }) {
   const theme = useAppearance();
   const list = tracks ?? [];
-  const { pause, press } = usePlayContext(tracksContext(list));
+  const { does, press } = usePlayContext(tracksContext(list));
+  const inJam = useInJam();
   const seconds = list.reduce((total, track) => total + (track.metadata.duration_seconds ?? 0), 0);
   const summary = failed ? 'could not load' : !tracks ? 'loading…' : !list.length ? 'nothing yet'
     : `${trackCount(list.length)}${seconds ? ' · ' + catalogDuration(seconds) : ''}`;
-  const Glyph = pause ? Pause : PlayIcon;
+  const Glyph = { play: PlayIcon, pause: Pause, add: Plus, added: Check }[does];
   return <View style={[styles.tile, theme.large && styles.stackedTile, { backgroundColor: theme.surface, borderColor: theme.line }]}>
     <Link href={href} asChild>
       <Pressable accessibilityRole="link" accessibilityLabel={`open ${title}`} style={StyleSheet.flatten([styles.open, theme.large && [stacked.row, stacked.tall]])}>
@@ -52,16 +53,16 @@ export function PinnedCollection({ title, href, tracks, failed, liked = false, o
         </View>
       </Pressable>
     </Link>
-    <Pressable accessibilityRole="button" accessibilityLabel={`${pause ? 'Pause' : 'Play'} ${title}`} disabled={!list.length}
+    <Pressable accessibilityRole="button" accessibilityLabel={pressLabel(does, title)} disabled={!list.length}
       onPress={() => press(() => onPlay(list[0], list, title))}
-      style={({ pressed }) => [styles.round, theme.large && [styles.corner, { right: 64 }], { backgroundColor: theme.accent, opacity: !list.length ? 0.45 : pressed ? 0.8 : 1 }]}>
+      style={({ pressed }) => [styles.round, theme.large && [styles.corner, { right: inJam ? 12 : 64 }], { backgroundColor: theme.accent, opacity: !list.length ? 0.45 : pressed ? 0.8 : 1 }]}>
       <Glyph size={20} weight="fill" color={theme.onAccent} flat />
     </Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Shuffle ${title}`} disabled={list.length < 2}
+    {!inJam && <Pressable accessibilityRole="button" accessibilityLabel={`Shuffle ${title}`} disabled={list.length < 2}
       onPress={() => { const order = shuffled(list); onPlay(order[0], order, title); }}
       style={({ pressed }) => [styles.round, theme.large && styles.corner, { backgroundColor: theme.raised, opacity: list.length < 2 ? 0.45 : pressed ? 0.8 : 1 }]}>
       <Shuffle size={20} color={theme.text} />
-    </Pressable>
+    </Pressable>}
   </View>;
 }
 

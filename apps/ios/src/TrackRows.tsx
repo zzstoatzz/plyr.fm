@@ -8,6 +8,7 @@ import { artistName, Row, type Play } from './CatalogPieces';
 import { formatDuration } from './home-state';
 import { PlayGlyph as PlayIcon } from './PlayerGlyph';
 import { PlayingWave } from './PlayingWave';
+import { AddGlyph } from './jam/AddGlyph';
 import { useTrackPlayback } from './playback-context';
 import { Text } from './Text';
 import { useTrackPress } from './TrackPress';
@@ -16,6 +17,7 @@ import { useGatedWarm } from './gated-warm';
 import { useAuth } from './auth';
 import { useBlocked } from './moderation/blocking';
 import { ExplicitMark } from './ExplicitMark';
+import { pressLabel } from '@plyr/next-core/play-context';
 import { isExplicit } from '@plyr/next-core/content-labels';
 
 export function TrackRows({ tracks: all, onPlay }: { tracks: Track[]; onPlay: Play }) {
@@ -78,10 +80,10 @@ function AlbumRow({ track, number, onPlay, last }: { track: Track; number: numbe
 
 function RowPlay({ track, onPress }: { track: Track; onPress: () => void }) {
   const colors = useAppearance();
-  const { playing, toggle } = useTrackPlayback(track);
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${track.metadata.title}`} onPress={() => toggle(onPress)}
+  const { playing, does, toggle } = useTrackPlayback(track);
+  return <Pressable accessibilityRole="button" accessibilityLabel={pressLabel(does, track.metadata.title)} onPress={() => toggle(onPress)}
     style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-    {playing ? <PlayingWave color={colors.accent} /> : <PlayIcon size={colors.grow(20)} color={colors.text} fill={colors.text} />}
+    {playing ? <PlayingWave color={colors.accent} /> : does === 'add' || does === 'added' ? <AddGlyph added={does === 'added'} /> : <PlayIcon size={colors.grow(20)} color={colors.text} fill={colors.text} />}
   </Pressable>;
 }
 

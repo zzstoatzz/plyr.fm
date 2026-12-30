@@ -160,7 +160,12 @@ async function main() {
     await queue.getByRole('link', { name: 'your jam you, bo and cy' }).waitFor();
     await host.page.getByTestId('player-dock').getByRole('link', { name: 'jam with bo +1' }).waitFor();
     await guest.page.getByRole('link', { name: 'home', exact: true }).first().click();
-    await guest.page.getByTestId('home-track-row').nth(1).getByRole('button', { name: /add .* to queue/i }).click();
+    // a tap on a song puts it in line and leaves the one that's on alone
+    const song = guest.page.getByTestId('home-track-row').nth(1);
+    await song.getByRole('button', { name: /^add .* to the jam$/i }).click();
+    await song.getByRole('button', { name: /is up next in the jam$/ }).waitFor();
+    await host.page.getByTestId('player-dock').getByText(catalog[0].metadata.title).first().waitFor();
+    await sounding(host.page);
     await queue.getByText('you added this').waitFor();
     await queue.getByLabel('bo added this').waitFor();
     await guest.page.getByTestId('player-dock').getByRole('link', { name: 'jam', exact: true }).click();

@@ -11,6 +11,8 @@ import { useTopTracks } from './use-top-tracks';
 import { Text } from './Text';
 import { stacked } from './stacked';
 import { PlayingArtworkOverlay } from './PlayingWave';
+import { pressLabel } from '@plyr/next-core/play-context';
+import { AddCorner } from './jam/AddGlyph';
 import { useTrackPlayback } from './playback-context';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useTrackPress } from './TrackPress';
@@ -50,14 +52,15 @@ export function HomeChart({ onPlay, refreshKey = 0 }: { onPlay: Play; refreshKey
 
 function ChartTrack({ entry: { track, period_like_count: likes }, onPlay, card, lines }: { entry: ChartEntry; onPlay: Play; card: StyleProp<ViewStyle>; lines: number[] }) {
   const colors = useAppearance();
-  const { playing, toggle } = useTrackPlayback(track);
+  const { playing, does, toggle } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track);
   return <GestureDetector gesture={hold}><View ref={row} testID="home-chart-track" style={card}>
-    <Pressable testID="track-play-control" accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${track.metadata.title}`} onPress={() => toggle(() => onPlay(track))}
+    <Pressable testID="track-play-control" accessibilityRole="button" accessibilityLabel={pressLabel(does, track.metadata.title)} onPress={() => toggle(() => onPlay(track))}
       style={({ pressed }) => [StyleSheet.absoluteFill, { borderRadius: 8, backgroundColor: pressed ? colors.hover : 'transparent' }]} />
     <View pointerEvents="none">
       <Cover uri={trackArtwork(track)} size={colors.grow(48, 2)} radius={6} />
       {playing && <PlayingArtworkOverlay />}
+      {(does === 'add' || does === 'added') && <AddCorner added={does === 'added'} />}
     </View>
     <View pointerEvents="box-none" style={[styles.text, colors.large && stacked.words]}>
       <Link href={`/track/${track.id}`} asChild><Pressable accessibilityRole="link" accessibilityLabel={`Track details: ${track.metadata.title}`} hitSlop={{ top: 6, bottom: 2, right: 8 }} style={styles.link}>

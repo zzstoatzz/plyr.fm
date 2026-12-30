@@ -85,7 +85,7 @@
 		{#if tracks.length}
 			<div class="actions">
 				<PlayButton class="hero-pill primary" text name={title} context={tracksContext(tracks)} start={() => player.play(tracks[0], tracks, playLabel)} />
-				{#if tracks.length > 1}<button type="button" class="hero-round" aria-label={`Shuffle ${title}`} onclick={shuffle}><Icon name="shuffle" /></button>{/if}
+				{#if tracks.length > 1 && !player.jam}<button type="button" class="hero-round" aria-label={`Shuffle ${title}`} onclick={shuffle}><Icon name="shuffle" /></button>{/if}
 				{#if list.made && !list.onlyYou}<button type="button" class="hero-round" aria-label={`Share ${title}`} onclick={share}><Icon name="share" /></button>{/if}
 				{#if list.made}<button type="button" class="hero-round" aria-label="edit playlist" disabled={list.saving} onclick={() => goto('/playlist/' + encodeURIComponent(list.made!.id), { state: { editPlaylist: true } })}><Icon name="edit" /></button>{/if}
 			</div>

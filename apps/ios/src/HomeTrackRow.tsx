@@ -13,6 +13,8 @@ import type { Anchor } from './Sheet';
 import { PlayerControl } from './PlayerControl';
 import { PlayingArtworkOverlay } from './PlayingWave';
 import { useTrackPlayback } from './playback-context';
+import { pressLabel } from '@plyr/next-core/play-context';
+import { AddGlyph } from './jam/AddGlyph';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useTrackPress } from './TrackPress';
 import { stacked } from './stacked';
@@ -23,10 +25,10 @@ import { isExplicit } from '@plyr/next-core/content-labels';
 /** `label` names the list these tracks are, for the queue. */
 export function HomeTrackRow({ track, tracks, label, onPlay, returnTo = '/', height }: { height?: number; track: Track; tracks: Track[]; label: string; onPlay: Play; returnTo?: string }) {
   const theme = useAppearance();
-  const { playing, toggle } = useTrackPlayback(track);
+  const { playing, does, toggle } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track, returnTo);
   return <View testID="home-track-row" style={{ height, paddingBottom: 8 }}><GestureDetector gesture={hold}><View ref={row} style={[styles.row, cardSurface(theme), theme.large && [stacked.row, stacked.tall, { paddingRight: 12 }]]}>
-    <Pressable testID="track-play-control" accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${track.metadata.title}`} onPress={() => toggle(() => onPlay(track, tracks, label))}
+    <Pressable testID="track-play-control" accessibilityRole="button" accessibilityLabel={pressLabel(does, track.metadata.title)} onPress={() => toggle(() => onPlay(track, tracks, label))}
       style={({ pressed }) => [StyleSheet.absoluteFill, { borderRadius: 8, backgroundColor: pressed ? theme.hover : 'transparent' }]} />
     <View pointerEvents="none">
       <Cover uri={trackArtwork(track)} size={theme.grow(44)} />
@@ -37,6 +39,7 @@ export function HomeTrackRow({ track, tracks, label, onPlay, returnTo = '/', hei
       <Link href={`/u/${encodeURIComponent(track.artist.profile.handle || track.artist.did)}`} asChild><Pressable accessibilityRole="link" style={styles.link}><Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13 * theme.scale }}>{artistName(track)}</Text></Pressable></Link>
       <TrackStats track={track} returnTo={returnTo} />
     </View>
+    {(does === 'add' || does === 'added') && <View pointerEvents="none"><AddGlyph added={does === 'added'} /></View>}
     <View pointerEvents="box-none" style={theme.large && stacked.corner}><HomeTrackActions track={track} returnTo={returnTo} /></View>
     {menu}
   </View></GestureDetector></View>;

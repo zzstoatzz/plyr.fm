@@ -1,7 +1,9 @@
 import { createRadioFeeds } from '@plyr/next-core/radio-feed';
 import { radioPosition, type RadioSnapshot, type RadioStation } from '@plyr/next-core/radio';
 import { apiOrigin } from '$lib/api';
+import { LEAVE_JAM_FOR_RADIO } from '@plyr/next-core/jam-words';
 import { player } from '$lib/player.svelte';
+import { toast } from '$lib/toast.svelte';
 import './presence.svelte';
 
 export const feeds = createRadioFeeds(apiOrigin);
@@ -24,6 +26,10 @@ export function tuneRadio(station: RadioStation, openNowPlaying?: () => void, li
   if (player.liveStation === station) {
     if (listen && !player.liveListening) player.setRadioListening(true);
     if (player.current) openNowPlaying?.();
+    return;
+  }
+  if (player.jam) {
+    toast.add(LEAVE_JAM_FOR_RADIO, 'info', 6000, { label: 'leave jam', run: () => { player.leaveJam(); tuneRadio(station, openNowPlaying); }, stays: true }, 'jam radio');
     return;
   }
   const feed = feeds.get(station.slug);

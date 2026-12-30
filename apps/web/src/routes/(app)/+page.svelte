@@ -296,7 +296,7 @@
 				<div class="feature-content">
 					<span>artist of the week</span>
 					<h1><a class="feature-link" href={`/u/${top.artist.did}`}>{artistName(top)}</a></h1>
-					<PlayButton name={artistName(top)} context={artistContext(top.artist.did)} start={() => player.play(byArtist[0], byArtist, artistName(top))} />
+					<PlayButton name={artistName(top)} context={artistContext(top.artist.did, byArtist)} start={() => player.play(byArtist[0], byArtist, artistName(top))} />
 				</div>
 			</section>
 		{/if}
@@ -411,6 +411,10 @@
 	.chart li::before { content: counter(rank); color: var(--faint); font-size: var(--t-12-8); text-align: end; font-variant-numeric: tabular-nums; }
 	.chart :global(.track) { grid-template-columns: 2.5rem minmax(0, 1fr); min-height: 3.6rem; }
 	.chart :global(.duration), .chart :global(.row-actions), .chart :global(.metrics) { display: none; }
+	/* no room for a button of its own, so in a jam the + sits on the cover */
+	.chart :global(.play.adds) { inset: auto 0.15rem 0.15rem auto; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: rgb(0 0 0 / 0.72); opacity: 1; }
+	.chart :global(.play.added) { background: var(--accent); color: var(--on-accent); }
+	.chart :global(.play.adds svg) { width: 0.85rem; height: 0.85rem; }
 	.tag-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0.75rem; }
 	.tag-list a { display: flex; align-items: center; gap: 0.55rem; min-width: 0; min-height: 2.5rem; padding-inline: 0.5rem; border-radius: 0.5rem; color: var(--muted); }
 	.tag-list a:hover { background: var(--hover); color: var(--text); }

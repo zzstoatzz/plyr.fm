@@ -5,6 +5,7 @@ import { playlistIdFromUri } from '@plyr/next-core/api';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 import { UNTITLED_PLAYLIST } from '@plyr/next-core/collections/playlist-maker';
+import { useInJam } from '../playback-context';
 import { tracksContext } from '@plyr/next-core/play-context';
 import { useAppearance } from '../appearance';
 import { useAuth } from '../auth';
@@ -35,6 +36,7 @@ export function NewPlaylist({ onPlay }: { onPlay: Play }) {
 }
 
 function Making({ auth, did, onPlay }: { auth: Auth; did: string; onPlay: Play }) {
+  const inJam = useInJam();
   const theme = useAppearance();
   const [maker] = useState(newPlaylist);
   const list = usePlaylistMaker(maker);
@@ -85,7 +87,7 @@ function Making({ auth, did, onPlay }: { auth: Auth; did: string; onPlay: Play }
       </View>
       {tracks.length ? <View style={[styles.controls, theme.large && { flexWrap: 'wrap', justifyContent: 'center' }]}>
         <PlayPill context={tracksContext(queue)} name={title} iconSize={18} start={() => onPlay(queue[0], queue, playLabel)} />
-        {tracks.length > 1 ? <Round label={`Shuffle ${title}`} onPress={() => { const order = shuffled(queue); onPlay(order[0], order, playLabel); }}><Shuffle size={20} color={theme.text} /></Round> : null}
+        {tracks.length > 1 && !inJam ? <Round label={`Shuffle ${title}`} onPress={() => { const order = shuffled(queue); onPlay(order[0], order, playLabel); }}><Shuffle size={20} color={theme.text} /></Round> : null}
         {made && !list.onlyYou ? <Round label={`Share ${title}`} onPress={() => void shareLink(`/playlist/${encodeURIComponent(made.id)}`)}><ShareNetwork size={20} color={theme.text} /></Round> : null}
         {made ? <Round label={`Edit ${title}`} disabled={saving} onPress={() => router.replace({ pathname: '/playlist/[id]', params: { id: made.id, edit: '1' } })}><PencilSimple size={20} color={theme.text} /></Round> : null}
       </View> : null}

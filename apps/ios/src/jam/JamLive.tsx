@@ -13,7 +13,7 @@ import { useAppearance } from '../appearance';
 import { signInCancelled, useAuth } from '../auth';
 import { Cover, artistName } from '../CatalogPieces';
 import { HeroBackdrop, Pill, Round } from '../HeroPieces';
-import { LinkSimple, Play, Plus, UsersPlus } from '../icons';
+import { LinkSimple, Play, Plus, UpNext, UsersPlus } from '../icons';
 import { usePlayback } from '../playback';
 import { shareLink } from '../ShareLink';
 import { Text } from '../Text';
@@ -77,14 +77,14 @@ export function JamLive({ jam, path }: { jam: ActiveJam; path: string }) {
           <View style={{ flexDirection: 'row' }}><Pill primary icon={null} label={JAM_NEEDS[needs].action} accessibilityLabel={JAM_NEEDS[needs].action} onPress={() => void meetNeed(needs).catch(failure => { if (!signInCancelled(failure)) toast.error(sayFailure(failure, needs === 'update' ? 'couldn’t update. try again.' : 'couldn’t open sign-in. try again.')); })} /></View>
         </View>}
         {(next || !needs || hosting) && <View style={[styles.row, theme.large && { flexWrap: 'wrap' }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={next ? `Up next: ${next.metadata.title}. Open the queue` : 'add a track'} onPress={() => router.push(next ? '/queue' : '/search')} style={[styles.next, theme.large && stacked.line]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={next ? `Up next: ${next.metadata.title}. Open the jam’s queue` : 'Nothing up next. Open the jam’s queue'} onPress={() => router.push('/queue')} style={[styles.next, theme.large && stacked.line]}>
             {next ? <Cover uri={trackArtwork(next)} size={42} radius={8} /> : <View style={[styles.plus, { backgroundColor: theme.raised }]}><Plus size={20} color={theme.text} /></View>}
             <View style={{ flex: 1 }}>
               <Text style={[quiet, { fontSize: 12 * theme.scale }]}>{next ? 'up next' : 'nothing up next'}</Text>
-              <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{next?.metadata.title ?? 'add a track'}</Text>
+              <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{next?.metadata.title ?? 'add songs'}</Text>
             </View>
           </Pressable>
-          {next && !needs && <Round label="add a track" href="/search"><Plus size={20} color={theme.text} /></Round>}
+          <Round label="the jam’s queue" href="/queue"><UpNext size={21} color={theme.text} /></Round>
           {hosting && crowd && <Round label="invite" onPress={() => setInviting(true)}><UsersPlus size={21} color={theme.text} /></Round>}
         </View>}
         {hosting && !crowd && <View style={[styles.row, theme.large && { flexWrap: 'wrap' }]}>

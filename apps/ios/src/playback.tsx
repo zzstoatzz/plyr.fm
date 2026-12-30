@@ -28,6 +28,7 @@ import { usePlayerAccounting } from './use-player-accounting';
 import { useRemoteTrackControls } from './use-remote-track-controls';
 import { lockScreenMetadata } from './remote-track-controls';
 import { toast } from './toast';
+import { jamAddedWords } from '@plyr/next-core/jam-words';
 import { api } from './api-client';
 import { NSID } from './auth-config';
 import { privatePds } from './publishing/private-pds';
@@ -464,20 +465,29 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     return !!need;
   }
 
+  /** Puts songs in line for everyone in the jam, and says so with a way to skip to them. */
+  function addToJam(tracks: Track[]) {
+    if (listensOnly()) return;
+    const added = jam.add(tracks);
+    if (!added) return;
+    const { words, good, playNow } = jamAddedWords(added.outcome, added.count);
+    toast.add(words, good ? 'success' : 'info', playNow ? 5000 : 4000, playNow ? { label: 'play now', run: () => { jam.playAdded(tracks); } } : undefined, 'jam add');
+  }
+
   function play(track: Track, collection?: Track[], label?: string) {
+    // a jam is everyone's: a press puts the song in line and never cuts off the one that's on
+    if (jam.active()) { addToJam([track]); return; }
     pressed('play');
     const { tracks, at } = playsWith(track, playThrough ? collection : undefined);
     if (isPrivateTrack(track)) {
       if (!auth.did || track.artist.did !== auth.did) return;
       personal.suspend();
-      jam.leave(false);
       privateOutput(true);
       void load(tracks, at);
       return;
     }
     privateOutput(false);
-    if (listensOnly()) return;
-    if (!jam.replaceQueue(tracks, at, true)) personal.play(track, tracks, tracks.length > 1 ? label ?? 'your list' : undefined);
+    personal.play(track, tracks, tracks.length > 1 ? label ?? 'your list' : undefined);
   }
 
   function visit(track: Track, seconds: number) {
@@ -691,18 +701,21 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     seek,
     skip: (seconds) => { const base = privateMode.current ? player.currentTime : jam.jam ? (jam.jam.pendingSeekMs === undefined ? player.currentTime : jam.jam.pendingSeekMs / 1000) : pendingSeek?.source === sequence.current ? pendingSeek.seconds : personal.position(); seek(base + seconds); },
     jump: (at) => { pressed('queue'); if (privateMode.current) { void load(queue, at); return; } if (!jam.command({ action: 'selectTrack', index: at })) personal.select(at); },
+    addToJam,
     enqueue: (track, quiet) => {
+      if (jam.active()) { addToJam([track]); return; }
       if (isPrivateTrack(track)) { if (privateMode.current && track.artist.did === auth.did) setQueue(items => [...items, track]); else play(track); return; }
       if (privateMode.current) { toast.info('play a public track to change queues'); return; }
-      if (listensOnly()) return;
       if (!quiet) toast.success(`queued ${track.metadata.title}`, 3000, viewQueue);
-      if (!jam.enqueue([track])) personal.enqueue(track);
+      personal.enqueue(track);
     },
     enqueueAll: (tracks, label) => {
+      if (jam.active()) { addToJam(tracks); return; }
       const available = tracks.filter(track => track.record.cid && !isPrivateTrack(track));
-      if (privateMode.current) toast.info('play a public track to change queues'); else if (available.length && !listensOnly()) { toast.success(`queued ${label}`, 3000, viewQueue); if (!jam.enqueue(available)) personal.enqueueCollection(available, label); }
+      if (privateMode.current) toast.info('play a public track to change queues'); else if (available.length) { toast.success(`queued ${label}`, 3000, viewQueue); personal.enqueueCollection(available, label); }
     },
     playNext: (track) => {
+      if (jam.active() && isPrivateTrack(track)) { addToJam([track]); return; }
       if (isPrivateTrack(track)) { if (privateMode.current && track.artist.did === auth.did) setQueue(items => [...items.slice(0, index + 1), track, ...items.slice(index + 1)]); else play(track); return; }
       if (privateMode.current) { toast.info('play a public track to change queues'); return; }
       if (listensOnly()) return;

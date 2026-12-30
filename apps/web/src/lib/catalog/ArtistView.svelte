@@ -186,8 +186,8 @@
 			{/await}
 			<div class="actions">
 				{#if views.tracks.data[0]}
-					<PlayButton class="hero-pill primary" text {name} context={artistContext(artist.did)} start={() => player.play(views.tracks.data[0], views.tracks.data, name)} />
-					{#if views.tracks.data.length > 1}<button class="hero-pill" type="button" aria-label={`Shuffle ${name}`} onclick={shuffle}><Icon name="shuffle" /> shuffle</button>{/if}
+					<PlayButton class="hero-pill primary" text {name} context={artistContext(artist.did, views.tracks.data)} start={() => player.play(views.tracks.data[0], views.tracks.data, name)} />
+					{#if views.tracks.data.length > 1 && !player.jam}<button class="hero-pill" type="button" aria-label={`Shuffle ${name}`} onclick={shuffle}><Icon name="shuffle" /> shuffle</button>{/if}
 				{/if}
 				{#if owner}<a class="hero-round" href={resolve('/(app)/edit-profile')} aria-label="edit profile"><Icon name="edit" /></a>{/if}
 				<button class="hero-round" type="button" aria-label="Share artist" onclick={share}><Icon name="share" /></button>

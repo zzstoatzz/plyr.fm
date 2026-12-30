@@ -2,12 +2,12 @@ import { router } from 'expo-router';
 import { useCallback } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { AtlasPoint } from '@plyr/next-core/atlas/types';
-import { tracksContext } from '@plyr/next-core/play-context';
+import { pressLabel, tracksContext } from '@plyr/next-core/play-context';
 import { api } from '../api-client';
 import { useAppearance } from '../appearance';
 import { Cover, useResource } from '../CatalogPieces';
 import { Round } from '../HeroPieces';
-import { Check, Plus, X } from '../icons';
+import { Check, ListPlus, Plus, X } from '../icons';
 import type { PlaylistMaker } from '@plyr/next-core/collections/playlist-maker';
 import { usePlaylistMaker } from '../collections/playlist-making';
 import { glassSurface } from '../materials';
@@ -21,10 +21,11 @@ export function AtlasSelection({ point, maker, onClose }: { point: AtlasPoint; /
   const player = usePlaybackActions();
   const load = useCallback(() => api.track(String(point.id)), [point.id]);
   const track = useResource(load);
-  const { pause, press } = usePlayContext(tracksContext(track.data ? [track.data] : []));
+  const { does, press } = usePlayContext(tracksContext(track.data ? [track.data] : []));
   const uri = track.data?.record.uri;
   const inside = !!usePlaylistMaker(maker)?.tracks.some(item => item.record.uri === uri);
-  const Glyph = pause ? PauseGlyph : PlayGlyph;
+  // beside a playlist's own +, the jam's is the queue
+  const Glyph = { play: PlayGlyph, pause: PauseGlyph, add: maker ? ListPlus : Plus, added: Check }[does];
   const detail = track.error ? 'couldn’t find this track on plyr.fm.' : maker ? point.artist : `${point.artist} · ${point.plays.toLocaleString()} ${point.plays === 1 ? 'play' : 'plays'}`;
   return <View style={[styles.card, glassSurface(theme)]}>
     <Pressable accessibilityRole="link" accessibilityLabel={`Open ${point.title}`} disabled={!track.data} style={styles.open}
@@ -35,7 +36,7 @@ export function AtlasSelection({ point, maker, onClose }: { point: AtlasPoint; /
         <Text numberOfLines={1} style={{ color: track.error ? theme.danger : theme.muted, fontSize: 13 * theme.scale }}>{detail}</Text>
       </View>
     </Pressable>
-    {!track.error && <Round label={`${pause ? 'Pause' : 'Play'} ${point.title}`}
+    {!track.error && <Round label={pressLabel(does, point.title)}
       onPress={() => track.data && press(() => player.play(track.data!))}>
       <Glyph size={22} color={track.data ? theme.text : theme.faint} />
     </Round>}

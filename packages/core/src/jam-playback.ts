@@ -4,6 +4,9 @@ import { notThere } from './moved-track.ts';
 import { unavailable } from './personal-queue.ts';
 import { JAM_NEEDS, JAM_RECORDS_VERSION, NEW_JAMS_RECORD, type JamNeed, type JamRecords } from './jam-records.ts';
 import type { InitialJam } from './jam-space.ts';
+import { MAX_QUEUE_TRACKS } from './queue-state.ts';
+import { isPrivateTrack } from './track-access.ts';
+import type { JamAdded } from './jam-words.ts';
 import { createJamFollower } from './jam-follow.ts';
 import { JamConnection, jamPosition, type JamConnectionOptions, type JamIntent, type JamLook, type JamPeople, type JamPhase, type JamQueueEdit, type JamState, type JamTrack } from './jam-connection.ts';
 
@@ -314,21 +317,50 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     return true;
   }
 
-  function replaceQueue(tracks: Track[], index: number, playing?: boolean) {
-    if (!active) return false;
-    const refs = references(tracks);
-    if (!refs) return true;
-    for (const track of tracks) if (track.record.cid) cache.set(`${track.id}/${track.record.cid}`, track);
-    // a song already in the jam keeps saying who added it, once: the same song again is this account's
-    const there = [...session?.state?.queue ?? []];
-    const kept = refs.map(ref => {
-      const at = there.findIndex(item => item.uri === ref.uri);
-      return at < 0 ? undefined : { ...ref, key: there.splice(at, 1)[0].key };
+  /**
+   * Puts songs at the end of everyone's queue, never over what's on. A song already up next stays where it is.
+   * With nothing on, because the queue is empty or its last song is over, the first of them starts.
+   */
+  function add(tracks: Track[]): { outcome: JamAdded; count: number } | undefined {
+    if (!active) return;
+    const open = tracks.filter(track => !isPrivateTrack(track));
+    if (!open.length) return { outcome: 'private', count: 0 };
+    const room = session?.state;
+    if (!room || !session?.takes()) return { outcome: 'offline', count: 0 };
+    const next = new Set(room.queue.slice(room.index + 1).map(item => item.uri));
+    const fresh = open.filter((track, at) => !next.has(track.record.uri) && open.findIndex(other => other.record.uri === track.record.uri) === at);
+    if (!fresh.length) return { outcome: 'there', count: open.length };
+    const refs = references(open.length > 1 ? fresh.filter(track => jamTrack(track)) : fresh);
+    if (!refs?.length) return { outcome: 'not ready', count: 0 };
+    // songs that are over make room for new ones
+    const space = MAX_QUEUE_TRACKS - (room.queue.length - room.index);
+    if (space <= 0) return { outcome: 'full', count: 0 };
+    const added = recorded(refs.slice(0, space));
+    if (!added?.length) return { outcome: 'not ready', count: 0 };
+    for (const track of fresh) if (track.record.cid) cache.set(`${track.id}/${track.record.cid}`, track);
+    const over = !room.queue.length || room.index === room.queue.length - 1 && jamPosition(room, session.clock.serverNow()) >= room.queue[room.index].durationMs - 250;
+    const sent = session.mergeQueue((queue, index) => {
+      const drop = Math.min(index, Math.max(0, queue.length + added.length - MAX_QUEUE_TRACKS));
+      const kept = queue.slice(drop);
+      // someone else may have started the next song by now
+      return over && index >= queue.length - 1 ? { queue: [...kept, ...added], index: kept.length, playing: true } : { queue: [...kept, ...added], index: index - drop };
     });
-    const added = recorded(refs.filter((_, at) => !kept[at]));
-    if (!added) return true;
-    const queue = kept.map(ref => ref ?? added.shift()!);
-    return command({ action: 'replaceQueue', queue, index, ...(playing === undefined ? {} : { playing }) });
+    return { outcome: !sent ? 'offline' : over ? 'playing' : 'added', count: added.length };
+  }
+
+  /** Skips to songs that were added: they go right after the one that's on, and everything else stays in line behind them. */
+  function playAdded(tracks: Track[]) {
+    if (!active || !session) return false;
+    const refs = tracks.flatMap(track => jamTrack(track) ?? []);
+    const wanted = new Set(refs.map(ref => ref.uri));
+    return session.mergeQueue((queue, index) => {
+      const now = queue[index];
+      const next = queue.slice(index + 1);
+      const mine = next.filter(item => wanted.has(item.uri));
+      // on already, or taken out by someone
+      if (!mine.length) return { queue, index, ...(now && wanted.has(now.uri) ? { playing: true } : {}) };
+      return { queue: [...queue.slice(0, index + 1), ...mine, ...next.filter(item => !wanted.has(item.uri))], index: index + 1, playing: true };
+    });
   }
 
   function references(tracks: Track[]) {
@@ -373,14 +405,6 @@ export function createJamPlayback(options: JamPlaybackOptions) {
       for (const item of records.add(initial.queue.filter((item, at, all) => !given.has(item.uri) && all.findIndex(other => other.uri === item.uri) === at))) given.set(item.uri, item.key);
       return { ...initial, queue: initial.queue.map(item => ({ ...item, key: given.get(item.uri) })) };
     };
-  }
-
-  function enqueue(tracks: Track[]) {
-    if (!active) return false;
-    const refs = references(tracks);
-    const added = refs && recorded(refs);
-    if (added?.length) session?.appendQueue(added);
-    return true;
   }
 
   function playNext(tracks: Track[]) {
@@ -448,6 +472,6 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     fetching.clear();
   }
 
-  return { join, leave, command, pickLook, replaceQueue, editQueue, enqueue, playNext, toggle, setPlaying, active: () => !!active,
+  return { join, leave, command, pickLook, add, playAdded, editQueue, playNext, toggle, setPlaying, active: () => !!active,
     state: () => active?.state, needs: () => session?.state && needs(session.state), observe, setAccount, close };
 }

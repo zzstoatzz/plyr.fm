@@ -4,6 +4,7 @@ import { Linking, Pressable, StyleSheet, View, useWindowDimensions } from 'react
 import type { Artist, ArtistMetrics, Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
 import { BLEED, Chip, HeroBackdrop, Pill, PlayPill, Round, TOP, shuffled } from './HeroPieces';
+import { useInJam } from './playback-context';
 import { artistContext } from '@plyr/next-core/play-context';
 import { Cover } from './CatalogPieces';
 import { ListeningNowStatus } from './ListeningNow';
@@ -28,6 +29,7 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
   artist: Artist; tracks: Track[]; metrics: ArtistMetrics | null; owner: boolean;
   onPlay: (track: Track, queue: Track[]) => void; onShare: () => void; onMore?: () => void; footer?: ReactNode;
 }) {
+  const inJam = useInJam();
   const theme = useAppearance();
   const { preferences } = useAppPreferences();
   const { fontScale } = useWindowDimensions();
@@ -74,8 +76,8 @@ export function ArtistHero({ artist, tracks, metrics, owner, onPlay, onShare, on
     </View> : null}
 
     <View style={[styles.controls, theme.large && { flexWrap: 'wrap', justifyContent: 'center' }]}>
-      {tracks[0] ? <PlayPill context={artistContext(artist.did)} name={name} iconSize={icon(18)} start={() => onPlay(tracks[0], tracks)} /> : null}
-      {tracks.length > 1 ? <Pill icon={<Shuffle size={icon(19)} color={theme.text} />} label="Shuffle"
+      {tracks[0] ? <PlayPill context={artistContext(artist.did, tracks)} name={name} iconSize={icon(18)} start={() => onPlay(tracks[0], tracks)} /> : null}
+      {tracks.length > 1 && !inJam ? <Pill icon={<Shuffle size={icon(19)} color={theme.text} />} label="Shuffle"
         accessibilityLabel={`Shuffle ${name}`} onPress={() => { const order = shuffled(tracks); onPlay(order[0], order); }} /> : null}
       {owner ? <Round label="Edit profile" href="/edit-profile"><PencilSimple size={icon(20)} color={theme.text} /></Round> : null}
       <Round label="Share" onPress={onShare}><ShareNetwork size={icon(20)} color={theme.text} /></Round>

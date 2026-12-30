@@ -5,8 +5,9 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { artworkSources } from '@plyr/next-core/artwork';
 import type { PlayContext } from '@plyr/next-core/play-context';
 import { useAppearance } from './appearance';
-import { Pause as PauseIcon, Play as PlayIcon } from './icons';
+import { Check, Pause as PauseIcon, Play as PlayIcon, Plus } from './icons';
 import { usePlayContext } from './playback-context';
+import { pressLabel } from '@plyr/next-core/play-context';
 import { Text } from './Text';
 import { stacked } from './stacked';
 
@@ -68,10 +69,10 @@ export function Chip({ value, label }: { value: string; label?: string }) {
 /** The hero's primary Play, which turns to Pause while its artist, album or playlist is on. */
 export function PlayPill({ context, name, start, iconSize }: { context: PlayContext; name: string; start: () => void; iconSize: number }) {
   const theme = useAppearance();
-  const { pause, press } = usePlayContext(context);
-  const Glyph = pause ? PauseIcon : PlayIcon;
-  return <Pill primary testID="hero-play" icon={<Glyph size={iconSize} color={theme.onAccent} flat fill={theme.onAccent} />} label={pause ? 'Pause' : 'Play'}
-    accessibilityLabel={`${pause ? 'Pause' : 'Play'} ${name}`} onPress={() => press(start)} />;
+  const { does, press } = usePlayContext(context);
+  const Glyph = { play: PlayIcon, pause: PauseIcon, add: Plus, added: Check }[does];
+  return <Pill primary testID="hero-play" icon={<Glyph size={iconSize} color={theme.onAccent} flat fill={theme.onAccent} />} label={{ play: 'Play', pause: 'Pause', add: 'add to jam', added: 'in the jam' }[does]}
+    accessibilityLabel={pressLabel(does, name)} onPress={() => press(start)} />;
 }
 
 export function Pill({ icon, label, accessibilityLabel, onPress, primary, outline, role = 'button', testID }: {

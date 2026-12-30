@@ -5,8 +5,9 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { LoadMore } from './LoadMore';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { api } from './api-client';
-import { playState, showsPause, tracksContext } from '@plyr/next-core/play-context';
+import { playState, pressDoes, showsPause, tracksContext } from '@plyr/next-core/play-context';
 import { PlayingWave } from './PlayingWave';
+import { AddGlyph } from './jam/AddGlyph';
 import { type SearchHit } from '@plyr/next-core/api';
 import { Cover, Heading, ListRows, Status, useResource, type Play } from './CatalogPieces';
 import { RECENT_SEARCHES_KEY, chartArtists, matchingTags, readRecentSearches, rememberSearch } from '@plyr/next-core/search/explore';
@@ -121,6 +122,7 @@ export function Search({ onPlay }: { onPlay: Play }) {
           const state = hit.type === 'track' ? playState(tracksContext([hit]), player) : 'idle';
           const current = state !== 'idle';
           const playing = showsPause(state);
+          const does = hit.type === 'track' ? pressDoes(tracksContext([hit]), player) : undefined;
           const content = <>
             <Cover uri={hit.image_url} size={theme.grow(48)} round={hit.type === 'artist'} />
             <View style={[{ flex: 1, minWidth: 0, gap: 4 }, theme.large && stacked.words]}>
@@ -129,11 +131,11 @@ export function Search({ onPlay }: { onPlay: Play }) {
             </View>
             {loadingTrack === hit.id ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 * theme.scale }}>loading…</Text> :
               <View pointerEvents="none" style={{ ...(theme.large ? stacked.corner : {}), width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: hit.type === 'track' ? theme.surface : 'transparent' }}>
-                {playing ? <PlayingWave color={theme.accent} /> : hit.type === 'track' ? <PlayGlyph size={20} color={theme.text} /> : <ChevronRight size={20} color={theme.muted} />}
+                {playing ? <PlayingWave color={theme.accent} /> : does === 'add' || does === 'added' ? <AddGlyph added={does === 'added'} /> : hit.type === 'track' ? <PlayGlyph size={20} color={theme.text} /> : <ChevronRight size={20} color={theme.muted} />}
               </View>}
           </>;
           const control = <Pressable testID={hit.type === 'track' ? 'track-play-control' : undefined} accessibilityRole={hit.type === 'track' ? 'button' : 'link'} accessibilityLabel={`${hit.type}: ${hit.title}, ${hit.owner.display_name || hit.owner.handle}`}
-            accessibilityHint={hit.type === 'track' ? playing ? 'Pause this track' : 'Play this track' : undefined}
+            accessibilityHint={does && { play: 'Play this track', pause: 'Pause this track', add: 'Add this track to the jam', added: 'Already up next in the jam' }[does]}
             disabled={loadingTrack === hit.id} accessibilityState={{ disabled: loadingTrack === hit.id, busy: loadingTrack === hit.id, selected: current }} onPress={hit.type === 'track' ? () => void play(hit) : undefined} onPressIn={() => setPressed(hit.id)} onPressOut={() => setPressed(undefined)}
             style={{ ...styles.result, ...(theme.large ? stacked.row : {}), backgroundColor: pressed === hit.id ? theme.hover : current ? theme.surface : 'transparent' }}>{content}</Pressable>;
           return <View key={`${hit.type}:${hit.id}`}>{hit.type === 'track' ? control : <Link href={destination(hit)} asChild>{control}</Link>}

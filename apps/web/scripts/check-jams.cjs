@@ -254,7 +254,7 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
     const rejoin = guestPage.waitForResponse(response => response.url() === coordinator + '/v1/jams/join' && response.ok());
     await guestTab.disconnect();
     await rejoin;
-    const add = index => guestPage.getByTestId('home-track-row').nth(index).getByRole('button', { name: /add .* to queue/i }).click();
+    const add = index => guestPage.getByTestId('home-track-row').nth(index).getByRole('button', { name: /^add .* to the jam$/i }).click();
     await add(1);
     await add(2);
     firstAdd.resolve();
