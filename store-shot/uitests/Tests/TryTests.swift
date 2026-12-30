@@ -37,14 +37,31 @@ final class TryTests: XCTestCase {
     sleep(5)
   }
 
-  func test01Atlas() {
+  func track() {
     launch()
-    visit("track/trk_gfrmhdmjvxn2sjedzboeudef.3n3penheadk2i"); shot("track")
+    visit("track/trk_gfrmhdmjvxn2sjedzboeudef.3n3penheadk2i")
     let start = app.buttons["Play"].firstMatch
     check(start.waitForExistence(timeout: 20), "the track page has play")
     start.tap()
     check(mini.waitForExistence(timeout: 20), "the player shows")
-    visit("atlas"); sleep(12); shot("atlas")
-    sleep(10); shot("atlas-later")
+  }
+
+  func test01Atlas() { track(); visit("atlas"); sleep(20); shot("atlas") }
+
+  func test02Artist() { track(); visit("u/eurocity.band"); sleep(8); shot("artist") }
+
+  func test03NowPlaying() {
+    track()
+    mini.tap(); sleep(3)
+    let got = app.buttons["got it"].firstMatch
+    if got.waitForExistence(timeout: 5) { got.tap(); sleep(2) }
+    close.tap(); sleep(2); mini.tap(); sleep(3); shot("now-playing")
+    sleep(88); for at in 1...8 { shot("now-playing-\(at)"); sleep(3) }
+  }
+
+  func test04Jam() {
+    launch()
+    visit("jam/did:plc:host~k"); sleep(5)
+    for at in 1...8 { shot("jam-\(at)"); sleep(1) }
   }
 }

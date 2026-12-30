@@ -1,5 +1,5 @@
-name: photograph the atlas
-# temporary: photographs the signed-out iPhone app's atlas for the App Store
+name: photograph the store screens
+# temporary: photographs the iPhone app for the App Store: signed out, and with a made-up jam
 on:
   push:
     branches: [try-iphone-77]
@@ -7,7 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  SHELL_COMMIT: ad1b29f6dcf12da66e069ff261bc8e50236bfa00
+  SHELL_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
+  APP_COMMIT: 417fad7084874fe300307a33e197c3b78ac8cd19
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -15,6 +16,12 @@ jobs:
   shoot:
     runs-on: macos-26
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: plain, staged: "", tests: "test01Atlas test02Artist test03NowPlaying" }
+          - { part: jam, staged: "1", tests: "test04Jam" }
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -28,17 +35,17 @@ jobs:
           key: iphone-shell-${{ env.SHELL_COMMIT }}-1
           fail-on-cache-miss: true
       - name: put this version's JavaScript in
-        run: ./store-shot/js.sh "$SHELL_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/look.app"
+        run: STAGED=${{ matrix.staged }} ./store-shot/js.sh "$APP_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/look.app"
       - name: build the tests
         run: |
           brew install -q xcodegen
           (cd store-shot/uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project store-shot/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
       - name: shoot
-        run: ./store-shot/drive.sh atlas "$RUNNER_TEMP/look.app"
+        run: ./store-shot/drive.sh ${{ matrix.part }} "$RUNNER_TEMP/look.app" ${{ matrix.tests }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: atlas
+          name: ${{ matrix.part }}
           path: shots
           retention-days: 1

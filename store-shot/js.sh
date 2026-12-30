@@ -1,7 +1,8 @@
 #!/bin/bash
 # js.sh <commit> <built.app> <new.app>: that commit's JavaScript in the built app, with play counts and problem reports off
-set -euo pipefail
-cd "$RUNNER_TEMP/plyr"; git checkout -qf "$1"
+set -eo pipefail
+cd "$RUNNER_TEMP/plyr"; git checkout -qf "$1"; git clean -fdq apps/ios/src
+if [ "${STAGED:-}" ]; then git apply "$GITHUB_WORKSPACE/store-shot/stage.patch"; fi
 node - <<'N'
 const fs = require('fs');
 const edit = (file, pairs) => { let text = fs.readFileSync(file, 'utf8'); for (const [from, to] of pairs) { if (text.split(from).length !== 2) throw Error(file + ': ' + from); text = text.replace(from, () => to); } fs.writeFileSync(file, text); };
