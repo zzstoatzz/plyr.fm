@@ -132,6 +132,8 @@ const Context = struct {
     upload_admissions: std.atomic.Value(u8) = .init(0),
     radio_admissions: std.atomic.Value(u8) = .init(0),
     peers: std.ArrayList(*Peer) = .empty,
+    /// held from looking who is connected until redis has heard it, so nobody who leaves in between is put back
+    vouching: std.Io.Mutex = .init,
     mutex: std.Io.Mutex = .init,
     stopping: std.atomic.Value(bool) = .init(false),
 
@@ -217,13 +219,20 @@ const Context = struct {
         for (self.peers.items) |peer| if (peer.ticket.client == null and !peer.greeted) return true;
         return false;
     }
+    fn leave(self: *Context, a: std.mem.Allocator, room: []const u8, did: []const u8) !void {
+        self.vouching.lockUncancelable(self.io);
+        defer self.vouching.unlock(self.io);
+        try self.people.leave(a, room, did);
+    }
     fn tellPeople(self: *Context, a: std.mem.Allocator, told: *const std.StringHashMapUnmanaged(jam_people.Room)) !std.StringHashMapUnmanaged(jam_people.Room) {
+        self.vouching.lockUncancelable(self.io);
+        defer self.vouching.unlock(self.io);
         var here: std.StringHashMapUnmanaged(std.ArrayList([]const u8)) = .empty;
         {
             self.mutex.lockUncancelable(self.io);
             defer self.mutex.unlock(self.io);
             for (self.peers.items) |peer| {
-                if (peer.ticket.client != null) continue;
+                if (peer.ticket.client != null or peer.left.load(.monotonic)) continue;
                 const room = try here.getOrPut(a, peer.ticket.admission.room);
                 if (!room.found_existing) {
                     room.key_ptr.* = try a.dupe(u8, peer.ticket.admission.room);
@@ -239,7 +248,7 @@ const Context = struct {
             const now = try self.people.vouch(a, room, entry.value_ptr.items);
             try next.put(a, room, now);
             const same = if (told.get(room)) |before| before.eql(now) else false;
-            const body = try std.json.Stringify.valueAlloc(a, .{ .type = "people", .people = now.people, .count = now.count, .look = now.look }, .{});
+            const body = try std.json.Stringify.valueAlloc(a, .{ .type = "people", .people = now.people, .count = now.count, .away = now.away, .look = now.look }, .{});
             self.mutex.lockUncancelable(self.io);
             defer self.mutex.unlock(self.io);
             for (self.peers.items) |peer| if (std.mem.eql(u8, peer.ticket.admission.room, room) and !(same and peer.greeted)) {
@@ -333,6 +342,8 @@ const Peer = struct {
     last_message_ms: std.atomic.Value(i64),
     /// has been told who is in the jam; under the context's lock
     greeted: bool = false,
+    /// left the jam on purpose, so this connection no longer says they're in it
+    left: std.atomic.Value(bool) = .init(false),
     /// stopped for going quiet, not for closing
     idle: std.atomic.Value(bool) = .init(false),
     /// said on the way out, so they know at once and come straight back; without it a proxy sits on the news for seconds
@@ -474,6 +485,20 @@ const Handler = struct {
         const id = try allocator.print("{s}-{s}", .{ @tagName(action), client.connection });
         defer allocator.free(id);
         return self.peer.context.store.applyAsClient(allocator, self.peer.ticket.admission.room, self.peer.ticket.admission.actor, self.peer.ticket.admission.host, .{ .id = id, .epoch = state.epoch, .expectedRevision = state.revision, .occurrence = state.occurrence, .action = action }, client);
+    }
+    /// Someone leaving a jam closes its connection properly. A phone going to sleep, a page going away (1001) or a
+    /// client about to come back (4000) isn't leaving.
+    pub fn clientClose(self: *Handler, data: []const u8) !void {
+        const peer = self.peer;
+        const code = if (data.len < 2) 1000 else std.mem.readInt(u16, data[0..2], .big);
+        if (peer.ticket.client == null and code == 1000) {
+            peer.left.store(true, .monotonic);
+            var arena = std.heap.ArenaAllocator.init(allocator);
+            defer arena.deinit();
+            const admission = peer.ticket.admission;
+            peer.context.leave(arena.allocator(), admission.room, admission.actor) catch |err| std.log.warn("leaving a jam not kept: {s}", .{@errorName(err)});
+        }
+        try peer.conn.writeClose(.{});
     }
     pub fn close(self: *Handler) void {
         const peer = self.peer;
@@ -725,6 +750,7 @@ fn door(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
     http(conn, a, 200, try std.json.Stringify.valueAlloc(a, .{
         .people = here.people,
         .count = here.count,
+        .away = here.away,
         .track = if (state.index < state.queue.len) state.queue[state.index].id else null,
         .playing = state.playing,
     }, .{}), origin);
