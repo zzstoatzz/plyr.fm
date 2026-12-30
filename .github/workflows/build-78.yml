@@ -8,8 +8,8 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
-  APP_COMMIT: 39c7958907931e883b75bea2e87106dbeb46a0d0
-  STAGE: 569bdb3ca3f5c18430f9720411d14776a052292f
+  APP_COMMIT: d67f97d1c3fb4a7a59e756aebfb1d40f226abd62
+  STAGE: 55087741e31611bd1ad694650b0a8ba5d516eb5f
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -17,6 +17,10 @@ jobs:
   try:
     runs-on: macos-26
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, links, large, jam]
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -42,32 +46,41 @@ jobs:
           xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
       - name: put this version's JavaScript in
+        if: matrix.part != 'jam'
         run: ./b78/js.sh "$APP_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
       - name: and the made-up jam's
+        if: matrix.part == 'jam'
         run: ./b78/js.sh "$STAGE" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/stage.app"
       - name: build the tests
         run: |
-          brew install -q xcodegen
+          brew install -q xcodegen; sed -i '' 's#uidd"#uidd-queue"#' queue/drive.sh
           (cd b78/uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project b78/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
-      - if: always()
-        name: the app, light
-        run: ./b78/drive.sh light "$RUNNER_TEMP/new.app" test01Hint test04NextWhileOpen test05Tuck test07Slide test08SleepTimerAndLikers test34RealLink
-      - if: always()
-        name: the app, largest text
-        run: SIZE=accessibility-extra-extra-extra-large ./b78/drive.sh largest "$RUNNER_TEMP/new.app" test01Hint test04NextWhileOpen test08SleepTimerAndLikers test09QueueEmptied
-      - if: always()
-        name: the jam, light
-        run: ./b78/drive.sh jam "$RUNNER_TEMP/stage.app" test20Jam test21Elsewhere
-      - if: always()
-        name: the jam, dark
-        run: DARK=1 ./b78/drive.sh jam-dark "$RUNNER_TEMP/stage.app" test20Jam
-      - if: always()
-        name: the jam, largest text
-        run: SIZE=accessibility-extra-extra-extra-large ./b78/drive.sh jam-largest "$RUNNER_TEMP/stage.app" test20Jam test21Elsewhere
+          [ "${{ matrix.part }}" = jam ] || { (cd queue/uitests && xcodegen); xcodebuild build-for-testing -quiet -project queue/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd-queue"; }
+      - if: matrix.part == 'app'
+        run: |
+          N="$RUNNER_TEMP/new.app"
+          ./b78/drive.sh light "$N" test01Hint test04NextWhileOpen test05Tuck test06Radio test07Slide test08SleepTimerAndLikers test40Artist test41Atlas
+          ./queue/drive.sh queue "$N" test01Clear test03Drag
+      - if: matrix.part == 'links'
+        run: |
+          N="$RUNNER_TEMP/new.app"
+          ./b78/drive.sh links "$N" test30Link test31LinkOverMenu test32LinkOverShare test33LinkCold test34RealLink test02Freeze test03FreezeFromMenu
+          DARK=1 ./queue/drive.sh queue-dark "$N" test04Look
+      - if: matrix.part == 'large'
+        run: |
+          N="$RUNNER_TEMP/new.app"
+          SIZE=accessibility-extra-extra-extra-large ./b78/drive.sh largest "$N" test01Hint test04NextWhileOpen test08SleepTimerAndLikers
+          SIZE=accessibility-extra-extra-extra-large ./queue/drive.sh queue-largest "$N" test04Look
+      - if: matrix.part == 'jam'
+        run: |
+          N="$RUNNER_TEMP/stage.app"
+          ./b78/drive.sh jam "$N" test20Jam test21Elsewhere
+          DARK=1 ./b78/drive.sh jam-dark "$N" test20Jam
+          SIZE=accessibility-extra-extra-extra-large ./b78/drive.sh jam-largest "$N" test20Jam
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shots
+          name: shots-${{ matrix.part }}
           path: shots
           retention-days: 1

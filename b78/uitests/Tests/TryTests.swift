@@ -225,6 +225,26 @@ final class TryTests: XCTestCase {
     tabsAnswer("after a link over the share sheet")
   }
 
+  /// Down a page, away and back: the page has to be where it was, with no loader and nothing blank in between.
+  func leaveAndReturn(_ path: String, _ words: String) {
+    visit(path); sleep(5); app.swipeUp(velocity: .slow); sleep(1); app.swipeUp(velocity: .slow); sleep(2); shot("\(words)-before")
+    let origin = app.coordinate(withNormalizedOffset: .zero)
+    let at = { (word: String) -> XCUICoordinate in let f = self.tab(word).frame; return origin.withOffset(CGVector(dx: f.midX, dy: f.midY)) }
+    let here = app.segmentedControls.buttons.allElementsBoundByIndex.first { $0.isSelected }?.label ?? "home"
+    let away = here == "library" ? "home" : "library"
+    let rows = { self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).allElementsBoundByIndex.filter { $0.isHittable }.prefix(3).map { "\($0.label)@\(Int($0.frame.midY))" } }
+    let before = rows()
+    at(away).tap(); sleep(3); at(here).tap(); shot("\(words)-back-at-once"); sleep(2); shot("\(words)-back")
+    let tapped = rows()
+    at(here).press(forDuration: 0.1, thenDragTo: at(away), withVelocity: 300, thenHoldForDuration: 0.3); sleep(2)
+    at(away).press(forDuration: 0.1, thenDragTo: at(here), withVelocity: 300, thenHoldForDuration: 0.3); shot("\(words)-slid-back")
+    sleep(1); let slid = rows()
+    say("\(words) rows \(before) | \(tapped) | \(slid)")
+    check(!before.isEmpty && Array(before) == Array(tapped) && Array(before) == Array(slid), "\(words): same rows, same place after a tap and a slide")
+  }
+  func test40Artist() { launch(); leaveAndReturn("u/zzstoatzz.io", "artist") }
+  func test41Atlas() { launch(); leaveAndReturn("", "home") }
+
   // a real link, the way Messages opens one: only works once Apple's copy of the link file has reached this simulator
   func test34RealLink() {
     launch(); app.terminate()
