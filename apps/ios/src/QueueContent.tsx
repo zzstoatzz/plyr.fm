@@ -1,11 +1,11 @@
 import { Text } from './Text';
 import { stacked } from './stacked';
 import { PlayingWave } from './PlayingWave';
-import { CaretRight, UsersPlus, Remove, Repeat, RepeatOnce as Repeat1, Shuffle, Trash, SpeakerHigh as Volume2 } from './icons';
+import { CaretRight, InfinityLoop, UsersPlus, Remove, Repeat, RepeatOnce as Repeat1, Shuffle, Trash, SpeakerHigh as Volume2 } from './icons';
 import { router } from 'expo-router';
 import Slider from './Slider';
 import { useState, type ReactNode, type RefObject } from 'react';
-import { Pressable, type ScrollViewInstance, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
 import type { QueueChunk } from '@plyr/next-core/queue-state';
@@ -30,6 +30,7 @@ import { BLEED, HeroBackdrop } from './HeroPieces';
 import { Coachmark } from './Coachmark';
 import { markHintSeen, useHintPending } from './hints';
 import { easeLayout } from './motion';
+import { toast } from './toast';
 
 /** Now playing, up next and played tracks: the queue screen on phones and the queue panel on desktop share it. */
 export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = '/queue' }: {
@@ -56,6 +57,13 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
   const last = chunks.at(-1);
   const listEnd = last?.tail && !continuationOpen && last.end - last.at > CONTINUATION_PREVIEW + 1 ? last.at + CONTINUATION_PREVIEW : undefined;
   const pieced = !player.privatePlayback && !player.jam && !player.live;
+  const keepPlaying = () => {
+    const on = !player.keepPlaying;
+    easeLayout({ reduce: theme.reduceMotion });
+    player.setKeepPlaying(on);
+    setPreferences({ keepPlaying: on });
+    toast.add(on ? 'keep playing is on: your queue won’t run out' : 'keep playing is off: it stops when your queue ends', 'success', 4000, undefined, 'keep playing');
+  };
   const RepeatIcon = player.repeat === 'one' ? Repeat1 : Repeat;
   // The reorder hint gets its own room above the list until it is seen, so it never covers a row or shifts one mid-touch.
   const hintPending = useHintPending('queue.reorder');
@@ -94,12 +102,15 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
         {player.privatePlayback && <Copy>this queue stays on this device and is not shared with jams.</Copy>}
         {player.deviceQueue && <Copy>this sign-in keeps your queue on this device. <InlineLink href={`/login?return_to=${encodeURIComponent(returnTo)}`}>sign in again</InlineLink> to sync it to your account.</Copy>}
         {player.jamElsewhere ? <JamElsewhereBar /> : <PlayingElsewhereBar openList={() => setDialog('play on')} />}
-        {(upcoming.length > 0 || player.jam) && <View style={styles.header}>
+        {(upcoming.length > 0 || player.jam || pieced) && <View style={styles.header}>
           <Heading>up next</Heading>
           <View style={styles.actions}>
             <IconButton label="Shuffle upcoming" disabled={!player.canShuffle} onPress={player.shuffle}>
               <Shuffle size={theme.grow(20, 1.3)} color={theme.muted} />
             </IconButton>
+            {pieced && <IconButton label="Keep playing" selected={player.keepPlaying} onPress={keepPlaying}>
+              <InfinityLoop size={theme.grow(22, 1.3)} color={player.keepPlaying ? theme.accent : theme.muted} />
+            </IconButton>}
             {!pieced && <IconButton label="Clear upcoming" disabled={!upcoming.length} onPress={() => setDialog('clear')}>
               <Trash size={theme.grow(20, 1.3)} color={theme.muted} />
             </IconButton>}
@@ -113,8 +124,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
           scrollRef={scrollRef} scrollMetrics={scrollMetrics} onDragging={onDragging}
           renderHeader={index => {
             const chunk = chunks.find(({ at }) => at === index);
-            return chunk && <View style={{ paddingLeft: 8 }}>{chunk.tail === 'generated' ? <KeepPlaying />
-              : <ChunkHead chunk={chunk} clear={() => { easeLayout({ reduce: theme.reduceMotion }); player.clearChunk(chunk); }} />}</View>;
+            return chunk && <View style={{ paddingLeft: 8 }}><ChunkHead chunk={chunk} clear={() => { easeLayout({ reduce: theme.reduceMotion }); player.clearChunk(chunk); }} /></View>;
           }}
           renderTrack={(track, index, dismiss) => <QueueTrack track={track} by={adder(index)} play={() => player.jump(index)} remove={dismiss} />} />
           {listEnd !== undefined && <Pressable accessibilityRole="button" onPress={() => setContinuationOpen(true)}
@@ -122,7 +132,6 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
             <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13.5 * theme.scale, fontWeight: '600' }}>show {player.queue.length - listEnd} more</Text>
           </Pressable>}</View>
           : <Copy>nothing queued. add tracks from their menus.</Copy>}
-        {pieced && last?.tail !== 'generated' && <KeepPlaying />}
       </View>
       {!player.privatePlayback && !player.jam && !player.live && <QueueSuggestionStrips />}
       {player.index > 0 && <View style={styles.section}>
@@ -150,9 +159,12 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
   </>;
 }
 
-/** What these songs arrived as, and the way to let go of just them. */
+/** What these songs arrived as, and the way to let go of just them. Keep playing fills itself up again, so its button turns it off instead. */
 function ChunkHead({ chunk, clear }: { chunk: QueueChunk; clear: () => void }) {
   const theme = useAppearance();
+  if (chunk.tail === 'generated') return <View style={[styles.header, styles.chunk, { minHeight: 50 }]}>
+    <Text accessibilityRole="header" style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>keep playing</Text>
+  </View>;
   const name = chunk.label === undefined ? 'your songs' : `from ${chunk.label}`, count = chunk.end - chunk.at;
   return <View style={[styles.header, styles.chunk]}>
     <View accessible accessibilityRole="header" accessibilityLabel={`${name}, ${count} ${count === 1 ? 'track' : 'tracks'}`} style={[styles.chunkName, theme.large && styles.chunkNameLarge]}>
@@ -162,20 +174,6 @@ function ChunkHead({ chunk, clear }: { chunk: QueueChunk; clear: () => void }) {
     <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${name}`} onPress={clear} style={({ pressed }) => [styles.clear, { opacity: pressed ? 0.6 : 1 }]}>
       <Text style={{ color: theme.accent, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: '600' }}>clear</Text>
     </Pressable>
-  </View>;
-}
-
-function KeepPlaying() {
-  const theme = useAppearance();
-  const player = usePlayback();
-  const { setPreferences } = useAppPreferences();
-  return <View style={styles.keep}>
-    <View style={{ flex: 1, gap: 2 }}>
-      <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>keep playing</Text>
-      <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>play more tracks when your queue ends</Text>
-    </View>
-    <Switch accessibilityLabel="keep playing" value={player.keepPlaying} thumbColor={theme.background} trackColor={{ false: theme.border, true: theme.accent }} ios_backgroundColor={theme.border}
-      onValueChange={on => { easeLayout({ reduce: theme.reduceMotion }); player.setKeepPlaying(on); setPreferences({ keepPlaying: on }); }} />
   </View>;
 }
 
@@ -241,7 +239,6 @@ const styles = StyleSheet.create({
   chunkNameLarge: { flexGrow: 0, flexBasis: 'auto', maxWidth: '100%', paddingRight: 13 },
   // the word lines up with the remove buttons under it
   clear: { minHeight: 44, marginLeft: 'auto', paddingHorizontal: 13, justifyContent: 'center' },
-  keep: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 6, paddingRight: 13 },
   trackRow: { flexDirection: 'row', alignItems: 'center' },
   track: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, paddingHorizontal: 8 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
