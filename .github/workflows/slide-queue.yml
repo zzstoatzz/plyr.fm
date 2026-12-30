@@ -28,6 +28,7 @@ jobs:
         run: |
           git clone --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
           cd "$RUNNER_TEMP/plyr"; git checkout -q "$SHELL_COMMIT"; git log --oneline -1
+          for t in 1 2 3 4 5; do git checkout -q "$APP_COMMIT" && break; sleep 10; done; git checkout -q "$SHELL_COMMIT"
           npm i -g bun; bun install --frozen-lockfile
       - id: shell
         uses: actions/cache@v4
