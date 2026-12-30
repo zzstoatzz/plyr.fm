@@ -72,7 +72,8 @@ final class TryTests: XCTestCase {
     let comments = button("Show comments")
     if comments.waitForExistence(timeout: 4) { comments.tap(); sleep(2); shot("comments"); button("Show the cover").tap(); sleep(2) }
     app.swipeUp(); sleep(1); shot("details"); app.swipeUp(); sleep(1); shot("details-end")
-    app.swipeDown(); app.swipeDown(); sleep(1)
+    for _ in 1...3 where !button("More for").exists { app.swipeDown(); sleep(1) }
+    if !button("More for").exists { shot("no-menu-button"); return }
     button("More for").tap(); sleep(2); shot("more-menu")
   }
 

@@ -20,9 +20,11 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - { name: after-largest, commit: 35ec29e280bc2633d658f6b1d8e0c372e9118ccc, size: accessibility-extra-extra-extra-large, dark: '', tests: 'testTyping testRadio' }
-          - { name: before-largest, commit: 27c49bc6aeb87f4e747e2d531304d3f94cb71387, size: accessibility-extra-extra-extra-large, dark: '', tests: 'testTyping' }
-          - { name: after-medium, commit: 35ec29e280bc2633d658f6b1d8e0c372e9118ccc, size: accessibility-medium, dark: '', tests: 'testTyping testRadio' }
+          - { name: after-largest, commit: 4d37a866ce178aa9a793ea564cddcf3d1c24d7c4, size: accessibility-extra-extra-extra-large, dark: '', tests: 'testPlayer' }
+          - { name: after-medium, commit: 4d37a866ce178aa9a793ea564cddcf3d1c24d7c4, size: accessibility-medium, dark: '', tests: 'testPlayer' }
+          - { name: after-medium-again, commit: 4d37a866ce178aa9a793ea564cddcf3d1c24d7c4, size: accessibility-medium, dark: '', tests: 'testPlayer' }
+          - { name: after-default, commit: 4d37a866ce178aa9a793ea564cddcf3d1c24d7c4, size: large, dark: '', tests: 'testPlayer' }
+          - { name: after-smallest-large, commit: 4d37a866ce178aa9a793ea564cddcf3d1c24d7c4, size: accessibility-large, dark: '', tests: 'testPlayer' }
     steps:
       - uses: actions/checkout@v4
       - name: get the app
