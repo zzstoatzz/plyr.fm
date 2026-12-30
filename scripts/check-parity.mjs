@@ -43,7 +43,6 @@ const iosOnly = new Map([
   ['track-like-controls', 'iOS like + count controls; web likes are checked by check-like-state'],
   ['mini-player-scrub', 'iOS mini player lip scrubber; web dock has a full scrub bar'],
   ['now-playing-about', 'iOS now playing section hook'],
-  ['now-playing-chapters', 'iOS chapter list hook; web chapters are checked by check-player-presentation'],
   ['now-playing-flight-art', 'iOS open/close flight animation'],
   ['now-playing-flight-title', 'iOS open/close flight animation'],
   ['now-playing-flights', 'iOS open/close flight animation'],

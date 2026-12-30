@@ -399,12 +399,74 @@ async function verify(browser, origin, width, scheme) {
   }
 }
 
+// A long tracklist rests on the chapters around the playing one, and opening it unrolls it in place. Beside the cover it
+// never moves the controls from where a track without chapters has them, and never makes the sheet scroll.
+async function tracklistKeepsItsPlace(browser, origin, width, height) {
+  const beside = width >= 800;
+  const list = Array.from({ length: 12 }, (_, index) => `${Math.floor(index / 6)}:${index % 6}0 part ${index + 1}`).join('\n');
+  const plays = {};
+  for (const [kind, description] of [['none', ''], ['long', list]]) {
+    const { context, page, errors } = await setup(browser, width, height, { phone: !beside, scheme: 'dark' });
+    try {
+      const track = { ...tracks[1], metadata: { ...tracks[1].metadata, description, duration_seconds: 240 } };
+      await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'listTracks', route => route.fulfill({ json: { object: 'list', has_more: false, data: [track, ...tracks.slice(2)] } }));
+      await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'getTrack', route => route.fulfill({ json: { ...track, metadata: { ...track.metadata, tags: ['ambient'] } } }));
+      await page.addInitScript(() => {
+        const NativeAudio = window.Audio;
+        window.createdAudio = [];
+        window.Audio = class extends NativeAudio { constructor(...args) { super(...args); window.createdAudio.push(this); } };
+      });
+      await page.goto(origin);
+      await page.getByTestId('home-track-row').first().getByRole('button', { name: /^Play / }).click();
+      await page.waitForFunction(() => window.createdAudio.some(audio => audio.currentTime > 0 && !audio.paused));
+      const seek = seconds => page.evaluate(to => { window.createdAudio.find(audio => !audio.paused).currentTime = to; }, seconds);
+      await seek(41);
+      await page.getByTestId('player-dock').getByRole('button', { name: 'Open now playing' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Now playing' });
+      await dialog.getByRole('link', { name: 'ambient' }).waitFor();
+      await page.waitForTimeout(700);
+      const facts = () => dialog.evaluate(node => ({ scrolls: node.scrollHeight - node.clientHeight, play: Math.round(node.querySelector('.commands .toggle').getBoundingClientRect().top + node.scrollTop) }));
+      plays[kind] = (await facts()).play;
+      if (kind === 'none') continue;
+      const section = dialog.getByTestId('now-playing-chapters');
+      const seen = () => section.evaluate(node => {
+        const view = node.querySelector('.view').getBoundingClientRect();
+        return [...node.querySelectorAll('li')].filter(row => { const box = row.getBoundingClientRect(); return box.top >= view.top - 1 && box.bottom <= view.bottom + 1; }).map(row => row.querySelectorAll('span')[1].textContent);
+      });
+      const label = `${width}x${height}`;
+      assert.deepEqual(await seen(), ['part 4', 'part 5', 'part 6'], `${label}: rests around the playing chapter`);
+      if (beside) assert.equal((await facts()).scrolls, 0, `${label}: a long tracklist never makes the sheet scroll`);
+      assert.equal(plays.long, plays.none, `${label}: a tracklist leaves the controls where they were`);
+      await page.screenshot({ path: path.join(output, `${label}-tracklist.png`) });
+      await seek(81);
+      await page.waitForFunction(() => document.querySelector('[data-testid="now-playing-chapters"] [aria-current]')?.textContent.includes('part 9'));
+      await page.waitForTimeout(700);
+      assert.deepEqual(await seen(), ['part 8', 'part 9', 'part 10'], `${label}: follows the song`);
+      await section.getByRole('button', { name: 'show all 12' }).click();
+      await page.waitForTimeout(500);
+      const open = await seen();
+      assert.ok(open.includes('part 9') && open.length >= (beside ? 5 : 12), `${label}: opens around the playing chapter: ${open}`);
+      if (beside) assert.equal((await facts()).scrolls, 0, `${label}: the open list scrolls inside itself, not the sheet`);
+      await page.screenshot({ path: path.join(output, `${label}-tracklist-open.png`) });
+      await section.getByRole('button', { name: 'show less' }).click();
+      await page.waitForTimeout(500);
+      assert.deepEqual(await seen(), ['part 8', 'part 9', 'part 10'], `${label}: folds back to the playing chapter`);
+      assert.equal((await facts()).play, plays.none, `${label}: folding puts the controls back`);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  }
+  console.log(`${width}x${height}: a long tracklist rests, follows, opens and folds in place`);
+}
+
 (async () => {
   const origin = await serve();
   const browser = await chromium.launch();
   try {
     await dockAtTextSizes(browser, origin);
     await dockFollowsPress(browser, origin);
+    await Promise.all([[390, 760], [1280, 860], [1650, 1359]].map(size => tracklistKeepsItsPlace(browser, origin, ...size)));
     for (const width of [390, 1280]) for (const scheme of ['light', 'dark']) await verify(browser, origin, width, scheme);
   } finally {
     await browser.close();

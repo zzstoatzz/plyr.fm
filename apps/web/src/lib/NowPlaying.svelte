@@ -12,7 +12,6 @@
 	import TrackCollections from './collections/TrackCollections.svelte';
 	import Icon from './ui/Icon.svelte';
 	import Marquee from './ui/Marquee.svelte';
-	import PlayingWave from './ui/PlayingWave.svelte';
 	import Scrub from './Scrub.svelte';
 	import Transport from './Transport.svelte';
 	import LiveProgress from './radio/LiveProgress.svelte';
@@ -20,6 +19,7 @@
 	import type { DockPull } from './dock-pull';
 	import CommentComposer from './listening/CommentComposer.svelte';
 	import CoverComments from './listening/CoverComments.svelte';
+	import Tracklist from './listening/Tracklist.svelte';
 	import CommentsView from './listening/CommentsView.svelte';
 	import { comments } from './listening/comments';
 	import AccessSummary from '$lib/access/AccessSummary.svelte';
@@ -230,19 +230,10 @@
 			{/if}
 			{#if chapters.prose}<p class="description"><LinkedText text={chapters.prose} /></p>{/if}
 			{#if !player.liveStation}{#key current.id}<AccessSummary track={current} />{/key}{/if}
-			{#if !player.liveStation && chapters.chapters.length}
-				<section class="chapters" aria-label="Tracklist">
-					<h2>tracklist</h2>
-					<ol class="tracklist">
-						{#each chapters.chapters as item, index (item.start)}
-							<li><button type="button" class="text-button" aria-current={chapter === index ? 'true' : undefined} onclick={() => player.seek(item.start)}>
-								<span>{clock(item.start)}</span><span>{item.label}</span>{#if chapter === index && playing}<PlayingWave />{/if}
-							</button></li>
-						{/each}
-					</ol>
-				</section>
-			{/if}
 		</div>
+		{#if !player.liveStation && chapters.chapters.length}
+			{#key current.id}<Tracklist chapters={chapters.chapters} current={chapter} {playing} seek={seconds => player.seek(seconds)} />{/key}
+		{/if}
 	</div>
 {:else}
 	<div class="page-content"><h1>now playing</h1><p class="state">play a track to see it here.</p><a href={resolve('/(app)')}>browse tracks</a></div>
@@ -294,23 +285,24 @@
 	@media (hover: hover) { .tags a:hover { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); } }
 	.artist-bio { margin: 0.6rem 0 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; user-select: text; }
 	.description { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); margin-top: 1rem; }
-	.chapters { margin-top: 1.25rem; }
-	h2 { font-size: var(--t-16); }
-	.chapters [aria-current] { color: var(--accent); }
 	@media (min-width: 800px) {
-		.sheet { max-width: 90rem; min-height: 100dvh; padding: 5.625rem 2.5rem 2.5rem; display: grid; grid-template-columns: max(10rem, min(41.25rem, calc(48vw - 3.5rem), calc(100dvh - 9rem))) minmax(0, 27.5rem); column-gap: 3.5rem; justify-content: center; align-content: center; }
+		/* the controls sit mid-window between two equal spaces; a tracklist lives in the lower one, so it never moves them */
+		.sheet { --cover: max(10rem, min(41.25rem, calc(48vw - 3.5rem), calc(100dvh - 9rem))); max-width: 90rem; height: 100dvh; padding: 5.625rem 2.5rem 0; display: grid; grid-template-columns: var(--cover) minmax(0, 27.5rem); grid-template-rows: minmax(0, 1fr) auto auto 1fr 2.5rem; column-gap: 3.5rem; justify-content: center; }
+		/* room under a column taller than the window */
+		.sheet::after { content: ''; grid-area: 5 / 2; }
 		.sheet header { position: fixed; inset: 0 1.25rem auto; height: 3.125rem; }
 		.sheet .dismiss { order: 1; }
 		.sheet .end-controls { margin-left: auto; }
 		.sheet .hero { display: contents; }
-		.sheet .artwork-frame { grid-column: 1; grid-row: 1 / 3; align-self: start; }
+		.sheet .artwork-frame { grid-area: 1 / 1 / 4; align-self: start; margin-top: max(0rem, calc((100dvh - 8.125rem - var(--cover)) / 2)); }
 		.sheet .cover { box-shadow: 0 0.25rem 0.625rem rgb(0 0 0 / 0.12); }
-		.sheet .copy { grid-column: 2; min-width: 0; padding-top: 0; align-self: end; }
+		.sheet .copy { grid-area: 2 / 2; min-width: 0; padding-top: 0; }
 		.sheet h1 { font-size: 1.5625rem; line-height: 1.2; letter-spacing: -0.4px; font-weight: 800; }
 		.sheet .artist-card, .sheet .artist-bio { display: none; }
 		.sheet .commands :global(.transport) { justify-content: center; gap: clamp(0.5rem, 3vw, 2.25rem); }
 		.sheet .commands :global(.toggle) { width: 4.5rem; height: 4.5rem; }
-		.sheet .details { grid-column: 2; padding-bottom: 0; align-self: start; }
+		.sheet .details { grid-area: 3 / 2; padding-bottom: 0; }
+		.sheet > :global(.chapters) { grid-area: 4 / 2; }
 		/* one quiet stack: shuffle/repeat beside the transport, plays + date under the artist, length lives on the scrubber */
 		.sheet .meta { display: block; }
 		.sheet .flank { display: inline-flex; }
