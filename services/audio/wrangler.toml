@@ -47,7 +47,7 @@ binding = "IMAGES_API"
 
 [vars]
 # off, log or on: whether a file nothing public names is served (src/served.ts)
-FILES_NEED_A_YES = "log"
+FILES_NEED_A_YES = "on"
 UPLOAD_INSPECT_URL = "https://jams.next.plyr.fm/internal/uploads/inspect"
 UPLOAD_ALLOWED_ORIGINS = "https://plyr.fm,https://next.plyr.fm,http://127.0.0.1:5174"
 PROCESSING_TRANSCODER_URL = "https://plyr-next-processing.fly.dev/v1/processing"
@@ -60,7 +60,7 @@ class_name = "OwnerUploads"
 tag = "v1-uploads"
 new_sqlite_classes = ["OwnerUploads"]
 
-# errors, and the files FILES_NEED_A_YES would refuse: a log of each request would store the listener's IP address
+# errors, and the files FILES_NEED_A_YES refuses: a log of each request would store the listener's IP address
 [observability.logs]
 enabled = true
 invocation_logs = false

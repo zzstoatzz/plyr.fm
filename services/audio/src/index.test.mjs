@@ -161,8 +161,9 @@ test("audio stored before sniffing is served as what it is and rewritten once", 
 });
 
 test("cover art is routed through the cached Images entrypoint", async () => {
-  const { exports } = await import("cloudflare:workers");
+  const { env, exports } = await import("cloudflare:workers");
   const cid = `b${"a".repeat(58)}`;
+  await env.AUDIO.put(`served/images/${cid}`, "1 yes", { customMetadata: { served: "yes", turn: "1" } });
   const missing = await exports.default.fetch(`https://audio.example/images/${cid}`);
   assert.equal(missing.status, 404);
   assert.equal(missing.headers.get("cache-control"), "no-store");

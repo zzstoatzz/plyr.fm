@@ -22,7 +22,7 @@ const context = { waitUntil: (work: Promise<unknown>) => { later.push(work); }, 
 const covers = new Images({
   ...context,
   cache: { purge: async ({ tags }: { tags: string[] }) => { if (purges) purged.push(...tags); return { success: purges, errors: [] }; } },
-}, env);
+}, { ...env, FILES_NEED_A_YES: "off" } as never);
 context.exports.Images = () => covers;
 
 const ask = (path: string, init?: RequestInit, rule = "off") =>
@@ -199,7 +199,7 @@ test("a file needs a yes once the rule is on; before that its absence is only lo
   const file = await stored();
   expect(await logged(() => ask(file, undefined, "off"))).toEqual([]);
   expect(await logged(async () => expect((await ask(file, undefined, "log")).status).toBe(200))).toEqual([`would refuse media.example ${file}`]);
-  expect((await ask(file, undefined, "on")).status).toBe(404);
+  expect(await logged(async () => expect((await ask(file, undefined, "on")).status).toBe(404))).toEqual([`refused media.example ${file}`]);
   // a file that isn't there is nobody's loss
   expect(await logged(() => ask(`audio/b${"z".repeat(58)}`, undefined, "log"))).toEqual([]);
 
@@ -228,7 +228,7 @@ test("the first plyr.fm's pictures are one file at every address, and need a yes
   for (const path of addresses) {
     expect(await logged(async () => expect((await see(path, "off")).status).toBe(200))).toEqual([]);
     expect(await logged(async () => expect((await see(path, "log")).status).toBe(200))).toEqual([`would refuse images.plyr.fm ${file}`]);
-    expect((await see(path, "on")).status).toBe(404);
+    expect(await logged(async () => expect((await see(path, "on")).status).toBe(404))).toEqual([`refused images.plyr.fm ${file}`]);
   }
   expect((await say(file, true, 1)).status).toBe(200);
   for (const path of addresses) {
@@ -247,6 +247,16 @@ test("the first plyr.fm's pictures are one file at every address, and need a yes
   expect((await see(addresses[0], "log")).status).toBe(200);
   expect((await see(addresses[0], "on")).status).toBe(404);
   expect((await erase(file, 3)).status).toBe(403);
+});
+
+test("the desktop app's downloads stay open, and nothing else in their folder", async () => {
+  const origin = (async () => new Response("app")) as typeof fetch;
+  const see = (path: string, rule: "log" | "on") => oldFile(AUDIO, new Request(`https://images.plyr.fm/${path}`), rule, context, origin);
+  for (const path of ["desktop/0.2.3/plyr.fm.dmg", "desktop/12.0.10/plyr.fm.app.tar.gz"]) {
+    expect(await logged(async () => expect((await see(path, "log")).status).toBe(200))).toEqual([]);
+    expect(await (await see(path, "on")).text()).toBe("app");
+  }
+  for (const path of ["desktop/0.2.3/notes.txt", "desktop/0.2.3/a/plyr.fm.dmg"]) expect((await see(path, "on")).status).toBe(404);
 });
 
 test("the first plyr.fm's audio can't be reached by another spelling once the rule is on", async () => {

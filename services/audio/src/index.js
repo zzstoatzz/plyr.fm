@@ -6,7 +6,7 @@ import { routeImages, cidDigestHex, pictureOf } from "./images.ts";
 import { routeAppIcons } from "./app-icons.ts";
 import { verifyCapability } from "./upload-capability.ts";
 import { SNIFF_BYTES, sniffAudioType } from "./audio-sniff.ts";
-import { decidedFile, decide, fileAt, isServed, oldFile, remove, ruleOf, said, settled, wouldRefuse } from "./served.ts";
+import { decidedFile, decide, fileAt, isServed, oldFile, remove, ruleOf, said, settled, noteRefusal } from "./served.ts";
 import { requestedSpan, streamStart } from "./stream-start.ts";
 export { OwnerUploads } from "./upload-worker.ts";
 
@@ -68,27 +68,29 @@ export class Images extends WorkerEntrypoint {
 
 /** Why an image may be shown (images.ts), or null when it may not. */
 async function standingOf(request, env, file) {
-  if (await isServed(env.AUDIO, file, ruleOf(env))) return "named";
-  if (ruleOf(env) !== "on") return null;
+  const rule = ruleOf(env);
   const asked = new URL(request.url).searchParams;
-  if (asked.get("avatar") !== "1" || !asked.get("did")) return null;
+  if (rule !== "on" || asked.get("avatar") !== "1" || !asked.get("did")) return await isServed(env.AUDIO, file, rule) ? "named" : null;
+  if (await said(env.AUDIO, file) === "yes") return "named";
+  // most pictures never get a yes, so they're looked up before waiting for one
   const cid = file.slice("images/".length);
-  return await pictureOf(env.IMAGES, asked.get("did"), cid) === cid ? "picture" : "replaced";
+  if (await pictureOf(env.IMAGES, asked.get("did"), cid) === cid) return "picture";
+  return await isServed(env.AUDIO, file, rule) ? "named" : "replaced";
 }
 
-/** Logs a played file that the rule would refuse. */
+/** Logs a played file that the rule refuses, or would. */
 async function noteAudio(env, host, file) {
-  if (await settled(env.AUDIO, file) === null) wouldRefuse(host, file);
+  if (await settled(env.AUDIO, file) === null) noteRefusal(ruleOf(env), host, file);
 }
 
-/** Logs a shown image that the rule would refuse. One asked for as someone's picture never is: theirs now takes its place. */
+/** Logs an image that the rule refuses, or would. One asked for as someone's picture never is: theirs now takes its place. */
 async function noteImage(request, env, host) {
   const url = new URL(request.url);
   const file = fileAt(url.pathname);
   if (!file || await settled(env.AUDIO, file) === "yes") return;
   if (url.searchParams.get("avatar") === "1" && url.searchParams.get("did")
     && await pictureOf(env.IMAGES, url.searchParams.get("did"), file.slice("images/".length))) return;
-  wouldRefuse(host, url.searchParams.get("avatar") === "1" ? `${file} avatar` : file);
+  noteRefusal(ruleOf(env), host, url.searchParams.get("avatar") === "1" ? `${file} avatar` : file);
 }
 
 export default {
@@ -98,7 +100,7 @@ export default {
     if (host === "audio.plyr.fm" || host === "images.plyr.fm") return oldFile(env.AUDIO, request, rule, ctx);
     if (/^\/(images|apps)\//.test(pathname)) {
       const response = await images(ctx, env).fetch(request);
-      if (rule === "log" && response.ok) ctx.waitUntil(noteImage(request, env, host).catch(error => console.warn(`could not ask about ${pathname}: ${error}`)));
+      if (rule === "on" ? response.status === 404 : rule === "log" && response.ok) ctx.waitUntil(noteImage(request, env, host).catch(error => console.warn(`could not ask about ${pathname}: ${error}`)));
       return response;
     }
     const decided = decidedFile(pathname);
@@ -115,7 +117,7 @@ export default {
     if (!file) return route(request, env, ctx);
     // asked side by side, so a play waits for one read of the bucket, not two
     const [response, answer] = await Promise.all([route(request, env, ctx), (rule === "on" ? settled : said)(env.AUDIO, file)]);
-    if (rule === "log" && answer === null && response.status < 400) ctx.waitUntil(noteAudio(env, host, file).catch(error => console.warn(`could not ask about ${file}: ${error}`)));
+    if (rule !== "off" && answer === null && response.status < 400) ctx.waitUntil(noteAudio(env, host, file).catch(error => console.warn(`could not ask about ${file}: ${error}`)));
     if (rule === "on" ? answer === "yes" : answer !== "no") return response;
     void response.body?.cancel();
     return text(404, "not found", { "cache-control": "no-store" });

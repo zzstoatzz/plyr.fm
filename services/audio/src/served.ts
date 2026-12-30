@@ -16,7 +16,7 @@
 // FILES_NEED_A_YES decides about a file nobody ever said anything about:
 //   off  it is served
 //   log  it is served, and logged as one that wouldn't be
-//   on   it isn't, and neither is an address that names no file here
+//   on   it isn't, and neither is an address that names no file here; logged too
 // The first plyr.fm's pictures had no switch before, so a "no" about one counts only when it is on.
 //
 // Each decision carries its turn, a number that only goes up. One that arrives late, after a newer one, is refused.
@@ -26,6 +26,8 @@ const OLD = /^old\/[0-9a-zA-Z_-]{1,64}\.[0-9a-z]{2,5}$/;
 const OLD_IMAGE = /^old-images\/[0-9a-zA-Z_-]{1,64}$/;
 // at the bucket's root or in its folder, the picture or its small copy; resized ones are made from these
 const OLD_IMAGE_ADDRESS = /^\/(?:images\/)?([0-9a-zA-Z_-]{1,70})\.[0-9a-zA-Z]{2,5}$/;
+// the desktop app's installer and its updates, kept beside the first plyr.fm's pictures: nobody's file, always open
+const DESKTOP_APP = /^\/desktop\/\d+\.\d+\.\d+\/plyr\.fm\.(?:dmg|app\.tar\.gz)$/;
 const DECISION = /^\/v1\/served(\/.+)$/;
 const marker = (file: string) => `served/${file}`;
 
@@ -63,8 +65,9 @@ export const isServed = async (bucket: Pick<R2Bucket, "head">, file: string, rul
   return rule === "on" ? await settled(bucket, file) === "yes" : await said(bucket, file) !== "no";
 };
 
-/** One line for each request that `on` would refuse. Never who asked: logs hold no addresses of listeners. */
-export const wouldRefuse = (door: string, what: string) => console.log(`would refuse ${door} ${what.slice(0, 160)}`);
+/** One line for each request refused for want of a yes, or that `on` would refuse. Never who asked: logs hold no addresses of listeners. */
+export const noteRefusal = (rule: Rule, door: string, what: string) =>
+  console.log(`${rule === "on" ? "refused" : "would refuse"} ${door} ${what.slice(0, 160)}`);
 
 /** The file behind an address of the first plyr.fm's two buckets, or null when it names none. */
 export function oldFileAt(url: string): string | null {
@@ -86,19 +89,23 @@ export async function oldFile(bucket: Pick<R2Bucket, "head">, request: Request, 
   const file = oldFileAt(request.url);
   const { host, pathname } = new URL(request.url);
   const image = host === "images.plyr.fm";
+  if (image && DESKTOP_APP.test(pathname)) return origin(request);
   if (rule !== "on" && (image || !file)) {
     const response = await origin(request);
     if (rule === "log" && response.status < 400) ctx?.waitUntil((async () => {
-      if (!file || await said(bucket, file) !== "yes") wouldRefuse(host, file ?? pathname);
+      if (!file || await said(bucket, file) !== "yes") noteRefusal(rule, host, file ?? pathname);
     })().catch(error => console.warn(`could not ask about ${file}: ${error}`)));
     return response;
   }
-  if (!file) return refused();
+  if (!file) {
+    noteRefusal(rule, host, pathname);
+    return refused();
+  }
   // most of the catalog plays from here, often from the cache: a bucket that can't answer doesn't stop it
   const answer = said(bucket, file).catch(error => { console.warn(`could not ask about ${file}: ${error}`); return "yes" as const; });
   const response = await origin(request);
   const now = await answer;
-  if (rule === "log" && now === null && response.status < 400) wouldRefuse(host, file);
+  if (rule !== "off" && now === null && response.status < 400) noteRefusal(rule, host, file);
   if (rule === "on" ? now !== "yes" : now === "no") {
     void response.body?.cancel();
     return refused();

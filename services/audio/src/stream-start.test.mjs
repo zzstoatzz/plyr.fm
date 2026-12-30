@@ -21,6 +21,7 @@ async function stored(bytes) {
   const letters = "abcdefghijklmnopqrstuvwxyz";
   const cid = "b" + "a".repeat(57) + letters[made++];
   await env.AUDIO.put(`audio/${cid}`, bytes, { httpMetadata: { contentType: "audio/mpeg" }, customMetadata: { sniffed: "audio/mpeg" } });
+  await env.AUDIO.put(`served/audio/${cid}`, "1 yes", { customMetadata: { served: "yes", turn: "1" } });
   return (query, init) => worker.fetch(new Request(`https://media.example/audio/${cid}${query}`, init), env, { waitUntil() {} });
 }
 const bytes = async (response) => new Uint8Array(await response.arrayBuffer());
