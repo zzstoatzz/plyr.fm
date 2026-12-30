@@ -26,7 +26,8 @@
     "createUpdaterArtifacts": true,
     "category": "Music",
     "icon": ["icons/icon@2x.png"],
-    "macOS": { "minimumSystemVersion": "14.5", "signingIdentity": "Developer ID Application" }
+    "macOS": { "minimumSystemVersion": "14.5", "signingIdentity": "Developer ID Application" },
+    "linux": { "appimage": { "bundleMediaFramework": true } }
   },
   "plugins": {
     "deep-link": { "desktop": { "schemes": ["fm.plyr"] } },

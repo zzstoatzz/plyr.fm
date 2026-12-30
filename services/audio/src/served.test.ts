@@ -253,7 +253,7 @@ test("the first plyr.fm's pictures are one file at every address, and need a yes
 test("the desktop app's downloads stay open, and nothing else in their folder", async () => {
   const origin = (async () => new Response("app")) as typeof fetch;
   const see = (path: string, rule: "log" | "on") => oldFile(AUDIO, new Request(`https://images.plyr.fm/${path}`), rule, context, origin);
-  for (const path of ["desktop/0.2.3/plyr.fm.dmg", "desktop/12.0.10/plyr.fm.app.tar.gz"]) {
+  for (const path of ["desktop/0.2.3/plyr.fm.dmg", "desktop/12.0.10/plyr.fm.app.tar.gz", "desktop/0.2.4/plyr.fm.AppImage"]) {
     expect(await logged(async () => expect((await see(path, "log")).status).toBe(200))).toEqual([]);
     expect(await (await see(path, "on")).text()).toBe("app");
   }

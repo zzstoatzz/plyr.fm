@@ -25,3 +25,12 @@ bunx @tauri-apps/cli@2 build # target/release/bundle/macos/: plyr.fm.app, and .a
 For a build other people download, add `--target universal-apple-darwin` and an App Store Connect key
 (`APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH`), so Apple notarizes it. The disk image is made with `hdiutil`
 from the finished app, then signed, notarized and stapled too: Tauri's own step for that drives Finder on screen.
+
+On Linux it is an AppImage, built on Ubuntu 22.04 so it starts on anything as new as that. The GStreamer plugins
+installed there (`base`, `good`, `bad`, `libav`, `pulseaudio`, `alsa`) are what it can play:
+
+```sh
+bunx @tauri-apps/cli@2 build --bundles appimage # target/release/bundle/appimage/: .AppImage, and its .sig for updates
+```
+
+It goes online as `plyr.fm.AppImage` beside the Mac files, in `images.plyr.fm/desktop/{version}/`.
