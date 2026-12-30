@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import type { useAudioPlayerStatus } from 'expo-audio';
 import type { Track } from '@plyr/next-core/api';
 import { playState, pressPlay, showsPause, tracksContext, type PlayContext } from '@plyr/next-core/play-context';
-import type { JamIntent, PersonalDevice } from '@plyr/next-core/jam-connection';
+import type { AccountJam, JamIntent, PersonalDevice } from '@plyr/next-core/jam-connection';
 import type { RadioStation } from '@plyr/next-core/radio';
 import type { ActiveJam } from '@plyr/next-core/jam-playback';
 import { feedPlayingLevels } from './playing-levels';
@@ -16,6 +16,10 @@ export interface Playback {
   forgetPrivateTrack: (uri: string) => void;
   privatePlayback: boolean;
   jam?: ActiveJam;
+  /** The jam this account is in on another device, or was in here before the app closed. */
+  jamElsewhere?: AccountJam;
+  /** Stops offering that jam, and leaves it for good when none of the account's devices has it open. */
+  waveOffJam(): void;
   canSeek: boolean;
   seekPreview?: number;
   joinJam(input: { host: string; key: string; admit: () => Promise<{ ticket: string; websocketUrl: string }> }): void;

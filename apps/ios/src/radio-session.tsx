@@ -147,7 +147,7 @@ export function RadioPlayback({ children }: { children: ReactNode }) {
   return <PlaybackScope value={{
     ...solo,
     live: { station },
-    current: song.track, queue: [song.track], index: 0, tail: undefined, jam: undefined,
+    current: song.track, queue: [song.track], index: 0, tail: undefined, jam: undefined, jamElsewhere: undefined,
     canSeek: false, seekPreview: undefined, privatePlayback: false, outputElsewhere: false, elsewhere: undefined, devices: [], holder: undefined, playingAnywhere: listening && status.playing, deviceQueue: false, queueError: undefined,
     loading: listening && !status.playing && !status.error,
     error: status.error ? 'couldn’t play this station' : null,

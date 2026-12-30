@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import { GlassView } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { router, usePathname, useSegments, type Href } from 'expo-router';
-import Reanimated, { interpolate, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { trackArtwork } from '@plyr/next-core/artwork';
@@ -114,7 +114,9 @@ function TuckingPlayer({ tuck, tucked, wide, below }: { tuck: SharedValue<number
     return () => { playerSheet.disc = null; playerSheet.dockTop = undefined; };
   }, [present, tucked, below, height]);
   if (!track) return null;
-  return <Glass isInteractive glassEffectStyle="regular" colorScheme={theme.dark ? 'dark' : 'light'} style={[{ position: 'absolute', height: PLAYER, borderRadius: PLAYER / 2 }, shape]}>
+  return <>
+    {(player.jam || player.jamElsewhere) && <JamGlow shape={shape} />}
+    <Glass isInteractive glassEffectStyle="regular" colorScheme={theme.dark ? 'dark' : 'light'} style={[{ position: 'absolute', height: PLAYER, borderRadius: PLAYER / 2 }, shape]}>
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { borderRadius: PLAYER / 2, overflow: 'hidden' }]}>
       <Reanimated.View pointerEvents={tucked ? 'none' : 'box-none'} accessibilityElementsHidden={tucked} style={[{ width: wide, height: PLAYER }, full]}><PlayerBar accessory /></Reanimated.View>
     </View>
@@ -124,7 +126,20 @@ function TuckingPlayer({ tuck, tucked, wide, below }: { tuck: SharedValue<number
         <ProgressRing />
       </Pressable>
     </Reanimated.View>
-  </Glass>;
+  </Glass></>;
+}
+
+/** In a jam the player glows, wherever you are in the app. */
+function JamGlow({ shape }: { shape: ComponentProps<typeof Reanimated.View>['style'] }) {
+  const theme = useAppearance();
+  const breath = useSharedValue(1);
+  useEffect(() => {
+    if (theme.reduceMotion) { breath.value = 1; return; }
+    breath.value = withRepeat(withTiming(0.55, { duration: 4500 }), -1, true);
+    return () => cancelAnimation(breath);
+  }, [breath, theme.reduceMotion]);
+  const glow = useAnimatedStyle(() => ({ opacity: breath.value }));
+  return <Reanimated.View pointerEvents="none" style={[{ position: 'absolute', height: PLAYER, borderRadius: PLAYER / 2, boxShadow: `0px 0px 0px 1.5px ${theme.accent}, 0px 0px 22px ${theme.accent}99` }, shape, glow]} />;
 }
 
 function ProgressRing() {

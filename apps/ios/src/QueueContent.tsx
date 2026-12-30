@@ -1,6 +1,6 @@
 import { Text } from './Text';
 import { PlayingWave } from './PlayingWave';
-import { Users, UsersPlus, Remove, Repeat, RepeatOnce as Repeat1, Shuffle, Trash, SpeakerHigh as Volume2 } from './icons';
+import { CaretRight, UsersPlus, Remove, Repeat, RepeatOnce as Repeat1, Shuffle, Trash, SpeakerHigh as Volume2 } from './icons';
 import { router } from 'expo-router';
 import Slider from './Slider';
 import { useState, type ReactNode, type RefObject } from 'react';
@@ -16,6 +16,11 @@ import { usePlayback } from './playback';
 import { useAppPreferences } from './preference-context';
 import { Sheet } from './Sheet';
 import { JamSheet } from './jam/JamSheet';
+import { FaceStack } from './jam/FaceStack';
+import { JamElsewhereBar } from './jam/JamElsewhereBar';
+import { useFaces } from './account/faces';
+import { useAuth } from './auth';
+import { addedBy, jamPeople } from '@plyr/next-core/jam-words';
 import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
 import { QueueReorder, type ScrollMetrics } from './QueueReorder';
 import { QueueStarters, QueueSuggestionStrips } from './QueueSuggestions';
@@ -34,6 +39,14 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
   // keep playing can run to dozens of tracks: show a few so the suggestions stay in reach, the rest on request
   const [continuationOpen, setContinuationOpen] = useState(false);
   const [dialog, setDialog] = useState<'clear' | 'volume' | 'play on' | 'jam' | null>(null);
+  // in a jam the queue is everyone's: who's here on top, and who added each track beside it
+  const jam = player.jam;
+  const { did } = useAuth();
+  const here = jam?.here?.people.length ? jam.here.people : jam ? [jam.host] : [];
+  const adders = jam?.state && jam.state.queue.length === player.queue.length ? jam.state.queue.map(track => addedBy(track.key)) : [];
+  const faces = useFaces([...new Set([...here, ...adders.filter(one => one !== undefined)])]);
+  const whose = (one: string) => one === did ? 'you' : faces[one]?.name ?? 'someone';
+  const adder = (index: number) => { const one = adders[index]; return one ? { did: one, name: whose(one) } : undefined; };
   const upcoming = player.queue.slice(player.index + 1);
   const picks = Math.max(0, (player.tail?.from ?? player.queue.length) - player.index - 1);
   const continuationFrom = player.index + 1 + picks;
@@ -50,26 +63,33 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
       {trackArtwork(player.current) ? <View pointerEvents="none" style={{ position: 'absolute', zIndex: -1, top: 0, left: -BLEED, right: -BLEED }}>
         <HeroBackdrop uri={trackArtwork(player.current)!} height={400} under="text" />
       </View> : null}
+      {jam && <Pressable accessibilityRole="button" accessibilityLabel={`Open ${jam.host === did ? 'your' : `${whose(jam.host)}’s`} jam`} onPress={() => router.push(`/jam/${encodeURIComponent(`${jam.host}~${jam.key}`)}`)}
+        style={({ pressed }) => [styles.jam, { backgroundColor: `${theme.accent}2e`, opacity: pressed ? 0.7 : 1 }]}>
+        <FaceStack people={here} away={jam.here?.away} size={36} most={5} />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '700' }}>{jam.host === did ? 'your jam' : `${whose(jam.host)}’s jam`}</Text>
+          <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{jamPeople(here.map(whose), jam.here?.count ?? here.length)}</Text>
+        </View>
+        <CaretRight size={16} color={theme.muted} />
+      </Pressable>}
       <View style={styles.section}>
         <View style={styles.header}>
           <Heading>now playing</Heading>
           <View style={styles.actions}>
-            {(player.jam || !player.privatePlayback && !player.live) && <IconButton label={player.jam ? 'Open jam' : 'Start a jam'} selected={!!player.jam} onPress={() => { if (player.jam) router.push(`/jam/${encodeURIComponent(`${player.jam.host}~${player.jam.key}`)}`); else setDialog('jam'); }}>
-              {player.jam ? <Users size={20} color={theme.accent} /> : <UsersPlus size={20} color={theme.text} />}
-            </IconButton>}
-            <IconButton label={`Repeat: ${player.repeat}`} disabled={!!player.jam} selected={player.repeat !== 'off'}
+            {!jam && !player.privatePlayback && !player.live && <IconButton label="Start a jam" onPress={() => setDialog('jam')}><UsersPlus size={20} color={theme.text} /></IconButton>}
+            <IconButton label={`Repeat: ${player.repeat}`} disabled={!!jam} selected={player.repeat !== 'off'}
               onPress={() => player.setRepeat(player.repeat === 'off' ? 'all' : player.repeat === 'all' ? 'one' : 'off')}>
               <RepeatIcon size={20} off={player.repeat === 'off'} color={player.repeat === 'off' ? theme.muted : theme.accent} />
             </IconButton>
             <IconButton label="Volume" onPress={() => setDialog('volume')}><Volume2 size={20} color={theme.muted} /></IconButton>
           </View>
         </View>
-        <NowPlayingHero track={player.current} playing={player.playingAnywhere} />
+        <NowPlayingHero track={player.current} playing={player.playingAnywhere} by={adder(player.index)} />
       </View>
       <View style={styles.section}>
         {player.privatePlayback && <Copy>this queue stays on this device and is not shared with jams.</Copy>}
         {player.deviceQueue && <Copy>this sign-in keeps your queue on this device. <InlineLink href={`/login?return_to=${encodeURIComponent(returnTo)}`}>sign in again</InlineLink> to sync it to your account.</Copy>}
-        <PlayingElsewhereBar openList={() => setDialog('play on')} />
+        {player.jamElsewhere ? <JamElsewhereBar /> : <PlayingElsewhereBar openList={() => setDialog('play on')} />}
         {(upcoming.length > 0 || player.jam) && <View style={styles.header}>
           <Heading>up next</Heading>
           <View style={styles.actions}>
@@ -89,7 +109,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
           scrollRef={scrollRef} scrollMetrics={scrollMetrics} onDragging={onDragging}
           renderHeader={index => player.tail && index === Math.max(player.index + 1, player.tail.from)
             ? <View style={{ paddingTop: 10, paddingBottom: 4, paddingHorizontal: 8 }}><Copy>from {player.tail.label}</Copy></View> : null}
-          renderTrack={(track, index, dismiss) => <QueueTrack track={track} play={() => player.jump(index)} remove={dismiss} />} />
+          renderTrack={(track, index, dismiss) => <QueueTrack track={track} by={adder(index)} play={() => player.jump(index)} remove={dismiss} />} />
           {listEnd !== undefined && <Pressable accessibilityRole="button" onPress={() => setContinuationOpen(true)}
             style={({ pressed }) => [styles.more, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}>
             <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13.5 * theme.scale, fontWeight: '600' }}>show {player.queue.length - listEnd} more</Text>
@@ -122,7 +142,9 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
   </>;
 }
 
-function NowPlayingHero({ track, playing }: { track: Track; playing: boolean }) {
+type Adder = { did: string; name: string };
+
+function NowPlayingHero({ track, playing, by }: { track: Track; playing: boolean; by?: Adder }) {
   const theme = useAppearance();
   const player = usePlayback();
   return <View style={styles.hero}>
@@ -134,11 +156,13 @@ function NowPlayingHero({ track, playing }: { track: Track; playing: boolean }) 
       {playing && <PlayingWave color={theme.accent} />}
       <Text numberOfLines={3} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 22 * theme.scale, lineHeight: 26 * theme.scale, fontWeight: '700' }}>{track.metadata.title}</Text>
       <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale }}>{artistName(track)}</Text>
+      {by && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 }}><FaceStack people={[by.did]} size={18} />
+        <Text numberOfLines={1} style={{ flex: 1, color: theme.text, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{by.name} added this</Text></View>}
     </View>
   </View>;
 }
 
-function QueueTrack({ track, play, remove }: { track: Track; play?: () => void; remove?: () => void }) {
+function QueueTrack({ track, by, play, remove }: { track: Track; by?: Adder; play?: () => void; remove?: () => void }) {
   const theme = useAppearance();
   const title = track.metadata.title;
   const artist = artistName(track);
@@ -148,7 +172,9 @@ function QueueTrack({ track, play, remove }: { track: Track; play?: () => void; 
       <Text numberOfLines={1} style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{title}</Text>
       <Text numberOfLines={1} style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>{artist}</Text>
     </View>
-    {track.metadata.duration_seconds ? <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(track.metadata.duration_seconds)}</Text> : null}
+    {by ? <View accessibilityLabel={`${by.name} added this`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '34%' }}>
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale }}>{by.name}</Text><FaceStack people={[by.did]} size={22} />
+    </View> : track.metadata.duration_seconds ? <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12 * theme.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(track.metadata.duration_seconds)}</Text> : null}
   </>;
   return <View style={styles.trackRow}>
     {play ? <Pressable accessibilityRole="button" accessibilityLabel={`Play ${title} by ${artist}`} onPress={play}
@@ -169,6 +195,7 @@ function IconButton({ label, selected, disabled, onPress, children }: {
 
 const styles = StyleSheet.create({
   section: { gap: 4 },
+  jam: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14 },
   // the largest text sizes leave no room beside the heading: the buttons take the next line instead of leaving the screen
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto' },

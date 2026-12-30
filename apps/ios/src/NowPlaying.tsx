@@ -4,6 +4,7 @@ import { ChatCircle, CaretDown as ChevronDown, Devices, UpNext as ListMusic, Rad
 import { JamArrivals } from './jam/JamArrivals';
 import { JamSheet } from './jam/JamSheet';
 import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
+import { JamElsewhereBar } from './jam/JamElsewhereBar';
 import { HEADER_SCALE, Text } from './Text';
 import { Marquee } from './Marquee';
 import Slider from './Slider';
@@ -305,7 +306,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                 {!player.live && <View><PlayerControl large icon={SkipForward} label="Next" onPress={() => void player.next()} /></View>}
               </View>
               <View onLayout={sized('utilities')} style={styles.under}>
-                {!player.live && <PlayingElsewhereBar openList={() => setPlayOn(true)} />}
+                {!player.live && (player.jamElsewhere ? <JamElsewhereBar /> : <PlayingElsewhereBar openList={() => setPlayOn(true)} />)}
                 <View style={styles.utilities}>
                   {!player.privatePlayback && !isBroadcast(track) && <View><TrackLikes key={track.id} track={track} beside returnTo={returnTo} /></View>}
                   {showComments && <View><Pressable testID="comments-toggle" accessibilityRole="button" accessibilityState={{ selected: commentsOpen }}

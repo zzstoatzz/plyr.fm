@@ -18,11 +18,14 @@ import { PlayerControl } from './PlayerControl';
 import { useRadio } from './radio-session';
 import { MiniLip, useMiniScrub } from './MiniLip';
 import { clock } from '@plyr/next-core/chapters';
+import { FaceStack } from './jam/FaceStack';
+import { useAuth } from './auth';
 import { usePlayRefusalToast } from './play-refusal-toast';
 
 export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
   const player = usePlayback();
   const radio = useRadio();
+  const { did } = useAuth();
   const theme = useAppearance();
   const path = usePathname();
   const { width, height, fontScale } = useWindowDimensions();
@@ -69,7 +72,11 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
   const error = player.error ?? player.status.error;
   const stopRadio = <PlayerControl label="Stop radio" icon={X} onPress={radio.stop} />;
   const artist = artistName(track);
-  const subtitle = player.preparing ? "preparing…" : player.elsewhere ? `${player.elsewhere.playing ? 'playing' : 'paused'} on ${deviceName(player.elsewhere.label)}` : player.live ? `${artist} · ${player.live.station.label} radio` : artist;
+  const jam = player.jam;
+  // on another device it says so too, and opening the player offers to join
+  const there = player.jamElsewhere;
+  const inJam = jam ? jam.here?.people.length ? jam.here.people : [jam.host] : there?.people ?? [];
+  const subtitle = player.preparing ? "preparing…" : there ? `${artist}, you’re in a jam` : player.elsewhere ? `${player.elsewhere.playing ? 'playing' : 'paused'} on ${deviceName(player.elsewhere.label)}` : jam ? `${artist}, in a jam` : player.live ? `${artist} · ${player.live.station.label} radio` : artist;
   const compactAccessory = accessory && theme.scale * fontScale >= 1.6;
   const titleMaxScale = accessory ? 2.2 / theme.scale : undefined;
   const identity = <Pressable accessibilityRole="button" accessibilityLabel={`Open now playing, ${track.metadata.title}, ${subtitle}`} onPress={() => setExpanded(true)}
@@ -78,11 +85,15 @@ export function PlayerBar({ accessory = false }: { accessory?: boolean } = {}) {
     <View style={{ flex: 1, minWidth: 0 }}>
       <View ref={node => { playerSheet.dock.title = node; }} style={carried}><Text numberOfLines={1} maxFontSizeMultiplier={titleMaxScale}
         style={{ color: theme.text, fontSize: 14 * theme.scale, fontWeight: '700' }}>{track.metadata.title}</Text></View>
-      {!compactAccessory && (scrub === undefined ? player.elsewhere && !error
+      {!compactAccessory && (scrub === undefined ? player.elsewhere && !there && !error
         // the device that holds the sound, in the accent so a quiet phone never reads as paused
         ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Devices size={13} color={theme.accent} />
             <Text numberOfLines={1} style={{ flex: 1, color: theme.accent, fontSize: 12 * theme.scale, fontWeight: '700' }}>{deviceName(player.elsewhere.label)}</Text></View>
-        : <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 12 * theme.scale }}>{subtitle}</Text>
+        : (jam || there) && !error && !player.preparing
+          // others first: your own face says nothing new
+          ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><FaceStack people={[...inJam.filter(one => one !== did), ...inJam.filter(one => one === did)]} away={jam ? jam.here?.away : there?.away} size={16} />
+              <Text numberOfLines={1} style={{ flex: 1, color: there ? theme.accent : theme.text, fontSize: 12 * theme.scale, fontWeight: '600' }}>{there ? 'you’re in a jam' : 'jam'}</Text></View>
+          : <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 12 * theme.scale }}>{subtitle}</Text>
         : <Text numberOfLines={1} style={{ color: theme.accent, fontSize: 12 * theme.scale, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock(scrub)} / {clock(player.status.duration || track.metadata.duration_seconds || 0)}</Text>)}
     </View>
   </Pressable>;
