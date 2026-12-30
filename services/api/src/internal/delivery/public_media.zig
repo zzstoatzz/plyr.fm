@@ -12,6 +12,8 @@ const Rewrite = struct { from: []const u8, to: []const u8 };
 const rewrites = [_]Rewrite{
     .{ .from = "https://pub-d4ed8a1e39d44dac85263d86ad5676fd.r2.dev/", .to = "https://audio.plyr.fm/" },
     .{ .from = "https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/", .to = "https://images.plyr.fm/" },
+    .{ .from = "https://pub-308b393655d9474fa790a0ff4200a3ca.r2.dev/", .to = "https://images.plyr.fm/" },
+    .{ .from = "https://pub-148bea22ba8645d5b056ad9980e6f752.r2.dev/", .to = "https://images.plyr.fm/" },
     .{ .from = "https://plyr-next-audio.n8-3e9.workers.dev/", .to = media_origin ++ "/" },
 };
 
@@ -182,6 +184,10 @@ test "PDS getBlob covers move to next's image worker" {
     try std.testing.expectEqualStrings(
         "https://images.plyr.fm/images/a.png",
         try canonicalImage(allocator, "https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/images/a.png"),
+    );
+    try std.testing.expectEqualStrings(
+        "https://images.plyr.fm/images/a.jpeg",
+        try canonicalImage(allocator, "https://pub-148bea22ba8645d5b056ad9980e6f752.r2.dev/images/a.jpeg"),
     );
     for ([_][]const u8{
         "http://pds.example/xrpc/com.atproto.sync.getBlob?did=did:plc:a&cid=" ++ cid,
