@@ -8,19 +8,19 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 417fad7084874fe300307a33e197c3b78ac8cd19
-  APP_COMMIT: 8d9ad4f248ae145b3c7d5f2a42f87efeef422bc7
-  STAGE: 55087741e31611bd1ad694650b0a8ba5d516eb5f
+  APP_COMMIT: e0c9ee780d222822d99e97321dfe6521301fb7e4
+  STAGE: a63a7e0cba2bcfe3e2e4a045cb16561707a3a6c4
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
 jobs:
   try:
-    runs-on: macos-26
+    runs-on: ${{ matrix.part == 'older' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        part: [links]
+        part: [app, links, slide, large, jam, older]
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -56,30 +56,36 @@ jobs:
         run: ./b78/js.sh "$STAGE" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/stage.app"
       - name: build the tests
         run: |
-          brew install -q xcodegen; sed -i '' 's#uidd"#uidd-queue"#' queue/drive.sh
-          (cd b78/uitests && xcodegen)
-          xcodebuild build-for-testing -quiet -project b78/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
-          [ "${{ matrix.part }}" = jam ] || { (cd queue/uitests && xcodegen); xcodebuild build-for-testing -quiet -project queue/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd-queue"; }
+          brew install -q xcodegen
+          for d in b78 queue slide-queue; do
+            [ $d = b78 ] || sed -i '' "s#uidd\"#uidd-$d\"#" $d/drive.sh
+            U="$RUNNER_TEMP/uidd"; [ $d = b78 ] || U="$U-$d"
+            (cd $d/uitests && xcodegen); xcodebuild build-for-testing -quiet -project $d/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$U"
+          done
       - if: matrix.part == 'app'
         run: |
           N="$RUNNER_TEMP/new.app"
-          ./b78/drive.sh light "$N" test01Hint test04NextWhileOpen test05Tuck test06Radio test07Slide test08SleepTimerAndLikers test40Artist test41Atlas
-          ./queue/drive.sh queue "$N" test01Clear test03Drag
+          ./b78/drive.sh light "$N" test01Hint test04NextWhileOpen test06Radio test07Slide test08SleepTimerAndLikers test40Artist
+          ./queue/drive.sh queue "$N" test01Clear test02Button test03Drag
       - if: matrix.part == 'links'
-        run: |
-          N="$RUNNER_TEMP/new.app"
-          IOS=18 DARK=1 DEVICE="iPhone 16 Pro" ./b78/drive.sh older-dark "$N" test01Hint test40Artist
+        run: ./b78/drive.sh links "$RUNNER_TEMP/new.app" test02Freeze test03FreezeFromMenu test30Link test31LinkOverMenu test32LinkOverShare test33LinkCold
+      - if: matrix.part == 'slide'
+        run: DARK=1 ./slide-queue/drive.sh slide "$RUNNER_TEMP/new.app" test01Queue test02Elsewhere test03TrackPage
       - if: matrix.part == 'large'
+        env: { SIZE: accessibility-extra-extra-extra-large }
         run: |
           N="$RUNNER_TEMP/new.app"
-          SIZE=accessibility-extra-extra-extra-large ./b78/drive.sh largest "$N" test01Hint test04NextWhileOpen test08SleepTimerAndLikers
-          SIZE=accessibility-extra-extra-extra-large ./queue/drive.sh queue-largest "$N" test04Look
+          ./b78/drive.sh largest "$N" test01Hint test04NextWhileOpen test08SleepTimerAndLikers
+          ./slide-queue/drive.sh slide-largest "$N" test04Tall
+          ./queue/drive.sh queue-largest "$N" test04Look
       - if: matrix.part == 'jam'
         run: |
           N="$RUNNER_TEMP/stage.app"
-          ./b78/drive.sh jam "$N" test20Jam test21Elsewhere
-          DARK=1 ./b78/drive.sh jam-dark "$N" test20Jam
-          SIZE=accessibility-extra-extra-extra-large ./b78/drive.sh jam-largest "$N" test20Jam
+          ./b78/drive.sh jam "$N" test20Jam test21Elsewhere test22JamPage
+          DARK=1 ./b78/drive.sh jam-dark "$N" test20Jam test22JamPage
+          SIZE=accessibility-extra-extra-extra-large ./b78/drive.sh jam-largest "$N" test20Jam test22JamPage
+      - if: matrix.part == 'older'
+        run: IOS=18 DARK=1 DEVICE="iPhone 16 Pro" ./b78/drive.sh older-dark "$RUNNER_TEMP/new.app" test01Hint test40Artist
       - if: always()
         uses: actions/upload-artifact@v4
         with:

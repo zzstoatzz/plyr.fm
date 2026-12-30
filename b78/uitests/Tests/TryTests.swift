@@ -272,6 +272,17 @@ final class TryTests: XCTestCase {
     visit("?stage=away"); visit("queue"); sleep(2); shot("queue-away")
   }
 
+  /// the jam's own page, then a song tapped on home while in the jam
+  func test22JamPage() {
+    launch(); check(mini.waitForExistence(timeout: 20), "the player is there")
+    visit("jam/did%3Aplc%3Ajune~k?stage=in"); sleep(3); shot("jam-page"); say(app.buttons.allElementsBoundByIndex.map { $0.label }.joined(separator: " | "))
+    app.swipeUp(); sleep(1); shot("jam-page-end")
+    visit(""); sleep(3); shot("home-in-a-jam")
+    say("rows " + app.buttons.allElementsBoundByIndex.prefix(40).map { $0.label }.joined(separator: " | "))
+    let open = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'to the jam'")).firstMatch
+    if open.exists { open.tap(); sleep(1); shot("tapped") } else { say("SKIP no row offers to add to the jam") }
+  }
+
   /// the jam is on another device, or was on here before the app closed
   func test21Elsewhere() {
     launch()
