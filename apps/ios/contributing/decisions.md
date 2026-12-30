@@ -156,6 +156,10 @@ nate first. Add an entry when a PR settles something.
   service tokens under whichever name a session holds. The managed-space app
   (`did:web:api.next.plyr.fm#plyr_space`) and the `fm.plyr.next.*` space
   types stay, because artists' records name them.
+- **plyr.fm links open in the app** (nate, 2026-12-29). iOS sends the app only
+  the pages listed in `apps/web/edge/app-links.js`; sign-in, settings and
+  anything the app has no screen for stay in the browser. Phones reread that
+  list about once a week, so add a page there once the app that has it is out.
 
 ## known and open
 

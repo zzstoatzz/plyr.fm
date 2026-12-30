@@ -29,6 +29,7 @@ import { PdsAudioHost } from '../src/PdsAudio';
 import { TermsHost } from '../src/TermsPrompt';
 import { LegacyGatedHost } from '../src/LegacyGated';
 import { SiriHost } from '../src/siri/SiriHost';
+import { LinkHost } from '../src/LinkHost';
 import { AccountMenuHost } from '../src/account/AccountMenu';
 import { accountSlide, holdAccount } from '../src/account/account-hold';
 
@@ -54,6 +55,7 @@ export default function RootLayout() {
           <PdsAudioHost />
           <LegacyGatedHost />
           <SiriHost />
+          <LinkHost />
           <JamWatchHost />
           <TermsHost />
           <RadioPlayback><SleepTimerHost /></RadioPlayback>
