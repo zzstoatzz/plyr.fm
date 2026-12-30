@@ -1,4 +1,5 @@
 //! In-memory interest set loaded from durable authenticated repository heads.
+//! Shared by the feeds' threads.
 
 const std = @import("std");
 const pg = @import("pg");
@@ -6,14 +7,16 @@ const zat = @import("zat");
 
 pub const WatchedRepositories = struct {
     allocator: std.mem.Allocator,
+    io: std.Io,
+    mutex: std.Io.Mutex = .init,
     entries: std.StringHashMapUnmanaged(void) = .empty,
 
-    pub fn init(allocator: std.mem.Allocator) WatchedRepositories {
-        return .{ .allocator = allocator };
+    pub fn init(allocator: std.mem.Allocator, io: std.Io) WatchedRepositories {
+        return .{ .allocator = allocator, .io = io };
     }
 
-    pub fn load(allocator: std.mem.Allocator, pool: *pg.Pool) !WatchedRepositories {
-        var watched = init(allocator);
+    pub fn load(allocator: std.mem.Allocator, io: std.Io, pool: *pg.Pool) !WatchedRepositories {
+        var watched = init(allocator, io);
         errdefer watched.deinit();
         var result = pool.query(load_sql, .{}) catch |err| {
             std.log.err("watched repository load failed: {}", .{err});
@@ -36,12 +39,16 @@ pub const WatchedRepositories = struct {
         self.entries.deinit(self.allocator);
     }
 
-    pub fn contains(self: *const WatchedRepositories, did: []const u8) bool {
+    pub fn contains(self: *WatchedRepositories, did: []const u8) bool {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
         return self.entries.contains(did);
     }
 
     pub fn add(self: *WatchedRepositories, did: []const u8) !void {
         if (zat.Did.parse(did) == null) return error.InvalidIdentity;
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
         if (self.entries.contains(did)) return;
         const owned = try self.allocator.dupe(u8, did);
         errdefer self.allocator.free(owned);
@@ -49,11 +56,15 @@ pub const WatchedRepositories = struct {
     }
 
     pub fn remove(self: *WatchedRepositories, did: []const u8) void {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
         const removed = self.entries.fetchRemove(did) orelse return;
         self.allocator.free(removed.key);
     }
 
-    pub fn count(self: *const WatchedRepositories) usize {
+    pub fn count(self: *WatchedRepositories) usize {
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
         return self.entries.count();
     }
 };
@@ -63,7 +74,7 @@ const load_sql =
 ;
 
 test "watched repository set owns unique validated identities" {
-    var watched = WatchedRepositories.init(std.testing.allocator);
+    var watched = WatchedRepositories.init(std.testing.allocator, std.testing.io);
     defer watched.deinit();
     try watched.add("did:plc:a");
     try watched.add("did:plc:a");

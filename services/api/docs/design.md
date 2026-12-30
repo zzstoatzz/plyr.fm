@@ -16,8 +16,9 @@ bytes from, not proof of what they are.
 
 ## how a record gets in
 
-1. The ingester follows jetstreams filtered to plyr.fm's collections. An event
-   is only a hint that something changed.
+1. The ingester follows two jetstreams at once, filtered to plyr.fm's
+   collections, and acts on whichever brings an event first. An event is only a
+   hint that something changed, so the second copy changes nothing.
 2. For each touched record it fetches a `com.atproto.sync.getRecord` proof from
    the author's PDS and checks the signed commit and the path to the record. A
    delete is a proof that the record is absent.
@@ -25,10 +26,15 @@ bytes from, not proof of what they are.
    reconciled. A repository over the size cap is read as
    [collection proofs](collection-proofs.md).
 4. The projection and its bookkeeping commit in one transaction. The stream
-   cursor moves only after that, so a crash replays instead of skipping.
+   cursor moves only after that, so a crash replays instead of skipping. Each
+   feed has its own cursor, so an event only one of them carried isn't skipped.
 
 A repository seen for the first time is read once in full. The cursor is a
-`time_us`, so it carries over when the ingester fails over to another host.
+`time_us`, so it carries over when a feed fails over to another host.
+
+A host stamps `time_us` when an event reaches it, so a host that is behind looks
+current. Lag is measured from the time inside the event instead
+(`src/internal/ingest/feed_lag.zig`).
 
 Rules the stores keep:
 

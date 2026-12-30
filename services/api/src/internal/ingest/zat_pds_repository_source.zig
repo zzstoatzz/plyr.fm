@@ -12,7 +12,7 @@ const pinned_tls = @import("../net/pinned_tls.zig");
 const snapshot_verifier = @import("../projection/snapshot_verifier.zig");
 const collection_repository = @import("collection_repository.zig");
 
-/// The ingester reads one repository at a time on the stream's own thread, so
+/// The ingester reads one repository at a time on each feed's own thread, so
 /// a PDS that stalls mid-answer must not hold up everyone else's records.
 const whole_repo_deadline_ns = 60 * std.time.ns_per_s;
 const request_deadline_ns = 20 * std.time.ns_per_s;
@@ -27,6 +27,21 @@ pub const ZatPdsRepositorySource = struct {
 
     pub fn port(self: *ZatPdsRepositorySource) repository_source.Source {
         return .{ .context = self, .fetch_fn = fetchOpaque };
+    }
+
+    pub fn recordProofs(self: *ZatPdsRepositorySource) repository_source.RecordProofs {
+        return .{ .context = self, .fetch_fn = fetchRecordProofOpaque };
+    }
+
+    fn fetchRecordProofOpaque(
+        context: *anyopaque,
+        allocator: std.mem.Allocator,
+        did: []const u8,
+        collection: []const u8,
+        rkey: []const u8,
+    ) repository_source.Error!?[]const u8 {
+        const self: *ZatPdsRepositorySource = @ptrCast(@alignCast(context));
+        return self.fetchRecordProof(allocator, did, collection, rkey);
     }
 
     fn fetchOpaque(
