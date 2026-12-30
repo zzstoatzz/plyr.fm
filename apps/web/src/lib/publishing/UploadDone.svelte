@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyText } from '$lib/share';
   import { sayFailure } from '@plyr/next-core/plain-error';
   import { onMount, untrack } from 'svelte';
   import { resolve } from '$app/paths';
@@ -68,10 +69,8 @@
 
   async function copy() {
     if (!href) return;
-    try {
-      await navigator.clipboard.writeText(new URL(href, location.origin).href);
-      toast.add('link copied', 'success');
-    } catch { toast.add('could not copy the link.', 'error'); }
+    if (await copyText(new URL(href, location.origin).href)) toast.success('link copied');
+    else toast.error('couldn’t copy the link. open the track and copy its address.');
   }
 </script>
 

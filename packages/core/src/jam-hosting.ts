@@ -50,6 +50,12 @@ export function jamHosting(storage: { read(key: string): string | null | undefin
   };
 }
 
+/** Under "link copied": who it's for. No jam yet while it's still starting. */
+export function linkIsFor(jam: JamHosting | undefined) {
+  if (!jam) return 'starting the jam…';
+  return jam.open ? 'anyone with it can join' : `send it to ${jam.guests[0]?.name ?? 'whoever you invited'}`;
+}
+
 /** One line on who can join the jam you host. */
 export function whoCanJoin({ open, guests, named }: JamHosting) {
   if (open) return 'anyone with the link can join';

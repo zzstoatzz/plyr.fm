@@ -111,8 +111,13 @@ async function screen(browser, phone, scheme) {
     await page.waitForFunction(node => getComputedStyle(node).transform === 'none', await dialog.elementHandle());
     const cover = await dialog.getByTestId('now-playing-artwork').boundingBox();
     if (phone) assert.ok(cover.width >= width - 35, 'now playing cover fills the phone');
+    if (!phone) await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
     await dialog.getByRole('button', { name: 'Share track' }).click();
-    assert.equal(await page.evaluate(() => sessionStorage.getItem('shared-track')), origin + '/track/1667');
+    if (phone) assert.equal(await page.evaluate(() => sessionStorage.getItem('shared-track')), origin + '/track/1667');
+    else assert.equal(await page.evaluate(() => navigator.clipboard.readText()), origin + '/track/1667', 'a computer copies the link');
+    await page.getByText(phone ? 'link shared' : 'link copied', { exact: true }).waitFor();
+    // the message sits where the pull below starts
+    if (phone) await page.getByText('link shared', { exact: true }).waitFor({ state: 'hidden' });
     await capture('now-playing');
     await dialog.getByRole('slider', { name: 'Playback position' }).fill('12');
     if (phone) {

@@ -9,9 +9,10 @@
 	import { faces, lookUp } from '$lib/account/faces.svelte';
 	import { jamRoomPath } from '$lib/jam-room';
 	import { player } from '$lib/player.svelte';
-	import { shareLink } from '$lib/share';
+	import { shareLink, sharesWithSheet } from '$lib/share';
 	import { artistName, trackHref } from '$lib/tracks';
 	import Artwork from '$lib/ui/Artwork.svelte';
+	import CopyLink from '$lib/ui/CopyLink.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import ImmersiveWash from '$lib/ui/ImmersiveWash.svelte';
 	import { hostedJam } from './hosting.svelte';
@@ -23,6 +24,7 @@
 	let me = $state(auth.getAuth().did);
 	let sheet: JamSheet;
 	const hosting = $derived(jam.host === me);
+	const link = $derived(new URL(jamRoomPath(jam.host, jam.key), location.origin).href);
 	const mine = $derived(hosting ? hostedJam(jam) : undefined);
 	const crowd = $derived(jam.here && jam.here.count > 1 ? jam.here : undefined);
 	// the host picks for everyone; a coordinator that doesn't say yet can't be asked either
@@ -80,9 +82,11 @@
 		</button>
 		<button class="hero-round" type="button" aria-label="the jam’s queue" title="the jam’s queue" onclick={showQueue}><Icon name="queue" size={20} /></button>
 		{#if hosting}<div class="acts">
-			{#if !crowd}<button class="hero-pill" type="button" onclick={() => sheet.show(true)}>invite</button>
-				<button class="hero-pill primary" type="button" disabled={!jam.state} onclick={() => shareLink('jam on plyr.fm', jamRoomPath(jam.host, jam.key), 'jam link copied')}>send the link</button>
-			{:else}<button class="hero-pill primary" type="button" onclick={() => sheet.show(true)}>invite</button>{/if}
+			<button class="hero-pill" class:primary={!!crowd} type="button" onclick={() => sheet.show()}>invite</button>
+			{#if !crowd}
+				{#if sharesWithSheet()}<button class="hero-pill primary" type="button" onclick={() => shareLink('jam on plyr.fm', link)}><Icon name="share" size={18} />send the link</button>
+				{:else}<CopyLink url={link} primary onresult={worked => { if (!worked) sheet.show(); }} />{/if}
+			{/if}
 		</div>{/if}
 	</footer>
 </section>

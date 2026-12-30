@@ -148,7 +148,7 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
   const guestPage = guestTab.page;
   const nav = hostPage.getByRole('navigation', { name: 'Main navigation' });
   const row = hostPage.getByTestId('home-track-row');
-  const sheet = hostPage.getByRole('dialog', { name: /jam|invite someone/ });
+  const sheet = hostPage.getByRole('dialog', { name: /jam/ });
   const openSheet = async () => {
     await hostPage.getByTestId('player-dock').getByRole('button', { name: 'Queue', exact: true }).click();
     await hostPage.getByRole('button', { name: 'Start a jam', exact: true }).click();
@@ -164,21 +164,22 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
     await row.first().getByRole('button', { name: /^play/i }).click();
     await hostPage.waitForFunction(() => window.jamAudio.some(audio => !audio.paused && audio.duration > 0));
     if (startFromQueue) {
+      await hostTab.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: site });
       await row.nth(1).getByRole('button', { name: /^add .* to queue/i }).click();
       const dock = hostPage.getByTestId('player-dock');
       await dock.getByRole('slider', { name: 'Playback position' }).fill('12');
       await openSheet();
       await sheet.getByRole('button', { name: 'start a public jam' }).click();
-      await hostPage.getByText('couldn’t start the jam. try again').waitFor();
+      await hostPage.getByText('couldn’t start the jam, so its link won’t work. try again').waitFor();
       await sheet.getByRole('button', { name: 'start a public jam' }).click();
-      await sheet.getByText('anyone with the link can join', { exact: true }).waitFor();
+      await sheet.getByRole('status').filter({ hasText: /link copied\s*anyone with it can join/ }).waitFor();
+      assert.equal(await hostPage.evaluate(() => navigator.clipboard.readText()), roomOf(key), 'one tap starts the jam and copies its link');
       assert.equal(spaceWrites.findLast(write => write.name === 'space.createSpace').body.policy.publicRead, true);
       // keep playing may have added more after them by now
       assert.deepEqual(state.queue.slice(0, 2).map(track => track.id), catalog.slice(0, 2).map(track => track.id));
       assert.equal(state.queue[0].durationMs, 240_000);
       assert.equal(state.playing, true);
       assert.ok(state.positionMs >= 12_000, 'the Jam starts at the previously audible position');
-      await sheet.getByRole('button', { name: 'invite someone' }).click();
       await sheet.getByRole('button', { name: 'make it invite only' }).click();
       await sheet.getByText('nobody is invited yet', { exact: true }).waitFor();
       assert.equal(spaceWrites.findLast(write => write.name === 'space.updateSpace').body.policy.publicRead, false);
@@ -208,7 +209,12 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
     await openSheet();
     await sheet.getByRole('combobox', { name: 'invite someone' }).pressSequentially(guest.slice(0, 8));
     await sheet.getByRole('option', { name: /jam guest/ }).click();
+    // this browser won't copy, and nothing says it did. asked again, the link is there to take by hand
     await sheet.getByText('jam guest can join', { exact: true }).waitFor();
+    assert.equal(await sheet.getByRole('textbox', { name: /couldn’t copy it here/ }).count(), 0);
+    await sheet.getByRole('button', { name: 'copy link' }).click();
+    assert.equal(await sheet.getByRole('textbox', { name: /couldn’t copy it here/ }).inputValue(), roomOf(key));
+    assert.equal(await sheet.getByText('copied').count(), 0);
     soloCommands.length = 0;
     assert.deepEqual(spaceWrites.map(write => write.name), ['space.createSpace', 'memberspace.putMembers', 'space.putRecord'], 'the guest is let in before the jam can be joined');
     assert.equal(spaceWrites[0].body.policy.publicRead, false);
