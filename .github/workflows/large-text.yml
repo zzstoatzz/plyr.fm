@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  SHELL_COMMIT: ad1b29f6dcf12da66e069ff261bc8e50236bfa00
+  SHELL_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -20,11 +20,10 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - { name: small-1, commit: 55a428790381f0a69020783b1acdb33a158b28c0, size: accessibility-large, dark: '', tests: 'testPlayer' }
-          - { name: small-2, commit: 55a428790381f0a69020783b1acdb33a158b28c0, size: accessibility-large, dark: '', tests: 'testPlayer' }
-          - { name: small-3, commit: 55a428790381f0a69020783b1acdb33a158b28c0, size: accessibility-large, dark: '', tests: 'testPlayer' }
-          - { name: final-largest, commit: 55a428790381f0a69020783b1acdb33a158b28c0, size: accessibility-extra-extra-extra-large, dark: '', tests: 'testPlayer' }
-          - { name: final-default, commit: 55a428790381f0a69020783b1acdb33a158b28c0, size: large, dark: '', tests: 'testPlayer' }
+          - { name: fix-jam-largest, commit: 584eda457952fb9cab21ac33d1c05b52a97dbe6d, size: accessibility-extra-extra-extra-large, dark: '', tests: 'testJam' }
+          - { name: fix-jam-medium, commit: 584eda457952fb9cab21ac33d1c05b52a97dbe6d, size: accessibility-medium, dark: '', tests: 'testJam' }
+          - { name: fix-pages-largest, commit: 417fad7084874fe300307a33e197c3b78ac8cd19, size: accessibility-extra-extra-extra-large, dark: '', tests: 'testPills' }
+          - { name: fix-default, commit: 584eda457952fb9cab21ac33d1c05b52a97dbe6d, size: large, dark: '', tests: 'testJam' }
     steps:
       - uses: actions/checkout@v4
       - name: get the app

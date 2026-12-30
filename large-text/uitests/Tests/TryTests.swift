@@ -96,6 +96,26 @@ final class TryTests: XCTestCase {
 
   func testRadio() { launch(); visit("radio"); look("radio"); visit("u/zzstoatzz.io"); shot("artist") }
 
+  /// Its own line, not squeezed in beside its neighbors.
+  func wide(_ words: String) {
+    let one = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+    guard one.waitForExistence(timeout: 8) else { check(false, "\(words): not there"); return }
+    say("\(words) frame \(one.frame)")
+  }
+  func testJam() {
+    launch()
+    visit("?stage=there"); mini.tap(); sleep(4); shot("elsewhere-player"); wide("you’re in a jam"); wide("join the jam here")
+    app.swipeUp(); sleep(1); shot("elsewhere-player-down"); close.tap(); sleep(2)
+    visit("queue"); shot("elsewhere-queue")
+    visit("jam/did%3Aplc%3Ajune~k?stage=in"); shot("jam"); wide("Up next"); app.swipeUp(); sleep(1); shot("jam-end")
+    visit("jam/did%3Aplc%3Amara~k?stage=permission"); shot("needs"); app.swipeUp(); sleep(1); shot("needs-end")
+  }
+  func testPills() {
+    launch()
+    visit("u/zzstoatzz.io"); shot("artist"); app.swipeUp(); sleep(1); wide("Play "); wide("Shuffle "); shot("artist-down")
+    visit("playlist/KeyError: 'data'"); shot("playlist"); app.swipeUp(); sleep(1); shot("playlist-down")
+    visit("stats"); app.swipeUp(); sleep(1); shot("stats-down")
+  }
   func testPages() {
     launch(); look("home")
     visit("track/trk_xbtmt2zjwlrfegqvch7fboei.3n44wsrakms2z"); look("track")
