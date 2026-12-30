@@ -3,12 +3,13 @@
 import fs from 'node:fs';
 import http from 'node:http';
 const file = fs.readFileSync(new URL('tone.mp3', import.meta.url)), cap = 400_000, out = process.argv[2];
-let mode = 'back', states = [];
+let mode = 'back', states = [], fail = false;
 const held = new Set();
 const note = words => fs.appendFileSync(out, `${new Date().toISOString().slice(11, 23)} ${words}\n`);
 http.createServer(async (request, response) => {
   const path = request.url;
-  if (path === '/log') { let body = ''; for await (const part of request) body += part; note(body); if (body.startsWith('STATE')) states.push(body); return response.end('ok'); }
+  if (path === '/log') { let body = ''; for await (const part of request) body += part; note(body); if (!body.startsWith('STATE')) return response.end('ok'); states.push(body); const word = fail ? 'fail' : 'ok'; fail = false; return response.end(word); }
+  if (path === '/fail') { fail = true; note('-- fail'); return response.end('ok'); }
   if (path === '/last') return response.end(states.at(-1) ?? '');
   if (path.startsWith('/mode/')) { mode = path.slice(6); note(`-- ${mode}`); if (mode !== 'limit' && mode !== 'back') for (const socket of held) socket.destroy(); return response.end('ok'); }
   if (mode === 'cut') { note(`refused ${request.headers.range ?? 'all'}`); return request.socket.destroy(); }
