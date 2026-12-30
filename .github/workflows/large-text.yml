@@ -20,10 +20,7 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - { name: fix-jam-largest, commit: 584eda457952fb9cab21ac33d1c05b52a97dbe6d, size: accessibility-extra-extra-extra-large, dark: '', tests: 'testJam' }
-          - { name: fix-jam-medium, commit: 584eda457952fb9cab21ac33d1c05b52a97dbe6d, size: accessibility-medium, dark: '', tests: 'testJam' }
           - { name: fix-pages-largest, commit: 417fad7084874fe300307a33e197c3b78ac8cd19, size: accessibility-extra-extra-extra-large, dark: '', tests: 'testPills' }
-          - { name: fix-default, commit: 584eda457952fb9cab21ac33d1c05b52a97dbe6d, size: large, dark: '', tests: 'testJam' }
     steps:
       - uses: actions/checkout@v4
       - name: get the app

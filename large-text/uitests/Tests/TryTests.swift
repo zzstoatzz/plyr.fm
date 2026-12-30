@@ -113,7 +113,6 @@ final class TryTests: XCTestCase {
   func testPills() {
     launch()
     visit("u/zzstoatzz.io"); shot("artist"); app.swipeUp(); sleep(1); wide("Play "); wide("Shuffle "); shot("artist-down")
-    visit("playlist/KeyError: 'data'"); shot("playlist"); app.swipeUp(); sleep(1); shot("playlist-down")
     visit("stats"); app.swipeUp(); sleep(1); shot("stats-down")
   }
   func testPages() {
