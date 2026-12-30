@@ -293,6 +293,20 @@ final class TryTests: XCTestCase {
     check(any("blocked ").exists || app.staticTexts.count > 0, "still drawn"); tabsAnswer("after the tall menu")
   }
 
+  func test11Block() {
+    launch(); sleep(3); app.swipeUp(velocity: .slow); sleep(1)
+    guard let low = row(app.frame.height * 0.5, app.frame.height * 0.8) else { check(false, "a row"); return }
+    point(low.at.x, low.at.y).press(forDuration: 0.8); sleep(1); shot("block-menu")
+    let block = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'block '")).firstMatch
+    guard block.exists else { check(false, "a block row"); return }
+    let to = block.frame; closeMenu()
+    slide(low.at, CGPoint(x: low.at.x - 80, y: to.midY), speed: 150); usleep(900_000); shot("blocked")
+    check(!menuUp, "sliding to block closes the menu")
+    check(any("blocked ").exists, "it says they're blocked")
+    sleep(5); shot("blocked-later")
+    check(!any("More options for \(low.name)").exists, "\(low.name) is gone from the list"); tabsAnswer("after the block")
+  }
+
   // for the film: once from a row in the middle of the list
   func test05Clip() {
     launch(); play(); app.swipeUp(velocity: .slow); sleep(1)

@@ -20,9 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: signed, size: '', tests: test09SignedIn }
-          - { name: signed-dark, size: '', dark: 1, tests: test09SignedIn }
-          - { name: signed-largest, size: accessibility-extra-extra-extra-large, tests: test10SignedTall }
+          - { name: block, size: '', tests: test11Block }
     steps:
       - uses: actions/checkout@v4
       - name: get the app

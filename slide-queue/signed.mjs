@@ -36,5 +36,5 @@ globalThis.WebSocket = new Proxy(Socket, { construct() { throw new Error('off in
 `);
 const edit = (file, from, to) => { const text = fs.readFileSync(file, 'utf8'); if (text.split(from).length !== 2) throw Error(file + ': ' + from); fs.writeFileSync(file, text.replace(from, () => to)); };
 edit('apps/ios/index.js', "import './src/runtime-polyfills';\n", "import './src/runtime-polyfills';\nimport './src/made-up';\n");
-edit('apps/ios/src/auth.ts', 'async function restoreActive() {\n', "async function restoreActive() {\n\treturn setAuth(ME, agent, SCOPE_PARTS.join(' '));\n");
+edit('apps/ios/src/auth.ts', 'async function restoreActive() {\n', "async function restoreActive() {\n\treturn setAuth(ME, agent, GRANULAR_SCOPE_PARTS.join(' '));\n");
 edit('apps/ios/src/auth.ts', "import { PlainError } from", "import { ME, agent } from './made-up';\nimport { PlainError } from");
