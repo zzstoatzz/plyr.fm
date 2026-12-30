@@ -1,0 +1,40 @@
+name: publish plyrfm
+
+# one-off: plyrfm and plyrfm-mcp 0.3.0 to PyPI, from Tangled's main.
+# PyPI trusts this file name in this repo. this branch is deleted afterwards.
+on:
+  push:
+    branches: [plyrfm-release]
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - run: |
+          git clone -q https://tangled.org/plyr.fm/plyr.fm src
+          cd src
+          git checkout -q --detach 746ea6e0193f45bbb2b7625f12beb6d55c9a65ee
+          git tag -f plyrfm-v0.3.0
+          cd packages/python
+          uv build --package plyrfm --out-dir dist
+          uv build --package plyrfm-mcp --out-dir dist
+      - name: only the files that were checked
+        working-directory: src/packages/python/dist
+        run: |
+          sha256sum -c <<'SUMS'
+          b4994d48ce912fefe7a67e1516897350ac1c05dcce30841ca3234b79208766c7  plyrfm-0.3.0-py3-none-any.whl
+          032d83f6fbbaccf8e747dd8c21acaa432552e99744a4a55f954cecbc561b5522  plyrfm_mcp-0.3.0-py3-none-any.whl
+          a22265399c501169daf7fdc491fd1814d535ec72f414cf38326a7b80f0399aae  plyrfm-0.3.0.tar.gz
+          ef457302c228bc771be6bd1d74feae9cd4344ad41f2e3eb7a4bc7d6b429525a3  plyrfm_mcp-0.3.0.tar.gz
+          SUMS
+          test "$(ls | wc -l)" = 4
+      - working-directory: src/packages/python
+        run: uv publish -v --trusted-publishing always dist/*
