@@ -4,6 +4,7 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { useAppearance } from '../../src/appearance';
 import { useTrackPlaybackState } from '../../src/playback-context';
 import { GlassTabBar } from '../../src/GlassTabBar';
+import { useNowPlayingUp } from '../../src/player-sheet';
 import { useRadio } from '../../src/radio-session';
 import { usesLiquidTabs } from '../../src/tab-platform';
 
@@ -27,7 +28,8 @@ function LiquidTabs() {
   const base = theme.dark ? DarkTheme : DefaultTheme;
   const contentStyle = { backgroundColor: theme.background };
   const pages = useMemo(() => ({ ...base, colors: { ...base.colors, background: theme.background } }), [base, theme.background]);
-  const hasPlayer = !!current || !!(radio.station && radio.song && radio.snapshot);
+  const nowPlayingUp = useNowPlayingUp();
+  const hasPlayer = !!current || nowPlayingUp || !!(radio.station && radio.song && radio.snapshot);
   // the system still holds the tabs and their pages; its bar is hidden and ours is drawn over them, and says which show.
   // always all of them here: the router builds every tab again when the list changes, and the old ones take the room kept for our bar
   return <ThemeProvider value={pages}>

@@ -1,6 +1,6 @@
 // The iOS side of core/motion: every Animated run in the app goes through these, so it moves on the same springs
 // and fades as the web app. Pass `reduce` (theme.reduceMotion) and movement lands at once.
-import { Animated, Easing } from 'react-native';
+import { Animated, Easing, LayoutAnimation } from 'react-native';
 import { fades, springEase, springPhysics, type FadeName, type SpringName } from '@plyr/next-core/motion/springs';
 
 export { fades };
@@ -41,6 +41,11 @@ export function leave(value: Animated.Value, toValue: number, duration: number =
 /** A choreographed timeline (keyframes laid out over 0 → 1 with interpolate): a flat ease, never a spring, so beats land on time. */
 export function timeline(value: Animated.Value, toValue: number, duration: number, { reduce, useNativeDriver = true, isInteraction }: Options = {}) {
   return Animated.timing(value, { toValue, duration: reduce ? 0 : duration, easing: Easing.inOut(Easing.quad), useNativeDriver, isInteraction });
+}
+
+/** Call right before a state change that moves things: they ease to their new places instead of jumping. */
+export function easeLayout({ reduce }: { reduce?: boolean } = {}) {
+  if (!reduce) LayoutAnimation.configureNext(LayoutAnimation.create(springEase('settle').duration, 'easeInEaseOut', 'opacity'));
 }
 
 /** The back-and-forth of a looping loader. */

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { X } from './icons';
 import { useIsFocused } from 'expo-router';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -40,7 +40,12 @@ export function Sheet(props: SheetProps) {
   const { title, close, onDismiss, anchor, lift } = props;
   // a Modal outlives its screen losing focus, so a sheet follows its page: a link to another one hides it, coming back shows it again
   const focused = useIsFocused();
-  const visible = focused && props.visible !== false;
+  const wanted = focused && props.visible !== false;
+  // closed with the share sheet over it, iOS would only take the share sheet down and leave this one's empty window behind
+  const sharing = useSyncExternalStore(shareOpen.subscribe, () => shareOpen.now, () => false);
+  const held = useRef(false);
+  const visible = wanted || sharing && held.current;
+  held.current = visible;
   const theme = useAppearance();
   const { width } = useWindowDimensions();
   useLayer(visible);
@@ -60,7 +65,7 @@ export function Sheet(props: SheetProps) {
       show: () => { away = false; setReturned(true); setAside(false); }
     });
     return () => {
-      remove();
+      remove(!away);
       setReturned(false);
       stepped.current?.();
       stepped.current = undefined;
