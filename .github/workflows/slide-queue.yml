@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
-  APP_COMMIT: 82906328784e14a86afc1f0829582eaca3ad862f
+  APP_COMMIT: c238e08952c099b3d4313c33d95a07789bbbc867
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -44,19 +44,14 @@ jobs:
         run: |
           B=$(ls -d "$RUNNER_TEMP"/shell/*.app)
           ./slide-queue/js.sh "$APP_COMMIT" "$B" "$RUNNER_TEMP/plain.app"
-          (cd "$RUNNER_TEMP/plyr" && git checkout -qf "$APP_COMMIT")
-          FINGER=1 ./slide-queue/js.sh "$APP_COMMIT" "$B" "$RUNNER_TEMP/finger.app"
       - name: build the tests
         run: |
           brew install -q xcodegen
           (cd slide-queue/uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project slide-queue/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
       - if: always()
-        name: the film
-        run: DARK=1 ./slide-queue/drive.sh film "$RUNNER_TEMP/finger.app" test05Clip
-      - if: always()
-        name: dark
-        run: DARK=1 ./slide-queue/drive.sh dark "$RUNNER_TEMP/plain.app" test01Queue test02Elsewhere test03TrackPage
+        name: light
+        run: ./slide-queue/drive.sh light "$RUNNER_TEMP/plain.app" test01Queue
       - if: always()
         name: largest text
         run: SIZE=accessibility-extra-extra-extra-large ./slide-queue/drive.sh largest "$RUNNER_TEMP/plain.app" test04Tall

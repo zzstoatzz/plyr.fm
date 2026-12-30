@@ -134,8 +134,7 @@ final class TryTests: XCTestCase {
   func test01Queue() {
     launch(); play(); app.swipeUp(velocity: .slow); sleep(1)
     guard let low = row(app.frame.height * 0.62, app.frame.height * 0.78) else { check(false, "a row low on the screen"); return }
-    let add = look(low.at, "add to queue", "low"), next = choice("play next").frame
-    say("play next \(next)")
+    let add = look(low.at, "add to queue", "low")
     slide(low.at, CGPoint(x: low.at.x, y: add.midY)); usleep(300_000); shot("slid-to-add")
     check(!menuUp, "letting go on add to queue closes the menu")
     sleep(1)
@@ -207,7 +206,7 @@ final class TryTests: XCTestCase {
     check(!menuUp, "play next can be slid to")
     let end = min(app.frame.height - 60, app.frame.height * 0.94)
     slide(one.at, CGPoint(x: one.at.x - 20, y: end), rest: 3); sleep(3); shot("tall-end")
-    say("menu still up: \(menuUp), rows \(rows.count)")
+    check(!menuUp && !tab("home").frame.isEmpty && app.buttons["Back"].firstMatch.exists, "resting at the end brings up go to artist, and letting go opens the artist")
   }
 
   // for the film: once from a row in the middle of the list
