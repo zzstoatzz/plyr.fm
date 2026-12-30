@@ -410,7 +410,7 @@ export function createPersonalPlayback(options: Options) {
         try {
           const state = adopt.state;
           current.remember(state.entries.map(entry => entry.track));
-          for (const entry of state.entries.slice(state.index + 1, queue.explicitEnd(state))) await current.edit({ action: 'enqueue', entry: queueReference(entry.track, entry.key) });
+          for (const entry of state.entries.slice(state.index + 1, queue.explicitEnd(state))) await current.edit({ action: 'enqueue', entry: queueReference(entry.track, entry.key, entry.from) });
           if (went || pressed || ahead) return;
           const result = await current.dispatch({ action: 'playContext', queue: state.entries.map(entry => queueReference(entry.track, entry.key)),
             index: state.index, label: state.tail?.label, playing: !returning && playback().playing(), positionMs: Math.round(adopt.position * 1000) });
@@ -451,7 +451,7 @@ export function createPersonalPlayback(options: Options) {
           if (position !== undefined) seek(position);
         }
         else if (intent.kind === 'enqueue') enqueue(intent.track);
-        else if (intent.owner === undefined || intent.owner === account) enqueueCollection(intent.tracks);
+        else if (intent.owner === undefined || intent.owner === account) enqueueCollection(intent.tracks, intent.label);
       }
     });
 
@@ -973,6 +973,7 @@ export function createPersonalPlayback(options: Options) {
     sought = undefined;
     arriving = '';
     forget();
+    label &&= queue.queueLabel(label);
     const current = session;
     if (!current || source !== (options.account().did ?? 'anonymous')) {
       takeDrag();
@@ -1021,17 +1022,33 @@ export function createPersonalPlayback(options: Options) {
     void current.editMany([{ action: 'enqueue', entry: queueReference(track, key) },
       ...(before ? [{ action: 'moveEntry' as const, entryKey: key, beforeKey: before }] : [])]);
   }
-  function enqueueCollection(tracks: Track[]) {
+  /** `label` is the album or list they are, which keeps them together in the queue. */
+  function enqueueCollection(tracks: Track[], label?: string) {
     if (!tracks.length) return;
     update('queueError', undefined);
     const auth = options.account();
     const owner = auth.did ?? 'anonymous';
     if (!session?.initialized || source !== owner || early.hasCollection(owner)) {
-      if (!early.enqueueCollection(tracks, auth.ready || auth.did ? owner : undefined)) update('queueError', 'there is not enough room in your queue. remove tracks and try again.');
+      if (!early.enqueueCollection(tracks, auth.ready || auth.did ? owner : undefined, label)) update('queueError', 'there is not enough room in your queue. remove tracks and try again.');
       return;
     }
     session.remember(tracks);
-    void session.editMany(tracks.map(track => ({ action: 'enqueue', entry: queueReference(track, options.id()) })));
+    const name = label && queue.queueLabel(label);
+    const from = name ? { id: options.id(), label: name } : undefined;
+    void session.editMany(tracks.map(track => ({ action: 'enqueue', entry: queueReference(track, options.id(), from) })));
+  }
+  /** Clears one chunk of what's to come. The answer puts it back. */
+  function clearChunk(chunk: queue.QueueChunk): (() => void) | undefined {
+    const current = session;
+    if (!current) return;
+    const state = showing(current);
+    const entries = state.entries.slice(Math.max(chunk.at, state.index + 1), chunk.end);
+    if (!entries.length) return;
+    const from = chunk.tail ? { id: options.id(), label: chunk.label || 'your queue' } : entries[0].from;
+    const undo = { action: 'restoreEntries' as const, queue: entries.map(entry => queueReference(entry.track, entry.key)), beforeKey: state.entries[chunk.end]?.key ?? null,
+      ...(from ? { from } : {}), ...(chunk.tail ? { tail: true } : {}) };
+    void current.edit({ action: 'removeEntries', entryKeys: entries.map(entry => entry.key) });
+    return () => { if (session === current) edit(undo); };
   }
   function edit(intent: Parameters<PersonalQueue['edit']>[0]) { void session?.edit(intent); }
   function setKeepPlaying(value: boolean) { mirrored = value; edit({ action: 'setContinuation', keepPlaying: value }); update('keepPlaying', session?.synchronized ? value : undefined); }
@@ -1112,7 +1129,7 @@ export function createPersonalPlayback(options: Options) {
       if (!entries?.[from] || !entries[to]) return;
       edit({ action: 'moveEntry', entryKey: entries[from].key, beforeKey: entries[from < to ? to + 1 : to]?.key ?? null });
     },
-    clear: () => edit({ action: 'clearPicks' }),
+    clear: () => edit({ action: 'clearPicks' }), clearChunk,
     shuffle: () => { const current = session; if (current && queue.canShuffle(current.state)) edit({ action: 'shufflePicks', queue: queue.shuffleChosen(current.state).entries.slice(current.state.index + 1, queue.chosenEnd(current.state)).map(entry => queueReference(entry.track, entry.key)) }); },
     setRepeat: (repeat: QueueCheckpoint['repeat']) => { playback().setRepeat(repeat); edit({ action: 'setRepeat', repeat }); },
     leaveJam: () => session?.leaveJam(), suspend, restore, goOn, playAmong, brokeOff,

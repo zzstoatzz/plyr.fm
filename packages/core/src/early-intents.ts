@@ -4,7 +4,7 @@ import { MAX_QUEUE_TRACKS } from './queue-state.ts';
 import { isPrivateTrack } from './track-access.ts';
 
 export type EarlyIntent = { kind: 'play'; track: Track; collection?: Track[]; label?: string }
-  | { kind: 'enqueue'; track: Track } | { kind: 'enqueueCollection'; tracks: Track[]; owner?: string };
+  | { kind: 'enqueue'; track: Track } | { kind: 'enqueueCollection'; tracks: Track[]; label?: string; owner?: string };
 type EarlyPlay = Extract<EarlyIntent, { kind: 'play' }>;
 
 /** How long a play waits for the account queue to start before it plays on this device instead. */
@@ -59,9 +59,9 @@ export class EarlyIntents {
     this.intents = this.intents.filter(intent => intent.kind !== 'enqueueCollection' || intent.owner === undefined || intent.owner === owner);
   }
 
-  enqueueCollection(tracks: Track[], owner?: string): boolean {
+  enqueueCollection(tracks: Track[], owner?: string, label?: string): boolean {
     if (this.queuedTracks() + tracks.length > MAX_QUEUE_TRACKS) return false;
-    this.intents.push({ kind: 'enqueueCollection', tracks, ...(owner === undefined ? {} : { owner }) });
+    this.intents.push({ kind: 'enqueueCollection', tracks, ...(label ? { label } : {}), ...(owner === undefined ? {} : { owner }) });
     return true;
   }
 

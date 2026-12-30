@@ -18,8 +18,8 @@ test('a drag is clamped to the list', () => {
 });
 
 test('rows between the origin and target make room for the lifted row', () => {
-  assert.deepEqual(arrange(rows, 0, 2), { shifts: [120, -60, -60, 0], label: 0, landing: 120 });
-  assert.deepEqual(arrange(rows, 3, 1), { shifts: [0, 60, 60, -120], label: 0, landing: 60 });
+  assert.deepEqual(arrange(rows, 0, 2), { shifts: [120, -60, -60, 0], labels: [], label: 0, landing: 120 });
+  assert.deepEqual(arrange(rows, 3, 1), { shifts: [0, 60, 60, -120], labels: [], label: 0, landing: 60 });
   assert.deepEqual(arrange(rows, 2, 2).shifts, [0, 0, 0, 0]);
 });
 
@@ -42,19 +42,44 @@ test('a keep playing row joins up next only once it passes the label', () => {
 
 test('a keep playing row that joins up next moves the label down with the rows it passes', () => {
   // lands as the last of up next: where the label was, and the label moves down one row
-  assert.deepEqual(arrange(sectioned, 4, 2, split), { shifts: [0, 0, 60, 60, -160], label: 60, landing: 120 });
+  assert.deepEqual(arrange(sectioned, 4, 2, split), { shifts: [0, 0, 60, 60, -160], labels: [60], label: 60, landing: 120 });
   // the first keep playing row moved to the top of up next
-  assert.deepEqual(arrange(sectioned, 2, 0, split), { shifts: [60, 60, -160, 0, 0], label: 60, landing: 0 });
+  assert.deepEqual(arrange(sectioned, 2, 0, split), { shifts: [60, 60, -160, 0, 0], labels: [60], label: 60, landing: 0 });
 });
 
 test('a move inside one section leaves the label alone', () => {
-  assert.deepEqual(arrange(sectioned, 4, 3, split), { shifts: [0, 0, 0, 60, -60], label: 0, landing: 220 });
-  assert.deepEqual(arrange(sectioned, 0, 1, split), { shifts: [60, -60, 0, 0, 0], label: 0, landing: 60 });
+  assert.deepEqual(arrange(sectioned, 4, 3, split), { shifts: [0, 0, 0, 60, -60], labels: [0], label: 0, landing: 220 });
+  assert.deepEqual(arrange(sectioned, 0, 1, split), { shifts: [60, -60, 0, 0, 0], labels: [0], label: 0, landing: 60 });
 });
 
 test('with nothing in up next, the label sits above the first row', () => {
   const tail = [40, 100, 160].map(top => ({ top, height: 60 }));
-  assert.deepEqual(arrange(tail, 2, 0, { at: 0, top: 0 }), { shifts: [60, 60, -160], label: 60, landing: 0 });
+  assert.deepEqual(arrange(tail, 2, 0, { at: 0, top: 0 }), { shifts: [60, 60, -160], labels: [60], label: 60, landing: 0 });
+});
+
+// your songs: row 0; album A: rows 1, 2 and 3; album B: row 4; latest tracks: rows 5 and 6. every heading is 40px
+const pieces = [40, 140, 200, 260, 360, 460, 520].map(top => ({ top, height: 60 }));
+const names = [{ at: 0, top: 0 }, { at: 1 }, { at: 4 }, { at: 5, wall: true }];
+
+test('a row dragged within its album stays under the album’s name', () => {
+  assert.equal(dragTarget(pieces, 3, -120, names).to, 1);
+  assert.deepEqual(arrange(pieces, 3, 1, names), { shifts: [0, 60, 60, -120, 0, 0, 0], labels: [0, 0, 0, 0], label: 0, landing: 140 });
+});
+
+test('a row dragged over another album’s name goes above it, and every name keeps its rows', () => {
+  // over album B's row but not its name yet
+  assert.equal(dragTarget(pieces, 5, -110, names).to, 5);
+  assert.equal(dragTarget(pieces, 5, -150, names).to, 4);
+  assert.deepEqual(arrange(pieces, 5, 4, names), { shifts: [0, 0, 0, 0, 60, -140, 0], labels: [0, 0, 60, 60], label: 60, landing: 320 });
+  // from the middle of album A to the very top
+  assert.deepEqual(arrange(pieces, 2, 0, names), { shifts: [60, 60, -200, 0, 0, 0, 0], labels: [60, 60, 0, 0], label: 0, landing: 0 });
+  // down into another album: A's name closes up over what is left of it
+  assert.deepEqual(arrange(pieces, 1, 4, names), { shifts: [0, 220, -60, -60, -60, 0, 0], labels: [0, 0, -60, 0], label: 0, landing: 360 });
+});
+
+test('the only row of an album leaves its name behind until it lands', () => {
+  assert.deepEqual(arrange(pieces, 4, 0, names), { shifts: [60, 60, 60, 60, -360, 0, 0], labels: [60, 60, 60, 0], label: 0, landing: 0 });
+  assert.equal(dragTarget(pieces, 0, 900, names).to, 4, 'a pick stops at the last of the picks');
 });
 
 test('autoscroll speeds up toward the edges and caps', () => {
