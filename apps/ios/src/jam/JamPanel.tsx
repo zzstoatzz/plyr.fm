@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import type { Href } from 'expo-router';
@@ -15,7 +15,6 @@ import { useFaces } from '../account/faces';
 import { Cover } from '../CatalogPieces';
 import { CopyLink } from '../CopyLink';
 import { Action, Copy } from '../controls';
-import { LINK_URL } from '../config';
 import { Pill } from '../HeroPieces';
 import { Check, LinkSimple, ShareNetwork } from '../icons';
 import { usePlayback, usePlaybackClock } from '../playback';
@@ -41,8 +40,8 @@ export function JamPanel({ starting, setStarting, returnTo, navigate, left }: {
   const [busy, setBusy] = useState(false);
   // the person just picked, shown while they are being let in
   const [picked, setPicked] = useState<JamGuest>();
-  /** whether the link went into the clipboard, once it was tried */
-  const [copied, setCopied] = useState<boolean>();
+  /** the link is in the clipboard */
+  const [copied, setCopied] = useState(false);
   const { jam } = player;
   const hosting = !!jam && jam.host === auth.did;
   const mine = useHostedJam(hosting ? jam : undefined);
@@ -53,7 +52,7 @@ export function JamPanel({ starting, setStarting, returnTo, navigate, left }: {
     setBusy(true);
     try { await action(); }
     catch (error) {
-      setCopied(undefined);
+      setCopied(false);
       if (signInCancelled(error)) return;
       buzz(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning));
       toast.error(sayFailure(error, failed));
@@ -87,7 +86,7 @@ export function JamPanel({ starting, setStarting, returnTo, navigate, left }: {
   const goPublic = () => letIn({ open: true }, jam ? 'couldn’t change who can join. try again.' : 'couldn’t start the jam, so its link won’t work. try again.');
   function goPrivate() {
     if (!jam || busy) return;
-    setCopied(undefined);
+    setCopied(false);
     void run(() => openJam(jam.key, false), 'couldn’t change who can join. try again.');
   }
 
@@ -147,10 +146,6 @@ export function JamPanel({ starting, setStarting, returnTo, navigate, left }: {
           <Pill primary icon={<ShareNetwork size={18} color={theme.onAccent} />} label="send the link" accessibilityLabel="send the link" onPress={() => { if (jam?.state) void shareLink(path); }} />
         </View>
       </View>
-      {copied === false && <View style={{ gap: 6 }}>
-        <Text style={line}>couldn’t copy it here. it’s this one:</Text>
-        <TextInput accessibilityLabel="the jam’s link" value={LINK_URL + path} editable={false} selectTextOnFocus style={{ color: theme.text, fontSize: 16, padding: 12, borderRadius: 10, backgroundColor: theme.hover }} />
-      </View>}
       {who}
     </>}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
