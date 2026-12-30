@@ -192,9 +192,20 @@ async function main() {
       const list = document.querySelector(`ul[aria-label="${count} in this jam"]`);
       return !!list && [...list.querySelectorAll('li')].filter(item => item.querySelector('small')?.textContent === 'away').length === away;
     }, { count, away }, { timeout: 30_000 });
+    const place = host.page.getByTestId('player-dock').getByRole('slider', { name: 'Playback position' });
+    await place.fill(String(Number(await place.getAttribute('max')) - 6));
+    await guest.page.waitForFunction(() => { const slider = document.querySelector('[data-testid="player-dock"] input[type="range"]'); return slider && slider.max - slider.value < 8; });
     host.sleep();
     await Promise.all([guest, stranger].map(({ page }) => faces(page, 3, 1)));
     console.log('the host’s phone went to sleep: still in the jam, and away');
+    // the song that's on runs out with nobody but guests to hear it
+    const next = await guest.page.getByRole('button', { name: /^Up next: / }).getAttribute('aria-label');
+    await guest.page.getByTestId('player-dock').getByRole('button', { name: 'Play', exact: true }).click();
+    const on = page => page.getByTestId('player-dock').getByText(/^Up next: (.*)\. Open/.exec(next)[1]).first().waitFor({ timeout: 30_000 });
+    await Promise.all([guest, stranger].map(({ page }) => on(page)));
+    await Promise.all([guest, stranger].map(({ page }) => sounding(page)));
+    assert.equal(await guest.page.getByText('the jam changed').count(), 0);
+    console.log('the jam went on to the next song without the host');
     host.wake();
     await Promise.all([host, guest, stranger].map(({ page }) => faces(page, 3, 0)));
     console.log('it woke up: back, on another server too');

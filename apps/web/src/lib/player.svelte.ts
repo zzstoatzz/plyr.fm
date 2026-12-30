@@ -885,7 +885,7 @@ class Player {
 		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (this.#prepared) { this.#pause(); return; } void this.#broke(audio); });
 		audio.addEventListener('ended', () => {
 			if (this.liveStation) { if (!(this.#liveBroadcast && this.#reconnectBroadcast())) this.loading = this.liveListening; return; }
-			if (this.jam) { if (this.jam.canSeek) void this.next(); return; }
+			if (this.jam) { this.#jam?.ended(); return; }
 			if ((this.privateMode || !this.snapshot.remote) && this.repeat === 'one') { this.#repeatTrack(); return; }
 			if (this.privateMode || this.#embedded) void this.next();
 			else void this.#model.next(false);

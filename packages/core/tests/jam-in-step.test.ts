@@ -151,3 +151,62 @@ for (const [who, did] of [['host', host], ['guest', 'did:plc:guest']] as const) 
     assert.equal(d.jam()!.state!.playing, false); assert.equal(d.jam()!.pausing, undefined);
   });
 }
+
+/** A jam of two songs and its service, which takes the first to ask. Devices play along until their song ends. */
+async function party(t: TestContext, dids: string[], asleep: string[]) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let clock = 0; const now = mock.method(performance, 'now', () => clock), wall = Date.now();
+  t.after(() => now.mock.restore());
+  const second = { ...track, id: 'trk_two', record: { ...track.record, uri: 'at://' + host + '/fm.plyr.track/two' } } as Track;
+  const songs = [track, second].map(song => ({ id: song.id, uri: song.record.uri, cid: 'cid', durationMs: 60_000 }));
+  let room = { epoch: 'e', revision: 1, occurrence: 1, index: 0, queue: songs, playing: true, positionMs: 0, updatedAtMs: wall };
+  const outcomes: string[] = [], errors: string[] = [];
+  const devices = dids.map(did => {
+    const socket = { readyState: 1, close() {}, send(value: string) {
+      const said = JSON.parse(value);
+      if (said.type === 'ping') { setTimeout(() => say({ type: 'pong', id: said.id, serverTimeMs: wall + clock }), 40); return; }
+      setTimeout(() => {
+        const taken = said.occurrence === room.occurrence;
+        if (taken) room = said.action === 'pause' ? { ...room, playing: false, revision: room.revision + 1 }
+          : { ...room, index: said.index, occurrence: room.occurrence + 1, revision: room.revision + 1, positionMs: 0, updatedAtMs: wall + clock };
+        outcomes.push(taken ? 'applied' : 'conflict');
+        if (taken) for (const device of devices) device.say({ type: 'state', state: room, serverTimeMs: wall + clock });
+        say({ type: 'result', id: said.id, outcome: outcomes.at(-1), state: room, serverTimeMs: wall + clock });
+      }, 40);
+    } } as unknown as JamSocket;
+    const say = (message: unknown) => socket.onmessage?.call(socket as never, { data: JSON.stringify(message) } as never);
+    let queue: Track[] = [];
+    const jam = createJamPlayback({ did, socket: () => socket, track: async id => id === track.id ? track : second, changed: value => { if (value?.error) errors.push(value.error); },
+      target: () => ({ queue, index: 0, current: queue[0], ready: queue.length > 0, buffering: false, position: () => 0, playing: () => true, load: async tracks => { queue = tracks; return true; },
+        loaded: async () => {}, seek: async () => {}, play() {}, pause() {}, setQueue() {}, clear() {} }) });
+    jam.join({ host, key: 'k', admit: async () => ({ ticket: '', websocketUrl: 'ws://jam' }) });
+    t.after(() => jam.close());
+    return { jam, say, open: () => socket.onopen?.call(socket as never, new Event('open')), did };
+  });
+  const settle = async () => { for (let turn = 0; turn < 30; turn++) await Promise.resolve(); };
+  await settle(); for (const device of devices) { device.open(); device.say({ type: 'state', state: room, serverTimeMs: wall }); } await settle();
+  const run = async (ms: number) => { for (let at = 0; at < ms; at += 50) { clock += 50; t.mock.timers.tick(50); await settle(); } };
+  const over = () => { for (const device of devices) if (!asleep.includes(device.did)) device.jam.ended(); };
+  return { run, over, room: () => room, outcomes, errors };
+}
+
+test('the host\'s device moves the jam to the next song, and nobody else asks', async t => {
+  const p = await party(t, [host, 'did:plc:one', 'did:plc:two'], []);
+  await p.run(60_000); p.over(); await p.run(200);
+  assert.equal(p.room().index, 1); await p.run(5_000);
+  assert.deepEqual([p.outcomes, p.errors, p.room().index], [['applied'], [], 1]);
+});
+
+test('with the host\'s phone asleep the jam goes on, once, however many are listening, and nobody hears about it', async t => {
+  const p = await party(t, [host, 'did:plc:one', 'did:plc:two'], [host]);
+  await p.run(60_000); p.over(); await p.run(5_000);
+  assert.equal(p.room().index, 1); assert.equal(p.room().occurrence, 2);
+  assert.equal(p.outcomes.filter(outcome => outcome === 'applied').length, 1); assert.deepEqual(p.errors, []);
+});
+
+test('a guest whose song ends early waits for the jam to get there', async t => {
+  const p = await party(t, ['did:plc:one'], []);
+  await p.run(40_000); p.over(); await p.run(20_000);
+  assert.equal(p.room().index, 0); await p.run(2_000);
+  assert.equal(p.room().index, 1);
+});

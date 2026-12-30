@@ -282,7 +282,9 @@ export class JamConnection {
             const revision = this.state?.revision;
             if (!this.state?.personal && message.outcome === 'applied' && sent && revision === sent.expectedRevision + 1) {
               for (const pending of this.pending) if (pending.epoch === sent.epoch && pending.occurrence === sent.occurrence && pending.expectedRevision === sent.expectedRevision) pending.expectedRevision = revision;
-            } else if (message.outcome !== 'applied' && message.outcome !== 'noop' && message.outcome !== 'duplicate') {
+            } else if (message.outcome !== 'applied' && message.outcome !== 'noop' && message.outcome !== 'duplicate'
+              // someone else asked for the same song first
+              && !(message.outcome === 'conflict' && sent?.action === 'selectTrack' && 'index' in sent && this.state?.index === sent.index)) {
               this.options.onError(message.outcome === 'forbidden' ? 'only the host can seek in this jam' : 'the jam changed. try that action again.');
             }
             if (sent) this.options.onResult?.(sent, String(message.outcome));

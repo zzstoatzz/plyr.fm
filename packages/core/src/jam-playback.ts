@@ -479,6 +479,23 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     synchronize(state, true, connection);
   }
 
+  /**
+   * The song is over here. The host's device moves the jam on; when it doesn't, because it's asleep or gone, whoever is still
+   * listening does. The jam's service takes the first to ask.
+   */
+  function ended() {
+    const connection = session, state = connection?.state;
+    if (!connection || !state) return;
+    const goOn = () => {
+      const now = connection.state;
+      if (connection !== session || !now?.playing || now.epoch !== state.epoch || now.occurrence !== state.occurrence) return;
+      connection.command(now.index + 1 < now.queue.length ? { action: 'selectTrack', index: now.index + 1 } : { action: 'pause' }, now);
+    };
+    if (active?.canSeek) { goOn(); return; }
+    const left = (state.queue[state.index]?.durationMs ?? 0) - jamPosition(state, connection.clock.serverNow());
+    setTimeout(goOn, left + 1_500);
+  }
+
   function setAccount(did: string | null) {
     if (previousAccount === did) return;
     previousAccount = did;
@@ -495,5 +512,5 @@ export function createJamPlayback(options: JamPlaybackOptions) {
   }
 
   return { join, leave, command, pickLook, add, playAdded, editQueue, playNext, toggle, setPlaying, active: () => !!active,
-    state: () => active?.state, needs: () => session?.state && needs(session.state), observe, setAccount, close };
+    state: () => active?.state, needs: () => session?.state && needs(session.state), observe, ended, setAccount, close };
 }
