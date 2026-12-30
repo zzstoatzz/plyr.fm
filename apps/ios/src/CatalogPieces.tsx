@@ -189,7 +189,7 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
   useEffect(() => {
     if (seenUnblocks.current === unblocks) return;
     seenUnblocks.current = unblocks;
-    void revalidate();
+    void revalidate(true);
   }, [unblocks, revalidate]);
   // Swap in a fresh first page without clearing what's shown; resolves to that page, or undefined if it failed.
   const refresh = useCallback(async (): Promise<T[] | undefined> => {
