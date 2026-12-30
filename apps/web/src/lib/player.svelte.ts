@@ -37,6 +37,7 @@ import { consumeQueueLogin, registerQueueLogin } from './storage/queue-login';
 import { playOutboxStorage } from './storage/play-outbox-storage';
 import { queueStorage } from './storage/queue-storage';
 import { sayNeed } from './jam/needs';
+import type { Did } from '@plyr/next-core/auth-state';
 import { toast } from './toast.svelte';
 
 const admit = createQueueAdmission(authConfig, {}, typeof navigator === 'undefined' ? '' : deviceLabel(navigator.userAgent));
@@ -442,6 +443,8 @@ class Player {
 			did: account.did, track: api.track, socket: url => new WebSocket(url),
 			changed: jam => { this.jam = jam; },
 			records: room => accountRecords(auth.getAuth(), authConfig.JAM_SPACE.type, room, () => TID.nextStr()),
+			admitTo: async (host, key) => (await import('$lib/jam-space')).joinJam({ agent: account.agent }, host as Did, key),
+			ended: () => { this.leaveJam(); toast.add('the jam has ended', 'info'); },
 			target: () => ({
 				queue: this.queue, index: this.index, current: this.current,
 				ready: !!this.#mediaTrack && (this.#audio?.readyState ?? 0) >= 1, buffering: this.loading,

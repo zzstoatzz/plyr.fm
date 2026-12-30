@@ -117,7 +117,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     pause: () => { if (!privateMode.current) stopAudio(); },
     setQueue: (tracks, at) => { if (privateMode.current) return; setQueue(previous => previous.length === tracks.length && previous.every((track, index) => track === tracks[index]) ? previous : tracks); setIndex(at); },
     clear: () => { if (privateMode.current) return; accounting.stop(); sourceEvents.current?.remove(); sequence.current++; player.pause(); player.replace(null); if (objectUrl.current) releaseGatedAudioUrl(objectUrl.current); objectUrl.current = null; setQueue([]); setIndex(-1); setReady(false); setResolving(false); setStarting(null); setError(null); }
-  }, auth.did);
+  }, auth.did, () => { leaveJam(); toast.info('the jam has ended'); });
 
   // a jam left or waved off here, not offered again until the app restarts
   const [pastJam, setPastJam] = useState('');
@@ -549,6 +549,12 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     await personal.next(explicit);
   }
 
+  function leaveJam(restore = true) {
+    if (jam.jam) setPastJam(jamName(jam.jam));
+    jam.leave(false);
+    if (restore) personal.restore();
+  }
+
   const pauseAtEnd = useRef<string | null>(null);
   useEffect(() => {
     if (ready && status.didJustFinish && pauseAtEnd.current === current?.id && !jam.active()) { pauseAtEnd.current = null; setPlaying(false); seek(0); return; }
@@ -685,7 +691,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       setQueue(next.queue); setIndex(next.index);
     },
     joinJam: input => { if (privateMode.current) { setError('play a public track before joining a jam.'); return; } setPastJam(''); personal.suspend(); jam.join(input); },
-    leaveJam: (restore = true) => { if (jam.jam) setPastJam(jamName(jam.jam)); jam.leave(false); if (restore) personal.restore(); },
+    leaveJam,
     jamCommand: intent => intent.action === 'play' || intent.action === 'pause' ? jam.setPlaying(intent.action === 'play', jam.jam?.state) : jam.command(intent),
     play, queue: accountVisible ? queue : [], current: accountVisible ? current : undefined, index: accountVisible ? index : -1, loading: shownLoading, preparing, error, status: presentationStatus, chunks: ownQueue ? undefined : chunks, canShuffle: canShuffle(ownQueue ? { entries: queue, index } : personal.state), outputElsewhere: !privatePlayback && !jam.jam && personal.outputElsewhere, ...elsewhereFields, deviceQueue: !privatePlayback && personal.deviceOnly, queueError: privatePlayback || jam.jam ? undefined : personal.queueError, keepPlaying: !privatePlayback && personal.keepPlaying, setKeepPlaying: value => { if (!privateMode.current) personal.setKeepPlaying(value); }, repeat: jam.jam ? 'off' : repeat, setRepeat: value => { if (privateMode.current) setRepeat(value); else if (!jam.active()) personal.setRepeat(value); }, toggle, setPlaying, next: () => { pressed('next'); return next(); },
     isPlaying: () => player.playing, pauseAtEnd: trackId => { pauseAtEnd.current = trackId; },

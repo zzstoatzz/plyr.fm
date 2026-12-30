@@ -77,7 +77,7 @@ function room(did: string, allowed = true, recordsVersion: number | null = JAM_R
   const target: JamPlaybackTarget = { queue: [], index: 0, ready: true, buffering: false, position: () => 0, playing: () => false,
     load: async () => true, loaded: async () => {}, seek: async () => {}, play() {}, pause() {}, setQueue() {}, clear() {} };
   const { agent, writes } = pds();
-  const jam = createJamPlayback({ target: () => target, did, socket: () => socket, track: async id => track(id), changed: value => { jamNow = value; },
+  const jam = createJamPlayback({ admitTo: async () => ({ ticket: '', websocketUrl: 'ws://jam' }), ended() {}, target: () => target, did, socket: () => socket, track: async id => track(id), changed: value => { jamNow = value; },
     records: at => accountRecords({ did: did as typeof host, agent, jamRecords: allowed }, 'fm.plyr.next.jam', at, counter()) });
   const state = (state: Partial<JamState>) => socket.onmessage?.call(null as never, new MessageEvent('message', { data: JSON.stringify({ type: 'state', state: {
     epoch: 'e', revision: 0, occurrence: 1, index: 0, playing: false, positionMs: 0, updatedAtMs: Date.now(), recordsVersion: 1, queue: [{ ...jamTrack(track('a')), key: `${host}/first` }], ...state } }) }));

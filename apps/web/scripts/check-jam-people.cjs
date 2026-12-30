@@ -210,6 +210,23 @@ async function main() {
     await Promise.all([host, guest, stranger].map(({ page }) => faces(page, 3, 0)));
     console.log('it woke up: back, on another server too');
 
+    // everyone is at the end of a song, and it stopped there: play goes on from it, for a guest too
+    const dock = page => page.getByTestId('player-dock');
+    await dock(host.page).getByRole('button', { name: 'Pause', exact: true }).click();
+    await silent(guest.page);
+    await guest.page.getByRole('link', { name: 'home', exact: true }).first().click();
+    await guest.page.getByTestId('home-track-row').nth(2).getByRole('button', { name: /^add .* to the jam$/i }).click();
+    await guest.page.getByText('added to the jam').first().waitFor();
+    await dock(guest.page).getByRole('link', { name: 'jam', exact: true }).click();
+    await place.press('End');
+    // the file goes on for longer than the song says it is, so the end is where the service says, not the slider's
+    await guest.page.waitForFunction(end => document.querySelector('[data-testid="player-dock"] input[type="range"]')?.value >= end - 0.3, catalog[1].metadata.duration_seconds);
+    const after = await guest.page.getByRole('button', { name: /^Up next: / }).getAttribute('aria-label');
+    await dock(guest.page).getByRole('button', { name: 'Play', exact: true }).click();
+    await Promise.all([host, guest, stranger].map(({ page }) => dock(page).getByText(/^Up next: (.*)\. Open/.exec(after)[1]).first().waitFor()));
+    await Promise.all([host, guest, stranger].map(({ page }) => sounding(page)));
+    console.log('play at the end of a song started the next one');
+
     await stranger.page.getByRole('button', { name: 'leave jam' }).click();
     await Promise.all([host, guest].map(({ page }) => faces(page, 2, 0)));
     console.log('someone who leaves is gone, not away');
@@ -243,6 +260,60 @@ async function main() {
     await guest.page.getByTestId('jam-elsewhere').waitFor({ state: 'detached' });
     await host.page.getByText('nobody else is here yet.').waitFor();
     console.log('alone only once everyone has left');
+
+    // the host starts another jam without leaving the first, from a second window: a host has one jam, so everyone goes along
+    for (const { page } of [guest, stranger]) {
+      await page.goto(link.href);
+      await page.getByRole('button', { name: 'join', exact: true }).click();
+      await page.getByText('ana is hosting', { exact: true }).waitFor();
+    }
+    await Promise.all([host, guest, stranger].map(({ page }) => faces(page, 3, 0)));
+    const start = async (page, open) => {
+      await page.goto(site + '/');
+      await page.getByTestId('home-track-row').first().getByRole('button', { name: /^play/i }).click();
+      await sounding(page);
+      if (!await page.getByRole('button', { name: 'Start a jam', exact: true }).isVisible()) await dock(page).getByRole('button', { name: 'Queue', exact: true }).click();
+      await page.getByRole('button', { name: 'Start a jam', exact: true }).click();
+      const sheet = page.getByRole('dialog', { name: /jam/ });
+      if (open) await sheet.getByRole('button', { name: /public jam/ }).click();
+      else { await sheet.getByRole('combobox', { name: 'invite someone' }).pressSequentially('bo'); await sheet.getByRole('option').first().click(); }
+      await sheet.getByRole('status').filter({ hasText: /link copied/ }).waitFor();
+      return new URL(await page.evaluate(() => navigator.clipboard.readText()));
+    };
+    const laptop = await host.context.newPage();
+    opened.push({ page: laptop, errors: [] });
+    const newer = await start(laptop, true);
+    assert.notEqual(newer.pathname, link.pathname);
+    await Promise.all([host, guest, stranger].map(({ page }) => page.waitForURL(newer.href)));
+    await Promise.all([host, guest, stranger].map(({ page }) => faces(page, 3, 0)));
+    await Promise.all([host, guest, stranger].map(({ page }) => sounding(page)));
+    console.log('starting another jam took everyone along: a host has one');
+
+    // only bo is invited to the next one: cy hears that the jam ended, and the first jam's link leads to it
+    const third = await start(laptop, false);
+    await guest.page.waitForURL(third.href);
+    await stranger.page.getByText('the jam has ended').waitFor();
+    if (process.env.SHOTS) await stranger.page.screenshot({ path: process.env.SHOTS + '/ended-phone.png' });
+    await stranger.page.getByText('this account isn’t invited yet. ask ana to let you in.').waitFor();
+    await guest.page.getByRole('button', { name: 'leave jam' }).click();
+    await guest.go(link.href + '?join=1');
+    await guest.page.waitForURL(third.href);
+    await faces(guest.page, 2, 0);
+    console.log('an old link leads to the jam the host has now');
+
+    // the host leaves on one device and is still there on the other; then on that one too, and it's over
+    await host.page.getByRole('button', { name: 'leave jam' }).click();
+    await guest.page.waitForTimeout(6_000);
+    await faces(guest.page, 2, 0);
+    await laptop.keyboard.press('Escape');
+    await laptop.goto(third.href);
+    await laptop.getByRole('button', { name: 'back to your jam' }).click();
+    await laptop.getByRole('button', { name: 'leave jam' }).click();
+    await guest.page.getByText('the jam has ended').waitFor();
+    await guest.page.getByText('the music stopped and everyone went home.').waitFor();
+    if (process.env.SHOTS) await guest.page.screenshot({ path: process.env.SHOTS + '/over-phone.png' });
+    await silent(guest.page);
+    console.log('the host leaving ended the jam for everyone');
     for (const { errors } of opened) assert.deepEqual(errors, []);
   } catch (error) {
     for (const [at, { page }] of opened.entries()) await page.screenshot({ path: `/tmp/jam-people-${at}.png` }).catch(() => {});

@@ -1,11 +1,11 @@
 import { NEW_JAMS_RECORD } from '@plyr/next-core/jam-records';
 import { sayFailure } from '@plyr/next-core/plain-error';
 import { JamAccessDenied, JamNotStarted } from '@plyr/next-core/jam-space';
-import { listening, type JamPeople } from '@plyr/next-core/jam-connection';
+import { JamEnded, listening, type JamPeople } from '@plyr/next-core/jam-connection';
 import type { Track } from '@plyr/next-core/api';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, View } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useFaces } from '../../../../src/account/faces';
 import { api } from '../../../../src/api-client';
 import { login, useAuth } from '../../../../src/auth';
@@ -19,7 +19,7 @@ import { enterJam, jamDoor } from '../../../../src/jam/session';
 import { usePlayback } from '../../../../src/playback';
 import { Text } from '../../../../src/Text';
 
-interface Door { here?: JamPeople; now?: Track; over?: boolean; uninvited?: boolean }
+interface Door { here?: JamPeople; now?: Track; over?: boolean; uninvited?: boolean; /** the jam its host started instead */ moved?: string }
 
 /** Who's there and what's on, asked again every so often while someone let in decides whether to join. */
 function useDoor(host: Did, key: string, asking: boolean, mine: boolean) {
@@ -39,7 +39,8 @@ function useDoor(host: Did, key: string, asking: boolean, mine: boolean) {
       } catch (error) {
         // anything else: the page still says whose jam it is, and joining says what's wrong
         if (left) return;
-        if (error instanceof JamNotStarted && !mine) setDoor({ over: true });
+        if (error instanceof JamEnded) setDoor({ over: true, moved: error.moved });
+        else if (error instanceof JamNotStarted && !mine) setDoor({ over: true });
         else if (error instanceof JamAccessDenied) setDoor({ uninvited: true });
       }
     };
@@ -63,7 +64,11 @@ export default function JamRoom() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const path = `/jam/${encodeURIComponent(room ?? '')}`;
-  const { here, now, over = false, uninvited } = useDoor(host, key ?? '', !!key && !!auth.did && !!auth.jamSpace && !joined, mine);
+  const { here, now, over = false, uninvited, moved } = useDoor(host, key ?? '', !!key && !!auth.did && !!auth.jamSpace && !joined, mine);
+  // a host has one jam: the link to an old one leads to it, and this page goes along when the host starts another
+  const navigation = useNavigation();
+  const current = player.jam?.host === host ? player.jam.key : moved;
+  useEffect(() => { if (key && current && current !== key) navigation.setParams({ room: `${host}~${current}` } as never); }, [navigation, host, key, current]);
   const name = useFaces(key ? [host] : [])[host]?.name;
 
   async function run(action: () => unknown, failed: string) {
