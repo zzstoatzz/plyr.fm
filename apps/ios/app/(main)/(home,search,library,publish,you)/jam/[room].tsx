@@ -92,7 +92,7 @@ export default function JamRoom() {
     : [busy ? 'joining…' : mine ? 'back to your jam' : uninvited ? 'check again' : 'join', () => void run(() => enterJam(player, { host, key }), 'couldn’t join the jam. try again.')];
   return <JamInvite host={host} mine={mine} here={here} now={now} over={over} line={line}>
     <View style={{ flexDirection: 'row' }}><Pill primary={!over && !uninvited} icon={null} label={label} accessibilityLabel={label} onPress={press} /></View>
-    {!over && !allowed && auth.jamSpace && !mine && <Pressable accessibilityRole="button" disabled={busy} onPress={() => void run(() => enterJam(player, { host, key }), 'couldn’t join the jam. try again.')} style={{ minHeight: 44, justifyContent: 'center' }}>
+    {!over && !allowed && auth.jamSpace && !mine && <Pressable accessibilityRole="button" disabled={busy} onPress={() => void run(() => enterJam(player, { host, key }), 'couldn’t join the jam. try again.')} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'center' }}>
       <Text style={{ color: theme.muted, fontSize: 15 * theme.scale }}>just listen</Text>
     </Pressable>}
     {!!error && <Copy live center>{error}</Copy>}
