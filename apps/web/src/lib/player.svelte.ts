@@ -35,6 +35,7 @@ import { joinLiveEdge, liveStream } from './media/live-stream';
 import { consumeQueueLogin, registerQueueLogin } from './storage/queue-login';
 import { playOutboxStorage } from './storage/play-outbox-storage';
 import { queueStorage } from './storage/queue-storage';
+import { sayNeed } from './jam/needs';
 import { toast } from './toast.svelte';
 
 const admit = createQueueAdmission(authConfig, {}, typeof navigator === 'undefined' ? '' : deviceLabel(navigator.userAgent));
@@ -290,7 +291,7 @@ class Player {
 			return;
 		}
 		if (this.jam) {
-			this.#jam?.replaceQueue(tracks, at, true);
+			if (!this.#listensOnly()) this.#jam?.replaceQueue(tracks, at, true);
 			return;
 		}
 		if (this.localMode) this.#leaveLocalMode();
@@ -418,11 +419,13 @@ class Player {
 		this.#dropRadio();
 	}
 
-	async joinJam(room: Pick<ActiveJam, 'host' | 'key'>, admit: () => Promise<{ ticket: string; websocketUrl: string }>, guard: () => void, keepSound = false) {
+	async joinJam(room: Pick<ActiveJam, 'host' | 'key'>, admit: Parameters<ReturnType<typeof createJamPlayback>['join']>[0]['admit'], guard: () => void, keepSound = false) {
 		const account = auth.getAuth();
 		if (!account.did || !account.agent || !account.jamSpace) throw new PlainError('enable jams to join this room.');
 		if (this.privateMode) throw new PlainError('play a public track before joining a jam.');
-		const { createJamPlayback } = await import('@plyr/next-core/jam-playback');
+		const [{ createJamPlayback }, { accountRecords }, { TID }] = await Promise.all([
+			import('@plyr/next-core/jam-playback'), import('@plyr/next-core/jam-records'), import('@atproto/common-web')
+		]);
 		guard();
 		if (auth.getAuth().agent !== account.agent) throw new PlainError('account changed. try again.');
 		if (this.privateMode) throw new PlainError('play a public track before joining a jam.');
@@ -430,6 +433,7 @@ class Player {
 		this.#jam ??= createJamPlayback({
 			did: account.did, track: api.track, socket: url => new WebSocket(url),
 			changed: jam => { this.jam = jam; },
+			records: room => accountRecords(auth.getAuth(), authConfig.JAM_SPACE.type, room, () => TID.nextStr()),
 			target: () => ({
 				queue: this.queue, index: this.index, current: this.current,
 				ready: !!this.#mediaTrack && (this.#audio?.readyState ?? 0) >= 1, buffering: this.loading,
@@ -702,11 +706,19 @@ class Player {
 			this.queue = next ? [...this.queue.slice(0, this.index + 1), track, ...this.queue.slice(this.index + 1)] : [...this.queue, track];
 		} else if (this.privateMode) {
 			return;
+		} else if (this.#listensOnly()) {
+			return;
 		} else if (!(next ? this.#jam?.playNext([track]) : this.#jam?.enqueue([track]))) {
 			if (!this.current) { this.play(track); return; }
 			if (next) this.#model.playNext(track); else this.#model.enqueue(track);
 		}
 		if (!quiet) this.#sayQueued(next ? `playing ${title} next` : `queued ${title}`);
+	}
+	/** In a jam this account can't add to yet: says what it needs. */
+	#listensOnly() {
+		const need = this.jam && this.#jam?.needs();
+		if (need) sayNeed(this.jam!, need);
+		return !!need;
 	}
 	#sayQueued(words: string) {
 		toast.add(words, 'success', 3000, { label: 'view queue', run: () => { this.queueRequest++; } });
@@ -715,6 +727,7 @@ class Player {
 	enqueueCollection(tracks: Track[], label: string, quiet = false) {
 		if (!this.canEditPublicQueue) return;
 		const available = tracks.filter(track => track.record.cid && !isPrivateTrack(track));
+		if (this.#listensOnly()) return;
 		if (!this.#jam?.enqueue(available)) this.#model.enqueueCollection(available, label);
 		if (!quiet && available.length) this.#sayQueued(`queued ${label}`);
 	}

@@ -21,6 +21,7 @@ import { editPrivateQueue, withoutPrivateTrack } from '@plyr/next-core/publishin
 import { privateLibrary } from './publishing/private-config';
 import { blobUrl } from '@plyr/next-core/identity';
 import { gatedAudioSource, gatedAudioUrl, recordGatedAnswer, refusedWhileDownloading, releaseGatedAudioUrl, tookPreload } from './gated-audio';
+import { JAM_NEEDS } from '@plyr/next-core/jam-records';
 import { useJamPlayback } from './use-jam-playback';
 import { usePersonalQueue } from './use-personal-queue';
 import { usePlayerAccounting } from './use-player-accounting';
@@ -456,6 +457,13 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   /** A press that should make sound here, for the speed log. */
   const pressed = (by: 'play' | 'resume' | 'pause' | 'next' | 'previous' | 'queue') => { if (!jam.active() && (privateMode.current || !personal.elsewhere)) tracePlayback('press', { by }); };
 
+  /** In a jam this account can't add to yet: says what it needs, and the jam's page has the button for it. */
+  function listensOnly() {
+    const need = jam.needs();
+    if (need && jam.jam) toast.info(JAM_NEEDS[need].words, 6000, { label: 'open the jam', href: `/jam/${encodeURIComponent(`${jam.jam.host}~${jam.jam.key}`)}` });
+    return !!need;
+  }
+
   function play(track: Track, collection?: Track[], label?: string) {
     pressed('play');
     const { tracks, at } = playsWith(track, playThrough ? collection : undefined);
@@ -468,6 +476,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       return;
     }
     privateOutput(false);
+    if (listensOnly()) return;
     if (!jam.replaceQueue(tracks, at, true)) personal.play(track, tracks, tracks.length > 1 ? label ?? 'your list' : undefined);
   }
 
@@ -685,16 +694,18 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     enqueue: (track, quiet) => {
       if (isPrivateTrack(track)) { if (privateMode.current && track.artist.did === auth.did) setQueue(items => [...items, track]); else play(track); return; }
       if (privateMode.current) { toast.info('play a public track to change queues'); return; }
+      if (listensOnly()) return;
       if (!quiet) toast.success(`queued ${track.metadata.title}`, 3000, viewQueue);
       if (!jam.enqueue([track])) personal.enqueue(track);
     },
     enqueueAll: (tracks, label) => {
       const available = tracks.filter(track => track.record.cid && !isPrivateTrack(track));
-      if (privateMode.current) toast.info('play a public track to change queues'); else if (available.length) { toast.success(`queued ${label}`, 3000, viewQueue); if (!jam.enqueue(available)) personal.enqueueCollection(available, label); }
+      if (privateMode.current) toast.info('play a public track to change queues'); else if (available.length && !listensOnly()) { toast.success(`queued ${label}`, 3000, viewQueue); if (!jam.enqueue(available)) personal.enqueueCollection(available, label); }
     },
     playNext: (track) => {
       if (isPrivateTrack(track)) { if (privateMode.current && track.artist.did === auth.did) setQueue(items => [...items.slice(0, index + 1), track, ...items.slice(index + 1)]); else play(track); return; }
       if (privateMode.current) { toast.info('play a public track to change queues'); return; }
+      if (listensOnly()) return;
       toast.success(`playing ${track.metadata.title} next`, 3000, viewQueue);
       if (!jam.playNext([track])) personal.playNext(track);
     },

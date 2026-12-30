@@ -23,7 +23,7 @@ function fixture(did: Did, status = 200) {
   return { requests, space: jamSpace(agent, did, host, 'party', transport) };
 }
 
-test('Jam invitation sends a singleton read-only grant through putMembers', async () => {
+test('Jam invitation lets one person read and write through putMembers', async () => {
   const f = fixture(host);
   await f.space.invite(member);
   assert.equal(f.requests.length, 1);
@@ -34,7 +34,7 @@ test('Jam invitation sends a singleton read-only grant through putMembers', asyn
   assert.equal(typeof init?.body, 'string');
   assert.deepEqual(JSON.parse(String(init?.body)), {
     space: `at:space/${host}/${JAM_SPACE.type}/party`,
-    members: [{ did: member, read: true, write: false }]
+    members: [{ did: member, read: true, write: true }]
   });
 });
 
