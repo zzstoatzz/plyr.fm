@@ -113,7 +113,8 @@ function Shell() {
       <View style={{ flex: 1, minWidth: 0 }}>
         <Toasts />
         <JamArrivals navigate={router.navigate} />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
+        {/* on iPhone the clock and battery take their color from the page's screen, which goes by the phone's theme unless told */}
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background }, statusBarStyle: theme.dark ? 'light' : 'dark' }}>
           <Stack.Screen name="(main)" />
         </Stack>
         {dock}

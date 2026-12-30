@@ -17,7 +17,7 @@ export function AppearanceProvider({ preferences, children }: { preferences: Per
     const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     return () => { live = false; listener.remove(); };
   }, []);
-  // the clock and battery, the keyboard and the share sheet follow the phone's theme unless told: a dark plyr.fm on a light phone had a black clock on black
+  // the keyboard and the share sheet follow the phone’s theme unless told
   useLayoutEffect(() => { if (Platform.OS === 'ios') SystemAppearance.setColorScheme(preferences.theme === 'system' ? 'unspecified' : preferences.theme); }, [preferences.theme]);
   const isDark = (preferences.theme === 'system' ? system : preferences.theme) === 'dark';
   const palette = isDark ? dark : light;
