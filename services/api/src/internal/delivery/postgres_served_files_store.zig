@@ -108,9 +108,10 @@ pub const PostgresServedFilesStore = struct {
         _ = conn.exec(answered_query, .{ claim.file, claim.owner_did, has_it }) catch |err| return failed(conn, "whose file it is", err);
     }
 
-    /// Closed files to delete now. Only those closed at `from` or later, a
-    /// timestamp as Postgres reads it. Allocations belong to `allocator`.
-    pub fn expired(self: PostgresServedFilesStore, allocator: std.mem.Allocator, from: []const u8, now_us: i64, limit: u32) Error![]const []const u8 {
+    /// Closed files to delete now: versions past their artist's room, and what
+    /// nothing needs if it closed at `from` or later, a timestamp as Postgres
+    /// reads it (null: none of those). Allocations belong to `allocator`.
+    pub fn expired(self: PostgresServedFilesStore, allocator: std.mem.Allocator, from: ?[]const u8, now_us: i64, limit: u32) Error![]const []const u8 {
         const conn = self.pool.acquire() catch return error.StoreUnavailable;
         defer self.pool.release(conn);
         _ = conn.exec(unneeded_query, .{ from, now_us }) catch |err| return failed(conn, "files nothing needs", err);
@@ -127,7 +128,7 @@ pub const PostgresServedFilesStore = struct {
 
     /// Deletes one file if it still should be. A track that names it from here on
     /// has to wait for `settle`, which can't start until this is over.
-    pub fn delete(self: PostgresServedFilesStore, file: []const u8, from: []const u8, now_us: i64, audio: Audio) Error!bool {
+    pub fn delete(self: PostgresServedFilesStore, file: []const u8, from: ?[]const u8, now_us: i64, audio: Audio) Error!bool {
         const conn = self.pool.acquire() catch return error.StoreUnavailable;
         defer self.pool.release(conn);
         if (!try flag(conn, "SELECT pg_try_advisory_lock(hashtextextended('served-file:' || $1, 0))", file)) return false;
@@ -340,11 +341,24 @@ const unneeded_query =
     \\WHERE k.file_key = n.file_key AND n.now = (k.unneeded_since IS NULL)
 ;
 
+/// Every track that named the closed file `c` had it as a version that went past
+/// its artist's room a day ago (postgres_track_versions.zig). One put back since
+/// is playing, or was replaced later than it was dropped.
+const past_room =
+    \\(c.applied AND c.file_key NOT LIKE 'old/%'
+    \\  AND EXISTS (SELECT 1 FROM plyr_catalog.track_versions AS d WHERE c.file_key = ANY (d.file_keys) AND d.dropped_at IS NOT NULL)
+    \\  AND EXISTS (SELECT 1 FROM plyr_catalog.track_files AS f WHERE f.file_key = c.file_key AND f.proven)
+    \\  AND NOT EXISTS (
+    \\    SELECT 1 FROM plyr_catalog.track_files AS f
+    \\    LEFT JOIN plyr_catalog.track_versions AS d ON d.record_uri = f.record_uri AND f.file_key = ANY (d.file_keys)
+    \\    WHERE f.file_key = c.file_key AND f.proven AND (NOT f.current AND d.dropped_at > d.replaced_at
+    \\      AND d.dropped_at <= to_timestamp($2::bigint / 1000000.0) - interval '1 day') IS NOT TRUE))
+;
+
 const expires =
-    \\c.closed_at >= $1::text::timestamptz AND c.failed_at_us <= $3
-    \\  AND (c.deleted_at IS NULL OR c.failed_at_us > 0)
-    \\  AND c.unneeded_since <= to_timestamp($2::bigint / 1000000.0)
-++ std.fmt.comptimePrint(" - interval '{d} days'\n  AND ", .{keep_days}) ++ unneeded;
+    \\c.failed_at_us <= $3 AND (c.deleted_at IS NULL OR c.failed_at_us > 0)
+    \\  AND (c.closed_at >= $1::text::timestamptz AND c.unneeded_since <= to_timestamp($2::bigint / 1000000.0)
+++ std.fmt.comptimePrint(" - interval '{d} days'\n  AND ", .{keep_days}) ++ unneeded ++ "\n  OR " ++ past_room ++ ")";
 
 const expired_query = "SELECT c.file_key FROM plyr_catalog.closed_files AS c WHERE " ++ expires ++
     "\nORDER BY c.unneeded_since, c.file_key LIMIT $4";
@@ -432,12 +446,16 @@ const Fixture = struct {
 
     /// What the loop does with files nothing needs, `days` later.
     fn expire(self: *Fixture, days: i64) !usize {
+        return self.past("2000-01-01", days);
+    }
+
+    fn past(self: *Fixture, from: ?[]const u8, days: i64) !usize {
         self.now_us += days * std.time.us_per_day + retry_us;
         var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
         defer arena.deinit();
         var gone: usize = 0;
-        for (try self.store.expired(arena.allocator(), "2000-01-01", self.now_us, 20)) |file| {
-            if (try self.store.delete(file, "2000-01-01", self.now_us, self.fake.audio())) gone += 1;
+        for (try self.store.expired(arena.allocator(), from, self.now_us, 20)) |file| {
+            if (try self.store.delete(file, from, self.now_us, self.fake.audio())) gone += 1;
         }
         return gone;
     }
@@ -562,6 +580,7 @@ test "a file is served exactly while a public track may use it" {
     _ = try pool.exec(@embedFile("migration_0094_open_files"), .{});
     _ = try pool.exec(@embedFile("migration_0095_track_versions"), .{});
     _ = try pool.exec(@embedFile("migration_0096_own_files"), .{});
+    _ = try pool.exec(@embedFile("migration_0097_version_room"), .{});
     // everyone here has their own copy; the next test is about those who don't
     _ = try pool.exec("ALTER TABLE plyr_catalog.track_files ALTER COLUMN proven SET DEFAULT TRUE", .{});
     _ = try pool.exec("ALTER TABLE plyr_catalog.cover_files ALTER COLUMN proven SET DEFAULT TRUE", .{});
@@ -915,6 +934,34 @@ test "a file is served exactly while a public track may use it" {
     try std.testing.expect(!try deleted(pool, kept));
     _ = try f.expire(1);
     try std.testing.expect(try deleted(pool, kept));
+
+    // a version past its artist's room goes a day after, with the original beside it, and with no date for the 30 days
+    const roomy = "media/" ++ @as([64]u8, @splat('3')) ++ "/01234567-89ab-cdef-0123-456789abcdef";
+    const beside = "b" ++ @as([58]u8, @splat('m'));
+    try f.publish("did:b", "10", "https://media.plyr.fm/" ++ roomy, beside);
+    try f.publish("did:b", "10", null, "b" ++ @as([58]u8, @splat('n')));
+    try f.publish("did:a", "10", null, beside);
+    _ = try pool.exec(day_later, .{});
+    try f.sweep();
+    try std.testing.expect(!fake.serves(roomy) and fake.serves("audio/" ++ beside));
+    try std.testing.expectEqual(@as(usize, 0), try f.past(null, 400)); // not dropped
+    _ = try pool.exec("UPDATE plyr_catalog.track_versions SET dropped_at = to_timestamp($1::bigint / 1000000.0), replaced_at = to_timestamp(0) WHERE file_key = $2", .{ f.now_us, @as([]const u8, roomy) });
+    try std.testing.expectEqual(@as(usize, 0), try f.past(null, 0));
+    try std.testing.expectEqual(@as(usize, 1), try f.past(null, 1));
+    try std.testing.expect(try deleted(pool, roomy));
+    // the original plays in another artist's track, then is one of its versions, which isn't past anything
+    try f.publish("did:a", "10", null, cid_a);
+    _ = try pool.exec(day_later, .{});
+    try f.sweep();
+    try std.testing.expect(!fake.serves("audio/" ++ beside));
+    try std.testing.expectEqual(@as(usize, 0), try f.past(null, 1));
+    _ = try pool.exec("UPDATE plyr_catalog.track_versions SET dropped_at = to_timestamp(2), replaced_at = to_timestamp(1) WHERE replaced_at IS NOT NULL AND blob_cid = $1", .{@as([]const u8, beside)});
+    // replaced again after it was dropped: kept
+    _ = try pool.exec("UPDATE plyr_catalog.track_versions SET replaced_at = to_timestamp(3) WHERE record_uri = 'at://did:a/c/10' AND blob_cid = $1", .{@as([]const u8, beside)});
+    try std.testing.expectEqual(@as(usize, 0), try f.past(null, 1));
+    _ = try pool.exec("UPDATE plyr_catalog.track_versions SET replaced_at = to_timestamp(1) WHERE record_uri = 'at://did:a/c/10' AND blob_cid = $1", .{@as([]const u8, beside)});
+    try std.testing.expectEqual(@as(usize, 1), try f.past(null, 0));
+    try std.testing.expect(try deleted(pool, "audio/" ++ beside));
 
     // from here on, a file counts for the account it is known to be from
     _ = try pool.exec("ALTER TABLE plyr_catalog.track_files ALTER COLUMN proven SET DEFAULT FALSE", .{});

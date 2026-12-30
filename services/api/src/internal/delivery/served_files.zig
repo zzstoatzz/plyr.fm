@@ -19,6 +19,9 @@
 //! artist's own copy could be opened when they made a track private. A track that
 //! is public again later plays a fresh copy from the artist's own server.
 //!
+//! Replaced audio past the room an artist has for it goes too, on its own clock
+//! and whatever that date says: off their list first, its files a day later.
+//!
 //! A file can be behind several tracks, by different artists, so what counts is
 //! every track that ever named it in public (`plyr_catalog.track_files`, kept by
 //! a trigger on the track projection). Each must be known not to be public: a
@@ -103,8 +106,9 @@ fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: blob_
         };
         if (proven != 0) continue;
         measure(allocator, .{ .pool = pool }, &worker) catch |err| log.err("measuring versions failed: {}", .{err});
-        if (std.c.getenv("CLOSED_FILES_GO_FROM")) |from| deleteExpired(io, allocator, store, worker.audio(), std.mem.span(from)) catch |err|
-            log.err("deleting closed files failed: {}", .{err});
+        makeRoom(.{ .pool = pool }) catch |err| log.err("dropping versions failed: {}", .{err});
+        const from = if (std.c.getenv("CLOSED_FILES_GO_FROM")) |date| std.mem.span(date) else null;
+        deleteExpired(io, allocator, store, worker.audio(), from) catch |err| log.err("deleting closed files failed: {}", .{err});
         try woken.idle(io, sweep_ms);
     }
 }
@@ -160,12 +164,17 @@ const Servers = struct {
     }
 };
 
-fn deleteExpired(io: std.Io, allocator: std.mem.Allocator, store: store_module.PostgresServedFilesStore, audio: store_module.Audio, from: []const u8) !void {
+fn deleteExpired(io: std.Io, allocator: std.mem.Allocator, store: store_module.PostgresServedFilesStore, audio: store_module.Audio, from: ?[]const u8) !void {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     for (try store.expired(arena.allocator(), from, try nowMicros(io), batch_size)) |file| {
         if (try store.delete(file, from, try nowMicros(io), audio)) log.info("deleted {s}", .{file});
     }
+}
+
+fn makeRoom(versions: PostgresTrackVersions) !void {
+    const dropped = try versions.drop(versions_module.room_bytes);
+    if (dropped != 0) log.info("{d} versions past their artists' room", .{dropped});
 }
 
 /// Asks how big the audio of new versions is, as the artist sent it.

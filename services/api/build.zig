@@ -137,6 +137,9 @@ pub fn build(b: *std.Build) void {
     root_module.addAnonymousImport("migration_0096_own_files", .{
         .root_source_file = b.path("migrations/0096_files_are_their_owners.sql"),
     });
+    root_module.addAnonymousImport("migration_0097_version_room", .{
+        .root_source_file = b.path("migrations/0097_versions_past_the_room.sql"),
+    });
     root_module.addAnonymousImport("migration_0071_legacy_audio_copies", .{
         .root_source_file = b.path("migrations/0071_add_legacy_audio_copies.sql"),
     });
