@@ -21,7 +21,7 @@ jobs:
       matrix:
         include:
           - { name: largest, size: accessibility-extra-extra-extra-large, tests: test06Under, trace: 1 }
-          - { name: largest-plain, size: accessibility-extra-extra-extra-large, tests: test06Under }
+          - { name: light, size: '', tests: test07Short, trace: 1 }
     steps:
       - uses: actions/checkout@v4
       - name: get the app

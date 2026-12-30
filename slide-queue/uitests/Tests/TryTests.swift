@@ -220,9 +220,18 @@ final class TryTests: XCTestCase {
     launch(); app.swipeUp(velocity: .slow); sleep(1)
     let at = CGPoint(x: 271, y: 354)
     let next = look(at, "play next", "under")
-    for (n, by) in [(1, CGFloat(-30)), (2, -30), (3, -60), (4, -16), (5, -30), (6, -100)] {
-      slide(at, CGPoint(x: at.x + by, y: next.midY)); sleep(1); shot("under-\(n)"); told("under \(n)")
-      check(!menuUp, "\(n): \(by) from under the menu"); closeMenu()
+    for (n, by, speed) in [(1, CGFloat(-30), CGFloat(260)), (2, -30, 60), (3, -30, 60), (4, -30, 60), (5, -30, 260), (6, -20, 40), (7, -20, 40), (8, -30, 260)] {
+      slide(at, CGPoint(x: at.x + by, y: next.midY), speed: speed); sleep(1); shot("under-\(n)"); told("under \(n)")
+      check(!menuUp, "\(n): \(by) at \(speed) from under the menu"); closeMenu()
+    }
+  }
+
+  // the same short slides with the menu nowhere near the thumb: does the app even see them?
+  func test07Short() {
+    launch(); app.swipeUp(velocity: .slow); sleep(1)
+    guard let low = row(app.frame.height * 0.62, app.frame.height * 0.78) else { check(false, "a row low on the screen"); return }
+    for (n, by, speed) in [(1, CGFloat(-30), CGFloat(260)), (2, -30, 260), (3, -30, 260), (4, -30, 60), (5, -30, 60), (6, -30, 60)] {
+      slide(low.at, CGPoint(x: low.at.x + by, y: low.at.y), speed: speed); sleep(1); told("short \(n) \(by) at \(speed)"); closeMenu()
     }
   }
 
