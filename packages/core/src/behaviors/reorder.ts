@@ -1,65 +1,73 @@
 export interface Row { top: number; height: number }
 
 /**
- * A label between two runs of rows, such as "keep playing" under up next. `at` is the first row after it; `top` is
- * where the label starts (by default right after the row above it). A row from before the label stays before it; a
- * row from after it that lands at or above `at` joins the rows before it, the way the queue's moveEntry does.
+ * A heading over a run of rows, such as an album's name in the queue. `at` is the first row after it; `top` is where it
+ * starts (by default right after the row above it). A row that lands on a heading from another run goes above it; one
+ * from the same run stays under it.
  */
+export interface Label {
+  at: number; top?: number;
+  /** A row from before this one stays before it, and a row from after it that lands at `at` joins the rows before it, the way the queue's moveEntry does. */
+  wall?: boolean;
+}
+/** A list with one heading, and that a wall. */
 export interface Split { at: number; top?: number }
 
-function splitTop(rows: Row[], split: Split) {
-  return split.top ?? rows[split.at - 1].top + rows[split.at - 1].height;
-}
+const listed = (labels: Label[] | Split): Label[] => Array.isArray(labels) ? labels : [{ ...labels, wall: true }];
+const topOf = (rows: Row[], label: Label) => label.top ?? rows[label.at - 1].top + rows[label.at - 1].height;
+const endOf = (rows: Row[], labels: Label[], index: number) => labels[index + 1]?.at ?? rows.length;
+/** Whether the row stays under this heading when it lands on the heading's first row. */
+const keeps = (rows: Row[], labels: Label[], index: number, row: number) => !labels[index].wall && row >= labels[index].at && row < endOf(rows, labels, index);
 
-/** Where a row dragged by `rawOffset` from its place would land, and the offset to draw it at. */
 const RUBBER = 0.25, RUBBER_MAX = 12;
 
-export function dragTarget(rows: Row[], from: number, rawOffset: number, split?: Split) {
+/** Where a row dragged by `rawOffset` from its place would land, and the offset to draw it at. */
+export function dragTarget(rows: Row[], from: number, rawOffset: number, headings: Label[] | Split = []) {
+  const labels = listed(headings);
   const origin = rows[from];
-  const before = !!split && from < split.at;
-  const lastRow = before ? rows[split.at - 1] : rows[rows.length - 1];
+  const wall = labels.find(label => label.wall && from < label.at);
+  const last = wall ? wall.at - 1 : rows.length - 1;
+  const lastRow = rows[last];
   const min = rows[0].top - origin.top, max = lastRow.top + lastRow.height - origin.top - origin.height;
   // past the last place it can take, the row gives a little under the finger instead of freezing
   const give = (excess: number) => Math.min(RUBBER_MAX, excess * RUBBER);
   const offset = rawOffset > max ? max + give(rawOffset - max) : rawOffset < min ? min - give(min - rawOffset) : rawOffset;
   const center = origin.top + origin.height / 2 + rawOffset;
-  const last = before ? split.at - 1 : rows.length - 1;
   let to = from;
   for (let index = 0; index < rows.length; index++) {
-    // joining the rows above a label takes passing the label, not just the first row under it
-    const middle = split && index === split.at && from > index ? splitTop(rows, split) + (rows[index].top - splitTop(rows, split)) / 2
-      : rows[index].top + rows[index].height / 2;
+    // going above a heading takes passing the heading, not just the first row under it
+    const heading = index < from ? labels.findIndex(label => label.at === index) : -1;
+    const top = heading >= 0 && !keeps(rows, labels, heading, from) ? topOf(rows, labels[heading]) : undefined;
+    const middle = top === undefined ? rows[index].top + rows[index].height / 2 : (top + rows[index].top) / 2;
     if (index < from && center <= middle) { to = index; break; }
     if (index > from && index <= last && center >= middle) to = index;
   }
   return { offset, to };
 }
 
-/** The section the label starts once `from` lands at `to`. */
-function landedSplit(split: Split | undefined, from: number, to: number) {
-  if (!split || from === to) return split?.at;
-  return from >= split.at && to <= split.at ? split.at + 1 : split.at;
-}
-
 /**
- * Where every row and the label sit once `from` lands at `to`, as offsets from where they sit now. Drawing a drag
- * with these shows exactly the list the move leaves, so letting go changes nothing on screen.
+ * Where every row and heading sit once `from` lands at `to`, as offsets from where they sit now. Drawing a drag
+ * with these shows the list the move leaves, so letting go changes nothing on screen but a heading the row may need.
  */
-export function arrange(rows: Row[], from: number, to: number, split?: Split) {
+export function arrange(rows: Row[], from: number, to: number, headings: Label[] | Split = []) {
+  const labels = listed(headings);
   const order = rows.map((_, index) => index);
   order.splice(to, 0, ...order.splice(from, 1));
-  const labelTop = split ? splitTop(rows, split) : 0;
-  const labelHeight = split ? rows[split.at].top - labelTop : 0;
-  const at = landedSplit(split, from, to);
-  const shifts = rows.map(() => 0);
-  let label = 0;
-  let y = split?.at === 0 ? labelTop : rows[0].top;
-  order.forEach((row, place) => {
-    if (place === at) { label = y - labelTop; y += labelHeight; }
+  const heights = labels.map(label => rows[label.at].top - topOf(rows, label));
+  // the row each heading is drawn over: the first of its run, wherever the dragged one went. With none left it stays over what follows.
+  const over = labels.map((label, index) => {
+    const end = endOf(rows, labels, index);
+    const left = from >= label.at && from < end && from !== to && (to < label.at || to >= end || !!label.wall && to === label.at);
+    return order.find(row => row >= label.at && row < end && !(left && row === from)) ?? (end < rows.length ? end : -1);
+  });
+  const shifts = rows.map(() => 0), moved = labels.map(() => 0);
+  let y = labels[0]?.at === 0 ? topOf(rows, labels[0]) : rows[0].top;
+  for (const row of order) {
+    for (let index = 0; index < labels.length; index++) if (over[index] === row) { moved[index] = y - topOf(rows, labels[index]); y += heights[index]; }
     shifts[row] = y - rows[row].top;
     y += rows[row].height;
-  });
-  return { shifts, label, landing: rows[from].top + shifts[from] };
+  }
+  return { shifts, labels: moved, label: moved.at(-1) ?? 0, landing: rows[from].top + shifts[from] };
 }
 
 export function autoscrollVelocity(pointerY: number, top: number, bottom: number, edge = 56, max = 14) {

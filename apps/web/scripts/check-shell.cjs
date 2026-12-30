@@ -208,7 +208,7 @@ async function queueGroups(browser, phone, scheme) {
     }
     else await dock.getByRole('button', { name: 'Queue', exact: true }).click();
     const queue = page.getByRole('region', { name: 'Queue', exact: true });
-    const upNext = queue.getByRole('region', { name: 'up next', exact: true });
+    const upNext = queue.getByRole('region', { name: 'your songs', exact: true });
     const continuation = queue.locator('section[aria-labelledby="queue-continuation"]');
     await upNext.getByRole('button', { name: `Remove ${tracks[3].metadata.title}` }).waitFor({ timeout: 3000 });
     await continuation.getByRole('button', { name: /^show \d+ more/ }).click(); await continuation.getByRole('button', { name: `Remove ${tracks[8].metadata.title}` }).waitFor(); // keep playing opens on request
@@ -218,10 +218,10 @@ async function queueGroups(browser, phone, scheme) {
 
     await upNext.getByRole('button', { name: `Move ${tracks[3].metadata.title} up` }).press('Enter'); // keyboard-only control
     await upNext.getByRole('listitem').nth(2).getByRole('link', { name: tracks[3].metadata.title, exact: true }).waitFor();
-    await queue.getByRole('button', { name: 'clear your queued tracks' }).click();
-    await upNext.waitFor({ state: 'detached' }); // nothing picked: no empty up next above keep playing
+    await queue.getByRole('button', { name: 'clear your songs' }).click();
+    await upNext.waitFor({ state: 'detached' }); // nothing picked: no empty heading above what follows
     assert.ok(await continuation.getByRole('link', { name: tracks[8].metadata.title, exact: true }).isVisible());
-    const promote = continuation.getByRole('button', { name: `Move ${tracks[2].metadata.title} into up next` });
+    const promote = continuation.getByRole('button', { name: `Move ${tracks[2].metadata.title} into your songs` });
     await promote.focus();
     await promote.press('Enter');
     const promoted = upNext.getByRole('button', { name: `Play ${tracks[2].metadata.title}`, exact: true });
@@ -383,7 +383,7 @@ async function collectionControls(browser, phone, scheme) {
     }
     const queue = page.getByRole('region', { name: 'Queue', exact: true });
     const current = queue.getByRole('region', { name: 'now playing', exact: true });
-    const picks = queue.getByRole('region', { name: 'up next', exact: true });
+    const picks = queue.getByRole('region', { name: /^from / });
     await current.getByRole('link', { name: collectionTracks[0].metadata.title, exact: true }).waitFor({ timeout: 3000 });
     await picks.getByRole('link', { name: collectionTracks[2].metadata.title, exact: true }).waitFor();
     assert.deepEqual(await picks.getByRole('link').allTextContents(), collectionTracks.slice(1).map(track => track.metadata.title));
