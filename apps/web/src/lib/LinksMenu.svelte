@@ -23,6 +23,15 @@
 		{ title: 'documentation', detail: 'docs.plyr.fm', href: 'https://docs.plyr.fm', icon: 'docs' },
 		{ title: bug.title, detail: bug.host, href: bug.href, icon: 'info' }
 	] as const;
+
+	// plyr.fm's place in the "Apps on the AT Protocol" webring. app.html carries the same links for readers without scripts
+	const ring = 'https://webring.space/go/did:plc:pbjvqaziagcyv2vqodldn5op/3n4wyjs5icr25';
+	const from = '?from=https%3A%2F%2Fplyr.fm%2F';
+	const neighbors = [
+		{ title: '← previous', href: `${ring}/prev${from}`, label: 'previous site in the webring' },
+		{ title: 'webring', href: 'https://webring.space/ring/felixs.dev/3n4wyjs5icr25', label: 'webring: Apps on the AT Protocol' },
+		{ title: 'next →', href: `${ring}/next${from}`, label: 'next site in the webring' }
+	];
 </script>
 
 <button class="icon-button trigger" type="button" aria-label="Open links menu" aria-haspopup="dialog" onclick={open}>✻</button>
@@ -60,6 +69,11 @@
 	</nav>
 	{#if totals}<p class="totals">{totals.tracks.toLocaleString()} tracks · {totals.artists.toLocaleString()} artists</p>{/if}
 	<p class="legal"><a href={resolve('/(app)/terms')} onclick={() => dialog.close()}>terms</a> · <a href={resolve('/(app)/privacy')} onclick={() => dialog.close()}>privacy</a></p>
+	<nav class="ring" aria-label="webring">
+		{#each neighbors as link (link.href)}
+			<a href={link.href} target="_blank" rel="noopener noreferrer" aria-label={link.label}>{link.title}</a>
+		{/each}
+	</nav>
 </dialog>
 
 <style>
@@ -75,6 +89,8 @@
 	small { display: block; color: var(--muted); }
 	.legal { padding: 0.3rem 0.65rem; color: var(--muted); font-size: var(--t-13-6); }
 	.legal a { color: inherit; }
+	.ring { display: flex; justify-content: space-between; margin-top: 0.3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--t-13-6); }
+	.ring a { width: auto; }
 	.totals { padding: 0.7rem 0.65rem 0.3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--t-13-6); }
 	@media (max-width: 720px), (hover: none) { .keys { display: none !important; } }
 	/* the desktop sidebar lists these itself */
