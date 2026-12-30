@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Platform, useColorScheme, useWindowDimensions } from 'react-native';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Appearance as SystemAppearance, Platform, useColorScheme, useWindowDimensions } from 'react-native';
 import { textSize } from './text-size';
 import type { PersonalPreferences } from './preference-sync';
 import { onAccent, palettes, readableAccent } from '@plyr/next-core/colors';
@@ -17,6 +17,8 @@ export function AppearanceProvider({ preferences, children }: { preferences: Per
     const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     return () => { live = false; listener.remove(); };
   }, []);
+  // the clock and battery, the keyboard and the share sheet follow the phone's theme unless told: a dark plyr.fm on a light phone had a black clock on black
+  useLayoutEffect(() => { if (Platform.OS === 'ios') SystemAppearance.setColorScheme(preferences.theme === 'system' ? 'unspecified' : preferences.theme); }, [preferences.theme]);
   const isDark = (preferences.theme === 'system' ? system : preferences.theme) === 'dark';
   const palette = isDark ? dark : light;
   const accent = useMemo(() => readableAccent(preferences.accent, [palette.background, palette.surface]), [preferences.accent, palette]);
