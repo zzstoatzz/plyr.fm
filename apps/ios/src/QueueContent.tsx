@@ -5,10 +5,10 @@ import { CaretRight, UsersPlus, Remove, Repeat, RepeatOnce as Repeat1, Shuffle, 
 import { router } from 'expo-router';
 import Slider from './Slider';
 import { useState, type ReactNode, type RefObject } from 'react';
-import { Pressable, type ScrollViewInstance, StyleSheet, View } from 'react-native';
+import { Pressable, type ScrollViewInstance, StyleSheet, Switch, View } from 'react-native';
 import type { Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
-import { canShuffle } from '@plyr/next-core/queue-state';
+import type { QueueChunk } from '@plyr/next-core/queue-state';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { artistName, Cover, Heading } from './CatalogPieces';
 import { formatDuration } from './home-state';
@@ -28,6 +28,7 @@ import { QueueStarters, QueueSuggestionStrips } from './QueueSuggestions';
 import { BLEED, HeroBackdrop } from './HeroPieces';
 import { Coachmark } from './Coachmark';
 import { markHintSeen, useHintPending } from './hints';
+import { easeLayout } from './motion';
 
 /** Now playing, up next and played tracks: the queue screen on phones and the queue panel on desktop share it. */
 export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = '/queue' }: {
@@ -49,10 +50,11 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
   const whose = (one: string) => one === did ? 'you' : faces[one]?.name ?? 'someone';
   const adder = (index: number) => { const one = adders[index]; return one ? { did: one, name: whose(one) } : undefined; };
   const upcoming = player.queue.slice(player.index + 1);
-  const picks = Math.max(0, (player.tail?.from ?? player.queue.length) - player.index - 1);
-  const continuationFrom = player.index + 1 + picks;
-  const continuationCount = player.tail ? player.queue.length - continuationFrom : 0;
-  const listEnd = player.tail && !continuationOpen && continuationCount > CONTINUATION_PREVIEW + 1 ? continuationFrom + CONTINUATION_PREVIEW : undefined;
+  // every piece of the account's queue has a heading and its own clear; a jam's queue, or one that stays on this device, is cleared whole
+  const chunks = player.chunks ?? [];
+  const last = chunks.at(-1);
+  const listEnd = last?.tail && !continuationOpen && last.end - last.at > CONTINUATION_PREVIEW + 1 ? last.at + CONTINUATION_PREVIEW : undefined;
+  const pieced = !player.privatePlayback && !player.jam && !player.live;
   const RepeatIcon = player.repeat === 'one' ? Repeat1 : Repeat;
   // The reorder hint gets its own room above the list until it is seen, so it never covers a row or shifts one mid-touch.
   const hintPending = useHintPending('queue.reorder');
@@ -94,28 +96,32 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
         {(upcoming.length > 0 || player.jam) && <View style={styles.header}>
           <Heading>up next</Heading>
           <View style={styles.actions}>
-            <IconButton label="Shuffle upcoming" disabled={!canShuffle({ entries: player.queue, index: player.index, tail: player.tail })} onPress={player.shuffle}>
+            <IconButton label="Shuffle upcoming" disabled={!player.canShuffle} onPress={player.shuffle}>
               <Shuffle size={theme.grow(20, 1.3)} color={theme.muted} />
             </IconButton>
-            <IconButton label="Clear upcoming" disabled={!(player.jam ? upcoming.length : picks)} onPress={() => setDialog('clear')}>
+            {!pieced && <IconButton label="Clear upcoming" disabled={!upcoming.length} onPress={() => setDialog('clear')}>
               <Trash size={theme.grow(20, 1.3)} color={theme.muted} />
-            </IconButton>
+            </IconButton>}
           </View>
         </View>}
         {hintPending && upcoming.length > 1 && <View style={{ minHeight: 60 * theme.scale, justifyContent: 'center', paddingBottom: 6 }}>
           <Coachmark hint="queue.reorder" />
         </View>}
         {!upcoming.length && !player.privatePlayback && !player.jam && !player.live ? <QueueStarters />
-          : upcoming.length ? <View style={styles.list}><QueueReorder queue={player.queue} keyOf={track => track.id} labelOf={track => track.metadata.title} start={player.index + 1} end={listEnd} split={player.tail ? Math.max(player.index + 1, player.tail.from) : undefined} move={(from, to) => { player.move(from, to); learned(); }} remove={index => { player.remove(index); learned(); }}
+          : upcoming.length ? <View style={styles.list}><QueueReorder queue={player.queue} keyOf={track => track.id} labelOf={track => track.metadata.title} start={player.index + 1} end={listEnd} heads={chunks.map(({ at, tail }) => ({ at, wall: !!tail }))} move={(from, to) => { player.move(from, to); learned(); }} remove={index => { player.remove(index); learned(); }}
           scrollRef={scrollRef} scrollMetrics={scrollMetrics} onDragging={onDragging}
-          renderHeader={index => player.tail && index === Math.max(player.index + 1, player.tail.from)
-            ? <View style={{ paddingTop: 10, paddingBottom: 4, paddingHorizontal: 8 }}><Copy>from {player.tail.label}</Copy></View> : null}
+          renderHeader={index => {
+            const chunk = chunks.find(({ at }) => at === index);
+            return chunk && <View style={{ paddingLeft: 8 }}>{chunk.tail === 'generated' ? <KeepPlaying />
+              : <ChunkHead chunk={chunk} clear={() => { easeLayout({ reduce: theme.reduceMotion }); player.clearChunk(chunk); }} />}</View>;
+          }}
           renderTrack={(track, index, dismiss) => <QueueTrack track={track} by={adder(index)} play={() => player.jump(index)} remove={dismiss} />} />
           {listEnd !== undefined && <Pressable accessibilityRole="button" onPress={() => setContinuationOpen(true)}
             style={({ pressed }) => [styles.more, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}>
             <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13.5 * theme.scale, fontWeight: '600' }}>show {player.queue.length - listEnd} more</Text>
           </Pressable>}</View>
           : <Copy>nothing queued. add tracks from their menus.</Copy>}
+        {pieced && last?.tail !== 'generated' && <KeepPlaying />}
       </View>
       {!player.privatePlayback && !player.jam && !player.live && <QueueSuggestionStrips />}
       {player.index > 0 && <View style={styles.section}>
@@ -129,7 +135,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
     </> : player.privatePlayback || player.jam ? <Copy>pick a track to start listening.</Copy> : <QueueStarters />}
     {dialog === 'jam' && <JamSheet close={() => setDialog(null)} returnTo={returnTo} navigate={router.push} />}
     {dialog === 'clear' && <Sheet title="clear upcoming tracks?" close={() => setDialog(null)}>
-      <Copy>{player.jam ? "the current track will keep playing." : "clear your picks. tracks from the current collection will remain."}</Copy>
+      <Copy>the current track will keep playing.</Copy>
       <View style={row}>
         <Action label="Cancel" onPress={() => setDialog(null)} />
         <Action label="Clear upcoming" primary onPress={() => { player.clear(); setDialog(null); }} />
@@ -141,6 +147,35 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
         minimumTrackTintColor={theme.accent} onSlidingComplete={(volume) => setPreferences({ volume })} />
     </Sheet>}
   </>;
+}
+
+/** What these songs arrived as, and the way to let go of just them. */
+function ChunkHead({ chunk, clear }: { chunk: QueueChunk; clear: () => void }) {
+  const theme = useAppearance();
+  const name = chunk.label === undefined ? 'your songs' : `from ${chunk.label}`, count = chunk.end - chunk.at;
+  return <View style={[styles.header, styles.chunk]}>
+    <View accessible accessibilityRole="header" accessibilityLabel={`${name}, ${count} ${count === 1 ? 'track' : 'tracks'}`} style={[styles.chunkName, theme.large && stacked.words]}>
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{name}</Text>
+      <Text style={{ color: theme.muted, opacity: 0.75, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, fontVariant: ['tabular-nums'] }}>{count}</Text>
+    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${name}`} onPress={clear} style={({ pressed }) => [styles.clear, { opacity: pressed ? 0.6 : 1 }]}>
+      <Text style={{ color: theme.accent, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: '600' }}>clear</Text>
+    </Pressable>
+  </View>;
+}
+
+function KeepPlaying() {
+  const theme = useAppearance();
+  const player = usePlayback();
+  const { setPreferences } = useAppPreferences();
+  return <View style={styles.keep}>
+    <View style={{ flex: 1, gap: 2 }}>
+      <Text style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>keep playing</Text>
+      <Text style={{ color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale }}>play more tracks when your queue ends</Text>
+    </View>
+    <Switch accessibilityLabel="keep playing" value={player.keepPlaying} thumbColor={theme.background} trackColor={{ false: theme.border, true: theme.accent }} ios_backgroundColor={theme.border}
+      onValueChange={on => { easeLayout({ reduce: theme.reduceMotion }); player.setKeepPlaying(on); setPreferences({ keepPlaying: on }); }} />
+  </View>;
 }
 
 type Adder = { did: string; name: string };
@@ -200,6 +235,11 @@ const styles = StyleSheet.create({
   // the largest text sizes leave no room beside the heading: the buttons take the next line instead of leaving the screen
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto' },
+  chunk: { paddingTop: 6 },
+  chunkName: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // the word lines up with the remove buttons under it
+  clear: { minHeight: 44, marginLeft: 'auto', paddingHorizontal: 13, justifyContent: 'center' },
+  keep: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 6, paddingRight: 13 },
   trackRow: { flexDirection: 'row', alignItems: 'center' },
   track: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, paddingHorizontal: 8 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

@@ -114,7 +114,7 @@ function HomeFeed({ onPlay, hiddenTags }: { onPlay: Play; hiddenTags: string[] }
     const heading = cell?.label && <View testID={cell.card ? 'home-tag-match' : 'home-tag-group'} style={[styles.group, { [colors.large ? 'minHeight' : 'height']: cell.card || cell.lead ? cardHeadHeight : runHeadHeight }]}>
       <Text accessibilityRole="header" style={{ color: cell.card ? colors.text : colors.muted, fontSize: 17.6 * colors.scale, fontWeight: '700' }}>{cell.label}</Text>
     </View>;
-    const row = <HomeTrackRow height={colors.large ? undefined : rowHeight} track={item} tracks={tracks} onPlay={onPlay} />;
+    const row = <HomeTrackRow height={colors.large ? undefined : rowHeight} track={item} tracks={tracks} label="latest tracks" onPlay={onPlay} />;
     return <Fold under={index >= fold}><View style={{ opacity: pending ? 0.5 : 1 }}>
       {cell?.card ? <View style={[styles.card, { borderColor: colors.line, backgroundColor: colors.accent + '12' }, cell.first && styles.cardFirst, cell.last && styles.cardLast]}>{heading}{row}</View> : <>{heading}{row}</>}
     </View></Fold>;
