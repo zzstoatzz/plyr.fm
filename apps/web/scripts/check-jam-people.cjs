@@ -13,13 +13,13 @@ const site = 'https://plyr.fm';
 const coordinator = 'https://jams.next.plyr.fm';
 const cors = { 'access-control-allow-origin': site, 'access-control-allow-headers': 'content-type,authorization', 'access-control-allow-methods': 'GET,POST,PUT,OPTIONS' };
 const ports = [5311, 5312];
-const catalog = tracks.slice(0, 3).map(track => ({ ...track, record: { ...track.record, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae' } }));
+const catalog = tracks.slice(0, Number(process.env.SONGS) || 3).map(track => ({ ...track, record: { ...track.record, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae' } }));
 
 function servers() {
   const env = { ...process.env, MODE: 'jams', INDEX_MODE: 'disabled', JAM_REDIS_URL: process.env.PLYR_ZIG_TEST_REDIS_URL || 'redis://:jam-fixture-pass@127.0.0.1:6393/0',
     TRACK_COLLECTION_NSID: 'fm.plyr.track', LIST_COLLECTION_NSID: 'fm.plyr.list', PROFILE_COLLECTION_NSID: 'fm.plyr.actor.profile', LIKE_COLLECTION_NSID: 'fm.plyr.like',
     CORS_ALLOWED_ORIGINS: site, PLC_DIRECTORY_URL: 'http://127.0.0.1:5296', JAM_TEST_MODE: '1', JAM_TEST_PDS_ORIGIN: 'http://127.0.0.1:5197' };
-  return ports.map(port => spawn(path.resolve(__dirname, '../../../services/api/zig-out/bin/plyr-backend'), [], { env: { ...env, PORT: String(port) }, stdio: 'ignore' }));
+  return ports.map(port => spawn(process.env.BACKEND || path.resolve(__dirname, '../../../services/api/zig-out/bin/plyr-backend'), [], { env: { ...env, PORT: String(port) }, stdio: 'ignore' }));
 }
 
 /** One person's browser. Everything but the jam itself is made up; the jam goes to the real server on `port`. */
@@ -51,7 +51,11 @@ async function person(browser, accounts, handle, port, view) {
     return route.fulfill({ json: { data: call === 'listTracks' ? catalog : [], has_more: false } });
   });
   const local = 'http://127.0.0.1:' + port;
-  await context.route(url => url.origin === coordinator && ['/v1/jams/join', '/v1/jams/door'].includes(url.pathname), async route => {
+  let asleep = false;
+  let going = false;
+  const connections = new Set();
+  await context.route(url => url.origin === coordinator && ['/v1/jams/join', '/v1/jams/door', '/v1/playback/join'].includes(url.pathname), async route => {
+    if (asleep) return route.abort();
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const response = await fetch(local + new URL(route.request().url()).pathname, { method: 'POST', headers: { 'content-type': 'application/json', origin: site }, body: route.request().postData() });
     await route.fulfill({ status: response.status, contentType: 'application/json', headers: cors, body: await response.text() });
@@ -64,9 +68,17 @@ async function person(browser, accounts, handle, port, view) {
     server.onmessage = event => socket.send(event.data);
     server.onclose = event => { void socket.close({ code: event.code === 1006 ? 1011 : event.code, reason: event.reason }).catch(() => {}); };
     socket.onMessage(message => { if (server.readyState === 1) server.send(message); else waiting.push(message); });
-    socket.onClose(() => server.close());
+    connections.add(server);
+    // an app that closes says why, and the server goes by it
+    socket.onClose(code => { connections.delete(server); if (going) server.close(4001); else if (code === undefined || code === 1005) server.close(); else server.close(code === 1000 || code >= 3000 ? code : 4001); });
   });
-  return { page, context, errors, async signIn(returnTo) {
+  return { page, context, errors,
+    /** The device goes to sleep: its connections end without the page saying it left, and nothing new gets through. */
+    sleep() { asleep = true; for (const connection of connections) connection.close(4001); connections.clear(); },
+    wake() { asleep = false; },
+    /** Another page in the same window. A browser tells the server the page went away, which playwright leaves out. */
+    async go(url) { going = true; await page.goto(url); going = false; },
+    async signIn(returnTo) {
     await page.goto(site + '/login?return_to=' + encodeURIComponent(returnTo));
     await authorizeFixture(page, accounts, handle);
     await page.waitForURL(site + returnTo);
@@ -106,7 +118,7 @@ async function main() {
 
     // alone on the jam's page, the first to join lands there: no note about it on top
     await host.page.keyboard.press('Escape');
-    await host.page.getByRole('button', { name: 'Open jam', exact: true }).first().click();
+    await host.page.getByRole('link', { name: /^your jam/ }).click();
     await host.page.getByText('nobody else is here yet.').waitFor();
     await host.page.evaluate(() => { window.notes = 0; new MutationObserver(() => { if (document.querySelector('.arrival')) window.notes++; }).observe(document.body, { childList: true, subtree: true }); });
     await Promise.all([guest, stranger].map(({ page }) => page.goto(link.href)));
@@ -139,6 +151,22 @@ async function main() {
     await sounding(stranger.page);
     console.log('they joined once the jam was public');
 
+    // off the jam's page, the player says you're in one, and the queue says who with and who added what
+    await guest.page.getByTestId('player-dock').getByRole('link', { name: 'jam', exact: true }).waitFor();
+    await host.page.keyboard.press('Escape');
+    await host.page.getByRole('link', { name: 'home', exact: true }).first().click();
+    const queue = host.page.locator('aside');
+    if (!await queue.getByRole('link', { name: /^your jam/ }).isVisible()) await host.page.getByTestId('player-dock').getByRole('button', { name: 'Queue', exact: true }).click();
+    await queue.getByRole('link', { name: 'your jam you, bo and cy' }).waitFor();
+    await host.page.getByTestId('player-dock').getByRole('link', { name: 'jam with bo +1' }).waitFor();
+    await guest.page.getByRole('link', { name: 'home', exact: true }).first().click();
+    await guest.page.getByTestId('home-track-row').nth(1).getByRole('button', { name: /add .* to queue/i }).click();
+    await queue.getByText('you added this').waitFor();
+    await queue.getByLabel('bo added this').waitFor();
+    await guest.page.getByTestId('player-dock').getByRole('link', { name: 'jam', exact: true }).click();
+    await guest.page.getByText('ana is hosting', { exact: true }).waitFor();
+    console.log('the queue says who is in the jam and who added each song');
+
     await host.page.keyboard.press('Escape');
     await host.page.goto(link.href);
     await host.page.getByRole('button', { name: 'back to your jam' }).click();
@@ -154,6 +182,51 @@ async function main() {
     await stranger.page.getByTestId('player-dock').getByRole('button', { name: 'Pause', exact: true }).click();
     await Promise.all([host, guest, stranger].map(({ page }) => silent(page)));
     console.log('a pause reached everyone');
+
+    const faces = (page, count, away) => page.waitForFunction(({ count, away }) => {
+      const list = document.querySelector(`ul[aria-label="${count} in this jam"]`);
+      return !!list && [...list.querySelectorAll('li')].filter(item => item.querySelector('small')?.textContent === 'away').length === away;
+    }, { count, away }, { timeout: 30_000 });
+    host.sleep();
+    await Promise.all([guest, stranger].map(({ page }) => faces(page, 3, 1)));
+    console.log('the host’s phone went to sleep: still in the jam, and away');
+    host.wake();
+    await Promise.all([host, guest, stranger].map(({ page }) => faces(page, 3, 0)));
+    console.log('it woke up: back, on another server too');
+
+    await stranger.page.getByRole('button', { name: 'leave jam' }).click();
+    await Promise.all([host, guest].map(({ page }) => faces(page, 2, 0)));
+    console.log('someone who leaves is gone, not away');
+
+    // the same account in a second window is one person, there until the last one leaves
+    const second = await guest.context.newPage();
+    await second.goto(link.origin);
+    opened.push({ page: second, errors: [] });
+    await second.getByTestId('jam-elsewhere').getByText('you’re in a jam').waitFor();
+    if (process.env.SHOTS) { await second.screenshot({ path: process.env.SHOTS + '/bare-phone.png' }); await second.setViewportSize({ width: 1280, height: 844 }); await second.waitForTimeout(500); await second.screenshot({ path: process.env.SHOTS + '/bare-desktop.png' }); await second.setViewportSize({ width: 390, height: 844 }); }
+    await second.getByRole('link', { name: 'join here' }).click();
+    await faces(second, 2, 0);
+    await second.getByRole('button', { name: 'leave jam' }).click();
+    await second.waitForTimeout(1_500);
+    assert.equal(await second.getByTestId('jam-elsewhere').count(), 0, 'nobody is asked back into the jam they just left');
+    await second.close();
+    await host.page.waitForTimeout(2_500);
+    await faces(host.page, 2, 0);
+    console.log('two windows of one account are one person, still there when one leaves');
+
+    // everyone's phone asleep: whoever is left is never told that nobody came
+    guest.sleep();
+    await faces(host.page, 2, 1);
+    assert.equal(await host.page.getByText('nobody else is here yet.').count(), 0);
+    guest.wake();
+    await faces(host.page, 2, 0);
+    // a window closed without leaving: the next one offers the jam, or a way out of it
+    await guest.go(link.origin);
+    await faces(host.page, 2, 1);
+    await guest.page.getByTestId('jam-elsewhere').getByRole('button', { name: 'leave the jam' }).click();
+    await guest.page.getByTestId('jam-elsewhere').waitFor({ state: 'detached' });
+    await host.page.getByText('nobody else is here yet.').waitFor();
+    console.log('alone only once everyone has left');
     for (const { errors } of opened) assert.deepEqual(errors, []);
   } catch (error) {
     for (const [at, { page }] of opened.entries()) await page.screenshot({ path: `/tmp/jam-people-${at}.png` }).catch(() => {});

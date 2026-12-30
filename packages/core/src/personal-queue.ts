@@ -1,7 +1,7 @@
 import { PlainError } from './plain-error.ts';
 import type { Track } from './api.ts';
 import { isPrivateTrack } from './track-access.ts';
-import { JamConnection, type JamConnectionOptions, type JamState, type JamTrack, type Pending, type PlaybackIntent } from './jam-connection.ts';
+import { JamConnection, type AccountJam, type JamConnectionOptions, type JamState, type JamTrack, type Pending, type PlaybackIntent } from './jam-connection.ts';
 import { queueCheckpoint, type QueueCheckpoint, type QueueStorage } from './queue-checkpoint.ts';
 import { mergeQueueMutations, type DurableQueueEdit, type QueueMutation } from './queue-mutation.ts';
 import * as queue from './queue-state.ts';
@@ -27,9 +27,11 @@ export interface PersonalQueueOptions {
   remote(state: JamState, force: boolean): void;
   error(message: string): void;
   connected?(state: JamState): void;
+  /** The jam the account is in, on this device or another. */
+  jam?(jam: AccountJam | undefined): void;
   /** This device's playback client, to tell whether the coordinator gave it the output. */
   client?: string;
-  connect?: Omit<JamConnectionOptions, 'onState' | 'onPhase' | 'onResult' | 'onError' | 'onClose'>;
+  connect?: Omit<JamConnectionOptions, 'onState' | 'onPhase' | 'onResult' | 'onError' | 'onClose' | 'onJam'>;
 }
 
 export class PersonalQueue {
@@ -125,6 +127,7 @@ export class PersonalQueue {
         } else void this.pump();
       },
       onClose: (code, reason, opened) => recordPlayback('queue socket closed', { code, reason: reason || undefined, opened }),
+      onJam: jam => { if (!this.closed) this.options.jam?.(jam); },
       onError: message => this.options.error(message.replaceAll('the jam', 'your queue').replaceAll('the Jam', 'your queue')),
       onResult: (command, outcome) => {
         console.info('[queue] result', { action: command.action, outcome });
@@ -141,6 +144,8 @@ export class PersonalQueue {
     });
     await this.connection.connect();
   }
+
+  leaveJam() { this.connection?.leaveJam(); }
 
   remember(tracks: Track[]) {
     if (tracks.some(isPrivateTrack)) throw new PlainError('private tracks stay in the private queue.');

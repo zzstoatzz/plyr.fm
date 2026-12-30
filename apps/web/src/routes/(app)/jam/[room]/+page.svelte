@@ -15,7 +15,7 @@
 	import JamLive from '$lib/jam/JamLive.svelte';
 	import JamInvite from '$lib/jam/JamInvite.svelte';
 	import { faces } from '$lib/account/faces.svelte';
-	import type { JamPeople } from '@plyr/next-core/jam-connection';
+	import { listening, type JamPeople } from '@plyr/next-core/jam-connection';
 	import type { Track } from '@plyr/next-core/api';
 	import Loading from '$lib/ui/Loading.svelte';
 	import PageTitle from '$lib/ui/PageTitle.svelte';
@@ -36,8 +36,8 @@
 		: account.ready && account.did && !account.jamSpace ? 'let plyr.fm join jams with this account first.'
 		: uninvited ? `this account isn’t invited yet. ask ${hostName ?? 'the host'} to let you in.`
 		: !door ? 'listen along together on plyr.fm'
-		: door.here.count > 1 ? `${door.here.count} people are listening together`
-		: door.here.count === 1 ? 'come and listen along' : 'nobody’s in here right now.');
+		: listening(door.here) > 1 ? `${listening(door.here)} people are listening together`
+		: listening(door.here) === 1 ? 'come and listen along' : 'nobody’s in here right now.');
 	// someone the host let in sees who's there and what's on before they join, kept up to date while they decide
 	$effect(() => {
 		const at = room, { did, agent, jamSpace } = account;
@@ -72,9 +72,11 @@
 			const url = new URL(page.url);
 			const slug = page.params.room;
 			const agent = account.agent;
+			// a link alone never starts a host's jam again, but one that's on is theirs to come back to
+			const back = player.jamElsewhere?.key === room?.key;
 			url.searchParams.delete('join');
 			void goto(url, { replaceState: true, keepFocus: true, noScroll: true }).then(() => {
-				if (page.params.room === slug && account.agent === agent && !host && !currentJam) void enter();
+				if (page.params.room === slug && account.agent === agent && (!host || back) && !currentJam) void enter();
 			}, () => {});
 		});
 	});

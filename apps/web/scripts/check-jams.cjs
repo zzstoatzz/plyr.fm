@@ -267,7 +267,7 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
       [240_000, ...catalog.slice(1).map(track => track.metadata.duration_seconds * 1000)], 'the first track keeps the length its audio really has');
     await guestPage.getByRole('region', { name: 'up next' }).getByRole('button', { name: 'Play ' + catalog[1].metadata.title }).click();
     await guestPage.getByRole('region', { name: 'now playing', exact: true }).getByRole('button', { name: 'Pause ' + catalog[1].metadata.title }).waitFor();
-    await guestPage.getByRole('button', { name: 'Open jam' }).click();
+    await guestPage.getByRole('link', { name: /’s jam|someone’s jam/ }).click();
     await guestPage.waitForURL(room);
     await guestPage.getByText(/is hosting$/).waitFor();
 

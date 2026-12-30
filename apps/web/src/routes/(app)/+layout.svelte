@@ -334,7 +334,7 @@
 <a class="skip" href="#main">skip to content</a>
 <input bind:this={keyboardProxy} class="keyboard-proxy" type="search" tabindex="-1" aria-hidden="true" autocomplete="off" />
 
-<div data-testid="app-frame" class="frame" class:hasPlayer={!!player.current} class:docked={queuePanelOpen} class:collapsed class:sliding>
+<div data-testid="app-frame" class="frame" class:hasPlayer={!!player.current || !!player.jamElsewhere} class:docked={queuePanelOpen} class:collapsed class:sliding>
 	<nav aria-label="Main navigation">
 		<div class="brand-row">
 			<LinksMenu onShortcuts={openShortcuts} /><a class="brand" aria-label="plyr.fm home" href="/">plyr.fm</a>
@@ -402,7 +402,7 @@
 <Toasts />
 <JamArrivals />
 <PlayRefusalToast />
-{#if player.current}
+{#if player.current || player.jamElsewhere}
 	{#await import('$lib/PlayerDock.svelte') then { default: Dock }}<Dock onQueue={toggleQueue} {queuePage} {pull} />{/await}
 {/if}
 <dialog bind:this={dialog} class="now-sheet" aria-label="Now playing" onclose={hideNowPlaying} oncancel={event => { event.preventDefault(); nowPlayingView?.dismiss(); }}>
