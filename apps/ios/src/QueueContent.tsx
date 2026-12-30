@@ -21,7 +21,8 @@ import { FaceStack } from './jam/FaceStack';
 import { JamElsewhereBar } from './jam/JamElsewhereBar';
 import { useFaces } from './account/faces';
 import { useAuth } from './auth';
-import { addedBy, jamPeople } from '@plyr/next-core/jam-words';
+import { jamPeople } from '@plyr/next-core/jam-words';
+import { entryOf } from '@plyr/next-core/jam-records';
 import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
 import { QueueReorder, type ScrollMetrics } from './QueueReorder';
 import { QueueStarters, QueueSuggestionStrips } from './QueueSuggestions';
@@ -44,7 +45,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
   const jam = player.jam;
   const { did } = useAuth();
   const here = jam?.here?.people.length ? jam.here.people : jam ? [jam.host] : [];
-  const adders = jam?.state && jam.state.queue.length === player.queue.length ? jam.state.queue.map(track => addedBy(track.key)) : [];
+  const adders = jam?.state && jam.state.queue.length === player.queue.length ? jam.state.queue.map(track => entryOf(track.key)?.did) : [];
   const faces = useFaces([...new Set([...here, ...adders.filter(one => one !== undefined)])]);
   const whose = (one: string) => one === did ? 'you' : faces[one]?.name ?? 'someone';
   const adder = (index: number) => { const one = adders[index]; return one ? { did: one, name: whose(one) } : undefined; };

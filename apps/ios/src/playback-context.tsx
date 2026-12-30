@@ -4,7 +4,7 @@ import type { Track } from '@plyr/next-core/api';
 import { playState, pressPlay, showsPause, tracksContext, type PlayContext } from '@plyr/next-core/play-context';
 import type { AccountJam, JamIntent, PersonalDevice } from '@plyr/next-core/jam-connection';
 import type { RadioStation } from '@plyr/next-core/radio';
-import type { ActiveJam } from '@plyr/next-core/jam-playback';
+import type { ActiveJam, createJamPlayback } from '@plyr/next-core/jam-playback';
 import { feedPlayingLevels } from './playing-levels';
 import { createSettler, createStableActions, createStore, type Store } from './playback-settle';
 
@@ -22,7 +22,7 @@ export interface Playback {
   waveOffJam(): void;
   canSeek: boolean;
   seekPreview?: number;
-  joinJam(input: { host: string; key: string; admit: () => Promise<{ ticket: string; websocketUrl: string }> }): void;
+  joinJam(input: Parameters<ReturnType<typeof createJamPlayback>['join']>[0]): void;
   jamCommand(intent: JamIntent): boolean;
   leaveJam(restore?: boolean): void;
   play(track: Track, collection?: Track[], label?: string): void;

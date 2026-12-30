@@ -13,7 +13,7 @@ export async function openJamSpace(space: Pick<Space, 'create' | 'invite' | 'pub
   check();
   if (guest) await space.invite(guest);
   const ref = seed.queue[seed.index];
-  await space.publish({ revision: 0, trackId: ref.id, cid: ref.cid, playing: seed.playing, positionMs: seed.positionMs, updatedAtMs: Date.now() });
+  await space.publish({ recordsVersion: seed.recordsVersion, revision: 0, trackId: ref.id, cid: ref.cid, playing: seed.playing, positionMs: seed.positionMs, updatedAtMs: Date.now() });
   check();
 }
 

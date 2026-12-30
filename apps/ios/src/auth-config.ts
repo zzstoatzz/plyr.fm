@@ -33,7 +33,7 @@ export const {
   SYNC_SCOPE,
   JAM_SCOPE_PARTS,
   hasSyncGrant,
-  hasJamGrant,
+  hasJamGrant, hasJamWriteGrant,
   BASE_SCOPE_PARTS,
   SYNC_SCOPE_PARTS,
   SCOPE_PARTS,

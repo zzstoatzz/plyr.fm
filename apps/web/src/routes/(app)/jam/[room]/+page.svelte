@@ -6,6 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { onMount, untrack } from 'svelte';
 	import { JamAccessDenied, JamNotStarted, parseJamTrackSnapshot, type InitialJam } from '@plyr/next-core/jam-space';
+	import { NEW_JAMS_RECORD } from '@plyr/next-core/jam-records';
 	import { api } from '$lib/api';
 	import { auth, login } from '$lib/auth';
 	import { jamRoomPath, parseJamRoom } from '$lib/jam-room';
@@ -27,13 +28,14 @@
 	const link = $derived(room ? jamRoomPath(room.host, room.key) : '/');
 	const joinAfterLogin = $derived(page.url.searchParams.get('join') === '1');
 	const loginReturn = $derived(link + '?join=1');
+	const allowed = $derived(account.jamSpace && (account.jamRecords || !NEW_JAMS_RECORD));
 	const host = $derived(!!room && room.host === account.did);
 	const currentJam = $derived(player.jam && player.jam.host === room?.host && player.jam.key === room.key ? player.jam : undefined);
 	const hostName = $derived(room ? faces[room.host]?.name : undefined);
 	let door = $state.raw<{ here: JamPeople; now?: Track }>();
 	let over = $state(false), uninvited = $state(false);
 	const line = $derived(over ? 'the music stopped and everyone went home.'
-		: account.ready && account.did && !account.jamSpace ? 'let plyr.fm join jams with this account first.'
+		: account.ready && account.did && !allowed ? account.jamSpace ? 'let plyr.fm save the songs you add, so everyone sees who picked them.' : 'let plyr.fm join jams with this account first.'
 		: uninvited ? `this account isn’t invited yet. ask ${hostName ?? 'the host'} to let you in.`
 		: !door ? 'listen along together on plyr.fm'
 		: listening(door.here) > 1 ? `${listening(door.here)} people are listening together`
@@ -67,7 +69,7 @@
 	});
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
 	$effect(() => {
-		if (!room || !account.did || !account.jamSpace || !joinAfterLogin || busy) return;
+		if (!room || !account.did || !allowed || !joinAfterLogin || busy) return;
 		untrack(() => {
 			const url = new URL(page.url);
 			const slug = page.params.room;
@@ -115,19 +117,19 @@
 		return {
 			space,
 			async enter(recover?: () => Promise<InitialJam>) {
-				const admit = async () => {
+				const admit = async (named?: (initial: InitialJam) => InitialJam) => {
 					checkAccount();
 					try { return await joinJam({ agent }, activeRoom.host, activeRoom.key); }
-					catch (error) { if (!recover || !(error instanceof JamNotStarted)) throw error; }
+					catch (error) { if (!recover || !named || !(error instanceof JamNotStarted)) throw error; }
 					const fallback = await recover();
 					checkAccount();
-					return joinJam({ agent }, activeRoom.host, activeRoom.key, fallback);
+					return joinJam({ agent }, activeRoom.host, activeRoom.key, named(fallback));
 				};
 				let admission = did === activeRoom.host ? undefined : await admit();
-				return player.joinJam(activeRoom, async () => {
+				return player.joinJam(activeRoom, async named => {
 					const ticket = admission;
 					admission = undefined;
-					return ticket ?? admit();
+					return ticket ?? admit(named);
 				}, check);
 			}
 		};
@@ -153,7 +155,7 @@
 					finally { source.release?.(); }
 				}
 				if (!ref) throw new PlainError('couldn’t restore the jam’s track.');
-				return { queue: [ref], index: 0, playing: snapshot.playing, positionMs: Math.min(ref.durationMs, snapshot.positionMs) };
+				return { queue: [ref], index: 0, playing: snapshot.playing, positionMs: Math.min(ref.durationMs, snapshot.positionMs), recordsVersion: snapshot.recordsVersion };
 			});
 		}, 'couldn’t join the jam. try again.');
 	}
@@ -176,10 +178,11 @@
 		<Loading label="checking sign-in" inline />
 	{:else if !account.did}
 		<a class="hero-pill primary" href={'/login?return_to=' + encodeURIComponent(loginReturn)}>sign in to join</a>
-	{:else if !account.jamSpace}
+	{:else if !allowed}
 		<button class="hero-pill primary" type="button" disabled={busy} onclick={() => run(async () => {
-			if (account.did) await login(account.did, false, joinAfterLogin ? loginReturn : link);
+			if (account.did) await login(account.did, false, host ? link : loginReturn);
 		}, 'couldn’t open sign-in. try again.')}>allow jams</button>
+		{#if account.jamSpace && !host}<button class="text-button" type="button" disabled={busy} onclick={enter}>{busy ? 'joining…' : 'just listen'}</button>{/if}
 	{:else}
 		<button class="hero-pill" class:primary={!uninvited} type="button" disabled={busy} onclick={enter}>{busy ? 'joining…' : host ? 'back to your jam' : uninvited ? 'check again' : 'join'}</button>
 	{/if}

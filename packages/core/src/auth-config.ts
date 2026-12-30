@@ -190,6 +190,13 @@ export function createAuthConfig(options: Options = {}) {
 
   // any kind of record, but only in a jam's space: who's in, who added what, and whatever a jam keeps next
   const JAM_WRITE_SCOPE = `space:${JAM_SPACE.type}?authority=*&collection=*&action=create&action=update&action=delete`;
+  function hasJamWriteGrant(scope: string): boolean {
+    return scope.split(' ').some(value => {
+      const [type, query] = value.split('?'), grant = new URLSearchParams(query);
+      return type === `space:${JAM_SPACE.type}` && grant.get('authority') === '*' && grant.getAll('collection').includes('*')
+        && ['create', 'update', 'delete'].every(action => grant.getAll('action').includes(action));
+    });
+  }
 
   function hasSyncGrant(scope: string): boolean {
     return scope.split(' ').some(value => {
@@ -285,6 +292,7 @@ export function createAuthConfig(options: Options = {}) {
     JAM_SCOPE_PARTS,
     hasSyncGrant,
     hasJamGrant,
+    hasJamWriteGrant,
     BASE_SCOPE_PARTS,
     SYNC_SCOPE_PARTS,
     SCOPE_PARTS,
