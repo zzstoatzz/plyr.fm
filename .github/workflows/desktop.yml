@@ -6,25 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  linux:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends libssl-dev libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev patchelf xdg-utils file \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-plugins-bad gstreamer1.0-pulseaudio gstreamer1.0-alsa gstreamer1.0-tools
-      - uses: oven-sh/setup-bun@v2
-      - name: build
-        working-directory: apps/desktop
-        env: { APPIMAGE_EXTRACT_AND_RUN: "1", NO_STRIP: "true" }
-        run: |
-          cargo test
-          bunx @tauri-apps/cli@2 build --bundles appimage --config '{"bundle":{"createUpdaterArtifacts":false}}'
-          mkdir out && cp target/release/bundle/appimage/*.AppImage out/plyr.fm.AppImage && sha256sum out/*
-      - uses: actions/upload-artifact@v4
-        with: { name: linux-app, path: apps/desktop/out, retention-days: 3, compression-level: 0 }
   windows:
     runs-on: windows-latest
     timeout-minutes: 40
@@ -51,6 +32,10 @@ jobs:
           "installed: $($exe.FullName)"
           Get-ItemProperty 'HKCU:/Software/Classes/fm.plyr/shell/open/command' -ErrorAction SilentlyContinue | Format-List '(default)'
           Start-Process $exe.FullName; Start-Sleep 25; Shot '1-open'
+          Add-Type 'using System;using System.Runtime.InteropServices;public class M{[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,uint x,uint y,uint d,int e);}'
+          function Click($x,$y) { [M]::SetCursorPos($x,$y) | Out-Null; Start-Sleep 1; [M]::mouse_event(2,0,0,0,0); [M]::mouse_event(4,0,0,0,0) }
+          Click 281 377; Start-Sleep 8; Shot '1b-playing'; Start-Sleep 5; Shot '1c-still-playing'
+          Get-CimInstance Win32_SoundDevice | Format-Table Name,Status
           Get-Process | Where-Object MainWindowTitle | Format-Table Name,MainWindowTitle
           Start-Process 'fm.plyr:/oauth/callback?state=probe&code=probe'; Start-Sleep 12; Shot '2-link'
           "app processes: $((Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue).Count)"
