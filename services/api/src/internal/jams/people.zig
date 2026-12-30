@@ -1,6 +1,6 @@
-//! Who is in a jam, in the order they came in. Every server vouches for the people
+//! Who is in a jam, in the order they came in, and which jam an account is in. Every server vouches for the people
 //! connected to it. Someone nobody vouches for is away `away_after_ms` later: a phone in a pocket hasn't left, so they
-//! stay in the jam until they leave it or have been away for `kept_ms`.
+//! stay in the jam until they leave it, come into another one, or have been away for `kept_ms`.
 
 const std = @import("std");
 const redis = @import("redis");
@@ -56,7 +56,7 @@ pub const People = struct {
     pub fn vouch(self: *People, arena: std.mem.Allocator, room: []const u8, here: []const []const u8) !Room {
         const live = try arena.print("plyr:next:jam-people:{s}", .{room});
         const came = try arena.print("{s}:came", .{live});
-        const head = [_][]const u8{ "EVAL", vouch_script, "3", live, came, try lookKey(arena, room), std.fmt.comptimePrint("{d}", .{away_after_ms}), std.fmt.comptimePrint("{d}", .{kept_ms}), std.fmt.comptimePrint("{d}", .{max_named - 1}), std.fmt.comptimePrint("{d}", .{look_kept_ms}) };
+        const head = [_][]const u8{ "EVAL", vouch_script, "3", live, came, try lookKey(arena, room), std.fmt.comptimePrint("{d}", .{away_after_ms}), std.fmt.comptimePrint("{d}", .{kept_ms}), std.fmt.comptimePrint("{d}", .{max_named - 1}), std.fmt.comptimePrint("{d}", .{look_kept_ms}), room };
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
         const reply = try self.ask(try std.mem.concat(arena, []const u8, &.{ &head, here }));
@@ -70,12 +70,35 @@ pub const People = struct {
         };
     }
 
+    /// Someone came in on purpose. An account is in one jam at a time, so it's no longer in the one it was away from.
+    pub fn enter(self: *People, arena: std.mem.Allocator, room: []const u8, did: []const u8) !void {
+        const live = try arena.print("plyr:next:jam-people:{s}", .{room});
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        _ = try self.ask(&.{ "EVAL", enter_script, "3", try accountKey(arena, did), live, try arena.print("{s}:came", .{live}), room, did, std.fmt.comptimePrint("{d}", .{kept_ms}), std.fmt.comptimePrint("{d}", .{away_after_ms}) });
+    }
+
     /// Someone left on purpose.
     pub fn leave(self: *People, arena: std.mem.Allocator, room: []const u8, did: []const u8) !void {
         const live = try arena.print("plyr:next:jam-people:{s}", .{room});
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
-        _ = try self.ask(&.{ "EVAL", leave_script, "2", live, try arena.print("{s}:came", .{live}), did });
+        _ = try self.ask(&.{ "EVAL", leave_script, "3", try accountKey(arena, did), live, try arena.print("{s}:came", .{live}), room, did });
+    }
+
+    /// The jam each account is in, in the order asked; null for one that isn't in any.
+    pub fn rooms(self: *People, arena: std.mem.Allocator, dids: []const []const u8) ![]const ?[]const u8 {
+        if (dids.len == 0) return &.{};
+        const command = try arena.alloc([]const u8, dids.len + 1);
+        command[0] = "MGET";
+        for (dids, command[1..]) |did, *key| key.* = try accountKey(arena, did);
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        const reply = try self.ask(command);
+        if (reply != .array or reply.array.len != dids.len) return error.InvalidRedisReply;
+        const found = try arena.alloc(?[]const u8, dids.len);
+        for (found, reply.array) |*room, value| room.* = if (try text(value)) |bytes| try arena.dupe(u8, bytes) else null;
+        return found;
     }
 
     /// The host's pick, for everyone in the room to hear at the next vouch.
@@ -84,6 +107,10 @@ pub const People = struct {
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
         _ = try self.ask(&.{ "SET", key, @tagName(look), "PX", std.fmt.comptimePrint("{d}", .{look_kept_ms}) });
+    }
+
+    fn accountKey(arena: std.mem.Allocator, did: []const u8) ![]const u8 {
+        return arena.print("plyr:next:jam-of:{s}", .{did});
     }
 
     fn lookKey(arena: std.mem.Allocator, room: []const u8) ![]const u8 {
@@ -118,19 +145,23 @@ fn names(arena: std.mem.Allocator, value: redis.Value) ![]const []const u8 {
 }
 
 // Two sorted sets of people: until when each counts as connected, and when each came in. Redis's clock decides both.
-// The third key is the host's pick, kept as long as anyone comes back within a day.
+// The third key is the host's pick, kept as long as anyone comes back within a day. Each account also has a key of its
+// own naming the jam it's in; being connected keeps that alive, and only `enter` points it at another jam.
 const vouch_script =
     \\local t = redis.call('TIME')
     \\local now = t[1] * 1000 + math.floor(t[2] / 1000)
-    \\for i = 5, #ARGV do
+    \\for i = 6, #ARGV do
     \\  redis.call('ZADD', KEYS[1], string.format('%d', now + ARGV[1]), ARGV[i])
     \\  redis.call('ZADD', KEYS[2], 'NX', string.format('%d', now), ARGV[i])
+    \\  local mine = 'plyr:next:jam-of:' .. ARGV[i]
+    \\  local at = redis.call('GET', mine)
+    \\  if not at or at == ARGV[5] then redis.call('SET', mine, ARGV[5], 'PX', ARGV[2]) end
     \\end
     \\for _, gone in ipairs(redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', string.format('%d', now - ARGV[2]))) do
     \\  redis.call('ZREM', KEYS[1], gone)
     \\  redis.call('ZREM', KEYS[2], gone)
     \\end
-    \\if #ARGV > 4 then
+    \\if #ARGV > 5 then
     \\  redis.call('PEXPIRE', KEYS[1], ARGV[1] + ARGV[2])
     \\  redis.call('PEXPIRE', KEYS[2], ARGV[1] + ARGV[2])
     \\  redis.call('PEXPIRE', KEYS[3], ARGV[4])
@@ -142,9 +173,26 @@ const vouch_script =
     \\return {redis.call('ZCARD', KEYS[2]), people, away, redis.call('GET', KEYS[3])}
 ;
 
+const enter_script =
+    \\local before = redis.call('GET', KEYS[1])
+    \\if before and before ~= ARGV[1] then
+    \\  redis.call('ZREM', 'plyr:next:jam-people:' .. before, ARGV[2])
+    \\  redis.call('ZREM', 'plyr:next:jam-people:' .. before .. ':came', ARGV[2])
+    \\end
+    \\redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[3])
+    \\local t = redis.call('TIME')
+    \\local now = t[1] * 1000 + math.floor(t[2] / 1000)
+    \\redis.call('ZADD', KEYS[2], string.format('%d', now + ARGV[4]), ARGV[2])
+    \\redis.call('ZADD', KEYS[3], 'NX', string.format('%d', now), ARGV[2])
+    \\redis.call('PEXPIRE', KEYS[2], ARGV[3] + ARGV[4])
+    \\redis.call('PEXPIRE', KEYS[3], ARGV[3] + ARGV[4])
+    \\return 1
+;
+
 const leave_script =
-    \\redis.call('ZREM', KEYS[1], ARGV[1])
-    \\redis.call('ZREM', KEYS[2], ARGV[1])
+    \\if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('DEL', KEYS[1]) end
+    \\redis.call('ZREM', KEYS[2], ARGV[2])
+    \\redis.call('ZREM', KEYS[3], ARGV[2])
     \\return 1
 ;
 
@@ -163,7 +211,7 @@ test "two servers name everyone in a jam in the order they came, and someone nob
     var random: [16]u8 = undefined;
     io.random(&random);
     const room = try a.print("integration:{x}", .{random});
-    // who is in a jam outlasts a run, so every run has its own people
+    // an account's jam is remembered past the end of a run, so every run has its own people
     const zoe = try a.print("did:plc:zoe{x}", .{random});
     const abe = try a.print("did:plc:abe{x}", .{random});
 
@@ -185,10 +233,19 @@ test "two servers name everyone in a jam in the order they came, and someone nob
     _ = try right.client.?.sendCommand(&.{ "EVAL", "local t = redis.call('TIME') return redis.call('ZADD', KEYS[1], string.format('%d', t[1] * 1000 - 60000), ARGV[1])", "1", live, zoe });
     const asleep = try right.vouch(a, room, &.{abe});
     try std.testing.expect(asleep.eql(.{ .people = both.people, .count = 2, .away = &.{zoe} }));
+    try std.testing.expectEqualStrings(room, (try right.rooms(a, &.{ zoe, "did:plc:nobody" }))[0].?);
     // she wakes up in her old place, then leaves
     try std.testing.expect(both.eql(try left.vouch(a, room, &.{zoe})));
     try left.leave(a, room, zoe);
     try std.testing.expect((try right.vouch(a, room, &.{abe})).eql(.{ .people = &.{abe}, .count = 1 }));
+    try std.testing.expectEqual(null, (try right.rooms(a, &.{zoe}))[0]);
+
+    // abe goes into another jam while a tab is still in this one: the account is in the new one, and the tab doesn't take it back
+    const other = try a.print("integration:other:{x}", .{random});
+    try left.enter(a, other, abe);
+    try std.testing.expectEqual(0, (try right.vouch(a, room, &.{})).count);
+    _ = try right.vouch(a, room, &.{abe});
+    try std.testing.expectEqualStrings(other, (try right.rooms(a, &.{abe}))[0].?);
 
     // away longer than a jam keeps anyone
     _ = try right.client.?.sendCommand(&.{ "ZADD", live, "1", abe });

@@ -40,19 +40,28 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
   const previousLoad = useRef(load);
   const unblocks = useUnblocks();
   const previousUnblocks = useRef(unblocks);
+  const returning = useRef(false);
+  // a read someone is waiting on hasn't answered: one started over it must still say if it fails
+  const awaited = useRef(false);
   useEffect(() => {
     let current = true;
+    const quiet = returning.current && !awaited.current;
+    returning.current = false;
+    awaited.current = !quiet;
     // after an unblock, what is shown stays up while the fuller answer loads
     if (previousLoad.current !== load || (!keepDataOnRetry && previousUnblocks.current === unblocks)) setResult({});
     previousLoad.current = load;
     previousUnblocks.current = unblocks;
     const timer = setTimeout(() => {
       void load().then(
-        (data) => { if (current) setResult({ data }); },
+        (data) => { if (!current) return; awaited.current = false; setResult({ data }); },
         (error: unknown) => {
           // a link that was never one of ours (400) is as gone as a deleted page: asking again can't help
           const gone = error instanceof ApiError && (error.status === 404 || error.status === 400);
-          if (current) setResult({ error: gone && error.status === 400 ? readableError(404, undefined) : errorMessage(error), gone });
+          const failed = { error: gone && error.status === 400 ? readableError(404, undefined) : errorMessage(error), gone };
+          if (!current) return;
+          awaited.current = false;
+          setResult(previous => quiet && !gone && previous.data !== undefined ? previous : failed);
         },
       );
     }, delay);
@@ -63,8 +72,11 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
   }, [load, delay, attempt, keepDataOnRetry, unblocks]);
   const data = useWithoutBlocked(result.data);
   // one identity for the hook's life: screens put retry in focus-effect deps, and a fresh one re-ran them on every render
-  const retry = useCallback(() => setAttempt((value) => value + 1), []);
-  return { ...result, data, retry };
+  const again = useCallback(() => setAttempt((value) => value + 1), []);
+  const retry = useCallback(() => { awaited.current = true; again(); }, [again]);
+  /** Reads again on coming back to the page: if that fails, what was there stays up, unless it's gone. */
+  const revisit = useCallback(() => { returning.current = true; again(); }, [again]);
+  return { ...result, data, retry, revisit };
 }
 
 export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
@@ -78,6 +90,15 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
   const done = useRef(false);
   const seen = useRef(new Set<string>());
   const depth = useRef(0);
+  // the end of the list came into view while it was being read again
+  const wanted = useRef(false);
+  // the generation of the re-read under way, if there is one
+  const rereading = useRef<number | undefined>(undefined);
+  // a re-read asked for while a page was loading, run once that lands
+  const owed = useRef(false);
+  // a re-read since a save hasn't answered yet
+  const awaited = useRef(false);
+  const rereadOwed = useRef(() => {});
   const fetchPage = useCallback(async (next?: string) => {
     if (busy.current) return;
     busy.current = true;
@@ -100,12 +121,14 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
       if (request === generation.current) {
         busy.current = false;
         setLoading(false);
+        rereadOwed.current();
       }
     }
   }, [load]);
   const reload = useCallback(() => {
     generation.current += 1;
     busy.current = false;
+    owed.current = false;
     continuation.current = undefined;
     done.current = false;
     seen.current.clear();
@@ -120,12 +143,17 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
       busy.current = false;
     };
   }, [reload]);
-  const revalidate = useCallback(async () => {
-    if (busy.current || depth.current === 0) return;
+  /** Reads every loaded page again behind what's drawn, for coming back to a list: nothing shows unless the answer differs, and a failure leaves the list as it was. `changed` says so under the list when that fails, for after a save. */
+  const revalidate = useCallback(async (changed = false) => {
+    if (changed) awaited.current = true;
+    // coming back again before a re-read lands starts it over: something may have changed since it asked
+    const again = busy.current && rereading.current === generation.current;
+    if (busy.current && !again) { owed.current = true; return; }
+    owed.current = false;
+    if (depth.current === 0) return fetchPage();
     busy.current = true;
-    const request = generation.current;
-    setLoading(true);
-    setError(undefined);
+    if (!again) wanted.current = false;
+    const request = rereading.current = ++generation.current;
     try {
       const records: T[] = [];
       const cursors = new Set<string>();
@@ -143,21 +171,26 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
       done.current = !next;
       setData(records);
       setCursor(next);
+      setError(undefined);
     } catch (failure) {
-      if (request === generation.current) setError(errorMessage(failure));
+      if (awaited.current && request === generation.current) setError(errorMessage(failure));
     } finally {
       if (request === generation.current) {
         busy.current = false;
-        setLoading(false);
+        rereading.current = undefined;
+        awaited.current = false;
+        if (wanted.current && !done.current) void fetchPage(continuation.current);
+        else setLoading(false);
       }
     }
-  }, [load]);
+  }, [load, fetchPage]);
+  rereadOwed.current = () => { if (owed.current && depth.current) void revalidate(); };
   const unblocks = useUnblocks();
   const seenUnblocks = useRef(unblocks);
   useEffect(() => {
     if (seenUnblocks.current === unblocks) return;
     seenUnblocks.current = unblocks;
-    void revalidate();
+    void revalidate(true);
   }, [unblocks, revalidate]);
   // Swap in a fresh first page without clearing what's shown; resolves to that page, or undefined if it failed.
   const refresh = useCallback(async (): Promise<T[] | undefined> => {
@@ -180,10 +213,17 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
       if (request === generation.current) {
         busy.current = false;
         setLoading(false);
+        rereadOwed.current();
       }
     }
   }, [load]);
-  const more = useCallback(() => { if (!done.current) void fetchPage(continuation.current); }, [fetchPage]);
+  const more = useCallback(() => {
+    if (done.current) return;
+    if (!busy.current) return void fetchPage(continuation.current);
+    if (rereading.current !== generation.current) return;
+    wanted.current = true;
+    setLoading(true);
+  }, [fetchPage]);
   return { data: useUnblocked(data), cursor, error, loading, reload, revalidate, refresh, more };
 }
 

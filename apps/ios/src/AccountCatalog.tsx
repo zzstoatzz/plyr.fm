@@ -59,19 +59,19 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
   const uploads = useWhole(reads.uploads, did, !likesOnly);
   const playlists = useWhole<ListSummary>(reads.playlists, did, !likesOnly);
   const visited = useRef(false);
-  const reloadLikes = likes.reload;
+  const revalidateLikes = likes.revalidate;
   const reloadAllLikes = allLikes.reload;
   const reloadUploads = uploads.reload;
   const reloadPlaylists = playlists.reload;
   useFocusEffect(useCallback(() => {
     if (visited.current) {
-      if (likesOnly) reloadLikes();
+      if (likesOnly) void revalidateLikes();
       reloadAllLikes();
       reloadUploads();
       reloadPlaylists();
     }
     visited.current = true;
-  }, [likesOnly, reloadLikes, reloadAllLikes, reloadUploads, reloadPlaylists]));
+  }, [likesOnly, revalidateLikes, reloadAllLikes, reloadUploads, reloadPlaylists]));
   const likedTracks = <>
     <TrackRows tracks={likes.data} onPlay={onPlay} />
     <Status loading={likes.loading} error={likes.error} retry={likes.more} empty={!likes.data.length ? 'no liked tracks yet.' : undefined} />

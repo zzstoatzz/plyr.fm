@@ -53,6 +53,16 @@ pub fn queueOwner(room: []const u8) ?[]const u8 {
     return if (std.mem.startsWith(u8, room, queue_prefix)) room[queue_prefix.len..] else null;
 }
 
+/// The host and key in a jam room's name.
+pub fn jamOf(room: []const u8) ?struct { host: []const u8, key: []const u8 } {
+    if (!std.mem.startsWith(u8, room, "at://")) return null;
+    var parts = std.mem.splitScalar(u8, room["at://".len..], '/');
+    const host = parts.next() orelse return null;
+    if (!std.mem.eql(u8, parts.next() orelse "", "space")) return null;
+    _ = parts.next() orelse return null;
+    return .{ .host = host, .key = parts.next() orelse return null };
+}
+
 /// A personal queue belongs to whoever proves the identity; no Space is involved.
 pub fn admitOwner(allocator: std.mem.Allocator, io: std.Io, config: Config, service: []const u8) !Admission {
     const now = std.Io.Timestamp.now(io, .real).toSeconds();
@@ -148,6 +158,13 @@ fn tokenType(a: std.mem.Allocator, token: []const u8) ![]const u8 {
     const bytes = try zat.jwt.base64UrlDecode(a, token[0..end]);
     const header = try std.json.parseFromSliceLeaky(std.json.Value, a, bytes, .{});
     return string(header, "typ") orelse return error.InvalidToken;
+}
+
+test "a jam room's name says whose it is" {
+    const jam = jamOf("at://did:plc:ann/space/fm.plyr.next.jam/k1").?;
+    try std.testing.expectEqualStrings("did:plc:ann", jam.host);
+    try std.testing.expectEqualStrings("k1", jam.key);
+    try std.testing.expectEqual(null, jamOf("queue:did:plc:ann"));
 }
 
 test "delegation token type remains distinct from service identity" {

@@ -1,3 +1,4 @@
+import { catalogChanged } from '@plyr/next-core/catalog/changes';
 import { sayFailure } from '@plyr/next-core/plain-error';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -113,7 +114,11 @@ function AccountProfileEditor({ did, rpc, handle }: { did: NonNullable<Auth['did
     setBusy(true);
     setError(undefined);
     try {
-      if (pageEdits) await page.save(pageEdits);
+      if (pageEdits) {
+        await page.save(pageEdits);
+        // this part isn't a record, so nothing else marks the profile as changed
+        catalogChanged(did, 'profile');
+      }
       if (!current()) return;
       const status = profileChanged ? await pds.saveProfile({ bio: draft.bio, displayName: name.edit, ...(draft.file !== undefined ? { avatarFile: draft.file } : {}) }, data) : 'indexed';
       if (!current()) return;
