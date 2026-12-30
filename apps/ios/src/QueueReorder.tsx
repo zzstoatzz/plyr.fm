@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { DotsSix as GripHorizontal } from './icons';
 import { Animated, PanResponder, StyleSheet, useWindowDimensions, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { GestureDetector, useCompetingGestures, usePanGesture } from 'react-native-gesture-handler';
 import { useAppearance } from './appearance';
-import { arrange, autoscrollVelocity, dragTarget, type Row, type Split } from '@plyr/next-core/behaviors/reorder';
+import { arrange, autoscrollVelocity, dragTarget, type Label, type Row } from '@plyr/next-core/behaviors/reorder';
 import { useCancelOnLeave } from './behaviors/use-cancel-on-leave';
 import { useReorderHandle } from './behaviors/use-reorder-handle';
 import { fades, leave, spring, springTiming } from './motion';
@@ -14,22 +14,22 @@ interface Drag<T> {
   queue: T[]; start: number; from: number; to: number;
   initialY: number; pointerY: number; initialScroll: number; offset: number;
   top: number; bottom: number; rows: Row[];
-  split?: Split; shifts: number[]; label: number;
+  heads: Label[]; shifts: number[];
   /** Let go: the lifted row is gliding into its place before the list takes the move. */
   settling?: boolean;
 }
 
 /** Rows that lift and move by their grip and swipe away to remove: the queue's, and any other list a person orders (an album's tracks). */
-export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, move, remove, renderTrack, renderHeader, scrollRef, scrollMetrics, onDragging, keyOf, labelOf, still }: {
+export function QueueReorder<T>({ queue: items, start, end, heads: headings = [], move, remove, renderTrack, renderHeader, scrollRef, scrollMetrics, onDragging, keyOf, labelOf, still }: {
   queue: T[]; keyOf(item: T): string; labelOf(item: T): string;
   /** A row that ignores hold and swipe for now, such as one being renamed. */
   still?(item: T): boolean; start: number; /** Rows past this index are left out (a collapsed list). */ end?: number; move(from: number, to: number): void; remove?(index: number): void;
   /** dismiss collapses the row out of the list before it is removed. */
   renderTrack(track: T, index: number, dismiss: () => void): ReactNode;
-  /** Content above a row that stays put while that row is dragged, such as a section label. */
+  /** The heading above the row at a `heads` index: it stays with the rows under it while one of them is dragged. */
   renderHeader?(index: number): ReactNode;
-  /** The index whose header splits the list in two (up next | keep playing): rows before it stay before it, a row from after it that passes it joins them. */
-  split?: number;
+  /** Where the headings are, by index, in order. Rows before a wall stay before it; one from after it that passes it joins them. */
+  heads?: { at: number; wall?: boolean }[];
   scrollRef: RefObject<ScrollViewInstance | null>; scrollMetrics: RefObject<ScrollMetrics>;
   onDragging(value: boolean): void;
 }) {
@@ -39,20 +39,26 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
   if (order.current !== items && (order.current.length !== items.length || order.current.some((item, index) => keyOf(item) !== keyOf(items[index])))) order.current = items;
   const queue = order.current;
   const { width, height } = useWindowDimensions();
-  const layouts = useRef(new Map<number, Row>());
-  const headers = useRef(new Map<number, number>());
-  // where each row and the split label are drawn while a drag rearranges them, by row offset. A new order gets fresh
+  // a row keeps its key while others come and go above it, so it moves instead of being drawn anew. the same track queued twice counts from the end.
+  const keys = useMemo(() => {
+    const seen = new Map<string, number>();
+    return queue.toReversed().map(item => { const key = keyOf(item), copy = seen.get(key) ?? 0; seen.set(key, copy + 1); return copy ? `${key}:${copy}` : key; }).reverse();
+  }, [queue]);
+  const layouts = useRef(new Map<string, Row>());
+  const headers = useRef(new Map<string, number>());
+  // where each row and heading are drawn while a drag rearranges them, by row offset. A new order gets fresh
   // zero offsets in the same render that draws it, so the old drag offsets never show on the new rows.
-  const drawn = useRef({ queue, start, rows: new Map<number, Animated.Value>(), label: new Animated.Value(0) });
-  if (drawn.current.queue !== queue || drawn.current.start !== start) drawn.current = { queue, start, rows: new Map(), label: new Animated.Value(0) };
-  const shiftOf = (offset: number) => {
-    const rows = drawn.current.rows;
-    let value = rows.get(offset);
-    if (!value) rows.set(offset, value = new Animated.Value(0));
+  const drawn = useRef({ queue, start, rows: new Map<number, Animated.Value>(), heads: new Map<number, Animated.Value>() });
+  if (drawn.current.queue !== queue || drawn.current.start !== start) drawn.current = { queue, start, rows: new Map(), heads: new Map() };
+  const valueAt = (values: Map<number, Animated.Value>, offset: number) => {
+    let value = values.get(offset);
+    if (!value) values.set(offset, value = new Animated.Value(0));
     return value;
   };
+  const shiftOf = (offset: number) => valueAt(drawn.current.rows, offset);
+  const headShiftOf = (offset: number) => valueAt(drawn.current.heads, offset);
   const rest = () => {
-    for (const value of [...drawn.current.rows.values(), drawn.current.label]) { value.stopAnimation(); value.setValue(0); }
+    for (const value of [...drawn.current.rows.values(), ...drawn.current.heads.values()]) { value.stopAnimation(); value.setValue(0); }
   };
   const active = useRef<Drag<T> | null>(null);
   const pickup = useRef(0);
@@ -94,7 +100,7 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
     if (!id) return false;
     if (theme.reduceMotion) { remove(at); return true; }
     leavingNow.current = true;
-    const collapse = new Animated.Value(layouts.current.get(offset)?.height ?? 60);
+    const collapse = new Animated.Value(layouts.current.get(keys[at])?.height ?? 60);
     setLeaving({ at, id, height: collapse, queue: from });
     springTiming(collapse, 0, 'snap', { useNativeDriver: false }).start(() => {
       leavingNow.current = false;
@@ -120,14 +126,14 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
     if (!current) return;
     if (current.queue !== latest.current.queue || current.start !== latest.current.start) { cancel(); return; }
     const rawOffset = pointerY - current.initialY + scrollMetrics.current.offset - current.initialScroll;
-    const { offset, to } = dragTarget(current.rows, current.from, rawOffset, current.split);
+    const { offset, to } = dragTarget(current.rows, current.from, rawOffset, current.heads);
     shiftOf(current.from).setValue(offset);
     if (to === current.to) { active.current = { ...current, pointerY, offset }; return; }
     void Haptics.selectionAsync().catch(() => {});
-    const plan = arrange(current.rows, current.from, to, current.split);
+    const plan = arrange(current.rows, current.from, to, current.heads);
     plan.shifts.forEach((shift, offset) => { if (offset !== current.from) spring(shiftOf(offset), shift, 'snap', { useNativeDriver: false }).start(); });
-    spring(drawn.current.label, plan.label, 'snap', { useNativeDriver: false }).start();
-    active.current = { ...current, pointerY, offset, to, shifts: plan.shifts, label: plan.label };
+    current.heads.forEach(({ at }, index) => spring(headShiftOf(at), plan.labels[index], 'snap', { useNativeDriver: false }).start());
+    active.current = { ...current, pointerY, offset, to, shifts: plan.shifts };
     setDrag(active.current);
   }
 
@@ -146,18 +152,18 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
   }
 
   function begin(index: number, pointerY: number) {
-    const rows = queue.slice(start, end).map((_, offset) => layouts.current.get(offset));
-    if (rows.some(row => !row)) return;
-    const measured = rows.flatMap(row => row ? [row] : []);
-    const at = splitIndex === undefined ? -1 : splitIndex - start;
-    const labelTop = headers.current.get(at);
-    const split = at >= 0 && at < measured.length && labelTop !== undefined && (at > 0 || measured.length > 1) ? { at, top: labelTop } : undefined;
+    const measured = keys.slice(start, end).flatMap(key => layouts.current.get(key) ?? []);
+    if (measured.length !== queue.slice(start, end).length) return;
+    const heads = headings.flatMap(({ at, wall }) => {
+      const top = headers.current.get(keys[at]);
+      return at >= start && at - start < measured.length && top !== undefined ? [{ at: at - start, top, wall }] : [];
+    });
     const request = ++pickup.current;
     scrollRef.current?.measureInWindow((_, top, __, height) => {
       if (request !== pickup.current || latest.current.queue !== queue || latest.current.start !== start) return;
       active.current = { queue, start, from: index, to: index, initialY: pointerY, pointerY,
         initialScroll: scrollMetrics.current.offset, offset: 0, rows: measured, top, bottom: top + height,
-        split, shifts: measured.map(() => 0), label: 0 };
+        heads, shifts: measured.map(() => 0) };
       setDrag(active.current);
       latest.current.onDragging(true);
       frame.current = requestAnimationFrame(autoscroll);
@@ -190,12 +196,13 @@ export function QueueReorder<T>({ queue: items, start, end, split: splitIndex, m
   return <View>
     {items.slice(start, end).map((track, offset) => {
       const lifted = drag?.from === offset;
-      const header = renderHeader?.(start + offset);
+      const key = keys[start + offset];
+      const header = headings.some(head => head.at === start + offset) ? renderHeader?.(start + offset) : null;
       const gone = leaving?.queue === queue && leaving.at === start + offset && leaving.id === keyOf(track) ? leaving : null;
-      return <Fragment key={`${keyOf(track)}:${start + offset}`}>{header ? <Animated.View
-        onLayout={event => { headers.current.set(offset, event.nativeEvent.layout.y); }}
-        style={start + offset === splitIndex ? { transform: [{ translateY: drawn.current.label }] } : undefined}>{header}</Animated.View> : null}<Animated.View onLayout={event => {
-        if (!gone) layouts.current.set(offset, { top: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height });
+      return <Fragment key={key}>{header ? <Animated.View
+        onLayout={event => { headers.current.set(key, event.nativeEvent.layout.y); }}
+        style={{ transform: [{ translateY: headShiftOf(offset) }] }}>{header}</Animated.View> : null}<Animated.View onLayout={event => {
+        if (!gone) layouts.current.set(key, { top: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height });
       }} pointerEvents={gone ? 'none' : 'auto'} style={[styles.row, gone && { height: gone.height, minHeight: 0, overflow: 'hidden', opacity: gone.height.interpolate({ inputRange: [0, 24], outputRange: [0, 1], extrapolate: 'clamp' }) }, {
         zIndex: lifted ? 2 : 0, backgroundColor: lifted ? theme.surface : 'transparent',
         borderColor: lifted ? theme.accent : 'transparent',

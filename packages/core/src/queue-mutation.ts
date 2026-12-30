@@ -1,12 +1,15 @@
 import { PlainError } from './plain-error.ts';
 import type { JamTrack, Pending } from './jam-connection.ts';
-import { MAX_QUEUE_TRACKS } from './queue-state.ts';
+import { isQueueSource, MAX_QUEUE_TRACKS, type QueueSource } from './queue-state.ts';
 import { canonicalId } from './record-ids.ts';
 
 type Reference = JamTrack & { key: string };
 export type DurableQueueEdit =
   | { action: 'enqueue'; entry: Reference }
   | { action: 'removeEntry'; entryKey: string }
+  | { action: 'removeEntries'; entryKeys: string[] }
+  /** Puts back what `removeEntries` took: `from` is what all of it came from, `tail` that it was the list being played. */
+  | { action: 'restoreEntries'; queue: Reference[]; beforeKey: string | null; from?: QueueSource; tail?: boolean }
   | { action: 'moveEntry'; entryKey: string; beforeKey: string | null }
   | { action: 'clearPicks' }
   | { action: 'shufflePicks'; queue: Reference[] }
@@ -23,20 +26,31 @@ function reference(value: unknown): Reference | null {
   if (!object(value) || !key(value.key) || typeof value.id !== 'string' || value.id.length > 2048 || !/^trk_[A-Za-z0-9._~-]+$/.test(value.id)
     || typeof value.uri !== 'string' || !value.uri.startsWith('at://') || value.uri.length > 1024 || typeof value.cid !== 'string' || value.cid.length > 128
     || typeof value.durationMs !== 'number' || !Number.isSafeInteger(value.durationMs) || value.durationMs < 0 || value.durationMs > 86400000) return null;
-  return { id: canonicalId(value.id), uri: value.uri, cid: value.cid, durationMs: value.durationMs, key: value.key };
+  return { id: canonicalId(value.id), uri: value.uri, cid: value.cid, durationMs: value.durationMs, key: value.key,
+    ...(isQueueSource(value.from) ? { from: { id: value.from.id, label: value.from.label } } : {}) };
+}
+function references(value: unknown): Reference[] | null {
+  if (!Array.isArray(value) || value.length > MAX_QUEUE_TRACKS) return null;
+  const queue: Reference[] = [];
+  for (const item of value) { const entry = reference(item); if (!entry || queue.some(previous => previous.key === entry.key)) return null; queue.push(entry); }
+  return queue;
 }
 export function durableQueueEdit(value: unknown): DurableQueueEdit | null {
   if (!object(value)) return null;
   switch (value.action) {
     case 'enqueue': { const entry = reference(value.entry); return entry ? { action: 'enqueue', entry } : null; }
     case 'removeEntry': return key(value.entryKey) ? { action: 'removeEntry', entryKey: value.entryKey } : null;
+    case 'removeEntries': return Array.isArray(value.entryKeys) && value.entryKeys.length <= MAX_QUEUE_TRACKS && value.entryKeys.every(key) ? { action: 'removeEntries', entryKeys: value.entryKeys } : null;
+    case 'restoreEntries': {
+      const queue = references(value.queue);
+      if (!queue || value.beforeKey !== null && !key(value.beforeKey) || value.from !== undefined && !isQueueSource(value.from)) return null;
+      return { action: 'restoreEntries', queue, beforeKey: value.beforeKey, ...(value.from ? { from: value.from } : {}), ...(value.tail === true ? { tail: true } : {}) };
+    }
     case 'moveEntry': return key(value.entryKey) && (value.beforeKey === null || key(value.beforeKey)) ? { action: 'moveEntry', entryKey: value.entryKey, beforeKey: value.beforeKey } : null;
     case 'clearPicks': return { action: 'clearPicks' };
     case 'shufflePicks': {
-      if (!Array.isArray(value.queue) || value.queue.length > MAX_QUEUE_TRACKS) return null;
-      const queue: Reference[] = [];
-      for (const item of value.queue) { const entry = reference(item); if (!entry || queue.some(previous => previous.key === entry.key)) return null; queue.push(entry); }
-      return { action: 'shufflePicks', queue };
+      const queue = references(value.queue);
+      return queue ? { action: 'shufflePicks', queue } : null;
     }
     case 'setRepeat': return value.repeat === 'off' || value.repeat === 'all' || value.repeat === 'one' ? { action: 'setRepeat', repeat: value.repeat } : null;
     case 'setContinuation': return typeof value.keepPlaying === 'boolean' ? { action: 'setContinuation', keepPlaying: value.keepPlaying } : null;

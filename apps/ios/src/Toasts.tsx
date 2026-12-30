@@ -59,13 +59,13 @@ function ToastCard({ item }: { item: Toast }) {
     <Icon size={theme.grow(16)} color={tint} strokeWidth={2.5} />
     {/* a long title in good news stays short; what went wrong is always said in full */}
     {item.message ? <Text maxFontSizeMultiplier={2} numberOfLines={item.type === 'success' ? 2 : undefined} style={[label, { flexShrink: 1 }]}>{item.message}</Text> : null}
-    {item.action && <Text maxFontSizeMultiplier={2} style={[label, { color: theme.accent, fontWeight: '600' }]}>{item.action.label} ›</Text>}
+    {item.action && <Text maxFontSizeMultiplier={2} style={[label, { color: theme.accent, fontWeight: '600' }]}>{item.action.label}{item.action.run ? '' : ' ›'}</Text>}
   </>;
   return <Animated.View testID="toast" role={item.type === 'error' ? 'alert' : 'status'} pointerEvents={item.action ? 'box-none' : 'none'}
     style={[glassSurface(theme), styles.card, { boxShadow: '0px 8px 28px #00000059',
       opacity: shown, transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}>
-    {item.action ? <Pressable accessibilityRole="link" accessibilityLabel={[item.message, item.action.label].filter(Boolean).join('. ')}
-      onPress={() => { const action = item.action!; toast.dismiss(item.id); if (action.url === undefined) { playerSheet.close?.(); router.navigate(action.href); } else void Linking.openURL(action.url).catch(() => toast.error('couldn’t open that link')); }}
+    {item.action ? <Pressable accessibilityRole={item.action.run ? 'button' : 'link'} accessibilityLabel={[item.message, item.action.label].filter(Boolean).join('. ')}
+      onPress={() => { const action = item.action!; toast.dismiss(item.id); if (action.run) action.run(); else if (action.url === undefined) { playerSheet.close?.(); router.navigate(action.href); } else void Linking.openURL(action.url).catch(() => toast.error('couldn’t open that link')); }}
       style={({ pressed }) => [styles.content, { opacity: pressed ? 0.7 : 1 }]}>{body}</Pressable> : <View style={styles.content}>{body}</View>}
   </Animated.View>;
 }

@@ -3,8 +3,8 @@ import { useSyncExternalStore } from 'react';
 import { toastStore, type Toast as StoredToast } from '@plyr/next-core/toast-store';
 
 export type { ToastType } from '@plyr/next-core/toast-store';
-/** an app screen by `href`, or an outside page (a store) by `url` */
-export type ToastAction = { label: string; href: Href; url?: undefined } | { label: string; url: string; href?: undefined };
+/** an app screen by `href`, an outside page (a store) by `url`, or something that happens right here */
+export type ToastAction = { label: string } & ({ href: Href; url?: undefined; run?: undefined } | { url: string; href?: undefined; run?: undefined } | { run: () => void; href?: undefined; url?: undefined });
 export type Toast = StoredToast<ToastAction>;
 
 export const toast = toastStore<ToastAction>(600);

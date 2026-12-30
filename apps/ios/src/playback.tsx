@@ -6,7 +6,7 @@ import { LoadingWatchdog } from './loading-watchdog';
 import { StoppedSound } from './stopped-sound';
 import { artistName } from '@plyr/next-core/artist-name';
 import { trackArtwork } from '@plyr/next-core/artwork';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useAudioPlayerStatus } from 'expo-audio';
 import { useOutputPlayer } from './audio-output';
@@ -36,6 +36,7 @@ import { FailureReports, reportPlaybackProblem, reportSlowGatedStart, STILL_PREP
 import { ListenBlocked } from '@plyr/next-core/listen-blocked';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
 import { streamUrl } from '@plyr/next-core/stream-url';
+import { canShuffle, queueChunks } from '@plyr/next-core/queue-state';
 import { PlaybackScope, type PlaybackSource } from './playback-context';
 
 const jamName = (jam: { host: string; key: string }) => jam.host + '~' + jam.key;
@@ -476,7 +477,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     }
     privateOutput(false);
     if (listensOnly()) return;
-    if (!jam.replaceQueue(tracks, at, true)) personal.play(track, tracks, tracks.length > 1 ? label ?? 'collection' : undefined);
+    if (!jam.replaceQueue(tracks, at, true)) personal.play(track, tracks, tracks.length > 1 ? label ?? 'your list' : undefined);
   }
 
   function visit(track: Track, seconds: number) {
@@ -645,6 +646,9 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     currentTime: personal.position(), duration: personal.duration(), error: null } : shared && personal.remote ? { ...status, duration: personal.duration() } : status;
   useEffect(() => { if (remoteOutput) setError(null); }, [personal.remote?.personal?.output?.clientId, current?.id]);
   const accountVisible = (previousAccount.current === null || previousAccount.current === auth.did) && (!privatePlayback || previousRpc.current === auth.rpc);
+  /** a jam's, or one that stays on this device: it has no pieces */
+  const ownQueue = privatePlayback || !!jam.jam || !accountVisible;
+  const chunks = useMemo(() => queueChunks(personal.state), [personal.state]);
   const value: PlaybackSource = {
     jam: accountVisible ? jam.jam : undefined,
     jamElsewhere: accountVisible ? jamElsewhere : undefined,
@@ -672,7 +676,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     joinJam: input => { if (privateMode.current) { setError('play a public track before joining a jam.'); return; } setPastJam(''); personal.suspend(); jam.join(input); },
     leaveJam: (restore = true) => { if (jam.jam) setPastJam(jamName(jam.jam)); jam.leave(false); if (restore) personal.restore(); },
     jamCommand: intent => intent.action === 'play' || intent.action === 'pause' ? jam.setPlaying(intent.action === 'play', jam.jam?.state) : jam.command(intent),
-    play, queue: accountVisible ? queue : [], current: accountVisible ? current : undefined, index: accountVisible ? index : -1, loading: shownLoading, preparing, error, status: presentationStatus, tail: privatePlayback || jam.jam || !accountVisible ? undefined : personal.state.tail, outputElsewhere: !privatePlayback && !jam.jam && personal.outputElsewhere, ...elsewhereFields, deviceQueue: !privatePlayback && personal.deviceOnly, queueError: privatePlayback || jam.jam ? undefined : personal.queueError, keepPlaying: !privatePlayback && personal.keepPlaying, setKeepPlaying: value => { if (!privateMode.current) personal.setKeepPlaying(value); }, repeat: jam.jam ? 'off' : repeat, setRepeat: value => { if (privateMode.current) setRepeat(value); else if (!jam.active()) personal.setRepeat(value); }, toggle, setPlaying, next: () => { pressed('next'); return next(); },
+    play, queue: accountVisible ? queue : [], current: accountVisible ? current : undefined, index: accountVisible ? index : -1, loading: shownLoading, preparing, error, status: presentationStatus, chunks: ownQueue ? undefined : chunks, canShuffle: canShuffle(ownQueue ? { entries: queue, index } : personal.state), outputElsewhere: !privatePlayback && !jam.jam && personal.outputElsewhere, ...elsewhereFields, deviceQueue: !privatePlayback && personal.deviceOnly, queueError: privatePlayback || jam.jam ? undefined : personal.queueError, keepPlaying: !privatePlayback && personal.keepPlaying, setKeepPlaying: value => { if (!privateMode.current) personal.setKeepPlaying(value); }, repeat: jam.jam ? 'off' : repeat, setRepeat: value => { if (privateMode.current) setRepeat(value); else if (!jam.active()) personal.setRepeat(value); }, toggle, setPlaying, next: () => { pressed('next'); return next(); },
     isPlaying: () => player.playing, pauseAtEnd: trackId => { pauseAtEnd.current = trackId; },
     pauseLocal: () => { pressed('pause'); setLockScreenSuspended(true); personal.suspend(); stopAudio(); },
     previous: () => {
@@ -696,7 +700,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     },
     enqueueAll: (tracks, label) => {
       const available = tracks.filter(track => track.record.cid && !isPrivateTrack(track));
-      if (privateMode.current) toast.info('play a public track to change queues'); else if (available.length && !listensOnly()) { toast.success(`queued ${label}`, 3000, viewQueue); if (!jam.enqueue(available)) personal.enqueueCollection(available); }
+      if (privateMode.current) toast.info('play a public track to change queues'); else if (available.length && !listensOnly()) { toast.success(`queued ${label}`, 3000, viewQueue); if (!jam.enqueue(available)) personal.enqueueCollection(available, label); }
     },
     playNext: (track) => {
       if (isPrivateTrack(track)) { if (privateMode.current && track.artist.did === auth.did) setQueue(items => [...items.slice(0, index + 1), track, ...items.slice(index + 1)]); else play(track); return; }
@@ -715,7 +719,12 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       })) return;
       personal.move(from, to);
     },
-    clear: () => { if (privateMode.current) { setQueue(items => editPrivateQueue(items, index, { action: 'clear' })); return; } if (!jam.editQueue((items, at) => ({ queue: items.slice(0, at + 1), index: at }))) personal.clear(); },
+    clear: () => { if (privateMode.current) { setQueue(items => editPrivateQueue(items, index, { action: 'clear' })); return; } jam.editQueue((items, at) => ({ queue: items.slice(0, at + 1), index: at })); },
+    clearChunk: chunk => {
+      if (ownQueue || jam.active()) return;
+      const count = chunk.end - Math.max(chunk.at, index + 1), undo = personal.clearChunk(chunk);
+      if (undo) toast.success(`cleared ${count} from ${chunk.label ?? 'your songs'}`, 6000, { label: 'undo', run: undo });
+    },
     shuffle: () => {
       if (privateMode.current) { setQueue(items => editPrivateQueue(items, index, { action: 'shuffle' })); return; }
       if (jam.editQueue((items, at) => {

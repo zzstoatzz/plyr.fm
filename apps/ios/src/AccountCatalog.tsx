@@ -73,7 +73,7 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
     visited.current = true;
   }, [likesOnly, revalidateLikes, reloadAllLikes, reloadUploads, reloadPlaylists]));
   const likedTracks = <>
-    <TrackRows tracks={likes.data} onPlay={onPlay} />
+    <TrackRows tracks={likes.data} onPlay={(track, queue) => onPlay(track, queue, 'liked tracks')} />
     <Status loading={likes.loading} error={likes.error} retry={likes.more} empty={!likes.data.length ? 'no liked tracks yet.' : undefined} />
     {likesOnly && <LoadMore more={likes.cursor} loading={likes.loading} error={likes.error} load={likes.more} />}
   </>;
@@ -95,7 +95,7 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
 }
 
 export function CollectionRows({ list, tracks, onPlay }: { list: ListDetail; tracks: Track[]; onPlay: Play }) {
-  const play: Play = (track, queue) => onPlay(track, queue, list.metadata.name ?? 'collection');
+  const play: Play = (track, queue) => onPlay(track, queue, list.metadata.name ?? list.object);
   return list.object === 'album' ? <AlbumRows tracks={tracks} onPlay={play} /> : <TrackRows tracks={tracks} onPlay={play} />;
 }
 

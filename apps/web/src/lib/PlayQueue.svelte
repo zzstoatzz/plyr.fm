@@ -12,8 +12,8 @@
 	import { player } from './player.svelte';
 	import { artistName, clock, trackHref } from './tracks';
 	import { trackArtwork } from '@plyr/next-core/artwork';
-	import { explicitEnd } from '@plyr/next-core/queue-state';
-	import { arrange, autoscrollVelocity, dragTarget, type Row, type Split } from '@plyr/next-core/behaviors/reorder';
+	import { explicitEnd, queueChunks, type QueueChunk } from '@plyr/next-core/queue-state';
+	import { arrange, autoscrollVelocity, dragTarget, type Label, type Row } from '@plyr/next-core/behaviors/reorder';
 	import Artwork from './ui/Artwork.svelte';
 	import Icon from './ui/Icon.svelte';
 	import PlayingWave from './ui/PlayingWave.svelte';
@@ -34,17 +34,29 @@
 	const queueState = $derived(player.snapshot.state);
 	const tail = $derived(player.localMode ? undefined : queueState.tail);
 	const end = $derived(tail ? Math.max(start, explicitEnd(queueState)) : player.queue.length);
-	const picks = $derived(player.queue.slice(start, end));
-	const continuation = $derived(player.queue.slice(end));
-	const nothingNext = $derived(!picks.length && !(tail && continuation.length));
+	// everything still to come, in the pieces it arrived in. a jam, or a queue that stays on this page, is one piece
+	const chunks: QueueChunk[] = $derived(!player.localMode ? queueChunks(queueState) : start < player.queue.length ? [{ at: start, end: player.queue.length }] : []);
+	/** Counted from the end, so a piece keeps its id while the ones before it play out. */
+	const ids = $derived.by(() => {
+		const seen = new Map<string, number>();
+		return chunks.toReversed().map(chunk => {
+			if (chunk.tail) return chunk.tail === 'generated' ? 'queue-keep' : 'queue-continuation';
+			const source = `queue-${!player.localMode && queueState.entries[chunk.at]?.from?.id || 'picks'}`, before = seen.get(source) ?? 0;
+			seen.set(source, before + 1);
+			return before ? `${source}-${before}` : source;
+		}).reverse();
+	});
+	/** Every piece has its own clear; a jam's queue, or one that stays on this page, is cleared whole. */
+	const pieced = $derived(!player.localMode && player.canEditPublicQueue);
+	const generated = $derived(pieced ? chunks.find(chunk => chunk.tail === 'generated') : undefined);
+	const nothingNext = $derived(!chunks.length);
 	const wash = $derived(player.current && !player.liveStation ? trackArtwork(player.current) : undefined);
-	let pickList: HTMLOListElement | undefined = $state();
-	let continuationHead: HTMLDivElement | undefined = $state();
 	// keep playing can run to dozens of tracks: show a few so the suggestions stay in reach, the rest on request
 	const continuationPreview = 5;
 	let continuationOpen = $state(false);
-	const shownContinuation = $derived(continuationOpen || continuation.length <= continuationPreview + 1 ? continuation : continuation.slice(0, continuationPreview));
-	let pendingPromotion: { key: string; opener: HTMLButtonElement } | undefined;
+	const shownEnd = (chunk: QueueChunk) => !chunk.tail || continuationOpen || chunk.end - chunk.at <= continuationPreview + 1 ? chunk.end : chunk.at + continuationPreview;
+	const called = (chunk: QueueChunk) => player.localMode ? 'up next' : chunk.label === undefined ? 'your songs' : `from ${chunk.label}`;
+	let pendingMove: string | undefined;
 
 	function key(index: number) {
 		return player.localMode ? index : queueState.entries[index]?.key ?? index;
@@ -54,7 +66,7 @@
 		return !!tail && index > start && (index === end || index === end + 1);
 	}
 
-	interface Drag { index: number; pointer: number; queue: typeof player.queue; y: number; scroll: number; offset: number; to: number; rows: Row[]; split?: Split; shifts: number[]; label: number; nodes: HTMLElement[]; from: number; scroller: HTMLElement; frame?: number; clientY: number }
+	interface Drag { index: number; pointer: number; queue: typeof player.queue; y: number; scroll: number; offset: number; to: number; rows: Row[]; heads: Label[]; shifts: number[]; labels: number[]; nodes: HTMLElement[]; from: number; scroller: HTMLElement; frame?: number; clientY: number }
 	interface Press { index: number; pointer: number; x: number; y: number; touch: boolean; node: HTMLElement; timer?: ReturnType<typeof setTimeout> }
 	let drag = $state.raw<Drag>();
 	let press: Press | undefined;
@@ -91,12 +103,13 @@
 		const gap = rects.length > 1 ? Math.max(0, rects[1].top - rects[0].bottom) : 0;
 		try { current.node.setPointerCapture(current.pointer); } catch { /* the pointer already ended */ }
 		swipe = undefined;
-		// The keep playing label splits the list: picks stay picks, and a keep playing row that passes the label joins them.
-		const at = nodes.findIndex(node => Number(node.dataset.queueIndex) >= end);
-		const label = continuationHead?.getBoundingClientRect();
-		const split = at >= 0 && label && (at > 0 || nodes.length > 1) ? { at, top: at === 0 ? label.top : undefined } : undefined;
+		// each heading goes along with the rows under it. picks stay picks; a row from the list at the end that passes its heading joins them
+		const heads = [...document.querySelectorAll<HTMLElement>('.upcoming-list [data-at]')].map((node): Label => {
+			const at = nodes.findIndex(row => Number(row.dataset.queueIndex) >= Number(node.dataset.at));
+			return { at, top: node.getBoundingClientRect().top, wall: 'tail' in node.dataset };
+		});
 		drag = { index: current.index, from, to: from, pointer: current.pointer, queue: player.queue, y: current.y, clientY: event.clientY, scroll: scroller.scrollTop, offset: 0,
-			rows: rects.map(rect => ({ top: rect.top, height: rect.height + gap })), split, shifts: nodes.map(() => 0), label: 0, nodes, scroller };
+			rows: rects.map(rect => ({ top: rect.top, height: rect.height + gap })), heads, shifts: nodes.map(() => 0), labels: heads.map(() => 0), nodes, scroller };
 		press = undefined;
 		drag.frame = requestAnimationFrame(autoscroll);
 		track(event.clientY);
@@ -116,10 +129,10 @@
 		if (!current) return;
 		if (current.queue !== player.queue) { endDrag(false); return; }
 		const raw = clientY - current.y + current.scroller.scrollTop - current.scroll;
-		const { offset, to } = dragTarget(current.rows, current.from, raw, current.split);
+		const { offset, to } = dragTarget(current.rows, current.from, raw, current.heads);
 		if (to === current.to) { drag = { ...current, offset, clientY }; return; }
 		navigator.vibrate?.(5);
-		drag = { ...current, offset, to, clientY, ...arrange(current.rows, current.from, to, current.split) };
+		drag = { ...current, offset, to, clientY, ...arrange(current.rows, current.from, to, current.heads) };
 	}
 
 	function autoscroll() {
@@ -144,22 +157,45 @@
 		suppressClickUntil = performance.now() + 350;
 		const lifted = current.nodes[current.from];
 		const { boxShadow, borderColor, backgroundColor } = getComputedStyle(lifted);
-		const before = new Map([...movable()].map(node => [name(node), node.getBoundingClientRect().top]));
-		if (apply && current.to !== current.from && player.queue === current.queue) {
+		const key = name(lifted);
+		// rows and labels glide from where the drag drew them to where the list put them, the lifted row easing back down
+		glide(() => {
+			if (!apply || current.to === current.from || player.queue !== current.queue) return;
 			const target = Number(current.nodes[current.to]?.dataset.queueIndex);
 			if (Number.isInteger(target)) { player.move(current.index, target); reorderHint.dismiss(); }
-		}
-		// rows and labels glide from where the drag drew them to where the list put them, the lifted row easing back down
+		}, (node, dy) => {
+			if (name(node) !== key) return false;
+			node.animate([{ transform: `translateY(${dy}px) scale(1.02)`, boxShadow, borderColor, backgroundColor, zIndex: 2 },
+				{ transform: 'none', boxShadow: '0 0 0 transparent', borderColor: 'transparent', backgroundColor: 'transparent', zIndex: 2 }], springAnimation('snap'));
+			return true;
+		});
+	}
+
+	/** Makes a change to the list, then lets everything that stays glide from where it was. A heading that wasn't there fades in. */
+	function glide(change: () => void, own?: (node: HTMLElement, dy: number) => boolean) {
+		const before = new Map([...movable()].map(node => [name(node), node.getBoundingClientRect().top]));
+		change();
 		void tick().then(() => {
 			if (reducedMotion()) return;
-			for (const node of movable()) {
-				const was = before.get(name(node));
-				const dy = was === undefined ? 0 : was - node.getBoundingClientRect().top;
-				if (name(node) === name(lifted)) node.animate([{ transform: `translateY(${dy}px) scale(1.02)`, boxShadow, borderColor, backgroundColor, zIndex: 2 },
-					{ transform: 'none', boxShadow: '0 0 0 transparent', borderColor: 'transparent', backgroundColor: 'transparent', zIndex: 2 }], springAnimation('snap'));
-				else if (Math.abs(dy) > 0.5) node.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], springAnimation('snap'));
+			const seen = (top: number) => top > -80 && top < innerHeight + 80;
+			const moves = [...movable()].map(node => ({ node, was: before.get(name(node)), top: node.getBoundingClientRect().top }));
+			for (const { node, was, top } of moves) {
+				if (own?.(node, was === undefined ? 0 : was - top)) continue;
+				if (was === undefined) { if (node.matches('.queue-head')) node.animate([{ opacity: 0 }, { opacity: 1 }], springAnimation('snap')); }
+				else if (Math.abs(was - top) > 0.5 && (seen(was) || seen(top))) node.animate([{ transform: `translateY(${was - top}px)` }, { transform: 'none' }], springAnimation('snap'));
 			}
 		});
+	}
+
+	async function clearChunk(chunk: QueueChunk, opener: HTMLButtonElement) {
+		const focused = document.activeElement === opener;
+		const place = [...document.querySelectorAll('.chunk-clear')].indexOf(opener);
+		glide(() => player.clearChunk(chunk));
+		await tick();
+		if (!focused || opener.isConnected) return;
+		// a keyboard goes on from the piece that took this one's place
+		const left = [...document.querySelectorAll<HTMLElement>('.chunk-clear, .keep input')];
+		left[Math.min(place, left.length - 1)]?.focus();
 	}
 
 	const movable = () => document.querySelectorAll<HTMLElement>('li.upcoming, .upcoming-list .queue-head');
@@ -172,6 +208,11 @@
 		if (at < 0) return '';
 		const y = at === current.from ? current.offset : current.shifts[at];
 		return y ? `transform: translateY(${y}px)${at === current.from ? ' scale(1.02)' : ''}` : at === current.from ? 'transform: scale(1.02)' : '';
+	}
+
+	function headShift(at?: number) {
+		const y = drag?.labels[chunks.findIndex(chunk => chunk.at === at)];
+		return y ? `transform: translateY(${y}px)` : '';
 	}
 
 	function holdScroll(node: HTMLElement) {
@@ -291,21 +332,18 @@
 
 	function moveUp(index: number, opener: HTMLButtonElement) {
 		const entryKey = key(index);
-		if (typeof entryKey === 'string' && promotes(index) && document.activeElement === opener) {
-			pendingPromotion = { key: entryKey, opener };
-		}
+		if (typeof entryKey === 'string' && document.activeElement === opener) pendingMove = entryKey;
 		player.move(index, index - 1);
 	}
 
+	// a row that moves to another piece is drawn anew, so a keyboard follows it there
 	$effect(() => {
 		const { entries } = queueState;
-		const pending = pendingPromotion;
-		if (!pending) return;
-		const index = entries.findIndex(entry => entry.key === pending.key);
-		if (index < start || index >= end) return;
-		const target = pickList?.querySelector<HTMLButtonElement>(`[data-queue-key=${CSS.escape(pending.key)}] .cover`);
-		if (document.activeElement === document.body || document.activeElement === pending.opener) target?.focus();
-		pendingPromotion = undefined;
+		const moved = pendingMove;
+		pendingMove = undefined;
+		if (!moved || !entries.some(entry => entry.key === moved) || document.activeElement !== document.body) return;
+		const row = document.querySelector(`li[data-queue-key=${CSS.escape(moved)}]`);
+		row?.querySelector<HTMLButtonElement>('.move:not(:disabled), .cover')?.focus();
 	});
 </script>
 
@@ -319,7 +357,7 @@
 			{/if}
 			{#if player.current && !player.liveStation}
 				{#if player.canShuffle}<button class="icon-button" type="button" aria-label="shuffle up next" title="shuffle up next" onclick={() => player.shuffle()}><Icon name="shuffle" size={18} /></button>{/if}
-				{#if picks.length}
+				{#if !pieced && chunks.length}
 					<button class="icon-button" type="button" aria-label="clear your queued tracks" title="clear your queued tracks" onclick={() => player.clear()}><Icon name="trash" size={18} /></button>
 				{/if}
 			{/if}
@@ -358,43 +396,37 @@
 			<QueueSuggestions empty />
 		{:else if nothingNext}
 			<p class="empty">add a track to hear it next.</p>
-		{:else}
+		{/if}
+		{#if !nothingNext || pieced}
 		<div class="upcoming-list">
-		{#if !reorderHint.seen && picks.length + continuation.length > 1}
+		{#if !reorderHint.seen && player.queue.length - start > 1}
 			<div class="hint"><Coachmark dismiss={reorderHint.dismiss} testid="queue-hint"><span class="touch">hold a track to move it, or swipe it away</span><span class="mouse">drag a track to move it</span></Coachmark></div>
 		{/if}
-		{#if picks.length}
-			<section aria-labelledby="queue-picks">
-				<div class="queue-head" id="queue-picks-head">
-					<h2 id="queue-picks">up next</h2>
-					<span class="count">{picks.length}</span>
-				</div>
-				<ol role="list" bind:this={pickList} use:holdScroll>
-					{#each picks as track, offset (key(start + offset))}
-						{@render upcoming(track, start + offset)}
-					{/each}
-				</ol>
-			</section>
-		{/if}
-		{#if tail && continuation.length}
-			<section aria-labelledby="queue-continuation">
-				<div class="queue-head" id="queue-continuation-head" bind:this={continuationHead} class:dragging={!!drag} style={drag?.label ? `transform: translateY(${drag.label}px)` : ''}>
-					<h2 id="queue-continuation">{tail.label}</h2>
-					<span class="count">{continuation.length}</span>
-				</div>
-				<ol role="list" use:holdScroll>
-					{#each shownContinuation as track, offset (key(end + offset))}
-						{@render upcoming(track, end + offset)}
-					{/each}
-				</ol>
-				{#if shownContinuation.length < continuation.length}
-					<button class="more" type="button" onclick={() => { continuationOpen = true; }}>show {continuation.length - shownContinuation.length} more <Icon name="down" size={15} /></button>
-				{/if}
+		{#each chunks as chunk, at (ids[at])}
+			{#if chunk !== generated}
+				{@const id = ids[at]}
+				<section aria-labelledby={id}>
+					<div class="queue-head" id="{id}-head" data-at={chunk.at} data-tail={chunk.tail} class:dragging={!!drag} style={headShift(chunk.at)}>
+						<h2 {id} class="truncate">{called(chunk)}</h2>
+						<span class="count">{chunk.end - chunk.at}</span>
+						{#if pieced}<button class="chunk-clear" type="button" aria-label="clear {called(chunk)}" onclick={event => void clearChunk(chunk, event.currentTarget)}>clear</button>{/if}
+					</div>
+					{@render rows(chunk)}
+				</section>
+			{/if}
+		{/each}
+		{#if pieced}
+			<section aria-labelledby="queue-keep">
+				<label class="queue-head keep" id="queue-keep-head" data-at={generated?.at} data-tail={generated?.tail} class:dragging={!!drag} style={headShift(generated?.at)}>
+					<span><strong id="queue-keep" role="heading" aria-level="2">keep playing</strong><small id="queue-keep-detail">play more tracks when your queue ends</small></span>
+					<input type="checkbox" role="switch" aria-label="keep playing" aria-describedby="queue-keep-detail" checked={player.continuesPlaying} onchange={event => { const on = event.currentTarget.checked; glide(() => player.setKeepPlaying(on)); }} />
+				</label>
+				{#if generated}{@render rows(generated)}{/if}
 			</section>
 		{/if}
 		</div>
-		{#if player.canEditPublicQueue && !player.privateMode && !player.jam}<QueueSuggestions empty={false} />{/if}
 		{/if}
+		{#if !nothingNext && player.canEditPublicQueue && !player.privateMode && !player.jam}<QueueSuggestions empty={false} />{/if}
 	{:else if player.canEditPublicQueue && !player.jam}
 		<QueueSuggestions empty />
 	{:else}
@@ -407,6 +439,18 @@
 	{#if !player.localMode && player.snapshot.queueError}<p class="state" role="status">{player.snapshot.queueError}</p>{/if}
 	{#if player.jam?.error}<p class="state" role="status">{player.jam.error}</p>{/if}
 </section>
+
+{#snippet rows(chunk: QueueChunk)}
+	{@const shown = shownEnd(chunk)}
+	<ol role="list" use:holdScroll>
+		{#each player.queue.slice(chunk.at, shown) as track, offset (key(chunk.at + offset))}
+			{@render upcoming(track, chunk.at + offset)}
+		{/each}
+	</ol>
+	{#if shown < chunk.end}
+		<button class="more" type="button" onclick={() => { continuationOpen = true; }}>show {chunk.end - shown} more <Icon name="down" size={15} /></button>
+	{/if}
+{/snippet}
 
 {#snippet upcoming(track: NonNullable<typeof player.current>, index: number)}
 	<li class="row upcoming" class:lifted={drag?.index === index} class:dragging={!!drag} style={shift(index)} data-queue-key={key(index)} data-queue-index={index}
@@ -431,7 +475,7 @@
 		{:else}<span class="subtle time">{clock(track.metadata.duration_seconds)}</span>{/if}
 		<div class="actions">
 			<span class="drag-handle" aria-hidden="true" onpointerdown={event => { event.stopPropagation(); pressStart(event, index, true); }}>⠿</span>
-			<button class="icon-button move" type="button" aria-label={promote ? `Move ${track.metadata.title} into up next` : `Move ${track.metadata.title} up`} title={promote ? 'move into up next' : 'move up'} disabled={index === start} onclick={event => moveUp(index, event.currentTarget)}><Icon name="down" size={16} /></button>
+			<button class="icon-button move" type="button" aria-label={promote ? `Move ${track.metadata.title} into your songs` : `Move ${track.metadata.title} up`} title={promote ? 'move into your songs' : 'move up'} disabled={index === start} onclick={event => moveUp(index, event.currentTarget)}><Icon name="down" size={16} /></button>
 			<button class="icon-button" type="button" aria-label={`Remove ${track.metadata.title}`} onclick={event => dismiss(index, event.currentTarget.closest('li'))}><Icon name="remove" size={16} /></button>
 		</div>
 {/snippet}
@@ -474,7 +518,22 @@
 	h1 { font-size: 1.45rem; letter-spacing: -0.03em; }
 	h2, .count { color: var(--muted); font-size: var(--t-14); font-weight: 650; }
 	h2 { margin-block-end: 0.55rem; overflow-wrap: anywhere; }
-	.count { margin-block-end: 0.55rem; font-variant-numeric: tabular-nums; }
+	.count { font-variant-numeric: tabular-nums; }
+	.upcoming-list > section { display: grid; grid-template-columns: minmax(0, 1fr); }
+	.queue-head { gap: 0.5rem; justify-content: start; min-width: 0; min-height: 1.6rem; margin-block-end: 0.38rem; }
+	.queue-head h2 { min-width: 0; margin: 0; }
+	.queue-head .count { flex: none; color: var(--faint); font-size: var(--t-12); font-weight: 500; }
+	/* as tall as a finger, without spreading the headings apart */
+	.chunk-clear { flex: none; min-height: 2.75rem; margin-block: -0.6rem; margin-inline: auto -0.6rem; padding-inline: 0.6rem; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--t-13-6); font-weight: 650; cursor: pointer; }
+	.chunk-clear:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+	.keep { justify-content: space-between; gap: 1rem; min-height: 2.75rem; cursor: pointer; }
+	.keep span { display: grid; gap: 0.12rem; min-width: 0; }
+	.keep strong { font-size: var(--t-14-4); font-weight: 650; }
+	.keep small { color: var(--muted); font-size: var(--t-12); }
+	.keep input { appearance: none; box-sizing: content-box; flex: none; width: 2.1rem; height: 1.2rem; border: 1px solid var(--faint); border-radius: 2rem; margin: 0; padding: 0.15rem; background: var(--raised); cursor: pointer; }
+	.keep input::before { content: ''; display: block; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--muted); }
+	.keep input:checked { background: var(--accent); border-color: var(--accent); }
+	.keep input:checked::before { transform: translateX(0.9rem); background: var(--on-accent); }
 	ol { display: grid; gap: 0.38rem; margin: 0; padding: 0; list-style: none; }
 	.row { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem; min-width: 0; border: 1px solid var(--line); border-radius: 0.7rem; background: var(--raised); }
 	.upcoming { position: relative; touch-action: pan-y pinch-zoom; }
@@ -507,5 +566,4 @@
 	@media (pointer: coarse) { .hint .touch { display: inline; } .hint .mouse { display: none; } }
 	.empty { color: var(--muted); margin: 0; font-size: var(--t-14); }
 	.more { justify-self: start; display: inline-flex; align-items: center; gap: 0.35rem; margin-top: 0.4rem; padding: 0.45rem 0.8rem; border: 0; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: var(--t-13-6); font-weight: 650; cursor: pointer; }
-	section[aria-labelledby='queue-continuation'] { display: grid; }
 </style>

@@ -8,7 +8,7 @@ import { ListeningSession } from '@plyr/next-core/listening-session';
 import { createPersonalPlayback, type PersonalPlaybackTarget } from '@plyr/next-core/personal-playback';
 import { createQueueAdmission } from '@plyr/next-core/personal-queue-join';
 import { deviceLabel } from '@plyr/next-core/device-label';
-import { canShuffle } from '@plyr/next-core/queue-state';
+import { canShuffle, type QueueChunk } from '@plyr/next-core/queue-state';
 import { keepPlayingSource } from '@plyr/next-core/keep-playing';
 import { blockedSet } from './blocked-accounts';
 import type { createJamPlayback, ActiveJam } from '@plyr/next-core/jam-playback';
@@ -723,13 +723,13 @@ class Player {
 	#sayQueued(words: string) {
 		toast.add(words, 'success', 3000, { label: 'view queue', run: () => { this.queueRequest++; } });
 	}
-	/** `label` names it in a toast; leave it out where the queue itself is on screen */
-	enqueueCollection(tracks: Track[], label?: string) {
+	/** `label` names it in the queue. quiet: the queue itself is on screen, so skip the toast */
+	enqueueCollection(tracks: Track[], label: string, quiet = false) {
 		if (!this.canEditPublicQueue) return;
 		const available = tracks.filter(track => track.record.cid && !isPrivateTrack(track));
 		if (this.#listensOnly()) return;
-		if (!this.#jam?.enqueue(available)) this.#model.enqueueCollection(available);
-		if (label && available.length) this.#sayQueued(`queued ${label}`);
+		if (!this.#jam?.enqueue(available)) this.#model.enqueueCollection(available, label);
+		if (!quiet && available.length) this.#sayQueued(`queued ${label}`);
 	}
 	remove(index: number) {
 		if (this.liveStation) return;
@@ -746,14 +746,20 @@ class Player {
 		if (this.privateMode) this.queue = editPrivateQueue(this.queue, this.index, { action: 'move', from, to });
 		else this.#model.move(from, to);
 	}
+	/** A jam's queue, or one that stays on this page. The account's queue is cleared a piece at a time. */
 	clear() {
 		if (this.liveStation) return;
 		if (this.#jam?.editQueue((items, index) => ({ queue: items.slice(0, index + 1), index }))) return;
 		if (this.privateMode) this.queue = editPrivateQueue(this.queue, this.index, { action: 'clear' });
-		else this.#model.clear();
+	}
+	clearChunk(chunk: QueueChunk) {
+		if (this.liveStation || this.localMode) return;
+		const count = chunk.end - Math.max(chunk.at, this.index + 1);
+		const undo = this.#model.clearChunk(chunk);
+		if (undo) toast.add(`cleared ${count} from ${chunk.label ?? 'your songs'}`, 'success', 6000, { label: 'undo', run: undo, stays: true });
 	}
 	get canShuffle() {
-		return !this.liveStation && canShuffle({ entries: this.queue, index: this.index, tail: this.localMode ? undefined : this.snapshot.state.tail });
+		return !this.liveStation && canShuffle(this.localMode ? { entries: this.queue, index: this.index } : this.snapshot.state);
 	}
 	shuffle() {
 		if (this.liveStation) return;

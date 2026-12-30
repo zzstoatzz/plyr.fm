@@ -3,6 +3,7 @@ import type { useAudioPlayerStatus } from 'expo-audio';
 import type { Track } from '@plyr/next-core/api';
 import { playState, pressPlay, showsPause, tracksContext, type PlayContext } from '@plyr/next-core/play-context';
 import type { AccountJam, JamIntent, PersonalDevice } from '@plyr/next-core/jam-connection';
+import type { QueueChunk } from '@plyr/next-core/queue-state';
 import type { RadioStation } from '@plyr/next-core/radio';
 import type { ActiveJam, createJamPlayback } from '@plyr/next-core/jam-playback';
 import { feedPlayingLevels } from './playing-levels';
@@ -26,7 +27,9 @@ export interface Playback {
   jamCommand(intent: JamIntent): boolean;
   leaveJam(restore?: boolean): void;
   play(track: Track, collection?: Track[], label?: string): void;
-  tail?: import('@plyr/next-core/queue-state').QueueTail;
+  /** What is still to come on the account's queue, in the pieces it arrived in. Unset in a jam and for a queue that stays on this device. */
+  chunks?: QueueChunk[];
+  canShuffle: boolean;
   outputElsewhere: boolean;
   /** The other open device that holds the sound, playing or paused. */
   elsewhere?: { clientId: string; label: string; playing: boolean };
@@ -75,7 +78,10 @@ export interface Playback {
   playNext(track: Track): void;
   remove(index: number): void;
   move(from: number, to: number): void;
+  /** Clears all that's to come, in a jam or a queue that stays on this device. */
   clear(): void;
+  /** Clears one piece of the account's queue, with a way back. */
+  clearChunk(chunk: QueueChunk): void;
   shuffle(): void;
 }
 

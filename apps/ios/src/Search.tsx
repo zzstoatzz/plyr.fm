@@ -164,7 +164,7 @@ function Suggestions({ onPlay, recent, pick, clear }: { onPlay: Play; recent: st
       </Pressable>)}
     </View>}
     <View style={styles.sectionHead}><Heading>top tracks</Heading><Copy>past month</Copy></View>
-    <View>{top?.map(track => <HomeTrackRow key={track.id} track={track} tracks={top} onPlay={onPlay} returnTo="/search" />)}</View>
+    <View>{top?.map(track => <HomeTrackRow key={track.id} track={track} tracks={top} label="top tracks" onPlay={onPlay} returnTo="/search" />)}</View>
     <Status loading={!chart.data && !chart.error} error={chart.error} retry={chart.retry} empty={chart.data?.length === 0 ? 'nothing liked this month yet' : undefined} />
     {artists.length > 0 && <View testID="search-artists" style={{ gap: 8 }}>
       <Heading>artists to explore</Heading>
