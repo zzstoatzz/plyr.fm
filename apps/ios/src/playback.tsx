@@ -436,11 +436,12 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     const heard = accounting.listen();
     // asked beside the tries: with the connection gone the answer can take half a minute
     void personal.brokeOff(place.seconds).then(followed => { if (followed && broken.current === place) pickUp.stop(); });
+    const waits = setInterval(() => { if (broken.current === place && here()) watchdog.moving(); }, 5_000); // the longest wait outlasts the watchdog
     await pickUp.start(track.id, place.seconds, {
       wanted: () => here() && wantsAudio.current,
       waiting: () => { placed(); show(); },
-      load: async last => {
-        const loading = load(tracks, at, false, true, !last);
+      load: async () => {
+        const loading = load(tracks, at, false, true, true);
         request = place.request = sequence.current; // `load` takes its number before it waits for anything
         show();
         const loaded = await loading;
@@ -455,8 +456,12 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         if (here() && wantsAudio.current) { recordPlayback('picked up', { request, position: place.seconds }); startAudio(); sendKeptProblems(); }
       },
       giveUp: () => { if (here()) { setResolving(false); setPendingSeek(null); setError(message); } },
-      dropped: () => { if (here()) { setResolving(false); setStarting(null); } },
-    });
+      dropped: () => {
+        if (!here()) return;
+        placed(); setResolving(false); setStarting(null);
+        if (player.isLoaded) void seekShown(place.seconds).catch(() => {}); // paused as it came back: play goes on from there
+      },
+    }).finally(() => clearInterval(waits));
   }
 
   /** Loads again a source that failed after its caller moved on, and leaves it as the listener has it by then. */
