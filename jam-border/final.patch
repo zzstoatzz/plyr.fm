@@ -36,7 +36,7 @@ index e3d6e79f..eb4b71aa 100644
    /** Called once the image is fully visible, or once every rendition failed and the placeholder shows. */
    onSettle?: () => void;
 diff --git a/apps/ios/src/GlassTabBar.tsx b/apps/ios/src/GlassTabBar.tsx
-index fb5af4c1..e8e8d71b 100644
+index fb5af4c1..41f6cdd4 100644
 --- a/apps/ios/src/GlassTabBar.tsx
 +++ b/apps/ios/src/GlassTabBar.tsx
 @@ -10,7 +10,8 @@ import { trackArtwork } from '@plyr/next-core/artwork';
@@ -67,7 +67,15 @@ index fb5af4c1..e8e8d71b 100644
  
    const drawings = useWornPack()?.icons;
    const drawn = (job: SwappableIcon) => drawings?.[job] && { picture: drawings[job].src, tinted: !!drawings[job].shape };
-@@ -128,13 +131,14 @@ function TuckingPlayer({ tuck, tucked, wide, below }: { tuck: SharedValue<number
+@@ -116,6 +119,7 @@ function TuckingPlayer({ tuck, tucked, wide, below }: { tuck: SharedValue<number
+     if (!playerSheet.modal) playerSheet.translation.setValue(playerSheet.dockTop);
+     return () => { playerSheet.disc = null; playerSheet.dockTop = undefined; };
+   }, [present, tucked, below, height]);
++  const knobs = useKnobs();
+   if (!track) return null;
+   const jamming = !!(player.jam || player.jamElsewhere);
+   return <Glass isInteractive glassEffectStyle="regular" colorScheme={theme.dark ? 'dark' : 'light'} style={[{ position: 'absolute', height: PLAYER, borderRadius: PLAYER / 2 }, shape]}>
+@@ -128,13 +132,14 @@ function TuckingPlayer({ tuck, tucked, wide, below }: { tuck: SharedValue<number
          <ProgressRing inset={jamming ? 3 : 2} />
        </Pressable>
      </Reanimated.View>
@@ -83,7 +91,7 @@ index fb5af4c1..e8e8d71b 100644
    const breath = useSharedValue(1);
    useEffect(() => {
      if (theme.reduceMotion) { breath.value = 1; return; }
-@@ -143,7 +147,7 @@ function JamGlow() {
+@@ -143,7 +148,7 @@ function JamGlow() {
    }, [breath, theme.reduceMotion]);
    const glow = useAnimatedStyle(() => ({ opacity: breath.value }));
    return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
