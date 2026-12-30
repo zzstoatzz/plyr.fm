@@ -51,10 +51,8 @@ try {
   await editor.getByLabel('audio file', { exact: true }).setInputFiles(flac('first.flac', 8));
   await editor.getByRole('textbox', { name: 'title', exact: true }).fill(title);
   await page.getByRole('button', { name: 'upload', exact: true }).click();
-  await page.waitForURL('**/portal', { timeout: 90_000 });
-  const tile = page.getByRole('link', { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(,|$)`) }).first();
-  await tile.waitFor({ timeout: 120_000 });
-  await tile.click();
+  // the upload finishes on this page, with a link to the track
+  await page.locator('main').getByRole('link', { name: 'open', exact: true }).click({ timeout: 180_000 });
   await page.waitForURL(/\/track\/trk_/, { timeout: 60_000 });
   address = page.url().replace(/#.*$/, '');
   const [, plc, rkey] = /trk_([a-z2-7]{24})\.([^/?#]+)/.exec(address);
