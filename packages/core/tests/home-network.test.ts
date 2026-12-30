@@ -19,6 +19,19 @@ test('pagination failure never returns a partial graph', async () => {
   await assert.rejects(readFollows('did:plc:me', new AbortController().signal, request), /could not load/);
 });
 
+test('an account Bluesky has never seen follows nobody', async () => {
+  const request: typeof fetch = async () => Response.json({ error: 'InvalidRequest', message: 'Actor not found: did:plc:me' }, { status: 400 });
+  assert.deepEqual(await readFollows('did:plc:me', new AbortController().signal, request), []);
+});
+
+test('any other refusal is still a failure', async () => {
+  for (const answer of [
+    () => Response.json({ error: 'InvalidRequest', message: 'Invalid AT identifier' }, { status: 400 }),
+    () => new Response('not json', { status: 400 }),
+    () => Response.json({ message: 'Actor not found' }, { status: 502 })
+  ]) await assert.rejects(readFollows('did:plc:me', new AbortController().signal, async () => answer()), /could not load/);
+});
+
 test('repeated cursor is rejected rather than looping', async () => {
   const request: typeof fetch = async () => Response.json({ follows: [], cursor: 'same' });
   await assert.rejects(readFollows('did:plc:me', new AbortController().signal, request), /did not advance/);

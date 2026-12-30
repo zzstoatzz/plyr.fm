@@ -1,6 +1,6 @@
 // Holds the mouse wheel down on the desktop home so latest keeps loading pages, and records where the rail
-// is on every frame, with a video. RAIL_SITE=live drives https://plyr.fm as it is; otherwise it drives
-// this build, fed by the live catalog (api.plyr.fm fetched from here, so the origin does not matter).
+// is on every frame. It drives this build with made-up tracks and needs no network; RAIL_SITE=live drives
+// https://plyr.fm as it is, with a video, for looking into it by hand.
 // With RAIL_STRICT=1 it fails when the rail moves at all once it has pinned.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -15,22 +15,30 @@ const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-home-rail-scroll';
 const pages = Number(process.env.RAIL_PAGES || 4);
 await mkdir(output, { recursive: true });
 
-let origin = 'https://plyr.fm';
-let close = () => {};
-if (!live) {
-  const fixture = require('./fixture-catalog.cjs');
-  origin = await fixture.serve();
-  close = fixture.close;
-}
+const fixture = require('./fixture-catalog.cjs');
+const { method } = require('./xrpc-fixture.cjs');
+const origin = live ? 'https://plyr.fm' : await fixture.serve();
 
 const browser = await chromium.launch();
 try {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark', recordVideo: { dir: output, size: { width: 1440, height: 900 } } });
-  if (!live) await context.route('https://api.plyr.fm/**', async route => {
-    const response = await route.fetch();
-    await route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': '*' } });
-  });
-  const page = await context.newPage();
+  const size = { width: 1440, height: 900 };
+  let context, page;
+  if (live) {
+    context = await browser.newContext({ viewport: size, colorScheme: 'dark', recordVideo: { dir: output, size } });
+    page = await context.newPage();
+  } else {
+    ({ context, page } = await fixture.setup(browser, size.width, size.height));
+    // latest never runs out: every page is 24 more of the fixture's tracks under their own ids
+    await page.route(url => url.hostname === 'api.plyr.fm' && method(url) === 'listTracks', route => {
+      const start = Number(new URL(route.request().url()).searchParams.get('cursor') ?? 0);
+      const data = Array.from({ length: 24 }, (_, row) => {
+        const track = fixture.tracks[(start + row) % fixture.tracks.length], rkey = `row${start + row}`;
+        const uri = track.record.uri.replace(/[^/]+$/, rkey);
+        return { ...track, id: 'trk_' + Buffer.from(uri).toString('base64url'), record: { ...track.record, uri, rkey } };
+      });
+      return route.fulfill({ json: { object: 'list', data, has_more: true, next_cursor: String(start + 24) } });
+    });
+  }
   await page.goto(origin + '/');
   const rows = page.getByTestId('home-track-row');
   await rows.first().waitFor({ timeout: 20_000 });
@@ -55,7 +63,7 @@ try {
   await page.waitForTimeout(2000);
   const frames = await page.evaluate(() => { cancelAnimationFrame(window.__railFrame); return window.__railFrames; });
   await context.close();
-  await rename(await page.video().path(), path.join(output, `home-rail-scroll-${label}.webm`));
+  if (live) await rename(await page.video().path(), path.join(output, `home-rail-scroll-${label}.webm`));
   await writeFile(path.join(output, `home-rail-scroll-${label}.json`), JSON.stringify(frames));
 
   // pinned = the rail's bottom has come up onto the screen; from then on it should not move
@@ -76,5 +84,5 @@ try {
   if (process.env.RAIL_STRICT === '1') assert.ok(drift <= 0.5, `the pinned rail holds still across ${loads} page loads (moved ${drift.toFixed(1)}px)`);
 } finally {
   await browser.close();
-  close();
+  if (!live) fixture.close();
 }

@@ -21,6 +21,13 @@ function parseFollows(value: unknown): { follows: Follow[]; cursor?: string } {
   return { follows, cursor: 'cursor' in value && typeof value.cursor === 'string' ? value.cursor : undefined };
 }
 
+/** Bluesky answers 400 for an account it has never seen, which is a normal account here: it follows nobody. The error code is the general one, so only the message tells. */
+async function unknownToBluesky(response: Response): Promise<boolean> {
+  if (response.status !== 400) return false;
+  const body = await response.json().catch(() => null) as { message?: unknown } | null;
+  return typeof body?.message === 'string' && body.message.startsWith('Actor not found');
+}
+
 export async function readFollows(actor: string, signal: AbortSignal, request: typeof fetch = fetch, onPage?: (page: Follow[]) => void): Promise<Follow[]> {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -37,6 +44,7 @@ export async function readFollows(actor: string, signal: AbortSignal, request: t
       url.searchParams.set('limit', '100');
       if (cursor) url.searchParams.set('cursor', cursor);
       const response = await request(url, { signal: controller.signal });
+      if (!cursor && await unknownToBluesky(response)) return [];
       if (!response.ok) throw new PlainError('could not load artists you know.');
       const result = parseFollows(await response.json());
       for (const follow of result.follows) follows.set(follow.did, follow);

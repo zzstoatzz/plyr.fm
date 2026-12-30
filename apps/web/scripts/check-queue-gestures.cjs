@@ -99,6 +99,24 @@ async function desktop(browser, origin) {
   await hint.waitFor({ state: 'detached' });
   assert.ok(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('hints:seen:') && localStorage.getItem(key).includes('queue.reorder'))), 'got it is remembered on this device');
 
+  // the wheel over the queue stays with the queue: not when it is too short to scroll, not once it reaches its end
+  const at = await panel.boundingBox();
+  await page.mouse.move(at.x + at.width / 2, at.y + 150);
+  const wheel = async () => { for (let turn = 0; turn < 5; turn++) { await page.mouse.wheel(0, 400); await page.waitForTimeout(150); } };
+  const scrolled = () => panel.evaluate(node => ({ page: scrollY, queue: node.scrollTop, end: node.scrollHeight - node.clientHeight, room: document.documentElement.scrollHeight - innerHeight }));
+  await page.evaluate(() => scrollTo(0, 0));
+  await wheel();
+  const short = await scrolled();
+  assert.ok(short.room > 100, 'the page behind the queue has somewhere to scroll');
+  assert.equal(short.page, 0, 'a short queue does not pass the wheel to the page');
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await wheel();
+  const long = await scrolled();
+  assert.ok(long.end > 0 && long.queue >= long.end - 1, `the queue scrolls to its end (${JSON.stringify(long)})`);
+  assert.equal(long.page, 0, 'the end of the queue does not pass the wheel to the page');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await panel.evaluate(node => node.scrollTo(0, 0));
+
   // a press released outside the row must not leave a drag armed for the next hover and click
   const stray = await queued.nth(0).locator('.labels .subtle').boundingBox();
   await page.mouse.move(stray.x + 4, stray.y + stray.height / 2);

@@ -108,6 +108,14 @@ export async function pdsHasBlob(ctx: Pick<GapContext, 'pds' | 'did' | 'fetcher'
   }
 }
 
+/** Whether the track still names the blob. One deleted, made only-you or given new audio since the list was read isn't missing any. */
+async function stillNames(ctx: GapContext, rkey: string, cid: string): Promise<boolean> {
+  const now = await getRecord(ctx.rpc, { params: { repo: ctx.did, collection: ctx.collection, rkey } });
+  if (now.ok) return blobCid(now.data.value.audioBlob) === cid;
+  if (now.status === 400 && now.data.error === 'RecordNotFound') return false;
+  throw new RepoResponseError(now);
+}
+
 async function pool<T>(items: T[], limit: number, run: (item: T) => Promise<void>) {
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -140,7 +148,7 @@ export async function findAudioGaps(ctx: GapContext, signal?: AbortSignal): Prom
       order
     };
     if (gap.kind === 'probe') {
-      if (await pdsHasBlob(ctx, gap.blobCid, signal) !== false) return;
+      if (await pdsHasBlob(ctx, gap.blobCid, signal) !== false || !await stillNames(ctx, base.rkey, gap.blobCid)) return;
       const size = (record.value.audioBlob as { size?: unknown }).size;
       gaps.push({ ...base, kind: 'lost', blobCid: gap.blobCid, sizeBytes: typeof size === 'number' ? size : undefined, tooBig: false });
       return;

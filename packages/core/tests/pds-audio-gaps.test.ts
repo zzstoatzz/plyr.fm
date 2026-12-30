@@ -103,6 +103,19 @@ test('gaps are found on the PDS: plyr-only tracks, lost blobs, and big files tha
   ]);
 });
 
+test('a track that changed while its audio was looked for is not missing any', async () => {
+  const lost = () => ({ title: 'x', audioUrl: media, audioBlob: blob(lostCid) });
+  for (const now of [undefined, { title: 'x', audioSpace: 'at://x' }, { title: 'x', audioBlob: blob(presentCid) }]) {
+    const { rpc } = repo({ a: lost() });
+    const get = rpc.get.bind(rpc) as (method: string, options: unknown) => Promise<unknown>;
+    const changed = { ...rpc, get: async (method: string, options: unknown) => {
+      if (method !== 'com.atproto.repo.getRecord') return get(method, options);
+      return now ? { ok: true, data: { uri: `at://${did}/${collection}/a`, value: now } } : { ok: false, status: 400, data: { error: 'RecordNotFound' } };
+    } } as unknown as RepoRpc;
+    assert.deepEqual(await findAudioGaps(ctx(changed, network().fetcher)), []);
+  }
+});
+
 test('moving a plyr-only track adds the original as audioBlob and keeps every other field', async () => {
   const fixture = repo({ a: { title: 'bog bender', audioUrl: media, fileType: 'mp3', futureField: { kept: true } } });
   const { fetcher } = network();

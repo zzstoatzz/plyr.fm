@@ -9,6 +9,7 @@
 	import { runSpeedLog } from '$lib/speed-log/switch';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { holdPage } from '$lib/ui/hold-page';
+	import { keepWheel } from '$lib/ui/keep-wheel';
 	import { closeOnlyTap } from '$lib/listening/popover';
 	import Toasts from '$lib/ui/Toasts.svelte';
 	import JamArrivals from '$lib/jam/JamArrivals.svelte';
@@ -385,7 +386,7 @@
 	{/if}
 	<main id="main" tabindex="-1">{@render children()}</main>
 	{#if queuePanelOpen}
-		<aside data-testid="queue-panel">
+		<aside data-testid="queue-panel" {@attach keepWheel}>
 			{#await import('$lib/PlayQueue.svelte') then { default: Queue }}
 				<Queue close={() => { player.queueOpen = false; }} />
 			{/await}
@@ -439,7 +440,8 @@
 	.group-label { padding: 1.1rem 0.75rem 0.35rem; color: var(--faint); font-size: var(--t-12-8); font-weight: 600; line-height: 1; }
 	.who { display: none; }
 	main { min-width: 0; }
-	aside { position: sticky; top: 0; align-self: start; min-width: 0; height: calc(100dvh - var(--dock)); overflow-y: auto; border-left: 1px solid var(--line); background: var(--surface); }
+	/* scrolling over the queue never moves the page behind it, even past the queue's ends */
+	aside { position: sticky; top: 0; align-self: start; min-width: 0; height: calc(100dvh - var(--dock)); overflow-y: auto; overscroll-behavior: contain; border-left: 1px solid var(--line); background: var(--surface); }
 	dialog { width: min(36rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 1.2rem; padding: 0; }
 	dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 	dialog.now-sheet { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
