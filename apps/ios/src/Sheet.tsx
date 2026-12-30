@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { X } from './icons';
 import { useIsFocused } from 'expo-router';
-import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeepInViewContext, RevealContext, useKeepInView } from './behaviors/keep-in-view';
@@ -11,7 +11,8 @@ import { Heading } from './CatalogPieces';
 import { useLayer } from './behaviors/use-layer';
 import { sheetsAside } from './behaviors/sheets-aside';
 import { useShown } from './behaviors/use-shown';
-import { CompactRows } from './ActionRow';
+import { CompactRows, HeldMenu } from './ActionRow';
+import type { MenuSlide } from './menu-slide';
 import { Text } from './Text';
 import { raiseToasts } from './toast';
 import { shareOpen } from './share-open';
@@ -22,8 +23,8 @@ import { PageScrollProvider, usePageScrollHost } from './controls';
 export type Anchor = { x: number; y: number; width: number; height: number };
 const MENU_WIDTH = 248;
 
-/** A long-pressed row, shown lifted above the page with the menu beside it. */
-export type Lift = { anchor: Anchor; preview: ReactNode };
+/** A long-pressed row, shown lifted above the page with the menu beside it. `slide` follows the finger still on it. */
+export type Lift = { anchor: Anchor; preview: ReactNode; slide: MenuSlide };
 
 /** A form sheet's navigation bar: a way out on the left and its one action on the right, both always in view. */
 export type SheetBar = { leading: ReactNode; trailing: ReactNode };
@@ -163,7 +164,7 @@ function SheetBody({ title, close, children, notice, anchor, lift, bar }: SheetP
   </View>;
 }
 
-function LiftedMenu({ title, close, lift: { anchor, preview }, notice, children }: {
+function LiftedMenu({ title, close, lift: { anchor, preview, slide }, notice, children }: {
   title: string; close: () => void; lift: Lift; notice?: ReactNode; children: ReactNode;
 }) {
   const theme = useAppearance();
@@ -172,6 +173,19 @@ function LiftedMenu({ title, close, lift: { anchor, preview }, notice, children 
   const insets = useSafeAreaInsets();
   const [panel, setPanel] = useState(0);
   const shown = useRef(new Animated.Value(theme.reduceMotion ? 1 : 0)).current;
+  const list = useRef<ScrollViewInstance>(null);
+  const view = useRef<ViewInstance>(null);
+  const reach = useRef({ content: 0, seen: 0, offset: 0 }).current;
+  useEffect(() => slide.open({
+    frame: () => view.current?.getBoundingClientRect(),
+    scroll(dy) {
+      const to = Math.max(0, Math.min(reach.content - reach.seen, reach.offset + dy));
+      if (to === reach.offset) return false;
+      reach.offset = to;
+      list.current?.scrollTo({ y: to, animated: false });
+      return true;
+    },
+  }), [slide, reach]);
   useEffect(() => {
     if (!panel || theme.reduceMotion) return;
     spring(shown, 1, 'settle').start();
@@ -184,6 +198,7 @@ function LiftedMenu({ title, close, lift: { anchor, preview }, notice, children 
   const rowTop = below || above ? anchor.y : Math.max(top, bottom - panel - gap - anchor.height);
   const menuTop = above ? anchor.y - gap - panel : rowTop + anchor.height + gap;
   const menuWidth = Math.min(MENU_WIDTH + 24, width - 16);
+  const held = useMemo(() => ({ slide, above }), [slide, above]);
   const left = Math.max(8, Math.min(anchor.x + 8, width - menuWidth - 8));
   const scale = shown.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] });
   return <>
@@ -200,7 +215,14 @@ function LiftedMenu({ title, close, lift: { anchor, preview }, notice, children 
     }}>
       <CompactRows.Provider value>
         {notice && <View style={{ padding: 8, gap: 8 }}>{notice}</View>}
-        <ScrollView {...edge.props} keyboardShouldPersistTaps="handled" bounces={false}><ScrollEdgeProvider edge={edge.edge}>{children}</ScrollEdgeProvider></ScrollView>
+        <View ref={view} style={{ flexShrink: 1 }}>
+          <ScrollView ref={list} {...edge.props} keyboardShouldPersistTaps="handled" bounces={false}
+            onScroll={event => { reach.offset = event.nativeEvent.contentOffset.y; edge.props.onScroll(event); }}
+            onContentSizeChange={(across, tall) => { reach.content = tall; edge.props.onContentSizeChange(across, tall); }}
+            onLayout={event => { reach.seen = event.nativeEvent.layout.height; edge.props.onLayout(event); }}>
+            <HeldMenu.Provider value={held}><ScrollEdgeProvider edge={edge.edge}>{children}</ScrollEdgeProvider></HeldMenu.Provider>
+          </ScrollView>
+        </View>
       </CompactRows.Provider>
     </Animated.View>
   </>;
