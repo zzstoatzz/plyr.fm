@@ -119,8 +119,7 @@ final class TryTests: XCTestCase {
 
   func test03FreezeFromMenu() {
     launch(); play()
-    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play ' AND label != 'Play'")).firstMatch
-    row.coordinate(withNormalizedOffset: CGVector(dx: -2.5, dy: 0.5)).press(forDuration: 1.0)
+    button("More options for").tap()
     sleep(1); shot("track-menu")
     let share = app.buttons["share"].firstMatch
     guard share.waitForExistence(timeout: 5) else { say("SKIP no track menu here"); say(app.debugDescription); return }

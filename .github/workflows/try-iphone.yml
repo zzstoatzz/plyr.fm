@@ -50,11 +50,14 @@ jobs:
           brew install -q xcodegen
           (cd uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
-      - name: use the new one
+      - if: always()
+        name: use the new one
         run: ./drive.sh after "$RUNNER_TEMP/after.app"
-      - name: use build 76, for the freeze
+      - if: always()
+        name: use build 76, for the freeze
         run: ./drive.sh before "$RUNNER_TEMP/before.app" test01Hint test02Freeze test03FreezeFromMenu
-      - name: use the new one in the dark
+      - if: always()
+        name: use the new one in the dark
         run: DARK=1 ./drive.sh dark "$RUNNER_TEMP/after.app" test01Hint test04NextWhileOpen test05Tuck
       - if: always()
         uses: actions/upload-artifact@v4
